@@ -36,9 +36,12 @@ import { resolveCurrentWorktreeSelector } from '../workspace-selection/workspace
 import { getExplicitTarget } from './automation-target-flags'
 import {
   getEnabledFlag,
+  getOptionalPromptFlag,
   getOptionalProviderFlag,
+  getPromptFlag,
   getProviderFlag,
   getReuseSessionFlag,
+  getScheduleFlag,
   getSourceContextFlag,
   getWorkspaceModeFlag
 } from './automation-handler-flags'
@@ -61,7 +64,6 @@ import { printSavedAutomation } from '../webhooks/webhooks'
 import {
   AUTOMATION_EVENT_TRIGGER_HANDLERS,
   getCreateScheduleFlag,
-  getEditScheduleFlag,
   getEventTriggersFlag,
   withWontFire
 } from './automation-event-triggers-cli'
@@ -143,7 +145,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     // Built before the destination read so a contradictory flag still fails without a runtime call.
     const create = {
       name: getRequiredStringFlag(flags, 'name'),
-      prompt: getRequiredStringFlag(flags, 'prompt'),
+      prompt: getPromptFlag(flags),
       precheck: getPrecheckFlag(flags),
       agentId: getProviderFlag(flags),
       extraAgentArgs: getExtraAgentArgsFlag(flags),
@@ -185,7 +187,8 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
   'automations edit': async ({ flags, client, cwd, json }) => {
     const setupDecision = getAutomationSetupFlag(flags)
     const target = await getExplicitTarget(flags, cwd, client)
-    const schedule = getEditScheduleFlag(flags)
+    // `--trigger none` on edit leaves only the automation's events to start it.
+    const schedule = getScheduleFlag(flags, { allowEventOnly: true })
     const on = getEventTriggersFlag(flags)
     const once = getOnceFlags(flags)
     const botEdits = getBotTargetEditFlags(flags)
@@ -196,7 +199,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     const precheckFlags = readPrecheckFlags(flags)
     const updates = {
       name: getOptionalStringFlag(flags, 'name'),
-      prompt: getOptionalStringFlag(flags, 'prompt'),
+      prompt: getOptionalPromptFlag(flags),
       agentId: getOptionalProviderFlag(flags),
       extraAgentArgs: getExtraAgentArgsFlag(flags),
       ...(setupDecision !== undefined ? { setupDecision } : {}),

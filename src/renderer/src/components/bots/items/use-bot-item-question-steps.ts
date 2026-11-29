@@ -63,8 +63,10 @@ export type BotItemQuestionSteps = {
   picks: readonly (BotItemHeldAnswer | null)[]
   /** The lines still open to a pick: no comment answered them, and no send of them is on its way. */
   lines: readonly number[]
-  /** A quick reply: picks it, or swaps it for the line's other pick; picked again, it stays. */
-  pick: (index: number, words: string) => void
+  /** A quick reply: picks it, or swaps it for the line's other pick; picked again, it stays.
+   *  `holdOnly`: held without posting, though it fills the last open line (another line is about to
+   *  reopen). */
+  pick: (index: number, words: string, holdOnly?: boolean) => void
   /** Editing a line in the comment box takes it over: its pick goes, and the box answers it. */
   bind: (index: number) => void
   /** The picked line shown open to change: the box answers it, its pick kept until a new answer. */
@@ -84,8 +86,8 @@ export type BotItemQuickReplyActions = {
    *  answers held for an earlier ask, as a comment of its own answering no line. True once the box's
    *  draft is saved, when the held copy may go. */
   restore: (answer: BotItemHeldAnswer, plain?: boolean) => boolean
-  /** Type your answer: the comment box takes focus, glowing once. */
-  type: () => void
+  /** Answer in the comment box: it takes focus, glowing once, with `words` after its own. */
+  type: (words?: string) => void
   /** The waiting ask of several questions, all its lines at once. */
   steps?: BotItemQuestionSteps | null
   /** Per ask, the answers of its sends on their way, by line. */
@@ -206,8 +208,16 @@ export function useBotItemQuestionSteps(
   // What the card shows is what goes: a folded line counts as answered, while the line shown open to
   // change, or one the box's unsent words name, waits for its new answer (only the box's own Enter,
   // `fromBox`, uses those words up).
-  const holdOrSend = (index: number, answer: BotItemHeldAnswer, fromBox = false): void => {
+  const holdOrSend = (
+    index: number,
+    answer: BotItemHeldAnswer,
+    fromBox = false,
+    holdOnly = false
+  ): void => {
     hold(stored(index, answer))
+    if (holdOnly) {
+      return
+    }
     const next = picks.map((pick, at) => (at === index ? answer : pick))
     const drafting = boxEmpty || target.hidden ? null : target.line?.id
     const settled = (at: number): boolean =>
@@ -217,14 +227,14 @@ export function useBotItemQuestionSteps(
       post(botItemHeldAnswersComment(shape, next))
     }
   }
-  const pick = useLatestHandler((index: number, words: string) => {
+  const pick = useLatestHandler((index: number, words: string, holdOnly?: boolean) => {
     if (lines.includes(index)) {
       if (index === reopened) {
         setReopenedAt(null)
       }
       // Its pick again on a reopened line keeps it, and settles the line as a new answer would.
       if (!botItemHeldAnswerIsReply(held[index], words) || index === reopened) {
-        holdOrSend(index, botItemHeldAnswer(words))
+        holdOrSend(index, botItemHeldAnswer(words), false, holdOnly === true)
       }
     }
   })

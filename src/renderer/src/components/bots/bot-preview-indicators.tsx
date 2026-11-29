@@ -1,6 +1,5 @@
 import { ChevronLeft, ChevronRight, CircleDashed } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { unreadAlertDotClassName } from '@/components/sidebar/workspace-card/surface/WorktreeCardStatusSlot'
 import { useTranslate } from '@/i18n/use-translate'
@@ -68,8 +67,8 @@ export function BotPreviewPip({
   signal: BotPreviewSignal
   onEdge?: boolean
 }) {
-  // A face that needs you shows the attention ring instead; only the edge keeps the glyph.
-  if (signal === null || (signal === 'attention' && !onEdge)) {
+  // Needing you shows as the face's ring and the edge's label, never a glyph.
+  if (signal === null || signal === 'attention') {
     return null
   }
   if (signal === 'unread') {
@@ -88,9 +87,7 @@ export function BotPreviewPip({
         onEdge ? 'right-0 -bottom-1 bg-worktree-sidebar' : '-right-1 -bottom-1 bg-sidebar'
       )}
     >
-      {signal === 'attention' ? (
-        <AgentQuestionIcon className="size-2.5" />
-      ) : onEdge ? (
+      {onEdge ? (
         <CircleDashed aria-hidden className="size-2.5 text-agent-working" />
       ) : (
         <AgentWorkingSpinner className="size-2.5" />
