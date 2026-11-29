@@ -15,8 +15,8 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host
 import type { OpenFile } from '../types/open-file'
 import type { LayoutApplyReply } from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
 
-const rpc = vi.hoisted(() => ({
-  replies: [] as ((reply: LayoutApplyReply) => void)[]
+const rpc = vi.hoisted((): { replies: ((reply: LayoutApplyReply) => void)[] } => ({
+  replies: []
 }))
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
