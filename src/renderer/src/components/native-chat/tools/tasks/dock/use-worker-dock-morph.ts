@@ -72,13 +72,30 @@ export function useWorkerDockMorph({
     if (phase === 'idle') {
       return
     }
+    const element = card.current
+    const settle = () => setPhase('idle')
+    // A fold ends when its width lands: the transition starts a frame or more after the commit, so
+    // a 280ms timer from the commit released the width short of its end, and the release eased
+    // through the rest again. The timer only covers a fold whose width never transitions (an
+    // unchanged width, or a hidden window that draws no frames).
+    const landed = (event: TransitionEvent) => {
+      if (event.target === element && event.propertyName === 'width') {
+        settle()
+      }
+    }
+    const folding = phase === 'folding' && !reduced
+    if (folding) {
+      element?.addEventListener('transitionend', landed)
+    }
     // Reduced motion folds and opens at once, so nothing waits on a motion that does not run.
-    const timer = setTimeout(
-      () => setPhase('idle'),
-      reduced ? 0 : phase === 'entering' ? ENTER_MS : FOLD_MS
-    )
-    return () => clearTimeout(timer)
-  }, [phase, reduced])
+    const timer = setTimeout(settle, reduced ? 0 : phase === 'entering' ? ENTER_MS : FOLD_MS * 2)
+    return () => {
+      clearTimeout(timer)
+      if (folding) {
+        element?.removeEventListener('transitionend', landed)
+      }
+    }
+  }, [card, phase, reduced])
   const mounted = expanded || current === 'folding'
   const width = useRef(0)
   useEffect(() => {
