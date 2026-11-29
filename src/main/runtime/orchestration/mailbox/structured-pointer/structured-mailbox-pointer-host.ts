@@ -62,37 +62,41 @@ export async function readStructuredSessionGateFacts(
 export async function readStructuredMailAdmitFacts(
   sessionId: string
 ): Promise<ChatMailAdmitFacts | null> {
-  return (await readStructuredMailStallFacts(sessionId))?.admit ?? null
-}
-
-/** A chat's admission facts and whether it is working now (a running turn, or a send it still owes,
- *  such as one whose agent is starting), from one current-work read. Null when unreadable. */
-export async function readStructuredMailStallFacts(
-  sessionId: string
-): Promise<{ admit: ChatMailAdmitFacts; working: boolean } | null> {
   const host = getStructuredAgentSessionHost()
   if (!host) {
-    return { admit: { attached: false }, working: false }
+    return { attached: false }
   }
   let work
   try {
     work = await host.currentWorkAtRest(sessionId)
   } catch (error) {
     return (error as Error)?.message === AGENT_SESSION_NOT_ATTACHED.code
-      ? { admit: { attached: false }, working: false }
+      ? { attached: false }
       : null
   }
   const block = structuredAgentSessionSendBlock(host.deps.store.getRecord(sessionId))
   const failedTurn = work?.activeTurnId() ? null : await readFailedTurnHold(host, sessionId)
   return {
-    admit: {
-      attached: true,
-      fenced: (host.deps.store.getConversation(sessionId)?.currentFence ?? null) !== null,
-      refusal: block ? block.refusal.message : null,
-      behindPrompt: work?.hasActionablePrompt() === true,
-      ...(failedTurn ? { failedTurn } : {})
-    },
-    working: work?.working() === true
+    attached: true,
+    fenced: (host.deps.store.getConversation(sessionId)?.currentFence ?? null) !== null,
+    refusal: block ? block.refusal.message : null,
+    behindPrompt: work?.hasActionablePrompt() === true,
+    ...(failedTurn ? { failedTurn } : {})
+  }
+}
+
+/** Whether a chat is working now: a running turn, or a send it still owes (such as one whose agent
+ *  is starting). False when not attached here; null when unreadable. Read only, for the untaken
+ *  request sweep; it leaves admission's own reads as they are. */
+export async function readStructuredSessionWorking(sessionId: string): Promise<boolean | null> {
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    return false
+  }
+  try {
+    return (await host.currentWorkAtRest(sessionId))?.working() === true
+  } catch (error) {
+    return (error as Error)?.message === AGENT_SESSION_NOT_ATTACHED.code ? false : null
   }
 }
 

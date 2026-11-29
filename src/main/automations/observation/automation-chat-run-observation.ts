@@ -1,7 +1,6 @@
 import type { AgentJournalSnapshot } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionSendResult } from '../../../shared/agent-session/agent-session-wire'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { AGENT_DID_NOT_START_KINDS } from '../../../shared/agent-session/requests/agent-did-not-start'
 import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
@@ -122,8 +121,17 @@ function submissionTurn(
   })
 }
 
+/** Rejections that mean the agent never finished starting, so it never saw the prompt: the start
+ *  passed its limit or was stopped while starting (`hostStopped`), or the agent exited or failed
+ *  while starting. */
+const DID_NOT_START_KINDS: ReadonlySet<string> = new Set([
+  'hostStopped',
+  'providerStartFailed',
+  'startFailed'
+])
+
 export function automationAgentDidNotStart(rejection: { kind: string } | undefined): boolean {
-  return rejection !== undefined && AGENT_DID_NOT_START_KINDS.has(rejection.kind)
+  return rejection !== undefined && DID_NOT_START_KINDS.has(rejection.kind)
 }
 
 export function automationAgentDidNotStartError(agent: string): string {

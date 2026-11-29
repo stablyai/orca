@@ -6,7 +6,10 @@ import type { OrchestrationDb } from '../../../../orchestration/db/orchestration
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { liveLineageSession } from '../../../../orchestration/mailbox/questions/question-party-facts'
-import { readStructuredMailStallFacts } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
+import {
+  readStructuredMailAdmitFacts,
+  readStructuredSessionWorking
+} from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
 import {
   chatMailHold,
   describeMailboxDeliveryHold,
@@ -148,6 +151,18 @@ async function lookAtRequest(
   return told === 'unverified' ? 1 : 0
 }
 
+/** A chat's admission facts and whether it works now; null when either can't be read. The word's
+ *  own write rechecks the request, so the two reads need not be one snapshot. */
+async function readChatStallFacts(
+  sessionId: string
+): Promise<{ admit: ChatMailAdmitFacts; working: boolean } | null> {
+  const [admit, working] = await Promise.all([
+    readStructuredMailAdmitFacts(sessionId),
+    readStructuredSessionWorking(sessionId)
+  ])
+  return admit && working !== null ? { admit, working } : null
+}
+
 /** Looks only when a request could have turned untaken: once soon after start (requests sent before
  *  a restart are still looked at), when a send wakes it, at the next request's due time, and again
  *  with a doubling wait while a chat works or a pass fails. With nothing open, nothing is scheduled.
@@ -158,7 +173,7 @@ export function startBotRequestUntakenSweep(
   isCurrent: () => boolean,
   reads: UntakenSweepReads = {
     paused: (sessionId) => pausedBotChatHoldsMail(runtime, sessionId),
-    facts: readStructuredMailStallFacts
+    facts: readChatStallFacts
   }
 ): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null
