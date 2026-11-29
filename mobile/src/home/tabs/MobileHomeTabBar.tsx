@@ -1,14 +1,10 @@
-import { useEffect, useState } from 'react'
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withSequence,
-  withTiming
-} from 'react-native-reanimated'
+import Animated, { FadeIn, FadeOut, withTiming } from 'react-native-reanimated'
+import { pressFeedbackStyle } from '../../components/controls/press-feedback'
+import { NavBarBadge } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
-import { radii, spacing } from '../../theme/mobile-theme'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { HOME_TAB_ICONS, type HomeTabIconProps } from './home-tab-icons'
@@ -69,34 +65,24 @@ function TabButton(props: {
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const [pressed, setPressed] = useState(false)
   const Icon = props.icon
   const tint = props.selected ? colors.textPrimary : colors.textMuted
   return (
     <Pressable
-      style={styles.tab}
       accessibilityRole="tab"
       accessibilityLabel={props.badge > 0 ? `${props.label}, ${props.badge}` : props.label}
       accessibilityState={{ selected: props.selected }}
-      onPressIn={() => setPressed(true)}
-      onPressOut={() => setPressed(false)}
       onPress={props.onPress}
+      // A tab is a button, so it dims while held; it never scales.
+      style={({ pressed }) => [
+        styles.tab,
+        pressFeedbackStyle('button', pressed, { fill: colors.translucentFill, reduceMotion: false })
+      ]}
     >
-      {/* Press feedback on the glyph only, so the label never jitters. */}
-      <Animated.View
-        style={[
-          styles.icon,
-          {
-            transform: [{ scale: pressed ? 0.88 : 1 }],
-            transitionProperty: 'transform',
-            transitionDuration: pressed ? 90 : 160,
-            transitionTimingFunction: 'ease-out'
-          }
-        ]}
-      >
+      <View style={styles.icon}>
         <Icon size={24} color={tint} active={props.selected} />
         {props.badge > 0 ? <TabBadge count={props.badge} /> : null}
-      </Animated.View>
+      </View>
       <Text style={[styles.label, { color: tint }]} numberOfLines={1}>
         {props.label}
       </Text>
@@ -104,31 +90,43 @@ function TabButton(props: {
   )
 }
 
-/** Pops in when it first appears, and nudges when the count changes so a new ask is noticed. */
+const BADGE_IN_MS = 150
+const BADGE_OUT_MS = 120
+const BADGE_FROM_SCALE = 0.9
+
+// Grows from 0.9 as it fades in; no overshoot, since nothing the user did threw it.
+function badgeEntering() {
+  'worklet'
+  const timing = { duration: BADGE_IN_MS, easing: HOME_EASE_OUT }
+  return {
+    initialValues: { opacity: 0, transform: [{ scale: BADGE_FROM_SCALE }] },
+    animations: {
+      opacity: withTiming(1, timing),
+      transform: [{ scale: withTiming(1, timing) }]
+    }
+  }
+}
+const BADGE_ENTERING_REDUCED = FadeIn.duration(BADGE_IN_MS).easing(HOME_EASE_OUT)
+const BADGE_EXITING = FadeOut.duration(BADGE_OUT_MS).easing(HOME_EASE_OUT)
+
+/** Needs-you count on a tab: it arrives once and stays still while the count changes. */
 function TabBadge({ count }: { count: number }) {
   const styles = useThemedStyles(stylesSheet)
-  const reducedMotion = useReducedMotionEnabled() === true
-  const scale = useSharedValue(reducedMotion ? 1 : 0.6)
-  const opacity = useSharedValue(reducedMotion ? 1 : 0)
-
-  useEffect(() => {
-    if (reducedMotion) {
-      return
-    }
-    opacity.value = withTiming(1, { duration: 140, easing: HOME_EASE_OUT })
-    scale.value = withSequence(
-      withTiming(1.18, { duration: 140, easing: HOME_EASE_OUT }),
-      withTiming(1, { duration: 160, easing: HOME_EASE_OUT })
-    )
-  }, [count, opacity, reducedMotion, scale])
-
-  const style = useAnimatedStyle(
-    () => ({ opacity: opacity.value, transform: [{ scale: scale.value }] }),
-    [opacity, scale]
-  )
+  const colors = useMobileColors()
+  const reduceMotion = useReduceMotion()
   return (
-    <Animated.View style={[styles.badge, style]} pointerEvents="none">
-      <Text style={styles.badgeText}>{count > 99 ? '99+' : count}</Text>
+    <Animated.View
+      style={styles.badgeAnchor}
+      pointerEvents="none"
+      entering={reduceMotion ? BADGE_ENTERING_REDUCED : badgeEntering}
+      exiting={BADGE_EXITING}
+    >
+      <NavBarBadge
+        count={count}
+        color={colors.agentQuestion}
+        ringColor={colors.bgBase}
+        style={styles.badge}
+      />
     </Animated.View>
   )
 }
@@ -150,20 +148,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingTop: 2
   },
   icon: { width: 30, height: 26, alignItems: 'center', justifyContent: 'center' },
-  label: { fontSize: 10.5, fontWeight: '500', letterSpacing: 0.1 },
-  badge: {
-    position: 'absolute',
-    top: -4,
-    left: 20,
-    minWidth: 17,
-    height: 17,
-    paddingHorizontal: 4,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.statusAmber,
-    borderWidth: 1.5,
-    borderColor: colors.bgBase
-  },
-  badgeText: { fontSize: 11, fontWeight: '700', color: '#000' }
+  label: type.tabLabel,
+  // Over the glyph's top-right shoulder, where the old badge sat.
+  badgeAnchor: { position: 'absolute', top: -spacing.xs, left: 20 },
+  badge: { position: 'relative', top: 0, right: 0 }
 }))
