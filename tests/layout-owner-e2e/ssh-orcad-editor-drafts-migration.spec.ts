@@ -16,7 +16,6 @@ import {
 } from './helpers/orcad-managed-workspace'
 import { reconnect } from './helpers/orcad-convert-flow'
 import { readPersistedProfileState } from './helpers/persisted-profile-state'
-import { knownSwitchOnFailure } from './helpers/layout-owner-known-failure'
 
 skipUnlessManagedDockerHost()
 
@@ -146,7 +145,6 @@ for (const { label, bytes } of [
 ]) {
   test(`an unsaved ${label} editor draft survives conversion to a managed server`, async (// oxlint-disable-next-line no-empty-pattern -- This exercise owns its app launch.
   {}, testInfo) => {
-    knownSwitchOnFailure('C5-L310')
     test.setTimeout(14 * 60_000)
     await withManagedHost(testInfo, async (fixture) => {
       const marker = `S10D_${label.toUpperCase()}_${Date.now()}`

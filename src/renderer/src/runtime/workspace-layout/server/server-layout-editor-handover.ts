@@ -1,4 +1,5 @@
 // Hand desktop-only editors and browser tabs to server main before gating frame drawing (H5d, L315); server-only frames would otherwise drop them.
+// Restored editors still named by their pre-server owner are re-owned first: frames name the server's file by its own id and would drop the window's draft (L310).
 
 import {
   desktopOnlyBrowserHandovers,
@@ -13,6 +14,14 @@ import type { LayoutApplyReply } from '../../../../../shared/workspace-layout/wo
 import { sendToServerMain, type WindowLayoutCommand } from '../commands/layout-apply-send'
 import { serverEditorOpen } from './server-layout-apply'
 import { closeWebRuntimeSessionTab } from '../../web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { isClientLocalReadOnlyTab } from '@/lib/files/access/local-file-access'
+import { hasOpenFileExecutionHostEvidence } from '@/lib/workspace/ownership/unified-tab-host-ownership'
+import {
+  findRestoredEditorWorkspaceRuntimeOwner,
+  type RestoredEditorWorkspaceRuntimeOwner
+} from '@/components/editor/file-ownership/restored-editor-workspace-runtime-owner'
+import { migrateRestoredEditorFileOwner } from '@/components/editor/file-ownership/migrate-restored-editor-file-owner'
 
 type EditorOpen = Extract<WindowLayoutCommand, { type: 'openEditorTab' }>
 type HandedOver = Pick<DesktopTabHandover, 'tabId' | 'entityId' | 'closesByLayout'>
@@ -114,6 +123,29 @@ function desktopOnlyEditorOpens(
   })
 }
 
+/** A window file of the workspace with no owner yet; `owner` is null until the server's worktree route is known. */
+type RestoredReown = { file: OpenFile; owner: RestoredEditorWorkspaceRuntimeOwner | null }
+
+/** The workspace's edit-mode files the window names by no owner, as restored from before the server; the editor would re-own them on load. */
+function restoredEditorReowns(
+  state: AppState,
+  key: string,
+  environmentId: string
+): RestoredReown[] {
+  // The focused server's unowned files already read and save there.
+  if (environmentId === state.settings?.activeRuntimeEnvironmentId?.trim()) {
+    return []
+  }
+  return state.openFiles.flatMap((file) =>
+    file.worktreeId === key &&
+    file.mode === 'edit' &&
+    !isClientLocalReadOnlyTab(file) &&
+    !hasOpenFileExecutionHostEvidence(file)
+      ? [{ file, owner: findRestoredEditorWorkspaceRuntimeOwner(state, file, key) }]
+      : []
+  )
+}
+
 /** Whether the window still shows the tab with this desktop's own file, not a mirror's copy. */
 function showsDesktopTab(
   state: AppState,
@@ -184,6 +216,31 @@ export function createServerEditorHandover(options: {
       answered(key)
     }
 
+  /** Re-owns a restored file so the server's frames find the window's file, draft included, under their id. */
+  const reown = (key: string, file: OpenFile, owner: RestoredEditorWorkspaceRuntimeOwner): void => {
+    void migrateRestoredEditorFileOwner(file.id, owner.route, owner.runtimeEnvironmentId)
+      .then(
+        (result) => result.ok,
+        () => false
+      )
+      .then((ok) => {
+        if (closed) {
+          return
+        }
+        const stillRestored = restoredEditorReowns(
+          options.getState(),
+          key,
+          options.environmentId
+        ).some((left) => left.file.id === file.id)
+        if (!ok && stillRestored) {
+          // A gate now would draw the server's file over this one and drop its unsaved text.
+          console.warn('[layout-owner] a restored editor could not move to the server')
+          notGateable.add(key)
+        }
+        answered(key)
+      })
+  }
+
   return {
     admits: (key) => {
       if (closed || notGateable.has(key) || waiting.has(key)) {
@@ -191,6 +248,19 @@ export function createServerEditorHandover(options: {
       }
       // Recomputed on each ask: a tab opened meanwhile goes too, and a tab closed meanwhile does not.
       const state = options.getState()
+      const reowns = restoredEditorReowns(state, key, options.environmentId)
+      if (reowns.length > 0) {
+        // Hand-overs wait: a re-owned file's tab is then named as the server names it. A file whose
+        // route is not known yet holds the gate until a routing change asks again.
+        const ready = reowns.flatMap(({ file, owner }) => (owner ? [{ file, owner }] : []))
+        if (ready.length > 0) {
+          waiting.set(key, ready.length)
+          for (const { file, owner } of ready) {
+            reown(key, file, owner)
+          }
+        }
+        return false
+      }
       const tabs = handedOver.get(key)
       const opens = desktopOnlyHandovers(state, key, options.serverLayout(key)).filter(
         (open) => !tabs?.has(open.tabId)
