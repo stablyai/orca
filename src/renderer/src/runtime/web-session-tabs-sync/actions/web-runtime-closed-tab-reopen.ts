@@ -18,6 +18,11 @@ import {
 import { WEB_SESSION_TAB_RPC_TIMEOUT_MS } from './web-session-tab-rpc-timeout'
 import { afterPendingEntityTabs } from '../../workspace-layout/intents/layout-owner-pending-tabs'
 import { restoreRecentlyClosedTabPosition } from '@/store/slices/tabs/recently-closed-tab-position'
+import {
+  sendTabChangeToLayoutOwner,
+  type TabChange
+} from '@/store/terminals/tabs/presentation/tab-change-through-layout-owner'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 
 /** 'unsupported': no server frames draw the workspace, or its server predates the method; the window's stack applies. */
 export type ServerClosedTabReopen = 'reopened' | 'none' | 'unsupported'
@@ -107,11 +112,21 @@ function reopenOwnBrowserTab(worktreeId: string, tab: RuntimeReopenedClientBrows
     if (!entry) {
       return
     }
-    if (tab.customTitle) {
-      latest.setTabCustomLabel(entry.id, tab.customTitle)
+    // Through main: its next frame would otherwise draw the old fields back.
+    const { customTitle, color } = tab
+    if (customTitle) {
+      sendTabFieldThroughLayoutOwner(
+        entry,
+        (id) => ({ type: 'renameTab', tabId: id, kind: 'custom', title: customTitle }),
+        () => useAppStore.getState().setTabCustomLabel(entry.id, customTitle)
+      )
     }
-    if (tab.color) {
-      latest.setUnifiedTabColor(entry.id, tab.color)
+    if (color) {
+      sendTabFieldThroughLayoutOwner(
+        entry,
+        (id) => ({ type: 'setTabProps', tabId: id, color }),
+        () => useAppStore.getState().setUnifiedTabColor(entry.id, color)
+      )
     }
     if (tab.isPinned) {
       latest.pinTab(entry.id)
@@ -121,6 +136,12 @@ function reopenOwnBrowserTab(worktreeId: string, tab: RuntimeReopenedClientBrows
       ...(tab.index !== undefined ? { groupIndex: tab.index } : {})
     })
   })
+}
+
+function sendTabFieldThroughLayoutOwner(tab: Tab, change: TabChange, local: () => void): void {
+  if (!sendTabChangeToLayoutOwner(useAppStore.getState(), tab, change, local)) {
+    local()
+  }
 }
 
 function clientBrowserTabOf(result: unknown): RuntimeReopenedClientBrowserTab | null {

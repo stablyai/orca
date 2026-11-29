@@ -81,6 +81,12 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
   /** `caller`: the client that asked; only its screen follows the reopened tab. */
   private closedTabReopenHost(caller: ReopenCaller = {}): ClosedTabReopenHost {
     const navigation = caller.clientKind ? ('caller' as const) : undefined
+    const mainLayout = (worktreeId: string) => {
+      const hostId = this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId)
+      return hostId
+        ? this.workspaceLayoutReads.readPartition(hostId)?.layout.workspaces[worktreeId]
+        : undefined
+    }
     const unifiedTabs = (worktreeId: string) =>
       this.getWorkspaceSessionForWorktree(worktreeId)?.unifiedTabs?.[worktreeId] ?? []
     return {
@@ -88,12 +94,7 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
       resolveWorktreeId: async (selector) =>
         this.getExplicitSessionWorktreeIdSelector(selector) ??
         (await this.resolveWorkspaceSelector(selector)).id,
-      layoutWorkspace: (worktreeId) => {
-        const hostId = this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId)
-        return hostId
-          ? this.workspaceLayoutReads.readPartition(hostId)?.layout.workspaces[worktreeId]
-          : undefined
-      },
+      layoutWorkspace: mainLayout,
       tabIdOf: (worktreeId, kind, entityId) =>
         unifiedTabs(worktreeId).find((tab) => tab.contentType === kind && tab.entityId === entityId)
           ?.id ?? null,
@@ -130,8 +131,13 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
           caller
         )
         const session = this.getWorkspaceSessionForWorktree(worktreeId)
+        // A window's tab lists the page in its record before the page's own saved row is written.
         return (
           (session && findSavedBrowserPage(session, worktreeId, browserPageId)?.tabId) ??
+          [
+            ...(mainLayout(worktreeId)?.browserTabs ?? []),
+            ...(session?.browserTabsByWorktree?.[worktreeId] ?? [])
+          ].find((tab) => tab.pageIds?.includes(browserPageId))?.id ??
           browserPageId
         )
       },

@@ -170,6 +170,50 @@ async function waitForTabs(
     .toEqual(expected)
 }
 
+/** Shows the server workspace in the desktop, drawn from its frames, once it has `tabCount` tabs. */
+async function showServerWorkspace(
+  { page, environmentId }: PairedElectronClient,
+  worktreeId: string,
+  tabCount: number
+): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          ({ environmentId, worktreeId }) => {
+            const state = window.__store?.getState()
+            if (!state?.allWorktrees().some((worktree) => worktree.id === worktreeId)) {
+              return 'unlisted'
+            }
+            if (state.activeWorktreeId !== worktreeId) {
+              state.setActiveView('terminal')
+              state.setActiveWorktree(worktreeId, `runtime:${environmentId}`)
+            }
+            if (!window.__isFrameDrawnServerWorkspaceE2E?.(environmentId, worktreeId)) {
+              return 'not frame-drawn'
+            }
+            return (state.unifiedTabsByWorktree[worktreeId] ?? []).length
+          },
+          { environmentId, worktreeId }
+        ),
+      { timeout: 90_000, message: 'The desktop never drew the server workspace from frames' }
+    )
+    .toBe(tabCount)
+}
+
+const REOPEN_SHORTCUT = process.platform === 'darwin' ? 'Meta+Shift+T' : 'Control+Shift+T'
+
+/** Presses reopen in the focused terminal, as a user's shortcut lands. */
+async function pressReopen(page: Page): Promise<void> {
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.tagName ?? null), {
+      timeout: 30_000,
+      message: 'The desktop never focused a terminal'
+    })
+    .toBe('TEXTAREA')
+  await page.keyboard.press(REOPEN_SHORTCUT)
+}
+
 test.describe('closed-tab reopen on a server workspace', () => {
   test.skip(!LAYOUT_OWNER_SWITCH_ON, 'Needs the layout-owner path (ORCA_LAYOUT_OWNER=main)')
 
@@ -310,31 +354,9 @@ test.describe('closed-tab reopen on a server workspace', () => {
       expect(before[0]).toMatch(/:desktop-reopen-probe\|$/)
 
       client = await launchPairedElectronClient(host.offer, testInfo, 'server-closed-tab-reopen')
-      const { page, environmentId } = client
+      const { page } = client
       // Show the server workspace, drawn from its frames, with both terminals.
-      await expect
-        .poll(
-          () =>
-            page.evaluate(
-              ({ environmentId, worktreeId }) => {
-                const state = window.__store?.getState()
-                if (!state?.allWorktrees().some((worktree) => worktree.id === worktreeId)) {
-                  return 'unlisted'
-                }
-                if (state.activeWorktreeId !== worktreeId) {
-                  state.setActiveView('terminal')
-                  state.setActiveWorktree(worktreeId, `runtime:${environmentId}`)
-                }
-                if (!window.__isFrameDrawnServerWorkspaceE2E?.(environmentId, worktreeId)) {
-                  return 'not frame-drawn'
-                }
-                return (state.unifiedTabsByWorktree[worktreeId] ?? []).length
-              },
-              { environmentId, worktreeId }
-            ),
-          { timeout: 90_000, message: 'The desktop never drew the server workspace from frames' }
-        )
-        .toBe(2)
+      await showServerWorkspace(client, worktreeId, 2)
 
       // The desktop's own browser tab (its page runs in this desktop's webview), closed first.
       const ownUrl = `${origin}/own`
@@ -420,7 +442,7 @@ test.describe('closed-tab reopen on a server workspace', () => {
           message: 'The desktop never focused the remaining terminal'
         })
         .toBe('TEXTAREA')
-      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+T' : 'Control+Shift+T')
+      await page.keyboard.press(REOPEN_SHORTCUT)
       await waitForTabs(
         host,
         worktreeId,
@@ -444,7 +466,7 @@ test.describe('closed-tab reopen on a server workspace', () => {
         .toBe(true)
 
       // The next press reopens the editor the desktop closed, where it was.
-      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+T' : 'Control+Shift+T')
+      await page.keyboard.press(REOPEN_SHORTCUT)
       await waitForTabs(
         host,
         worktreeId,
@@ -453,7 +475,7 @@ test.describe('closed-tab reopen on a server workspace', () => {
       )
 
       // The next press reopens the desktop's own tab, here, with its page.
-      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+T' : 'Control+Shift+T')
+      await page.keyboard.press(REOPEN_SHORTCUT)
       await expect
         .poll(() => ownBrowserUrls(page, worktreeId), {
           timeout: 30_000,
@@ -468,9 +490,85 @@ test.describe('closed-tab reopen on a server workspace', () => {
         'The server never recorded the reopened desktop tab where it was'
       )
       // Nothing is left: another press reopens nothing twice.
-      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+T' : 'Control+Shift+T')
+      await page.keyboard.press(REOPEN_SHORTCUT)
       await page.waitForTimeout(3_000)
       expect(await ownBrowserUrls(page, worktreeId)).toEqual([ownUrl])
+    } finally {
+      await client?.dispose()
+      await host.dispose()
+      server.close()
+    }
+  })
+
+  test('a paired desktop reopens its own browser tab after a relaunch, with its color', async ({
+    testRepoPath
+  }, testInfo) => {
+    test.setTimeout(300_000)
+    const { server, origin } = await startPageServer()
+    const host = await launchHeadlessPairedRuntimeHost()
+    let client: PairedElectronClient | null = null
+    try {
+      const worktreeId = await addFolderWorkspace(host, testRepoPath)
+      const worktree = `id:${worktreeId}`
+      await host.client.call('session.tabs.createTerminal', {
+        worktree,
+        activate: false,
+        select: false,
+        navigation: 'caller'
+      })
+      let before: string[] = []
+      await expect
+        .poll(async () => (before = describeTabs(await readServerLayout(host, worktreeId)) ?? []))
+        .toHaveLength(1)
+
+      client = await launchPairedElectronClient(host.offer, testInfo, 'server-own-tab-relaunch')
+      await showServerWorkspace(client, worktreeId, 1)
+      const ownUrl = `${origin}/own-relaunch`
+      const ownTabId = await client.page.evaluate(
+        ({ worktreeId, url }) =>
+          window.__store!.getState().createBrowserTab(worktreeId, url, {
+            browserRuntimeEnvironmentId: null,
+            title: 'own'
+          }).id,
+        { worktreeId, url: ownUrl }
+      )
+      await waitForTabs(
+        host,
+        worktreeId,
+        [...before, 'browser:|'],
+        'The server never recorded the desktop’s own tab'
+      )
+      const layout = await readServerLayout(host, worktreeId)
+      const serverTabId = layout?.tabs.find((tab) => tab.kind === 'browser')?.id ?? ''
+      await host.client.call('session.tabs.setTabProps', {
+        worktree,
+        tabId: serverTabId,
+        color: 'blue'
+      })
+      const colored = [...before, 'browser:|blue']
+      await waitForTabs(host, worktreeId, colored, 'The server never colored the desktop’s own tab')
+      await client.page.evaluate((id) => window.__store!.getState().closeBrowserTab(id), ownTabId)
+      await waitForTabs(host, worktreeId, before, 'The desktop close never reached the server')
+
+      // The relaunched window's own closed list is empty: only the server still has the tab.
+      const { userDataDir } = client
+      await client.quitPreservingProfile()
+      client = null
+      client = await launchPairedElectronClient(host.offer, testInfo, 'server-own-tab-relaunch', {
+        reuseUserDataDir: userDataDir
+      })
+      await showServerWorkspace(client, worktreeId, 1)
+      await pressReopen(client.page)
+      await expect
+        .poll(() => ownBrowserUrls(client!.page, worktreeId), {
+          timeout: 30_000,
+          message: 'Cmd/Ctrl+Shift+T did not reopen the desktop’s own tab after a relaunch'
+        })
+        .toEqual([ownUrl])
+      // Its color holds in the server's layout, which every frame draws from.
+      await waitForTabs(host, worktreeId, colored, 'The reopened tab lost its color')
+      await client.page.waitForTimeout(3_000)
+      expect(describeTabs(await readServerLayout(host, worktreeId))).toEqual(colored)
     } finally {
       await client?.dispose()
       await host.dispose()
