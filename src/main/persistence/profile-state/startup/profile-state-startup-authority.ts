@@ -20,7 +20,7 @@ export type ProfileStateStartupAuthorityOptions = Omit<
   'storageAuthority'
 > & {
   runtime: ProfileStateStartupRuntime
-  enrollOnboardingAgentSurface?: boolean
+  onboardingAgentSurfaceLaunch?: 'interactive' | 'background'
   storageAuthority: AutomationStorageAuthority
   onPersistenceFailure?: (error: Error) => void
   onPersistenceSaveDelayChanged?: (delayed: boolean) => void
@@ -46,16 +46,15 @@ export async function createProfileStateStoreForStartup(
   if (options.runtime === 'orcad' && !isProfileStateSqliteAvailable()) {
     throw new ProfileStateStartupAuthorityError()
   }
-  const shouldEnroll =
-    options.runtime === 'desktop' &&
-    options.storageAuthority === 'desktop' &&
-    options.enrollOnboardingAgentSurface === true
+  // Serve mode uses runtime storage authority even when the Electron desktop binary hosts it.
+  const assignOnboardingAgentSurfaceCohort =
+    options.runtime === 'desktop' && options.storageAuthority === 'desktop'
+      ? getOnboardingAgentSurfaceAssignment(options.onboardingAgentSurfaceLaunch)
+      : undefined
   return createLiveProfileStateStore(
     {
       ...options,
-      assignOnboardingAgentSurfaceCohort: shouldEnroll
-        ? assignOnboardingAgentSurfaceCohort
-        : undefined
+      assignOnboardingAgentSurfaceCohort
     },
     {
       onSaveDelayChanged: options.onPersistenceSaveDelayChanged,
@@ -68,9 +67,17 @@ export async function createProfileStateStoreForStartup(
   )
 }
 
-function assignOnboardingAgentSurfaceCohort(): OnboardingAgentSurfaceCohort {
+function getOnboardingAgentSurfaceAssignment(
+  launch: ProfileStateStartupAuthorityOptions['onboardingAgentSurfaceLaunch']
+): (() => OnboardingAgentSurfaceCohort) | undefined {
+  if (!launch) {
+    return undefined
+  }
   const forced = getMainE2EConfig().enabled
     ? parseOnboardingAgentSurfaceCohort(process.env.ORCA_E2E_ONBOARDING_AGENT_SURFACE_ARM)
     : undefined
-  return forced ?? (randomInt(2) === 0 ? 'control' : 'treatment')
+  if (forced) {
+    return () => forced
+  }
+  return launch === 'interactive' ? () => (randomInt(2) === 0 ? 'control' : 'treatment') : undefined
 }

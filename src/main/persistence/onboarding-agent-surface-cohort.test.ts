@@ -73,7 +73,7 @@ function profile(): ProfileStateStartupAuthorityOptions {
     databaseFile: profileStateDatabaseFile(userDataPath),
     runtime: 'desktop',
     storageAuthority: 'desktop',
-    enrollOnboardingAgentSurface: true
+    onboardingAgentSurfaceLaunch: 'interactive'
   }
 }
 
@@ -89,8 +89,8 @@ async function close(store: Store): Promise<void> {
   stores.delete(store)
 }
 
-it('enrolls once with a new interactive identity and inherits both across profiles', async () => {
-  const options = profile()
+it('enrolls once with a forced background E2E identity and inherits both across profiles', async () => {
+  const options = { ...profile(), onboardingAgentSurfaceLaunch: 'background' as const }
   vi.stubEnv('ORCA_E2E_HEADLESS', '1')
   vi.stubEnv('ORCA_E2E_ONBOARDING_AGENT_SURFACE_ARM', 'treatment')
   const fresh = await start(options)
@@ -118,6 +118,21 @@ it('ignores a forced arm outside main E2E mode', async () => {
   vi.stubEnv('ORCA_E2E_ONBOARDING_AGENT_SURFACE_ARM', 'treatment')
   const store = await start(profile())
   expect(store.getSettings().telemetry?.onboardingAgentSurfaceCohort).toBe('control')
+})
+
+it('keeps a fresh background identity unassigned on later interactive startup', async () => {
+  const options = profile()
+  vi.stubEnv('ORCA_E2E_HEADLESS', undefined)
+  vi.stubEnv('ORCA_E2E_USER_DATA_DIR', undefined)
+  vi.stubEnv('ORCA_E2E_ONBOARDING_AGENT_SURFACE_ARM', 'treatment')
+  const background = await start({ ...options, onboardingAgentSurfaceLaunch: 'background' })
+  const initial = background.getSettings().telemetry
+  expect(initial?.installId).toMatch(/^[\da-f-]{36}$/)
+  expect(initial?.onboardingAgentSurfaceCohort).toBeUndefined()
+  await close(background)
+
+  const desktop = await start(options)
+  expect(desktop.getSettings().telemetry).toEqual(initial)
 })
 
 it('commits an ordinary renderer setting with the original telemetry identity and consent', async () => {
@@ -163,8 +178,7 @@ it.each(['cli', 'orcad', 'serve', 'empty SQLite', 'legacy JSON', 'legacy JSON re
       const first = await start({
         ...options,
         runtime: firstWriter === 'orcad' ? 'orcad' : 'desktop',
-        storageAuthority: 'runtime',
-        enrollOnboardingAgentSurface: false
+        storageAuthority: 'runtime'
       })
       expect(first.getSettings().telemetry?.onboardingAgentSurfaceCohort).toBeUndefined()
       await close(first)
