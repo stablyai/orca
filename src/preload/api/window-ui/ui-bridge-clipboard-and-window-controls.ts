@@ -31,7 +31,8 @@ const clipboardWrites = createClipboardWriteSequence({
   onLocalWriteLanded: () => ipcRenderer.send('clipboard:windowWrote')
 })
 // Copies the bridge never sees: Chromium editing in this document, and native copies main runs for guests.
-if (typeof window !== 'undefined') {
+// The build's sandboxed preload check has a bare window stub; skip listeners where none exist.
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('copy', () => clipboardWrites.advance(), true)
   window.addEventListener('cut', () => clipboardWrites.advance(), true)
 }

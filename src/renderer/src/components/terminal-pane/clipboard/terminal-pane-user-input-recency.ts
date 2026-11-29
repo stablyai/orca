@@ -37,7 +37,7 @@ type UserInputContainer = Pick<HTMLElement, 'addEventListener' | 'removeEventLis
 const CAPTURE = { capture: true }
 
 function pointerIdOf(event: Event): number {
-  return (event as PointerEvent).pointerId ?? 0
+  return 'pointerId' in event && typeof event.pointerId === 'number' ? event.pointerId : 0
 }
 
 export function installTerminalPaneUserInputRecency(

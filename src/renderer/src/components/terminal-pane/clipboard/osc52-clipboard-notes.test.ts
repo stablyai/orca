@@ -36,7 +36,7 @@ function harness(sequence = createClipboardWriteSequence()) {
   const slot: { note: Osc52ClipboardNote | null } = { note: null }
   const retries: Gate[] = []
   // A fake clock for the retry ceiling: timers fire only when the test elapses time.
-  const clock = { now: 0, timers: [] as { at: number; run: () => void }[] }
+  const clock: { now: number; timers: { at: number; run: () => void }[] } = { now: 0, timers: [] }
   const elapse = (ms: number): void => {
     clock.now += ms
     const due = clock.timers.filter((timer) => timer.at <= clock.now)

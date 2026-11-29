@@ -11,7 +11,7 @@ function pane() {
   const container = Object.assign(new EventTarget(), { ownerDocument: { defaultView: view } })
   const recency = installTerminalPaneUserInputRecency(container, {
     now: () => clock.now,
-    isTrusted: (event) => (event as Event & { trusted?: boolean }).trusted === true
+    isTrusted: (event) => Reflect.get(event, 'trusted') === true
   })
   const fire = (
     target: EventTarget,

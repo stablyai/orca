@@ -1,4 +1,7 @@
-import { isClipboardTextWriteTooLargeError } from '../../../shared/clipboard/clipboard-text'
+import {
+  CLIPBOARD_TEXT_WRITE_TOO_LARGE_ERROR,
+  isClipboardTextWriteTooLargeError
+} from '../../../shared/clipboard/clipboard-text'
 import {
   formatTerminalClipboardWriteFailure,
   type TerminalClipboardWriteFailureReason
@@ -60,7 +63,7 @@ export function createTerminalClipboardWriteErrorReporter(deps: {
     }
     if (reason === 'too-large') {
       // Already vetted; describeClipboardWriteFailure matches this message.
-      return error as Error
+      return error instanceof Error ? error : new Error(CLIPBOARD_TEXT_WRITE_TOO_LARGE_ERROR)
     }
     return new Error(formatTerminalClipboardWriteFailure(reason))
   }

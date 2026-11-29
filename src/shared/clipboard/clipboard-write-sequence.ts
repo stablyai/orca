@@ -79,11 +79,12 @@ export function readClipboardWriteSequence(value: unknown): ClipboardWriteSequen
   if (
     typeof value === 'object' &&
     value !== null &&
-    typeof (value as ClipboardWriteSequenceSnapshot).dispatched === 'number' &&
-    typeof (value as ClipboardWriteSequenceSnapshot).live === 'number'
+    'dispatched' in value &&
+    'live' in value &&
+    typeof value.dispatched === 'number' &&
+    typeof value.live === 'number'
   ) {
-    const { dispatched, live } = value as ClipboardWriteSequenceSnapshot
-    return { dispatched, live }
+    return { dispatched: value.dispatched, live: value.live }
   }
   return EMPTY_CLIPBOARD_WRITE_SEQUENCE
 }

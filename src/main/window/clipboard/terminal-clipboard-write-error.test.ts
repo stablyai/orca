@@ -12,7 +12,7 @@ import {
 } from './terminal-clipboard-write-error'
 
 function fakeClipboard(options: { competingWrite?: string; visibleAfterWait?: boolean } = {}) {
-  const clipboard = { value: 'before', hidden: null as string | null }
+  const clipboard: { value: string; hidden: string | null } = { value: 'before', hidden: null }
   return {
     clipboard,
     deps: {
@@ -133,7 +133,7 @@ describe('terminal clipboard write errors crossing IPC', () => {
     const busy = createClipboardPublisher({
       isWayland: () => false,
       helperPath: () => '',
-      run: (() => Promise.reject(new Error('unused'))) as never,
+      run: () => Promise.reject(new Error('unused')),
       clearCache: () => {},
       write: () => new Promise<void>(() => {}),
       validate: async (text) => text
