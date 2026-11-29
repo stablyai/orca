@@ -16,8 +16,6 @@ import {
 } from './helpers/orcad-managed-workspace'
 import { reconnect } from './helpers/orcad-convert-flow'
 import { readPersistedProfileState } from './helpers/persisted-profile-state'
-import { expectUnlessKnownSwitchOnSymptom } from './helpers/layout-owner-known-failure'
-import { quotePosixShell } from '../../src/shared/shell/launch/shell-argument-quoting'
 
 skipUnlessManagedDockerHost()
 
@@ -168,27 +166,9 @@ for (const { label, bytes } of [
         )
         .toBe('present')
         .catch(() => {})
-      const visibleEditor = page.locator(VISIBLE_EDITOR).first()
-      await expectUnlessKnownSwitchOnSymptom(
-        {
-          row: 'C5-L310',
-          race: false,
-          // Only the exact disk text counts: any other wrong content is a different bug.
-          observe: async () => {
-            const shown = (await visibleEditor.innerText({ timeout: 5_000 })).trim()
-            const onDisk = fixture.host.exec!(
-              `cat ${quotePosixShell(seeded.sessionFilePath)}`
-            ).trim()
-            return onDisk !== '' && shown === onDisk
-              ? `the editor shows the file on disk (${JSON.stringify(onDisk.slice(0, 80))}), not the draft`
-              : null
-          }
-        },
-        () =>
-          expect(visibleEditor).toContainText(`${marker} unsaved line 0`, {
-            timeout: 60_000
-          })
-      )
+      await expect(page.locator(VISIBLE_EDITOR).first()).toContainText(`${marker} unsaved line 0`, {
+        timeout: 60_000
+      })
       // A restart reads the draft back from this desktop's own record, now named for the server.
       const environmentId = await managedEnvironmentId(page, seeded.targetId)
       const restarted = await relaunchManagedApp(fixture)

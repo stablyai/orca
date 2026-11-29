@@ -1,4 +1,5 @@
 // Hand desktop-only editors and browser tabs to server main before gating frame drawing (H5d, L315); server-only frames would otherwise drop them.
+// Restored editors still named by their pre-server owner are re-owned first: frames name the server's file by its own id and would drop the window's draft (L310).
 
 import {
   desktopOnlyBrowserHandovers,
@@ -13,6 +14,10 @@ import type { LayoutApplyReply } from '../../../../../shared/workspace-layout/wo
 import { sendToServerMain, type WindowLayoutCommand } from '../commands/layout-apply-send'
 import { serverEditorOpen } from './server-layout-apply'
 import { closeWebRuntimeSessionTab } from '../../web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type { RuntimeWorkspaceFileRoute } from '@/lib/files/access/runtime-workspace-file-route'
+import { restoredEditorReowns } from './server-layout-restored-editors'
+import { migrateRestoredEditorFileOwner } from '@/components/editor/file-ownership/migrate-restored-editor-file-owner'
 
 type EditorOpen = Extract<WindowLayoutCommand, { type: 'openEditorTab' }>
 type HandedOver = Pick<DesktopTabHandover, 'tabId' | 'entityId' | 'closesByLayout'>
@@ -71,6 +76,8 @@ function desktopOnlyHandovers(
 export type ServerEditorHandover = {
   /** Whether a workspace not yet gated may gate now; if not, hands its desktop-only tabs over. */
   admits: (key: string) => boolean
+  /** A workspace waits on a restored file with no route yet: closing or moving it may free the gate. */
+  waitsOnFiles: () => boolean
   /** The stream is gone: answers still to come change nothing. */
   close: () => void
 }
@@ -137,6 +144,8 @@ export function createServerEditorHandover(options: {
   const handedOver = new Map<string, Map<string, HandedOver>>()
   const waiting = new Map<string, number>()
   const notGateable = new Set<string>()
+  /** Workspaces held by a restored file whose route is not known yet. */
+  const awaitingRoute = new Set<string>()
   let closed = false
 
   const answered = (key: string): void => {
@@ -184,6 +193,31 @@ export function createServerEditorHandover(options: {
       answered(key)
     }
 
+  /** Re-owns a restored file so the server's frames find the window's file, draft included, under their id. */
+  const reown = (key: string, file: OpenFile, route: RuntimeWorkspaceFileRoute): void => {
+    void migrateRestoredEditorFileOwner(file.id, route, options.environmentId)
+      .then(
+        (result) => result.ok,
+        () => false
+      )
+      .then((ok) => {
+        if (closed) {
+          return
+        }
+        const stillRestored = restoredEditorReowns(
+          options.getState(),
+          key,
+          options.environmentId
+        ).some((left) => left.file.id === file.id)
+        if (!ok && stillRestored) {
+          // A gate now would draw the server's file over this one and drop its unsaved text.
+          console.warn('[layout-owner] a restored editor could not move to the server')
+          notGateable.add(key)
+        }
+        answered(key)
+      })
+  }
+
   return {
     admits: (key) => {
       if (closed || notGateable.has(key) || waiting.has(key)) {
@@ -191,6 +225,24 @@ export function createServerEditorHandover(options: {
       }
       // Recomputed on each ask: a tab opened meanwhile goes too, and a tab closed meanwhile does not.
       const state = options.getState()
+      const reowns = restoredEditorReowns(state, key, options.environmentId)
+      if (reowns.some(({ route }) => !route)) {
+        awaitingRoute.add(key)
+      } else {
+        awaitingRoute.delete(key)
+      }
+      if (reowns.length > 0) {
+        // Hand-overs wait: a re-owned file's tab is then named as the server names it. A file whose
+        // route is not known yet holds the gate until a routing change asks again.
+        const ready = reowns.flatMap(({ file, route }) => (route ? [{ file, route }] : []))
+        if (ready.length > 0) {
+          waiting.set(key, ready.length)
+          for (const { file, route } of ready) {
+            reown(key, file, route)
+          }
+        }
+        return false
+      }
       const tabs = handedOver.get(key)
       const opens = desktopOnlyHandovers(state, key, options.serverLayout(key)).filter(
         (open) => !tabs?.has(open.tabId)
@@ -212,6 +264,7 @@ export function createServerEditorHandover(options: {
       }
       return false
     },
+    waitsOnFiles: () => awaitingRoute.size > 0,
     close: () => {
       closed = true
     }

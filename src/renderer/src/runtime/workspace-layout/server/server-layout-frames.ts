@@ -218,7 +218,11 @@ function openServerFrames(
     if (live) {
       viewReport.update(state, gated, applyingFrames)
     }
-    const next = routingInputs(state, statuses)
+    // A workspace a route-less restored file holds asks again when that file closes or moves.
+    const next = [
+      ...routingInputs(state, statuses),
+      handover.waitsOnFiles() ? state.openFiles : null
+    ]
     if (sameValues(next, routing)) {
       return
     }
