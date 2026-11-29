@@ -46,7 +46,6 @@ export function getWindowsCursorWrapperScript(eventName: CursorEvent): string {
     '  exit /b 0',
     ')',
     `echo %${CURSOR_HOOK_RESPONSE_ENV}%`,
-    ...buildWindowsHookEnvironmentGuardLines(),
     'exit /b 0',
     ''
   ].join('\r\n')

@@ -3,14 +3,14 @@ import { getWindowsCursorWrapperScript, getWindowsCursorWrapperScriptPath } from
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import {
   refreshManagedScriptIfPresent,
+  restoreManagedScript,
   scriptStillExists
 } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
-import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { publishBundledWindowsNativeHookExecutable } from '../agent-hooks/installation/scripts/windows-native-hook-publish'
 import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from '../agent-hooks/installation/commands/windows-native-hook-executable'
 
-function publishNativeHook(): void {
-  publishBundledWindowsNativeHookExecutable(
+async function publishNativeHook(): Promise<void> {
+  await publishBundledWindowsNativeHookExecutable(
     getSharedManagedScriptPath(WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME),
     { createMissing: true }
   )
@@ -22,7 +22,7 @@ export async function refreshWindowsCursorWrapperScripts(coreScriptPath: string)
   if (process.platform !== 'win32' || !(await scriptStillExists(coreScriptPath))) {
     return
   }
-  publishNativeHook()
+  await publishNativeHook()
   for (const event of CURSOR_EVENTS) {
     await refreshManagedScriptIfPresent(
       getWindowsCursorWrapperScriptPath(event),
@@ -32,13 +32,13 @@ export async function refreshWindowsCursorWrapperScripts(coreScriptPath: string)
 }
 
 /** Hook entries must never point at a wrapper the install has not written yet. */
-export function writeWindowsCursorWrapperScripts(): void {
+export async function writeWindowsCursorWrapperScripts(): Promise<void> {
   if (process.platform !== 'win32') {
     return
   }
-  publishNativeHook()
+  await publishNativeHook()
   for (const event of CURSOR_EVENTS) {
-    writeManagedScript(
+    await restoreManagedScript(
       getWindowsCursorWrapperScriptPath(event),
       getWindowsCursorWrapperScript(event)
     )

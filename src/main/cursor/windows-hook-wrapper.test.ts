@@ -28,21 +28,11 @@ describe('Cursor Windows hook wrapper', () => {
     }
   })
 
-  it('skips the reply and the post outside an Orca pane', () => {
-    const script = lines(getWindowsCursorWrapperScript('stop'))
-    const guards = script.filter((line) => line.startsWith('if "%ORCA_'))
-    expect(guards.length).toBeGreaterThan(0)
-    // Every guard exits before the core runs, so a stale hooks.json never leaks a reply or a POST.
-    for (const guard of guards) {
-      expect(guard.endsWith('exit /b 0')).toBe(true)
-    }
-  })
-
   it('keeps the beforeSubmitPrompt answer Cursor expects', () => {
-    expect(getWindowsCursorWrapperScript('beforeSubmitPrompt')).toContain(
-      'set "ORCA_CURSOR_HOOK_RESPONSE={"continue":true}"'
-    )
+    const wrapper = getWindowsCursorWrapperScript('beforeSubmitPrompt')
+    expect(wrapper).toContain('set "ORCA_CURSOR_HOOK_RESPONSE={"continue":true}"')
     expect(getWindowsCursorWrapperScript('stop')).toContain('set "ORCA_CURSOR_HOOK_RESPONSE={}"')
+    expect(wrapper).toContain(')\r\necho %ORCA_CURSOR_HOOK_RESPONSE%\r\nexit /b 0')
   })
 
   it('registers the wrapper bare, not through a PowerShell launcher', () => {
@@ -72,6 +62,22 @@ describe('Cursor Windows hook wrapper', () => {
     const eventAt = script.indexOf('hookEventName=%ORCA_CURSOR_HOOK_EVENT%')
     expect(eventAt).toBeGreaterThan(-1)
     expect(eventAt).toBeLessThan(script.indexOf('payload@-'))
+  })
+
+  it('answers Cursor before guarding the local POST', () => {
+    const script = lines(getWindowsManagedScript())
+    const response = script.findIndex((line) => line.includes('echo %ORCA_CURSOR_HOOK_RESPONSE%'))
+    const post = script.findIndex((line) => line.includes('curl.exe" -sS -X POST'))
+    expect(response).toBeGreaterThanOrEqual(0)
+    expect(post).toBeGreaterThan(response)
+    const beforePost = script.slice(response + 1, post)
+    expect(beforePost).toEqual(
+      expect.arrayContaining([
+        'if "%ORCA_AGENT_HOOK_PORT%"=="" exit /b 0',
+        'if "%ORCA_AGENT_HOOK_TOKEN%"=="" exit /b 0',
+        'if "%ORCA_PANE_KEY%"=="" exit /b 0'
+      ])
+    )
   })
 })
 

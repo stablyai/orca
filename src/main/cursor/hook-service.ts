@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import type {
   AgentHookInstallState,
   AgentHookInstallStatus
@@ -49,12 +50,13 @@ function getManagedScriptPath(): string {
 
 type ManagedEntryScan = { events: CursorEvent[]; outdated: boolean }
 
-// Windows registers one wrapper per event, so ownership has to match every name this build writes.
+// Include the old core registration so upgrades can replace it with the per-event wrapper.
 function createCursorManagedCommandMatcher(): (command: string | undefined) => boolean {
+  const scriptFileName = getManagedScriptFileName()
   const fileNames =
     process.platform === 'win32'
-      ? CURSOR_EVENTS.map((event) => `cursor-${event}.cmd`)
-      : ['cursor-hook.sh']
+      ? [scriptFileName, ...CURSOR_EVENTS.map((event) => `cursor-${event}.cmd`)]
+      : [scriptFileName]
   const matchers = fileNames.map((fileName) => createManagedCommandMatcher(fileName))
   return (command) => matchers.some((matcher) => matcher(command))
 }
@@ -99,7 +101,7 @@ export class CursorHookService {
     // Cursor desktop runs these entries without the CLI that gates install(); update only what Orca already owns.
     const scan = await scanManagedEntries(getConfigPath(), getManagedScriptPath())
     if (scan.outdated) {
-      this.install(scan.events, { onlyOwnedEvents: true })
+      await this.install(scan.events, { onlyOwnedEvents: true })
     }
   }
 
@@ -153,13 +155,23 @@ export class CursorHookService {
     return { agent: 'cursor', state, configPath, managedHooksPresent, detail }
   }
 
-  install(
+  async install(
     events: readonly CursorEvent[] = CURSOR_EVENTS,
     options: { onlyOwnedEvents?: boolean } = {}
-  ): AgentHookInstallStatus {
+  ): Promise<AgentHookInstallStatus> {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
-    const config = readHooksJson(configPath)
+    const canPrepare =
+      process.platform !== 'win32' ||
+      (await readFile(configPath, 'utf8').then(
+        (raw) => parseHooksJsonText(raw) !== null,
+        isDefinitiveAbsence
+      ))
+    if (canPrepare && process.platform === 'win32') {
+      await writeWindowsCursorWrapperScripts()
+    }
+    // Read the current config after asynchronous publication so unrelated edits survive.
+    const config = canPrepare ? readHooksJson(configPath) : null
     if (!config) {
       return {
         agent: 'cursor',
@@ -219,7 +231,6 @@ export class CursorHookService {
       nextConfig.version = 1
     }
     writeManagedScript(scriptPath, getManagedScript())
-    writeWindowsCursorWrapperScripts()
     writeHooksJson(configPath, nextConfig)
     return this.getStatus()
   }
