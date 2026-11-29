@@ -5277,7 +5277,10 @@
       "repositoryNotInOrca": "Repository nicht in Orca",
       "status": "Status",
       "type": "Typ",
-      "workspaceCreationRequirement": "Arbeitsbereiche können nur aus GitHub-Issues und Pull Requests erstellt werden."
+      "workspaceCreationRequirement": "Arbeitsbereiche können nur aus GitHub-Issues und Pull Requests erstellt werden.",
+      "notInOrca": "Nicht in Orca",
+      "cloneTo": "Nach {{host}} klonen",
+      "chooseItsFolder": "Ordner auswählen…"
     },
     "projectFieldEditors": {
       "clearField": "Feld leeren",

@@ -5262,7 +5262,10 @@
       "repositoryNotInOrca": "存放庫不在 Orca 中",
       "status": "狀態",
       "type": "類型",
-      "workspaceCreationRequirement": "僅能從 GitHub 議題和 PR 建立工作區。"
+      "workspaceCreationRequirement": "僅能從 GitHub 議題和 PR 建立工作區。",
+      "notInOrca": "不在 Orca 中",
+      "cloneTo": "複製到 {{host}}",
+      "chooseItsFolder": "選擇其資料夾…"
     },
     "projectFieldEditors": {
       "clearField": "清除欄位",

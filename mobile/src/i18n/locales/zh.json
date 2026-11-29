@@ -5274,7 +5274,10 @@
       "repositoryNotInOrca": "仓库不在 Orca 中",
       "status": "状态",
       "type": "类型",
-      "workspaceCreationRequirement": "只能从 GitHub 议题和 PR 创建工作区"
+      "workspaceCreationRequirement": "只能从 GitHub 议题和 PR 创建工作区",
+      "notInOrca": "不在 Orca 中",
+      "cloneTo": "克隆到 {{host}}",
+      "chooseItsFolder": "选择其文件夹…"
     },
     "projectFieldEditors": {
       "clearField": "清空字段",
