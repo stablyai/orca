@@ -312,28 +312,41 @@ it('keeps a reopened deep Closed row its member’s first page leaves out, until
   expect(pane()).toBeNull()
 })
 
-it('steps from a reopened deep Closed row to a neighbour no read holds yet, and back', () => {
-  const newer = makeTestBotItem(4, {
-    status: 'done',
-    lastActivityAt: 20,
-    owner: { botId: 'a', name: 'Release bot' },
-    chat: { kind: 'chat', id: 'room-a', title: 'Release crew' }
-  })
-  const older = makeTestBotItem(5, {
-    status: 'done',
-    lastActivityAt: 10,
-    owner: { botId: 'p', name: 'Paired bot' },
-    chat: { kind: 'chat', id: 'room-a', title: 'Release crew' }
-  })
+// Two deep Closed rows of different members, in that order.
+const newer = makeTestBotItem(4, {
+  status: 'done',
+  lastActivityAt: 20,
+  owner: { botId: 'a', name: 'Release bot' },
+  chat: { kind: 'chat', id: 'room-a', title: 'Release crew' }
+})
+const older = makeTestBotItem(5, {
+  status: 'done',
+  lastActivityAt: 10,
+  owner: { botId: 'p', name: 'Paired bot' },
+  chat: { kind: 'chat', id: 'room-a', title: 'Release crew' }
+})
+
+/** Reopens `newer` after a remount whose first pages leave out both rows. */
+function reopenDeepRows(): void {
   read(local, landed([localItem, newer]))
   read(paired('env-1'), landed([pairedItem, older]))
   const group = makeGroup()
   openThenLeave(group, newer.title)
-  // After the remount every first page lands without either row: both are deeper.
   read(local, landed([localItem], true))
   read(paired('env-1'), landed([pairedItem], true))
   mount(group)
   expect(pane()?.dataset.uid).toBe(newer.uid)
+}
+
+function reads(change: () => void): void {
+  act(() => {
+    change()
+    store.changed()
+  })
+}
+
+it('steps from a reopened deep Closed row to a neighbour no read holds yet, and back', () => {
+  reopenDeepRows()
   // The walk's kept sequence steps onto the other member's row: it stays up, from that member.
   fireEvent.click(screen.getByText('Next'))
   expect(pane()?.dataset.uid).toBe(older.uid)
@@ -341,6 +354,19 @@ it('steps from a reopened deep Closed row to a neighbour no read holds yet, and 
   fireEvent.click(screen.getByText('Previous'))
   expect(pane()?.dataset.uid).toBe(newer.uid)
   expect(pane()?.dataset.bot).toBe('a')
+})
+
+it('closes a neighbour a read held while it wasn’t open once the read drops it', () => {
+  reopenDeepRows()
+  fireEvent.click(screen.getByText('Next'))
+  expect(pane()?.dataset.uid).toBe(older.uid)
+  fireEvent.click(screen.getByText('Previous'))
+  // Its member's read reaches it while another item is open, then the item is removed.
+  reads(() => read(paired('env-1'), landed([pairedItem, older])))
+  reads(() => read(paired('env-1'), landed([pairedItem])))
+  fireEvent.click(screen.getByText('Next'))
+  // No read holds it now and its remembered owner was spent: back to the list, as any removed item.
+  expect(pane()).toBeNull()
 })
 
 it('closes a reopened item whose member moved computers once every read lands, for good', () => {
