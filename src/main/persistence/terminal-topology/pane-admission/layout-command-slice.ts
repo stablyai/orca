@@ -12,7 +12,7 @@ import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persist
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceLayoutModel } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { PartitionEditorViews } from '../../loading-store/workspace-sessions/layout-editor-views'
+import type { PartitionHeldLayout } from '../../loading-store/workspace-sessions/held-layouts'
 import { patchSlicedSession } from './pane-admission-change'
 import { loadPaneCommandSlice, type PaneCommandIds } from './pane-admission-slice-load'
 
@@ -51,6 +51,8 @@ function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
           }
     case 'applyDefaultTabs':
     case 'closeBrowserPage':
+    case 'closeEmptyGroup':
+    case 'createEmptyGroup':
     case 'movePaneToNewTab':
     case 'moveTabToWorkspace':
     case 'openAgentSessionTab':
@@ -99,11 +101,11 @@ export function slicedRecords(
 
 /** The partition's views with the sliced workspaces' replaced by the command's. */
 export function withSliceViews(
-  views: PartitionEditorViews,
+  views: PartitionHeldLayout,
   slice: WorkspaceLayoutModel,
-  changed: PartitionEditorViews
-): PartitionEditorViews {
-  const next: Record<string, PartitionEditorViews[string]> = { ...views }
+  changed: PartitionHeldLayout
+): PartitionHeldLayout {
+  const next: Record<string, PartitionHeldLayout[string]> = { ...views }
   for (const key of Object.keys(slice.workspaces)) {
     delete next[key]
   }

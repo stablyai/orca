@@ -45,6 +45,10 @@ test('an empty split group survives main frames and its first tab lands beside i
     await expect.poll(async () => (await list()).tabs.length, { timeout: 30_000 }).toBe(before + 1)
     await orcaPage.waitForTimeout(1_500)
     expect(await windowGroupIds()).toContain(landingGroupId)
+    // Clients that predate empty groups never see one, nor have it named active.
+    const listedBefore = await list()
+    expect(listedBefore.tabGroups?.map((group) => group.id)).toEqual([sourceGroupId])
+    expect(listedBefore.activeGroupId).toBe(sourceGroupId)
 
     const root = await orcaPage.evaluate(
       (id) =>
@@ -88,6 +92,21 @@ test('an empty split group survives main frames and its first tab lands beside i
         split: { direction: 'horizontal', diffOnRight: true }
       })
     expect(await windowGroupIds()).toHaveLength(2)
+
+    // An empty group the user closes stays closed through main's next frames.
+    const closingGroupId = await orcaPage.evaluate(
+      ([id, source]) => window.__store!.getState().createEmptySplitGroup(id, source, 'down'),
+      [worktreeId, sourceGroupId]
+    )
+    await expect.poll(windowGroupIds).toHaveLength(3)
+    await orcaPage.evaluate(
+      ([id, group]) => window.__store!.getState().closeEmptyGroup(id, group),
+      [worktreeId, closingGroupId]
+    )
+    await phone.call('files.open', { worktree, relativePath: 'README.md' })
+    await orcaPage.waitForTimeout(1_500)
+    expect(await windowGroupIds()).toHaveLength(2)
+    expect(await windowGroupIds()).not.toContain(closingGroupId)
   } finally {
     phone.dispose()
   }

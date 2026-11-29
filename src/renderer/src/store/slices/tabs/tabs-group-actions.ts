@@ -15,6 +15,10 @@ import { insertTabIdIntoOrder } from '../../../../../shared/workspace-layout/tab
 import { resolveUnifiedTabCreatePlacement } from './tabs-create-placement'
 import { ownsGlobalSelection } from '../../workspaces/selection/global-selection-owner'
 import { replaceRecordEntries } from '../../record-transitions/keyed-record-transitions'
+import {
+  sendEmptyGroupClosed,
+  sendEmptyGroupCreated
+} from '@/runtime/workspace-layout/commands/empty-group-layout-owner'
 
 type SplitGroupState = Pick<
   TabsSlice,
@@ -228,6 +232,7 @@ export function createTabsGroupActions(
             : {})
         }
       })
+      sendEmptyGroupClosed(get(), worktreeId, groupId)
       return true
     },
 
@@ -244,6 +249,7 @@ export function createTabsGroupActions(
           ? { splitLandingGroupIds: { ...state.splitLandingGroupIds, [newGroupId]: worktreeId } }
           : {})
       }))
+      sendEmptyGroupCreated(get(), worktreeId, newGroupId)
       get().recordFeatureInteraction?.('terminal-panes')
       return newGroupId
     }

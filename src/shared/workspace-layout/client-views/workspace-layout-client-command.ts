@@ -148,6 +148,8 @@ export function clientLayoutCommand(
     case 'splitGroup':
       // The primitive evaluates visible cardinality without moving hidden siblings.
       return command
+    case 'createEmptyGroup':
+    case 'closeEmptyGroup':
     case 'renameTabs':
     case 'splitPane':
     case 'closePane':

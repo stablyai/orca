@@ -41,6 +41,8 @@ export function drawnTabHolds(worktreeId: string, command: WindowLayoutCommand):
     case 'createTerminalTab':
       return [{ workspace: worktreeId, ids: [command.tabId] }]
     case 'setGroupRatios':
+    case 'createEmptyGroup':
+    case 'closeEmptyGroup':
       return [{ workspace: worktreeId, ids: [], groupLayout: true }]
     // Pane commands hold their drawn tree; records are not frame-drawn. Editor/browser/chat/simulator opens and page changes send before drawing.
     case 'openBrowserTab':

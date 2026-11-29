@@ -1,0 +1,176 @@
+// Keep what main's layout holds but never saves (editor tab views, empty split groups) in memory through partition applies and tab moves.
+
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import type { LayoutEditorView } from '../../../../shared/workspace-layout/editor-tabs/layout-editor-view'
+import type { WorkspaceLayoutModel } from '../../../../shared/workspace-layout/workspace-layout-model'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { StoreRuntimeState } from '../store-runtime-state'
+import {
+  heldEmptyGroupsOf,
+  type HeldEmptyGroups
+} from '../../../../shared/workspace-layout/tab-groups/held-empty-groups'
+import type { WorkspaceLayoutLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
+
+/** One workspace's unsaved layout: views by tab id, and its empty groups. */
+export type WorkspaceHeldLayout = {
+  readonly views?: Readonly<Record<string, LayoutEditorView>>
+  readonly emptyGroups?: HeldEmptyGroups
+}
+
+export type PartitionHeldLayout = Readonly<Record<string, WorkspaceHeldLayout>>
+
+type ViewsRuntime = Pick<StoreRuntimeState, 'heldLayouts'>
+
+/** Window-owned builds retain no main-process views. */
+export function partitionHeldLayoutOf(
+  runtime: ViewsRuntime,
+  hostId: ExecutionHostId
+): PartitionHeldLayout | undefined {
+  return ORCA_LAYOUT_OWNER_IS_MAIN ? (runtime.heldLayouts.get(hostId) ?? {}) : undefined
+}
+
+export function heldLayoutOfModel(model: WorkspaceLayoutModel): PartitionHeldLayout {
+  const held: Record<string, WorkspaceHeldLayout> = {}
+  for (const [key, workspace] of Object.entries(model.workspaces)) {
+    const views =
+      workspace.editorViews && Object.keys(workspace.editorViews).length > 0
+        ? workspace.editorViews
+        : undefined
+    const emptyGroups = heldEmptyGroupsOf(workspace)
+    if (views || emptyGroups) {
+      held[key] = { ...(views ? { views } : {}), ...(emptyGroups ? { emptyGroups } : {}) }
+    }
+  }
+  return held
+}
+
+/** A load context reading the partition's held views and empty groups. */
+export function heldLayoutLoadContext(
+  held: PartitionHeldLayout | undefined
+): Pick<WorkspaceLayoutLoadContext, 'editorViewsOf' | 'emptyGroupsOf'> {
+  return {
+    editorViewsOf: (key) => held?.[key]?.views,
+    emptyGroupsOf: (key) => held?.[key]?.emptyGroups
+  }
+}
+
+/** Restore only if no later keep replaced this partition's views. */
+export function keepPartitionHeldLayout(
+  runtime: ViewsRuntime,
+  hostId: ExecutionHostId,
+  views: PartitionHeldLayout
+): () => void {
+  const before = runtime.heldLayouts.get(hostId) ?? {}
+  runtime.heldLayouts.set(hostId, views)
+  return () => {
+    if (runtime.heldLayouts.get(hostId) === views) {
+      runtime.heldLayouts.set(hostId, before)
+    }
+  }
+}
+
+/** Follow moved/rekeyed tabs and drop removed ones; preserve untouched identity for pending rollbacks. */
+export function refileHeldLayouts(
+  runtime: Pick<StoreRuntimeState, 'heldLayouts' | 'state'>
+): ReadonlySet<ExecutionHostId> {
+  if (runtime.heldLayouts.size === 0) {
+    return new Set()
+  }
+  type Editable = Record<
+    string,
+    { views: Record<string, LayoutEditorView>; emptyGroups?: HeldEmptyGroups }
+  >
+  const edited = new Map<ExecutionHostId, Editable>()
+  const editable = (hostId: ExecutionHostId) => {
+    let partition = edited.get(hostId)
+    if (!partition) {
+      const current = runtime.heldLayouts.get(hostId) ?? {}
+      partition = Object.fromEntries(
+        Object.entries(current).map(([key, held]) => [key, { ...held, views: { ...held.views } }])
+      )
+      edited.set(hostId, partition)
+    }
+    return partition
+  }
+  const strays: [string, LayoutEditorView][] = []
+  for (const [hostId, partition] of runtime.heldLayouts) {
+    const session = sessionOf(runtime, hostId)
+    for (const [key, held] of Object.entries(partition)) {
+      for (const [tabId, view] of Object.entries(held.views ?? {})) {
+        if (!holdsEditorTab(session, key, tabId)) {
+          strays.push([tabId, view])
+          delete editable(hostId)[key]?.views[tabId]
+        }
+      }
+    }
+  }
+  for (const [tabId, view] of strays) {
+    const places = placesHolding(runtime, tabId)
+    const place = places.length === 1 ? places[0] : undefined
+    const holder = place && (edited.get(place.hostId) ?? runtime.heldLayouts.get(place.hostId))
+    if (place && !holder?.[place.key]?.views?.[tabId]) {
+      const partition = editable(place.hostId)
+      const entry = partition[place.key]
+      partition[place.key] = { ...entry, views: { ...entry?.views, [tabId]: view } }
+    }
+  }
+  for (const [hostId, partition] of edited) {
+    const kept: Record<string, WorkspaceHeldLayout> = {}
+    for (const [key, { views, emptyGroups }] of Object.entries(partition)) {
+      const hasViews = Object.keys(views).length > 0
+      if (hasViews || emptyGroups) {
+        kept[key] = { ...(hasViews ? { views } : {}), ...(emptyGroups ? { emptyGroups } : {}) }
+      }
+    }
+    if (Object.keys(kept).length === 0) {
+      runtime.heldLayouts.delete(hostId)
+    } else {
+      runtime.heldLayouts.set(hostId, kept)
+    }
+  }
+  return new Set(edited.keys())
+}
+
+function sessionOf(
+  runtime: Pick<StoreRuntimeState, 'state'>,
+  hostId: ExecutionHostId
+): WorkspaceSessionState | undefined {
+  return hostId === LOCAL_EXECUTION_HOST_ID
+    ? runtime.state.workspaceSession
+    : runtime.state.workspaceSessionsByHostId?.[hostId]
+}
+
+function holdsEditorTab(
+  session: WorkspaceSessionState | undefined,
+  key: string,
+  tabId: string
+): boolean {
+  return (
+    session?.unifiedTabs?.[key]?.some(
+      (tab) => tab.id === tabId && tab.contentType !== 'terminal'
+    ) ?? false
+  )
+}
+
+function placesHolding(
+  runtime: Pick<StoreRuntimeState, 'state'>,
+  tabId: string
+): { hostId: ExecutionHostId; key: string }[] {
+  const hostIds = new Set<ExecutionHostId>([
+    LOCAL_EXECUTION_HOST_ID,
+    ...Object.keys(runtime.state.workspaceSessionsByHostId ?? {}).flatMap(
+      (id) => normalizeExecutionHostId(id) ?? []
+    )
+  ])
+  return [...hostIds].flatMap((hostId) => {
+    const session = sessionOf(runtime, hostId)
+    return Object.keys(session?.unifiedTabs ?? {})
+      .filter((key) => holdsEditorTab(session, key, tabId))
+      .map((key) => ({ hostId, key }))
+  })
+}

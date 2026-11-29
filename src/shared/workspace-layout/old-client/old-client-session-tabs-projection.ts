@@ -164,10 +164,13 @@ function resolveActiveGroupId(
   workspace: WorkspaceLayout,
   saved: string | undefined
 ): string | null {
-  if (saved && workspace.groups.some((group) => group.id === saved)) {
+  // An empty group is main's alone: older clients never see one.
+  const shown = (id: string) =>
+    workspace.groups.some((group) => group.id === id && group.tabOrder.length > 0)
+  if (saved && shown(saved)) {
     return saved
   }
-  return groupsInLayoutOrder(workspace)[0]?.id ?? null
+  return groupsInLayoutOrder(workspace).find((group) => shown(group.id))?.id ?? null
 }
 
 function projectTab(tab: LayoutTab, scope: Scope): RuntimeMobileSessionSnapshotTab[] {

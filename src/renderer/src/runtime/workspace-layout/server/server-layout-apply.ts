@@ -20,6 +20,8 @@ import {
 export const SERVER_ROUTED_LAYOUT_COMMANDS = [
   'moveTab',
   'splitGroup',
+  'createEmptyGroup',
+  'closeEmptyGroup',
   'setGroupRatios',
   'setPaneRatios',
   'equalizePanes',
@@ -96,6 +98,8 @@ export function serverLayoutApplyFor(
   }
   if (
     command.type === 'setGroupRatios' ||
+    command.type === 'createEmptyGroup' ||
+    command.type === 'closeEmptyGroup' ||
     command.type === 'setDefaultTabsApplied' ||
     command.type === 'openBrowserTab' ||
     command.type === 'openBrowserPage' ||

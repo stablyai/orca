@@ -12,9 +12,9 @@ import type {
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { DurableProfileStateMutation } from '../../loading-store/store-runtime-state'
 import {
-  keepPartitionEditorViews,
-  partitionEditorViewsOf
-} from '../../loading-store/workspace-sessions/layout-editor-views'
+  keepPartitionHeldLayout,
+  partitionHeldLayoutOf
+} from '../../loading-store/workspace-sessions/held-layouts'
 import { keepWslMoveFrozenSessionsForStore } from '../../moving-wsl-projects/terminal-state/wsl-move-session-freeze'
 import {
   applyCommandToSession,
@@ -142,7 +142,7 @@ function changeIn(
       hostId,
       context.getSession(hostId),
       command,
-      editorViews && partitionEditorViewsOf(editorViews, hostId),
+      editorViews && partitionHeldLayoutOf(editorViews, hostId),
       live
     )
   }
@@ -157,7 +157,7 @@ function written(
   const { editorViews } = context
   // View-only changes still need publication even without a durable session write.
   const viewRestores = applied.flatMap(({ hostId, change }) =>
-    editorViews && change.views ? [keepPartitionEditorViews(editorViews, hostId, change.views)] : []
+    editorViews && change.views ? [keepPartitionHeldLayout(editorViews, hostId, change.views)] : []
   )
   const sessionRestores = applied.flatMap(({ hostId, change }) =>
     change.session
