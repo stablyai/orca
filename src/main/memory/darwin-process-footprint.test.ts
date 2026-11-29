@@ -74,9 +74,10 @@ async function runScript(spec: ProcessSpec): Promise<ProcessResult> {
   if (step.holdResult) {
     const pending = Promise.withResolvers<void>()
     completeRun = pending.resolve
-    spec.signal?.addEventListener('abort', pending.resolve, { once: true })
+    const onAbort = (): void => pending.resolve()
+    spec.signal?.addEventListener('abort', onAbort, { once: true })
     await pending.promise
-    spec.signal?.removeEventListener('abort', pending.resolve)
+    spec.signal?.removeEventListener('abort', onAbort)
     completeRun = undefined
   }
   if (!step.waitForExit) {
