@@ -42,7 +42,9 @@ async function create(
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the create path only calls client.call and reads isRemote.
   const client = { call, isRemote: false } as unknown as RuntimeClient
+  // Each create reads only its own output, though one test makes several.
   const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+  log.mockClear()
   await AUTOMATION_HANDLERS['automations create']({
     flags: parsed.flags,
     client,
