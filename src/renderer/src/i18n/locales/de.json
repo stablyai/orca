@@ -6421,9 +6421,7 @@
                   "sessionsGroupedByWorkspace": "Terminal-Sitzungen sind nach Arbeitsbereich gruppiert.",
                   "noTerminalSessions": "Noch keine Terminal-Sitzungen.",
                   "ariaLabel": "Ressourcenverwaltung, {{sessions}}",
-                  "ariaLabelWithSpaceScan": "Ressourcenverwaltung, {{sessions}}, {{spaceScan}}",
-                  "appMemory": "Arbeitsspeicher der Orca-App: {{memory}}",
-                  "appMemoryAndSessions": "Arbeitsspeicher der Orca-App {{memory}} (Orcas eigene Prozesse, keine Terminals oder Agenten-CLIs), {{sessions}}"
+                  "ariaLabelWithSpaceScan": "Ressourcenverwaltung, {{sessions}}, {{spaceScan}}"
                 }
               }
             }
@@ -11495,11 +11493,7 @@
             "c29089716e": "Kimi-Nutzung",
             "96e32c1118": "MiniMax-Nutzung",
             "e8d2710689": "Muse-Nutzung",
-            "aff6e6afdf": "IDE-Schriftart",
-            "statusBarMemory": {
-              "title": "Arbeitsspeicher in der Statusleiste anzeigen",
-              "description": "Den Arbeitsspeicher der Orca-App neben dem Symbol der Ressourcenverwaltung anzeigen. Wird alle 30 Sekunden aktualisiert, solange das Fenster im Fokus ist."
-            }
+            "aff6e6afdf": "IDE-Schriftart"
           }
         },
         "auto": {

@@ -6421,9 +6421,7 @@
                   "sessionsGroupedByWorkspace": "Terminal oturumları çalışma alanına göre gruplandırılır.",
                   "noTerminalSessions": "Henüz terminal oturumu yok.",
                   "ariaLabel": "Kaynak Yöneticisi, {{sessions}}",
-                  "ariaLabelWithSpaceScan": "Kaynak Yöneticisi, {{sessions}}, {{spaceScan}}",
-                  "appMemory": "Orca uygulama belleği: {{memory}}",
-                  "appMemoryAndSessions": "Orca uygulama belleği {{memory}} (Orca'nın kendi süreçleri; terminaller veya ajan CLI'leri değil), {{sessions}}"
+                  "ariaLabelWithSpaceScan": "Kaynak Yöneticisi, {{sessions}}, {{spaceScan}}"
                 }
               }
             }
@@ -11488,10 +11486,6 @@
             "c29089716e": "Kimi Kullanımı",
             "96e32c1118": "MiniMax Kullanımı",
             "aff6e6afdf": "IDE Yazı Tipi",
-            "statusBarMemory": {
-              "title": "Belleği durum çubuğunda göster",
-              "description": "Orca'nın uygulama belleğini Kaynak Yöneticisi simgesinin yanında göster. Pencere odaktayken 30 saniyede bir güncellenir."
-            },
             "museUsageDescription": "Muse abonelik kotasını durum çubuğunda göster.",
             "muse": "muse",
             "meta": "meta",
