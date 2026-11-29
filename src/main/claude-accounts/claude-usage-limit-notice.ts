@@ -82,29 +82,21 @@ function noticeText(
 /** How long a noticed window stays quiet; `guessed` when its reading had no reset time. */
 type Quiet = { until: number; guessed: boolean }
 
-/** When the noticed window ends. A guess (no reset time at the warning) gives way to later readings:
- *  usage under the mark again, or a reset past the guess, is a new window; any other reset time
- *  replaces the guess. */
-function quietDeadline(
-  quiet: Map<string, Quiet>,
-  id: string,
-  window: RateLimitWindow,
-  percent: number
-): number {
+/** When the noticed window ends. A guess (no reset time at the warning) gives way to the first later
+ *  reading that has one: a reset past the guess is a new window, any other replaces the guess. A drop
+ *  in usage alone doesn't count, since an idle session's older report can read lower in the same window. */
+function quietDeadline(quiet: Map<string, Quiet>, id: string, window: RateLimitWindow): number {
   const entry = quiet.get(id)
-  if (!entry?.guessed) {
+  if (!entry?.guessed || window.resetsAt === null) {
     return entry?.until ?? 0
   }
   // A window open at the warning resets by the guess, so a later reset is a later window.
-  if (window.usedPercent < percent || (window.resetsAt !== null && window.resetsAt > entry.until)) {
+  if (window.resetsAt > entry.until) {
     quiet.delete(id)
     return 0
   }
-  if (window.resetsAt !== null) {
-    quiet.set(id, { until: window.resetsAt, guessed: false })
-    return window.resetsAt
-  }
-  return entry.until
+  quiet.set(id, { until: window.resetsAt, guessed: false })
+  return window.resetsAt
 }
 
 /** A usage listener; inactive accounts' readings never count, only the selected one's. */
@@ -136,7 +128,7 @@ export function createClaudeUsageLimitNotices(deps: {
       const id = `claude-usage-limit:${account}:${key}`
       // A kept snapshot past its reset is an old window, not this one.
       if (
-        quietDeadline(quietUntil, id, window, percent) > now ||
+        quietDeadline(quietUntil, id, window) > now ||
         window.usedPercent < percent ||
         (window.resetsAt !== null && window.resetsAt <= now)
       ) {

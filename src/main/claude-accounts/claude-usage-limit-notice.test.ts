@@ -95,21 +95,19 @@ describe('createClaudeUsageLimitNotices', () => {
     expect(notify).toHaveBeenCalledTimes(2)
   })
 
-  it('lets a new window warn after a warning that had no reset time', () => {
+  it('holds a warning without a reset time until a later reading gives one', () => {
     const { onState, notify, advance } = setup()
     onState(state({ session: window(91, null) }))
-    onState(state({ session: window(93, null) }))
+    // An idle session's older report reads lower in the same window; it doesn't end the hold.
+    onState(state({ session: window(89, null) }))
+    onState(state({ session: window(95, null) }))
     expect(notify).toHaveBeenCalledTimes(1)
 
-    // Usage under the mark again means the window reset, well before the 5-hour guess.
-    advance(HOUR)
-    onState(state({ session: window(5, null) }))
-    advance(HOUR)
-    onState(state({ session: window(91, null) }))
-    expect(notify).toHaveBeenCalledTimes(2)
-
-    // A reset time inside the guess is that same window, so it stays quiet until then.
-    onState(state({ session: window(94, NOW + 3 * HOUR) }))
+    // A reset time inside the 5-hour guess is that same window, so the hold now ends then.
+    onState(state({ session: window(96, NOW + HOUR) }))
+    expect(notify).toHaveBeenCalledTimes(1)
+    advance(2 * HOUR)
+    onState(state({ session: window(91, NOW + 4 * HOUR) }))
     expect(notify).toHaveBeenCalledTimes(2)
   })
 
