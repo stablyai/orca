@@ -5,6 +5,7 @@ import { useHostProfile } from '../../../host-catalog/use-host-profile'
 import { useHostDisplay } from '../../../host-descriptors/use-host-display'
 import type { AddProjectWay } from '../../../project-admission/AddProjectChoices'
 import { useAddProjectFlow } from '../../../project-admission/use-add-project-flow'
+import { useAddProjectBackClaim } from '../../../project-admission/use-add-project-back-claim'
 import { useProjectAdmissionHosts } from '../../../project-admission/use-project-admission-hosts'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
@@ -93,6 +94,7 @@ export function useNewWorkspaceAddProject(args: {
       go: (page) => transitionDrawer(page === null ? origin.current : ADD_PROJECT_VIEW_OF[page])
     }
   })
+  useAddProjectBackClaim(flow)
   function open(way: AddProjectWay | 'choose', from: 'project' | 'form'): void {
     origin.current = from
     setOpened(true)

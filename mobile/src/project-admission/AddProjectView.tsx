@@ -30,6 +30,7 @@ export function AddProjectView<Tag>({ flow }: { flow: AddProjectFlow<Tag> }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const { page, host } = flow
+
   if (page === null) {
     return null
   }

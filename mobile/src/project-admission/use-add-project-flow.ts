@@ -15,8 +15,6 @@ import type { ProjectAdmissionHost } from './use-project-admission-hosts'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { useCloneTargetCheck } from './use-clone-target-check'
 
-// One frame between sheets: they share the drawer host's one Modal, as New workspace's pickers do.
-
 // Read when Clone is pressed, never during render.
 function cloneStartTime(): number {
   return Date.now()
@@ -51,6 +49,11 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   })
   const [ownPage, setOwnPage] = useState<AddProjectPage | null>(null)
   const page = args.nav ? args.nav.page : ownPage
+  // The page now, for work that settles later: a clone left running must not move a drawer that moved on.
+  const pageNow = useRef(page)
+  useEffect(() => {
+    pageNow.current = page
+  })
   const [start, setStart] = useState<AddProjectPage>('choose')
   // Counts openings, so a clone left running knows whether the sheets showing are still its own.
   const opening = useRef(0)
@@ -128,7 +131,9 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   }
 
   function close(): void {
-    go(null)
+    if (pageNow.current !== null) {
+      go(null)
+    }
   }
 
   // Each host's home and default parent, read once a Clone or New repository sheet needs them.
@@ -306,6 +311,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     folder: { adding, addError, addFolder },
     cloneForm: {
       url,
+      // An edit after a failure is a new clone: back to checking it.
       setUrl: (value: string) => {
         setUrl(value)
         leaveFailedClone()
@@ -321,7 +327,6 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       job: cloneJob,
       clone,
       retry: retryClone
-      // An edit after a failure is a new clone: back to checking it.
     },
     createForm: {
       name: createName,
