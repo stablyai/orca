@@ -26,6 +26,13 @@ let preGoneTimer: ReturnType<typeof setInterval> | null = null
 let swapVolumeReadInFlight = false
 let samplingGeneration = 0
 let sampleTick = 0
+const sampleListeners = new Set<() => void>()
+
+/** Runs after each periodic host memory sample, so memory policy shares this tick instead of adding a timer. */
+export function onPreGoneHostMemorySample(listener: () => void): () => void {
+  sampleListeners.add(listener)
+  return () => sampleListeners.delete(listener)
+}
 
 const PRESSURE_SIGNAL_KEY = `${SYSTEM_MEMORY_KEY_PREFIX}PressureSignal`
 
@@ -94,6 +101,13 @@ export async function samplePreGoneSystemMemory(nowMs: number = Date.now()): Pro
   void sampleMainMemoryFootprint()
   if (!commitHostMemorySample(nowMs)) {
     return
+  }
+  for (const listener of sampleListeners) {
+    try {
+      listener()
+    } catch {
+      // One listener's failure must not cost crash diagnostics their sample.
+    }
   }
   await mergeSwapVolumeFreeSpace(tick)
 }

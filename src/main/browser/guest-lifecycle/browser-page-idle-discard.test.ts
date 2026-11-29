@@ -3,6 +3,9 @@ import type { BrowserGuestIdleDiscardRequest } from '../../../shared/browser/gue
 import type { SystemMemoryLevel } from '../../memory/system-memory-pressure'
 
 vi.mock('../../power/awake-clock', () => ({ getSystemAwakeClock: () => ({ now: () => 0 }) }))
+vi.mock('../../crash-reporting/memory/pre-gone-host-memory', () => ({
+  onPreGoneHostMemorySample: () => () => {}
+}))
 vi.mock('../../power/system-power-lifecycle', () => ({
   getSystemPowerState: () => 'awake',
   subscribeSystemPowerLifecycle: () => () => {}
@@ -25,15 +28,14 @@ describe('urgent discard under memory pressure', () => {
       (request) => sent.push(request)
     )
   const sentIds = () => sent.map((request) => request.browserPageId)
-  // A visible page's report: an ordinary scheduler event that never makes a candidate.
-  let ticks = 0
-  const tick = () => report('visible', 99, true, ++ticks)
+  // The app's periodic memory sample, which urgent freeing shares instead of owning a timer.
+  let sample = () => {}
+  const tick = () => sample()
 
   beforeEach(() => {
     vi.useFakeTimers()
     level = 'none'
     reads = 0
-    ticks = 0
     sent.length = 0
     scheduler = createBrowserPageIdleDiscard({
       now: () => Date.now(),
@@ -42,6 +44,10 @@ describe('urgent discard under memory pressure', () => {
       memoryLevel: () => {
         reads += 1
         return level
+      },
+      subscribeMemorySamples: (listener) => {
+        sample = listener
+        return () => {}
       }
     })
   })
@@ -66,6 +72,7 @@ describe('urgent discard under memory pressure', () => {
     scheduler.retired('old', 1)
     scheduler.destroyed('old', 1)
     vi.advanceTimersByTime(2 * MIN)
+    tick()
     expect(sentIds()).toEqual(['old'])
     level = 'none'
     vi.advanceTimersByTime(5 * MIN)
@@ -83,22 +90,12 @@ describe('urgent discard under memory pressure', () => {
 
     // Refused pages aren't asked again under pressure, but still get their 4-hour attempt.
     vi.advanceTimersByTime(HOUR)
+    tick()
     expect(sentIds()).toEqual(['page'])
     level = 'none'
     vi.advanceTimersByTime(3 * HOUR)
     expect(sentIds()).toEqual(['page', 'page'])
     expect(scheduler.admit('page', 1, sent[1]!.policyToken)).toBe(true)
-  })
-
-  it('frees under pressure even while other pages keep changing visibility', () => {
-    report('old', 1, false)
-    vi.advanceTimersByTime(11 * MIN)
-    level = 'critical'
-    for (let step = 0; step < 30; step++) {
-      report('busy', 2, step % 2 === 0, step + 1)
-      vi.advanceTimersByTime(3_000)
-    }
-    expect(sentIds()).toContain('old')
   })
 
   it('refuses an urgent free whose pressure cleared before admission', () => {
@@ -111,22 +108,20 @@ describe('urgent discard under memory pressure', () => {
     expect(scheduler.admit('page', 1, sent[0]!.policyToken)).toBe(false)
   })
 
-  it('adds no wakeups or memory reads while memory is healthy and nothing happens', () => {
+  it('owns no timer and reads memory only on the shared sample while a page could be freed', () => {
+    tick()
+    expect(reads).toBe(0)
     for (let page = 0; page < 300; page++) {
       report(`page-${page}`, page + 1, false)
     }
-    vi.advanceTimersByTime(4 * HOUR - MIN)
-    expect(reads).toBe(0)
-    expect(sent).toHaveLength(0)
-
-    // Below the moderate line a timer polls every 5 seconds, and stops once memory recovers.
+    const timers = vi.getTimerCount()
     level = 'moderate'
-    tick()
-    expect(reads).toBe(1)
-    vi.advanceTimersByTime(30_000)
-    expect(reads).toBe(7)
-    level = 'none'
-    vi.advanceTimersByTime(30_000)
-    expect(reads).toBe(8)
+    for (let step = 0; step < 6; step++) {
+      tick()
+      vi.advanceTimersByTime(10_000)
+    }
+    expect(reads).toBe(6)
+    expect(sent).toHaveLength(0)
+    expect(vi.getTimerCount()).toBe(timers)
   })
 })

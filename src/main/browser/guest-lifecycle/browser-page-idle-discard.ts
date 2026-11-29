@@ -8,6 +8,7 @@ import {
   type BrowserMemorySaverPolicy
 } from '../../../shared/browser/guest-lifecycle/browser-memory-saver'
 import { getSystemAwakeClock } from '../../power/awake-clock'
+import { onPreGoneHostMemorySample } from '../../crash-reporting/memory/pre-gone-host-memory'
 import { readSystemMemoryLevel, type SystemMemoryLevel } from '../../memory/system-memory-pressure'
 import { createBrowserPageUrgentDiscard, URGENT_HIDDEN_MS } from './browser-page-urgent-discard'
 import { isWaitingHiddenEpisode, type IdleDiscardEpisode } from './browser-page-idle-episode'
@@ -22,6 +23,8 @@ export function createBrowserPageIdleDiscard(sources: {
   awake: () => boolean
   subscribe: (changed: () => void) => () => void
   memoryLevel: () => SystemMemoryLevel
+  /** The app's periodic memory sample; urgent freeing shares it instead of adding a timer. */
+  subscribeMemorySamples: (sample: () => void) => () => void
 }) {
   const pages = new Map<string, IdleDiscardEpisode>()
   // Keyed by hiddenAt: one shared idle offset keeps the order, so changing the hours re-keys nothing.
@@ -48,7 +51,6 @@ export function createBrowserPageIdleDiscard(sources: {
   const schedule = (): void => {
     clearTimeout(timer)
     timer = undefined
-    urgent.arm()
     const next = deadlines.peek()
     if (!next || !policy.enabled || !sources.awake() || pending.size >= 4) {
       return
@@ -119,6 +121,7 @@ export function createBrowserPageIdleDiscard(sources: {
       : undefined
   }
   const unsubscribe = sources.subscribe(schedule)
+  const unsubscribeSamples = sources.subscribeMemorySamples(urgent.sample)
   return {
     report(
       report: BrowserGuestVisibilityReport,
@@ -258,6 +261,7 @@ export function createBrowserPageIdleDiscard(sources: {
     },
     dispose(): void {
       unsubscribe()
+      unsubscribeSamples()
       clearTimeout(timer)
       urgent.dispose()
       pages.clear()
@@ -276,6 +280,7 @@ export function getBrowserPageIdleDiscard(): ReturnType<typeof createBrowserPage
       getSystemAwakeClock()
       return subscribeSystemPowerLifecycle({ onSuspend: changed, onResume: changed })
     },
-    memoryLevel: () => readSystemMemoryLevel()
+    memoryLevel: () => readSystemMemoryLevel(),
+    subscribeMemorySamples: onPreGoneHostMemorySample
   }))
 }
