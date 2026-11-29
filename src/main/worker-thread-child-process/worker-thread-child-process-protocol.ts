@@ -54,8 +54,8 @@ export type WorkerThreadChildEvent =
   | { type: 'stdout' | 'stderr'; id: number; chunk: Uint8Array }
   // After the stream's last chunk: the child closed it, whether or not it still runs.
   | { type: 'output-end'; id: number; stream: 'stdout' | 'stderr' }
-  // The native write finished (or failed; a failure also arrives as the child's stdin error).
-  | { type: 'stdin-written'; id: number; ack: number }
+  // The native write's callback ran; 'error' is what it failed with (a pipe error also arrives as the child's stdin error).
+  | { type: 'stdin-written'; id: number; ack: number; error?: WorkerThreadChildErrorPayload }
   // 'spawn-error': process creation threw, so no exit or close will follow.
   | { type: 'error' | 'spawn-error'; id: number; error: WorkerThreadChildErrorPayload }
   | { type: 'exit'; id: number; code: number | null; signal: NodeJS.Signals | null }

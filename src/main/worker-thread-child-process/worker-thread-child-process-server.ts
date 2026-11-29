@@ -249,7 +249,13 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
           request.data,
           ack === undefined
             ? undefined
-            : () => port.postMessage({ type: 'stdin-written', id: request.id, ack })
+            : (error?: Error | null) =>
+                port.postMessage({
+                  type: 'stdin-written',
+                  id: request.id,
+                  ack,
+                  ...(error ? { error: toErrorPayload(error) } : {})
+                })
         )
       } else if (request.type === 'stdin-end') {
         child.stdin?.end()

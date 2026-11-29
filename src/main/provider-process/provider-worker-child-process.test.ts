@@ -70,6 +70,8 @@ describe('agent launches on the Windows provider worker', () => {
     )
     expect(mainSpawn).not.toHaveBeenCalled()
     child.receive({ type: 'spawn', id: 3, pid: 4141 })
+    await vi.waitFor(() => expect(requests).toContainEqual(expect.objectContaining({ ack: 1 })))
+    child.receive({ type: 'stdin-written', id: 3, ack: 1 })
     child.receive({ type: 'stdout', id: 3, chunk: output('{"models":') })
     child.receive({ type: 'stdout', id: 3, chunk: output('[]}\n') })
     child.receive({ type: 'exit', id: 3, code: 0, signal: null })
@@ -213,6 +215,57 @@ describe('agent launches on the Windows provider worker', () => {
   })
 })
 
+describe('agent stdin writes on the Windows provider worker', () => {
+  const startAgent = () => {
+    const agent = resolveProviderSpawner(undefined)!({ program: 'agent', args: [] })
+    child.receive({ type: 'spawn', id: 3, pid: 4141 })
+    agent.on('error', () => {})
+    agent.stdin!.on('error', () => {})
+    return agent
+  }
+  const writeOutcome = (agent: ReturnType<typeof startAgent>, line: string) => {
+    const outcome: { done: boolean; error?: Error | null } = { done: false }
+    agent.stdin!.write(line, (error) => Object.assign(outcome, { done: true, error }))
+    return outcome
+  }
+  const ackOf = (line: string): number => {
+    const request = requests.find((sent) => sent.type === 'stdin-write' && sent.data === line)
+    return request?.type === 'stdin-write' ? request.ack! : -1
+  }
+
+  it('fails a write the agent pipe refused', async () => {
+    const agent = startAgent()
+    const outcome = writeOutcome(agent, 'one\n')
+
+    child.receive({
+      type: 'stdin-written',
+      id: 3,
+      ack: ackOf('one\n'),
+      error: { message: 'write EPIPE', code: 'EPIPE', syscall: 'write' }
+    })
+
+    await vi.waitFor(() => expect(outcome.done).toBe(true))
+    expect(outcome.error).toMatchObject({ code: 'EPIPE' })
+  })
+
+  it('fails a pending write when its worker is lost, not on another child error', async () => {
+    const agent = startAgent()
+    const outcome = writeOutcome(agent, 'one\n')
+
+    child.receive({ type: 'error', id: 3, error: { message: 'kill EPERM', code: 'EPERM' } })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(outcome.done).toBe(false)
+
+    child.receive({
+      type: 'error',
+      id: 3,
+      error: { message: 'worker lost', code: 'ERR_ORCA_WORKER_CHILD_ABANDONED' }
+    })
+    await vi.waitFor(() => expect(outcome.done).toBe(true))
+    expect(outcome.error).toMatchObject({ code: 'ERR_ORCA_WORKER_CHILD_ABANDONED' })
+  })
+})
+
 describe('agent output through a real process worker', () => {
   let entry: Awaited<ReturnType<typeof createWorkerThreadChildProcessTestEntry>>
   let host: ReturnType<typeof createWorkerThreadChildProcessTestHost>
@@ -307,29 +360,69 @@ describe('agent output through a real process worker', () => {
   }, 30_000)
 
   // Starts a real child through the worker, and process creation can take seconds on Windows.
-  it('holds a stdin write queue at its limit while the agent reads nothing', async () => {
-    const agent = startAgent('setInterval(() => {}, 1000)')
+  // The agent reads nothing until its go file exists, then reads stdin to EOF; it ends within 30 s regardless.
+  const READS_STDIN_ON_GO = `
+    const fs = require('node:fs')
+    const wait = setInterval(() => fs.existsSync(process.argv[1]) && (clearInterval(wait), process.stdin.resume()), 20)
+    setTimeout(() => process.exit(0), 30000).unref()
+  `
+
+  // Starts a real child through the worker, and process creation can take seconds on Windows.
+  it('holds a stdin write queue at its limit until the agent reads', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'orca-agent-stdin-'))
+    const go = join(directory, 'go')
+    const agent = startAgent(READS_STDIN_ON_GO, go)
     const closed = new Promise<void>((resolve) => agent.on('close', () => resolve()))
     const queue = new ProviderStdioWriteQueue(agent.stdin!, 1024 * 1024, () => {}, {
       capacity: () => new Error('queue full'),
       closed: () => new Error('stdin closed')
     })
     const line = `${'x'.repeat(256 * 1024 - 1)}\n`
-    const outcome: { refused?: Error } = {}
+    const accepted: Promise<void>[] = []
+    let refusedAt = 0
     try {
-      // Unread lines must stay counted: the fifth no longer fits under the 1 MiB limit.
-      for (let written = 0; written < 16 && !outcome.refused; written++) {
-        queue.write(line).catch((error: Error) => {
-          outcome.refused ??= error
-        })
-        await new Promise((resolve) => setTimeout(resolve, 0))
+      // Unread lines stay counted, so the fifth no longer fits under the 1 MiB limit.
+      for (let attempt = 1; attempt <= 6 && refusedAt === 0; attempt++) {
+        const write = queue.write(line)
+        const refused = await Promise.race([
+          write.then(
+            () => false,
+            (error: Error) => error.message === 'queue full'
+          ),
+          new Promise<false>((resolve) => setTimeout(() => resolve(false), 0))
+        ])
+        if (refused) {
+          refusedAt = attempt
+        } else {
+          accepted.push(write)
+        }
       }
-      expect(outcome.refused?.message).toBe('queue full')
+      expect(refusedAt).toBe(5)
+
+      writeFileSync(go, '')
+      await Promise.all(accepted)
     } finally {
       queue.close(new Error('test done'))
       agent.kill()
       await closed
+      rmSync(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
     }
+  }, 30_000)
+
+  // Starts a real child through the worker, and process creation can take seconds on Windows.
+  it('rejects a stdin write once the agent has exited', async () => {
+    const agent = startAgent('process.exit(0)')
+    agent.on('error', () => {})
+    agent.stdin!.on('error', () => {})
+    await new Promise<void>((resolve) => agent.once('exit', () => resolve()))
+    const queue: ProviderStdioWriteQueue = new ProviderStdioWriteQueue(
+      agent.stdin!,
+      1024 * 1024,
+      (error) => queue.close(error),
+      { capacity: () => new Error('queue full'), closed: () => new Error('stdin closed') }
+    )
+
+    await expect(queue.write('after exit\n')).rejects.toBeInstanceOf(Error)
   }, 30_000)
 
   // The agent exits at once, leaving a detached grandchild that holds only its stderr. The

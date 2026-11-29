@@ -11,6 +11,19 @@ const SPAWN_FAILED_EXIT_CODE = -1
 /** False when the child is no longer reachable through a live worker. */
 export type SendWorkerChildRequest = (request: WorkerThreadChildRequest) => boolean
 
+/** Error code for a child whose worker died: its pipes closed with the worker, but no close event will arrive. */
+export const WORKER_CHILD_ABANDONED_CODE = 'ERR_ORCA_WORKER_CHILD_ABANDONED'
+
+export function isAbandonedWorkerChildError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error
+    ? error.code === WORKER_CHILD_ABANDONED_CODE
+    : false
+}
+
+function stdinLostError(message: string): Error {
+  return Object.assign(new Error(message), { code: 'ERR_STREAM_DESTROYED' })
+}
+
 export function toWorkerChildError(payload: WorkerThreadChildErrorPayload): Error {
   const { message, ...fields } = payload
   return Object.assign(new Error(message), fields)
@@ -26,7 +39,8 @@ export function isWorkerChildStdinWriteError(error: unknown): boolean {
 /** Stdin pipe failures reach its 'error' listeners, as on a native pipe; without one they surface as child 'error' events. */
 export class WorkerThreadChildStdin extends EventEmitter {
   private nextAck = 1
-  private readonly unwritten = new Map<number, () => void>()
+  private readonly unwritten = new Map<number, (error?: Error) => void>()
+  private lost: Error | null = null
 
   constructor(
     private readonly id: number,
@@ -35,25 +49,35 @@ export class WorkerThreadChildStdin extends EventEmitter {
     super()
   }
 
-  /** `onWritten` runs once the child's pipe took the write, or once it never can. */
-  write(data: string | Uint8Array, onWritten?: () => void): boolean {
+  /** `onWritten` runs with the native write's result, or with an error once the write never can complete. */
+  write(data: string | Uint8Array, onWritten?: (error?: Error) => void): boolean {
+    if (onWritten && this.lost) {
+      onWritten(this.lost)
+      return true
+    }
     const ack = onWritten ? this.nextAck++ : undefined
     if (ack !== undefined && onWritten) {
       this.unwritten.set(ack, onWritten)
     }
     if (!this.send({ type: 'stdin-write', id: this.id, data, ...(ack ? { ack } : {}) })) {
-      this.settleWrites()
+      this.failWrites(stdinLostError('The process worker is gone'))
     }
     return true
   }
 
-  /** Settles one acknowledged write, or every pending one when the child or its worker is gone. */
-  settleWrites(ack?: number): void {
-    for (const [pending, onWritten] of this.unwritten) {
-      if (ack === undefined || pending === ack) {
-        this.unwritten.delete(pending)
-        onWritten()
-      }
+  written(ack: number, error?: WorkerThreadChildErrorPayload): void {
+    const onWritten = this.unwritten.get(ack)
+    this.unwritten.delete(ack)
+    onWritten?.(error ? toWorkerChildError(error) : undefined)
+  }
+
+  /** The child or its worker is gone: no pending write can complete, and later ones fail at once. */
+  failWrites(error: Error): void {
+    this.lost ??= error
+    const pending = [...this.unwritten.values()]
+    this.unwritten.clear()
+    for (const onWritten of pending) {
+      onWritten(this.lost)
     }
   }
 
@@ -159,10 +183,12 @@ export class WorkerThreadChildProcess extends EventEmitter {
         this[event.stream].emit('end')
         return
       case 'stdin-written':
-        this.stdin.settleWrites(event.ack)
+        this.stdin.written(event.ack, event.error)
         return
       case 'error':
-        this.stdin.settleWrites()
+        if (isAbandonedWorkerChildError(event.error)) {
+          this.stdin.failWrites(toWorkerChildError(event.error))
+        }
         if (isWorkerChildStdinWriteError(event.error) && this.stdin.listenerCount('error') > 0) {
           this.stdin.emit('error', toWorkerChildError(event.error))
           return
@@ -182,7 +208,7 @@ export class WorkerThreadChildProcess extends EventEmitter {
         return
       case 'close':
         this.closed = true
-        this.stdin.settleWrites()
+        this.stdin.failWrites(stdinLostError('The process closed before taking this write'))
         this.emit('close', event.code, event.signal)
     }
   }

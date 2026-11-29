@@ -65,9 +65,13 @@ class ProviderWorkerChildProcess extends EventEmitter {
       decodeStrings: false,
       // Done once the child's pipe took it, as on a native pipe, so a bounded writer still counts what the agent hasn't read.
       write: (chunk: Buffer | string, _encoding, callback) => {
-        worker.stdin.write(typeof chunk === 'string' ? chunk : new Uint8Array(chunk), () =>
-          callback()
-        )
+        worker.stdin.write(typeof chunk === 'string' ? chunk : new Uint8Array(chunk), (error) => {
+          if (error && this.stdin.listenerCount('error') === 0) {
+            // Unobserved, the failure reaches the child's 'error' instead; an unheard stdin 'error' would throw.
+            this.stdin.once('error', () => {})
+          }
+          callback(error)
+        })
       },
       final: (callback) => {
         worker.stdin.end()
@@ -85,6 +89,14 @@ class ProviderWorkerChildProcess extends EventEmitter {
         worker.discardOutput(name)
       })
     }
+    // As on a native pipe, stdin's own 'error' listeners get its failures; unobserved, they surface as the child's.
+    worker.stdin.on('error', (error: Error) => {
+      if (this.stdin.listenerCount('error') === 0) {
+        this.fail(error)
+      } else if (!this.stdin.destroyed) {
+        this.stdin.destroy(error)
+      }
+    })
     worker.on('spawn', () => this.emit('spawn'))
     worker.on('error', (error: Error) => this.fail(error))
     worker.on('exit', (code: number | null, signal: NodeJS.Signals | null) => {
