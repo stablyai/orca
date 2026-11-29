@@ -14,6 +14,7 @@ type RemoteLayoutSnapshotRuntime = Pick<
   | 'dirtyProfileStateDomains'
   | 'quitFlushStarted'
   | 'profileMaintenancePending'
+  | 'writeGeneration'
   | 'writesFrozen'
 >
 
@@ -58,12 +59,12 @@ function saveRemoteLayoutSnapshots(
     scheduleSave(scheduling, ['remoteLayoutSnapshots'])
     return
   }
-  if (
-    context.coalesceTimer !== undefined ||
-    runtime.quitFlushStarted ||
-    runtime.profileMaintenancePending ||
-    runtime.writesFrozen
-  ) {
+  if (runtime.quitFlushStarted || runtime.profileMaintenancePending) {
+    return
+  }
+  // Advance writeGeneration immediately so awaited flushes include structural changes received during a write.
+  runtime.writeGeneration += 1
+  if (context.coalesceTimer !== undefined || runtime.writesFrozen) {
     return
   }
   context.coalesceTimer = setTimeout(() => {

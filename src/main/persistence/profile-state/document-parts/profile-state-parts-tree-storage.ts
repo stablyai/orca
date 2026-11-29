@@ -21,7 +21,7 @@ import {
 import { PROFILE_STATE_PART_ORDINAL_GAP } from './profile-state-document-part-ordinals'
 import type { PartsHashCheckpoint } from './profile-state-parts-tree-hash'
 import {
-  upsertProfileStateDomainPartsMeta,
+  UPSERT_PROFILE_STATE_PARTS_META_SQL,
   writeProfileStateDomainParts,
   type StoredPartRow,
   type StoredProfileStateDomainParts
@@ -215,14 +215,14 @@ export function writeCommittedPartsTree(
         previous.rows.delete(key)
       }
     }
-    upsertProfileStateDomainPartsMeta(db, {
+    db.prepare(UPSERT_PROFILE_STATE_PARTS_META_SQL).run(
       domain,
-      domainVersion: meta.domainVersion,
-      revision: meta.revision,
-      updatedAt: meta.updatedAt,
-      payloadHash: meta.contentHash,
-      legacyRevision: meta.legacyRevision
-    })
+      meta.domainVersion,
+      meta.revision,
+      meta.updatedAt,
+      meta.contentHash,
+      meta.legacyRevision
+    )
     return {
       root,
       rows: previous.rows,

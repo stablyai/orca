@@ -20,14 +20,91 @@ import {
 } from '../database/profile-state-database-schema'
 import type { ProfileStateDocumentPart } from './profile-state-document-parts'
 import { assignProfileStatePartOrdinals } from './profile-state-document-part-ordinals'
-import {
-  authoritativeMeta,
-  readLegacyRevision,
-  safeInteger,
-  upsertProfileStateDomainPartsMeta
-} from './profile-state-document-parts-meta'
 
-export { authoritativeMeta, readLegacyRevision, safeInteger, upsertProfileStateDomainPartsMeta }
+type PartsMeta = {
+  domainVersion: number
+  revision: number
+  updatedAt: number
+  contentHash: string
+  legacyRevision: number | null
+}
+
+function readPartsMeta(db: Database.Database, domain: string): PartsMeta | undefined {
+  if (!hasProfileStateDocumentPartsTables(db)) {
+    return undefined
+  }
+  const row = db
+    .prepare(
+      `SELECT domain_version, revision, updated_at, content_hash, legacy_revision
+       FROM ${PROFILE_STATE_DOCUMENT_PARTS_META_TABLE} WHERE domain = ?`
+    )
+    .get(domain)
+  if (row === undefined) {
+    return undefined
+  }
+  const r = isRecord(row) ? row : undefined
+  const domainVersion = r ? safeInteger(r.domain_version) : undefined
+  const revision = r ? safeInteger(r.revision) : undefined
+  const updatedAt = r ? safeInteger(r.updated_at) : undefined
+  const legacyRevision = r ? safeInteger(r.legacy_revision) : undefined
+  const hash = r && typeof r.content_hash === 'string' ? r.content_hash : undefined
+  if (
+    !r ||
+    // Same bounds as an ordinary document row, which this metadata stands in for.
+    !domainVersion ||
+    domainVersion < 1 ||
+    !revision ||
+    revision < 1 ||
+    updatedAt === undefined ||
+    updatedAt < 0 ||
+    !hash ||
+    !/^[a-f0-9]{64}$/.test(hash) ||
+    (r.legacy_revision !== null && (!legacyRevision || legacyRevision < 1))
+  ) {
+    throw new ProfileStateDocumentCorruptionError(
+      `Profile state document parts metadata is invalid: ${domain}`,
+      domain
+    )
+  }
+  return {
+    domainVersion,
+    revision,
+    updatedAt,
+    contentHash: hash,
+    legacyRevision: legacyRevision ?? null
+  }
+}
+
+export function safeInteger(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isSafeInteger(value) ? value : undefined
+}
+
+export function readLegacyRevision(db: Database.Database, domain: string): number | null {
+  const row = db
+    .prepare('SELECT revision FROM profile_state_documents WHERE domain = ?')
+    .get(domain)
+  return (isRecord(row) ? safeInteger(row.revision) : undefined) ?? null
+}
+
+/** Parts win only while the legacy row is the one this layout last synced. */
+export function authoritativeMeta(
+  db: Database.Database,
+  domain: string,
+  legacyRevision: number | null
+): PartsMeta | undefined {
+  const meta = readPartsMeta(db, domain)
+  return meta !== undefined && legacyRevision !== null && meta.legacyRevision === legacyRevision
+    ? meta
+    : undefined
+}
+
+export const UPSERT_PROFILE_STATE_PARTS_META_SQL = `INSERT INTO ${PROFILE_STATE_DOCUMENT_PARTS_META_TABLE}
+  (domain, domain_version, revision, updated_at, content_hash, legacy_revision)
+  VALUES (?, ?, ?, ?, ?, ?)
+  ON CONFLICT(domain) DO UPDATE SET
+    domain_version = excluded.domain_version, revision = excluded.revision,
+    updated_at = excluded.updated_at, content_hash = excluded.content_hash,
+    legacy_revision = excluded.legacy_revision`
 
 /** Reassembled document for a split domain, or undefined when its legacy row is authoritative. */
 export function readProfileStateSplitDocument(
@@ -152,24 +229,16 @@ export function writeProfileStateDomainParts(
     /** Legacy row revision after this write; parts stay authoritative only while it matches. */
     legacyRevision: number
   } & (
+    | { payload: string; value?: unknown; diffExisting: boolean }
     | {
-        payload: string
-        /** Already-parsed payload, when the caller has it. */
-        value?: unknown
-        /** Existing parts are a valid base to diff against. */
-        diffExisting: boolean
-      }
-    | {
-        /** Parts the writer patched, diffed against the rows it last committed. */
         hashedParts: readonly HashedProfileStatePart[]
         storedRows: ReadonlyMap<string, StoredPartRow>
       }
   )
 ): StoredProfileStateDomainParts | undefined {
-  if (!hasProfileStateDocumentPartsTables(db)) {
-    return undefined
-  }
-  const depth = PROFILE_STATE_SPLIT_DOMAIN_DEPTHS.get(args.domain)
+  const depth = hasProfileStateDocumentPartsTables(db)
+    ? PROFILE_STATE_SPLIT_DOMAIN_DEPTHS.get(args.domain)
+    : undefined
   if (depth === undefined) {
     return undefined
   }
@@ -193,8 +262,7 @@ export function writeProfileStateDomainParts(
     if (args.diffExisting) {
       for (const row of db
         .prepare(
-          `SELECT part_key, ordinal, content_hash FROM ${PROFILE_STATE_DOCUMENT_PARTS_TABLE}
-           WHERE domain = ?`
+          `SELECT part_key, ordinal, content_hash FROM ${PROFILE_STATE_DOCUMENT_PARTS_TABLE} WHERE domain = ?`
         )
         .iterate(args.domain)) {
         if (isRecord(row) && typeof row.part_key === 'string') {
@@ -244,6 +312,13 @@ export function writeProfileStateDomainParts(
       remove.run(args.domain, key)
     }
   }
-  upsertProfileStateDomainPartsMeta(db, args)
+  db.prepare(UPSERT_PROFILE_STATE_PARTS_META_SQL).run(
+    args.domain,
+    args.domainVersion,
+    args.revision,
+    args.updatedAt,
+    args.payloadHash,
+    args.legacyRevision
+  )
   return { parts, rows }
 }

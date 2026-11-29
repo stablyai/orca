@@ -280,5 +280,25 @@ describe('profile-state-writer incremental performance contract', () => {
     authority.captures.length = 0
     await vi.advanceTimersByTimeAsync(20_000)
     expect(authority.captures).toHaveLength(0)
+
+    // A structural layout frame arriving while a write is in flight during flushPendingOrThrowAsync
+    // must advance writeGeneration so the flush does not resolve before persisting the new frame.
+    const gate = authority.pause()
+    store.setWorkspaceSession({ ...store.getWorkspaceSession(), activeTabId: 'tab-during-flush' })
+    const flushPromise = store.flushPendingOrThrowAsync()
+    await gate.started.promise
+    recordRemoteLayoutFrame(
+      store,
+      'env-1',
+      'session.tabs.subscribeAll',
+      updated(['t1', 't-in-flight'])
+    )
+    gate.finish.resolve()
+    await flushPromise
+    expect(
+      readState().remoteLayoutSnapshots['env-1'].workspaces['/remote/wt'].tabs.map(
+        (t: { id: string }) => t.id
+      )
+    ).toEqual(['t1', 't-in-flight'])
   })
 })
