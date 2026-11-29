@@ -14,6 +14,8 @@ export type NameSearchQuery =
       kind: 'palette'
       prepared: Extract<PreparedPaletteQuery, { state: 'ready' }>
       compact: CompactPaletteQuery | null
+      /** Typo recovery runs only once nothing matched exactly, as in the desktop palette. */
+      typos: boolean
     }
   /** A query the palette rejects as too large still filters, by plain substring. */
   | { kind: 'literal'; normalized: string }
@@ -22,7 +24,12 @@ export type NameSearchQuery =
 export function prepareNameSearchQuery(query: string): NameSearchQuery | null {
   const prepared = preparePaletteQuery(query)
   if (prepared.state === 'ready') {
-    return { kind: 'palette', prepared, compact: prepareCompactPaletteQuery(prepared.normalized) }
+    return {
+      kind: 'palette',
+      prepared,
+      compact: prepareCompactPaletteQuery(prepared.normalized),
+      typos: false
+    }
   }
   const normalized = normalizePaletteText(query).normalized.trim()
   return prepared.state === 'empty' || !normalized ? null : { kind: 'literal', normalized }
@@ -59,7 +66,7 @@ function documentFor(fields: readonly (string | null | undefined)[]): PaletteDoc
 /**
  * The workspace palette's rules as a yes/no filter: its token matcher, then the whole query
  * with spaces and `-_/.` ignored (also skipping words and across fields), then those within
- * the typo budget. The first field is the row's name.
+ * the typo budget when `query.typos` is on. The first field is the row's name.
  */
 export function nameSearchMatches(
   query: NameSearchQuery,
@@ -85,6 +92,24 @@ export function nameSearchMatches(
   return Boolean(
     compact &&
     (matchPaletteDocumentWholeQuery(document, compact) ??
-      matchPaletteDocumentWholeQueryTypo(document, compact))
+      (query.typos ? matchPaletteDocumentWholeQueryTypo(document, compact) : null))
   )
+}
+
+/** The same query with typo recovery on, for a list where nothing matched exactly. */
+export function withNameSearchTypos(query: NameSearchQuery): NameSearchQuery | null {
+  return query.kind === 'palette' && query.compact && !query.typos
+    ? { ...query, typos: true }
+    : null
+}
+
+/** Items whose fields match, retrying with typos only when none matched exactly. */
+export function filterByNameSearch<T>(
+  items: readonly T[],
+  query: NameSearchQuery,
+  fieldsOf: (item: T) => readonly (string | null | undefined)[]
+): T[] {
+  const exact = items.filter((item) => nameSearchMatches(query, fieldsOf(item)))
+  const typoQuery = exact.length === 0 ? withNameSearchTypos(query) : null
+  return typoQuery ? items.filter((item) => nameSearchMatches(typoQuery, fieldsOf(item))) : exact
 }

@@ -12,7 +12,7 @@ import type { ExecutionHostId } from '../../../../src/shared/execution-host/exec
 import type { WorktreeCardProperty } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import { hostScreenStylesSheet } from '../host-screen-styles'
 import {
-  nameSearchMatches,
+  filterByNameSearch,
   prepareNameSearchQuery
 } from '../../../../src/shared/palette-match/name-search-match'
 import { withoutPhoneHiddenProperties } from './phone-card-property-choices'
@@ -135,9 +135,8 @@ function ProjectsPage({ controller }: WorkspaceOptionProps) {
   const [query, setQuery] = useState('')
   const needle = prepareNameSearchQuery(query)
   const selected = state.view.filters.filterRepoIds
-  const repos = controller.sectionsResult.uniqueRepos.filter(
-    (repo) => !needle || nameSearchMatches(needle, [repo.name])
-  )
+  const allRepos = controller.sectionsResult.uniqueRepos
+  const repos = needle ? filterByNameSearch(allRepos, needle, (repo) => [repo.name]) : allRepos
   return (
     <>
       <View style={styles.optionSearch}>

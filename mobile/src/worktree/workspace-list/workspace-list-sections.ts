@@ -1,7 +1,7 @@
 import { orderMainWorktreeFirst } from '../../../../src/shared/sidebar-list/sections/section-order'
 import { withFolderWorkspacesLast } from './folder-workspace-lane-order'
 import {
-  nameSearchMatches,
+  filterByNameSearch,
   prepareNameSearchQuery
 } from '../../../../src/shared/palette-match/name-search-match'
 import { prGroupOfPsLinkedPR } from '../../../../src/shared/sidebar-list/feed-facts/workspace-review-facts'
@@ -184,15 +184,17 @@ export function buildMobileWorkspacePlan(
         )
         const representedRepoIds = new Set(worktrees.map((w) => w.repoId))
         const query = prepareNameSearchQuery(search)
-        const placeholderRepoIds = projectCatalog.repos
-          .filter(
-            (repo) =>
-              !representedRepoIds.has(repo.id) &&
-              !isRepoHidden(repo) &&
-              (listedFilterIds.length === 0 || listedFilterIds.includes(repo.id)) &&
-              (!query || nameSearchMatches(query, [repo.displayName]))
-          )
-          .map((repo) => repo.id)
+        const placeholderRepos = projectCatalog.repos.filter(
+          (repo) =>
+            !representedRepoIds.has(repo.id) &&
+            !isRepoHidden(repo) &&
+            (listedFilterIds.length === 0 || listedFilterIds.includes(repo.id))
+        )
+        const placeholderRepoIds = (
+          query
+            ? filterByNameSearch(placeholderRepos, query, (repo) => [repo.displayName])
+            : placeholderRepos
+        ).map((repo) => repo.id)
         const projectSections = buildProjectSections({
           items: folderLane.projectRows,
           repoIdOf: (w) => w.repoId,

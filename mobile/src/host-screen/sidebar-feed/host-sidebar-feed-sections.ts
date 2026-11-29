@@ -13,6 +13,7 @@ import { composeWorktreeHostIdentity } from '../../../../src/shared/worktree/hos
 import {
   nameSearchMatches,
   prepareNameSearchQuery,
+  withNameSearchTypos,
   type NameSearchQuery
 } from '../../../../src/shared/palette-match/name-search-match'
 import type {
@@ -106,8 +107,9 @@ function drawnRow(
   }
 }
 
-function matchesSearch(row: Worktree, query: NameSearchQuery): boolean {
-  return nameSearchMatches(query, [row.displayName, row.branch, row.repo])
+/** The section title (host, project or group) joins the row's fields, so `buildserver invoicing` finds both. */
+function matchesSearch(row: Worktree, query: NameSearchQuery, sectionTitle: string): boolean {
+  return nameSearchMatches(query, [row.displayName, row.branch, row.repo, sectionTitle])
 }
 
 // Use desktop headers/order/nesting with phone live content and last-visited highlight; apply search locally because desktop search never reaches the feed.
@@ -269,7 +271,12 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
         break
     }
   }
-  return query ? narrowSections(sections, query) : sections
+  if (!query) {
+    return sections
+  }
+  const narrowed = narrowSections(sections, query)
+  const typoQuery = narrowed.length === 0 ? withNameSearchTypos(query) : null
+  return typoQuery ? narrowSections(sections, typoQuery) : narrowed
 }
 
 // Older hosts with unreadable feeds still list filtered worktree.ps rows in served order without headers.
@@ -302,7 +309,7 @@ function narrowSections(sections: readonly Section[], query: NameSearchQuery): S
     if (nameSearchMatches(query, [section.title])) {
       return [section]
     }
-    const data = section.data.filter((item) => matchesSearch(item.row, query))
+    const data = section.data.filter((item) => matchesSearch(item.row, query, section.title))
     // Only matching rows: a creation has no name to match yet.
     return data.length > 0
       ? [{ ...section, data, count: data.length, pendingCreations: undefined }]

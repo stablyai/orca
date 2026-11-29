@@ -9,7 +9,7 @@ import {
   type WorkspaceRowFactReader
 } from '../../../../src/shared/workspace-view/workspace-row-filters'
 import {
-  nameSearchMatches,
+  filterByNameSearch,
   prepareNameSearchQuery
 } from '../../../../src/shared/palette-match/name-search-match'
 import type { FilterState, Worktree } from './workspace-list-types'
@@ -96,5 +96,5 @@ export function filterWorktrees(
   if (!q) {
     return result
   }
-  return result.filter((w) => nameSearchMatches(q, [w.displayName, w.branch, w.repo]))
+  return filterByNameSearch(result, q, (w) => [w.displayName, w.branch, w.repo])
 }

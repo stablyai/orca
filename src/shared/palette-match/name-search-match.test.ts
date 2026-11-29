@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { nameSearchMatches, prepareNameSearchQuery } from './name-search-match'
+import { filterByNameSearch, prepareNameSearchQuery } from './name-search-match'
 
-function matches(query: string, fields: string[]): boolean {
+function search(query: string, rows: string[][]): string[][] {
   const prepared = prepareNameSearchQuery(query)
   if (!prepared) {
     throw new Error(`query "${query}" did not prepare`)
   }
-  return nameSearchMatches(prepared, fields)
+  return filterByNameSearch(rows, prepared, (fields) => fields)
 }
 
-describe('nameSearchMatches', () => {
+describe('filterByNameSearch', () => {
   it.each([
     ['labcluster', ['lab cluster'], true],
     ['labcluster', ['lab-cluster'], true],
@@ -27,6 +27,11 @@ describe('nameSearchMatches', () => {
     ['lab cluster '.repeat(200), ['lab cluster'], false],
     [Array.from({ length: 20 }, (_, i) => `w${i}`).join(' '), ['lab cluster'], false]
   ])('%s in %j -> %s', (query, fields, expected) => {
-    expect(matches(query, fields)).toBe(expected)
+    expect(search(query, [fields]).length > 0).toBe(expected)
+  })
+
+  it('tries typos only when no row matches exactly, as the desktop palette does', () => {
+    expect(search('labcluster', [['lab cluster'], ['lab closter']])).toEqual([['lab cluster']])
+    expect(search('labclustr', [['lab cluster'], ['billing api']])).toEqual([['lab cluster']])
   })
 })

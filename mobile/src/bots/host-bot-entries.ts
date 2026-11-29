@@ -18,9 +18,8 @@ import {
 import { parseWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import { composeWorktreeHostIdentity } from '../../../src/shared/worktree/host-qualified-identity'
 import {
-  nameSearchMatches,
-  prepareNameSearchQuery,
-  type NameSearchQuery
+  filterByNameSearch,
+  prepareNameSearchQuery
 } from '../../../src/shared/palette-match/name-search-match'
 import { getWorktreeDotStatus } from '../worktree/workspace-list/workspace-list-ordering'
 import type {
@@ -102,10 +101,6 @@ function phonePurposeSnippet(
         ranges: cut.ranges.map(({ start, end }) => ({ start: start - 1, end: end - 1 }))
       }
     : cut
-}
-
-function matches(row: Worktree, query: NameSearchQuery): boolean {
-  return nameSearchMatches(query, [row.displayName])
 }
 
 /** A worker line on a server other than its bot's names it; one on a down server dims. */
@@ -302,7 +297,9 @@ export function drawHostBotEntries(
       }
     }
     const placed = chatItems ?? lines.map(place)
-    const shownLines = nameQuery ? placed.filter((line) => matches(line.row, nameQuery)) : placed
+    const shownLines = nameQuery
+      ? filterByNameSearch(placed, nameQuery, (line) => [line.row.displayName])
+      : placed
     if (!nameMatches && !purposeMatch && shownLines.length === 0) {
       continue
     }
