@@ -125,34 +125,32 @@ export async function getGiteaPullRequestFileContents(
     headSha: string
   }
 ): Promise<GiteaPRFileContents> {
-  const empty: GiteaPRFileContents = {
-    original: '',
-    modified: '',
-    originalIsBinary: false,
-    modifiedIsBinary: false
-  }
   const repo = await resolveGiteaRepoTarget(target)
   if (!repo) {
-    return empty
+    throw new Error('Gitea repository not found')
   }
   const basePath = args.oldPath ?? args.path
+  const readSide = async (path: string, ref: string): Promise<string> => {
+    const text = await giteaRepoGetText(
+      repo,
+      `/repos/${encodedRepoPath(repo)}/raw/${encodePath(path)}`,
+      { searchParams: { ref } }
+    )
+    // Only an added or deleted side is legitimately empty; a failed read must reach the Retry UI.
+    if (text === null) {
+      throw new Error(`Could not read ${path} at ${ref}`)
+    }
+    return text
+  }
   const [original, modified] = await Promise.all([
-    args.status !== 'added'
-      ? giteaRepoGetText(repo, `/repos/${encodedRepoPath(repo)}/raw/${encodePath(basePath)}`, {
-          searchParams: { ref: args.baseSha }
-        })
-      : Promise.resolve(''),
-    args.status !== 'deleted'
-      ? giteaRepoGetText(repo, `/repos/${encodedRepoPath(repo)}/raw/${encodePath(args.path)}`, {
-          searchParams: { ref: args.headSha }
-        })
-      : Promise.resolve('')
+    args.status !== 'added' ? readSide(basePath, args.baseSha) : Promise.resolve(''),
+    args.status !== 'deleted' ? readSide(args.path, args.headSha) : Promise.resolve('')
   ])
   return {
-    original: original ?? '',
-    modified: modified ?? '',
-    originalIsBinary: looksBinary(original ?? ''),
-    modifiedIsBinary: looksBinary(modified ?? '')
+    original,
+    modified,
+    originalIsBinary: looksBinary(original),
+    modifiedIsBinary: looksBinary(modified)
   }
 }
 
