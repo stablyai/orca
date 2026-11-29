@@ -189,7 +189,7 @@ export function BotGroupMembersDialog({
           ? t('bots.groups.saving', 'Saving…')
           : group
             ? t('bots.groups.save', 'Save')
-            : t('bots.groups.create', 'Create')}
+            : t('bots.groups.create', 'Create group chat')}
       </Button>
     </>
   )
@@ -217,16 +217,16 @@ export function BotGroupMembersDialog({
             {group
               ? t('bots.groups.manageMembers', 'Manage members')
               : parentGroupName
-                ? t('bots.groups.newSubgroupTitle', 'New subgroup')
-                : t('bots.groups.newGroup', 'New group')}
+                ? t('bots.groups.newSubgroupTitle', 'New nested group chat')
+                : t('bots.groups.newGroup', 'New group chat')}
           </DialogTitle>
           {group || parentGroupName ? (
             <DialogDescription>
               {parentGroupName
-                ? t('bots.groups.newSubgroupDescription', 'Create a subgroup under {{name}}.', {
+                ? t('bots.groups.newSubgroupDescription', 'Create a group chat under {{name}}.', {
                     name: parentGroupName
                   })
-                : t('bots.groups.dialogDescription', 'Bots in a group share one room.')}
+                : t('bots.groups.dialogDescription', 'Bots share one conversation.')}
             </DialogDescription>
           ) : null}
         </DialogHeader>
@@ -253,7 +253,7 @@ export function BotGroupMembersDialog({
               spellCheck={false}
               value={name}
               maxLength={BOT_GROUP_NAME_MAX_LENGTH}
-              placeholder={t('bots.groups.namePlaceholder', 'Name your group')}
+              placeholder={t('bots.groups.namePlaceholder', 'Name your group chat')}
               onChange={(event) => setName(event.target.value)}
               onKeyDown={(event) => {
                 if (!takeSuggestionOnTab(event, suggestion, setName) && event.key === 'Enter') {
@@ -355,7 +355,7 @@ export function BotGroupMembersDialog({
                 })
               }
             >
-              {t('bots.groups.deleteGroup', 'Delete group')}
+              {t('bots.groups.deleteGroup', 'Delete group chat')}
             </Button>
           ) : null}
           {missing ? (
@@ -415,6 +415,6 @@ function missingText(missing: ReturnType<typeof botGroupMissing>): string | null
     : missing === 'pickOne'
       ? translate('bots.groups.pickOne', 'Pick a bot')
       : missing === 'nameIt'
-        ? translate('bots.groups.nameIt', 'Name the group')
+        ? translate('bots.groups.nameIt', 'Name the group chat')
         : null
 }

@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { callBotRpc } from '@/lib/bot-hosts'
-import { ChevronRight, FolderInput, FolderPlus, Trash2, Users } from 'lucide-react'
+import { ChevronRight, MessageSquarePlus, Move, Trash2, Users } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { toast } from 'sonner'
@@ -146,12 +146,12 @@ export function BotGroupRow({
             {t('bots.groups.manageMembersMenu', 'Manage members…')}
           </ContextMenuItem>
           <ContextMenuItem disabled={!onCreateChild} onSelect={onCreateChild}>
-            <FolderPlus className="size-3.5" />
-            {t('bots.groups.newSubgroup', 'New subgroup…')}
+            <MessageSquarePlus className="size-3.5" />
+            {t('bots.groups.newSubgroup', 'New nested group chat…')}
           </ContextMenuItem>
           <ContextMenuItem onSelect={onMove}>
-            <FolderInput className="size-3.5" />
-            {t('bots.groups.moveGroupMenu', 'Move group…')}
+            <Move className="size-3.5" />
+            {t('bots.groups.moveGroupMenu', 'Move group chat…')}
           </ContextMenuItem>
         </>
       }
@@ -160,7 +160,7 @@ export function BotGroupRow({
           <ContextMenuSeparator />
           <ContextMenuItem variant="destructive" onSelect={onDelete}>
             <Trash2 className="size-3.5" />
-            {t('bots.groups.deleteGroupMenu', 'Delete group…')}
+            {t('bots.groups.deleteGroupMenu', 'Delete group chat…')}
           </ContextMenuItem>
         </>
       }

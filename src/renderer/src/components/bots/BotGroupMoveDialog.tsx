@@ -42,10 +42,14 @@ export function BotGroupMoveDialog({
   return (
     <BotFolderMoveDialog
       open
-      title={t('bots.groups.moveGroupTitle', 'Move group')}
-      description={t('bots.groups.moveGroupDescription', 'Choose a parent for {{name}}.', {
-        name: group.name
-      })}
+      title={t('bots.groups.moveGroupTitle', 'Move group chat')}
+      description={t(
+        'bots.groups.moveGroupDescription',
+        'Move {{name}} under another group chat or to the top level.',
+        {
+          name: group.name
+        }
+      )}
       destinations={[{ id: null, name: t('bots.folders.root', 'Top level'), depth: 0 }, ...choices]}
       value={choices.some(({ id }) => id === currentParent) ? currentParent : null}
       onOpenChange={(open) => {
