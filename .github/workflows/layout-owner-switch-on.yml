@@ -145,6 +145,8 @@ jobs:
       # Built to a path the app does not look at by default; the spec helpers point the app at it.
       - name: Build the linux-x64-glibc orcad template
         run: |
+          # The server bundle needs a phone web page; these specs never load it.
+          node config/scripts/build/mobile-web-app/write-placeholder-mobile-web-bundle.mjs
           pnpm build:orcad-prebuilds
           pnpm build:orcad-prebuilds --require-slots linux-x64-glibc
           node config/scripts/orcad-distribution/template/build-orcad-template.mjs --targets linux-x64-glibc
