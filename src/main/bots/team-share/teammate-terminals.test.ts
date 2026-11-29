@@ -274,6 +274,16 @@ it('tells only a terminal’s own list’s devices of its bells and titles', asy
   expect(new Set(mates$().map((batch) => [batch.ptyId, batch.worktreeId].join(' ')))).toEqual(
     new Set([`${mates.ptyId} ${r.workspace}`])
   )
+  // One emitted before its pane is recorded names no workspace; its minted id still places it.
+  r.runtime['clientEvents'].emit({
+    type: 'terminalSideEffects',
+    batch: { ptyId: mates.ptyId, seq: 9001, facts: [{ kind: 'bell' }] }
+  })
+  await vi.waitFor(() =>
+    expect(mates$()).toContainEqual(
+      expect.objectContaining({ ptyId: mates.ptyId, seq: 9001, worktreeId: r.workspace })
+    )
+  )
   // A terminal no one can place (no record, an id minted in no workspace) is no one's news.
   r.runtime['clientEvents'].emit({
     type: 'terminalSideEffects',
