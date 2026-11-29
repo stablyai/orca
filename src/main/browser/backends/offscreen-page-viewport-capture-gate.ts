@@ -61,7 +61,12 @@ export async function changeOffscreenPageViewport<T>(
     await gate.viewportChange
   }
   const run = (async () => {
-    await settleWithin(Promise.allSettled(gate.captures), CAPTURE_SETTLE_LIMIT_MS)
+    const pendingCaptures = [...gate.captures]
+    await settleWithin(Promise.allSettled(pendingCaptures), CAPTURE_SETTLE_LIMIT_MS)
+    // A capture still pending past the limit is hung; later changes must not wait on it again.
+    for (const capture of pendingCaptures) {
+      gate.captures.delete(capture)
+    }
     const result = await change()
     if (!page.isDestroyed()) {
       await settleWithin(

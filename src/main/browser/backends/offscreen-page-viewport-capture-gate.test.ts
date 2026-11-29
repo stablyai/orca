@@ -91,4 +91,27 @@ describe('offscreen page viewport and capture gate', () => {
       vi.useRealTimers()
     }
   })
+
+  it('waits on a hung capture once, not before every later viewport change', async () => {
+    vi.useFakeTimers()
+    try {
+      const page = offscreenPage(Promise.resolve())
+      void captureOffscreenPage(page, () => new Promise<void>(() => {}))
+      let sent = 0
+      const first = changeOffscreenPageViewport(page, async () => {
+        sent += 1
+      })
+      await vi.advanceTimersByTimeAsync(1_000)
+      await first
+      expect(sent).toBe(1)
+      const second = changeOffscreenPageViewport(page, async () => {
+        sent += 1
+      })
+      await vi.advanceTimersByTimeAsync(0)
+      await second
+      expect(sent).toBe(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
