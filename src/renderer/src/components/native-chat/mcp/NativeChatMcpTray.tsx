@@ -306,7 +306,16 @@ function McpTrayStatus({ state, checking }: McpTrayViewProps): React.JSX.Element
           : null
   if (line !== null) {
     if (state.result.status === 'failed') {
-      return <span className="block break-words text-muted-foreground">{line}</span>
+      return (
+        <span
+          role="region"
+          aria-label={t('components.native-chat.mcp.readFailed', 'Couldn’t load')}
+          tabIndex={0}
+          className="scrollbar-sleek block max-h-20 overflow-y-auto break-words text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
+          {line}
+        </span>
+      )
     }
     return (
       <>

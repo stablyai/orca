@@ -67,6 +67,7 @@ function fixture(
     manageable?: boolean
     agentLabel?: string
     width?: number
+    shortViewport?: boolean
     language?: 'en' | 'de' | 'ru'
   } = {}
 ) {
@@ -83,7 +84,13 @@ function fixture(
         }
       : undefined,
     render: () => (
-      <div className="native-chat-appearance bg-background py-3">
+      <div
+        className={
+          options.shortViewport
+            ? 'native-chat-appearance flex h-105 flex-col justify-end bg-background py-3'
+            : 'native-chat-appearance bg-background py-3'
+        }
+      >
         {options.underGoal ? (
           <NativeChatThreadGoalBanner
             goal={GOAL}
@@ -178,6 +185,18 @@ export const failedLong360 = fixture(
     }
   },
   { width: 360, manageable: true, language: 'en' }
+)
+export const failedVeryLong360Short = fixture(
+  {
+    result: {
+      status: 'failed',
+      message: `Couldn’t read servers: ${'The connection to the host timed out. '.repeat(8)}`.slice(
+        0,
+        300
+      )
+    }
+  },
+  { width: 360, shortViewport: true, manageable: true, language: 'en' }
 )
 export const failedGerman360 = fixture(
   { result: { status: 'failed', message: null } },
