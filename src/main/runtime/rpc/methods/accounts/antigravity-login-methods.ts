@@ -1,10 +1,35 @@
-import { defineMethod, defineStreamingMethod } from '../../core'
+import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
 import { AntigravityLoginUnsubscribeParams } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
 import {
   agyLoginRevision,
   followAgyLoginChanges
 } from '../../../../antigravity/agy-login-change-watch'
-import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
+
+/** Ends with its connection, an aborted request, or `accounts.antigravityLoginUnsubscribe` naming
+ *  its request id, which a remote client sharing its control connection sends. */
+function bindLoginStream(
+  ctx: RpcContext,
+  subscriptionId: string,
+  onClose: () => void
+): { isClosed: () => boolean } {
+  let closed = false
+  const onAbort = (): void => registration.releaseIfCurrent()
+  const registration = ctx.runtime.registerOwnedSubscriptionCleanup(
+    subscriptionId,
+    () => {
+      closed = true
+      ctx.signal?.removeEventListener('abort', onAbort)
+      onClose()
+    },
+    ctx.connectionId,
+    ctx.requestId
+  )
+  ctx.signal?.addEventListener('abort', onAbort, { once: true })
+  if (ctx.signal?.aborted) {
+    onAbort()
+  }
+  return { isClosed: () => closed }
+}
 
 /** Settings' host account rows follow agy's stored login through these, so they show a login
  *  agy wrote elsewhere (a terminal sign-in, a token refresh) without a Refresh. */
@@ -18,8 +43,7 @@ export const ANTIGRAVITY_LOGIN_METHODS = [
       const frame = ctx.requestId ? `:${ctx.requestId}` : ''
       const subscriptionId = `antigravityLogin:${ctx.connectionId ?? 'local'}${frame}`
       let dispose = (): void => {}
-      // A remote client shares its control connection, so it ends the stream by its request id.
-      const stream = bindStructuredAgentSessionStream(ctx, subscriptionId, () => dispose(), true)
+      const stream = bindLoginStream(ctx, subscriptionId, () => dispose())
       if (stream.isClosed()) {
         return
       }

@@ -10,12 +10,19 @@ import { useOnLaterChange } from './use-on-later-change'
 
 // Saving the current login (as a sign-in does before it starts) changes the active account, and
 // its token expiring changes its state, but neither changes the login, so they aren't in the key.
-function loginKey(state: AntigravityAccountState | null): string | null {
+// A login with no name can't be told from the next one by name, so the host's count of changes to
+// agy's stored login stands in for it.
+function loginKey(state: AntigravityAccountState | null, revision: string | null): string | null {
   if (!state) {
     return null
   }
   const current = state.currentAccount
-  return current ? [current.subject, current.email].join('|') : 'signedOut'
+  if (!current) {
+    return 'signedOut'
+  }
+  return current.subject === null && current.email === null
+    ? `unnamed|${revision ?? ''}`
+    : [current.subject, current.email].join('|')
 }
 
 /** Whether the window is shown, counting macOS's stale hidden state once input proves it shown. */
@@ -137,18 +144,25 @@ export function useAgyLoginChange(
       latestReread.current()
     }
   }, [login])
-  useOnLaterChange(loginKey(state), loginChanged)
+  // The stream's count, without which stream it came on, so a reconnect isn't a change.
+  useOnLaterChange(loginKey(state, login?.split(':')[1] ?? null), loginChanged)
   const left = expiresIn(state)
   const shownLogin = state?.currentAccount ?? null
+  // When the host answered: a window shown again counts down from then, not afresh.
+  const answered = useRef<{ login: object | null; at: number }>({ login: null, at: 0 })
   // Each answer sets the timer again from the host's count, so a capped wait or a clock that differs
   // from the host's re-reads until it says Expired; a read that fails leaves the rows, and sets nothing.
   useEffect(() => {
+    if (answered.current.login !== shownLogin) {
+      answered.current = { login: shownLogin, at: Date.now() }
+    }
     if (left === null || !visible || shownLogin === null) {
       return
     }
+    const remaining = left - (Date.now() - answered.current.at)
     const timer = setTimeout(
       () => latestReread.current(),
-      Math.min(Math.max(left, 0) + 1000, LONGEST_TIMEOUT_MS)
+      Math.min(Math.max(remaining, 0) + 1000, LONGEST_TIMEOUT_MS)
     )
     return () => clearTimeout(timer)
   }, [left, visible, shownLogin])
