@@ -12,12 +12,14 @@ import { ancestorStatusAfterChildWorkStarts } from '../../../../shared/workspace
 
 // A child record older than this was not opened just now (a restart or a host reconnect lists it again).
 const NEW_CHILD_WINDOW_MS = 5 * 60_000
+// A paired host stamps the record with its own clock.
+const HOST_CLOCK_SLACK_MS = 60_000
 
 type ChildWork = {
   /** Children already listed; anything else is new to this window. */
   known: Set<string>
-  /** Hosts whose children were listed once: a host listed for the first time (startup, a
-   * reconnect) is a snapshot of existing work, not a start, so it only sets the baseline. */
+  /** Hosts whose catalog was listed in the previous pass: a host listed for the first time
+   * (startup, a reconnect) is a snapshot of existing work, not a start, so it only sets the baseline. */
   baselineHosts: Set<string>
   working: Set<string>
   /** When this window started watching; only children created after it count as opened here. */
@@ -68,11 +70,18 @@ function reopenDoneAncestors(
 function collectChildren(
   state: AppState,
   childrenByParent: ReadonlyMap<string, readonly Worktree[]>
-): { children: Worktree[]; parentOf: Map<string, Worktree>; idCount: Map<string, number> } {
+): {
+  children: Worktree[]
+  parentOf: Map<string, Worktree>
+  idCount: Map<string, number>
+  listedHosts: Set<string>
+} {
   const rows = buildRowsByHostIdentity(state.worktreesByRepo, state.folderWorkspaces)
   const idCount = new Map<string, number>()
+  const listedHosts = new Set<string>()
   for (const row of rows.values()) {
     idCount.set(row.id, (idCount.get(row.id) ?? 0) + 1)
+    listedHosts.add(row.hostId ?? 'local')
   }
   const parentOf = new Map<string, Worktree>()
   const children: Worktree[] = []
@@ -85,19 +94,17 @@ function collectChildren(
       }
     }
   }
-  return { children, parentOf, idCount }
+  return { children, parentOf, idCount, listedHosts }
 }
 
 function onLineageOrAgentChange(state: AppState, work: ChildWork, seedOnly: boolean): void {
   const childrenByParent = selectSidebarChildrenByParentIdentity(state, readRuntimeStatuses())
-  const { children, parentOf, idCount } = collectChildren(state, childrenByParent)
+  const { children, parentOf, idCount, listedHosts } = collectChildren(state, childrenByParent)
   const now = Date.now()
   const working = new Set<string>()
-  const listedHosts = new Set<string>()
   for (const child of children) {
     const identity = getWorktreeHostIdentity(child)
     const host = child.hostId ?? 'local'
-    listedHosts.add(host)
     // Activity is keyed by raw id: the edge is tracked on the raw reading, so a same-id row leaving
     // is no start, but only a unique id may trigger, since a same-id copy could be the one working.
     const rawWorking = state.agentStatusByPaneKey.projection.summary(child.id).hasLiveWorking
@@ -110,11 +117,12 @@ function onLineageOrAgentChange(state: AppState, work: ChildWork, seedOnly: bool
       continue
     }
     const createdAt = lineageCreatedAt(state, child)
-    // Created after this window started watching: a child found later by a staged listing is older.
+    // Created after this window started watching (with slack for another host's clock): a child
+    // that a later listing stage reveals is older than that.
     const justOpened =
       !wasKnown &&
       createdAt !== undefined &&
-      createdAt >= work.startedAt &&
+      createdAt >= work.startedAt - HOST_CLOCK_SLACK_MS &&
       now - createdAt < NEW_CHILD_WINDOW_MS
     // Rising edges only: a parent the user moves to Done while a child works stays there.
     const startedWorking =
@@ -123,7 +131,8 @@ function onLineageOrAgentChange(state: AppState, work: ChildWork, seedOnly: bool
       reopenDoneAncestors(state, identity, parentOf, work.pending)
     }
   }
-  // A host that drops out (disconnect) sets a new baseline when it is listed again.
+  // Baseline per host catalog, children or not; a host that drops out (disconnect) sets a new
+  // baseline when it is listed again.
   work.baselineHosts = listedHosts
   work.working = working
 }
