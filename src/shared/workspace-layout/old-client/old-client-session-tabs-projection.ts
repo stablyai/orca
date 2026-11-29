@@ -1,11 +1,11 @@
 // COMPAT(layout-owner): session.tabs rows for phones and older desktops; remove once no supported client (phone or older desktop) speaks session.tabs.
 // Preserve session.tabs row/ID/group shapes for older phones/desktops. Runtime adds live handles/status/theme/drafts/certificate errors/document versions and publication fences.
 
+import { browserRow } from './old-client-session-browser-row'
 import { defaultAgentChatLabel } from '../../agent-session/conversation-naming/agent-session-chat-label'
 import { resolveTerminalTabTitle } from '../tab-groups/tab-title-resolution'
 import type {
   RuntimeMobileSessionAgentTab,
-  RuntimeMobileSessionBrowserTab,
   RuntimeMobileSessionSnapshotTab,
   RuntimeMobileSessionTerminalTab
 } from '../../remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -20,11 +20,7 @@ import { diffTabRow, editorTabRow } from './old-client-session-editor-rows'
 import { agentSessionRowId, publishedTabOrderId, terminalRowId } from './old-client-session-row-ids'
 import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-tree'
 import { groupsInLayoutOrder } from './old-client-group-order'
-import {
-  BLANK_BROWSER_TAB_STATE,
-  type DesktopLayoutView,
-  type LayoutContentFacts
-} from '../persistence/workspace-layout-beside'
+import type { DesktopLayoutView, LayoutContentFacts } from '../persistence/workspace-layout-beside'
 import type {
   LayoutContentTab,
   LayoutTab,
@@ -280,31 +276,6 @@ function recordOf(
     return value ? [[key, value] as const] : []
   })
   return entries.length > 0 ? Object.fromEntries(entries) : undefined
-}
-
-function browserRow(tab: LayoutContentTab, scope: Scope): RuntimeMobileSessionBrowserTab | null {
-  const record = scope.workspace.browserTabs?.find((entry) => entry.id === tab.entityId)
-  const live = scope.facts.browserTabs[scope.key]?.[tab.entityId] ?? BLANK_BROWSER_TAB_STATE
-  // Document grants are desktop-specific; older clients would incorrectly treat them as ordinary web pages.
-  // A desktop-hosted page runs in that desktop's webview: its host's rows show it, never a blank one.
-  if (live.docLocation || record?.clientHost) {
-    return null
-  }
-  return {
-    type: 'browser',
-    id: tab.id,
-    title: live.title || live.url || 'Browser',
-    browserWorkspaceId: tab.entityId,
-    browserPageId: live.activePageId ?? record?.pageIds?.[0] ?? null,
-    url: live.url || 'about:blank',
-    loading: live.loading,
-    canGoBack: live.canGoBack,
-    canGoForward: live.canGoForward,
-    loadError: live.loadError,
-    color: tab.color ?? null,
-    isPinned: tab.isPinned === true,
-    isActive: scope.activeTabId === tab.id
-  }
 }
 
 /** The row names its agent; a chat tab whose agent is unknown has nothing to open. */
