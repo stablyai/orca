@@ -128,7 +128,7 @@ describe('bot SQLite partial/covering index query plans', () => {
          WHERE status = 'needs_you'`
     )
     expect(
-      needsYouPlan.some((line) => line.includes('USING COVERING INDEX idx_items_needs_you'))
+      needsYouPlan.some((line) => line.includes('USING COVERING INDEX idx_items_needs_you_covering'))
     ).toBe(true)
     expect(needsYouPlan.some((line) => /^SCAN items$/.test(line))).toBe(false)
 
@@ -159,7 +159,7 @@ describe('bot SQLite partial/covering index query plans', () => {
     expect(waitingPlan.some((line) => /^SCAN items$/.test(line))).toBe(false)
   })
 
-  it('migrates a v4 bot-items database to v5 with partial covering status indexes', () => {
+  it('adds the covering status indexes to a shipped bot-items file without changing its version', () => {
     const db = new SyncDatabase(':memory:')
     for (const [step, sql] of BOT_ITEMS_MIGRATIONS.slice(0, 4).entries()) {
       db.exec(sql)
@@ -170,7 +170,7 @@ describe('bot SQLite partial/covering index query plans', () => {
       VALUES ('u_wait', 1, 'bot-1', 'home', '{"kind":"home"}', 'Wait', 'waiting', 1, 1, 100, 50, 100, 1)`)
 
     expect(migrateBotItems(db)).toBe(true)
-    expect(Number(db.pragma('user_version', { simple: true }))).toBe(BOT_ITEMS_MIGRATIONS.length)
+    expect(Number(db.pragma('user_version', { simple: true }))).toBe(4)
 
     const store = new BotItemsStore(db, false)
     disposables.push(store)
@@ -180,7 +180,7 @@ describe('bot SQLite partial/covering index query plans', () => {
         db,
         `SELECT owner_bot_id, last_activity_at, snoozed_until, others_last_event_id FROM items
            WHERE status = 'needs_you'`
-      ).some((line) => line.includes('USING COVERING INDEX idx_items_needs_you'))
+      ).some((line) => line.includes('USING COVERING INDEX idx_items_needs_you_covering'))
     ).toBe(true)
   })
 })
