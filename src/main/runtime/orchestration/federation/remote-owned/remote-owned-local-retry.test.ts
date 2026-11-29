@@ -250,3 +250,30 @@ it('moves a retry back to the server after a server attempt and a stopped retry 
     expect(server.db.getDispatchContext(s1.taskId)?.id).not.toBe(s1.dispatchId)
   })
 })
+
+it("settles the Task here from a server's failed-start answer, so the same Task can be retried", async () => {
+  await withPairedServer(async ({ home, server, startOnServer }) => {
+    vi.mocked(server.runtime.createTerminal).mockRejectedValueOnce(
+      new Error('ENOSPC: no space left on device')
+    )
+    // The server's queue never comes home: only its answer to the start settles anything here.
+    const failed = await startOnServer({ spec: 'fails there', agent: 'codex' }, 'req_fail')
+    if (!isStartReceipt(failed) || !('taskId' in failed) || typeof failed.taskId !== 'string') {
+      throw new Error('expected a start receipt from the server')
+    }
+    expect(failed).toMatchObject({ state: 'failed' })
+    expect(getRemoteDispatch(home.db, failed.dispatchId)).toMatchObject({
+      status: 'failed',
+      worker_state: 'failed',
+      last_failure: expect.stringContaining('ENOSPC')
+    })
+    expect(home.db.getTask(failed.taskId)?.status).toBe('failed')
+
+    const retried = await startOnServer(
+      { task: failed.taskId, retryOf: failed.dispatchId },
+      'req_retry_failed'
+    )
+    expect(retried).toMatchObject({ state: 'ready', taskId: failed.taskId })
+    expect(home.db.getTask(failed.taskId)?.status).toBe('dispatched')
+  })
+})
