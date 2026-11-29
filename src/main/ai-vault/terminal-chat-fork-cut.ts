@@ -7,9 +7,12 @@ import type {
 import { claudeDestinationBucket } from '../claude/transcripts/claude-conversation-copy'
 import { materializeClaudeConversationTranscript } from '../claude/transcripts/claude-rewind-transcript'
 import { homedir } from 'node:os'
-import { getClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
+import {
+  getClaudeProfileRouter,
+  getClaudeWslProfileRouter
+} from '../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { resolveSessionFilePath } from '../native-chat/session-file-resolver'
-import { isWslUncPath } from '../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
 
 /** A terminal Claude chat's fork: a new conversation ending at one transcript entry, placed in the
  *  project folder Claude resumes from (the destination worktree's, or the source's). Null when the
@@ -29,7 +32,7 @@ export async function copyTerminalChatForkCut(
   // Sessions sit in <home>/projects/<bucket>/<id>.jsonl; the copy goes where the new terminal's
   // Claude resumes from: the launch's home and the destination worktree's bucket.
   const bucket = claudeDestinationBucket(args.destinationCwd) ?? basename(dirname(args.filePath))
-  const destinationDirectory = join(claudeTerminalLaunchProjectsDir(args.filePath), bucket)
+  const destinationDirectory = join(await claudeTerminalLaunchProjectsDir(args.filePath), bucket)
   await mkdir(destinationDirectory, { recursive: true })
   const copy = await materializeClaudeConversationTranscript({
     sourcePath: args.filePath,
@@ -49,13 +52,13 @@ export async function copyTerminalChatForkCut(
 }
 
 /** The projects folder of the Claude home a new terminal launches with (the routed account's, or
- *  the system default); the source's own home for a WSL chat or when routing is unavailable. */
-function claudeTerminalLaunchProjectsDir(sourcePath: string): string {
-  if (isWslUncPath(sourcePath)) {
-    return dirname(dirname(sourcePath))
-  }
+ *  the system default; for a WSL chat, its distro's); the source's own home when routing is unavailable. */
+async function claudeTerminalLaunchProjectsDir(sourcePath: string): Promise<string> {
+  const wsl = parseWslUncPath(sourcePath)
   try {
-    const home = getClaudeProfileRouter()?.preparation().configDir
+    const home = wsl
+      ? (await getClaudeWslProfileRouter()?.preparation(wsl.distro))?.configDir
+      : getClaudeProfileRouter()?.preparation().configDir
     if (home) {
       return join(home, 'projects')
     }
