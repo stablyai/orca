@@ -126,6 +126,15 @@ export const BOT_ITEMS_MIGRATIONS: readonly string[] = [
   DROP TABLE item_links;
   ALTER TABLE item_links_next RENAME TO item_links;
   CREATE INDEX idx_item_links_ref ON item_links(kind, ref);
+  `,
+  // Cross-bot queries scan only live items of one status without touching closed history or table rows.
+  `
+  DROP INDEX IF EXISTS idx_items_needs_you;
+  CREATE INDEX idx_items_needs_you
+    ON items(owner_bot_id, last_activity_at, snoozed_until, others_last_event_id)
+    WHERE status = 'needs_you';
+  CREATE INDEX idx_items_working ON items(uid) WHERE status = 'working';
+  CREATE INDEX idx_items_waiting ON items(wait_event, uid) WHERE status = 'waiting';
   `
 ]
 

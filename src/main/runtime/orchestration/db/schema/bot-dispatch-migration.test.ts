@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import Database from '../../../../sqlite/sync-database'
 import { afterEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
+import { SCHEMA_VERSION } from '../contract-constants'
 import { createRootDispatch } from '../root-dispatch-test-fixture'
 
 const runId = 'run_legacy_local'
@@ -69,7 +70,7 @@ describe('v47-v48 bot dispatch migrations', () => {
   function expectCurrentSchema(path: string, seededTaskId?: string): void {
     const db = new OrchestrationDb(path)
     try {
-      expect(db.db.pragma('user_version', { simple: true })).toBe(52)
+      expect(db.db.pragma('user_version', { simple: true })).toBe(SCHEMA_VERSION)
       expect(db.hasColumn('dispatch_contexts', 'chat_lineage')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'progress_note')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'progress_updated_at')).toBe(true)
@@ -236,5 +237,51 @@ describe('v47-v48 bot dispatch migrations', () => {
     raw.close()
 
     expectCurrentSchema(path, taskId)
+  })
+
+  it('replaces v52 single-column creator-pane indexes with covering partial indexes on v53 upgrade', () => {
+    const path = dbPath()
+    const taskId = seedWithDispatch(path)
+    const raw = new Database(path)
+    raw.exec(`
+      DROP INDEX IF EXISTS idx_dispatch_creator_pane_key;
+      CREATE INDEX idx_dispatch_creator_pane_key
+        ON dispatch_contexts(creator_pane_key) WHERE creator_pane_key IS NOT NULL;
+      DROP INDEX IF EXISTS idx_remote_dispatches_creator_pane;
+      CREATE INDEX idx_remote_dispatches_creator_pane
+        ON remote_dispatches(creator_pane_key);
+    `)
+    raw.pragma('user_version = 52')
+    raw.close()
+
+    expectCurrentSchema(path, taskId)
+    const db = new OrchestrationDb(path)
+    try {
+      const indexSql = (name: string) => {
+        const row = db.db
+          .prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?")
+          .get(name)
+        return typeof row === 'object' &&
+          row !== null &&
+          'sql' in row &&
+          typeof row.sql === 'string'
+          ? row.sql
+          : ''
+      }
+      expect(indexSql('idx_dispatch_creator_pane_key')).toContain(
+        '(creator_pane_key, creator_orca_session_id)'
+      )
+      expect(indexSql('idx_dispatch_creator_pane_key')).toContain(
+        'WHERE creator_pane_key IS NOT NULL'
+      )
+      expect(indexSql('idx_remote_dispatches_creator_pane')).toContain(
+        '(creator_pane_key, creator_orca_session_id)'
+      )
+      expect(indexSql('idx_remote_dispatches_creator_pane')).toContain(
+        'WHERE creator_pane_key IS NOT NULL'
+      )
+    } finally {
+      db.close()
+    }
   })
 })
