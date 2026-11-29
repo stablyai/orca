@@ -1,7 +1,7 @@
 import React, { useCallback, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { SidebarActivityBadge } from './sidebar-activity-badge'
+import { SidebarActivityBadge, useSidebarActivitySummary } from './sidebar-activity-badge'
 import { activityThreadStatusId } from '@/components/activity/threads/activity-thread-presentation'
 import { Input } from '@/components/ui/input'
 import { useAppStore } from '@/store'
@@ -33,6 +33,7 @@ export type SidebarAgentsListProps = {
   query: string
   setQuery: (query: string) => void
   badgeTarget?: HTMLElement | null
+  badgeTooltipTarget?: HTMLElement | null
   optionsTarget?: HTMLElement | null
   scrollTopRef?: React.MutableRefObject<number>
 }
@@ -40,6 +41,7 @@ export type SidebarAgentsListProps = {
 export default function SidebarAgentsList({
   active = true,
   badgeTarget,
+  badgeTooltipTarget,
   ...listProps
 }: SidebarAgentsListProps): React.JSX.Element | null {
   useTranslation()
@@ -71,9 +73,13 @@ export default function SidebarAgentsList({
     }
   }
 
-  const badge = badgeTarget
-    ? createPortal(<SidebarActivityBadge counts={counts} />, badgeTarget)
-    : null
+  const summary = useSidebarActivitySummary(counts)
+  const badge = (
+    <>
+      {badgeTarget ? createPortal(<SidebarActivityBadge summary={summary} />, badgeTarget) : null}
+      {badgeTooltipTarget && summary ? createPortal(summary, badgeTooltipTarget) : null}
+    </>
+  )
   if (!active) {
     return badge
   }
@@ -96,7 +102,7 @@ function SidebarAgentsListBody({
   optionsTarget,
   scrollTopRef,
   threads
-}: Omit<SidebarAgentsListProps, 'active' | 'badgeTarget'> & {
+}: Omit<SidebarAgentsListProps, 'active' | 'badgeTarget' | 'badgeTooltipTarget'> & {
   threads: ReturnType<typeof useAgentPaneThreads>
 }): React.JSX.Element {
   const t = useTranslate()
