@@ -1,35 +1,38 @@
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { ExecutionHostHealth } from '../../../../../shared/execution-host/execution-host-health'
-import type { SidebarHostOption } from '@/components/sidebar/worktree-list/controls/sidebar-host-options'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 
-export type SessionMenuHostRow = {
-  option: SidebarHostOption
-  /** This chat runs here. */
-  current: boolean
-  /** Unreachable hosts stay listed so the user sees them, but can't start a session there. */
-  available: boolean
+export type SessionMenuHost = {
+  kind: 'local' | 'ssh' | 'runtime'
+  /** Null for this computer, which the caller names in the UI language. */
+  label: string | null
 }
 
-/** Connecting, waking or disconnected hosts recover on use; these need the user to fix them first. */
-const UNREACHABLE_HEALTH: ReadonlySet<ExecutionHostHealth> = new Set(['blocked', 'error'])
-
-function hostMatches(option: SidebarHostOption, hostId: ExecutionHostId): boolean {
-  return option.id === hostId || (option.aliasHostIds?.includes(hostId) ?? false)
-}
-
-/** The chat's host first, then this computer, then the rest by label; merged duplicates drop out. */
-export function sessionMenuHostRows(
-  options: readonly SidebarHostOption[],
-  currentHostId: ExecutionHostId | null
-): SessionMenuHostRow[] {
-  const rows = options
-    .filter((option) => !option.mergedIntoHostId)
-    .map((option) => ({
-      option,
-      current: currentHostId !== null && hostMatches(option, currentHostId),
-      available: !UNREACHABLE_HEALTH.has(option.health) && !option.wslUnavailable
-    }))
-  const rank = (row: SessionMenuHostRow): number =>
-    row.current ? 0 : row.option.kind === 'local' ? 1 : 2
-  return rows.sort((a, b) => rank(a) - rank(b) || a.option.label.localeCompare(b.option.label))
+/** Names the chat's own host from its id: a user rename first, then the paired server's or SSH
+ *  target's name, then the raw id. A missing or unparsable id is this computer. */
+export function sessionMenuHost(
+  hostId: ExecutionHostId | null,
+  known: {
+    runtimeEnvironments: readonly { id: string; name?: string | null }[]
+    sshTargetLabels: ReadonlyMap<string, string>
+    hostLabelOverrides?: ReadonlyMap<ExecutionHostId, string>
+  }
+): SessionMenuHost {
+  const parsed = parseExecutionHostId(hostId)
+  if (!parsed || parsed.kind === 'local') {
+    return { kind: 'local', label: known.hostLabelOverrides?.get('local') ?? null }
+  }
+  const override = hostId ? known.hostLabelOverrides?.get(hostId) : undefined
+  if (parsed.kind === 'ssh') {
+    return {
+      kind: 'ssh',
+      label: override ?? (known.sshTargetLabels.get(parsed.targetId) || parsed.targetId)
+    }
+  }
+  const environment = known.runtimeEnvironments.find((entry) => entry.id === parsed.environmentId)
+  return {
+    kind: 'runtime',
+    label: override ?? (environment?.name?.trim() || parsed.environmentId)
+  }
 }
