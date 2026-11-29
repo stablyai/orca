@@ -1,6 +1,6 @@
 // Perf contract: one worktree metadata write (terminal-use or sort stamps, unread flags) saved all three
 // metadata domains whole, so on a profile with about 4,000 worktrees every save re-serialized every row
-// on main and re-parsed, re-split and re-hashed it in the profile writer (perf/worktree-metadata-row-patches).
+// on main and re-parsed, re-split and re-hashed it in the profile writer (PR #52267).
 
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
