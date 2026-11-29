@@ -77,6 +77,11 @@ export function selectVisibleSidebarWorktreesMarkingHidden({
     ...facts,
     isArchived: (row) => facts.isArchived(row) || isWorktreeRetiredByRemoval(row)
   })
+  // Captured before any forcing, so a row forced twice still reads as filter-hidden.
+  const filteredIdentities =
+    forcedVisibleWorktreeIdentities && forcedVisibleWorktreeIdentities.length > 0
+      ? new Set(all.map(getWorktreeHostIdentity))
+      : undefined
 
   if (forcedVisibleWorktreeIds && forcedVisibleWorktreeIds.length > 0) {
     const includedIds = new Set(all.map((worktree) => worktree.id))
@@ -94,7 +99,9 @@ export function selectVisibleSidebarWorktreesMarkingHidden({
   const filterHiddenIdentities = addForcedIdentities(
     all,
     forcedVisibleWorktreeIdentities,
-    ancestorByIdentity
+    ancestorByIdentity,
+    rows,
+    filteredIdentities
   )
 
   // Append unranked/new rows until the next sortEpoch. Manual placement follows the parent, even if a hidden child ranks higher.
@@ -122,26 +129,36 @@ export function selectVisibleSidebarWorktreesMarkingHidden({
   return { worktrees, filterHiddenIdentities }
 }
 
-/** Appends each forced row the filters left out (never archived or in a hidden project). */
+/** Appends each forced row the filters left out (never archived, bot-listed or in a hidden project). */
 function addForcedIdentities(
   all: Worktree[],
   identities: readonly string[] | undefined,
-  ancestorByIdentity: ReadonlyMap<string, Worktree>
+  ancestorByIdentity: ReadonlyMap<string, Worktree>,
+  rows: readonly Worktree[],
+  filteredIdentities: ReadonlySet<string> | undefined
 ): ReadonlySet<string> {
-  if (!identities || identities.length === 0) {
+  if (!identities || identities.length === 0 || !filteredIdentities) {
     return NO_FILTER_HIDDEN_IDENTITIES
   }
+  // Rows arrive without bot-listed ones; ancestorByIdentity still holds them for lineage.
+  const catalog = new Set<string>(rows.map(getWorktreeHostIdentity))
   const listed = new Set<string>(all.map(getWorktreeHostIdentity))
-  const added = new Set<string>()
+  const hidden = new Set<string>()
   for (const identity of identities) {
-    const worktree = listed.has(identity) ? undefined : ancestorByIdentity.get(identity)
-    if (worktree && !isWorktreeRetiredByRemoval(worktree)) {
+    const worktree =
+      filteredIdentities.has(identity) || !catalog.has(identity)
+        ? undefined
+        : ancestorByIdentity.get(identity)
+    if (!worktree || isWorktreeRetiredByRemoval(worktree)) {
+      continue
+    }
+    hidden.add(identity)
+    if (!listed.has(identity)) {
       listed.add(identity)
-      added.add(identity)
       all.push(worktree)
     }
   }
-  return added.size > 0 ? added : NO_FILTER_HIDDEN_IDENTITIES
+  return hidden.size > 0 ? hidden : NO_FILTER_HIDDEN_IDENTITIES
 }
 
 const MAX_PACKED_RANK = 0xffff
