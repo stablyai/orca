@@ -358,7 +358,9 @@ export default function TabGroupPanel({
         data-tab-group-body-id={groupId}
         data-translucent-tab-body={
           activeTab?.contentType === 'terminal' ||
-          (activeTab && isStructuredTab(activeTab) && backdropActive)
+          (activeTab &&
+            (isStructuredTab(activeTab) || activeTab.contentType === 'room') &&
+            backdropActive)
             ? ''
             : undefined
         }

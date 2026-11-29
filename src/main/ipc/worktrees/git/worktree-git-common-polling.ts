@@ -1,6 +1,7 @@
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { BACKGROUND_WORKTREE_FS_CONCURRENCY } from '../../../lib/worktree-background-fs-semaphore'
 import { PRIMARY_CHECKOUT_METADATA_FILES } from './worktree-git-common-metadata-files'
 import { createOnDemandScanGate } from './worktree-git-common-on-demand-scan-gate'
 import {
@@ -23,8 +24,8 @@ import {
 // Ungated backstops bound missed same-granule index writes on coarse-timestamp filesystems.
 const INDEX_BACKSTOP_TICKS = 15
 
-// Match existing probe pools to bound fleet stat fanout without flooding libuv (#17828).
-const GIT_COMMON_SNAPSHOT_CONCURRENCY = 8
+// Share the global background FS semaphore so bulk polling cannot saturate Node's 4-thread libuv pool.
+const GIT_COMMON_SNAPSHOT_CONCURRENCY = BACKGROUND_WORKTREE_FS_CONCURRENCY
 
 async function snapshotStatusRefSignatures(
   paths: ReadonlySet<string>

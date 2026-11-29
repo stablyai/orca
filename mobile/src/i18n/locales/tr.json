@@ -17,6 +17,12 @@
       "switchFailed": "Hesap değiştirilemedi",
       "title": "Hesaplar",
       "useReset": "Sıfırlama hakkını kullan",
+      "antigravitySaved": "Kaydedilmiş Google hesabı",
+      "antigravityLaunchesUse": "Yeni agy oturumları bu hesabı kullanır",
+      "antigravityLoginNow": "agy'nin şu anki oturumu",
+      "antigravityChanged": "agy'nin kendi hesabı değişti. agy'yi başlatmadan önce kayıtlı bir hesabı yeniden seçin.",
+      "antigravitySwitched": "Hesap değiştirildi: {{account}}. Yeni sohbetler artık bu hesabı kullanıyor. Devam eden bir tur varsa sohbet bir sonraki mesajda bu hesaba geçer.",
+      "antigravitySwitchFailed": "Antigravity hesabı güncellenemedi.",
       "weeklyWindow": "7g",
       "pairingInvalidMessage": "Bilgisayardaki hesapları görmek için bu telefonu bilgisayarla yeniden eşleştirin.",
       "signedOut": "Oturum kapalı",
@@ -79,7 +85,8 @@
       "hideDetails": "Ayrıntıları gizle",
       "showDetails": "Ayrıntıları göster",
       "loading": "Ajan oturumları yükleniyor…",
-      "showAllAgents": "Tüm ajanları göster"
+      "showAllAgents": "Tüm ajanları göster",
+      "needsNewerOrca": "Ajan oturum geçmişi için daha yeni bir sürüm gerekiyor."
     },
     "resumeTarget": {
       "differentHost": "Bu oturum farklı bir sunucuya ait. Devam ettirmek için aynı sunucuda bir çalışma alanı açın.",
@@ -162,7 +169,8 @@
       "pairButton": "Eşleştir",
       "pairingFailed": "Eşleştirme yapılamadı: {{error}}",
       "pairThisComputer": "Bu bilgisayarla eşleştirilsin mi?",
-      "onlyYourOwn": "Yalnızca güvendiğiniz bir bilgisayarla eşleştirin."
+      "onlyYourOwn": "Yalnızca güvendiğiniz bir bilgisayarla eşleştirin.",
+      "pairNamedServer": "{{server}} ile eşleştirilsin mi?"
     },
     "pairScan": {
       "connecting": "Bağlanılıyor…",
@@ -498,6 +506,8 @@
       "safetyReviewApproved": "{{agent}} bu işleme onay verdi. Ayrıntıları görüntüleyin.",
       "safetyReview": "{{agent}} bir güvenlik incelemesi uyarısı bildirdi. Ayrıntıları görüntüleyin.",
       "truncatedResponse": "Sağlayıcı yanıtı kısaltıldı (özgün boyut: {{bytes}} bayt).",
+      "accountSwitch": "Bu tur {{from}} hesabıyla tamamlanıyor. Sonraki mesajınızda {{to}} kullanılacak.",
+      "accountNotMoved": "Bu sohbet {{to}} hesabına taşınamadı: {{reason}}",
       "modelFallback": "Claude model değiştirdi: {{from}} → {{to}}.",
       "signIn": "Oturum aç",
       "signInHint": "Bu sohbeti çalıştıran bilgisayarda bir terminal açar",
@@ -787,6 +797,8 @@
       "windowWeekly": "haftalık",
       "windowWeeklyModel": "haftalık model",
       "switchAccount": "Hesap değiştir",
+      "accounts": "Hesaplar",
+      "accountUnavailable": "Bu sohbet başka bir hesaba taşınamaz. Bunun yerine sohbeti başka bir ajana devredin.",
       "autoContinueCancelFailed": "Otomatik devam iptal edilemedi. Tekrar deneyin.",
       "autoContinueCancel": "Devam etme",
       "statusResetAt": "{{time}} saatinde sıfırlandı",
@@ -882,6 +894,8 @@
     "mcp": {
       "status": {
         "notStarted": "Başlatılmadı",
+        "commandNotFound": "Komut bulunamadı",
+        "unreachable": "{{host}} adresine ulaşılamıyor",
         "connected": "Bağlı",
         "failed": "Başarısız",
         "failedReason": "Başarısız: {{error}}",
@@ -914,6 +928,10 @@
       "toggleLabel": "{{name}} kullan",
       "actionFailed": "İşlem gerçekleştirilemedi. Yeniden deneyin.",
       "openAgain": "Yeniden aç",
+      "copyLink": "Bağlantıyı kopyala",
+      "copyFailed": "Bağlantı kopyalanamadı.",
+      "finishInBrowser": "Kopyalanan bağlantıyı tarayıcınızda açıp işlemi orada tamamlayın, ardından “Bitti” düğmesine dokunun.",
+      "signInUnfinishedInBrowser": "Oturum açma henüz tamamlanmadı. Tarayıcınızda tamamlayıp “Bitti” düğmesine dokunun.",
       "pastePlaceholder": "Adresi yapıştırın",
       "pasteLabel": "Oturum açma sayfasının adresi",
       "finish": "Tamamla",
@@ -927,7 +945,8 @@
       },
       "pasteHint": "Tarayıcı yüklenmeyen bir sayfaya yönlendiğinde adresi kopyalayıp buraya yapıştırın.",
       "manage": "MCP sunucularını yönet",
-      "stillFailing": "Yeniden bağlandıktan sonra hâlâ başarısız."
+      "stillFailing": "Yeniden bağlandıktan sonra hâlâ başarısız.",
+      "needsNewerOrca": "MCP sunucularını burada yönetmek için {{host}} üzerindeki Orca'yı güncelleyin."
     },
     "restartNote": {
       "continued": "Orca, yeniden başlatmanın ardından bu ajandan devam etmesini istedi. İsteminiz yeniden gönderilmedi.",
@@ -1590,7 +1609,8 @@
       "credentialUnreadable": "Jira bağlantısı kayıtlı ancak okunamıyor: {{credentialError}}",
       "connectTitle": "Jira hesabını bağla",
       "connectMessage": "Sana atanan Jira kayıtlarına göz at ve doğrudan Görevler’den çalışmaya başla.",
-      "connect": "Jira’yı bağla"
+      "connect": "Jira’yı bağla",
+      "needsNewerOrca": "Jira için daha yeni bir sürüm gerekiyor."
     },
     "markdownBlocks": {
       "copyCode": "Kodu kopyala",
@@ -2244,6 +2264,7 @@
       "loading": "Dosyalar yükleniyor…",
       "searching": "Aranıyor…",
       "searchPlaceholder": "Dosyalarda ara",
+      "inFiles": "Dosya içeriğinde",
       "newEntry": "Yeni",
       "add": "Ekle"
     },
@@ -2255,6 +2276,7 @@
       "loading": "Yükleniyor…",
       "openFolder": "{{name}} klasörünü aç",
       "previewFile": "{{name}} dosyasını önizle",
+      "openAtLine": "{{name}} dosyasını {{line}}. satırda aç",
       "retryLoading": "{{path}} klasörünü yüklemeyi yeniden dene",
       "showMore": "{{rows}} tane daha göster"
     },
@@ -2309,6 +2331,9 @@
       "lost_other": "{{count}} dosya yüklenmedi: telefon onları bıraktı. Yeniden seçin.",
       "nameTaken": "Ad kullanımda · Seçmek için dokunun",
       "workspaceRoot": "çalışma alanının kökü",
+      "lost": "{{count}} dosya yüklenmedi: telefon onları bıraktı. Yeniden seçin.",
+      "uploaded": "{{count}} dosya {{folder}} klasörüne yüklendi",
+      "clashTitleSeveral": "{{count}} dosya {{folder}} içinde zaten var",
       "unconfirmed": "Yükleme doğrulanamadı. Klasörü kontrol edin."
     },
     "fileMarkdownPreview": {
@@ -2361,6 +2386,18 @@
       "saveArtifact": "Terminal çıktısını kaydet",
       "saveFailed": "Dosya kaydedilemedi",
       "stay": "Kal",
+      "saveFile": "Dosyayı kaydet",
+      "editFile": "Dosyayı düzenle",
+      "changedOnComputer": "{{computer}} üzerinde değişti",
+      "changedSinceOpened": "Siz açtıktan sonra değişti",
+      "deletedOnComputer": "{{computer}} üzerinde silindi",
+      "deletedSinceOpened": "Siz açtıktan sonra silindi",
+      "reloadConfirmTitle": "Değişikliklerinizden vazgeçilip en son sürüm yüklensin mi?",
+      "reload": "Yeniden yükle",
+      "overwrite": "Üzerine yaz",
+      "notUtf8": "Bu dosya UTF-8 metni olmadığı için buradan kaydedilemez",
+      "cannotOverwrite": "Diskteki dosya artık burada düzenlenemiyor",
+      "tooLargeToSave": "Telefonunuzdan kaydedilemeyecek kadar büyük",
       "title": "Önizleme"
     },
     "filePreviewSourceText": {
@@ -2405,7 +2442,8 @@
       "scheduled": "Zamanlanmış",
       "showFor": "Otomasyonları gösterilecek masaüstü",
       "toggleFailed": "{{name}} güncellenemedi",
-      "pairComputer": "Otomasyonları görüntülemek ve çalıştırmak için bir masaüstü bilgisayarla eşleştirin."
+      "pairComputer": "Otomasyonları görüntülemek ve çalıştırmak için bir masaüstü bilgisayarla eşleştirin.",
+      "needsNewerOrca": "Otomasyonlar için daha yeni bir sürüm gerekiyor."
     },
     "listFooter": {
       "openTasksOn": "Görevlerin Açılacağı Sunucu"
@@ -2479,7 +2517,8 @@
         "items_one": "öğe",
         "items_other": "{{count}} öğe"
       },
-      "pairComputer": "Botları burada görmek için bir bilgisayarı eşleştirin."
+      "pairComputer": "Botları burada görmek için bir bilgisayarı eşleştirin.",
+      "needsNewerOrca": "Botlar için daha yeni bir sürüm gerekiyor."
     },
     "computers": {
       "pairComputer": "Bir bilgisayar eşleştir"
@@ -2513,10 +2552,64 @@
       "computerNotFound": "Bu bilgisayar bu telefonda bulunmuyor.",
       "editComputer": "Sunucuyu düzenle",
       "removeComputer": "Sunucuyu kaldır",
+      "updateStepsDesktop": "Bilgisayarda Orca'yı açın ve güncellemeleri denetleyin.",
       "computerRemoved": "Bu sunucu bu telefondan kaldırıldı.",
       "couldNotLoad": "Sunucu yüklenemedi.",
       "couldNotSave": "Sunucu kaydedilemedi.",
       "save": "Kaydet"
+    },
+    "updates": {
+      "cliFailedTitle": "{{product}} güncellenemedi",
+      "copyCommand": "{{command}} komutunu kopyala",
+      "printedNothing": "Komut çıktı vermedi.",
+      "cliFailedHelp": "Komutu bilgisayarda kendiniz çalıştırın veya çıktıda belirtilen sorunu giderip yeniden deneyin.",
+      "tryAgain": "Yeniden dene",
+      "updatedTo": "{{version}} sürümüne güncellendi",
+      "updated": "Güncellendi",
+      "updating": "Güncelleniyor…",
+      "queued": "Kuyrukta",
+      "updateFailed": "Güncellenemedi",
+      "versions": "{{installed}} → {{latest}}",
+      "addsModels": "{{versions}} · {{models}} eklenir",
+      "update": "Güncelle",
+      "commandCopied": "Komut kopyalandı",
+      "commandNotCopied": "Komut kopyalanamadı",
+      "title": "Güncellemeler",
+      "updateAll": "Tümünü güncelle",
+      "doneNote": "Güncellenen satırlar, bu ekranı bir sonraki açışınızda listeden kalkar.",
+      "orca": "Orca",
+      "updatingTo": "{{version}} sürümüne güncelleniyor…",
+      "hide": "Gizle",
+      "version": "Sürüm",
+      "updateOrca": "Orca'yı güncelle",
+      "restarting": "{{host}} üzerinde Orca yeniden başlatılıyor…",
+      "notBack": "{{host}} henüz yeniden bağlanmadı",
+      "mayStillInstall": "Kurulum hâlâ sürüyor olabilir.",
+      "checkAgain": "Yeniden kontrol et",
+      "couldntUpdate": "Güncellenemedi",
+      "restartOrca": "Orca'yı yeniden başlat",
+      "downloading": "İndiriliyor",
+      "percent": "%{{percent}}",
+      "download": "İndir",
+      "failedGeneric": "Güncelleme tamamlanmadan durdu.",
+      "failedManual": "Bu bilgisayarın elle güncellenmesi gerekiyor.",
+      "failedGone": "Bilgisayar artık bu güncellemeyi sunmuyor.",
+      "failedDownload": "İndirme kesintiye uğradı.",
+      "failedTimeout": "Bilgisayar güncellemeyle ilgili yanıt vermeyi bıraktı.",
+      "failedOffline": "Bilgisayarla bağlantı kesildi.",
+      "impactUnknown": "Orada nelerin çalıştığı kontrol edilemedi. Orca'nın kendi çalıştırdığı ajanlar ve terminaller duracak.",
+      "willRestart": "Yeniden başlatılacaklar",
+      "moreRestart": "{{number}} tane daha",
+      "chat": "Sohbet",
+      "terminals_one": "{{count}} terminal",
+      "terminals_other": "{{count}} terminal",
+      "upToDate": "Güncel"
+    },
+    "updateNotice": {
+      "toast": "{{host}} üzerinde daha yeni bir Orca sürümü gerekiyor",
+      "update": "Güncelle",
+      "howToUpdate": "Nasıl güncellenir",
+      "title": "{{host}} üzerindeki Orca'yı güncelle"
     }
   },
   "hostScreen": {
@@ -2674,6 +2767,13 @@
     },
     "identity": {
       "hostNotFound": "Sunucu bulunamadı"
+    },
+    "serverOwnPairing": {
+      "updateDesktop": "{{server}} erişilebilir kalsın diye {{desktop}} üzerindeki Orca'yı güncelleyin.",
+      "failed": "{{server}} ile bağlantı kurulamadı. {{desktop}} uyanıkken yeniden deneyin.",
+      "thisServer": "Bu sunucu",
+      "keepReachable": "{{server}} erişilebilir kalsın",
+      "evenWhenAsleep": "{{desktop}} uykudayken bile"
     }
   },
   "navigation": {
@@ -3202,7 +3302,8 @@
       "diffLoadFailed": "Diff yüklenemedi",
       "reviewNotesLoadFailed": "İnceleme notları yüklenemedi",
       "commitLoadFailed": "Bu commit yüklenemedi",
-      "commitDiffUnavailable": "Commit diff’i kullanılamıyor"
+      "commitDiffUnavailable": "Commit diff’i kullanılamıyor",
+      "needsNewerOrca": "İnceleme için daha yeni bir sürüm gerekiyor."
     },
     "diffReviewQueue": {
       "committedOnBranch": "Branch'te commit'lendi",
@@ -4258,7 +4359,9 @@
       "linearStatus": {
         "unlinked": "Bağlı değil",
         "notInstalled": "Orca kurulu değil"
-      }
+      },
+      "memoryAlreadySaved": "Bu bilgi zaten bellekte.",
+      "memoryNoFact": "Önce birkaç kelime yazın."
     },
     "sharedLinks": {
       "title": "Paylaşılan bağlantılar",
@@ -4507,7 +4610,8 @@
       "pullRequest": "Pull request"
     },
     "loaders": {
-      "loadFailed": "Kaynak kontrolü yüklenemedi"
+      "loadFailed": "Kaynak kontrolü yüklenemedi",
+      "needsNewerOrca": "Kaynak kontrolü için daha yeni bir sürüm gerekiyor."
     },
     "modals": {
       "discardButton": "At",
@@ -4985,6 +5089,7 @@
     },
     "listSurface": {
       "connectLinearButton": "Linear'ı bağla",
+      "needsNewerOrca": "Görevler için daha yeni bir sürüm gerekiyor.",
       "connectLinearMessage": "Doğrudan Görevler bölümünden size atanan Linear sorunlarına göz atın ve üzerlerinde çalışmaya başlayın.",
       "connectLinearTitle": "Linear hesabınızı bağlayın",
       "jiraStatusFailed": "Jira durumu okunamadı"
@@ -5489,6 +5594,12 @@
       "inProgress": "Devam ediyor",
       "inReview": "İncelemede",
       "pinned": "Sabitlenenler"
+    },
+    "workspaceStatus": {
+      "todo": "Yapılacak",
+      "inProgress": "Devam ediyor",
+      "inReview": "İncelemede",
+      "done": "Tamamlandı"
     }
   },
   "mobileWebShell": {
@@ -5651,7 +5762,8 @@
       "filterActive": "Filtre, {{count}} etkin",
       "reset": "Sıfırla",
       "done": "Tamam",
-      "noMatchingRuns": "Eşleşen çalıştırma yok"
+      "noMatchingRuns": "Eşleşen çalıştırma yok",
+      "needsNewerOrca": "Otomasyonları burada çalıştırmak için gerekli"
     },
     "orphanIssues": {
       "hostReselection": "Bu otomasyonu çalıştırmadan önce düzenleyin ve ana bilgisayarını yeniden seçin.",
@@ -7768,9 +7880,14 @@
       "signIn": {
         "action": "Oturum aç",
         "step1Detail": "{{app}} uygulamasına oturum açın ve erişime izin verin.",
+        "step1Copy": "Aşağıdaki bağlantıyı kopyalayıp tarayıcınızda açın.",
         "openAgain": "Sayfayı yeniden aç",
         "finish": "Bitir",
         "pasteLanded": "Oturum açtıktan sonra ulaştığınız adresi yapıştırın.",
+        "copyLink": "Bağlantıyı kopyala",
+        "copyFailed": "Bağlantı kopyalanamadı.",
+        "pasteInBrowser": "Oturum açmak için tarayıcınıza yapıştırın.",
+        "copyThenPaste": "Bağlantıyı kopyalayın, tarayıcınızdan oturum açın, ardından ulaştığınız adresi yapıştırın.",
         "step2": "Adresi kopyalayın",
         "step2Detail": "Son sayfa yüklenmeyecek. Bu normaldir. Adresini kopyalayın.",
         "step3": "Buraya yapıştırın",

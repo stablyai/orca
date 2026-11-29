@@ -31,7 +31,8 @@ const hostRef = vi.hoisted((): { current: object | null } => ({ current: null })
 vi.mock(
   '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry',
   () => ({
-    getStructuredAgentSessionHost: () => hostRef.current
+    getStructuredAgentSessionHost: () => hostRef.current,
+    onStructuredAgentSessionHostChanged: () => () => {}
   })
 )
 

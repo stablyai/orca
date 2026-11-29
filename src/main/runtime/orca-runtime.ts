@@ -29,6 +29,7 @@ import type {
   AgentLaunchPaneVerdict
 } from '../../shared/agent-launch/contracts/agent-launch-pane-verdict'
 import { registerWorktreeChangeInvalidator } from '../ipc/worktrees/listing/worktree-change-invalidators'
+import { onWorktreeCatalogHeadsPatched } from '../workspaces/catalog/repo-worktree-catalog-owner'
 import type { AgentSessionRecordStore } from './agent-session/records/agent-session-record-store'
 import { peekOpenedAgentSessionRecordStore } from './agent-session/records/agent-session-record-store-slot'
 import { createAgentLaunchRecordWarmupGate } from './construction/agent-launch-record-warmup-gate'
@@ -197,6 +198,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
     // Headless hosts must register both invalidators themselves; they never load desktop IPC.
     registerDetectedWorktreeScanInvalidation()
     registerWorktreeChangeInvalidator((repoId) => this.invalidateWorktreeCatalog(repoId))
+    onWorktreeCatalogHeadsPatched(() => this.invalidateResolvedWorktreeCache())
     registerWorktreeCatalogRoutes(this.store)
     publishWorkspaceViewChanges(this.store, (event) => this.emitClientEvent(event))
     publishBotSidebarViewChanges(this.store, () => this.notifyBotsChanged({ kinds: ['bot'] }))
@@ -335,9 +337,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
   }
 
   /** Answers a layout-changing request once the writes it queued commit, naming the frame that shows them. */
-  answerLayoutWrite<T extends object>(
-    request: () => Promise<T>
-  ): Promise<T & { frameSeq: number }> {
+  answerLayoutWrite<T extends object>(request: () => Promise<T>) {
     return this.workspaceLayoutStream.replyAfterCommit(request)
   }
 

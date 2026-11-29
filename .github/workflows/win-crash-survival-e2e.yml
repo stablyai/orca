@@ -94,8 +94,15 @@ jobs:
               'mobile/web-entry/**'
             ) }}
 
+      - name: Resolve electron-builder download versions
+        if: steps.cache-installer.outputs.cache-hit != 'true'
+        id: eb-versions
+        # Why bash: PowerShell reads "$GITHUB_OUTPUT" as an unset variable and the redirect fails.
+        shell: bash
+        run: node -p "const d = require('./package.json').devDependencies; 'versions=electron' + d.electron + '-builder' + d['electron-builder']" >> "$GITHUB_OUTPUT"
+
       # Why: production edits miss the installer cache by design, but Electron
-      # and NSIS downloads are lockfile-owned and need not be fetched again.
+      # and NSIS downloads are version-pinned and need not be fetched again.
       - name: Cache electron-builder downloads
         if: steps.cache-installer.outputs.cache-hit != 'true'
         uses: actions/cache@v5
@@ -103,9 +110,9 @@ jobs:
           path: |
             ~\AppData\Local\electron\Cache
             ~\AppData\Local\electron-builder\Cache
-          key: crash-survival-electron-builder-${{ hashFiles('pnpm-lock.yaml') }}
+          key: electron-builder-win-${{ steps.eb-versions.outputs.versions }}
           restore-keys: |
-            crash-survival-electron-builder-
+            electron-builder-win-
 
       # Why here: electron-builder's beforePack requires out/mobile-web, and the bundle
       # build resolves React Native and Expo from mobile/node_modules. Gated with the
@@ -118,6 +125,8 @@ jobs:
 
       - name: Build Windows installer (unsigned)
         if: steps.cache-installer.outputs.cache-hit != 'true'
+        env:
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
         run: |
           node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
           pnpm run build:desktop
