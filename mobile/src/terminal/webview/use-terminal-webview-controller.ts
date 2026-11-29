@@ -18,7 +18,10 @@ import { useTerminalWebViewReadyPromises } from './terminal-webview-ready-promis
 import { createTerminalDocumentWrites } from '../output-flow/terminal-output-ack'
 import { isTerminalGestureInput } from '../pointer-input/terminal-gesture-input'
 import { DEFAULT_TERMINAL_FONT_STYLE } from '../preferences/terminal-font-style'
-import { useTerminalDocumentSettingsSync } from './use-terminal-document-settings-sync'
+import {
+  terminalChromeColors,
+  useTerminalDocumentSettingsSync
+} from './use-terminal-document-settings-sync'
 
 // Share readiness, queues, coalescing and imperative handles across hosts; only document command/notify transport differs.
 
@@ -42,22 +45,13 @@ export function useTerminalWebViewController(
     fontStyle = DEFAULT_TERMINAL_FONT_STYLE,
     onWebReady,
     onEngineError,
-    onSelectionMode,
-    onSelectionCopy,
-    onSelectionEvicted,
-    onClipboardWrite,
-    onModesChanged,
-    onKeyboardAvoidanceMetrics,
-    onHaptic,
     onTerminalInput,
     onTerminalQueryReply,
     onTerminalInteraction,
     onTerminalTap,
     onFileTap,
     onOpenUrl,
-    onTextScaleChange,
-    onCellBoxChange,
-    onFindResults
+    onCellBoxChange
   } = props
   const { coalesce, pingsOnForegroundRecovery, post } = transport
   const isWebReadyRef = useRef(false)
@@ -119,6 +113,7 @@ export function useTerminalWebViewController(
       // Reload drops commands; readiness must restore the selected theme even if its React value did not change.
       sendToDocument({ type: 'set-interaction-active', active: interactionActive })
       sendToDocument({ type: 'set-theme', terminalTheme })
+      sendToDocument({ type: 'set-chrome', chrome: terminalChromeColors() })
       flushPendingMessages()
     },
     [
@@ -167,22 +162,15 @@ export function useTerminalWebViewController(
           onCellBoxChange?.()
         }
       } else {
+        // The pane passes fresh callbacks each render, so `props` costs no extra identity churn.
         dispatchTerminalWebViewNotification(msg, {
+          ...props,
           reportEngineError,
-          onSelectionMode,
-          onSelectionCopy,
-          onSelectionEvicted,
-          onClipboardWrite,
-          onModesChanged,
-          onKeyboardAvoidanceMetrics,
-          onHaptic,
           onTerminalInput: interactionActive ? onTerminalInput : undefined,
           onTerminalInteraction: interactionActive ? onTerminalInteraction : undefined,
           onTerminalTap: interactionActive ? onTerminalTap : undefined,
           onFileTap: interactionActive ? onFileTap : undefined,
-          onOpenUrl: interactionActive ? onOpenUrl : undefined,
-          onTextScaleChange,
-          onFindResults
+          onOpenUrl: interactionActive ? onOpenUrl : undefined
         })
       }
     },
@@ -191,22 +179,14 @@ export function useTerminalWebViewController(
       interactionActive,
       promises,
       reportEngineError,
-      onSelectionMode,
-      onSelectionCopy,
-      onSelectionEvicted,
-      onClipboardWrite,
-      onModesChanged,
-      onKeyboardAvoidanceMetrics,
-      onHaptic,
+      props,
       onTerminalInput,
       onTerminalQueryReply,
       onTerminalInteraction,
       onTerminalTap,
       onFileTap,
       onOpenUrl,
-      onTextScaleChange,
       onCellBoxChange,
-      onFindResults,
       writeCoalescer
     ]
   )

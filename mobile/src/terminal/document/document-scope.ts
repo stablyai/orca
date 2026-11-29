@@ -8,19 +8,7 @@ import { DEFAULT_TERMINAL_THEME } from '../terminal-webview-html/theme'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../../src/shared/terminal/replay/terminal-scrollback-policy'
 import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../src/shared/terminal/input/terminal-word-separator'
 import {
-  createEngineTerminal,
-  createEngineSearchAddon,
-  createEngineUnicode11Addon,
-  createEngineWebglAddon,
-  installWindowErrorReporter,
-  installWindowHostTransport,
-  paintWindowDocumentBackground,
-  postToReactNativeWebView,
-  windowCapturedEngineErrors,
-  windowHasEngine,
-  windowStart,
-  observeWindowViewport,
-  windowViewportRect,
+  createWindowDocumentHostSeams,
   type TerminalDocumentHost,
   type TerminalDocumentHostSeams
 } from './document-host-seams'
@@ -76,6 +64,8 @@ export type TerminalDocumentState = {
   sgrMousePixelsMode: boolean
   keyboardModes: TerminalKittyKeyboardModeTracker
   scrollIndicatorHideTimer: ReturnType<typeof setTimeout> | null
+  // Last scrolled-up state sent to native (null: none yet, so a reloaded document always reports one).
+  reportedScrolledUp: boolean | null
   handledMessageIds: number[]
   currentTextScale: number
   // The family xterm draws with; a bundled font joins it only once loaded, so cells are never measured on a fallback.
@@ -211,6 +201,7 @@ function createTerminalDocumentState(): TerminalDocumentState {
     sgrMousePixelsMode: false,
     keyboardModes: new TerminalKittyKeyboardModeTracker(),
     scrollIndicatorHideTimer: null,
+    reportedScrolledUp: null,
     handledMessageIds: [],
     currentTextScale: 1,
     terminalFontFamily: '',
@@ -291,27 +282,13 @@ function createTerminalDocumentState(): TerminalDocumentState {
       pinchDist: 0,
       pinchScale: 0,
       pinchSurfX: 0,
-      pinchSurfY: 0
+      pinchSurfY: 0,
+      startX: 0,
+      startY: 0,
+      startAt: 0,
+      swipe: 'terminal',
+      keepTouchId: null
     }
-  }
-}
-
-function createTerminalDocumentHostSeams(): TerminalDocumentHostSeams {
-  return {
-    postToHost: postToReactNativeWebView,
-    createTerminal: createEngineTerminal,
-    createUnicode11Addon: createEngineUnicode11Addon,
-    createSearchAddon: createEngineSearchAddon,
-    createWebglAddon: createEngineWebglAddon,
-    installErrorReporter: installWindowErrorReporter,
-    capturedEngineErrors: windowCapturedEngineErrors,
-    paintDocumentBackground: paintWindowDocumentBackground,
-    installHostTransport: installWindowHostTransport,
-    hasEngine: windowHasEngine,
-    start: windowStart,
-    viewportRect: windowViewportRect,
-    observeViewport: observeWindowViewport,
-    root: null
   }
 }
 
@@ -319,5 +296,5 @@ export function createTerminalDocumentScope(
   host: TerminalDocumentHost = {}
 ): TerminalDocumentScope {
   const named = Object.fromEntries(Object.entries(host).filter(([, hook]) => hook !== undefined))
-  return { ...createTerminalDocumentState(), ...createTerminalDocumentHostSeams(), ...named }
+  return { ...createTerminalDocumentState(), ...createWindowDocumentHostSeams(), ...named }
 }

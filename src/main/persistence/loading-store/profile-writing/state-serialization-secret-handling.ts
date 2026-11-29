@@ -17,7 +17,11 @@ import { LEGACY_OPENCODE_GO_API_KEY_SLOT } from '../profile-loading/legacy-openc
 import { omitDefaultWorktreeMetaFieldsInMap } from '../../../../shared/worktree/metadata/meta-persisted-defaults'
 import { projectWorktreeMetaByIdentityOntoLocators } from '../worktree-metadata/worktree-meta-alias-projection'
 import { withoutRedundantPartitionGlobals } from '../../../../shared/workspace-session/workspace-session-host-field-ownership'
-import { WORKTREE_METADATA_DOMAINS } from '../../profile-save-domains'
+import {
+  isPatchedSaveDomain,
+  PATCHED_SAVE_DOMAINS,
+  WORKTREE_METADATA_DOMAINS
+} from '../../profile-save-domains'
 
 import {
   applySecretSentinelSubstitutions,
@@ -29,10 +33,6 @@ import {
   WorkspaceSessionSaveBaseline,
   type WorkspaceSessionSaveCandidate
 } from './workspace-session-save-baseline'
-import {
-  isWorkspaceSessionDomain,
-  WORKSPACE_SESSION_DOMAINS
-} from '../../workspace-session-domains'
 
 /** Domains whose saved form differs from state; whole saves keep this order after the durable spread. */
 const PROJECTED_SAVE_DOMAINS = [
@@ -76,7 +76,8 @@ type StateSerializationSecretHandlingOperationsRuntime = Pick<
 >
 
 export class StateSerializationSecretHandlingOperations {
-  /** What the writer last acknowledged of the session domains; only the async writer uses it. */
+  /** What the writer last acknowledged of the patched domains (sessions, worktree metadata); only the
+   *  async writer uses it. */
   readonly sessionSaveBaseline = new WorkspaceSessionSaveBaseline()
 
   constructor(private readonly runtime: StateSerializationSecretHandlingOperationsRuntime) {}
@@ -86,7 +87,7 @@ export class StateSerializationSecretHandlingOperations {
     return durable
   }
 
-  /** Pending encryption requires full serialization so secret retention stays complete. Session
+  /** Pending encryption requires full serialization so secret retention stays complete. Patched
    *  domains the writer already holds travel as changed entries with 'patch'; with 'whole' they are
    *  written whole but still recorded as the writer's new copy. */
   buildStateDomainsToSave(
@@ -119,7 +120,7 @@ export class StateSerializationSecretHandlingOperations {
     const sessionCandidates: WorkspaceSessionSaveCandidate[] = []
     for (const domain of saved) {
       const value = this.projectDomainToSave(domain, encrypt)
-      if (sessionSaves && isWorkspaceSessionDomain(domain)) {
+      if (sessionSaves && isPatchedSaveDomain(domain)) {
         const { patch, candidate } = this.sessionSaveBaseline.capture(domain, value, sessionSaves)
         sessionCandidates.push(candidate)
         if (patch) {
@@ -140,7 +141,7 @@ export class StateSerializationSecretHandlingOperations {
     }
   }
 
-  /** With sessionSaves, session domains are recorded as the writer's next copy; with 'patch', those
+  /** With sessionSaves, patched domains are recorded as the writer's next copy; with 'patch', those
    *  the writer already holds travel as changed entries and drop out of the payload and hash. */
   buildStateToSave(
     serializeDomains = false,
@@ -183,7 +184,7 @@ export class StateSerializationSecretHandlingOperations {
       const patches: ProfileStateDomainPatch[] = []
       const sessionCandidates: WorkspaceSessionSaveCandidate[] = []
       let hashPrefix = protectedStorageDegraded ? 'safeStorage-degraded\0' : ''
-      for (const domain of sessionSaves ? WORKSPACE_SESSION_DOMAINS : []) {
+      for (const domain of sessionSaves ? PATCHED_SAVE_DOMAINS : []) {
         const { patch, candidate } = this.sessionSaveBaseline.capture(
           domain,
           stateToSave[domain],

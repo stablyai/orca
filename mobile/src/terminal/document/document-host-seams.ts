@@ -55,6 +55,8 @@ export type TerminalDocumentHostSeams = {
   start: () => TerminalDocumentStart
   viewportRect: () => TerminalDocumentViewportRect
   observeViewport: (onChange: (change: TerminalViewportChange) => void) => () => void
+  // The page can open its tabs sidebar from a leftward swipe the terminal hands it; a native WebView has no page to hand to.
+  handsSwipesToPage: boolean
   // Scope element reads to each mount so overlapping route transitions cannot bind both terminals to the first host.
   // Null resolves document at call time for native WebViews instead of capturing it during scope construction.
   root: ParentNode | null
@@ -206,4 +208,25 @@ export function touchesInRoot(
     }
   }
   return mine
+}
+
+// The real window's seams; a test or embedding host overrides any of them.
+export function createWindowDocumentHostSeams(): TerminalDocumentHostSeams {
+  return {
+    postToHost: postToReactNativeWebView,
+    createTerminal: createEngineTerminal,
+    createUnicode11Addon: createEngineUnicode11Addon,
+    createSearchAddon: createEngineSearchAddon,
+    createWebglAddon: createEngineWebglAddon,
+    installErrorReporter: installWindowErrorReporter,
+    capturedEngineErrors: windowCapturedEngineErrors,
+    paintDocumentBackground: paintWindowDocumentBackground,
+    installHostTransport: installWindowHostTransport,
+    hasEngine: windowHasEngine,
+    start: windowStart,
+    viewportRect: windowViewportRect,
+    observeViewport: observeWindowViewport,
+    handsSwipesToPage: false,
+    root: null
+  }
 }

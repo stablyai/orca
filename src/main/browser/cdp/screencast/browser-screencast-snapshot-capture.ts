@@ -1,3 +1,4 @@
+import { captureOffscreenPage } from '../../backends/offscreen-page-viewport-capture-gate'
 import { Buffer } from 'node:buffer'
 import type { Debugger, WebContents } from 'electron'
 import { readBrowserScreencastImageSize } from './browser-screencast-image-size'
@@ -28,10 +29,14 @@ type BrowserScreencastSnapshotCaptureDeps = {
   getSeq: () => number
   queueFrame: (frame: PendingScreencastFrame) => void
   applyDeviceMetricsOverride: () => Promise<void>
+  /** One capture at a time per page: clipped CDP captures swap the page's emulation while they run. */
+  runExclusive: (capture: () => Promise<void>) => Promise<void>
 }
 
 export type BrowserScreencastSnapshotCapture = {
   emitSnapshotFrame: (initialOnly: boolean, generation?: number) => Promise<void>
+  /** A capture that a newer live frame makes stale, so it never replaces one. */
+  emitStillFrame: () => Promise<void>
   scheduleNavigationFrameCapture: (reason?: 'navigation' | 'viewport-recovery') => void
   clearNavigationCaptureTimer: () => void
   bumpGeneration: () => void
@@ -85,7 +90,10 @@ export function createBrowserScreencastSnapshotCapture(
     (initialOnly && getSeq() > 0) ||
     (generation !== undefined && generation !== snapshotGeneration)
 
-  const emitSnapshotFrame = async (initialOnly: boolean, generation?: number): Promise<void> => {
+  const emitSnapshotFrame = (initialOnly: boolean, generation?: number): Promise<void> =>
+    deps.runExclusive(() => captureSnapshotFrame(initialOnly, generation))
+
+  const captureSnapshotFrame = async (initialOnly: boolean, generation?: number): Promise<void> => {
     if (isSnapshotStale(initialOnly, generation)) {
       return
     }
@@ -103,12 +111,14 @@ export function createBrowserScreencastSnapshotCapture(
           const nativeImage = await withTimeout(
             waitForPromiseWithSignal(
               holdPaintUntilSettled(holdPaint, () =>
-                webContents.capturePage({
-                  x: 0,
-                  y: 0,
-                  width: viewportWidth,
-                  height: viewportHeight
-                })
+                captureOffscreenPage(webContents, () =>
+                  webContents.capturePage({
+                    x: 0,
+                    y: 0,
+                    width: viewportWidth,
+                    height: viewportHeight
+                  })
+                )
               ),
               stopSignal
             ),
@@ -123,7 +133,9 @@ export function createBrowserScreencastSnapshotCapture(
             const buffer =
               options.format === 'png' ? capture.toPNG() : capture.toJPEG(options.quality)
             if (buffer.byteLength > 0) {
-              image = new Uint8Array(buffer)
+              // Avoid copying dedicated large PNG/JPEG allocations while still detaching slices of Node's shared pool.
+              image =
+                buffer.buffer.byteLength === buffer.byteLength ? buffer : new Uint8Array(buffer)
             }
           }
         } catch {
@@ -151,7 +163,9 @@ export function createBrowserScreencastSnapshotCapture(
         // Not raced with stop: a clipped capture Chromium finishes late re-applies the phone metrics after the clear.
         const result = await runDebuggerCommandWithTimeout('Page.captureScreenshot', () =>
           holdPaintUntilCdpCaptureSettles(webContents, holdPaint, () =>
-            dbg.sendCommand('Page.captureScreenshot', screenshotParams)
+            captureOffscreenPage(webContents, () =>
+              dbg.sendCommand('Page.captureScreenshot', screenshotParams)
+            )
           )
         )
         if (isSnapshotStale(initialOnly, generation)) {
@@ -163,7 +177,8 @@ export function createBrowserScreencastSnapshotCapture(
         if (!data) {
           return
         }
-        image = new Uint8Array(Buffer.from(data, 'base64'))
+        const decoded = Buffer.from(data, 'base64')
+        image = decoded.buffer.byteLength === decoded.byteLength ? decoded : new Uint8Array(decoded)
       }
       if (isSnapshotStale(initialOnly, generation)) {
         return
@@ -190,6 +205,7 @@ export function createBrowserScreencastSnapshotCapture(
 
   return {
     emitSnapshotFrame,
+    emitStillFrame: () => emitSnapshotFrame(false, ++snapshotGeneration),
     scheduleNavigationFrameCapture,
     clearNavigationCaptureTimer,
     bumpGeneration: () => {

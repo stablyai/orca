@@ -6,7 +6,7 @@ import { emitKeyboardAvoidanceMetrics } from '../viewport/keyboard-avoidance-met
 import { emitModesIfChanged } from '../engine/mode-mirroring'
 import { reflow } from '../viewport/reflow'
 import { resumeTerminalDataReplyAuthority } from '../engine/query-reply'
-import { repositionOverlay } from '../selection/selection-overlay'
+import { applyChromeColors, repositionOverlay } from '../selection/selection-overlay'
 import { cancelSelect } from '../selection/selection-mode'
 import { resetEvictionCounter } from '../selection/selection-state-and-eviction'
 import { applyTerminalTheme } from '../engine/terminal-theme'
@@ -36,6 +36,7 @@ export type TerminalHostMessage = {
   data?: string
   onParsed?: () => void
   frame?: { width: number; height: number } | null
+  chrome?: unknown
   query?: unknown
   direction?: unknown
   incremental?: unknown
@@ -151,6 +152,10 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
     }
   } else if (msg.type === 'set-theme') {
     applyTerminalTheme(scope, msg.terminalTheme)
+  } else if (msg.type === 'set-chrome') {
+    applyChromeColors(scope, msg.chrome)
+  } else if (msg.type === 'set-host-settings') {
+    applyTerminalHostSettings(scope, msg.scrollbackRows, msg.wordSeparator)
   } else if (msg.type === 'find') {
     findInTerminal(
       scope,
@@ -161,8 +166,6 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
     )
   } else if (msg.type === 'clear-find') {
     clearTerminalFind(scope, typeof msg.search === 'number' ? msg.search : 0)
-  } else if (msg.type === 'set-host-settings') {
-    applyTerminalHostSettings(scope, msg.scrollbackRows, msg.wordSeparator)
   } else if (msg.type === 'cancel-select') {
     if (scope.selMode === 'select') {
       cancelSelect(scope)
