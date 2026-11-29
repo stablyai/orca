@@ -7,6 +7,7 @@ import { launchDraftSource } from '@/components/native-chat/drafts/native-chat-l
 import * as chatDrafts from '../slices/worktrees/teardown/removed-worktree-chat-drafts'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { sweepDiffCommentFailureOwners } from '../slices/diff-comments/diff-comment-failure-owners'
 import {
   getRepoExecutionHostId,
   type ExecutionHostId
@@ -76,6 +77,7 @@ export function createFolderWorkspaceDeleteAction(
         ),
         folderWorkspacePathStatuses: {}
       }))
+      sweepDiffCommentFailureOwners(get())
       const origin = target.kind === 'local' ? 'local' : `runtime:${target.environmentId}`
       chatDrafts.deleteWorkspaceChatDraftOwners(
         chatDraftKeys,

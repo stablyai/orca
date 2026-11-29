@@ -13,6 +13,7 @@ import type { SshTarget } from '../../../../../shared/remote-runtime/ssh/ssh-typ
 import type { Store } from '../../../loading-store/store'
 import {
   orcadSourceFolderWorkspaceIds,
+  orcadSourceTargetIdsForFolder,
   projectGroupBelongsToOrcadSource,
   repoBelongsToOrcadSource
 } from './orcad-source-ownership'
@@ -136,18 +137,19 @@ export function visibleFolderWorkspace(
   if (!row || withoutWslMovedFolderWorkspaces([row]).length === 0) {
     return null
   }
-  const hidden = hiddenRetainedSourceTargetIds(getUserDataPath, store.getSshTargets())
-  if (hidden.length === 0) {
+  const fenced = store.getSshTargets().filter((target) => target.orcadFence)
+  if (fenced.length === 0) {
     return row
   }
-  const state = {
-    repos: store.getRepos(),
-    projectGroups: store.getProjectGroups(),
-    folderWorkspaces: [row]
-  }
-  return hidden.some((targetId) => orcadSourceFolderWorkspaceIds(state, targetId).has(row.id))
-    ? null
-    : row
+  const projectGroups = store.getProjectGroups()
+  const owners = orcadSourceTargetIdsForFolder(
+    { repos: store.getRepos(), projectGroups, folderWorkspaces: [row] },
+    row,
+    projectGroups.findLast((group) => group.id === row.projectGroupId)?.connectionId
+  )
+  // Why only owners: other fenced targets' journals can't hide this row.
+  const candidates = fenced.filter((target) => owners.includes(target.id))
+  return hiddenRetainedSourceTargetIds(getUserDataPath, candidates).length > 0 ? null : row
 }
 
 /** Hide setups with their source repo rows so managed server listings do not duplicate same-id setups (#30859). */

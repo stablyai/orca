@@ -12,14 +12,14 @@ mkdirSync(join(userData, 'orcad-migration-cutovers'))
 writeFileSync(join(userData, 'orcad-migration-cutovers', 'unreadable.json'), 'not json')
 afterAll(() => rmSync(userData, { recursive: true, force: true }))
 
-const fencedTarget: SshTarget = {
-  id: 'retained-source',
-  label: 'retained',
+const fencedTarget = (id: string): SshTarget => ({
+  id,
+  label: id,
   host: 'example.invalid',
   port: 22,
   username: 'user',
   orcadFence: { environmentId: 'env-1' }
-}
+})
 
 function folder(id: string): FolderWorkspace {
   return {
@@ -40,20 +40,35 @@ function folder(id: string): FolderWorkspace {
   }
 }
 
-// #52689: a review-note recovery read of one folder must not list or resolve the whole catalog.
+// #52689: a review-note recovery read of one folder must not list the catalog or read unrelated sources' journals.
 describe('reading one visible folder', () => {
-  it.each([100, 1000])('lists nothing with %i folders and a hidden source', (count) => {
-    const rows = Array.from({ length: count }, (_, i) => folder(`folder-${i}`))
+  it.each([10, 100])('does no catalog or journal work for %i unrelated hidden sources', (count) => {
+    const rows = Array.from({ length: count * 10 }, (_, i) => folder(`folder-${i}`))
     const getFolderWorkspaces = vi.fn(() => rows)
+    const journalReads = vi.fn(() => userData)
     const store = {
       getFolderWorkspace: (id: string) => rows.find((row) => row.id === id),
       getFolderWorkspaces,
       getProjectGroups: () => [],
       getRepos: () => [],
-      getSshTargets: () => [fencedTarget]
+      getSshTargets: () => Array.from({ length: count }, (_, i) => fencedTarget(`source-${i}`))
     }
 
-    expect(visibleFolderWorkspace(store, 'folder-0', () => userData)?.id).toBe('folder-0')
+    expect(visibleFolderWorkspace(store, 'folder-0', journalReads)?.id).toBe('folder-0')
     expect(getFolderWorkspaces).not.toHaveBeenCalled()
+    expect(journalReads).not.toHaveBeenCalled()
+  })
+
+  it('still hides a folder its own retained source owns', () => {
+    const row = { ...folder('folder-0'), connectionId: 'source-0', executionHostId: null }
+    const store = {
+      getFolderWorkspace: () => row,
+      getFolderWorkspaces: () => [row],
+      getProjectGroups: () => [],
+      getRepos: () => [],
+      getSshTargets: () => [fencedTarget('source-0')]
+    }
+
+    expect(visibleFolderWorkspace(store, 'folder-0', () => userData)).toBeNull()
   })
 })

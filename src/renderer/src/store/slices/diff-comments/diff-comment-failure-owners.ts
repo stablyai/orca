@@ -47,11 +47,7 @@ export function recordDiffCommentFailureOwner(args: {
 }): void {
   const { state, floorKey, owner, writeAttempted, floor, sent } = args
   // Drop entries for copies that have left the store (e.g. host catalog sync without explicit remove).
-  for (const [key, entry] of ownNoteIdsAfterFailure) {
-    if (!hasOwnedCopy(state, entry.owner)) {
-      ownNoteIdsAfterFailure.delete(key)
-    }
-  }
+  sweepDiffCommentFailureOwners(state)
   if (!writeAttempted || !hasOwnedCopy(state, owner)) {
     ownNoteIdsAfterFailure.delete(floorKey)
     return
@@ -61,6 +57,15 @@ export function recordDiffCommentFailureOwner(args: {
     own.add(note.id)
   }
   ownNoteIdsAfterFailure.set(floorKey, { owner, ids: own })
+}
+
+/** Retires tracking for exactly the copies no longer in the store; a same-id copy on another host keeps its own. */
+export function sweepDiffCommentFailureOwners(state: AppState): void {
+  for (const [key, entry] of ownNoteIdsAfterFailure) {
+    if (!hasOwnedCopy(state, entry.owner)) {
+      ownNoteIdsAfterFailure.delete(key)
+    }
+  }
 }
 
 /** Retires failed-write note tracking for removed worktrees and folder workspaces. */

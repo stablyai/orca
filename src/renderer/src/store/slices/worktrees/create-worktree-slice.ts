@@ -58,6 +58,7 @@ import {
   createSetRenamingWorktreeId
 } from './session/worktree-slice-lookups'
 import { createPurgeStaleRuntimeHostState } from './teardown/purge-stale-runtime-host-state'
+import { sweepDiffCommentFailureOwners } from '../diff-comments/diff-comment-failure-owners'
 import { createMigrateWorktreeIdentity } from './session/migrate-worktree-identity'
 
 export const createWorktreeSlice: StateCreator<AppState, [], [], WorktreeSlice> = (
@@ -106,6 +107,10 @@ export const createWorktreeSlice: StateCreator<AppState, [], [], WorktreeSlice> 
   allWorktrees: createAllWorktrees(set, get),
   getKnownWorktreeById: createGetKnownWorktreeById(set, get),
   purgeWorktreeTerminalState: createPurgeWorktreeTerminalState(set, get),
-  purgeStaleRuntimeHostState: createPurgeStaleRuntimeHostState(set, get),
+  purgeStaleRuntimeHostState: (environmentIds) => {
+    createPurgeStaleRuntimeHostState(set, get)(environmentIds)
+    // Why: the purge drops folder rows without retiring their failed-save tracking.
+    sweepDiffCommentFailureOwners(get())
+  },
   migrateWorktreeIdentity: createMigrateWorktreeIdentity(set, get)
 })
