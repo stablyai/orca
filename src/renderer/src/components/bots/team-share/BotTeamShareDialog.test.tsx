@@ -1,125 +1,251 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { useAppStore } from '@/store'
 import type { Bot, BotMember } from '../../../../../shared/bot-types'
 import { BotSharesSchema } from '../../../../../shared/bots/bot-team-shares'
-import type { BotWhoCanAskService } from '../BotWhoCanAskList'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { SharedBotInviteDialog } from '../sharing/SharedBotInviteDialog'
+import { addBotTeamShare, removeBotTeamShare } from './bot-team-share-rpc'
 import { BotTeamShareDialogHost } from './BotTeamShareDialogHost'
+import { useRemoveTeammateAccess } from './use-remove-teammate-access'
 
-const state = vi.hoisted(() => ({ signedIn: false, slack: false }))
 vi.mock('./bot-team-share-rpc', () => ({
-  addBotTeamShare: vi.fn(),
-  removeBotTeamShare: vi.fn(),
+  addBotTeamShare: vi.fn(async () => ({})),
+  removeBotTeamShare: vi.fn(async () => ({})),
   resendBotTeamShare: vi.fn()
 }))
 vi.mock('@/lib/bot-host-orca-account', () => ({
-  useBotHostOrcaAccount: () =>
-    state.signedIn ? { state: 'signed-in', email: 'jo@acme.co', displayName: 'Jo' } : null,
+  useBotHostOrcaAccount: () => ({ state: 'signed-in', email: 'jo@acme.co', displayName: 'Jo' }),
   useBotHostOnOwnAccount: () => true
 }))
-vi.mock('@/lib/bot-access-requests', () => ({
-  decideAccessRequest: async () => {},
-  takeAccessReview: () => null,
-  useAccessRequests: () => [],
-  useAccessReview: () => null
-}))
+// A Slack workspace with a member and a search that finds people: none of it may reach the dialog.
 vi.mock('../bot-connector-entries', () => ({
-  useBotConnectorEntries: () =>
-    state.slack
-      ? [
-          {
-            kind: 'slack',
-            key: 'slack:T1',
-            teamId: 'T1',
-            title: { service: 'Slack', name: 'Acme' }
-          }
-        ]
-      : []
+  useBotConnectorEntries: () => [
+    { kind: 'slack', key: 'slack:T1', teamId: 'T1', title: { service: 'Slack', name: 'Acme' } }
+  ]
 }))
-vi.mock('../slack/use-slack-who-can-ask', () => ({ useSlackWhoCanAsk: () => slackService }))
-vi.mock('../use-bot-host-label', () => ({ useBotHostLabel: () => null }))
+vi.mock('../slack/use-slack-who-can-ask', () => ({
+  useSlackWhoCanAsk: () => ({
+    listed: (members: readonly BotMember[]) => members.filter((m) => m.source === 'slack'),
+    stamp: { source: 'slack', workspaceId: 'T1' },
+    max: 50,
+    outsiders: { search: async () => ({ members: [{ id: 'U2', name: 'Sasha' }] }) },
+    kind: 'slack',
+    connector: 'Slack',
+    workspace: 'Acme',
+    accessRequests: null
+  })
+}))
+vi.mock('../use-bot-host-label', () => ({ useBotHostLabel: () => 'Jo’s Mac' }))
 vi.mock('../orca-cloud-signed-out', () => ({ useOrcaCloudSignedOut: () => false }))
+vi.mock('../sharing/use-shared-bot-request-answer', () => ({
+  useSharedBotRequestAnswer: () => ({ answering: false, answer: async () => {} })
+}))
 
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the list reads only these fields.
-const slackService = {
-  listed: (members: readonly BotMember[]) => members.filter((member) => member.source === 'slack'),
-  stamp: { source: 'slack', workspaceId: 'T1' },
-  max: 50,
-  outsiders: null,
-  kind: 'slack',
-  connector: 'Slack',
-  workspace: 'Acme',
-  accessRequests: null
-} as unknown as BotWhoCanAskService
+const shares = BotSharesSchema.parse([
+  {
+    kind: 'account',
+    shareId: 's-alice',
+    accountId: 'a1',
+    email: 'alice@acme.co',
+    name: 'Alice Chen',
+    addedAt: 1,
+    acceptedAt: 2
+  },
+  {
+    kind: 'account',
+    shareId: 's-bo',
+    accountId: 'a2',
+    email: 'bo@acme.co',
+    name: 'Bo Park',
+    addedAt: 1,
+    acceptedAt: 2
+  }
+])
+const slackMember = { id: 'U1', name: 'Sam Slack', source: 'slack', workspaceId: 'T1' }
 
-function agent(fields: Partial<Bot>): Bot {
+function agent(): Bot {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dialog reads only these fields.
-  return { id: 'ivy', name: 'Ivy', hostId: 'local', avatar: null, members: [], ...fields } as Bot
+  return {
+    id: 'ivy',
+    name: 'Ivy',
+    hostId: 'local',
+    avatar: null,
+    shares,
+    members: [slackMember]
+  } as unknown as Bot
 }
 
-function dialog(bot: Bot): React.JSX.Element {
+function wrap(node: React.ReactNode): React.JSX.Element {
   return (
     <ConfirmationDialogProvider>
-      <TooltipProvider>
-        <BotTeamShareDialogHost bot={bot} onClose={() => {}} />
-      </TooltipProvider>
+      <TooltipProvider>{node}</TooltipProvider>
     </ConfirmationDialogProvider>
   )
 }
 
-async function heading(bot: Bot): Promise<boolean> {
+async function open(onClose = vi.fn()): Promise<typeof onClose> {
   await act(async () => {
-    render(dialog(bot))
+    render(wrap(<BotTeamShareDialogHost bot={agent()} onClose={onClose} />))
   })
-  return screen.queryByText('People with access') !== null
+  return onClose
 }
 
+function field(): HTMLInputElement {
+  return screen.getByRole('combobox')
+}
+
+async function pick(email: string): Promise<void> {
+  await act(async () => {
+    fireEvent.change(field(), { target: { value: email } })
+  })
+  await act(async () => {
+    fireEvent.keyDown(field(), { key: 'Enter' })
+  })
+}
+
+async function press(name: string | RegExp): Promise<void> {
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name }))
+  })
+}
+
+function setSettings(patch: Partial<GlobalSettings>): void {
+  useAppStore.setState({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the bot settings are read.
+    settings: { ...patch } as GlobalSettings,
+    updateSettings: async (next: Partial<GlobalSettings>) => {
+      useAppStore.setState((state) => ({ settings: { ...state.settings!, ...next } }))
+    }
+  })
+}
+
+beforeEach(() => setSettings({}))
 afterEach(() => {
   cleanup()
-  state.signedIn = false
-  state.slack = false
+  vi.mocked(addBotTeamShare).mockClear()
+  vi.mocked(removeBotTeamShare).mockClear()
 })
 
-describe('the Share dialog’s People with access heading', () => {
-  it('shows only once someone besides the owner has access or an invite', async () => {
-    expect(await heading(agent({}))).toBe(false)
-    cleanup()
-
-    state.signedIn = true
-    expect(await heading(agent({}))).toBe(false)
-    expect(screen.getByText('Jo (you)')).toBeTruthy()
-    cleanup()
-
-    state.slack = true
-    expect(await heading(agent({}))).toBe(false)
-    cleanup()
-
-    const invite = BotSharesSchema.parse([
-      { kind: 'invite', shareId: 's1', email: 'dana@acme.co', addedAt: 1 }
-    ])
-    state.slack = false
-    expect(await heading(agent({ shares: invite }))).toBe(true)
-    cleanup()
-
-    state.slack = true
-    const member = { id: 'U1', name: 'Sam', source: 'slack', workspaceId: 'T1' }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a Slack member as Who can ask stores it.
-    expect(await heading(agent({ members: [member] as unknown as BotMember[] }))).toBe(true)
-    expect(screen.getByText('Sam')).toBeTruthy()
+describe('the Share dialog', () => {
+  it('adds Orca people only: no Slack or GitHub people, search or link marks', async () => {
+    await open()
+    expect(field().getAttribute('placeholder')).toBe('Email or Orca account')
+    expect(screen.queryByText('Sam Slack')).toBeNull()
+    expect(screen.queryByRole('img', { name: 'Slack' })).toBeNull()
+    await act(async () => {
+      fireEvent.change(field(), { target: { value: 'sa' } })
+    })
+    expect(screen.queryByText('Sasha')).toBeNull()
+    expect(screen.queryByText(/Slack only/)).toBeNull()
   })
 
-  it("shows once a connector's members arrive after the dialog opened", async () => {
-    state.slack = true
-    let view!: ReturnType<typeof render>
+  it('turns into the Give access confirm in place, and Back keeps the picks', async () => {
+    await open()
+    await pick('priya@acme.co')
+    await press('Share')
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    expect(screen.getByText('Give priya@acme.co access to Ivy on your computer?')).toBeTruthy()
+    expect(screen.getByText('They’ll have the same access you have on this computer.')).toBeTruthy()
+    expect(screen.getByText('Read all of Ivy’s chats, yours too')).toBeTruthy()
+    expect(screen.queryByRole('combobox')).toBeNull()
+    await press('Back')
+    expect(screen.getByRole('button', { name: 'Remove priya@acme.co' })).toBeTruthy()
+    expect(addBotTeamShare).not.toHaveBeenCalled()
+  })
+
+  it('counts several picks in the title and names two, then the rest', async () => {
+    await open()
+    for (const email of ['a@x.co', 'b@x.co', 'c@x.co']) {
+      await pick(email)
+    }
+    await press('Share')
+    expect(screen.getByText('Give 3 people access to Ivy on your computer?')).toBeTruthy()
+    expect(screen.getByText('a@x.co, b@x.co and 1 other')).toBeTruthy()
+    await press('Back')
+    await pick('d@x.co')
+    await press('Share')
+    expect(screen.getByText('a@x.co, b@x.co and 2 others')).toBeTruthy()
+  })
+
+  it('closes after Give access, without asking to discard', async () => {
+    const onClose = await open()
+    await pick('priya@acme.co')
+    await press('Share')
+    await press('Give access')
+    expect(addBotTeamShare).toHaveBeenCalledWith(expect.objectContaining({ id: 'ivy' }), [
+      'priya@acme.co'
+    ])
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('Discard invite?')).toBeNull()
+  })
+
+  it('asks before × removes, in place, until Don’t ask again is ticked', async () => {
+    await open()
+    await press('Remove Alice Chen')
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    expect(screen.getByText('Remove Alice Chen’s access?')).toBeTruthy()
+    expect(removeBotTeamShare).not.toHaveBeenCalled()
     await act(async () => {
-      view = render(dialog(agent({})))
+      fireEvent.click(screen.getByRole('checkbox'))
     })
-    expect(screen.queryByText('People with access')).toBeNull()
-    const member = { id: 'U1', name: 'Sam', source: 'slack', workspaceId: 'T1' }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a Slack member as Who can ask stores it.
-    view.rerender(dialog(agent({ members: [member] as unknown as BotMember[] })))
-    expect(screen.getByText('People with access')).toBeTruthy()
+    await press('Remove access')
+    expect(removeBotTeamShare).toHaveBeenCalledWith(expect.anything(), 's-alice')
+    expect(useAppStore.getState().settings?.skipRemoveAccessConfirm).toBe(true)
+    // Skipped now: the next × removes at once.
+    await press('Remove Bo Park')
+    expect(screen.queryByText('Remove Bo Park’s access?')).toBeNull()
+    expect(removeBotTeamShare).toHaveBeenLastCalledWith(expect.anything(), 's-bo')
+  })
+})
+
+function PanelRemove(): React.JSX.Element {
+  const removal = useRemoveTeammateAccess({ id: 'ivy', hostId: 'local', name: 'Ivy' })
+  return (
+    <button
+      type="button"
+      onClick={() => void removal.confirmAndRemove({ shareId: 's-alice', name: 'Alice Chen' })}
+    >
+      Remove access…
+    </button>
+  )
+}
+
+describe('Remove access from the People panel', () => {
+  it('asks with Don’t ask again, and honors the same setting', async () => {
+    await act(async () => {
+      render(wrap(<PanelRemove />))
+    })
+    await press('Remove access…')
+    expect(screen.getByText('Remove Alice Chen’s access?')).toBeTruthy()
+    expect(screen.getByText("Don't ask again")).toBeTruthy()
+    await press('Cancel')
+    expect(removeBotTeamShare).not.toHaveBeenCalled()
+
+    setSettings({ skipRemoveAccessConfirm: true })
+    await press('Remove access…')
+    expect(screen.queryByText('Remove Alice Chen’s access?')).toBeNull()
+    expect(removeBotTeamShare).toHaveBeenCalledWith(expect.anything(), 's-alice')
+  })
+})
+
+describe('the invite card', () => {
+  it('says what a teammate gets, and never that they see only their own chats', () => {
+    render(
+      <SharedBotInviteDialog
+        request={{ shareId: 's1', botId: 'ivy', botName: 'Ivy', ownerName: 'Jinwoo Hong' }}
+        open
+        onOpenChange={() => {}}
+      />
+    )
+    const facts = screen.getAllByRole('listitem').map((item) => item.textContent)
+    expect(facts).toEqual([
+      'You get your own chats, terminals and browser tabs on Jinwoo’s computer, using Jinwoo’s accounts.',
+      'Everyone with access sees all of Ivy’s chats.',
+      'It pauses while that computer is off.'
+    ])
   })
 })

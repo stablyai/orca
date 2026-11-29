@@ -14,7 +14,7 @@ export function BotTeamShareDialogHost({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { connectorRows, ...list } = useBotTeamShareList(bot)
+  const list = useBotTeamShareList(bot)
   const hostLabel = useBotHostLabel(bot.hostId)
   const close = useTeamShareClose(list.staged, list.query, onClose, list.sharing)
   return (
@@ -23,8 +23,7 @@ export function BotTeamShareDialogHost({
       hostName={hostLabel ?? t('bots.teamShare.thisComputer', 'this computer')}
       {...list}
       onClose={close}
-    >
-      {connectorRows}
-    </BotTeamShareDialog>
+      onShared={onClose}
+    />
   )
 }

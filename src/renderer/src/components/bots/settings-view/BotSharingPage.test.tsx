@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -78,7 +78,7 @@ afterEach(() => {
 })
 
 describe('Settings › Sharing and the Share dialog', () => {
-  it('draw one people list: same rows, and a remove on either reaches the same share', () => {
+  it('draw one people list: same rows, and a remove on either asks, then reaches the same share', async () => {
     const page = render(<BotSharingPage bot={bot} />, { wrapper: Providers })
     const pageRows = within(page.container)
       .getAllByRole('listitem')
@@ -88,6 +88,9 @@ describe('Settings › Sharing and the Share dialog', () => {
     expect(screen.queryByText('Not shared')).toBeNull()
     expect(screen.getByText('Create copy link')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Remove Dara' }))
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove access' }))
+    })
     cleanup()
 
     render(<BotTeamShareDialogHost bot={bot} onClose={() => {}} />, { wrapper: Providers })
@@ -98,6 +101,9 @@ describe('Settings › Sharing and the Share dialog', () => {
         .map((row) => row.textContent)
     ).toEqual(pageRows)
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove Dara' }))
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Remove access' }))
+    })
     expect(removeBotTeamShare.mock.calls).toEqual([
       [bot, 's1'],
       [bot, 's1']

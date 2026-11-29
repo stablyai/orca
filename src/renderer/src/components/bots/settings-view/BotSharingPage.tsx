@@ -146,7 +146,7 @@ const INSET_LIST_HAIRLINES =
 
 function BotTeammatesGroup({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
-  const { connectorRows, ...list } = useBotTeamShareList(bot)
+  const list = useBotTeamShareList(bot)
   const host = useBotHostLabel(bot.hostId) ?? t('bots.teamShare.thisComputer', 'this computer')
   return (
     <SettingsInsetGroup
@@ -166,15 +166,13 @@ function BotTeammatesGroup({ bot }: { bot: Bot }): React.JSX.Element {
           variant="outline"
           size="sm"
           disabled={list.staged.length === 0 || list.sharing}
-          onClick={list.onShare}
+          onClick={() => void list.onShare()}
         >
           {t('bots.sharingPage.add', 'Add')}
         </Button>
       </div>
       <TeamShareRowsInset.Provider value>
-        <TeamSharePeopleList {...list} className={INSET_LIST_HAIRLINES}>
-          {connectorRows}
-        </TeamSharePeopleList>
+        <TeamSharePeopleList {...list} className={INSET_LIST_HAIRLINES} />
       </TeamShareRowsInset.Provider>
     </SettingsInsetGroup>
   )

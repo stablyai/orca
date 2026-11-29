@@ -34,12 +34,19 @@ function Harness({
       staged={staged}
       onStage={() => {}}
       onUnstage={() => {}}
-      onShare={() => {}}
+      onShare={async () => true}
       onCancelStaged={() => setStaged([])}
       onRemove={() => {}}
+      removal={{
+        copy: () => ({ title: '', description: '', confirmLabel: '' }),
+        asks: () => true,
+        remove: async () => true,
+        confirmAndRemove: async () => true
+      }}
       onResend={() => {}}
       onShareAgain={() => {}}
       onClose={close}
+      onShared={close}
     />
   )
 }
