@@ -16,6 +16,9 @@ const { getEnvironmentData } = require('node:worker_threads')
 const barrier = getEnvironmentData(${JSON.stringify(barrierKey)})
 const exec = DatabaseSync.prototype.exec
 DatabaseSync.prototype.exec = function (sql) {
+  if (sql === 'ROLLBACK' && Atomics.compareExchange(barrier, 3, 1, 0) === 1) {
+    throw new Error('journal commit test could not confirm rollback')
+  }
   const result = exec.call(this, sql)
   if (sql === 'RELEASE journal_command' && Atomics.compareExchange(barrier, 0, 1, 0) === 1) {
     Atomics.store(barrier, 1, 1)
@@ -29,7 +32,7 @@ DatabaseSync.prototype.exec = function (sql) {
 require(${JSON.stringify(journalSqlWorkerPath())})
 `
   )
-  const barrier = new Int32Array(new SharedArrayBuffer(12))
+  const barrier = new Int32Array(new SharedArrayBuffer(16))
   setEnvironmentData(barrierKey, barrier)
   let writer: JournalSqlOwner
   try {
@@ -40,6 +43,7 @@ require(${JSON.stringify(journalSqlWorkerPath())})
   return {
     writer,
     arm: () => Atomics.store(barrier, 0, 1),
+    failRollback: () => Atomics.store(barrier, 3, 1),
     reached: async () => {
       const wait = Atomics.waitAsync(barrier, 1, 0, 4000)
       if ((await wait.value) === 'timed-out') {

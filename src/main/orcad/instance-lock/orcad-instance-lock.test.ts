@@ -4,9 +4,11 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -345,6 +347,24 @@ describe('instance lock heartbeat', () => {
       expect(readOrcadInstanceLockRecord(lock.path)?.nonce).toBe(successor.record.nonce)
       successor.release()
     }))
+
+  it('binds a directory alias when native realpath fails', () => {
+    const parent = makeRoot()
+    const root = join(parent, 'profile')
+    const alias = join(parent, 'alias')
+    const native = vi.spyOn(realpathSync, 'native').mockImplementation(() => {
+      throw new Error('native realpath unavailable')
+    })
+    let lock: ReturnType<typeof acquireOrcadInstanceLock> | undefined
+    try {
+      lock = acquireOrcadInstanceLock(root, hooks())
+      symlinkSync(root, alias, 'junction')
+      expect(findOrcadProfileLock(alias)?.ownsProfile()).toBe(true)
+    } finally {
+      lock?.release()
+      native.mockRestore()
+    }
+  })
 
   it('revokes the bound profile generation even with another containing lock', () =>
     withHeartbeat(() => {

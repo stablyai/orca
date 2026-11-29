@@ -6,15 +6,21 @@ import Database from '../../sqlite/sync-database'
 import { acquireOrcadInstanceLock } from '../../orcad/instance-lock/orcad-instance-lock'
 import { journalDatabasePath, journalDomainDatabasePath } from './database/journal-host-database'
 import { readJournalLegacyFailure } from './database/journal-legacy-source'
-import { setLegacyJournalRetirementHost } from './journal-legacy-retirement-outcome'
+import {
+  setLegacyJournalRetirementHost,
+  type LegacyJournalRetirementEvent
+} from './journal-legacy-retirement-outcome'
 import { JournalLegacyRetirement } from './journal-legacy-retirement'
 import { olderOrcaChat } from './journal-legacy-retirement.test-fixture'
 import { openJournalWithCommitBarrier } from './journal-retirement-commit.test-fixture'
 import { journalSqlReaderPath } from './journal-sql-worker-bundle.test-fixture'
 import { JournalSqlReaderPool } from './journal-sql-reader-pool'
 import { JournalSqlConversions } from './journal-sql-conversions'
-import type { JournalSqlOwner } from './journal-sql-owner'
+import { JournalIndeterminateWriteError, type JournalSqlOwner } from './journal-sql-owner'
 import type { JournalSqlMaintenance } from './journal-sql-maintenance'
+import { JournalSqlBackgroundMaintenance } from './journal-sql-background-maintenance'
+import { JournalSqlActivity } from './journal-sql-activity'
+import { legacyJournalRetirementSchema } from '../../../shared/telemetry/schemas/telemetry-legacy-journal-retirement-schema'
 
 const cleanup: (() => void | Promise<void>)[] = []
 
@@ -62,10 +68,17 @@ async function profile(withOriginal: boolean) {
     ...barrier,
     db,
     errors,
-    start: (operationKind?: JournalSqlMaintenance['kind']) => {
+    start: (
+      operationKind?: JournalSqlMaintenance['kind'],
+      beforeOrdinaryDiscard?: () => void | Promise<void>,
+      boundary = async () => true
+    ) => {
       let write: ReturnType<JournalSqlOwner['maintain']> | undefined
       const observedWriter: Pick<JournalSqlOwner, 'maintain'> = {
-        maintain: (operation, permit) => {
+        maintain: async (operation, permit) => {
+          if (operation.kind === 'import-discard' && !permit && beforeOrdinaryDiscard) {
+            await beforeOrdinaryDiscard()
+          }
           if (operation.kind !== operationKind || write) {
             return writer.maintain(operation, permit)
           }
@@ -80,7 +93,7 @@ async function profile(withOriginal: boolean) {
         observedWriter,
         readers,
         conversions,
-        async () => true,
+        boundary,
         (error) => errors.push(error),
         undefined,
         undefined,
@@ -93,14 +106,86 @@ async function profile(withOriginal: boolean) {
         () => retirement.stop(),
         barrier.release
       )
-      return { retirement, conversions, guardedWrite: () => write }
+      const maintenance = new JournalSqlBackgroundMaintenance(
+        observedWriter,
+        readers,
+        conversions,
+        new JournalSqlActivity(),
+        (error) => errors.push(error)
+      )
+      maintenance.legacy = retirement
+      cleanup.push(() => maintenance.stop())
+      return { retirement, maintenance, conversions, guardedWrite: () => write }
     },
-    replaceLock: () => {
+    replaceLock: (heartbeat = true) => {
       writeFileSync(lock.path, JSON.stringify({ ...lock.record, nonce: 'successor', pid: 45555 }))
-      vi.advanceTimersByTime(60_000)
+      if (heartbeat) {
+        vi.advanceTimersByTime(60_000)
+      }
     }
   }
 }
+
+it('starts no launch diagnostic when the ownership read confirms a successor', async () => {
+  const store = await profile(false)
+  const { retirement } = store.start()
+  const report = vi.fn(async () => true)
+  setLegacyJournalRetirementHost({ report })
+  store.replaceLock(false)
+  await retirement.run()
+  expect(report).not.toHaveBeenCalled()
+})
+
+it.each(['quit', 'loss-after-quit', 'saved-quit'] as const)(
+  'preserves the orderly-stop diagnostic boundary for %s',
+  async (mode) => {
+    const store = await profile(true)
+    const entersProof = Promise.withResolvers<void>()
+    const resumeProof = Promise.withResolvers<boolean>()
+    const { maintenance } = store.start(undefined, undefined, () => {
+      entersProof.resolve()
+      return resumeProof.promise
+    })
+    cleanup.push(() => resumeProof.resolve(true))
+    const marker = mode === 'saved-quit'
+      ? JSON.stringify([
+          JSON.stringify(['proving', 'none', 'none', 'unknown', 'interrupted', false, 'partial', 'lt_100mb', '1.0.1']),
+          []
+        ])
+      : 'sentinel'
+    store.db
+      .prepare('INSERT INTO agent_session_store_meta(key,value) VALUES(?,?)')
+      .run('journal.legacy-retirement-reported.v1', marker)
+    const accepted = Promise.withResolvers<boolean>()
+    cleanup.push(() => accepted.resolve(false))
+    const report = vi.fn((_event: LegacyJournalRetirementEvent) => accepted.promise)
+    setLegacyJournalRetirementHost({ report, accepting: () => true })
+    const running = maintenance.start()
+    await entersProof.promise
+    maintenance.stop('quit')
+    if (mode === 'loss-after-quit') {
+      store.replaceLock()
+    }
+    resumeProof.resolve(true)
+    await running
+    await maintenance.settled()
+    expect(report).toHaveBeenCalledTimes(mode === 'quit' ? 1 : 0)
+    if (mode === 'quit') {
+      expect(legacyJournalRetirementSchema.parse(report.mock.calls[0]?.[0])).toMatchObject({
+        outcome: 'proving',
+        error: 'interrupted',
+        source_bytes_bucket: 'lt_100mb'
+      })
+    }
+    accepted.resolve(true)
+    await maintenance.requestSweep()
+    expect(
+      store.db.prepare('SELECT value FROM agent_session_store_meta WHERE key=?')
+        .get('journal.legacy-retirement-reported.v1')?.value
+    ).toBe(marker)
+    expect(store.errors).toEqual([])
+  }
+)
 
 it('rolls back a report acknowledgement already applied when the profile lock is lost', async () => {
   const store = await profile(false)
@@ -145,7 +230,12 @@ it('rolls back a report acknowledgement already applied when the profile lock is
 
 it('rolls back a retirement import page and lets a foreground open recover', async () => {
   const store = await profile(true)
-  const { retirement, conversions, guardedWrite } = store.start('import-page')
+  const allowDiscard = Promise.withResolvers<void>()
+  const { retirement, conversions, guardedWrite } = store.start(
+    'import-page',
+    () => allowDiscard.promise
+  )
+  cleanup.push(() => allowDiscard.resolve())
   const items = () =>
     store.db
       .prepare("SELECT count(*) AS count FROM journal_items WHERE session_id='unopened'")
@@ -156,8 +246,11 @@ it('rolls back a retirement import page and lets a foreground open recover', asy
   const before = items()
   expect(before).toBe(0)
   const walk = retirement.run()
+  let foreground: Promise<string | null>
   try {
     await store.reached()
+    foreground = conversions.ensure('unopened')
+    void foreground.catch(() => {})
     store.replaceLock()
   } finally {
     store.release()
@@ -171,10 +264,31 @@ it('rolls back a retirement import page and lets a foreground open recover', asy
   expect(imported() ?? null).toBeNull()
   expect(readJournalLegacyFailure(store.db, 'unopened')).toBeUndefined()
   expect(store.errors).toEqual([])
-  const epoch = await conversions.ensure('unopened')
-  expect(epoch).toBe('epoch')
+  allowDiscard.resolve()
+  await expect(foreground).resolves.toBe('epoch')
   expect(imported()).toBe('epoch')
   expect(items()).toBeGreaterThan(0)
+})
+
+it('does not replay a retirement import if rollback could not be confirmed', async () => {
+  const store = await profile(true)
+  const ordinaryDiscard = vi.fn()
+  const { retirement, conversions, guardedWrite } = store.start('import-page', ordinaryDiscard)
+  const walk = retirement.run()
+  let foreground: Promise<string | null>
+  try {
+    await store.reached()
+    foreground = conversions.ensure('unopened')
+    void foreground.catch(() => {})
+    store.failRollback()
+    store.replaceLock()
+  } finally {
+    store.release()
+  }
+  await expect(guardedWrite()).rejects.toBeInstanceOf(JournalIndeterminateWriteError)
+  await expect(foreground).rejects.toBeInstanceOf(JournalIndeterminateWriteError)
+  await walk
+  expect(ordinaryDiscard).not.toHaveBeenCalled()
 })
 
 it('defers retirement-state work after failed records installation until ordinary work retries it', async () => {

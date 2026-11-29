@@ -108,12 +108,18 @@ it.each(['1.0.1', null])(
 )
 
 it.each([
-  { version: '1.0.1', owns: false, defer: 'not_owner' },
-  { version: null, owns: true, defer: 'no_version' }
+  { version: '1.0.1', present: true, defer: 'not_owner' },
+  { version: null, present: true, defer: 'no_version' },
+  { version: null, present: false, defer: 'not_owner' }
 ])(
-  'logs $defer once per launch without store writes or later reports',
-  async ({ version, owns, defer }) => {
+  'reports $defer once per launch with version $version and original present $present',
+  async ({ version, present, defer }) => {
     const held = await profile()
+    if (!present) {
+      for (const name of companions(held.filename)) {
+        rmSync(name)
+      }
+    }
     const snapshot = () =>
       companions(journalDomainDatabasePath(held.root)).map((name) => readFileSync(name))
     const before = snapshot()
@@ -131,9 +137,9 @@ it.each([
       .spyOn(console, 'warn')
       .mockImplementation(() => {})
       .mockClear()
-    const launch = held.launch(version, owns, undefined, undefined, false)
+    const launch = held.launch(version, null, undefined, undefined, false)
     await launch.run()
-    expect(events).toMatchObject(owns ? [{ outcome: 'deferred', defer, deletes: false }] : [])
+    expect(events).toMatchObject([{ outcome: 'deferred', defer, deletes: false }])
     expect(log.mock.calls).toEqual([
       [expect.stringContaining(`old chat journal: deferred (reason none, defer ${defer},`)]
     ])
@@ -142,11 +148,11 @@ it.each([
     accepts = true
     await launch.run()
     await launch.run()
-    expect(events).toHaveLength(owns ? 1 : 0)
+    expect(events).toHaveLength(1)
     expect(log.mock.calls).toHaveLength(1)
     expect(snapshot()).toEqual(before)
-    await held.launch(version, owns, undefined, undefined, false).run()
-    expect(events).toHaveLength(owns ? 2 : 0)
+    await held.launch(version, null, undefined, undefined, false).run()
+    expect(events).toHaveLength(2)
     expect(log.mock.calls).toHaveLength(2)
     for (const event of events) {
       expect(legacyJournalRetirementSchema.parse(event)).toMatchObject({

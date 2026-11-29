@@ -101,8 +101,8 @@ export class JournalSqlDatabase {
     return this.readOnly || this.closed ? Promise.resolve() : this.maintenance.start()
   }
 
-  stopMaintenance(): void {
-    this.maintenance.stop()
+  stopMaintenance(trigger?: Parameters<JournalSqlBackgroundMaintenance['stop']>[0]): void {
+    this.maintenance.stop(trigger)
   }
 
   holdActivity(): () => void {

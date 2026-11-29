@@ -32,7 +32,11 @@ function canonicalDirectory(directory: string): string | undefined {
   try {
     return realpathSync.native(directory)
   } catch {
-    return undefined
+    try {
+      return realpathSync(directory)
+    } catch {
+      return undefined
+    }
   }
 }
 

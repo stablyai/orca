@@ -13,6 +13,7 @@ import type { JournalSqlDatabase } from '../../../native-chat/agent-session-jour
 import { openStructuredAgentSessionSqlJournalDatabase } from '../installation/structured-agent-session-journal-open'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { setAgentProcessChatReader } from '../../../memory/agent-process-registry'
+import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 
 export type AgentSessionRecordStoreLocation = {
   stateDirectory: string
@@ -156,7 +157,8 @@ async function openRecordStore(
 
 /** Retain the physical owner until its dependents drain and its database actually closes. */
 export function retireAgentSessionRecordStore(
-  retire: (opened: OpenedAgentSessionRecordStore | null) => Promise<void>
+  retire: (opened: OpenedAgentSessionRecordStore | null) => Promise<void>,
+  trigger?: AgentSessionResumeTrigger
 ): Promise<void> {
   const slot = opening
   if (!slot) {
@@ -164,7 +166,7 @@ export function retireAgentSessionRecordStore(
   }
   if (!slot.retire) {
     slot.retire = retire
-    slot.database?.stopMaintenance()
+    slot.database?.stopMaintenance(trigger)
     slot.store = undefined
     sessionCrewChanges.notify(new Set(['topology', 'records']))
   }

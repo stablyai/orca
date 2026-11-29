@@ -6,6 +6,8 @@ import type { JournalSqlActivity } from './journal-sql-activity'
 import type { JournalPagedMaintenanceKind, JournalSqlMaintenance } from './journal-sql-maintenance'
 import { JOURNAL_STORED_OUTPUT_WRITES } from './journal-stored-output'
 import { JournalSavedChatConversion } from './journal-saved-chat-conversion'
+import type { AgentSessionResumeTrigger } from '../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import type { JournalLegacyRetirement } from './journal-legacy-retirement'
 
 const MINUTE = 60_000
 const COMPACTION_INTERVAL = 6 * 60 * MINUTE
@@ -14,7 +16,7 @@ const STORED_OUTPUT_PAGES_PER_TICK = JOURNAL_STORED_OUTPUT_WRITES ? 256 : 0
 
 /** Idle conversion and periodic pruning share one owner; activity never blocks retired cleanup. */
 export class JournalSqlBackgroundMaintenance {
-  readonly stopped = new AbortController()
+  private readonly stopped = new AbortController()
   private running: Promise<void> | undefined
   private discover = false
   private sweep = false
@@ -45,7 +47,7 @@ export class JournalSqlBackgroundMaintenance {
     )
   }
 
-  legacy?: { run(): Promise<void> }
+  legacy?: Pick<JournalLegacyRetirement, 'run' | 'stop'>
 
   start(): Promise<void> {
     if (this.stopped.signal.aborted) {
@@ -98,7 +100,8 @@ export class JournalSqlBackgroundMaintenance {
     )
   }
 
-  stop(): void {
+  stop(trigger?: AgentSessionResumeTrigger): void {
+    this.legacy?.stop(trigger)
     this.stopped.abort()
     clearTimeout(this.timer)
     this.timer = undefined

@@ -81,18 +81,16 @@ export class LegacyJournalRetirementLaunchReport {
   async defer(
     defer: 'not_owner' | 'no_version',
     deletes: boolean,
-    canDeliver?: () => boolean
+    signal: AbortSignal
   ): Promise<void> {
-    if (this.reported) {
+    if (this.reported || signal.aborted) {
       return
     }
     // No cross-launch deduplication or retries can write to a profile we cannot use.
     this.reported = true
     const event = legacyJournalRetirementEvent({ defer, deletes })
     logLegacyJournalRetirement(event)
-    if (defer === 'no_version') {
-      await sendLegacyJournalRetirement(event, canDeliver)
-    }
+    await sendLegacyJournalRetirement(event, () => !signal.aborted)
   }
 }
 
@@ -198,6 +196,32 @@ export class LegacyJournalRetirementReporter {
   }
 
   async report(fields: Partial<LegacyJournalRetirementOutcome>, deliver = true): Promise<void> {
+    const { event, outcome, progress, signature } = this.describe(fields)
+    if (!deliver || !this.canDeliver()) {
+      return
+    }
+    // Whatever it says, this observation supersedes a refused older one.
+    this.unsent = null
+    if (this.news(outcome, progress)) {
+      await this.deliver(event, signature)
+    }
+  }
+
+  stop(): void {
+    this.unsent = null
+  }
+
+  reportInterrupted(
+    fields: Partial<LegacyJournalRetirementOutcome>,
+    admit: () => boolean
+  ): void {
+    const { event, outcome, progress } = this.describe(fields)
+    if (this.news(outcome, progress)) {
+      void sendLegacyJournalRetirement(event, admit)
+    }
+  }
+
+  private describe(fields: Partial<LegacyJournalRetirementOutcome>) {
     const event = legacyJournalRetirementEvent({
       ...fields,
       deletes: this.deletes
@@ -227,14 +251,7 @@ export class LegacyJournalRetirementReporter {
       this.logged.add(signature)
       logLegacyJournalRetirement(event)
     }
-    if (!deliver) {
-      return
-    }
-    // Whatever it says, this observation supersedes a refused older one.
-    this.unsent = null
-    if (this.news(outcome, progress)) {
-      await this.deliver(event, signature)
-    }
+    return { event, outcome, progress, signature }
   }
 
   /** A report the usage client refused (no consent yet, say) goes once it would take it. */
@@ -246,7 +263,11 @@ export class LegacyJournalRetirementReporter {
 
   // Marked reported only once the usage client took it, so a dropped event is sent again later.
   private async deliver(event: LegacyJournalRetirementEvent, signature: string): Promise<void> {
-    if (!(await sendLegacyJournalRetirement(event, this.canDeliver))) {
+    const accepted = await sendLegacyJournalRetirement(event, this.canDeliver)
+    if (!this.canDeliver()) {
+      return
+    }
+    if (!accepted) {
       this.unsent = { event, signature }
       return
     }

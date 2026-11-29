@@ -1,4 +1,5 @@
 import { JournalLegacyIneligibleError } from './journal-legacy-retention-error'
+import type { AgentSessionResumeTrigger } from '../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import { findOrcadProfileLock } from '../../orcad/instance-lock/orcad-instance-lock-hold'
 import {
   journalDatabasePath,
@@ -62,6 +63,7 @@ export class JournalLegacyRetirement {
   private readonly writer: Pick<JournalSqlOwner, 'maintain'>
   private readonly ownsProfile: () => boolean
   private unsubscribe?: () => void
+  private attemptState: 'proof' | 'quit-diagnostic' | undefined
   private readonly proof: JournalLegacyProof
   private diagnosed?: string
   private retryAt = 0
@@ -123,16 +125,28 @@ export class JournalLegacyRetirement {
       signal,
       this.waits.timed((started) => rest(started, signal))
     )
-    this.unsubscribe = profile?.onEnd(this.permit, () => this.stop())
+    this.unsubscribe = profile?.onEnd(this.permit, () => {
+      this.attemptState = undefined
+      this.disposeLockSubscription()
+      this.stop()
+    })
   }
 
-  stop(): void {
+  stop(trigger?: AgentSessionResumeTrigger): void {
     if (!this.stopped.signal.aborted) {
       Atomics.store(this.permit, 0, 0)
-      this.unsubscribe?.()
-      this.unsubscribe = undefined
+      this.reporter.stop()
+      this.attemptState = trigger && this.attemptState === 'proof' ? 'quit-diagnostic' : undefined
+      if (!this.attemptState) {
+        this.disposeLockSubscription()
+      }
       this.stopped.abort(new JournalRetirementCancelledError())
     }
+  }
+
+  private disposeLockSubscription(): void {
+    this.unsubscribe?.()
+    this.unsubscribe = undefined
   }
 
   async run(): Promise<void> {
@@ -159,21 +173,38 @@ export class JournalLegacyRetirement {
       await this.attempt(present)
     } catch (error) {
       await this.failed(error)
+    } finally {
+      this.attemptState = undefined
+      if (this.stopped.signal.aborted) {
+        this.disposeLockSubscription()
+      }
     }
   }
 
   private async failed(error: unknown, deliver = true): Promise<void> {
+    if (this.stopped.signal.aborted) {
+      if (error instanceof JournalIndeterminateWriteError) {
+        this.diagnose(error)
+      } else if (this.attemptState === 'quit-diagnostic' && !this.done) {
+        const interrupted = this.failureOutcome(error, true)
+        if (interrupted.error === 'interrupted') {
+          this.reporter.reportInterrupted(interrupted, () => {
+            if (this.attemptState !== 'quit-diagnostic') {
+              return false
+            }
+            this.attemptState = undefined
+            this.disposeLockSubscription()
+            return true
+          })
+        }
+      }
+      return
+    }
     if (error instanceof JournalRetirementRecordsPendingError) {
       this.later()
       return
     }
     if (error instanceof JournalRetirementCancelledError) {
-      return
-    }
-    if (this.stopped.signal.aborted) {
-      if (error instanceof JournalIndeterminateWriteError) {
-        this.diagnose(error)
-      }
       return
     }
     // Unsupported storage or file identity doesn't change while this process runs.
@@ -185,17 +216,24 @@ export class JournalLegacyRetirement {
     } else if (this.leftovers) {
       await this.outcome({ outcome: 'deferred', defer: 'leftover_files' }, deliver).catch(() => {})
     } else {
-      const failed = legacyProofFailureOutcome(
-        error,
-        walkedFor(this.finishedWalk, this.observed) ?? this.proof.walked,
-        this.proof.finished && this.deletes
-      )
-      failed.sourceBytes = this.observed ? sourceBytes(this.observed) : null
-      failed.activeMs = this.activeMs
-      await this.outcome(failed, deliver).catch(() => {})
+      await this.outcome(this.failureOutcome(error), deliver).catch(() => {})
     }
     this.later()
     this.diagnose(error)
+  }
+
+  private failureOutcome(error: unknown, stopping = false): Partial<LegacyJournalRetirementOutcome> {
+    return {
+      ...legacyProofFailureOutcome(
+        error,
+        walkedFor(this.finishedWalk, this.observed) ?? this.proof.walked,
+        this.proof.finished && this.deletes,
+        stopping
+      ),
+      sourceBytes: this.observed ? sourceBytes(this.observed) : null,
+      activeMs: this.activeMs,
+      elapsedMs: this.startedAt === undefined ? null : performance.now() - this.startedAt
+    }
   }
 
   private diagnose(error: unknown): void {
@@ -211,7 +249,7 @@ export class JournalLegacyRetirement {
     // Main skips ownership only when the original is present and the version is unknown.
     if ((!present || this.version !== null) && !this.ownsProfile()) {
       signal.throwIfAborted()
-      return this.launchReport.defer('not_owner', this.deletes)
+      return this.launchReport.defer('not_owner', this.deletes, signal)
     }
     // No other Orca runs this profile while we hold its lock, so an absent original stays absent.
     if (!present) {
@@ -239,11 +277,7 @@ export class JournalLegacyRetirement {
       return this.outcome({ outcome: deletedBefore(retirement) ? 'deleted_before' : 'absent' })
     }
     if (this.version === null) {
-      return this.launchReport.defer(
-        'no_version',
-        this.deletes,
-        () => Atomics.load(this.permit, 0) === 1
-      )
+      return this.launchReport.defer('no_version', this.deletes, signal)
     }
     this.startedAt ??= performance.now()
     const saved = await readRetirementState(this.writer)
@@ -277,6 +311,7 @@ export class JournalLegacyRetirement {
       this.done = true
       return this.outcome(provenOutcome('proof_complete', held, observation, null, true))
     }
+    this.attemptState = 'proof'
     await this.eligibility.present()
     signal.throwIfAborted()
     await this.eligibility.check(this.filename, signal)
@@ -400,6 +435,7 @@ export class JournalLegacyRetirement {
 
   private outcome(fields: Partial<LegacyJournalRetirementOutcome>, deliver = true): Promise<void> {
     this.stopped.signal.throwIfAborted()
+    this.attemptState = undefined
     const elapsedMs = this.startedAt === undefined ? null : performance.now() - this.startedAt
     return this.reporter.report({ elapsedMs, ...fields }, deliver)
   }

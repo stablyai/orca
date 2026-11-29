@@ -44,7 +44,6 @@ export function createJournalSqlMaintenance(
       undefined,
       (started, signal) => maintenance.rest(started, signal)
     )
-    maintenance.stopped.signal.addEventListener('abort', () => retirement.stop(), { once: true })
     maintenance.legacy = retirement
   }
   return maintenance

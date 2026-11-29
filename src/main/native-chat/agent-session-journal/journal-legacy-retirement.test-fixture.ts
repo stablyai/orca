@@ -255,7 +255,7 @@ export async function profile(
   /** A launch of the Orca at `version`, owning the profile unless told otherwise. */
   const launch = (
     version: string | null = '1.0.1',
-    owns: boolean | (() => boolean) = true,
+    owns: boolean | (() => boolean) | null = true,
     lock = native ? acquireJournalLegacyFileLock : fakeLease,
     eligibility?: ConstructorParameters<typeof JournalLegacyRetirement>[9],
     // A build that deletes unless a test says otherwise: most of these test what the proof requires.
@@ -268,7 +268,7 @@ export async function profile(
       conversions,
       async () => true,
       (error) => errors.push(error),
-      typeof owns === 'function' ? owns : () => owns,
+      owns === null ? undefined : typeof owns === 'function' ? owns : () => owns,
       lock,
       undefined,
       eligibility ?? (native ? undefined : { check: async () => {}, present: () => {} }),

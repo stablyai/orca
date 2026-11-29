@@ -133,7 +133,7 @@ async function finishStop(trigger: AgentSessionResumeTrigger): Promise<void> {
           'structured agent-session runtime teardown failed'
         )
       }
-    })
+    }, trigger)
   } catch (error) {
     failures.push(error)
   }
