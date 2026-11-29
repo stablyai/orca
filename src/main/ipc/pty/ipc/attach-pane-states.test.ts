@@ -68,7 +68,7 @@ describe('attachPaneView ordering, visible attach, and held state', () => {
     expect(spawned.calls).toEqual([])
 
     markRuntimeOwnedHiddenRendererPty('pty-from-inflight-start')
-    settleStart({ ptyId: 'pty-from-inflight-start', consumed: true, start: null })
+    settleStart({ ptyId: 'pty-from-inflight-start', consumed: true, resumable: false, start: null })
     try {
       await expect(attachPromise).resolves.toEqual({
         state: 'attached',
@@ -94,6 +94,7 @@ describe('attachPaneView ordering, visible attach, and held state', () => {
     const deps = depsWith(async () => ({
       ptyId: undefined,
       consumed: false,
+      resumable: false,
       start: { status: 'held', reason: NEWER_DAEMON_HOLD_ERROR }
     }))
 

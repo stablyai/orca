@@ -8,6 +8,8 @@ import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { mainOwnsTabLayout } from '../../terminal/launch/main-owned-tab-layout'
 import type { RestoredPane } from '../../terminal/recovery/restored-pane-start'
 import { isUnclaimedRunningSleepRecord } from './sleep-record-pane-claim'
+import { storedPaneBindingIn, storedPaneResumeRecordIn } from './stored-pane-binding'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 
 type SleptPaneLayout = {
   hostIdsForTab: (worktreeId: string, tabId: string) => ExecutionHostId[]
@@ -48,4 +50,14 @@ export function workspaceWakePanes(
           mainHolds(record.paneKey)))
     return pane && woken ? [{ worktreeId, tabId: pane.tabId, leafId: pane.leafId }] : []
   })
+}
+
+/** Slept by main's record, its terminal stopped: it awaits a wake whatever a window still lists. */
+export function sleptPaneAwaitsWake(
+  session: WorkspaceSessionState | null | undefined,
+  pane: RestoredPane,
+  terminals: ReadonlyMap<string, { connected: boolean }>
+): boolean {
+  const bound = storedPaneBindingIn(session, pane)
+  return storedPaneResumeRecordIn(session, pane) && !(bound && terminals.get(bound)?.connected)
 }

@@ -1,5 +1,6 @@
 // Main-owned starts retain a failed pane with its reason, even when failure preceded layout persistence.
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { storedPaneResumeRecordIn } from '../../session-lifecycle/projection/stored-pane-binding'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { isHibernationDoneRecord } from '../../../../shared/agent-session/lifecycle/resume/hibernation-done-record'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
@@ -281,10 +282,19 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
   async settledPaneForAttach(pane: { worktreeId: string; tabId: string; leafId: string }): Promise<{
     ptyId: string | null | undefined
     consumed: boolean
+    /** It keeps a sleep or resume record: with no live terminal, it wakes on view. */
+    resumable: boolean
     start: PaneStartFact | null
   }> {
     const found = await this.settledPaneStart(pane)
-    return { ...found, start: this.paneStartStatuses?.peek(`${pane.tabId}:${pane.leafId}`) ?? null }
+    return {
+      ...found,
+      resumable: storedPaneResumeRecordIn(
+        this.getWorkspaceSessionForWorktree(pane.worktreeId),
+        pane
+      ),
+      start: this.paneStartStatuses?.peek(`${pane.tabId}:${pane.leafId}`) ?? null
+    }
   }
 
   /** Layout-owner build: whether an attached view's terminal still runs (it may exit while registering). */

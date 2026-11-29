@@ -2,7 +2,15 @@
 // tab wakes from the sidebar and a phone; a held pane's Reopen, a daemon restart after the tab was
 // viewed, a repeated (tab_exists) create, and a startup command and a first terminal's cwd.
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import path from 'node:path'
 import type { ElectronApplication, Page } from '@stablyai/playwright-test'
 import type { RuntimeMobileSessionTabsResult } from '../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -555,9 +563,11 @@ test('a repeated window create (tab_exists) leaves the pane startable: a fresh c
 
     // The same create again (a window retrying it): main already wrote the tab, so it refuses it as
     // tab_exists or answers with the pane's live terminal; either way it runs nothing new.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the terminal.create RPC reply; a wrong shape fails the expects below.
     const firstPty = (first.result as { terminal?: { ptyId?: string } }).terminal?.ptyId
     const again = await windowCreate()
     expect(again.ok, JSON.stringify(again)).toBe(true)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the terminal.create RPC reply; a wrong shape fails the expects below.
     const againResult = again.result as { refused?: string; terminal?: { ptyId?: string } }
     if (againResult.refused === undefined) {
       expect(againResult.terminal?.ptyId).toBe(firstPty)
@@ -713,3 +723,118 @@ test("main runs ui:createTerminal's startup command, and a project opened from a
 
 // macOS tmp dirs resolve through /private; pwd -P prints the resolved path.
 const realPath = (target: string): string => realpathSync(target)
+
+/** The fake agent, reporting its session to main's hook server as Codex does: main then holds its status row. */
+function writeHookReportingAgent(dir: string, agent: string, sessionId: string): string {
+  const reporting = path.join(dir, 'hook-reporting-agent.js')
+  writeFileSync(
+    reporting,
+    `#!/usr/bin/env node
+const env = process.env
+if (process.argv[2] !== '--version' && env.ORCA_AGENT_HOOK_PORT && env.ORCA_PANE_KEY) {
+  const post = (event) =>
+    fetch('http://127.0.0.1:' + env.ORCA_AGENT_HOOK_PORT + '/hook/codex', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Orca-Agent-Hook-Token': env.ORCA_AGENT_HOOK_TOKEN || '',
+        'X-Orca-Pane-Key': env.ORCA_PANE_KEY,
+        'X-Orca-Tab-Id': env.ORCA_TAB_ID || '',
+        'X-Orca-Worktree-Id': env.ORCA_WORKTREE_ID || '',
+        'X-Orca-Launch-Token': env.ORCA_AGENT_LAUNCH_TOKEN || '',
+        'X-Orca-Agent-Hook-Env': env.ORCA_AGENT_HOOK_ENV || '',
+        'X-Orca-Agent-Hook-Version': env.ORCA_AGENT_HOOK_VERSION || ''
+      },
+      body: JSON.stringify({ hook_event_name: event, session_id: ${JSON.stringify(sessionId)}, cwd: process.cwd() })
+    }).catch(() => {})
+  void post('SessionStart').then(() => post('Stop'))
+}
+require(${JSON.stringify(agent)})
+`
+  )
+  chmodSync(reporting, 0o755)
+  return reporting
+}
+
+test('an Agent Sleep of a window agent tab, woken by a terminal send to its handle, starts once through main', async ({
+  testRepoPath
+}, testInfo) => {
+  test.skip(!LAYOUT_OWNER_SWITCH_ON, 'Main starts window tabs only on the layout-owner path')
+  test.skip(process.platform === 'win32', 'Uses POSIX node scripts as the agent')
+  test.setTimeout(240_000)
+  const dir = testInfo.outputPath()
+  const { agent, log } = writeFakeAgent(dir)
+  const reporting = writeHookReportingAgent(dir, agent, 'agent-sleep-session')
+  const session = createRestartSession(testInfo, {
+    PATH: [GOLDEN_STUB_DIR, process.env.PATH ?? ''].join(path.delimiter)
+  })
+  let app: ElectronApplication | undefined
+  try {
+    const launched = await launchWithFakeCodex(session, testRepoPath, reporting)
+    app = launched.app
+    const { page, worktreeId } = launched
+    await installSpawnSpy(app)
+    const agentTab = await openTab(page, worktreeId, agentStartup(reporting))
+    await expect.poll(() => paneBinding(page, agentTab), { timeout: 30_000 }).not.toBeNull()
+    const { paneKey, ptyId } = (await paneBinding(page, agentTab))!
+    await expect.poll(() => readLaunches(log, paneKey).length, { timeout: 30_000 }).toBe(1)
+    // Main holds the agent's status row from its own hook, not the window's.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            (key) => window.__store!.getState().agentStatusByPaneKey.get(key)?.state ?? null,
+            paneKey
+          ),
+        { timeout: 30_000 }
+      )
+      .toBe('done')
+
+    type Listed = { result?: { terminals?: { handle: string; tabId?: string }[] } }
+    const listed = await page.evaluate(
+      (id) =>
+        window.api.runtime.call({ method: 'terminal.list', params: { worktree: `id:${id}` } }),
+      worktreeId
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the terminal.list RPC reply; a wrong shape fails the expects below.
+    const handle = (listed as Listed).result?.terminals?.find((t) => t.tabId === agentTab)?.handle
+    expect(handle).toBeDefined()
+
+    // Agent Sleep: main stops just this agent, keeping its history to resume.
+    const slept = await page.evaluate(
+      ({ id, pty }) =>
+        window.api.runtime.call({
+          method: 'terminal.stopExact',
+          params: {
+            worktree: `id:${id}`,
+            expectedPtyIds: [pty],
+            keepHistory: true,
+            targetOnly: true
+          }
+        }),
+      { id: worktreeId, pty: ptyId }
+    )
+    expect(JSON.stringify(slept)).toContain(ptyId)
+    await expect
+      .poll(() => isPidAlive(readLaunches(log, paneKey)[0]!.pid), { timeout: 30_000 })
+      .toBe(false)
+
+    // A send to its handle wakes it in place: one new start, by main, under the same pane.
+    const sent = await page.evaluate(
+      (terminal) =>
+        window.api.runtime.call({
+          method: 'terminal.send',
+          params: { terminal, text: 'AGENT_SLEEP_WAKE', enter: false }
+        }),
+      handle!
+    )
+    expect(JSON.stringify(sent)).not.toContain('"ok":false')
+    await expect.poll(() => readLaunches(log, paneKey).length, { timeout: 60_000 }).toBe(2)
+    await page.waitForTimeout(3_000)
+    expect(readLaunches(log, paneKey)).toHaveLength(2)
+    expect((await windowSpawnedTabs(app)).filter((id) => id === agentTab)).toEqual([])
+  } finally {
+    await session.dispose(app)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

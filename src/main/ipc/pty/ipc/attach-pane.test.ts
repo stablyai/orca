@@ -24,14 +24,15 @@ vi.mock('./spawn-run', () => ({
 const pane = { worktreeId: 'wt', tabId: 'tab', leafId: '11111111-1111-4111-8111-111111111111' }
 const request = { ...pane, cols: 80, rows: 24, initiallyHidden: true }
 
-type Found = Awaited<ReturnType<OrcaRuntimeService['settledPaneForAttach']>>
+type Settled = Awaited<ReturnType<OrcaRuntimeService['settledPaneForAttach']>>
+type Found = Omit<Settled, 'resumable'> & { resumable?: boolean }
 
 function depsFor(found: Found, live = true): PtySpawnIpcDeps {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the attach reads only these members.
   return {
     getLocalPtyStartupPromise: () => undefined,
     runtime: {
-      settledPaneForAttach: async () => found,
+      settledPaneForAttach: async (): Promise<Settled> => ({ resumable: false, ...found }),
       isAttachedTerminalLive: () => live
     }
   } as unknown as PtySpawnIpcDeps
@@ -67,7 +68,9 @@ describe('attachPaneView', () => {
         { ptyId: undefined, consumed: true, start: { status: 'failed', reason: 'spawn ENOENT' } },
         { state: 'failed', reason: 'spawn ENOENT' }
       ],
-      [{ ptyId: undefined, consumed: false, start: { status: 'sleeping' } }, { state: 'sleeping' }]
+      [{ ptyId: undefined, consumed: false, start: { status: 'sleeping' } }, { state: 'sleeping' }],
+      // A slept pane: its terminal stopped and its sleep record kept, it wakes on view.
+      [{ ptyId: undefined, consumed: false, resumable: true, start: null }, { state: 'sleeping' }]
     ]
     for (const [found, reply] of misses) {
       await expect(attachPaneView(depsFor(found), request)).resolves.toEqual(reply)

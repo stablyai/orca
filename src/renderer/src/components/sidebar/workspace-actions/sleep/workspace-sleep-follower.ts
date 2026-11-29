@@ -10,6 +10,7 @@ import {
   withWorktreeSleepTeardown
 } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import { preserveSidebarWorktreePosition } from './sleep-worktree-sidebar-position'
+import { markWorktreeTabsForActivationSpawn } from '@/store/slices/tabs/worktree-terminal-tab-respawn'
 import { toastWorkspaceSleepOutcome } from './sleep-worktree-flow'
 import type { HostTerminalStop } from '@/store/terminals/terminal-actions'
 import type { WorkspaceSleepNotice } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
@@ -97,8 +98,18 @@ export function followWorkspaceSleep(
   )
   return (entry?.teardown ?? Promise.resolve(null)).then((error) => {
     const state = useAppStore.getState()
+    const reopened = state.activeWorktreeId === worktreeId
+    if (notice.slept && reopened) {
+      // Reopened before the sleep committed: its activation saw terminals still listed, so remount now, as a wake does.
+      useAppStore.setState((current) =>
+        markWorktreeTabsForActivationSpawn(current, worktreeId, {
+          isWakeable: () => true,
+          bumpGeneration: true
+        })
+      )
+    }
     // A failed sleep leaves the workspace awake and retryable; one the user reopened is theirs.
-    if (!notice.slept || state.activeWorktreeId === worktreeId) {
+    if (!notice.slept || reopened) {
       clearWorktreeSleepIntent(worktreeId)
     }
     if (!notice.slept && entry?.selectionBeforeSleep && state.activeWorktreeId === null) {
