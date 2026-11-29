@@ -20,7 +20,8 @@ type CycleCandidate = { identity: string; worktreeId: string; stop: SidebarCycle
 /**
  * One keyboard step over both sidebar sections in screen order, wrapping at either end. Bots lists
  * its rows outside the Projects list, so a cycle over Projects alone could leave a bot but never
- * come back to it. With no Bots rows listed this is exactly the Projects-only cycle.
+ * come back to it. With no Bots rows listed this is exactly the Projects-only cycle, unless Projects
+ * is folded too: then nothing on screen can be stepped to.
  */
 export function resolveCycledSidebarStop(
   args: Parameters<typeof resolveCycledWorkspaceRow>[0] & {
@@ -32,6 +33,10 @@ export function resolveCycledSidebarStop(
   }
 ): SidebarCycleStop | null {
   if (args.botsEntries.length === 0) {
+    // The Projects list stays mounted while folded, so its rows are still in `rows`.
+    if (!args.projectsShown) {
+      return null
+    }
     const row = resolveCycledWorkspaceRow(args)
     return row ? { section: 'projects', row } : null
   }

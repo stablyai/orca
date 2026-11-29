@@ -51,7 +51,8 @@ import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
 import { openBotFromSidebar } from './BotRow'
 import {
   clearBotsKeyboardCycleEntries,
-  publishBotsKeyboardCycleEntries
+  publishBotsKeyboardCycleEntries,
+  useSidebarKeyboardPreview
 } from '@/components/sidebar/worktree-list/navigation/bots-keyboard-cycle-entries'
 
 /** Lists bots from this computer and paired servers in the sidebar. */
@@ -177,16 +178,18 @@ export function SidebarBotsSection({
   const listShown = !collapsed && entries.length > 0
   const reveal = useBotsSidebarReveal(listRef, listShown, savedEntries, search.endForReveal)
   // Previous/Next workspace reaches the bot rows on screen; a folded or searching list has none.
+  // A held key previews a row before it opens, as in Projects; the preview stands for the active row.
   const [keyboardCycleOwner] = useState(() => Symbol('bots-keyboard-cycle'))
+  const keyboardPreview = useSidebarKeyboardPreview()
+  const previewFrom = useAppStore((s) =>
+    getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
+  )
+  const shownPreview = keyboardPreview?.fromWorktreeId === previewFrom ? keyboardPreview : null
   useEffect(() => {
-    if (!listShown || searchOpen) {
-      clearBotsKeyboardCycleEntries(keyboardCycleOwner)
-      return
-    }
     publishBotsKeyboardCycleEntries(
       keyboardCycleOwner,
       entries.flatMap((entry) =>
-        entry.kind === 'bot'
+        listShown && !searchOpen && entry.kind === 'bot'
           ? [
               {
                 worktreeId: folderWorkspaceKey(entry.home.id),
@@ -354,7 +357,12 @@ export function SidebarBotsSection({
                       <BotSidebarEntry
                         bot={entry.bot}
                         home={entry.home}
-                        isActive={activeWorkspaceId === folderWorkspaceKey(entry.home.id)}
+                        isActive={
+                          shownPreview
+                            ? shownPreview.worktreeId === folderWorkspaceKey(entry.home.id) &&
+                              shownPreview.executionHostId === entry.bot.hostId
+                            : activeWorkspaceId === folderWorkspaceKey(entry.home.id)
+                        }
                         onOpen={onOpenBot}
                         drag={entryDrag}
                         beginRename={pendingRenameKey === entry.id}

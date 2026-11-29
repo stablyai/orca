@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 /** A Bots section row the Previous/Next workspace shortcut can land on: a bot's home. */
@@ -13,7 +14,7 @@ const NO_ENTRIES: readonly BotsKeyboardCycleEntry[] = []
 
 let published: { owner: symbol; entries: readonly BotsKeyboardCycleEntry[] } | null = null
 
-/** The Bots section lists these rows, in order, while its list shows; read at key press. */
+/** The mounted Bots section's rows, in order; none while its list is folded or searching. Read at key press. */
 export function publishBotsKeyboardCycleEntries(
   owner: symbol,
   entries: readonly BotsKeyboardCycleEntry[]
@@ -30,4 +31,38 @@ export function clearBotsKeyboardCycleEntries(owner: symbol): void {
 
 export function readBotsKeyboardCycleEntries(): readonly BotsKeyboardCycleEntry[] {
   return published?.entries ?? NO_ENTRIES
+}
+
+/** Whether the Bots section is in the sidebar, so a kept Projects fold applies. */
+export function readBotsSectionShown(): boolean {
+  return published !== null
+}
+
+/** A held Previous/Next key's preview, from the workspace it started on, for the Bots rows' highlight. */
+export type SidebarKeyboardPreview = {
+  worktreeId: string
+  executionHostId: ExecutionHostId
+  fromWorktreeId: string | null
+}
+
+let keyboardPreview: SidebarKeyboardPreview | null = null
+const previewListeners = new Set<() => void>()
+
+export function setSidebarKeyboardPreview(next: SidebarKeyboardPreview | null): void {
+  if (keyboardPreview === next) {
+    return
+  }
+  keyboardPreview = next
+  previewListeners.forEach((listener) => listener())
+}
+
+function subscribePreview(listener: () => void): () => void {
+  previewListeners.add(listener)
+  return () => previewListeners.delete(listener)
+}
+
+const readPreview = (): SidebarKeyboardPreview | null => keyboardPreview
+
+export function useSidebarKeyboardPreview(): SidebarKeyboardPreview | null {
+  return useSyncExternalStore(subscribePreview, readPreview, readPreview)
 }

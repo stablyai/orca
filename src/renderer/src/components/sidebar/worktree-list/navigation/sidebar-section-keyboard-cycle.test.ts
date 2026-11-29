@@ -157,6 +157,16 @@ describe('resolveCycledSidebarStop', () => {
     expect(visited).toEqual(['p2', 'folder:bot-a', 'p1', 'p2'])
   })
 
+  it('steps nowhere while Projects is folded and Bots lists no row', () => {
+    // The folded list stays mounted, so its rows still arrive; none of them is on screen.
+    for (const direction of ['up', 'down'] as const) {
+      expect(step({ active: 'p1', direction, botsEntries: [], projectsShown: false })).toBeNull()
+      expect(
+        step({ active: 'folder:bot-a', direction, botsEntries: [], projectsShown: false })
+      ).toBeNull()
+    }
+  })
+
   it('is the Projects-only cycle when Bots lists nothing', () => {
     for (const active of ['p1', 'p2', 'folder:bot-a']) {
       for (const direction of ['up', 'down'] as const) {

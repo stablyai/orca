@@ -1,17 +1,16 @@
 import { textFieldClaimsActionKey } from '@/lib/keyboard/text-field-shortcut-policy'
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef } from 'react'
 import { useAppStore } from '@/store'
 import { listHiddenByRailPage } from '@/components/app-rail/app-rail-navigation'
-import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
-import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import type { PinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
-import type { LastActiveCycleWorkspace, SidebarWorkspacePreview } from './worktree-keyboard-cycle'
-import { stepSidebarWorkspace } from './sidebar-shortcut-step'
+import type { LastActiveCycleWorkspace } from './worktree-keyboard-cycle'
+import { stepSidebarWorkspace, type SidebarStepTarget } from './sidebar-shortcut-step'
+import { setSidebarKeyboardPreview, useSidebarKeyboardPreview } from './bots-keyboard-cycle-entries'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { focusActiveWorkspaceSurfaceFromSidebar, focusProjects } from './focus-workspace-surface'
@@ -72,10 +71,11 @@ export function useWorktreeListKeyboardNavigation(args: {
 
   // Held arrows move only the sidebar highlight; the workspace under it switches once the repeat stops.
   // fromWorktreeId: another input switching workspaces mid-hold invalidates the preview, so it never pulls the user back.
-  const previewRef = useRef<SidebarWorkspacePreview | null>(null)
-  const [keyboardPreview, setKeyboardPreview] = useState<
-    (LastActiveCycleWorkspace & { fromWorktreeId: string | null }) | null
-  >(null)
+  // Shared with the Bots section, whose rows a held key previews the same way.
+  const previewRef = useRef<{ target: SidebarStepTarget; fromWorktreeId: string | null } | null>(
+    null
+  )
+  const keyboardPreview = useSidebarKeyboardPreview()
   const previewCommitTimerRef = useRef<number | null>(null)
   const lastRepeatAtRef = useRef<number | null>(null)
   const clearPreviewCommitTimer = useCallback(() => {
@@ -89,7 +89,7 @@ export function useWorktreeListKeyboardNavigation(args: {
     lastRepeatAtRef.current = null
     if (previewRef.current !== null) {
       previewRef.current = null
-      setKeyboardPreview(null)
+      setSidebarKeyboardPreview(null)
     }
   }, [clearPreviewCommitTimer])
   const { handleDeleteKeyDown, handleContainerKeyUp, resetDeleteGesture } =
@@ -98,31 +98,29 @@ export function useWorktreeListKeyboardNavigation(args: {
     const preview = previewRef.current
     dropPreview()
     if (preview && preview.fromWorktreeId === useAppStore.getState().activeWorktreeId) {
-      void activateWorktreeFromSidebar(
-        preview.row.worktree.id,
-        getWorktreeExecutionHostId(preview.row.worktree, preview.row.repo),
-        { revealInSidebar: false }
-      )
+      preview.target.activate()
     }
   }, [dropPreview])
-  useEffect(() => clearPreviewCommitTimer, [clearPreviewCommitTimer])
+  useEffect(() => dropPreview, [dropPreview])
 
   const navigateWorktree = useCallback(
     (direction: 'up' | 'down', isRepeat: boolean, selectInList = false) => {
       const { worktreeNavHistory, worktreeNavHistoryIndex } = useAppStore.getState()
       const previewState = previewRef.current
       const preview =
-        previewState && previewState.fromWorktreeId === activeWorktreeId ? previewState.row : null
+        previewState && previewState.fromWorktreeId === activeWorktreeId
+          ? previewState.target
+          : null
       const focused = selectInList ? focusedWorktree : null
       // Cycle actual rendered rows so collapse, pins, hosts and folder workspaces stay aligned with the screen.
       // The shortcut also crosses into the Bots section's rows; arrows in the focused list stay in it.
-      const nextRow = stepSidebarWorkspace({
-        bots: selectInList ? null : { beforeOpen: dropPreview },
+      const next = stepSidebarWorkspace({
+        withBots: !selectInList,
         rows,
         pinnedDisplayPolicy,
-        activeWorktreeId: preview?.worktree.id ?? focused?.id ?? activeWorktreeId,
+        activeWorktreeId: preview?.worktreeId ?? focused?.id ?? activeWorktreeId,
         activeWorkspaceExecutionHostId: preview
-          ? getWorktreeExecutionHostId(preview.worktree, preview.repo)
+          ? preview.executionHostId
           : focused
             ? (focusedWorkspaceExecutionHostId ?? null)
             : activeWorkspaceExecutionHostId,
@@ -131,22 +129,16 @@ export function useWorktreeListKeyboardNavigation(args: {
         navHistoryIndex: worktreeNavHistoryIndex,
         direction
       })
-      if (!nextRow) {
+      if (!next) {
         return
       }
-
-      const nextWorktree = nextRow.worktree
-      if (selectInList) {
-        onKeyboardSelect?.(nextWorktree)
+      if (selectInList && next.row) {
+        onKeyboardSelect?.(next.row.worktree)
       }
-      const executionHostId = getWorktreeExecutionHostId(nextWorktree, nextRow.repo)
       if (isRepeat) {
-        previewRef.current = { row: nextRow, fromWorktreeId: activeWorktreeId }
-        setKeyboardPreview({
-          worktreeId: nextWorktree.id,
-          executionHostId,
-          fromWorktreeId: activeWorktreeId
-        })
+        previewRef.current = { target: next, fromWorktreeId: activeWorktreeId }
+        const { worktreeId, executionHostId } = next
+        setSidebarKeyboardPreview({ worktreeId, executionHostId, fromWorktreeId: activeWorktreeId })
         const now = performance.now()
         const repeatIntervalMs =
           lastRepeatAtRef.current === null ? null : now - lastRepeatAtRef.current
@@ -164,16 +156,9 @@ export function useWorktreeListKeyboardNavigation(args: {
         )
       } else {
         dropPreview()
-        void activateWorktreeFromSidebar(nextWorktree.id, executionHostId, {
-          revealInSidebar: false
-        })
+        next.activate()
       }
-
-      useAppStore.getState().revealWorktreeInSidebar(nextWorktree.id, {
-        behavior: 'auto',
-        executionHostId,
-        rowKey: nextRow.rowKey
-      })
+      next.reveal()
     },
     [
       rows,
