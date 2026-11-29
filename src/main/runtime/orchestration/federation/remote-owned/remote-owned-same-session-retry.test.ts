@@ -73,7 +73,7 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
             ok: true,
             result: { runtimeId: host.runtimeId, capabilities },
             _meta: { runtimeId: host.runtimeId }
-          } as RuntimeRpcResponse<unknown>
+          } satisfies RuntimeRpcResponse<unknown>
         }
         if (host.restartBeforeSend && send?.expectedRuntimeId) {
           host.older = host.restartBeforeSend.older
@@ -86,10 +86,10 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
             id: `changed_${calls}`,
             ok: false,
             error: { code: 'runtime_environment_changed', message: 'Runtime changed.' }
-          } as RuntimeRpcResponse<unknown>
+          } satisfies RuntimeRpcResponse<unknown>
         }
         const { reuseRetainedSession: _dropped, ...known } = Object(params)
-        return (await serverRpc.dispatch(
+        const answered: RuntimeRpcResponse<unknown> = await serverRpc.dispatch(
           {
             id: `from_home_${calls}`,
             authToken: 'home-token',
@@ -103,7 +103,8 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
             pairedDeviceId: 'device_home',
             clientKind: 'runtime'
           }
-        )) as RuntimeRpcResponse<unknown>
+        )
+        return answered
       }
     }
     home = createWorkerReleaseFixture({ orchestrationEnvironmentTransport: transport })
@@ -175,6 +176,14 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
       throw Object.assign(new Error(response.error.message), { code: response.error.code })
     }
     return response.result
+  }
+
+  /** The Dispatch a start receipt names. */
+  function dispatchIdOf(receipt: unknown): string {
+    if (!isStartReceipt(receipt)) {
+      throw new Error('expected a start receipt')
+    }
+    return receipt.dispatchId
   }
 
   /** Brings the server's settlement of an attempt home, as the relay does. */
@@ -253,7 +262,7 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
     const again = await retry(failed, 'req_same')
 
     expect(retried).toMatchObject({ state: 'ready', taskId: failed.taskId })
-    expect(again).toMatchObject({ dispatchId: (retried as { dispatchId: string }).dispatchId })
+    expect(again).toMatchObject({ dispatchId: dispatchIdOf(retried) })
     const latest = latestOnServer(failed.taskId)
     expect(latest.retry_of_dispatch_id).toBe(failed.dispatchId)
     expect(latest.assignee_handle).toBe('term_worker')
@@ -306,7 +315,7 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
       terminal: 'term_worker'
     })
     expect(foreign).toMatchObject({ state: 'ready' })
-    const foreignId = (foreign as { dispatchId: string }).dispatchId
+    const foreignId = dispatchIdOf(foreign)
     const foreignResource = server.db.getWorkerTerminalResourceByOwner(foreignId)
     writes = []
 
