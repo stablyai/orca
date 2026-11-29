@@ -87,6 +87,8 @@ export type TerminalActions = {
       /** Published atomically with pendingStartup for automatic resume ownership. */
       automaticResumeClaim?: AutomaticAgentResumeClaim
       activate?: boolean
+      /** Places the new tab immediately after this in-group tab on initial draw and in main. */
+      afterTabId?: string
       /** Creates the tab in a new split group instead of targetGroupId. */
       split?: TabSplitTarget
       recordInteraction?: boolean

@@ -19,13 +19,15 @@ import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-
 import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/structured-agent-session-launch-status'
 import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
 import { hasRecordIndependentRenderableTab } from '../../../slices/tabs/tabs-reconciliation'
+import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { recordTerminalTabCloseThroughLayoutOwner } from '../../retirement/terminal-tab-close-layout-owner'
 import {
   askMainToStartWindowTab,
   createWindowTabInMain,
   windowStartsWindowTab,
   windowTabStartsInMain
 } from './window-tab-start-in-main'
-import { forgetPaneStartOwnersForTab } from './pane-start-owner'
+import { forgetPaneStartOwnersForTab, settlePaneStartOwner } from './pane-start-owner'
 
 /** Use main’s creation facts while retaining fields it omitted, such as window-resolved WSL shell when launch named none. */
 export function withMainTerminalFacts(tab: TerminalTab): TerminalTab {
@@ -65,7 +67,8 @@ export function terminalCreationFields(tab: TerminalTab) {
 /** What the window's `createTab` just drew, as main's create command. */
 export function terminalTabCreateCommand(
   state: AppState,
-  tab: TerminalTab
+  tab: TerminalTab,
+  afterTabId?: string
 ): CommandOf<'createTerminalTab'> & { tabId: string; leafId: string } {
   const root = state.terminalLayoutsByTabId[tab.id]?.root
   const entry = state.unifiedTabsByWorktree[tab.worktreeId]?.find(
@@ -85,6 +88,7 @@ export function terminalTabCreateCommand(
           ...newGroupSplitOf(state, tab.worktreeId, entry.groupId, entry.id)
         }
       : {}),
+    ...(afterTabId ? { afterTabId } : {}),
     ...(entry?.viewMode ? { viewMode: entry.viewMode } : {}),
     ...(tab.quickCommandLabel?.trim() ? { quickCommandLabel: tab.quickCommandLabel.trim() } : {}),
     createdAt: entry?.createdAt ?? tab.createdAt,
@@ -186,8 +190,20 @@ export function createSplitTerminalTabInLayoutOwner(
       windowStarts()
       options.drawHere()
     },
-    // Nothing was drawn in the store: drop the pane start latch without closing anything.
-    refused: () => {
+    // Explicit refusal wrote nothing; call_failed may have written/started in main, so close it and keep the latch from letting a pane spawn a second terminal.
+    refused: (code) => {
+      if (code === 'call_failed') {
+        if (startsInMain) {
+          settlePaneStartOwner(makePaneKey(command.tabId, command.leafId), 'main', code)
+        }
+        const latest = options.store.getState()
+        if (latest.tabsByWorktree[workspace]?.some((entry) => entry.id === command.tabId)) {
+          latest.closeTab(command.tabId, { reason: 'cleanup' })
+        } else {
+          recordTerminalTabCloseThroughLayoutOwner(latest, workspace, command.tabId, 'cleanup')
+        }
+        return
+      }
       if (startsInMain) {
         forgetPaneStartOwnersForTab(command.tabId)
       }

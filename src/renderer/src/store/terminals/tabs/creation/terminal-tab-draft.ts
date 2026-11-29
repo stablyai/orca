@@ -15,8 +15,15 @@ import {
   terminalCreationFields,
   withMainTerminalFacts
 } from './terminal-tab-create-through-layout-owner'
+import {
+  applyTabOrderSortValues,
+  dedupeTabOrder,
+  insertTabIdIntoOrder
+} from '../../../../../../shared/workspace-layout/tab-groups/tab-order'
+import { pushRecentTabId, sanitizeRecentTabIds } from '../../../slices/tabs/tab-selection-history'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { CommandOf } from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { TerminalSlice } from '../../terminal-state'
 import type { AppState } from '../../../types'
@@ -122,6 +129,80 @@ export function buildUnifiedTerminalTab(
     // Why: omit for non-agent tabs so they keep the implicit 'terminal' view mode.
     ...(viewMode ? { viewMode } : {})
   }
+}
+
+/** Place a new tab next to its in-group anchor on first draw, matching main's `placeNewTab`. */
+export function resolveAnchoredTabOrder(
+  cleanedGroupOrder: string[],
+  existingUnifiedTabs: Tab[],
+  groupId: string,
+  unifiedTab: Tab,
+  existingTerminalTab: Tab | null | undefined,
+  requestedAfterTabId: string | undefined
+): {
+  nextGroupOrder: string[]
+  nextUnifiedTabs: Tab[]
+  resolvedAnchorId: string | undefined
+} {
+  const rawUnifiedTabs = existingTerminalTab
+    ? existingUnifiedTabs
+    : [...existingUnifiedTabs, unifiedTab]
+  const anchor = requestedAfterTabId
+    ? existingUnifiedTabs.find(
+        (entry) =>
+          entry.groupId === groupId &&
+          entry.id !== unifiedTab.id &&
+          (entry.id === requestedAfterTabId || entry.entityId === requestedAfterTabId) &&
+          cleanedGroupOrder.includes(entry.id)
+      )
+    : undefined
+  if (!anchor) {
+    return {
+      nextGroupOrder: dedupeTabOrder([...cleanedGroupOrder, unifiedTab.id]),
+      nextUnifiedTabs: rawUnifiedTabs,
+      resolvedAnchorId: undefined
+    }
+  }
+  const nextGroupOrder = insertTabIdIntoOrder(
+    cleanedGroupOrder,
+    existingUnifiedTabs,
+    unifiedTab.id,
+    unifiedTab.isPinned === true,
+    anchor.id
+  )
+  return {
+    nextGroupOrder,
+    nextUnifiedTabs: applyTabOrderSortValues(rawUnifiedTabs, nextGroupOrder),
+    resolvedAnchorId: anchor.id
+  }
+}
+
+/** Repair every group before adding a new tab so inactive/background creation cannot revive stale focus. */
+export function pruneOrphanTerminalGroups(
+  groups: TabGroup[],
+  orphanTerminalIds: ReadonlySet<string>
+): TabGroup[] {
+  if (orphanTerminalIds.size === 0) {
+    return groups
+  }
+  return groups.map((entry) => {
+    const tabOrder = dedupeTabOrder(entry.tabOrder).filter((tabId) => !orphanTerminalIds.has(tabId))
+    const recentTabIds = sanitizeRecentTabIds(entry.recentTabIds, tabOrder)
+    const replacedActiveTabId = Boolean(
+      entry.activeTabId && orphanTerminalIds.has(entry.activeTabId)
+    )
+    const fallbackActiveTabId = recentTabIds.at(-1) ?? tabOrder[0] ?? null
+    const activeTabId = replacedActiveTabId ? fallbackActiveTabId : entry.activeTabId
+    return {
+      ...entry,
+      activeTabId,
+      tabOrder,
+      recentTabIds:
+        replacedActiveTabId && activeTabId
+          ? pushRecentTabId(recentTabIds, activeTabId)
+          : recentTabIds
+    }
+  })
 }
 
 /** The active workspace, active group, and that group's active tab: unchanged when main only adds a new split group. */

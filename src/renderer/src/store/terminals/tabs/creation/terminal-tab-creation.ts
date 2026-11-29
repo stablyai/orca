@@ -31,6 +31,8 @@ import {
   buildUnifiedTerminalTab,
   canCreateSplitTabMainFirst,
   focusedSelectionKey,
+  pruneOrphanTerminalGroups,
+  resolveAnchoredTabOrder,
   type ReservedTerminalTabIds
 } from './terminal-tab-draft'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
@@ -67,6 +69,7 @@ export function createTerminalTabCreationActions(
         }
       }
       const drawHere = (recordInMain: boolean, reserved?: ReservedTerminalTabIds): TerminalTab => {
+        let resolvedAnchorId: string | undefined
         set((current) => {
           const s = current
           // The split's per-worktree group, layout and focus; each record is built once in the patch below.
@@ -124,30 +127,7 @@ export function createTerminalTabCreationActions(
             'terminal'
           )
           const groupsForWorktree = createdGroup ? [group] : (worktreeGroups ?? [])
-          const cleanedGroups =
-            orphanTerminalIds.size === 0
-              ? groupsForWorktree
-              : groupsForWorktree.map((entry) => {
-                  // Why: repair every group before adding the new tab, or inactive/background creation can revive stale focus.
-                  const tabOrder = dedupeTabOrder(entry.tabOrder).filter(
-                    (tabId) => !orphanTerminalIds.has(tabId)
-                  )
-                  const recentTabIds = sanitizeRecentTabIds(entry.recentTabIds, tabOrder)
-                  const replacedActiveTabId = Boolean(
-                    entry.activeTabId && orphanTerminalIds.has(entry.activeTabId)
-                  )
-                  const fallbackActiveTabId = recentTabIds.at(-1) ?? tabOrder[0] ?? null
-                  const activeTabId = replacedActiveTabId ? fallbackActiveTabId : entry.activeTabId
-                  return {
-                    ...entry,
-                    activeTabId,
-                    tabOrder,
-                    recentTabIds:
-                      replacedActiveTabId && activeTabId
-                        ? pushRecentTabId(recentTabIds, activeTabId)
-                        : recentTabIds
-                  }
-                })
+          const cleanedGroups = pruneOrphanTerminalGroups(groupsForWorktree, orphanTerminalIds)
           const cleanedTargetGroup = cleanedGroups.find((entry) => entry.id === group.id) ?? group
           const cleanedGroupOrder = dedupeTabOrder(cleanedTargetGroup.tabOrder).filter(
             (tabId) => !orphanTerminalIds.has(tabId)
@@ -161,7 +141,19 @@ export function createTerminalTabCreationActions(
               facts || folder ? (facts?.hostId ?? folder?.hostId) : undefined,
               options?.viewMode
             )
-          const nextGroupOrder = dedupeTabOrder([...cleanedGroupOrder, unifiedTab.id])
+          const {
+            nextGroupOrder,
+            nextUnifiedTabs,
+            resolvedAnchorId: anchorId
+          } = resolveAnchoredTabOrder(
+            cleanedGroupOrder,
+            existingUnifiedTabs,
+            group.id,
+            unifiedTab,
+            existingTerminalTab,
+            options?.afterTabId
+          )
+          resolvedAnchorId = anchorId
           const nextRecent = shouldActivate
             ? pushRecentTabId(
                 sanitizeRecentTabIds(group.recentTabIds, nextGroupOrder),
@@ -185,10 +177,7 @@ export function createTerminalTabCreationActions(
             ]),
             // Why: publish the unified tab atomically with the runtime tab so a transient legacy mount can't race the split host.
             unifiedTabsByWorktree: replaceTabBuckets(current.unifiedTabsByWorktree, [
-              [
-                worktreeId,
-                existingTerminalTab ? existingUnifiedTabs : [...existingUnifiedTabs, unifiedTab]
-              ]
+              [worktreeId, nextUnifiedTabs]
             ]),
             groupsByWorktree: replaceRecordEntries(current.groupsByWorktree, [
               [
@@ -249,10 +238,14 @@ export function createTerminalTabCreationActions(
         })
         // Switch point: main writes the tab under these ids before any later command names it.
         if (ORCA_LAYOUT_OWNER_IS_MAIN && recordInMain) {
-          recordCreatedTerminalTabInLayoutOwner(get(), terminalTabCreateCommand(get(), tab), {
-            tab,
-            store: { getState: get }
-          })
+          recordCreatedTerminalTabInLayoutOwner(
+            get(),
+            terminalTabCreateCommand(get(), tab, resolvedAnchorId),
+            {
+              tab,
+              store: { getState: get }
+            }
+          )
         }
         if (options?.initialPtyId) {
           // Why: a tab born with a live PTY (CLI/runtime create) wakes the workspace like any other bind.

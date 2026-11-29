@@ -367,6 +367,149 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('split-with-new-terminal main-first', 
     expect(paneStartOwner(paneKey)).toBeUndefined()
   })
 
+  it('closes the tab in main and holds it absent on split-create call_failed before its frame arrives', async () => {
+    await bootWorkspace()
+
+    // forceHostRuntime skips terminal.create and sends layout.apply directly, where rejection surfaces call_failed.
+    const created = store.getState().createTab(WT, undefined, undefined, {
+      forceHostRuntime: true,
+      split: { sourceGroupId: GROUP_1, splitDirection: 'right' }
+    })
+    expect(mocks.rpcs).toHaveLength(1)
+    expect(mocks.rpcs[0]!.method).toBe('layout.apply')
+    const createCommand = mocks.rpcs[0]!.params.command
+    if (
+      typeof createCommand !== 'object' ||
+      createCommand === null ||
+      !('groupId' in createCommand) ||
+      typeof createCommand.groupId !== 'string' ||
+      !('leafId' in createCommand) ||
+      typeof createCommand.leafId !== 'string'
+    ) {
+      throw new Error(`unexpected layout.apply command: ${JSON.stringify(createCommand)}`)
+    }
+
+    mocks.rpcs[0]!.reply.reject(new Error('rpc_mid_write_failure'))
+    await flush()
+
+    // call_failed sends closeTabs cleanup and holds the tab absent so a late create frame cannot mount it.
+    expect(mocks.rpcs).toHaveLength(2)
+    expect(mocks.rpcs[1]!.method).toBe('layout.apply')
+    expect(mocks.rpcs[1]!.params).toEqual({
+      command: {
+        type: 'closeTabs',
+        workspace: WT,
+        tabIds: [created.id],
+        recordClose: 'cleanup'
+      }
+    })
+    expect(isDrawnTabHeld(WT, created.id)).toBe(true)
+
+    // Even if main wrote the tab before the call threw and streams a late frame, the window keeps it absent.
+    sendFrame({
+      type: 'snapshot',
+      epoch: 'epoch-1',
+      seq: 2,
+      workspaces: [
+        {
+          key: WT,
+          layout: {
+            worktreeId: WT,
+            groups: [
+              { id: GROUP_1, tabIds: [TAB_1] },
+              { id: createCommand.groupId, tabIds: [created.id] }
+            ],
+            groupLayout: {
+              type: 'split',
+              direction: 'horizontal',
+              ratio: 0.5,
+              first: { type: 'leaf', groupId: GROUP_1 },
+              second: { type: 'leaf', groupId: createCommand.groupId }
+            },
+            tabs: [
+              publishedTerminalTab(TAB_1, LEAF_1, 'pty-1'),
+              publishedTerminalTab(created.id, createCommand.leafId, 'pty-2')
+            ],
+            editorFiles: [],
+            browserTabs: []
+          }
+        }
+      ]
+    })
+    await flush()
+
+    expect(store.getState().tabsByWorktree[WT]?.map((t) => t.id)).toEqual([TAB_1])
+    expect(store.getState().groupsByWorktree[WT]?.map((g) => g.id)).toEqual([GROUP_1])
+  })
+
+  it('closes an already-framed split tab on call_failed so it never runs a second terminal', async () => {
+    await bootWorkspace()
+
+    const created = store.getState().createTab(WT, undefined, undefined, {
+      forceHostRuntime: true,
+      split: { sourceGroupId: GROUP_1, splitDirection: 'right' }
+    })
+    const createCommand = mocks.rpcs[0]!.params.command
+    if (
+      typeof createCommand !== 'object' ||
+      createCommand === null ||
+      !('groupId' in createCommand) ||
+      typeof createCommand.groupId !== 'string' ||
+      !('leafId' in createCommand) ||
+      typeof createCommand.leafId !== 'string'
+    ) {
+      throw new Error(`unexpected layout.apply command: ${JSON.stringify(createCommand)}`)
+    }
+
+    // Main's frame draws the split tab before the RPC fails.
+    sendFrame({
+      type: 'snapshot',
+      epoch: 'epoch-1',
+      seq: 2,
+      workspaces: [
+        {
+          key: WT,
+          layout: {
+            worktreeId: WT,
+            groups: [
+              { id: GROUP_1, tabIds: [TAB_1] },
+              { id: createCommand.groupId, tabIds: [created.id] }
+            ],
+            groupLayout: {
+              type: 'split',
+              direction: 'horizontal',
+              ratio: 0.5,
+              first: { type: 'leaf', groupId: GROUP_1 },
+              second: { type: 'leaf', groupId: createCommand.groupId }
+            },
+            tabs: [
+              publishedTerminalTab(TAB_1, LEAF_1, 'pty-1'),
+              publishedTerminalTab(created.id, createCommand.leafId, 'pty-2')
+            ],
+            editorFiles: [],
+            browserTabs: []
+          }
+        }
+      ]
+    })
+    await flush()
+    expect(store.getState().tabsByWorktree[WT]?.map((t) => t.id)).toEqual([TAB_1, created.id])
+
+    mocks.rpcs[0]!.reply.reject(new Error('rpc_mid_write_failure'))
+    await flush()
+
+    expect(store.getState().tabsByWorktree[WT]?.map((t) => t.id)).toEqual([TAB_1])
+    expect(mocks.rpcs).toHaveLength(2)
+    expect(mocks.rpcs[1]!.params).toEqual({
+      command: {
+        type: 'closeTabs',
+        workspace: WT,
+        tabIds: [created.id],
+        recordClose: 'cleanup'
+      }
+    })
+  })
+
   it('falls back to local split creation under the same tab id on twin host_not_owned', async () => {
     await bootWorkspace()
     store.setState({
