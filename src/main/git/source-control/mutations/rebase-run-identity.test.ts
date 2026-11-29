@@ -1,4 +1,3 @@
-import type { BigIntStats } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
 import { mkdirSync, rmSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -11,16 +10,22 @@ import { createConflictingRebaseRepo } from './rebase-real-git.test-fixture'
 // Rewrites bigint stats of the rebase state to look like a filesystem with no birth time that
 // reuses inodes: the dir reads as inode 7 (unless dirIno is null) and head-name as inode 11, with
 // head-name's ctime a fixed offset from the mtime the test sets, so utimes alone decides each reading.
-const fsView = vi.hoisted(() => ({
-  birthtimeNs: null as bigint | null,
-  dirIno: 7n as bigint | null,
+const fsView = vi.hoisted<{
+  birthtimeNs: bigint | null
+  dirIno: bigint | null
+  ctimeOffsetNs: bigint
+  failMergeDir: boolean
+  afterDirStat: (() => void) | null
+}>(() => ({
+  birthtimeNs: null,
+  dirIno: 7n,
   ctimeOffsetNs: 3n,
   failMergeDir: false,
-  afterDirStat: null as (() => void) | null
+  afterDirStat: null
 }))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
-  const stat = (async (target: string, options?: { bigint?: boolean }) => {
+  const stat = vi.fn(async (target: string, options?: { bigint?: boolean }) => {
     const match = /[\\/](rebase-merge|rebase-apply)([\\/]head-name)?$/.exec(String(target))
     if (fsView.birthtimeNs === null || !options?.bigint || !match) {
       return actual.stat(target, options)
@@ -28,7 +33,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     if (fsView.failMergeDir && match[1] === 'rebase-merge' && !match[2]) {
       throw Object.assign(new Error('EACCES'), { code: 'EACCES' })
     }
-    const real = (await actual.stat(target, options)) as BigIntStats
+    const real = await actual.stat(target, { bigint: true })
     if (match[2]) {
       const ctimeNs = real.mtimeNs + fsView.ctimeOffsetNs
       return { ...real, ino: 11n, birthtimeNs: fsView.birthtimeNs, ctimeNs }
@@ -37,7 +42,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     fsView.afterDirStat = null
     afterDirStat?.()
     return { ...real, ino: fsView.dirIno ?? real.ino, birthtimeNs: fsView.birthtimeNs }
-  }) as typeof actual.stat
+  })
   return { ...actual, stat, default: { ...actual, stat } }
 })
 

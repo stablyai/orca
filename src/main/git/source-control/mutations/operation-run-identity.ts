@@ -6,6 +6,7 @@ import {
   type GitConflictOperation
 } from '../../../../shared/git/status/git-status-types'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
+import { isMissingGitAdminEntry } from '../../../../shared/git/metadata/git-common-directory'
 import { resolveGitDir } from '../resolve-git-dir'
 
 /**
@@ -21,8 +22,7 @@ async function statRebaseDir(
       return { dir, info: await stat(path.join(gitDir, dir), { bigint: true }) }
     } catch (error) {
       // Only one backend's directory exists.
-      const code = (error as NodeJS.ErrnoException).code
-      if (missingOnly && code !== 'ENOENT' && code !== 'ENOTDIR') {
+      if (missingOnly && !isMissingGitAdminEntry(error)) {
         return null
       }
     }
