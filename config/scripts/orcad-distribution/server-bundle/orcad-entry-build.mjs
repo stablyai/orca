@@ -60,12 +60,17 @@ export function orcadChildOutputFilename(entryPoint) {
 export const ORCAD_EXTERNAL_MODULES = ['electron', 'node-pty', '@parcel/watcher', 'fsevents']
 
 // Bundled ESM resolves from the deployed bundle, like CommonJS __filename.
+// Shipped orcad builds always fold e2e-only paths away; E2E builds pass ORCA_E2E_BUILD=1 without a release identity.
+const ORCAD_BUILD_MODE =
+  process.env.ORCA_E2E_BUILD === '1' && !process.env.ORCA_BUILD_IDENTITY ? 'e2e' : 'production'
+
 export const ORCAD_COMMONJS_MODULE_OPTIONS = {
   banner: {
     js: 'var __orcadModuleUrl = require("node:url").pathToFileURL(__filename).href;'
   },
   define: {
     'import.meta.url': '__orcadModuleUrl',
+    'import.meta.env.MODE': JSON.stringify(ORCAD_BUILD_MODE),
     // Why only when on: an undeclared switch already reads as off, so other builds keep their bytes.
     ...turnedOnDarkBuildDefines()
   },

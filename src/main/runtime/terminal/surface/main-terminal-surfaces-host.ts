@@ -35,6 +35,8 @@ export type MainTerminalSurfacesHost = {
   replaceHeldRows: (worktreeId: string, next: RuntimeMobileSessionTabsSnapshot) => void
   /** The rows less every terminal the exit filters retire and every launch draft already sent. */
   fenceRows: (rows: RuntimeMobileSessionTabsSnapshot) => RuntimeMobileSessionTabsSnapshot
+  /** Side-effect-free fence read for test-only cache verification. */
+  fenceRowsReadOnly?: (rows: RuntimeMobileSessionTabsSnapshot) => RuntimeMobileSessionTabsSnapshot
   /** The client view a workspace's rows follow (view-facts/workspace-view-reports.ts). */
   viewOf: (worktreeId: string) => WorkspaceViewReport | null
   /** The epoch main's rows go out under: the host window's generation, else a headless epoch

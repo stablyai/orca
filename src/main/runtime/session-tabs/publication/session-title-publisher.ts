@@ -1,5 +1,7 @@
 import { OrcaRuntimeWithStopTerminalsForProject } from '../../terminal/stop/project-terminal-stop'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { isMainLayoutCacheOracleEnabled } from '../../terminal/surface/layout-cache-oracle-gate'
+import { verifyTitleSurfacesCache } from '../../terminal/surface/terminal-surface-oracle'
 
 export type SessionTitlePublisher = {
   windowId: number
@@ -16,6 +18,14 @@ function titleSurfacesOf(rows: {
   tabs: readonly { type: string; id: string; resolvesSessionTitle?: boolean }[]
 }): ReadonlySet<string> {
   let ids = titleSurfacesOfRows.get(rows)
+  if (
+    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+    ids &&
+    rows.tabs.length <= 256 &&
+    isMainLayoutCacheOracleEnabled()
+  ) {
+    verifyTitleSurfacesCache(ids, rows)
+  }
   if (!ids) {
     ids = new Set(
       rows.tabs.flatMap((tab) =>

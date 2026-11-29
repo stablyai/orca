@@ -15,6 +15,7 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 import type { PartitionEditorViews } from '../../loading-store/workspace-sessions/layout-editor-views'
 import { patchSlicedSession } from './pane-admission-change'
 import { loadPaneCommandSlice, type PaneCommandIds } from './pane-admission-slice-load'
+import { isReplayingFullSlicedOracle, noteSliceUsedForOracle } from './sliced-command-load-oracle'
 
 function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
   const { workspace } = command
@@ -89,8 +90,14 @@ export function loadLayoutCommand(
   command: LayoutCommand,
   context: WorkspaceLayoutLoadContext
 ): { loaded: LoadedWorkspaceLayout; sliced: boolean } {
-  const ids = ORCA_LAYOUT_OWNER_IS_MAIN ? layoutCommandSliceIds(command) : null
+  const forceFull =
+    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+    isReplayingFullSlicedOracle()
+  const ids = ORCA_LAYOUT_OWNER_IS_MAIN && !forceFull ? layoutCommandSliceIds(command) : null
   const slice = ids ? loadPaneCommandSlice(hostId, session, ids, context) : null
+  if ((import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') && slice) {
+    noteSliceUsedForOracle()
+  }
   return slice
     ? { loaded: slice.loaded, sliced: true }
     : { loaded: loadWorkspaceLayoutWithoutReport(hostId, session, context), sliced: false }

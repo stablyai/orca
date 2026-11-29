@@ -6,6 +6,8 @@ import { withMainRowFacts } from '../../session-tabs/layout/main-session-tab-row
 import { mobileSnapshotUnchanged } from '../../session-tabs/publication/mobile-session-snapshot-equality'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import type { TerminalSurfaceIndex } from './terminal-surface-index'
+import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
+import { verifyMainOwnedSessionRowsState } from './terminal-surface-oracle'
 
 function sameInputs(left: readonly unknown[], right: readonly unknown[]): boolean {
   return left.length === right.length && left.every((input, index) => input === right[index])
@@ -22,6 +24,10 @@ export class MainOwnedSessionRows {
       unreported: boolean
     }
   >()
+  /** The worktreeIds set last checked for removed workspaces; an identical set means none left. */
+  private checkedWorktrees: ReadonlySet<string> | null = null
+  /** Workspaces previously observed as owned (used only when the cache oracle is enabled). */
+  private seenOwned: Set<string> | null = null
 
   constructor(
     private readonly index: TerminalSurfaceIndex,
@@ -34,8 +40,9 @@ export class MainOwnedSessionRows {
   refresh(only?: Iterable<string>, changedOnly = false): void {
     const surfaces = this.index.surfaces()
     const held = this.host.heldRows()
-    // Forget removed workspaces; the cache only ever exceeds the live set by those.
-    if (this.rowsFrom.size > surfaces.worktreeIds.size) {
+    const targetOnly = only ? [...only] : undefined
+    // Forget removed workspaces whenever the owned set was rebuilt (size alone misses replacements).
+    if (surfaces.worktreeIds !== this.checkedWorktrees) {
       for (const gone of this.rowsFrom.keys()) {
         if (!surfaces.worktreeIds.has(gone)) {
           this.rowsFrom.delete(gone)
@@ -43,8 +50,9 @@ export class MainOwnedSessionRows {
           this.write(gone, held.get(gone), emptyRows(gone))
         }
       }
+      this.checkedWorktrees = surfaces.worktreeIds
     }
-    for (const worktreeId of only ?? surfaces.worktreeIds) {
+    for (const worktreeId of targetOnly ?? surfaces.worktreeIds) {
       if (!surfaces.worktreeIds.has(worktreeId)) {
         continue
       }
@@ -71,6 +79,63 @@ export class MainOwnedSessionRows {
         report
       )
       this.rowsFrom.set(worktreeId, { inputs, held: held.get(worktreeId), unreported })
+    }
+    if (
+      (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+      isMainLayoutCacheOracleEnabled()
+    ) {
+      this.recordSeen(surfaces.worktreeIds)
+      const targets = targetOnly
+        ? new Set(targetOnly)
+        : new Set([...surfaces.worktreeIds, ...(this.seenOwned ?? [])])
+      this.verifyTargets(
+        surfaces,
+        targets,
+        targetOnly ? 'refresh-subset' : changedOnly ? 'refresh-changed' : 'refresh-all'
+      )
+    }
+  }
+
+  /** Verify every owned and previously-owned workspace against a full recompute. */
+  verifyAll(context: string): void {
+    if (
+      (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+      isMainLayoutCacheOracleEnabled()
+    ) {
+      const surfaces = this.index.surfaces()
+      this.recordSeen(surfaces.worktreeIds)
+      const targets = new Set([...surfaces.worktreeIds, ...(this.seenOwned ?? [])])
+      this.verifyTargets(surfaces, targets, context)
+    }
+  }
+
+  private recordSeen(owned: ReadonlySet<string>): void {
+    this.seenOwned ??= new Set()
+    for (const worktreeId of owned) {
+      this.seenOwned.add(worktreeId)
+    }
+  }
+
+  private verifyTargets(
+    surfaces: ReturnType<TerminalSurfaceIndex['surfaces']>,
+    targetWorktrees: ReadonlySet<string>,
+    context: string
+  ): void {
+    if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+      const unreported = new Set<string>()
+      for (const [worktreeId, entry] of this.rowsFrom) {
+        if (entry.unreported) {
+          unreported.add(worktreeId)
+        }
+      }
+      verifyMainOwnedSessionRowsState({
+        index: this.index,
+        host: this.host,
+        surfaces,
+        targetWorktrees,
+        unreportedWorktrees: unreported,
+        context
+      })
     }
   }
 

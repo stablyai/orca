@@ -50,7 +50,8 @@ jobs:
       - name: Run switch-on units
         run: |
           export ORCA_LAYOUT_OWNER=main
-          echo "ORCA_LAYOUT_OWNER=$ORCA_LAYOUT_OWNER"
+          export ORCA_LAYOUT_CACHE_ORACLE=1
+          echo "ORCA_LAYOUT_OWNER=$ORCA_LAYOUT_OWNER ORCA_LAYOUT_CACHE_ORACLE=$ORCA_LAYOUT_CACHE_ORACLE"
           node config/scripts/workspace-package-build/build-workspace-packages.mjs
           node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=node
           mapfile -t SOURCES < <(git grep -l ORCA_LAYOUT_OWNER_IS_MAIN -- 'src/**' 'packages/**' ':!*.test.*' ':!*.spec.*')
@@ -139,6 +140,8 @@ jobs:
           native-runtime: electron
       # Built to a path the app does not look at by default; the spec helpers point the app at it.
       - name: Build the linux-x64-glibc orcad template
+        env:
+          ORCA_E2E_BUILD: '1'
         run: |
           # The server bundle needs a phone web page; these specs never load it.
           node config/scripts/build/mobile-web-app/write-placeholder-mobile-web-bundle.mjs
@@ -178,7 +181,11 @@ jobs:
         run: |
           export ORCA_LAYOUT_OWNER="$OWNER"
           export ORCA_SERVER_LAYOUT_OWNER="$OWNER"
-          echo "ORCA_LAYOUT_OWNER=$ORCA_LAYOUT_OWNER ORCA_SERVER_LAYOUT_OWNER=$ORCA_SERVER_LAYOUT_OWNER"
+          if [ "$OWNER" = 'main' ]; then
+            export ORCA_LAYOUT_CACHE_ORACLE=1
+            export ORCA_LAYOUT_CACHE_ORACLE_LOG="$PWD/layout-cache-oracle-errors.jsonl"
+          fi
+          echo "ORCA_LAYOUT_OWNER=$ORCA_LAYOUT_OWNER ORCA_SERVER_LAYOUT_OWNER=$ORCA_SERVER_LAYOUT_OWNER ORCA_LAYOUT_CACHE_ORACLE=${ORCA_LAYOUT_CACHE_ORACLE:-0}"
           export SKIP_BUILD=1 ORCA_E2E_FORWARD_APP_LOGS=1 ORCA_E2E_SSH_DOCKER=1 ORCA_E2E_ORCAD_CONVERT_HOST=docker
           export ORCA_E2E_ORCAD_CONVERT_TEMPLATE="$RUNNER_TEMP/orcad-convert-template"
           export PLAYWRIGHT_JSON_OUTPUT_FILE="$PWD/ssh-orcad-results.json"
@@ -191,6 +198,14 @@ jobs:
       - name: Check each desktop and host server took the layout owner setting
         if: always() && matrix.owner == 'main'
         run: node config/scripts/ci/layout-owner/check-layout-owner-processes.mjs layout-owner-processes.jsonl desktop,orcad
+      - name: Check layout cache oracle log
+        if: always() && matrix.owner == 'main'
+        run: |
+          if [ -s layout-cache-oracle-errors.jsonl ]; then
+            echo "::error::Layout cache oracle recorded mismatches:"
+            cat layout-cache-oracle-errors.jsonl
+            exit 1
+          fi
       - name: Summarize failures
         if: always()
         continue-on-error: true

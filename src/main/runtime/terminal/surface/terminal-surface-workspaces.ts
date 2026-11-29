@@ -6,6 +6,9 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { worktreeIdsEqual } from '../../../../shared/worktree/id'
+import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 import type {
   RuntimeSyncedLeaf,
   RuntimeSyncedTab
@@ -245,5 +248,26 @@ export function spilledTerminalTab(
       // A terminal a paired server runs is that server's, not a local tab an older build spilled.
       return ptyId !== undefined && (held.ptyIds.has(ptyId) || isForeignBinding(ptyId))
     })
+  )
+}
+
+/** The terminal a pane's binding names: same workspace, and the stamped incarnation if any. */
+export type BoundTerminal = { worktreeId: string; incarnationId: string | null }
+
+/** Paired-runtime ids name a foreign host whose terminals never register here; their saved binding stands without a local record. */
+export function pairedRuntimeHostOfBinding(ptyId: string): ExecutionHostId | 'foreign' | null {
+  return isRemoteRuntimePtyId(ptyId) ? getPtyExecutionHost(ptyId) : null
+}
+
+/** Bindings require matching workspace and stamped incarnation; PTY ids alone can collide across restart or adoption. */
+export function terminalHoldsPane(
+  terminal: BoundTerminal | null,
+  pane: { worktreeId: string },
+  facts: Pick<MainPaneFacts, 'incarnationId'> | undefined
+): boolean {
+  return (
+    terminal !== null &&
+    worktreeIdsEqual(terminal.worktreeId, pane.worktreeId) &&
+    (facts?.incarnationId === undefined || terminal.incarnationId === facts.incarnationId)
   )
 }

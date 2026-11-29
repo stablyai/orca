@@ -1,7 +1,9 @@
+import type { RuntimeSyncedTab } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   RuntimePtyWorktreeRecord,
   RuntimeLeafRecord
 } from '../records/runtime-terminal-state-records'
+import { verifyOwnedTabCache } from '../surface/terminal-surface-oracle'
 export type PtyIncarnationHandleRecord = Readonly<{
   handle: string
   incarnationId: string | null
@@ -46,4 +48,19 @@ const HANDLE_RECORD_FIELDS = [
 /** Whether two records issue the same handle to the same pane. */
 export function sameHandleRecord(left: TerminalHandleRecord, right: TerminalHandleRecord): boolean {
   return HANDLE_RECORD_FIELDS.every((field) => left[field] === right[field])
+}
+
+/** Reuse this source's cloned copy for unchanged tab objects republished by main. */
+export function copyOwnedSyncedTab(
+  ownedTabs: WeakMap<RuntimeSyncedTab, Readonly<RuntimeSyncedTab>>,
+  tab: RuntimeSyncedTab,
+  total: number
+): Readonly<RuntimeSyncedTab> {
+  const cached = ownedTabs.get(tab)
+  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+    verifyOwnedTabCache(cached, tab, total)
+  }
+  const owned = cached ?? structuredClone(tab)
+  ownedTabs.set(tab, owned)
+  return owned
 }

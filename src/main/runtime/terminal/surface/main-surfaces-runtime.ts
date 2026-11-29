@@ -154,6 +154,8 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
           this.nativeChatDraftResolutions.applyFence(rows)
         )
       },
+      fenceRowsReadOnly: (rows) =>
+        this.applyMobileSessionRetirementFences(this.nativeChatDraftResolutions.applyFence(rows)),
       viewOf: (worktreeId) => this.viewReports.viewOf(worktreeId, this.hasHostWindow()),
       publicationEpoch: (previous) => this.mainRowsEpoch(previous),
       worktreeInstanceId: (worktreeId) => this.store?.getWorktreeMeta?.(worktreeId)?.instanceId,

@@ -36,6 +36,11 @@ import {
   loadTiedSlice,
   tieWorkspaces
 } from '../../shared/workspace-layout/persistence/workspace-layout-load-ties'
+import { isMainLayoutCacheOracleEnabled } from '../runtime/terminal/surface/layout-cache-oracle-gate'
+import {
+  shouldCheckSlicedSession,
+  verifySlicedWindowViewMerge
+} from './terminal-topology/pane-admission/sliced-command-load-oracle'
 
 export const isLayoutField = isLayoutSessionField
 
@@ -78,6 +83,30 @@ function storedWithViewRecord(
   const session = slice
     ? patchSlicedSession(stored, before, joined, touched)
     : patchStoredSession(stored, before, joined, touched)
+  if (
+    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+    slice &&
+    isMainLayoutCacheOracleEnabled() &&
+    shouldCheckSlicedSession(stored)
+  ) {
+    const fullLoaded = loadWorkspaceLayoutWithoutReport(partition, stored, context)
+    const fullJoined = saveWorkspaceLayout({
+      ...withWindowViewRecord(fullLoaded, record, saved),
+      layout: withVisitedRowOwners(fullLoaded.layout, saved.lastVisitedAtByWorktreeId)
+    })
+    const fullTouched: TouchedSessionRecords | undefined = touched ? new Map() : undefined
+    const fullSession = patchStoredSession(
+      stored,
+      saveWorkspaceLayout(fullLoaded),
+      fullJoined,
+      fullTouched
+    )
+    verifySlicedWindowViewMerge(
+      `host=${partition} workspaces=[${record.workspaces.join(',')}]`,
+      { session, touched },
+      { session: fullSession, touched: fullTouched }
+    )
+  }
   // `joined`: only the loaded workspaces' records, cheap to read back.
   return { session, joined }
 }

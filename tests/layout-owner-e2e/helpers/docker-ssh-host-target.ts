@@ -250,6 +250,9 @@ export function startDockerSshHostTarget(
                 `printf "%s\\n" "SetEnv ORCA_SERVER_LAYOUT_OWNER=${serverLayoutOwner}" >> /etc/ssh/sshd_config`
               ]
             : []),
+          ...(process.env.ORCA_LAYOUT_CACHE_ORACLE === '1'
+            ? ['printf "%s\\n" "SetEnv ORCA_LAYOUT_CACHE_ORACLE=1" >> /etc/ssh/sshd_config']
+            : []),
           'exec /usr/sbin/sshd -D -e'
         ].join(' && ')
       ],

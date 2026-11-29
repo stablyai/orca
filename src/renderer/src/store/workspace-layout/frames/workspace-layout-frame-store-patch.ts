@@ -17,6 +17,7 @@ import {
   type HeldDrawnTabs
 } from './workspace-layout-frame-held-tabs'
 import { markFullResync } from '../../record-transitions/keyed-record-transitions'
+import { verifyOpenFilesLazyScan } from '@/runtime/workspace-layout/testing/renderer-layout-cache-oracle-harness'
 
 /** Keep window spawn/recovery and live bindings; main publishes saved bindings until it owns live ones. */
 const WINDOW_TERMINAL_TAB_FIELDS = [
@@ -251,6 +252,9 @@ export function buildLayoutFrameStorePatch(
     ...state.openFiles.filter(keeps),
     ...built.openFiles.filter((file) => !heldFileIds.has(file.id))
   ]
+  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+    verifyOpenFilesLazyScan(state, built, keys, files, pendingEntities)
+  }
   if (
     files.length !== state.openFiles.length ||
     files.some((file, index) => file !== state.openFiles[index])

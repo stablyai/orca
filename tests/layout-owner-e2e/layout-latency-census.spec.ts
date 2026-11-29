@@ -37,8 +37,9 @@ test('layout latency per action', async (// oxlint-disable-next-line no-empty-pa
   const repoPath = readFileSync(TEST_REPO_PATH_FILE, 'utf8').trim()
   const session = createRestartSession(testInfo, {
     NODE_ENV,
-    // The lane logs window-save drift only on the main path; keep both paths doing the same work.
-    ORCA_LAYOUT_SAVE_DIVERGENCE_LOG: ''
+    // The lane logs window-save drift and runs the cache oracle only on the main path; keep both paths doing the same work.
+    ORCA_LAYOUT_SAVE_DIVERGENCE_LOG: '',
+    ORCA_LAYOUT_CACHE_ORACLE: ''
   })
   const layoutOwner = LAYOUT_OWNER_SWITCH_ON ? 'on' : 'off'
   const samples: Record<string, number[]> = {}
