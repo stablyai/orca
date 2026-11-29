@@ -30,24 +30,51 @@ export function estimateStateCollectionKB(state: unknown, limit: number): Record
   if (typeof state !== 'object' || state === null) {
     return {}
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the typeof/null guard above guarantees state is a non-null object record.
+  const stateRecord = state as Record<string, unknown>
+  const topLevelObjects: [string, object][] = []
+  for (const key in stateRecord) {
+    if (!Object.hasOwn(stateRecord, key)) {
+      continue
+    }
+    try {
+      const value = stateRecord[key]
+      if (typeof value === 'object' && value !== null) {
+        topLevelObjects.push([key, value])
+      }
+    } catch {
+      continue
+    }
+  }
   const sizes: [string, number][] = []
   let totalBytes = 0
   let successfulSlices = 0
   let budgetHitSlices = 0
-  for (const key in state) {
-    if (!Object.hasOwn(state, key)) {
+  for (const key in stateRecord) {
+    if (!Object.hasOwn(stateRecord, key)) {
       continue
     }
     let kb = 0
     // Throwing getters/revoked proxies must not sink the surviving census slices.
     try {
+      const sliceValue = stateRecord[key]
+      // Prevent slices holding a back-reference to the root store or to sibling top-level slices
+      // (e.g. cached diff inputs) from double-counting other slices.
+      const seen = new WeakSet<object>([state])
+      if (typeof sliceValue === 'object' && sliceValue !== null) {
+        for (const [otherKey, otherValue] of topLevelObjects) {
+          if (otherKey !== key && otherValue !== sliceValue) {
+            seen.add(otherValue)
+          }
+        }
+      }
       const ctx: EstimateContext = {
         nodesLeft: NODE_BUDGET_PER_SLICE,
         entriesLeft: ENTRY_SCAN_BUDGET_PER_SLICE + ENTRY_DESCENT_RESERVE,
         budgetHit: false,
-        seen: new WeakSet()
+        seen
       }
-      const bytes = estimateValueBytes((state as Record<string, unknown>)[key], 0, ctx)
+      const bytes = estimateValueBytes(sliceValue, 0, ctx)
       totalBytes += bytes
       successfulSlices += 1
       if (ctx.budgetHit) {

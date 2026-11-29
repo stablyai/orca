@@ -6,10 +6,11 @@ import { boundedStoredJson, boundedStoredJsonSql } from './journal-stored-json-b
 
 /**
  * A row-count page of tool output can reach hundreds of MB, which main decodes on its shared heap;
- * rows past this much JSON go to the next page, far below the reader reply limit. A lone larger
- * row still goes alone, so the visit always advances; one past the reply limit goes shortened.
+ * rows past this much JSON go to the next page, staying below the 4 MiB truncated worker-send
+ * threshold. A lone larger row still goes alone, so the visit always advances; one past the reply
+ * limit goes shortened.
  */
-export const ITEMS_BY_KIND_PAGE_JSON_BUDGET = 8 * 2 ** 20
+export const ITEMS_BY_KIND_PAGE_JSON_BUDGET = 2 * 2 ** 20
 
 /** A row's decoded JSON length, and its item, decoded only once the row fits the page. */
 export type ItemsByKindRowRead = { bytes: number; item: () => AgentJournalRenderItem }

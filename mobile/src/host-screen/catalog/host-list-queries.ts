@@ -168,9 +168,14 @@ export const hostServerWorkspacesQuery = defineHostQuery<{ deltas: boolean }, Se
       hosts: z.array(
         z.custom<MobileRelayHost>((host) => storedRelayHostSchema.safeParse(host).success)
       ),
-      worktrees: z.array(storedWorktreeRow)
+      worktrees: z.array(storedWorktreeRow),
+      hiddenHostIds: z.array(z.string()).optional()
     }),
-    strip: (data) => ({ hosts: data.hosts, worktrees: data.worktrees.map(withoutAgentState) })
+    strip: (data) => ({
+      hosts: data.hosts,
+      worktrees: data.worktrees.map(withoutAgentState),
+      ...(data.hiddenHostIds?.length ? { hiddenHostIds: data.hiddenHostIds } : {})
+    })
   }
 })
 
@@ -218,6 +223,9 @@ export const hostRepoCatalogQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, H
     })
   }
 })
+
+// A relayed server's repo changes are not signalled to the phone, so its read holds no event stream.
+export const relayedHostRepoCatalogQuery = { ...hostRepoCatalogQuery, signal: undefined }
 
 /** Host badges are read only for mixed-host or SSH catalogs. */
 export function catalogNeedsHostLabels(catalog: readonly HostRepoCatalogRow[]): boolean {
