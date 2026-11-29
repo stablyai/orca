@@ -114,7 +114,7 @@ export function restoreMobileFilePreviewBlockOffset(
   const block = previous.blockAt(top)
   const start = next.offset(block)
   const blockHeight = next.offset(block + 1) - start
-  const maxDistance = Math.max(0, blockHeight - rowHeight)
-  const distance = Math.min(Math.max(0, top - previous.offset(block)), maxDistance)
+  const oldDistance = Math.max(0, top - previous.offset(block))
+  const distance = oldDistance < blockHeight ? oldDistance : Math.max(0, blockHeight - rowHeight)
   return start + distance
 }

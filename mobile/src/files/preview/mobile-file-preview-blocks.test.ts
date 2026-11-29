@@ -25,10 +25,12 @@ it('preserves logical lines and targets a column in a wrapped line or the final 
   expect(eof.blocks[eof.targetBlock].end).toBe(eof.text.length)
 })
 
-it('keeps the restored scroll anchor inside a shrunken block instead of jumping to the next block', () => {
+it('keeps the restored scroll anchor inside a shrunken block without shifting valid offsets', () => {
   const previous = new MobileFilePreviewBlockHeights([0, 480, 960])
   const shrunk = previous.measure(0, 240)
+  const unchangedBlock0 = previous.measure(1, 300)
 
   expect(restoreMobileFilePreviewBlockOffset(previous, shrunk, 300, 20)).toBe(220)
   expect(restoreMobileFilePreviewBlockOffset(previous, shrunk, 100, 20)).toBe(100)
+  expect(restoreMobileFilePreviewBlockOffset(previous, unchangedBlock0, 470, 20)).toBe(470)
 })
