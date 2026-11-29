@@ -2,7 +2,7 @@ import {
   renameStructuredSessionTab,
   type SessionTabProps
 } from '../chat/structured-session-tab-rename'
-import { readerOfTabList } from '../person/person-workspace-target'
+import { readerOfTabList, windowOwns } from '../person/person-workspace-target'
 import { OrcaRuntimeWithHeadlessPaneMoveToNewTab } from './headless-pane-move-to-new-tab'
 import { botHomePinRefusal, botHomeSessionId } from '../chat/bot-home-snapshot'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -18,7 +18,6 @@ import {
   sameStringRecord,
   terminalLayoutNodeEqual
 } from '../../../../shared/workspace-layout/terminal-topology/terminal-layout-equality'
-import { windowOwns } from '../person/person-workspace-target'
 
 type HeadlessPaneLayoutEdit = {
   tabId: string

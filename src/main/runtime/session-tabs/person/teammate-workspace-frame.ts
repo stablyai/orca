@@ -1,5 +1,8 @@
 // A teammate's own workspace in a shared agent's Home, read by their devices as the Home itself.
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '../../../../shared/workspace/identity/workspace-scope'
 import { structuredAgentSessionIdOfTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { teammateOfPty } from '../../terminal/records/runtime-terminal-state-records'
@@ -15,7 +18,6 @@ import {
   toWireTabList,
   windowOwns
 } from './person-workspace-target'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { findAddressedSessionTab } from '../layout/addressed-session-tab'
 import { openEditorFileThroughLayoutOwner } from '../../files/editor-open-through-layout-owner'
 import { isSafeMobileRelativePath } from '../../files/mobile-file-kind'

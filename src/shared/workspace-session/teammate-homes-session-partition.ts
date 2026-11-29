@@ -46,7 +46,7 @@ export function personWorkspacePartition(
 
 /** Every partition a profile saves, `local` first; the teammates' one too. */
 export function savedSessionPartitionIds(
-  partitions: object | undefined
+  partitions: Readonly<Record<string, unknown>> | undefined
 ): WorkspaceSessionPartitionId[] {
   const ids = new Set<WorkspaceSessionPartitionId>([LOCAL_EXECUTION_HOST_ID])
   for (const key of Object.keys(partitions ?? {})) {
