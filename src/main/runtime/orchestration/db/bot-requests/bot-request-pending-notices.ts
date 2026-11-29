@@ -12,8 +12,10 @@ CREATE TABLE IF NOT EXISTS bot_request_pending_notices (
 
 export type BotRequestPendingNoticeWhy = 'not-started' | 'untaken'
 
-/** Claims the request's one pending notice; false when it already had one. Call inside the write
- *  that sends the notice, so a claim is never kept without it. */
+/** Claims the request's one pending notice; false when it already had one, or when the request
+ *  is no longer open: read, ended, or no longer owed by its chat's lane (a pointer handover with no
+ *  send left). Rechecked here, inside the write that sends the notice, so a request read or ended
+ *  while the caller awaited is never told it waits. */
 export function claimBotRequestPendingNotice(
   db: Pick<OrchestrationDb, 'db'>,
   messageId: string,
@@ -21,7 +23,15 @@ export function claimBotRequestPendingNotice(
 ): boolean {
   return (
     db.db
-      .prepare('INSERT OR IGNORE INTO bot_request_pending_notices (message_id, why) VALUES (?, ?)')
+      .prepare(
+        `INSERT OR IGNORE INTO bot_request_pending_notices (message_id, why)
+         SELECT ?1, ?2
+         WHERE EXISTS (
+             SELECT 1 FROM messages m WHERE m.id = ?1 AND m.read = 0
+               AND (m.delivered_at IS NULL
+                    OR EXISTS (SELECT 1 FROM structured_mail_sends s WHERE s.message_id = m.id)))
+           AND NOT EXISTS (SELECT 1 FROM bot_request_outcomes o WHERE o.message_id = ?1)`
+      )
       .run(messageId, why).changes > 0
   )
 }

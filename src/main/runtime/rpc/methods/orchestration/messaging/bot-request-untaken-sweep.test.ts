@@ -11,7 +11,9 @@ import { settlePeerQuestionsOut } from '../../../../orchestration/federation/pee
 import {
   selectUntakenBotRequests,
   startBotRequestUntakenSweep,
-  sweepUntakenBotRequests
+  sweepUntakenBotRequests,
+  UNTAKEN_START_LOOK_MS,
+  type UntakenSweepReads
 } from './bot-request-untaken-sweep'
 import { wakeUntakenBotRequestSweep } from './bot-request-untaken-wake'
 import { tellSenderPending } from './bot-request-sender-notice'
@@ -21,6 +23,7 @@ import { tellSenderPending } from './bot-request-sender-notice'
 // orchestration database; the chat's facts are supplied.
 
 const CHAT = `orca_session_id:${testOrcaSessionId('00000000-0000-4000-8000-0000000000c1')}`
+const OTHER_CHAT = `orca_session_id:${testOrcaSessionId('00000000-0000-4000-8000-0000000000c2')}`
 
 let directory = ''
 let db: OrchestrationDb
@@ -59,8 +62,14 @@ function request(
   {
     purpose = 'question',
     minutesAgo = 16,
-    group = false
-  }: { purpose?: 'question' | 'handoff' | 'status'; minutesAgo?: number; group?: boolean } = {}
+    group = false,
+    to = CHAT
+  }: {
+    purpose?: 'question' | 'handoff' | 'status'
+    minutesAgo?: number
+    group?: boolean
+    to?: string
+  } = {}
 ): string {
   // A room's request carries its room scope; only its presence matters here.
   const record: Omit<BotRequestRecord, 'group'> & { group?: { groupId: string } } = {
@@ -82,7 +91,7 @@ function request(
     purpose,
     depth: 1,
     record: JSON.stringify(record),
-    message: { from: ASKER(), to: CHAT, subject, type: purpose, runId }
+    message: { from: ASKER(), to, subject, type: purpose, runId }
   })
   if (admitted.kind !== 'sent') {
     throw new Error(`not admitted: ${admitted.kind}`)
@@ -92,11 +101,6 @@ function request(
     .prepare(`UPDATE bot_requests SET created_at = datetime('now', ?) WHERE message_id = ?`)
     .run(`-${minutesAgo} minutes`, id)
   return id
-}
-
-const sqliteTime = (modifier: string): string => {
-  const value = db.db.prepare('SELECT datetime(?, ?) AS t').get('now', modifier)?.t
-  return String(value)
 }
 
 const IDLE: ChatMailAdmitFacts = {
@@ -109,12 +113,14 @@ const IDLE: ChatMailAdmitFacts = {
 const reads = (
   admit: ChatMailAdmitFacts = IDLE,
   { working = false, paused = false }: { working?: boolean; paused?: boolean } = {}
-) => ({
+): UntakenSweepReads => ({
   paused: () => paused,
   facts: async () => ({ admit, working })
 })
 
-const sweep = (since: string, read = reads()) => sweepUntakenBotRequests(runtime(), db, since, read)
+const sweep = (read: UntakenSweepReads = reads()) => sweepUntakenBotRequests(runtime(), db, read)
+
+const untaken = (): string[] => selectUntakenBotRequests(db).ids
 
 const askerMail = (): { body: string; thread: unknown }[] =>
   db.db
@@ -122,12 +128,31 @@ const askerMail = (): { body: string; thread: unknown }[] =>
     .all(ASKER())
     .map((row) => ({ body: String(row.body), thread: row.thread_id }))
 
+const owe = (id: string): void => {
+  db.db.prepare(`UPDATE messages SET delivered_at = datetime('now') WHERE id = ?`).run(id)
+  db.db
+    .prepare(
+      `INSERT INTO structured_mail_sends (mailbox_handle, message_id, session_id, operation_id, minted_at_ms)
+       VALUES (?, ?, 'chat', ?, 0)`
+    )
+    .run(CHAT, id, `op-${id}`)
+}
+
+/** Fake timers for the sweep's own scheduling; SQLite's clock stays real. */
+async function withFakeTimers(run: () => Promise<void>): Promise<void> {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    await run()
+  } finally {
+    vi.useRealTimers()
+  }
+}
+
 it('tells the sender once that a request sits untaken in an idle chat, naming no thread', async () => {
   const r1 = request('review this')
-  const since = sqliteTime('-1 hour')
 
-  await sweep(since)
-  await sweep(since)
+  await sweep()
+  await sweep()
   const told = askerMail()
   expect(told).toEqual([
     {
@@ -142,10 +167,9 @@ it('tells the sender once that a request sits untaken in an idle chat, naming no
 
 it('words the chat hold: a prompt waiting on a person, or a usage limit', async () => {
   request('behind a prompt')
-  await sweep(sqliteTime('-1 hour'), reads({ ...IDLE, behindPrompt: true }))
+  await sweep(reads({ ...IDLE, behindPrompt: true }))
   request('at the limit', { purpose: 'handoff' })
   await sweep(
-    sqliteTime('-1 hour'),
     reads({
       ...IDLE,
       failedTurn: { usageLimit: { state: 'off', resetsAt: 1_800_000_000_000, off: 'setting' } }
@@ -157,18 +181,21 @@ it('words the chat hold: a prompt waiting on a person, or a usage limit', async 
   ])
 })
 
-it('says nothing while the chat works, or while its bot is paused', async () => {
+it('says nothing while the chat works, while its bot is paused, or while its facts are unreadable', async () => {
   request('busy')
-  await sweep(sqliteTime('-1 hour'), reads(IDLE, { working: true }))
-  await sweep(sqliteTime('-1 hour'), reads(IDLE, { paused: true }))
+  expect(await sweep(reads(IDLE, { working: true }))).toBe(1)
+  expect(await sweep(reads(IDLE, { paused: true }))).toBe(0)
+  // A read that fails right now is not an idle chat: the request waits for a later look.
+  expect(await sweep({ paused: () => false, facts: async () => null })).toBe(1)
   expect(askerMail()).toEqual([])
 })
 
-it('looks only at open, unread, owed questions and handoffs in the window', async () => {
+it('looks only at open, unread, owed questions and handoffs to a chat, in the last day', async () => {
   request('too new', { minutesAgo: 14 })
   request('too old', { minutesAgo: 25 * 60 })
   request('status', { purpose: 'status' })
   request('a room request', { group: true })
+  request('to a Run', { to: `run:${runId}` })
   const read = request('already read')
   db.markAsRead([read], { kind: 'orca' })
   const answered = request('answered')
@@ -178,25 +205,46 @@ it('looks only at open, unread, owed questions and handoffs in the window', asyn
   db.db.prepare(`UPDATE messages SET delivered_at = datetime('now') WHERE id = ?`).run(pointer)
   // Still owed by the chat's lane: delivered (reserved) with its send recorded.
   const owed = request('owed')
-  db.db.prepare(`UPDATE messages SET delivered_at = datetime('now') WHERE id = ?`).run(owed)
-  db.db
-    .prepare(
-      `INSERT INTO structured_mail_sends (mailbox_handle, message_id, session_id, operation_id, minted_at_ms)
-       VALUES (?, ?, 'chat', 'op-1', 0)`
-    )
-    .run(CHAT, owed)
+  owe(owed)
 
-  expect(selectUntakenBotRequests(db, sqliteTime('-2 days'))).toEqual([owed])
+  expect(untaken()).toEqual([owed])
 })
 
-it('counts only requests sent since the sweep began, whatever form its start time takes', async () => {
-  const r1 = request('since')
-  expect(selectUntakenBotRequests(db, sqliteTime('now'))).toEqual([])
-  // An ISO start time on the same UTC day compares as a time, not as text.
-  const iso = String(
-    db.db.prepare(`SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 hour') AS t`).get()?.t
-  )
-  expect(selectUntakenBotRequests(db, iso)).toEqual([r1])
+it('reads every page, so requests passed over never hide later ones', async () => {
+  // A full page and more to a paused bot's chat, then one to a chat that is idle.
+  for (let index = 0; index < 51; index += 1) {
+    request(`paused ${index}`, { to: OTHER_CHAT })
+  }
+  const r1 = request('idle')
+  const first = selectUntakenBotRequests(db)
+  expect(first.full).toBe(true)
+  expect(selectUntakenBotRequests(db, first.last ?? 0).ids).toContain(r1)
+
+  await sweep({
+    paused: (sessionId) => OTHER_CHAT.endsWith(sessionId),
+    facts: async () => ({ admit: IDLE, working: false })
+  })
+  expect(askerMail()).toEqual([{ body: expect.stringContaining(r1), thread: null }])
+})
+
+it('never tells a request read, or ended, while its chat was being read', async () => {
+  const r1 = request('taken meanwhile')
+  const r2 = request('answered meanwhile')
+  await sweep({
+    paused: () => false,
+    facts: async () => {
+      db.markAsRead([r1], { kind: 'orca' })
+      db.recordBotAnswer(r2)
+      return { admit: IDLE, working: false }
+    }
+  })
+  expect(askerMail()).toEqual([])
+})
+
+it('tells once when two passes run at the same time', async () => {
+  const r1 = request('raced')
+  await Promise.all([sweep(), sweep()])
+  expect(askerMail()).toEqual([{ body: expect.stringContaining(r1), thread: null }])
 })
 
 it("claims nothing for a sender Orca can't verify yet, so a later pass still tells it", () => {
@@ -209,7 +257,7 @@ it("claims nothing for a sender Orca can't verify yet, so a later pass still tel
   expect(tellSenderPending(runtime(), db, db.getMessageById(r1)!, { kind: 'untaken' })).toBe(
     'unverified'
   )
-  expect(selectUntakenBotRequests(db, sqliteTime('-1 hour'))).toEqual([r1])
+  expect(untaken()).toEqual([r1])
 })
 
 it('tells a paired sender over its conversation in mail nothing there reads as the request ending', () => {
@@ -254,16 +302,46 @@ it('tells a paired sender over its conversation in mail nothing there reads as t
   )
 })
 
-it('schedules nothing while idle, looks once a sent request could be untaken, then goes idle', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  try {
+it('looks soon after start at requests a restart left open, then goes idle', async () => {
+  await withFakeTimers(async () => {
+    // Sent before this runtime started, untaken since.
+    request('sent before the restart', { minutesAgo: 30 })
+    const stop = startBotRequestUntakenSweep(runtime(), db, () => true, reads())
+    expect(vi.getTimerCount()).toBe(1)
+    await vi.advanceTimersByTimeAsync(UNTAKEN_START_LOOK_MS)
+    expect(askerMail()).toHaveLength(1)
+    expect(vi.getTimerCount()).toBe(0)
+    stop()
+  })
+})
+
+it('keeps a wake that came before the sweep started, and looks once it can', async () => {
+  await withFakeTimers(async () => {
     const live = runtime()
-    const stop = startBotRequestUntakenSweep(live, db, () => true, reads(), sqliteTime('-1 hour'))
+    // The sweep loads lazily; a request arrives first.
+    const r1 = request('early', { minutesAgo: 0 })
+    wakeUntakenBotRequestSweep(live)
+    const stop = startBotRequestUntakenSweep(live, db, () => true, reads())
+    db.db
+      .prepare(
+        `UPDATE bot_requests SET created_at = datetime('now', '-16 minutes') WHERE message_id = ?`
+      )
+      .run(r1)
+    await vi.advanceTimersByTimeAsync(UNTAKEN_START_LOOK_MS)
+    expect(askerMail()).toHaveLength(1)
+    stop()
+  })
+})
+
+it('looks once a sent request could be untaken, then goes idle', async () => {
+  await withFakeTimers(async () => {
+    const live = runtime()
+    const stop = startBotRequestUntakenSweep(live, db, () => true, reads())
+    await vi.advanceTimersByTimeAsync(UNTAKEN_START_LOOK_MS)
     expect(vi.getTimerCount()).toBe(0)
     const r1 = request('review this', { minutesAgo: 0 })
     wakeUntakenBotRequestSweep(live)
     expect(vi.getTimerCount()).toBe(1)
-    // By the time the look runs, the request is past its fifteen minutes.
     db.db
       .prepare(
         `UPDATE bot_requests SET created_at = datetime('now', '-16 minutes') WHERE message_id = ?`
@@ -273,30 +351,49 @@ it('schedules nothing while idle, looks once a sent request could be untaken, th
     expect(askerMail()).toHaveLength(1)
     expect(vi.getTimerCount()).toBe(0)
     stop()
-  } finally {
-    vi.useRealTimers()
-  }
+  })
 })
 
-it('looks again, with a growing wait, while the chat works on', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  try {
-    const live = runtime()
+it('looks again, with a growing wait, while the chat works on, or after a pass fails', async () => {
+  await withFakeTimers(async () => {
+    request('busy')
     const stop = startBotRequestUntakenSweep(
-      live,
+      runtime(),
       db,
       () => true,
-      reads(IDLE, { working: true }),
-      sqliteTime('-1 hour')
+      reads(IDLE, { working: true })
     )
-    request('busy')
-    wakeUntakenBotRequestSweep(live)
-    await vi.advanceTimersByTimeAsync(16 * 60_000)
+    await vi.advanceTimersByTimeAsync(UNTAKEN_START_LOOK_MS)
     expect(askerMail()).toEqual([])
     expect(vi.getTimerCount()).toBe(1)
     stop()
     expect(vi.getTimerCount()).toBe(0)
-  } finally {
-    vi.useRealTimers()
-  }
+
+    const failing = startBotRequestUntakenSweep(runtime(), db, () => true, {
+      paused: () => {
+        throw new Error('records unreadable')
+      },
+      facts: async () => null
+    })
+    await vi.advanceTimersByTimeAsync(UNTAKEN_START_LOOK_MS)
+    expect(vi.getTimerCount()).toBe(1)
+    failing()
+  })
+})
+
+it('a stopped sweep never unregisters the sweep that replaced it, nor wakes again', async () => {
+  await withFakeTimers(async () => {
+    const live = runtime()
+    const old = startBotRequestUntakenSweep(live, db, () => true, reads())
+    // The runtime opened a new database; its sweep replaces the old one.
+    const newer = startBotRequestUntakenSweep(live, db, () => true, reads())
+    old()
+    await vi.advanceTimersByTimeAsync(UNTAKEN_START_LOOK_MS)
+    expect(vi.getTimerCount()).toBe(0)
+    // The newer sweep still answers wakes; the stopped one arms nothing.
+    wakeUntakenBotRequestSweep(live)
+    expect(vi.getTimerCount()).toBe(1)
+    newer()
+    expect(vi.getTimerCount()).toBe(0)
+  })
 })

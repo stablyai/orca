@@ -508,7 +508,7 @@ it("tells a question's asker once, without ending it, when its chat never starte
   const told = askerMail()
   expect(told).toHaveLength(1)
   expect(told[0]).toEqual({
-    body: expect.stringContaining(`Helper's chat couldn't start`),
+    body: expect.stringContaining(`Helper's chat didn't hand your`),
     thread: null
   })
   expect(told[0]?.body).toContain(r1)
@@ -523,7 +523,7 @@ it("never tells a handoff's asker to take it over when its chat never started fo
   refuse('m1', r1, HOST_STOPPED)
 
   await settleBotRequestFailure(runtime(), refusedSend('m1'))
-  expect(notices()).toEqual([expect.stringContaining(`Helper's chat couldn't start`)])
+  expect(notices()).toEqual([expect.stringContaining(`Helper's chat didn't hand your`)])
   expect(notices()[0]).not.toContain('do it yourself')
   expect(db.getBotRequestOutcome(r1)).toBeNull()
 })
@@ -567,4 +567,29 @@ it('a late answer after the pending word still settles the request, and no secon
   refuse('m2', r1, HOST_STOPPED)
   await settleBotRequestFailure(runtime(), refusedSend('m2'))
   expect(askerMail()).toHaveLength(1)
+})
+
+it('a send refused by any start failure before handover gets the pending word', async () => {
+  for (const kind of ['startFailed', 'providerStartFailed'] as const) {
+    const r1 = request(`fix ${kind}`)
+    refuse(`m-${kind}`, r1, agentSessionFailureWords({ kind }, { surface: 'rejection' }))
+    await settleBotRequestFailure(runtime(), refusedSend(`m-${kind}`))
+    expect(db.getBotRequestOutcome(r1)).toBeNull()
+  }
+  expect(notices()).toEqual([
+    expect.stringContaining(`Helper's chat didn't hand your`),
+    expect.stringContaining(`Helper's chat didn't hand your`)
+  ])
+})
+
+it('a refused send whose journal rows cannot be read tells no one to take it over', async () => {
+  const r1 = request('fix this')
+  refuse('m1', r1, HOST_STOPPED, { handedOver: true })
+
+  await settleBotRequestFailure(runtime(), {
+    ...failedTurn(agentJournalSubmissionKey('m1'), 'refused-send'),
+    read: async () => null
+  })
+  expect(notices()).toEqual([])
+  expect(db.getBotRequestOutcome(r1)).toBeNull()
 })

@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import { parseBotAddress } from '../../../../../../shared/bot-roster'
 import {
   BOT_REQUEST_UNREAD_NOTE,
   sentRequestAwaitsWord
@@ -161,7 +162,9 @@ export async function sendClientAsk(args: {
     {
       message: { id, to },
       client: client.name,
-      ...(sentRequestAwaitsWord(type.data) ? { next: BOT_REQUEST_UNREAD_NOTE } : {}),
+      ...(parseBotAddress(to) !== null && sentRequestAwaitsWord(type.data)
+        ? { next: BOT_REQUEST_UNREAD_NOTE }
+        : {}),
       ...(warnings.length > 0 ? { warnings } : {})
     },
     () => notifyPeerMailQueued(db.db),

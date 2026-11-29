@@ -4,7 +4,7 @@ import type { BotRequestRecord } from './bot-request-view'
 
 /** Said on a sent question or handoff (never status or a room's): delivery is not reading. */
 export const BOT_REQUEST_UNREAD_NOTE =
-  "Delivered is not read yet: Orca tells you if its chat can't start or doesn't take it."
+  "Delivered is not read yet: Orca tells you if its chat doesn't hand it to its agent or doesn't take it."
 
 /** A question or handoff sent to another computer's bot gets the unread note on its receipt;
  *  status mail expects nothing back. */
@@ -12,8 +12,9 @@ export function sentRequestAwaitsWord(type: string): boolean {
   return type === 'question' || type === 'handoff'
 }
 
-/** Why a request still open gets its one word to the sender: its chat couldn't start (and whether
- *  it then waits as a Retry card there), or it sat untaken, with the chat's hold when one is known. */
+/** Why a request still open gets its one word to the sender: its chat didn't hand it to the agent
+ *  (and whether it then waits as a Retry card there), or it sat untaken, with the chat's hold when
+ *  one is known. */
 export type BotRequestPendingWhy =
   | { kind: 'not-started'; card: boolean; reason?: string }
   | { kind: 'untaken'; hold?: string }
@@ -28,7 +29,7 @@ export function botRequestPendingText(
   const bot = record.toBotName
   const yours = `your ${record.purpose} ${request.id} (${JSON.stringify(request.subject)})`
   if (why.kind === 'not-started') {
-    const couldnt = `${bot}'s chat couldn't start${why.reason ? ` (${why.reason})` : ''}, so it hasn't read ${yours} yet.`
+    const couldnt = `${bot}'s chat didn't hand ${yours} to its agent${why.reason ? ` (${why.reason})` : ''}, so ${bot} hasn't read it yet.`
     return why.card
       ? `${couldnt} It waits as a Retry card in that chat, and a later turn won't send it on its own: ask ${bot}'s owner to press Retry there, or decide without it and tell ${bot} so it doesn't also do it.`
       : `${couldnt} Orca hands it over on that chat's next turn that starts, so don't send it again. To prompt one, send a short status follow-up to that chat.`

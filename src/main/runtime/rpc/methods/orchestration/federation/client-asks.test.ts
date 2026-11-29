@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from 'node:fs'
+import { BOT_REQUEST_UNREAD_NOTE } from '../../../../../bots/bot-request-pending-view'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -143,12 +144,23 @@ describe('agents here messaging agents on a paired computer', () => {
     ).toEqual([])
   })
 
+  it('receipts a status ask to a bot as before, with no unread note', async () => {
+    await pull()
+    const sent = await ask()
+    expect(sent).toMatchObject({ ok: true })
+    expect(JSON.stringify(sent)).not.toContain(BOT_REQUEST_UNREAD_NOTE)
+  })
+
   it('stays listening between answered pulls and hands the ask over once', async () => {
     await pull()
     const sent = await ask({ type: 'question' })
     expect(sent).toMatchObject({
       ok: true,
-      result: { client: 'Client A', message: { to: 'bot:Literature' } }
+      result: {
+        client: 'Client A',
+        message: { to: 'bot:Literature' },
+        next: BOT_REQUEST_UNREAD_NOTE
+      }
     })
 
     const { items, clientAsks } = await pull()

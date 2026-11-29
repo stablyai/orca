@@ -17,57 +17,62 @@ import { botRequestRecord } from './bot-request-record'
 import { ensureSenderRecords, tellSenderPending } from './bot-request-sender-notice'
 import {
   BOT_REQUEST_UNTAKEN_AFTER_MS,
-  registerUntakenBotRequestSweep
+  registerUntakenBotRequestSweep,
+  unregisterUntakenBotRequestSweep
 } from './bot-request-untaken-wake'
 
-/** At most this many requests are looked at per pass; the rest wait for the next. */
-const SWEEP_LIMIT = 50
+/** Requests are read this many at a time; a pass reads every page. */
+const SWEEP_PAGE = 50
 /** A request still open while its chat works is looked at again after this, doubling to the cap. */
 const RECHECK_FIRST_MS = 5 * 60_000
 const RECHECK_MAX_MS = 60 * 60_000
+/** The first look after start, once restored chats have had a moment to attach. */
+export const UNTAKEN_START_LOOK_MS = 60_000
 
-/** Unread questions and handoffs to a chat, untaken 15 minutes to a day, since the sweep began.
- *  Only mail the chat's lane still owes (a live send) or never offered counts: a pointer handover
- *  leaves the mail unread with no send, and its agent may already have it. Repeats the partial
- *  index's own predicate (read = 0, current delivery) so the planner can use it. */
-const UNTAKEN_SQL = `SELECT m.id FROM messages m
+/** Open questions and handoffs to a chat's own mailbox, sent within the last day (a restart keeps
+ *  looking at those sent before it), with no outcome and no pending word yet. Only mail the chat's
+ *  lane still owes (a live send) or never offered counts: a pointer handover leaves the mail unread
+ *  with no send, and its agent may already have it. Repeats the partial index's own predicate
+ *  (read = 0, current delivery) so the planner can use it. */
+const OPEN_REQUESTS = `FROM messages m
   JOIN bot_requests r ON r.message_id = m.id
   WHERE m.read = 0 AND m.delivery_contract = 'current_delivery'
+    AND m.to_handle LIKE 'orca_session_id:%'
     AND r.purpose IN ('question', 'handoff')
     AND json_extract(r.record, '$.group') IS NULL
-    AND r.created_at <= datetime('now', '-15 minutes')
-    AND r.created_at >= MAX(datetime('now', '-24 hours'), datetime(?))
+    AND r.created_at >= datetime('now', '-24 hours')
     AND NOT EXISTS (SELECT 1 FROM bot_request_outcomes o WHERE o.message_id = m.id)
     AND NOT EXISTS (SELECT 1 FROM bot_request_pending_notices p WHERE p.message_id = m.id)
     AND (m.delivered_at IS NULL
-         OR EXISTS (SELECT 1 FROM structured_mail_sends s WHERE s.message_id = m.id))
+         OR EXISTS (SELECT 1 FROM structured_mail_sends s WHERE s.message_id = m.id))`
+
+/** One page of open requests already untaken, after `afterSequence`. */
+const UNTAKEN_SQL = `SELECT m.id, m.sequence ${OPEN_REQUESTS}
+    AND r.created_at <= datetime('now', '-15 minutes')
+    AND m.sequence > ?
   ORDER BY m.sequence
-  LIMIT ${SWEEP_LIMIT}`
+  LIMIT ${SWEEP_PAGE}`
 
 /** Milliseconds until the next open request turns untaken; null when none is waiting to. */
 const NEXT_DUE_SQL = `SELECT CAST(
     (julianday(MIN(r.created_at)) - julianday('now')) * 86400000 AS INTEGER
-  ) + ${BOT_REQUEST_UNTAKEN_AFTER_MS} AS due_in
-  FROM messages m
-  JOIN bot_requests r ON r.message_id = m.id
-  WHERE m.read = 0 AND m.delivery_contract = 'current_delivery'
-    AND r.purpose IN ('question', 'handoff')
-    AND json_extract(r.record, '$.group') IS NULL
-    AND r.created_at > datetime('now', '-15 minutes')
-    AND r.created_at >= datetime(?)
-    AND NOT EXISTS (SELECT 1 FROM bot_request_outcomes o WHERE o.message_id = m.id)
-    AND NOT EXISTS (SELECT 1 FROM bot_request_pending_notices p WHERE p.message_id = m.id)`
+  ) + ${BOT_REQUEST_UNTAKEN_AFTER_MS} AS due_in ${OPEN_REQUESTS}
+    AND r.created_at > datetime('now', '-15 minutes')`
 
-export function nextUntakenDueInMs(db: OrchestrationDb, since: string): number | null {
-  const dueIn = db.db.prepare(NEXT_DUE_SQL).get(since)?.due_in
+export function nextUntakenDueInMs(db: OrchestrationDb): number | null {
+  const dueIn = db.db.prepare(NEXT_DUE_SQL).get()?.due_in
   return typeof dueIn === 'number' ? Math.max(0, dueIn) : null
 }
 
-export function selectUntakenBotRequests(db: OrchestrationDb, since: string): string[] {
-  return db.db
-    .prepare(UNTAKEN_SQL)
-    .all(since)
-    .flatMap((row) => (typeof row.id === 'string' ? [row.id] : []))
+/** One page of untaken request ids after `afterSequence`, with the last sequence read. */
+export function selectUntakenBotRequests(
+  db: OrchestrationDb,
+  afterSequence = 0
+): { ids: string[]; last: number | null; full: boolean } {
+  const rows = db.db.prepare(UNTAKEN_SQL).all(afterSequence)
+  const ids = rows.flatMap((row) => (typeof row.id === 'string' ? [row.id] : []))
+  const last = rows.at(-1)?.sequence
+  return { ids, last: typeof last === 'number' ? last : null, full: rows.length === SWEEP_PAGE }
 }
 
 /** What a pass reads of a chat; real readers unless a test supplies them. */
@@ -88,56 +93,65 @@ function holdWords(bot: string, admit: ChatMailAdmitFacts): string | undefined {
   return words.startsWith(QUEUED_PREFIX) ? words.slice(QUEUED_PREFIX.length) : words
 }
 
-/** One pass: each untaken request whose chat runs nothing for it gets its one pending word. Returns
- *  how many are still open for a later look: their chat works, or their sender isn't verified yet. */
+/** One pass over every page: each untaken request whose chat runs nothing for it gets its one
+ *  pending word. Returns how many are still open for a later look: their chat works or can't be
+ *  read now, or their sender isn't verified yet. A request passed over never hides later ones. */
 export async function sweepUntakenBotRequests(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
-  since: string,
   reads: UntakenSweepReads
 ): Promise<number> {
   let waiting = 0
-  for (const id of selectUntakenBotRequests(db, since)) {
-    const message = db.getMessageById(id)
-    const record = botRequestRecord(db, id)
-    const root = parseOrcaSessionAddress(message?.to_handle)
-    // Only a chat's own mailbox is read here; a Run's or a Task's has its own owner to ask.
-    if (!message || !record || !root) {
-      continue
+  let after = 0
+  for (;;) {
+    const page = selectUntakenBotRequests(db, after)
+    for (const id of page.ids) {
+      waiting += await lookAtRequest(runtime, db, reads, id)
     }
-    const sessionId = liveLineageSession(root)
-    // A paused bot's chats hold all mail; pausing already told the senders.
-    if (reads.paused(sessionId)) {
-      continue
+    if (!page.full || page.last === null) {
+      return waiting
     }
-    const facts = await reads.facts(sessionId)
-    // Busy with a turn, or starting one: the request waits its turn, as any queued mail does.
-    if (facts?.working) {
-      waiting += 1
-      continue
-    }
-    await ensureSenderRecords(runtime, [message])
-    const hold = facts ? holdWords(record.toBotName, facts.admit) : undefined
-    const told = tellSenderPending(runtime, db, message, {
-      kind: 'untaken',
-      ...(hold ? { hold } : {})
-    })
-    if (told === 'unverified') {
-      waiting += 1
-    }
+    after = page.last
   }
-  return waiting
 }
 
-function sqliteNow(db: OrchestrationDb): string {
-  const now = db.db.prepare("SELECT datetime('now') AS now").get()?.now
-  return typeof now === 'string' ? now : new Date().toISOString()
+/** 1 when the request is still open for a later look, else 0. */
+async function lookAtRequest(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  reads: UntakenSweepReads,
+  id: string
+): Promise<number> {
+  const message = db.getMessageById(id)
+  const record = botRequestRecord(db, id)
+  const root = parseOrcaSessionAddress(message?.to_handle)
+  if (!message || !record || !root) {
+    return 0
+  }
+  const sessionId = liveLineageSession(root)
+  // A paused bot's chats hold all mail; pausing already told the senders.
+  if (reads.paused(sessionId)) {
+    return 0
+  }
+  const facts = await reads.facts(sessionId)
+  // Busy with a turn or starting one, or unreadable right now: look again later. The word's own
+  // write checks again that the request is still unread, owed and open.
+  if (!facts || facts.working) {
+    return 1
+  }
+  await ensureSenderRecords(runtime, [message])
+  const hold = holdWords(record.toBotName, facts.admit)
+  const told = tellSenderPending(runtime, db, message, {
+    kind: 'untaken',
+    ...(hold ? { hold } : {})
+  })
+  return told === 'unverified' ? 1 : 0
 }
 
-/** Looks only when a request could have turned untaken: a send wakes it for then, each pass sets
- *  the next look from the requests still waiting to turn, and a request whose chat works is looked
- *  at again with a doubling wait. With nothing open, nothing is scheduled. Never keeps the process
- *  alive, and stops once `db` is no longer the runtime's. */
+/** Looks only when a request could have turned untaken: once soon after start (requests sent before
+ *  a restart are still looked at), when a send wakes it, at the next request's due time, and again
+ *  with a doubling wait while a chat works or a pass fails. With nothing open, nothing is scheduled.
+ *  Never keeps the process alive; stops for good once stopped or `db` is no longer the runtime's. */
 export function startBotRequestUntakenSweep(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
@@ -145,22 +159,25 @@ export function startBotRequestUntakenSweep(
   reads: UntakenSweepReads = {
     paused: (sessionId) => pausedBotChatHoldsMail(runtime, sessionId),
     facts: readStructuredMailStallFacts
-  },
-  // In SQLite's own time format, so the window compares like for like; a test may start earlier.
-  since: string = sqliteNow(db)
+  }
 ): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null
   let dueAt = Number.POSITIVE_INFINITY
   let running = false
+  let stopped = false
   let recheckMs = RECHECK_FIRST_MS
   const stop = (): void => {
+    stopped = true
     if (timer) {
       clearTimeout(timer)
     }
     timer = null
-    registerUntakenBotRequestSweep(runtime, null)
+    unregisterUntakenBotRequestSweep(runtime, wake)
   }
-  const wake = (inMs: number): void => {
+  function wake(inMs: number): void {
+    if (stopped) {
+      return
+    }
     if (!isCurrent()) {
       stop()
       return
@@ -180,7 +197,7 @@ export function startBotRequestUntakenSweep(
   const look = async (): Promise<void> => {
     timer = null
     dueAt = Number.POSITIVE_INFINITY
-    if (!isCurrent()) {
+    if (stopped || !isCurrent()) {
       stop()
       return
     }
@@ -191,9 +208,11 @@ export function startBotRequestUntakenSweep(
     running = true
     let waiting = 0
     try {
-      waiting = await sweepUntakenBotRequests(runtime, db, since, reads)
+      waiting = await sweepUntakenBotRequests(runtime, db, reads)
     } catch (error) {
       console.warn('[bots] could not check untaken requests', error)
+      // A failed pass is looked at again, like a chat that couldn't be read.
+      waiting = 1
     } finally {
       running = false
     }
@@ -204,7 +223,7 @@ export function startBotRequestUntakenSweep(
       recheckMs = RECHECK_FIRST_MS
     }
     try {
-      const next = nextUntakenDueInMs(db, since)
+      const next = nextUntakenDueInMs(db)
       if (next !== null) {
         wake(next + 1_000)
       }
@@ -213,5 +232,7 @@ export function startBotRequestUntakenSweep(
     }
   }
   registerUntakenBotRequestSweep(runtime, wake)
+  // Requests a restart left open are looked at too, not only those sent from now on.
+  wake(UNTAKEN_START_LOOK_MS)
   return stop
 }

@@ -214,7 +214,7 @@ export function queuePeerMailReply(
   })
 }
 
-/** A word to the opener about a request still open (its chat couldn't start or hasn't taken it):
+/** A word to the opener about a request still open (its chat didn't hand it to the agent or hasn't taken it):
  *  plain mail that names no request and no thread, so neither side reads it as an answer or as the
  *  notice that ends it; an older Orca stores it the same way. */
 export function queuePeerMailNotice(

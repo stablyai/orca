@@ -17,6 +17,7 @@ import { awaitsAnswer } from '../../../../../bots/bot-request-policy'
 import { readBotTurn } from './bot-recipient'
 import { botRequestRecord } from './bot-request-record'
 import { ensureSenderRecords, tellSender, tellSenderPending } from './bot-request-sender-notice'
+import { wakeUntakenBotRequestSweep } from './bot-request-untaken-wake'
 import { noteBotQuestionFailure } from './bot-question-notices'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import {
@@ -29,7 +30,7 @@ import type { StructuredAgentSessionRequestFailure } from '../../../../../native
 import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
 import { botRequestsTurnAnswered } from '../../../../../bots/bot-turn-answered-requests'
 import { readChatRequestFailure } from '../../../../orchestration/workers/turn-stops/chat-request-error-read'
-import { agentSubmissionNeverStarted } from '../../../../../../shared/agent-session/requests/agent-did-not-start'
+import { agentSubmissionNeverHandedOver } from '../../../../../../shared/agent-session/requests/agent-did-not-start'
 import { agentJournalSubmissionReturnedToCard } from '../../../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { BotRequestPendingWhy } from '../../../../../bots/bot-request-pending-view'
 import { redactFailure } from '../../../../orchestration/workers/turn-stops/worker-turn-stop-wording'
@@ -158,15 +159,20 @@ export async function settleBotRequestFailure(
     return
   }
   const { error, submission } = await readChatRequestFailure(failure)
+  // A refused send whose rows can't be read (its chat was replaced or is gone) proves nothing about
+  // its requests: never tell their senders to take them over on that.
+  if (failure.kind === 'refused-send' && error === null) {
+    return
+  }
   const why = (await continuesAfterUsageLimit(failure.sessionId)) ? 'failed-continues' : 'failed'
   const text = await failureNamingHostCap(runtime.getOrchestrationDb(), failure, error)
   // The reason is mailed to other agents and paired computers, so redact it as worker escalations do.
   const reason = text ? redactFailure(text) : undefined
   noteBotQuestionFailure(failure.sessionId, { requestId: failure.id, why, reason })
-  // A send its agent never started for never reached it: the request is still open, and Orca hands
-  // it over again on the chat's next turn that starts (or its Retry card does), so its sender hears
+  // A send never handed to the agent never reached it: the request is still open, and Orca hands it
+  // over again on the chat's next turn that starts (or its Retry card does), so its sender hears
   // that, and is never told to take it over.
-  if (failure.kind === 'refused-send' && submission && agentSubmissionNeverStarted(submission)) {
+  if (failure.kind === 'refused-send' && submission && agentSubmissionNeverHandedOver(submission)) {
     await tellPendingNotStarted(runtime, failure, {
       kind: 'not-started',
       card: agentJournalSubmissionReturnedToCard(submission),
@@ -182,7 +188,8 @@ export async function settleBotRequestFailure(
   })
 }
 
-/** The open requests a send its agent never started carried each get their one pending word. */
+/** The open requests a send never handed to its agent carried each get their one pending word. A
+ *  sender Orca can't verify yet is left to the untaken-request sweep, which tells it once it can. */
 async function tellPendingNotStarted(
   runtime: OrcaRuntimeService,
   failure: StructuredAgentSessionRequestFailure,
@@ -197,10 +204,11 @@ async function tellPendingNotStarted(
   )
   const messages = requestIds.map((id) => db.getMessageById(id))
   await ensureSenderRecords(runtime, messages)
-  for (const message of messages) {
-    if (message) {
-      tellSenderPending(runtime, db, message, why)
-    }
+  const unverified = messages.some(
+    (message) => message && tellSenderPending(runtime, db, message, why) === 'unverified'
+  )
+  if (unverified) {
+    wakeUntakenBotRequestSweep(runtime)
   }
 }
 
