@@ -188,24 +188,26 @@ export function openWorkspaceLayoutFrameSync(
       return
     }
     const treePatch = paneTreeKeys.size > 0 ? showPaneTrees(store.getState()) : {}
-    const selectTakenMovedTabs = (nextState: AppState) =>
-      withMovedTabsSelected(nextState, selectionsTaken)
-    notifyLayoutFrameApplied({
-      before: base,
-      after: store.getState(),
-      ...(titleUpdates.length === 0
-        ? { applied: selectTakenMovedTabs({ ...base, ...patch, ...treePatch }) }
-        : {}),
-      cache,
-      changed,
-      fullBuilt,
-      workspaceBuilt,
-      rowFieldsTaken,
-      held: holds.held,
-      hidesHosted: holds.hidesHosted,
-      bindsRows: holds.bindsRows,
-      selectTakenMovedTabs
-    })
+    if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+      const selectTakenMovedTabs = (nextState: AppState) =>
+        withMovedTabsSelected(nextState, selectionsTaken)
+      notifyLayoutFrameApplied({
+        before: base,
+        after: store.getState(),
+        ...(titleUpdates.length === 0
+          ? { applied: selectTakenMovedTabs({ ...base, ...patch, ...treePatch }) }
+          : {}),
+        cache,
+        changed,
+        fullBuilt,
+        workspaceBuilt,
+        rowFieldsTaken,
+        held: holds.held,
+        hidesHosted: holds.hidesHosted,
+        bindsRows: holds.bindsRows,
+        selectTakenMovedTabs
+      })
+    }
     followHeldTabs()
   }
 

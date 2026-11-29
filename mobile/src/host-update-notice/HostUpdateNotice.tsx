@@ -76,6 +76,8 @@ export function HostUpdateNotice(props: {
   computer?: boolean
   /** The computer's name when the screen already has it. */
   hostName?: string
+  /** A screen's own way to look again once the computer is updated, e.g. Check again. */
+  recheck?: { label: string; onPress: () => void } | null
   bottomInset?: number
 }) {
   const t = useMobileTranslation()
@@ -101,7 +103,8 @@ export function HostUpdateNotice(props: {
       icon={CircleArrowUp}
       title={title}
       message={props.feature}
-      action={target.action}
+      action={target.action ?? props.recheck ?? null}
+      secondaryAction={target.action ? (props.recheck ?? null) : null}
       {...(props.bottomInset !== undefined ? { bottomInset: props.bottomInset } : {})}
     />
   )

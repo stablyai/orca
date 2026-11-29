@@ -23,17 +23,23 @@ if (!parentPort) {
   throw new Error('Profile state writer requires a worker thread')
 }
 const port = parentPort
-const IDLE_TRIM_MS = 10_000
+const IDLE_SHRINK_MS = 30_000
+const IDLE_FORGET_DOMAINS_MS = 5 * 60_000
 let authority: ProfileStateSqliteAuthority | undefined
 let busy = false
 let stopping = false
 let previousId = 0
 let idleTrimTimer: ReturnType<typeof setTimeout> | undefined
+let idleForgetTimer: ReturnType<typeof setTimeout> | undefined
 
 function clearIdleTrim(): void {
   if (idleTrimTimer !== undefined) {
     clearTimeout(idleTrimTimer)
     idleTrimTimer = undefined
+  }
+  if (idleForgetTimer !== undefined) {
+    clearTimeout(idleForgetTimer)
+    idleForgetTimer = undefined
   }
 }
 
@@ -47,7 +53,6 @@ function scheduleIdleTrim(): void {
     if (busy || stopping) {
       return
     }
-    forgetCommittedProfileStateDomains()
     const db = authority?.openDatabase
     if (db && !db.isTransaction) {
       try {
@@ -56,8 +61,16 @@ function scheduleIdleTrim(): void {
         // Best-effort idle memory release.
       }
     }
-  }, IDLE_TRIM_MS)
+  }, IDLE_SHRINK_MS)
   idleTrimTimer.unref?.()
+  idleForgetTimer = setTimeout(() => {
+    idleForgetTimer = undefined
+    if (busy || stopping) {
+      return
+    }
+    forgetCommittedProfileStateDomains()
+  }, IDLE_FORGET_DOMAINS_MS)
+  idleForgetTimer.unref?.()
 }
 
 function reply(response: ProfileStateWriterResponse): void {
@@ -97,9 +110,10 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
       })
       break
     case 'write-automation':
-      // Session domains written whole here must refresh the writer's committed copy too.
+      // Run-row deltas and split-domain patches commit atomically in one transaction.
       authority.writeSerializedDomains(request.replacements, {
         automationRunsAfter: request.runPayloads.map((payload): unknown => JSON.parse(payload)),
+        patches: request.patches,
         patching: profileStateWriterPatching
       })
       break

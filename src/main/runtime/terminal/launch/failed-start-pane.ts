@@ -13,6 +13,7 @@ import {
   PaneResumeOutcomes,
   PaneStartStatuses,
   isPaneStartHeld,
+  markPaneSleeping,
   paneStartFailure,
   type PaneFactSources,
   type PaneStartFact
@@ -139,7 +140,9 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
 
   protected override notePtyEndedOnItsOwn(pty: RuntimePtyWorktreeRecord): void {
     super.notePtyEndedOnItsOwn(pty)
-    this.paneStarter().noteEndedOnItsOwn(pty.ptyId)
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      this.paneStarter().noteEndedOnItsOwn(pty.ptyId)
+    }
   }
 
   /** The live start facts main lays over each published pane. */
@@ -303,9 +306,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
   }
 
   protected notePaneSleeping(paneKey: string): void {
-    if (this.paneStartStatuses && !this.paneStartStatuses.peek(paneKey)) {
-      this.paneStartStatuses.set(paneKey, { status: 'sleeping' })
-    }
+    markPaneSleeping(this.paneStartStatuses, paneKey)
   }
 
   /** Through main's create rules, so a pane the user closed meanwhile is refused, not restored. */

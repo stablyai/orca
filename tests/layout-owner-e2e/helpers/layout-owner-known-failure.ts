@@ -47,27 +47,3 @@ export async function expectUnlessKnownSwitchOnSymptom<T>(
   }
   return result
 }
-
-// oxlint-disable-next-line no-control-regex -- stripping terminal escape sequences is intentional
-const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*(?:\x07|\x1b\\)/g
-
-/**
- * C5-L312: the first keys typed into a new terminal never reach its shell. The symptom is a pane holding only its
- * single initial prompt: no echoed input and no output at all, so a command that ran and failed never matches.
- */
-export function lostTerminalKeys(readContent: () => Promise<string>): KnownSwitchOnSymptom {
-  return {
-    row: 'C5-L312',
-    race: true,
-    observe: async () => {
-      const lines = (await readContent())
-        .replace(ANSI, '')
-        .split(/\r?\n/)
-        .map((line) => line.trimEnd())
-        .filter(Boolean)
-      return lines.length === 1 && /[#$%>]$/.test(lines[0])
-        ? `the new terminal still shows only its first prompt ${JSON.stringify(lines[0])}`
-        : null
-    }
-  }
-}

@@ -48,6 +48,7 @@ import {
 } from '../../../../src/shared/project/catalog/hidden-projects'
 import { filterWorktrees, isPhoneRowInHiddenProject } from './workspace-row-filtering'
 import { buildSectionRepoMap } from './section-repo-map'
+import { translateWorkspaceStatusLabel } from './workspace-status-label'
 import { keepHiddenRowsBelowFolders } from '../../../../src/shared/sidebar-list/folders/folder-workspace-occurrences'
 import type { ProjectGroup } from '../../../../src/shared/project/groups/project-group-types'
 import {
@@ -237,8 +238,7 @@ export function buildMobileWorkspacePlan(
             sections.push(
               makeSection(
                 getWorkspaceStatusGroupKey(status.id),
-                // Status names are the host's (user-editable) labels, as on desktop.
-                status.label,
+                translateWorkspaceStatusLabel(status, t),
                 withFolderWorkspacesLast(items)
               )
             )

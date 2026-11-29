@@ -85,16 +85,10 @@ async function terminalLinkPoint(
 }
 
 /** Prints origin+path as one link; split apart so the typed command never shows the whole URL. */
-async function printLink(
-  page: Page,
-  tabId: string,
-  origin: string,
-  path: string,
-  options: { forgiveLostKeys?: boolean } = {}
-): Promise<void> {
+async function printLink(page: Page, tabId: string, origin: string, path: string): Promise<void> {
   // Add a blank row so narrowing the terminal cannot wrap the URL into the shell prompt below.
   await typeInTerminal(page, tabId, `printf '%s%s\\n\\n' '${origin}' '${path}'`)
-  await expectPaneText(page, tabId, `${origin}${path}`, undefined, options)
+  await expectPaneText(page, tabId, `${origin}${path}`)
 }
 
 function browserTabUrls(page: Page, worktreeId: string): Promise<string[]> {
@@ -178,7 +172,7 @@ test('a managed SSH terminal link opens in the Orca Browser through the SSH host
 
     // The link action popover offers the Orca Browser for a managed server's pane.
     const popoverUrl = `${SSH_REMOTE_ONLY_ORIGIN}/echo/popover`
-    await printLink(page, tabId, SSH_REMOTE_ONLY_ORIGIN, '/echo/popover', { forgiveLostKeys: true })
+    await printLink(page, tabId, SSH_REMOTE_ONLY_ORIGIN, '/echo/popover')
     const popoverPoint = await terminalLinkPoint(page, tabId, popoverUrl)
     await page.mouse.move(popoverPoint.x, popoverPoint.y)
     await page.mouse.click(popoverPoint.x, popoverPoint.y)

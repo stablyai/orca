@@ -32,10 +32,8 @@ describe('a drawn layout change waiting on main', () => {
     const state = { repos: [], worktreesByRepo: {}, detectedWorktreesByRepo: {} }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a local workspace needs no route state.
     recordLayoutApply(state as never, 'wt-1', {
-      type: 'moveTab',
-      tabId: 'tab-1',
-      toGroupId: 'group-1',
-      index: 0
+      type: 'closeTabs',
+      tabIds: ['tab-1']
     })
     expect(isDrawnTabHeld('wt-1', 'tab-1')).toBe(true)
     await vi.advanceTimersByTimeAsync(120_000)

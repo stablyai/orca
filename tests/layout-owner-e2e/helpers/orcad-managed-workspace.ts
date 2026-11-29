@@ -10,13 +10,9 @@ import { readPairedPaneContent } from './paired-host-terminal'
 import { waitForSessionReady, waitForStartupWorktreeRefresh } from './store'
 import { dismissTransientAnnouncement } from './ssh-config-host-picker'
 import { focusActiveTerminalInput } from './terminal'
+import { readConnectDiagnostics } from './slept-workspace-probe'
 import { toRuntimeExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { getManagedOrcadSshTargetId } from '../../../src/shared/execution-host/managed-orcad-execution-host'
-import {
-  expectUnlessKnownSwitchOnSymptom,
-  lostTerminalKeys,
-  type KnownSwitchOnSymptom
-} from './layout-owner-known-failure'
 
 export const ORCAD_TEMPLATE = process.env.ORCA_E2E_ORCAD_CONVERT_TEMPLATE
 
@@ -174,6 +170,7 @@ export function terminalTabIds(page: Page, worktreeId: string): Promise<string[]
 
 export async function openTerminalTab(page: Page, worktreeId: string): Promise<string> {
   const before = new Set(await terminalTabIds(page, worktreeId))
+  await recordFirstPaneMount(page, worktreeId, [...before])
   await page.evaluate(async (worktreeId) => {
     const state = window.__store!.getState()
     const groupId = state.activeGroupIdByWorktree[worktreeId]
@@ -193,7 +190,6 @@ export async function openTerminalTab(page: Page, worktreeId: string): Promise<s
     )
     .not.toBeNull()
   await waitForPane(page, created!)
-  untypedNewTabs.add(created!)
   // No prompt wait: keys typed before the first prompt must reach the shell, as for a user.
   return created!
 }
@@ -215,71 +211,103 @@ export function selectTerminalTab(page: Page, tabId: string): Promise<void> {
   }, tabId)
 }
 
-/** Tabs openTerminalTab created that nothing has been typed into yet. */
-const untypedNewTabs = new Set<string>()
-/** Tabs whose first command is typed but not yet answered: the only place C5-L312 can be forgiven. */
-const firstCommandTabs = new Set<string>()
-
 export async function typeInTerminal(page: Page, tabId: string, command: string): Promise<void> {
   await selectTerminalTab(page, tabId)
   await waitForPane(page, tabId)
   await focusActiveTerminalInput(page)
   await page.keyboard.insertText(command)
   await page.keyboard.press('Enter')
-  if (untypedNewTabs.delete(tabId)) {
-    firstCommandTabs.add(tabId)
-  } else {
-    firstCommandTabs.delete(tabId)
-  }
 }
 
-/**
- * `forgiveLostKeys`: opt in on the answer to the first command typed into a tab openTerminalTab just opened.
- * Anywhere else (after a reconnect, relaunch, update or sleep) the flag does nothing, so those failures stay red.
- */
 export async function expectPaneText(
   page: Page,
   tabId: string,
   text: string,
-  timeout = 60_000,
-  { forgiveLostKeys = false }: { forgiveLostKeys?: boolean } = {}
+  timeout = 60_000
 ): Promise<void> {
-  const poll = (): Promise<void> =>
-    expect
+  try {
+    await expect
       .poll(() => readPairedPaneContent(page, tabId), {
         timeout,
         message: `pane ${tabId} never showed ${text}`
       })
       .toContain(text)
-  const firstCommand = firstCommandTabs.delete(tabId)
-  if (!forgiveLostKeys || !firstCommand) {
-    await poll()
-    return
+  } catch (error) {
+    console.error(
+      `[pane-text-miss] ${tabId}`,
+      // Why caught: a closed page must not replace the assertion with a diagnostics error.
+      JSON.stringify(
+        await readPaneBindingEvidence(page, tabId).catch((cause: unknown) => String(cause))
+      )
+    )
+    throw error
   }
-  await expectUnlessKnownSwitchOnSymptom(lostKeysIn(page, tabId), poll)
 }
 
-/** C5-L312 in a managed tab; callers must first establish that this was the tab's first command. */
-export function lostKeysIn(page: Page, tabId: string): KnownSwitchOnSymptom {
-  return lostTerminalKeys(() => readPairedPaneContent(page, tabId))
+/** Records the new tab's pane state on the first frame it is mounted, for readPaneBindingEvidence. */
+function recordFirstPaneMount(page: Page, worktreeId: string, known: string[]): Promise<void> {
+  return page.evaluate(
+    ({ worktreeId, known }) => {
+      const knownIds = new Set(known)
+      const deadline = performance.now() + 60_000
+      const tick = (): void => {
+        const state = window.__store?.getState()
+        const fresh = (state?.tabsByWorktree[worktreeId] ?? []).find((tab) => !knownIds.has(tab.id))
+        const pane = fresh ? window.__paneManagers?.get(fresh.id)?.getPanes?.()[0] : undefined
+        if (fresh && pane && state) {
+          document.body.dataset.firstPaneMount = JSON.stringify({
+            tabId: fresh.id,
+            ptyId: pane.container.dataset.ptyId ?? null,
+            start: state.terminalPaneStartsByPaneKey[`${fresh.id}:${pane.leafId}`] ?? null,
+            layoutPtys: state.terminalLayoutsByTabId[fresh.id]?.ptyIdsByLeafId ?? null
+          })
+          return
+        }
+        if (performance.now() < deadline) {
+          requestAnimationFrame(tick)
+        }
+      }
+      requestAnimationFrame(tick)
+    },
+    { worktreeId, known }
+  )
 }
 
-/** Whether nothing has been typed into this tab openTerminalTab opened, for callers that check the answer themselves. */
-export function isUntypedNewTab(tabId: string): boolean {
-  return untypedNewTabs.has(tabId)
+/** Why a pane may not answer: its connect verdicts, start status and bindings. */
+async function readPaneBindingEvidence(page: Page, tabId: string): Promise<unknown> {
+  const worktreeId = await page.evaluate(() => window.__store?.getState().activeWorktreeId ?? '')
+  const connects = await readConnectDiagnostics(page, worktreeId).catch(() => [])
+  const state = await page.evaluate((id) => {
+    const s = window.__store?.getState()
+    const starts = Object.entries(s?.terminalPaneStartsByPaneKey ?? {}).filter(([key]) =>
+      key.startsWith(id)
+    )
+    const panes = window.__paneManagers
+      ?.get(id)
+      ?.getPanes?.()
+      .map((pane) => ({ leafId: pane.leafId, ptyId: pane.container.dataset.ptyId ?? null }))
+    return {
+      activeTabId: s?.activeTabId,
+      starts,
+      layoutPtys: s?.terminalLayoutsByTabId[id]?.ptyIdsByLeafId ?? null,
+      panes: panes ?? null,
+      focused: document.activeElement?.className ?? null,
+      firstMount: document.body.dataset.firstPaneMount ?? null
+    }
+  }, tabId)
+  return { connects, ...state }
 }
 
 export async function echoMarker(
   page: Page,
   tabId: string,
   prefix: string,
-  timeout = 60_000,
-  options: { forgiveLostKeys?: boolean } = {}
+  timeout = 60_000
 ): Promise<string> {
   const marker = `${prefix}_${Date.now()}`
   // Quoted apart so the typed command line itself can never satisfy the check.
   await typeInTerminal(page, tabId, `echo ${prefix}''_${marker.slice(prefix.length + 1)}`)
-  await expectPaneText(page, tabId, marker, timeout, options)
+  await expectPaneText(page, tabId, marker, timeout)
   return marker
 }
 
