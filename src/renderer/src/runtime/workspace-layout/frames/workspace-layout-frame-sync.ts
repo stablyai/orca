@@ -32,7 +32,7 @@ import {
   type PendingWorkspaceChanges
 } from './workspace-layout-frame-pending'
 import { layoutFrameApplyObserver } from '../testing/workspace-layout-frame-apply-observer'
-import { createListedWorkspaces } from './workspace-layout-frame-listed'
+import { createRemovedWorkspaces } from './workspace-layout-frame-removed'
 import {
   provideLayoutFrameTerminalPanes,
   type LayoutFrameTerminalQueries
@@ -71,8 +71,8 @@ export function openWorkspaceLayoutFrameSync(
   const shown = new Set<string>()
   /** Workspaces present in `cache` that are not yet in `shown`, avoiding full-cache scans per flush. */
   const unshown = new Set<string>()
-  /** Workspaces the store shows as terminal rows only; drawing one takes the full build. */
-  const listed = createListedWorkspaces()
+  /** Shown workspaces main removed since the last flush. */
+  const removed = createRemovedWorkspaces()
   /** Workspace key → what its records frames changed since the last flush. */
   const pending = new Map<string, PendingWorkspaceChanges>()
   let started = false
@@ -111,15 +111,12 @@ export function openWorkspaceLayoutFrameSync(
     }
     const state = store.getState()
     const drawn = source.draws(state)
-    const lists = source.lists?.workspaces(state)
-    const listedBefore = listed.keys.size
     const rowFieldsTaken = new Map<string, Partial<TerminalTab>>()
     const holds = layoutFrameSourceHolds(source, rowFieldsTaken)
     const changed: string[] = []
     const fullBuilt: string[] = []
     const workspaceBuilt: string[] = []
     const rebound = new Map<string, ReadonlySet<string>>()
-    const listedBuilt: string[] = []
     const titleUpdates: TerminalTabTitleUpdate[] = []
     const candidates = new Set<string>([...pending.keys(), ...unshown])
     for (const key of candidates) {
@@ -127,7 +124,6 @@ export function openWorkspaceLayoutFrameSync(
       if (!layout) {
         shown.delete(key)
         unshown.delete(key)
-        listed.forget(key)
         continue
       }
       const changes = pending.get(key)
@@ -137,12 +133,8 @@ export function openWorkspaceLayoutFrameSync(
           shown.delete(key)
           unshown.add(key)
         }
-        if (listed.undrawn(key, lists?.(key) === true, changes !== undefined)) {
-          listedBuilt.push(key)
-        }
         continue
       }
-      listed.forget(key)
       if (shown.has(key) && !changes) {
         unshown.delete(key)
         continue
@@ -166,18 +158,15 @@ export function openWorkspaceLayoutFrameSync(
       }
     }
     pending.clear()
-    listed.takeRemoved(cache, workspaceBuilt, listedBuilt)
+    removed.takeInto(cache, workspaceBuilt)
     // One update: a move's or rename's content rekeys with the frame that shows it.
     const rekeyed = shownContentRekeyPatch(state, cache)
     const base: AppState = { ...state, ...rekeyed }
     const builtKeys = [...fullBuilt, ...workspaceBuilt]
-    const builds = { fullBuilt, workspaceBuilt, rebound, listed: listedBuilt }
+    const builds = { fullBuilt, workspaceBuilt, rebound }
     const patch = layoutFrameFlushPatch(base, cache, builds, holds)
     // The flush's builds mark their own records full resync; rekeys keep their writers' provenance.
     show({ ...rekeyed, ...patch }, builtKeys)
-    if (listedBuilt.length > 0 || listed.keys.size !== listedBefore) {
-      source.lists?.onChange(listed.keys)
-    }
     if (titleUpdates.length > 0) {
       store.getState().updateTabTitles(titleUpdates)
     }
@@ -236,7 +225,7 @@ export function openWorkspaceLayoutFrameSync(
   const receive = (frame: WorkspaceLayoutChangeFrame): void => {
     const before = cache
     cache = applyLayoutFrame(cache, frame)
-    listed.noteFrame(before, cache, frame, shown)
+    removed.noteFrame(before, cache, frame, shown)
     noteWorkspaceLayoutFrame(pending, shown, unshown, before, cache, frame, snapshotReceived)
     if (frame.type === 'snapshot') {
       snapshotReceived = true
@@ -286,7 +275,6 @@ export function openWorkspaceLayoutFrameSync(
       live = snapshotReceived
       // A re-run restore rebuilt the slices, so every workspace is shown again.
       shown.clear()
-      listed.clear()
       syncUnshownKeys(cache, shown, unshown)
       flush()
     },

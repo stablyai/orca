@@ -113,11 +113,7 @@ export function terminalLayoutsPatch(
   return { terminalLayoutsByTabId: markFullResync(layouts, 'host-mirror-frame') }
 }
 
-/**
- * The frame's terminal rows and pane trees for `keys`, and the window's per-tab state reconciled
- * against them. Alone it is what a workspace the window does not draw shows: what the sidebar
- * reads, none of its groups or editors; opening it takes the full build.
- */
+/** The frame's terminal rows and pane trees for `keys`, and the window's per-tab state reconciled against them. */
 export function buildLayoutFrameTerminalPatch(
   state: TerminalPatchState,
   built: Pick<AppState, 'tabsByWorktree' | 'terminalLayoutsByTabId'>,

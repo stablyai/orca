@@ -7,7 +7,6 @@ import type { TerminalTab } from '../../../../../shared/workspace-layout/termina
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
 import {
   buildLayoutFrameSlices,
-  buildLayoutFrameTerminalSlices,
   type LayoutFrameSliceInput
 } from '@/store/workspace-layout/frames/workspace-layout-frame-slices'
 import {
@@ -16,7 +15,6 @@ import {
 } from '@/store/workspace-layout/frames/workspace-layout-frame-store-patch'
 import { terminalLayoutsWithFrameBindings } from './workspace-layout-frame-bindings'
 import { frameRowLiveBindingsPatch } from './frame-row-live-bindings'
-import { buildLayoutFrameTerminalPatch } from '@/store/workspace-layout/frames/frame-terminal-rows'
 import type { HeldDrawnTabs } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 import { layoutViewAndFactsOfStore } from '@/store/workspace-layout/frames/workspace-layout-frame-store-view'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
@@ -127,33 +125,18 @@ export function workspaceLayoutFrameBuildPatch(
   return patchFromSlices(state, cache, keys, layoutViewAndFactsOfStore(state, keys), holds)
 }
 
-/** Terminal rows and pane trees alone for workspaces the frames list but the window does not draw. */
-function listedRowsPatch(
-  state: AppState,
-  cache: WorkspaceLayoutCache,
-  keys: readonly string[],
-  holds: LayoutFrameBuildHolds
-): LayoutFrameBuildPatch {
-  const built = buildLayoutFrameTerminalSlices(
-    sliceInput(cache, keys, layoutViewAndFactsOfStore(state, keys), holds)
-  )
-  return buildLayoutFrameTerminalPatch(state, built, keys, holds.keepsTerminalLayout)
-}
-
 /** What one flush builds; `rebound` tabs whose bindings only a build shows join `workspaceBuilt`. */
 export type LayoutFrameFlushBuilds = {
   fullBuilt: readonly string[]
   workspaceBuilt: string[]
   rebound: ReadonlyMap<string, ReadonlySet<string>>
-  /** Workspaces shown as terminal rows only (a server's unopened ones). */
-  listed?: readonly string[]
 }
 
 /** One flush's builds as one store patch: each build reads the store as the one before left it. */
 export function layoutFrameFlushPatch(
   state: AppState,
   cache: WorkspaceLayoutCache,
-  { fullBuilt, workspaceBuilt, rebound, listed = [] }: LayoutFrameFlushBuilds,
+  { fullBuilt, workspaceBuilt, rebound }: LayoutFrameFlushBuilds,
   holds: LayoutFrameBuildHolds
 ): LayoutFrameBuildPatch {
   let patch: LayoutFrameBuildPatch =
@@ -177,11 +160,8 @@ export function layoutFrameFlushPatch(
       ...workspaceLayoutFrameBuildPatch({ ...state, ...patch }, cache, workspaceBuilt, holds)
     }
   }
-  if (listed.length > 0) {
-    patch = { ...patch, ...listedRowsPatch({ ...state, ...patch }, cache, listed, holds) }
-  }
   if (holds.bindsRows) {
-    const keys = [...fullBuilt, ...workspaceBuilt, ...rebound.keys(), ...listed]
+    const keys = [...fullBuilt, ...workspaceBuilt, ...rebound.keys()]
     patch = { ...patch, ...frameRowLiveBindingsPatch({ ...state, ...patch }, cache, keys) }
   }
   return patch

@@ -16,8 +16,7 @@ export function framesDrawWorkspace(state: AppState): (key: string) => boolean {
     (key in state.groupsByWorktree || key in state.unifiedTabsByWorktree) && !mirrored(key)
 }
 
-/** Notify first visits to main-only workspaces, and activations of ones a server lists unopened;
- *  no later frame is guaranteed to trigger drawing. */
+/** Notify first visits to main-only workspaces; no later frame is guaranteed to trigger drawing. */
 export function onWorkspaceStartsDrawing(
   store: HeldWorkspacesStore,
   draws: (state: AppState) => (key: string) => boolean,
@@ -28,8 +27,7 @@ export function onWorkspaceStartsDrawing(
   return store.subscribe((state) => {
     if (
       state.groupsByWorktree === held.groupsByWorktree &&
-      state.unifiedTabsByWorktree === held.unifiedTabsByWorktree &&
-      state.activeWorktreeId === held.activeWorktreeId
+      state.unifiedTabsByWorktree === held.unifiedTabsByWorktree
     ) {
       return
     }

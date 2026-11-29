@@ -66,7 +66,6 @@ import {
 import type { DesktopRelayWrite } from '../../../../../shared/workspace-session/desktop-relay-write'
 import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
 import { settleWindowLayoutCopies, withMainOwnedView } from './main-owned-session-saves'
-import { withoutListedServerWorkspaces } from './workspace-session-listed-server-workspaces'
 
 export type HostPersistenceState = WorkspaceTabOwnerCatalog & {
   repos: readonly Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>[]
@@ -232,11 +231,10 @@ export function buildHostIdByWorktreeId(state: HostPersistenceState): HostIdByWo
 /** Partition a session for writing: route each entry to its owner host, then restore the parked
  *  rows of every host that lost a contested id so this write cannot erase them. */
 function splitWorkspaceSessionForWrite(
-  fullPayload: WorkspaceSessionState,
+  payload: WorkspaceSessionState,
   state: HostPersistenceState,
   mode: HostSessionWriteMode
 ): HostSessionSlices {
-  const payload = withoutListedServerWorkspaces(fullPayload)
   const routing = buildHostSessionRouting(state)
   const catalogRuntimeHostIds = new Set(state.repos.map((repo) => getRepoExecutionHostId(repo)))
   // A patch replaces fields fieldwise, so a host whose last entry went needs the emptied field. Only a
