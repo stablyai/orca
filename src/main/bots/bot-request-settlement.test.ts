@@ -39,6 +39,7 @@ import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-sess
 import type { BotRequestRecord } from './bot-request-view'
 import { TerminalHostCapError } from '../../shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
 import { exposeUtcTimestamp } from '../runtime/orchestration/db/utc-timestamp'
+import { registerUntakenBotRequestSweep } from '../runtime/rpc/methods/orchestration/messaging/bot-request-untaken-wake'
 
 // How a request another agent sent ends back at its asker: the chat's real journal says which turn
 // answered it, the real orchestration database holds the request and takes the notice. Stubbed:
@@ -591,5 +592,25 @@ it('a refused send whose journal rows cannot be read tells no one to take it ove
     read: async () => null
   })
   expect(notices()).toEqual([])
+  expect(db.getBotRequestOutcome(r1)).toBeNull()
+})
+
+it("leaves a never-started request whose sender Orca can't verify yet to the untaken sweep", async () => {
+  const r1 = request('from a chat', 'question')
+  // The asker is a chat this host has no session records for yet.
+  db.db
+    .prepare('UPDATE messages SET from_handle = ? WHERE id = ?')
+    .run(`orca_session_id:${testOrcaSessionId('00000000-0000-4000-8000-0000000000a2')}`, r1)
+  refuse('m1', r1, HOST_STOPPED)
+  const live = runtime()
+  const wake = vi.fn()
+  registerUntakenBotRequestSweep(live, wake)
+
+  await settleBotRequestFailure(live, refusedSend('m1'))
+  // Nothing claimed or ended, so the sweep it woke can still tell it once it can.
+  expect(wake).toHaveBeenCalledTimes(1)
+  expect(
+    db.db.prepare('SELECT 1 FROM bot_request_pending_notices WHERE message_id = ?').get(r1)
+  ).toBeUndefined()
   expect(db.getBotRequestOutcome(r1)).toBeNull()
 })

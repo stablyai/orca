@@ -151,6 +151,13 @@ describe('agents here messaging agents on a paired computer', () => {
     expect(JSON.stringify(sent)).not.toContain(BOT_REQUEST_UNREAD_NOTE)
   })
 
+  it('promises the unread note only on a question to a bot there', async () => {
+    await pull()
+    const sent = await ask({ type: 'question', to: 'term_remote' })
+    expect(sent).toMatchObject({ ok: true })
+    expect(JSON.stringify(sent)).not.toContain(BOT_REQUEST_UNREAD_NOTE)
+  })
+
   it('stays listening between answered pulls and hands the ask over once', async () => {
     await pull()
     const sent = await ask({ type: 'question' })

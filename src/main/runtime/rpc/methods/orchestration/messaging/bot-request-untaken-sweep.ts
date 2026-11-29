@@ -21,7 +21,8 @@ import { ensureSenderRecords, tellSenderPending } from './bot-request-sender-not
 import {
   BOT_REQUEST_UNTAKEN_AFTER_MS,
   registerUntakenBotRequestSweep,
-  unregisterUntakenBotRequestSweep
+  unregisterUntakenBotRequestSweep,
+  wakeUntakenBotRequestSweep
 } from './bot-request-untaken-wake'
 
 /** Requests are read this many at a time; a pass reads every page. */
@@ -98,18 +99,36 @@ function holdWords(bot: string, admit: ChatMailAdmitFacts): string | undefined {
 
 /** One pass over every page: each untaken request whose chat runs nothing for it gets its one
  *  pending word. Returns how many are still open for a later look: their chat works or can't be
- *  read now, or their sender isn't verified yet. A request passed over never hides later ones. */
+ *  read now, their sender isn't verified yet, or looking at them failed. A request passed over, or
+ *  one that fails, never hides later ones. Each chat is read once per pass. */
 export async function sweepUntakenBotRequests(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   reads: UntakenSweepReads
 ): Promise<number> {
+  const chats = new Map<string, ReturnType<UntakenSweepReads['facts']>>()
+  const passReads: UntakenSweepReads = {
+    paused: reads.paused,
+    facts: (sessionId) => {
+      let facts = chats.get(sessionId)
+      if (!facts) {
+        facts = reads.facts(sessionId)
+        chats.set(sessionId, facts)
+      }
+      return facts
+    }
+  }
   let waiting = 0
   let after = 0
   for (;;) {
     const page = selectUntakenBotRequests(db, after)
     for (const id of page.ids) {
-      waiting += await lookAtRequest(runtime, db, reads, id)
+      try {
+        waiting += await lookAtRequest(runtime, db, passReads, id)
+      } catch (error) {
+        console.warn('[bots] could not check an untaken request', error)
+        waiting += 1
+      }
     }
     if (!page.full || page.last === null) {
       return waiting
@@ -187,7 +206,7 @@ export function startBotRequestUntakenSweep(
       clearTimeout(timer)
     }
     timer = null
-    unregisterUntakenBotRequestSweep(runtime, wake)
+    unregisterUntakenBotRequestSweep(runtime, sendWake)
   }
   function wake(inMs: number): void {
     if (stopped) {
@@ -246,7 +265,17 @@ export function startBotRequestUntakenSweep(
       // A database closing under shutdown has nothing left to look at.
     }
   }
-  registerUntakenBotRequestSweep(runtime, wake)
+  // A send's wake reaching this sweep after its database was replaced goes on to the sweep that
+  // replaced it, or waits for it to start, so it is never lost with this one.
+  function sendWake(inMs: number): void {
+    if (!stopped && !isCurrent()) {
+      stop()
+      wakeUntakenBotRequestSweep(runtime, inMs)
+      return
+    }
+    wake(inMs)
+  }
+  registerUntakenBotRequestSweep(runtime, sendWake)
   // Requests a restart left open are looked at too, not only those sent from now on.
   wake(UNTAKEN_START_LOOK_MS)
   return stop

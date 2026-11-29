@@ -397,3 +397,91 @@ it('a stopped sweep never unregisters the sweep that replaced it, nor wakes agai
     expect(vi.getTimerCount()).toBe(0)
   })
 })
+
+it('a restart while a request waits looks again when it turns untaken, not only at start', async () => {
+  await withFakeTimers(async () => {
+    // Sent five minutes before this runtime started: not yet untaken at its first look.
+    const r1 = request('sent before the restart', { minutesAgo: 5 })
+    const stop = startBotRequestUntakenSweep(runtime(), db, () => true, reads())
+    await vi.advanceTimersByTimeAsync(UNTAKEN_START_LOOK_MS)
+    expect(askerMail()).toEqual([])
+    // Its own due time is armed from the database, with no send to wake it.
+    expect(vi.getTimerCount()).toBe(1)
+    db.db
+      .prepare(
+        `UPDATE bot_requests SET created_at = datetime('now', '-16 minutes') WHERE message_id = ?`
+      )
+      .run(r1)
+    await vi.advanceTimersByTimeAsync(11 * 60_000)
+    expect(askerMail()).toEqual([{ body: expect.stringContaining(r1), thread: null }])
+    expect(vi.getTimerCount()).toBe(0)
+    stop()
+  })
+})
+
+it('a request whose look fails waits for a later pass and never hides the others', async () => {
+  request('unreadable chat', { to: OTHER_CHAT })
+  const r2 = request('idle chat')
+  const waiting = await sweep({
+    paused: () => false,
+    facts: async (sessionId) => {
+      if (OTHER_CHAT.endsWith(sessionId)) {
+        throw new Error('host read failed')
+      }
+      return { admit: IDLE, working: false }
+    }
+  })
+  expect(waiting).toBe(1)
+  expect(askerMail()).toEqual([{ body: expect.stringContaining(r2), thread: null }])
+})
+
+it('reads each chat once in a pass, however many requests wait on it', async () => {
+  request('first', { to: OTHER_CHAT })
+  request('second', { to: OTHER_CHAT })
+  request('third')
+  const facts = vi.fn(async () => ({ admit: IDLE, working: true }))
+  expect(await sweep({ paused: () => false, facts })).toBe(3)
+  expect(facts).toHaveBeenCalledTimes(2)
+})
+
+it('a sweep whose database was replaced looks no more, and hands a later wake to its successor', async () => {
+  await withFakeTimers(async () => {
+    const live = runtime()
+    let oldIsCurrent = true
+    const oldFacts = vi.fn(async () => ({ admit: IDLE, working: false }))
+    startBotRequestUntakenSweep(live, db, () => oldIsCurrent, {
+      paused: () => false,
+      facts: oldFacts
+    })
+    // The runtime opened a new database; the new sweep has not loaded yet when a request arrives.
+    oldIsCurrent = false
+    const r1 = request('sent across the swap', { minutesAgo: 0 })
+    wakeUntakenBotRequestSweep(live)
+    // The old sweep stopped itself, its own timers with it.
+    expect(vi.getTimerCount()).toBe(0)
+    const stop = startBotRequestUntakenSweep(live, db, () => true, reads())
+    db.db
+      .prepare(
+        `UPDATE bot_requests SET created_at = datetime('now', '-16 minutes') WHERE message_id = ?`
+      )
+      .run(r1)
+    await vi.advanceTimersByTimeAsync(16 * 60_000)
+    expect(askerMail()).toEqual([{ body: expect.stringContaining(r1), thread: null }])
+    expect(oldFacts).not.toHaveBeenCalled()
+    stop()
+  })
+})
+
+it('an old sweep whose timer fires after its database was replaced reads nothing and arms nothing', async () => {
+  await withFakeTimers(async () => {
+    request('open across the swap', { minutesAgo: 30 })
+    let current = true
+    const facts = vi.fn(async () => ({ admit: IDLE, working: false }))
+    startBotRequestUntakenSweep(runtime(), db, () => current, { paused: () => false, facts })
+    current = false
+    await vi.advanceTimersByTimeAsync(UNTAKEN_START_LOOK_MS)
+    expect(facts).not.toHaveBeenCalled()
+    expect(askerMail()).toEqual([])
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})
