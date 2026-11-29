@@ -38,7 +38,6 @@ const PACKAGED_RUNTIME_PACKAGE_ROOTS = [
   'node-pty',
   'posthog-node',
   'proper-lockfile',
-  'qrcode',
   'smol-toml',
   'ssh2',
   'tweetnacl',
@@ -561,10 +560,10 @@ function prunePackagedBuildOnlyArtifacts(resourcesDir) {
       rmSync(join(koffiDir, entry), { recursive: true, force: true })
     }
   }
-  // node-addon-api contains only C++ headers for node-gyp builds; pngjs ships browserify bundle + HTML lcov coverage reports.
+  // node-addon-api contains only C++ headers for node-gyp builds; sonner (serve-sim React UI dep) and argparse (js-yaml CLI-only dep) are never loaded in Node.
   rmSync(join(nodeModulesDir, 'node-addon-api'), { recursive: true, force: true })
-  rmSync(join(nodeModulesDir, 'pngjs', 'browser.js'), { force: true })
-  rmSync(join(nodeModulesDir, 'pngjs', 'coverage'), { recursive: true, force: true })
+  rmSync(join(nodeModulesDir, 'sonner'), { recursive: true, force: true })
+  rmSync(join(nodeModulesDir, 'argparse'), { recursive: true, force: true })
   // yaml/browser and js-yaml/dist are browser-only bundles; Node runtime resolves dist/ and lib/.
   rmSync(join(nodeModulesDir, 'yaml', 'browser'), { recursive: true, force: true })
   rmSync(join(nodeModulesDir, 'js-yaml', 'dist'), { recursive: true, force: true })
