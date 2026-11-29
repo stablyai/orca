@@ -5,6 +5,7 @@ import {
   codexMessageBlocks
 } from '../../structured/items/codex-structured-item-translation'
 import { codexCommandOutput, mcpToolOutput } from '../../structured/items/codex-item-result-readers'
+import { isWholeOfCutOutput } from '../../../native-chat/agent-session-journal/journal-tool-output-cap'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import { historyInvocationFields } from './codex-history-source-facts'
@@ -170,6 +171,15 @@ export function constrainSavedHistoryItem(
           : item.type === 'mcpToolCall'
             ? mcpToolOutput(item)
             : null
+      if (body.output?.truncated && output !== null && isWholeOfCutOutput(output, body.output)) {
+        // Hold the saved cut copy, not the whole provider output, so catch-up memory stays bounded.
+        if (item.type === 'commandExecution') {
+          item.aggregatedOutput = body.output.head
+        }
+        if (item.type === 'mcpToolCall' && item.error == null) {
+          item.result = { content: [{ type: 'text', text: body.output.head }] }
+        }
+      }
       if (body.output && !body.output.truncated) {
         if (body.state !== 'running' && output !== null && output !== body.output.head) {
           return null

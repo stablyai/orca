@@ -1,5 +1,6 @@
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import {
+  createFolderSiblingNames,
   goneFolderKey,
   goneFolderOf,
   isStillGone,
@@ -10,6 +11,7 @@ import {
   type GoneFolder,
   type ListedFolders
 } from './deleted-workspace-folders'
+import { listedCatalogRevision } from './listed-catalog-revision'
 
 export type ChatHistorySweepResult = {
   deleted: number
@@ -71,17 +73,29 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
   }
 
   // Re-read Orca's rows after each folder was seen gone, but stat them again only when they changed.
-  type CurrentRows = { fingerprint: string; listed: ListedFolders; parentIds: Set<string> }
+  type CurrentRows = {
+    fingerprint: string
+    revision: number | null
+    listed: ListedFolders
+    parentIds: Set<string>
+  }
   let current: CurrentRows | null = null
+  const siblings = createFolderSiblingNames()
   const readCurrent = async (): Promise<CurrentRows> => {
-    const fingerprint = listedCatalogFingerprint(scope.store)
+    // Read first: a write while the fingerprint is built bumps it, so the next check rebuilds.
+    const revision = listedCatalogRevision(scope.store)
+    const fingerprint =
+      current && revision !== null && current.revision === revision
+        ? current.fingerprint
+        : listedCatalogFingerprint(scope.store)
     // Claims also follow symlinks, which can be retargeted without any catalog change.
     if (current?.fingerprint === fingerprint && (await listedLinksUnchanged(current.listed))) {
+      current.revision = revision
       return current
     }
     const listedNow = await readListedFolders(scope.store)
     const parentsNow = await readWorkspaceParents(scope.store, listedNow)
-    current = { fingerprint, listed: listedNow, parentIds: parentsNow.ids }
+    current = { fingerprint, revision, listed: listedNow, parentIds: parentsNow.ids }
     return current
   }
   // A workspace archived or renamed during the scan or earlier deletions keeps its row, and that
@@ -97,7 +111,7 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
     !scope.signal?.aborted &&
     scope.isEnabled() &&
     (await isUnclaimed(key, folder)) &&
-    (await isStillGone(folder))
+    (await isStillGone(folder, siblings))
   for (const [key, { folder, chats: group }] of byFolder) {
     if (!(await stillGone(key, folder))) {
       continue

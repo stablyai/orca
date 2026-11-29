@@ -8,6 +8,7 @@ import { buildKnownOrcaWorkspaceLayouts } from '../../../../shared/worktree/visi
 import { isPathAbsentError } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { listWorkspaceCleanupOwnedRepos } from '../workspace-cleanup-run-evidence'
+import { FolderSiblingNames } from './gone-folder-sibling-names'
 
 // Folders are compared by filesystem identity, so symlinks, case and Unicode spellings are the OS's call.
 type Identity = string
@@ -278,18 +279,32 @@ export async function readWorkspaceParents(
  * Whether the ancestor holds a folder that could be this one under a lossy spelling: transcript
  * parsers trim the recorded cwd, and names can differ only in case or Unicode form.
  */
-async function hasLookalikeSibling(folder: GoneFolder): Promise<boolean> {
+async function hasLookalikeSibling(
+  folder: GoneFolder,
+  names?: FolderSiblingNames
+): Promise<boolean> {
   const wanted = foldName(folder.name.trim())
+  if (names) {
+    return names.holds(folder.ancestor, wanted)
+  }
   const entries = await readdir(folder.ancestor).catch(() => null)
   return entries === null || entries.some((entry) => foldName(entry.trim()) === wanted)
 }
 
+/** Sibling listings for one sweep's re-checks, reused only while a folder provably hasn't changed. */
+export function createFolderSiblingNames(): FolderSiblingNames {
+  return new FolderSiblingNames(foldName)
+}
+
 /** Whether the gone folder is gone under every spelling; also re-read right before deletion. */
-export async function isStillGone(folder: GoneFolder): Promise<boolean> {
+export async function isStillGone(
+  folder: GoneFolder,
+  names?: FolderSiblingNames
+): Promise<boolean> {
   return (
     (await identityOf(folder.ancestor)) === folder.ancestorId &&
     (await presence(join(folder.ancestor, folder.name))) === 'missing' &&
-    !(await hasLookalikeSibling(folder))
+    !(await hasLookalikeSibling(folder, names))
   )
 }
 

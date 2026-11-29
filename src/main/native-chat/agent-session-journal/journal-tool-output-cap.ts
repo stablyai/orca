@@ -1,4 +1,9 @@
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalBoundedPayload,
+  AgentJournalItemBody,
+  AgentJournalRenderItem
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { digestPayload } from './item-lifecycle/journal-payload-bounds'
 import {
   clampUtf8TextPrefix,
   clampUtf8TextTail,
@@ -55,4 +60,28 @@ export function withUncappedToolOutput(
     saved.body.output?.head !== written.body.output?.head
     ? { ...saved, body: { ...saved.body, output: written.body.output } }
     : saved
+}
+
+/** Whether `text` is the whole output a saved cut payload was cut from: same length and digest. */
+export function isWholeOfCutOutput(text: string, payload: AgentJournalBoundedPayload): boolean {
+  return (
+    payload.truncated &&
+    text.length >= payload.head.length &&
+    Buffer.byteLength(text, 'utf8') === payload.byteLength &&
+    digestPayload(text) === payload.digest
+  )
+}
+
+/** A body rebuilt from a saved cut copy keeps the saved payload, which still names the whole output. */
+export function withSavedCutOutput(
+  body: AgentJournalItemBody,
+  saved: AgentJournalRenderItem | null
+): AgentJournalItemBody {
+  const kept = saved?.body
+  return body.kind === 'tool-call' &&
+    kept?.kind === 'tool-call' &&
+    kept.output?.truncated &&
+    body.output?.head === kept.output.head
+    ? { ...body, output: kept.output }
+    : body
 }
