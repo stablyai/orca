@@ -11,12 +11,15 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { compareVersions, isPrereleaseVersion, isValidVersion } from '../releases/updater-fallback'
 
-export const ROLLOUT_FLAG_NAMES = ['mac-menu-bar-helper'] as const
+export const ROLLOUT_FLAG_NAMES = ['mac-menu-bar-helper', 'journal-stored-output-writes'] as const
 export type RolloutFlagName = (typeof ROLLOUT_FLAG_NAMES)[number]
 
+// A flag on everywhere has only its kill switch: `on` at any percent changes nothing.
+const BAKED_ON: ReadonlySet<RolloutFlagName> = new Set(['journal-stored-output-writes'])
+
 /** Prerelease (hourly/team) builds dogfood each flip before any stable percentage. */
-export function bakedRolloutFlag(_name: RolloutFlagName, appVersion: string): boolean {
-  return isPrereleaseVersion(appVersion)
+export function bakedRolloutFlag(name: RolloutFlagName, appVersion: string): boolean {
+  return BAKED_ON.has(name) || isPrereleaseVersion(appVersion)
 }
 
 // Why not strict: a newer server may add fields; an entry this build can't read falls back alone.

@@ -17,6 +17,7 @@ import type { JournalWriterCommit } from './journal-writer-changes'
 import type { JournalWriterEffect, JournalWriterEffectResult } from './journal-writer-effects'
 import type { JournalSqlMaintenance, JournalSqlMaintenanceResult } from './journal-sql-maintenance'
 import type { JournalSqlStoredRecords } from './journal-sql-database-read'
+import { journalStoredOutputWritesForLaunch } from './journal-stored-output-rollout'
 
 export class JournalIndeterminateWriteError extends Error {
   override readonly name = 'JournalIndeterminateWriteError'
@@ -62,7 +63,11 @@ export class JournalSqlOwner {
   ) {
     this.worker = spawnWorkerThread(workerPath, {
       name: 'orca-journal-sql-writer',
-      workerData: { filename, stateDirectory },
+      workerData: {
+        filename,
+        stateDirectory,
+        storedOutputWrites: journalStoredOutputWritesForLaunch()
+      },
       execArgv: []
     })
     this.worker.on('message', (response: JournalSqlResponse) => this.receive(response))

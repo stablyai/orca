@@ -32,6 +32,7 @@ import { JournalSqlQueueClock, journalSqlTimedGate } from './journal-sql-writer-
 import { JournalSqlWriterQueue } from './journal-sql-writer-queue'
 import { JournalSqlWalParking } from './journal-sql-wal-parking'
 import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
+import { setJournalStoredOutputWrites } from './journal-stored-output'
 
 installWorkerSendLedger('orca-journal-sql-writer')
 
@@ -53,6 +54,7 @@ if (
 }
 const port = parentPort
 const stateDirectory: string = workerData.stateDirectory
+setJournalStoredOutputWrites(workerData.storedOutputWrites !== false)
 let db: Database.Database | undefined
 let batch: JournalSqlBatch | undefined
 let commands: JournalSqlCommand | undefined

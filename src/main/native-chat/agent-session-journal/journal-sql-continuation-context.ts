@@ -9,7 +9,8 @@ import type {
 } from './journal-reads'
 import { journalContextEpoch } from './context-epochs/journal-context-epoch'
 import type { SqliteBindings, SqliteRow } from '../../sqlite/sqlite-statement'
-import { readJournalStoredRow } from './journal-stored-output-rows'
+import { readJournalStoredItem, readJournalStoredRow } from './journal-stored-output-rows'
+import { hasJournalStoredOutput } from './journal-stored-output'
 
 const PAGE = 256
 // Rows under this size carry their whole text; a larger tool output or patch streams in byte chunks.
@@ -138,7 +139,10 @@ function readJournalDomainContinuationPage(
     const items: AgentJournalRenderItem[] = []
     for (const row of rows) {
       const item = readJournalStoredRow(db, prefix, row)
-      const taken = takeContinuedField(item)
+      const taken =
+        row.output_blob instanceof Uint8Array
+          ? cutStoredContinuedField(item, String(row.payload_json).length)
+          : takeContinuedField(item)
       if (taken) {
         continued.push({
           index: items.length,
@@ -169,6 +173,35 @@ function readJournalDomainContinuationPage(
   }
 }
 
+function continuedPayload(item: AgentJournalRenderItem, field: 'output' | 'patch') {
+  const { body } = item
+  return field === 'patch'
+    ? body.kind === 'diff'
+      ? body.patch
+      : undefined
+    : body.kind === 'tool-call'
+      ? body.output
+      : undefined
+}
+
+/** A text restored from its row's blob is cut as EXPORT_PAYLOAD cuts an inline one. */
+function cutStoredContinuedField(
+  item: AgentJournalRenderItem,
+  rowChars: number
+): Pick<JournalContinuedPayload, 'field' | 'bytes'> | null {
+  const field = item.body.kind === 'diff' ? 'patch' : 'output'
+  const payload = continuedPayload(item, field)
+  if (!payload) {
+    return null
+  }
+  const text = Buffer.from(payload.head, 'utf8')
+  if (text.length <= CONTINUED_TEXT_BYTES || rowChars + text.length <= CONTINUED_ROW_BYTES) {
+    return null
+  }
+  payload.head = `${text.subarray(0, EXCERPT_BYTES).toString('utf8')}\n…\n${text.subarray(-EXCERPT_BYTES).toString('utf8')}`
+  return { field, bytes: text.length }
+}
+
 function takeContinuedField(
   item: AgentJournalRenderItem
 ): Pick<JournalContinuedPayload, 'field' | 'bytes'> | null {
@@ -193,10 +226,12 @@ function spillJournalDomainContinuation(
 ): { kind: 'continuation-spill'; bytes: number | null } {
   // A blob passes NUL, which text functions stop at.
   const row = db
-    .prepare(`SELECT CAST(json_extract(payload_json,?) AS BLOB) AS bytes
+    .prepare(`SELECT CASE WHEN output_blob IS NULL
+        THEN CAST(json_extract(payload_json,?) AS BLOB) END AS bytes,
+      CASE WHEN output_blob IS NOT NULL THEN payload_json END AS stored_json, output_blob
       FROM journal_items WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0 AND revision=?`)
     .get(`$.body.${spill.field}.head`, target.sessionId, target.epoch, spill.itemId, spill.revision)
-  const bytes = row?.bytes
+  const bytes = row?.output_blob instanceof Uint8Array ? storedSpillBytes(db, target, spill, row) : row?.bytes
   if (!(bytes instanceof Uint8Array)) {
     return { kind: 'continuation-spill', bytes: null }
   }
@@ -209,6 +244,23 @@ function spillJournalDomainContinuation(
     closeSync(fd)
   }
   return { kind: 'continuation-spill', bytes: bytes.length }
+}
+
+/** A stored text's UTF-8 bytes, restored from its blob; none when the blob can't be read. */
+function storedSpillBytes(
+  db: Database.Database,
+  target: { sessionId: string; epoch: string },
+  spill: JournalContinuationSpill,
+  row: SqliteRow
+): Buffer | null {
+  const item = readJournalStoredItem(
+    db,
+    [target.sessionId, target.epoch],
+    row.stored_json,
+    row.output_blob
+  )
+  const payload = hasJournalStoredOutput(item) ? undefined : continuedPayload(item, spill.field)
+  return payload ? Buffer.from(payload.head, 'utf8') : null
 }
 
 /** The keyset after a full page; empty once a short page proves nothing follows. */

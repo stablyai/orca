@@ -5,8 +5,16 @@ import type {
   AgentJournalRenderItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
-/** Off until builds that cannot read stored outputs are out of the downgrade window; reads always work. */
-export const JOURNAL_STORED_OUTPUT_WRITES = false
+// Reads always work; the writer worker sets this once at start from the launch's rollout flag.
+let storedOutputWrites = true
+
+export function journalStoredOutputWrites(): boolean {
+  return storedOutputWrites
+}
+
+export function setJournalStoredOutputWrites(enabled: boolean): void {
+  storedOutputWrites = enabled
+}
 
 // Format 1: one zstd frame over the text as a JSON string literal, so lone surrogates survive.
 const FORMAT_ZSTD_JSON = 1
@@ -55,10 +63,36 @@ export function hasJournalStoredOutput(item: AgentJournalRenderItem): boolean {
   return storedMarker(bodyPayload(item.body)) !== null
 }
 
-/** The recorded length of the text an item stores outside its row, 0 when it stores none. */
-export function journalStoredTextBytes(item: AgentJournalRenderItem): number {
+/** A zstd frame header's content size, or null when the frame does not record one. */
+function zstdFrameContentSize(frame: Uint8Array): number | null {
+  if (frame.length < 6 || frame[0] !== 0x28 || frame[1] !== 0xb5 || frame[2] !== 0x2f) {
+    return null
+  }
+  const descriptor = frame[4]
+  const single = (descriptor >> 5) & 1
+  const sizeBytes = [single, 2, 4, 8][descriptor >> 6]
+  const at = 5 + (single ? 0 : 1) + [0, 1, 2, 4][descriptor & 3]
+  if (sizeBytes === 0 || at + sizeBytes > frame.length) {
+    return null
+  }
+  let size = 0
+  for (let index = sizeBytes - 1; index >= 0; index--) {
+    size = size * 256 + frame[at + index]
+  }
+  return sizeBytes === 2 ? size + 256 : size
+}
+
+/**
+ * The JSON length the text an item stores outside its row takes once restored, 0 when it stores
+ * none. The blob holds that JSON string literal, so its frame header says it without decoding.
+ */
+export function journalStoredTextJsonBytes(item: AgentJournalRenderItem, blob: Uint8Array): number {
   const payload = bodyPayload(item.body)
-  return payload && storedMarker(payload) ? payload.byteLength : 0
+  if (!payload || !storedMarker(payload)) {
+    return 0
+  }
+  return (blob[0] === FORMAT_ZSTD_JSON ? zstdFrameContentSize(blob.subarray(1)) : null) ??
+    payload.byteLength * 6 + 2
 }
 
 /** The row form and its blob, or null when this item's text stays inline. */

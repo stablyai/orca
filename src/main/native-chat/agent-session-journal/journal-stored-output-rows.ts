@@ -6,8 +6,8 @@ import {
   hasJournalStoredOutput,
   hydrateJournalItemOutput,
   journalItemOutputPreview,
-  journalStoredTextBytes,
-  JOURNAL_STORED_OUTPUT_WRITES,
+  journalStoredOutputWrites,
+  journalStoredTextJsonBytes,
   storeJournalItemOutput
 } from './journal-stored-output'
 import { hydrateJournalTextTail } from './journal-text-tail'
@@ -45,13 +45,14 @@ export function measureJournalStoredRow(
   row: { payload_json?: unknown; output_blob?: unknown }
 ): ItemsByKindRowRead {
   const json = String(row.payload_json)
-  if (!(row.output_blob instanceof Uint8Array)) {
+  const blob = row.output_blob
+  if (!(blob instanceof Uint8Array)) {
     return { bytes: json.length, item: () => hydrateJournalTextTail(db, prefix, JSON.parse(json)) }
   }
   const parsed: AgentJournalRenderItem = JSON.parse(json)
   return {
-    bytes: json.length + journalStoredTextBytes(parsed),
-    item: () => hydrateJournalStoredItem(db, prefix, parsed, row.output_blob)
+    bytes: json.length + journalStoredTextJsonBytes(parsed, blob),
+    item: () => hydrateJournalStoredItem(db, prefix, parsed, blob)
   }
 }
 
@@ -91,7 +92,7 @@ export function journalStoredItemRow<V>(
   item: AgentJournalRenderItem,
   payload: string,
   values: readonly V[],
-  writes = JOURNAL_STORED_OUTPUT_WRITES
+  writes = journalStoredOutputWrites()
 ): JournalStoredItemRow<V | number> {
   if (hasJournalStoredOutput(item)) {
     const held = db

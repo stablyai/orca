@@ -61,6 +61,21 @@ describe('mac-menu-bar-helper rollout', () => {
   })
 })
 
+it('keeps compressed tool-output writes on for stable builds until the kill switch', () => {
+  const resolve = (entry: unknown) =>
+    resolveRolloutFlag('journal-stored-output-writes', {
+      config: parseRolloutConfig({
+        rollout: { version: 1, flags: entry ? { 'journal-stored-output-writes': entry } : {} }
+      }),
+      appVersion: '1.4.290',
+      installId: null
+    })
+  expect(resolve(undefined)).toBe(true)
+  expect(resolve({ state: 'on', percent: 0 })).toBe(true)
+  expect(resolve({ state: 'off', maxVersion: '1.4.289' })).toBe(true)
+  expect(resolve({ state: 'off' })).toBe(false)
+})
+
 it('keeps a saved kill switch when the next entry is unreadable, and drops it only when removed', () => {
   const off = flags({ state: 'off' })
   const payload = (entry: unknown) => ({

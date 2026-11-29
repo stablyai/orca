@@ -5,7 +5,7 @@ import { journalStoredItemRow } from './journal-stored-output-rows'
 import { JOURNAL_DOMAIN_ITEM_COLUMNS } from './journal-domain-item-read-columns'
 import {
   hydrateJournalItemOutput,
-  JOURNAL_STORED_OUTPUT_WRITES,
+  journalStoredOutputWrites,
   MAX_STORED_TEXT_BYTES
 } from './journal-stored-output'
 
@@ -56,7 +56,7 @@ function compactRow(db: Database.Database, rowid: number, writes: boolean): void
 /** Moves saved tool output and diff text written inline into compressed row blobs, oldest rows first. */
 export function compactJournalStoredOutputPage(
   db: Database.Database,
-  writes = JOURNAL_STORED_OUTPUT_WRITES
+  writes = journalStoredOutputWrites()
 ): JournalStoredOutputCompaction {
   if (!writes) {
     return { kind: 'stored-output-compaction', more: false }
