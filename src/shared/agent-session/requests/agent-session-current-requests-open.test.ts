@@ -254,15 +254,21 @@ describe('current-request markers', () => {
   })
 
   it('keeps an explicit empty list when a reset cleared the requests before any marker', () => {
-    const next = applyCurrentRequestsMarker({ currentRequests: [] }, marker('v1'))
+    const next = applyCurrentRequestsMarker({ currentRequests: [] }, marker('v1'), true)
     expect(next.currentRequests).toEqual([])
     expect(next.requestMarker?.version).toBe('v1')
   })
 
-  it('leaves the requests to history until the first complete answer', () => {
-    const next = applyCurrentRequestsMarker({}, marker('v1'))
+  it('leaves the requests to history until the first complete answer, on the same journal', () => {
+    const next = applyCurrentRequestsMarker({}, marker('v1'), true)
     expect(next.currentRequests).toBeUndefined()
     expect(next.requestAuthority).toBeUndefined()
+    expect(next.requestMarker?.version).toBe('v1')
+  })
+
+  it('shows no history rows for a first marker on another journal', () => {
+    const next = applyCurrentRequestsMarker({}, marker('v1'), false)
+    expect(next.currentRequests).toEqual([])
     expect(next.requestMarker?.version).toBe('v1')
   })
 })
