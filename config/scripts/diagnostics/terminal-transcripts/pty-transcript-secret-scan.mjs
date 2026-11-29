@@ -16,9 +16,11 @@ function buildPatterns() {
     { kind: 'vendor-key', re: /\b(?:sk-|ghp_|gho_|github_pat_|xoxb-|xoxp-)[A-Za-z0-9_-]{16,}/g },
     { kind: 'bearer-token', re: /\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/gi },
     // Catch whoever recorded the transcript, not just the user running the scan; the name is the span.
+    // A CSI sequence or an OSC 7 file://host can sit flush against the path, so those count as a boundary.
     {
       kind: 'home-directory-user',
-      re: /(?<=(?:^|[^\w.~-])[\\/](?:Users|home)[\\/])[A-Za-z0-9._-]+/g
+      // oxlint-disable-next-line no-control-regex -- a CSI sequence is ESC-framed by definition.
+      re: /(?<=(?:^|[^\w.~-]|\x1b\[[0-?]*[ -/]*[@-~]|file:\/\/[\w.-]*)[\\/](?:Users|home)[\\/])[A-Za-z0-9._-]+/g
     },
     { kind: 'email', re: /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g },
     // UUIDs can identify resumable agy sessions, projects or installations, so redact operator identifiers too.

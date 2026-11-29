@@ -45,6 +45,21 @@ describe('pty transcript secret scan', () => {
     expect(redactTranscript(text).text).toBe(text.replaceAll('qzrecorder', 'xxxxxxxxxx'))
   })
 
+  it('finds a home directory flush against a terminal escape or a file URL host', () => {
+    const text = [
+      '\x1b[38;2;153;153;153m/Users/qzrecorder/repo\x1b[39m',
+      '\x1b[12G/home/qzrecorder/src',
+      '\x1b]7;file://qzhost/Users/qzrecorder/repo\x07'
+    ].join('\n')
+    expect(
+      scanTranscriptForSecrets(text).filter((finding) => finding.kind === 'home-directory-user')
+    ).toEqual([
+      expect.objectContaining({ match: 'qzrecorder' }),
+      expect.objectContaining({ match: 'qzrecorder' }),
+      expect.objectContaining({ match: 'qzrecorder' })
+    ])
+  })
+
   it('accepts placeholder home directories and ignores nested home folders', () => {
     const text = [
       '/Users/xxxxxx/repo /Users/uuuuu/repo /Users/USER1/repo',
