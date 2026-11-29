@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync
+} from 'node:fs'
 import path from 'node:path'
 import {
   buildMenuBarApp,
@@ -7,8 +15,38 @@ import {
   menuBarBuildIdentity
 } from '../../native-build/macos/build-menu-bar-macos.mjs'
 import { DEV_BUNDLE_ID } from '../electron-bundle-cache/dev-electron-bundle-identity.mjs'
+import {
+  getDevBundleProcessTable,
+  selectStaleDevBundleDirs,
+  touchDevBundle
+} from '../electron-bundle-cache/dev-electron-bundle-cache.mjs'
 
 const repoRoot = path.resolve(import.meta.dirname, '../../../..')
+// Each helper source change builds a new hash dir; keep the current one, any a running dev Orca still uses, and recent ones.
+function pruneStaleDevMenuBars(cacheRoot, currentDir, processTable = getDevBundleProcessTable()) {
+  if (processTable === null) {
+    return
+  }
+  try {
+    const bundles = readdirSync(cacheRoot, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => {
+        const dir = path.join(cacheRoot, entry.name)
+        return { dir, mtimeMs: statSync(dir, { throwIfNoEntry: false })?.mtimeMs ?? 0 }
+      })
+    for (const dir of selectStaleDevBundleDirs({
+      bundles,
+      currentDir,
+      processTable,
+      nowMs: Date.now()
+    })) {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  } catch (error) {
+    console.warn('[dev] could not prune old menu-bar helper builds', error)
+  }
+}
+
 function sign(appPath) {
   execFileSync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', appPath], {
     stdio: 'inherit'
@@ -26,7 +64,8 @@ export function prepareStandaloneDevMenuBar(
     env = process.env,
     platform = process.platform,
     build = buildMenuBarApp,
-    signApp = sign
+    signApp = sign,
+    processTable
   } = {}
 ) {
   delete env.ORCA_DEV_MENU_BAR_EXECUTABLE
@@ -61,5 +100,7 @@ export function prepareStandaloneDevMenuBar(
       rmSync(staging, { recursive: true, force: true })
     }
   }
+  touchDevBundle(cacheDir)
+  pruneStaleDevMenuBars(cacheRoot, cacheDir, processTable)
   env.ORCA_DEV_MENU_BAR_EXECUTABLE = files[0]
 }

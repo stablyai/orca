@@ -1,4 +1,5 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -11,6 +12,21 @@ import {
 } from './rollout-flags'
 
 const userData = { dir: '/nonexistent' }
+const disk = vi.hoisted(() => {
+  const state: { stall: Promise<void> | null; writes: number } = { stall: null, writes: 0 }
+  return state
+})
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  return {
+    ...actual,
+    writeFile: async (...args: Parameters<typeof actual.writeFile>) => {
+      disk.writes++
+      await disk.stall
+      return actual.writeFile(...args)
+    }
+  }
+})
 vi.mock('../../persistence/loading-store/user-data-path', () => ({
   getCanonicalUserDataPath: () => userData.dir
 }))
@@ -88,4 +104,36 @@ it('narrows only stable builds with a percentage; prerelease keeps the helper', 
     resolveRolloutFlag('mac-menu-bar-helper', { config, appVersion, installId: 'install' })
   expect(resolve('1.4.290')).toBe(false)
   expect(resolve('1.4.290-rc.3')).toBe(true)
+})
+
+it('keeps one write in flight and only the newest pending value while the disk stalls', async () => {
+  userData.dir = mkdtempSync(join(tmpdir(), 'rollout-flags-'))
+  resetRolloutConfigForTests()
+  const payload = (state: string, percent?: number) => ({
+    rollout: { version: 1, flags: { 'mac-menu-bar-helper': { state, percent } } }
+  })
+  let release = (): void => {}
+  disk.stall = new Promise((resolve) => (release = resolve))
+  disk.writes = 0
+  try {
+    const first = recordRolloutPayload(payload('on', 1))
+    await vi.waitFor(() => expect(disk.writes).toBe(1))
+    const saves = Array.from({ length: 1000 }, (_, i) =>
+      recordRolloutPayload(payload('on', i % 100))
+    )
+    // An unreadable entry keeps the newest pending one rather than the stalled write's.
+    saves.push(recordRolloutPayload(payload('off')), recordRolloutPayload(payload('bogus')))
+    expect(disk.writes).toBe(1)
+    release()
+    await Promise.all([first, ...saves])
+    expect(disk.writes).toBe(2)
+    expect(JSON.parse(readFileSync(join(userData.dir, 'rollout-flags.json'), 'utf8'))).toEqual({
+      'mac-menu-bar-helper': { state: 'off' }
+    })
+  } finally {
+    disk.stall = null
+    rmSync(userData.dir, { recursive: true, force: true })
+    userData.dir = '/nonexistent'
+    resetRolloutConfigForTests()
+  }
 })

@@ -49,25 +49,55 @@ const campaignRolloutSchema = lazyZodSchema(() =>
   })
 )
 
-/** Reads the optional `rollout` block; an unreadable entry keeps `previous`'s so a typo can't drop a kill switch. */
-export function parseRolloutConfig(
-  payload: unknown,
-  previous: RolloutConfig | null = null
-): RolloutConfig | null {
+/** Per flag: a readable entry, 'keep' (unreadable, keeps the earlier one), or absent (removed). */
+type RolloutPatch = Partial<Record<RolloutFlagName, RolloutFlagEntry | 'keep'>>
+
+function parseRolloutPatch(payload: unknown): RolloutPatch | null {
   const campaign = campaignRolloutSchema.safeParse(payload)
   if (!campaign.success) {
     return null
   }
-  const config: RolloutConfig = {}
+  const patch: RolloutPatch = {}
   for (const name of ROLLOUT_FLAG_NAMES) {
     const raw = campaign.data.rollout.flags[name]
-    const parsed = rolloutFlagEntrySchema.safeParse(raw)
-    const entry = parsed.success ? parsed.data : raw === undefined ? undefined : previous?.[name]
+    if (raw !== undefined) {
+      const parsed = rolloutFlagEntrySchema.safeParse(raw)
+      patch[name] = parsed.success ? parsed.data : 'keep'
+    }
+  }
+  return patch
+}
+
+function applyRolloutPatch(patch: RolloutPatch, previous: RolloutConfig | null): RolloutConfig {
+  const config: RolloutConfig = {}
+  for (const name of ROLLOUT_FLAG_NAMES) {
+    const entry = patch[name] === 'keep' ? previous?.[name] : patch[name]
     if (entry) {
       config[name] = entry
     }
   }
   return config
+}
+
+/** The patch equal to applying `older` and then `newer`. */
+function foldRolloutPatches(older: RolloutPatch, newer: RolloutPatch): RolloutPatch {
+  const folded: RolloutPatch = {}
+  for (const name of ROLLOUT_FLAG_NAMES) {
+    const entry = newer[name] === 'keep' ? older[name] : newer[name]
+    if (entry) {
+      folded[name] = entry
+    }
+  }
+  return folded
+}
+
+/** Reads the optional `rollout` block; an unreadable entry keeps `previous`'s so a typo can't drop a kill switch. */
+export function parseRolloutConfig(
+  payload: unknown,
+  previous: RolloutConfig | null = null
+): RolloutConfig | null {
+  const patch = parseRolloutPatch(payload)
+  return patch ? applyRolloutPatch(patch, previous) : null
 }
 
 /** Stable per install and flag in [0, 100); salting by flag keeps cohorts independent. */
@@ -111,7 +141,9 @@ let cachedConfig: RolloutConfig | null = null
 let cachedText: string | null = null
 let lastRecorded: RolloutConfig | null = null
 let loading: Promise<void> | null = null
-let recording: Promise<void> = Promise.resolve()
+// At most one save in flight plus one folded pending patch, so a stalled disk can't queue payloads.
+let pending: RolloutPatch | null = null
+let saving: Promise<void> | null = null
 
 /** Launch-time flips read the last received block; a new block applies from the next launch. */
 export function loadCachedRolloutConfig(): Promise<void> {
@@ -132,20 +164,35 @@ export function cachedRolloutConfig(): RolloutConfig | null {
 
 /** Saves each readable block; a failed fetch or unreadable block keeps the last one so a kill switch can't lift. */
 export function recordRolloutPayload(payload: unknown): Promise<void> {
-  // One at a time, so an older write can't land after (and overwrite) a newer block.
-  recording = recording
-    .then(() => saveRolloutPayload(payload))
-    // A failed save must not stop later ones (a later kill switch still has to land).
-    .catch((error: unknown) => console.warn('[rollout] could not save rollout flags', error))
-  return recording
+  let patch: RolloutPatch | null
+  try {
+    patch = parseRolloutPatch(payload)
+  } catch (error) {
+    console.warn('[rollout] could not read rollout flags', error)
+    patch = null
+  }
+  if (patch) {
+    pending = pending ? foldRolloutPatches(pending, patch) : patch
+    saving ??= drainRolloutSaves()
+  }
+  return saving ?? Promise.resolve()
 }
 
-async function saveRolloutPayload(payload: unknown): Promise<void> {
-  await loadCachedRolloutConfig()
-  const config = parseRolloutConfig(payload, lastRecorded)
-  if (!config) {
-    return
+async function drainRolloutSaves(): Promise<void> {
+  try {
+    await loadCachedRolloutConfig()
+    // One write at a time, newest last, so an older write can't land after a newer block.
+    while (pending) {
+      const patch = pending
+      pending = null
+      await saveRolloutConfig(applyRolloutPatch(patch, lastRecorded))
+    }
+  } finally {
+    saving = null
   }
+}
+
+async function saveRolloutConfig(config: RolloutConfig): Promise<void> {
   const text = JSON.stringify(config)
   if (text === cachedText) {
     return
@@ -159,6 +206,7 @@ async function saveRolloutPayload(payload: unknown): Promise<void> {
     lastRecorded = config
   } catch (error) {
     await rm(tmp, { force: true }).catch(() => {})
+    // A failed save must not stop later ones (a later kill switch still has to land).
     console.warn('[rollout] could not save rollout flags', error)
   }
 }
@@ -168,5 +216,6 @@ export function resetRolloutConfigForTests(): void {
   cachedText = null
   lastRecorded = null
   loading = null
-  recording = Promise.resolve()
+  pending = null
+  saving = null
 }
