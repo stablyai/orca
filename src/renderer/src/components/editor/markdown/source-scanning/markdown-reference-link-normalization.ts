@@ -77,7 +77,10 @@ function splitReferenceDefinitions(content: string): {
     const isFenceLine = fence.consume(line)
     const definition = isFenceLine || fence.insideFence ? null : parseReferenceDefinition(line)
     if (definition) {
-      definitions.set(definition.label, definition)
+      // CommonMark resolves references using the first matching definition.
+      if (!definitions.has(definition.label)) {
+        definitions.set(definition.label, definition)
+      }
       return
     }
 

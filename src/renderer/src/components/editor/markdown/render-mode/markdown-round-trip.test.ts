@@ -79,6 +79,27 @@ function markdownAfterTypingBesideImage(content: string, typed: string): string 
 }
 
 describe('rich markdown round trip', () => {
+  it('uses the first definition of each normalized reference label', () => {
+    const source = [
+      '[guide] and [setup][Setup Guide]',
+      '',
+      '[Only][]',
+      '',
+      '[guide]:./first.md',
+      '[GUIDE]:./second.md',
+      '[ setup  guide ]:./setup.md "First title"',
+      '[SETUP GUIDE]:./other.md "Second title"',
+      '[only]:./only.md',
+      ''
+    ].join('\n')
+
+    expect(roundTripMarkdown(source)).toBe(
+      ['[guide](./first.md) and [setup](./setup.md "First title")', '', '[Only](./only.md)'].join(
+        '\n'
+      )
+    )
+  })
+
   it('preserves an image in a details summary across an edit', () => {
     expect(
       markdownAfterTextReplace(
