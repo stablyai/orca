@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest'
 import { buildMobileFilePreviewBlocks } from './mobile-file-preview-blocks'
+import {
+  MobileFilePreviewBlockHeights,
+  restoreMobileFilePreviewBlockOffset
+} from './mobile-file-preview-viewport'
 
 it('preserves logical lines and targets a column in a wrapped line or the final empty line', () => {
   const longLine = 'x'.repeat(500_000) + 'e\u0301🐈'
@@ -19,4 +23,12 @@ it('preserves logical lines and targets a column in a wrapped line or the final 
   const eof = buildMobileFilePreviewBlocks(content, { line: 99_999, column: null }, false)
   expect(eof.targetOffset).toBe(eof.text.length)
   expect(eof.blocks[eof.targetBlock].end).toBe(eof.text.length)
+})
+
+it('keeps the restored scroll anchor inside a shrunken block instead of jumping to the next block', () => {
+  const previous = new MobileFilePreviewBlockHeights([0, 480, 960])
+  const shrunk = previous.measure(0, 240)
+
+  expect(restoreMobileFilePreviewBlockOffset(previous, shrunk, 300, 20)).toBe(220)
+  expect(restoreMobileFilePreviewBlockOffset(previous, shrunk, 100, 20)).toBe(100)
 })

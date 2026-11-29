@@ -108,10 +108,13 @@ export function estimateMobileFilePreviewBlockHeights(
 export function restoreMobileFilePreviewBlockOffset(
   previous: MobileFilePreviewBlockHeights,
   next: MobileFilePreviewBlockHeights,
-  top: number
+  top: number,
+  rowHeight = 0
 ): number {
   const block = previous.blockAt(top)
   const start = next.offset(block)
-  const distance = Math.min(top - previous.offset(block), next.offset(block + 1) - start)
+  const blockHeight = next.offset(block + 1) - start
+  const maxDistance = Math.max(0, blockHeight - rowHeight)
+  const distance = Math.min(Math.max(0, top - previous.offset(block)), maxDistance)
   return start + distance
 }

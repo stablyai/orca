@@ -118,17 +118,19 @@ function WebSourceList({
     reveal
   )
   const { visible } = viewport
-  const pinned = useMobileFilePreviewSelection(scroll, source)
+  const { pinned, selecting } = useMobileFilePreviewSelection(scroll, source)
   const syntax = useMobileFilePreviewSyntax(
     source.text,
     language,
     source.blocks[visible.first].start,
-    pinned.length > 0
+    selecting
   )
   const indices = new Set(pinned)
   for (let index = visible.start; index <= visible.end; index++) {
     indices.add(index)
   }
+  const noteWebProps = { dataSet: { sourceNote: 'true' } }
+  const trackWebProps = { dataSet: { sourceTrack: 'true' } }
 
   return (
     <ScrollView
@@ -142,9 +144,15 @@ function WebSourceList({
       onScroll={(event) => viewport.onScroll(event.nativeEvent.contentOffset.y)}
     >
       {note ? (
-        <View onLayout={(event) => setNoteHeight(event.nativeEvent.layout.height)}>{note}</View>
+        <View
+          {...noteWebProps}
+          onLayout={(event) => setNoteHeight(event.nativeEvent.layout.height)}
+        >
+          {note}
+        </View>
       ) : null}
       <View
+        {...trackWebProps}
         onLayout={viewport.onLayout}
         style={{ height: viewport.trackHeight, position: 'relative', overflow: 'hidden' }}
       >

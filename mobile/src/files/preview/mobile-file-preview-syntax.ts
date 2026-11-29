@@ -6,10 +6,22 @@ import {
 
 type PositionedSegment = MobileSyntaxSegment & { start: number; end: number }
 
+function highlightPrefixEnd(text: string): number {
+  if (text.length <= MOBILE_FILE_HIGHLIGHT_CHARS) {
+    return text.length
+  }
+  const boundary = text.lastIndexOf('\n', MOBILE_FILE_HIGHLIGHT_CHARS - 1) + 1
+  if (boundary > 0) {
+    return boundary
+  }
+  const limit = MOBILE_FILE_HIGHLIGHT_CHARS
+  const last = text.charCodeAt(limit - 1)
+  return last >= 0xd800 && last <= 0xdbff ? limit - 1 : limit
+}
+
 export function highlightMobileFilePreview(text: string, language: string): PositionedSegment[] {
   // Start from the real lexer origin so a visible block cannot invent syntax inside a multiline token.
-  const boundary = text.lastIndexOf('\n', MOBILE_FILE_HIGHLIGHT_CHARS - 1) + 1
-  const code = text.length <= MOBILE_FILE_HIGHLIGHT_CHARS ? text : text.slice(0, boundary)
+  const code = text.slice(0, highlightPrefixEnd(text))
   const { highlighted, segments } = highlightMobileCode(code, language)
   if (!highlighted) {
     return []

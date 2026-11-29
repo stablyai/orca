@@ -68,7 +68,8 @@ export function useMobileFilePreviewViewport(
           : restoreMobileFilePreviewBlockOffset(
               projection.heights,
               heights,
-              anchorTop - projection.origin
+              anchorTop - projection.origin,
+              rowHeight
             ) + origin
       setProjection({ heights, origin, top, positioned: projection.positioned || revealing })
       return
@@ -86,6 +87,7 @@ export function useMobileFilePreviewViewport(
     noteHeight,
     origin,
     projection,
+    rowHeight,
     scroll,
     size.height,
     source.targetBlock,
