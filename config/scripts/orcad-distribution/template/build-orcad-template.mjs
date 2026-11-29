@@ -86,16 +86,25 @@ async function buildTargetPackage(target) {
 }
 
 async function buildTargetPackagesInParallel(targets, concurrency = 4) {
-  const entries = []
+  const packages = {}
   const queue = [...targets]
+  let failure = null
   const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
-    while (queue.length > 0) {
+    // Why no early throw: exiting while siblings still write buildDir would orphan them into a retry.
+    while (queue.length > 0 && !failure) {
       const target = queue.shift()
-      entries.push([target, await buildTargetPackage(target)])
+      try {
+        packages[target] = await buildTargetPackage(target)
+      } catch (error) {
+        failure ??= error
+      }
     }
   })
   await Promise.all(workers)
-  return Object.fromEntries(entries)
+  if (failure) {
+    throw failure
+  }
+  return packages
 }
 
 function stageTarget(target, packageDir) {
