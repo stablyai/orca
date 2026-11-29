@@ -7,7 +7,9 @@ import { listenForQuestionEdges, type QuestionEdge } from '../../db/messages/que
 import {
   awaitingQuestions,
   awaitingTakers,
+  dispatchCreatorSessions,
   linkedDispatches,
+  ownSessionsFor,
   reconcileQuestions,
   remoteAskTakers,
   takersLinkedTo,
@@ -15,6 +17,7 @@ import {
   type QuestionPartyFacts
 } from './question-reconcile'
 import {
+  chatSessionIds,
   dispatchParty,
   readQuestionPartyFacts,
   type QuestionPartyReads
@@ -130,6 +133,13 @@ export class QuestionReconciler {
         this.changed(`dispatch:${edge.id}`)
         if (this.awaiting.size > 0) {
           takersLinkedTo(this.db, edge.id).forEach((taker) => this.request(taker))
+          // A bot's questions wait on every worker its chat started, `--for` or not.
+          for (const session of dispatchCreatorSessions(this.db, edge.id)) {
+            const taker = this.deps.sessionParty(session)
+            if (this.awaiting.has(taker)) {
+              this.request(taker)
+            }
+          }
         }
         return
       case 'mailbox':
@@ -186,13 +196,21 @@ export class QuestionReconciler {
   }
 
   private async decide(taker: string): Promise<void> {
-    const questions = awaitingQuestions(this.db, taker).map((question) => question.messageId)
+    const candidates = awaitingQuestions(this.db, taker)
+    const questions = candidates.map((question) => question.messageId)
     if (questions.length === 0) {
       this.forget(taker)
       this.unverified.delete(taker)
       return
     }
-    const dispatches = questions.flatMap((id) => linkedDispatches(this.db, id))
+    const sessions = (party: string) => chatSessionIds(this.deps.reads, party)
+    const dispatches = [
+      ...new Set(
+        candidates.flatMap(({ messageId, kind }) =>
+          linkedDispatches(this.db, messageId, ownSessionsFor(kind, taker, sessions))
+        )
+      )
+    ]
     const workers = dispatches.flatMap((id) => dispatchParty(this.db, id) ?? [])
     const parties = [taker, ...workers]
     // Wording first, so nothing is awaited between the facts and the write.

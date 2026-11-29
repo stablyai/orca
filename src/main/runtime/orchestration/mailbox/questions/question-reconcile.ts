@@ -1,5 +1,6 @@
 // Whether an agent question's asker is owed a notice now: its taker stopped without answering, no
-// delivery would wake that taker, and no worker started `--for` the question still runs. Each fact
+// delivery would wake that taker, and no worker started `--for` the question still runs (for a bot's
+// question, no worker its taker started still runs either, as a handoff waits on). Each fact
 // that can't be read counts toward telling, so a question is never held silently; at worst the
 // asker hears once and the answer still lands later.
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -17,6 +18,8 @@ export type QuestionPartyFacts = {
   handingOver(party: string, mailbox: string): boolean
   /** The taker key of a Dispatch's worker; null while it has none yet. */
   dispatchParty(dispatchId: string): string | null
+  /** A chat party's lineage root and the chat running it now; none for any other party. */
+  chatSessions(party: string): readonly string[]
 }
 
 export type QuestionKind = 'worker-ask' | 'remote-ask' | 'bot'
@@ -55,23 +58,49 @@ function busy(db: OrchestrationDb, facts: QuestionPartyFacts, party: string): bo
   return !NEVER_RUNS.test(party) && (facts.running(party) || wakePending(db, facts, party))
 }
 
-/** The open Dispatches started `--for` this question, and every open helper below them. */
-export function linkedDispatches(db: OrchestrationDb, messageId: string): string[] {
+/** The open Dispatches started `--for` this question, or by `ownSessions` (a bot taker's chats), and
+ *  every open helper below them. */
+export function linkedDispatches(
+  db: OrchestrationDb,
+  messageId: string,
+  ownSessions: readonly string[] = []
+): string[] {
+  // Only its open ones: a chat's settled history would walk every old helper on each decision.
+  const own =
+    ownSessions.length > 0
+      ? ` OR (creator_orca_session_id IN (${ownSessions.map(() => '?').join(',')})
+         AND status IN ('pending', 'dispatched'))`
+      : ''
   return db.db
     .prepare(
       `WITH RECURSIVE linked(id) AS (
-         SELECT id FROM dispatch_contexts WHERE for_message_id = ?
+         SELECT id FROM dispatch_contexts WHERE for_message_id = ?${own}
          UNION SELECT d.id FROM dispatch_contexts d JOIN linked l ON d.creator_dispatch_id = l.id
        )
        SELECT d.id FROM dispatch_contexts d JOIN linked l ON d.id = l.id
        WHERE d.status IN ('pending', 'dispatched')`
     )
-    .all(messageId)
+    .all(messageId, ...ownSessions)
     .flatMap(({ id }) => (typeof id === 'string' ? [id] : []))
 }
 
-function linkedWorking(db: OrchestrationDb, facts: QuestionPartyFacts, messageId: string): boolean {
-  return linkedDispatches(db, messageId).some((dispatchId) => {
+/** The chats a bot question's taker started workers from: bots skip `--for`, and a handoff waits on
+ *  any worker its chat started too, so a bot's question does as well. */
+export function ownSessionsFor(
+  kind: QuestionKind,
+  taker: string,
+  chatSessions: (party: string) => readonly string[]
+): readonly string[] {
+  return kind === 'bot' ? chatSessions(taker) : []
+}
+
+function linkedWorking(
+  db: OrchestrationDb,
+  facts: QuestionPartyFacts,
+  messageId: string,
+  ownSessions: readonly string[]
+): boolean {
+  return linkedDispatches(db, messageId, ownSessions).some((dispatchId) => {
     const party = facts.dispatchParty(dispatchId)
     // A worker still starting has no turn to observe yet; its start settles through E5.
     return (
@@ -138,6 +167,21 @@ export function takersLinkedTo(db: OrchestrationDb, dispatchId: string): string[
     .flatMap(({ taken_by }) => (typeof taken_by === 'string' ? [taken_by] : []))
 }
 
+/** The chats that started this Dispatch or a Dispatch above it: a bot taker's questions wait on them. */
+export function dispatchCreatorSessions(db: OrchestrationDb, dispatchId: string): string[] {
+  return db.db
+    .prepare(
+      `WITH RECURSIVE up(id, creator, session) AS (
+         SELECT id, creator_dispatch_id, creator_orca_session_id FROM dispatch_contexts WHERE id = ?
+         UNION SELECT d.id, d.creator_dispatch_id, d.creator_orca_session_id
+         FROM dispatch_contexts d JOIN up ON d.id = up.creator
+       )
+       SELECT DISTINCT session FROM up WHERE session IS NOT NULL`
+    )
+    .all(dispatchId)
+    .flatMap(({ session }) => (typeof session === 'string' ? [session] : []))
+}
+
 /** Decides each question `taker` holds, and tells the askers owed a notice now. */
 export function reconcileQuestions(
   db: OrchestrationDb,
@@ -155,7 +199,8 @@ export function reconcileQuestions(
     const notice = runLifecycleWriteTransaction(db.db, 'agent_question_notice', () => {
       // Decided again inside the write, so a commit that raced the reads above is seen; a worker
       // ask told just before can have woken the worker started for this one.
-      if (busy(db, facts, taker) || linkedWorking(db, facts, messageId)) {
+      const own = ownSessionsFor(kind, taker, facts.chatSessions)
+      if (busy(db, facts, taker) || linkedWorking(db, facts, messageId, own)) {
         return null
       }
       const still = db.db
