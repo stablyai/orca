@@ -40,7 +40,7 @@ async function stoppedStart(
       .prepare(
         "INSERT INTO worker_dispatches (dispatch_id, state, stage, updated_at) VALUES (?, 'start_unknown', 'dispatch_input', ?)"
       )
-      .run(dispatchId, new Date().toISOString())
+      .run(dispatchId, '2026-01-01T00:00:00.000Z')
     // A start Orca could not confirm leaves its Dispatch pending.
     db.db.prepare("UPDATE dispatch_contexts SET status = 'pending' WHERE id = ?").run(dispatchId)
   }
@@ -99,12 +99,12 @@ async function stoppedStart(
   }
 }
 
-const UNKNOWN = "It was starting on M4 Air. Orca could not tell why it didn't finish."
+const UNKNOWN = "It was starting on M4 Air, and Orca couldn't tell why."
 
 it('names this computer when a start never finished, and claims no cause it was not given', async () => {
   const { body, payload } = await stoppedStart('M4 Air')
   expect(body).toContain('Error: Claude never finished starting, so Orca stopped it.')
-  expect(body).toContain("It was starting on M4 Air. Orca could not tell why it didn't finish.")
+  expect(body).toContain("It was starting on M4 Air, and Orca couldn't tell why.")
   expect(payload).toMatchObject({ failureKind: 'hostStopped', computer: 'M4 Air' })
   for (const guess of ['busy', 'keychain', 'load', 'signed in']) {
     expect(body.toLowerCase()).not.toContain(guess)
@@ -114,14 +114,12 @@ it('names this computer when a start never finished, and claims no cause it was 
 it('says "this computer" when the machine has no name', async () => {
   for (const name of ['', '   ', undefined]) {
     const { body, payload } = await stoppedStart(name)
-    expect(body).toContain(
-      "It was starting on this computer. Orca could not tell why it didn't finish."
-    )
+    expect(body).toContain("It was starting on this computer, and Orca couldn't tell why.")
     expect(payload).toMatchObject({ computer: 'this computer' })
   }
 })
 
-it("keeps the agent's details as details: Orca still could not tell why", async () => {
+it("keeps the agent's details as details: Orca still couldn't tell why", async () => {
   // Words the agent wrote on its way down, whether an explanation or incidental stderr, are shown
   // as the agent's own; they never stand in for a cause Orca established.
   for (const detail of [

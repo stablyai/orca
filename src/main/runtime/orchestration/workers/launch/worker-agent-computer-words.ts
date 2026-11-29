@@ -29,7 +29,7 @@ export function workerAgentSignInMessage(agent: unknown, computer: string): stri
 /** Where a start Orca stopped ran. Never why: host state read around it (load, other starts, a
  *  keychain once reachable) and the agent's own output, shown apart as its details, prove no cause. */
 export function workerStartStoppedWhere(computer: string): string {
-  return `It was starting on ${computer}. Orca could not tell why it didn't finish.`
+  return `It was starting on ${computer}, and Orca couldn't tell why.`
 }
 
 function reportFacts(payload: string | null): Record<string, unknown> | null {
@@ -61,17 +61,20 @@ export function workerReportStartStoppedOn(
   if (facts?.failureKind !== 'hostStopped') {
     return report
   }
-  // Only the report's own line, a whole line: the same words elsewhere (a task title) stay. A
-  // development build wrote it without its second sentence when the agent gave details.
+  // Only the report's own line, a whole line: the same words elsewhere (a task title) stay.
+  // Development builds wrote it in two earlier forms.
   const own = typeof facts.computer === 'string' ? facts.computer : null
   const lines = report.body.split('\n')
-  const at =
+  const forms =
     own === null
-      ? -1
-      : lines.findIndex(
-          (line) => line === workerStartStoppedWhere(own) || line === `It was starting on ${own}.`
-        )
-  if (at >= 0) {
+      ? []
+      : [
+          workerStartStoppedWhere(own),
+          `It was starting on ${own}.`,
+          `It was starting on ${own}. Orca could not tell why it didn't finish.`
+        ]
+  const at = lines.findIndex((line) => forms.includes(line))
+  if (at !== -1) {
     lines[at] = workerStartStoppedWhere(computer)
   } else {
     lines.unshift(workerStartStoppedWhere(computer))

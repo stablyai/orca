@@ -115,49 +115,43 @@ const STOPPED = 'Error: Claude never finished starting, so Orca stopped it.'
 it('names the paired server, as this Orca calls it, where a start never finished', () => {
   const mail = importReportMail(
     { agent: 'claude', failureKind: 'hostStopped', computer: 'Mac' },
-    `${STOPPED}\nIt was starting on Mac. Orca could not tell why it didn't finish.`
+    `${STOPPED}\nIt was starting on Mac, and Orca couldn't tell why.`
   )
-  expect(mail.body).toBe(
-    `${STOPPED}\nIt was starting on g16. Orca could not tell why it didn't finish.`
-  )
+  expect(mail.body).toBe(`${STOPPED}\nIt was starting on g16, and Orca couldn't tell why.`)
   expect(mail.payload).toMatchObject({ failureKind: 'hostStopped', computer: 'g16' })
 })
 
 it('adds the paired server to a start-stopped report from an older server', () => {
   const mail = importReportMail({ agent: 'claude', failureKind: 'hostStopped' }, STOPPED)
-  expect(mail.body).toBe(
-    `It was starting on g16. Orca could not tell why it didn't finish.\n${STOPPED}`
-  )
+  expect(mail.body).toBe(`It was starting on g16, and Orca couldn't tell why.\n${STOPPED}`)
   expect(mail.payload).toMatchObject({ computer: 'g16' })
 })
 
 it('names the paired server by its current name, falling back when that is blank', () => {
-  const report = `${STOPPED}\nIt was starting on Mac. Orca could not tell why it didn't finish.`
+  const report = `${STOPPED}\nIt was starting on Mac, and Orca couldn't tell why.`
   const facts = { agent: 'claude', failureKind: 'hostStopped', computer: 'Mac' }
   // Renamed since it was paired: the live name wins over the stored one.
   expect(importReportMail(facts, report, { liveName: 'M4 Air' }).body).toContain(
-    'It was starting on M4 Air.'
+    'It was starting on M4 Air, and'
   )
   expect(importReportMail(facts, report, { liveName: '  ' }).body).toContain(
-    'It was starting on g16.'
+    'It was starting on g16, and'
   )
   const unnamed = { ...SERVER, environmentId: 'env_blank', name: ' ' }
   expect(importReportMail(facts, report, { server: unnamed, liveName: '' }).body).toContain(
-    'It was starting on env_blank.'
+    'It was starting on env_blank, and'
   )
   // Two paired servers: each report names its own.
   const other = { ...SERVER, environmentId: 'env_mini', name: 'mini' }
   expect(importReportMail(facts, report, { server: other }).body).toContain(
-    'It was starting on mini.'
+    'It was starting on mini, and'
   )
 })
 
-it("says Orca could not tell why for an older server's report, whatever detail it carried", () => {
+it("says Orca couldn't tell why for an older server's report, whatever detail it carried", () => {
   for (const detail of ['', '   ', 'npm WARN deprecated fixture-package@1.0.0']) {
     const mail = importReportMail({ agent: 'claude', failureKind: 'hostStopped', detail }, STOPPED)
-    expect(mail.body).toBe(
-      `It was starting on g16. Orca could not tell why it didn't finish.\n${STOPPED}`
-    )
+    expect(mail.body).toBe(`It was starting on g16, and Orca couldn't tell why.\n${STOPPED}`)
   }
 })
 
@@ -165,22 +159,23 @@ it('renames only the report line, never the same words in a task title', () => {
   const title = 'Worker x hit an error while running task "It was starting on Mac. fix copy".'
   const mail = importReportMail(
     { agent: 'claude', failureKind: 'hostStopped', computer: 'Mac' },
-    `${title}\n${STOPPED}\nIt was starting on Mac. Orca could not tell why it didn't finish.`
+    `${title}\n${STOPPED}\nIt was starting on Mac, and Orca couldn't tell why.`
   )
   expect(mail.body).toBe(
-    `${title}\n${STOPPED}\nIt was starting on g16. Orca could not tell why it didn't finish.`
+    `${title}\n${STOPPED}\nIt was starting on g16, and Orca couldn't tell why.`
   )
 })
 
-it('renames the short and long report lines alike, leaving the agent details as they came', () => {
+it('renames the current and earlier report lines alike, leaving the agent details as they came', () => {
   const details = 'Details from the agent: fixture: adapter crashed during handshake'
   const facts = { agent: 'claude', failureKind: 'hostStopped', computer: 'Mac' }
   for (const line of [
     'It was starting on Mac.',
-    "It was starting on Mac. Orca could not tell why it didn't finish."
+    "It was starting on Mac. Orca could not tell why it didn't finish.",
+    "It was starting on Mac, and Orca couldn't tell why."
   ]) {
     expect(importReportMail(facts, `${STOPPED}\n${line}\n${details}`).body).toBe(
-      `${STOPPED}\nIt was starting on g16. Orca could not tell why it didn't finish.\n${details}`
+      `${STOPPED}\nIt was starting on g16, and Orca couldn't tell why.\n${details}`
     )
   }
 })
