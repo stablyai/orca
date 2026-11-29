@@ -1,7 +1,8 @@
 // A teammate's own list in their agent's Home is never published empty: their Home is in it, selected,
 // on every first read, so their computer's empty-workspace terminal seeder never fires. Through the
 // real dispatcher, runtime, chat host and record store.
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import { TEAMMATE_HOME_FIRST_WAIT_MS } from './teammate-home-first'
 import { physicalReload } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import { All, C, rig, settleTeammateRig, TEAMMATE, type Tabs } from './teammate-tabs.test-support'
@@ -124,4 +125,33 @@ it('gives a teammate shared again after removal their Home in their list once mo
   })
 
   expectHomeSelected((await r.subscribe('mate-desk'))[0]!, r.homeOf())
+})
+
+it('opens the Home on the next tab call after the first open failed', async () => {
+  const r = await rig({ firstOpen: true })
+  vi.spyOn(r.runtime, 'ensureStructuredAgentSessionHost').mockRejectedValueOnce(
+    new Error('chat host down')
+  )
+
+  expect((await r.list('mate-desk')).tabs).toEqual([])
+  expect(r.homeOf()).toBeNull()
+
+  expectHomeSelected(await r.list('mate-desk'), r.homeOf())
+})
+
+it('answers a tab call whose first open is stuck, and opens the Home on the next call', async () => {
+  const r = await rig({ firstOpen: true })
+  const install = r.runtime.ensureStructuredAgentSessionHost.bind(r.runtime)
+  let unstick = (): void => {}
+  const stuck = new Promise<void>((resolve) => (unstick = resolve))
+  vi.spyOn(r.runtime, 'ensureStructuredAgentSessionHost').mockImplementationOnce(async () => {
+    await stuck
+    return install()
+  })
+  const asked = Date.now()
+  expect((await r.list('mate-desk')).tabs).toEqual([])
+  expect(Date.now() - asked).toBeGreaterThanOrEqual(TEAMMATE_HOME_FIRST_WAIT_MS - 50)
+
+  unstick()
+  expectHomeSelected(await r.list('mate-desk'), r.homeOf())
 })

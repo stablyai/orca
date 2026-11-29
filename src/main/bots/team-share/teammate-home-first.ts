@@ -8,11 +8,15 @@ import { runtimeBotChats } from '../bot-chat-session'
 import { showBotSessionTab } from '../bot-session-tab-show'
 import { teammateTabListKey, type TabTeammate } from './teammate-rules'
 
-// One open per list and share at a time; a failed one is not retried on every call of that share's.
+// The open running for each list and share; it is dropped once it settles or a call gives up on it, so
+// the next tab call opens again.
 const opening = new WeakMap<OrcaRuntimeService, Map<string, Promise<void>>>()
 
+/** How long a tab call waits for the open; past it the call is answered with the list as it is. */
+export const TEAMMATE_HOME_FIRST_WAIT_MS = 3000
+
 /** Resolves once the teammate's own list has held a tab, opening their Home into it if it never has.
- *  Never rejects: a Home that cannot open leaves the list as it is. */
+ *  Never rejects: a Home that fails or is slow to open leaves the list as it is for this call. */
 export function teammateHomeFirst(
   runtime: OrcaRuntimeService,
   teammate: TabTeammate
@@ -35,26 +39,42 @@ export function teammateHomeFirst(
   const key = `${list}\0${share?.shareId ?? ''}`
   const byList = opening.get(runtime) ?? new Map<string, Promise<void>>()
   opening.set(runtime, byList)
-  const pending = byList.get(key)
-  if (pending) {
-    return pending
-  }
-  const opened = Promise.resolve()
-    .then(() => runtime.bots.assertEnabled())
-    .then(() =>
-      runtimeBotChats(runtime).withChat(teammate.botId, of, async (sessionId) => {
-        // A reveal of theirs may have filed a tab meanwhile; theirs then stands.
-        if (!runtime.teammateListHeldTabs(list)) {
-          await showBotSessionTab(runtime, bot, sessionId)
+  let open = byList.get(key)
+  if (!open) {
+    const started: Promise<void> = Promise.resolve()
+      .then(() => runtime.bots.assertEnabled())
+      .then(() =>
+        runtimeBotChats(runtime).withChat(teammate.botId, of, async (sessionId) => {
+          // A reveal of theirs may have filed a tab meanwhile; theirs then stands.
+          if (!runtime.teammateListHeldTabs(list)) {
+            await showBotSessionTab(runtime, bot, sessionId)
+          }
+        })
+      )
+      .finally(() => {
+        if (byList.get(key) === started) {
+          byList.delete(key)
         }
       })
-    )
+    open = started
+    byList.set(key, open)
+  }
+  const pending = open
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const gaveUp = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), TEAMMATE_HOME_FIRST_WAIT_MS)
+  })
+  return Promise.race([pending, gaveUp])
     .then(
-      () => {
-        byList.delete(key)
+      (outcome) => {
+        if (outcome === 'timeout') {
+          if (byList.get(key) === pending) {
+            byList.delete(key)
+          }
+          console.warn('[team-share] a teammate’s Home is slow to open; their tab call goes on')
+        }
       },
       (error: unknown) => console.warn('[team-share] could not open a teammate’s Home first', error)
     )
-  byList.set(key, opened)
-  return opened
+    .finally(() => clearTimeout(timer))
 }

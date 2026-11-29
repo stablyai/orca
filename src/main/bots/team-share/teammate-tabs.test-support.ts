@@ -123,7 +123,8 @@ export async function rig(
     /** The other Home's SSH connection, for a Home on a remote host. */
     homeConnectionId?: string
     /** Mate opens the agent for the first time, so their first tab-list call opens their Home
-     *  (`teammateHomeFirst`), as Other's always does; else Mate's is a list they already emptied. */
+     *  (`teammateHomeFirst`), as Other's always does; else Mate's saved entry counts as a list that
+     *  held tabs, as an existing teammate's does. */
     firstOpen?: true
   } = {}
 ) {
