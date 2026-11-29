@@ -47,3 +47,16 @@ export function ownedEditorFileId(
   const runtimeKey = runtimeEnvironmentId?.trim() || 'local'
   return `editor:${encodeURIComponent(worktreeId)}:${encodeURIComponent(runtimeKey)}:${encodeURIComponent(filePath)}`
 }
+
+/** A diff tab's ID; a window and main mint the same one so either open reuses the tab. */
+export function diffEditorFileId(
+  worktreeId: string,
+  diffSource: string,
+  relativePath: string,
+  runtimeEnvironmentId: string | null | undefined
+): string {
+  const runtimeKey = runtimeEnvironmentId?.trim()
+  return runtimeKey
+    ? `editor-diff:${encodeURIComponent(worktreeId)}:${encodeURIComponent(runtimeKey)}:${encodeURIComponent(diffSource)}:${encodeURIComponent(relativePath)}`
+    : `${worktreeId}::diff::${diffSource}::${relativePath}`
+}

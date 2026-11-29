@@ -138,6 +138,7 @@ export class TerminalSurfaceIndex {
     this.projectedWorkspaces = projectedWorkspacesByWorktree(loaded, hostIds, this.routes)
     const next = this.project(hostIds, loaded)
     const json = JSON.stringify({
+      worktreeIds: [...next.worktreeIds],
       tabs: next.tabs,
       leaves: next.leaves,
       paneFacts: [...next.paneFacts]
