@@ -8,6 +8,7 @@ import { CodexLoginLinkNotice } from './CodexLoginLinkNotice'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { ACCOUNTS_SECTION_IDS, getAccountsCodexSearchEntries } from '../accounts-search'
 import { renderCodexSystemDefaultButton } from './accounts-pane-codex-system-default'
+import { AccountCardPlaceholder } from '../account-card'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 import { renderCodexAccountRow } from './accounts-pane-codex-account-row'
 import { signInCodexAccountOnHost } from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-client'
@@ -18,6 +19,10 @@ import {
   trackAccountAddition
 } from '../sign-in/account-add-cancel-target'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
+import { getCodexAccountRuntimeLabel } from '../scope/accounts-pane-runtime'
+import { getObservedCodexAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
+import { SavedAccountList } from '../provider-account-list'
 
 export function renderCodexAccountsSection(
   model: AccountsPaneSectionModel,
@@ -218,25 +223,44 @@ export function renderCodexAccountsSection(
 
           <div className="space-y-2">
             {renderCodexSystemDefaultButton(model, t)}
-            {visibleCodexAccounts.length === 0 ? (
-              <div className="rounded-md border border-dashed border-border/70 px-3 py-4 text-xs text-muted-foreground">
-                {isRemoteAccountScope
-                  ? t(
-                      'auto.components.settings.AccountsPane.remoteEmptyCodexAccounts',
-                      'No managed Codex accounts on {{value0}}. It uses its system default Codex login; add accounts on that server.',
-                      { value0: accountRuntimeSentenceLabel }
-                    )
-                  : t(
-                      'auto.components.settings.AccountsPane.b4c9450319',
-                      "No managed Codex accounts for {{value0}}. Orca will use that environment's system default Codex login until you add one here.",
-                      { value0: accountRuntimeSentenceLabel }
-                    )}
-              </div>
-            ) : (
-              visibleCodexAccounts.map((account) =>
-                renderCodexAccountRow(account, model, t, intlLocale)
-              )
-            )}
+            <SavedAccountList
+              accounts={visibleCodexAccounts}
+              resetKey={`${accountOwner.kind}:${accountOwner.kind === 'environment' ? accountOwner.environmentId : 'local'}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
+              t={t}
+              getSearchText={(account) => {
+                const plan = getObservedCodexAccountPlan(
+                  model.codexAccountPlans,
+                  account,
+                  getProviderAccountRuntime(account)
+                )
+                return [
+                  account.email,
+                  account.displayName,
+                  account.workspaceLabel,
+                  account.id,
+                  plan,
+                  getCodexAccountRuntimeLabel(account, accountRuntime.label)
+                ]
+                  .filter(Boolean)
+                  .join(' ')
+              }}
+              emptyState={
+                <AccountCardPlaceholder>
+                  {isRemoteAccountScope
+                    ? t(
+                        'auto.components.settings.AccountsPane.remoteEmptyCodexAccounts',
+                        'No managed Codex accounts on {{value0}}. It uses its system default Codex login; add accounts on that server.',
+                        { value0: accountRuntimeSentenceLabel }
+                      )
+                    : t(
+                        'auto.components.settings.AccountsPane.b4c9450319',
+                        "No managed Codex accounts for {{value0}}. Orca will use that environment's system default Codex login until you add one here.",
+                        { value0: accountRuntimeSentenceLabel }
+                      )}
+                </AccountCardPlaceholder>
+              }
+              renderAccount={(account) => renderCodexAccountRow(account, model, t, intlLocale)}
+            />
           </div>
         </SearchableSetting>
       </SettingsGroup>

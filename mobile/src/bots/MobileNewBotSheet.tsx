@@ -12,11 +12,9 @@ import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { RpcRefusedError } from '../transport/rpc/rpc-refused-error'
 import { isBotMascotId, mascotAvatar, randomMascotAvatar } from '../../../src/shared/bot-avatar'
 import {
   BOT_PURPOSE_MAX_LENGTH,
-  refusedForOlderHostPurposeLimit,
   proposalCreateParams,
   type BotProposal
 } from '../../../src/shared/bots/bot-proposal'
@@ -39,6 +37,9 @@ import {
   NewBotAgentSheet,
   NewBotComputerSheet,
   NewBotPicture,
+  NewBotImportUpdateNotice,
+  NewBotPurposeUpdateNotice,
+  isOlderHostPurposeRefusal,
   NewBotRunsOnRow,
   useNewBotAgentChoices,
   useOtherOrcaAccount
@@ -106,6 +107,8 @@ function NewBotForm(props: NewBotSheetProps) {
   )
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // The computer refused a longer purpose because its Orca is older: the update notice, not an error.
+  const [purposeRefusedBy, setPurposeRefusedBy] = useState<string | null>(null)
   // From a template: its purpose seeds the bot's SOUL.md.
   const [proposal, setProposal] = useState<{ value: BotProposal; origin: string } | null>(
     seed ? { value: seed.proposal, origin: seed.origin } : null
@@ -133,7 +136,7 @@ function NewBotForm(props: NewBotSheetProps) {
   const choices = answer?.agents ?? null
   const importRead = useBotImportSources(seed ? null : client)
   const nudge = importRead.status === 'ready' ? botImportNudge(importRead.sources) : null
-  // The kept agent moves to the computer's default (else its first) when it lacks it, as does none
+  // The kept agent moves to the computer's default (else by rank) when it lacks it, as does none
   // kept; until it answers, the kept one shows.
   const kept = picked && (!choices?.length || choices.includes(picked)) ? picked : undefined
   const agent = kept ?? answer?.defaultAgent ?? choices?.[0] ?? 'claude'
@@ -156,6 +159,7 @@ function NewBotForm(props: NewBotSheetProps) {
     }
     setCreating(true)
     setError(null)
+    setPurposeRefusedBy(null)
     // A typed purpose seeds SOUL.md as a template's does.
     const made = proposal?.value ?? { name: trimmed, purpose: purpose.trim() }
     try {
@@ -187,17 +191,12 @@ function NewBotForm(props: NewBotSheetProps) {
       props.onCreated(bot, computer)
     } catch (error) {
       triggerError()
+      if (isOlderHostPurposeRefusal(error, made.purpose)) {
+        setPurposeRefusedBy(computer.id)
+        return
+      }
       setError(
-        error instanceof RpcRefusedError &&
-          refusedForOlderHostPurposeLimit(error.code, error.message, made.purpose)
-          ? t(
-              'bots.new.purposeTooLongForHost',
-              "Orca on {{host}} takes up to 200 characters for what it's for. Shorten it, or update Orca on {{host}}.",
-              { host: computer.label }
-            )
-          : error instanceof Error
-            ? error.message
-            : t('bots.new.failed', 'Couldn’t create the bot')
+        error instanceof Error ? error.message : t('bots.new.failed', 'Couldn’t create the bot')
       )
     } finally {
       setCreating(false)
@@ -282,6 +281,7 @@ function NewBotForm(props: NewBotSheetProps) {
         key={computerId ?? ''}
         visible={props.visible && importing && picking === null}
         hostLabel={computer?.label ?? ''}
+        updateNotice={<NewBotImportUpdateNotice computer={computer} />}
         client={client}
         read={importRead}
         picture={pictureView}
@@ -379,6 +379,7 @@ function NewBotForm(props: NewBotSheetProps) {
             })}
           </SettingsNote>
         ) : null}
+        <NewBotPurposeUpdateNotice computer={computer} refusedBy={purposeRefusedBy} />
         {error ? <SettingsNote error>{error}</SettingsNote> : null}
         {proposal ? null : (
           <SettingsSection>

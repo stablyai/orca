@@ -1,7 +1,15 @@
+import type { Repo } from '../../../shared/repository/repo-types'
+import type { Worktree } from '../../../shared/worktree/types'
+import { runtimeVisibleRepos } from '../workspaces/catalog/runtime-visible-catalog'
 import type { RuntimeTerminalAgentStatus } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { HostPRCache } from '../../github/pull-requests/refresh/host-pr-cache-backfill'
 import { RuntimeGitCommands } from '../integrations/git/orca-runtime-git'
-import { RuntimeHostedReviewCommands } from '../integrations/reviews/runtime-hosted-review-commands'
-import { RuntimeGitHubRepositoryQueryCommands } from '../integrations/github/runtime-github-repository-query-commands'
+import {
+  LazyRuntimeGitHubRepositoryQueryCommands,
+  LazyRuntimeHostedReviewCommands,
+  LazyRuntimeRepositoryHooksCommands,
+  LazyRuntimeRepositoryIssueCommand
+} from '../repositories/lazy-runtime-repository-review-commands'
 import {
   LazyRuntimeGitLabMutationCommands,
   LazyRuntimeGitLabQueryCommands
@@ -13,8 +21,6 @@ import {
   LazyRuntimeGitHubReviewMutationCommands,
   LazyRuntimeGitHubReviewQueryCommands
 } from '../integrations/github/lazy-runtime-github-review-commands'
-import { RuntimeRepositoryHooksCommands } from '../repositories/runtime-repository-hooks-commands'
-import { RuntimeRepositoryIssueCommand } from '../repositories/runtime-repository-issue-command'
 import { ClientHostedBrowserRowPublisher } from '../browser/client-pages/client-hosted-browser-row-publication'
 import { getRuntimeBrowserPageRegistry } from '../browser/client-pages/runtime-browser-page-registry'
 import { getBrowserHostLeaseRegistry } from '../browser-host/leases/browser-host-lease-registry-instance'
@@ -25,8 +31,8 @@ import {
   storeBackedBranchSwitchSources
 } from '../integrations/git/runtime-branch-switch-host'
 import { OrcaRuntimeWithFileCommands } from './runtime-file-command-state'
-import { readCreateSourceSetupHooks } from '../../workspace-hooks/create-source-setup-hooks'
 import { getWorktreeCreatePrefetchGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
+import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
 
 export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithFileCommands {
   protected readonly gitCommands = new RuntimeGitCommands({
@@ -96,7 +102,7 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
 
   protected readonly leafPtyAbsenceProbes = new Map<string, Promise<boolean>>()
 
-  protected readonly hostedReviews = new RuntimeHostedReviewCommands({
+  protected readonly hostedReviews = new LazyRuntimeHostedReviewCommands({
     resolveRepo: (selector) => this.resolveRepoSelector(selector),
     resolveTarget: (args) => this.resolveHostedReviewTarget(args),
     getExecutionOptions: (repo, admissionTier) =>
@@ -111,10 +117,19 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
         repoId,
         meta: { prNumber: number, prUrl: url }
       })
-    }
+    },
+    recordPROutcome: (...args) => this.hostPRCache?.record(...args)
   })
 
-  protected readonly gitHubRepositoryQueries = new RuntimeGitHubRepositoryQueryCommands({
+  /** Set only on a renderer-less host (orcad), whose served PR reads must fill its own cache. */
+  hostPRCache: HostPRCache | null = null
+
+  /** The rows orcad's PR cache backfill reads; the resolved snapshot is shared with worktree.ps. */
+  async listHostPRCacheWorktrees(): Promise<{ worktrees: readonly Worktree[]; repos: Repo[] }> {
+    return { worktrees: await this.listResolvedWorktrees(), repos: runtimeVisibleRepos(this.store) }
+  }
+
+  protected readonly gitHubRepositoryQueries = new LazyRuntimeGitHubRepositoryQueryCommands({
     resolveRepo: (selector) => this.resolveRepoSelector(selector),
     getLocalGitArgs: (repo) => this.getLocalGitExecutionOptionArgs(repo)
   })
@@ -161,18 +176,25 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
 
   protected readonly gitHubProjectCommands = new LazyRuntimeGitHubProjectCommands()
 
-  protected readonly repositoryHooks = new RuntimeRepositoryHooksCommands({
+  protected readonly repositoryHooks = new LazyRuntimeRepositoryHooksCommands({
     resolveRepo: (selector) => this.resolveRepoSelector(selector),
-    readCreateSourceHooks: (repo, source) =>
-      readCreateSourceSetupHooks({
+    resolveProjectGroupOwner: (groupId) => {
+      const group = this.store?.getProjectGroups?.().find((entry) => entry.id === groupId)
+      return group ? projectGroupHookOwner(group) : null
+    },
+    readCreateSourceHooks: async (repo, source) => {
+      const { readCreateSourceSetupHooks } =
+        await import('../../workspace-hooks/create-source-setup-hooks')
+      return readCreateSourceSetupHooks({
         repo,
         source,
         runtime: this.remoteFetches,
         gitOptions: getWorktreeCreatePrefetchGitOptions(this.requireStore(), repo)
       })
+    }
   })
 
-  protected readonly repositoryIssueCommand = new RuntimeRepositoryIssueCommand({
+  protected readonly repositoryIssueCommand = new LazyRuntimeRepositoryIssueCommand({
     resolveRepo: (selector) => this.resolveRepoSelector(selector),
     getLocalGitArgs: (repo) => this.getLocalGitExecutionOptionArgs(repo),
     getStore: () => this.store

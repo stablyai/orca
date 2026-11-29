@@ -16,7 +16,7 @@ import { BotItemActivityList } from './BotItemActivityList'
 import { botItemHeldAnswersScope } from './bot-item-held-answers'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 
-// A body's height follows its text: a question's long context overflows its 8-line cut, a reply does not.
+// A body's height follows its text, as a cut would measure it: long text would overflow 8 lines, a reply would not.
 const sizes = ['scrollHeight', 'clientHeight'] as const
 const saved = sizes.map((key) => Object.getOwnPropertyDescriptor(HTMLElement.prototype, key))
 function tall(node: HTMLElement): number {
@@ -74,39 +74,39 @@ function Activity({ item, events }: { item: BotItem; events: BotItemEvent[] }): 
   )
 }
 
-const toggle = (name: string): HTMLElement[] => screen.queryAllByRole('button', { name })
+const toggles = (): HTMLElement[] => screen.queryAllByRole('button', { name: /^Show (more|less)$/ })
+const shownWhole = (id: string): boolean => {
+  const card = document.querySelector<HTMLElement>(`[data-bot-item-comment-id="${id}"]`)!
+  return card.textContent!.split('Context line.').length - 1 === 20
+}
 
-it('keeps an answered question whole until the item is opened again', () => {
+it('shows a long question and a long comment whole, with no Show more or Show less', () => {
   const first = ask('q1', 1)
-  const second = ask('q2', 3)
-  const { rerender, unmount } = render(<Activity item={asking('q1')} events={[first]} />)
-  // Open: whole, with no fold to offer.
-  expect(toggle('Show more')).toHaveLength(0)
-  expect(toggle('Show less')).toHaveLength(0)
+  const long: BotItemEvent = {
+    id: 'c1',
+    kind: 'commented',
+    actor: { kind: 'bot', botId: fixtureCos.id, chatId: 'chat-home' },
+    data: { text: `A long note.\n${'Context line.\n'.repeat(20)}` },
+    at: 0
+  }
+  const { rerender, unmount } = render(<Activity item={asking('q1')} events={[long, first]} />)
+  expect(toggles()).toHaveLength(0)
+  expect(shownWhole('c1')).toBe(true)
+  expect(shownWhole('q1')).toBe(true)
 
-  // Answered (here or on another device) while shown: still whole, foldable.
-  const answered = [first, reply('r1', 'q1', 2)]
+  // Answered while shown, and opened again later: still whole, still nothing to fold.
+  const answered = [long, first, reply('r1', 'q1', 2)]
   rerender(<Activity item={asking(null)} events={answered} />)
-  expect(toggle('Show less')).toHaveLength(1)
-  expect(toggle('Show more')).toHaveLength(0)
-
-  // The next question opens whole; once answered, both stay whole.
-  rerender(<Activity item={asking('q2')} events={[...answered, second]} />)
-  expect(toggle('Show less')).toHaveLength(1)
-  const all = [...answered, second, reply('r2', 'q2', 4)]
-  rerender(<Activity item={asking(null)} events={all} />)
-  expect(toggle('Show less')).toHaveLength(2)
-
-  // Show less still folds one.
-  fireEvent.click(toggle('Show less')[0]!)
-  expect(toggle('Show more')).toHaveLength(1)
-  expect(toggle('Show less')).toHaveLength(1)
-
-  // Opened again: folded like any older comment.
+  expect(toggles()).toHaveLength(0)
   unmount()
-  render(<Activity item={asking(null)} events={all} />)
-  expect(toggle('Show more')).toHaveLength(2)
-  expect(toggle('Show less')).toHaveLength(0)
+  render(<Activity item={asking(null)} events={answered} />)
+  expect(toggles()).toHaveLength(0)
+  expect(shownWhole('c1')).toBe(true)
+  // No cut is left on either body.
+  for (const id of ['c1', 'q1']) {
+    const card = document.querySelector(`[data-bot-item-comment-id="${id}"]`)!
+    expect(card.querySelector('[class*="max-h-[152px]"]')).toBeNull()
+  }
 })
 
 const askOf = (id: string, prompts: string[], at: number): BotItemEvent => ({
@@ -206,8 +206,7 @@ it('words sent from the box with picks on several questions show once, as a comm
     )
   )
   act(() => result.current.steps!.pick(0, 'Yes'))
-  act(() => result.current.steps!.pick(1, 'No'))
-  // Every line picked, so the box names none: the picks go with the words, in one comment.
+  // The box's × closed, so it names no line: the pick goes with the words, in one comment.
   act(() => void result.current.fromBox('what is the later part', [], null))
   expect(posted).toHaveLength(1)
   render(<Activity item={makeTestBotItem(1, { status: 'working' })} events={[asked, ...posted]} />)
@@ -217,4 +216,53 @@ it('words sent from the box with picks on several questions show once, as a comm
   expect(own.textContent).not.toMatch(/Build B\?|Also later\?/)
   expect(screen.queryAllByRole('button', { name: /^Replying to/ })).toHaveLength(0)
   expect(screen.getAllByText(/Build B\?/)).toHaveLength(1)
+})
+
+it("shows an open ask's long context whole over its reply rows", () => {
+  const asked: BotItemEvent = {
+    ...askOf('q1', ['Merge it now?'], 1),
+    data: {
+      text: 'q1',
+      ask: {
+        context: `Why it waits.\n${'Context line.\n'.repeat(20)}`,
+        questions: [{ prompt: 'Merge it now?', options: [{ label: 'Yes' }, { label: 'No' }] }]
+      }
+    }
+  }
+  render(
+    <TooltipProvider>
+      <BotItemActivityList
+        bot={fixtureCos}
+        item={makeTestBotItem(1, {
+          status: 'needs_you',
+          question: { eventId: 'q1', text: 'Merge it now?' }
+        })}
+        events={[asked]}
+        quickReplies={NO_ACTIONS}
+      />
+    </TooltipProvider>
+  )
+  expect(toggles()).toHaveLength(0)
+  expect(shownWhole('q1')).toBe(true)
+  const card = document.querySelector('[data-bot-item-comment-id="q1"]')!
+  expect(card.querySelector('.line-clamp-2')).toBeNull()
+})
+
+it('opens an answered ask whole from its answer line, with no Show more', () => {
+  const asked: BotItemEvent = {
+    ...askOf('q1', ['Merge it now?'], 1),
+    data: {
+      text: 'q1',
+      ask: {
+        context: `Why it waited.\n${'Context line.\n'.repeat(20)}`,
+        questions: [{ prompt: 'Merge it now?', options: [{ label: 'Yes' }, { label: 'No' }] }]
+      }
+    }
+  }
+  render(<Activity item={asking(null)} events={[asked, reply('r1', 'q1', 2)]} />)
+  fireEvent.click(screen.getByRole('button', { name: /^Answered/ }))
+  expect(toggles()).toHaveLength(0)
+  expect(shownWhole('q1')).toBe(true)
+  const card = document.querySelector('[data-bot-item-comment-id="q1"]')!
+  expect(card.querySelector('[class*="max-h-[152px]"]')).toBeNull()
 })
