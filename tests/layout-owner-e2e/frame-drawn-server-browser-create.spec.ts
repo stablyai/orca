@@ -115,82 +115,80 @@ async function openServerBrowserTab(page: Page, url: string): Promise<void> {
 test.describe('frame-drawn server browser create', () => {
   test.skip(!LAYOUT_OWNER_SWITCH_ON, 'Needs the layout-owner path (ORCA_LAYOUT_OWNER=main)')
 
-  for (const diagRun of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]) {
-    test(`the placeholder is the server tab through later frames; an added page joins it ${diagRun}`, async ({
-      testRepoPath
-    }, testInfo) => {
-      test.setTimeout(300_000)
-      const { server, origin } = await startPageServer()
-      const host = await launchHeadlessPairedRuntimeHost()
-      const client = await launchPairedElectronClient(host.offer, testInfo, 'browser-create')
-      const frame = (title: string) =>
-        host.client.call('terminal.create', { worktree: `path:${testRepoPath}`, title })
-      try {
-        const worktreeId = await openFrameDrawnWorkspace(host, client, testRepoPath)
-        const { page } = client
-        // Pause after the server answered, so the placeholder read is the one drawn before any frame took it.
-        await creationFault(page, 'arm')
-        const creating = openServerBrowserTab(page, `${origin}/a`)
-        await expect
-          .poll(() => creationFault(page, 'createdPageId'), { timeout: 30_000 })
-          .not.toBeNull()
-        const [placeholder] = await drawnBrowserTabs(page, worktreeId)
-        expect(placeholder).toBeDefined()
-        // Named by its page, as the server names the tab it writes.
-        expect(placeholder!.tabBarId).toBe(placeholder!.id)
-        expect(placeholder!.pages).toEqual([{ id: placeholder!.id }])
-        expect(await creationFault(page, 'release')).toBe(true)
-        await creating
-        await creationFault(page, 'reset')
-        // The settled tab is the placeholder itself: same record, tab-bar entry and page.
-        expect(await drawnBrowserTabs(page, worktreeId)).toEqual([placeholder])
-        await expect
-          .poll(() => serverPageIds(host, worktreeId), { timeout: 30_000 })
-          .toEqual([placeholder!.id])
-        const orderAfterCreate = await drawnTabOrder(page, worktreeId)
-        for (const title of ['t1', 't2', 't3']) {
-          await frame(title)
-        }
-        await expect
-          .poll(async () => (await drawnTabOrder(page, worktreeId)).length, { timeout: 30_000 })
-          .toBe(orderAfterCreate.length + 3)
-        expect(await drawnBrowserTabs(page, worktreeId)).toEqual([placeholder])
-        // The browser tab keeps the place it was drawn in; the terminals come after it.
-        expect((await drawnTabOrder(page, worktreeId)).slice(0, orderAfterCreate.length)).toEqual(
-          orderAfterCreate
-        )
-
-        const addedPageId = await page.evaluate(
-          ({ tabId, url }) => window.__store!.getState().createBrowserPage(tabId, url)?.id ?? null,
-          { tabId: placeholder!.id, url: `${origin}/b` }
-        )
-        expect(addedPageId).not.toBeNull()
-        await expect
-          .poll(() => serverPageIds(host, worktreeId), { timeout: 30_000 })
-          .toEqual([placeholder!.id, addedPageId!].sort())
-        await frame('t4')
-        await page.waitForTimeout(2_000)
-        expect(await drawnBrowserTabs(page, worktreeId)).toEqual([
-          { ...placeholder, pages: [{ id: placeholder!.id }, { id: addedPageId }] }
-        ])
-
-        await page.evaluate(
-          (pageId) => window.__store!.getState().closeBrowserPage(pageId),
-          addedPageId!
-        )
-        await expect
-          .poll(() => serverPageIds(host, worktreeId), { timeout: 30_000 })
-          .toEqual([placeholder!.id])
-        await frame('t5')
-        await page.waitForTimeout(2_000)
-        expect(await drawnBrowserTabs(page, worktreeId)).toEqual([placeholder])
-      } finally {
-        await client.dispose()
-        await host.dispose()
-        server.close()
+  test('the placeholder is the server tab through later frames; an added page joins it', async ({
+    testRepoPath
+  }, testInfo) => {
+    test.setTimeout(300_000)
+    const { server, origin } = await startPageServer()
+    const host = await launchHeadlessPairedRuntimeHost()
+    const client = await launchPairedElectronClient(host.offer, testInfo, 'browser-create')
+    const frame = (title: string) =>
+      host.client.call('terminal.create', { worktree: `path:${testRepoPath}`, title })
+    try {
+      const worktreeId = await openFrameDrawnWorkspace(host, client, testRepoPath)
+      const { page } = client
+      // Pause after the server answered, so the placeholder read is the one drawn before any frame took it.
+      await creationFault(page, 'arm')
+      const creating = openServerBrowserTab(page, `${origin}/a`)
+      await expect
+        .poll(() => creationFault(page, 'createdPageId'), { timeout: 30_000 })
+        .not.toBeNull()
+      const [placeholder] = await drawnBrowserTabs(page, worktreeId)
+      expect(placeholder).toBeDefined()
+      // Named by its page, as the server names the tab it writes.
+      expect(placeholder!.tabBarId).toBe(placeholder!.id)
+      expect(placeholder!.pages).toEqual([{ id: placeholder!.id }])
+      expect(await creationFault(page, 'release')).toBe(true)
+      await creating
+      await creationFault(page, 'reset')
+      // The settled tab is the placeholder itself: same record, tab-bar entry and page.
+      expect(await drawnBrowserTabs(page, worktreeId)).toEqual([placeholder])
+      await expect
+        .poll(() => serverPageIds(host, worktreeId), { timeout: 30_000 })
+        .toEqual([placeholder!.id])
+      const orderAfterCreate = await drawnTabOrder(page, worktreeId)
+      for (const title of ['t1', 't2', 't3']) {
+        await frame(title)
       }
-    })
-  }
+      await expect
+        .poll(async () => (await drawnTabOrder(page, worktreeId)).length, { timeout: 30_000 })
+        .toBe(orderAfterCreate.length + 3)
+      expect(await drawnBrowserTabs(page, worktreeId)).toEqual([placeholder])
+      // The browser tab keeps the place it was drawn in; the terminals come after it.
+      expect((await drawnTabOrder(page, worktreeId)).slice(0, orderAfterCreate.length)).toEqual(
+        orderAfterCreate
+      )
+
+      const addedPageId = await page.evaluate(
+        ({ tabId, url }) => window.__store!.getState().createBrowserPage(tabId, url)?.id ?? null,
+        { tabId: placeholder!.id, url: `${origin}/b` }
+      )
+      expect(addedPageId).not.toBeNull()
+      await expect
+        .poll(() => serverPageIds(host, worktreeId), { timeout: 30_000 })
+        .toEqual([placeholder!.id, addedPageId!].sort())
+      await frame('t4')
+      await page.waitForTimeout(2_000)
+      expect(await drawnBrowserTabs(page, worktreeId)).toEqual([
+        { ...placeholder, pages: [{ id: placeholder!.id }, { id: addedPageId }] }
+      ])
+
+      await page.evaluate(
+        (pageId) => window.__store!.getState().closeBrowserPage(pageId),
+        addedPageId!
+      )
+      await expect
+        .poll(() => serverPageIds(host, worktreeId), { timeout: 30_000 })
+        .toEqual([placeholder!.id])
+      await frame('t5')
+      await page.waitForTimeout(2_000)
+      expect(await drawnBrowserTabs(page, worktreeId)).toEqual([placeholder])
+    } finally {
+      await client.dispose()
+      await host.dispose()
+      server.close()
+    }
+  })
 
   test('a placeholder closed before its create answers leaves no tab on either side', async ({
     testRepoPath
