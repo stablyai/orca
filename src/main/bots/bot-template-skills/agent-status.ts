@@ -18,7 +18,7 @@ Judge by what the agent produced, not by a fixed time limit. Agents work at diff
 - **Moving:** new output since your last check (commits, changed files, test runs, messages) that heads toward its task.
 - **Looping:** the same error, command or message again and again, with nothing new between. Quote the repeated line.
 - **Stuck:** nothing new since your last check, when its usual pace says there should be.
-- **Quiet:** finished or idle without reporting a result.
+- **Quiet:** not finished, but idle without reporting a result. Leave out agents that finished; Unreviewed agent work covers those.
 - **Can't tell:** you couldn't read it. Say why; never guess "moving".
 
 Orca already tells your owner when an agent is waiting on them. Don't repeat those.
