@@ -112,7 +112,7 @@ thread.on('message', (message) => {
  */
 export async function convertToIncrementalAtQuit(
   filename: string,
-  closeRuntime: () => Promise<void>
+  closeRuntime: (childHoldsFile: () => boolean) => Promise<void>
 ): Promise<IncrementalConversion> {
   const started = performance.now()
   const result = await runConversionChild(filename, closeRuntime)
@@ -136,7 +136,7 @@ export async function convertToIncrementalAtQuit(
 
 async function runConversionChild(
   filename: string,
-  closeRuntime: () => Promise<void>
+  closeRuntime: (childHoldsFile: () => boolean) => Promise<void>
 ): Promise<'not-started' | 'busy' | 'stopped' | 'failed' | 'converted'> {
   let child: ReturnType<typeof spawnProcess>
   try {
@@ -174,8 +174,9 @@ async function runConversionChild(
     if (!ready) {
       return 'not-started'
     }
-    await closeRuntime()
-    if (child.exitCode !== null || child.signalCode !== null) {
+    const alive = (): boolean => child.exitCode === null && child.signalCode === null
+    await closeRuntime(alive)
+    if (!alive()) {
       // The budget ran out while the runtime closed: no VACUUM ran.
       return 'not-started'
     }

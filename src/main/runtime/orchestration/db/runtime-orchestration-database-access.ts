@@ -108,14 +108,17 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     ) {
       return { kind: 'none' }
     }
-    return convertToIncrementalAtQuit(filename, async () => {
+    return convertToIncrementalAtQuit(filename, async (childHoldsFile) => {
       // Never reopened: a write through a kept reference now fails instead of waiting on the VACUUM.
       this.orchestrationDbClosedForQuit = true
       this._orchestrationDb = null
       const stopped = this.orchestrationDbMaintenance?.stop() ?? Promise.resolve()
       this.orchestrationDbMaintenance = undefined
       await Promise.all([stopped, closeOrchestrationReader()])
-      db.close()
+      // As the last connection its close would checkpoint on main; the process exits with it open instead.
+      if (childHoldsFile()) {
+        db.close()
+      }
     })
   }
 
