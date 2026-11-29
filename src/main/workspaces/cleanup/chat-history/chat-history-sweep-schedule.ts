@@ -80,6 +80,8 @@ export class ChatHistorySweepSchedule {
     }
     this.generation += 1
     this.sweeping = true
+    // Listening from the start: a chat skipped early may be copied before the sweep ends.
+    this.listenForCopies()
     try {
       const settings = this.store.getSettings()
       const started = performance.now()
@@ -108,6 +110,12 @@ export class ChatHistorySweepSchedule {
       return undefined
     } finally {
       this.sweeping = false
+      this.copied = new Set([...this.copied].filter((id) => this.skipped.has(id)))
+      if (this.copied.size > 0) {
+        this.armSettle()
+      } else if (this.skipped.size === 0) {
+        this.stopListening()
+      }
     }
   }
 
@@ -116,17 +124,32 @@ export class ChatHistorySweepSchedule {
     this.skipped = this.signal.aborted ? new Set() : new Set(sessionIds)
     this.copied = new Set([...this.copied].filter((id) => this.skipped.has(id)))
     if (this.skipped.size === 0) {
-      this.unsubscribeCopied?.()
-      this.unsubscribeCopied = null
-      this.clearSettle()
+      this.stopListening()
+    } else {
+      this.listenForCopies()
+    }
+  }
+
+  private listenForCopies(): void {
+    if (this.signal.aborted) {
       return
     }
     this.unsubscribeCopied ??= this.subscribeCopied((sessionId) => {
-      if (this.skipped.has(sessionId)) {
+      // During a sweep every copy counts: which chats it skips is known only when it ends.
+      if (this.sweeping) {
+        this.copied.add(sessionId)
+      } else if (this.skipped.has(sessionId)) {
         this.copied.add(sessionId)
         this.armSettle()
       }
     })
+  }
+
+  private stopListening(): void {
+    this.unsubscribeCopied?.()
+    this.unsubscribeCopied = null
+    this.copied.clear()
+    this.clearSettle()
   }
 
   // A pass copies chats one after another: one retry once they stop, not one per chat.

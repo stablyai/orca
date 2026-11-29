@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { claudeRestoredItemBody } from '../../claude/transcripts/claude-transcript-item-reader'
-import { journalPayload } from './item-lifecycle/journal-payload-bounds'
+import { journalPayload, journalToolPayload } from './item-lifecycle/journal-payload-bounds'
 import { capJournalToolOutput } from './journal-tool-output-cap'
 
 function toolItem(head: string): AgentJournalRenderItem {
@@ -49,5 +49,22 @@ describe('capJournalToolOutput', () => {
     const transcript = { ...written.body, output: journalPayload(whole) }
     const saved = capJournalToolOutput({ ...written, body: transcript }, undefined)
     expect(claudeRestoredItemBody(transcript, saved.body)).toEqual(saved.body)
+  })
+
+  it("recovers a running call's preview to its completed output, under the cap or over it", () => {
+    for (const whole of [`${'row\n'.repeat(5_000)}tail`, `${'row\n'.repeat(60_000)}tail`]) {
+      const written = toolItem(whole)
+      if (written.body.kind !== 'tool-call') {
+        throw new Error('not a tool call')
+      }
+      const running = {
+        ...written.body,
+        state: 'running' as const,
+        output: journalToolPayload(whole, true)
+      }
+      const completed = { ...written.body, output: journalPayload(whole) }
+      expect(running.output.truncated).toBe(true)
+      expect(claudeRestoredItemBody(completed, running).output).toEqual(completed.output)
+    }
   })
 })
