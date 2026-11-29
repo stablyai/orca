@@ -2338,7 +2338,8 @@
     "fileMediaPreview": {
       "loadFailed": "Unable to load media",
       "downloading": "Downloading {{bytes}} of {{total}}",
-      "loading": "Loading media..."
+      "loading": "Loading media...",
+      "needsNewerOrca": "Previewing media needs a newer version."
     },
     "filePreviewBody": {
       "emptyFile": "Empty file",
@@ -2389,7 +2390,8 @@
       "openFailed": "Unable to open this PDF",
       "updateRequired": "Update Orca Mobile to open PDFs",
       "opening": "Opening PDF...",
-      "open": "Open PDF"
+      "open": "Open PDF",
+      "needsNewerOrca": "Opening PDFs needs a newer version."
     },
     "fileExplorerRow": {
       "loading": "Loading…",

@@ -2411,7 +2411,8 @@
     "fileMediaPreview": {
       "downloading": "Baixando {{bytes}} de {{total}}",
       "loadFailed": "Não foi possível carregar a mídia",
-      "loading": "Carregando mídia…"
+      "loading": "Carregando mídia…",
+      "needsNewerOrca": "A pré-visualização de mídia requer uma versão mais recente."
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "Não foi possível verificar a conexão SSH. Reconecte o host e tente novamente."
@@ -2478,7 +2479,8 @@
       "open": "Abrir PDF",
       "openFailed": "Não foi possível abrir este PDF",
       "opening": "Abrindo PDF…",
-      "updateRequired": "Atualize o Orca Mobile para abrir PDFs"
+      "updateRequired": "Atualize o Orca Mobile para abrir PDFs",
+      "needsNewerOrca": "Abrir PDFs requer uma versão mais recente."
     },
     "unsavedEditsOffer": {
       "changedSince": "Alterado no desktop desde suas edições de {{time}}",
