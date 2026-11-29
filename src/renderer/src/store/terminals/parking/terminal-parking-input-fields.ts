@@ -22,7 +22,7 @@ export type TerminalParkingInputs = Pick<
   | (typeof SEAM_PARKING_TAB_FIELDS)[number]
   | (typeof SEAM_PARKING_WORKSPACE_FIELDS)[number]
 > & {
-  terminalSshViewParking: boolean | undefined
+  settings: { terminalSshViewParking: boolean | undefined } | null
 }
 
 export function captureTerminalParkingInputs(state: AppState): TerminalParkingInputs {
@@ -38,7 +38,9 @@ export function captureTerminalParkingInputs(state: AppState): TerminalParkingIn
     runtimePaneTitlesByTabId: state.runtimePaneTitlesByTabId,
     pendingStartupByTabId: state.pendingStartupByTabId,
     sleepingAgentSessionsByPaneKey: state.sleepingAgentSessionsByPaneKey,
-    terminalSshViewParking: state.settings?.terminalSshViewParking
+    settings: state.settings
+      ? { terminalSshViewParking: state.settings.terminalSshViewParking }
+      : null
   }
 }
 
@@ -58,6 +60,6 @@ export function sameTerminalParkingInputs(
     previous.runtimePaneTitlesByTabId === state.runtimePaneTitlesByTabId &&
     previous.pendingStartupByTabId === state.pendingStartupByTabId &&
     previous.sleepingAgentSessionsByPaneKey === state.sleepingAgentSessionsByPaneKey &&
-    previous.terminalSshViewParking === state.settings?.terminalSshViewParking
+    previous.settings?.terminalSshViewParking === state.settings?.terminalSshViewParking
   )
 }

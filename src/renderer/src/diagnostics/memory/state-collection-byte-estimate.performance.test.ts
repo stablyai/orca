@@ -1,6 +1,6 @@
-// Fleet-scale diagnostics fix (#51986): estimateStateCollectionKB previously created an empty WeakSet per slice,
-// so any slice holding a back-reference to the root store (e.g. AgentStatusProjectionState.inputs)
-// walked the entire store and falsely reported ~35 MB while saturating NODE_BUDGET_PER_SLICE.
+// Fleet-scale diagnostics fixes (#51986, #52153): estimateStateCollectionKB previously created an empty WeakSet per slice,
+// so any slice holding a back-reference to the root store (#51986) or referencing sibling top-level slices (#52153)
+// walked the entire store and falsely reported ~35-66 MB while saturating NODE_BUDGET_PER_SLICE.
 import { describe, expect, it } from 'vitest'
 import { estimateStateCollectionKB } from './state-collection-byte-estimate'
 
