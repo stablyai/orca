@@ -6,6 +6,8 @@ import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { getAntigravityWindowsHome } from './native-windows-credentials'
 import { readAntigravityMacOSCredentialRevision } from './native-macos-credentials'
 import { forcesAntigravityFileStore } from './native-file-credentials'
+import { noteAgyLoginChanged } from './antigravity-chat-route'
+import { forgetAntigravityHostAcpChecks } from './antigravity-host-acp'
 
 const SETTLE_MS = 500
 const REWATCH_MS = 1000
@@ -123,6 +125,9 @@ async function publishChanges(): Promise<void> {
     seen.set(store.dir, next)
   }
   if (moved) {
+    // The cached sign-in answers vouched for the login agy held before.
+    noteAgyLoginChanged()
+    forgetAntigravityHostAcpChecks()
     loginRevision += 1
     for (const follower of followers) {
       follower(loginRevision)
