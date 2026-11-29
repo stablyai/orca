@@ -132,6 +132,44 @@ export function SettingsGroupNestedRows({
   )
 }
 
+// Past this many rows a per-item list scrolls inside its card instead of growing the page.
+export const SETTINGS_GROUP_SCROLL_ROW_LIMIT = 5
+
+/**
+ * Rows of a list that grows with every item (one per agent, say). Up to the limit they render
+ * as plain rows; past it they scroll under `maxHeightClassName`, which the caller sets to
+ * exactly `SETTINGS_GROUP_SCROLL_ROW_LIMIT` of its standard rows, rules included.
+ */
+export function SettingsGroupScrollRows({
+  rowCount,
+  maxHeightClassName,
+  children
+}: {
+  rowCount: number
+  maxHeightClassName: string
+  children?: React.ReactNode
+}): React.JSX.Element {
+  if (rowCount <= SETTINGS_GROUP_SCROLL_ROW_LIMIT) {
+    return <>{children}</>
+  }
+  return (
+    // Why: the scroller bleeds to the card edges so the bar sits in the card's right inset. The
+    // container gives 100cqi = the scroller's full width while 100% = its width minus a classic
+    // scrollbar, so the end padding shrinks by exactly the bar and rows keep the card's columns.
+    <div data-settings-scroll-rows="" className={cn(SETTINGS_GROUP_BLEED_CLASS, '@container')}>
+      <div
+        // Why: scroll-py-3 keeps a Tab-focused control and its ring clear of the scroller edge.
+        className={cn(
+          'scrollbar-sleek scroll-py-3 overflow-y-auto overscroll-contain',
+          maxHeightClassName
+        )}
+      >
+        <div className="ps-5 pe-[max(0px,calc(1.25rem_-_100cqi_+_100%))]">{children}</div>
+      </div>
+    </div>
+  )
+}
+
 /** A titled block inside a group's card; its rows keep the card's inset and rules. */
 export function SettingsGroupSubsection({
   id,
