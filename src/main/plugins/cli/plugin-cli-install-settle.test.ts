@@ -336,7 +336,8 @@ describe('settlePluginCliCandidate approval owed after a landed update', () => {
       ),
       data: { installed: { version: '1.1.0' }, why: approvalCarryOverWhy('1.0.0') }
     })
-    expect((failure as Error).message).toContain(approvalCarryOverWhy('1.0.0'))
-    expect((failure as Error).message).not.toContain('different repository')
+    const message = failure instanceof Error ? failure.message : ''
+    expect(message).toContain(approvalCarryOverWhy('1.0.0'))
+    expect(message).not.toContain('different repository')
   })
 })
