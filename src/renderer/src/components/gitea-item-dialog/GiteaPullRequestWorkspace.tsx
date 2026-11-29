@@ -5,13 +5,19 @@ import { ArrowRight, ExternalLink, GitPullRequest, LoaderCircle, Send, X } from 
 import { giteaApiFor } from '@/runtime/repository-gitea/gitea-owner-api'
 import { toast } from 'sonner'
 import { VisuallyHidden } from 'radix-ui'
+import { GiteaPrActions } from '@/components/gitea-item-dialog/gitea-pr-actions'
 import { GiteaPrMergeButton } from '@/components/gitea-item-dialog/gitea-pr-merge-button'
+import { GiteaPrTitle } from '@/components/gitea-item-dialog/gitea-pr-title'
 import { GiteaPrTabBody } from '@/components/gitea-item-dialog/gitea-pr-tab-body'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
-import type { GiteaMergeMethod, GiteaWorkItem } from '../../../../shared/gitea/gitea-types'
+import type {
+  GiteaMergeMethod,
+  GiteaPullRequestUpdate,
+  GiteaWorkItem
+} from '../../../../shared/gitea/gitea-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { GiteaWorkspaceSelection } from './GiteaIssueWorkspace'
 import { scoped } from './gitea-pr-request-scope'
@@ -95,6 +101,37 @@ function GiteaPullRequestWorkspaceContent({
     setSubmitting(false)
   }, [commentDraft, item, scope, submitting, setComments])
 
+  const refreshDetail = useCallback(async (): Promise<void> => {
+    if (!scope || !item) {
+      return
+    }
+    refreshAfterGiteaWrite(
+      () => giteaApiFor(scope).prDetail(scoped(scope, { number: item.number })),
+      (next) => next && setDetail(next),
+      translate(
+        'auto.components.GiteaPullRequestWorkspace.detailRefreshFailed',
+        'Saved. Refresh to see the change.'
+      )
+    )
+  }, [item, scope, setDetail])
+
+  const saveUpdate = useCallback(
+    async (updates: GiteaPullRequestUpdate): Promise<boolean> => {
+      if (!scope || !item) {
+        return false
+      }
+      const saved = await runGiteaMutation(
+        () => giteaApiFor(scope).prUpdate(scoped(scope, { number: item.number, updates })),
+        translate('auto.components.gitea.pr.actions.updateFailed', 'Failed to update pull request.')
+      )
+      if (saved) {
+        await refreshDetail()
+      }
+      return saved
+    },
+    [item, refreshDetail, scope]
+  )
+
   const handleMerge = useCallback(
     async (method: GiteaMergeMethod): Promise<void> => {
       if (!scope || !item || merging) {
@@ -148,7 +185,7 @@ function GiteaPullRequestWorkspaceContent({
   )
 
   const state = detail?.state ?? (item?.state === 'merged' ? 'merged' : item?.state) ?? 'open'
-  const body = detail?.body?.trim()
+  const body = detail?.body
   const tabs: { id: Tab; label: string; count?: number }[] = [
     {
       id: 'conversation',
@@ -245,9 +282,11 @@ function GiteaPullRequestWorkspaceContent({
                     </span>
                     {loading ? <LoaderCircle className="size-3 animate-spin" /> : null}
                   </div>
-                  <h2 className="mt-1 text-[20px] font-semibold leading-tight text-foreground">
-                    {item.title}
-                  </h2>
+                  <GiteaPrTitle
+                    title={detail?.title ?? item.title}
+                    editable={detail !== null && state !== 'merged'}
+                    onSave={(title) => saveUpdate({ title })}
+                  />
                 </div>
               </div>
               <div className="mt-2 flex items-center gap-1">
@@ -269,13 +308,21 @@ function GiteaPullRequestWorkspaceContent({
                     ) : null}
                   </button>
                 ))}
-                {state === 'open' ? (
-                  <GiteaPrMergeButton
-                    mergeable={detail?.mergeable}
-                    merging={merging}
-                    onMerge={(method) => void handleMerge(method)}
+                <div className="ml-auto flex items-center gap-1">
+                  <GiteaPrActions
+                    scope={scope}
+                    number={item.number}
+                    detail={detail}
+                    onChanged={refreshDetail}
                   />
-                ) : null}
+                  {state === 'open' ? (
+                    <GiteaPrMergeButton
+                      mergeable={detail?.mergeable}
+                      merging={merging}
+                      onMerge={(method) => void handleMerge(method)}
+                    />
+                  ) : null}
+                </div>
               </div>
             </div>
 
@@ -283,6 +330,8 @@ function GiteaPullRequestWorkspaceContent({
               <GiteaPrTabBody
                 tab={tab}
                 body={body}
+                bodyEditable={detail !== null}
+                onSaveBody={(nextBody) => saveUpdate({ body: nextBody })}
                 comments={comments}
                 files={files}
                 totalChangedFiles={detail?.changedFiles}

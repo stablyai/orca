@@ -19,7 +19,9 @@ import {
   GiteaReferenceUrlParams,
   GiteaRepoSelector,
   GiteaServerIdParams,
+  GiteaSubmitPullRequestReview,
   GiteaUpdateIssue,
+  GiteaUpdatePullRequest,
   GiteaWorkItemsList
 } from '../../../../../../shared/rpc-contract/source-control/gitea-params'
 
@@ -134,6 +136,18 @@ export const GITEA_METHODS = [
     permission: 'workspace',
     params: GiteaMergePullRequest,
     handler: async (params, { runtime }) => runtime.mergeGiteaRepoPullRequest(params)
+  }),
+  defineMethod({
+    name: 'gitea.prUpdate',
+    permission: 'workspace',
+    params: GiteaUpdatePullRequest,
+    handler: async (params, { runtime }) => runtime.updateGiteaRepoPullRequest(params)
+  }),
+  defineMethod({
+    name: 'gitea.prSubmitReview',
+    permission: 'workspace',
+    params: GiteaSubmitPullRequestReview,
+    handler: async (params, { runtime }) => runtime.submitGiteaRepoPullRequestReview(params)
   }),
   defineMethod({
     name: 'gitea.prReviewComments',
