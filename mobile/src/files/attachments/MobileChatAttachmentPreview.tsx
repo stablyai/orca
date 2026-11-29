@@ -123,14 +123,17 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
             )}
       </Text>
       {error === TEXT_ATTACHMENT_HOST_UPDATE_ERROR ? (
-        <HostUpdateNotice
-          variant="row"
-          hostId={params.hostId}
-          feature={t(
-            'chat.textAttachmentPreview.hostUpdateFeature',
-            'Text attachments need a newer version.'
-          )}
-        />
+        // Announced as the error line was, so a screen reader hears why the attachment stayed empty.
+        <View accessibilityRole="alert">
+          <HostUpdateNotice
+            variant="row"
+            hostId={params.hostId}
+            feature={t(
+              'chat.textAttachmentPreview.hostUpdateFeature',
+              'Text attachments need a newer version.'
+            )}
+          />
+        </View>
       ) : error ? (
         <Text accessibilityRole="alert" style={styles.errorText}>
           {formatAttachmentPreviewError(error, t)}
