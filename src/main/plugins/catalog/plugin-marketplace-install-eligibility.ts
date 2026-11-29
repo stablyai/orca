@@ -13,6 +13,9 @@ import type {
   PluginMarketplaceService
 } from './plugin-marketplace-service'
 
+/** What the approval and install fences read: the live catalog, under the source's snapshot lock. */
+type CatalogSnapshotReader = Pick<PluginMarketplaceService, 'withSourceSnapshot' | 'findPlugin'>
+
 export const CATALOG_REFRESH_PENDING =
   'The plugin catalog is still updating. Try again in a moment.'
 
@@ -60,7 +63,7 @@ export type StagedInstallRequirements = { hostVersion: string; manifest: PluginM
  *  so the refreshed release is checked against the staged manifest here, with the same rules a
  *  fresh install applies, before anything is written. */
 export function withMarketplaceInstallEligibility<T>(
-  marketplace: PluginMarketplaceService,
+  marketplace: CatalogSnapshotReader,
   expected: CatalogOffer,
   staged: StagedInstallRequirements,
   write: () => T | Promise<T>
@@ -102,7 +105,7 @@ export function withMarketplaceInstallEligibility<T>(
 
 /** Approval grants the installed bytes a configured catalog still lists, not its historical revision. */
 export function withInstalledMarketplaceEligibility(
-  marketplace: PluginMarketplaceService,
+  marketplace: CatalogSnapshotReader,
   userDataPath: string,
   pluginKey: string,
   write: (installed: PluginLockEntry) => void

@@ -9,7 +9,7 @@ import { PluginMarketplaceInstaller } from './plugin-marketplace-installer'
 import { refreshInstalledPluginCatalog } from './plugin-marketplace-shared-refresh'
 import { installCatalogReleaseWithApproval } from './plugin-update-approval'
 import * as pluginGit from '../installation/plugin-git-repository'
-import * as pluginAtomicWrite from '../installation/plugin-atomic-file-write'
+import * as pluginAtomicWrite from '../../filesystem/windows-rename-retry'
 import { installPluginFromMarketplace } from '../installation/plugin-install'
 import {
   discoverPlugins,
@@ -121,24 +121,22 @@ it.each([
       fetcher: () => nextFetch
     })
     if (afterStaging) {
-      const rename = pluginAtomicWrite.renamePluginFileWithWindowsRetry
-      vi.spyOn(pluginAtomicWrite, 'renamePluginFileWithWindowsRetry').mockImplementation(
-        async (from, to) => {
-          await rename(from, to)
-          if (from.endsWith('.staging')) {
-            nextFetch = Promise.resolve({
-              marketplaceCommit: 'd'.repeat(40),
-              marketplace: {
-                ...cached.marketplace,
-                plugins: offer.startsWith('withdrawn')
-                  ? []
-                  : [{ ...ENTRY, source: { ...ENTRY.source, ref: 'next' } }]
-              }
-            })
-            await marketplace.refreshSource(source.id)
-          }
+      const rename = pluginAtomicWrite.renameWithWindowsRetry
+      vi.spyOn(pluginAtomicWrite, 'renameWithWindowsRetry').mockImplementation(async (from, to) => {
+        await rename(from, to)
+        if (from.endsWith('.staging')) {
+          nextFetch = Promise.resolve({
+            marketplaceCommit: 'd'.repeat(40),
+            marketplace: {
+              ...cached.marketplace,
+              plugins: offer.startsWith('withdrawn')
+                ? []
+                : [{ ...ENTRY, source: { ...ENTRY.source, ref: 'next' } }]
+            }
+          })
+          await marketplace.refreshSource(source.id)
         }
-      )
+      })
     }
     const installer = new PluginMarketplaceInstaller({
       marketplace,

@@ -225,7 +225,7 @@ export function updateAllApprovalError(result: PluginCliUpdateAllResult): Plugin
   return new PluginCliError(PLUGIN_APPROVAL_REQUIRED_CODE, lines.join('\n'), {
     ...result,
     nextSteps: [
-      'Each update below grows access or comes from a different repository. Confirm with your user first.',
+      'Confirm with your user before approving any plugin listed above, and use the reason given for each.',
       ...result.approvals.map(
         (request) =>
           `To approve ${request.pluginKey}, run: orca plugin update ${request.pluginKey} ${request.approveFlag}`

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { PLUGIN_CONTENT_HASH_PATTERN } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import * as pluginGit from '../installation/plugin-git-repository'
-import * as atomicWrite from '../installation/plugin-atomic-file-write'
+import * as atomicWrite from '../../filesystem/windows-rename-retry'
 import { PluginMarketplaceInstaller } from './plugin-marketplace-installer'
 import {
   createMarketplaceReviewFixture,
@@ -44,15 +44,13 @@ it.each(['fresh', 'installed', 'rollback'] as const)(
     const before = await installer.rollbackVersion(REVIEW_KEY)
     expect(before).toBe(hasRollback ? '1.0.0' : null)
     const preview = await installer.preview(f.source.id, REVIEW_KEY)
-    const rename = atomicWrite.renamePluginFileWithWindowsRetry
-    vi.spyOn(atomicWrite, 'renamePluginFileWithWindowsRetry').mockImplementation(
-      async (from, to) => {
-        await rename(from, to)
-        if (from.endsWith('.staging')) {
-          await f.refresh([])
-        }
+    const rename = atomicWrite.renameWithWindowsRetry
+    vi.spyOn(atomicWrite, 'renameWithWindowsRetry').mockImplementation(async (from, to) => {
+      await rename(from, to)
+      if (from.endsWith('.staging')) {
+        await f.refresh([])
       }
-    )
+    })
     expect(await installer.install(preview)).toEqual({
       ok: false,
       error: 'marketplace changed after preview; review the plugin again'

@@ -3,8 +3,9 @@ import { gitUrlPluginPublisher } from './plugin-publisher-derivation'
 
 /** Where a CLI install comes from, as Orca read it; shown so a person can judge the author. */
 export type PluginInstallSourceInfo = {
-  kind: 'catalog' | 'git' | 'local-path'
-  /** Only Orca's official catalog vouches for an author. */
+  /** `bundled`: the copy Orca ships with, which names no repository or folder. */
+  kind: 'catalog' | 'git' | 'local-path' | 'bundled'
+  /** Only Orca's official catalog vouches for an author; Orca vouches for its own bundled copy. */
   official: boolean
   /** The publisher Orca installs as: the repository owner or the catalog listing, never the manifest. */
   publisher: string | null
@@ -77,13 +78,33 @@ export function requestedSourceLine(source: PluginInstallSourceInfo): string {
   const from =
     source.kind === 'local-path'
       ? `the folder ${source.path ?? '(unknown)'} on the Orca host`
-      : gitSourceDescription(source)
+      : source.kind === 'bundled'
+        ? 'the copy bundled with Orca'
+        : gitSourceDescription(source)
   return `Requested from ${from}. Its files match the installed copy, so the installed source above was kept.`
+}
+
+/** A bundled copy is Orca's own, so it names no repository and needs no trust warning. */
+export function bundledInstallSourceInfo(): PluginInstallSourceInfo {
+  return {
+    kind: 'bundled',
+    official: true,
+    publisher: null,
+    repository: null,
+    url: null,
+    ref: null,
+    commit: null,
+    path: null,
+    catalog: null
+  }
 }
 
 /** Lines naming the source; non-official ones add the same warning the install dialog gives. */
 export function pluginInstallSourceLines(source: PluginInstallSourceInfo): string[] {
   const lines: string[] = []
+  if (source.kind === 'bundled') {
+    return ['Source: bundled with Orca.']
+  }
   if (source.kind === 'local-path') {
     lines.push(`Source: the folder ${source.path ?? '(unknown)'} on the Orca host.`)
   } else {

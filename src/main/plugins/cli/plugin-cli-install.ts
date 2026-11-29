@@ -1,6 +1,7 @@
 import {
   buildPluginApprovalRequest,
   pluginNeedsCliApproval,
+  approvalCarryOverWhy,
   PLUGIN_APPROVAL_STALE_CODE,
   PLUGIN_INSTALL_FAILED_CODE,
   PluginApprovalRequiredError,
@@ -139,6 +140,7 @@ async function candidateFor(
 async function afterInstallFailure(
   deps: PluginCliInstallDeps,
   candidate: PluginCliInstallCandidate,
+  approvedVersion: string | null,
   error: unknown
 ): Promise<unknown> {
   const lockfile = await deps.catalogs.installer.readInstallLockfile().catch(() => null)
@@ -148,7 +150,13 @@ async function afterInstallFailure(
   }
   if (error instanceof PluginApprovalRequiredError) {
     return new PluginApprovalRequiredError(
-      { ...error.data, installed: { version: entry.version }, source: candidate.source },
+      {
+        ...error.data,
+        installed: { version: entry.version },
+        source: candidate.source,
+        // Why: the only approval still owed after the write is one the approved version could not carry over.
+        ...(approvedVersion ? { why: approvalCarryOverWhy(approvedVersion) } : {})
+      },
       error.code === PLUGIN_APPROVAL_STALE_CODE
     )
   }
@@ -221,7 +229,7 @@ export async function settlePluginCliCandidate(
     approve: (key, reviewedFingerprint) =>
       applyConsent({ pluginKey: key, reviewedFingerprint, decision: 'approve' })
   }).catch(async (error: unknown) => {
-    throw await afterInstallFailure(deps, candidate, error)
+    throw await afterInstallFailure(deps, candidate, predecessor?.manifest.version ?? null, error)
   })
   if (!outcome.ok) {
     throw installFailed(`Could not install ${pluginKey}: ${outcome.error}`, { pluginKey })
@@ -239,25 +247,29 @@ export async function settlePluginCliCandidate(
             action,
             caller: deps.caller
           }).catch(async (error: unknown) => {
-            throw await afterInstallFailure(deps, candidate, error)
+            throw await afterInstallFailure(
+              deps,
+              candidate,
+              predecessor?.manifest.version ?? null,
+              error
+            )
           })
   // Why: identical bytes keep the record they were first published under, so the report names that source.
   const record = (await deps.catalogs.installer.readInstallLockfile().catch(() => null))?.plugins[
     pluginKey
   ]
-  const recorded = record?.contentHash === outcome.contentHash ? recordedSourceInfo(record) : null
   const kept =
-    record && recorded && recordDiffersFromRequest(record, candidate)
-      ? { commit: record.resolvedCommit, source: recorded }
+    record?.contentHash === outcome.contentHash && recordDiffersFromRequest(record, candidate)
+      ? record
       : null
   return {
     pluginKey,
     version: outcome.version,
     previousVersion: previous?.version ?? null,
     contentHash: outcome.contentHash,
-    resolvedCommit: kept ? kept.commit : outcome.resolvedCommit,
+    resolvedCommit: kept ? kept.resolvedCommit : outcome.resolvedCommit,
     approval,
-    source: kept ? kept.source : candidate.source,
+    source: kept ? recordedSourceInfo(kept) : candidate.source,
     ...(kept ? { requestedSource: candidate.source } : {})
   }
 }

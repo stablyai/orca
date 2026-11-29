@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { revokePluginConsent } from '../activation/plugin-enablement'
 import { uninstallInstalledPlugin } from '../installation/plugin-uninstall'
 import * as pluginGit from '../installation/plugin-git-repository'
-import * as atomicWrite from '../installation/plugin-atomic-file-write'
+import * as atomicWrite from '../../filesystem/windows-rename-retry'
 import { PluginMarketplaceInstaller } from './plugin-marketplace-installer'
 import {
   createMarketplaceReviewFixture,
@@ -37,8 +37,8 @@ it('settles a repository move and real uninstall without awaiting lifecycle unde
   })
   const staged = Promise.withResolvers<void>()
   const releaseStage = Promise.withResolvers<void>()
-  const rename = atomicWrite.renamePluginFileWithWindowsRetry
-  vi.spyOn(atomicWrite, 'renamePluginFileWithWindowsRetry').mockImplementation(async (from, to) => {
+  const rename = atomicWrite.renameWithWindowsRetry
+  vi.spyOn(atomicWrite, 'renameWithWindowsRetry').mockImplementation(async (from, to) => {
     await rename(from, to)
     if (from.endsWith('.staging')) {
       staged.resolve()

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  approvalCarryOverWhy,
   buildPluginApprovalRequest,
   PLUGIN_APPROVAL_REQUIRED_CODE,
   type PluginApprovalRequest
@@ -84,5 +85,30 @@ describe('updateAllApprovalError', () => {
     expect(error?.message).toContain(
       `1 plugin update(s) installed, but their approval is still pending:\n- samples.demo 1.1.0 is installed. It now comes from a different repository: github.com/old/demo → github.com/samples/demo. Fingerprint: ${landed.approvalFingerprint}`
     )
+  })
+
+  it('names the carry-over reason for a landed install and never blames access growth or a move', () => {
+    const request: PluginApprovalRequest = {
+      ...buildPluginApprovalRequest(
+        {
+          pluginKey: 'samples.demo',
+          manifest,
+          consentFingerprint: 'fingerprint',
+          contentIdentity: 'new-hash',
+          isDev: false
+        },
+        'update'
+      ),
+      installed: { version: '1.1.0' },
+      why: approvalCarryOverWhy('1.0.0')
+    }
+    const error = updateAllApprovalError(resultWith([request]))
+
+    expect(error?.message).toContain(
+      `samples.demo 1.1.0 is installed. ${approvalCarryOverWhy('1.0.0')} Fingerprint: ${request.approvalFingerprint}`
+    )
+    expect(error?.message).not.toContain('grows access')
+    expect(error?.message).not.toContain('different repository')
+    expect(JSON.stringify(error?.data)).not.toContain('grows access')
   })
 })

@@ -179,7 +179,6 @@ export class PluginMarketplaceInstaller {
     }
     let previousVersion: string | null = null
     let repositoryMoved = false
-    let consentRevoked = false
     const { installPluginFromMarketplace } = await import('../installation/plugin-install')
     const result = await installPluginFromMarketplace({
       pluginsDir: getUserPluginsDir(this.userDataPath),
@@ -206,7 +205,6 @@ export class PluginMarketplaceInstaller {
           { hostVersion: this.hostVersion, manifest: staged },
           () => {
             if (repositoryMoved) {
-              consentRevoked = true
               this.revokeConsent(preview.pluginKey)
             }
             return publish()
@@ -228,11 +226,7 @@ export class PluginMarketplaceInstaller {
         ? { expectedInstalledContentHash: options.expectedInstalledContentHash }
         : {})
     })
-    if (consentRevoked) {
-      await this.reconcileConsent().catch((error) =>
-        console.warn('[plugins] consent reconciliation failed:', error)
-      )
-    }
+    await (repositoryMoved ? this.reconcileConsent() : undefined)
     if (result.ok) {
       trackPluginInstalled({
         marketplaceUrl: sourceState.source.url,

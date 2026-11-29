@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
-import { installCatalogReleaseWithApproval } from '../catalog/plugin-update-approval'
 import {
+  installCatalogReleaseWithApproval,
+  readApprovedPredecessor,
+  readPreviewAccessGrowth
+} from '../catalog/plugin-update-approval'
+import {
+  approvalCarryOverWhy,
   buildPluginApprovalRequest,
   PLUGIN_APPROVAL_REQUIRED_CODE,
   PLUGIN_INSTALL_FAILED_CODE,
@@ -14,7 +19,7 @@ import type { PluginCliInstallCandidate } from './plugin-cli-install-candidates'
 // Why these three: settling reads only them, and the update is never a repository move or an access grant.
 vi.mock('../catalog/plugin-update-approval', () => ({
   installCatalogReleaseWithApproval: vi.fn(),
-  readApprovedPredecessor: () => null,
+  readApprovedPredecessor: vi.fn(() => null),
   readPreviewAccessGrowth: vi.fn()
 }))
 // Why: the post-write approval is the step under test; its outcome is set per case.
@@ -45,7 +50,11 @@ type InstalledFixture = {
   /** Where the lockfile says the installed bytes came from; defaults to the candidate's repository. */
   url?: string
   /** The commit the lockfile recorded; defaults to a commit that differs from the candidate's. */
-  commit?: string
+  commit?: string | null
+  /** The ref the lockfile recorded for a Git source; defaults to the candidate's `main`. */
+  ref?: string
+  /** A whole recorded source, e.g. the bundled copy; overrides `url` and `ref`. */
+  source?: { kind: 'bundled'; bundleId: string }
 }
 
 function lockOf(installed: InstalledFixture | null) {
@@ -56,8 +65,12 @@ function lockOf(installed: InstalledFixture | null) {
             pluginKey: PLUGIN_KEY,
             version: installed.version,
             contentHash: installed.contentHash,
-            resolvedCommit: installed.commit ?? 'a'.repeat(40),
-            source: { kind: 'git', url: installed.url ?? URL, ref: 'main' }
+            resolvedCommit: installed.commit === undefined ? 'a'.repeat(40) : installed.commit,
+            source: installed.source ?? {
+              kind: 'git',
+              url: installed.url ?? URL,
+              ref: installed.ref ?? 'main'
+            }
           }
         }
       : {}
@@ -254,5 +267,76 @@ describe('settlePluginCliCandidate when the bytes match an installed record', ()
     expect(outcome.source).toMatchObject({ url: URL, ref: 'main' })
     expect(outcome.requestedSource).toBeUndefined()
     expect(outcome.resolvedCommit).toBe('b'.repeat(40))
+  })
+})
+
+describe('settlePluginCliCandidate source reporting for a retained record', () => {
+  it('reports the record ref at the same commit and keeps the requested ref apart', async () => {
+    vi.mocked(installCatalogReleaseWithApproval).mockResolvedValueOnce(landedInstall(false))
+    const outcome = await settle(
+      { version: '1.1.0', contentHash: NEW_HASH, commit: 'b'.repeat(40), ref: 'v1.0.0' },
+      { action: 'install' }
+    )
+    expect(outcome.source).toMatchObject({ kind: 'git', url: URL, ref: 'v1.0.0' })
+    expect(outcome.requestedSource).toMatchObject({ kind: 'git', url: URL, ref: 'main' })
+    expect(outcome.resolvedCommit).toBe('b'.repeat(40))
+  })
+
+  it('reports the bundled copy as the installed source when the same bytes were bundled', async () => {
+    vi.mocked(installCatalogReleaseWithApproval).mockResolvedValueOnce(landedInstall(false))
+    const outcome = await settle(
+      {
+        version: '1.1.0',
+        contentHash: NEW_HASH,
+        commit: null,
+        source: { kind: 'bundled', bundleId: PLUGIN_KEY }
+      },
+      { action: 'install' }
+    )
+    expect(outcome.source).toMatchObject({ kind: 'bundled', official: true, url: null })
+    expect(outcome.requestedSource).toMatchObject({ kind: 'git', url: URL })
+    expect(outcome.resolvedCommit).toBeNull()
+  })
+})
+
+describe('settlePluginCliCandidate approval owed after a landed update', () => {
+  it('names the approved version whose approval did not carry over, not access growth or a move', async () => {
+    // Why: a same-access update from an approved version; only the carry-over could leave approval owed.
+    vi.mocked(readApprovedPredecessor).mockReturnValueOnce(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settling reads only the predecessor's version
+      { manifest: { version: '1.0.0' } } as never
+    )
+    vi.mocked(readPreviewAccessGrowth).mockResolvedValueOnce({
+      capabilities: [],
+      execution: null,
+      contributions: []
+    })
+    vi.mocked(installCatalogReleaseWithApproval).mockResolvedValueOnce(landedInstall(true))
+    const request = buildPluginApprovalRequest(
+      {
+        pluginKey: PLUGIN_KEY,
+        manifest: dataManifest,
+        consentFingerprint: 'fingerprint',
+        contentIdentity: NEW_HASH,
+        isDev: false
+      },
+      'update'
+    )
+    vi.mocked(approvePluginFromCli).mockRejectedValueOnce(new PluginApprovalRequiredError(request))
+    const failure = await failureOf(
+      settle(
+        { version: '1.1.0', contentHash: NEW_HASH },
+        { action: 'update', before: { version: '1.0.0', contentHash: 'old-hash' } }
+      )
+    )
+    expect(failure).toBeInstanceOf(PluginApprovalRequiredError)
+    expect(failure).toMatchObject({
+      message: expect.stringContaining(
+        'samples.demo 1.1.0 is installed, but its approval is still pending.'
+      ),
+      data: { installed: { version: '1.1.0' }, why: approvalCarryOverWhy('1.0.0') }
+    })
+    expect((failure as Error).message).toContain(approvalCarryOverWhy('1.0.0'))
+    expect((failure as Error).message).not.toContain('different repository')
   })
 })

@@ -10,7 +10,10 @@ import type {
   PluginLockEntry,
   PluginLockfile
 } from '../../../shared/plugins/installation/plugin-install-lockfile'
-import type { PluginInstallSourceInfo } from '../../../shared/plugins/installation/plugin-install-source-info'
+import {
+  bundledInstallSourceInfo,
+  type PluginInstallSourceInfo
+} from '../../../shared/plugins/installation/plugin-install-source-info'
 import { gitUrlPluginPublisher } from '../../../shared/plugins/installation/plugin-publisher-derivation'
 import type {
   PluginCliInstallCandidate,
@@ -85,8 +88,8 @@ export function installedRecordOf(
   return entry
 }
 
-/** Where the durable record says its bytes came from; null for a bundled record, which names no source. */
-export function recordedSourceInfo(entry: PluginLockEntry): PluginInstallSourceInfo | null {
+/** Where the durable record says its bytes came from, as the install report names a source. */
+export function recordedSourceInfo(entry: PluginLockEntry): PluginInstallSourceInfo {
   const { source } = entry
   const repository = (url: string, ref: string, path?: string): PluginInstallSourceInfo => ({
     kind: 'git',
@@ -101,7 +104,7 @@ export function recordedSourceInfo(entry: PluginLockEntry): PluginInstallSourceI
   })
   switch (source.kind) {
     case 'bundled':
-      return null
+      return bundledInstallSourceInfo()
     case 'local-path':
       return {
         kind: 'local-path',
@@ -125,13 +128,21 @@ export function recordedSourceInfo(entry: PluginLockEntry): PluginInstallSourceI
   }
 }
 
-/** True when the record names another repository or commit than the requested install did. */
+/** True when the record's source is not the requested one: another repository, folder, kind, commit or ref. */
 export function recordDiffersFromRequest(
   entry: PluginLockEntry,
   candidate: PluginCliInstallCandidate
 ): boolean {
-  return (
-    pluginInstallMove(entry.source, candidate.location) !== null ||
-    entry.resolvedCommit !== candidate.resolvedCommit
-  )
+  if (pluginInstallMove(entry.source, candidate.location) !== null) {
+    return true
+  }
+  if (entry.resolvedCommit !== candidate.resolvedCommit) {
+    return true
+  }
+  const recorded = recordedSourceInfo(entry)
+  if (recorded.kind !== candidate.source.kind) {
+    return true
+  }
+  // Why both named: an empty ref is the default branch, which the record and the request may name differently.
+  return Boolean(recorded.ref && candidate.source.ref && recorded.ref !== candidate.source.ref)
 }

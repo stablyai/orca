@@ -40,6 +40,7 @@ export type PluginCliCatalogs = {
     | 'refreshAll'
     | 'addSource'
     | 'removeSource'
+    | 'withSourceSnapshot'
   >
   installer: Pick<
     PluginMarketplaceInstaller,

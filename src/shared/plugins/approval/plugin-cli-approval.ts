@@ -231,6 +231,11 @@ export function updateLines(update: PluginApprovalUpdateInfo, version: string): 
   return lines
 }
 
+/** The reason an approval is owed after the write: the approved version's approval did not carry over. */
+export function approvalCarryOverWhy(approvedVersion: string): string {
+  return `Orca could not carry the approval for ${approvedVersion} over to this version, so it needs approval again.`
+}
+
 /** One message for humans; agents read `data` instead. */
 export function formatPluginApprovalMessage(request: PluginApprovalRequest, stale = false): string {
   const lead = stale

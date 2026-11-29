@@ -200,9 +200,8 @@ export class PluginMarketplaceService {
   }
 
   /** Installation must settle the refresh a cached preview skipped, without fetching again. */
-  async waitForSourceRefresh(sourceId: string): Promise<void> {
-    await waitForMarketplaceSourceRefresh(this.refreshChains.get(sourceId))
-  }
+  readonly waitForSourceRefresh = (sourceId: string): Promise<void> =>
+    waitForMarketplaceSourceRefresh(this.refreshChains.get(sourceId))
 
   withSourceSnapshot<T>(sourceId: string, write: () => T | Promise<T>): Promise<T> {
     return this.store.withSnapshot(sourceId, write)

@@ -145,6 +145,51 @@ describe('orca plugin update --all', () => {
     expect(output).not.toContain(`Source: github.com/acme/good`)
   })
 
+  it('names the record ref and the requested ref apart when the commit matches', async () => {
+    const kept = {
+      ...UPDATED,
+      source: { ...UPDATED.source, ref: 'v1.1.0' },
+      requestedSource: { ...UPDATED.source, ref: 'main' }
+    }
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+
+    expect(
+      await updateAll(async () => ({ result: { updates: [kept], approvals: [], failed: [] } }))
+    ).toBeNull()
+    const output = String(write.mock.calls[0]?.[0])
+    expect(output).toContain(`Source: github.com/acme/good (v1.1.0) at commit ${'d'.repeat(12)}.`)
+    expect(output).toContain(
+      `Requested from github.com/acme/good (main) at commit ${'d'.repeat(12)}. Its files match the installed copy, so the installed source above was kept.`
+    )
+  })
+
+  it('names the bundled copy as the installed source and the requested repository apart', async () => {
+    const kept = {
+      ...UPDATED,
+      source: {
+        kind: 'bundled',
+        official: true,
+        publisher: null,
+        repository: null,
+        url: null,
+        ref: null,
+        commit: null,
+        path: null,
+        catalog: null
+      },
+      requestedSource: UPDATED.source
+    }
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+
+    expect(
+      await updateAll(async () => ({ result: { updates: [kept], approvals: [], failed: [] } }))
+    ).toBeNull()
+    const output = String(write.mock.calls[0]?.[0])
+    expect(output).toContain('Source: bundled with Orca.')
+    expect(output).toContain('Requested from github.com/acme/good (v1.1.0) at commit ')
+    expect(output).not.toContain('Source: github.com/acme/good')
+  })
+
   it('prints every row when nothing failed', async () => {
     const result = { updates: [UPDATED, PINNED], approvals: [], failed: [] }
     const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
