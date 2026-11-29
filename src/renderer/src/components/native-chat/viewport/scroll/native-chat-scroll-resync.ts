@@ -79,6 +79,24 @@ export function useNativeChatScrollResync({
     [readVirtualOffset]
   )
 
+  /**
+   * The target of a restore that landed short of it, once the scroller can reach it. The
+   * virtualizer adopts the clamped landing, so it no longer holds the target; a scroller that
+   * moved since the attempt means the reader took over and the target is gone.
+   */
+  const pendingRestoreTarget = useCallback((scroller: HTMLElement): number | null => {
+    const pending = lastRestoreRef.current
+    if (!pending) {
+      return null
+    }
+    if (pending.target <= pending.domOffset || pending.domOffset !== scroller.scrollTop) {
+      lastRestoreRef.current = null
+      return null
+    }
+    const range = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+    return pending.target <= range ? pending.target : null
+  }, [])
+
   return useCallback(() => {
     const element = scrollRef.current
     if (!element || !isVisibleRef.current) {
@@ -87,8 +105,10 @@ export function useNativeChatScrollResync({
     if (isAlignPending() || frameRef.current !== null) {
       return
     }
-    // The scroller and the virtualizer agree: the reader's offset is intact.
-    if (resolveTarget(element) === null) {
+    // The scroller and the virtualizer agree: the reader's offset is intact, unless a restore
+    // landed short of its target and the scroller can reach that target now.
+    const target = resolveTarget(element) ?? pendingRestoreTarget(element)
+    if (target === null) {
       return
     }
     if (!hasMeasurableViewport(element) || hasPendingProgrammaticScroll(element.scrollTop)) {
@@ -105,7 +125,7 @@ export function useNativeChatScrollResync({
       if (isAlignPending() || hasPendingProgrammaticScroll(current.scrollTop)) {
         return
       }
-      const target = resolveTarget(current)
+      const target = resolveTarget(current) ?? pendingRestoreTarget(current)
       if (target === null) {
         return
       }
@@ -127,7 +147,14 @@ export function useNativeChatScrollResync({
         range
       }
     })
-  }, [hasPendingProgrammaticScroll, isAlignPending, resolveTarget, restoreScrollOffset, scrollRef])
+  }, [
+    hasPendingProgrammaticScroll,
+    isAlignPending,
+    pendingRestoreTarget,
+    resolveTarget,
+    restoreScrollOffset,
+    scrollRef
+  ])
 }
 
 export function useNativeChatTranscriptScrollResync({
