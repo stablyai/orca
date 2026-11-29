@@ -34,6 +34,7 @@ import {
 import { HostOrcaUpdateSheet } from './HostOrcaUpdateSheet'
 import { offeredOrcaVersion } from './host-orca-update-snapshot'
 import {
+  discardHostOrcaUpdate,
   downloadHostOrcaUpdate,
   readHostOrcaUpdate,
   refreshHostOrcaRestartImpact,
@@ -182,6 +183,10 @@ export function HostUpdatesSection(props: {
     />
   )
   const openSheet = () => {
+    // A failure the computer has since moved past would hide the newer offer this row shows.
+    if (orca.entry?.phase === 'failed' && !entryOutstanding) {
+      discardHostOrcaUpdate(hostId)
+    }
     setSheetOpen(true)
     // The confirm names what's running now, not when the download finished.
     if (orca.entry?.phase === 'downloaded') {

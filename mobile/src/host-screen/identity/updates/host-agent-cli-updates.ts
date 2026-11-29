@@ -256,6 +256,8 @@ function settleAnswer(
 ): void {
   if (answer.answered) {
     settleRun(hostId, entry, agent, answer.result, target)
+    // As after an answer in time: another client may have updated a CLI meanwhile.
+    void checkEntry(hostId, entry, entry.client ?? client, true)
     return
   }
   const row = entry.state.runs[agent]

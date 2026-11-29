@@ -291,10 +291,27 @@ export function forgetHostOrcaUpdate(hostId: string): void {
 
 /** Forgets a finished update once its sheet closes (by this phone, or found current); a running one keeps going. */
 export function settleHostOrcaUpdate(hostId: string): void {
+  const { busy, entry, snapshot } = read(hostId)
+  if (busy || !entry || (entry.phase !== 'updated' && entry.phase !== 'current')) {
+    return
+  }
+  const owner = ownerOf(hostId)
+  // The version the stage verified outlives the entry, until a fresh status read replaces it.
+  if (snapshot && entry.currentVersion && entry.currentVersion !== snapshot.appVersion) {
+    showSnapshot(hostId, owner, startSnapshotRead(owner), {
+      ...snapshot,
+      appVersion: entry.currentVersion,
+      runtimeId: entry.runtimeId ?? snapshot.runtimeId,
+      status: { state: 'idle' }
+    })
+  }
+  write(hostId, (update) => ({ ...update, entry: null, impact: null }), owner)
+}
+
+/** Drops a failed update whose version the computer has since reached, so a newer offer starts fresh. */
+export function discardHostOrcaUpdate(hostId: string): void {
   write(hostId, (update) =>
-    update.busy ||
-    !update.entry ||
-    (update.entry.phase !== 'updated' && update.entry.phase !== 'current')
+    update.busy || update.entry?.phase !== 'failed'
       ? update
       : { ...update, entry: null, impact: null }
   )
