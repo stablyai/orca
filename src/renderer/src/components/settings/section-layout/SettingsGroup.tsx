@@ -255,11 +255,11 @@ function CappedSettingsRows({
         </div>
       </div>
       {scrollerFocusable ? (
-        // Why: the scroller's own ring would run to the card edges and scroll with nothing; this
-        // one stays put just outside the row column, drawn inset so the card cannot clip it.
+        // Why: the scroller's own ring would run to the card edges; this one stays put with 6px
+        // clear of the row column, ends at the scrollbar gutter and is inset so nothing clips it.
         <span
           aria-hidden
-          className="pointer-events-none absolute inset-y-0 left-4 right-4 rounded-md peer-focus-visible:ring-[3px] peer-focus-visible:ring-inset peer-focus-visible:ring-ring/50"
+          className="pointer-events-none absolute inset-y-1 left-3 right-3 rounded-md peer-focus-visible:ring-2 peer-focus-visible:ring-inset peer-focus-visible:ring-ring/50"
         />
       ) : null}
     </div>
