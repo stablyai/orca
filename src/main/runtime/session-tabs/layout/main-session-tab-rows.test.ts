@@ -29,9 +29,45 @@ const projected: MainSessionTabRows = {
 }
 
 describe('main session tab rows', () => {
-  it("takes a page's live state but keeps main's tab id, color, pin and selection", () => {
+  // No live guest: the saved row stands.
+  const NO_PAGE = { certificateFailure: null }
+  const own = { runtimePageIds: () => new Set<string>(), livePage: () => NO_PAGE }
+
+  it("a window page takes main's own page fields; a held row never freezes its saved state", () => {
+    const stale = browser({ url: 'https://old.example.com', title: 'Old', audible: true })
+    const held: RuntimeMobileSessionTabsSnapshot = {
+      ...projected,
+      publicationEpoch: 'gen-1',
+      snapshotVersion: 3,
+      tabs: [stale]
+    }
+    const savedRow = browser({
+      color: '#00ff00',
+      isPinned: true,
+      isActive: true,
+      url: 'https://new.example.com',
+      faviconUrl: 'https://new.example.com/saved.ico'
+    })
+    const saved: MainSessionTabRows = { ...projected, tabs: [savedRow] }
+    const rows = withMainRowFacts(saved, {
+      ...own,
+      windowView: null,
+      held,
+      keepsRuntimePage: () => true,
+      livePage: () => ({ ...NO_PAGE, audioMuted: true })
+    })
+    expect(rows.tabs[0]).toEqual({
+      ...savedRow,
+      faviconUrl: 'https://new.example.com/saved.ico',
+      certificateFailure: null,
+      audioMuted: true
+    })
+  })
+
+  it("a runtime page takes its held row's live state but keeps main's tab id, color, pin and selection", () => {
     const live = browser({
-      id: 'window-row',
+      id: 'runtime-row',
+      browserPageId: 'page-1',
       url: 'https://example.com',
       faviconUrl: 'https://example.com/favicon.ico',
       audible: true,
@@ -39,10 +75,18 @@ describe('main session tab rows', () => {
       isPinned: false,
       isActive: false
     })
+    const held: RuntimeMobileSessionTabsSnapshot = {
+      ...projected,
+      publicationEpoch: 'headless:1',
+      snapshotVersion: 3,
+      tabs: [live]
+    }
     const rows = withMainRowFacts(projected, {
-      windowView: { activeGroupId: 'group-1', browserRows: [live] },
-      held: undefined,
-      keepsRuntimePage: () => false
+      ...own,
+      windowView: null,
+      held,
+      keepsRuntimePage: () => false,
+      runtimePageIds: () => new Set(['browser-1'])
     })
     expect(rows.tabs[0]).toMatchObject({
       id: 'tab-1',
@@ -52,6 +96,56 @@ describe('main session tab rows', () => {
       color: '#00ff00',
       isPinned: true,
       isActive: true
+    })
+  })
+
+  it('a live page with no icon yet shows none, never the saved one from before it navigated', () => {
+    const saved = browser({ faviconUrl: 'https://old.example.com/icon.ico' })
+    const rows = withMainRowFacts(
+      { ...projected, tabs: [saved] },
+      {
+        ...own,
+        windowView: null,
+        held: undefined,
+        keepsRuntimePage: () => false,
+        livePage: () => ({ ...NO_PAGE, faviconUrl: null, url: 'https://new.example.com' })
+      }
+    )
+    expect(rows.tabs[0]).toMatchObject({ faviconUrl: null, url: 'https://new.example.com' })
+  })
+
+  it('matches a desktop-saved runtime tab to its held row by page, once', () => {
+    // A saved tab names its page apart from itself; the runtime's own row names both by the page.
+    const savedTab = browser({ browserWorkspaceId: 'tab-record', browserPageId: 'page-7' })
+    const runtimeRow = browser({
+      id: 'page-7',
+      browserWorkspaceId: 'page-7',
+      browserPageId: 'page-7',
+      url: 'https://live.example.com',
+      loading: true
+    })
+    const held: RuntimeMobileSessionTabsSnapshot = {
+      ...projected,
+      publicationEpoch: 'headless:1',
+      snapshotVersion: 3,
+      tabs: [runtimeRow]
+    }
+    const rows = withMainRowFacts(
+      { ...projected, tabs: [savedTab] },
+      {
+        ...own,
+        windowView: null,
+        held,
+        keepsRuntimePage: () => true,
+        runtimePageIds: () => new Set(['page-7'])
+      }
+    )
+    expect(rows.tabs).toHaveLength(1)
+    expect(rows.tabs[0]).toMatchObject({
+      id: 'tab-1',
+      browserWorkspaceId: 'tab-record',
+      url: 'https://live.example.com',
+      loading: true
     })
   })
 
@@ -75,6 +169,7 @@ describe('main session tab rows', () => {
       tabs: [projected.tabs[0]!, clientPage]
     }
     const rows = withMainRowFacts(projected, {
+      ...own,
       windowView: null,
       held,
       keepsRuntimePage: (row) => row.placement?.kind === 'client'
@@ -83,6 +178,7 @@ describe('main session tab rows', () => {
     expect(rows.tabGroups?.[0]?.tabOrder).toEqual(['tab-1', 'client-page'])
     // A page the runtime no longer runs is not kept.
     const dropped = withMainRowFacts(projected, {
+      ...own,
       windowView: null,
       held,
       keepsRuntimePage: () => false
@@ -100,6 +196,7 @@ describe('main session tab rows', () => {
       tabs: [clientPage, projected.tabs[0]!]
     }
     const rows = withMainRowFacts(projected, {
+      ...own,
       windowView: null,
       held,
       keepsRuntimePage: (row) => row.id === 'client-page'

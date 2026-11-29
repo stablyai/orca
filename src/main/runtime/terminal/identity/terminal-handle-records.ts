@@ -30,3 +30,20 @@ export type TerminalHandleRecord = Readonly<{
   /** Issue-time stamp of the pane main bound a terminal handle for; read only by recoverTerminalPane. */
   issuedForPaneKey?: string
 }>
+
+const HANDLE_RECORD_FIELDS = [
+  'handle',
+  'runtimeId',
+  'rendererGraphEpoch',
+  'worktreeId',
+  'tabId',
+  'leafId',
+  'ptyId',
+  'ptyGeneration',
+  'issuedForPaneKey'
+] as const satisfies readonly (keyof TerminalHandleRecord)[]
+
+/** Whether two records issue the same handle to the same pane. */
+export function sameHandleRecord(left: TerminalHandleRecord, right: TerminalHandleRecord): boolean {
+  return HANDLE_RECORD_FIELDS.every((field) => left[field] === right[field])
+}

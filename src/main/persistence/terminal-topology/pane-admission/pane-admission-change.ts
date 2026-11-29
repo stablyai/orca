@@ -3,7 +3,10 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LoadedWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { patchStoredSession } from '../../../../shared/workspace-layout/persistence/workspace-layout-record-patch'
+import {
+  patchStoredSession,
+  type TouchedSessionRecords
+} from '../../../../shared/workspace-layout/persistence/workspace-layout-record-patch'
 import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { loadPaneCommandLayout, type PaneCommandIds } from './pane-admission-slice-load'
@@ -16,7 +19,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 export function patchSlicedSession(
   stored: WorkspaceSessionState,
   before: WorkspaceSessionState,
-  after: WorkspaceSessionState
+  after: WorkspaceSessionState,
+  touched?: TouchedSessionRecords
 ): WorkspaceSessionState {
   const sides: [Record<string, unknown>, Record<string, unknown>] = [{ ...before }, { ...after }]
   const emptied: string[] = []
@@ -35,7 +39,7 @@ export function patchSlicedSession(
   const workspaces = [
     ...new Set([...Object.keys(from.tabsByWorktree ?? {}), ...Object.keys(to.tabsByWorktree ?? {})])
   ]
-  const patched = patchStoredSession(stored, from, to, undefined, workspaces)
+  const patched = patchStoredSession(stored, from, to, touched, workspaces)
   // The whole save drops an emptied map only once no workspace holds an entry.
   const fields: Record<string, unknown> = patched
   const dropped = emptied.filter((field) => {

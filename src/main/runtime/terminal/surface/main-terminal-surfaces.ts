@@ -4,16 +4,16 @@ import { captureMainTerminalPaneLookup, findMainTerminalPane } from './pty-pane-
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import type { LayoutTab } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { MainPaneBinding } from './main-pane-verdict'
 import type {
   RuntimeSyncWindowGraph,
   RuntimeMobileSessionTabsSnapshot
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { withMainRowFacts } from '../../session-tabs/layout/main-session-tab-rows'
 import { withMainTabOrder } from '../../session-tabs/layout/main-session-tab-order'
-import { mobileSnapshotUnchanged } from '../../session-tabs/publication/mobile-session-snapshot-equality'
 import { TerminalSurfaceIndex, type MainTerminalSurfaces } from './terminal-surface-index'
 import { composeMainTerminalSurfaces } from './main-terminal-surface-compose'
+import { MainOwnedSessionRows } from './main-owned-session-rows'
 
 class MainSurfacePublisher {
   private readonly index: TerminalSurfaceIndex
@@ -23,7 +23,10 @@ class MainSurfacePublisher {
   private installed: MainTerminalSurfaces | null = null
   private scheduled = false
   private forceNext = false
-  private refreshNext = false
+  private refreshNext: 'all' | 'changed' | null = null
+  /** Workspaces to re-row in full whatever else the next refresh skips. */
+  private refreshAlso = new Set<string>()
+  private readonly ownedRows: MainOwnedSessionRows
 
   constructor(private readonly host: MainTerminalSurfacesHost) {
     this.index = new TerminalSurfaceIndex({
@@ -32,8 +35,9 @@ class MainSurfacePublisher {
       homeHostId: host.homeHostId,
       savedSession: (hostId) => host.store()?.getWorkspaceSession?.(hostId) ?? null,
       generatedTitlesEnabled: () => host.store()?.getSettings?.().tabAutoGenerateTitle === true,
-      onChanged: () => this.schedule({ refresh: true })
+      onChanged: () => this.schedule({ refresh: 'changed' })
     })
+    this.ownedRows = new MainOwnedSessionRows(this.index, host)
   }
 
   /** The graph a publisher installs: main's panes in place of the window's for what main owns. */
@@ -74,42 +78,9 @@ class MainSurfacePublisher {
     return this.started && this.ownsWorkspace(worktreeId)
   }
 
-  /** Main's rows for its workspaces (all, or those named): its layout under the winning client
-   *  view, stamped in the held publication's epoch with the next version. */
-  refreshOwnedRows(only?: Iterable<string>): void {
-    const surfaces = this.index.surfaces()
-    const held = this.host.heldRows()
-    for (const worktreeId of only ?? surfaces.worktreeIds) {
-      if (!surfaces.worktreeIds.has(worktreeId)) {
-        continue
-      }
-      const report = this.host.viewOf(worktreeId)
-      const projected = this.index.lastSessionTabsOf(worktreeId, report?.view)
-      const previous = held.get(worktreeId)
-      if (!projected || (!previous && projected.tabs.length === 0)) {
-        continue
-      }
-      const rows = withMainRowFacts(projected, {
-        windowView: report?.fromWindow ? report.view : null,
-        held: previous,
-        keepsRuntimePage: (row) => !!previous && this.host.keepsRuntimePage(previous, row)
-      })
-      const instanceId = this.host.worktreeInstanceId(worktreeId)
-      const next = this.host.fenceRows({
-        ...rows,
-        worktree: worktreeId,
-        ...(instanceId ? { worktreeInstanceId: instanceId } : {}),
-        publicationEpoch: this.host.publicationEpoch(previous?.publicationEpoch),
-        snapshotVersion: (previous?.snapshotVersion ?? 0) + 1,
-        ...(previous?.retiredTerminalSurfaces
-          ? { retiredTerminalSurfaces: previous.retiredTerminalSurfaces }
-          : {})
-      })
-      // A new publisher (window attached, reloaded or closed) re-stamps rows whose content is the same.
-      if (!previous || !mobileSnapshotUnchanged(previous, next)) {
-        this.host.replaceHeldRows(worktreeId, next)
-      }
-    }
+  /** Main's rows for its workspaces (all, or those named); `changedOnly` after a layout write. */
+  refreshOwnedRows(only?: Iterable<string>, changedOnly = false): void {
+    this.ownedRows.refresh(only, changedOnly)
   }
 
   /** The pane main's layout binds a terminal to, read fresh; null when no pane main owns holds it. */
@@ -155,6 +126,12 @@ class MainSurfacePublisher {
   /** Whether main lists the workspace's terminals. */
   ownsWorkspace(worktreeId: string): boolean {
     return this.index.surfaces().worktreeIds.has(worktreeId)
+  }
+
+  /** Any tab main's layout holds in a workspace it owns, named by tab id or published session row id. */
+  ownedTabOf(worktreeId: string, tabId: string): LayoutTab | null {
+    this.index.surfaces()
+    return this.index.ownedTabOf(worktreeId, tabId)
   }
 
   /** Every pane of a tab main owns, in pane order. */
@@ -206,34 +183,51 @@ class MainSurfacePublisher {
     this.republish({ force: this.findPaneForPty(ptyId) !== null })
   }
 
-  /** Whether any pane main's layout holds binds the id, whichever terminal holds it now. */
-  bindsTerminal(ptyId: string): boolean {
-    return this.index.surfaces().leaves.some((leaf) => leaf.ptyId === ptyId)
+  /** The workspaces whose panes main's layout binds the terminal in. */
+  workspacesBinding(ptyId: string): Set<string> {
+    return new Set(
+      this.index
+        .surfaces()
+        .leaves.flatMap((leaf) => (leaf.ptyId === ptyId ? [leaf.worktreeId] : []))
+    )
   }
 
-  /** A pane's terminal came or went: its record changes with no layout change, so reinstall. */
-  terminalChanged(): void {
+  /** A pane's terminal came or went: its record changes with no layout change, so reinstall.
+   *  `worktreeIds`: the workspaces whose panes bind it; only their rows change (absent: every workspace). */
+  terminalChanged(worktreeIds?: Iterable<string>): void {
     this.index.invalidateRouting()
     // A binding main made before its terminal connected reaches the held rows now.
-    this.schedule({ force: true, refresh: true })
+    if (!worktreeIds) {
+      this.schedule({ force: true, refresh: 'all' })
+      return
+    }
+    for (const worktreeId of worktreeIds) {
+      this.refreshAlso.add(worktreeId)
+    }
+    this.schedule({ force: true })
   }
 
-  /** Deferred so a connected flip, noted inside syncWindowGraph's record update, cannot recurse into it. */
-  private schedule(opts: { force?: boolean; refresh?: boolean } = {}): void {
+  /** Deferred so a connected flip, noted inside syncWindowGraph's record update, cannot recurse into it.
+   *  `refresh`: 'changed' after a layout write, which re-rows only workspaces whose inputs it changed. */
+  private schedule(opts: { force?: boolean; refresh?: 'all' | 'changed' } = {}): void {
     this.forceNext ||= opts.force === true
-    this.refreshNext ||= opts.refresh === true
+    this.refreshNext = this.refreshNext === 'all' ? 'all' : (opts.refresh ?? this.refreshNext)
     if (this.scheduled) {
       return
     }
     this.scheduled = true
     queueMicrotask(() => {
-      const { forceNext: force, refreshNext: refresh } = this
+      const { forceNext: force, refreshNext: refresh, refreshAlso: also } = this
       this.scheduled = false
       this.forceNext = false
-      this.refreshNext = false
+      this.refreshNext = null
+      this.refreshAlso = new Set()
       // Rows first: the republished graph's status members and title authority read them.
       if (refresh) {
-        this.refreshOwnedRows()
+        this.refreshOwnedRows(undefined, refresh === 'changed')
+      }
+      if (also.size > 0 && refresh !== 'all') {
+        this.refreshOwnedRows(also)
       }
       this.republish({ force })
     })
@@ -332,8 +326,9 @@ export function noteMainPaneRecordChange(
     return
   }
   const surfaces = startedMainTerminalSurfaces(runtime)
-  if (surfaces?.bindsTerminal(next.ptyId)) {
-    surfaces.terminalChanged()
+  const bound = surfaces?.workspacesBinding(next.ptyId)
+  if (surfaces && bound?.size) {
+    surfaces.terminalChanged(prior ? [...bound, prior.worktreeId, next.worktreeId] : bound)
   }
 }
 

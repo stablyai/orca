@@ -31,7 +31,9 @@ import {
 } from '../pane-moves/pane-remote-session-follow'
 import { pruneClosedTerminalTabTombstones } from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { heldTabAdmission } from './held-tab-pane-admission'
 import { loadPaneChange } from './pane-admission-change'
+import { loadLayoutCommand, slicedRecords, withSliceViews } from './layout-command-slice'
 import {
   editorViewsOfModel,
   type PartitionEditorViews
@@ -69,13 +71,20 @@ export function admitPaneToSession(
   const leafId = admission.type === 'createTerminalTab' ? admission.leafId : admission.newLeafId
   const { loaded, write } = loadPaneChange(hostId, session, {
     workspace: admission.workspace,
-    tabId: admission.tabId,
+    tabIds: [admission.tabId],
     leafIds: admission.type === 'createTerminalTab' ? [leafId] : [admission.leafId, leafId],
-    groupId: admission.type === 'createTerminalTab' ? admission.groupId : undefined
+    groupIds: admission.type === 'createTerminalTab' ? [admission.groupId] : undefined
   })
   const workspace = loaded.layout.workspaces[admission.workspace]
   if (workspace && locatePane(workspace, paneKeyOf(admission.tabId, leafId))) {
     return { value: 'exists', session: null }
+  }
+  const held =
+    ORCA_LAYOUT_OWNER_IS_MAIN && admission.type === 'createTerminalTab'
+      ? heldTabAdmission(loaded.layout, admission)
+      : null
+  if (held) {
+    return { value: held, session: null }
   }
   const change = applyToSession(loaded, admission, false, {}, write)
   return { ...change, value: change.value.ok ? 'admitted' : change.value.code }
@@ -88,7 +97,7 @@ export function withdrawPaneFromSession(
 ): PaneLayoutChange<LayoutRefusalCode | null> {
   const { loaded, write } = loadPaneChange(hostId, session, {
     workspace: pane.workspace,
-    tabId: pane.tabId,
+    tabIds: [pane.tabId],
     leafIds: [pane.leafId]
   })
   const change = applyToSession(loaded, pane, false, {}, write)
@@ -116,14 +125,16 @@ export function applyCommandToSession(
   const context = views
     ? { ...nameBasedLoadContext(), editorViewsOf: (key: string) => views[key] }
     : nameBasedLoadContext()
-  const loaded = loadWorkspaceLayoutWithoutReport(hostId, session, context)
+  const { loaded, sliced } = loadLayoutCommand(hostId, session, command, context)
   const taken = takenIds(loaded.layout, command)
   if (taken) {
     return { value: taken, session: null }
   }
   let prunedElsewhere = false
   const change = applyToSession(loaded, command, views !== undefined, live, (after) => {
-    const patched = touchedRecords(session, loaded, after)
+    const patched = sliced
+      ? slicedRecords(session, loaded, after)
+      : touchedRecords(session, loaded, after)
     if (!patched) {
       return null
     }
@@ -134,8 +145,12 @@ export function applyCommandToSession(
       followRemoteSessionAfterPaneClose(command, session, pruned.session)
     )
   })
+  const withViews =
+    sliced && views && change.views
+      ? { ...change, views: withSliceViews(views, loaded.layout, change.views) }
+      : change
   // Pruned closed-tab records can belong to any workspace.
-  return prunedElsewhere ? { ...change, workspaces: undefined } : change
+  return prunedElsewhere ? { ...withViews, workspaces: undefined } : withViews
 }
 
 /** Apply renames on one partition load; return each refused rename and code. */
@@ -186,13 +201,15 @@ function applyToSession(
     now: Date.now,
     droppedLeafReason: 'live-edit'
   })
+  // An unchanged model writes, publishes and reloads nothing; its effects (a live start) still run.
+  const changed = applied.ok && applied.model !== loaded.layout
   return applied.ok
     ? {
         value: { ok: true, result: applied.result },
-        session: write(saveWorkspaceLayout({ ...loaded, layout: applied.model })),
+        session: changed ? write(saveWorkspaceLayout({ ...loaded, layout: applied.model })) : null,
         effects: applied.effects,
         workspaces: replacedWorkspaces(loaded.layout, applied.model),
-        ...(keepsViews ? { views: editorViewsOfModel(applied.model) } : {})
+        ...(keepsViews && changed ? { views: editorViewsOfModel(applied.model) } : {})
       }
     : { value: { ok: false, code: applied.code }, session: null }
 }
