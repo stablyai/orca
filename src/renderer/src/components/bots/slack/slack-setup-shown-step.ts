@@ -1,9 +1,8 @@
 // What the Connect Slack dialog shows for a step waiting on Slack's approval page, once the shared
 // state says how that approval went.
-import { readBotSlack, slackTeamState, useBotSlack, type BotSlackView } from '@/lib/bot-slack-state'
-import type { Bot } from '../../../../../shared/bot-types'
+import { slackTeamState, type BotSlackView } from '@/lib/bot-slack-state'
 import { slackInstallState } from './slack-install-link'
-import type { BotSlackSetupStep } from './slack-setup-step'
+import type { BotSlackSetupStep, SlackSetupLink } from './slack-setup-step'
 
 export function slackSetupShownStep(
   step: BotSlackSetupStep,
@@ -13,7 +12,7 @@ export function slackSetupShownStep(
     return step
   }
   if (outcome.installed) {
-    const setupState = step.link ? slackInstallState(step.link.authorizeUrl) : null
+    const setupState = slackInstallState(step.link.authorizeUrl)
     return { kind: 'installed', teamId: step.teamId, ...(setupState ? { setupState } : {}) }
   }
   if (outcome.otherUser) {
@@ -25,30 +24,23 @@ export function slackSetupShownStep(
 /** How the approval for `teamId` went, from the shared Slack state; neither while it waits. */
 export function slackApprovalOutcome(
   view: BotSlackView,
-  teamId: string
+  teamId: string,
+  link: SlackSetupLink,
+  account: string | null
 ): { installed: boolean; otherUser: boolean } {
-  const team = view.status === 'ready' ? slackTeamState(view.slack, teamId) : null
+  const team =
+    view.status === 'ready' &&
+    view.request >= link.since &&
+    view.account === link.account &&
+    link.account === account
+      ? slackTeamState(view.slack, teamId)
+      : null
+  if (!team || !('appId' in team) || team.appId !== link.appId) {
+    return { installed: false, otherUser: false }
+  }
   return {
     // Still behind, on required or optional permissions: the approval this flow waits for isn't in.
-    installed: team?.state === 'installed' && !team.updateNeeded && !team.updateAvailable,
-    otherUser: team?.state === 'created' && team.oauthFailure === 'other_user'
+    installed: team.state === 'installed' && !team.updateNeeded && !team.updateAvailable,
+    otherUser: team.state === 'created' && team.oauthFailure === 'other_user'
   }
-}
-
-/**
- * The approval outcome for `teamId` (null: no link), following the shared state while `follow` and
- * the outcome isn't in. Read even after the link expires: an approval that landed still wins. Ready
- * counts too: its link may have gone to another device without Copy link (a selection paste).
- */
-export function useSlackApprovalOutcome(
-  bot: Bot,
-  teamId: string | null,
-  follow: boolean,
-  returnUrl: string | null
-): { installed: boolean; otherUser: boolean } {
-  const outcome = teamId
-    ? slackApprovalOutcome(readBotSlack(bot), teamId)
-    : { installed: false, otherUser: false }
-  useBotSlack(bot, teamId !== null && follow && !outcome.installed && !outcome.otherUser, returnUrl)
-  return outcome
 }

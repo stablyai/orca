@@ -1,9 +1,9 @@
 // Slack's page already open (or its link copied) for this bot and workspace in this open of the
 // dialog: the flow mounts anew when it comes back from the pill, and must not open Slack again.
 import type { Bot } from '../../../../../shared/bot-types'
-import type { SlackInstallLink } from './slack-install-link'
+import type { SlackSetupLink } from './slack-setup-step'
 
-export type OpenedSlackPage = { returnUrl: string | null; link: SlackInstallLink }
+export type OpenedSlackPage = { returnUrl: string | null; link: SlackSetupLink }
 
 export const openedSlackPages = new Map<string, OpenedSlackPage>()
 

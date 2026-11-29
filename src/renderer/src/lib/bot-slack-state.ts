@@ -13,7 +13,12 @@ import { botRefKey, type BotRef } from './bot-hosts'
 
 export type BotSlackView =
   | { status: 'loading' }
-  | { status: 'ready'; slack: ConnectorBotSlackStateResponse }
+  | {
+      status: 'ready'
+      slack: ConnectorBotSlackStateResponse
+      request: number
+      account: string | null
+    }
   | { status: 'failed'; error: string }
 
 export { slackTeamState }
@@ -48,18 +53,32 @@ const inFlight = new Map<string, { asked: Promise<BotSlackView>; account: string
  * slow or refused re-read never flickers what the bot needs.
  */
 export function refreshBotSlack(bot: BotRef, background = false): Promise<BotSlackView> {
+  return requestBotSlack(bot, background).asked
+}
+
+/** Starts a read and exposes its number before the answer arrives. */
+export function requestBotSlack(
+  bot: BotRef,
+  background = false
+): {
+  request: number
+  account: string | null
+  asked: Promise<BotSlackView>
+} {
   const key = botRefKey(bot)
   lastAsked.set(key, Date.now())
   const account = hostConnectorAccount(bot.hostId)
-  const asked = askBotSlack(bot, account, background)
-  const current = { asked, account }
+  const request = (latestRequest.get(key) ?? 0) + 1
+  latestRequest.set(key, request)
+  const asked = askBotSlack(bot, account, request, background)
+  const current = { asked, account, request }
   inFlight.set(key, current)
   void asked.finally(() => {
     if (inFlight.get(key) === current) {
       inFlight.delete(key)
     }
   })
-  return asked
+  return current
 }
 
 function readOnShow(bot: BotRef): Promise<BotSlackView> {
@@ -69,35 +88,31 @@ function readOnShow(bot: BotRef): Promise<BotSlackView> {
     : refreshBotSlack(bot, true)
 }
 
-// The account each bot's shown answer was read as.
-const readAs = new Map<string, string | null>()
-
 async function askBotSlack(
   bot: BotRef,
   account: string | null,
+  request: number,
   background: boolean
 ): Promise<BotSlackView> {
   const key = botRefKey(bot)
-  const request = (latestRequest.get(key) ?? 0) + 1
-  latestRequest.set(key, request)
   const view = await botSlackCalls(bot.hostId)
     .state({ botId: bot.id })
     .then(
       (result): BotSlackView =>
         result.ok
-          ? { status: 'ready', slack: result.value }
+          ? { status: 'ready', slack: result.value, request, account }
           : { status: 'failed', error: result.error },
       (): BotSlackView => ({ status: 'failed', error: BOT_SLACK_DESKTOP_ERRORS.failed })
     )
+  const previous = views.get(key)
   const kept =
     background &&
     view.status === 'failed' &&
     view.error !== BOT_SLACK_DESKTOP_ERRORS.signedOut &&
-    views.get(key)?.status === 'ready' &&
-    readAs.get(key) === account
+    previous?.status === 'ready' &&
+    previous.account === account
   if (latestRequest.get(key) === request && !kept) {
     views.set(key, view)
-    readAs.set(key, account)
     listeners.forEach((listener) => listener())
   }
   return readBotSlack(bot)
@@ -211,13 +226,20 @@ function useStableBotRefOrNull(bot: BotRef | null): BotRef | null {
  * when its app waits for an install, or while the caller waits on one it started (a first install
  * or an update's reinstall), through failed reads too.
  */
-export function useBotSlack(
-  bot: BotRef | null,
-  awaitInstall = false,
-  returnUrl: string | null = null
-): BotSlackView {
+export function useBotSlack(bot: BotRef | null): BotSlackView {
   const ref = useStableBotRefOrNull(bot)
   const view = useShownBotSlack(ref)
+  useFollowBotSlack(ref, view)
+  return view
+}
+
+/** Follows an install using the same snapshot the caller renders. Pass a stable bot ref. */
+export function useFollowBotSlack(
+  ref: BotRef | null,
+  view: BotSlackView,
+  awaitInstall = false,
+  returnUrl: string | null = null
+): void {
   const following =
     awaitInstall ||
     (view.status === 'ready' && [view.slack, ...(view.slack.teams ?? [])].some(awaitsInstall))
@@ -225,5 +247,4 @@ export function useBotSlack(
     () => (ref && following ? follow(ref, returnUrl) : undefined),
     [ref, following, returnUrl]
   )
-  return view
 }
