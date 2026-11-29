@@ -5,6 +5,8 @@ import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-ses
 import { createStructuredWorkerSessionForWorktree } from '../../runtime/rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
 import type { DispatchCreator } from '../../runtime/orchestration/db/dispatch-depth'
 import { workerTabPerson } from './chat-tab-person'
+import { dispatchStarterOf } from './dispatch-starter'
+import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { stubUserData, TEAMMATE, type rig } from './teammate-tabs.test-support'
 
 type Rig = Awaited<ReturnType<typeof rig>>
@@ -18,15 +20,24 @@ export const sessionCreator = (sessionId: string): DispatchCreator => {
   return { kind: 'session', orcaSessionId: sessionId }
 }
 
-/** A worker the way a dispatch places it: its Dispatch first, its tab person from that Run. */
-export async function startWorker(r: Rig, creator: DispatchCreator, worktreeId = r.workspace) {
+/** A worker the way a dispatch places it: its Dispatch first, stamped with its starter as
+ *  worker-start stamps it (`scope`: the caller's; the owner's when absent), its tab person from that. */
+export async function startWorker(
+  r: Rig,
+  creator: DispatchCreator,
+  worktreeId = r.workspace,
+  scope?: RpcCallerScope
+) {
   stubUserData()
   const db = r.runtime.getOrchestrationDb()
   const task = db.createTask({ runId: 'run_legacy_local', spec: `work-${randomUUID()}` })
+  // A coordinator Run's Dispatch carries the starter its Run was stamped with.
+  const starter =
+    creator.starter ?? dispatchStarterOf(r.runtime, r.runtime.bots.list(), creator, scope)
   const dispatch = db.createDispatchContext({
     taskId: task.id,
     assigneeHandle: `pending-${task.id}`,
-    creator,
+    creator: { ...creator, starter },
     maxDepth: Number.MAX_SAFE_INTEGER
   })
   const created = await createStructuredWorkerSessionForWorktree({
@@ -35,7 +46,7 @@ export async function startWorker(r: Rig, creator: DispatchCreator, worktreeId =
     agent: 'codex',
     dispatchId: dispatch.id,
     effects: [],
-    person: workerTabPerson(r.runtime, r.runtime.bots.list(), dispatch, worktreeId)
+    person: workerTabPerson(r.runtime.bots.list(), dispatch, worktreeId)
   })
   // As the start binds its Dispatch to the worker it made.
   db.db

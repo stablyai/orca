@@ -10,6 +10,7 @@ import { ConnectorAsker } from '../../../shared/connector-asker-contract'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { publishChatTabInBackground } from '../../runtime/session-tabs/chat/background-chat-tab-publication'
 import { readBotConversationActsFor } from '../bot-conversation-acts-for'
+import { teammateTabListKey } from './teammate-rules'
 import { savedIds } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { ownerUntouchedBy } from './owner-untouched-by.test-support'
 import { bot, hostChatsOf, sessionCreator, startWorker } from './home-worker-start.test-support'
@@ -111,7 +112,7 @@ it('lands the workers of the owner’s unrecorded Home chats in his tabs', async
   expect(r.mine().chats).toEqual([])
 })
 
-it('places a Home worker a teammate’s chat elsewhere started in no one’s list', async () => {
+it('places a Home worker a teammate’s chat elsewhere started in their own list, stamped as it is created', async () => {
   const r = await rig({ home: 'other' })
   const elsewhere = await r.create('mate-desk')
   let worker = ''
@@ -125,15 +126,15 @@ it('places a Home worker a teammate’s chat elsewhere started in no one’s lis
   )
 
   expect(await hostChatsOf(r, r.home)).toEqual([])
-  expect(r.mine().chats).not.toContain(worker)
+  expect(r.mine().chats).toContain(worker)
   expect(r.host.isSessionTabVisible(worker)).toBe(false)
 
-  // Brought back, it still has no tab anywhere.
+  // Brought back, it is in their list still, never the owner's.
   await ownerUntouchedBy(r, () => publishChatTabInBackground(r.runtime, r.host, worker), {
     home: r.home
   })
   expect(await hostChatsOf(r, r.home)).toEqual([])
-  expect(r.mine().chats).not.toContain(worker)
+  expect(r.mine().chats).toContain(worker)
 })
 
 it('keeps the owner’s workers in the owner’s tabs: from his Home Chat, elsewhere, unshared', async () => {
@@ -203,8 +204,8 @@ it('places a worker a teammate’s own terminal started in the teammate’s own 
   expect(await r.hostChats()).toEqual([O])
   expect(r.host.isSessionTabVisible(worker)).toBe(false)
 
-  // Once that terminal is gone, whose the worker is cannot be read; closing it still drops it
-  // from every list that holds it, and only those.
+  // Once that terminal is gone, whose the worker is stays as it was stamped when it started;
+  // closing it drops it from their list, and only theirs.
   await r.call('mate-desk', 'session.tabs.close', {
     worktree: `id:${r.workspace}`,
     tabId: terminal.id,
@@ -213,7 +214,7 @@ it('places a worker a teammate’s own terminal started in the teammate’s own 
   await r.runtime.onPtyExit(terminal.ptyId, 0)
   // As after a restart that did not bring the terminal back: the host no longer knows it.
   r.runtime['terminalIdentity'].removePty(terminal.ptyId)
-  expect(r.runtime.chatTabPersonOf(worker)).toBe('no-one')
+  expect(r.runtime.chatTabPersonOf(worker)).toBe(teammateTabListKey(TEAMMATE))
   await ownerUntouchedBy(
     r,
     () => closeStructuredAgentSessionChild(worker, { runtime: r.runtime }),

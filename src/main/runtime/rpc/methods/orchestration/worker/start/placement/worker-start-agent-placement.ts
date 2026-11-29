@@ -266,7 +266,6 @@ function workerSurfaceFactory(
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
         effects: args.effects,
         person: workerTabPerson(
-          args.runtime,
           args.runtime.bots.list(),
           args.db.getDispatchContextById(args.dispatchId),
           worktreeId
@@ -289,7 +288,6 @@ function workerSurfaceFactory(
         taskId: args.taskId,
         effects: args.effects,
         person: workerTabPerson(
-          args.runtime,
           args.runtime.bots.list(),
           args.db.getDispatchContextById(args.dispatchId),
           worktreeId

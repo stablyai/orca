@@ -3,7 +3,7 @@ import { dispatchAccess } from '../access/run-access-rules'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { buildDispatchPreamble } from '../../../../orchestration/workers/launch/worker-dispatch-preamble'
 import { sendAgentTurn } from '../../../../orchestration/turn-delivery/send-agent-turn'
-import { resolveDispatchCreator } from './dispatch-creator'
+import { resolveDispatchCreator, startingDispatchCreator } from './dispatch-creator'
 import {
   injectRejectedError,
   taskNotStartableError
@@ -39,7 +39,13 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
     },
     handler: async (
       params,
-      { orchestrationCaller, runtime, revalidateLegacyCoordinator, orchestrationMutation },
+      {
+        orchestrationCaller,
+        runtime,
+        revalidateLegacyCoordinator,
+        orchestrationMutation,
+        callerScope
+      },
       { task }
     ) => {
       const db = runtime.getOrchestrationDb()
@@ -145,7 +151,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         hostScope: dispatchAuthority?.hostScope
           ? JSON.stringify(dispatchAuthority.hostScope)
           : null,
-        creator: resolveDispatchCreator(runtime, params.from, orchestrationCaller),
+        creator: startingDispatchCreator(runtime, params.from, orchestrationCaller, callerScope),
         maxDepth: runtime.getNestedWorkerMaxDepth()
       })
 

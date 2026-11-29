@@ -71,12 +71,12 @@ describe('opening a v51-v53 database from main or an earlier sharing build', () 
       const { path, dispatchId, runId } = seed()
       shape(path, version, drop)
       const raw = new Database(path)
-      expect(resolveOrchestrationMigrationStartVersion(raw, version, 53)).toBe(resumesAt)
+      expect(resolveOrchestrationMigrationStartVersion(raw, version, 54)).toBe(resumesAt)
       raw.close()
 
       const db = new OrchestrationDb(path)
       try {
-        expect(db.db.pragma('user_version', { simple: true })).toBe(53)
+        expect(db.db.pragma('user_version', { simple: true })).toBe(54)
         const row = db.getDispatchContextById(dispatchId)!
         const dropped: readonly string[] = drop
         const kept = (column: string, value: unknown): unknown =>

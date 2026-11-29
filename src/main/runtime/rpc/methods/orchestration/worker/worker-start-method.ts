@@ -37,10 +37,8 @@ import {
   withQuestionLink
 } from './start/worker-question-link'
 
-type WorkerStartContext = Pick<
-  RpcContext,
-  'runtime' | 'orchestrationMutation' | 'orchestrationCompatibilityEvidence' | 'orchestrationCaller'
->
+type WorkerStartContext = Pick<RpcContext, 'runtime' | 'orchestrationMutation' | 'callerScope'> &
+  Pick<RpcContext, 'orchestrationCompatibilityEvidence' | 'orchestrationCaller'>
 
 export const ORCHESTRATION_WORKER_START_METHODS = [
   defineOrchestrationMethod({
@@ -113,7 +111,8 @@ export async function startWorker(
       task: existingTask,
       taskDeps,
       orchestrationMutation,
-      callerSession: orchestrationCaller
+      callerSession: orchestrationCaller,
+      callerScope: ctx.callerScope
     })
     await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
     const placed = receipt && typeof receipt === 'object' ? { ...receipt, mode } : receipt
@@ -130,6 +129,7 @@ export async function startWorker(
     taskDeps,
     coordinator,
     callerSession: orchestrationCaller,
+    callerScope: ctx.callerScope,
     existingTask,
     orchestrationMutation,
     mode,

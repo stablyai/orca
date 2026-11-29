@@ -335,6 +335,9 @@ export type DispatchContextRow = {
    *  creator: the creating Dispatch's stamp, else the creating chat's record. Null: the owner, as
    *  every Dispatch from before teammates. */
   acts_for: string | null
+  /** Whose work it is (`DispatchStarter`), stamped when it was made: the creating Dispatch's, else
+   *  the starting caller's. Null on a Dispatch from before it was stamped. */
+  starter_person: string | null
 }
 
 export type DecisionGateRow = {
@@ -347,15 +350,4 @@ export type DecisionGateRow = {
   resolution: string | null
   created_at: string
   resolved_at: string | null
-}
-
-export type CoordinatorRun = {
-  id: string
-  spec: string
-  status: CoordinatorStatus
-  coordinator_handle: string
-  poll_interval_ms: number
-  created_at: string
-  completed_at: string | null
-  scheduler_lost_at: string | null
 }
