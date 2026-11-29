@@ -1,5 +1,8 @@
 import os from 'node:os'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import {
+  getAppEnvironment,
+  type AppProcessMetric
+} from '../../shared/app-lifecycle/app-environment'
 import type {
   AppMemory,
   MemorySnapshot,
@@ -12,8 +15,9 @@ import { listRegisteredPtys } from './pty-registry'
 import { collectHostMemory } from './host-memory'
 import { resolveAccountedDaemonPid } from './local-daemon-pid'
 import { accountAppProcesses } from './app-process-memory'
-import type { FootprintSample } from './darwin-process-footprint'
 import { enumerateHostProcesses } from './host-process-index'
+import { getProcessMemoryMetric } from './process-memory-metric'
+import { selectResourceFootprints } from './resource-footprint-basis'
 import { claimProcessTree, claimPtyProcessTrees } from './pty-process-trees'
 import {
   agentRegistrationMark,
@@ -67,29 +71,13 @@ export async function collectMemorySnapshot(store: MemorySnapshotStore): Promise
   return inflight
 }
 
-const BASIS_RECOVERY_MS = 30_000
-let footprintBasis = true
-let firstHealthyCapture: number | undefined
-
-function admitFootprint(sample: FootprintSample | null): boolean {
-  if (!sample) {
-    footprintBasis = false
-    firstHealthyCapture = undefined
-  } else if (!footprintBasis) {
-    // Recovery is measured across observed captures. A missing sample starts the streak over.
-    firstHealthyCapture ??= sample.capturedAtMono
-    footprintBasis = sample.capturedAtMono - firstHealthyCapture >= BASIS_RECOVERY_MS
-  }
-  return footprintBasis
-}
-
 type RowTotals = { cpu: number; memory: number; privateMemory: number }
 
-function sumRows(rows: readonly ProcRow[]): RowTotals {
+function sumRows(rows: readonly ProcRow[], memoryOf: (row: ProcRow) => number): RowTotals {
   const totals = { cpu: 0, memory: 0, privateMemory: 0 }
   for (const row of rows) {
     totals.cpu += row.cpu
-    totals.memory += row.memory
+    totals.memory += memoryOf(row)
     totals.privateMemory += clampMemoryMetric(row.privateMemory)
   }
   return totals
@@ -113,26 +101,23 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   const projectGroupName = createProjectGroupNameLookup(store)
   const agentMark = agentRegistrationMark()
   const [processIndex, host] = await Promise.all([
-    enumerateHostProcesses({ withStartTimes: hasAgentProcessRegistrations(), admitFootprint }),
+    enumerateHostProcesses({ withStartTimes: hasAgentProcessRegistrations() }),
     collectHostMemory()
   ])
-  const { hasPrivateMemory } = processIndex
-  const daemonPid = resolveAccountedDaemonPid(os.platform())
-  const app = accountAppProcesses({
-    metrics: getAppEnvironment().getAppMetrics(),
-    memoryOf: (pid) => measuredMemory(processIndex, pid),
-    psRowOf: (pid) => processIndex.byPid.get(pid),
-    allowElectronFallback: processIndex.memoryMetric !== 'footprint',
-    daemonPid
-  })
-  const appBuckets: Omit<AppMemory, 'history'> = {
-    ...usageOf(app.total, hasPrivateMemory),
-    main: usageOf(app.main, hasPrivateMemory),
-    renderer: usageOf(app.renderer, hasPrivateMemory),
-    other: usageOf(app.other, hasPrivateMemory)
+  const { hasPrivateMemory, footprintSample } = processIndex
+  const platform = os.platform()
+  const daemonPid = resolveAccountedDaemonPid(platform)
+  const metrics = new Map<number, AppProcessMetric>()
+  for (const metric of getAppEnvironment().getAppMetrics()) {
+    if (!metrics.has(metric.pid)) {
+      metrics.set(metric.pid, metric)
+    }
   }
-  const claimed = new Set(app.electronPids)
-  if (app.daemonIncluded && daemonPid !== null) {
+  const claimed = new Set(metrics.keys())
+  if (
+    daemonPid !== null &&
+    (processIndex.byPid.has(daemonPid) || footprintSample?.footprints.has(daemonPid))
+  ) {
     claimed.add(daemonPid)
   }
   const ptyTrees = claimPtyProcessTrees(processIndex, listRegisteredPtys(), claimed)
@@ -141,6 +126,25 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     // An agent's tree outlives its starting process, so a reused parent PID is ruled out by start order.
     rows: claimProcessTree(processIndex, root.pid, claimed, true)
   }))
+
+  const footprints = selectResourceFootprints(footprintSample, ptyTrees, agentTrees)
+  const memoryMetric = footprints ? 'footprint' : getProcessMemoryMetric(platform)
+  const rowMemory = footprints
+    ? (row: ProcRow) => row.memory
+    : (row: ProcRow) => row.residentMemory ?? row.memory
+  const app = accountAppProcesses({
+    metrics,
+    memoryOf: (pid) => measuredMemory(processIndex, pid, footprints),
+    psRowOf: (pid) => processIndex.byPid.get(pid),
+    allowElectronFallback: !footprints,
+    daemonPid
+  })
+  const appBuckets: Omit<AppMemory, 'history'> = {
+    ...usageOf(app.total, hasPrivateMemory),
+    main: usageOf(app.main, hasPrivateMemory),
+    renderer: usageOf(app.renderer, hasPrivateMemory),
+    other: usageOf(app.other, hasPrivateMemory)
+  }
 
   const orphan = createEmptyWorktreeMemoryBucket(
     ORPHAN_WORKTREE_ID,
@@ -177,7 +181,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     let sessionPrivateMemory = 0
     for (const row of rows) {
       sessionCpu += row.cpu
-      sessionMemory += row.memory
+      sessionMemory += rowMemory(row)
       sessionPrivateMemory += clampMemoryMetric(row.privateMemory)
     }
     const session: SessionMemory = {
@@ -215,7 +219,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   let hasChatOnlyRows = false
   let hasChats = false
   for (const { agentSessionId, rows } of agentTrees) {
-    const usage = usageOf(sumRows(rows), hasPrivateMemory)
+    const usage = usageOf(sumRows(rows, rowMemory), hasPrivateMemory)
     addUsage(agents, usage)
     const chat = agentSessionId === null ? null : readAgentProcessChat(agentSessionId)
     if (agentSessionId !== null && chat) {
@@ -246,7 +250,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
 
   // Write before reading history to include this sample and refresh active-worktree retention.
   const now = Date.now()
-  alignMemoryHistoryMetric(processIndex.memoryMetric)
+  alignMemoryHistoryMetric(memoryMetric)
   pushAppMemoryHistory(appBuckets.memory, now)
   const terminalSeries = recordWorkspaceMemorySeries(bucketList, terminalUsage, now, hasChats)
 
@@ -273,7 +277,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     worktrees,
     ...(asPaired ? {} : { agentProcesses }),
     host,
-    processMemoryMetric: processIndex.memoryMetric,
+    processMemoryMetric: memoryMetric,
     ...snapshotCommitFields(
       hasPrivateMemory,
       clampMemoryMetric(appBuckets.privateMemory) + agents.privateMemory + terminals.privateMemory

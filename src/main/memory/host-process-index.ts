@@ -3,11 +3,7 @@ import os from 'node:os'
 import { runProcess } from '@orca/process-host'
 import { enumerateWindowsProcessResources } from './windows-process-resource-collector'
 import { getProcessMemoryMetric } from './process-memory-metric'
-import {
-  isFootprintSampleFresh,
-  readDarwinProcessFootprints,
-  type FootprintSample
-} from './darwin-process-footprint'
+import { isFootprintSampleFresh, readDarwinProcessFootprints } from './darwin-process-footprint'
 import {
   buildProcessIndex,
   executableBasename,
@@ -25,7 +21,6 @@ export async function enumerateHostProcesses(
     trackCpu?: boolean
     withNames?: boolean
     withStartTimes?: boolean
-    admitFootprint?: (sample: FootprintSample | null) => boolean
   } = {}
 ): Promise<ProcIndex> {
   const platform = os.platform()
@@ -41,8 +36,7 @@ export async function enumerateHostProcesses(
     platform === 'darwin' ? readDarwinProcessFootprints() : Promise.resolve(null)
   ])
   const sample = captured && isFootprintSampleFresh(captured) ? captured : null
-  const admitted = platform === 'darwin' && (options.admitFootprint?.(sample) ?? true)
-  return buildProcessIndex(rows, admitted ? sample : null, getProcessMemoryMetric(platform))
+  return buildProcessIndex(rows, sample, getProcessMemoryMetric(platform))
 }
 
 // comm= is retitlable (macOS argv[0], Linux PR_SET_NAME) and can hold secrets. macOS ucomm= is

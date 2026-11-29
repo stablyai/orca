@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { ProcessResult } from '@orca/process-host/process-spec'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { launchOwnedProcessSpecOnPosixWorker } from '../git/command-runner/process-capture/process-spec-worker-launch'
 import { parseHelperFootprints, parseTopFootprints } from './darwin-footprint-output'
 
 export { parseHelperFootprints, parseTopFootprints } from './darwin-footprint-output'
@@ -50,11 +51,7 @@ let quitHookInstalled = false
 let helperChecked = false
 let childFence = false
 let resolveFence: (() => void) | undefined
-let flight: {
-  chainAllowed: boolean
-  helper: Promise<Outcome>
-  final: Promise<FootprintSource>
-} | null = null
+let flight: Promise<FootprintSource> | null = null
 
 function ensureQuitFence(): void {
   if (quitHookInstalled) {
@@ -65,7 +62,7 @@ function ensureQuitFence(): void {
   if (hasAppEnvironment()) {
     getAppEnvironment().onWillQuit(quit)
   }
-  // At process exit only the running child's first signal can be sent synchronously.
+  // Headless exit can only attempt the first signal synchronously.
   process.once('exit', quit)
 }
 
@@ -181,6 +178,9 @@ async function sampleSource(source: FootprintSource): Promise<Outcome> {
       maxOutputBytes: SAMPLE_MAX_BUFFER,
       timeoutMs: SAMPLE_TIMEOUT_MS,
       signal: controller.signal,
+      ...(process.type === 'browser'
+        ? { terminationBarrier: true, launch: launchOwnedProcessSpecOnPosixWorker }
+        : {}),
       onChildTerminated: () => {
         childFence = false
         resolveFence?.()
@@ -209,34 +209,21 @@ async function sampleSource(source: FootprintSource): Promise<Outcome> {
   return updateHealth(source, outcome, capturedAtMono)
 }
 
-function startFlight(helperOnly: boolean, topOnly: boolean): NonNullable<typeof flight> {
-  const helper = topOnly ? Promise.resolve<Outcome>('unavailable') : sampleSource('helper')
-  const next = {
-    chainAllowed: !helperOnly,
-    helper,
-    final: helper.then(async (outcome): Promise<FootprintSource> => {
-      if (next.chainAllowed && (outcome === 'unavailable' || outcome === 'fatal')) {
-        try {
-          if (!cached('top') && admitted('top')) {
-            await sampleSource('top')
-          }
-          return 'top'
-        } finally {
-          flight = null
-        }
-      }
-      flight = null
+async function sampleFlight(source: FootprintSource): Promise<FootprintSource> {
+  if (source === 'helper') {
+    const outcome = await sampleSource('helper')
+    if (outcome !== 'unavailable' && outcome !== 'fatal') {
       return 'helper'
-    })
+    }
   }
-  flight = next
-  return next
+  if (!cached('top') && admitted('top')) {
+    await sampleSource('top')
+  }
+  return 'top'
 }
 
-/** A full read may use top during helper cooldown; chip reads only join the helper step. */
-export async function readDarwinProcessFootprints({
-  helperOnly = false
-}: { helperOnly?: boolean } = {}): Promise<FootprintSample | null> {
+/** A read may use top during helper cooldown. */
+export async function readDarwinProcessFootprints(): Promise<FootprintSample | null> {
   ensureQuitFence()
   if (controller.signal.aborted) {
     return null
@@ -246,29 +233,16 @@ export async function readDarwinProcessFootprints({
     return helper
   }
 
-  let current = flight
-  if (!current) {
-    if (performance.now() < health.helper.cooldownUntil) {
-      if (helperOnly) {
-        return helper
-      }
-      const top = cached('top')
-      if (top || !admitted('top')) {
-        return top ?? helper
-      }
-      current = startFlight(helperOnly, true)
-    } else {
-      if (!admitted('helper')) {
-        return helper
-      }
-      current = startFlight(helperOnly, false)
+  if (!flight) {
+    const source = performance.now() < health.helper.cooldownUntil ? 'top' : 'helper'
+    const top = source === 'top' ? cached('top') : null
+    if (top || !admitted(source)) {
+      return top ?? helper
     }
+    flight = sampleFlight(source).finally(() => {
+      flight = null
+    })
   }
-  if (helperOnly) {
-    await current.helper
-    return controller.signal.aborted ? null : cached('helper')
-  }
-  current.chainAllowed = true
-  const source = await current.final
+  const source = await flight
   return controller.signal.aborted ? null : (cached(source) ?? cached('helper'))
 }

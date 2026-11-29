@@ -124,8 +124,8 @@ afterEach(() => {
 
 async function sampler() {
   const { readDarwinProcessFootprints } = await import('./darwin-process-footprint')
-  return async (options?: { helperOnly?: boolean }) => {
-    const sample = await readDarwinProcessFootprints(options)
+  return async () => {
+    const sample = await readDarwinProcessFootprints()
     return sample ? [sample.source, sample.footprints.get(process.pid)] : null
   }
 }
@@ -172,15 +172,6 @@ it('downgrades on unavailable or fatal outcomes and distinguishes a rejection wi
   expect(await read()).toBeNull()
   await vi.advanceTimersByTimeAsync(20_000)
   expect(await read()).toEqual(['top', 222])
-})
-
-it('a helper-only read cannot leave a top child blocking future sampling', async () => {
-  const read = await sampler()
-  helperSteps.push({ reject: 'before-spawn' }, helper(111))
-  topSteps.push({ waitForExit: true })
-  expect(await read({ helperOnly: true })).toBeNull()
-  await vi.advanceTimersByTimeAsync(660_000)
-  expect(await read()).toEqual(['helper', 111])
 })
 
 it('expires samples on monotonic age, a wall rollback, or a sleep-sized wall advance', async () => {
@@ -232,16 +223,16 @@ it('validates the sampled rows, including absent measurements and truncated outp
   expect(await read()).toBeNull()
 })
 
-it('upgrades a shared helper flight for full callers while keeping helper-only results isolated', async () => {
+it('shares the same fallback across callers while the helper is in flight', async () => {
   const read = await sampler()
   helperSteps.push({ result: { code: null, signal: 'SIGKILL' } })
-  topSteps.push({})
-  const helperOwner = read({ helperOnly: true })
-  const fullJoiner = read()
-  const helperJoiner = read({ helperOnly: true })
-  expect(await helperOwner).toBeNull()
-  expect(await fullJoiner).toEqual(['top', 222])
-  expect(await helperJoiner).toBeNull()
+  topSteps.push({}, { result: { stdout: topOutput('333B') } })
+  const first = read()
+  const second = read()
+  expect(await Promise.all([first, second])).toEqual([
+    ['top', 222],
+    ['top', 222]
+  ])
 })
 
 it('returns no sample or fallback after quit during either the probe or the runner', async () => {

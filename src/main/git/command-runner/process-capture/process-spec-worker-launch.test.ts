@@ -6,7 +6,10 @@ import type * as WorkerChildModule from '../../../worker-thread-child-process/wo
 import { WorkerThreadChildProcessHost } from '../../../worker-thread-child-process/worker-thread-child-process'
 import { serveWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-server'
 import type { WorkerRequestTransport } from '../../../worker-threads/worker-thread-transport'
-import { launchPlainProcessSpecOnPosixWorker } from './process-spec-worker-launch'
+import {
+  launchOwnedProcessSpecOnPosixWorker,
+  launchPlainProcessSpecOnPosixWorker
+} from './process-spec-worker-launch'
 
 const workerMock: {
   readyNow: boolean
@@ -77,6 +80,7 @@ describe.skipIf(process.platform === 'win32')('launchPlainProcessSpecOnPosixWork
   let closeHost: (() => void) | null = null
 
   afterEach(() => {
+    vi.unstubAllEnvs()
     setDefaultProcessLauncher(null)
     workerMock.readyNow = false
     workerMock.host = null
@@ -150,6 +154,36 @@ describe.skipIf(process.platform === 'win32')('launchPlainProcessSpecOnPosixWork
     expect(result.timedOut).toBe(false)
     // The worker's POSIX process-group stop must have killed the grandchild too.
     expect(() => process.kill(grandchildPid, 0)).toThrow()
+  })
+
+  it('queues an owned process on a cold worker and confirms its exit before returning from abort', async () => {
+    vi.stubEnv('ORCA_CHILD_PROCESS_WORKER_DISABLED', undefined)
+    const setup = createInProcessWorkerHost()
+    closeHost = setup.close
+    workerMock.host = setup.host
+
+    const abort = new AbortController()
+    let pid = 0
+    let terminated = false
+    await runProcess({
+      program: process.execPath,
+      args: ['-e', 'process.stderr.write(String(process.pid)); setInterval(() => {}, 1000)'],
+      launch: launchOwnedProcessSpecOnPosixWorker,
+      terminationBarrier: true,
+      signal: abort.signal,
+      onChildTerminated: () => {
+        terminated = true
+      },
+      onStderr: (chunk) => {
+        pid = Number(chunk.toString())
+        abort.abort()
+      },
+      timeoutMs: 5_000
+    })
+
+    expect(pid).toBeGreaterThan(1)
+    expect(terminated).toBe(true)
+    expect(() => process.kill(pid, 0)).toThrow()
   })
 
   it('stops an overflowing terminationBarrier: true probe on the worker (readAgentCliVersion shape)', async () => {

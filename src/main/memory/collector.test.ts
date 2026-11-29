@@ -156,3 +156,24 @@ it('resets history on basis changes and restarts recovery after a missing observ
   expect(recovered.processMemoryMetric).toBe('footprint')
   expect(recovered.app.history).toEqual([12_582_912])
 })
+
+it('uses RSS for the whole snapshot when a terminal child is absent from the footprint capture', async () => {
+  const { collectMemorySnapshot } = await import('./collector')
+  const { registerPty } = await import('./pty-registry')
+  const shellPid = process.pid + 6
+  const childPid = process.pid + 7
+  registerPty({ ptyId: 'shell', pid: shellPid, worktreeId: null, sessionId: null, paneKey: null })
+  ps += `${shellPid} 1 0 1024\n${absentPid} 1 0 512\n`
+  footprints += `${shellPid} 0\n`
+
+  const measured = await collectMemorySnapshot(store)
+  expect(measured.processMemoryMetric).toBe('footprint')
+  expect(measured.totalMemory).toBe(12_582_912)
+
+  ps += `${childPid} ${shellPid} 0 204800\n`
+  const fallback = await collectMemorySnapshot(store)
+  expect(fallback.processMemoryMetric).toBe('rss')
+  expect(fallback.app.memory).toBe(2_457_600)
+  expect(fallback.worktrees[0]?.sessions[0]?.memory).toBe(210_763_776)
+  expect(fallback.totalMemory).toBe(213_221_376)
+})

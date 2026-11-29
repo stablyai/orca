@@ -10,8 +10,10 @@ export type ProcRow = {
   ppid: number
   /** Percent of one core; may exceed 100 across cores. */
   cpu: number
-  /** Bytes in the snapshot's processMemoryMetric (footprint on macOS when available, else RSS/working set). */
+  /** Bytes in the index's preferred memory metric. */
   memory: number
+  /** Original ps resident bytes when footprint is the index's preferred metric. */
+  residentMemory?: number
   /** Committed bytes, including paged-out memory; absent when unavailable. */
   privateMemory?: number
   /** Executable basename; never a path or command line. */
@@ -26,7 +28,7 @@ export type ProcIndex = {
   /** Missing commit counters must not look like measured zero. */
   hasPrivateMemory: boolean
   memoryMetric: ProcessMemoryMetric
-  footprints: ReadonlyMap<number, number> | null
+  footprintSample: FootprintSample | null
 }
 
 /** Index one host process sweep; macOS footprints replace RSS so shared framework pages are not summed per process. */
@@ -41,6 +43,7 @@ export function buildProcessIndex(
   let hasPrivateMemory = false
   for (const row of rows) {
     if (footprints) {
+      row.residentMemory = row.memory
       row.memory = footprints.get(row.pid) ?? 0
     }
     byPid.set(row.pid, row)
@@ -56,16 +59,21 @@ export function buildProcessIndex(
     byPid,
     childrenOf,
     hasPrivateMemory,
-    footprints,
+    footprintSample: sample,
     memoryMetric: footprints ? 'footprint' : fallbackMetric
   }
 }
 
-export function measuredMemory(index: ProcIndex, pid: number): number | undefined {
-  if (index.footprints) {
-    return index.footprints.get(pid)
+export function measuredMemory(
+  index: ProcIndex,
+  pid: number,
+  footprints: ReadonlyMap<number, number> | undefined
+): number | undefined {
+  if (footprints) {
+    return footprints.get(pid)
   }
-  const memory = index.byPid.get(pid)?.memory
+  const row = index.byPid.get(pid)
+  const memory = row?.residentMemory ?? row?.memory
   return memory !== undefined && Number.isFinite(memory) && memory > 0 ? memory : undefined
 }
 

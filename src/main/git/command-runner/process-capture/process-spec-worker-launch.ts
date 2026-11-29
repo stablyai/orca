@@ -72,6 +72,25 @@ export function launchPlainProcessSpecOnPosixWorker(
   return launchProcessSpecOnWorker(spec, undefined, () => {}, true, outputCapture)
 }
 
+/** Queue an owned process on a cold POSIX worker without falling back to the caller's thread. */
+export function launchOwnedProcessSpecOnPosixWorker(
+  spec: ProcessSpec,
+  outputCapture: 'head' | 'tail' = 'head'
+): LaunchedProcess {
+  if (
+    process.platform === 'win32' ||
+    spec.terminationBarrier !== true ||
+    process.env.ORCA_CHILD_PROCESS_WORKER_DISABLED === '1'
+  ) {
+    throw new Error('Owned POSIX process worker unavailable')
+  }
+  const launched = launchProcessSpecOnWorker(spec, undefined, () => {}, false, outputCapture)
+  if (!launched) {
+    throw new Error('Owned POSIX process worker requires a plain piped process')
+  }
+  return launched
+}
+
 function createWorkerOwnedGroup(child: WorkerThreadChildProcess): NonNullable<
   LaunchedProcess['ownedGroup']
 > & {
