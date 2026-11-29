@@ -26,8 +26,9 @@ const POLL_MS = 500
 const TIMEOUT_MS = 5 * 60_000
 
 // Runs the block in its own shell, so an `exit` in it still lets the wrapper print the status.
+// The INT trap keeps the wrapper alive through Stop's Ctrl+C; the block itself gets the default handler back.
 const WRAPPER =
-  'printf "\\n%s_start\\n" "$2"; s=$(printf "%b" "$1"); "$3" -c "$s"; printf "\\n%s_done_%s\\n" "$2" "$?"'
+  'trap : INT; printf "\\n%s_start\\n" "$2"; s=$(printf "%b" "$1"); "$3" -c "$s"; printf "\\n%s_done_%s\\n" "$2" "$?"'
 
 // Quoted alike by sh, bash, zsh and fish: nothing but plain text sits inside the single quotes.
 function quoteForAnyShell(text: string): string {
@@ -43,21 +44,27 @@ export function codeBlockRunCommand(block: CodeBlockScript, mark: string): strin
   return ['sh', '-c', WRAPPER, 'sh', encoded, mark, block.shell].map(quoteForAnyShell).join(' ')
 }
 
-/** The lines between this run's start and done marks; exitCode once the done mark printed. */
+/** The lines between this run's start and done marks; exitCode once the done mark printed.
+ *  `started`: an earlier read saw the start mark, so a tail without it has scrolled past it. */
 export function codeBlockRunOutput(
   lines: readonly string[],
-  mark: string
-): { output: string; exitCode: number | null } {
+  mark: string,
+  started = false
+): { output: string; exitCode: number | null; started: boolean } {
   const trimmed = lines.map((line) => line.trimEnd())
   const startAt = trimmed.lastIndexOf(`${mark}_start`)
-  if (startAt === -1) {
-    return { output: '', exitCode: null }
+  if (startAt === -1 && !started) {
+    return { output: '', exitCode: null, started }
   }
   const donePattern = new RegExp(`^${mark}_done_(\\d+)$`)
   const doneAt = trimmed.findIndex((line, index) => index > startAt && donePattern.test(line))
   const shown = trimmed.slice(startAt + 1, doneAt === -1 ? undefined : doneAt)
   const match = doneAt === -1 ? null : donePattern.exec(trimmed[doneAt] ?? '')
-  return { output: shown.join('\n').trim(), exitCode: match ? Number(match[1]) : null }
+  return {
+    output: shown.join('\n').trim(),
+    exitCode: match ? Number(match[1]) : null,
+    started: true
+  }
 }
 
 type CreatedTerminal = { terminal: { handle: string } }
@@ -73,6 +80,7 @@ export async function runCodeBlockScript(args: {
   // Per run, so a block that prints a mark can't end its own read early.
   const mark = `__orca_run_${createNonSecureContextUuid().replaceAll('-', '')}`
   let output = ''
+  let started = false
   let handle: string | null = null
   try {
     onUpdate({ status: 'running', output })
@@ -95,8 +103,9 @@ export async function runCodeBlockScript(args: {
     while (Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, POLL_MS))
       const read = await call<TerminalRead>('terminal.read', { terminal: handle, limit: 1000 })
-      const result = codeBlockRunOutput(read.terminal.tail, mark)
+      const result = codeBlockRunOutput(read.terminal.tail, mark, started)
       output = result.output
+      started = result.started
       if (result.exitCode !== null) {
         onUpdate({ status: 'done', output, exitCode: result.exitCode })
         return

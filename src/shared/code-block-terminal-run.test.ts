@@ -18,11 +18,13 @@ describe('codeBlockRunOutput', () => {
     ]
     expect(codeBlockRunOutput(lines, MARK)).toEqual({
       output: 'Tue Nov 24 18:00:00 UTC 2026\n__orca_run_other_done_0',
-      exitCode: 3
+      exitCode: 3,
+      started: true
     })
     expect(codeBlockRunOutput([`${MARK}_start`, 'building'], MARK)).toEqual({
       output: 'building',
-      exitCode: null
+      exitCode: null,
+      started: true
     })
   })
 })

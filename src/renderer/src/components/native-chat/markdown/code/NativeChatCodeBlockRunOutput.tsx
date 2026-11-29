@@ -57,8 +57,11 @@ export function NativeChatCodeBlockRunOutput({
         </button>
         <span className={cn(failed && 'text-destructive')}>{status}</span>
       </div>
-      {state.status === 'running' && state.input && !hidden ? (
-        <NativeChatCodeBlockRunInput input={state.input} />
+      {/* Hidden, not unmounted, while folded: a reply being typed survives the fold. */}
+      {state.status === 'running' && state.input ? (
+        <div className={cn(hidden && 'hidden')}>
+          <NativeChatCodeBlockRunInput input={state.input} />
+        </div>
       ) : null}
     </div>
   )
