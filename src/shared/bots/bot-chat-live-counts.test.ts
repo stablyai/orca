@@ -4,7 +4,8 @@ import {
   chatFoldCounts,
   chatFoldSummary,
   chatLiveCounts,
-  chatTreeWorkerWorkspaces,
+  chatTreeStops,
+  chatTreeStopWorkspaces,
   type BotChatTreeChat,
   type BotChatTreeWorker
 } from './bot-chat-tree'
@@ -35,8 +36,8 @@ const worker = (
 ): BotChatTreeWorker => ({ key, title: key, state, startedAt: 1, worktreeId })
 
 describe('chatLiveCounts', () => {
-  it('counts a stopped worker as stopped, not running; finished and unreachable ones too', () => {
-    const stopped = new Set(['w-run', 'w-ask', 'w-gone', 'w-done'])
+  it('counts a stopped worker as stopped, not running; asking still waits, unreachable is out', () => {
+    const stopped = new Set(['w-run', 'w-ask', 'w-gone'])
     const c = chat('c', {
       running: [
         worker('ask', 'needs-you', 'w-ask'),
@@ -44,53 +45,55 @@ describe('chatLiveCounts', () => {
         worker('gone', 'unreachable', 'w-gone'),
         worker('other', 'running', 'w-other')
       ],
-      runningTotal: 4,
-      finished: [worker('done', 'done', 'w-done')]
+      runningTotal: 4
     })
-    // Asking still waits; the unreachable one is stopped, not taken from running twice.
-    expect(chatLiveCounts(c, stopped)).toEqual({ waiting: 1, stopped: 3, running: 1 })
-    expect(chatFoldCounts(c, stopped)).toEqual(chatLiveCounts(c, stopped))
+    const stops = chatTreeStops({}, stopped)
+    expect(chatLiveCounts(c, stops)).toEqual({ waiting: 1, stopped: 2, running: 1 })
+    expect(chatFoldCounts(c, stops)).toEqual(chatLiveCounts(c, stops))
     expect(chatFoldCounts(c)).toEqual({ waiting: 1, stopped: 0, running: 2 })
   })
 
-  it('never counts running below zero, and folds a chat with only a stopped worker', () => {
-    const stopped = new Set(['w-a', 'w-b'])
+  it('counts the same however many finished workers a surface has paged in', () => {
+    const workspaceChats = { 'w-new': 'c', 'w-old': 'c', 'w-else': 'other' }
+    const stops = chatTreeStops(workspaceChats, new Set(['w-old', 'w-else']))
+    const firstPage = chat('c', { finished: [worker('new', 'done', 'w-new')], finishedTotal: 2 })
+    const paged = chat('c', {
+      finished: [worker('new', 'done', 'w-new'), worker('old', 'done', 'w-old')],
+      finishedTotal: 2
+    })
+    expect(chatLiveCounts(firstPage, stops)).toEqual({ waiting: 0, stopped: 1, running: 0 })
+    expect(chatLiveCounts(paged, stops)).toEqual(chatLiveCounts(firstPage, stops))
+  })
+
+  it('never counts running below zero', () => {
     const running = [worker('a', 'running', 'w-a'), worker('b', 'running', 'w-b')]
     // A stale total smaller than its listed page.
-    expect(chatLiveCounts(chat('c', { running, runningTotal: 1 }), stopped)).toEqual({
-      waiting: 0,
-      stopped: 2,
-      running: 0
-    })
-    const finished = [worker('done', 'done', 'w-a')]
-    expect(chatFoldCounts(chat('c', { finished, finishedTotal: 1 }), stopped)).toEqual({
-      waiting: 0,
-      stopped: 1,
-      running: 0
-    })
+    const counts = chatLiveCounts(
+      chat('c', { running, runningTotal: 1 }),
+      chatTreeStops({}, new Set(['w-a', 'w-b']))
+    )
+    expect(counts).toEqual({ waiting: 0, stopped: 2, running: 0 })
     expect(chatFoldCounts(chat('idle'))).toBeNull()
   })
 
-  it("lists every worker's workspace once, finished ones too", () => {
-    const chats = [
-      chat('a', { running: [worker('x', 'running', 'w1'), worker('y', 'running')] }),
-      chat('b', { finished: [worker('z', 'done', 'w2'), worker('q', 'done', 'w1')] })
-    ]
-    expect(chatTreeWorkerWorkspaces(chats)).toEqual(['w1', 'w2'])
+  it('says its counts in one order, dropping a zero', () => {
+    const t = (_key: string, _fallback: string, values?: Record<string, unknown>): string =>
+      String(values?.count)
+    expect(chatFoldSummary(t, { waiting: 1, stopped: 2, running: 3 })).toBe('1 · 2 · 3')
+    expect(chatFoldSummary(t, { waiting: 0, stopped: 2, running: 3 })).toBe('2 · 3')
   })
+})
 
-  it('says needs you first, then stopped, then running, dropping a zero', () => {
-    const t = (key: string, fallback: string, values?: Record<string, unknown>): string =>
-      `${key}:${fallback.replace('{{count}}', String(values?.count))}`
-    expect(chatFoldSummary(t, { waiting: 1, stopped: 1, running: 3 })).toBe(
-      'bots.chats.needsYouCount:1 needs you · bots.usageLimit.stoppedCount:1 stopped · bots.chats.runningCount:3 running'
-    )
-    expect(chatFoldSummary(t, { waiting: 0, stopped: 0, running: 2 })).toBe(
-      'bots.chats.runningCount:2 running'
-    )
+describe('chatTreeStopWorkspaces', () => {
+  it("reads only these chats' workspaces, listed or not, and their running workers'", () => {
+    const listed = chat('listed', { running: [worker('x', 'running', 'w-run')] })
+    const workspaceChats = { 'w-done': 'listed', 'w-closed': 'closed' }
+    expect(chatTreeStopWorkspaces([listed], workspaceChats).toSorted()).toEqual(['w-done', 'w-run'])
   })
+})
 
-  it("counts a sidebar folded chat's stopped workers; an open one shows its time", () => {
+describe('buildBotSidebarTree stops', () => {
+  it("counts a folded chat's stopped workers as its open row does; an open one shows its time", () => {
     const home = chat('home', {
       origin: 'home',
       lastActiveAt: 5,
@@ -101,26 +104,25 @@ describe('chatLiveCounts', () => {
       ],
       runningTotal: 3
     })
-    const only = chat('only', {
-      tab: true,
-      running: [worker('w3', 'running', 'w3')],
-      runningTotal: 1
-    })
+    const only = chat('only', { tab: true })
+    const workspaceChats = { w3: 'only' }
     const stoppedWorkspaces = new Set(['w2', 'w3'])
     const build = (chats: BotChatTreeChat[], folds: Record<string, 'open'> = {}) =>
       buildBotSidebarTree({
         chats,
         workspaces: ['w0', 'w1', 'w2', 'w3'].map((id) => ({ id })),
-        workspaceChats: { w3: 'only' },
+        workspaceChats,
         foldOf: (chatId) => folds[chatId],
         stepsOf: () => 0,
         activeLineId: null,
         stoppedWorkspaces
       })
+    const stops = chatTreeStops(workspaceChats, stoppedWorkspaces)
     expect(build([home, only]).chats.map((view) => view.trailing)).toEqual([
-      { kind: 'summary', counts: { waiting: 1, stopped: 1, running: 1 } },
-      { kind: 'summary', counts: { waiting: 0, stopped: 1, running: 0 } }
+      { kind: 'summary', counts: chatLiveCounts(home, stops) },
+      { kind: 'summary', counts: chatLiveCounts(only, stops) }
     ])
+    expect(chatLiveCounts(only, stops)).toEqual({ waiting: 0, stopped: 1, running: 0 })
     expect(build([home], { home: 'open' }).chats[0]?.trailing).toEqual({ kind: 'time', at: 5 })
   })
 })

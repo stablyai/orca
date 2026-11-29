@@ -12,11 +12,10 @@ export type UsageLimitStop = { at: number; auto: boolean }
  *  usage reading or a retry; a chat it has continued drops its cut sooner. */
 export const AUTO_CONTINUE_GRACE_MS = 10 * 60_000
 
-/** A session's stop while its limit still holds; a reset already past is no stop. */
-export function usageLimitStopOf(
-  summary: Pick<AgentSessionStatusSummary, 'usageLimitContinue'> | undefined,
-  now: number
-): UsageLimitStop | null {
+/** A session's stop and the time it stops being one, whatever the time now; null with no cut. */
+export function usageLimitStopSpan(
+  summary: Pick<AgentSessionStatusSummary, 'usageLimitContinue'> | undefined
+): { stop: UsageLimitStop; endsAt: number } | null {
   const cut = summary?.usageLimitContinue
   if (!cut) {
     return null
@@ -25,7 +24,16 @@ export function usageLimitStopOf(
     cut.state === 'scheduled'
       ? { at: cut.continueAt ?? cut.resetsAt, auto: true }
       : { at: cut.resetsAt, auto: false }
-  return stop.at + (stop.auto ? AUTO_CONTINUE_GRACE_MS : 0) > now ? stop : null
+  return { stop, endsAt: stop.at + (stop.auto ? AUTO_CONTINUE_GRACE_MS : 0) }
+}
+
+/** A session's stop while its limit still holds; a reset already past is no stop. */
+export function usageLimitStopOf(
+  summary: Pick<AgentSessionStatusSummary, 'usageLimitContinue'> | undefined,
+  now: number
+): UsageLimitStop | null {
+  const span = usageLimitStopSpan(summary)
+  return span && span.endsAt > now ? span.stop : null
 }
 
 /** A stopped session of the bot's, with the name its row would say. */

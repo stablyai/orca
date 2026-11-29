@@ -133,16 +133,51 @@ export function chatRunningCount(chat: BotChatTreeChat): number {
 /** What a chat's row counts: its workers waiting on the owner, stopped on their usage limit, and running. */
 export type ChatFoldCounts = { waiting: number; stopped: number; running: number }
 
-/** The workspaces with a session stopped on its usage limit, as a client's status feed says. */
-export type StoppedWorkspaces = { has: (workspaceId: string) => boolean }
+/** The workspaces with a session stopped on its usage limit, as a client's status feed says; a Map
+ *  or a Set of them fits. */
+export type StoppedWorkspaces = {
+  has: (workspaceId: string) => boolean
+  keys: () => Iterable<string>
+}
 
-const NO_STOPPED_WORKSPACES: StoppedWorkspaces = { has: () => false }
+/** A tree's stopped workspaces, and each chat's from the tree's whole workspace map, so a count never
+ *  depends on how many finished workers a surface has paged in. */
+export type ChatTreeStops = {
+  stopped: StoppedWorkspaces
+  byChat: ReadonlyMap<string, readonly string[]>
+}
 
-/** Every listed worker's workspace, folded chats' and finished ones' too: what a stop count reads. */
-export function chatTreeWorkerWorkspaces(chats: readonly BotChatTreeChat[]): string[] {
+export const NO_CHAT_TREE_STOPS: ChatTreeStops = { stopped: new Set<string>(), byChat: new Map() }
+
+export function chatTreeStops(
+  workspaceChats: Readonly<Record<string, string>>,
+  stopped: StoppedWorkspaces
+): ChatTreeStops {
+  const byChat = new Map<string, string[]>()
+  for (const workspaceId of stopped.keys()) {
+    const chatId = workspaceChats[workspaceId]
+    if (chatId !== undefined) {
+      byChat.set(chatId, [...(byChat.get(chatId) ?? []), workspaceId])
+    }
+  }
+  return byChat.size > 0 ? { stopped, byChat } : { stopped, byChat: NO_CHAT_TREE_STOPS.byChat }
+}
+
+/** The workspaces a stop count reads for these chats: every one the tree puts under them, and each
+ *  listed running worker's. */
+export function chatTreeStopWorkspaces(
+  chats: readonly BotChatTreeChat[],
+  workspaceChats: Readonly<Record<string, string>>
+): string[] {
+  const chatIds = new Set(chats.map((chat) => chat.chatId))
   const ids = new Set<string>()
+  for (const [workspaceId, chatId] of Object.entries(workspaceChats)) {
+    if (chatIds.has(chatId)) {
+      ids.add(workspaceId)
+    }
+  }
   for (const chat of chats) {
-    for (const worker of [...chat.running, ...chat.finished]) {
+    for (const worker of chat.running) {
       if (worker.worktreeId) {
         ids.add(worker.worktreeId)
       }
@@ -151,43 +186,57 @@ export function chatTreeWorkerWorkspaces(chats: readonly BotChatTreeChat[]): str
   return [...ids]
 }
 
-/** A chat's workers stopped on their usage limit, listed or finished; one asking the owner still waits. */
-export function chatStoppedWorkers(
+/** In this order a chat's counts are said, on its open row and its folded line alike. */
+export const CHAT_COUNT_ORDER = [
+  'waiting',
+  'stopped',
+  'running'
+] as const satisfies readonly (keyof ChatFoldCounts)[]
+
+/** A chat's live counts and its stopped workspaces, as its open row and its folded line both say
+ *  them. Stopped: every workspace the tree puts under the chat, and each listed running worker's,
+ *  so paging finished workers changes nothing; one asking the owner still waits. A stopped worker
+ *  listed as running leaves running; an unreachable one is already out of it, and an unlisted one
+ *  can't be told from a finished one, so neither is taken from running. */
+export function chatLiveWork(
   chat: BotChatTreeChat,
-  stoppedWorkspaces: StoppedWorkspaces
-): BotChatTreeWorker[] {
-  return [...chat.running, ...chat.finished].filter(
-    (worker) =>
-      worker.state !== 'needs-you' &&
-      worker.worktreeId !== undefined &&
-      stoppedWorkspaces.has(worker.worktreeId)
-  )
+  stops: ChatTreeStops = NO_CHAT_TREE_STOPS
+): { counts: ChatFoldCounts; stoppedWorkspaces: string[] } {
+  const runningBy = new Map<string, BotChatTreeWorker['state']>()
+  const ids = new Set(stops.byChat.get(chat.chatId))
+  for (const worker of chat.running) {
+    if (worker.worktreeId) {
+      runningBy.set(worker.worktreeId, worker.state)
+      if (stops.stopped.has(worker.worktreeId)) {
+        ids.add(worker.worktreeId)
+      }
+    }
+  }
+  const stoppedWorkspaces = [...ids].filter((id) => runningBy.get(id) !== 'needs-you')
+  const stoppedRunning = stoppedWorkspaces.filter((id) => {
+    const state = runningBy.get(id)
+    return state !== undefined && state !== 'unreachable'
+  }).length
+  return {
+    counts: {
+      waiting: chatWaitingCount(chat),
+      stopped: stoppedWorkspaces.length,
+      running: Math.max(0, chatRunningCount(chat) - stoppedRunning)
+    },
+    stoppedWorkspaces
+  }
 }
 
-/** A chat's live counts, as its open row and its folded line both say them. A worker stopped on its
- *  limit counts as stopped, not running, finished ones too; an unreachable one stopped counts as
- *  stopped, and is not taken from running again, being already out of it. */
-export function chatLiveCounts(
-  chat: BotChatTreeChat,
-  stoppedWorkspaces: StoppedWorkspaces = NO_STOPPED_WORKSPACES
-): ChatFoldCounts {
-  const stopped = chatStoppedWorkers(chat, stoppedWorkspaces)
-  const stoppedRunning = stopped.filter(
-    (worker) => chat.running.includes(worker) && worker.state !== 'unreachable'
-  ).length
-  return {
-    waiting: chatWaitingCount(chat),
-    stopped: stopped.length,
-    running: Math.max(0, chatRunningCount(chat) - stoppedRunning)
-  }
+export function chatLiveCounts(chat: BotChatTreeChat, stops?: ChatTreeStops): ChatFoldCounts {
+  return chatLiveWork(chat, stops).counts
 }
 
 /** A folded chat's live counts; null when nothing waits, is stopped or runs, so the row shows its time. */
 export function chatFoldCounts(
   chat: BotChatTreeChat,
-  stoppedWorkspaces?: StoppedWorkspaces
+  stops?: ChatTreeStops
 ): ChatFoldCounts | null {
-  const counts = chatLiveCounts(chat, stoppedWorkspaces)
+  const counts = chatLiveCounts(chat, stops)
   return counts.waiting + counts.stopped + counts.running > 0 ? counts : null
 }
 
@@ -207,13 +256,13 @@ export type BotChatTranslate = (
 /** '1 needs you · 1 stopped · 3 running' in the reader's language; a zero count drops out. Waiting
  *  is an item status for work waiting on something else, so workers asking the owner say Needs you. */
 export function chatFoldSummary(t: BotChatTranslate, counts: ChatFoldCounts): string {
-  const { waiting, stopped, running } = counts
-  return [
-    waiting > 0 ? t('bots.chats.needsYouCount', '{{count}} needs you', { count: waiting }) : null,
-    stopped > 0 ? t('bots.usageLimit.stoppedCount', '{{count}} stopped', { count: stopped }) : null,
-    running > 0 ? t('bots.chats.runningCount', '{{count}} running', { count: running }) : null
-  ]
-    .filter(Boolean)
+  const said: Record<keyof ChatFoldCounts, (count: number) => string> = {
+    waiting: (count) => t('bots.chats.needsYouCount', '{{count}} needs you', { count }),
+    stopped: (count) => t('bots.usageLimit.stoppedCount', '{{count}} stopped', { count }),
+    running: (count) => t('bots.chats.runningCount', '{{count}} running', { count })
+  }
+  return CHAT_COUNT_ORDER.filter((kind) => counts[kind] > 0)
+    .map((kind) => said[kind](counts[kind]))
     .join(' · ')
 }
 

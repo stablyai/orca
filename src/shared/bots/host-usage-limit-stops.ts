@@ -1,7 +1,11 @@
 // One host's usage-limit stops, derived once per feed and refreshed only when a session's stop facts change.
 import type { AgentSessionStatusSummary } from '../agent-session/agent-session-wire'
 import type { AgentSessionStatusSnapshot } from '../agent-session/view/agent-session-status-snapshot-fold'
-import { usageLimitStops, type NamedUsageLimitStop } from './bot-usage-limit-stop'
+import {
+  usageLimitStopSpan,
+  usageLimitStops,
+  type NamedUsageLimitStop
+} from './bot-usage-limit-stop'
 
 /** A host's status feed, the desktop's or the phone's. */
 export type UsageLimitStopFeed = {
@@ -16,8 +20,9 @@ type HostUsageLimitStops = {
   subscribe: (listener: () => void) => () => void
   /** Every stop the host lists at `now`, soonest first; the same array until a stop or `now` changes. */
   stopsAt: (now: number) => readonly HostUsageLimitStop[]
-  /** A session in these workspaces holds a cut, whatever the time: what keeps a reader's clock on. */
-  hasCutIn: (workspaceIds: ReadonlySet<string>) => boolean
+  /** When the last stop in these workspaces ends, past or not; null with none. A reader's clock runs
+   *  only until then. */
+  lastStopEndIn: (workspaceIds: ReadonlySet<string>) => number | null
 }
 
 const indexes = new WeakMap<UsageLimitStopFeed, HostUsageLimitStops>()
@@ -136,14 +141,18 @@ function createHostUsageLimitStops(feed: UsageLimitStopFeed): HostUsageLimitStop
       }
       return derived.stops
     },
-    hasCutIn: (workspaceIds) => {
+    lastStopEndIn: (workspaceIds) => {
       freshen()
+      let last: number | null = null
       for (const summary of cut.values()) {
-        if (workspaceIds.has(summary.workspaceId)) {
-          return true
+        const endsAt = workspaceIds.has(summary.workspaceId)
+          ? usageLimitStopSpan(summary)?.endsAt
+          : undefined
+        if (endsAt !== undefined && (last === null || endsAt > last)) {
+          last = endsAt
         }
       }
-      return false
+      return last
     }
   }
 }

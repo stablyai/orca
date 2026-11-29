@@ -14,6 +14,11 @@ import {
   hostUsageLimitStops,
   type HostUsageLimitStop
 } from '../../../../shared/bots/host-usage-limit-stops'
+import {
+  chatTreeStops,
+  NO_CHAT_TREE_STOPS,
+  type ChatTreeStops
+} from '../../../../shared/bots/bot-chat-tree'
 
 export type BotUsageLimitStop = HostUsageLimitStop
 
@@ -29,10 +34,13 @@ export function useBotUsageLimitStops(
   const hostStops = useMemo(() => hostUsageLimitStops(feed), [feed])
   useEffect(() => feed.activate(), [feed])
   const ids = useMemo(() => new Set(workspaceIds), [workspaceIds])
-  // A minute clock retires a stop once its reset passes; it only re-renders, and only runs while a
-  // stop is here: its first tick on starting catches up any stale time.
-  const hasCut = useCallback(() => hostStops.hasCutIn(ids), [hostStops, ids])
-  const now = useNow(60_000, useSyncExternalStore(hostStops.subscribe, hasCut))
+  // A minute clock retires a stop once its reset passes; it only re-renders, and runs only until the
+  // last stop here ends. Its first tick on starting catches up any stale time; a stale time is never
+  // past the real one, so an ended stop never starts it.
+  const lastEnd = useCallback(() => hostStops.lastStopEndIn(ids), [hostStops, ids])
+  const endsAt = useSyncExternalStore(hostStops.subscribe, lastEnd)
+  const lastTick = useNow(60_000, false)
+  const now = useNow(60_000, endsAt !== null && lastTick < endsAt)
   // The host's stops are derived once for every reader; compare one string so a stop elsewhere
   // re-renders nothing.
   const read = useCallback(
@@ -46,15 +54,24 @@ export function useBotUsageLimitStops(
   }, [key])
 }
 
-/** The Chats tab's stops: a chat by its session, a worker by its workspace. */
+/** The Chats tab's stops: a chat by its session, a worker by its workspace, and each chat's stopped
+ *  workspaces by the tree's workspace map. */
 export type BotUsageLimitStopIndex = {
   bySession: ReadonlyMap<string, BotUsageLimitStop>
   byWorkspace: ReadonlyMap<string, BotUsageLimitStop>
+  chats: ChatTreeStops
 }
 
-const NO_INDEX: BotUsageLimitStopIndex = { bySession: new Map(), byWorkspace: new Map() }
+const NO_INDEX: BotUsageLimitStopIndex = {
+  bySession: new Map(),
+  byWorkspace: new Map(),
+  chats: NO_CHAT_TREE_STOPS
+}
 
-export function indexUsageLimitStops(stops: readonly BotUsageLimitStop[]): BotUsageLimitStopIndex {
+export function indexUsageLimitStops(
+  stops: readonly BotUsageLimitStop[],
+  workspaceChats: Readonly<Record<string, string>>
+): BotUsageLimitStopIndex {
   if (stops.length === 0) {
     return NO_INDEX
   }
@@ -65,7 +82,11 @@ export function indexUsageLimitStops(stops: readonly BotUsageLimitStop[]): BotUs
       byWorkspace.set(stop.workspaceId, stop)
     }
   }
-  return { bySession: new Map(stops.map((stop) => [stop.sessionId, stop])), byWorkspace }
+  return {
+    bySession: new Map(stops.map((stop) => [stop.sessionId, stop])),
+    byWorkspace,
+    chats: chatTreeStops(workspaceChats, byWorkspace)
+  }
 }
 
 export const BotUsageLimitStopsContext = createContext<BotUsageLimitStopIndex>(NO_INDEX)

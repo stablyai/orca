@@ -10,7 +10,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import {
   botChatFoldKey,
   chatFoldSummary,
-  chatTreeWorkerWorkspaces,
+  chatTreeStopWorkspaces,
   type BotChatTreeChat
 } from '../../../../shared/bots/bot-chat-tree'
 import {
@@ -81,9 +81,13 @@ export function BotSidebarChats({
     [listed, bot.hostId, bot.id]
   )
   const folds = useAppStore(useShallow((s) => foldKeys.map((key) => s.botChatFolds[key])))
-  // Every listed worker's workspace, folded chats' too, so a folded line counts its stopped workers
-  // as the Chats tab's open row does. The set keeps its identity until the stops do.
-  const workerWorkspaces = useMemo(() => chatTreeWorkerWorkspaces(chats), [chats])
+  // Every workspace under a listed chat, folded ones' too, so a folded line counts its stopped workers
+  // as the Chats tab's open row does; closed and unlisted chats' are left unwatched. The set keeps
+  // its identity until the stops do.
+  const workerWorkspaces = useMemo(
+    () => chatTreeStopWorkspaces(listed, workspaceChats),
+    [listed, workspaceChats]
+  )
   const stops = useBotUsageLimitStops(bot, workerWorkspaces)
   const stoppedWorkspaces = useMemo(() => new Set(stops.map((stop) => stop.workspaceId)), [stops])
   const view = useMemo(() => {

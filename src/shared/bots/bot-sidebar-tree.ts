@@ -3,7 +3,10 @@
 import {
   CHAT_TREE_CAPS,
   chatFoldCounts,
+  chatTreeStops,
+  NO_CHAT_TREE_STOPS,
   type BotChatFold,
+  type ChatTreeStops,
   type StoppedWorkspaces,
   type BotChatTranslate,
   type BotChatTreeChat,
@@ -83,6 +86,9 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
 }): BotSidebarTree<T> {
   const groups = groupBotWorkspacesByChat(input.chats, input.workspaces, input.workspaceChats)
   const liveIds = botLiveWorkspaceIds(input.chats)
+  const stops = input.stoppedWorkspaces
+    ? chatTreeStops(input.workspaceChats, input.stoppedWorkspaces)
+    : NO_CHAT_TREE_STOPS
   const chats = groups.map(({ chat, workspaces }): BotSidebarChatView<T> => {
     const foldable = workspaces.length > 0
     const open = foldable && input.foldOf(chat.chatId) === 'open'
@@ -92,7 +98,7 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
       chat,
       foldable,
       open,
-      trailing: chatTrailing(chat, foldable && !open, input.stoppedWorkspaces),
+      trailing: chatTrailing(chat, foldable && !open, stops),
       lines: workspaces.filter(
         (line, index) => index < page.shown || line.id === input.activeLineId
       ),
@@ -120,11 +126,11 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
 function chatTrailing(
   chat: BotChatTreeChat,
   folded: boolean,
-  stoppedWorkspaces: StoppedWorkspaces | undefined
+  stops: ChatTreeStops
 ): BotSidebarChatTrailing | null {
   const time = chat.lastActiveAt > 0 ? ({ kind: 'time', at: chat.lastActiveAt } as const) : null
   if (folded) {
-    const counts = chatFoldCounts(chat, stoppedWorkspaces)
+    const counts = chatFoldCounts(chat, stops)
     return counts ? { kind: 'summary', counts } : time
   }
   return chat.live === 'replying' ? null : time
