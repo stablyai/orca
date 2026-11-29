@@ -1,0 +1,65 @@
+name: Fork — Linux AppImage
+
+on:
+  push:
+    branches:
+      - feat/no-restart-profile-switch
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.18.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Linux build deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-3-dev libnss3 libgbm-dev libasound2t64 \
+            libsecret-1-dev libxrandr-dev \
+            xvfb fuse libfuse2
+
+      - name: Build Linux AppImage
+        run: pnpm build:linux
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute AppImage hash
+        id: hash
+        run: |
+          file=$(ls dist/orca-linux.AppImage 2>/dev/null || ls dist/*.AppImage | head -1)
+          sha256=$(sha256sum "$file" | awk '{print $1}')
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+          echo "AppImage: $file"
+          echo "sha256:   $sha256"
+
+      - name: Create/update prerelease
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="fork-latest"
+          gh release delete "$TAG" --yes 2>/dev/null || true
+          gh release create "$TAG" \
+            --prerelease \
+            --title "Fork build (no-restart profile switch)" \
+            --notes "sha256: ${{ steps.hash.outputs.sha256 }}" \
+            "${{ steps.hash.outputs.file }}"

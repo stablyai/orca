@@ -48,7 +48,7 @@ import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { isAgentStatusHooksEnabled } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { reportProfileStateWriteFailure } from './profile-startup/profile-state-write-failure'
 import { reportProfileStateSaveDelay } from './profile-startup/profile-state-save-delay'
-
+import { makeSwappableStore } from '../persistence/loading-store/store-swap'
 export async function initializeReadyFoundation(): Promise<void> {
   logStartupMilestone('app-ready')
   configureMacMenuDeadKeyGuard()
@@ -181,8 +181,8 @@ export async function initializeReadyFoundation(): Promise<void> {
     runtime: 'desktop',
     migrated: profileState.migrated
   }
-  const store = profileState.store
-  state.store = store
+  state.store = makeSwappableStore(profileState.store)
+  const store = state.store!
   const nativeSettings = createStoreNativeSettingsProjection(store)
   state.nativeSettings = nativeSettings
   hangWatchdog?.setMenuBarIconSetting(nativeSettings.getSettings().showMenuBarIcon !== false)

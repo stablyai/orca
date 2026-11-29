@@ -53,7 +53,6 @@ export const mainProcessState = {
   /** User quit bypasses running-process confirmation during close. */
   isQuitting: false,
   store: null as Store | null,
-  // Main's native consumers read settings through this; it never exposes the Store.
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: widens the null slot assigned by main-process-ready-foundation.
   nativeSettings: null as NativeSettingsProjection | null,
   profileStateStartup: createInitialProfileStateStartup(),

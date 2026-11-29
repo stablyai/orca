@@ -29,13 +29,22 @@ export const orcaProfilesApi = {
   },
   createLocal: (args) => ipcRenderer.invoke('orcaProfiles:createLocal', args),
   createCloudLinked: (args) => ipcRenderer.invoke('orcaProfiles:createCloudLinked', args),
-  switchProfile: (args) =>
-    prepareAndInvokeAppRestart(
+  switchProfile: async (args) => {
+    const result: SwitchOrcaProfileResult = await ipcRenderer.invoke('orcaProfiles:switch', args)
+    if (result.status === 'switched') {
+      // In-process store swap completed on main; reload only the renderer.
+      await awaitBeforeUnloadCheckpoint()
+      window.location.reload()
+      return result // page reloads; this never reaches the caller
+    }
+    // Legacy relaunch path: main sends 'app:restart-committed' then quits.
+    return prepareAndInvokeAppRestart(
       window,
-      (): Promise<SwitchOrcaProfileResult> => ipcRenderer.invoke('orcaProfiles:switch', args),
+      () => Promise.resolve(result),
       awaitBeforeUnloadCheckpoint,
-      (result) => result.status === 'relaunching'
-    ),
+      (r) => r.status === 'relaunching'
+    )
+  },
   transferProject: async (args) => {
     const invoke = (): Promise<TransferOrcaProfileProjectResult> =>
       ipcRenderer.invoke('orcaProfiles:transferProject', args)
