@@ -41,7 +41,8 @@ export class DaemonPtyRouter implements IPtyProvider {
 
   constructor(opts: { current: DaemonPtyAdapter; legacy: DaemonPtyAdapter[] }) {
     this.current = opts.current
-    this.legacy = opts.legacy
+    // Drop generations that finished retiring during an async restart handoff before mounting them.
+    this.legacy = opts.legacy.filter((adapter) => adapter.hasRetiredForIdle?.() !== true)
     for (const adapter of this.allAdapters()) {
       // A close that finds no session asks every daemon this router knows before ending history.
       if (typeof adapter.shareSessionListingWith === 'function') {
@@ -79,7 +80,9 @@ export class DaemonPtyRouter implements IPtyProvider {
   }
 
   async discoverLegacySessions(): Promise<void> {
+    this.drainedLegacy.dropAlreadyRetired()
     await this.ownerResolver.discoverRoutes()
+    this.drainedLegacy.dropAlreadyRetired()
     this.legacyExitProof.record(this.legacy)
     this.drainedLegacy.retireAll()
   }

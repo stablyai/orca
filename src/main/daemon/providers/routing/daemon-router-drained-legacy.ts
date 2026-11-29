@@ -16,6 +16,7 @@ export class DaemonDrainedLegacyRetirement {
   private readonly inFlight = new Set<DaemonPtyAdapter>()
   private readonly pendingRecheck = new Set<DaemonPtyAdapter>()
   private readonly deferredAfterSpawn = new Set<DaemonPtyAdapter>()
+  private readonly relayMonitored = new Set<DaemonPtyAdapter>()
   private readonly relayRecheckTimers = new Map<DaemonPtyAdapter, ReturnType<typeof setTimeout>>()
   private disposed = false
 
@@ -32,16 +33,30 @@ export class DaemonDrainedLegacyRetirement {
     this.disposed = true
     this.pendingRecheck.clear()
     this.deferredAfterSpawn.clear()
+    this.relayMonitored.clear()
     for (const timer of this.relayRecheckTimers.values()) {
       clearTimeout(timer)
     }
     this.relayRecheckTimers.clear()
   }
 
+  /** Drop legacy adapters whose retirement already completed (including from a handed-off router). */
+  dropAlreadyRetired(): void {
+    if (this.disposed) {
+      return
+    }
+    for (const adapter of this.legacy.slice()) {
+      if (adapter.hasRetiredForIdle?.() === true) {
+        this.detachRetiredAdapter(adapter)
+      }
+    }
+  }
+
   retireAll(): void {
     if (this.disposed) {
       return
     }
+    this.dropAlreadyRetired()
     for (const adapter of this.legacy) {
       if (!this.hasRoutedSession(adapter)) {
         void this.retireAdapter(adapter)
@@ -110,8 +125,42 @@ export class DaemonDrainedLegacyRetirement {
     this.relayRecheckTimers.set(adapter, timer)
   }
 
+  private maybeRescheduleRelayRecheck(adapter: DaemonPtyAdapter): void {
+    if (
+      !this.disposed &&
+      this.relayMonitored.has(adapter) &&
+      this.legacy.includes(adapter) &&
+      !this.hasRoutedSession(adapter)
+    ) {
+      this.scheduleRelayRecheck(adapter)
+    }
+  }
+
+  private detachRetiredAdapter(adapter: DaemonPtyAdapter): void {
+    this.clearRelayRecheck(adapter)
+    this.relayMonitored.delete(adapter)
+    this.deferredAfterSpawn.delete(adapter)
+    const index = this.legacy.indexOf(adapter)
+    if (index !== -1) {
+      this.legacy.splice(index, 1)
+    }
+    this.subscriptions.dropAdapter(adapter)
+    this.ownerResolver.dropProvider(adapter)
+    void Promise.resolve()
+      .then(() => adapter.disconnectOnly())
+      .catch(() => undefined)
+  }
+
   private async retireAdapter(adapter: DaemonPtyAdapter): Promise<void> {
+    if (this.disposed || adapter === this.current || !this.legacy.includes(adapter)) {
+      return
+    }
+    if (adapter.hasRetiredForIdle?.() === true) {
+      this.detachRetiredAdapter(adapter)
+      return
+    }
     if (!this.isEligibleAdapter(adapter)) {
+      this.maybeRescheduleRelayRecheck(adapter)
       return
     }
     if (this.retirement.spawnInFlight > 0) {
@@ -124,13 +173,16 @@ export class DaemonDrainedLegacyRetirement {
     }
     this.clearRelayRecheck(adapter)
     this.inFlight.add(adapter)
+    let retired = false
     try {
       // Read-only inventory pre-check avoids fencing busy legacy daemons with requestIdleRetirement.
       const inventory = await adapter.listSessionsAndRelays()
       if (inventory.sessions.length > 0) {
+        this.relayMonitored.delete(adapter)
         return
       }
       if (inventory.liveRelays > 0) {
+        this.relayMonitored.add(adapter)
         this.scheduleRelayRecheck(adapter)
         return
       }
@@ -143,24 +195,25 @@ export class DaemonDrainedLegacyRetirement {
       }
       // Server-side shutdownIfIdle atomically re-verifies 0 PTYs, 0 relays, 0 in-flight spawns, and 1 client.
       const result = await adapter.requestIdleRetirement()
-      if (result.state !== 'retiring' || this.disposed) {
+      if (result.state !== 'retiring') {
         return
       }
-      this.clearRelayRecheck(adapter)
-      this.deferredAfterSpawn.delete(adapter)
-      const index = this.legacy.indexOf(adapter)
-      if (index !== -1) {
-        this.legacy.splice(index, 1)
+      retired = true
+      if (this.disposed) {
+        // The daemon already accepted retirement before handoff; close our client socket cleanly.
+        void Promise.resolve()
+          .then(() => adapter.disconnectOnly())
+          .catch(() => undefined)
+        return
       }
-      this.subscriptions.dropAdapter(adapter)
-      this.ownerResolver.dropProvider(adapter)
-      void Promise.resolve()
-        .then(() => adapter.disconnectOnly())
-        .catch(() => undefined)
+      this.detachRetiredAdapter(adapter)
     } catch {
       // Transient IPC/probe errors must never break routing or disconnect a potentially live daemon.
     } finally {
       this.inFlight.delete(adapter)
+      if (!retired) {
+        this.maybeRescheduleRelayRecheck(adapter)
+      }
       if (this.pendingRecheck.delete(adapter)) {
         void this.retireAdapter(adapter)
       }
