@@ -1,8 +1,4 @@
 import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
-import {
-  requestAutomationDispatch,
-  runAutomationRequestPrecheck
-} from './dispatch/automation-dispatch-request'
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
 import type { Store } from '../persistence/loading-store/store'
 import {
@@ -212,6 +208,7 @@ export class AutomationService {
   }
 
   async runPrecheck(automationId: string, runId: string): Promise<AutomationPrecheckResult | null> {
+    const { runAutomationRequestPrecheck } = await import('./dispatch/automation-dispatch-request')
     return runAutomationRequestPrecheck(this.store, automationId, runId, (automation) =>
       this.resolveTarget(automation)
     )
@@ -308,8 +305,9 @@ export class AutomationService {
     target: AutomationRunTargetResult,
     generation: number
   ): Promise<AutomationRun> {
-    return this.runInAutomationLane(automation.id, () =>
-      requestAutomationDispatch(
+    return this.runInAutomationLane(automation.id, async () => {
+      const { requestAutomationDispatch } = await import('./dispatch/automation-dispatch-request')
+      return requestAutomationDispatch(
         {
           store: this.store,
           runs: this.runs,
@@ -328,6 +326,6 @@ export class AutomationService {
         run,
         target
       )
-    )
+    })
   }
 }
