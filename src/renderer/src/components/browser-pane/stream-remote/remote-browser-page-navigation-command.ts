@@ -8,7 +8,7 @@ import type {
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
 import { deferBrowserPageNavigation } from '../navigate/browser-page-deferred-navigation'
-import { clearRemoteBrowserPendingInitialOpen } from './remote-browser-pending-initial-open'
+import { clearRemoteBrowserPendingInitialOpen } from './remote-browser-initial-open'
 import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
 
 type RemoteBrowserNavigationCommandOptions = Pick<

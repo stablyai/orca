@@ -38,6 +38,7 @@ import {
 import type { BrowserPageCreationPlacement } from '../../../../../shared/browser/client-hosting/browser-client-host-placement'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { BrowserTabCreateResult } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+import * as pendingInitialOpen from '@/components/browser-pane/stream-remote/remote-browser-initial-open'
 
 export async function createWebRuntimeSessionBrowserTab(
   args: CreateWebRuntimeSessionBrowserTabArgs
@@ -59,10 +60,12 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
   }
   const context = createWebRuntimeBrowserCreationContext(args, environmentId)
   let stagedWorkspaceId: string | undefined
+  let stagedPageId: string | undefined
   let materializedPageId: string | undefined
   try {
     stageWebRuntimeBrowserCreation(context)
     stagedWorkspaceId = context.staged?.workspaceId
+    stagedPageId = context.staged?.pageId
     const placementPreference = args.placementPreference ?? 'auto'
     let placement: BrowserPageCreationPlacement = { kind: 'server' }
     // Always probe live placement: cached pre-upgrade capabilities can pin capable pairs to server placement for a catalog TTL. Incapable/unreachable hosts pay an extra round-trip (up to 15s), then create and any non-definitive-failure cleanup.
@@ -137,6 +140,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
             browserCreateErrorForLog(args.failureLogMode, error)
           )
         })
+        .finally(() => pendingInitialOpen.settleRemoteBrowserPendingInitialOpen(stagedPageId))
     }
     await pauseAfterE2eWebRuntimeBrowserCreate(created.browserPageId)
     // Staged X removes only local rows; catch must retire the host page once create returns its ID.
@@ -227,8 +231,12 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       markDesktopPlacedClientPage(environmentId, created.browserPageId)
     }
     completeWebRuntimeBrowserCreation(context)
+    pendingInitialOpen.settleRemoteBrowserPendingInitialOpen(
+      navigateAfterCreate ? undefined : stagedPageId
+    )
     materializedPageId = created.browserPageId
   } catch (error) {
+    pendingInitialOpen.clearRemoteBrowserPendingInitialOpen(stagedPageId)
     const failure = prepareWebRuntimeBrowserCreationFailure(context, error)
     if (failure.cleanupPageId) {
       try {

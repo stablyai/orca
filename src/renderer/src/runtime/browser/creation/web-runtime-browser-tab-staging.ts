@@ -8,8 +8,10 @@ import {
 import {
   clearRemoteBrowserPendingInitialOpen,
   isRemoteBrowserInitialOpenUrl,
-  markRemoteBrowserPendingInitialOpen
-} from '@/components/browser-pane/stream-remote/remote-browser-pending-initial-open'
+  markRemoteBrowserPendingInitialOpen,
+  transferRemoteBrowserPendingInitialOpen
+} from '@/components/browser-pane/stream-remote/remote-browser-initial-open'
+import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 
 /** Local rows minted for a browser tab whose host create RPC has not answered yet. */
 export type StagedWebRuntimeBrowserTab = {
@@ -58,8 +60,7 @@ export function stageWebRuntimeBrowserTab(args: {
       staged: true,
       ...(args.clientHosted ? { stagedClientHosted: true } : {})
     })
-    // Marked whatever the predicted placement: only the streamed viewport reads it, and a live restage can still pick the server.
-    if (isRemoteBrowserInitialOpenUrl(args.url)) {
+    if (!args.clientHosted && isRemoteBrowserInitialOpenUrl(args.url)) {
       markRemoteBrowserPendingInitialOpen(pageId)
     }
     const tabId = useAppStore
@@ -144,6 +145,14 @@ export function rehomeStagedWebRuntimeBrowserTab(
   }
   const mirrored = findWorkspaceIdForRemotePage(args)
   if (mirrored !== null && mirrored !== staged.workspaceId) {
+    const mirroredPage = useAppStore.getState().browserPagesByWorkspace[mirrored]?.[0]
+    if (mirroredPage) {
+      transferRemoteBrowserPendingInitialOpen(
+        staged.pageId,
+        mirroredPage.id,
+        isBlankBrowserUrl(mirroredPage.url)
+      )
+    }
     // Snapshot already mirrored this page under host IDs; keeping staging would duplicate it.
     discardStagedWebRuntimeBrowserTab(staged)
     return null
@@ -160,7 +169,13 @@ export function rehomeStagedWebRuntimeBrowserTab(
 /** Restage from live placement when cached capabilities lag upgrades, avoiding a component swap at adoption. */
 export function restageWebRuntimeBrowserTabHostingIntent(
   staged: StagedWebRuntimeBrowserTab,
-  args: { environmentId: string; worktreeId: string; remotePageId: string; clientHosted: boolean }
+  args: {
+    environmentId: string
+    worktreeId: string
+    remotePageId: string
+    clientHosted: boolean
+    url?: string
+  }
 ): StagedWebRuntimeBrowserTab {
   if (staged.clientHosted === args.clientHosted) {
     return staged
@@ -175,6 +190,11 @@ export function restageWebRuntimeBrowserTabHostingIntent(
     staged: true,
     ...(args.clientHosted ? { stagedClientHosted: true } : {})
   })
+  if (args.clientHosted) {
+    clearRemoteBrowserPendingInitialOpen(staged.pageId)
+  } else if (isRemoteBrowserInitialOpenUrl(args.url)) {
+    markRemoteBrowserPendingInitialOpen(staged.pageId)
+  }
   return { ...staged, clientHosted: args.clientHosted }
 }
 

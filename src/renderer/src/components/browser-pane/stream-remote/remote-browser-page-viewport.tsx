@@ -34,9 +34,9 @@ import { ReopenBrowserPageOnServerButton } from '../navigate/reopen-on-server/Re
 import { resolveActiveBrowserLoadFailure } from '../navigate/browser-load-failure-for-url'
 import { BrowserNewTabPage } from '../new-tab/BrowserNewTabPage'
 import {
-  clearRemoteBrowserPendingInitialOpen,
+  shouldShowRemoteBrowserNewTabPage,
   useRemoteBrowserPendingInitialOpen
-} from './remote-browser-pending-initial-open'
+} from './remote-browser-initial-open'
 import {
   canReconnectRemoteBrowserStream,
   type RemoteBrowserStreamStatus
@@ -169,15 +169,10 @@ export function RemoteBrowserPageViewport({
   const remoteFailureExternalUrl = resolveRemoteFailureExternalUrl(remoteFailureUrl)
   const showRemoteFailureOverlay = Boolean(loadError) && !isBlankBrowserUrl(remoteFailureUrl)
   const phoneDriven = pageDriver?.driver.kind === 'mobile'
-  const pageBlank = isBlankBrowserUrl(browserTab.url)
-  const pendingInitialOpen = useRemoteBrowserPendingInitialOpen(browserTab.id)
-  const hostReported = remotePageHandle !== null && remotePageHandle.staged !== true
-  // The staged row holds the requested address; only the host's own commit or failure ends the open.
-  useEffect(() => {
-    if (pendingInitialOpen && hostReported && (!pageBlank || loadError)) {
-      clearRemoteBrowserPendingInitialOpen(browserTab.id)
-    }
-  }, [browserTab.id, hostReported, loadError, pageBlank, pendingInitialOpen])
+  const showNewTabPage = shouldShowRemoteBrowserNewTabPage(
+    isBlankBrowserUrl(browserTab.url),
+    useRemoteBrowserPendingInitialOpen(browserTab.id)
+  )
 
   return (
     <div
@@ -273,7 +268,7 @@ export function RemoteBrowserPageViewport({
           </div>
         </div>
       )}
-      {pageBlank && !pendingInitialOpen ? (
+      {showNewTabPage ? (
         <BrowserNewTabPage worktreeId={worktreeId} onOpenUrl={onNavigateToUrl} />
       ) : null}
       {annotateOverlays}

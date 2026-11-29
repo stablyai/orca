@@ -6,6 +6,7 @@ import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-bl
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { BrowserTabInfo } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
 import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
+import * as pending from './remote-browser-initial-open'
 import type {
   RemoteBrowserOperationToken,
   RemoteBrowserOperationTokens
@@ -286,13 +287,16 @@ export class RemoteBrowserPageSession {
     const currentUrl = this.deps.getCurrentUrl()
     const initialUrl =
       currentUrl === ORCA_BROWSER_BLANK_URL ? 'about:blank' : currentUrl || 'about:blank'
-    const created = await this.deps.callRpc<{ browserPageId: string }>(
-      target,
-      'browser.tabCreate',
-      { worktree, url: initialUrl },
-      { timeoutMs: 30_000, suppressFeatureInteraction: true }
+    const created = await pending.trackRemoteBrowserInitialOpen(token.tabId, initialUrl, () =>
+      this.deps.callRpc<{ browserPageId: string }>(
+        target,
+        'browser.tabCreate',
+        { worktree, url: initialUrl },
+        { timeoutMs: 30_000, suppressFeatureInteraction: true }
+      )
     )
     if (!this.deps.tokens.isCurrent(token)) {
+      pending.clearRemoteBrowserPendingInitialOpen(token.tabId)
       void this.deps
         .callRpc(
           target,

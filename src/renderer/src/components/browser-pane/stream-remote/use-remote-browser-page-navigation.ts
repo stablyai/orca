@@ -1,5 +1,5 @@
 import { runRemoteBrowserNavigationCommand } from './remote-browser-page-navigation-command'
-import { clearRemoteBrowserPendingInitialOpen } from './remote-browser-pending-initial-open'
+import { clearRemoteBrowserPendingInitialOpen } from './remote-browser-initial-open'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
 import { useCallback, useRef } from 'react'
