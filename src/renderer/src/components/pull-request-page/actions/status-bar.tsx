@@ -136,36 +136,41 @@ export function PRStatusBar({
           ) : null}
           <DropdownMenu modal={false}>
             <ButtonGroup className="min-w-0">
-              <Button
-                type="button"
-                variant={mergeVariant}
-                size="toolbar"
-                className="min-w-0 shrink"
-                disabled={primaryDisabled}
-                onClick={() =>
-                  autoMerge
-                    ? actions.setAutoMerge(presentation)
-                    : actions.merge(mergeMethods.defaultMethod, mergeDisabled)
-                }
-              >
-                {actions.mergePending ? (
-                  <LoaderCircle className="size-3.5 animate-spin" />
-                ) : (
-                  <GitMerge className="size-3.5" />
-                )}
-                {/* Why: only a plain merge may shorten to Merge; auto-merge actions keep their real name. */}
-                <span
-                  className={cn('truncate', !autoMerge && '@max-lg:hidden')}
-                  title={primaryLabel}
-                >
+              {/* Why: the label can truncate, so hover or keyboard focus shows the full action name. */}
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant={mergeVariant}
+                    size="toolbar"
+                    className="min-w-0 shrink"
+                    disabled={primaryDisabled}
+                    onClick={() =>
+                      autoMerge
+                        ? actions.setAutoMerge(presentation)
+                        : actions.merge(mergeMethods.defaultMethod, mergeDisabled)
+                    }
+                  >
+                    {actions.mergePending ? (
+                      <LoaderCircle className="size-3.5 animate-spin" />
+                    ) : (
+                      <GitMerge className="size-3.5" />
+                    )}
+                    {/* Why: only a plain merge may shorten to Merge; auto-merge actions keep their real name. */}
+                    <span className={cn('truncate', !autoMerge && '@max-lg:hidden')}>
+                      {primaryLabel}
+                    </span>
+                    {autoMerge ? null : (
+                      <span className="hidden @max-lg:inline">
+                        {t('auto.components.github.pr.merge.state.bd4f27b50e', 'Merge')}
+                      </span>
+                    )}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top" sideOffset={6}>
                   {primaryLabel}
-                </span>
-                {autoMerge ? null : (
-                  <span className="hidden @max-lg:inline">
-                    {t('auto.components.github.pr.merge.state.bd4f27b50e', 'Merge')}
-                  </span>
-                )}
-              </Button>
+                </TooltipContent>
+              </Tooltip>
               <DropdownMenuTrigger asChild>
                 <Button
                   type="button"

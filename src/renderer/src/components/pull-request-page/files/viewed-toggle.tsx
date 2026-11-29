@@ -1,4 +1,4 @@
-import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { PRViewedCheckbox } from '@/components/github/PRViewedCheckbox'
 import { isPRFileViewed } from '@/components/github/pr-file-content-size'
 import type { DiffSection } from '@/components/editor/diff/sections/diff-section-types'
@@ -35,7 +35,25 @@ export function usePRViewedFold({
   const sectionRevisionsRef = useRef(new Map<string, number>())
   const allRevisionRef = useRef(0)
   const focusPathRef = useRef<string | null>(null)
+  // Why: the file whose focused checkbox started a write; any deliberate move elsewhere releases it.
+  const focusOwnerRef = useRef<string | null>(null)
   const [focusRequest, setFocusRequest] = useState(0)
+
+  useEffect(() => {
+    const release = (event: Event): void => {
+      const own =
+        event.target instanceof Element ? event.target.closest('[data-viewed-path]') : null
+      if (!(own instanceof HTMLElement) || own.dataset.viewedPath !== focusOwnerRef.current) {
+        focusOwnerRef.current = null
+      }
+    }
+    document.addEventListener('pointerdown', release, true)
+    document.addEventListener('focusin', release, true)
+    return () => {
+      document.removeEventListener('pointerdown', release, true)
+      document.removeEventListener('focusin', release, true)
+    }
+  }, [])
 
   const trackedToggleSection = useCallback(
     (index: number) => {
@@ -94,6 +112,7 @@ export function usePRViewedFold({
             const active = document.activeElement
             const hadFocus =
               active instanceof HTMLElement && active.dataset.viewedPath === file.path
+            focusOwnerRef.current = hadFocus ? file.path : null
             const settle = (landed: boolean): void => {
               const index = sectionsRef.current.findIndex((s) => s.key === section.key)
               const current = sectionsRef.current[index]
@@ -104,7 +123,8 @@ export function usePRViewedFold({
               if (landed && unchanged && current && current.collapsed !== nextViewed) {
                 toggleSection(index)
               }
-              if (hadFocus) {
+              if (focusOwnerRef.current === file.path) {
+                focusOwnerRef.current = null
                 focusPathRef.current = file.path
                 setFocusRequest((request) => request + 1)
               }
