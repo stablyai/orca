@@ -66,7 +66,7 @@ type RequestMark = Pick<StructuredAgentSessionLatestRequest, 'kind' | 'id'>
 /** Missing baseline makes first observation silent; settled/prompts track already-accounted edges. */
 type SessionBaseline = CompletionFeedCursor & {
   settled: RequestMark | null
-  // The end running workers hold, and the subscribers already told it.
+  // The end live work holds, and the subscribers already told it.
   held: (RequestMark & { heard: Set<string> }) | null
   prompts: ReadonlySet<string>
 }
@@ -248,17 +248,15 @@ export class StructuredAgentSessionTurnCompletionFeed {
       baseline.held = null
       return null
     }
-    if (state.owesWork) {
-      return null
-    }
     if (
       !request ||
       (baseline.settled?.kind === request.kind && baseline.settled.id === request.id)
     ) {
       return null
     }
-    // Live work defers this end. One running workers hold is news now to those who hear held ends:
-    // its words are sent with it. A continuing goal's is not, as its later turns finish the answer.
+    // Live work defers this end. One an owed send or running workers hold is news now to those who
+    // hear held ends: its words are sent with it. A continuing goal's is not, as its later turns
+    // finish the answer.
     const hold = structuredAgentSessionTurnHold(
       state,
       request,
@@ -274,6 +272,10 @@ export class StructuredAgentSessionTurnCompletionFeed {
         completion: this.completionOf(sessionId, session, state, request.id, 'success'),
         held: baseline.held.heard
       }
+    }
+    // A failed or unknown end merges into whichever end the owed send's turn announces.
+    if (state.owesWork) {
+      return null
     }
     baseline.settled = settledMark(request)
     // No outcome means unknown; inferring success would alert on failures.

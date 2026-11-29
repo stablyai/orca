@@ -10,15 +10,16 @@ import {
 import type { StructuredAgentSessionLatestRequest } from '../../../../shared/agent-session/requests/structured-agent-session-latest-request'
 import type { StructuredAgentSessionStatusState } from './structured-agent-session-status-journal-projection'
 
-/** What holds a successful turn's end: a continuing goal, or running workers (the combined row would
- *  not be done). Null when it is finished now. */
+/** What holds a successful turn's end: a continuing goal, a send still owed (a worker's mail handed
+ *  over behind it), or running workers (the combined row would not be done). Null when it is
+ *  finished now. */
 export function structuredAgentSessionTurnHold(
   state: StructuredAgentSessionStatusState,
   request: StructuredAgentSessionLatestRequest,
   // Read only when the end could be held.
   readChildWork: () => readonly AgentChildWorkLivenessCandidate[] | undefined,
   readAsyncQuestionsSkippedThrough: () => string | undefined
-): 'goal' | 'workers' | null {
+): 'goal' | 'owed' | 'workers' | null {
   if (request.outcome !== 'success' || state.summary.status === 'attention') {
     return null
   }
@@ -31,6 +32,10 @@ export function structuredAgentSessionTurnHold(
     )
   ) {
     return 'goal'
+  }
+  // The owed send opens a turn of its own; this one's words are this one's.
+  if (state.owesWork) {
+    return 'owed'
   }
   const held = foldAgentLeadStatus({
     leadState: 'done',
