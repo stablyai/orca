@@ -3,6 +3,7 @@ import {
   runDebuggerCommandWithTimeout,
   sendDebuggerCommand
 } from './browser-screencast-debugger-command'
+import { changeOffscreenPageViewport } from '../../backends/offscreen-page-viewport-capture-gate'
 import { sendGuestCdpCommand } from '../debugger/guest-cdp-command'
 import type { BrowserScreencastOptions } from './browser-screencast-stream-types'
 import { positiveInteger, positiveNumber } from './browser-screencast-viewport-fit'
@@ -31,7 +32,9 @@ export function createBrowserScreencastDeviceMetrics(
       mobileEmulated = false
       return
     }
-    await sendDebuggerCommand(dbg, 'Emulation.clearDeviceMetricsOverride')
+    await changeOffscreenPageViewport(webContents, () =>
+      sendDebuggerCommand(dbg, 'Emulation.clearDeviceMetricsOverride')
+    )
     deviceMetricsOverridden = false
     mobileEmulated = false
   }

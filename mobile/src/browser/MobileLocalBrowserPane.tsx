@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { View } from 'react-native'
-import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   OrcaProxiedBrowser,
   orcaProxiedBrowserView,
@@ -8,19 +8,18 @@ import {
   type ProxiedBrowserNavigationState
 } from '../../modules/orca-proxied-browser/src'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useKeyboardOcclusion } from '../platform/keyboard/keyboard-occlusion'
 import type { MobileLocalBrowserNetwork } from '../storage/preferences'
+import { useThemedStyles } from '../theme/themed-styles'
 import type { MobileBrowserViewMode } from './screencast/browser-screencast-request-parameters'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { displayBrowserUrl, normalizeBrowserUrl } from './pane-view/browser-url'
-import { buttonColor } from './screencast/mobile-browser-frame-state'
-import { mobileBrowserPaneStyles as styles } from './pane-view/mobile-browser-pane-styles'
-import { MobileBrowserAddressField } from './pane-view/MobileBrowserAddressField'
+import { mobileBrowserPaneStylesSheet } from './pane-view/mobile-browser-pane-styles'
+import { MobileBrowserBottomBar } from './pane-view/MobileBrowserBottomBar'
+import { useMobileBrowserPageMenu } from './pane-view/use-mobile-browser-page-menu'
 import {
-  MobileBrowserDrawingButtons,
+  mobileBrowserDrawingMenu,
   type MobileBrowserFullScreenToggle
-} from './MobileBrowserDrawingButtons'
-import { MobileBrowserToolbarIconButton } from './pane-view/MobileBrowserToolbarIconButton'
-import { MobileBrowserViewModeSwitch } from './pane-view/MobileBrowserViewModeSwitch'
+} from './mobile-browser-drawing-menu'
 
 type Props = {
   network: MobileLocalBrowserNetwork
@@ -38,6 +37,9 @@ type Props = {
   onNetworkChange: (network: MobileLocalBrowserNetwork) => void
   onUrlChange: (url: string) => void
   onToast: (message: string, durationMs?: number) => void
+  // The session's own inset and keyboard lift inline; full screen reads the screen's.
+  bottomInset?: number
+  keyboardLift?: number
 }
 
 // Resolved once: binaries without the module never render this pane (canRenderBrowserLocally).
@@ -52,7 +54,8 @@ const IDLE_STATE: ProxiedBrowserNavigationState = {
   progress: 0
 }
 
-/** Draws the page in a web view on this phone, connecting through the host or on the phone's own network. */
+/** Draws the page in a web view on this phone, connecting through the host or on the phone's own network,
+ *  under the streamed tab's bottom bar. */
 export function MobileLocalBrowserPane({
   network,
   proxyKey,
@@ -64,15 +67,33 @@ export function MobileLocalBrowserPane({
   onStreamFromHost,
   onNetworkChange,
   onUrlChange,
-  onToast
+  onToast,
+  bottomInset,
+  keyboardLift
 }: Props): React.JSX.Element {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const styles = useThemedStyles(mobileBrowserPaneStylesSheet)
+  const safeArea = useSafeAreaInsets()
+  const occlusion = useKeyboardOcclusion()
   const viewRef = useRef<OrcaProxiedBrowserViewHandle>(null)
   const [url, setUrl] = useState(initialUrl)
   const [navigation, setNavigation] = useState(IDLE_STATE)
   const [addressValue, setAddressValue] = useState(displayBrowserUrl(initialUrl))
   const [addressFocused, setAddressFocused] = useState(false)
+  const menuGroups = useMobileBrowserPageMenu({
+    url: navigation.url || url,
+    canGoForward: navigation.canGoForward,
+    controlsDisabled: false,
+    browserViewMode: viewMode,
+    selectBrowserViewMode: onViewModeChange,
+    goForward: () => void viewRef.current?.goForward(),
+    proceedUnsafe: null,
+    onToast,
+    drawing: mobileBrowserDrawingMenu(t, network, {
+      onDrawingChange: (next) => (next === 'stream' ? onStreamFromHost() : onNetworkChange(next)),
+      fullScreen
+    })
+  })
 
   const navigateToAddress = (): void => {
     const next = normalizeBrowserUrl(addressValue)
@@ -85,51 +106,6 @@ export function MobileLocalBrowserPane({
 
   return (
     <View style={styles.root}>
-      <View style={styles.toolbar}>
-        <MobileBrowserToolbarIconButton
-          disabled={!navigation.canGoBack}
-          label={t('common.back', 'Back')}
-          onPress={() => void viewRef.current?.goBack()}
-        >
-          <ChevronLeft size={15} color={buttonColor(navigation.canGoBack)} />
-        </MobileBrowserToolbarIconButton>
-        <MobileBrowserToolbarIconButton
-          disabled={!navigation.canGoForward}
-          label={t('browser.paneView.forward', 'Forward')}
-          onPress={() => void viewRef.current?.goForward()}
-        >
-          <ChevronRight size={15} color={buttonColor(navigation.canGoForward)} />
-        </MobileBrowserToolbarIconButton>
-        <MobileBrowserToolbarIconButton
-          label={t('browser.paneView.reload', 'Reload')}
-          onPress={() => void viewRef.current?.reload()}
-        >
-          <RefreshCw size={15} color={buttonColor(true)} />
-        </MobileBrowserToolbarIconButton>
-        <MobileBrowserAddressField
-          value={addressValue}
-          onChangeText={setAddressValue}
-          onFocus={() => setAddressFocused(true)}
-          onBlur={() => setAddressFocused(false)}
-          onSubmit={navigateToAddress}
-          focused={addressFocused}
-          disabled={false}
-          loading={navigation.loading}
-          loadFailed={navigation.error !== undefined}
-        />
-        <MobileBrowserViewModeSwitch
-          disabled={false}
-          value={viewMode}
-          onChange={onViewModeChange}
-        />
-        <MobileBrowserDrawingButtons
-          drawing={network}
-          onDrawingChange={(next) =>
-            next === 'stream' ? onStreamFromHost() : onNetworkChange(next)
-          }
-          fullScreen={fullScreen}
-        />
-      </View>
       <View style={styles.viewport}>
         {ProxiedBrowserView && (
           <ProxiedBrowserView
@@ -160,6 +136,27 @@ export function MobileLocalBrowserPane({
           />
         )}
       </View>
+      <MobileBrowserBottomBar
+        bare={false}
+        url={navigation.url || url}
+        canGoBack={navigation.canGoBack}
+        loading={navigation.loading}
+        loadFailed={navigation.error !== undefined}
+        bottomInset={bottomInset ?? safeArea.bottom}
+        keyboardLift={keyboardLift ?? Math.max(0, occlusion)}
+        controlsDisabled={false}
+        addressValue={addressValue}
+        addressFocused={addressFocused}
+        setAddressValue={setAddressValue}
+        setAddressFocused={setAddressFocused}
+        focusWhenReady={false}
+        navigateToAddress={navigateToAddress}
+        showStop={navigation.loading}
+        stopPage={() => void viewRef.current?.stopLoading()}
+        reloadPage={() => void viewRef.current?.reload()}
+        goBack={() => void viewRef.current?.goBack()}
+        menuGroups={menuGroups}
+      />
     </View>
   )
 }

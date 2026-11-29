@@ -7,7 +7,8 @@ import type {
 import type { ShellLocalBrowser } from '../platform/shell-local-browser-types'
 import type { MobileLocalBrowserNetwork } from '../storage/preferences'
 import type { MobileBrowserViewMode } from './screencast/browser-screencast-request-parameters'
-import { mobileBrowserPaneStyles } from './pane-view/mobile-browser-pane-styles'
+import { mobileBrowserPaneStylesSheet } from './pane-view/mobile-browser-pane-styles'
+import { useThemedStyles } from '../theme/themed-styles'
 
 type Props = {
   placed: NonNullable<ShellLocalBrowser['placed']>
@@ -65,6 +66,7 @@ export function MobileBrowserPlacedLocal({
   onEnded,
   onRefused
 }: Props): React.JSX.Element {
+  const paneStyles = useThemedStyles(mobileBrowserPaneStylesSheet)
   const ref = useRef<HostInstance>(null)
   const placementId = useRef<string | null>(null)
   const callbacks = useRef({ onEnded, onRefused })
@@ -128,5 +130,5 @@ export function MobileBrowserPlacedLocal({
     }
   }, [placed, url])
 
-  return <View ref={ref} style={mobileBrowserPaneStyles.root} />
+  return <View ref={ref} style={paneStyles.root} />
 }
