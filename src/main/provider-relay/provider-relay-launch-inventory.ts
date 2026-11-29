@@ -3,6 +3,7 @@ import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { providerRelayChannel, type ProviderRelayChannel } from './provider-relay-channel'
 import { readFile } from 'node:fs/promises'
+import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import { spawnTokenFromEnvironBlock } from '../runtime/agent-session/ownership/agent-session-spawn-token-readback'
 import {
   forgetProviderRelayRunVerdict,
@@ -71,6 +72,10 @@ export function keptProviderRelayUnread(info: ProviderRelayInfo): boolean {
   return info.nextSeq - 1 > info.ackedSeq
 }
 
+export function providerRelayAgentReattachable(agent: string): boolean {
+  return reattachableAgents.has(agent)
+}
+
 export function providerRelayAgentOpensEnded(agent: string | null): boolean {
   return agent !== null && opensEndedAgents.has(agent)
 }
@@ -95,13 +100,21 @@ export function keptProviderRelayAttachable(
 
 /**
  * A relay someone else is attached to belongs to another running app. One this build can't
- * reattach (left by a newer build) is ended, so its chat recovers as today and never gets a second
- * agent beside the kept one.
+ * reattach (left by a newer build on this build's daemon) is ended, so its chat recovers as today
+ * and never gets a second agent beside the kept one. A newer Orca's own daemon keeps it instead:
+ * its chat's run gate finds it kept and refuses with the update message.
  */
 async function keep(channel: ProviderRelayChannel, relays: readonly ProviderRelayInfo[]) {
+  // A newer Orca's daemon keeps its own integrations' agents for that Orca, not for this build to end.
+  const newer = isNewerDaemonRelayClient(channel.client)
   for (const info of relays) {
     // A daemon from before agents were named lists none (undefined): its relays stay listed.
-    if (!info.attached && typeof info.agent === 'string' && !reattachableAgents.has(info.agent)) {
+    if (
+      !newer &&
+      !info.attached &&
+      typeof info.agent === 'string' &&
+      !reattachableAgents.has(info.agent)
+    ) {
       await channel.close(info.relayId).catch(() => {})
       continue
     }
@@ -262,6 +275,10 @@ function instanceListing(client: DaemonClient, instance: string, fresh: boolean)
 }
 
 async function listOne(client: DaemonClient): Promise<boolean> {
+  // A newer Orca's daemon is asked only by the chats whose run names it, connecting it then.
+  if (isNewerDaemonRelayClient(client) && !client.isConnected()) {
+    return true
+  }
   const identity = client.getDaemonIdentity()
   // A disconnected client's daemon is unknown, not one without relays.
   if (!identity?.providerRelay) {
