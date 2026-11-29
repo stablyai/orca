@@ -14,6 +14,8 @@ export type NativeChatAgentPresence = {
   exit: NativeChatAgentExit | null
   /** An agent came back after an exit; holds the conversation the exited one had. */
   restartFrom: { sessionId: string | null; transcriptPath?: string } | null
+  /** The shell-foreground report a restart outran is still up; it can't pause the live agent again. */
+  staleGone?: true
 }
 
 export type NativeChatAgentPresenceObservation = {
@@ -35,7 +37,19 @@ export function nextNativeChatAgentPresence(
   observation: NativeChatAgentPresenceObservation
 ): NativeChatAgentPresence {
   const exitCode = observation.exitCode ?? null
+  // Fresh running evidence after the exit wins over a shell-foreground report that hasn't moved since.
+  if (previous.exit && observation.agentRunning) {
+    const { sessionId, transcriptPath } = previous.exit
+    return {
+      exit: null,
+      restartFrom: { sessionId, ...(transcriptPath ? { transcriptPath } : {}) },
+      ...(observation.agentGone ? { staleGone: true as const } : {})
+    }
+  }
   if (observation.agentGone) {
+    if (previous.staleGone) {
+      return previous
+    }
     if (!previous.exit) {
       return {
         exit: {
@@ -51,9 +65,9 @@ export function nextNativeChatAgentPresence(
       ? { ...previous, exit: { ...previous.exit, exitCode } }
       : previous
   }
-  if (previous.exit && observation.agentRunning) {
-    const { sessionId, transcriptPath } = previous.exit
-    return { exit: null, restartFrom: { sessionId, ...(transcriptPath ? { transcriptPath } : {}) } }
+  if (previous.staleGone) {
+    const { staleGone: _stale, ...rest } = previous
+    return rest
   }
   return previous
 }

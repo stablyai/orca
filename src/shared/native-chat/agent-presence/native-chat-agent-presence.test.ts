@@ -25,6 +25,16 @@ describe('nextNativeChatAgentPresence', () => {
     expect(isNativeChatRestartNewConversation(restarted.restartFrom, 'a')).toBe(false)
   })
 
+  it('keeps a live agent running while the shell-foreground report that its restart outran stays up', () => {
+    const gone = { agentGone: true, agentRunning: false, sessionId: 'a', now: 10 }
+    const exited = nextNativeChatAgentPresence(NATIVE_CHAT_AGENT_PRESENT, gone)
+    const restarted = nextNativeChatAgentPresence(exited, { ...gone, agentRunning: true, now: 20 })
+    expect(restarted.exit).toBeNull()
+    expect(nextNativeChatAgentPresence(restarted, { ...gone, now: 30 })).toBe(restarted)
+    const shellLeft = nextNativeChatAgentPresence(restarted, { ...gone, agentGone: false, now: 40 })
+    expect(nextNativeChatAgentPresence(shellLeft, { ...gone, now: 50 }).exit?.at).toBe(50)
+  })
+
   it('names SIGKILL as a kill and other signal deaths by signal', () => {
     expect(nativeChatAgentExitWording(137)).toEqual({ kind: 'killed', code: 137 })
     expect(nativeChatAgentExitWording(143)).toEqual({
