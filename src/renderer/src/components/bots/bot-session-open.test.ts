@@ -37,6 +37,8 @@ const mocks = vi.hoisted(() => {
     activate: vi.fn(),
     unavailable: vi.fn(),
     callBotRpc: vi.fn(),
+    toastLoading: vi.fn(() => 'starting-notice'),
+    toastDismiss: vi.fn(),
     /** The user shows another workspace, as a workspace switch writes the store. */
     show: (workspace: string): void =>
       write(() => {
@@ -75,6 +77,9 @@ vi.mock('@/lib/agent-session/open/activate-ai-vault-structured-session', () => (
 }))
 vi.mock('@/lib/agent-session/open/chat-open-failure-toast', () => ({
   showChatOpenUnavailable: mocks.unavailable
+}))
+vi.mock('sonner', () => ({
+  toast: { loading: mocks.toastLoading, dismiss: mocks.toastDismiss }
 }))
 vi.mock('@/i18n/i18n', () => ({
   translate: (_key: string, fallback: string) => fallback
@@ -446,5 +451,58 @@ describe('startAndOpenBotChat', () => {
     await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(1))
     await vi.waitFor(() => expect(mocks.listeners.size).toBe(0))
     expect(mocks.activate).not.toHaveBeenCalled()
+  })
+
+  it('says the chat is starting once the host takes a moment, until the open settles', async () => {
+    vi.useFakeTimers()
+    try {
+      let started = (_sessionId: string): void => {}
+      startAndOpenBotChat(
+        serverBot,
+        () =>
+          new Promise<string>((resolve) => {
+            started = resolve
+          }),
+        vi.fn()
+      )
+      await vi.advanceTimersByTimeAsync(499)
+      expect(mocks.toastLoading).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(mocks.toastLoading).toHaveBeenCalledWith('Starting chat…')
+      expect(mocks.toastDismiss).not.toHaveBeenCalled()
+      started('chat-1')
+      await vi.waitFor(() => expect(mocks.toastDismiss).toHaveBeenCalledWith('starting-notice'))
+      expect(mocks.activate).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('shows no starting notice for a quick start, and clears it when a slow start fails', async () => {
+    vi.useFakeTimers()
+    try {
+      startAndOpenBotChat(serverBot, async () => 'chat-1', vi.fn())
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(mocks.activate).toHaveBeenCalledTimes(1)
+      expect(mocks.toastLoading).not.toHaveBeenCalled()
+
+      let fail = (_error: Error): void => {}
+      const onError = vi.fn()
+      startAndOpenBotChat(
+        serverBot,
+        () =>
+          new Promise<string>((_resolve, reject) => {
+            fail = reject
+          }),
+        onError
+      )
+      await vi.advanceTimersByTimeAsync(500)
+      expect(mocks.toastLoading).toHaveBeenCalledTimes(1)
+      fail(new Error('no agent'))
+      await vi.waitFor(() => expect(mocks.toastDismiss).toHaveBeenCalledWith('starting-notice'))
+      expect(onError).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
