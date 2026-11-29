@@ -206,7 +206,7 @@ function SavedAccountListBody<T>({
       ) : (
         <div
           data-account-scroll-list=""
-          className="-mr-3 max-h-[280px] space-y-2 overflow-y-auto pr-3 scrollbar-sleek"
+          className="-mr-3 max-h-[280px] space-y-2 overflow-y-auto pr-1.5 account-list-scrollbar"
         >
           {filteredAccounts.map((account) => renderAccount(account))}
         </div>
