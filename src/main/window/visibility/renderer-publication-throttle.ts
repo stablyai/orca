@@ -1,4 +1,3 @@
-import { captureOffscreenPage } from '../../browser/backends/offscreen-page-viewport-capture-gate'
 import {
   isNativeCaptureBusy,
   occupyNativeCaptureLane,
@@ -101,7 +100,6 @@ export class RendererPublicationThrottle {
       target.setBackgroundThrottling(true)
       // Offscreen pages have no native window, so no swallowed hide; isFocused there crashes Linux main.
       if (target.isOffscreen?.() === true) {
-        console.error(`[DIAG restore offscreen] ${Date.now()}`)
         return
       }
       // Focused targets have no swallowed hide: embedder key status is lost under a cover.
@@ -158,9 +156,7 @@ export class RendererPublicationThrottle {
         // Re-throttling cannot replay a swallowed hide; stayHidden capture completion can.
         occupyNativeCaptureLane(
           target,
-          captureOffscreenPage(target, () =>
-            target.capturePage(REHIDE_CAPTURE_RECT, { stayHidden: true })
-          ).catch(() => {})
+          target.capturePage(REHIDE_CAPTURE_RECT, { stayHidden: true }).catch(() => {})
         )
       } catch {
         // Native calls can also throw synchronously when the renderer is unavailable.
