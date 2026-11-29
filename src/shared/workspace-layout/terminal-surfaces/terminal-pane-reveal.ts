@@ -12,7 +12,12 @@ export type TerminalPaneRevealTarget = {
 
 export type TerminalPaneRevealRequest = TerminalPaneRevealTarget & { requestId: string }
 
-export type TerminalPaneRevealReply = { requestId: string; revealed: boolean }
+export type TerminalPaneRevealReply = {
+  requestId: string
+  revealed: boolean
+  /** The workspace was shown even when its terminal tab was not, so the window is still raised. */
+  workspaceShown?: boolean
+}
 
 /** `navigated` is false when this window does not know the worktree. */
 export type RuntimeTerminalReveal = TerminalPaneRevealTarget & { navigated: boolean }

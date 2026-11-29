@@ -259,7 +259,7 @@ export function formatTerminalFocus(result: {
     return {
       requested: `Asked the Orca window on this computer to show terminal ${handle}.`,
       none: 'No Orca window is open on this computer; nothing was opened.',
-      unavailable: `The Orca window on this computer did not show terminal ${handle}; nothing was opened.`
+      unavailable: `The Orca window on this computer did not show terminal ${handle}.`
     }[thisComputerWindow]
   }
   if (result.focus.navigated === false) {

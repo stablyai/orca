@@ -97,6 +97,20 @@ it.each([
       json: false
     })
     expect(String(output.mock.lastCall?.[0])).toMatch(expected)
+    // The server is asked without moving its window; only this computer's desktop is asked to show it.
+    const calls = call.mock.calls.map(([method, params], index) => ({
+      method,
+      params,
+      onPairedClient: call.mock.contexts[index] === client
+    }))
+    expect(calls.find((c) => c.method === 'worktree.activate')).toMatchObject({
+      params: { navigation: 'caller' },
+      onPairedClient: true
+    })
+    expect(calls.find((c) => c.method === 'terminal.reveal')).toMatchObject({
+      params: { worktreeId: 'scan', executionHostId: 'runtime:env-m4' },
+      onPairedClient: false
+    })
   } finally {
     call.mockRestore()
     output.mockRestore()

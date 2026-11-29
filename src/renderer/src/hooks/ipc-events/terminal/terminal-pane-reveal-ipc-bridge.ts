@@ -32,18 +32,19 @@ export function registerTerminalPaneRevealIpcBridge(unsubs: (() => void)[]): voi
   unsubs.push(
     window.api.ui.onRevealTerminalPane(({ requestId, ...target }) => {
       let revealed = false
+      let workspaceShown = false
       try {
         const tabId =
           target.tabId === null ? null : toWindowTabId({ ...target, tabId: target.tabId })
         // A tab this window does not hold yet still shows its workspace, but is reported as not shown.
         const holdsTab = tabId === null || windowHoldsTab(tabId)
-        const shown = revealTerminalPane({ ...target, tabId: holdsTab ? tabId : null })
-        revealed = holdsTab && shown
+        workspaceShown = revealTerminalPane({ ...target, tabId: holdsTab ? tabId : null })
+        revealed = holdsTab && workspaceShown
       } catch (error) {
         console.error('Failed to reveal terminal pane:', error)
       } finally {
         // Why: main holds the caller's RPC open until this reply, so a throw must still answer.
-        window.api.ui.replyTerminalPaneReveal({ requestId, revealed })
+        window.api.ui.replyTerminalPaneReveal({ requestId, revealed, workspaceShown })
       }
     })
   )
