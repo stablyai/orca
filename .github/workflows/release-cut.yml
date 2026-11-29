@@ -1130,8 +1130,11 @@ jobs:
     container: ubuntu:20.04
 
     steps:
+      # Why: public archive.ubuntu.com/security.ubuntu.com intermittently refuse connections from GitHub x64 runners.
       - name: Install Ubuntu 20.04 prerequisites
-        run: apt-get update && apt-get install -y build-essential ca-certificates git python3 unzip
+        run: |
+          sed -i 's|http://archive.ubuntu.com/ubuntu|http://azure.archive.ubuntu.com/ubuntu|g; s|http://security.ubuntu.com/ubuntu|http://azure.archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list
+          apt-get update && apt-get install -y build-essential ca-certificates git python3 unzip
 
       - name: Checkout
         uses: actions/checkout@v6
