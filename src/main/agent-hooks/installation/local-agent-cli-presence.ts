@@ -16,7 +16,10 @@ import {
   TUI_AGENT_CONFIG
 } from '../../../shared/agent-launch/catalog/tui-agent-config'
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
-import { normalizePathEntry } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import {
+  normalizePathEntry,
+  resolveExecutableCommand
+} from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import {
   hydrateShellPath,
   mergePathSegments
@@ -212,7 +215,8 @@ export async function detectLocalManagedAgentCliPresence<K extends string = Agen
   const platform = options.platform ?? process.platform
   const delimiter = options.pathDelimiter ?? pathApiForPlatform(platform).delimiter
   const guestMounts = options.guestWindowsDriveMounts ?? readGuestWindowsDriveMounts()
-  const dirs = pathEntries(await resolveSearchPath(options, platform), delimiter, platform).filter(
+  const searchPath = await resolveSearchPath(options, platform)
+  const dirs = pathEntries(searchPath, delimiter, platform).filter(
     (dir) => !isUnderWindowsDriveMount(dir, guestMounts)
   )
   const homeDir = options.homeDir ?? homedir()
@@ -233,8 +237,22 @@ export async function detectLocalManagedAgentCliPresence<K extends string = Agen
   }
   // Candidates probe independently; each keeps its own ordered PATH walk so first-match wins.
   const uniqueCandidates = [...candidates]
-  const probed = await mapWithConcurrency(uniqueCandidates, CANDIDATE_PROBE_CONCURRENCY, (c) =>
-    probePathCandidate(c, dirs, platform, fileProbe, options.pathExt)
+  const probed = await mapWithConcurrency(
+    uniqueCandidates,
+    CANDIDATE_PROBE_CONCURRENCY,
+    async (c) => {
+      const onPath = await probePathCandidate(c, dirs, platform, fileProbe, options.pathExt)
+      if (onPath || hasPathSeparatorToken(c) || !isSafeExecutableBasename(c)) {
+        return onPath
+      }
+      // Same version-manager and install-dir fallback agent detection uses, so hook status cannot
+      // disagree with `agent installed` for an fnm/nvm-managed CLI outside this process's PATH.
+      return resolveExecutableCommand(c, {
+        pathEnv: searchPath,
+        platform,
+        homePath: homeDir
+      })
+    }
   )
   const found = new Map<string, string>()
   for (const [index, executablePath] of probed.entries()) {
