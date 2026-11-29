@@ -50,16 +50,18 @@ export type BotMemorySaveWatchDeps = {
     memorySave: AgentJournalMemorySave
   ) => Promise<'admitted' | 'refused'>
   warn?: (message: string, error: unknown) => void
-  /** Runs `check` later; a due save that found the chat busy looks again a bounded number of times,
-   *  since a turn end can be seen before its chat reads idle. */
-  later?: (check: () => void, delayMs: number) => void
+  /** Runs `check` later and returns its cancel; a due save that found the chat busy looks again a
+   *  bounded number of times, since a turn end can be seen before its chat reads idle. */
+  later?: (check: () => void, delayMs: number) => () => void
 }
 
 /** Second looks for a due save that found the chat busy; a later turn end starts over. */
 export const BOT_MEMORY_SAVE_BUSY_RECHECK_MS = [1_000, 5_000] as const
 
-function unrefLater(check: () => void, delayMs: number): void {
-  setTimeout(check, delayMs).unref?.()
+function unrefLater(check: () => void, delayMs: number): () => void {
+  const timer = setTimeout(check, delayMs)
+  timer.unref?.()
+  return () => clearTimeout(timer)
 }
 
 export type BotMemorySaveWatch = {
@@ -79,9 +81,11 @@ export function createBotMemorySaveWatch(deps: BotMemorySaveWatchDeps): BotMemor
   // One decision per chat at a time: two quick turn ends can't both start a save.
   const deciding = new Map<string, Promise<void>>()
   const later = deps.later ?? unrefLater
-  // Each turn end replaces the chat's pending second look, so at most one timer waits per chat
-  // and a look never acts on a turn end a newer one has superseded.
+  // Each turn end cancels the chat's pending second look, so at most one timer waits per chat
+  // and a look never acts on a turn end a newer one has superseded. Both are dropped once the
+  // chat's decision is done, so chats that never save hold nothing.
   const ends = new Map<string, { end: number; succeeded: boolean }>()
+  const looks = new Map<string, () => void>()
   const current = (sessionId: string, end: number) => ends.get(sessionId)?.end === end
   const decide = async (sessionId: string, end: number, recheck: number): Promise<void> => {
     if (!current(sessionId, end)) {
@@ -110,7 +114,13 @@ export function createBotMemorySaveWatch(deps: BotMemorySaveWatchDeps): BotMemor
     if (!(await deps.idle(sessionId))) {
       const delay = BOT_MEMORY_SAVE_BUSY_RECHECK_MS[recheck]
       if (delay !== undefined) {
-        later(() => void enqueue(sessionId, () => decide(sessionId, end, recheck + 1)), delay)
+        looks.set(
+          sessionId,
+          later(() => {
+            looks.delete(sessionId)
+            void enqueue(sessionId, () => decide(sessionId, end, recheck + 1))
+          }, delay)
+        )
       }
       return
     }
@@ -134,6 +144,9 @@ export function createBotMemorySaveWatch(deps: BotMemorySaveWatchDeps): BotMemor
       .finally(() => {
         if (deciding.get(sessionId) === next) {
           deciding.delete(sessionId)
+          if (!looks.has(sessionId)) {
+            ends.delete(sessionId)
+          }
         }
       })
     deciding.set(sessionId, next)
@@ -143,6 +156,8 @@ export function createBotMemorySaveWatch(deps: BotMemorySaveWatchDeps): BotMemor
   return {
     turnEnded: (sessionId, ended) => {
       const end = ++endCount
+      looks.get(sessionId)?.()
+      looks.delete(sessionId)
       ends.set(sessionId, { end, succeeded: ended })
       return enqueue(sessionId, () => decide(sessionId, end, 0))
     }

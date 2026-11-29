@@ -4,7 +4,10 @@
 import { afterEach, expect, it } from 'vitest'
 import type { AgentJournalItemBody } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { CONTEXT_USAGE_TURN_ROWS } from '../../../agent-session-journal/journal-sql-context-usage-read'
+import {
+  CONTEXT_USAGE_TURN_ROWS,
+  CONTEXT_WINDOW_FALLBACK_ROWS
+} from '../../../agent-session-journal/journal-sql-context-usage-read'
 import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
@@ -93,4 +96,18 @@ it('treats usage older than the bounded turn rows as unmeasured', async () => {
   }
   // The window is still the chat's; the old usage is not restated by any recent turn.
   expect(await journal.reads.contextUsage()).toEqual({ window: { tokens: 200_000, capturedAt: 1 } })
+})
+
+it('takes the newest of many held windows once the recent turns stop restating one', async () => {
+  const { journal, append, next } = await chat()
+  for (let i = 0; i < CONTEXT_WINDOW_FALLBACK_ROWS * 2; i++) {
+    await append(turn(next(), { window: { tokens: 200_000, capturedAt: 1 } }))
+  }
+  await append(turn(next(), { window: { tokens: 1_000_000, capturedAt: 2 } }))
+  for (let i = 0; i < CONTEXT_USAGE_TURN_ROWS; i++) {
+    await append(turn(next()))
+  }
+  expect(await journal.reads.contextUsage()).toEqual({
+    window: { tokens: 1_000_000, capturedAt: 2 }
+  })
 })

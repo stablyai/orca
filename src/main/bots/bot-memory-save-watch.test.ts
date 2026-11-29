@@ -32,6 +32,21 @@ function memoryFile(
   return file
 }
 
+/** Fake second looks: each one waits here until it runs or its cancel drops it. */
+function looks() {
+  const waiting: (() => void)[] = []
+  const later = (check: () => void) => {
+    waiting.push(check)
+    return () => {
+      const at = waiting.indexOf(check)
+      if (at !== -1) {
+        waiting.splice(at, 1)
+      }
+    }
+  }
+  return { waiting, later }
+}
+
 function setup(overrides: Partial<BotMemorySaveWatchDeps> = {}, file = memoryFile()) {
   let usage = report(0)
   let idle = true
@@ -120,7 +135,7 @@ describe('bot memory save watch', () => {
   })
 
   it('waits while the chat is busy and saves at the next idle turn end', async () => {
-    const t = setup({ later: () => {} })
+    const t = setup({ later: () => () => {} })
     t.setUsage(report(170_000))
     t.setIdle(false)
     await t.watch.turnEnded('home', true)
@@ -133,8 +148,8 @@ describe('bot memory save watch', () => {
   })
 
   it('looks again a bounded number of times when a due save finds the chat busy', async () => {
-    const checks: (() => void)[] = []
-    const t = setup({ later: (check) => checks.push(check) })
+    const { waiting: checks, later } = looks()
+    const t = setup({ later })
     t.setUsage(report(170_000))
     t.setIdle(false)
     await t.watch.turnEnded('home', true)
@@ -151,8 +166,8 @@ describe('bot memory save watch', () => {
   })
 
   it('stops looking after the bounded rechecks', async () => {
-    const checks: (() => void)[] = []
-    const t = setup({ later: (check) => checks.push(check) })
+    const { waiting: checks, later } = looks()
+    const t = setup({ later })
     t.setUsage(report(170_000))
     t.setIdle(false)
     await t.watch.turnEnded('home', true)
@@ -165,7 +180,7 @@ describe('bot memory save watch', () => {
   })
 
   it('starts no save after a stopped, failed or cut turn, but still re-arms on its reading', async () => {
-    const t = setup({ later: () => {} })
+    const t = setup({ later: () => () => {} })
     t.setUsage(report(170_000))
     await t.watch.turnEnded('home', false)
     expect(t.send).not.toHaveBeenCalled()
@@ -181,14 +196,31 @@ describe('bot memory save watch', () => {
     expect(t.send).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps one second look per chat however many busy turn ends arrive', async () => {
+    const { waiting: checks, later } = looks()
+    const t = setup({ later })
+    t.setUsage(report(170_000))
+    t.setIdle(false)
+    for (let i = 0; i < 3; i++) {
+      await t.watch.turnEnded('home', true)
+    }
+    expect(checks).toHaveLength(1)
+    t.setIdle(true)
+    checks.shift()!()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(t.send).toHaveBeenCalledTimes(1)
+  })
+
   it('a newer turn end replaces a pending second look, so one timer waits per chat', async () => {
-    const checks: (() => void)[] = []
-    const t = setup({ later: (check) => checks.push(check) })
+    const { waiting: checks, later } = looks()
+    const t = setup({ later })
     t.setUsage(report(170_000))
     t.setIdle(false)
     await t.watch.turnEnded('home', true)
-    // The chat's next turn was stopped: the earlier look must not start a save after it.
+    expect(checks).toHaveLength(1)
+    // The chat's next turn was stopped: the earlier look is cancelled, and none replaces it.
     await t.watch.turnEnded('home', false)
+    expect(checks).toHaveLength(0)
     t.setIdle(true)
     for (const check of checks.splice(0)) {
       check()

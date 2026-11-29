@@ -13,6 +13,20 @@ type Prefix = readonly [sessionId: string, epoch: string]
  *  restates it, so an older one is stale. */
 export const CONTEXT_USAGE_TURN_ROWS = 64
 
+/** Window rows the fallback looks through, newest written first. A writer records a window only
+ *  when none is held, so a chat whose turns stopped restating it has few; a chat whose turns state
+ *  it on every row has thousands, and the bound keeps their sort off the turn-end path. */
+export const CONTEXT_WINDOW_FALLBACK_ROWS = 64
+
+/** The newest window since the clear among the newest written window rows: their index keeps
+ *  write order, so only those rows are visited and sorted, never every window row the chat has. */
+export const CONTEXT_WINDOW_FALLBACK_SQL = `SELECT payload_json FROM journal_items WHERE rowid=(
+  SELECT kept FROM (SELECT rowid AS kept, sequence, ordinal
+    FROM journal_items INDEXED BY journal_items_context_window
+    WHERE session_id=? AND epoch=? AND hidden=0 AND context_window=1
+    ORDER BY rowid DESC LIMIT ${CONTEXT_WINDOW_FALLBACK_ROWS})
+  WHERE sequence>? ORDER BY sequence DESC, ordinal DESC LIMIT 1)`
+
 /** The newest usage and window since the newest clear, in a bounded number of indexed reads
  *  whatever the chat's length: the newest turn rows for usage, and the window, which a writer
  *  records only when none is held, from its own index when those rows don't restate it. */
@@ -42,11 +56,7 @@ export function readContextUsage(db: Database.Database, prefix: Prefix): AgentSe
   }
   const facts = latestStructuredAgentContextFacts(turns.toReversed())
   if (window === null) {
-    const held = db
-      .prepare(`SELECT payload_json FROM journal_items INDEXED BY journal_items_context_window
-      WHERE session_id=? AND epoch=? AND hidden=0 AND context_window=1 AND sequence>?
-      ORDER BY sequence DESC, ordinal DESC LIMIT 1`)
-      .get(...prefix, floor)
+    const held = db.prepare(CONTEXT_WINDOW_FALLBACK_SQL).get(...prefix, floor)
     // Only its window: usage that far back is stale, as the bounded rows say.
     const heldWindow = held
       ? readAgentJournalTurn(readJournalStoredItem(db, prefix, held.payload_json).body)
