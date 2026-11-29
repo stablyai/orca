@@ -5,6 +5,7 @@ import { isWebRuntimeInitialTerminalBootstrapInFlight } from './web-runtime-init
 import { dispatchWebRuntimeInitialTerminalBootstrap } from './web-runtime-initial-terminal-bootstrap-dispatch'
 import {
   seedEmptyServerWorkspaceSurface,
+  serverWorkspaceAwaitsFirstSurface,
   takeServerWorkspaceUserOpen,
   userOpenAwaitsServerWorkspaceSurface
 } from './empty-server-workspace-default-surface'
@@ -12,11 +13,6 @@ import { shouldApplyRecoveredWebSessionTabsSnapshot } from '../tracking/tracking
 import { shouldBootstrapInitialWebRuntimeTerminal } from '../tracking/tracking-decisions'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { SessionTabsStreamEvent } from '../state'
-import { hasSplitLandingGroup } from '../../../store/slices/tabs/split-landing-groups'
-import { hasRecordIndependentRenderableTab } from '../../../store/slices/tabs/tabs-reconciliation'
-import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-worktree-creation'
-import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/structured-agent-session-launch-status'
-import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
 
 type SessionTabsFrame = RuntimeMobileSessionTabsResult & { type: 'snapshot' | 'updated' }
 
@@ -65,32 +61,18 @@ export function createInitialTerminalSeeder(
       // Why: a user open reseeds a workspace they emptied, as the local path does.
       hasPersistedTerminalState:
         Object.hasOwn(state.tabsByWorktree, worktreeId) &&
-        !userOpenAwaitsServerWorkspaceSurface(worktreeId),
+        !(firstHostAnswer && userOpenAwaitsServerWorkspaceSurface(worktreeId)),
       firstHostAnswer
     })
   }
 
-  const stillEmpty = (): boolean => {
-    const state = useAppStore.getState()
-    return !(
-      state.tabsByWorktree[worktreeId]?.length ||
-      isEmptyWorkspaceDefaultSurfacePending(worktreeId) ||
-      hasSplitLandingGroup(state, worktreeId) ||
-      hasRecordIndependentRenderableTab(state, worktreeId) ||
-      findPendingWorktreeCreationId(state.pendingWorktreeCreations, worktreeId) !== null ||
-      hasStructuredAgentLaunchInWorktree(worktreeId) ||
-      // A local surface can precede its publication in the host's empty snapshot.
-      state.reconcileWorktreeTabModel(worktreeId).renderableTabCount !== 0
-    )
-  }
-
   const seed = async (): Promise<void> => {
-    if (!stillEmpty()) {
+    if (!serverWorkspaceAwaitsFirstSurface(worktreeId)) {
       return
     }
     const requested = await seedEmptyServerWorkspaceSurface(worktreeId, {
       userOpened: takeServerWorkspaceUserOpen(worktreeId),
-      stillEmpty,
+      stillEmpty: () => serverWorkspaceAwaitsFirstSurface(worktreeId),
       seedShell: () => dispatchWebRuntimeInitialTerminalBootstrap(environmentId, worktreeId)
     })
     if (requested) {

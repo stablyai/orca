@@ -16,6 +16,7 @@ import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/s
 import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
 import {
   seedEmptyServerWorkspaceSurface,
+  serverWorkspaceAwaitsFirstSurface,
   takeServerWorkspaceUserOpen
 } from '@/runtime/web-session-tabs-sync/initial-terminal/empty-server-workspace-default-surface'
 import { toast } from 'sonner'
@@ -67,8 +68,9 @@ export function ensureWebRuntimeWorktreeTerminalAfterWake(
     // Why: a default-chat wait or launch already owns this workspace's first surface.
     if (
       hasLivePty ||
-      isEmptyWorkspaceDefaultSurfacePending(worktreeId) ||
-      hasStructuredAgentLaunchInWorktree(worktreeId)
+      (!opts?.startup &&
+        (isEmptyWorkspaceDefaultSurfacePending(worktreeId) ||
+          hasStructuredAgentLaunchInWorktree(worktreeId)))
     ) {
       return false
     }
@@ -133,7 +135,7 @@ export function ensureWebRuntimeWorktreeTerminalAfterWake(
     const userOpened = !!opts?.seedUserDefaultSurface && takeServerWorkspaceUserOpen(worktreeId)
     void seedEmptyServerWorkspaceSurface(worktreeId, {
       userOpened,
-      stillEmpty: () => (useAppStore.getState().tabsByWorktree[worktreeId] ?? []).length === 0,
+      stillEmpty: () => serverWorkspaceAwaitsFirstSurface(worktreeId),
       seedShell: () => createWakeShell(worktreeId, runtimeEnvironmentId, opts?.activate !== false)
     })
       .catch((error) => {

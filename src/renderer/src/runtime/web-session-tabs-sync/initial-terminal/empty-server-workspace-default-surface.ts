@@ -1,9 +1,17 @@
+import { useAppStore } from '@/store/index'
+import { hasSplitLandingGroup } from '@/store/slices/tabs/split-landing-groups'
+import { hasRecordIndependentRenderableTab } from '@/store/slices/tabs/tabs-reconciliation'
+import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-worktree-creation'
+import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/structured-agent-session-launch-status'
 import {
   emptyWorkspaceDefaultChatAwaitsDetection,
   loadEmptyWorkspaceDefaultChatDetection,
   openDefaultAgentChatInEmptyWorkspace
 } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-agent-chat'
-import { holdEmptyWorkspaceDefaultSurfaceForLaunch } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
+import {
+  holdEmptyWorkspaceDefaultSurfaceForLaunch,
+  isEmptyWorkspaceDefaultSurfacePending
+} from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
 import {
   hasRecentWorkspaceSwitchWake,
   takeRecentWorkspaceSwitchWake
@@ -40,13 +48,30 @@ export async function seedEmptyServerWorkspaceSurface(
   if (
     opts.userOpened &&
     openDefaultAgentChatInEmptyWorkspace(worktreeId, () => {
-      void opts.seedShell()
+      void opts.seedShell().catch((error) => {
+        console.warn('[web-session-tabs-sync] default surface shell fallback failed:', error)
+      })
       return true
     })
   ) {
     return true
   }
   return opts.seedShell()
+}
+
+/** True while nothing, local or pending, holds the workspace's first surface. */
+export function serverWorkspaceAwaitsFirstSurface(worktreeId: string): boolean {
+  const state = useAppStore.getState()
+  return !(
+    state.tabsByWorktree[worktreeId]?.length ||
+    isEmptyWorkspaceDefaultSurfacePending(worktreeId) ||
+    hasSplitLandingGroup(state, worktreeId) ||
+    hasRecordIndependentRenderableTab(state, worktreeId) ||
+    findPendingWorktreeCreationId(state.pendingWorktreeCreations, worktreeId) !== null ||
+    hasStructuredAgentLaunchInWorktree(worktreeId) ||
+    // A local surface can precede its publication in the host's empty snapshot.
+    state.reconcileWorktreeTabModel(worktreeId).renderableTabCount !== 0
+  )
 }
 
 export function takeServerWorkspaceUserOpen(worktreeId: string): boolean {

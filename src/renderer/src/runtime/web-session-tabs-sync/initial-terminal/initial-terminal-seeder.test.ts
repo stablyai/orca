@@ -81,4 +81,10 @@ describe('server workspace initial surface', () => {
     expect(mocks.openChat).not.toHaveBeenCalled()
     expect(mocks.bootstrap).toHaveBeenCalledTimes(1)
   })
+
+  it('keeps a workspace the user just emptied empty on a later frame', () => {
+    useAppStore.setState({ tabsByWorktree: { [WT]: [] } })
+    noteUserWorkspaceSwitch(WT)
+    expect(createInitialTerminalSeeder(ENV, WT).decide(emptyFrame, false)).toBe(false)
+  })
 })
