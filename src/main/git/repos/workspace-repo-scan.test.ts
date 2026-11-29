@@ -1,0 +1,74 @@
+import { mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { scanWorkspaceRepos, WORKSPACE_REPO_MAX_DEPTH } from './workspace-repo-scan'
+
+const roots: string[] = []
+
+/** A temporary workspace root; every test removes what it made. */
+async function makeRoot(): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), 'orca-repo-scan-'))
+  roots.push(root)
+  return root
+}
+
+/** A directory that is a Git work directory, by the `.git` directory alone. */
+async function makeRepo(dir: string, branch = 'main', sha = 'a'.repeat(40)): Promise<void> {
+  await mkdir(join(dir, '.git', 'refs', 'heads'), { recursive: true })
+  await writeFile(join(dir, '.git', 'HEAD'), `ref: refs/heads/${branch}\n`)
+  await writeFile(join(dir, '.git', 'refs', 'heads', branch), `${sha}\n`)
+}
+
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
+})
+
+describe('scanWorkspaceRepos', () => {
+  it('TC-005-1 正常：根仓与两层嵌套仓都返回，路径为相对路径', async () => {
+    const root = await makeRoot()
+    await makeRepo(root, 'main', 'b'.repeat(40))
+    await makeRepo(join(root, 'packages', 'app'), 'feature', 'c'.repeat(40))
+    await makeRepo(join(root, 'tools', 'cli', 'deep'), 'dev', 'd'.repeat(40))
+
+    const repos = await scanWorkspaceRepos(root)
+
+    expect(repos.map((repo) => repo.relPath).sort()).toEqual(['', 'packages/app', 'tools/cli/deep'])
+    const nested = repos.find((repo) => repo.relPath === 'packages/app')
+    expect(nested).toMatchObject({ name: 'app', branch: 'feature', head: 'c'.repeat(40) })
+  })
+
+  it('TC-005-2 边界：超过深度上限、隐藏目录与 node_modules 都不进入', async () => {
+    const root = await makeRoot()
+    const tooDeep = join(root, ...Array.from({ length: WORKSPACE_REPO_MAX_DEPTH + 1 }, () => 'd'))
+    await makeRepo(tooDeep)
+    await makeRepo(join(root, '.hidden', 'repo'))
+    await makeRepo(join(root, 'node_modules', 'repo'))
+
+    expect(await scanWorkspaceRepos(root)).toEqual([])
+  })
+
+  it('TC-005-3 边界：仓库内部再嵌套的仓库（vendored / submodule）同样返回', async () => {
+    const root = await makeRoot()
+    await makeRepo(root)
+    await makeRepo(join(root, 'vendored'))
+
+    const repos = await scanWorkspaceRepos(root)
+
+    expect(repos.map((repo) => repo.relPath).sort()).toEqual(['', 'vendored'])
+  })
+
+  it('TC-005-4 异常：工作区根不存在时报错，不返回空列表', async () => {
+    await expect(scanWorkspaceRepos(join(tmpdir(), 'orca-missing-root-xyz'))).rejects.toThrow()
+  })
+
+  it('TC-005-5 正常：detached HEAD 时 branch 为 null、head 为提交号', async () => {
+    const root = await makeRoot()
+    await mkdir(join(root, '.git'), { recursive: true })
+    await writeFile(join(root, '.git', 'HEAD'), `${'e'.repeat(40)}\n`)
+
+    const [repo] = await scanWorkspaceRepos(root)
+
+    expect(repo).toMatchObject({ relPath: '', branch: null, head: 'e'.repeat(40) })
+  })
+})

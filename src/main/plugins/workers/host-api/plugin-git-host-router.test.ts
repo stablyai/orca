@@ -1,0 +1,139 @@
+import { describe, expect, it, vi } from 'vitest'
+import {
+  callGitOnWorkspace,
+  isWorkspaceRelativeRepo,
+  parseWorktreeIdentityKey,
+  resolveWorkspaceAddress,
+  type PluginGitHostDeps
+} from './plugin-git-host-router'
+import { PluginHostCallError } from './plugin-host-call-scope'
+
+/** A deps set that records where each call went, so a test can prove nothing else was called. */
+function fakeDeps(options: { pairedWorktreeId?: string | null } = {}): PluginGitHostDeps & {
+  local: ReturnType<typeof vi.fn>
+  forwarded: ReturnType<typeof vi.fn>
+} {
+  const local = vi.fn(async () => ({ ok: 'local' }))
+  const forwarded = vi.fn(async () => ({ ok: 'forwarded' }))
+  return {
+    local,
+    forwarded,
+    callLocal: local,
+    resolvePairedWorktreeId: () => options.pairedWorktreeId ?? null,
+    callRuntimeEnvironment: forwarded
+  }
+}
+
+describe('parseWorktreeIdentityKey', () => {
+  it('TC-001-1 正常：wt2 键解出执行主机与实例号', () => {
+    expect(parseWorktreeIdentityKey('wt2:runtime%3Ac3389f78:3ca3bd28')).toEqual({
+      executionHostId: 'runtime:c3389f78',
+      instanceId: '3ca3bd28'
+    })
+  })
+
+  it('TC-001-2 边界：非 wt2 键与残缺键一律为 null', () => {
+    expect(parseWorktreeIdentityKey('wt2:local')).toBeNull()
+    expect(parseWorktreeIdentityKey('wt1:local:x')).toBeNull()
+    expect(parseWorktreeIdentityKey('wt2::x')).toBeNull()
+  })
+})
+
+describe('resolveWorkspaceAddress', () => {
+  it('TC-001-3 正常：本机 identity 走本进程，选择器原样保留', () => {
+    const address = resolveWorkspaceAddress(fakeDeps(), 'identity:wt2:local:inst-1')
+    expect(address).toEqual({ kind: 'local', selector: 'identity:wt2:local:inst-1' })
+  })
+
+  it('TC-001-4 正常：配对 identity 先换成服务端认识的原始 id 再转发', () => {
+    const deps = fakeDeps({ pairedWorktreeId: 'repo::/home/dev/app' })
+    expect(resolveWorkspaceAddress(deps, 'identity:wt2:runtime%3Aenv-1:inst-9')).toEqual({
+      kind: 'runtime',
+      environmentId: 'env-1',
+      selector: 'id:repo::/home/dev/app'
+    })
+  })
+
+  it('TC-001-5 边界：裸 worktree id 按本机 id 选择器处理', () => {
+    expect(resolveWorkspaceAddress(fakeDeps(), 'repo::/Users/dev/app')).toEqual({
+      kind: 'local',
+      selector: 'id:repo::/Users/dev/app'
+    })
+  })
+
+  it('TC-001-6 异常：SSH 主机明确拒绝，不回落本机', () => {
+    expect(() => resolveWorkspaceAddress(fakeDeps(), 'identity:wt2:ssh%3Atarget-1:inst')).toThrow(
+      PluginHostCallError
+    )
+  })
+
+  it('TC-001-7 异常：配对行缺失时拒绝，不猜路径', () => {
+    const deps = fakeDeps({ pairedWorktreeId: null })
+    expect(() => resolveWorkspaceAddress(deps, 'identity:wt2:runtime%3Aenv-1:inst-9')).toThrow(
+      PluginHostCallError
+    )
+  })
+
+  it('TC-001-8 异常：folder 工作区没有 git', () => {
+    expect(() => resolveWorkspaceAddress(fakeDeps(), 'folder:abc')).toThrow(PluginHostCallError)
+  })
+})
+
+describe('callGitOnWorkspace', () => {
+  it('TC-001-9 正常：本机工作区只调用本进程一次，携带 id 选择器', async () => {
+    const deps = fakeDeps()
+    await callGitOnWorkspace(deps, {
+      workspaceId: 'repo::/Users/dev/app',
+      repo: '',
+      method: 'git.history',
+      params: { limit: 50 }
+    })
+    expect(deps.local).toHaveBeenCalledWith(
+      'git.history',
+      { worktree: 'id:repo::/Users/dev/app', limit: 50 },
+      undefined
+    )
+    expect(deps.forwarded).not.toHaveBeenCalled()
+  })
+
+  it('TC-001-10 正常：配对工作区只转发一次，不碰本进程 git', async () => {
+    const deps = fakeDeps({ pairedWorktreeId: 'repo::/home/dev/app' })
+    await callGitOnWorkspace(deps, {
+      workspaceId: 'identity:wt2:runtime%3Aenv-1:inst-9',
+      repo: '',
+      method: 'git.history',
+      params: { limit: 10 }
+    })
+    expect(deps.forwarded).toHaveBeenCalledWith(
+      'env-1',
+      'git.history',
+      { worktree: 'id:repo::/home/dev/app', limit: 10 },
+      undefined
+    )
+    expect(deps.local).not.toHaveBeenCalled()
+  })
+
+  it('TC-001-11 异常：越界 repo 路径在调用前就被拒绝', async () => {
+    const deps = fakeDeps()
+    await expect(
+      callGitOnWorkspace(deps, {
+        workspaceId: 'repo::/Users/dev/app',
+        repo: '../other',
+        method: 'git.history',
+        params: {}
+      })
+    ).rejects.toBeInstanceOf(PluginHostCallError)
+    expect(deps.local).not.toHaveBeenCalled()
+  })
+})
+
+describe('isWorkspaceRelativeRepo', () => {
+  it('TC-001-12 边界：空串、单层与嵌套相对路径合法；绝对路径与上跳非法', () => {
+    expect(isWorkspaceRelativeRepo('')).toBe(true)
+    expect(isWorkspaceRelativeRepo('packages/app')).toBe(true)
+    expect(isWorkspaceRelativeRepo('/abs')).toBe(false)
+    expect(isWorkspaceRelativeRepo('..')).toBe(false)
+    expect(isWorkspaceRelativeRepo('a/../../b')).toBe(false)
+    expect(isWorkspaceRelativeRepo('C:\\abs')).toBe(false)
+  })
+})
