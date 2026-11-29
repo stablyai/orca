@@ -1,4 +1,4 @@
-import { lstat, readdir } from 'node:fs/promises'
+import { lstat, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
@@ -114,7 +114,10 @@ async function isLinkWithExclusionsInside(
   }
   try {
     const stats = await lstat(join(context.repoPath, ...segments))
-    if (!stats.isSymbolicLink()) {
+    if (
+      !stats.isSymbolicLink() ||
+      !(await stat(join(context.repoPath, ...segments))).isDirectory()
+    ) {
       return false
     }
   } catch {
