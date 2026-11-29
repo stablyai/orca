@@ -8,7 +8,8 @@ import {
   mediaReleaseResultSchema,
   type BridgeMediaChunk,
   type BridgeMediaItem,
-  type BridgeMediaSource
+  type BridgeMediaSource,
+  BRIDGE_MEDIA_CAMERA_GRANT
 } from './bridge-media-verbs'
 import {
   audioReadResultSchema,
@@ -83,6 +84,8 @@ export type NativeVerbs = {
   announce: (message: string) => Promise<boolean>
   // Older shells lack it; Add to message then offers no Recent photos row.
   canPickRecentPhotos: boolean
+  // Older shells refuse the camera source.
+  canTakePhoto: boolean
   pickRecentPhotos: () => Promise<{ items: BridgeMediaItem[] }>
 }
 
@@ -231,6 +234,7 @@ export function useNativeVerbs(): NativeVerbs {
       announce: async (message) =>
         (await call('native.a11y.announce', { message }, a11yAnnounceResultSchema)).announced,
       canPickRecentPhotos: has(BRIDGE_RECENT_PHOTOS_VERB),
+      canTakePhoto: has(BRIDGE_MEDIA_CAMERA_GRANT),
       pickRecentPhotos: () => call(BRIDGE_RECENT_PHOTOS_VERB, {}, recentPhotosResultSchema)
     }
   }, [client])

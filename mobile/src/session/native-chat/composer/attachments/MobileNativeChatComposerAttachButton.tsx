@@ -122,7 +122,9 @@ export function MobileNativeChatComposerAttachButton({
           onClose={() => setAttachOpen(false)}
           sheet={sheet}
           onPhotos={onAttachImages && (() => onAttachImages('library'))}
-          onCamera={onAttachImages && (() => onAttachImages('camera'))}
+          onCamera={
+            onAttachImages && picker.canTakePhoto ? () => onAttachImages('camera') : undefined
+          }
           onRecentPhotos={onRecentPhotos}
           onFiles={onAttachFiles}
           plan={plan}

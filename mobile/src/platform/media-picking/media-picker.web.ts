@@ -199,6 +199,7 @@ export function useMediaPicker(): MediaPicker {
       }),
       recentPhotos: null,
       pickRecentPhotos: recentPhotosPicker(verbs),
+      canTakePhoto: verbs.canPickMedia && verbs.canTakePhoto,
       ...(verbs.canPickMedia ? { pickStagedFiles: () => stagedFiles(verbs) } : {})
     }),
     [verbs]

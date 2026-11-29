@@ -14,7 +14,7 @@ import type { RecentPhotoDevice } from './native-recent-photos'
 const RENDER_QUALITY = 0.92
 
 // Android would need READ_MEDIA_IMAGES, which store policy reserves for gallery apps; its Photos picker stays the way in.
-const RECENT_PHOTOS_SUPPORTED = Platform.OS === 'ios'
+export const RECENT_PHOTOS_SUPPORTED = Platform.OS === 'ios'
 
 async function list(limit: number): Promise<RecentPhotos> {
   if (!RECENT_PHOTOS_SUPPORTED) {

@@ -108,6 +108,8 @@ export type MediaPicker = {
   recentPhotos: RecentPhotoLibrary | null
   // The served page asks the shell to show recent photos, so only photos tapped there leave the shell; null elsewhere.
   pickRecentPhotos: (() => Promise<MobileRecentPhotoPick | null>) | null
+  // False on a served page whose shell predates the camera source.
+  canTakePhoto: boolean
   /** Absent where the shell can't keep picked files for chunked reads (native screens, older shells). */
   pickStagedFiles?: () => Promise<readonly StagedMobileFile[]>
 }
