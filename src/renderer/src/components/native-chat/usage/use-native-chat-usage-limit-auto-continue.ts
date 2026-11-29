@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
-import { useNativeChatViewGuard } from '../pane/ownership/native-chat-view-memory'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
@@ -98,8 +97,7 @@ export function useNativeChatUsageLimitAutoContinue(
       )
   )
   useNow(60_000, capability === 'supported' && cutState !== undefined && schedulable)
-  // Kept with the chat tab: a view released mid-cancel returns still cancelling.
-  const [cancelling, setCancelling] = useNativeChatViewGuard('usage-auto-continue-cancel', false)
+  const [cancelling, setCancelling] = useState(false)
   const cancel = useCallback(() => {
     // Read the feed now: the schedule may have changed since this row last rendered.
     if (
@@ -125,7 +123,7 @@ export function useNativeChatUsageLimitAutoContinue(
         )
       })
       .finally(() => setCancelling(false))
-  }, [cancelling, setCancelling, readCutState, target, sessionId, turnItemId, resetsAt])
+  }, [cancelling, readCutState, target, sessionId, turnItemId, resetsAt])
   const auto = useMemo<NativeChatUsageLimitAutoContinueState | null>(() => {
     const kind =
       capability === 'supported'

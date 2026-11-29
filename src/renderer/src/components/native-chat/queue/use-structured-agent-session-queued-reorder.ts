@@ -1,6 +1,5 @@
 import { runWithFinally } from '@/lib/run-with-finally'
-import { useCallback, useEffect } from 'react'
-import { useNativeChatViewGuard } from '../pane/ownership/native-chat-view-memory'
+import { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { AgentSessionQueuedMessageMoveResult } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
@@ -40,19 +39,6 @@ function movedQueue(
   return list.map((card) => (movableSet.has(card) ? (remaining[nextMovable++] ?? card) : card))
 }
 
-function sameOrder(a: readonly QueuedMessageCard[], b: readonly QueuedMessageCard[]): boolean {
-  return a.length === b.length && a.every((card, index) => card.messageId === b[index]?.messageId)
-}
-
-/** The fresh cards in the previewed order: a republish that keeps the order still shows its text and holds. */
-function inOrderOf(
-  order: readonly QueuedMessageCard[],
-  fresh: QueuedMessageCard[]
-): QueuedMessageCard[] {
-  const byId = new Map(fresh.map((card) => [card.messageId, card]))
-  return order.map((card) => byId.get(card.messageId) ?? card)
-}
-
 /** `cards` are the ones the person drags; `held` is every card the host holds, mail drawn in the
  *  transcript included, previewed with the same move so the queue's head stays right meanwhile. */
 export function useStructuredAgentSessionQueuedReorder(
@@ -62,18 +48,18 @@ export function useStructuredAgentSessionQueuedReorder(
   capturePresentation: CaptureStructuredAgentSessionPresentation
 ): { cards: QueuedMessageCard[]; held: QueuedMessageCard[]; reorder?: QueuedMessageReorder } {
   const scope = `${structuredAgentSessionHostKey(transport.target)}:${transport.sessionId}`
-  // Kept with the chat tab: a view released mid-move returns still guarded and still showing the move.
-  const [pending, setPending, busy] = useNativeChatViewGuard(`queued-reorder:${scope}`, false)
-  const [preview, setPreview] = useNativeChatViewGuard<{
+  const busy = useRef(false)
+  const [pending, setPending] = useState(false)
+  const [preview, setPreview] = useState<{
     scope: string
     base: QueuedMessageCard[]
     cards: QueuedMessageCard[]
     heldBase: QueuedMessageCard[]
     held: QueuedMessageCard[]
-  } | null>(`queued-reorder-preview:${scope}`, null)
+  } | null>(null)
   const move = useCallback(
     async (messageId: string, anchor: QueuedMessageMoveAnchor) => {
-      if (busy() || !transport.reorderCapable) {
+      if (busy.current || !transport.reorderCapable) {
         return
       }
       const moved = movedQueue(cards, messageId, anchor)
@@ -87,6 +73,7 @@ export function useStructuredAgentSessionQueuedReorder(
         heldBase: held,
         held: movedQueue(held, messageId, anchor) ?? held
       }
+      busy.current = true
       setPending(true)
       setPreview(optimistic)
       const isCurrent = capturePresentation()
@@ -114,25 +101,19 @@ export function useStructuredAgentSessionQueuedReorder(
             }
           }
         },
-        () => setPending(false)
+        () => {
+          busy.current = false
+          setPending(false)
+        }
       )
     },
-    [cards, held, capturePresentation, scope, transport, busy, setPending, setPreview]
+    [cards, held, capturePresentation, scope, transport]
   )
-  // Any publication supersedes the preview, including another client's concurrent move. Compared by order, not
-  // identity: a chat remounted mid-move rebuilds equal cards and still shows the move.
-  const previewing =
-    preview?.scope === scope && sameOrder(preview.base, cards) && sameOrder(preview.heldBase, held)
-  // A superseded preview is dropped once no move waits on it, so a settled one keeps no old queue.
-  const stale = preview !== null && !previewing && !pending
-  useEffect(() => {
-    if (stale) {
-      setPreview(null)
-    }
-  }, [stale, setPreview])
+  // Any publication supersedes the preview, including another client's concurrent move.
+  const previewing = preview?.scope === scope && preview.base === cards && preview.heldBase === held
   return {
-    cards: previewing ? inOrderOf(preview.cards, cards) : cards,
-    held: previewing ? inOrderOf(preview.held, held) : held,
+    cards: previewing ? preview.cards : cards,
+    held: previewing ? preview.held : held,
     ...(transport.reorderCapable ? { reorder: { scope, pending, move } } : {})
   }
 }

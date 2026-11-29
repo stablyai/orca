@@ -1,9 +1,5 @@
 // Saving the setup's app key, and importing it by hand when Orca didn't pick it up.
-import type React from 'react'
-import {
-  KEPT_PROMPT_VIEWS,
-  useNativeChatViewGuard
-} from '../../../native-chat/pane/ownership/native-chat-view-memory'
+import React, { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -23,23 +19,14 @@ export async function saveGoogleSetupKey(bot: BotRef, text: string): Promise<voi
   await answerGoogleSetup(bot, 'step', ['done', 'client'])
 }
 
-const NO_CANDIDATES: readonly GoogleSetupKeyCandidate[] = []
-
 /** For a key Orca didn't pick up (saved elsewhere, or the download went missed): import it by hand. */
 export function GoogleSetupKeyImport({ bot }: { bot: BotRef }): React.JSX.Element {
   const t = useTranslate()
-  // Files on the bot's host that it can't tell apart: the owner picks one. Kept with the chat tab, so a host reply
-  // landing while the chat is switched away still offers them on return.
-  const [candidates, setCandidates] = useNativeChatViewGuard<readonly GoogleSetupKeyCandidate[]>(
-    `google-key-candidates:${bot.id}`,
-    NO_CANDIDATES,
-    KEPT_PROMPT_VIEWS
-  )
+  // Files on the bot's host that it can't tell apart: the owner picks one.
+  const [candidates, setCandidates] = useState<GoogleSetupKeyCandidate[]>([])
   const fromHost = async (picked?: GoogleSetupKeyCandidate): Promise<boolean> => {
     const reply = await importGoogleSetupKeyOnHost(bot, picked)
-    setCandidates(
-      reply && !reply.found && reply.candidates.length > 0 ? reply.candidates : NO_CANDIDATES
-    )
+    setCandidates(reply && !reply.found ? reply.candidates : [])
     if (reply?.found) {
       await refreshGoogle(botTarget(bot))
     }
@@ -47,8 +34,7 @@ export function GoogleSetupKeyImport({ bot }: { bot: BotRef }): React.JSX.Elemen
   }
   // A bot on another host: its browser's download is there, so that host looks first.
   const file = useGoogleClientFile((text) => saveGoogleSetupKey(bot, text), {
-    tryHost: () => fromHost(),
-    memoryKey: `key-import:${bot.id}`
+    tryHost: () => fromHost()
   })
   return (
     <div className="mt-2 text-xs text-muted-foreground">

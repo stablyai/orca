@@ -30,7 +30,6 @@ import { NativeChatModelCombobox } from './NativeChatModelCombobox'
 import { useNativeChatPickerFocusReturn } from '../../../composer/focus/native-chat-picker-focus-return'
 import { NativeChatSessionOptionRows } from './NativeChatSessionOptionRows'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
-import { useNativeChatViewGuard } from '../../../pane/ownership/native-chat-view-memory'
 
 export type NativeChatSessionOptionPickersProps = {
   surface: SessionOptionsSurface | null
@@ -43,7 +42,6 @@ export type NativeChatSessionOptionPickersProps = {
 
 /** A descriptor write in flight; its value shows until it settles. */
 type PendingPick = { id: string; value?: SessionOptionValue }
-const NO_PENDING_PICKS: ReadonlyMap<string, PendingPick> = new Map()
 
 // Show pending picks in place while open; refusal restores the host snapshot.
 function withPendingValue(
@@ -358,8 +356,7 @@ function NativeChatSessionOptionPickersInner({
   focusComposer
 }: NativeChatSessionOptionPickersProps): React.JSX.Element | null {
   useUiLanguageRevision()
-  // Kept with the chat tab: a view released while a pick is being set returns still showing it pending.
-  const [pending, setPending] = useNativeChatViewGuard('session-option-picks', NO_PENDING_PICKS)
+  const [pending, setPending] = useState<ReadonlyMap<string, PendingPick>>(() => new Map())
   // Consume requests even without a usable picker so composer remounts cannot reopen them.
   useEffect(() => pickerRequest?.consume(), [pickerRequest])
   const reportedModel = snapshot.find((descriptor) => descriptor.category === 'model')
@@ -379,8 +376,7 @@ function NativeChatSessionOptionPickersInner({
       } else {
         next.set(id, pick)
       }
-      // Back at the empty default, the kept entry is deleted.
-      return next.size === 0 ? NO_PENDING_PICKS : next
+      return next
     })
   }
 

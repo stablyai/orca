@@ -1,5 +1,4 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useNativeChatViewGuard } from '../../pane/ownership/native-chat-view-memory'
 import type { AgentSessionCancelResult } from '../../../../../../shared/agent-session/agent-session-wire'
 import {
   structuredSessionConfirmedStopsStillListed,
@@ -33,11 +32,7 @@ export function useStructuredSessionTaskStop(
     stopBackgroundTask: (taskId?: string) => Promise<AgentSessionCancelResult | null>
   }
 ): StructuredSessionTaskStop {
-  // Kept with the chat tab: a view released mid-Stop returns with its Stop buttons still pending.
-  const [stopping, setStopping] = useNativeChatViewGuard<StoppingBackgroundTasks | null>(
-    'task-stop',
-    null
-  )
+  const [stopping, setStopping] = useState<StoppingBackgroundTasks | null>(null)
   // Keep confirmed Stop buttons pending until that specific run leaves the strip.
   const [confirmed, setConfirmed] = useState<ConfirmedStops | null>(null)
   const activeStopping = stopping?.sessionId === sessionId ? stopping : null
@@ -61,53 +56,50 @@ export function useStructuredSessionTaskStop(
   useLayoutEffect(() => {
     latest.current = { sessionId, tasks }
   })
-  const onStop = useCallback(
-    (taskId?: string) => {
-      const { sessionId, tasks } = latest.current
-      // A provider may reuse the row's id for the task's next run, which this Stop did not end.
-      const run = taskId ? structuredSessionListedTaskRun(tasks.backgroundTasks, taskId) : null
-      setStopping((current) => {
-        const taskIds = new Set(
-          current?.sessionId === sessionId ? current.taskIds : NO_STOPPING_TASKS
-        )
-        if (taskId) {
-          taskIds.add(taskId)
-        }
-        return {
-          sessionId,
-          taskIds,
-          all: taskId ? current?.sessionId === sessionId && current.all : true
+  const onStop = useCallback((taskId?: string) => {
+    const { sessionId, tasks } = latest.current
+    // A provider may reuse the row's id for the task's next run, which this Stop did not end.
+    const run = taskId ? structuredSessionListedTaskRun(tasks.backgroundTasks, taskId) : null
+    setStopping((current) => {
+      const taskIds = new Set(
+        current?.sessionId === sessionId ? current.taskIds : NO_STOPPING_TASKS
+      )
+      if (taskId) {
+        taskIds.add(taskId)
+      }
+      return {
+        sessionId,
+        taskIds,
+        all: taskId ? current?.sessionId === sessionId && current.all : true
+      }
+    })
+    void tasks
+      .stopBackgroundTask(taskId)
+      .then((result) => {
+        if (taskId && run !== null && result?.cancelled) {
+          setConfirmed((current) => ({
+            sessionId,
+            taskIds: new Map([
+              ...(current?.sessionId === sessionId ? current.taskIds : NO_CONFIRMED_STOPS),
+              [taskId, run]
+            ])
+          }))
         }
       })
-      void tasks
-        .stopBackgroundTask(taskId)
-        .then((result) => {
-          if (taskId && run !== null && result?.cancelled) {
-            setConfirmed((current) => ({
-              sessionId,
-              taskIds: new Map([
-                ...(current?.sessionId === sessionId ? current.taskIds : NO_CONFIRMED_STOPS),
-                [taskId, run]
-              ])
-            }))
+      .finally(() => {
+        setStopping((current) => {
+          if (current?.sessionId !== sessionId) {
+            return current
           }
+          const taskIds = new Set(current.taskIds)
+          if (taskId) {
+            taskIds.delete(taskId)
+          }
+          const all = taskId ? current.all : false
+          return taskIds.size === 0 && !all ? null : { sessionId, taskIds, all }
         })
-        .finally(() => {
-          setStopping((current) => {
-            if (current?.sessionId !== sessionId) {
-              return current
-            }
-            const taskIds = new Set(current.taskIds)
-            if (taskId) {
-              taskIds.delete(taskId)
-            }
-            const all = taskId ? current.all : false
-            return taskIds.size === 0 && !all ? null : { sessionId, taskIds, all }
-          })
-        })
-    },
-    [setStopping]
-  )
+      })
+  }, [])
 
   const stoppingAll = activeStopping?.all ?? false
   return useMemo(

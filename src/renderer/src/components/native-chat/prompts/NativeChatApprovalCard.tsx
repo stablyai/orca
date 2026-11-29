@@ -29,8 +29,6 @@ import { NativeChatUrlTarget, openUrlRequestPage } from './NativeChatUrlRequest'
 
 export type NativeChatApprovalCardProps = {
   approval: ChatApproval
-  /** Names this prompt within its chat tab, so a released chat returns with its detail as the reader left it. */
-  memoryKey?: string
   /** Deliver the option's transport-specific response token. */
   onChoose: (option: string) => void
   /** Cancel the active provider turn while this card owns the composer region. */
@@ -61,7 +59,6 @@ export type NativeChatApprovalCardProps = {
 /** PTY options are literal replies; structured options are journal ids. The first option is primary unless the options are neutral. */
 export function NativeChatApprovalCard({
   approval,
-  memoryKey,
   onChoose,
   onCancel,
   onCollapse,
@@ -110,7 +107,11 @@ export function NativeChatApprovalCard({
     open: quietDetailOpen,
     setOpen: setQuietDetailOpen,
     showsToggle: showsQuietDetailToggle
-  } = useNativeChatApprovalQuietDetail(approval, quiet, memoryKey)
+  } = useNativeChatApprovalQuietDetail(
+    quiet ? (approval.detail ?? null) : null,
+    approval.toolName,
+    approval.description
+  )
   const hasContext = Boolean(
     countdown ||
     approval.description ||

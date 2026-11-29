@@ -243,11 +243,11 @@ export function useNativeChatTranscriptScroll({
   )
 
   const scrollMessageToTop = useCallback(
-    (element: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => {
+    (element: HTMLElement, edge?: NativeChatAlignEdge) => {
       clearForwardedScroll()
       followingRef.current = false
       onLeaveEnd?.()
-      alignToViewportTop(element, edge, inset)
+      alignToViewportTop(element, edge)
     },
     [alignToViewportTop, clearForwardedScroll, onLeaveEnd]
   )

@@ -14,12 +14,9 @@ export function NativeChatStructuredQuestionCard({
   onCollapse,
   isSubmitting,
   shouldFocus,
-  answerInputRef,
-  memoryKey
+  answerInputRef
 }: {
   questions: readonly AgentJournalQuestion[]
-  /** This prompt's occurrence in its chat, so a half-made answer survives a released view. */
-  memoryKey?: string
   onAnswer: (response: AgentSessionPromptResponse) => void
   onCancel: () => void
   onCollapse?: () => void
@@ -31,7 +28,6 @@ export function NativeChatStructuredQuestionCard({
   return (
     <NativeChatQuestionCard
       prompt={card.prompt}
-      memoryKey={memoryKey}
       allowOther={card.allowOther}
       freeTextInputs={card.freeTextInputs}
       onAnswer={(selections) => {

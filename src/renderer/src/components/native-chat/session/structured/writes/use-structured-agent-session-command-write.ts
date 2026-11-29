@@ -1,12 +1,6 @@
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
-import { useCallback, useContext, useRef } from 'react'
-import {
-  NativeChatViewTabContext,
-  onNativeChatViewTabRelease,
-  useNativeChatViewRef,
-  type NativeChatViewTab
-} from '../../../pane/ownership/native-chat-view-memory'
+import { useCallback, useRef } from 'react'
 import {
   AGENT_SESSION_CONVERSATION_COMMAND_TIMEOUT_MS,
   agentSessionConversationCommandFields,
@@ -19,33 +13,7 @@ import type {
 } from './use-structured-agent-session-mutate'
 import { holdStructuredAgentSessionSends } from '../delivery/structured-agent-session-pending-sends'
 
-type ClearHold = { sessionId: string; release: () => void }
-// The tab-close release of a hold whose view was released, by the kept hold ref it belongs to.
-const keptClearHoldRelease = new WeakMap<object, () => void>()
-
-/** A hold outliving its view ends when the tab closes, the page goes, or a view of another session mounts. */
-function keepClearHoldPastView(
-  keptRef: { current: ClearHold | null },
-  hold: ClearHold,
-  viewTab: NativeChatViewTab
-): void {
-  keptClearHoldRelease.get(keptRef)?.()
-  keptClearHoldRelease.set(
-    keptRef,
-    onNativeChatViewTabRelease(viewTab, () => {
-      if (keptRef.current === hold) {
-        keptRef.current = null
-      }
-      hold.release()
-    })
-  )
-}
-
-/**
- * Holds sends during clear; an older host's replacement keeps the hold until the tab shows the new session. The
- * hold is kept with the chat tab, so a view released meanwhile returns still holding, and a clear that settles
- * after the release still keeps it.
- */
+/** Holds sends during clear; an older host's replacement keeps the hold until the view leaves. */
 export function useStructuredAgentSessionCommandWrite(
   sessionId: string,
   write: StructuredAgentSessionWrite
@@ -54,38 +22,18 @@ export function useStructuredAgentSessionCommandWrite(
   delivery?: 'queue-if-active',
   instructions?: string
 ) => Promise<StructuredAgentSessionWriteOutcome<AgentSessionConversationCommandResult>> {
-  const viewTab = useContext(NativeChatViewTabContext)
-  // Null once the view goes, so a reply that lands later knows no view of it is shown.
+  // Null once the chat closes, so a reply that lands later releases its hold.
   const shown = useRef<string | null>(sessionId)
-  const keptRef = useNativeChatViewRef<ClearHold | null>('clear-hold', null)
-  // The session the tab's mounted view shows, if any: a reply landing after release keeps its hold only when no
-  // view of another session holds the tab.
-  const shownInTabRef = useNativeChatViewRef<string | null>('clear-shown-session', null)
+  const keptHold = useRef<(() => void) | null>(null)
   useNativeChatPaneLifetimeEffect(
     useCallback(() => {
       shown.current = sessionId
-      shownInTabRef.current = sessionId
-      // A remount of the same session takes its hold back; a view of another session ends it.
-      keptClearHoldRelease.get(keptRef)?.()
-      keptClearHoldRelease.delete(keptRef)
-      if (keptRef.current && keptRef.current.sessionId !== sessionId) {
-        keptRef.current.release()
-        keptRef.current = null
-      }
       return () => {
         shown.current = null
-        if (shownInTabRef.current === sessionId) {
-          shownInTabRef.current = null
-        }
-        const hold = keptRef.current
-        if (hold && viewTab) {
-          keepClearHoldPastView(keptRef, hold, viewTab)
-        } else if (hold) {
-          keptRef.current = null
-          hold.release()
-        }
+        keptHold.current?.()
+        keptHold.current = null
       }
-    }, [sessionId, keptRef, shownInTabRef, viewTab])
+    }, [sessionId])
   )
   return useCallback(
     async (command, delivery, instructions) => {
@@ -99,13 +47,7 @@ export function useStructuredAgentSessionCommandWrite(
         return send()
       }
       const release = holdStructuredAgentSessionSends(sessionId)
-      setTimeout(() => {
-        release()
-        // A spent hold leaves nothing for later unmounts to carry.
-        if (keptRef.current?.release === release) {
-          keptRef.current = null
-        }
-      }, AGENT_SESSION_CONVERSATION_COMMAND_TIMEOUT_MS)
+      setTimeout(release, AGENT_SESSION_CONVERSATION_COMMAND_TIMEOUT_MS)
       let movedOn = false
       return await runWithFinally(
         async () => {
@@ -114,26 +56,15 @@ export function useStructuredAgentSessionCommandWrite(
           return outcome
         },
         () => {
-          // Kept while a view of this session is shown (this one or its remount), or released with the tab still
-          // open; else it ends now.
-          const stillShown = shown.current === sessionId || shownInTabRef.current === sessionId
-          const released =
-            shown.current === null && viewTab !== null && shownInTabRef.current === null
-          if (!movedOn || (!stillShown && !released)) {
+          if (movedOn && shown.current === sessionId) {
+            keptHold.current?.()
+            keptHold.current = release
+          } else {
             release()
-            return
-          }
-          if (keptRef.current?.sessionId === sessionId) {
-            keptRef.current.release()
-          }
-          const hold = { sessionId, release }
-          keptRef.current = hold
-          if (released) {
-            keepClearHoldPastView(keptRef, hold, viewTab)
           }
         }
       )
     },
-    [sessionId, write, keptRef, shownInTabRef, viewTab]
+    [sessionId, write]
   )
 }

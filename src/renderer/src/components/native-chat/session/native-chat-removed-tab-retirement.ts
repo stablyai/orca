@@ -9,7 +9,6 @@ import { retireNativeChatDraftPosition } from '../drafts/native-chat-composer-dr
 import { readNativeChatComposerDraft } from '../drafts/native-chat-composer-draft-store'
 import { structuredAgentSessionDraftScopeKey } from '../drafts/native-chat-draft-scope'
 import { retireNativeChatSubagentViews } from '../subagents/native-chat-open-subagent'
-import { releaseRemovedChatTabsLater } from './native-chat-removed-tab-releaser'
 import { chatTabsShowingConversation } from './status/structured-agent-session-tabs'
 
 type TabsByWorktree = Record<string, Tab[]>
@@ -41,7 +40,6 @@ export function retireRemovedNativeChatTabs(
     return
   }
   const remaining = new Map((after ?? []).map((tab) => [tab.id, tab]))
-  const removed: Tab[] = []
   for (const tab of before) {
     const next = remaining.get(tab.id)
     if (
@@ -51,10 +49,6 @@ export function retireRemovedNativeChatTabs(
         next.executionHostId !== tab.executionHostId)
     ) {
       retireNativeChatTab(tab, nextTabsByWorktree)
-      if (!next) {
-        removed.push(tab)
-      }
     }
   }
-  releaseRemovedChatTabsLater(removed)
 }

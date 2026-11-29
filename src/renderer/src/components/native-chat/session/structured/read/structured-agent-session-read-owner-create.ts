@@ -47,8 +47,7 @@ export function createReadOwner(
   let disposed = false
   const activity = createStructuredAgentSessionReadActivity(
     () => !disposed,
-    () => snapshot.state,
-    () => deleteIfUnused()
+    () => snapshot.state
   )
   const observePRLinks = target
     ? createStructuredAgentSessionPRLinkObserver(sessionId, target)

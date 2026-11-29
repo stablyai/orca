@@ -1,5 +1,4 @@
-import { useCallback } from 'react'
-import { useNativeChatViewState } from '../pane/ownership/native-chat-view-memory'
+import { useCallback, useState } from 'react'
 import type { useStructuredAgentSession } from '../session/structured/use-structured-agent-session'
 
 type Respond = ReturnType<typeof useStructuredAgentSession>['respond']
@@ -12,8 +11,7 @@ export function useStructuredPromptResponseHold(respond: Respond): {
   respond: Respond
   holds: (item: PromptItem) => boolean
 } {
-  // Kept with the tab, so a view released mid-response still blocks a second response when it returns.
-  const [heldKey, setHeldKey] = useNativeChatViewState<string | null>('prompt-response-hold', null)
+  const [heldKey, setHeldKey] = useState<string | null>(null)
   const holdingRespond = useCallback<Respond>(
     async (item, response) => {
       const key = promptKey(item)
@@ -30,7 +28,7 @@ export function useStructuredPromptResponseHold(respond: Respond): {
         throw error
       }
     },
-    [respond, setHeldKey]
+    [respond]
   )
   return { respond: holdingRespond, holds: (item) => heldKey === promptKey(item) }
 }

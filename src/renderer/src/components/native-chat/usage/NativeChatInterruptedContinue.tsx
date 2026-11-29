@@ -1,7 +1,6 @@
 import { useNativeChatUsageLimitAutoContinue } from '@/components/native-chat/usage/use-native-chat-usage-limit-auto-continue'
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Play } from 'lucide-react'
-import { useNativeChatViewGuard } from '../pane/ownership/native-chat-view-memory'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -101,11 +100,7 @@ export function useNativeChatInterruptedContinuation(input: {
     continueAt: usageLimitContinueAt,
     limitedAccount: usageLimitLimitedAccount
   } = useNativeChatUsageLimitAutoContinue(target, sessionId, usageLimitCut)
-  // Kept with the chat tab: a view released while Continue is being asked returns without offering it again.
-  const [attempt, setAttempt] = useNativeChatViewGuard(
-    'interrupted-continue',
-    NO_NATIVE_CHAT_INTERRUPTED_CONTINUE_ATTEMPT
-  )
+  const [attempt, setAttempt] = useState(NO_NATIVE_CHAT_INTERRUPTED_CONTINUE_ATTEMPT)
   const [usageFailure, setUsageFailure] = useState<string | null>(null)
   if (usageFailure !== null && input.pending.some((entry) => entry.phase === 'sending')) {
     setUsageFailure(null)
@@ -188,7 +183,7 @@ export function useNativeChatInterruptedContinuation(input: {
         setAttempt((current) => failNativeChatInterruptedContinue(current, turnItemId))
       }
     })
-  }, [offered, target, sessionId, reportComposerError, setAttempt])
+  }, [offered, target, sessionId, reportComposerError])
   const remoteHost = target.kind === 'environment'
   const view = useMemo(
     () => ({

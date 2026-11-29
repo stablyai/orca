@@ -1,5 +1,4 @@
-import { useCallback, useMemo } from 'react'
-import { useNativeChatViewGuard } from '../pane/ownership/native-chat-view-memory'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
@@ -22,14 +21,15 @@ export function useNativeChatHostCommandTerminal(input: {
 }): NativeChatHostCommandTerminal | null {
   const { worktreeId, groupId } = input
   const environmentId = input.target.kind === 'environment' ? input.target.environmentId : null
-  // Kept with the chat tab, read synchronously: a notice and a transcript row can both press, and a view that
-  // replaced a released one must not open a second terminal.
-  const [opening, setOpening, readOpening] = useNativeChatViewGuard('host-command-terminal', false)
+  const [opening, setOpening] = useState(false)
+  // Why a ref: a notice and a transcript row can both press, and state lags a double press.
+  const openingRef = useRef(false)
   const open = useCallback(
     (command: string, env?: Record<string, string>) => {
-      if (!worktreeId || readOpening()) {
+      if (!worktreeId || openingRef.current) {
         return Promise.resolve(false)
       }
+      openingRef.current = true
       setOpening(true)
       return (async () => {
         if (environmentId) {
@@ -72,9 +72,12 @@ export function useNativeChatHostCommandTerminal(input: {
           )
           return false
         })
-        .finally(() => setOpening(false))
+        .finally(() => {
+          openingRef.current = false
+          setOpening(false)
+        })
     },
-    [worktreeId, groupId, environmentId, readOpening, setOpening]
+    [worktreeId, groupId, environmentId]
   )
   return useMemo(() => (worktreeId ? { opening, open } : null), [worktreeId, opening, open])
 }
