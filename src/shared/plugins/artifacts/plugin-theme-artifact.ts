@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { PLUGIN_MANIFEST_V2_SINCE, pluginFieldDoc } from '../manifest/plugin-schema-field-docs'
 import {
   tolerantPluginThemeBackgroundRegistration,
   pluginThemeBackgroundSchema,
@@ -8,9 +7,16 @@ import {
   type PluginThemeBackgroundArtifact
 } from './plugin-theme-background'
 import {
+  pluginThemeTokenColorsSchema,
+  tolerantPluginThemeTokenColors,
+  type PluginThemeTokenColorRule
+} from './plugin-theme-token-colors'
+import {
   hasThemeColorValueSyntax,
   isPaintableThemeColorValue
 } from '../../theme/theme-color-value-policy'
+
+export type { PluginThemeTokenColorRule }
 
 // Why: this is a public, additive-only theme API. Exposing every main.css
 // variable would make internal renderer refactors plugin-breaking changes.
@@ -200,56 +206,6 @@ const themeFields = {
 const UNPAINTABLE_COLOR =
   'must be a fixed color: system colors, currentColor and light-dark() change with the color scheme'
 
-// Why VS Code's shape: authors can paste a VS Code theme's `tokenColors` unchanged.
-const TOKEN_FONT_STYLE =
-  /^(?:(?:italic|bold|underline|strikethrough)(?: (?:italic|bold|underline|strikethrough))*)?$/
-const tokenColorScope = lazyZodSchema(() => z.string().min(1).max(512))
-const tokenColorRuleFields = {
-  name: z.string().max(256).optional(),
-  scope: z.union([tokenColorScope, z.array(tokenColorScope).min(1).max(64)]),
-  settings: z.strictObject({
-    foreground: z
-      .string()
-      .regex(/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i, 'must be a hex color')
-      .optional(),
-    fontStyle: z
-      .string()
-      .regex(TOKEN_FONT_STYLE, 'must be italic, bold, underline or strikethrough')
-      .optional()
-  })
-}
-const tokenColorRuleSchema = lazyZodSchema(() => z.strictObject(tokenColorRuleFields))
-const MAX_TOKEN_COLOR_RULES = 512
-const tokenColorsSchema = lazyZodSchema(() =>
-  z
-    .array(tokenColorRuleSchema)
-    .max(MAX_TOKEN_COLOR_RULES)
-    .meta(
-      pluginFieldDoc(
-        "Code colors by TextMate scope, in VS Code's `tokenColors` shape.",
-        PLUGIN_MANIFEST_V2_SINCE
-      )
-    )
-)
-export type PluginThemeTokenColorRule = z.infer<typeof tokenColorRuleSchema>
-
-/** Runtime keeps the rules it understands, so one malformed or newer rule never drops the theme. */
-function tolerantTokenColors(value: unknown): PluginThemeTokenColorRule[] | undefined {
-  if (!Array.isArray(value)) {
-    return undefined
-  }
-  const ruleSchema = z.object({
-    ...tokenColorRuleFields,
-    settings: z.object(tokenColorRuleFields.settings.shape)
-  })
-  return value.slice(0, MAX_TOKEN_COLOR_RULES).flatMap((rule) => {
-    const parsed = ruleSchema.safeParse(rule)
-    return parsed.success
-      ? [{ scope: parsed.data.scope, settings: { ...parsed.data.settings } }]
-      : []
-  })
-}
-
 const hasRequiredTokens = (theme: { tokens: Record<string, string> }): boolean =>
   PLUGIN_APP_THEME_REQUIRED_TOKENS.every((token) => theme.tokens[token])
 
@@ -278,8 +234,8 @@ function pluginAppThemeArtifactSchema(strictness: PluginArtifactStrictness) {
           )
         : z.preprocess(pickKnownArtifactKeys(THEME_TOKEN_SET), themeFields.tokens),
     tokenColors: (strictness === 'strict'
-      ? tokenColorsSchema
-      : z.unknown().transform(tolerantTokenColors)
+      ? pluginThemeTokenColorsSchema
+      : z.unknown().transform(tolerantPluginThemeTokenColors)
     ).optional(),
     background: (strictness === 'strict'
       ? pluginThemeBackgroundSchema
@@ -309,7 +265,7 @@ const pluginThemeRegistrationSchema = lazyZodSchema(() =>
         z.string().refine((token) => THEME_TOKEN_SET.has(token)),
         registrationTokenValueSchema
       ),
-      tokenColors: tokenColorsSchema.optional(),
+      tokenColors: pluginThemeTokenColorsSchema.optional(),
       background: tolerantPluginThemeBackgroundRegistration,
       id: pluginContentIdSchema,
       /** Changes whenever the theme's content does, so a cached paint can be checked. */
