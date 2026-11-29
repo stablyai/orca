@@ -7,6 +7,11 @@ import {
   buildPosixHookSpoolLines,
   buildWindowsHookEnvironmentGuardLines
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
+import {
+  DEV_SHARED_PROFILE_DIRECTORY_NAME,
+  DEV_WORKTREE_PROFILES_DIRECTORY_NAME,
+  PRODUCT_NAME
+} from '../../shared/app-lifecycle/identity/product-identity'
 
 export type CommandCodeManagedScriptTarget = 'local' | 'posix'
 
@@ -25,10 +30,10 @@ export function buildCommandCodeManagedScript(
       'exit /b 0',
       ':sourceEndpointByPort',
       'if not defined APPDATA exit /b 0',
-      'if exist "%APPDATA%\\orca-dev\\agent-hooks" for /r "%APPDATA%\\orca-dev\\agent-hooks" %%F in (endpoint.cmd) do call :maybeSourceEndpoint "%%~fF"',
+      `if exist "%APPDATA%\\${DEV_SHARED_PROFILE_DIRECTORY_NAME}\\agent-hooks" for /r "%APPDATA%\\${DEV_SHARED_PROFILE_DIRECTORY_NAME}\\agent-hooks" %%F in (endpoint.cmd) do call :maybeSourceEndpoint "%%~fF"`,
       // Per-worktree `pnpm dev` profiles live one level down; FOR /R cannot take a FOR variable as its root.
-      'if "%ORCA_AGENT_HOOK_TOKEN%"=="" if exist "%APPDATA%\\orca-dev-wt" for /d %%P in ("%APPDATA%\\orca-dev-wt\\*") do call :scanEndpointDir "%%~fP\\agent-hooks"',
-      'if "%ORCA_AGENT_HOOK_TOKEN%"=="" if exist "%APPDATA%\\orca\\agent-hooks" for /r "%APPDATA%\\orca\\agent-hooks" %%F in (endpoint.cmd) do call :maybeSourceEndpoint "%%~fF"',
+      `if "%ORCA_AGENT_HOOK_TOKEN%"=="" if exist "%APPDATA%\\${DEV_WORKTREE_PROFILES_DIRECTORY_NAME}" for /d %%P in ("%APPDATA%\\${DEV_WORKTREE_PROFILES_DIRECTORY_NAME}\\*") do call :scanEndpointDir "%%~fP\\agent-hooks"`,
+      `if "%ORCA_AGENT_HOOK_TOKEN%"=="" if exist "%APPDATA%\\${PRODUCT_NAME}\\agent-hooks" for /r "%APPDATA%\\${PRODUCT_NAME}\\agent-hooks" %%F in (endpoint.cmd) do call :maybeSourceEndpoint "%%~fF"`,
       'exit /b 0',
       ':scanEndpointDir',
       'if not "%ORCA_AGENT_HOOK_TOKEN%"=="" exit /b 0',
@@ -100,14 +105,14 @@ export function buildCommandCodeManagedScript(
     '# Recover stripped token metadata by matching the preserved loopback port.',
     'if [ -z "$ORCA_AGENT_HOOK_TOKEN" ] && [ -n "$ORCA_AGENT_HOOK_PORT" ]; then',
     '  for endpoint in \\',
-    '    "$HOME/Library/Application Support/orca-dev/agent-hooks"/*/endpoint.env \\',
-    '    "$HOME/Library/Application Support/orca-dev/agent-hooks/endpoint.env" \\',
-    '    "${XDG_CONFIG_HOME:-$HOME/.config}/orca-dev/agent-hooks"/*/endpoint.env \\',
-    '    "${XDG_CONFIG_HOME:-$HOME/.config}/orca-dev/agent-hooks/endpoint.env" \\',
-    '    "$HOME/Library/Application Support/orca-dev-wt"/*/agent-hooks/*/endpoint.env \\',
-    '    "${XDG_CONFIG_HOME:-$HOME/.config}/orca-dev-wt"/*/agent-hooks/*/endpoint.env \\',
-    '    "$HOME/Library/Application Support/orca/agent-hooks/endpoint.env" \\',
-    '    "${XDG_CONFIG_HOME:-$HOME/.config}/orca/agent-hooks/endpoint.env"; do',
+    `    "$HOME/Library/Application Support/${DEV_SHARED_PROFILE_DIRECTORY_NAME}/agent-hooks"/*/endpoint.env \\`,
+    `    "$HOME/Library/Application Support/${DEV_SHARED_PROFILE_DIRECTORY_NAME}/agent-hooks/endpoint.env" \\`,
+    `    "\${XDG_CONFIG_HOME:-$HOME/.config}/${DEV_SHARED_PROFILE_DIRECTORY_NAME}/agent-hooks"/*/endpoint.env \\`,
+    `    "\${XDG_CONFIG_HOME:-$HOME/.config}/${DEV_SHARED_PROFILE_DIRECTORY_NAME}/agent-hooks/endpoint.env" \\`,
+    `    "$HOME/Library/Application Support/${DEV_WORKTREE_PROFILES_DIRECTORY_NAME}"/*/agent-hooks/*/endpoint.env \\`,
+    `    "\${XDG_CONFIG_HOME:-$HOME/.config}/${DEV_WORKTREE_PROFILES_DIRECTORY_NAME}"/*/agent-hooks/*/endpoint.env \\`,
+    `    "$HOME/Library/Application Support/${PRODUCT_NAME}/agent-hooks/endpoint.env" \\`,
+    `    "\${XDG_CONFIG_HOME:-$HOME/.config}/${PRODUCT_NAME}/agent-hooks/endpoint.env"; do`,
     '    [ -r "$endpoint" ] || continue',
     '    endpoint_port=$(sed -n "s/^ORCA_AGENT_HOOK_PORT=//p" "$endpoint" | head -n 1)',
     '    if [ "$endpoint_port" = "$ORCA_AGENT_HOOK_PORT" ]; then',

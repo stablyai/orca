@@ -9,6 +9,7 @@ import {
 } from './coordinator-stale-base-flag'
 import { isAgentPromptStalledError } from '../../../terminal/input/agent-prompt-submission-verification'
 import { takesNewWork } from '../../db/worker-terminal/worker-terminal-transfer'
+import { isDevProfileUserDataPath } from '../../../../../shared/app-lifecycle/identity/product-identity'
 
 /** `dispatched-unobserved`: the preamble landed but the worker's turn start was never observed. */
 export type TaskDispatchResult = 'dispatched' | 'dispatched-unobserved' | 'stale-base-refused'
@@ -94,7 +95,7 @@ export async function dispatchTaskToWorker(params: {
     maxDepth: params.nestedWorkerMaxDepth
   })
 
-  // Dev workers need orca-dev to reach the dev socket.
+  // Dev workers need the dev CLI to reach the dev socket.
   const preamble = buildDispatchPreamble({
     taskId: task.id,
     dispatchId: dispatch.id,
@@ -102,7 +103,7 @@ export async function dispatchTaskToWorker(params: {
     taskSpec: strippedSpec,
     coordinatorHandle: params.coordinatorHandle,
     workerHandle: targetHandle,
-    devMode: process.env.ORCA_USER_DATA_PATH?.includes('orca-dev'),
+    devMode: isDevProfileUserDataPath(process.env.ORCA_USER_DATA_PATH),
     ...runtime.getTerminalOrchestrationCliTarget?.(targetHandle),
     ...(baseDrift ? { baseDrift } : {})
   })

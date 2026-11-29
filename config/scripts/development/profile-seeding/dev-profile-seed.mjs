@@ -3,7 +3,6 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import {
-  getAppDataDir,
   getSharedDevUserDataPath,
   getWorktreeDevProfilesRoot,
   readDevInstanceRecord,
@@ -53,13 +52,10 @@ export function profileHasState(userDataPath) {
   )
 }
 
-/** Prefer orca-dev: dev builds share its safeStorage key, so its account session stays decryptable. */
+/** Kairo's shared dev profile, or null: never fall back to an Orca profile (or its secrets). */
 export function getDefaultSeedSource(env = process.env, platform = process.platform) {
   const devProfile = getSharedDevUserDataPath(env, platform)
-  if (profileHasState(devProfile)) {
-    return devProfile
-  }
-  return path.join(getAppDataDir(env, platform), 'orca')
+  return profileHasState(devProfile) ? devProfile : null
 }
 
 async function readProfileStateDatabaseDomains(databasePath) {
@@ -212,9 +208,10 @@ async function main() {
       [
         'Usage: pnpm dev:seed-profile [--from=<profile dir>] [--to=<profile dir>] [--reset]',
         '',
-        'Copies projects, workspaces, settings, SSH targets, and the Orca account session into an empty',
-        "dev profile. Default --from: orca-dev, else the installed app's profile. Default --to: this",
-        "worktree's `pnpm dev` profile. --reset first deletes an existing per-worktree profile."
+        'Copies projects, workspaces, settings, SSH targets, and the account session into an empty',
+        'dev profile. Default --from: the shared Kairo dev profile; pass --from only for an explicit',
+        "Kairo profile. Default --to: this worktree's `pnpm dev` profile. --reset first deletes an",
+        'existing per-worktree profile.'
       ].join('\n')
     )
     return
@@ -224,7 +221,13 @@ async function main() {
     options.to ??
       resolveDevProfile({ repoRoot, instanceKey: process.env.ORCA_DEV_INSTANCE_KEY }).userDataPath
   )
-  const sourceDir = path.resolve(options.from ?? getDefaultSeedSource())
+  const defaultSource = options.from === undefined ? getDefaultSeedSource() : null
+  if (defaultSource === null && options.from === undefined) {
+    throw new Error(
+      'No shared Kairo dev profile to seed from. Pass --from=<dir> for an explicit Kairo profile.'
+    )
+  }
+  const sourceDir = path.resolve(options.from ?? defaultSource)
   if (options.reset && existsSync(targetDir)) {
     assertResettable(targetDir, repoRoot)
     rmSync(targetDir, { recursive: true, force: true })

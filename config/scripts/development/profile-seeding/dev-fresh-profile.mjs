@@ -10,14 +10,14 @@ import { getDefaultSeedSource, seedDevProfile } from './dev-profile-seed.mjs'
 const USAGE = `Usage: pnpm dev:fresh [--] [--keep] [--seed-from[=<profile dir>]] [-- <pnpm dev args>]
 
   --keep                 keep the temporary profile after exit
-  --seed-from[=<dir>]    start from a slim copy of a profile (projects, workspaces, settings,
-                         SSH targets, account session); default: orca-dev, else the installed app
+  --seed-from[=<dir>]    start from a slim copy of a Kairo profile (projects, workspaces, settings,
+                         SSH targets, account session); default: the shared Kairo dev profile
   ORCA_FRESH_PROFILE_DIR=<dir>   use (and keep) a fixed profile directory`
 
 const TEMP_PREFIX = 'orca-fresh-profile-'
 
 function parseArgs(argv) {
-  const options = { keep: false, seedFrom: null, devArgs: [] }
+  const options = { keep: false, seedFrom: null, seedFromRequested: false, devArgs: [] }
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index]
     if (arg === '--') {
@@ -28,8 +28,10 @@ function parseArgs(argv) {
       options.keep = true
     } else if (arg === '--seed-from') {
       options.seedFrom = getDefaultSeedSource()
+      options.seedFromRequested = true
     } else if (arg.startsWith('--seed-from=')) {
       options.seedFrom = path.resolve(arg.slice('--seed-from='.length))
+      options.seedFromRequested = true
     } else if (arg === '-h' || arg === '--help') {
       options.help = true
     } else {
@@ -63,6 +65,10 @@ function cleanup() {
 try {
   if (options.seedFrom) {
     await seedDevProfile({ sourceDir: options.seedFrom, targetDir: profileDir })
+  } else if (options.seedFromRequested) {
+    console.error(
+      '[dev-fresh-profile] No shared Kairo dev profile to seed from; starting from an empty profile.'
+    )
   }
 } catch (error) {
   console.error(`[dev-fresh-profile] ${error.message}`)

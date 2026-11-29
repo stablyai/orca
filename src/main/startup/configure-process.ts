@@ -13,6 +13,7 @@ import { readHttp1CompatibilityMarker } from './network-compatibility/http1-comp
 import { checkServeUserDataPath } from './serve-launch/serve-user-data-path-guard'
 import { stampRuntimeSourceEnv } from '../../shared/remote-runtime/host-catalog/runtime-source-env'
 import { isLinuxWaylandSession } from '../../shared/app-lifecycle/launch/linux-wayland-session'
+import { DEV_SHARED_PROFILE_DIRECTORY_NAME } from '../../shared/app-lifecycle/identity/product-identity'
 import {
   hasMissingProfileStateDatabaseWithRetainedAuthority,
   readActiveProfileId,
@@ -229,7 +230,7 @@ export function configureDevUserDataPath(isDev: boolean): void {
     return
   }
   // Why: launches that bypass the dev runner still need a dev-only path, or they overwrite the packaged app's runtime pointer under userData and break the orca CLI.
-  app.setPath('userData', join(app.getPath('appData'), 'orca-dev'))
+  app.setPath('userData', join(app.getPath('appData'), DEV_SHARED_PROFILE_DIRECTORY_NAME))
 }
 
 function areSameE2EHomePath(left: string, right: string): boolean {
