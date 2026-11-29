@@ -201,13 +201,15 @@ function applyToSession(
     now: Date.now,
     droppedLeafReason: 'live-edit'
   })
+  // An unchanged model writes, publishes and reloads nothing; its effects (a live start) still run.
+  const changed = applied.ok && applied.model !== loaded.layout
   return applied.ok
     ? {
         value: { ok: true, result: applied.result },
-        session: write(saveWorkspaceLayout({ ...loaded, layout: applied.model })),
+        session: changed ? write(saveWorkspaceLayout({ ...loaded, layout: applied.model })) : null,
         effects: applied.effects,
         workspaces: replacedWorkspaces(loaded.layout, applied.model),
-        ...(keepsViews ? { views: editorViewsOfModel(applied.model) } : {})
+        ...(keepsViews && changed ? { views: editorViewsOfModel(applied.model) } : {})
       }
     : { value: { ok: false, code: applied.code }, session: null }
 }

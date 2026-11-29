@@ -9,6 +9,24 @@ export type SessionTitlePublisher = {
 
 export type SessionTitleAuthority = ReadonlyMap<string, ReadonlySet<string>>
 
+/** Main's held rows → the terminals in them that resolve session titles; rows are replaced, never edited. */
+const titleSurfacesOfRows = new WeakMap<object, ReadonlySet<string>>()
+
+function titleSurfacesOf(rows: {
+  tabs: readonly { type: string; id: string; resolvesSessionTitle?: boolean }[]
+}): ReadonlySet<string> {
+  let ids = titleSurfacesOfRows.get(rows)
+  if (!ids) {
+    ids = new Set(
+      rows.tabs.flatMap((tab) =>
+        tab.type === 'terminal' && tab.resolvesSessionTitle ? [tab.id] : []
+      )
+    )
+    titleSurfacesOfRows.set(rows, ids)
+  }
+  return ids
+}
+
 export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWithStopTerminalsForProject {
   private currentSessionTitlePublisher(worktreeId: string): SessionTitlePublisher | undefined {
     const publisher = this.mainWritesSessionRows(worktreeId)
@@ -34,11 +52,7 @@ export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWi
     return {
       windowId: this.authoritativeWindowId,
       rendererGeneration: this.rendererGeneration,
-      surfaceIds: new Set(
-        rows.tabs.flatMap((tab) =>
-          tab.type === 'terminal' && tab.resolvesSessionTitle ? [tab.id] : []
-        )
-      )
+      surfaceIds: titleSurfacesOf(rows)
     }
   }
 
@@ -77,6 +91,7 @@ export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWi
       const next = after.get(worktreeId)
       if (
         !alreadyChanged.has(worktreeId) &&
+        previous !== next &&
         (previous?.size !== next?.size || (previous && [...previous].some((id) => !next?.has(id))))
       ) {
         // Retained rows can stay identical while their publisher stops resolving titles.
