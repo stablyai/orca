@@ -1,5 +1,4 @@
 import type { StructuredAgentSessionHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
-import { backfillInstalledBotBackgroundChats } from '../../../bots/bot-background-chat-backfill'
 import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import { resolveWorktreeHostRouting } from '../catalog/worktree-launch-host-repo'
@@ -272,9 +271,8 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         reconcileStructuredPromptAttention: (state) =>
           this.mobileNotifications.reconcileStructuredPromptAttention(state),
         workerTurnStopReportDeps: this.workerTurnStopReportDeps,
-        // Gives installed bots' older background chats their rows once the chat host is up.
-        backfillBotBackgroundChats: () =>
-          backfillInstalledBotBackgroundChats(() => this.wiredBots()),
+        // Gives installed bots' older background chats their rows and sweeps orphaned external bot sessions once the chat host is up.
+        backfillBotBackgroundChats: () => this.backfillBotBackgroundChats(),
         redriveRestoredStructuredMail: () => this.redriveRestoredStructuredMail()
       },
       request

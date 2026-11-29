@@ -20,6 +20,7 @@ import {
   isLocalWslMoveRow,
   shouldDropWslMoveProjectUpdate
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { assertStoreFolderWorkspacePathNotBotHome } from '../../bots/bot-home-destination-guard'
 
 export function registerFolderWorkspaceHandlers(
   mainWindow: BrowserWindow,
@@ -101,6 +102,15 @@ export function registerFolderWorkspaceHandlers(
           repos: store.getRepos()
         })
         assertFolderWorkspacePathUsable(status)
+        await assertStoreFolderWorkspacePathNotBotHome(store, {
+          folderPath: args.updates.folderPath,
+          projectGroupId: workspace.projectGroupId,
+          connectionId:
+            workspace.connectionId ??
+            projectGroups.find((entry) => entry.id === workspace.projectGroupId)?.connectionId ??
+            null,
+          excludeFolderWorkspaceId: args.folderWorkspaceId
+        })
       }
       const updated = store.updateFolderWorkspace(args.folderWorkspaceId, args.updates)
       if (updated) {

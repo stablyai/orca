@@ -2,6 +2,51 @@ import type { BotGroup, BotGroupMessage } from './bot-group'
 import type { BotGroupPostedReply } from './bot-group-schema'
 import type { BotGroupReplyRange } from './bot-group-command-schemas'
 
+export type BotGroupSessionLocation = {
+  workspaceId: string
+  launchDirectory?: string
+}
+
+export function buildBotGroupMemberSessionRefs(
+  group: Pick<BotGroup, 'members' | 'formerSessionIds'> | undefined,
+  messages: readonly Pick<BotGroupMessage, 'turns'>[],
+  sessionLocations?: Readonly<Record<string, BotGroupSessionLocation>>
+) {
+  if (!group) {
+    return []
+  }
+  const toRef = (botId: string, sessionId: string, retired?: boolean) => {
+    const loc = sessionLocations?.[sessionId]
+    return {
+      botId,
+      sessionId,
+      ...(retired ? { retired: true } : {}),
+      ...(loc
+        ? {
+            persistedWorkspaceId: loc.workspaceId,
+            ...(loc.launchDirectory ? { persistedLaunchDirectory: loc.launchDirectory } : {})
+          }
+        : {})
+    }
+  }
+  const bySession = new Map<string, ReturnType<typeof toRef>>()
+  for (const member of group.members) {
+    bySession.set(member.sessionId, toRef(member.botId, member.sessionId))
+  }
+  for (const sessionId of group.formerSessionIds ?? []) {
+    if (!bySession.has(sessionId)) {
+      bySession.set(sessionId, toRef('', sessionId, true))
+    }
+  }
+  for (const message of messages) {
+    for (const turn of message.turns) {
+      const current = bySession.get(turn.sessionId)
+      bySession.set(turn.sessionId, toRef(turn.botId, turn.sessionId, current?.retired))
+    }
+  }
+  return [...bySession.values()]
+}
+
 export type BotGroupTranscript = {
   group: BotGroup
   messages: BotGroupMessage[]
@@ -10,6 +55,7 @@ export type BotGroupTranscript = {
   replyCursor?: number
   beforeSequence?: number
   hasEarlier: boolean
+  sessionLocations?: Record<string, BotGroupSessionLocation>
 }
 
 export type ReadRoom = (query: {
@@ -138,6 +184,46 @@ function acceptance(current: BotGroupTranscript, group: BotGroup): 'stale' | 'me
       : 'members'
 }
 
+function mergeSessionLocations(
+  kept: Readonly<Record<string, BotGroupSessionLocation>> | undefined,
+  incoming: Readonly<Record<string, BotGroupSessionLocation>> | undefined
+): Record<string, BotGroupSessionLocation> | undefined {
+  if (!kept && !incoming) {
+    return undefined
+  }
+  return { ...kept, ...incoming }
+}
+
+function retainPageSessionLocations(
+  previous: Readonly<Record<string, BotGroupSessionLocation>> | undefined,
+  page: BotGroupTranscript
+): Record<string, BotGroupSessionLocation> | undefined {
+  if (!previous) {
+    return page.sessionLocations
+  }
+  const referenced = new Set<string>()
+  for (const member of page.group.members) {
+    referenced.add(member.sessionId)
+  }
+  for (const sessionId of page.group.formerSessionIds ?? []) {
+    referenced.add(sessionId)
+  }
+  for (const message of page.messages) {
+    for (const turn of message.turns) {
+      referenced.add(turn.sessionId)
+    }
+  }
+  const kept: Record<string, BotGroupSessionLocation> = {}
+  for (const sessionId of referenced) {
+    const loc = previous[sessionId]
+    if (loc) {
+      kept[sessionId] = loc
+    }
+  }
+  const merged = { ...kept, ...page.sessionLocations }
+  return Object.keys(merged).length > 0 ? merged : undefined
+}
+
 /** The one place a room's loaded transcript changes, shared by desktop and mobile. */
 export function reduceBotGroupTranscript(
   current: BotGroupTranscript | null,
@@ -167,9 +253,22 @@ export function reduceBotGroupTranscript(
             group,
             messages: upsert(current.messages, page.messages),
             replies: mergeReplies(current, page),
-            replyCursor: page.replyCursor
+            replyCursor: page.replyCursor,
+            ...(mergeSessionLocations(current.sessionLocations, page.sessionLocations)
+              ? {
+                  sessionLocations: mergeSessionLocations(
+                    current.sessionLocations,
+                    page.sessionLocations
+                  )
+                }
+              : {})
           }
-        : page
+        : {
+            ...page,
+            ...(retainPageSessionLocations(current.sessionLocations, page)
+              ? { sessionLocations: retainPageSessionLocations(current.sessionLocations, page) }
+              : {})
+          }
     }
     case 'earlier':
       return accepted === 'same' &&
@@ -180,7 +279,15 @@ export function reduceBotGroupTranscript(
             ...current,
             hasEarlier: action.page.hasEarlier,
             messages: upsert(current.messages, action.page.messages),
-            replies: mergeReplies(current, action.page)
+            replies: mergeReplies(current, action.page),
+            ...(mergeSessionLocations(action.page.sessionLocations, current.sessionLocations)
+              ? {
+                  sessionLocations: mergeSessionLocations(
+                    action.page.sessionLocations,
+                    current.sessionLocations
+                  )
+                }
+              : {})
           }
         : current
     case 'group':

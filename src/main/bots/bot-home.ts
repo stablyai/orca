@@ -1,5 +1,4 @@
 // A bot's home folder: what it is (SOUL.md), what it remembers (MEMORY.md, memory/) and the files that point its agent at both.
-import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
@@ -7,12 +6,36 @@ import { BOT_MEMORY_SEED_INTRO } from '../../shared/bot-memory-lines'
 import type { Bot } from '../../shared/bot-types'
 import { starterSoul } from '../../shared/bot-soul'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
-import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
-import { getDiskBaselineSignature } from '../../shared/file-write/disk-baseline-signature'
-import { writeLocalTextFileWithDiskPrecondition } from '../filesystem/local-file-io/local-disk-write-precondition'
-import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import {
+  assertManagedBotHomePath,
+  assertPathInsideBotHome,
+  joinBotHomePath
+} from './bot-home-containment'
+import {
+  containedBotHomeFilesystem,
+  listContainedDirectoryNames,
+  makeRealDirectory,
+  readContainedRegularFileBytes,
+  readContainedRegularFileText,
+  removeRealTree,
+  replaceRealTextIfUnchanged,
+  reserveRealDirectory,
+  resolvePhysicalPathUnderRoot,
+  statContainedRegularFile,
+  writeRealFileAtomic
+} from './bot-home-physical-containment'
+import { registerDefaultPhysicalBotHomeFilesystem } from './contained-bot-home-filesystem'
+
+export {
+  assertManagedBotHomePath,
+  assertPathInsideBotHome,
+  joinBotHomePath,
+  resolveBotHostPath,
+  sameBotHostPath
+} from './bot-home-containment'
+export { containedBotHomeFilesystem } from './bot-home-physical-containment'
 
 /** The disk a bot home lives on; only this computer's today, an SSH/WSL adapter later. */
 export type BotHomeFilesystem = {
@@ -35,53 +58,101 @@ export type BotHomeFilesystem = {
   reserveDirectory(path: string): Promise<boolean>
   makeDirectory(path: string): Promise<void>
   removeTree(path: string): Promise<void>
+  /** Resolves `targetPath` under `rootPath` while rejecting any physical symlink/junction escape. */
+  resolveContainedPath?: (rootPath: string, targetPath: string) => Promise<string>
+  readTextInRoot?: (path: string, realRoot: string) => Promise<string | null>
+  readBytesInRoot?: (path: string, realRoot: string) => Promise<Buffer | null>
+  listNamesInRoot?: (path: string, realRoot: string) => Promise<string[]>
+  statFileInRoot?: (
+    path: string,
+    realRoot: string
+  ) => Promise<{ size: number; mtimeMs: number } | null>
+  writeBytesInRoot?: (path: string, bytes: Uint8Array, realRoot: string) => Promise<void>
+  writeTextInRoot?: (
+    path: string,
+    text: string,
+    realRoot: string,
+    options?: { exclusive?: boolean }
+  ) => Promise<boolean>
+  replaceTextInRoot?: (
+    path: string,
+    expected: string,
+    text: string,
+    realRoot: string
+  ) => Promise<boolean>
+  reserveDirectoryInRoot?: (path: string, realRoot: string) => Promise<boolean>
+  makeDirectoryInRoot?: (path: string, realRoot: string) => Promise<void>
+  removeTreeInRoot?: (path: string, realRoot: string) => Promise<void>
+}
+
+function rethrowContainment<T>(fallback: T): (error: unknown) => T {
+  return (error: unknown) => {
+    if (
+      error instanceof Error &&
+      (error.message === 'bot_home_symlink_escape' ||
+        error.message === 'bot_home_outside_root' ||
+        error.message === 'bot_home_file_too_large')
+    ) {
+      throw error
+    }
+    return fallback
+  }
 }
 
 export const localBotHomeFilesystem: BotHomeFilesystem = {
-  readText: (path) => readFile(path, 'utf8').catch(() => null),
-  readBytes: (path) => readFile(path).catch(() => null),
-  listNames: (path) => readdir(path).catch(() => []),
-  statFile: (path) =>
-    stat(path).then(
-      ({ size, mtimeMs }) => ({ size, mtimeMs }),
-      () => null
+  readText: (path) => readContainedRegularFileText(path).catch(rethrowContainment(null)),
+  readBytes: (path) => readContainedRegularFileBytes(path).catch(rethrowContainment(null)),
+  listNames: (path) => listContainedDirectoryNames(path).catch(rethrowContainment<string[]>([])),
+  statFile: (path) => statContainedRegularFile(path).catch(rethrowContainment(null)),
+  writeBytes: async (path, bytes) => {
+    await writeRealFileAtomic(path, bytes)
+  },
+  replaceBytes: async (path, bytes) => {
+    await writeRealFileAtomic(path, bytes)
+  },
+  writeText: (path, text, options) => writeRealFileAtomic(path, text, options),
+  replaceText: (path, expected, text) =>
+    replaceRealTextIfUnchanged(path, expected, text, (target) =>
+      readContainedRegularFileText(target).catch(rethrowContainment(null))
     ),
-  writeBytes: (path, bytes) => writeFile(path, bytes),
-  replaceBytes: (path, bytes) => writeFileDurable(durableWriteTempPath(path), path, bytes),
-  writeText: async (path, text, options) => {
-    try {
-      await writeFile(path, text, options?.exclusive ? { flag: 'wx' } : undefined)
-      return true
-    } catch (error) {
-      if (options?.exclusive && errnoCodeOrUnknown(error) === 'EEXIST') {
-        return false
-      }
-      throw error
-    }
+  reserveDirectory: (path) => reserveRealDirectory(path),
+  makeDirectory: (path) => makeRealDirectory(path),
+  removeTree: (path) => removeRealTree(path),
+  resolveContainedPath: (rootPath, targetPath) =>
+    resolvePhysicalPathUnderRoot(rootPath, targetPath),
+  readTextInRoot: (path, realRoot) =>
+    readContainedRegularFileText(path, realRoot).catch(rethrowContainment(null)),
+  readBytesInRoot: (path, realRoot) =>
+    readContainedRegularFileBytes(path, realRoot).catch(rethrowContainment(null)),
+  listNamesInRoot: (path, realRoot) =>
+    listContainedDirectoryNames(path, realRoot).catch(rethrowContainment<string[]>([])),
+  statFileInRoot: (path, realRoot) =>
+    statContainedRegularFile(path, realRoot).catch(rethrowContainment(null)),
+  writeBytesInRoot: async (path, bytes, realRoot) => {
+    await writeRealFileAtomic(path, bytes, { realRoot })
   },
-  replaceText: async (path, expected, text) =>
-    (
-      await writeLocalTextFileWithDiskPrecondition(path, text, {
-        expectedSignature: getDiskBaselineSignature(expected)
-      })
-    ).ok,
-  reserveDirectory: async (path) => {
-    await mkdir(dirname(path), { recursive: true })
-    try {
-      await mkdir(path)
-      return true
-    } catch (error) {
-      if (errnoCodeOrUnknown(error) === 'EEXIST') {
-        return false
-      }
-      throw error
-    }
-  },
-  makeDirectory: async (path) => {
-    await mkdir(path, { recursive: true })
-  },
-  removeTree: (path) => rm(path, { recursive: true, force: true })
+  writeTextInRoot: (path, text, realRoot, options) =>
+    writeRealFileAtomic(path, text, { ...options, realRoot }),
+  replaceTextInRoot: (path, expected, text, realRoot) =>
+    replaceRealTextIfUnchanged(
+      path,
+      expected,
+      text,
+      (target) => readContainedRegularFileText(target, realRoot).catch(rethrowContainment(null)),
+      { realRoot }
+    ),
+  reserveDirectoryInRoot: (path, realRoot) => reserveRealDirectory(path, realRoot),
+  makeDirectoryInRoot: (path, realRoot) => makeRealDirectory(path, realRoot),
+  removeTreeInRoot: (path, realRoot) => removeRealTree(path, realRoot)
 }
+
+registerDefaultPhysicalBotHomeFilesystem(localBotHomeFilesystem)
+
+/** Production local Bot Home filesystem bound to the current profile's `botsRootFolder()`. */
+export const managedLocalBotHomeFilesystem: BotHomeFilesystem = containedBotHomeFilesystem(
+  localBotHomeFilesystem,
+  () => botsRootFolder()
+)
 
 export type BotsRootPaths = {
   userData: string
@@ -141,7 +212,9 @@ export function botHomeFolder(
   bot: Pick<Bot, 'folder'>,
   botsRoot: string = botsRootFolder()
 ): string {
-  return join(botsRoot, bot.folder)
+  const folder = joinBotHomePath(botsRoot, bot.folder)
+  assertManagedBotHomePath(folder, botsRoot, bot.folder)
+  return folder
 }
 
 type BotHomeFile = { path: string; text: string }
@@ -213,18 +286,26 @@ export const BOT_MEMORY_SEED = `# Memory\n\n${BOT_MEMORY_SEED_INTRO}\n`
 
 /** Safe to repeat: seeded files are never overwritten and generated ones are written only on change. */
 export async function writeBotHome(
-  fs: BotHomeFilesystem,
+  rawFs: BotHomeFilesystem,
   folder: string,
   bot: Bot,
-  soul?: string
+  soul?: string,
+  botsRoot: string = botsRootFolder()
 ): Promise<void> {
-  await assertBotOwnsHome(fs, folder, bot.id)
-  await fs.makeDirectory(join(folder, 'memory'))
+  assertManagedBotHomePath(folder, botsRoot, bot.folder)
+  const fs = containedBotHomeFilesystem(rawFs, botsRoot)
+  await assertBotOwnsHome(fs, folder, bot.id, botsRoot)
+  const memoryDir = joinBotHomePath(folder, 'memory')
+  assertPathInsideBotHome(folder, memoryDir, botsRoot)
+  await fs.makeDirectory(memoryDir)
   for (const file of seededBotHomeFiles(bot, soul)) {
-    await fs.writeText(join(folder, file.path), file.text, { exclusive: true })
+    const target = joinBotHomePath(folder, file.path)
+    assertPathInsideBotHome(folder, target, botsRoot)
+    await fs.writeText(target, file.text, { exclusive: true })
   }
   for (const file of generatedBotHomeFiles(bot)) {
-    const path = join(folder, file.path)
+    const path = joinBotHomePath(folder, file.path)
+    assertPathInsideBotHome(folder, path, botsRoot)
     if ((await fs.readText(path)) !== file.text) {
       await fs.writeText(path, file.text)
     }
@@ -233,11 +314,15 @@ export async function writeBotHome(
 
 /** Refuses a home whose bot.json names another bot; a missing one (new or partly removed home) is this bot's. */
 export async function assertBotOwnsHome(
-  fs: BotHomeFilesystem,
+  rawFs: BotHomeFilesystem,
   folder: string,
-  botId: string
+  botId: string,
+  botsRoot?: string
 ): Promise<void> {
-  const text = await fs.readText(join(folder, 'bot.json'))
+  const fs = botsRoot !== undefined ? containedBotHomeFilesystem(rawFs, botsRoot) : rawFs
+  const botJsonPath = joinBotHomePath(folder, 'bot.json')
+  assertPathInsideBotHome(folder, botJsonPath, botsRoot)
+  const text = await fs.readText(botJsonPath)
   let id: unknown
   try {
     const record: unknown = text === null ? null : JSON.parse(text)

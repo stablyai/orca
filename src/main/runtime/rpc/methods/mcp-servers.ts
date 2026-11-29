@@ -1,11 +1,9 @@
 // mcpServers.*: the host's own MCP server list, for any of the user's clients. Every change tells
 // the other clients to re-read.
 import { join } from 'node:path'
-import type { McpServer } from '../../../../shared/mcp-servers/mcp-servers'
 import {
   McpServerAdd,
   McpServerAgentFilesAllow,
-  McpServerConnect,
   McpServerDiscover,
   McpServerImport,
   McpServerMove,
@@ -41,11 +39,11 @@ import { mcpServerProblemTargets } from '../../../mcp-servers/mcp-host-list-laun
 import { addMcpServers } from '../../../mcp-servers/mcp-host-list-add'
 import { mcpHostListFolder } from '../../../mcp-servers/mcp-host-list-folder'
 import { withMcpAgentProblems } from '../../../mcp-servers/mcp-agent-problems'
-import { mcpServerConnection } from '../../../mcp-servers/mcp-server-connection'
 import { rpcCallerOperationKey } from '../callers/rpc-caller-identity'
-import { sharedMcpProcesses } from '../../../mcp-servers/shared-process/shared-mcp-processes'
 import { defineMethod, type RpcContext, notShared } from '../core'
 import { toolsHomeFor } from './bots-tools'
+import { MCP_SERVER_CONNECT_METHODS } from './mcp-servers-connect'
+import { changed, onHost } from './mcp-servers-host-write'
 import { mcpServersOfPaste } from '../../../mcp-servers/mcp-server-paste'
 import {
   agentMcpImportHost,
@@ -55,39 +53,7 @@ import {
   moveAgentMcpServer
 } from './mcp-servers-import'
 
-/** The list's last epoch told to clients: concurrent calls that see the same write tell them once. */
-let announcedEpoch: number | null = null
-
-/**
- * Runs `work`. A change (`true`) also tells every other client to re-read the list; `'written'`
- * does only when the list was written since the call began and no other call has told them of that
- * write yet, so work that wrote and then failed still tells them.
- */
-export async function onHost<T>(
-  context: RpcContext,
-  work: () => Promise<T>,
-  changes: boolean | 'written' = false
-): Promise<T> {
-  const folder = mcpHostListFolder()
-  const epoch = botToolsEpoch(folder)
-  let done = false
-  try {
-    const result = await work()
-    done = true
-    return result
-  } finally {
-    const now = botToolsEpoch(folder)
-    const written = now !== epoch && now !== announcedEpoch
-    if (changes === 'written' ? written : changes && done) {
-      announcedEpoch = now
-      context.runtime.notifyMcpServersChanged()
-      // A shared server removed, unshared or edited stops now, not on its next request.
-      void sharedMcpProcesses.reconcile(folder).catch(() => {})
-    }
-  }
-}
-
-export const changed = (server: McpServer) => ({ server })
+export { changed, onHost } from './mcp-servers-host-write'
 
 /** The asking window or connection, and the request it names, if any: cancelling with one drops
  *  only that request, so trays and Settings in one window don't end each other's checks. */
@@ -287,22 +253,7 @@ export const MCP_SERVER_METHODS = [
         'written'
       )
   }),
-  defineMethod({
-    // `orca mcp connect` in Grok's, Cursor's and Droid's own MCP files. The answer carries the
-    // relay token or a command's secret env, so this host's own CLI is the only caller it serves.
-    name: 'mcpServers.connect',
-    ...notShared('workspace'),
-    params: McpServerConnect,
-    handler: (params, context) =>
-      onHost(context, () =>
-        mcpServerConnection(context.runtime, {
-          ...params,
-          ...(context.pairedDeviceId !== undefined
-            ? { pairedDeviceId: context.pairedDeviceId }
-            : {})
-        })
-      )
-  }),
+  ...MCP_SERVER_CONNECT_METHODS,
   defineMethod({
     name: 'mcpServers.sessions.stale',
     // Terminals that outlived the host's restart count only once it has taken them back.

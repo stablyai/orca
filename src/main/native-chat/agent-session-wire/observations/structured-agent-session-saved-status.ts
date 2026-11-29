@@ -55,6 +55,7 @@ export function savedStructuredAgentSessionStatus(
     ...(isAgentChatPermissionMode(record.permissionMode)
       ? { permissionMode: record.permissionMode }
       : {}),
+    ...(record.botId ? { botId: record.botId } : {}),
     ...(launchDirectory ? { launchDirectory } : {}),
     ...structuredSummaryHostProgram(record),
     ...structuredSummaryConversationNaming(record, undefined),

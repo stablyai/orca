@@ -36,7 +36,10 @@ import type { MobileNotificationDispatchEvent } from '../../push/notifications/r
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import type { Bot } from '../../../../shared/bot-types'
-import { isBotAttentionSilenced } from '../../../../shared/bot-notifications'
+import {
+  isBotAttentionSilenced,
+  isBotNotificationSilenced
+} from '../../../../shared/bot-notifications'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 
 export type StructuredAttentionWorkspaceLabels = { repoLabel?: string; worktreeLabel?: string }
@@ -53,12 +56,15 @@ export type StructuredAttentionMobileDeliveryDeps = {
   /** In-memory only, like the labels: the Filters hide it with "Notify About Hidden Workspaces" off, or its bot's switch is off. */
   isMuted: (
     scope: AgentSessionExecutionLocation,
-    news: NonNullable<ReturnType<typeof agentSessionAttentionNews>>
+    news: NonNullable<ReturnType<typeof agentSessionAttentionNews>>,
+    sessionId?: string
   ) => boolean
   /** The dispatch context the session's chat row carries, by that row's pane key. */
   readOrchestration: (paneKey: string) => AgentStatusOrchestrationContext | undefined
   /** Where the session's workspace sits among bots; absent leaves bot-spawned muting off. */
   readBotWorkspacePlace?: (scope: AgentSessionExecutionLocation) => BotWorkspacePlace
+  /** Whether `sessionId` is itself a bot's session (not a worker spawned by one). */
+  isBotSession?: (sessionId: string) => boolean
   /** The group room a member session talks in; null for any other session. */
   readBotGroupRoom?: (sessionId: string) => BotGroupRoomOfSession | null
   /** Whether the session answers a Slack thread; its replies are written in Slack's markup. */
@@ -100,14 +106,61 @@ export function isStructuredAttentionMuted(
   deps: {
     isWorkspaceMuted: (workspaceId: string) => boolean
     bots: () => readonly Pick<Bot, 'folderWorkspaceId' | 'notifications'>[]
+    botOfSession?: (
+      sessionId: string
+    ) => (Pick<Bot, 'notifications'> & Partial<Pick<Bot, 'folderWorkspaceId'>>) | null
   },
   scope: AgentSessionExecutionLocation,
-  news: NonNullable<ReturnType<typeof agentSessionAttentionNews>>
+  news: NonNullable<ReturnType<typeof agentSessionAttentionNews>>,
+  sessionId?: string
 ): boolean {
+  const sessionBot = sessionId !== undefined ? deps.botOfSession?.(sessionId) : null
   return (
     deps.isWorkspaceMuted(scope.workspaceId) ||
+    (sessionBot?.folderWorkspaceId !== undefined &&
+      deps.isWorkspaceMuted(folderWorkspaceKey(sessionBot.folderWorkspaceId))) ||
+    isBotNotificationSilenced(sessionBot, news) ||
     isBotAttentionSilenced(deps.bots(), scope.workspaceId, news)
   )
+}
+
+export function createBotAttentionDeliveryDeps(deps: {
+  isWorkspaceMuted: (workspaceId: string) => boolean
+  botsOfWorkspace: (
+    workspaceId: string
+  ) => readonly Pick<Bot, 'folderWorkspaceId' | 'notifications'>[]
+  botOfSession: (
+    sessionId: string
+  ) => (Pick<Bot, 'notifications'> & Partial<Pick<Bot, 'folderWorkspaceId'>>) | null
+  isDirectBotSession?: (sessionId: string) => boolean
+  readBotWorkspacePlace: (scope: AgentSessionExecutionLocation) => BotWorkspacePlace
+  readBotGroupRoom: (sessionId: string) => BotGroupRoomOfSession | null
+  repliesInSlack: (sessionId: string) => boolean
+}) {
+  return {
+    isMuted: (
+      scope: AgentSessionExecutionLocation,
+      news: NonNullable<ReturnType<typeof agentSessionAttentionNews>>,
+      sessionId?: string
+    ) =>
+      isStructuredAttentionMuted(
+        {
+          isWorkspaceMuted: deps.isWorkspaceMuted,
+          bots: () => deps.botsOfWorkspace(scope.workspaceId),
+          botOfSession: deps.botOfSession
+        },
+        scope,
+        news,
+        sessionId
+      ),
+    readBotWorkspacePlace: deps.readBotWorkspacePlace,
+    isBotSession: (sessionId: string) =>
+      deps.isDirectBotSession
+        ? deps.isDirectBotSession(sessionId)
+        : deps.botOfSession(sessionId) !== null,
+    readBotGroupRoom: deps.readBotGroupRoom,
+    repliesInSlack: deps.repliesInSlack
+  }
 }
 
 function readLabels(
@@ -162,15 +215,19 @@ export function createStructuredAttentionMobileDelivery(
       const paneKey = chatPaneKey(sessionId)
       const readOrchestration = () => deps.readOrchestration(paneKey)
       if (
-        deps.isMuted(scope, news) ||
+        deps.isMuted(scope, news, sessionId) ||
         isCoordinatorOnlyChatNews(edge, news.agentState, readOrchestration)
       ) {
         return
       }
       // Read once and reuse for both the bot-spawned guard and phone tap navigation.
       const groupRoom = readBotGroupRoomSafe(deps, sessionId)
+      const ownedByBot =
+        groupRoom !== null ||
+        summary?.botId !== undefined ||
+        deps.isBotSession?.(sessionId) === true
       if (
-        groupRoom === null &&
+        !ownedByBot &&
         isBotSpawnedNewsMuted(
           botSpawnedChatNews(edge, news.agentState),
           () => deps.readBotWorkspacePlace?.(scope) ?? null,

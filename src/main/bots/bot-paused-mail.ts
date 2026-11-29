@@ -1,6 +1,6 @@
 // A paused bot's own chats take no orchestration mail; resuming delivers what they held.
 import type { Bot } from '../../shared/bot-types'
-import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import { botOfSessionRecord } from '../../shared/bots/bot-homes'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
@@ -37,10 +37,7 @@ export function releaseHeldBotMail(
   const bots = runtime.bots.list()
   const db = runtime.getOrchestrationDb()
   for (const record of store.listRecords()) {
-    if (
-      botOfHomeWorkspace(bots, record.location.workspaceId)?.id === bot.id &&
-      isBotOwnChat(record, db, store)
-    ) {
+    if (botOfSessionRecord(bots, record)?.id === bot.id && isBotOwnChat(record, db, store)) {
       runtime.redriveStructuredSessionMail(record.sessionId)
       getStructuredAgentSessionHost()?.wakeQueuedMessages(record.sessionId)
     }

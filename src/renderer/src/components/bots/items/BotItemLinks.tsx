@@ -413,5 +413,5 @@ export function BotItemLinkRowList({
 
 /** Files open only inside the bot's own folder. */
 export function useBotItemFileContext(bot: Bot): BotItemFileContext | undefined {
-  return useBotGroupFileContexts(noFolders, bot, '').get(bot.id)
+  return useBotGroupFileContexts(noFolders, bot, '').get(bot.id) ?? undefined
 }

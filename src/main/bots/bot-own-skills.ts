@@ -3,7 +3,7 @@
 // where `agy` skips junctions/symlinks, `.agents/skills/<name>` is materialized as a tracked copy
 // instead and kept in sync without touching user-owned folders. Skills an agent's folder holds
 // itself (older bots) stay where they are and load for that agent only.
-import { lstat, mkdir, readdir, realpath, symlink } from 'node:fs/promises'
+import { lstat, readdir, realpath, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   BOT_AGENT_SKILLS_FOLDERS,
@@ -20,11 +20,17 @@ import {
 } from './bot-own-skill-copies'
 import { readManagedSkillCopies, writeManagedSkillCopies } from './bot-skill-copy-manifest'
 import { normalizeSkillEntryKey } from './bot-skill-copy-tree'
+import {
+  ensureRealDirectoryChain,
+  resolvePhysicalPathUnderRoot
+} from './bot-home-physical-containment'
+import { withPinnedRealDirectory } from './bot-home-pinned-directory'
 import { admittedSkill, type ScannedSkill, scanSkillsFolder } from './bot-skill-projects'
 
 export type LinkBotOwnSkillsOptions = {
   agent?: string
   platform?: NodeJS.Platform
+  botsRoot?: string
 }
 
 type ActiveLinkState = {
@@ -128,8 +134,12 @@ async function ownSkillEntries(home: string, realHome: string): Promise<BotOwnSk
 
 /** skills/'s own skill folders, resolved, for an agent that is handed them rather than reading the
  *  links: Pi loads a folder's .agents/skills only once the user trusts it, which a chat can't ask. */
-export async function botOwnSkillFolders(home: string): Promise<string[]> {
-  return (await ownSkillEntries(home, await realpath(home))).map((skill) => skill.folder)
+export async function botOwnSkillFolders(home: string, botsRoot?: string): Promise<string[]> {
+  const realHome =
+    botsRoot !== undefined
+      ? await resolvePhysicalPathUnderRoot(botsRoot, home)
+      : await realpath(home)
+  return (await ownSkillEntries(home, realHome)).map((skill) => skill.folder)
 }
 
 /** The bot's skills as Settings and Share both read them: skills/, then every skill each agent's
@@ -212,7 +222,11 @@ export async function linkBotOwnSkills(
 ): Promise<void> {
   const platform = options.platform ?? process.platform
   const copyAgentsFolder = platform === 'win32' && options.agent === 'antigravity'
-  const realHome = await realpath(home)
+  const realHome =
+    options.botsRoot !== undefined
+      ? await resolvePhysicalPathUnderRoot(options.botsRoot, home)
+      : await realpath(home)
+  const containedRoot = options.botsRoot ?? realHome
   const lockKey = `${platform}:${platform === 'win32' ? realHome.toLowerCase() : realHome}`
   return coalescedLink(lockKey, copyAgentsFolder, async (shouldCopyAgentsFolder) => {
     const skills = await ownSkillEntries(home, realHome)
@@ -261,10 +275,10 @@ export async function linkBotOwnSkills(
         }
         continue
       }
-      if (state === 'missing') {
-        await mkdir(targetDir, { recursive: true })
-      }
       if (found === 'agents') {
+        if (state === 'missing') {
+          await ensureRealDirectoryChain(targetDir, containedRoot)
+        }
         await syncManagedAgentSkillsFolder({
           home,
           realHome,
@@ -280,10 +294,23 @@ export async function linkBotOwnSkills(
         })
         continue
       }
-      for (const skill of skills) {
-        const source = join(realHome, BOT_OWN_SKILLS_FOLDER, skill.entry)
-        await createSkillLink(source, join(targetDir, skill.entry), folder, skill.entry, platform)
-      }
+      await withPinnedRealDirectory(
+        targetDir,
+        containedRoot,
+        async (pinnedSkillsDir) => {
+          for (const skill of skills) {
+            const source = join(realHome, BOT_OWN_SKILLS_FOLDER, skill.entry)
+            await createSkillLink(
+              source,
+              join(pinnedSkillsDir, skill.entry),
+              folder,
+              skill.entry,
+              platform
+            )
+          }
+        },
+        { syncAfter: true }
+      )
     }
   })
 }

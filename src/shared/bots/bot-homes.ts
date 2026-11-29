@@ -26,6 +26,22 @@ export function botOfHomeWorkspace<B extends Pick<Bot, 'folderWorkspaceId'>>(
     : null
 }
 
+/** The bot that owns a session record: its explicit `botId` when present, else its home workspace. */
+export function botOfSessionRecord<
+  B extends Pick<Bot, 'folderWorkspaceId'> & Partial<Pick<Bot, 'id'>>
+>(
+  bots: readonly B[],
+  record: { botId?: string; location: { workspaceId: string } } | null | undefined
+): B | null {
+  if (!record) {
+    return null
+  }
+  if (record.botId) {
+    return bots.find((bot) => bot.id === record.botId) ?? null
+  }
+  return botOfHomeWorkspace(bots, record.location.workspaceId)
+}
+
 export function isBotHome(workspace: BotHomeWorkspace, bot: BotHomeOwner): boolean {
   return bot.folderWorkspaceId === workspace.id && getRepoExecutionHostId(workspace) === bot.hostId
 }

@@ -1,3 +1,4 @@
+import { botOfSessionRecord } from '../../../../shared/bots/bot-homes'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type {
   ResolvedWorkspaceParent,
@@ -40,6 +41,9 @@ export async function resolveBotHomeCaller(
     deps: {
       getStore(): RuntimeStore | null
       getSessionWorkspaceKey(sessionId: string): Promise<string>
+      getSessionCallerRecord?: (
+        sessionId: string
+      ) => Promise<{ botId?: string; location: { workspaceId: string } }>
     }
     resolveParent: (selector: string) => Promise<ResolvedWorkspaceParent>
     showCallerTerminal: (handle: string) => Promise<{ worktreeId: string }>
@@ -49,16 +53,26 @@ export async function resolveBotHomeCaller(
   if (!input || bots.length === 0) {
     return null
   }
-  const callerWorkspaceKey =
-    (input.callerAgentSessionId &&
-      (await lineage.deps
-        .getSessionWorkspaceKey(input.callerAgentSessionId)
-        .catch(() => undefined))) ||
-    (input.callerTerminalHandle &&
-      (await lineage.showCallerTerminal(input.callerTerminalHandle).then(
-        (terminal) => terminal.worktreeId,
-        () => undefined
-      )))
+  let callerWorkspaceKey: string | undefined
+  if (input.callerAgentSessionId && lineage.deps.getSessionCallerRecord) {
+    const record = await lineage.deps
+      .getSessionCallerRecord(input.callerAgentSessionId)
+      .catch(() => undefined)
+    if (record) {
+      const owningBot = botOfSessionRecord(bots, record)
+      callerWorkspaceKey = owningBot ? folderWorkspaceKey(owningBot.folderWorkspaceId) : undefined
+    }
+  } else if (input.callerAgentSessionId) {
+    callerWorkspaceKey = await lineage.deps
+      .getSessionWorkspaceKey(input.callerAgentSessionId)
+      .catch(() => undefined)
+  }
+  if (!callerWorkspaceKey && !input.callerAgentSessionId && input.callerTerminalHandle) {
+    callerWorkspaceKey = await lineage.showCallerTerminal(input.callerTerminalHandle).then(
+      (terminal) => terminal.worktreeId,
+      () => undefined
+    )
+  }
   if (
     !callerWorkspaceKey ||
     !bots.some((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === callerWorkspaceKey)

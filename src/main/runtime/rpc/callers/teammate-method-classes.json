@@ -1008,6 +1008,7 @@
     "managedServer.update",
     "mcpServers.add",
     "mcpServers.agentFiles.allow",
+    "mcpServers.attest",
     "mcpServers.cancelProblems",
     "mcpServers.connect",
     "mcpServers.copy",

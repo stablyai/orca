@@ -12,7 +12,7 @@ import {
   BotToolsList,
   BotToolProblems
 } from '../../../../shared/rpc-contract/bots-tools-params'
-import { botHomeFolder } from '../../../bots/bot-home'
+import { botHomeFolder, botsRootFolder } from '../../../bots/bot-home'
 import { forgetBotToolCredentialsAsync } from '../../../bots/bot-tool-credentials-async'
 import { revokeBotToolSignIns } from '../../../bots/tool-oauth/bot-tool-oauth-revoke'
 import { botOwnTool, readBotToolServers } from '../../../bots/bot-tools-file'
@@ -116,8 +116,12 @@ const scrubs = new WeakMap<OrcaRuntimeService, ClaudeMirrorScrubs>()
  * Moves saved values an older Orca left in the bot's tools file, and in the Claude config of the
  * account its CLI runs on now, to the credential store; throws when that can't be done.
  */
-export async function scrubBotToolSecrets(runtime: OrcaRuntimeService, bot: Bot): Promise<void> {
-  await readBotToolServers(botHomeFolder(bot))
+export async function scrubBotToolSecrets(
+  runtime: OrcaRuntimeService,
+  bot: Bot,
+  botsRoot: string = botsRootFolder()
+): Promise<void> {
+  await readBotToolServers(botHomeFolder(bot, botsRoot), botsRoot)
   if (bot.agent !== 'claude' || !existsSync(botToolSignInFolder(bot.id))) {
     return
   }

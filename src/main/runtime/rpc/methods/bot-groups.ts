@@ -9,6 +9,7 @@ import {
   BotGroupRenameThread,
   BotGroupReorder
 } from '../../../../shared/bots/bot-group'
+import { readBotGroupSessionLocations } from '../../../bots/bot-group-member-retirement'
 import { runtimeBotGroups } from '../../../bots/bot-group-runtime'
 import { defineMethod, type RpcContext } from '../core'
 
@@ -89,7 +90,16 @@ export const BOT_GROUP_METHODS = [
     handler: async (params, context) => {
       assertBotGroupOwner(context)
       context.runtime.bots.assertEnabled()
-      return runtimeBotGroups(context.runtime).read(params)
+      const page = runtimeBotGroups(context.runtime).read(params)
+      if (params.replyRange) {
+        return page
+      }
+      const sessionLocations = readBotGroupSessionLocations(
+        context.runtime.bots.list(),
+        page.group,
+        page.messages
+      )
+      return sessionLocations ? { ...page, sessionLocations } : page
     }
   }),
   defineMethod({

@@ -18,6 +18,7 @@ import {
  *  changes no chat. */
 export function botChatRecordShown(record: AgentSessionConversationView): string {
   return JSON.stringify([
+    record.botId ?? null,
     record.location.workspaceId,
     record.conversationName ?? null,
     record.conversationNameSource ?? null,

@@ -134,7 +134,11 @@ export class BotChatTreeIndex {
   }
 
   private rebuild(bot: Bot, inputs: BotChatInputs, reader: AgentSessionRecordReader | null) {
-    const records = this.records.recordsIn(folderWorkspaceKey(bot.folderWorkspaceId), reader)
+    const records = this.records.recordsIn(
+      folderWorkspaceKey(bot.folderWorkspaceId),
+      reader,
+      bot.id
+    )
     const entry = newBotChatTreeEntry(
       buildBotChatBase(this.context(), reader, inputs, records),
       records,
@@ -201,6 +205,7 @@ export class BotChatTreeIndex {
     markBotChatTreeRecordChanges(
       this.entries,
       this.botOfHomeMap(),
+      new Set(this.deps.bots().map((bot) => bot.id)),
       changes,
       lineageChanged,
       reader,
@@ -242,9 +247,13 @@ export class BotChatTreeIndex {
 
   /** The bot whose chat, worker or run this session is; null for none the index knows. */
   botOfSession(sessionId: string): string | null {
+    const savedRecord = this.deps.records()?.getRecord(sessionId)
+    const explicitBotId = this.records.botIdOfSession(sessionId) ?? savedRecord?.botId
+    if (explicitBotId) {
+      return this.deps.bots().some((bot) => bot.id === explicitBotId) ? explicitBotId : null
+    }
     const workspace =
-      this.records.workspaceOfSession(sessionId) ??
-      this.deps.records()?.getRecord(sessionId)?.location.workspaceId
+      this.records.workspaceOfSession(sessionId) ?? savedRecord?.location.workspaceId
     const home = workspace ? this.botOfHomeMap().get(workspace) : undefined
     return home ?? this.find((entry) => entry.creatorSessions.has(sessionId))
   }

@@ -7,7 +7,9 @@ import { botStructuredSessionWiring, type WiredBot } from '../bots/bot-structure
 import { botChatJournal } from '../bots/bot-chat-reads'
 import type { RuntimeStore } from './construction/runtime-store-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
-import { isStructuredAttentionMuted } from './agent-session/lifecycle/structured-agent-session-mobile-attention'
+import { createBotAttentionDeliveryDeps } from './agent-session/lifecycle/structured-agent-session-mobile-attention'
+import { backfillInstalledBotBackgroundChats } from '../bots/bot-background-chat-backfill'
+import * as botTabs from '../bots/bot-session-tabs'
 import { readHostBotWorkspacePlace } from '../bots/bot-workspace-place'
 import { loadedBotGroupHomeFolderIds } from '../bots/bot-group-runtime'
 import {
@@ -92,19 +94,22 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
 
   /** A chat's phone attention: muted by its workspace's filters or its bot's switches, with its group room. */
   protected botAttentionDeliveryDeps() {
-    const isWorkspaceMuted = (id: string) => this.isWorkspaceNotificationMuted(id)
-    type Muted = Parameters<typeof isStructuredAttentionMuted>
-    return {
-      isMuted: (scope: Muted[1], news: Muted[2]) =>
-        isStructuredAttentionMuted(
-          { isWorkspaceMuted, bots: () => this.wiredBotLookup.byHomeList(scope.workspaceId) },
-          scope,
-          news
-        ),
-      readBotWorkspacePlace: (scope: Muted[1]) =>
+    return createBotAttentionDeliveryDeps({
+      isWorkspaceMuted: (id) => this.isWorkspaceNotificationMuted(id),
+      botsOfWorkspace: (workspaceId) => this.wiredBotLookup.byHomeList(workspaceId),
+      botOfSession: (id) => botTabs.botOfSession(this.bots, id),
+      isDirectBotSession: (id) => botTabs.isDirectBotSession(this.bots, id),
+      readBotWorkspacePlace: (scope) =>
         this.readBotWorkspacePlace(scope.workspaceId, scope.executionHostId),
-      readBotGroupRoom: (sessionId: string) => this.botSessions.groupRoomOf(sessionId),
-      repliesInSlack: (id: string) => !!this.store && sessionRepliesInSlack(this.store, id)
-    }
+      readBotGroupRoom: (sessionId) => this.botSessions.groupRoomOf(sessionId),
+      repliesInSlack: (id) => !!this.store && sessionRepliesInSlack(this.store, id)
+    })
+  }
+
+  /** Gives installed bots' older background chats their rows and sweeps orphaned external bot sessions once the chat host is up. */
+  protected async backfillBotBackgroundChats(): Promise<void> {
+    await backfillInstalledBotBackgroundChats(() => this.wiredBots())
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService.
+    await botTabs.sweepOrphanedBotSessions(this as unknown as OrcaRuntimeService, this.bots.list())
   }
 }

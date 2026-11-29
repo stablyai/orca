@@ -28,7 +28,9 @@ export const STRUCTURED_AGENT_SESSION_MCP_METHODS = [
       const host = await requireInstalledStructuredHost(ctx, sessionId)
       const saved = host.deps.store.getRecord(sessionId)
       const manage = saved && host.deps.agents.registration(saved.provider)?.adapter.manageMcp
-      const isBot = saved != null && host.deps.isBotHome?.(saved.location.workspaceId) === true
+      const isBot =
+        saved != null &&
+        (saved.botId !== undefined || host.deps.isBotHome?.(saved.location.workspaceId) === true)
       // Orca lists what it knows of a chat's servers where its agent can't; a bot's chat gets its
       // own tools too, which only its launch reads.
       const knows = saved != null && !isBot

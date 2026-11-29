@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import type { GrantAccessOptions, WindowsAce, WindowsDacl } from '@orca/windows-security'
 import type { WindowsSecurityAddon } from './windows-security-addon'
 
@@ -136,6 +136,17 @@ export function createFakeWindowsSecurity(): FakeWindowsSecurity {
       return {
         data: readFileSync(addonPath),
         dacl: daclFromSddl(fake.dacls.get(plainPath(addonPath)) ?? INHERITED_SDDL)
+      }
+    },
+    openPinnedDirectory: (addonPath) => {
+      const path = plainPath(addonPath)
+      const stat = lstatSync(addonPath)
+      if (!stat.isDirectory() || stat.isSymbolicLink()) {
+        throw win32Error('OpenPinnedDirectory')
+      }
+      return {
+        finalPath: realpathSync(path),
+        close: () => {}
       }
     },
     clearStdHandleInheritance: () => [],

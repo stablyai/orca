@@ -1,13 +1,16 @@
-import { relativePathInsideRoot } from '../../file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '../../file-access/cross-platform-path'
 
-/** Where relative paths in a chat resolve when its host runs it in a workspace sub-folder (a
- *  conversation adopted from one); null for the workspace itself or a folder outside it as written.
- *  File operations stay addressed from the workspace, which paired hosts resolve paths under. */
+/** Where relative paths in a chat resolve when its host runs it outside the workspace root (a
+ *  sub-folder an adopted chat runs in, or an external workingDirectory); null for the workspace itself. */
 export function nativeChatPathBase(
   workspacePath: string,
   launchDirectory: string | null | undefined
 ): string | null {
-  return launchDirectory && relativePathInsideRoot(workspacePath, launchDirectory)
-    ? launchDirectory
-    : null
+  if (!launchDirectory) {
+    return null
+  }
+  return normalizeRuntimePathForComparison(workspacePath) ===
+    normalizeRuntimePathForComparison(launchDirectory)
+    ? null
+    : launchDirectory
 }

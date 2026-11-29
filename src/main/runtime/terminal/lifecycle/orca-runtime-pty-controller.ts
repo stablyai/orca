@@ -32,4 +32,20 @@ export abstract class OrcaRuntimeWithPtyController extends OrcaRuntimeWithGetRun
   async resumeAutomaticWork(): Promise<AutomaticWorkResumeOutcome> {
     return (await this.ptyController?.resumeAutomaticWork?.()) ?? null
   }
+
+  async listLocalTerminalRootProcesses(): Promise<
+    readonly { rootProcessId: number; worktreeId?: string }[]
+  > {
+    const processes = (await this.ptyController?.listProcesses?.('local')) ?? []
+    return processes.flatMap((pty) =>
+      typeof pty.rootProcessId === 'number' && !pty.exiting
+        ? [
+            {
+              rootProcessId: pty.rootProcessId,
+              ...(pty.worktreeId ? { worktreeId: pty.worktreeId } : {})
+            }
+          ]
+        : []
+    )
+  }
 }

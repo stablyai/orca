@@ -27,6 +27,7 @@ import {
   getFolderWorkspacePathStatusForPath
 } from '../../project-groups/folder-workspace-path-status'
 import { FolderWorkspaceCreateRefusedError } from '../../project-groups/folder-workspace-create-refusal'
+import { assertStoreFolderWorkspacePathNotBotHome } from '../../bots/bot-home-destination-guard'
 import {
   runtimeVisibleFolderWorkspace,
   runtimeVisibleFolderWorkspaces,
@@ -200,6 +201,17 @@ export class RuntimeProjectGroupController {
     if (pathRefusal) {
       throw new FolderWorkspaceCreateRefusedError(pathRefusal)
     }
+    try {
+      await assertStoreFolderWorkspacePathNotBotHome(store, {
+        folderPath,
+        projectGroupId: group.id,
+        connectionId: input.connectionId ?? group.connectionId ?? null
+      })
+    } catch (error) {
+      throw new FolderWorkspaceCreateRefusedError(
+        error instanceof Error ? error.message : String(error)
+      )
+    }
     const { terminalImageViewerSupported: _viewer, ...createInput } = input
     const { createFolderWorkspaceWithPluginHooks } =
       await import('../../plugins/hooks/workspace-create-plugin-hook')
@@ -273,6 +285,15 @@ export class RuntimeProjectGroupController {
         repos: store.getRepos()
       })
       assertFolderWorkspacePathUsable(status)
+      await assertStoreFolderWorkspacePathNotBotHome(store, {
+        folderPath: updates.folderPath,
+        projectGroupId: workspace.projectGroupId,
+        connectionId:
+          workspace.connectionId ??
+          projectGroups.find((entry) => entry.id === workspace.projectGroupId)?.connectionId ??
+          null,
+        excludeFolderWorkspaceId: folderWorkspaceId
+      })
       // The path check awaited; a twin added meanwhile must not receive this update.
       assertUniqueIdWhenRequired(store, folderWorkspaceId, options)
     }

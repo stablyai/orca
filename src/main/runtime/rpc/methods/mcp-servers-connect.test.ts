@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { RpcContext } from '../core'
 import { MCP_SERVER_METHODS } from './mcp-servers'
 
+const attest = MCP_SERVER_METHODS.find((method) => method.name === 'mcpServers.attest')
 const connect = MCP_SERVER_METHODS.find((method) => method.name === 'mcpServers.connect')
 
 // Any read of the runtime means the call got past the boundary toward a secret.
@@ -30,6 +31,9 @@ describe('mcpServers.connect', () => {
         caller: { kind: 'paired-device', deviceId: 'd', agent: true }
       })
     ]) {
+      await expect(attest!.handler({}, context)).rejects.toMatchObject({
+        code: 'mcp_server_not_for_caller'
+      })
       await expect(connect!.handler(params, context)).rejects.toMatchObject({
         code: 'mcp_server_not_for_caller'
       })

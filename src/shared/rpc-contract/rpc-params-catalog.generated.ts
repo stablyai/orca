@@ -710,6 +710,7 @@ import { LinkPreviewGetParams } from './link-preview/link-preview-params'
 import {
   McpServerAdd,
   McpServerAgentFilesAllow,
+  McpServerAttest,
   McpServerConnect,
   McpServerDiscover,
   McpServerImport,
@@ -2058,6 +2059,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'markdown.saveTab': SaveMarkdownTab,
   'mcpServers.add': McpServerAdd,
   'mcpServers.agentFiles.allow': McpServerAgentFilesAllow,
+  'mcpServers.attest': McpServerAttest,
   'mcpServers.cancelProblems': McpServerProblemsCancel,
   'mcpServers.connect': McpServerConnect,
   'mcpServers.copy': McpServerImport,

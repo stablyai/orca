@@ -1,5 +1,4 @@
 // A running bot chat hears of outside memory changes and receipts its own committed writes.
-import { join } from 'node:path'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { botMemoryChange, isEmptyBotMemoryChange } from '../../shared/bot-memory-lines'
 import {
@@ -24,8 +23,11 @@ import {
 import type { BotTurnContext, BotFirstRun, Held } from './bot-turn-context-types'
 import type { StructuredAgentSessionTurnContextPlan as TurnPlan } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import { botLaunchedInstructions, withBotRulesUpdate } from './bot-turn-rules-update'
-import { type BotTurnGiven as Given, launchedBotTurnGiven } from './bot-turn-given'
-import { writesHomeFile } from './bot-turn-source'
+import {
+  type BotTurnGiven as Given,
+  launchedBotTurnGiven,
+  turnEndedBotTurnGivenUpdate
+} from './bot-turn-given'
 import {
   besideTurn,
   NO_BOT_CHAT_JOURNAL,
@@ -35,7 +37,7 @@ import {
 } from './bot-turn-rows'
 import { botContextNoteBody, type BotContextChange } from '../../shared/bots/bot-context-note'
 import { readBotHomeFiles } from './bot-preamble'
-import type { BotHomeFilesystem } from './bot-home'
+import { joinBotHomePath, type BotHomeFilesystem } from './bot-home'
 import { type BotMemoryRecord, createBotMemoryRecord, tagBotMemoryFile } from './bot-memory-record'
 import { readdGuard } from './bot-memory-readd-guard'
 
@@ -98,13 +100,14 @@ export function createBotTurnContext(
     return withBotRulesUpdate(known, held, plan, (orcaRules) => update(sessionId, { orcaRules }))
   }
   return {
-    launched: (sessionId, botId, folder, files, delivered, orcaRules) => {
+    launched: (sessionId, botId, folder, files, delivered, orcaRules, launchDirectory) => {
       record.started(botId, files.memory)
       given.set(
         sessionId,
         launchedBotTurnGiven({
           botId,
           folder,
+          launchDirectory,
           files,
           delivered,
           memoryRecord: record.version(botId),
@@ -136,7 +139,7 @@ export function createBotTurnContext(
       const receiptVersion = record.version(stored.botId)
       const [entry, memory, topics, unanswered] = await Promise.all([
         relinked(sessionId, stored),
-        fs.readText(join(stored.folder, 'MEMORY.md')),
+        fs.readText(joinBotHomePath(stored.folder, 'MEMORY.md')),
         readTopics(stored.folder),
         unansweredQuestionNote(sessionId, stored.botId, message).catch(() => null)
       ])
@@ -234,7 +237,7 @@ export function createBotTurnContext(
         .after(
           entry.botId,
           async (recorded) => {
-            const soul = await fs.readText(join(entry.folder, 'SOUL.md'))
+            const soul = await fs.readText(joinBotHomePath(entry.folder, 'SOUL.md'))
             const since = given.get(sessionId)?.scannedThrough ?? entry.scannedThrough
             const journal = await readItems(since)
             const { items } = journal
@@ -245,11 +248,15 @@ export function createBotTurnContext(
             }
             // The other conversations, read only when this end can take a fact into the shared
             // baseline: their outside turns may have written it.
-            const own = { sessionId, scannedThrough: since, turn }
-            const { label, alone } = besideTurn(own, turnOpenedAt(items, turnId), chats, () =>
+            const others = () =>
               [...given]
                 .filter(([id, other]) => id !== sessionId && other.botId === entry.botId)
                 .map(([id, other]) => ({ sessionId: id, scannedThrough: other.scannedThrough }))
+            const { label, alone } = besideTurn(
+              { sessionId, scannedThrough: since, turn },
+              turnOpenedAt(items, turnId),
+              chats,
+              others
             )
             const edited = turnRows(journal, turnId, turn).some(
               ({ body }) => body.kind === 'tool-call' || body.kind === 'diff'
@@ -291,38 +298,26 @@ export function createBotTurnContext(
             const by = !change || isEmptyBotMemoryChange(change) ? null : await label()
             // Read through the head: an empty window (a refused send's end names no turn row) must
             // not leave the mark at 0, which would make the next end's window the whole chat.
+            // Only a file the turn changed has anything to take; an unchanged one is already had.
             const scanned =
               journal.head ?? items.reduce((max, item) => Math.max(max, item.sequence), 0)
-            const botWrote = (name: 'SOUL.md' | 'MEMORY.md'): boolean =>
-              since !== null && turn.some((item) => writesHomeFile(item.body, name))
-            const memory = fingerprint(tagged.text)
-            // Only a file the turn changed has anything to take; an unchanged one is already had.
-            const changed =
-              memoryAtStart !== null &&
-              memory !== memoryAtStart &&
-              // Not when facts were put back or kept out: its next turn is sent them.
-              isEmptyBotMemoryChange(tagged.kept) &&
-              edited
-            const ranAlone = changed && (await alone())
-            const now = given.get(sessionId) ?? entry
-            const ownMemory =
-              ranAlone &&
-              now.memory !== null &&
-              // The file at the turn's start was what the agent had.
-              memoryAtStart === now.memory &&
-              // This chat's own record changes (its Forget, its turn ends) are not another writer's.
-              !record.changedBesides(entry.botId, sessionId, now.memoryRecord)
-            update(sessionId, {
-              scannedThrough: scanned,
-              ...(botWrote('SOUL.md') ? { soul: fingerprint(soul) } : {}),
-              ...(ownMemory
-                ? {
-                    memory,
-                    memoryText: botMemoryKnown(now.memoryText, tagged.text),
-                    memoryRecord: record.version(entry.botId)
-                  }
-                : {})
-            })
+            update(
+              sessionId,
+              await turnEndedBotTurnGivenUpdate({
+                sessionId,
+                entry,
+                current: () => given.get(sessionId) ?? entry,
+                since,
+                scanned,
+                turn,
+                soul,
+                memoryAtStart,
+                tagged,
+                edited,
+                alone,
+                record
+              })
+            )
             if (change) {
               record.noted(entry.botId, { kind: 'chat', sessionId, source: by }, change)
             }

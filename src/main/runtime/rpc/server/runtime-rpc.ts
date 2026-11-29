@@ -106,6 +106,7 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
     }
     this.mobileSocketWiring?.dispose()
     this.mobileSocketWiring = null
+    this.runtime.disposeMcpCallerAttestation?.()
     this.detachPairedServerRows?.()
     this.detachPairedServerRows = null
     this.detachRelayHostsChanges?.()

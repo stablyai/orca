@@ -14,7 +14,7 @@ import {
   lookAroundFileIo,
   lookAroundStoreFile
 } from '../bots/bot-look-around-store'
-import { botsRootFolder, localBotHomeFilesystem } from '../bots/bot-home'
+import { botsRootFolder, managedLocalBotHomeFilesystem } from '../bots/bot-home'
 import { journaledItemsNotice } from '../bots/bot-memory-journal-runtime'
 import type { BotSharePicksStore } from '../bots/sharing/bot-share-picks-store'
 import type { BotShareDownloadPolicy } from '../bots/sharing/bot-share-receive'
@@ -33,10 +33,16 @@ import type { BotChatTreeIndex } from '../bots/bot-chat-tree-index'
 import { BotChatTreeWorkerCache } from '../bots/bot-chat-tree-worker-cache'
 import { pairedBotRosterCache } from '../bots/paired-bot-rosters'
 import type { DispatchRowChange } from './orchestration/db/worker-status-notice'
+import type { OrcaRuntimeService } from './orca-runtime'
+import * as botTabs from '../bots/bot-session-tabs'
 import { runtimeBotItems } from '../bots/runtime-bot-items'
 import { botItemOfReport } from '../bots/bot-item-report-fact'
 import { botItemOwnerOfMail } from '../bots/bot-item-owner-admission'
 import { UnsettledBotSessions } from '../bots/bot-unsettled-sessions'
+import {
+  createMcpCallerAttestationService,
+  type McpCallerAttestationService
+} from '../mcp-servers/mcp-caller-attestation-server'
 
 export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   /** Set at construction (orcad: as its account installs); a profile switch publishes another
@@ -54,6 +60,21 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
 
   private readonly botWriteListeners = new Set<() => void>()
   readonly unsettledBotSessions = new UnsettledBotSessions()
+  private mcpCallerAttestation: McpCallerAttestationService | null = null
+
+  issueMcpCallerAttestation(): Promise<{ port: number; challenge: string }> {
+    this.mcpCallerAttestation ??= createMcpCallerAttestationService()
+    return this.mcpCallerAttestation.issueChallenge()
+  }
+
+  consumeMcpCallerAttestation(token: string): number | null {
+    return this.mcpCallerAttestation?.consumeAttestation(token) ?? null
+  }
+
+  disposeMcpCallerAttestation(): void {
+    this.mcpCallerAttestation?.dispose()
+    this.mcpCallerAttestation = null
+  }
 
   /** Every bot record save or removal on this host, for its own readers (webhooks, avatars, the
    *  connector's hello); clients hear `botsChanged`. */
@@ -86,13 +107,16 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
     botAgentChanged: (bot) =>
       void syncBotAutomationAgents(this.store?.listAutomations?.() ?? [], bot, (id, agentId) =>
         this.updateAutomation(id, { agentId })
-      ).catch((error: unknown) => {
+      ).catch((error: unknown) =>
         console.warn("[bots] could not move the bot's automations to its new agent", error)
-      }),
+      ),
     leaveBotGroups: (botId) => this.leaveBotGroups(botId),
+    retireBotSessions: (botId, options) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService.
+      botTabs.retireDeletedBotSessions(this as unknown as OrcaRuntimeService, botId, options),
     botsRoot: () => botsRootFolder(),
     slackIconsRoot: () => join(getProfileUserDataPath(), 'bot-slack-icons'),
-    filesystem: localBotHomeFilesystem,
+    filesystem: managedLocalBotHomeFilesystem,
     accountUserId: () =>
       this.servedOrcaProfileId
         ? profileAccountUserId(this.servedOrcaProfileId, getProfileUserDataPath())

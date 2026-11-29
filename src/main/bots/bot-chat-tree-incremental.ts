@@ -1,6 +1,6 @@
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import type { Bot } from '../../shared/bot-types'
-import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import { botOfSessionRecord } from '../../shared/bots/bot-homes'
 import {
   clearedInto,
   type AgentSessionRecordReader
@@ -34,7 +34,7 @@ export function addBotChatTreeSessions(
     if (
       !record ||
       entry.stamps.has(sessionId) ||
-      !botOfHomeWorkspace([bot], record.location.workspaceId) ||
+      !botOfSessionRecord([bot], record) ||
       clearedInto(record) !== null ||
       entry.build.rootOf(sessionId) !== sessionId
     ) {
@@ -114,24 +114,35 @@ export function flushBotChatTreeAddedSessions(
 export function markBotChatTreeRecordChanges(
   entries: ReadonlyMap<string, BotChatTreeEntry>,
   botOfHome: ReadonlyMap<string, string>,
+  knownBotIds: ReadonlySet<string>,
   changes: readonly RecordWorkspaceChange[],
   lineageChanged: boolean,
   reader: AgentSessionRecordReader | null,
   home: Pick<BotHomeRecords, 'stampOf'>,
   touched: Set<string>
 ): void {
-  for (const { sessionId, before, after } of changes) {
+  for (const { sessionId, before, after, beforeBotId, afterBotId } of changes) {
+    const candidateBotIds = new Set<string>()
     for (const workspace of new Set([before, after])) {
       const botId = workspace === undefined ? undefined : botOfHome.get(workspace)
-      const entry = botId ? entries.get(botId) : undefined
-      if (!botId) {
-        continue
+      if (botId) {
+        candidateBotIds.add(botId)
       }
-      if (entry && before !== after) {
+    }
+    for (const explicitBotId of [beforeBotId, afterBotId]) {
+      if (explicitBotId && knownBotIds.has(explicitBotId)) {
+        candidateBotIds.add(explicitBotId)
+      }
+    }
+    const membershipChanged = before !== after || beforeBotId !== afterBotId
+    for (const botId of candidateBotIds) {
+      const entry = entries.get(botId)
+      if (entry && membershipChanged) {
         if (
           !lineageChanged &&
           !entry.full &&
           before === undefined &&
+          beforeBotId === undefined &&
           !entry.stamps.has(sessionId)
         ) {
           entry.addedSessions.add(sessionId)

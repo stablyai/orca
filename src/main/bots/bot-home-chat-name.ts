@@ -8,7 +8,7 @@ import {
   type BotHomeOf
 } from '../../shared/bots/bot-home-of'
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { botOfSessionRecord } from '../../shared/bots/bot-homes'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 
@@ -73,13 +73,12 @@ export async function nameNewHome(
 /** Every chat in the agent's home named "Home" but a current Home gives up the name and is named from
  *  its content, as side chats are: the sweep for Homes older builds replaced. */
 export async function releaseReplacedHomes(host: BotHomeHost, bot: Bot): Promise<void> {
-  const home = folderWorkspaceKey(bot.folderWorkspaceId)
   // By /clear root, so a Home continued by /clear stays a Home.
   const rootOf = botHomeRootOf(host)
   const current = new Set(botHomes(bot).map((entry) => rootOf(entry.sessionId)))
   for (const conversation of host.deps.store.listConversations()) {
     if (
-      conversation.location.workspaceId === home &&
+      botOfSessionRecord([bot], conversation) !== null &&
       bearsBotHomeName(conversation) &&
       !current.has(rootOf(conversation.sessionId))
     ) {

@@ -4,7 +4,7 @@ import { isBotBackgroundRun } from './bot-background-run-records'
 import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import type { Bot } from '../../shared/bot-types'
-import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import { botOfSessionRecord } from '../../shared/bots/bot-homes'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { botTurns, runtimeBotAutomationSessions } from './bot-automation-sessions'
@@ -17,7 +17,7 @@ import { tidyUpNoteBody } from '../../shared/bots/bot-tidy-up'
 import { writeInChat } from './bot-chat-status-line'
 import { tidyUpOffNoteBody } from '../../shared/bots/bot-look-around-off-note'
 import { botRunFailure } from './bot-run-failure-code'
-import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
+import { botHomeFolder, managedLocalBotHomeFilesystem } from './bot-home'
 import { LOOK_FAILURES_TO_TURN_OFF } from './bot-look-around-failures'
 import {
   chatsSpokenInSince,
@@ -37,7 +37,7 @@ const runners = new WeakMap<object, BotTidyUpRunner>()
 
 function botSessions(bot: Bot) {
   return (readAgentSessionRecordStore()?.listRecords() ?? []).filter(
-    (record) => botOfHomeWorkspace([bot], record.location.workspaceId) !== null
+    (record) => botOfSessionRecord([bot], record) !== null
   )
 }
 
@@ -138,7 +138,7 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
     },
     busy: (bot) => botSessions(bot).some(({ sessionId }) => botTurns.running(sessionId)),
     memory: runtime.bots.memory,
-    fs: localBotHomeFilesystem,
+    fs: managedLocalBotHomeFilesystem,
     salvage: hostSalvageStore(),
     ownerNames: hostOwnerNames,
     memoryFiles,

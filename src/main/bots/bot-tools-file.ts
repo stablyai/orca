@@ -1,16 +1,10 @@
 // A bot's own tools: a file in its home folder that Orca hands each of the bot's chats at launch (Claude
 // as extra MCP config, Codex as thread config), so nothing is written to the owner's own agent config.
-import { mkdir } from 'node:fs/promises'
-import { dirname } from 'node:path'
 import { writeFileAtomicallyIfUnchanged } from '../filesystem/atomic-file-publication'
+import { invalidateFileObservation } from '../filesystem/file-content-observation'
 import { botToolDetail, type BotOwnTool, type BotToolServer } from '../../shared/bot-tools'
-import {
-  advanceBotToolsEpoch,
-  botToolsEpoch,
-  botToolsRevision,
-  type BotLaunchedTools
-} from './bot-tools-revision'
-import { botToolsPath } from './bot-tools-path'
+import * as revision from './bot-tools-revision'
+import { botToolsPath, withPinnedToolsFile } from './bot-tools-path'
 import { botToolEntryExtras, type BotToolEntry } from './bot-tool-entry-extras'
 import {
   botToolEntries,
@@ -48,6 +42,7 @@ export { botToolEntries, type BotToolsSnapshot } from './bot-tools-snapshot'
  */
 function writeServers(
   folder: string,
+  targetToolsFilePath: string,
   snapshot: BotToolsSnapshot,
   entries: readonly BotToolChange[],
   {
@@ -150,12 +145,13 @@ function writeServers(
       created.push(id)
     }
     written = writeFileAtomicallyIfUnchanged(
-      botToolsPath(folder),
+      targetToolsFilePath,
       snapshot.text,
       text,
       // Older files hold header values inline: an earlier copy is never kept beside it.
       { mode: 0o600, credential: true }
     )
+    invalidateFileObservation(botToolsPath(folder))
   } catch (error) {
     rollBack()
     throw error
@@ -169,22 +165,26 @@ function writeServers(
 }
 
 /** The file as it stands; header values an older Orca left inline move to the credential store first. */
-async function readMigratedSnapshot(folder: string): Promise<BotToolsSnapshot> {
-  const snapshot = await readRawSnapshot(folder)
+async function readMigratedSnapshot(folder: string, botsRoot?: string): Promise<BotToolsSnapshot> {
+  const snapshot = await readRawSnapshot(folder, botsRoot)
   if (!snapshot.servers.some(hasInlineHeaders)) {
     return snapshot
   }
-  await mkdir(dirname(botToolsPath(folder)), { recursive: true })
-  writeServers(folder, snapshot, botToolEntries(snapshot))
-  return readRawSnapshot(folder)
+  await withPinnedToolsFile(folder, botsRoot, (pinnedToolsFile) => {
+    writeServers(folder, pinnedToolsFile, snapshot, botToolEntries(snapshot))
+  })
+  return readRawSnapshot(folder, botsRoot)
 }
 
-export function readBotToolsSnapshot(folder: string): Promise<BotToolsSnapshot> {
-  return botToolCredentialsTransaction(folder, () => readMigratedSnapshot(folder))
+export function readBotToolsSnapshot(folder: string, botsRoot?: string): Promise<BotToolsSnapshot> {
+  return botToolCredentialsTransaction(folder, () => readMigratedSnapshot(folder, botsRoot))
 }
 
-export async function readBotToolServers(folder: string): Promise<BotToolServer[]> {
-  return (await readBotToolsSnapshot(folder)).servers
+export async function readBotToolServers(
+  folder: string,
+  botsRoot?: string
+): Promise<BotToolServer[]> {
+  return (await readBotToolsSnapshot(folder, botsRoot)).servers
 }
 
 /**
@@ -239,16 +239,16 @@ function changeSnapshot(
     const file = topLevel
       ? { ...topLevel(snapshot.file), servers: snapshot.file.servers }
       : undefined
-    await mkdir(dirname(botToolsPath(folder)), { recursive: true })
-    if (
-      writeServers(folder, snapshot, entries, {
+    const moved = await withPinnedToolsFile(folder, undefined, (pinnedToolsFile) =>
+      writeServers(folder, pinnedToolsFile, snapshot, entries, {
         rename,
         credentials,
         file,
         replaceSignInWithHeaders
       })
-    ) {
-      advanceBotToolsEpoch(folder)
+    )
+    if (moved) {
+      revision.advanceBotToolsEpoch(folder)
     }
   })
 }
@@ -260,9 +260,9 @@ export function currentBotToolsRevision(folder: string): Promise<string> {
   if (running) {
     return running
   }
-  const epoch = botToolsEpoch(folder)
+  const epoch = revision.botToolsEpoch(folder)
   const read = readBotToolsSnapshot(folder)
-    .then((snapshot) => botToolsRevision(snapshot.version, epoch))
+    .then((snapshot) => revision.botToolsRevision(snapshot.version, epoch))
     .finally(() => revisionReads.delete(folder))
   revisionReads.set(folder, read)
   return read
@@ -336,13 +336,13 @@ function ownTool(
  *  write during launch can't look applied. */
 export async function readBotLaunchServers(folder: string): Promise<{
   servers: BotToolServer[]
-  launched: BotLaunchedTools
+  launched: revision.BotLaunchedTools
 }> {
   // Read before the file: a write in between makes this launch look stale, never current.
-  const epoch = botToolsEpoch(folder)
+  const epoch = revision.botToolsEpoch(folder)
   const snapshot = await readBotToolsSnapshot(folder)
   return {
     servers: snapshot.servers,
-    launched: { folder, revision: botToolsRevision(snapshot.version, epoch), epoch }
+    launched: { folder, revision: revision.botToolsRevision(snapshot.version, epoch), epoch }
   }
 }

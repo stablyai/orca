@@ -329,8 +329,10 @@ Napi::Value ReadFileWithDacl(const Napi::CallbackInfo& info) {
   Win32Result result;
   if (GetFileType(file) != FILE_TYPE_DISK || !GetFileInformationByHandle(file, &attributes) ||
       (attributes.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) ||
-      !GetFileSizeEx(file, &size) || size.QuadPart < 0 || size.QuadPart > limit) {
+      !GetFileSizeEx(file, &size) || size.QuadPart < 0) {
     result = Fail("ReadFileWithDacl", ERROR_INVALID_DATA);
+  } else if (size.QuadPart > limit) {
+    result = Fail("ReadFileWithDacl", ERROR_FILE_TOO_LARGE);
   }
   if (result.ok()) {
     DWORD status = GetSecurityInfo(file, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
@@ -349,7 +351,11 @@ Napi::Value ReadFileWithDacl(const Napi::CallbackInfo& info) {
     output.Set("data", bytes);
   }
   if (!CloseHandle(file) && result.ok()) result = Fail("CloseHandle", GetLastError());
-  if (!result.ok()) ToError(env, result).ThrowAsJavaScriptException();
+  if (!result.ok()) {
+    auto failure = ToError(env, result);
+    failure.Set("win32Code", Napi::Number::New(env, result.code));
+    failure.ThrowAsJavaScriptException();
+  }
   return output;
 }
 
@@ -616,12 +622,97 @@ Napi::Value ClearStdHandleInheritance(const Napi::CallbackInfo& info) {
   return failures;
 }
 
+struct PinnedDirectoryHandle {
+  HANDLE handle = INVALID_HANDLE_VALUE;
+  PinnedDirectoryHandle() = default;
+  explicit PinnedDirectoryHandle(HANDLE dir) : handle(dir) {}
+  PinnedDirectoryHandle(const PinnedDirectoryHandle&) = delete;
+  PinnedDirectoryHandle& operator=(const PinnedDirectoryHandle&) = delete;
+  ~PinnedDirectoryHandle() {
+    if (handle != INVALID_HANDLE_VALUE) {
+      CloseHandle(handle);
+    }
+  }
+};
+
+// Opens an existing non-reparse directory without FILE_SHARE_DELETE so neither it nor any ancestor
+// can be renamed, removed, or converted into a junction until close().
+Napi::Value OpenPinnedDirectory(const Napi::CallbackInfo& info) {
+  auto env = info.Env();
+  if (info.Length() < 1 || !info[0].IsString()) {
+    return ThrowTypeError(env, "openPinnedDirectory(path: string)");
+  }
+  auto path = info[0].As<Napi::String>().Utf16Value();
+  HANDLE dir = CreateFileW(reinterpret_cast<LPCWSTR>(path.c_str()), FILE_LIST_DIRECTORY,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                           FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+  if (dir == INVALID_HANDLE_VALUE) {
+    DWORD error = GetLastError();
+    auto failure = ToError(env, Fail("CreateFileW", error));
+    failure.Set("win32Code", Napi::Number::New(env, error));
+    failure.ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+  BY_HANDLE_FILE_INFORMATION attributes{};
+  if (GetFileType(dir) != FILE_TYPE_DISK || !GetFileInformationByHandle(dir, &attributes) ||
+      !(attributes.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ||
+      (attributes.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+    CloseHandle(dir);
+    auto failure = ToError(env, Fail("OpenPinnedDirectory", ERROR_INVALID_DATA));
+    failure.Set("win32Code", Napi::Number::New(env, ERROR_INVALID_DATA));
+    failure.ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+  DWORD needed = GetFinalPathNameByHandleW(dir, nullptr, 0, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+  if (needed == 0) {
+    DWORD error = GetLastError();
+    CloseHandle(dir);
+    auto failure = ToError(env, Fail("GetFinalPathNameByHandleW", error));
+    failure.Set("win32Code", Napi::Number::New(env, error));
+    failure.ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+  std::vector<wchar_t> resolved(needed + 1, L'\0');
+  DWORD written = GetFinalPathNameByHandleW(
+      dir, resolved.data(), static_cast<DWORD>(resolved.size()),
+      FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+  if (written == 0 || written >= resolved.size()) {
+    DWORD error = written == 0 ? GetLastError() : ERROR_INSUFFICIENT_BUFFER;
+    CloseHandle(dir);
+    auto failure = ToError(env, Fail("GetFinalPathNameByHandleW", error));
+    failure.Set("win32Code", Napi::Number::New(env, error));
+    failure.ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+  auto holder = std::make_shared<PinnedDirectoryHandle>(dir);
+  auto output = Napi::Object::New(env);
+  output.Set("finalPath",
+             Napi::String::New(env, reinterpret_cast<const char16_t*>(resolved.data()), written));
+  output.Set("close", Napi::Function::New(
+                          env,
+                          [holder](const Napi::CallbackInfo& closeInfo) -> Napi::Value {
+                            auto closeEnv = closeInfo.Env();
+                            if (holder->handle != INVALID_HANDLE_VALUE) {
+                              HANDLE current = holder->handle;
+                              holder->handle = INVALID_HANDLE_VALUE;
+                              if (!CloseHandle(current)) {
+                                ToError(closeEnv, Fail("CloseHandle", GetLastError()))
+                                    .ThrowAsJavaScriptException();
+                              }
+                            }
+                            return closeEnv.Undefined();
+                          },
+                          "close"));
+  return output;
+}
+
 }  // namespace
 
 Napi::Object Init(Napi::Env env, Napi::Object exports) {
   exports.Set("currentUserSid", Napi::Function::New(env, CurrentUserSid));
   exports.Set("getDaclAces", Napi::Function::New(env, GetDaclAces));
   exports.Set("readFileWithDacl", Napi::Function::New(env, ReadFileWithDacl));
+  exports.Set("openPinnedDirectory", Napi::Function::New(env, OpenPinnedDirectory));
   exports.Set("readGenericCredential", Napi::Function::New(env, ReadGenericCredential));
   exports.Set("writeGenericCredential", Napi::Function::New(env, WriteGenericCredential));
   exports.Set("compareAndWriteGenericCredential",

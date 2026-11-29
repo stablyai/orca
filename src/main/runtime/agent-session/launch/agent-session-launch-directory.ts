@@ -1,6 +1,8 @@
 import { stat } from 'node:fs/promises'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
+import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import { agentSessionPinnedLaunchDirectory } from '../records/agent-session-record-launch-directory'
@@ -28,6 +30,22 @@ async function isDirectory(path: string): Promise<boolean> {
   } catch (error) {
     // Only absence means the folder is gone; a permission or I/O failure is reported as itself.
     if (isDefinitiveAbsence(error)) {
+      return false
+    }
+    throw error
+  }
+}
+
+/** Pre-flight check for an explicit local cwd: rejects missing/non-directory/inaccessible folders without waking stopped WSL distros. */
+export async function isLocalLaunchDirectoryAccessible(path: string): Promise<boolean> {
+  if (await blockedWslDistroForPath(path)) {
+    return true
+  }
+  try {
+    return (await stat(path)).isDirectory()
+  } catch (error) {
+    const code = errnoCodeOrUnknown(error)
+    if (isDefinitiveAbsence(error) || code === 'EACCES' || code === 'EPERM') {
       return false
     }
     throw error

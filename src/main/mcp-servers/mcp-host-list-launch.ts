@@ -12,6 +12,7 @@ import {
   type McpServerWorkspaces
 } from '../../shared/mcp-servers/mcp-servers'
 import { botToolEntries, readBotToolsSnapshot, type BotToolsSnapshot } from '../bots/bot-tools-file'
+import { botToolsEpoch } from '../bots/bot-tools-revision'
 import type { BotToolEntry } from '../bots/bot-tool-entry-extras'
 import { mcpHostListFolder } from './mcp-host-list-folder'
 import { sharedIds, type McpLaunchServers } from './mcp-shared-process-servers'
@@ -148,6 +149,26 @@ function digestOf(
   )
 }
 
+export type McpServerLaunchSnapshot = {
+  server: BotToolServer | null
+  version: string
+  shared: boolean
+}
+
+/** The server with `id` as a session of `agent` in `workspace` gets it, plus its snapshot version and sharing state. */
+export async function mcpServerSnapshotForLaunch(
+  id: string,
+  agent: string,
+  workspace: LaunchWorkspace,
+  folder = mcpHostListFolder()
+): Promise<McpServerLaunchSnapshot> {
+  const { snapshot, all, on } = await launchEntries(agent, workspace, folder)
+  const entry = on.find((candidate) => candidate.extras.id === id)
+  const server = entry?.server ?? null
+  const shared = server !== null && !('url' in server) && sharedIds(all).get(server.name) === id
+  return { server, version: `${snapshot.version}\0${botToolsEpoch(folder)}`, shared }
+}
+
 /** The server with `id` as a session of `agent` in `workspace` gets it; null when it's off there or gone. */
 export async function mcpServerForLaunch(
   id: string,
@@ -155,10 +176,7 @@ export async function mcpServerForLaunch(
   workspace: LaunchWorkspace,
   folder = mcpHostListFolder()
 ): Promise<BotToolServer | null> {
-  const entry = (await launchEntries(agent, workspace, folder)).on.find(
-    (candidate) => candidate.extras.id === id
-  )
-  return entry?.server ?? null
+  return (await mcpServerSnapshotForLaunch(id, agent, workspace, folder)).server
 }
 
 type LaunchEntries = { snapshot: BotToolsSnapshot; all: BotToolEntry[]; on: BotToolEntry[] }

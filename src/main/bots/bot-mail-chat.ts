@@ -6,7 +6,10 @@ import type { BotGroupMember } from '../../shared/bots/bot-group'
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import { handOverCoordinatorChatRuns } from '../runtime/orchestration/db/runs/run-coordinator-handover'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
+import {
+  closeStructuredAgentSessionChild,
+  type StructuredAgentSessionCloseOutcome
+} from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { botChatTakingMail, botChatTakingMailNow } from '../runtime/rpc/methods/bots-chats'
 import { runtimeBotChats } from './bot-chat-session'
 import { botHomeOfChat } from './bot-conversation-acts-for'
@@ -54,15 +57,21 @@ export function botMailSessionStillCurrent(
   return !!recipient && recipient.sessionId === sessionId
 }
 
-/** Closes a room member's chat. The workers it started still report, so its Runs go to the chat
- *  that reads the bot's mail for it now (Home Chat), as its items' mail does. */
-export async function closeMemberChat(
+/** Stops a room member's session so no new turn output can land after retirement begins. */
+export async function stopMemberChat(
+  runtime: OrcaRuntimeService,
+  member: BotGroupMember
+): Promise<StructuredAgentSessionCloseOutcome> {
+  // A closed host would skip the close, leaving the chat taking mail and its Runs where they are.
+  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  return closeStructuredAgentSessionChild(member.sessionId, { runtime })
+}
+
+/** Hands over workers bound to a retired member's chat to the bot's current mail session. */
+export async function handOverMemberChatRuns(
   runtime: OrcaRuntimeService,
   member: BotGroupMember
 ): Promise<void> {
-  // A closed host would skip the close, leaving the chat taking mail and its Runs where they are.
-  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
-  await closeStructuredAgentSessionChild(member.sessionId, { runtime })
   const db = runtime.getOrchestrationDb()
   const bot = runtime.bots.list().find((entry) => entry.id === member.botId)
   const from = member.sessionId
@@ -78,4 +87,14 @@ export async function closeMemberChat(
   if (isOrcaSessionId(to)) {
     handOverCoordinatorChatRuns(db, from, to)
   }
+}
+
+/** Closes a room member's chat. The workers it started still report, so its Runs go to the chat
+ *  that reads the bot's mail for it now (Home Chat), as its items' mail does. */
+export async function closeMemberChat(
+  runtime: OrcaRuntimeService,
+  member: BotGroupMember
+): Promise<void> {
+  await stopMemberChat(runtime, member)
+  await handOverMemberChatRuns(runtime, member)
 }

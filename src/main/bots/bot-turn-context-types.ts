@@ -10,7 +10,8 @@ export type BotTurnContext = StructuredAgentSessionTurnContext & {
     folder: string,
     files: BotHomeFiles,
     delivered: boolean,
-    rules: BotLaunchedRules
+    rules: BotLaunchedRules,
+    launchDirectory?: string
   ) => void
   /** The launch's linked-skills section; `delivered` when its instructions carried it. */
   linkedSkillsLaunched: (sessionId: string, section: string | null, delivered: boolean) => void

@@ -8,7 +8,7 @@ import { defaultAgentChatLabel } from '../../shared/agent-session/conversation-n
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import type { Bot } from '../../shared/bot-types'
-import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import { botOfSessionRecord } from '../../shared/bots/bot-homes'
 import type { BotChatOrigin, BotChatTreeChat } from '../../shared/bots/bot-chat-tree'
 import { HOME_CHAT_TITLE } from '../../shared/bots/bot-chat-tree-model'
 import { botHomeRoots, botHomes, type BotHomeOf } from '../../shared/bots/bot-home-of'
@@ -138,12 +138,11 @@ type BotChatBasePartial = Pick<BotChatBaseBuild, 'rootOf' | 'homeRoots' | 'origi
  *  background run). */
 function botChatBaseRow(
   ctx: BotChatBaseContext,
-  bot: Pick<Bot, 'folderWorkspaceId'>,
+  bot: Pick<Bot, 'folderWorkspaceId'> & Partial<Pick<Bot, 'id'>>,
   record: AgentSessionConversationView,
   build: BotChatBasePartial
 ): BotChatRecordRow | null {
-  return botOfHomeWorkspace([bot], record.location.workspaceId) &&
-    !isBotBackgroundRun(ctx.backgroundRuns, record)
+  return botOfSessionRecord([bot], record) && !isBotBackgroundRun(ctx.backgroundRuns, record)
     ? botChatRecordRow(record, build.rootOf, build.homeRoots)
     : null
 }
@@ -152,7 +151,7 @@ function botChatBaseRow(
 export function botChatBaseChat(
   ctx: BotChatBaseContext,
   store: AgentSessionRecordReader,
-  bot: Pick<Bot, 'folderWorkspaceId'>,
+  bot: Pick<Bot, 'folderWorkspaceId'> & Partial<Pick<Bot, 'id'>>,
   record: AgentSessionConversationView,
   build: BotChatBasePartial
 ): BotChatBaseChat | null {
@@ -245,9 +244,7 @@ export function buildBotChatBase(
       ...(link.title ? { title: link.title } : {})
     })
   }
-  const homeRecords = records.filter((record) =>
-    botOfHomeWorkspace([inputs.bot], record.location.workspaceId)
-  )
+  const homeRecords = records.filter((record) => Boolean(botOfSessionRecord([inputs.bot], record)))
   const chats = new Map<string, BotChatBaseChat>()
   const sessionOfChat = new Map<string, string>()
   const partial = { rootOf, homeRoots, originBySessionId }

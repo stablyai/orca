@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../../../shared/schema/lazy-zod-schema'
 import { isInBotHome } from '../../../../../../bots/bot-home-membership'
+import { runsForBot } from '../../../../../../bots/bot-session-tabs'
 import {
   sessionCallerOf,
   type OrchestrationEntryCaller
@@ -22,7 +23,12 @@ export function startsInChatLineage(
   caller: OrchestrationEntryCaller | undefined,
   followUpOf?: string
 ): boolean {
-  if (isInBotHome(runtime.bots, sessionCallerOf(caller))) {
+  const sessionCaller = sessionCallerOf(caller)
+  if (
+    isInBotHome(runtime.bots, sessionCaller) ||
+    (sessionCaller?.orcaSessionId !== undefined &&
+      runsForBot(runtime.bots, sessionCaller.orcaSessionId))
+  ) {
     return true
   }
   // A paired Orca's start continues its lineage here; nobody else can claim one.

@@ -11,8 +11,17 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import {
+  authorityKey,
+  SELF_LOCAL_AUTHORITY
+} from '../../../../../../shared/execution-host/host-authority'
+import { isPathInsideOrEqual } from '../../../../../../shared/file-access/cross-platform-path'
 import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
-import { resolveNativeChatTabDirectory } from '../../pane/routing/native-chat-tab-directory'
+import { findContainingWorkspaceOnHost } from '../../pane/routing/native-chat-external-workspace'
+import {
+  resolveNativeChatSessionFolder,
+  resolveNativeChatTabDirectory
+} from '../../pane/routing/native-chat-tab-directory'
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { useMemo } from 'react'
 import { shallow } from 'zustand/shallow'
@@ -146,36 +155,61 @@ function resolveNativeChatImageRouteContext(
   if (!executionHostId) {
     return null
   }
-  const worktreePath = resolveNativeChatTabDirectory(state, tabId, owner, executionHostId)
-  if (!worktreePath) {
+  const ownerWorktreePath = resolveNativeChatTabDirectory(state, tabId, owner, executionHostId)
+  if (!ownerWorktreePath) {
     return null
   }
-  const match = resolveOwner(
-    { ...state, activeWorktreeId: null, activeWorkspaceExecutionHostId: null },
-    { workspaceId: owner, hostId: executionHostId }
-  )
+  const catalogState = {
+    ...state,
+    activeWorktreeId: null,
+    activeWorkspaceExecutionHostId: null
+  }
+  const ownerAuthorityMatch = isFloatingWorkspaceId(owner)
+    ? ({ kind: 'resolved', owner: SELF_LOCAL_AUTHORITY } as const)
+    : resolveOwner(catalogState, { workspaceId: owner, hostId: executionHostId })
+  if (ownerAuthorityMatch.kind !== 'resolved') {
+    return null
+  }
+  const ownerAuthority = ownerAuthorityMatch.owner
+  const sessionFolder = resolveNativeChatSessionFolder(state, tabId, owner)
+  const externalWorkspace =
+    sessionFolder && !isPathInsideOrEqual(ownerWorktreePath, sessionFolder)
+      ? findContainingWorkspaceOnHost(state, ownerAuthority, sessionFolder)
+      : null
+  const workspaceId = externalWorkspace ? externalWorkspace.worktreeId : owner
+  const worktreePath = externalWorkspace ? externalWorkspace.rootPath : ownerWorktreePath
+  const effectiveRoute = externalWorkspace ? externalWorkspace.route : route
+  const effectiveHostId =
+    effectiveRoute.executionHostId ??
+    (effectiveRoute.runtimeEnvironmentId
+      ? toRuntimeExecutionHostId(effectiveRoute.runtimeEnvironmentId)
+      : executionHostId)
+  const match = externalWorkspace
+    ? resolveOwner(catalogState, { workspaceId, hostId: effectiveHostId })
+    : ownerAuthorityMatch
   const authority = match.kind === 'resolved' ? match.owner : undefined
   if (
-    authority &&
+    !authority ||
+    authorityKey(authority) !== authorityKey(ownerAuthority) ||
     (authority.endpoint.kind === 'environment' ? authority.endpoint.environmentId : null) !==
-      route.runtimeEnvironmentId
+      effectiveRoute.runtimeEnvironmentId
   ) {
     return null
   }
-  const host = parseExecutionHostId(authority?.at ?? executionHostId)
+  const host = parseExecutionHostId(authority.at)
   // Why: an `ssh:` host is served only through its paired server; without one there is no route.
-  if (!host || (host.kind === 'ssh' && !route.runtimeEnvironmentId)) {
+  if (!host || (host.kind === 'ssh' && !effectiveRoute.runtimeEnvironmentId)) {
     return null
   }
   const context: RuntimeFileOperationArgs = {
-    target: stableTargetForRoute(route.runtimeEnvironmentId),
-    worktreeId: owner,
+    target: stableTargetForRoute(effectiveRoute.runtimeEnvironmentId),
+    worktreeId: workspaceId,
     worktreePath,
     expectedExecutionHostId: host.kind === 'ssh' ? host.id : 'local'
   }
-  if (route.runtimeEnvironmentId) {
+  if (effectiveRoute.runtimeEnvironmentId) {
     const environment = state.runtimeEnvironments.find(
-      (entry) => entry.id === route.runtimeEnvironmentId
+      (entry) => entry.id === effectiveRoute.runtimeEnvironmentId
     )
     context.expectedEnvironmentPairingRevision =
       environment?.pairingRevision ?? environment?.createdAt
@@ -203,20 +237,19 @@ function withSshExpectation(
   return context
 }
 
-/** Floating pins are addressed by both tab and session identity. */
+/** Floating and external-workingDirectory pins are addressed by both tab and session identity. */
 export function createNativeChatImageOwnerSelector(tabId: string) {
   const selectOwner = createNativeChatTabOwnerSelector(tabId)
   return (state: AppState) => {
     const owner = selectOwner(state)
-    const floatingTab =
-      owner && isFloatingWorkspaceId(owner)
-        ? firstRegisteredStructuredChatTab(state.unifiedTabsByWorktree[owner], tabId)
-        : undefined
+    const structuredTab = owner
+      ? firstRegisteredStructuredChatTab(state.unifiedTabsByWorktree[owner], tabId)
+      : undefined
     return {
       ...selectNativeChatImageRouteState(state),
       owner,
-      floatingTab,
-      pin: floatingTab ? state.structuredSessionLaunchDirectoryByTabId[tabId] : undefined
+      structuredTab,
+      pin: structuredTab ? state.structuredSessionLaunchDirectoryByTabId[tabId] : undefined
     }
   }
 }
@@ -232,8 +265,8 @@ export function createNativeChatImageRuntimeContextSelector(tabId: string) {
     if (!previousInputs || !shallow(previousInputs, ownerState)) {
       previousInputs = ownerState
       const unifiedTabsByWorktree =
-        ownerState.owner && ownerState.floatingTab
-          ? { [ownerState.owner]: [ownerState.floatingTab] }
+        ownerState.owner && ownerState.structuredTab
+          ? { [ownerState.owner]: [ownerState.structuredTab] }
           : {}
       baseRoute = resolveNativeChatImageRouteContext(
         {

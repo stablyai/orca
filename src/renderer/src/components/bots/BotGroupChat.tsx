@@ -1,6 +1,10 @@
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
 import { botGroupReplyDraft } from '../../../../shared/bots/bot-group-mentions'
-import { BotGroupTranscriptOwner, useBotGroupFileContexts } from './BotGroupTranscriptOwner'
+import {
+  BotGroupTranscriptOwner,
+  selectBotGroupTurnFileContext,
+  useBotGroupFileContexts
+} from './BotGroupTranscriptOwner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -31,6 +35,7 @@ import { NativeChatTranscriptColumn } from '../native-chat/NativeChatTranscriptC
 import { NativeChatTranscriptViewport } from '../native-chat/NativeChatTranscriptViewport'
 import { useNativeChatSurface } from '../native-chat/use-native-chat-surface'
 import { NativeChatSurface, NativeChatSurfaceFindBar } from '../native-chat/NativeChatSurface'
+import { buildBotGroupMemberSessionRefs } from '../../../../shared/bots/bot-group-transcript'
 import { useBotGroupLinkContextFor, type BotGroupRoomLinks } from './use-bot-group-room-links'
 import { MessageRow } from '../native-chat/messages/rows/NativeChatMessageRow'
 import { BotGroupSessionReader, type BotGroupSession } from './BotGroupSessionReader'
@@ -102,14 +107,19 @@ export function BotGroupChat({
     setError
   )
   const group = data?.group ?? found
-  const fileContexts = useBotGroupFileContexts(bots, group, tabId)
-  const roomContext = (group && fileContexts.get(group.id)) ?? null
-  useBotGroupRoomRead(group?.folderWorkspaceId, isVisible)
   const loaded = data?.messages ?? EMPTY_MESSAGES
   const messages = useMemo(
     () => botGroupRoomTimeline(loaded, data?.replies),
     [loaded, data?.replies]
   )
+  const sessionLocations = data?.sessionLocations
+  const memberSessions = useMemo(
+    () => buildBotGroupMemberSessionRefs(group, messages, sessionLocations),
+    [group, messages, sessionLocations]
+  )
+  const fileContexts = useBotGroupFileContexts(bots, group, tabId, memberSessions)
+  const roomContext = (group && fileContexts.get(group.id)) ?? null
+  useBotGroupRoomRead(group?.folderWorkspaceId, isVisible)
   const readers = useMemo(() => {
     if (!group) {
       return []
@@ -349,7 +359,11 @@ export function BotGroupChat({
                           detached={message.detached}
                           tabId={tabId}
                           isVisible={isVisible}
-                          files={fileContexts.get(turn.botId) ?? null}
+                          files={selectBotGroupTurnFileContext(
+                            fileContexts,
+                            turn.sessionId,
+                            turn.botId
+                          )}
                           roomLinks={roomLinks}
                           roomRows={rows}
                           session={sessions.get(turn.sessionId)}

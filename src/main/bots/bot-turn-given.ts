@@ -1,18 +1,23 @@
 // What a bot chat's agent was given, as far as Orca knows: per session, in memory.
+import type { AgentJournalItemBody } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { isEmptyBotMemoryChange, type BotMemoryChange } from '../../shared/bot-memory-lines'
 import type { BotMemoryTopics } from './bot-turn-memory-update'
 import { botMemoryKnown, botTurnFingerprint as fingerprint } from './bot-turn-memory-update'
 import type { BotTurnSkills } from './bot-turn-linked-skills'
 import type { BotTurnMemorySnapshot } from './bot-turn-memory-receipt'
 import type { BotHomeFiles } from './bot-preamble'
+import type { BotMemoryRecord } from './bot-memory-record'
 import {
   botLaunchedTurnRules,
   type BotLaunchedRules,
   type BotTurnRules
 } from './bot-turn-rules-update'
+import { turnWroteHomeFile } from './bot-turn-source'
 
 /** Null: the agent's copy is unknown, so the next turn sends the file. */
 export type BotTurnGiven = BotTurnSkills & {
   folder: string
+  launchDirectory?: string
   soul: string | null
   memory: string | null
   /** What the agent knows of MEMORY.md (`botMemoryKnown`), so a change sends only its lines; null:
@@ -42,6 +47,7 @@ export type BotTurnGiven = BotTurnSkills & {
 export function launchedBotTurnGiven(launch: {
   botId: string
   folder: string
+  launchDirectory?: string
   files: BotHomeFiles
   delivered: boolean
   memoryRecord: number
@@ -54,6 +60,7 @@ export function launchedBotTurnGiven(launch: {
   return {
     botId: launch.botId,
     folder: launch.folder,
+    ...(launch.launchDirectory ? { launchDirectory: launch.launchDirectory } : {}),
     soul: delivered ? fingerprint(files.soul) : null,
     memory: delivered ? fingerprint(files.memory) : null,
     memoryText: delivered ? botMemoryKnown(null, files.memory) : null,
@@ -72,5 +79,65 @@ export function launchedBotTurnGiven(launch: {
     skills: fingerprint(null),
     skillProjects: launch.skillProjects,
     orcaRules: botLaunchedTurnRules(launch.orcaRules)
+  }
+}
+
+export async function turnEndedBotTurnGivenUpdate(input: {
+  sessionId: string
+  entry: BotTurnGiven
+  current: () => BotTurnGiven
+  since: number | null
+  scanned: number
+  turn: readonly { body: AgentJournalItemBody }[]
+  soul: string | null
+  memoryAtStart: string | null
+  tagged: { text: string; kept: BotMemoryChange }
+  edited: boolean
+  alone: () => Promise<boolean>
+  record: Pick<BotMemoryRecord, 'changedBesides' | 'version'>
+}): Promise<Partial<Omit<BotTurnGiven, 'botId' | 'folder'>>> {
+  const {
+    entry,
+    current,
+    since,
+    scanned,
+    turn,
+    soul,
+    memoryAtStart,
+    tagged,
+    edited,
+    alone,
+    record
+  } = input
+  const soulWritten = await turnWroteHomeFile(
+    since,
+    turn,
+    'SOUL.md',
+    entry.folder,
+    entry.launchDirectory
+  )
+  const memory = fingerprint(tagged.text)
+  const changed =
+    memoryAtStart !== null &&
+    memory !== memoryAtStart &&
+    isEmptyBotMemoryChange(tagged.kept) &&
+    edited
+  const isAlone = changed && (await alone())
+  const now = current()
+  const ownMemory =
+    isAlone &&
+    now.memory !== null &&
+    memoryAtStart === now.memory &&
+    !record.changedBesides(entry.botId, input.sessionId, now.memoryRecord)
+  return {
+    scannedThrough: scanned,
+    ...(soulWritten ? { soul: fingerprint(soul) } : {}),
+    ...(ownMemory
+      ? {
+          memory,
+          memoryText: botMemoryKnown(now.memoryText, tagged.text),
+          memoryRecord: record.version(entry.botId)
+        }
+      : {})
   }
 }

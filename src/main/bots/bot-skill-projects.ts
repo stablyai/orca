@@ -1,7 +1,9 @@
 // The projects a bot links for skills: which skills each has, read on this host, and the bot's one
 // skill-only folder its chats load them from.
-import { lstat, mkdir, open, readdir, realpath, rm, symlink } from 'node:fs/promises'
+import { lstat, open, readdir, realpath, rmdir, symlink, unlink } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
+import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
+import { withPinnedRealDirectory } from './bot-home-physical-containment'
 import type { Bot } from '../../shared/bot-types'
 import type { BotSkillProjectView } from '../../shared/bots/bot-skill-projects'
 import type { Repo } from '../../shared/repository/repo-types'
@@ -125,36 +127,55 @@ function skillLinks(skills: readonly ScannedSkill[]): Map<string, string> {
 
 /** Makes one skills folder hold exactly these links, in place, so an agent watching it sees the
  *  change; anything there that isn't a link is left alone. */
-async function syncLinks(skillsDir: string, links: ReadonlyMap<string, string>): Promise<void> {
-  await mkdir(skillsDir, { recursive: true })
-  const present = new Set<string>()
-  for (const entry of await readdir(skillsDir, { withFileTypes: true })) {
-    if (!entry.isSymbolicLink()) {
-      continue
-    }
-    const path = join(skillsDir, entry.name)
-    const target = links.get(entry.name)
-    if (target !== undefined && (await realpath(path).catch(() => null)) === target) {
-      present.add(entry.name)
-    } else {
-      await rm(path, { force: true })
-    }
-  }
-  for (const [link, target] of links) {
-    if (present.has(link)) {
-      continue
-    }
-    const path = join(skillsDir, link)
-    await symlink(target, path, process.platform === 'win32' ? 'junction' : 'dir').catch(
-      async (error: NodeJS.ErrnoException) => {
-        // Taken counts only when it is this link (another Orca process made it); anything else
-        // there is left alone, and the sync fails so the chat gets the list instead.
-        if (error.code !== 'EEXIST' || (await realpath(path).catch(() => null)) !== target) {
-          throw error
+async function syncLinks(
+  skillsDir: string,
+  managedRoot: string,
+  links: ReadonlyMap<string, string>
+): Promise<void> {
+  await withPinnedRealDirectory(
+    skillsDir,
+    managedRoot,
+    async (pinnedDir) => {
+      const present = new Set<string>()
+      for (const entry of await readdir(pinnedDir, { withFileTypes: true })) {
+        if (!entry.isSymbolicLink()) {
+          continue
+        }
+        const path = join(pinnedDir, entry.name)
+        const target = links.get(entry.name)
+        if (target !== undefined && (await realpath(path).catch(() => null)) === target) {
+          present.add(entry.name)
+        } else {
+          await unlink(path).catch(async (err: unknown) => {
+            const code = errnoCodeOrUnknown(err)
+            if (code === 'EPERM' || code === 'EISDIR' || code === 'EACCES') {
+              await rmdir(path).catch((rmdirErr: unknown) => {
+                if (errnoCodeOrUnknown(rmdirErr) !== 'ENOENT') {
+                  throw rmdirErr
+                }
+              })
+            } else if (code !== 'ENOENT') {
+              throw err
+            }
+          })
         }
       }
-    )
-  }
+      for (const [link, target] of links) {
+        if (present.has(link)) {
+          continue
+        }
+        const path = join(pinnedDir, link)
+        await symlink(target, path, process.platform === 'win32' ? 'junction' : 'dir').catch(
+          async (error: NodeJS.ErrnoException) => {
+            if (error.code !== 'EEXIST' || (await realpath(path).catch(() => null)) !== target) {
+              throw error
+            }
+          }
+        )
+      }
+    },
+    { syncAfter: true }
+  )
 }
 
 const syncing = new Map<string, Promise<unknown>>()
@@ -215,26 +236,59 @@ export async function linkedSkillListing(
  * instructions. Kept in place, so a running Claude or Codex loads a linked project's skills, and
  * drops an unlinked one's, without a restart.
  */
+export type BotOwnSkillSource = {
+  name: string
+  repoPath: string
+  shared: readonly ScannedSkill[]
+  claudeOnly?: readonly ScannedSkill[]
+  agentsOnly?: readonly ScannedSkill[]
+  listedSkills?: readonly ScannedSkill[]
+}
+
 export async function linkedSkillProjects(
   bot: Pick<Bot, 'skillProjects'>,
   repos: readonly Repo[],
-  folder: string
+  folder: string,
+  ownSource?: BotOwnSkillSource
 ): Promise<LinkedSkills> {
   // Rejects when the folder can't be brought up to date, so no caller takes a partial list.
   const scanned = await serialized(folder, async () => {
     const projects = await scanLinkedProjects(bot.skillProjects ?? [], repos)
-    const links = skillLinks(projects.flatMap((project) => project.skills))
-    await syncLinks(join(folder, 'skills'), links)
-    await syncLinks(join(folder, '.claude', 'skills'), links)
+    const projectSkills = projects.flatMap((project) => project.skills)
+    const agentsLinks = skillLinks([
+      ...(ownSource?.shared ?? []),
+      ...(ownSource?.agentsOnly ?? []),
+      ...projectSkills
+    ])
+    const claudeLinks = skillLinks([
+      ...(ownSource?.shared ?? []),
+      ...(ownSource?.claudeOnly ?? []),
+      ...projectSkills
+    ])
+    const managedRoot = dirname(folder)
+    await syncLinks(join(folder, 'skills'), managedRoot, agentsLinks)
+    await syncLinks(join(folder, '.claude', 'skills'), managedRoot, claudeLinks)
     return projects
   })
+  const listedOwn = ownSource?.listedSkills ?? ownSource?.shared ?? []
   return {
     root: { skillsRoot: join(folder, 'skills'), pluginDir: folder, linksOut: true },
-    projects: scanned.map(({ repo, skills }) => ({
-      name: repo.displayName,
-      repoPath: repo.path,
-      skills: skills.map(({ folder: _folder, ...skill }) => skill)
-    }))
+    projects: [
+      ...(ownSource && listedOwn.length > 0
+        ? [
+            {
+              name: ownSource.name,
+              repoPath: ownSource.repoPath,
+              skills: listedOwn.map(({ folder: _folder, ...skill }) => skill)
+            }
+          ]
+        : []),
+      ...scanned.map(({ repo, skills }) => ({
+        name: repo.displayName,
+        repoPath: repo.path,
+        skills: skills.map(({ folder: _folder, ...skill }) => skill)
+      }))
+    ]
   }
 }
 

@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
@@ -13,7 +12,13 @@ import { BotAvatarColorSchema } from '../../shared/bots/bot-avatar-color'
 import { BotStoredOutfitSchema } from '../../shared/bots/bot-avatar-outfit'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
-import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
+import {
+  assertPathInsideBotHome,
+  type BotHomeFilesystem,
+  botHomeFolder,
+  joinBotHomePath,
+  writeBotHome
+} from './bot-home'
 
 type RevisionHomes = { filesystem: BotHomeFilesystem; botsRoot: () => string }
 type Workspaces = () => readonly FolderWorkspace[]
@@ -38,7 +43,7 @@ const homePicture = lazyZodSchema(() =>
 )
 
 export async function readBotHomePicture(homes: RevisionHomes, bot: Bot): Promise<HomePicture> {
-  const path = join(botHomeFolder(bot, homes.botsRoot()), 'bot.json')
+  const path = joinBotHomePath(botHomeFolder(bot, homes.botsRoot()), 'bot.json')
   const text = await homes.filesystem.readText(path).catch(() => null)
   let record: unknown
   try {
@@ -167,7 +172,20 @@ export async function writeBotAvatarImage(
   } else {
     delete next.generatedOverMascot
   }
-  await homes.filesystem.writeBytes(join(folder, BOT_AVATAR_FILE), png)
-  await writeBotHome(homes.filesystem, folder, next)
+  const botsRoot = homes.botsRoot()
+  const avatarPath = joinBotHomePath(folder, BOT_AVATAR_FILE)
+  assertPathInsideBotHome(folder, avatarPath, botsRoot)
+  const previousPng = await homes.filesystem.readBytes(avatarPath)
+  await homes.filesystem.writeBytes(avatarPath, png)
+  try {
+    await writeBotHome(homes.filesystem, folder, next, undefined, botsRoot)
+  } catch (error) {
+    await (
+      previousPng
+        ? homes.filesystem.writeBytes(avatarPath, previousPng)
+        : homes.filesystem.removeTree(avatarPath)
+    ).catch(() => undefined)
+    throw error
+  }
   return next
 }

@@ -1,6 +1,8 @@
 // Records a worker a bot started, under the conversation or chat its turn came from.
 import type { Bot } from '../../shared/bot-types'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { botOfHome } from './bot-home-membership'
+import { botOfSession } from './bot-session-tabs'
 import type { BotTurnAddress, BotWorkRecord } from './bot-work-record'
 import type { BotWorkHost } from './bot-work-store'
 
@@ -18,7 +20,14 @@ export function prepareBotWorkerStart(
 ): (start: { taskId: string; dispatchId: string }) => void {
   const turn = Promise.resolve()
     .then(async (): Promise<BotTurnAddress | null> => {
-      const bot = botOfHome(runtime.bots, callerSession)
+      const explicitBotId = callerSession
+        ? getStructuredAgentSessionHost()?.deps.store.getConversation(callerSession.sessionId)
+            ?.botId
+        : undefined
+      const bot = callerSession
+        ? (botOfSession(runtime.bots, callerSession.sessionId) ??
+          (explicitBotId ? null : botOfHome(runtime.bots, callerSession)))
+        : null
       if (!bot || !callerSession) {
         return null
       }

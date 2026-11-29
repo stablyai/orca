@@ -30,18 +30,15 @@ import '../../../../../native-chat/agent-session-wire/options/structured-agent-s
 import { structuredAgentSessionOptionOverridesRefusal } from '../../../../../native-chat/agent-session-wire/options/structured-agent-session-option-intent'
 import type { StructuredAgentSessionCreateOptions } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-create'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import {
-  captureStructuredAgentCliSource,
-  type StructuredAgentCliSourceEvidence
-} from '../../../../../native-chat/conversation-adoption/structured-agent-cli-source'
+import type { StructuredAgentCliSourceEvidence } from '../../../../../native-chat/conversation-adoption/structured-agent-cli-source'
 import type { StructuredAgentId } from '../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { structuredAgentSessionClosedBeforeCreate } from './structured-agent-session-close-before-create'
 import type { ChatTabPlacement } from '../../../../session-tabs/chat/agent-session-tab-layout'
 
-export type PreparedStructuredAgentSessionCreate = {
-  host: StructuredAgentSessionHost
+export type PreparedStructuredAgentSessionCreate<H = StructuredAgentSessionHost> = {
+  host: H
   attachParams: AgentSessionAttachParams
   hostLaunchDirectory?: string
   catalogModels?: StructuredAgentSessionCreateOptions['catalogModels']
@@ -51,16 +48,25 @@ export type PreparedStructuredAgentSessionCreate = {
   atRest?: StructuredAgentSessionCreateOptions
 }
 
-export { structuredAgentSessionCreateIntentFingerprint } from './structured-agent-session-create-intent'
-import { structuredAgentSessionCreateIntentFingerprint } from './structured-agent-session-create-intent'
+import {
+  resolveCreateCliSourceEvidence,
+  structuredAgentSessionCreateIntentFingerprint,
+  type PrepareStructuredAgentSessionCreateHost,
+  type PrepareStructuredAgentSessionCreateRuntime
+} from './structured-agent-session-create-intent'
+export { structuredAgentSessionCreateIntentFingerprint }
 
 /** Run throwing pre-commit work inside resolveUncommittedStructuredCreate so clients receive a no-effects refusal. */
-export async function prepareStructuredAgentSessionCreateForWorktree(args: {
-  runtime: OrcaRuntimeService
+export async function prepareStructuredAgentSessionCreateForWorktree<
+  H extends PrepareStructuredAgentSessionCreateHost = StructuredAgentSessionHost
+>(args: {
+  runtime: PrepareStructuredAgentSessionCreateRuntime
   /** Installs the host lazily; called at the same point the RPC handler always installed it. */
-  ensureHost: () => Promise<StructuredAgentSessionHost>
+  ensureHost: () => Promise<H>
   envelope: AgentSessionMutationEnvelope
   worktree: string
+  workingDirectory?: string
+  botId?: string
   agent: StructuredAgentId
   caller: StructuredAgentSessionCaller
   forkFrom?: { sessionId: string; throughItemId: string }
@@ -76,27 +82,28 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   userConversationName?: string
   beforeFirstMessage?: () => void | Promise<void>
   beforeDelivery?: () => boolean
-}): Promise<PreparedStructuredAgentSessionCreate> {
+}): Promise<PreparedStructuredAgentSessionCreate<H>> {
   const fork = args.forkFrom
   if (fork && (args.resumeFrom || args.options || args.optionsMode || args.atRest !== true)) {
     throw agentSessionRefusalError('agent_session_operation_invalid', {
       reason: 'requestMalformed'
     })
   }
-  const structuredAgentCliSourceEvidence =
-    args.structuredAgentCliSourceEvidence ??
-    (args.resumeFrom?.cliSource
-      ? captureStructuredAgentCliSource(
-          () => args.runtime.getAgentProviderSessionRows(),
-          args.resumeFrom.cliSource,
-          (source) => args.runtime.getStructuredAgentCliSourceRoute(source)
-        )
-      : undefined)
+  const structuredAgentCliSourceEvidence = resolveCreateCliSourceEvidence(
+    args.runtime,
+    args.resumeFrom,
+    args.structuredAgentCliSourceEvidence
+  )
   // Adoption replay may need the record loaded from disk before source discovery can be skipped.
   let host = args.resumeFrom || args.forkFrom ? await args.ensureHost() : null
+  const workingDirectoryFields = args.workingDirectory
+    ? { workingDirectory: args.workingDirectory }
+    : {}
   const resolved = await args.runtime.resolveStructuredAgentSessionCreateIntent({
     envelope: args.envelope,
     worktree: args.worktree,
+    ...workingDirectoryFields,
+    ...(args.botId ? { botId: args.botId } : {}),
     agent: args.agent,
     callerKey: args.caller.callerKey,
     structuredAgentCliSourceEvidence,
@@ -106,7 +113,11 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   const attachFingerprint = computeAgentSessionPayloadFingerprint({
     method: 'agentSession.attach',
     sessionId: args.envelope.sessionId,
-    fields: attachFingerprintFields({ ...resolved, envelope: args.envelope })
+    fields: attachFingerprintFields({
+      ...resolved,
+      ...workingDirectoryFields,
+      envelope: args.envelope
+    })
   })
   host ??= await args.ensureHost()
   const priorOperation =
@@ -148,6 +159,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     ...(hostLaunchDirectory ? { hostLaunchDirectory } : {}),
     attachParams: {
       ...resolvedAttach,
+      ...workingDirectoryFields,
       ...(picked ? { options: picked } : {}),
       ...(args.tabId ? { surfaceTabId: args.tabId } : {}),
       provider: resolved.provider,
@@ -190,11 +202,18 @@ export async function commitStructuredAgentSessionCreate(args: {
 }): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   const prepared = withCreateTabPerson(args.runtime, args.prepared, args.person, args)
   const tab = prepared.tab
-  const tabPlace = {
-    ...(args.capture ? { capture: args.capture } : {}),
-    ...(args.placedByWindow ? { placedByWindow: true } : {}),
-    ...(args.tabPlacement ? { placement: args.tabPlacement } : {})
-  }
+  const publishSessionTab = (sessionId: string, tabId?: string) =>
+    args.runtime.publishStructuredAgentSessionTab({
+      person: tab!.person,
+      workspaceId: tab!.workspaceId,
+      sessionId,
+      agent: tab!.agent,
+      activate: args.activate,
+      ...(args.capture ? { capture: args.capture } : {}),
+      ...(args.placedByWindow ? { placedByWindow: true } : {}),
+      ...(args.tabPlacement ? { placement: args.tabPlacement } : {}),
+      ...(tabId ? { tabId } : {})
+    })
   if (prepared.atRest) {
     return prepared.host.create(args.caller, prepared.attachParams, {
       ...prepared.atRest,
@@ -210,23 +229,10 @@ export async function commitStructuredAgentSessionCreate(args: {
               const tableId =
                 prepared.attachParams.surfaceTabId ?? structuredAgentSessionTabId(sessionId)
               args.capture?.({ tableId, presentation: { raw: null, saved: [] } })
-              if (
-                ORCA_LAYOUT_OWNER_IS_MAIN &&
+              return ORCA_LAYOUT_OWNER_IS_MAIN &&
                 structuredAgentSessionClosedBeforeCreate(sessionId)
-              ) {
-                return Promise.resolve()
-              }
-              return args.runtime.publishStructuredAgentSessionTab({
-                person: tab.person,
-                workspaceId: tab.workspaceId,
-                sessionId,
-                agent: tab.agent,
-                activate: args.activate,
-                ...tabPlace,
-                ...(prepared.attachParams.surfaceTabId
-                  ? { tabId: prepared.attachParams.surfaceTabId }
-                  : {})
-              })
+                ? Promise.resolve()
+                : publishSessionTab(sessionId, prepared.attachParams.surfaceTabId)
             }
           }
         : {})
@@ -236,7 +242,7 @@ export async function commitStructuredAgentSessionCreate(args: {
     ...(prepared.hostLaunchDirectory ? { hostLaunchDirectory: prepared.hostLaunchDirectory } : {}),
     ...(prepared.catalogModels ? { catalogModels: prepared.catalogModels } : {})
   })
-  if (!result.ok || !prepared.tab) {
+  if (!result.ok || !tab) {
     return result
   }
   const surfaceTabId =
@@ -252,15 +258,7 @@ export async function commitStructuredAgentSessionCreate(args: {
     return result
   }
   try {
-    await args.runtime.publishStructuredAgentSessionTab({
-      person: prepared.tab.person,
-      workspaceId: prepared.tab.workspaceId,
-      sessionId: result.value.sessionId,
-      agent: prepared.tab.agent,
-      activate: args.activate,
-      ...tabPlace,
-      ...(surfaceTabId ? { tabId: surfaceTabId } : {})
-    })
+    await publishSessionTab(result.value.sessionId, surfaceTabId)
   } catch (error) {
     prepared.host.deps.logger.warn('publishing the tab of a created chat failed', {
       scope: 'create-tab-publication',
@@ -287,6 +285,8 @@ export async function createStructuredAgentSessionForWorktree(args: {
   caller: StructuredAgentSessionCaller
   envelope: AgentSessionMutationEnvelope
   worktree: string
+  workingDirectory?: string
+  botId?: string
   agent: StructuredAgentId
   activate: boolean
   optionsMode?: 'replace-model-selection'

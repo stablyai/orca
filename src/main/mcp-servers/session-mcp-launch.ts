@@ -87,6 +87,7 @@ export async function sessionMcpLaunchTools(
   deps: {
     relay?: Pick<BotToolRelay, 'grant'> & Partial<Pick<BotToolRelay, 'hostRevocationGeneration'>>
     hostFolder?: string
+    botHomePath?: string
     relays?: boolean
     /** The launch attempt the tools are for; its front pin is its own. */
     spawnToken?: string
@@ -108,7 +109,8 @@ export async function sessionMcpLaunchTools(
       : {}
   if (bot) {
     const hostGen = relay.hostRevocationGeneration?.(bot.id)
-    const own = await readBotLaunchServers(launchDirectory)
+    const botFolder = deps.botHomePath ?? launchDirectory
+    const own = await readBotLaunchServers(botFolder)
     // A bot's home isn't one of the user's workspaces: it follows the "later" workspace default.
     const read = bot.hostMcpServers
       ? await hostServersFor(record.provider, { key: null }, deps.hostFolder)
@@ -123,7 +125,7 @@ export async function sessionMcpLaunchTools(
     const tools = await SessionMcpTools.for(
       relay,
       {
-        bot: { botId: bot.id, folder: launchDirectory },
+        bot: { botId: bot.id, folder: botFolder },
         agent: record.provider,
         ...keep,
         ...(hostGen === undefined ? {} : { hostRevocationGeneration: hostGen })

@@ -7,11 +7,11 @@ import type * as FsPromises from 'node:fs/promises'
 import type * as HostListLaunch from './mcp-host-list-launch'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
+import type * as WinSecurityAddon from '../../shared/secure-storage/windows-security-addon'
 import { botToolCredentialsPath, useBotToolCredentialsRoot } from '../bots/bot-tool-credentials'
-import { botToolsPath } from '../bots/bot-tools-path'
 import { changeBotToolEntries } from '../bots/bot-tools-file'
 import { removeMcpServer, setMcpServerAgentEnabled } from './mcp-host-list'
 import {
@@ -50,9 +50,35 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
   return {
     ...actual,
+    open: (...args: Parameters<typeof actual.open>) => {
+      reads.paths.push(String(args[0]))
+      return actual.open(...args)
+    },
     readFile: (...args: Parameters<typeof actual.readFile>) => {
       reads.paths.push(String(args[0]))
       return actual.readFile(...args)
+    }
+  }
+})
+vi.mock('../../shared/secure-storage/windows-security-addon', async (importOriginal) => {
+  const actual = await importOriginal<typeof WinSecurityAddon>()
+  return {
+    ...actual,
+    loadWindowsSecurityAsync: async () => {
+      const loaded = await actual.loadWindowsSecurityAsync()
+      if ('error' in loaded) {
+        return loaded
+      }
+      return {
+        ...loaded,
+        addon: {
+          ...loaded.addon,
+          readFileWithDacl: (...args: Parameters<typeof loaded.addon.readFileWithDacl>) => {
+            reads.paths.push(String(args[0]))
+            return loaded.addon.readFileWithDacl(...args)
+          }
+        }
+      }
     }
   }
 })
@@ -125,7 +151,8 @@ async function readsAfterOneWrite(chats: number): Promise<{ list: number; store:
     expect(await sessionLaunchToolsChanged(chat.launched, chat.delivered)).toBe(false)
   }
   const count = (path: string) => reads.paths.filter((read) => read === path).length
-  return { list: count(botToolsPath(folder)), store: count(botToolCredentialsPath(folder)) }
+  const listReads = reads.paths.filter((read) => basename(read) === 'bot-tools.json').length
+  return { list: listReads, store: count(botToolCredentialsPath(folder)) }
 }
 
 it('reads the host list and its credential store once per write, not once per warm chat', async () => {

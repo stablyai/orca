@@ -44,7 +44,8 @@ export function runtimeLookAroundRunner(runtime: OrcaRuntimeService): BotLookAro
     unsettled: runtime.unsettledBotSessions,
     store: runtime.lookAround,
     hadConversation: async (bot) =>
-      (await runtime.listChatSessionTabs(folderWorkspaceKey(bot.folderWorkspaceId))).length > 0,
+      (await runtime.listChatSessionTabs(folderWorkspaceKey(bot.folderWorkspaceId))).length > 0 ||
+      (runtime.botChatTreeIndex?.base(bot).chats.size ?? 0) > 0,
     sessions: runtimeBotAutomationSessions(runtime),
     stopTurn: botTurns.stop,
     turnRunning: botTurns.running,

@@ -1,11 +1,16 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import type { OrchestrationEntryCaller } from '../addressing/orchestration-caller-identity'
+import {
+  sessionCallerOf,
+  type OrchestrationEntryCaller
+} from '../addressing/orchestration-caller-identity'
 import { OrchestrationError } from '../orchestration-error'
 import { readCallerStoreInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
 import type { CrossStoreParentRef } from '../../../../shared/worktree/lineage-types'
 import { supportsCrossStoreLineage } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { isInBotHome } from '../../../bots/bot-home-membership'
+import { botOfSession } from '../../../bots/bot-session-tabs'
 import { resolveDispatchCallerWorktreeId } from '../../rpc/methods/orchestration/orchestration-caller-workspace'
 
 /**
@@ -41,6 +46,9 @@ export async function resolveFederatedChildParent(args: {
   }
   // Orchestration's caller authority picks the workspace; the shared builder verifies and names it.
   // A caller it can't place starts top-level, as new-top-level always did.
+  const callerSessionId = sessionCallerOf(args.callerSession)?.orcaSessionId
+  const callerBot =
+    callerSessionId !== undefined ? botOfSession(runtime.bots, callerSessionId) : null
   const callerId = await resolveDispatchCallerWorktreeId(
     runtime,
     args.from,
@@ -51,24 +59,26 @@ export async function resolveFederatedChildParent(args: {
     }
     throw error
   })
+  const parentId =
+    topLevel && callerBot ? folderWorkspaceKey(callerBot.folderWorkspaceId) : callerId
   if (
-    callerId === undefined ||
-    (topLevel && !isInBotHome(runtime.bots, { workspaceId: callerId }))
+    parentId === undefined ||
+    (topLevel && !callerBot && !isInBotHome(runtime.bots, { workspaceId: parentId }))
   ) {
     return undefined
   }
   const notNested = async (why: string) => {
     const name = await runtime
-      .showManagedWorktree(`id:${callerId}`)
+      .showManagedWorktree(`id:${parentId}`)
       .then((worktree) => worktree.displayName || worktree.id)
-      .catch(() => callerId)
+      .catch(() => parentId)
     return { warning: `Not nested under ${name}: ${why}, so the worktree was created top-level.` }
   }
   if (!supportsCrossStoreLineage(args.serverCapabilities)) {
     return notNested(`${args.serverName} needs an Orca update to nest across machines`)
   }
   const resolved = await runtime.resolveCallerParentForAnotherStore(
-    { envParentWorkspace: `id:${callerId}` },
+    { envParentWorkspace: `id:${parentId}` },
     await readCallerStoreInstallationId(runtime.getRuntimeId(), getCanonicalUserDataPath())
   )
   if ('reason' in resolved) {

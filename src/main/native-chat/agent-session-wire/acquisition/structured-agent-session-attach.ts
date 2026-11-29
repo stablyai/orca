@@ -45,6 +45,9 @@ import { structuredAgentSessionRefusalMessage } from '../operations/structured-a
 /** Clients cannot assert spawn tokens, claim keys or owner death; only host observations grant authority. */
 export type AgentSessionAttachParams = {
   envelope: AgentSessionMutationEnvelope
+  botId?: string
+  /** Host-resolved explicit launch directory on acquired creates; excluded from wire AttachParams. */
+  workingDirectory?: string
   location: AgentSessionExecutionLocation
   provider: StructuredAgentId
   agent: StructuredAgentId
@@ -94,6 +97,8 @@ export type AgentSessionAttachAuthority = {
 /** Exclude transient spawn/probe evidence and re-resolved defaults so unknown-outcome retries still replay. */
 export function attachFingerprintFields(params: AgentSessionAttachParams): Record<string, unknown> {
   return {
+    ...(params.botId ? { botId: params.botId } : {}),
+    ...(params.workingDirectory ? { workingDirectory: params.workingDirectory } : {}),
     location: params.location,
     provider: params.provider,
     agent: params.agent,
@@ -213,6 +218,7 @@ export function reserveRequestFor(input: {
   const { params, authority } = input
   return {
     sessionId: input.sessionId,
+    ...(params.botId ? { botId: params.botId } : {}),
     location: params.location,
     provider: params.provider,
     accountHome: params.accountHome,

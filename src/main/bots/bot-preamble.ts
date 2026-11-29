@@ -1,6 +1,5 @@
-// What every session in a bot's home is told before its first message: who it is, what it remembers, and how it works.
+// What every session of a bot is told before its first message: who it is, what it remembers, and how it works.
 import { AGENT_STATUS_RULE } from '../../shared/orchestration/mailbox/agent-status-rule'
-import { join } from 'node:path'
 import { isBotAgent, type Bot, type BotAgent } from '../../shared/bot-types'
 import { BOT_MEMORY_INDEX_LINE_CAP, loadedBotMemoryLines } from '../../shared/bot-memory-lines'
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
@@ -8,11 +7,18 @@ import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
 import { BOT_ITEMS_UI_READY } from '../../shared/bot-items-ui'
 import { workflowWaitRecipe } from '../../shared/automation-workflow-wait-recipe'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { BOT_SHELL_QUOTING, type BotHomeFilesystem, localBotHomeFilesystem } from './bot-home'
 import { botBackgroundCompletionStartsTurn } from './bot-background-completion-wakeup'
 import { teamSharingOn } from './team-share/team-sharing-switch'
 import { ORCA_CLI_SHELL_LAUNCHER } from '../../shared/cli/orca-cli-display-command'
 import { windowsSandboxCliEscalationRule } from '../../shared/cli/windows-sandbox-cli-escalation'
+import {
+  BOT_SHELL_QUOTING,
+  type BotHomeFilesystem,
+  botHomeFolder,
+  joinBotHomePath,
+  localBotHomeFilesystem,
+  sameBotHostPath
+} from './bot-home'
 
 // Windows shells don't expand the launcher's form.
 export const BOT_ORCA_CLI = process.platform === 'win32' ? 'orca' : ORCA_CLI_SHELL_LAUNCHER
@@ -169,10 +175,18 @@ export function buildBotPreamble(input: {
   agent: BotAgent
   soul: string | null
   memory: string | null
+  botHomePath?: string
+  workingDirectory?: string
 }): string {
   const { tools, rules } = botRulesSections(input.agent)
+  const decoupled =
+    Boolean(input.botHomePath && input.workingDirectory) &&
+    !sameBotHostPath(input.botHomePath!, input.botHomePath!, input.workingDirectory!)
+  const identityLine = decoupled
+    ? `You are ${input.name}, a bot that runs in Orca. Your home is ${input.botHomePath}; this session runs in ${input.workingDirectory}. Keep SOUL.md, MEMORY.md, memory/ and your own skills in ${input.botHomePath}, never in ${input.workingDirectory}.`
+    : `You are ${input.name}, a bot that runs in Orca. Your home is the current folder.`
   return [
-    `You are ${input.name}, a bot that runs in Orca. Your home is the current folder.`,
+    identityLine,
     tools,
     `## SOUL.md\n\n${input.soul?.trim() || '(empty)'}`,
     botNameLine(input.name),
@@ -212,8 +226,8 @@ export async function readBotHomeFiles(
   folder: string
 ): Promise<BotHomeFiles> {
   const [soul, memory] = await Promise.all([
-    fs.readText(join(folder, 'SOUL.md')),
-    fs.readText(join(folder, 'MEMORY.md'))
+    fs.readText(joinBotHomePath(folder, 'SOUL.md')),
+    fs.readText(joinBotHomePath(folder, 'MEMORY.md'))
   ])
   return { soul, memory }
 }
@@ -222,38 +236,54 @@ export async function readBotHomeFiles(
 export async function readBotPreamble(
   fs: Pick<BotHomeFilesystem, 'readText'>,
   bot: Pick<Bot, 'name' | 'agent'>,
-  folder: string,
-  onRead?: (files: BotHomeFiles) => void
+  botHomePath: string,
+  onRead?: (files: BotHomeFiles) => void,
+  workingDirectory?: string
 ): Promise<string> {
-  const files = await readBotHomeFiles(fs, folder)
+  const files = await readBotHomeFiles(fs, botHomePath)
   onRead?.(files)
-  return buildBotPreamble({ name: bot.name, agent: bot.agent, ...files })
+  return buildBotPreamble({
+    name: bot.name,
+    agent: bot.agent,
+    ...files,
+    botHomePath,
+    workingDirectory
+  })
 }
 
-/** The preamble for a session in a bot's home workspace, read from the folder it runs in; null elsewhere. */
+/** The preamble for a bot's session, read strictly from its Bot Home folder; null for non-bot sessions. */
 export async function botSessionPreamble<
-  B extends Pick<Bot, 'name' | 'agent' | 'folderWorkspaceId'>
+  B extends Pick<Bot, 'name' | 'agent' | 'folderWorkspaceId'> & Partial<Pick<Bot, 'id' | 'folder'>>
 >(
   bots: readonly B[],
   session: {
     sessionId?: string
+    botId?: string
     workspaceId: string
     launchDirectory: string
+    botHomePath?: string
     /** The agent the session started on: its workers start on it too. */
     provider?: string
   },
   fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem,
-  /** `agent` is the one the preamble was rendered for. */
-  onRead?: (bot: B, files: BotHomeFiles, agent: BotAgent) => void
+  /** `agent` is the one the preamble was rendered for; `botHomePath` is the resolved Bot Home folder. */
+  onRead?: (bot: B, files: BotHomeFiles, agent: BotAgent, botHomePath: string) => void
 ): Promise<string | null> {
-  const bot = bots.find(
-    (entry) => folderWorkspaceKey(entry.folderWorkspaceId) === session.workspaceId
-  )
+  const bot = session.botId
+    ? bots.find((entry) => entry.id === session.botId)
+    : bots.find((entry) => folderWorkspaceKey(entry.folderWorkspaceId) === session.workspaceId)
   if (!bot) {
     return null
   }
+  const homePath =
+    session.botHomePath ??
+    (bot.folder ? botHomeFolder({ folder: bot.folder }) : session.launchDirectory)
   const agent = botSessionAgent(bot.agent, session.provider)
-  return readBotPreamble(fs, { name: bot.name, agent }, session.launchDirectory, (files) =>
-    onRead?.(bot, files, agent)
+  return readBotPreamble(
+    fs,
+    { name: bot.name, agent },
+    homePath,
+    (files) => onRead?.(bot, files, agent, homePath),
+    session.launchDirectory
   )
 }

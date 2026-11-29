@@ -2,6 +2,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
+import * as botHome from '../../../bots/bot-home'
 import { cliWithLaunchTools } from '../../../bots/bot-launch-tools'
 import type { BotToolsCli } from '../../../bots/bot-tools-host'
 import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
@@ -62,13 +63,15 @@ describe('bots.tools.setHostMcpServers', () => {
   })
 
   it('never restores a revoked host MCP relay grant from a stale bot snapshot or pre-revocation home', async () => {
-    const botFolder = join(tmpdir(), 'orca-test-bot-scout')
+    const botsRoot = join(tmpdir(), 'orca-test-bots-root')
+    vi.spyOn(botHome, 'botsRootFolder').mockReturnValue(botsRoot)
+    const botFolder = join(botsRoot, 'orca-test-bot-scout')
     const hostFolder = join(tmpdir(), 'orca-test-host-mcp')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: botToolsHome reads only id, agent, folder and hostMcpServers.
     let liveBot = {
       id: 'scout',
       agent: 'grok',
-      folder: botFolder,
+      folder: 'orca-test-bot-scout',
       hostMcpServers: true
     } as unknown as Bot
     const staleBot = liveBot
