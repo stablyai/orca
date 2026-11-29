@@ -6,7 +6,7 @@ import type { TuiAgentConfig } from './tui-agent-config-types'
 export function requireTuiAgentConfig(agent: TuiAgent): TuiAgentConfig {
   if (!isTuiAgent(agent)) {
     throw new Error(
-      `Unknown agent "${String(agent)}". This version of Orca has no such agent — pick a different agent and try again.`
+      `Unknown agent "${String(agent)}". This version of Kairo has no such agent — pick a different agent and try again.`
     )
   }
   return TUI_AGENT_CONFIG[agent]

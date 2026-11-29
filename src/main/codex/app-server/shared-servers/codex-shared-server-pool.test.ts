@@ -117,7 +117,7 @@ describe('shared Codex app-servers', () => {
     expect(askedB).toEqual(['account/chatgptAuthTokens/refresh'])
   })
 
-  it("gives each chat's threads that chat's own Orca identity, not the server's", async () => {
+  it("gives each chat's threads that chat's own Kairo identity, not the server's", async () => {
     const { servers, pool } = fakeCodex()
     const launchA = launch()
     const launchB = launch()

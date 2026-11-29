@@ -155,8 +155,8 @@ describe('moving a download into Downloads on a volume without hard links', () =
   it.each<[string, Trouble, 'atTrouble' | 'onInspect']>([
     ['write fails, saved as it fails', { write: true }, 'atTrouble'],
     ['close fails, saved as it fails', { close: true }, 'atTrouble'],
-    ['write fails, saved when Orca looks at the name', { write: true }, 'onInspect'],
-    ['close fails, saved when Orca looks at the name', { close: true }, 'onInspect']
+    ['write fails, saved when Kairo looks at the name', { write: true }, 'onInspect'],
+    ['close fails, saved when Kairo looks at the name', { close: true }, 'onInspect']
   ])(
     'never removes a file another app saved under the name (%s)',
     async (_name, trouble, moment) => {

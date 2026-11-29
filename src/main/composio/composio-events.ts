@@ -177,7 +177,7 @@ export class ComposioEvents {
         }
         if (!current || !(await this.pointsAt(live, current.url))) {
           throw new Error(
-            'Composio doesn’t send its events to Orca yet. Paste the URL into your project’s Webhooks in Composio, then choose Done.'
+            'Composio doesn’t send its events to Kairo yet. Paste the URL into your project’s Webhooks in Composio, then choose Done.'
           )
         }
         await api.turnOnTrigger(composioUserOfBot(botId), trigger, config)

@@ -11,7 +11,7 @@ export function ownerOnly(context: RpcContext, refusal: string): void {
 }
 
 export function botItemOwnerActor(context: RpcContext): BotItemOwnerActor {
-  ownerOnly(context, 'Only your owner changes items this way, in Orca.')
+  ownerOnly(context, 'Only your owner changes items this way, in Kairo.')
   context.runtime.bots.assertEnabled()
   return context.pairedDeviceId
     ? { kind: 'owner', device: context.pairedDeviceId }

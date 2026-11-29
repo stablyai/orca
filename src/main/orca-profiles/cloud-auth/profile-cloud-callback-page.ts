@@ -124,7 +124,7 @@ export function orcaCallbackSuccessPage(
  * once the work it waits on is done, which hides the first part (no script runs on these pages).
  */
 export const orcaCallbackReceivedPage = (): string =>
-  `${pageStart('Orca')}${pageMain('Finishing sign-in…', null, 'waiting', 'received')}`
+  `${pageStart('Kairo')}${pageMain('Finishing sign-in…', null, 'waiting', 'received')}`
 
 /** `ok: null` is no outcome yet, e.g. the tab stopped waiting while Orca still finishes. */
 export function orcaCallbackOutcome(outcome: {
@@ -165,12 +165,12 @@ export function orcaCloudCallbackOutcome(outcome: OrcaCloudCallbackOutcome): str
     return orcaCallbackOutcome({
       ok: null,
       heading: 'Orca sign-in was cancelled',
-      line: 'Orca stopped waiting for this sign-in. Return to Orca to sign in again.'
+      line: 'Kairo stopped waiting for this sign-in. Return to Kairo to sign in again.'
     })
   }
   return orcaCallbackOutcome({
     ok: false,
-    heading: 'Orca could not finish signing in',
-    line: `Return to Orca and try again. (${outcome.error})`
+    heading: 'Kairo could not finish signing in',
+    line: `Return to Kairo and try again. (${outcome.error})`
   })
 }

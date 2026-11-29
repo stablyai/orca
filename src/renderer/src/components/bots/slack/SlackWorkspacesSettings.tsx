@@ -156,7 +156,7 @@ function ReconnectDialog({
       setError(
         t(
           'bots.slack.workspaces.otherTeam',
-          'That token is for another workspace. Orca keeps it for that workspace.'
+          'That token is for another workspace. Kairo keeps it for that workspace.'
         )
       )
       return

@@ -79,7 +79,7 @@ export function useZcodePlanCredentials(
         typeof next.zcodeCliConfigured !== 'boolean'
       ) {
         throw new Error(
-          'GLM Coding Plan keys can only be changed in the desktop app on the computer running Orca.'
+          'GLM Coding Plan keys can only be changed in the desktop app on the computer running Kairo.'
         )
       }
       setStatus(next)

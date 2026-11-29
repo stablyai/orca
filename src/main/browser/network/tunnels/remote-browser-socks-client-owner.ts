@@ -167,7 +167,7 @@ export async function assertSocksClientOwnerLookup(listener: string): Promise<vo
     console.warn(`[browser-tunnel] ${lookup.reason}: ${lookup.detail}`)
   }
   throw new Error(
-    `Can't start the ${listener}: Orca can't confirm which account on this computer opens each connection (${lookup.reason}).`
+    `Can't start the ${listener}: Kairo can't confirm which account on this computer opens each connection (${lookup.reason}).`
   )
 }
 

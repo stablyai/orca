@@ -20,12 +20,12 @@ export function hostPermissionRefusedText(
   return kind === 'unverified'
     ? t(
         'components.native-chat.hostPermission.unverified',
-        "Orca couldn't confirm the host's permissions for {{value0}}.",
+        "Kairo couldn't confirm the host's permissions for {{value0}}.",
         { value0: agentLabel }
       )
     : t(
         'components.native-chat.hostPermission.outdatedHost',
-        'This host runs an older Orca that ignores chat permissions, so {{value0}} would run here without asking. Update Orca on this host to use {{value1}}.',
+        'This host runs an older Kairo that ignores chat permissions, so {{value0}} would run here without asking. Update Kairo on this host to use {{value1}}.',
         {
           value0: agentLabel,
           value1: nativeChatPermissionModeLabel(
@@ -41,7 +41,7 @@ export function notifyHostPermissionRefused(agent: TuiAgent, kind: 'refused' | '
   toast.error(
     translate(
       'components.native-chat.hostPermission.launchRefused',
-      'Orca did not start a {{value0}} chat',
+      'Kairo did not start a {{value0}} chat',
       { value0: agentLabel }
     ),
     {

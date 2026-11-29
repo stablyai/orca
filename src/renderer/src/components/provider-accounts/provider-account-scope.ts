@@ -55,11 +55,11 @@ export function getProviderAccountScope(
       target.kind === 'environment'
         ? t(
             'auto.components.settings.providerAccountScope.remoteServerCredentialsNewProjects',
-            'Credentials and account checks for this provider are owned by this remote server. To use another host, change Settings > Remote Orca Servers > New projects open on.'
+            'Credentials and account checks for this provider are owned by this remote server. To use another host, change Settings > Remote Kairo Servers > New projects open on.'
           )
         : t(
             'auto.components.settings.providerAccountScope.localCredentialsNewProjects',
-            'Credentials and account checks for this provider are owned by this desktop client. To use a server, change Settings > Remote Orca Servers > New projects open on.'
+            'Credentials and account checks for this provider are owned by this desktop client. To use a server, change Settings > Remote Kairo Servers > New projects open on.'
           )
   }
 }

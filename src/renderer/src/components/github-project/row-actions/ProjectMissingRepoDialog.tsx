@@ -30,14 +30,14 @@ export function ProjectMissingRepoDialog({
           <DialogTitle>
             {t(
               'auto.components.github.project.ProjectViewWrapper.7037c8f5f1',
-              'Repository not in Orca'
+              'Repository not in Kairo'
             )}
           </DialogTitle>
           <DialogDescription>
             {missingRepo
               ? t(
                   'auto.components.github.project.ProjectViewWrapper.1850fceac8',
-                  "{{value0}}/{{value1}} isn't added to Orca. Add it to start work, or open in GitHub.",
+                  "{{value0}}/{{value1}} isn't added to Kairo. Add it to start work, or open in GitHub.",
                   { value0: missingRepo.owner, value1: missingRepo.repo }
                 )
               : null}

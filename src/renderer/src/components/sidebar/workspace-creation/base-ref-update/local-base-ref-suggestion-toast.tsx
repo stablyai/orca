@@ -98,11 +98,11 @@ function SuggestionToastBody({
           i18n={i18n}
           defaults={t(
             'auto.components.sidebar.local.base.ref.suggestion.toast.staleLocalBranch',
-            'Your new worktree is current, but local {{branch}} is {{count}} commits behind, so AI diffs may compare to stale history. Let Orca keep it up to date automatically. Change this anytime in <settings>Settings › {{setting}}</settings>',
+            'Your new worktree is current, but local {{branch}} is {{count}} commits behind, so AI diffs may compare to stale history. Let Kairo keep it up to date automatically. Change this anytime in <settings>Settings › {{setting}}</settings>',
             {
               count: suggestion.behind,
               defaultValue_one:
-                'Your new worktree is current, but local {{branch}} is {{count}} commit behind, so AI diffs may compare to stale history. Let Orca keep it up to date automatically. Change this anytime in <settings>Settings › {{setting}}</settings>'
+                'Your new worktree is current, but local {{branch}} is {{count}} commit behind, so AI diffs may compare to stale history. Let Kairo keep it up to date automatically. Change this anytime in <settings>Settings › {{setting}}</settings>'
             }
           )}
           values={{

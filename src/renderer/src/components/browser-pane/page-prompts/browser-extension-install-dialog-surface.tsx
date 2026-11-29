@@ -74,7 +74,7 @@ function promptDescription(
         'It runs in tabs that use the {{profile}} profile.',
         { profile: translateBrowserSessionProfileLabel(request.profileLabel) }
       )
-    : t('browserExtensions.install.description', 'It runs in Orca browser tabs.')
+    : t('browserExtensions.install.description', 'It runs in Kairo browser tabs.')
 }
 
 export function BrowserExtensionInstallDialogSurface({

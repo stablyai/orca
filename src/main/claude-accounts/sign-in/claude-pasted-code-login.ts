@@ -101,7 +101,7 @@ export async function runClaudePastedCodeLogin(
       // What Claude printed shows why no link matched; queries carry the PKCE state, so drop them.
       const printed = stripAnsiEscapeSequences(scanned).replace(/(https:\/\/[^\s?]+)\?\S*/g, '$1?…')
       console.warn(
-        '[claude-accounts] Claude sign-in ended before a link Orca recognizes:',
+        '[claude-accounts] Claude sign-in ended before a link Kairo recognizes:',
         printed.slice(-600).trim()
       )
     }

@@ -100,7 +100,7 @@ export function getOpenInEntryAvailability(
             )
           : t(
               'auto.components.sidebar.WorktreeOpenInMenu.remoteRuntimeEditorHint',
-              'Apps on this computer can open this server’s files only when Orca reaches it over SSH.'
+              'Apps on this computer can open this server’s files only when Kairo reaches it over SSH.'
             )
     }
   }

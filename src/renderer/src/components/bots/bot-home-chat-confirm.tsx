@@ -70,7 +70,7 @@ export function useConfirmBotAgentSwitch(): (
             <li>
               {translate(
                 'bots.agentSwitch.threads',
-                "Slack threads with an existing Orca chat keep that chat's agent"
+                "Slack threads with an existing Kairo chat keep that chat's agent"
               )}
             </li>
           </ul>

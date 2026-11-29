@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { stripRetiredGlobalSettings } from './terminal-settings-migrations'
 
-it("drops only an Antigravity Command whose program is Orca's deleted agy copy", () => {
+it("drops only an Antigravity Command whose program is Kairo's deleted agy copy", () => {
   const orcaCopies = [
     '/Users/me/Library/Application\\ Support/orca/agent-runtimes/agy/1.5.16/agy',
     '"/home/me/.config/orca/agent-runtimes/agy/1.5.16/agy" --verbose',

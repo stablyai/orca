@@ -299,7 +299,7 @@ export async function openBrowserExtensionTab(
   // Why wait: extensions open tabs as they load (onInstalled), before Orca's window can take them.
   const mainWindow = profile ? await whenBrowserMainWindowReady(MAIN_WINDOW_WAIT_MS) : null
   if (!mainWindow || !profile) {
-    throw new BrowserExtensionApiError('Orca has no window to open a tab in')
+    throw new BrowserExtensionApiError('Kairo has no window to open a tab in')
   }
   const target = browserExtensionTabTarget(profile, placement, recentWorktreeIdForBrowserProfile)
   const { browserPageId } = await createBrowserTabInRenderer(

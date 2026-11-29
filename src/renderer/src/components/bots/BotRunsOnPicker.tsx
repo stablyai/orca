@@ -29,10 +29,10 @@ function computerErrorLabel(blocked: BotCreateHostBlock, updatable: boolean, t: 
       return t('bots.new.validation.computerOffline', 'Offline')
     case 'no-bots':
       return updatable
-        ? t('bots.new.validation.updateOrca', 'Update Orca')
+        ? t('bots.new.validation.updateOrca', 'Update Kairo')
         : t('bots.new.validation.botsUnavailable', 'Bots unavailable')
     case 'needs-server':
-      return t('bots.new.hostNeedsServer', 'Needs Orca server')
+      return t('bots.new.hostNeedsServer', 'Needs Kairo server')
   }
 }
 

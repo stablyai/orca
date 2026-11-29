@@ -70,7 +70,7 @@ describe('a turn that started on its own can tell the thread its work came from'
     origin.mockResolvedValue({ source: 'slack', placeId: 'C1' })
   })
 
-  it('names the thread only when Orca proves the start came from it', async () => {
+  it('names the thread only when Kairo proves the start came from it', async () => {
     target = chatOn(THREAD)
     expect(await placeFor(CHAT)).toEqual({ place: `the thread ${THREAD}` })
     // A turn that started on its own reads its opener as the last message's: no mark, no place.

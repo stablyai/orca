@@ -82,7 +82,6 @@ export const LOCAL_STORAGE_MODULE_DISPOSITIONS: Record<string, WslMoveFieldDispo
       'src/renderer/src/components/terminal-pane/render-health/diagnostics/terminal-freeze-breadcrumbs.ts',
       'src/renderer/src/components/terminal-pane/render-health/terminal-render-desync-trigger.ts',
       'src/renderer/src/components/terminal-pane/diagnostics/startup/terminal-startup-timing.ts',
-      'src/renderer/src/components/unexpected-signout/UnexpectedSignoutCard.tsx',
       'src/renderer/src/lib/document-theme.ts',
       'src/renderer/src/diagnostics/telemetry/feature-education-telemetry.ts',
       'src/renderer/src/components/orchestration/setup/orchestration-setup-state.ts',

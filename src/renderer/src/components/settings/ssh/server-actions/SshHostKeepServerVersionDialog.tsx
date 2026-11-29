@@ -70,7 +70,7 @@ export function SshHostKeepServerVersionDialog({
           <DialogDescription>
             {t(
               'auto.components.settings.keepServer.description',
-              'This host keeps using its Orca server as it is. What the older version of Orca added or changed here is not moved; it stays only in this computer’s saved settings until they are cleaned up.'
+              'This host keeps using its Kairo server as it is. What the older version of Kairo added or changed here is not moved; it stays only in this computer’s saved settings until they are cleaned up.'
             )}
           </DialogDescription>
         </DialogHeader>

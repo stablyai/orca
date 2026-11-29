@@ -105,7 +105,7 @@ function startOrca(history: RunHistory) {
 
 const settle = () => vi.runAllTimersAsync()
 
-describe('AutomationRunCompletionWatcher across an Orca quit', () => {
+describe('AutomationRunCompletionWatcher across a Kairo quit', () => {
   beforeEach(() => {
     vi.useFakeTimers()
   })

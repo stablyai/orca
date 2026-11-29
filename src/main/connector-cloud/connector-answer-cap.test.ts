@@ -3,7 +3,7 @@ import type { ConnectorEvent } from '../../shared/connectors/connector-cloud-con
 import { answerFor } from './connector-event-wire'
 import { capAnswer } from './connector-snapshot'
 
-const NOTE = '_… cut short here. The full answer is in Orca._'
+const NOTE = '_… cut short here. The full answer is in Kairo._'
 
 describe('capAnswer', () => {
   it('says an answer was cut, within the limit, never splitting a character', () => {
@@ -53,7 +53,7 @@ describe('answerFor', () => {
     const cut = answerFor(reply, new Set())
     expect(cut).toMatchObject({ kind: 'reply', answerDeliveryId: 'd1' })
     expect(cut.kind === 'reply' && cut.prose).toBe(
-      `${'a'.repeat(8_137)}\n\n_… cut short here. The full answer is in Orca._`
+      `${'a'.repeat(8_137)}\n\n_… cut short here. The full answer is in Kairo._`
     )
   })
 })

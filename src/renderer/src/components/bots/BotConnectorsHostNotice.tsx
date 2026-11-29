@@ -141,12 +141,12 @@ function SignInWaiting({
           {firstSignIn
             ? t(
                 'bots.host.signIn.waitingFirst',
-                'Log in with the Orca account {{host}} should use, in Orca’s browser for {{host}}. Check the page shows {{code}}.',
+                'Log in with the Orca account {{host}} should use, in Kairo’s browser for {{host}}. Check the page shows {{code}}.',
                 { host, code }
               )
             : t(
                 'bots.host.signIn.waiting',
-                'Approve in Orca’s browser for {{host}}. Check the page shows {{code}}.',
+                'Approve in Kairo’s browser for {{host}}. Check the page shows {{code}}.',
                 { host, code }
               )}
         </span>
@@ -290,7 +290,7 @@ function ServerNotice({
           <p>
             {t(
               'bots.host.notice.updateNeeded',
-              'Update Orca on {{host}} to set up {{name}}’s connectors from here.',
+              'Update Kairo on {{host}} to set up {{name}}’s connectors from here.',
               { host, name }
             )}
           </p>
@@ -318,7 +318,7 @@ function ServerNotice({
             <p>
               {t(
                 'bots.host.notice.cantSaveNext',
-                'Unlock or set up a keychain on {{host}} and restart Orca there, then sign it in here.',
+                'Unlock or set up a keychain on {{host}} and restart Kairo there, then sign it in here.',
                 { host }
               )}
             </p>

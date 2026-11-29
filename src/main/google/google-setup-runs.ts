@@ -176,7 +176,7 @@ export class GoogleSetupRuns {
     }
     if (current?.state !== 'running') {
       throw new GoogleSetupError(
-        'No Google setup is running for this bot. Start one with `orca bot google-setup start`.'
+        'No Google setup is running for this bot. Start one with `kairo bot google-setup start`.'
       )
     }
     const next: GoogleSetupRun = structuredClone(current)

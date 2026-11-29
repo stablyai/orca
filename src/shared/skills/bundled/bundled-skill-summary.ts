@@ -37,13 +37,13 @@ const OP_PLAN_STATE: Readonly<Record<BundledSkillOpKind, BundledSkillPlanState>>
 
 export const BUNDLED_SKILL_LEAVE_REASON_TEXT: Readonly<Record<BundledSkillLeaveReason, string>> = {
   // Why neutral: an older Orca release with extra files and a hand edit both land here.
-  edited: "This copy differs from Orca's",
-  'other-build': 'Installed by another Orca version',
+  edited: "This copy differs from Kairo's",
+  'other-build': 'Installed by another Kairo version',
   other: 'A different skill uses this name',
-  unwritable: "Orca can't write to this folder",
-  unreadable: "Orca can't read every file",
+  unwritable: "Kairo can't write to this folder",
+  unreadable: "Kairo can't read every file",
   busy: 'Another install is still running',
-  'shared-not-current': "The shared copy isn't Orca's"
+  'shared-not-current': "The shared copy isn't Kairo's"
 }
 
 /** What Update does at one location, for plain-text surfaces; the app translates its own. */

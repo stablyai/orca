@@ -259,7 +259,7 @@ export async function userTabHoldingSession(
 function unverifiable(dispatchId: string, reason: string): OrchestrationError {
   return new OrchestrationError(
     'worker_unverifiable',
-    `Orca cannot tell whether Dispatch ${dispatchId}'s worker still runs (${reason}), so it starts no second one. Send again once worker-show reads it, or start a new worker if it stays unreadable. No effects were applied.`,
+    `Kairo cannot tell whether Dispatch ${dispatchId}'s worker still runs (${reason}), so it starts no second one. Send again once worker-show reads it, or start a new worker if it stays unreadable. No effects were applied.`,
     { effectsApplied: false }
   )
 }
@@ -267,7 +267,7 @@ function unverifiable(dispatchId: string, reason: string): OrchestrationError {
 function notRestartable(dispatchId: string): OrchestrationError {
   return new OrchestrationError(
     'worker_not_restartable',
-    `Dispatch ${dispatchId} has no worker Orca started that it can continue; start a new worker with worker-start. No effects were applied.`,
+    `Dispatch ${dispatchId} has no worker Kairo started that it can continue; start a new worker with worker-start. No effects were applied.`,
     { effectsApplied: false }
   )
 }

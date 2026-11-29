@@ -30,7 +30,7 @@ function manifest(id: string, orca: string): unknown {
   }
 }
 
-it('pins the inherited Orca plugin compatibility baseline to implemented capabilities', () => {
+it('pins the inherited Kairo plugin compatibility baseline to implemented capabilities', () => {
   expect(ORCA_PLUGIN_COMPATIBILITY_VERSION).toBe('1.4.276')
   expect(pluginHostVersion()).toBe('1.4.276')
   expect(satisfiesOrcaEngineRange(pluginHostVersion(), '>=1.4.276')).toBe(true)
@@ -66,5 +66,5 @@ it('loads compatible local plugins and rejects newer engines.orca requirements',
   const invalid = discovered.filter(isInvalidDiscoveredPlugin)
   expect(valid.map((plugin) => plugin.manifest.id)).toEqual(['compatible'])
   expect(invalid).toHaveLength(1)
-  expect(invalid[0]?.error).toBe('requires Orca >=1.4.277 (this is 1.4.276)')
+  expect(invalid[0]?.error).toBe('requires Kairo >=1.4.277 (this is 1.4.276)')
 })

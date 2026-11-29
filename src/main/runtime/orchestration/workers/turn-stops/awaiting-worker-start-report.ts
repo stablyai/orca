@@ -143,8 +143,8 @@ export function settleRestartCutStart(
       worker,
       (handle, type) => runtime.notifyMessageArrived(handle, type),
       chatBeforeBrief
-        ? "Orca restarted after attaching the worker's chat and before sending this task's brief."
-        : 'Orca restarted before this worker had a terminal or chat, so its agent never started.'
+        ? "Kairo restarted after attaching the worker's chat and before sending this task's brief."
+        : 'Kairo restarted before this worker had a terminal or chat, so its agent never started.'
     )
   }
   if (!worker || !isWorkerAwaitingAgent(worker) || worker.runtime_epoch === runtimeId) {
@@ -154,8 +154,8 @@ export function settleRestartCutStart(
     dispatchId,
     'agent_readiness',
     worker.setup_state === 'running'
-      ? 'Orca restarted while its Setup was still running, so it never sent its brief.'
-      : 'Orca restarted while it waited for its agent, so it never typed its brief.'
+      ? 'Kairo restarted while its Setup was still running, so it never sent its brief.'
+      : 'Kairo restarted while it waited for its agent, so it never typed its brief.'
   )
   closeCutStructuredWorkerSession(worker, runtime)
   reportNeverReadyWorkerStart(db, failed, undefined, (handle, type) =>

@@ -104,7 +104,7 @@ describe('importCodexHistory', () => {
     expect(statSync(copy).ino).not.toBe(statSync(imported).ino)
     expect(readFileSync(copy, 'utf8')).toBe('new\n')
     expect(statSync(copy).mtimeMs).toBe(sourceTime.getTime())
-    appendFileSync(copy, 'continued in Orca\n')
+    appendFileSync(copy, 'continued in Kairo\n')
     expect(readFileSync(imported, 'utf8')).toBe('new\n')
     expect(readFileSync(join(storeHome, 'archived_sessions', ARCHIVED), 'utf8')).toBe('archived\n')
     expect(readFileSync(join(storeHome, DAY, TAKEN), 'utf8')).toBe('store copy\n')

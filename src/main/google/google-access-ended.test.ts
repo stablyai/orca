@@ -50,7 +50,7 @@ describe('a Google account whose access ended', () => {
     expect(await readGoogleAccount(EMAIL)).toEqual(OLD_RECORD)
   })
 
-  it("keeps Google's own error and shows it after Orca's sentence", async () => {
+  it("keeps Google's own error and shows it after Kairo's sentence", async () => {
     await refresh(() =>
       json(400, {
         error: 'invalid_grant',

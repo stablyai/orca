@@ -140,7 +140,7 @@ describe('kept ACP agent reattach', () => {
     expect(writes).toEqual([])
   })
 
-  it('opens an agent that ended while Orca was closed, so its last output reaches the chat', async () => {
+  it('opens an agent that ended while Kairo was closed, so its last output reaches the chat', async () => {
     const { child } = keptAgent(true)
     await child.start(1)
     expect(restorableAcpSession(acpKeptAgent(child), 's1')).toMatchObject({ sessionId: 's1' })

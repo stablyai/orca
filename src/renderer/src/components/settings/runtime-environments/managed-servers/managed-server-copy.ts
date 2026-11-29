@@ -75,7 +75,7 @@ export function forceUpdateMessage(t: Translate = translate, uncounted = false):
   }
   return t(
     'auto.components.settings.managedServers.row.forceUpdate',
-    'Terminals are running on this host. They keep running through the update, and their panes reconnect when Orca’s server restarts.'
+    'Terminals are running on this host. They keep running through the update, and their panes reconnect when Kairo’s server restarts.'
   )
 }
 
@@ -83,7 +83,7 @@ export function forceUpdateMessage(t: Translate = translate, uncounted = false):
 export function uncountedForceUpdateMessage(t: Translate = translate): string {
   return t(
     'auto.components.settings.managedServers.row.forceUpdateUncounted',
-    'Orca couldn’t count the terminals on this host. The update goes ahead only if no terminal daemon is running there, and any terminals Orca’s server runs itself will end.'
+    'Kairo couldn’t count the terminals on this host. The update goes ahead only if no terminal daemon is running there, and any terminals Kairo’s server runs itself will end.'
   )
 }
 
@@ -98,7 +98,7 @@ export function conversionBlockerLabel(blocker: OrcadMigrationBlocker): string {
     case 'orcad_migration_owner_unrecorded':
       return translate(
         'auto.components.settings.managedServers.blocker.owned',
-        'Orca already runs on this SSH host.'
+        'Kairo already runs on this SSH host.'
       )
     case 'orcad_migration_direct_ssh_repositories':
     case 'orcad_migration_direct_ssh_folder_workspaces':
@@ -130,7 +130,7 @@ export function conversionBlockerLabel(blocker: OrcadMigrationBlocker): string {
     case 'orcad_migration_dependency_unverifiable':
       return translate(
         'auto.components.settings.managedServers.blocker.unverifiable',
-        'Orca could not read its saved {{sources}}, so it cannot tell what would move.',
+        'Kairo could not read its saved {{sources}}, so it cannot tell what would move.',
         { sources: blocker.sources.map(dependencyKindLabel).join(', ') }
       )
   }
@@ -185,31 +185,31 @@ export function managedServerOutcomeLabel(
   if (code === 'orcad_activation_recovery_required') {
     return t(
       'auto.components.settings.managedServers.outcome.recoveryRequired',
-      'Not done: an interrupted update or stop holds this host. Use Recover or Cancel stop if Orca offers it, then try again.'
+      'Not done: an interrupted update or stop holds this host. Use Recover or Cancel stop if Kairo offers it, then try again.'
     )
   }
   if (code === 'orcad_snapshot_space_insufficient') {
     return t(
       'auto.components.settings.managedServers.outcome.snapshotSpace',
-      'Not done: this host has no room for the copy Orca takes before updating. Free space on the host, then try again.'
+      'Not done: this host has no room for the copy Kairo takes before updating. Free space on the host, then try again.'
     )
   }
   if (code === 'orcad_activation_policy_refused') {
     return t(
       'auto.components.settings.managedServers.outcome.policyRefused',
-      'Not done: Orca won’t activate this build on this host. Check the host and update again, or update Orca first if a newer Orca last ran it.'
+      'Not done: Kairo won’t activate this build on this host. Check the host and update again, or update Kairo first if a newer Kairo last ran it.'
     )
   }
   if (code === ORCAD_HOST_NEWER_DEFERRAL_CODE) {
     return t(
       'auto.components.settings.managedServers.outcome.hostNewer',
-      'Not done: a newer Orca last ran this host’s server. Update Orca, then try again.'
+      'Not done: a newer Kairo last ran this host’s server. Update Kairo, then try again.'
     )
   }
   if (code === 'orcad_candidate_preflight_failed') {
     return t(
       'auto.components.settings.managedServers.outcome.preflightFailed',
-      'Not done: the new Orca server failed its startup check on this host, so Orca left the host as it was.'
+      'Not done: the new Kairo server failed its startup check on this host, so Kairo left the host as it was.'
     )
   }
   if (result.verdict === 'live' || LIVE_TERMINAL_CODES.has(code)) {
@@ -221,13 +221,13 @@ export function managedServerOutcomeLabel(
   if (result.verdict === 'unverifiable' || UNVERIFIABLE_CODES.has(code)) {
     return t(
       'auto.components.settings.managedServers.outcome.unverifiable',
-      'Not done: Orca couldn’t confirm what is running on this server. Try again when the host is reachable.'
+      'Not done: Kairo couldn’t confirm what is running on this server. Try again when the host is reachable.'
     )
   }
   if (code === ORCAD_UPDATE_WSL_MOVE_RUNNING_CODE) {
     return t(
       'auto.components.settings.managedServers.outcome.wslMoveRunning',
-      'Not done: a project is moving onto this server. Orca updates it once the move finishes.'
+      'Not done: a project is moving onto this server. Kairo updates it once the move finishes.'
     )
   }
   if (MIGRATION_CODES.has(code)) {
@@ -239,13 +239,13 @@ export function managedServerOutcomeLabel(
   if (code === 'orcad_outgoing_stop_incomplete') {
     return t(
       'auto.components.settings.managedServers.outcome.stopIncomplete',
-      'Not done: Orca couldn’t confirm the current server exited, so it did not start the update. Check orcad.log in the server’s install folder under ~/.orca-remote on the host before trying again.'
+      'Not done: Kairo couldn’t confirm the current server exited, so it did not start the update. Check orcad.log in the server’s install folder under ~/.kairo-remote on the host before trying again.'
     )
   }
   if (code === 'orcad_rollback_stop_incomplete') {
     return t(
       'auto.components.settings.managedServers.outcome.rollbackStopIncomplete',
-      'Not done: Orca couldn’t confirm the current server exited, so it did not roll back. Check orcad.log in the server’s install folder under ~/.orca-remote on the host before trying again.'
+      'Not done: Kairo couldn’t confirm the current server exited, so it did not roll back. Check orcad.log in the server’s install folder under ~/.kairo-remote on the host before trying again.'
     )
   }
   if (result.outcome === 'deferred' || result.outcome === 'pending') {
@@ -256,6 +256,6 @@ export function managedServerOutcomeLabel(
   }
   return t(
     'auto.components.settings.managedServers.outcome.failed',
-    'Orca couldn’t finish this on the server. Try again.'
+    'Kairo couldn’t finish this on the server. Try again.'
   )
 }

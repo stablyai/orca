@@ -1,5 +1,4 @@
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
-import type { AppStarSource } from '../../../shared/github/repositories/gh-star-source'
 import type { GhAuthDiagnostic } from '../../../shared/github/accounts/auth-types'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
 import type { PRCheckDetail, PRCheckRunDetails } from '../../../shared/github/checks/check-types'
@@ -211,8 +210,6 @@ export type GithubPullRequestApi = {
       sourceContext?: TaskSourceContext | null
     }
   ) => Promise<GitHubCommentResult>
-  checkOrcaStarred: () => Promise<boolean | null>
-  starOrca: (source: AppStarSource) => Promise<boolean>
   /** Quota-exempt; cached for 30s unless force is true. */
   rateLimit: (args?: { force?: boolean }) => Promise<GetRateLimitResult>
   /** Detects missing scopes and shell tokens shadowing keyring credentials. */

@@ -6,7 +6,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 /** The JSON-RPC error code MCP clients read as "this server needs authorization". */
 const SIGN_IN_NEEDED_CODE = -32001
 /** Also how the tray knows an Orca server failed only for want of Orca's sign-in. */
-export const SIGN_IN_NEEDED = 'Sign in to this app in Orca to use it.'
+export const SIGN_IN_NEEDED = 'Sign in to this app in Kairo to use it.'
 /** A JSON-RPC server error: the call didn't reach the tool, and may work if tried again. */
 const UNAVAILABLE_CODE = -32000
 const UNAVAILABLE = 'This tool can’t be used from this computer right now. Try again later.'
@@ -61,10 +61,10 @@ export function answerSignInNeeded(
 /** What a call to a tool its folder doesn't name, or whose saved entry won't open here, is told. */
 const MISSING = {
   bot: 'This bot has no such tool.',
-  host: 'Orca’s MCP servers no longer include this server. Your next message picks up the change.'
+  host: 'Kairo’s MCP servers no longer include this server. Your next message picks up the change.'
 } as const
 const UNREADABLE =
-  'Orca can’t open this server’s saved sign-in or key on this computer. Sign in again, or enter its key again, in Orca’s MCP servers settings.'
+  'Kairo can’t open this server’s saved sign-in or key on this computer. Sign in again, or enter its key again, in Kairo’s MCP servers settings.'
 
 /**
  * A tool its folder no longer names gets a 404, as before. A host-list server whose saved entry

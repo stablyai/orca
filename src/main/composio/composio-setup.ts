@@ -55,7 +55,7 @@ export function composioSetupStartLine(
 ): string {
   const what = app ? `for ${appLabel(app)}` : 'with no app picked'
   const next = app
-    ? `Run \`kairo skills get kairo-cli --reference composio\`, then set it up as it says, with \`orca bot composio setup --app ${app.slug}\`.`
+    ? `Run \`kairo skills get kairo-cli --reference composio\`, then set it up as it says, with \`kairo bot composio setup --app ${app.slug}\`.`
     : 'Run `kairo skills get kairo-cli --reference composio`, then set it up as it says; ask which app first.'
   return `Composio setup started by your owner from ${FROM_LABEL[from]}, ${what}. ${next}`
 }
@@ -164,7 +164,7 @@ export class ComposioSetup {
       botId,
       composioSetupAnswerLine(
         'key',
-        `added; Orca shows the ${next.card?.card ?? 'connect'} ${app.slug} card. ${next.message}`
+        `added; Kairo shows the ${next.card?.card ?? 'connect'} ${app.slug} card. ${next.message}`
       )
     )
   }
@@ -211,7 +211,7 @@ export class ComposioSetup {
     addedFilter?: string
   ): { message: string } {
     const added = addedFilter
-      ? ` Orca added ${addedFilter} to the automation's filter, so it takes only your events, not your owner's other bots'.`
+      ? ` Kairo added ${addedFilter} to the automation's filter, so it takes only your events, not your owner's other bots'.`
       : ''
     const shown = this.writeCard(this.chat.chatOf(botId), {
       botId,

@@ -6,12 +6,10 @@ import { X } from 'lucide-react'
 import { Button } from '../../ui/button'
 import {
   acknowledgeBanner,
-  PRIVACY_URL,
   setOptIn as telemetrySetOptIn
 } from '../../../diagnostics/telemetry/telemetry'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
-import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 type FirstLaunchBannerProps = {
   onResolve: () => void
@@ -83,15 +81,7 @@ export function FirstLaunchBanner({
           {t(
             'auto.components.FirstLaunchBanner.958d2cc31b',
             'Anonymous counts of which features you use help us prioritize what to build. No file contents, prompts, terminal output, or anything that identifies you. Change anytime in Settings -> Privacy & Telemetry.'
-          )}{' '}
-          <button
-            type="button"
-            className="underline underline-offset-2 hover:text-foreground"
-            onClick={(event) => openAppHttpLink(PRIVACY_URL, { event })}
-          >
-            {t('auto.components.FirstLaunchBanner.d1deebb050', 'Privacy policy')}
-          </button>
-          .
+          )}
         </p>
       </div>
       {/* Keep explicit opt-out visually distinct from the default acknowledgement. */}

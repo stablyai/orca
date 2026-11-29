@@ -64,7 +64,7 @@ export const OMP_MANAGED_CLI: ManagedAgentCli = {
     root: (dataDirectory) => join(dataDirectory, 'agent-runtimes', 'omp'),
     ...followLatestRelease(fetchLatestPin),
     // OMP reads this beside its bin folder and leaves updates to the named manager instead of replacing itself.
-    prepare: (folder) => writeFile(join(folder, 'manager.json'), JSON.stringify({ name: 'Orca' })),
+    prepare: (folder) => writeFile(join(folder, 'manager.json'), JSON.stringify({ name: 'Kairo' })),
     validate: (folder, pin, signal) =>
       requireRuntimeAnswersVersion(
         executable(folder),

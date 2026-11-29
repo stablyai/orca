@@ -115,7 +115,7 @@ export function storedSessionAuthContext(
   allowance: ArtifactRateLimitAllowance
 ): ArtifactAuthContext {
   if (!active.profile.cloud) {
-    throw new Error('The active Orca profile is not linked to a cloud account.')
+    throw new Error('The active Kairo profile is not linked to a cloud account.')
   }
   return authContext(
     active,

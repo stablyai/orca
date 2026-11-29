@@ -119,7 +119,7 @@ describe('worker_done from a worker on a paired server', () => {
     expect(message).toMatchObject({ type: 'worker_done', subject: 'done', body: 'report' })
   })
 
-  it('still rejects a report naming a Dispatch or Task this Orca does not know', () => {
+  it('still rejects a report naming a Dispatch or Task this Kairo does not know', () => {
     const dispatchId = startOnServer(TASK, 'term_worker')
     recordRemoteStart(home, {
       conversationId: link.conversation_id,

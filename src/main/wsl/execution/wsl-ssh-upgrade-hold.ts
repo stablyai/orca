@@ -39,7 +39,7 @@ export async function holdWslForSshUpgrade(
     return await tryHoldWslForSshUpgrade(context, signal)
   } catch (error) {
     signal?.throwIfAborted()
-    console.warn('[wsl] could not keep WSL running for the Orca server update', error)
+    console.warn('[wsl] could not keep WSL running for the Kairo server update', error)
     return null
   }
 }
@@ -154,7 +154,7 @@ export function waitForWslSshUpgradeHold(
     if (acknowledged && !released) {
       // The SSH update may still be healthy; only the caller's signal (user cancel) aborts it.
       console.warn(
-        '[wsl] keep-alive for the Orca server update exited early; continuing without it'
+        '[wsl] keep-alive for the Kairo server update exited early; continuing without it'
       )
     }
     release()

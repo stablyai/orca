@@ -22,14 +22,14 @@ export function peerMailLocalCaller(args: {
   if (!args.from || !paneKey) {
     throw new OrchestrationError(
       'invalid_argument',
-      'Mail to another computer needs a terminal or chat agent on this Orca to receive the replies. Run it from that agent. Nothing was sent.',
+      'Mail to another computer needs a terminal or chat agent on this Kairo to receive the replies. Run it from that agent. Nothing was sent.',
       NOTHING_SENT
     )
   }
   if (args.runtime.getOrchestrationDb().findActiveRemoteAttachmentForPane(paneKey)) {
     throw new OrchestrationError(
       'invalid_argument',
-      "This terminal is a worker for another Orca's Run; its mail goes to that Run's coordinator, not to other servers. Nothing was sent.",
+      "This terminal is a worker for another Kairo's Run; its mail goes to that Run's coordinator, not to other servers. Nothing was sent.",
       NOTHING_SENT
     )
   }

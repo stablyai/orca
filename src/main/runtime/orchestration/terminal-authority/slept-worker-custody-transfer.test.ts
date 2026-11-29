@@ -40,7 +40,7 @@ function startWorker(
   return started
 }
 
-it("keeps Orca's custody when a worker reuses a slept worker's pane after its resume", () => {
+it("keeps Kairo's custody when a worker reuses a slept worker's pane after its resume", () => {
   db = new OrchestrationDb(':memory:')
   const first = startWorker('created', 'pty-stopped:inc-stopped')
   db.markWorkerDispatchReady(first.dispatch.id)

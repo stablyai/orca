@@ -89,6 +89,9 @@ export function RelatedFeatures(props: {
               className="inline-flex items-center gap-1.5 text-left text-[13px] hover:underline hover:underline-offset-2"
             >
               {getLocalizedFeatureWallTileTitle(tile.id)}
+              <span className="text-2xs text-muted-foreground">
+                {t('featureWall.upstreamDocs', 'Upstream')}
+              </span>
               <ChevronRight className="size-3 text-muted-foreground" />
             </button>
           </li>

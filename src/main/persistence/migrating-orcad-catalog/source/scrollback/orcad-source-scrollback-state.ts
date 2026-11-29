@@ -83,7 +83,7 @@ export function projectOrcadMigrationSessionScrollback(
       }
       if (!ref || !bytes || bytes.length > TERMINAL_SCROLLBACK_STORE_BYTE_LIMIT) {
         ;(leaveBehind ? leftBehindItems : blockedItems).push(
-          `saved terminal history Orca could not read for tab ${tabId}`
+          `saved terminal history Kairo could not read for tab ${tabId}`
         )
         continue
       }

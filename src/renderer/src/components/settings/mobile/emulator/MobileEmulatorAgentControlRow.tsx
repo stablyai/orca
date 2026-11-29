@@ -7,10 +7,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 
 const EMULATOR_CLI_COMMANDS = [
-  'orca emulator list --json',
-  'orca emulator attach "iPhone 16 Pro" --json',
-  'orca emulator tap 0.5 0.7 --json',
-  'orca emulator type "hello" --json'
+  'kairo emulator list --json',
+  'kairo emulator attach "iPhone 16 Pro" --json',
+  'kairo emulator tap 0.5 0.7 --json',
+  'kairo emulator type "hello" --json'
 ] as const
 
 export function MobileEmulatorAgentControlRow(): React.JSX.Element {
@@ -26,7 +26,7 @@ export function MobileEmulatorAgentControlRow(): React.JSX.Element {
       )}
       description={t(
         'auto.components.settings.MobileEmulatorAgentControlRow.ff4b7e65d6',
-        'Let coding agents control the active mobile emulator with Orca CLI commands.'
+        'Let coding agents control the active mobile emulator with Kairo CLI commands.'
       )}
     >
       <div className="divide-y divide-border">
@@ -35,11 +35,11 @@ export function MobileEmulatorAgentControlRow(): React.JSX.Element {
             variant="inline"
             title={t(
               'auto.components.settings.MobileEmulatorAgentControlRow.67e19ee03c',
-              'Orca CLI skill'
+              'Kairo CLI skill'
             )}
             description={t(
               'auto.components.settings.MobileEmulatorAgentControlRow.d94ca6a623',
-              'Enables agents to use Orca CLI commands, including mobile emulator control.'
+              'Enables agents to use Kairo CLI commands, including mobile emulator control.'
             )}
             skillNames={[KAIRO_CLI_SKILL_NAME]}
             target={activeSkillRuntime.bundledSkillTarget}

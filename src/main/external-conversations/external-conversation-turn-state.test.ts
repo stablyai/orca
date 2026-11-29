@@ -21,7 +21,7 @@ const opener = (typedBy?: unknown) =>
 const endedOwnerTurn = (typedBy?: unknown) =>
   chatTurnFor('local', 'owner')({ opener: opener(typedBy), stamps: [] }).turnFor
 
-describe('whom an ended Orca-opened turn of the owner’s thread acts for', () => {
+describe('whom an ended Kairo-opened turn of the owner’s thread acts for', () => {
   it('is the owner’s for the owner’s own input', () => {
     expect(endedOwnerTurn({ by: 'host' })).toBe('owner')
     expect(endedOwnerTurn({ by: 'device', deviceId: 'd1', accountId: 'a1', own: true })).toBe(
@@ -31,7 +31,7 @@ describe('whom an ended Orca-opened turn of the owner’s thread acts for', () =
     expect(endedOwnerTurn()).toBe('owner')
   })
 
-  it('is someone else’s when a device Orca can’t place as the owner opened it', () => {
+  it('is someone else’s when a device Kairo can’t place as the owner opened it', () => {
     expect(endedOwnerTurn({ by: 'device', deviceId: 'd2', accountId: 'a2', own: false })).toBe(
       'someone_else'
     )

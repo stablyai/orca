@@ -47,7 +47,7 @@ export function AutomationMissedRunGraceField({
             <TooltipContent side="top" sideOffset={6} className="max-w-72">
               {t(
                 'auto.components.automations.AutomationMissedRunGraceField.3d70c185c8',
-                'If Orca or the execution host was unavailable at the scheduled time, Orca runs one missed occurrence when it becomes available within this window. Older missed runs are skipped.'
+                'If Kairo or the execution host was unavailable at the scheduled time, Kairo runs one missed occurrence when it becomes available within this window. Older missed runs are skipped.'
               )}
             </TooltipContent>
           </Tooltip>

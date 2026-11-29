@@ -123,7 +123,7 @@ describe('readOpenCodeGoStoredCredential', () => {
       [{ integration: 'anthropic', active: 1, value: { type: 'key', key: 'fixture-other-key' } }]
     ],
     [
-      'an expired sign-in Orca must not refresh',
+      'an expired sign-in Kairo must not refresh',
       [{ integration: 'opencode', active: 1, value: consoleLogin({ expires: PAST_MS }) }]
     ]
   ])('reports missing for %s', (_case, rows) => {

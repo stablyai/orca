@@ -303,7 +303,7 @@ export function BotLinearSetupFlow({
             <p className="break-words text-sm text-muted-foreground">
               {t(
                 'bots.linear.setup.install',
-                'Orca is not installed in {{workspace}} yet. A Linear admin installs it once for everyone.',
+                'Kairo is not installed in {{workspace}} yet. A Linear admin installs it once for everyone.',
                 { workspace: linearWorkspaceLabel(step.workspace.name, step.workspace.urlKey) }
               )}
             </p>
@@ -314,7 +314,7 @@ export function BotLinearSetupFlow({
               </p>
             ) : linearAwait === 'unchanged' ? (
               <p role="status" className="text-sm text-muted-foreground">
-                {t('bots.linear.setup.noInstallYet', 'Orca isn’t installed there yet.')}
+                {t('bots.linear.setup.noInstallYet', 'Kairo isn’t installed there yet.')}
               </p>
             ) : null}
             {/* The label lives in the text above: inside a button, a long one pushed this off the dialog. */}

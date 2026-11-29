@@ -128,7 +128,7 @@ async function codexWslInterop(
     launch,
     executable,
     { version: CODEX_ENV_VARS_VERSION },
-    `Update Codex in WSL to ${CODEX_ENV_VARS_VERSION} or later to use Orca’s signed-in and saved-value servers there`
+    `Update Codex in WSL to ${CODEX_ENV_VARS_VERSION} or later to use Kairo’s signed-in and saved-value servers there`
   )
   if (!tooOld) {
     return { forward: interop, dropped: [] }
@@ -152,7 +152,7 @@ const codex: TerminalMcpAdapter = {
         launch,
         executable,
         { version: CODEX_BEARER_ENV_VERSION },
-        'Update Codex to use Orca’s signed-in servers in its terminal'
+        'Update Codex to use Kairo’s signed-in servers in its terminal'
       ))
     if (refused) {
       return refused

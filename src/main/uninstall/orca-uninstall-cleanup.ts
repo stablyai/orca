@@ -123,7 +123,7 @@ function registryOutcome(
     return { state: 'removed', detail: null }
   }
   if (status.state === 'error' || status.managedHooksPresent) {
-    return { state: 'error', detail: status.detail ?? 'Orca hooks are still in this file.' }
+    return { state: 'error', detail: status.detail ?? 'Kairo hooks are still in this file.' }
   }
   return { state: 'removed', detail: null }
 }

@@ -26,7 +26,7 @@ import {
 
 const MAX_COMMAND_OUTPUT_CHARS = 4_000
 const CLAUDE_CLI_NOT_FOUND_MESSAGE =
-  'Claude Code CLI not found. Install Claude Code and make sure `claude` is on your PATH (restart Orca if you just installed it), then try again.'
+  'Claude Code CLI not found. Install Claude Code and make sure `claude` is on your PATH (restart Kairo if you just installed it), then try again.'
 const CLAUDE_AUTH_DENIED_PATTERN =
   /\baccess_denied\b|authorization (?:request )?(?:was )?denied|sign-?in (?:was )?denied|login (?:was )?denied/i
 

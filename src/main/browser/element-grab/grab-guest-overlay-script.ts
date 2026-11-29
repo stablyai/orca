@@ -175,7 +175,7 @@ ${GRAB_GUEST_LABEL_PLACEMENT_SCRIPT}
 
   // Never published on window: page code cannot swap the picker, its pick or its cleanup.
   var grab = {
-    // Orca's palette moved, resized or closed: re-place the label for the hovered element.
+    // Kairo's palette moved, resized or closed: re-place the label for the hovered element.
     setLabelAvoidArea: function(area) {
       labelAvoidArea = area;
       if (currentEl && selectedEl === null) updateHighlight(currentEl);

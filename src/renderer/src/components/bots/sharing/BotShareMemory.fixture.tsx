@@ -64,7 +64,7 @@ function candidate(secret: boolean, files = MEMORY): BotShareCandidateSummary {
     bot: {
       schemaVersion: 1,
       name: 'Bot builder',
-      purpose: 'Builds and maintains Orca bots for the team.',
+      purpose: 'Builds and maintains Kairo bots for the team.',
       agentHint: 'claude',
       skills: [],
       tools: [],

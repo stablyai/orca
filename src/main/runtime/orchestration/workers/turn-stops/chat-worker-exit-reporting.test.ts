@@ -327,7 +327,7 @@ it('wakes on a proven exit when the journal detail read fails and leaves an expl
   expect(await worker.readReports()).toHaveLength(1)
 })
 
-it('escalates a usage limit once while Orca keeps continuing the worker, and again once it stops', async () => {
+it('escalates a usage limit once while Kairo keeps continuing the worker, and again once it stops', async () => {
   const autoContinue = { enabled: true }
   const worker = await startWorker({ autoContinue })
   const resetsAt = new Date(NOW + 60_000).toISOString()
@@ -375,11 +375,11 @@ async function leaveStopUnproven(
 
 it.each([
   [
-    'an Orca eviction',
+    'a Kairo eviction',
     (worker: Awaited<ReturnType<typeof startWorker>>) => worker.current.host.close(SESSION, 'evict')
   ],
   [
-    'an Orca eviction that joins a workspace sleep stop',
+    'a Kairo eviction that joins a workspace sleep stop',
     async (worker: Awaited<ReturnType<typeof startWorker>>) => {
       // Sleep's stop is left unproven, so the eviction joins its 'user-close' on the live provider.
       await leaveStopUnproven(worker, () =>
@@ -405,7 +405,7 @@ it.each([
     }
   ],
   [
-    'quitting Orca',
+    'quitting Kairo',
     (worker: Awaited<ReturnType<typeof startWorker>>) =>
       worker.current.host.flushAllStreamedEvents({ trigger: 'quit' })
   ]

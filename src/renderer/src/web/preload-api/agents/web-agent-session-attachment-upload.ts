@@ -16,7 +16,7 @@ import { resolveEnvironment } from '../../runtime/client/web-runtime-session'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
 const ATTACHMENT_CALL_TIMEOUT_MS = 30_000
-const SERVER_CHANGED = 'The paired Orca server changed while the request was in progress.'
+const SERVER_CHANGED = 'The paired Kairo server changed while the request was in progress.'
 
 /** Pin every chunk to the paste’s server/process; re-pair or process replacement ends the upload, matching desktop. */
 async function callPinned<TResult>(

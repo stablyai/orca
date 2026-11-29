@@ -106,7 +106,7 @@ export function BrowserUseCookieImportStep({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.BrowserUsePane.72d4815523',
-              'Bring your existing logins into Orca so agents can reach authenticated pages. Imports into the default profile.'
+              'Bring your existing logins into Kairo so agents can reach authenticated pages. Imports into the default profile.'
             )}
           </p>
           {sourceLabel ? (

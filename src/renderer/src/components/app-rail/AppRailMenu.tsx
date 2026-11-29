@@ -59,7 +59,6 @@ export function AppRailMenu({
             viewAtOpenRef.current = useAppStore.getState().activeView
           }
           setMenuOpen(open)
-          help.handleMenuOpenChange(open)
         }}
       >
         <Tooltip>

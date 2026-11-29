@@ -16,7 +16,7 @@ import { lazyZodSchema } from '../../../../../../shared/schema/lazy-zod-schema'
 
 const SEND_MESSAGE_TYPE_ERROR = [
   `Invalid --type. Expected one of: ${MESSAGE_TYPES.join(', ')}.`,
-  'To answer a worker question, use the same Orca CLI executable with orchestration reply --id <msg_id> --body <text>.'
+  'To answer a worker question, use the same Kairo CLI executable with orchestration reply --id <msg_id> --body <text>.'
 ].join(' ')
 
 export const SendParams = lazyZodSchema(() =>

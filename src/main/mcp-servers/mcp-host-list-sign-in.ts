@@ -22,7 +22,7 @@ import { McpServersError } from './mcp-servers-error'
 import { isMcpServersFeatureEnabled } from './mcp-servers-feature'
 
 export const noSignIn = (): McpServersError =>
-  new McpServersError('mcp_server_no_sign_in', 'Orca doesn’t sign in to this server.')
+  new McpServersError('mcp_server_no_sign_in', 'Kairo doesn’t sign in to this server.')
 
 /**
  * The server's sign-in, when Orca signs in to it. `starting`: a new sign-in starts on it, so a saved

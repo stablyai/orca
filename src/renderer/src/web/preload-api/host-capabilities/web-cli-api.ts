@@ -14,7 +14,7 @@ export function createCliApi(): NonNullable<Partial<PreloadApi>['cli']> {
     state: 'unsupported',
     currentTarget: null,
     unsupportedReason: 'launch_mode_unavailable',
-    detail: 'CLI registration is managed on the Orca server, not in the web browser.'
+    detail: 'CLI registration is managed on the Kairo server, not in the web browser.'
   } as const
   return {
     getInstallStatus: () => Promise.resolve(status),

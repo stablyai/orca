@@ -39,7 +39,7 @@ export function requireRuntimePairing(
   ) {
     throw new OrchestrationError(
       'mail_requires_server_pairing',
-      'Agent mail between Orca servers comes only from a paired computer. Nothing was delivered.',
+      'Agent mail between Kairo servers comes only from a paired computer. Nothing was delivered.',
       NOTHING_DELIVERED
     )
   }

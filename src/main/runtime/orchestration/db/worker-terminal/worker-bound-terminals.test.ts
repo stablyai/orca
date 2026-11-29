@@ -246,7 +246,7 @@ describe('terminals bound to a worker', () => {
     expect(closed).toEqual([second.setup.terminalHandle, first.setup.terminalHandle])
   })
 
-  it('closes bound terminals found by their pane after Orca reminted their handles', async () => {
+  it('closes bound terminals found by their pane after Kairo reminted their handles', async () => {
     const worker = startWorker(botChat)
     const { runtime, closed, remint } = host(worker)
     remint(worker.setup.terminalHandle, 'term_setup_after_restart')
@@ -392,7 +392,7 @@ describe('terminals bound to a worker', () => {
     expect(closed).toContain('term_opened')
   })
 
-  it('a worker whose shell outlived an Orca restart still owns what it opens', async () => {
+  it('a worker whose shell outlived a Kairo restart still owns what it opens', async () => {
     const worker = startWorker(botChat)
     const { runtime, closed, remint } = host(worker)
     // The shell keeps its pre-restart handle; Orca knows the pane by a new one.

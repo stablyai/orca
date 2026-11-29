@@ -17,7 +17,7 @@ export type OrcaSignInServer = string | null | undefined
 
 /** "This computer" or "This Orca server (box1)". */
 export function thisHost(server: OrcaSignInServer): string {
-  return server ? `This Orca server (${server})` : 'This computer'
+  return server ? `This Kairo server (${server})` : 'This computer'
 }
 
 /** "This computer isn't signed in to Orca Cloud" (signed out, or a sign-in Orca Cloud refuses), or
@@ -41,14 +41,14 @@ export function serverSignInSteps(
   // A sign-in Orca Cloud refuses is still signed in on the server, where only --switch starts again.
   const command = `\`kairo auth login\` in a terminal on ${server} (\`kairo auth login --switch\` if it says the server is already signed in)`
   return reader === 'bot'
-    ? `Your owner can sign it in by running ${command}, or with Sign in on ${botName}'s Connectors tab in Orca on their computer.`
-    : `Run ${command}, or use Sign in on ${botName}'s Connectors tab in Orca on your computer.`
+    ? `Your owner can sign it in by running ${command}, or with Sign in on ${botName}'s Connectors tab in Kairo on their computer.`
+    : `Run ${command}, or use Sign in on ${botName}'s Connectors tab in Kairo on your computer.`
 }
 
 /** For a host that didn't say whether it has a window (an older one): how it signs in if it has none. */
 export function unknownHostSignInHint(server: OrcaSignInServer): string | null {
   return server === undefined
-    ? 'On a server with no Orca window, `kairo auth login` on it signs it in.'
+    ? 'On a server with no Kairo window, `kairo auth login` on it signs it in.'
     : null
 }
 

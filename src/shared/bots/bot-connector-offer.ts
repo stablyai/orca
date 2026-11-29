@@ -75,10 +75,10 @@ export function connectorOfferText(
   }
   const name = CONNECTOR_OFFER_NAMES[offer.source]
   if (offer.addAccess && offer.source !== 'google') {
-    return `${botName} asks to add ${addAccessWhat(offer.source)}. Add them from ${name} on ${botName}'s page in Orca on your computer.`
+    return `${botName} asks to add ${addAccessWhat(offer.source)}. Add them from ${name} on ${botName}'s page in Kairo on your computer.`
   }
   const what = offer.workspace ? `${name} (${offer.workspace})` : name
-  return `${botName} asks to connect ${what}. Connect it from Add connector on ${botName}'s page in Orca on your computer.`
+  return `${botName} asks to connect ${what}. Connect it from Add connector on ${botName}'s page in Kairo on your computer.`
 }
 
 export function connectorOfferBody(

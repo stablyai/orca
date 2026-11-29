@@ -124,7 +124,7 @@ function settleRemovedClientDevice(
     runtime,
     environmentIds,
     device.name,
-    `${device.name} was removed from this Orca's paired computers.`
+    `${device.name} was removed from this Kairo's paired computers.`
   )
 }
 

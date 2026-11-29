@@ -141,8 +141,8 @@ function Section({
     <SettingsSection
       id="servers"
       forceVisible
-      title="Remote Orca servers"
-      description={web ? 'Connect to a saved Orca server.' : 'Work on another machine from here.'}
+      title="Remote Kairo servers"
+      description={web ? 'Connect to a saved Kairo server.' : 'Work on another machine from here.'}
       headerAction={<RuntimeServersHeaderActions />}
       fullWidthDescriptionOnNarrow
     >

@@ -76,7 +76,7 @@ function accessFailure(
   }
   if (result.code !== null && ACCESS_REFUSED.has(result.code)) {
     return new AntigravityKeychainAccessError(
-      "Orca was denied access to agy's login in the keychain. Allow it when asked to show or switch accounts."
+      "Kairo was denied access to agy's login in the keychain. Allow it when asked to show or switch accounts."
     )
   }
   return null

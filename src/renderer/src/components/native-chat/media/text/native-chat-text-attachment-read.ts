@@ -71,7 +71,7 @@ export function createChatAttachmentReader(
       assertCurrent()
       if (!host.capabilities?.includes(AGENT_SESSION_TEXT_ATTACHMENT_READ_CAPABILITY)) {
         throw new Error(
-          'This host cannot open text attachments yet. Update Orca on that host, then retry.'
+          'This host cannot open text attachments yet. Update Kairo on that host, then retry.'
         )
       }
       try {

@@ -10,7 +10,7 @@ const calendar: BotToolServer = {
   credential: 'calendar-credential'
 }
 
-describe('a launch bound to this run of Orca', () => {
+describe('a launch bound to this run of Kairo', () => {
   it('holds only while a relay token reaches the agent', async () => {
     const host = { folder: '/tmp/host-list', servers: [calendar] }
     const offered = await SessionMcpTools.for(relay, { bot: null, agent: 'codex' }, { host })

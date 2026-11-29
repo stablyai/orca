@@ -108,7 +108,7 @@ describe('the creator of a worker a paired server runs', () => {
     return { creator: row?.creator_orca_session_id, worktree: row?.worktree_id }
   }
 
-  it('a start this Orca never heard answered (restart) keeps its workspace from the queue', () => {
+  it('a start this Kairo never heard answered (restart) keeps its workspace from the queue', () => {
     const first = startOnServer(TASK, 'repo::/first')
     importQueue()
     expect(stamp(first)).toEqual({ creator: CHAT, worktree: 'repo::/first' })

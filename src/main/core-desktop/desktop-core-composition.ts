@@ -268,13 +268,7 @@ export async function composeDesktopCore(
   const providerMaintenanceReady = new Promise<void>((resolve) => {
     releaseProviderMaintenance = resolve
   })
-  registerDeferredDesktopCoreServices(
-    core,
-    runtime,
-    store,
-    native.isQuitting,
-    providerMaintenanceReady
-  )
+  registerDeferredDesktopCoreServices(runtime, store, native.isQuitting, providerMaintenanceReady)
   scheduleDeferredMaintenance(runtime, store, deps, () => releaseProviderMaintenance())
   native.startThemeAndSpeech(WORKTREE_TRASH_SWEEP_FALLBACK_MS)
   void providerMaintenanceReady.then(async () => {

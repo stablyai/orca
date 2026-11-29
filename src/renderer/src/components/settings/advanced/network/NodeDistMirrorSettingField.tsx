@@ -75,7 +75,7 @@ export function NodeDistMirrorSettingField({
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.AdvancedNetworkSettingsSection.nodeDistMirrorDescription',
-            'Optional. A copy of nodejs.org/dist that Orca uses first when it installs Node on SSH and WSL servers. Each file is still checked against the release Orca expects.'
+            'Optional. A copy of nodejs.org/dist that Kairo uses first when it installs Node on SSH and WSL servers. Each file is still checked against the release Kairo expects.'
           )}
         </p>
       )}

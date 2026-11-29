@@ -107,7 +107,7 @@ export function WorkspaceCleanupSettingsPane({
       <p className="px-1 text-sm text-muted-foreground">
         {t(
           'components.settings.workspaceCleanup.unsupportedHost',
-          'This host runs an Orca version without automatic cleanup. Update Orca on it to use these settings.'
+          'This host runs a Kairo version without automatic cleanup. Update Kairo on it to use these settings.'
         )}
       </p>
     )

@@ -27,7 +27,7 @@ vi.mock('./orca-rebase-reflog', async (importOriginal) => {
   }
 })
 
-describe('Orca rebase provenance for hiding Pull afterwards', () => {
+describe('Kairo rebase provenance for hiding Pull afterwards', () => {
   const tempPaths: string[] = []
 
   afterEach(() => {
@@ -53,7 +53,7 @@ describe('Orca rebase provenance for hiding Pull afterwards', () => {
         stdio: ['ignore', 'pipe', 'pipe']
       })
     const write = (file: string, text: string) => writeFileSync(join(repoPath, file), text)
-    git('config', 'user.name', 'Orca Test')
+    git('config', 'user.name', 'Kairo Test')
     git('config', 'user.email', 'orca@example.test')
     git('config', 'commit.gpgSign', 'false')
     git('config', 'core.hooksPath', '.git/no-hooks')

@@ -140,7 +140,7 @@ function artifactPreparationErrorDescription(code: ArtifactPublishPreparationErr
     case 'unreadable':
       return translate(
         'auto.components.artifacts.artifact-publish-flow.e2ed5acd8c',
-        "Orca couldn't read this file. Open it from a workspace and try again."
+        "Kairo couldn't read this file. Open it from a workspace and try again."
       )
     case 'visual-unreadable':
       return translate(

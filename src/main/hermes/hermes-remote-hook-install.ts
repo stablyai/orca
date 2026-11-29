@@ -53,13 +53,13 @@ async function writeRemotePluginFiles(
     computedFrom: existing.manifest
   })
   if (!manifestWritten) {
-    throw new Error(`${manifestPath} changed while Orca updated it`)
+    throw new Error(`${manifestPath} changed while Kairo updated it`)
   }
   const initWritten = await writeTextFileRemoteAtomic(sftp, initPath, getPluginInitSource(), {
     computedFrom: existing.init
   })
   if (!initWritten) {
-    throw new Error(`${initPath} changed while Orca updated it`)
+    throw new Error(`${initPath} changed while Kairo updated it`)
   }
 }
 
@@ -88,7 +88,7 @@ async function updateRemoteConfigAtomic(
       return { ok: true }
     }
     if (attempt === 2) {
-      throw new Error(`${configPath} kept changing while Orca updated it`)
+      throw new Error(`${configPath} kept changing while Kairo updated it`)
     }
   }
 }

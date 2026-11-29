@@ -12,7 +12,7 @@ export function SummaryHeadline({ plan }: { plan: BundledSkillPlan | null }): Re
         <Loader2 className="size-4 animate-spin" />
         {t(
           'auto.components.skills.SkillFreshnessUpdateDialog.checking',
-          'Checking installed Orca skills…'
+          'Checking installed Kairo skills…'
         )}
       </div>
     )
@@ -22,7 +22,7 @@ export function SummaryHeadline({ plan }: { plan: BundledSkillPlan | null }): Re
       <p className="text-xs text-muted-foreground">
         {t(
           'auto.components.skills.SkillFreshnessUpdateDialog.none',
-          'No installed Orca skills found.'
+          'No installed Kairo skills found.'
         )}
       </p>
     )
@@ -73,7 +73,7 @@ export function SummaryHeadline({ plan }: { plan: BundledSkillPlan | null }): Re
       <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
       {t(
         'auto.components.skills.SkillFreshnessUpdateDialog.success',
-        'All installed Orca skills are up to date.'
+        'All installed Kairo skills are up to date.'
       )}
     </div>
   )

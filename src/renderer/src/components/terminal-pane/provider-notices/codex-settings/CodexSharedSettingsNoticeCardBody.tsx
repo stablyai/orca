@@ -16,7 +16,7 @@ export function CodexSharedSettingsNoticeCardBody({
           <div className="flex items-center gap-2">
             <Info className="size-4 text-muted-foreground" />
             <CardTitle id="codex-shared-settings-notice-heading">
-              {t('terminal.codexSharedSettingsNotice.title', 'Codex in Orca now uses ~/.codex')}
+              {t('terminal.codexSharedSettingsNotice.title', 'Codex in Kairo now uses ~/.codex')}
             </CardTitle>
           </div>
           <Button
@@ -33,7 +33,7 @@ export function CodexSharedSettingsNoticeCardBody({
         <CardDescription>
           {t(
             'terminal.codexSharedSettingsNotice.description',
-            'Codex may ask again to trust folders or approve commands. Re-add any MCP servers you added only in Orca.'
+            'Codex may ask again to trust folders or approve commands. Re-add any MCP servers you added only in Kairo.'
           )}
         </CardDescription>
       </CardContent>

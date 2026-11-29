@@ -205,7 +205,7 @@ export function GitHubRateLimitPanel({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.github.github.rate.limit.display.d5e5de9070',
-              'Orca uses REST, Search, and GraphQL through the GitHub CLI.'
+              'Kairo uses REST, Search, and GraphQL through the GitHub CLI.'
             )}
           </p>
           <ProviderHostScopeControl

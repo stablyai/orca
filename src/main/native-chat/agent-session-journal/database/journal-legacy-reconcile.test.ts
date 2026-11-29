@@ -101,7 +101,7 @@ function items(db: Database.Database, sessionId: string): string[] {
     .map((row) => String(row.item_id))
 }
 
-it('keeps every chat and turn an older Orca saved after a downgrade, without changing either side', async () => {
+it('keeps every chat and turn an older Kairo saved after a downgrade, without changing either side', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-legacy-reconcile-'))
   cleanup.push(() => rmSync(root, { recursive: true, force: true }))
   const { db: original } = openJournalDatabase(journalDatabasePath(root))
@@ -296,7 +296,7 @@ it('keeps closed chats closed and adds no copies when a file from before revisio
   await unchanged.close()
 })
 
-it('keeps only what an older Orca wrote after a file from before revisions were kept copied it', async () => {
+it('keeps only what an older Kairo wrote after a file from before revisions were kept copied it', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-legacy-reconcile-'))
   cleanup.push(() => rmSync(root, { recursive: true, force: true }))
   const { db: original } = openJournalDatabase(journalDatabasePath(root))
@@ -359,7 +359,7 @@ it('keeps only what an older Orca wrote after a file from before revisions were 
   })
 })
 
-it('keeps a message an older Orca queued in a chat from before revisions were kept', async () => {
+it('keeps a message an older Kairo queued in a chat from before revisions were kept', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-legacy-reconcile-'))
   cleanup.push(() => rmSync(root, { recursive: true, force: true }))
   const { db: original } = openJournalDatabase(journalDatabasePath(root))
@@ -401,7 +401,7 @@ it('keeps a message an older Orca queued in a chat from before revisions were ke
   ).toContainEqual({ message_id: 'older-queued' })
 })
 
-it('records a chat it cannot keep and does not retry it until the older Orca writes it again', async () => {
+it('records a chat it cannot keep and does not retry it until the older Kairo writes it again', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-legacy-reconcile-'))
   cleanup.push(() => rmSync(root, { recursive: true, force: true }))
   const { db: original } = openJournalDatabase(journalDatabasePath(root))

@@ -164,7 +164,7 @@ export class BackendSupervisor {
 
   private async ensureReady(explicit: boolean): Promise<void> {
     if (!this.desiredRunning) {
-      throw new Error('Orca is shutting down.')
+      throw new Error('Kairo is shutting down.')
     }
     if (explicit) {
       this.disposeFailedStartup?.()

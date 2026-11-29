@@ -54,7 +54,7 @@ export class AgentMcpServerImportError extends Error {
     super(
       reason === 'gone'
         ? 'That server changed in its agent’s settings. Refresh and try again.'
-        : 'That server is limited to a folder Orca doesn’t know, so it stays in its agent.'
+        : 'That server is limited to a folder Kairo doesn’t know, so it stays in its agent.'
     )
     this.name = 'AgentMcpServerImportError'
   }

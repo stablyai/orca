@@ -39,7 +39,7 @@ export const stepCopy = {
     get subtitle() {
       return translate(
         'components.onboarding.flow.agentTerminal.subtitle',
-        "Orca works with every CLI agent. Choose the one you'll reach for most."
+        "Kairo works with every CLI agent. Choose the one you'll reach for most."
       )
     }
   },
@@ -64,7 +64,7 @@ export const stepCopy = {
     get subtitle() {
       return translate(
         'auto.components.onboarding.OnboardingFlow.ff92d15436',
-        'Orca will notify you when agents are done or need help.'
+        'Kairo will notify you when agents are done or need help.'
       )
     }
   },

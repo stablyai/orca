@@ -131,7 +131,7 @@ describe('Claude compaction rows on transcript catch-up', () => {
     expect(unseen.compactions.map((row) => agentJournalItemKey(row.identity))).toEqual([liveKey])
   })
 
-  it('leaves boundaries Orca already showed, or could have, to the live writer', async () => {
+  it('leaves boundaries Kairo already showed, or could have, to the live writer', async () => {
     // Older builds saved /compact under the command's own key and no automatic row at all.
     const savedTurn = await catchUp(
       [prompt('u1', null, 1), boundary('b1', 'u1', 2)],

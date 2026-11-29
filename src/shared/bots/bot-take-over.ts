@@ -52,7 +52,7 @@ export function botTakeOverKickoff(takeOver: BotTakeOver): string {
       ? 'It has no agents open.'
       : `Its agents keep running and now work for you: ${agents.join(', ')}. \`kairo worktree ps --json\` gives each one's handle.`
   const lines = [
-    `${TOOK_OVER_TURN_PREFIX}${workspace.name} (${where}). Orca already moved it under your home, so don't move it. ${team}]`
+    `${TOOK_OVER_TURN_PREFIX}${workspace.name} (${where}). Kairo already moved it under your home, so don't move it. ${team}]`
   ]
   if (!goal) {
     lines.push(

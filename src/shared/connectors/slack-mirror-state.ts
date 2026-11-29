@@ -236,14 +236,14 @@ export function slackMirrorView(
     blocked === 'thread_unavailable'
       ? {
           key: 'components.native-chat.slackMirror.offUnavailable',
-          text: 'Only in Orca · thread unavailable'
+          text: 'Only in Kairo · thread unavailable'
         }
       : blocked === 'not_in_channel'
         ? {
             key: 'components.native-chat.slackMirror.offNotInChannel',
-            text: 'Only in Orca · not in channel'
+            text: 'Only in Kairo · not in channel'
           }
-        : { key: 'components.native-chat.slackMirror.off', text: 'Only in Orca' }
+        : { key: 'components.native-chat.slackMirror.off', text: 'Only in Kairo' }
   const short: SlackMirrorCopy = dm
     ? { key: 'components.native-chat.slackMirror.shortDm', text: 'Slack DM' }
     : channel
@@ -316,7 +316,7 @@ function mirrorDetail(
   if (at.ownDm) {
     return {
       key: 'components.native-chat.slackMirror.detailOwnDm',
-      text: "Your messages and {{bot}}'s replies. Only you see this DM. Tool calls and workers stay in Orca.",
+      text: "Your messages and {{bot}}'s replies. Only you see this DM. Tool calls and workers stay in Kairo.",
       values
     }
   }
@@ -324,31 +324,31 @@ function mirrorDetail(
     return at.starter
       ? {
           key: 'components.native-chat.slackMirror.detailTheirDm',
-          text: "Your messages and {{bot}}'s replies. {{name}} sees them in their DM. Tool calls and workers stay in Orca.",
+          text: "Your messages and {{bot}}'s replies. {{name}} sees them in their DM. Tool calls and workers stay in Kairo.",
           values: { ...values, name: at.starter }
         }
       : {
           key: 'components.native-chat.slackMirror.detailSomeonesDm',
-          text: "Your messages and {{bot}}'s replies. The person in this DM sees them. Tool calls and workers stay in Orca.",
+          text: "Your messages and {{bot}}'s replies. The person in this DM sees them. Tool calls and workers stay in Kairo.",
           values
         }
   }
   if (!at.channel) {
     return {
       key: 'components.native-chat.slackMirror.detailThread',
-      text: "Your messages and {{bot}}'s replies. Everyone in the channel can see them. Tool calls and workers stay in Orca.",
+      text: "Your messages and {{bot}}'s replies. Everyone in the channel can see them. Tool calls and workers stay in Kairo.",
       values
     }
   }
   return at.facts?.external
     ? {
         key: 'components.native-chat.slackMirror.detailExternal',
-        text: "Your messages and {{bot}}'s replies. Everyone in {{channel}} can see them, including people outside your workspace. Tool calls and workers stay in Orca.",
+        text: "Your messages and {{bot}}'s replies. Everyone in {{channel}} can see them, including people outside your workspace. Tool calls and workers stay in Kairo.",
         values
       }
     : {
         key: 'components.native-chat.slackMirror.detailChannel',
-        text: "Your messages and {{bot}}'s replies. Everyone in {{channel}} can see them. Tool calls and workers stay in Orca.",
+        text: "Your messages and {{bot}}'s replies. Everyone in {{channel}} can see them. Tool calls and workers stay in Kairo.",
         values
       }
 }

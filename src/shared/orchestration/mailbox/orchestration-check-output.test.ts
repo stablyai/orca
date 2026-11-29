@@ -22,7 +22,7 @@ describe('formatOrchestrationCheckText reply guidance', () => {
   const check = (message: OrchestrationMessageSummary) =>
     formatOrchestrationCheckText({ messages: [message], count: 1 }, message.to_handle ?? '')
 
-  it('omits the raw check reply action for Orca item mail only', () => {
+  it('omits the raw check reply action for Kairo item mail only', () => {
     expect(check(botItemMail)).toMatch(replyAction)
     expect(check(orcaItemMail)).not.toMatch(replyAction)
   })

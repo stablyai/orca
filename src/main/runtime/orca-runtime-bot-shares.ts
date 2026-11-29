@@ -52,7 +52,7 @@ export class LazyBotShareServices {
   service(): Promise<BotShareService> {
     const config = this.botShareClient
     if (!config) {
-      return Promise.reject(new Error('Sharing a bot needs the Orca desktop app.'))
+      return Promise.reject(new Error('Sharing a bot needs the Kairo desktop app.'))
     }
     if (!this.botShareService) {
       const loading = Promise.all([

@@ -72,7 +72,7 @@ const failureKinds = (items: AgentJournalRenderItem[]) =>
       : []
   )
 
-it('ends a turn Orca interrupted on a 401 retry as a sign-in failure', () => {
+it('ends a turn Kairo interrupted on a 401 retry as a sign-in failure', () => {
   const { items, send } = claudeChat()
   send(retry(401))
   send(interrupted)

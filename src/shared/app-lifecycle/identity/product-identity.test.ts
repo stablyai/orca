@@ -15,7 +15,7 @@ import {
 } from './product-identity'
 
 describe('product runtime identity', () => {
-  it('names only Kairo commands, so resolving one can never select an Orca executable', () => {
+  it('names only Kairo commands, so resolving one can never select a Kairo executable', () => {
     expect(CLI_COMMAND_NAME).toBe('kairo')
     expect(CLI_DEV_COMMAND_NAME).toBe('kairo-dev')
     expect(DAEMON_COMMAND_NAME).toBe('kairod')
@@ -23,7 +23,7 @@ describe('product runtime identity', () => {
     expect([CLI_COMMAND_NAME, CLI_DEV_COMMAND_NAME, DAEMON_COMMAND_NAME]).not.toContain('orca')
   })
 
-  it('owns a home separate from Orca', () => {
+  it('owns a home separate from Kairo', () => {
     expect(APPLICATION_HOME_DIRECTORY_NAME).toBe('.kairo')
     expect(applicationHomePath('/home/ada')).toBe('/home/ada/.kairo')
     expect(applicationHomeChildPathIn('/home/ada', 'agent-hooks', 'codex-hook.sh')).toBe(
@@ -32,7 +32,7 @@ describe('product runtime identity', () => {
     expect(applicationHomePath('/home/ada')).not.toContain('.orca')
   })
 
-  it('owns a Kairo service namespace instead of sharing Orca labels', () => {
+  it('owns a Kairo service namespace instead of sharing Kairo labels', () => {
     expect(PRODUCT_APPLICATION_ID).toBe('io.saelix.kairo')
     expect(SERVE_LAUNCHD_LABEL).toBe('io.saelix.kairo.serve')
     expect(SERVE_SYSTEMD_UNIT_NAME).toBe('kairo-serve.service')

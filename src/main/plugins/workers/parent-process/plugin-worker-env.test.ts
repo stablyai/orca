@@ -96,7 +96,7 @@ describe('buildPluginWorkerEnv', () => {
     expect(env.LOCALAPPDATA).toBe('C:\\Users\\ada\\AppData\\Local')
   })
 
-  it("points a worker's orca CLI at the profile Orca runs from", () => {
+  it("points a worker's orca CLI at the profile Kairo runs from", () => {
     expect(buildPluginWorkerEnv(sessionEnv, 'linux', '/home/ada/.config/orca-dev')).toMatchObject({
       ORCA_USER_DATA_PATH: '/home/ada/.config/orca-dev'
     })

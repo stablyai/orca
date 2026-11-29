@@ -49,7 +49,7 @@ afterEach(async () => {
 })
 
 describe('Hermes context file', () => {
-  it('keeps a user-written file and refreshes only Orca block on each launch', async () => {
+  it('keeps a user-written file and refreshes only Kairo block on each launch', async () => {
     const path = join(dir, HERMES_CONTEXT_FILE)
     await writeFile(path, 'My own rules.\n')
     await writeHermesContextFile(dir, 'first text')
@@ -60,7 +60,7 @@ describe('Hermes context file', () => {
     expect(content).not.toContain('first text')
   })
 
-  it('replaces a file Orca wrote', async () => {
+  it('replaces a file Kairo wrote', async () => {
     await writeHermesContextFile(dir, 'first text')
     await writeHermesContextFile(dir, 'second text')
     const content = await readFile(join(dir, HERMES_CONTEXT_FILE), 'utf8')
@@ -71,12 +71,12 @@ describe('Hermes context file', () => {
   it.skipIf(process.platform === 'win32').each([
     ['a user-written file', 'My own rules.\n'],
     [
-      'a file Orca wrote',
-      '<!-- Orca writes this file for Hermes chats in this folder; edits are replaced. -->\n\nold\n'
+      'a file Kairo wrote',
+      '<!-- Kairo writes this file for Hermes chats in this folder; edits are replaced. -->\n\nold\n'
     ],
     [
       'a file that already holds the text',
-      '<!-- Orca writes this file for Hermes chats in this folder; edits are replaced. -->\n\nprivate text\n'
+      '<!-- Kairo writes this file for Hermes chats in this folder; edits are replaced. -->\n\nprivate text\n'
     ]
   ])('makes %s that others could read private once it carries the text', async (_, content) => {
     const path = join(dir, HERMES_CONTEXT_FILE)
@@ -138,7 +138,7 @@ describe('Hermes context file', () => {
   })
 })
 
-it("takes Orca's text back out of a context file and keeps the user's", async () => {
+it("takes Kairo's text back out of a context file and keeps the user's", async () => {
   const orcaOwn = join(dir, 'own')
   await mkdir(orcaOwn)
   await writeFolderContextFile(orcaOwn, 'GEMINI.md', 'Gemini', 'bot preamble')
@@ -151,7 +151,7 @@ it("takes Orca's text back out of a context file and keeps the user's", async ()
   expect(await readFile(join(dir, 'GEMINI.md'), 'utf8')).toBe('My own rules.\n')
 })
 
-it("leaves every byte around Orca's block as the user wrote it", async () => {
+it("leaves every byte around Kairo's block as the user wrote it", async () => {
   const path = join(dir, 'GEMINI.md')
   const user = '# Rules\r\n\n```\n    indented code\n```\n  \n'
   await writeFile(path, `${user}<!-- orca:begin -->\nbot preamble\n<!-- orca:end -->\n\tmore\n`)
@@ -168,9 +168,9 @@ it("leaves a file that isn't UTF-8 as it is", async () => {
 })
 
 it.each([
-  ['a file Orca wrote', null],
+  ['a file Kairo wrote', null],
   ['a file the user wrote', 'My own rules.\n']
-])("never replaces a save that lands while Orca's text is taken out of %s", async (_, user) => {
+])("never replaces a save that lands while Kairo's text is taken out of %s", async (_, user) => {
   const path = join(dir, 'GEMINI.md')
   if (user !== null) {
     await writeFile(path, user)

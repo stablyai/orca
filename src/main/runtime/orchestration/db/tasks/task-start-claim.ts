@@ -74,7 +74,7 @@ export function claimTaskForStart(
     if (prior?.task_id === task.id && prior.status === 'circuit_broken') {
       throw taskNotStartableError(
         db,
-        `Task ${task.id} failed ${prior.failure_count} times, so Orca will not retry it again (last error: ${prior.last_failure ?? 'unknown'}). Report the failure to the user instead of retrying.`,
+        `Task ${task.id} failed ${prior.failure_count} times, so Kairo will not retry it again (last error: ${prior.last_failure ?? 'unknown'}). Report the failure to the user instead of retrying.`,
         task,
         start.retryOf,
         prior.failure_count

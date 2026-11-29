@@ -19,16 +19,10 @@
 1 src/renderer/src/components/maintenance/update-card/LinuxPackageInstallRecoveryCard.tsx
 1 src/renderer/src/components/maintenance/update-card/UpdateErrorCardContent.tsx
 1 src/renderer/src/components/native-chat/media/images/NativeChatMarkdownImage.tsx
-1 src/renderer/src/components/onboarding/ThemeLookCarousel.tsx
-1 src/renderer/src/components/onboarding/landing/Landing.tsx
 1 src/renderer/src/components/settings/accounts/codex/CodexLoginLinkNotice.tsx
 1 src/renderer/src/components/settings/accounts/sign-in/HostAccountSignInPrompt.tsx
-1 src/renderer/src/components/settings/general/GeneralSupportSection.tsx
 1 src/renderer/src/components/settings/updates/ReleaseChannelSection.tsx
 1 src/renderer/src/components/standalone-terminal/rendering/preview-terminal-links.ts
-1 src/renderer/src/components/star-nag/StarNagCard.tsx
-1 src/renderer/src/components/star-nag/StarNagToastHost.tsx
-1 src/renderer/src/components/stats/ShareUsageButton.tsx
 1 src/renderer/src/components/tab-bar/browser-tabs/BrowserTab.tsx
 1 src/renderer/src/lib/browser/navigation/http-link-routing.ts
 1 src/renderer/src/runtime/provider-accounts/sign-in/antigravity-chat-sign-in-status.ts

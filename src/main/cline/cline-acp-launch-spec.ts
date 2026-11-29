@@ -38,7 +38,7 @@ export const CLINE_LAUNCH_SPEC: AcpLaunchSpec = {
     reason: 'Cline lists its models only inside a session it cannot delete'
   },
   // Its ACP server ignores `session/new` mcpServers (3.0.75).
-  botToolsOff: "Cline doesn't load the tools Orca passes to its chats",
+  botToolsOff: "Cline doesn't load the tools Kairo passes to its chats",
   instructions: deliverClineInstructions,
   instructionsInWorkspace: true,
   transcriptImport: null,

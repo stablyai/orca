@@ -12,7 +12,7 @@ import { getZcodePlanApiKeyPath } from '../zcode/zcode-plan-api-key-store'
 import { botToolCredentialsPath } from '../bots/bot-tool-credentials'
 
 describe('application-owned credential isolation', () => {
-  it('keeps Kairo credential stores inside the Kairo home, never Orca home', () => {
+  it('keeps Kairo credential stores inside the Kairo home, never Kairo home', () => {
     const home = applicationHomePath()
 
     expect(getUserKeybindingsPath(homedir())).toBe(join(home, 'keybindings.json'))

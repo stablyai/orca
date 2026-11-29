@@ -92,7 +92,7 @@ it('offers a switch only for a host chat on agy’s Google login with another sa
   }
 })
 
-it('offers a switch for an Orca-home chat only while its saved method uses agy’s Google login', async () => {
+it('offers a switch for a Kairo-home chat only while its saved method uses agy’s Google login', async () => {
   const orcaHome = chat({ accountHome: antigravityAgyOrcaAccountHome('/data/orca') })
   const method = async (savedChatAuth: unknown) =>
     antigravityChatCanSwitchAccount(orcaHome, sources(twoAccounts, savedChatAuth).sources)

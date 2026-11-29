@@ -128,7 +128,7 @@ export class ArtifactCloudService {
           auth.scope
         )
         if (!record) {
-          throw new Error('This file has not been shared from the active Orca profile.')
+          throw new Error('This file has not been shared from the active Kairo profile.')
         }
         return this.publisher.runForSlug(record.slug, auth, async () => {
           auth.assertCanSend()
@@ -171,7 +171,7 @@ export class ArtifactCloudService {
           auth.scope
         )
         if (!record) {
-          throw new Error('This file has not been shared from the active Orca profile.')
+          throw new Error('This file has not been shared from the active Kairo profile.')
         }
         return this.publisher.runForSlug(record.slug, auth, async () => {
           auth.assertCanSend()

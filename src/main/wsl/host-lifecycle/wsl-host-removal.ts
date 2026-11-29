@@ -23,7 +23,7 @@ export type WslHostRemoval = { serverStop: WslHostServerStop; removed: boolean }
 const FORGOTTEN: WslHostServerStop = {
   stopped: false,
   verdict: 'unverifiable',
-  reason: 'Orca didn’t contact the distro, so its server may still be running there.',
+  reason: 'Kairo didn’t contact the distro, so its server may still be running there.',
   forgotten: true
 }
 

@@ -80,7 +80,7 @@ export function BotGitHubCard({
       }),
       description: t(
         'bots.github.connection.removeNote',
-        'People can no longer ask it on GitHub, and its GitHub people are cleared. The Orca app stays installed.'
+        'People can no longer ask it on GitHub, and its GitHub people are cleared. The Kairo app stays installed.'
       ),
       confirmLabel: t('bots.github.connection.removeConfirm', 'Remove'),
       confirmVariant: 'destructive'

@@ -124,7 +124,7 @@ describe('a structured worker start behind wait-for-setup', () => {
     expect(await worker.start).toMatchObject({
       state: 'starting',
       stage: 'awaiting_agent',
-      nextCommands: expect.arrayContaining(['orca terminal read --terminal term_setup --screen'])
+      nextCommands: expect.arrayContaining(['kairo terminal read --terminal term_setup --screen'])
     })
     expect(await worker.start).not.toHaveProperty('readyBy')
     expect(worker.handOver).not.toHaveBeenCalled()
@@ -179,17 +179,17 @@ describe('a structured worker start behind wait-for-setup', () => {
     expect(worker.handOver).not.toHaveBeenCalled()
   })
 
-  it('fails the start, sending nothing, when Orca loses sight of Setup within the budget', async () => {
+  it('fails the start, sending nothing, when Kairo loses sight of Setup within the budget', async () => {
     vi.useFakeTimers()
     const worker = structuredStart()
     worker.loseSetup(new Error('terminal_handle_stale'))
     await expect(worker.start).rejects.toThrow(
-      'Orca lost sight of Setup (terminal_handle_stale), so it never sent the brief; Setup may still be running.'
+      'Kairo lost sight of Setup (terminal_handle_stale), so it never sent the brief; Setup may still be running.'
     )
     expect(worker.handOver).not.toHaveBeenCalled()
   })
 
-  it('fails the start, sending nothing, when Orca loses sight of Setup after the budget', async () => {
+  it('fails the start, sending nothing, when Kairo loses sight of Setup after the budget', async () => {
     vi.useFakeTimers()
     const worker = structuredStart()
     await vi.advanceTimersByTimeAsync(BUDGET_MS)
@@ -199,7 +199,7 @@ describe('a structured worker start behind wait-for-setup', () => {
     await vi.waitFor(() =>
       expect(worker.onHandedOver).toHaveBeenCalledWith({
         failed:
-          'Orca lost sight of Setup (terminal_handle_stale), so it never sent the brief; Setup may still be running.'
+          'Kairo lost sight of Setup (terminal_handle_stale), so it never sent the brief; Setup may still be running.'
       })
     )
     expect(worker.handOver).not.toHaveBeenCalled()

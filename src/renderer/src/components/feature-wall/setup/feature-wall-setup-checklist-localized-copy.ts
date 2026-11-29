@@ -22,11 +22,11 @@ const getLocalizedFeatureWallSetupChecklistCopyById = createLocalizedCatalog(
     browser: {
       name: translate(
         'auto.components.feature.wall.feature.wall.setup.checklist.localized.copy.908898c3ee',
-        "Use Orca's browser"
+        "Use Kairo's browser"
       ),
       description: translate(
         'auto.components.feature.wall.feature.wall.setup.checklist.localized.copy.43781563c3',
-        'Browse your web app without leaving Orca. Grab any element and send its exact source and styles to an agent with one click.'
+        'Browse your web app without leaving Kairo. Grab any element and send its exact source and styles to an agent with one click.'
       )
     },
     notifications: {
@@ -52,11 +52,11 @@ const getLocalizedFeatureWallSetupChecklistCopyById = createLocalizedCatalog(
     'agent-capabilities': {
       name: translate(
         'auto.components.feature.wall.feature.wall.setup.checklist.localized.copy.agentSkillsName',
-        'Give agents Orca skills'
+        'Give agents Kairo skills'
       ),
       description: translate(
         'auto.components.feature.wall.feature.wall.setup.checklist.localized.copy.agentSkillsDescription',
-        "Install the skills agents use to drive Orca's browser, control your computer, and coordinate multi-step work."
+        "Install the skills agents use to drive Kairo's browser, control your computer, and coordinate multi-step work."
       )
     },
     'task-sources': {
@@ -86,7 +86,7 @@ const getLocalizedFeatureWallSetupChecklistCopyById = createLocalizedCatalog(
       ),
       description: translate(
         'auto.components.feature.wall.feature.wall.setup.checklist.localized.copy.42525ba8a4',
-        'Bring your key repos into Orca so you can start agent work without hunting for folders.'
+        'Bring your key repos into Kairo so you can start agent work without hunting for folders.'
       )
     }
   })

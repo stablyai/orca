@@ -56,8 +56,6 @@ export function LanguageBrowser({
     id: string
     kind: 'choose' | 'install'
   } | null>(null)
-  // Why a string: `null` is the list, a string (possibly empty) is the request form's prefill.
-  const [requestDraft, setRequestDraft] = useState<string | null>(null)
   const { selecting, error, choose, restore } = useUiLanguageSelection({
     onboarding,
     // Why: outside onboarding a pick closes the picker, so the toast (with Switch back) is visible.
@@ -265,10 +263,6 @@ export function LanguageBrowser({
         setLastAttempt(null)
         void restore()
       }}
-      requesting={requestDraft !== null}
-      requestDraft={requestDraft ?? undefined}
-      onRequest={isWebClientLocation() ? undefined : (draft = '') => setRequestDraft(draft)}
-      onRequestBack={() => setRequestDraft(null)}
       onManagePlugins={
         onboarding || !catalogSupported
           ? undefined

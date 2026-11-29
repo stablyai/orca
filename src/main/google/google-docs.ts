@@ -197,7 +197,7 @@ export async function replaceInDoc(
     }
     const count = findInDocument(texts, pair.old, args.matchCase === true).length
     if (count === 0) {
-      problems.push(`${label} isn't in the doc. Copy it exactly from \`orca docs read\`.`)
+      problems.push(`${label} isn't in the doc. Copy it exactly from \`kairo docs read\`.`)
     } else if (count > 1 && !args.all) {
       problems.push(
         `${label} is in the doc ${count} times. Quote more of the text around it, or pass --all.`
@@ -254,7 +254,7 @@ export async function commentOnDoc(
   if (!only || found.length > 1) {
     throw new GoogleToolError(
       found.length === 0
-        ? `"${short(args.on)}" isn't in the doc. Copy it exactly from \`orca docs read\`.`
+        ? `"${short(args.on)}" isn't in the doc. Copy it exactly from \`kairo docs read\`.`
         : `"${short(args.on)}" is in the doc ${found.length} times. Quote more of the text around it.`
     )
   }

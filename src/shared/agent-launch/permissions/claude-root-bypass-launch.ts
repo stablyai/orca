@@ -20,7 +20,7 @@ function declaresSandboxPrefix(token: string): boolean {
 }
 
 export const CLAUDE_ROOT_BYPASS_NOTICE =
-  `\r\n[orca] Claude won't use Full access while it runs as root, so Orca started it without ${CLAUDE_BYPASS_FLAG}, under Claude's own permission default. ` +
+  `\r\n[orca] Claude won't use Full access while it runs as root, so Kairo started it without ${CLAUDE_BYPASS_FLAG}, under Claude's own permission default. ` +
   "To stop this notice, choose another permission for Claude in this host's Settings > Agents.\r\n"
 
 /** First argv index Claude itself parses, after `claude` or Agent Teams' `orca claude-teams`; -1 when absent. */

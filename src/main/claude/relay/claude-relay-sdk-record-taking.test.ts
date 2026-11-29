@@ -3,7 +3,7 @@ import { RelayedProviderConsumption } from '../../provider-relay/relayed-provide
 import { claudeRelaySdkRecordTaking } from './claude-relay-sdk-record-taking'
 
 describe('Claude relay acks through the SDK', () => {
-  it('covers only lines whose messages Orca handled, and the SDK-only lines before them', () => {
+  it('covers only lines whose messages Kairo handled, and the SDK-only lines before them', () => {
     const consumption = new RelayedProviderConsumption(() => {})
     const taking = claudeRelaySdkRecordTaking(consumption.taking)
     const lines = [

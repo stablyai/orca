@@ -187,7 +187,7 @@ export function renderResourceUsageSummary(
   const hostTotalLabel = hostBytes > 0 ? formatMemoryCompact(hostBytes, 'capacity') : null
   const privateLabel = t(
     'resourceManager.owner.privateBytes',
-    'Committed by Orca, agents and terminals'
+    'Committed by Kairo, agents and terminals'
   )
   return (
     <div className="shrink-0 border-b border-border px-3 pt-2 pb-1.5 text-xs tabular-nums">

@@ -103,7 +103,7 @@ export async function sendRemoteRuntimeRequestOnSocket<TResult>(
         finishError(
           new RemoteRuntimeClientError(
             'runtime_timeout',
-            'Timed out waiting for the remote Orca runtime to respond.',
+            'Timed out waiting for the remote Kairo runtime to respond.',
             {
               pairingStage: router.pairingStage,
               data: keyedRequestUnsent ? { requestSent: false } : undefined
@@ -190,7 +190,7 @@ export async function sendRemoteRuntimeRequestOnSocket<TResult>(
               if (request === null) {
                 throw new RemoteRuntimeClientError(
                   'remote_runtime_unavailable',
-                  'Remote Orca runtime request was released before it could be sent.'
+                  'Remote Kairo runtime request was released before it could be sent.'
                 )
               }
               const frame = handshake.channel.sealText(request)

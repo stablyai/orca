@@ -40,7 +40,7 @@ describe('a person stops a Codex turn that Codex then reports as failed', () => 
     expect(turn.errors()).toEqual([])
   })
 
-  it('judges the error notice by when the handler received it, not when Orca got to it', () => {
+  it('judges the error notice by when the handler received it, not when Kairo got to it', () => {
     const turn = codexTurn()
     turn.stop('user-stop')
     turn.notice(NOW + WINDOW_MS - 1_000, NOW + WINDOW_MS + 10_000)
@@ -150,7 +150,7 @@ describe('a real Codex failure keeps exactly one error row', () => {
     expect(turn.errors()).toHaveLength(1)
   })
 
-  it('when Orca, not a person, stopped it', () => {
+  it('when Kairo, not a person, stopped it', () => {
     for (const reason of ['host-stop', 'evict', 'context-clear'] as const) {
       const turn = codexTurn()
       turn.stop(reason)

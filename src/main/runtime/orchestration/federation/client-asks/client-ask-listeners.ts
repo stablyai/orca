@@ -279,7 +279,7 @@ export function requireListeningClient(
   if (!client) {
     throw new OrchestrationError(
       'remote_runtime_unavailable',
-      `${selector} is offline: it isn't connected to this Orca right now. ${nothingDone}`,
+      `${selector} is offline: it isn't connected to this Kairo right now. ${nothingDone}`,
       { effectsApplied: false }
     )
   }

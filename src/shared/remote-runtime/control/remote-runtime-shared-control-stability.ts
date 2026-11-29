@@ -72,7 +72,7 @@ export class SharedControlReadinessTimer {
             onUnresponsive: (generation) =>
               args.retire(
                 remoteRuntimeUnavailableError(
-                  'Remote Orca runtime stopped answering requests; resetting the control connection.'
+                  'Remote Kairo runtime stopped answering requests; resetting the control connection.'
                 ),
                 generation,
                 'runtime_unresponsive'
@@ -101,7 +101,7 @@ export class SharedControlReadinessTimer {
       this.timer = null
       this.args.retire(
         remoteRuntimeUnavailableError(
-          'Remote Orca runtime did not finish connecting; resetting the control connection.'
+          'Remote Kairo runtime did not finish connecting; resetting the control connection.'
         ),
         generation,
         'ready_timeout'

@@ -264,7 +264,7 @@ export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
         githubTarget && activeReview.provider === 'github'
           ? t(
               'auto.components.right.sidebar.ChecksPanel.5eb2163b6b',
-              'Review the prompt before starting an agent. After the prompt is delivered, Orca resolves the selected host threads and replies to comments it cannot resolve.'
+              'Review the prompt before starting an agent. After the prompt is delivered, Kairo resolves the selected host threads and replies to comments it cannot resolve.'
             )
           : t(
               'auto.components.right.sidebar.ChecksPanel.abf59262fb',

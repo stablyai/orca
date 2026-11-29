@@ -318,7 +318,7 @@ export function setMcpServerSharedProcess(
       if ('url' in entry.server) {
         throw new McpServersError(
           'mcp_server_not_command',
-          'Only a server Orca starts with a command can share one process.'
+          'Only a server Kairo starts with a command can share one process.'
         )
       }
       return settingsOf(entry.extras).sharedProcess === enabled

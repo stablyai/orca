@@ -7,7 +7,7 @@ import {
 } from '../../../../../bitbucket/credential-connection'
 import { _resetPreflightCache } from '../../../../../preflight/agent-detection'
 
-// Why on the host: its preflight and Bitbucket client read ~/.orca/bitbucket-credential.* there.
+// Why on the host: its preflight and Bitbucket client read ~/.kairo/bitbucket-credential.* there.
 export const BITBUCKET_METHODS = [
   defineMethod({
     name: 'bitbucket.connect',

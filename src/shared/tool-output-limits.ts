@@ -30,7 +30,7 @@ export function pageOfText(
 
 /** Orca's line saying content was cut, and how to see less at once. */
 export function truncationNote(length: number, hint: string, kept: number): string {
-  return `[Orca: truncated at ${kept} of ${length} characters. ${hint}]`
+  return `[Kairo: truncated at ${kept} of ${length} characters. ${hint}]`
 }
 
 /** Content cut at the limit with a marker naming how to see less at once; add paging lines after. */

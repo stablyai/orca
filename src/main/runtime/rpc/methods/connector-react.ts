@@ -29,7 +29,7 @@ export function wakingMessageRef(
 }
 
 const NO_MESSAGE =
-  'Nothing to react to: no Slack or GitHub message woke this run. Reply with `orca bot reply --text` instead.'
+  'Nothing to react to: no Slack or GitHub message woke this run. Reply with `kairo bot reply --text` instead.'
 
 export const CONNECTOR_REACT_METHOD = defineMethod({
   name: 'connector.react',

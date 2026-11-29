@@ -9,7 +9,7 @@ import { readWorkerPresence } from '../../db/worker-presence/worker-presence-sto
 import { observeHeldMailNotice, observeUnconfirmedWorkerStart } from './unconfirmed-worker-start'
 import { observeWorker } from './worker-presence-report'
 
-describe('a start whose agent was still starting when Orca restarted', () => {
+describe('a start whose agent was still starting when Kairo restarted', () => {
   let db: OrchestrationDb
 
   afterEach(() => db?.close())

@@ -1,5 +1,4 @@
-import { Download, ExternalLink } from 'lucide-react'
-import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { Download } from 'lucide-react'
 import type { PluginLanguagePackRegistration } from '../../../../../shared/plugins/artifacts/plugin-language-pack-artifact'
 import {
   availableCatalogPacks,
@@ -13,8 +12,6 @@ import type {
   SettingsSearchableSelectGroup,
   SettingsSearchableSelectOption
 } from '../form-controls/SettingsSearchableSelect'
-
-const COMMUNITY_TRANSLATIONS_URL = 'https://orca.dev/plugins?kind=translations'
 
 /** Prefix for a catalog pack's dropdown value: choosing it installs, not switches. */
 export const INSTALL_LANGUAGE_VALUE_PREFIX = 'install-language:'
@@ -88,15 +85,6 @@ export function languageDropdownGroups({
             key: 'community',
             heading: t('languages.community', 'Community translations'),
             separated: true,
-            headingAction: {
-              label: t('languages.browseOnline', 'Browse'),
-              ariaLabel: t(
-                'languages.browseOnlineLabel',
-                'Browse community translations on orca.dev (opens in your browser)'
-              ),
-              icon: <ExternalLink className="size-3" />,
-              onSelect: () => openAppHttpLink(COMMUNITY_TRANSLATIONS_URL, { destination: 'system' })
-            },
             options: community
           }
         ]

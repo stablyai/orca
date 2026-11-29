@@ -12,7 +12,7 @@ import type {
 
 /** orcad has no SSH stack yet still advertises ssh.target-management.v1 (D3), so clients show this. */
 export const SSH_TARGET_MANAGEMENT_UNSERVED_MESSAGE =
-  "This Orca server runs without the desktop app, so it can't manage SSH hosts yet."
+  "This Kairo server runs without the desktop app, so it can't manage SSH hosts yet."
 
 export class SshTargetManagementUnservedError extends Error {
   constructor() {

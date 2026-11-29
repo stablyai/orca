@@ -45,7 +45,7 @@ export class RendererSplitLedger {
 }
 
 const LIST_BEFORE_SPLITTING =
-  'Before splitting again, check `orca terminal list --json` for a pane with this leafId: its command may already be running.'
+  'Before splitting again, check `kairo terminal list --json` for a pane with this leafId: its command may already be running.'
 
 export function splitPanePendingError(tabId: string, leafId: string): TerminalSplitOutcomeError {
   return new TerminalSplitOutcomeError(
@@ -64,7 +64,7 @@ export function splitPanePendingError(tabId: string, leafId: string): TerminalSp
 
 export function splitRetryUnknownError(tabId: string, leafId: string): TerminalSplitOutcomeError {
   return new TerminalSplitOutcomeError(
-    `This Orca host has no record of split ${leafId} from this terminal; it was not split again.`,
+    `This Kairo host has no record of split ${leafId} from this terminal; it was not split again.`,
     { splitId: leafId, tabId, splitMayStillComplete: false, nextSteps: [LIST_BEFORE_SPLITTING] }
   )
 }

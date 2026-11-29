@@ -41,7 +41,7 @@ import { tellBotCardAnswer } from './bots-offer-answer'
 async function google(): Promise<GoogleConnect> {
   const installed = await resolveGoogleConnect()
   if (!installed) {
-    throw new Error('Google is not available on this computer. Update Orca on it.')
+    throw new Error('Google is not available on this computer. Update Kairo on it.')
   }
   return installed
 }

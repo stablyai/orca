@@ -39,7 +39,7 @@ export function notifyHostTabSplitRefused(source: WebRuntimeSplitSource): void {
     disconnected
       ? translate(
           'auto.runtime.webRuntimeSession.remoteHostDisconnected',
-          'The workspace is not connected to a remote Orca host.'
+          'The workspace is not connected to a remote Kairo host.'
         )
       : translate(
           'auto.runtime.webRuntimeSession.splitSourceUnpublished',

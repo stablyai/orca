@@ -13,7 +13,7 @@ describe('Codex offline hook profile resolution', () => {
     expect(resolveOrcaManagedCodexHomePath()).toBe('/tmp/kairo-profile/codex-runtime-home/home')
   })
 
-  it('falls back to a Kairo userData name, never Orca', () => {
+  it('falls back to a Kairo userData name, never Kairo', () => {
     vi.stubEnv('ORCA_USER_DATA_PATH', '')
     if (process.platform === 'linux') {
       vi.stubEnv('XDG_CONFIG_HOME', '/tmp/kairo-config')

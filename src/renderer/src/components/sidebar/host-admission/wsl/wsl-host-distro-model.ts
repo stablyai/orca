@@ -22,7 +22,7 @@ export function wslDistroStateLabel(distro: WslHostDistro, t: Translate = transl
 export function wsl1DistroReason(name: string, t: Translate = translate): string {
   return t(
     'auto.components.sidebar.AddWslHostFormPanel.wsl1Reason',
-    'WSL 1 can’t run an Orca host; convert with {{command}}',
+    'WSL 1 can’t run a Kairo host; convert with {{command}}',
     { command: wslSetVersion2Command(name) }
   )
 }

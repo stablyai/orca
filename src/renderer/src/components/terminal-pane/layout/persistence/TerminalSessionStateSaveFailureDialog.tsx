@@ -51,7 +51,7 @@ export function TerminalSessionStateSaveFailureDialog({
                 )
               : t(
                   'terminal.sessionSaveFailure.unknown',
-                  'Orca could not save the terminal state. Try again. If this continues, share the Orca logs with support so we can identify the cause.'
+                  'Kairo could not save the terminal state. Try again. If this continues, share the Kairo logs with support so we can identify the cause.'
                 )}
           </DialogDescription>
         </DialogHeader>

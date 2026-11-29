@@ -114,6 +114,6 @@ export function bundledRipgrepContentKey(platform: BundledRipgrepPlatform): stri
 // No git/readdir fallback: partial listings would hide damaged installs or security-software blocks.
 export function bundledRipgrepUnavailableError(): Error {
   return new Error(
-    "Orca's bundled search tool (ripgrep) could not start. Reinstall Orca, or allow it in your security software."
+    "Kairo's bundled search tool (ripgrep) could not start. Reinstall Kairo, or allow it in your security software."
   )
 }

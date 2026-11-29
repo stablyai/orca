@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 
 export type SavedCredentialUnreadable =
-  /** Desktop safeStorage and orcad host keys cannot decrypt each other's files in ~/.orca. */
+  /** Desktop safeStorage and orcad host keys cannot decrypt each other's files in ~/.kairo. */
   'sealed-elsewhere' | 'unreadable'
 
 export type SavedCredentialFile = {
@@ -72,6 +72,6 @@ export async function savedCredentialUnreadable(
 /** Prevent paired clients from overwriting credentials sealed by another local Orca app. */
 export function refuseCredentialSealedElsewhere(credentialName: string): never {
   throw new Error(
-    `The ${credentialName} on this computer was saved by another Orca app here, which this one cannot read. Change it in that app, or forget it here first.`
+    `The ${credentialName} on this computer was saved by another Kairo app here, which this one cannot read. Change it in that app, or forget it here first.`
   )
 }

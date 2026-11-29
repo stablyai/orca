@@ -299,9 +299,9 @@ export function orcadMachineOwnershipUnresolvedMessage(
   const why =
     cause === 'stopped-install'
       ? 'that stopped server left no record of its own'
-      : 'the older Orca server there recorded only a hostname, which does not identify its machine'
+      : 'the older Kairo server there recorded only a hostname, which does not identify its machine'
   return (
-    `Orca can't tell which machine set up the Orca server in ~/${RELAY_REMOTE_DIR}: ` +
+    `Kairo can't tell which machine set up the Kairo server in ~/${RELAY_REMOTE_DIR}: ` +
     `this home may be shared by several machines, and ${why}. ` +
     'If another machine set it up, connect to that one and run the command shown there. ' +
     `If ${hostname ?? 'this machine'} set it up, run this on it, then reconnect: ` +
@@ -317,7 +317,7 @@ export function orcadMachineHomeDir(
   return joinRemotePath(host, loginHome, RELAY_REMOTE_DIR, ORCAD_MACHINE_HOMES_DIRNAME, machineKey)
 }
 
-/** Keep data roots shallow beside ~/.orca so long shared-home paths fit Unix socket limits. */
+/** Keep data roots shallow beside ~/.kairo so long shared-home paths fit Unix socket limits. */
 export function orcadMachineDataRoot(
   host: RemoteHostPlatform,
   loginHome: string,

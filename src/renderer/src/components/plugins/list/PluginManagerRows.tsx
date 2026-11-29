@@ -240,7 +240,7 @@ export function installedPluginControls(
         ) : plugin.bundled ? (
           <DropdownMenuItem disabled>
             <Trash2 />
-            {t('auto.components.settings.PluginManagerRows.bundledWithOrca', 'Bundled with Orca')}
+            {t('auto.components.settings.PluginManagerRows.bundledWithOrca', 'Bundled with Kairo')}
           </DropdownMenuItem>
         ) : null}
       </MoreButton>

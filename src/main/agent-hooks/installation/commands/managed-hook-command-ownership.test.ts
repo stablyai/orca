@@ -175,7 +175,7 @@ describe('createManagedCommandMatcher ownership across Kairo hook builders', () 
     ).toBe(true)
   })
 
-  it('never claims Orca-owned hook commands', () => {
+  it('never claims Kairo-owned hook commands', () => {
     const matchesClaude = createManagedCommandMatcher('claude-hook.sh')
     expect(
       matchesClaude(
@@ -185,7 +185,7 @@ describe('createManagedCommandMatcher ownership across Kairo hook builders', () 
     expect(matchesClaude('C:/Users/dev/.orca/agent-hooks/orca-agent-hook.exe claude')).toBe(false)
   })
 
-  it('removes only Kairo hooks, leaves Orca and user hooks, and is idempotent', () => {
+  it('removes only Kairo hooks, leaves Kairo and user hooks, and is idempotent', () => {
     const isManaged = createManagedCommandMatcher('claude-hook.sh')
     const user = { hooks: [{ type: 'command' as const, command: '/usr/local/bin/notify.sh' }] }
     const orca = {

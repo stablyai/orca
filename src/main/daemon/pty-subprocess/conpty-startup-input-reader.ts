@@ -17,7 +17,7 @@ export type ConptyStartupOutcome = Exclude<ConptyStartupVerdict, 'pending'> | 'e
 export const CONPTY_STARTUP_DECISION_LIMIT_MS = 5_000
 
 export const CONPTY_NO_INPUT_READER_NOTICE =
-  '\r\n\x1b[31m[Orca] Windows could not start keyboard input for this terminal. Close it and open a new one.\x1b[0m\r\n'
+  '\r\n\x1b[31m[Kairo] Windows could not start keyboard input for this terminal. Close it and open a new one.\x1b[0m\r\n'
 
 function announcementOffset(output: string): number {
   let offset = 0

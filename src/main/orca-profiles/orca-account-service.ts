@@ -77,7 +77,7 @@ export class OrcaAccountService {
       return null
     }
     if (links.profileId() !== transition.profileId) {
-      return 'The Orca profile changed during sign-in. Try again.'
+      return 'The Kairo profile changed during sign-in. Try again.'
     }
     return links.refusal(transition.nextUserId, transition.currentUserId)
   }

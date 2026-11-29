@@ -65,11 +65,11 @@ export function reportChatWorkerClosedByUser(
         {
           fence: `${closed.sessionId}:${closed.fence}`,
           from,
-          error: "The worker's chat was closed in Orca",
+          error: "The worker's chat was closed in Kairo",
           options: { workerProcessExited: true, terminationReason: 'operator_close' },
           // A worker-stop in flight settles its own stop once its close returns.
           processExited: false,
-          gone: { reason: 'lost', cause: 'it was closed in Orca', lastOutput: undefined }
+          gone: { reason: 'lost', cause: 'it was closed in Kairo', lastOutput: undefined }
         },
         deps
       )

@@ -65,7 +65,7 @@ export function BotLinearCard({
       }),
       description: t(
         'bots.linear.connection.removeNote',
-        'People in {{workspace}} can no longer hand it issues, and its Linear people are cleared. Orca stays installed there.',
+        'People in {{workspace}} can no longer hand it issues, and its Linear people are cleared. Kairo stays installed there.',
         { workspace: linearWorkspaceLabel(linear.workspaceName, linear.urlKey) }
       ),
       confirmLabel: t('bots.linear.connection.removeConfirm', 'Remove'),

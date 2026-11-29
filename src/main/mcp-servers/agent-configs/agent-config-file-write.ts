@@ -83,7 +83,7 @@ async function assertHardLinks(target: string): Promise<void> {
     await link(target, probe)
   } catch (error) {
     if (isHardLinkUnsupported(error)) {
-      throw Object.assign(new Error(`Orca can't edit ${target} safely on this drive`), {
+      throw Object.assign(new Error(`Kairo can't edit ${target} safely on this drive`), {
         code: errnoCodeOrUnknown(error)
       })
     }

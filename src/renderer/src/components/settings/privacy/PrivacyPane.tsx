@@ -6,7 +6,6 @@ import type { TelemetryConsentState } from '../../../../../shared/telemetry/tele
 import { Label } from '../../ui/label'
 import { Switch } from '../../ui/switch'
 import {
-  PRIVACY_URL,
   getConsentState,
   setOptIn as telemetrySetOptIn
 } from '../../../diagnostics/telemetry/telemetry'
@@ -14,7 +13,6 @@ import { useAppStore } from '../../../store/index'
 import { PrivacyDiagnosticsSection } from './PrivacyDiagnosticsSection'
 import { PRIVACY_SETTING_ANCHORS } from './privacy-search'
 import { useTranslate } from '@/i18n/use-translate'
-import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 
 export type EnvBlockedReason = 'do_not_track' | 'orca_disabled' | 'ci'
@@ -113,15 +111,8 @@ export function PrivacyPane({ settings }: PrivacyPaneProps): React.JSX.Element {
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.PrivacyPane.8bfdd23a88',
-              'Help us figure out what to build next. Orca sends anonymous counts of which features you use and where things break.'
-            )}{' '}
-            <button
-              type="button"
-              className="underline underline-offset-2 hover:text-foreground"
-              onClick={(event) => openAppHttpLink(PRIVACY_URL, { event })}
-            >
-              {t('auto.components.settings.PrivacyPane.77410e0566', 'Privacy policy')}
-            </button>
+              'Help us figure out what to build next. Kairo sends anonymous counts of which features you use and where things break.'
+            )}
           </p>
         </div>
         <Switch

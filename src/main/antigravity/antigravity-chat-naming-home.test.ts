@@ -144,7 +144,7 @@ describe('Antigravity chat naming', () => {
     folders.push(data, outside)
     const run = (n: number): string => `run-0f0e0d0c-0b0a-4909-8807-06050403020${n}`
     await mkdir(join(outside, run(1)))
-    await writeFile(join(outside, 'keep'), 'not Orca’s')
+    await writeFile(join(outside, 'keep'), 'not Kairo’s')
     const root = join(data, 'acp-text-task-homes', 'antigravity')
     await mkdir(join(data, 'acp-text-task-homes'))
     await symlink(outside, root, 'junction')

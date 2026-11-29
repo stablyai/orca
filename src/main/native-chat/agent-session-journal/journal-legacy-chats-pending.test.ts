@@ -44,7 +44,7 @@ describe('journalLegacySourcePending', () => {
 
   it.each([
     {
-      name: 'an older Orca wrote it after the last absorb',
+      name: 'an older Kairo wrote it after the last absorb',
       saved: { kept: true, receipt: JSON.stringify(copied) },
       current: written
     },
@@ -83,7 +83,7 @@ async function launch(stateDirectory: string) {
   return { readers, stateDirectory }
 }
 
-it('reads older Orca chats as pending only until a launch absorbs what that build wrote', async () => {
+it('reads older Kairo chats as pending only until a launch absorbs what that build wrote', async () => {
   const stateDirectory = mkdtempSync(join(tmpdir(), 'orca-legacy-chats-pending-'))
   cleanup.push(() => rmSync(stateDirectory, { recursive: true, force: true }))
   const { db: original } = openJournalDatabase(journalDatabasePath(stateDirectory))

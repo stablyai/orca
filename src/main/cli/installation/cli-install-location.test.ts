@@ -54,7 +54,7 @@ describe('CLI command path identity', () => {
     )
   })
 
-  it('never resolves to an executable name Orca owns', () => {
+  it('never resolves to an executable name Kairo owns', () => {
     for (const platform of ['linux', 'darwin', 'win32'] as const) {
       for (const isPackaged of [true, false]) {
         const commandPath = probe(platform, isPackaged).resolveCommandPathForTest() ?? ''

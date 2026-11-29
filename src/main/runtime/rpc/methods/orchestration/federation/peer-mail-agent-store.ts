@@ -67,7 +67,7 @@ export async function storePeerMailForAgent<R>(
     // Its mailbox is its Dispatch, which only its Run home writes to.
     throw new OrchestrationError(
       'invalid_argument',
-      `${to} is a worker for another Orca's Run; message it through that Run's coordinator. Nothing was delivered.`,
+      `${to} is a worker for another Kairo's Run; message it through that Run's coordinator. Nothing was delivered.`,
       NOTHING_DELIVERED
     )
   }

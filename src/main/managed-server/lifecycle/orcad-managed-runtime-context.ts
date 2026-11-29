@@ -41,7 +41,7 @@ export function requireManagedOrcadInfrastructure() {
   const targetStore = requireManagedOrcadTargetStore()
   const connectionManager = getSshConnectionManager()
   if (!connectionManager) {
-    throw new Error('SSH is unavailable on this client; this host’s Orca server is unverifiable.')
+    throw new Error('SSH is unavailable on this client; this host’s Kairo server is unverifiable.')
   }
   return { connectionManager, targetStore, claims: targetStore.getOrcadRuntimeClaims() }
 }
@@ -49,13 +49,13 @@ export function requireManagedOrcadInfrastructure() {
 export function requireManagedOrcadTargetStore() {
   const targetStore = getSshTargetRegistryStore()
   if (!targetStore) {
-    throw new Error('SSH target state is unavailable; this host’s Orca server is unverifiable.')
+    throw new Error('SSH target state is unavailable; this host’s Kairo server is unverifiable.')
   }
   return targetStore
 }
 
 export const WSL_HOST_SERVER_ACTION_MESSAGE =
-  'Orca runs this server in a WSL distro for you. To stop it, remove the WSL host in Orca; to remove the host without contacting its distro, run `orca environment forget --environment <name> --yes`.'
+  'Kairo runs this server in a WSL distro for you. To stop it, remove the WSL host in Kairo; to remove the host without contacting its distro, run `kairo environment forget --environment <name> --yes`.'
 
 export async function requireManagedOrcadEnvironment(
   userDataPath: string,
@@ -85,7 +85,7 @@ export async function resolveLinkedOrcadContext(
     target.generation !== deployment.sshTargetGeneration ||
     getManagedOrcadFenceEnvironmentId(target) !== environment.id
   ) {
-    throw new Error('The SSH registration for this host’s Orca server is no longer valid.')
+    throw new Error('The SSH registration for this host’s Kairo server is no longer valid.')
   }
   const connection = await connectionManager.connect(target)
   return resolveOrcadRemoteContext(target, connection, signal)

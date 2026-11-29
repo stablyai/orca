@@ -61,7 +61,7 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
     permission: 'workspace',
     params: ComposioEventsSetUp,
     handler: async ({ botId, hookId, trigger, config, replace, byHand }, context) => {
-      ownerOnly(context, 'Only your owner answers setup cards, in Orca.')
+      ownerOnly(context, 'Only your owner answers setup cards, in Kairo.')
       composio(context, botId)
       const { bots, events, setup } = instanceOf(context.runtime)
       const settings = parseConfig(config) ?? {}
@@ -84,7 +84,7 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
     permission: 'workspace',
     params: ComposioEventsByHand,
     handler: async ({ botId, hookId }, context) => {
-      ownerOnly(context, 'Only your owner answers setup cards, in Orca.')
+      ownerOnly(context, 'Only your owner answers setup cards, in Kairo.')
       composio(context, botId)
       const { events, setup } = instanceOf(context.runtime)
       const ingress = await events.byHand(botId, hookId)

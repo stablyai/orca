@@ -55,13 +55,13 @@ function fallbackText(ref: ComposioSetupCardRef): string {
   const app = ref.app?.name
   switch (ref.card) {
     case 'key':
-      return 'Composio setup: add your Composio key in Orca on your computer.'
+      return 'Composio setup: add your Composio key in Kairo on your computer.'
     case 'connect':
-      return `Composio setup: connect ${app ?? 'the app'} in Orca on your computer.`
+      return `Composio setup: connect ${app ?? 'the app'} in Kairo on your computer.`
     case 'ready':
       return app ? `${app} is connected through Composio.` : 'Composio is set up.'
     case 'events':
-      return `Composio events: set up ${ref.trigger?.name ?? 'the trigger'} in Orca on your computer.`
+      return `Composio events: set up ${ref.trigger?.name ?? 'the trigger'} in Kairo on your computer.`
   }
 }
 

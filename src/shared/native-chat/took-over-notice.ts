@@ -8,7 +8,7 @@ import type { NativeChatBlock } from './native-chat-types'
 export type TookOverNotice = { workspace: string; goal?: string; home?: true }
 
 /** How the turn's text starts and where the owner's words begin in it, so status can name it. */
-export const TOOK_OVER_TURN_PREFIX = '[Orca: your owner just handed you the workspace '
+export const TOOK_OVER_TURN_PREFIX = '[Kairo: your owner just handed you the workspace '
 export const TOOK_OVER_GOAL_HEADING = "Your owner's words:\n\n"
 
 export function readTookOverNotice(value: unknown): TookOverNotice | null {

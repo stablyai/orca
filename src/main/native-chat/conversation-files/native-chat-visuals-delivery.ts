@@ -94,6 +94,6 @@ export function nativeChatVisualsSection(skill: NativeChatVisualsSkillLocation):
   return [
     '## Inline visuals',
     '',
-    `Orca can show a chart, diagram, table, report or mockup inline in this chat as an HTML page. When a visual would help, read ${file} first and follow it.`
+    `Kairo can show a chart, diagram, table, report or mockup inline in this chat as an HTML page. When a visual would help, read ${file} first and follow it.`
   ].join('\n')
 }

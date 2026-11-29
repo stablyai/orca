@@ -71,7 +71,7 @@ describe('ThreadStatus saved lines', () => {
     expect(run.sent[1]?.replyId).toBe(statusReplyId(THREAD, START, 2))
   })
 
-  it('counts a saved line read back after a restart or from an older Orca', async () => {
+  it('counts a saved line read back after a restart or from an older Kairo', async () => {
     // The cloud takes the line, but the app quits before its answer comes back.
     const store = botHome()
     const before = harness(store, {

@@ -101,7 +101,7 @@ export function McpServersPane({
       .then(() => {
         if (mode === 'copy') {
           toast.success(
-            t('settings.mcpServers.found.copied', 'Copied {{name}} to Orca', {
+            t('settings.mcpServers.found.copied', 'Copied {{name}} to Kairo', {
               name: mcpServerTitle(servers[0]?.name ?? '')
             })
           )
@@ -120,21 +120,21 @@ export function McpServersPane({
     )
     const ok = await confirm({
       title: one
-        ? t('settings.mcpServers.move.title', 'Move {{name}} to Orca?', {
+        ? t('settings.mcpServers.move.title', 'Move {{name}} to Kairo?', {
             name: mcpServerTitle(one.name)
           })
-        : t('settings.mcpServers.move.allTitle', 'Move {{count}} servers to Orca?', {
+        : t('settings.mcpServers.move.allTitle', 'Move {{count}} servers to Kairo?', {
             count: servers.length
           }),
       description: one
         ? t(
             'settings.mcpServers.move.line',
-            'Orca uses a new or existing entry on this host’s MCP server list. It tries to remove eligible copies from the settings for {{agents}}. Before removing entries from a settings file, Orca backs up that file.',
+            'Kairo uses a new or existing entry on this host’s MCP server list. It tries to remove eligible copies from the settings for {{agents}}. Before removing entries from a settings file, Kairo backs up that file.',
             { agents: agentNames }
           )
         : t(
             'settings.mcpServers.move.allLine',
-            'Orca moves servers one at a time, stopping if one fails. For each server it reaches, it uses a new or existing entry on this host’s MCP server list and tries to remove eligible copies from the settings for {{agents}}. Before removing entries from a settings file, Orca backs up that file.',
+            'Kairo moves servers one at a time, stopping if one fails. For each server it reaches, it uses a new or existing entry on this host’s MCP server list and tries to remove eligible copies from the settings for {{agents}}. Before removing entries from a settings file, Kairo backs up that file.',
             { agents: agentNames }
           ),
       confirmLabel: t('settings.mcpServers.move.confirm', 'Move')
@@ -167,7 +167,7 @@ export function McpServersPane({
         action={
           firstRun && movable.length > 1 ? (
             <Button variant="outline" size="sm" onClick={() => void move(movable)}>
-              {t('settings.mcpServers.found.moveAll', 'Move all to Orca')}
+              {t('settings.mcpServers.found.moveAll', 'Move all to Kairo')}
             </Button>
           ) : undefined
         }

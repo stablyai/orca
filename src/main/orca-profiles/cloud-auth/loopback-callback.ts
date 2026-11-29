@@ -200,7 +200,7 @@ export function serveLoopbackCallback<T>(
           return
         }
         if (settled || accepted) {
-          answer(response, 410, 'This sign-in already came back. Return to Orca.')
+          answer(response, 410, 'This sign-in already came back. Return to Kairo.')
           return
         }
         const hit = options.read(url)

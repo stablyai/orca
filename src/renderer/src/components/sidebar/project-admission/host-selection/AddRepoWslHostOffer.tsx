@@ -87,7 +87,7 @@ export function AddRepoWslHostOffer({
         <p className="text-2xs text-muted-foreground" aria-live="polite">
           {t(
             'auto.components.sidebar.AddWslHostFormPanel.addingHint',
-            'Installing and starting the Orca server in the distro. The first time can take a minute.'
+            'Installing and starting the Kairo server in the distro. The first time can take a minute.'
           )}
         </p>
       ) : null}
