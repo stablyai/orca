@@ -58,6 +58,8 @@ export abstract class OrcaRuntimeWithPublishPtyBackedMobileSessionTerminal exten
     ) {
       return
     }
+    // A first row must not shadow saved terminals: later hydration skips non-empty snapshots, leaving them closeable only by bare stop.
+    this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId)
     const existing = this.mobileSessionTabsByWorktree.get(worktreeId)
     const ownerAgent = pty.launchAgent ?? pty.foregroundAgent
     const title = normalizeCompatibleAgentTitleForOwner(

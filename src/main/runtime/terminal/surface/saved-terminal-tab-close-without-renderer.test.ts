@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { buildHeadlessMobileSessionTerminalTabs } from './mobile-session-terminal-projection'
+import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import {
+  CANARY_LEAF_ID,
+  CANARY_PTY_ID,
   CANARY_TAB_ID,
   LEAF_ID,
   PTY_ID,
@@ -34,6 +37,31 @@ function recoveredHandle(harness: CloseContinuityHarness): string {
     throw new Error('fixture incarnation did not resolve')
   }
   return handle
+}
+
+/** What a CLI-created terminal publishes on its own, before any viewer has listed the saved tabs. */
+type PtyBackedPublisher = {
+  getOrCreatePtyWorktreeRecord(ptyId: string): RuntimePtyWorktreeRecord | null
+  publishPtyBackedMobileSessionTerminal(
+    worktreeId: string,
+    pty: RuntimePtyWorktreeRecord,
+    args: { tabId: string; leafId: string; title: string | null; activate: boolean }
+  ): void
+}
+
+function publishOtherTerminalFirst(harness: CloseContinuityHarness): void {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: both members exist on the runtime; they are protected, and the test drives the same publication terminal creation uses.
+  const runtime = harness.runtime as unknown as PtyBackedPublisher
+  const pty = runtime.getOrCreatePtyWorktreeRecord(CANARY_PTY_ID)
+  if (!pty) {
+    throw new Error('fixture canary PTY is not registered')
+  }
+  runtime.publishPtyBackedMobileSessionTerminal(WORKTREE_ID, pty, {
+    tabId: CANARY_TAB_ID,
+    leafId: CANARY_LEAF_ID,
+    title: null,
+    activate: true
+  })
 }
 
 describe('closing a saved terminal tab on a host without a renderer tab', () => {
@@ -218,6 +246,20 @@ describe('closing a saved terminal tab on a host without a renderer tab', () => 
     expect(harness.flushOrThrow).not.toHaveBeenCalled()
     expect(harness.stopAndWait).not.toHaveBeenCalled()
     expect(harness.kill).not.toHaveBeenCalled()
+  })
+
+  it('retires the saved tab when another terminal was published first', async () => {
+    const harness = await headlessPtyTab()
+    await harness.syncEmptyGraph()
+    publishOtherTerminalFirst(harness)
+
+    await expect(harness.runtime.closeTerminal(recoveredHandle(harness))).resolves.toMatchObject({
+      tabId: TAB_ID,
+      ptyKilled: true
+    })
+
+    expect(harness.getSession().terminalLayoutsByTabId[TAB_ID]).toBeUndefined()
+    expect(harness.getSession().terminalLayoutsByTabId[CANARY_TAB_ID]).toBeDefined()
   })
 
   it('keeps the saved tab and its process when the session is unavailable at commit', async () => {
