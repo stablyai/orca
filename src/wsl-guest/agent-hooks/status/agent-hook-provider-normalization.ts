@@ -47,6 +47,9 @@ export class RelayProviderHookNormalization {
       ...options,
       bindingStatusByPaneKey: canonical.lastStatusByPaneKey
     })
+    if (normalized?.restatesClientRow) {
+      return normalized
+    }
     const previous = normalized ? state.lastStatusByPaneKey.get(normalized.paneKey) : undefined
     const event =
       normalized && source === 'codex'
