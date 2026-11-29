@@ -272,6 +272,47 @@ describe('Relay credential recovery', () => {
     }
   })
 
+  // Pending commits while the desktop is offline: its 4404 proves the credential, so retries leave the slow gate.
+  it('retries an accepted pending at the host-offline cadence once the gate is up', async () => {
+    vi.useFakeTimers()
+    const refused: MobileRelayCredentialBundle = {
+      ...bundle,
+      pending: { token: 'C'.repeat(43), hash: 'D'.repeat(43), reqId: 'rotate-lost' }
+    }
+    let pendingCommitted = false
+    const openRelay = vi.fn((_cell: unknown, credential: { token: string }) => {
+      if (credential.token !== refused.pending?.token) {
+        return new FakeRelaySession('disconnected', new RelayOuterError(4401, true))
+      }
+      const error = pendingCommitted ? new RelayOuterError(4404) : new RelayOuterError(4401, true)
+      pendingCommitted = true
+      return new FakeRelaySession('disconnected', error)
+    })
+    const pendingDials = () =>
+      openRelay.mock.calls.filter(([, credential]) => credential.token === refused.pending?.token)
+        .length
+    const supervisor = new MobileEndpointSupervisor(
+      new FakeLogicalClient('disconnected', 'relay'),
+      host.id,
+      relay,
+      dependencies({ openRelay, readBundle: vi.fn(async () => refused), directUnavailable: true })
+    )
+    try {
+      await supervisor.start()
+      expect(pendingDials()).toBe(1)
+      // Step to the first gated reprobe (45-75 s), whose pending dial gets the 4404.
+      for (let second = 0; second < 80 && pendingDials() < 2; second += 1) {
+        await vi.advanceTimersByTimeAsync(1_000)
+      }
+      expect(pendingDials()).toBe(2)
+      // Host-offline retries come within 15 s; the next gated reprobe would wait at least 90 s.
+      await vi.advanceTimersByTimeAsync(15_000)
+      expect(pendingDials()).toBeGreaterThan(2)
+    } finally {
+      supervisor.stop()
+    }
+  })
+
   // A gated pending reprobe whose director lookup is paced must not ask the director again before Retry-After.
   it('honors a director Retry-After on a gated pending reprobe', async () => {
     vi.useFakeTimers()

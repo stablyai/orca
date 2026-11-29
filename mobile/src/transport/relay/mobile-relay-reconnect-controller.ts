@@ -242,8 +242,9 @@ export class RelayReconnectController {
     }
     const hostOffline = isRelayHostOffline(error)
     const credentialRejected = isExplicitCredentialRejection(error)
+    // A 4404 means the cell accepted the credential, so it leaves the credential gate for the offline retry.
     if (
-      this.recoveryGate === 'fresh-credential' ||
+      (this.recoveryGate === 'fresh-credential' && !hostOffline) ||
       (this.recoveryGate === 'external-signal' && !credentialRejected)
     ) {
       // A director Retry-After still floors the next gated reprobe; then keep slow reprobes running only while active.
@@ -272,8 +273,8 @@ export class RelayReconnectController {
       return
     }
     if (hostOffline) {
-      // A prior transport timer must not bypass the slower known-offline retry.
-      this.clearTimer()
+      // A prior transport timer or gated reprobe must not outlive the known-offline retry.
+      this.liftGate()
     }
     this.recoveryGate = null
     if (!scheduleRetry) {
