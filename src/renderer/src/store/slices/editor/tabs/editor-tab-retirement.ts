@@ -13,7 +13,7 @@ import {
   openFileIndex
 } from './workspace-editor-files'
 
-/** Capture placements before their groups disappear; a bulk close publishes history once. */
+/** Capture placements before their groups disappear; a bulk close can retire consecutive editor placements together. */
 export function editorTabsRetirement(
   set: EditorSet,
   get: EditorGet,
@@ -22,22 +22,29 @@ export function editorTabsRetirement(
 ) {
   const files = openFileIndex(before.openFiles)
   const positions = new Map<string, ReturnType<typeof createRecentlyClosedTabPositionIndex>>()
-  const views = tabs.flatMap((tab) => {
+  const viewFor = (tab: Tab) => {
     const file = isEditorTabContentType(tab.contentType) ? files.get(tab.entityId) : undefined
     if (!file) {
-      return []
+      return undefined
     }
     let index = positions.get(tab.worktreeId)
     if (!index) {
       index = createRecentlyClosedTabPositionIndex(before, tab.worktreeId)
       positions.set(tab.worktreeId, index)
     }
-    return [{ tab, file, position: index.positionFor(file.id, tab.id) }]
-  })
-  return () => {
+    return { tab, file, position: index.positionFor(file.id, tab.id) }
+  }
+  const views = new Map(tabs.map((tab) => [tab.id, viewFor(tab)]))
+  return (closedTabs: readonly Tab[] = tabs) => {
+    if (!closedTabs.length) {
+      return
+    }
     const current = get()
     const placements = editorPlacementIndex(current.unifiedTabsByWorktree)
-    const closed = views.filter(({ tab }) => !placements.workspaceByTabId.has(tab.id))
+    const closed = closedTabs.flatMap((tab) => {
+      const view = views.get(tab.id)
+      return view && !placements.workspaceByTabId.has(tab.id) ? [view] : []
+    })
     if (closed.length === 0) {
       return
     }

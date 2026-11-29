@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import { makeUnifiedTab } from '../../tabs/tab-group.test-fixture'
+import { describe, expect, it, vi } from 'vitest'
+import { useAppStore } from '../../../index'
+import { beginPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import { makeTabGroup, makeUnifiedTab } from '../../tabs/tab-group.test-fixture'
 import { createEditorTabsStore } from '../editor-slice-test-harness'
 import type { OpenFile } from '../types/open-file'
 
@@ -54,6 +56,111 @@ describe('closing a file-backed untitled note', () => {
     expect(store.getState().openFiles).toContainEqual(
       expect.objectContaining({ filePath: note.filePath })
     )
+  })
+
+  it('keeps interleaved editor, terminal and browser close history and original editor positions', () => {
+    const workspace = 'mixed-untitled-close'
+    const types = ['editor', 'terminal', 'browser', 'editor'] as const
+    const ids = ['note-a', 'terminal-t', 'browser-c', 'note-b']
+    const tabs = ids.map((id, i) =>
+      makeUnifiedTab({ id, worktreeId: workspace, groupId: 'group', contentType: types[i] })
+    )
+    const before = useAppStore.getState()
+    vi.stubGlobal('window', {})
+    try {
+      useAppStore.setState({
+        openFiles: [ids[0], ids[3]].map((id) => ({
+          ...note,
+          id,
+          filePath: `/repo/${id}`,
+          worktreeId: workspace
+        })),
+        unifiedTabsByWorktree: { [workspace]: tabs },
+        groupsByWorktree: {
+          [workspace]: [makeTabGroup({ id: 'group', worktreeId: workspace, tabOrder: ids })]
+        },
+        tabsByWorktree: {
+          [workspace]: [
+            {
+              id: ids[1],
+              worktreeId: workspace,
+              ptyId: null,
+              title: 'Terminal',
+              customTitle: null,
+              color: null,
+              sortOrder: 0,
+              createdAt: 0
+            }
+          ]
+        },
+        browserTabsByWorktree: {
+          [workspace]: [
+            {
+              id: ids[2],
+              worktreeId: workspace,
+              title: 'Browser',
+              url: 'about:blank',
+              loading: false,
+              loadError: null,
+              canGoBack: false,
+              canGoForward: false,
+              createdAt: 0,
+              faviconUrl: null
+            }
+          ]
+        }
+      })
+      useAppStore.getState().closeUnifiedTabs(ids)
+      const closed = useAppStore.getState()
+      expect(closed.recentlyClosedTabKindsByWorktree[workspace]).toEqual([
+        'editor',
+        'browser',
+        'terminal',
+        'editor'
+      ])
+      expect(closed.recentlyClosedEditorTabsByWorktree[workspace]).toMatchObject([
+        { reopenId: 'note-b', position: { groupIndex: 3 } },
+        { reopenId: 'note-a', position: { groupIndex: 0 } }
+      ])
+    } finally {
+      useAppStore.setState(
+        {
+          ...before,
+          remoteBrowserPageHandlesByPageId: useAppStore.getState().remoteBrowserPageHandlesByPageId
+        },
+        true
+      )
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('waits for an owner refusal before advancing and leaves the rejected editor out of history', () => {
+    const store = storeWithNote()
+    const { closeUnifiedTab } = store.getState()
+    let refuse: (() => void) | undefined
+    let passed = false
+    store.setState({
+      closeUnifiedTab: (id, options) => {
+        if (id !== 'note-tab') {
+          return closeUnifiedTab(id, options)
+        }
+        const settle = beginPendingTab(id, worktreeId, note.id, { kind: 'close' })
+        refuse = () => settle(null)
+        return { closedTabId: id, wasLastTab: false, worktreeId }
+      }
+    })
+    store.getState().closeUnifiedTabs(['note-tab', 'next'], {
+      closeNonEditor: () => {
+        passed = true
+      },
+      settled: () => {}
+    })
+    expect(passed).toBe(false)
+    expect(refuse).toBeDefined()
+    refuse?.()
+    expect(passed).toBe(true)
+    expect(store.getState().openFiles).toEqual([note])
+    expect(store.getState().recentlyClosedEditorTabsByWorktree).toEqual({})
   })
 
   it('honors history suppression on a single close', () => {
