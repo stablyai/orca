@@ -262,7 +262,7 @@ function assertPristineSourceMatches(pristineDir, upstreamRoot, packageEntry) {
   const sourceDir = packageEntry.sourceDir ?? packageEntry.packageDir
   const drifted = listFilesRelative(sourceRoot)
     .map((relative) => path.join('src', relative))
-    .filter((relative) => relative !== stampFile)
+    .filter((relative) => toPosix(relative) !== stampFile)
     .filter(
       (relative) =>
         !sameBytes(path.join(pristineDir, relative), path.join(upstreamRoot, sourceDir, relative))
@@ -274,7 +274,32 @@ function assertPristineSourceMatches(pristineDir, upstreamRoot, packageEntry) {
   }
 }
 
+// Why: upstream addon scripts spell their tools `../../node_modules/.bin/x`, which cmd.exe refuses to execute.
+function rewriteAddonToolPaths(upstreamRoot) {
+  const addons = path.join(upstreamRoot, 'addons')
+  for (const entry of readdirSync(addons, { withFileTypes: true })) {
+    if (!entry.isDirectory()) {
+      continue
+    }
+    const file = path.join(addons, entry.name, 'package.json')
+    if (!existsSync(file)) {
+      continue
+    }
+    const pkg = JSON.parse(readFileSync(file, 'utf8'))
+    for (const [name, script] of Object.entries(pkg.scripts ?? {})) {
+      pkg.scripts[name] = script.replaceAll(
+        '../../node_modules/.bin/',
+        '..\\..\\node_modules\\.bin\\'
+      )
+    }
+    writeFileSync(file, `${JSON.stringify(pkg, null, 2)}\n`)
+  }
+}
+
 function buildPackage(upstreamRoot, packageEntry, manifest) {
+  if (process.platform === 'win32') {
+    rewriteAddonToolPaths(upstreamRoot)
+  }
   const packageRoot = path.join(upstreamRoot, packageEntry.packageDir)
   const sourceRoot = path.join(upstreamRoot, packageEntry.sourceDir ?? packageEntry.packageDir)
   for (const root of new Set([packageRoot, sourceRoot])) {
@@ -340,9 +365,11 @@ function overlayBuildOutput(pristineDir, upstreamRoot, packageEntry, destination
 }
 
 function diffFolders(folderA, folderB) {
+  // Why: Git C-quotes a backslash path in the header, which normalizePnpmDiff cannot strip on Windows.
+  const posix = (folder) => folder.replace(/\\/g, '/')
   let stdout
   try {
-    stdout = execFileSync('git', [...PNPM_DIFF_FLAGS, folderA, folderB], {
+    stdout = execFileSync('git', [...PNPM_DIFF_FLAGS, posix(folderA), posix(folderB)], {
       encoding: 'utf8',
       maxBuffer: 512 * 1024 * 1024,
       env: pnpmDiffEnvironment(),
