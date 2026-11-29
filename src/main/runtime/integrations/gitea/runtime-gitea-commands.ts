@@ -5,8 +5,15 @@ import {
   submitGiteaPullRequestReview,
   updateGiteaPullRequest
 } from '../../../gitea/pull-request-mutations'
+import {
+  getGiteaActionJobLog,
+  listGiteaActionRuns,
+  rerunGiteaAction
+} from '../../../gitea/pipelines/gitea-action-runs'
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
 import type {
+  GiteaActionJobLog,
+  GiteaActionRerun,
   GiteaAddIssueComment,
   GiteaAddPullRequestReviewComment,
   GiteaCreateIssue,
@@ -64,7 +71,8 @@ export class RuntimeGiteaCommands {
       await this.target(params.repo),
       params.filter,
       params.limit,
-      params.kind
+      params.kind,
+      params.query
     )
   }
 
@@ -152,5 +160,17 @@ export class RuntimeGiteaCommands {
       line: params.line,
       body: params.body
     })
+  }
+
+  async listGiteaRepoActionRuns(params: z.infer<typeof GiteaPullRequestChecks>) {
+    return listGiteaActionRuns(await this.target(params.repo), params.headSha)
+  }
+
+  async getGiteaRepoActionJobLog(params: z.infer<typeof GiteaActionJobLog>) {
+    return getGiteaActionJobLog(await this.target(params.repo), params.jobId)
+  }
+
+  async rerunGiteaRepoAction(params: z.infer<typeof GiteaActionRerun>) {
+    return rerunGiteaAction(await this.target(params.repo), params.runId, params.jobId)
   }
 }

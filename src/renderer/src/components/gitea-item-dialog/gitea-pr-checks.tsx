@@ -4,6 +4,9 @@ import { cn } from '@/lib/class-names'
 import type { GiteaPRCheck } from '../../../../shared/gitea/gitea-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { giteaStatusLabel } from './gitea-status-label'
+import type { GiteaIssueScope } from '@/store/slices/gitea/gitea'
+import { GiteaPrActionRuns } from './gitea-pr-action-runs'
+import { useGiteaActionRuns } from './use-gitea-action-runs'
 
 function stateIcon(state: GiteaPRCheck['state']): React.JSX.Element {
   switch (state) {
@@ -19,24 +22,65 @@ function stateIcon(state: GiteaPRCheck['state']): React.JSX.Element {
   }
 }
 
-export function GiteaPrChecks({ checks }: { checks: GiteaPRCheck[] | null }): React.JSX.Element {
+/** Gitea Actions also reports each job as a commit status; drop those the runs list already shows. */
+function statusesOutsideRuns(checks: GiteaPRCheck[], runUrls: string[]): GiteaPRCheck[] {
+  return checks.filter(
+    (check) =>
+      !check.targetUrl ||
+      !runUrls.some((url) => check.targetUrl === url || check.targetUrl?.startsWith(`${url}/`))
+  )
+}
+
+export function GiteaPrChecks({
+  checks: allChecks,
+  scope,
+  headSha
+}: {
+  checks: GiteaPRCheck[] | null
+  scope: GiteaIssueScope
+  headSha: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  const actionRuns = useGiteaActionRuns(
+    scope,
+    headSha,
+    t('auto.components.gitea.pr.actions.runs.rerunFailed', 'Failed to re-run.')
+  )
+  const runs = actionRuns.runs.status === 'ready' ? actionRuns.runs.result.runs : []
+  const runUrls = runs.flatMap((run) => (run.htmlUrl ? [run.htmlUrl] : []))
+  const checks = allChecks && statusesOutsideRuns(allChecks, runUrls)
+  return (
+    <div className="flex flex-col gap-3 px-3 py-3">
+      <GiteaPrActionRuns model={actionRuns} />
+      <GiteaPrStatusList checks={checks} hasRuns={runs.length > 0} />
+    </div>
+  )
+}
+
+function GiteaPrStatusList({
+  checks,
+  hasRuns
+}: {
+  checks: GiteaPRCheck[] | null
+  hasRuns: boolean
+}): React.JSX.Element | null {
   const t = useTranslate()
   if (checks === null) {
     return (
-      <p className="px-4 py-6 text-sm text-muted-foreground">
+      <p className="px-1 py-3 text-sm text-muted-foreground">
         {t('auto.components.gitea.pr.checks.loading', 'Loading status checks…')}
       </p>
     )
   }
   if (checks.length === 0) {
-    return (
-      <p className="px-4 py-6 text-sm text-muted-foreground">
+    return hasRuns ? null : (
+      <p className="px-1 py-3 text-sm text-muted-foreground">
         {t('auto.components.gitea.pr.checks.bed82a55cd', 'No status checks reported for this PR.')}
       </p>
     )
   }
   return (
-    <div className="flex flex-col gap-1 px-3 py-3">
+    <div className="flex flex-col gap-1">
       {checks.map((check) => (
         <div
           key={check.context}

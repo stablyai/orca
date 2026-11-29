@@ -8,6 +8,8 @@ import {
   testConnection
 } from '../../../../../gitea/servers/gitea-server-connection'
 import {
+  GiteaActionJobLog,
+  GiteaActionRerun,
   GiteaAddIssueComment,
   GiteaAddPullRequestReviewComment,
   GiteaConnectParams,
@@ -130,6 +132,24 @@ export const GITEA_METHODS = [
     permission: 'workspace',
     params: GiteaPullRequestChecks,
     handler: async (params, { runtime }) => runtime.getGiteaRepoPullRequestChecks(params)
+  }),
+  defineMethod({
+    name: 'gitea.actionRuns',
+    permission: 'workspace',
+    params: GiteaPullRequestChecks,
+    handler: async (params, { runtime }) => runtime.listGiteaRepoActionRuns(params)
+  }),
+  defineMethod({
+    name: 'gitea.actionJobLog',
+    permission: 'workspace',
+    params: GiteaActionJobLog,
+    handler: async (params, { runtime }) => runtime.getGiteaRepoActionJobLog(params)
+  }),
+  defineMethod({
+    name: 'gitea.actionRerun',
+    permission: 'workspace',
+    params: GiteaActionRerun,
+    handler: async (params, { runtime }) => runtime.rerunGiteaRepoAction(params)
   }),
   defineMethod({
     name: 'gitea.prMerge',

@@ -48,6 +48,8 @@ export type WorkspaceSourceSelectionKind =
   | 'github-issue'
   | 'gitlab-mr'
   | 'gitlab-issue'
+  | 'gitea-pr'
+  | 'gitea-issue'
   | 'branch'
   | 'linear'
   | 'jira'
@@ -109,6 +111,22 @@ export function buildGitLabWorkspaceSource(item: {
   repoId?: string
 }): GitLabWorkspaceSource {
   return { provider: 'gitlab', ...item }
+}
+
+export type GiteaWorkspaceSource = WorkspaceSourceLinkedItem & {
+  provider: 'gitea'
+  type: 'issue' | 'pr'
+}
+
+export function buildGiteaWorkspaceSource(item: {
+  type: 'issue' | 'pull'
+  number: number
+  title: string
+  url: string
+  repoId?: string
+}): GiteaWorkspaceSource {
+  const { type, number, title, url, repoId } = item
+  return { provider: 'gitea', type: type === 'pull' ? 'pr' : 'issue', number, title, url, repoId }
 }
 
 export function getUsableLinearBranchName(
@@ -197,9 +215,13 @@ export function buildWorkspaceSourceSelection(args: {
           ? linkedWorkItem.type === 'mr'
             ? 'gitlab-mr'
             : 'gitlab-issue'
-          : linkedWorkItem.type === 'pr'
-            ? 'github-pr'
-            : 'github-issue'
+          : provider === 'gitea'
+            ? linkedWorkItem.type === 'pr'
+              ? 'gitea-pr'
+              : 'gitea-issue'
+            : linkedWorkItem.type === 'pr'
+              ? 'github-pr'
+              : 'github-issue'
   return {
     kind,
     label:

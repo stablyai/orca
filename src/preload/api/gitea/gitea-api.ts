@@ -1,3 +1,7 @@
+import type {
+  GiteaActionRunsResult,
+  GiteaJobLogResult
+} from '../../../shared/gitea/gitea-action-types'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
 import type {
   GiteaComment,
@@ -39,6 +43,7 @@ export type GiteaApi = {
     filter?: GiteaWorkItemFilter
     limit?: number
     kind?: 'issues' | 'pulls'
+    query?: string
   }) => Promise<GiteaWorkItem[]>
   issue: (args: {
     repoPath: string
@@ -111,6 +116,25 @@ export type GiteaApi = {
     number: number
     event: GiteaReviewEvent
     body?: string
+  }) => Promise<GiteaMutationResult>
+  actionRuns: (args: {
+    repoPath: string
+    repoId?: string | null
+    sourceContext?: TaskSourceContext | null
+    headSha: string
+  }) => Promise<GiteaActionRunsResult>
+  actionJobLog: (args: {
+    repoPath: string
+    repoId?: string | null
+    sourceContext?: TaskSourceContext | null
+    jobId: number
+  }) => Promise<GiteaJobLogResult>
+  actionRerun: (args: {
+    repoPath: string
+    repoId?: string | null
+    sourceContext?: TaskSourceContext | null
+    runId: number
+    jobId?: number
   }) => Promise<GiteaMutationResult>
   prReviewComments: (args: {
     repoPath: string
