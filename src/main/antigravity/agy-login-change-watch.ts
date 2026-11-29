@@ -148,7 +148,9 @@ async function attach(store: AgyLoginStore, home: string): Promise<void> {
     // A folder that exists but can't be watched (its permissions, say) is watched from above, and
     // not tried again until its parent reports a change in it.
     let unwatchable = false
-    for (;;) {
+    // The home folder itself is never watched: every write in it would wake the watch. Until agy
+    // makes its folder there, its first login shows on a sign-in's own re-read, Refresh or reopen.
+    while (target !== home && dirname(target) !== target) {
       // Read before watching: a folder replaced after this read is caught by its next event.
       const folder = await stat(target).catch(() => null)
       if (at !== generation) {
@@ -169,9 +171,6 @@ async function attach(store: AgyLoginStore, home: string): Promise<void> {
           return
         }
         unwatchable ||= watcher === null
-      }
-      if (target === home || dirname(target) === target) {
-        return
       }
       target = dirname(target)
     }

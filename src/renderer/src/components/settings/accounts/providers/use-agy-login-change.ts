@@ -20,9 +20,11 @@ function loginKey(state: AntigravityAccountState | null, revision: string | null
   if (!current) {
     return 'signedOut'
   }
-  return current.subject === null && current.email === null
-    ? `unnamed|${revision ?? ''}`
-    : [current.subject, current.email].join('|')
+  if (current.subject !== null || current.email !== null) {
+    return [current.subject, current.email].join('|')
+  }
+  // Unknown until the stream answers, so a stream reopening (or a host without one) isn't a change.
+  return revision === null ? null : `unnamed|${revision}`
 }
 
 /** Whether the window is shown, counting macOS's stale hidden state once input proves it shown. */
