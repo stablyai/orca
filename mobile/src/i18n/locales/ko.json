@@ -2805,7 +2805,11 @@
       "hostUnsupported": "승인했습니다. 기존 워크스페이스의 설정을 실행하려면 워크스페이스 호스트의 Orca를 업데이트하세요.",
       "changedAgain": "설정이 실행되지 않았습니다. 검토한 이후 이 워크스페이스의 orca.yaml이 다시 변경되었습니다.",
       "runFailed": "설정을 시작할 수 없습니다."
-    }
+    },
+    "groupProjects_one": "그룹 · 프로젝트 {{count}}개",
+    "groupProjects_other": "그룹 · 프로젝트 {{count}}개",
+    "groupSetupSkipped": "이 그룹의 설정이 해당 컴퓨터에서 아직 승인되지 않아 설정이 실행되지 않았습니다.",
+    "groupCreateUnconfirmed": "컴퓨터가 어떤 워크스페이스를 만들었는지 알려 주지 않았습니다. 다른 워크스페이스를 만들기 전에 확인하세요."
   },
   "notifications": {
     "desktopChannel": {

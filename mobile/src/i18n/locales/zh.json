@@ -2802,7 +2802,11 @@
       "hostUnsupported": "已批准，请更新工作区主机上的 Orca，以便为现有工作区运行设置脚本",
       "changedAgain": "设置脚本未运行：在你审查之后，此工作区的 orca.yaml 再次发生了更改",
       "runFailed": "无法启动设置脚本"
-    }
+    },
+    "groupProjects_one": "分组 · {{count}} 个项目",
+    "groupProjects_other": "分组 · {{count}} 个项目",
+    "groupSetupSkipped": "该分组的设置尚未在那台电脑上批准，因此未运行设置。",
+    "groupCreateUnconfirmed": "电脑未告知创建了哪个工作区。再创建一个之前，请先查看你的工作区。"
   },
   "notifications": {
     "desktopChannel": {

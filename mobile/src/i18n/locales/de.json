@@ -2805,7 +2805,11 @@
       "hostUnsupported": "Genehmigt. Orca auf dem Host des Arbeitsbereichs aktualisieren, um die Einrichtung für einen bestehenden Arbeitsbereich auszuführen.",
       "changedAgain": "Die Einrichtung wurde nicht ausgeführt: Die orca.yaml dieses Arbeitsbereichs hat sich seit der Prüfung erneut geändert.",
       "runFailed": "Die Einrichtung konnte nicht gestartet werden."
-    }
+    },
+    "groupProjects_one": "Gruppe · {{count}} Projekt",
+    "groupProjects_other": "Gruppe · {{count}} Projekte",
+    "groupSetupSkipped": "Setup wurde nicht ausgeführt, weil das Setup dieser Gruppe auf diesem Computer noch nicht freigegeben ist.",
+    "groupCreateUnconfirmed": "Der Computer hat nicht gemeldet, welchen Arbeitsbereich er erstellt hat. Prüfe deine Arbeitsbereiche, bevor du einen weiteren erstellst."
   },
   "notifications": {
     "desktopChannel": {

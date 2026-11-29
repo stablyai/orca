@@ -2795,7 +2795,11 @@
       "hostUnsupported": "承認しました。既存のワークスペースでセットアップを実行するには、ワークスペースのホストの Orca を更新してください。",
       "changedAgain": "セットアップは実行されませんでした。確認した後に、このワークスペースの orca.yaml が再度変更されています。",
       "runFailed": "セットアップを開始できませんでした。"
-    }
+    },
+    "groupProjects_one": "グループ · {{count}} 件のプロジェクト",
+    "groupProjects_other": "グループ · {{count}} 件のプロジェクト",
+    "groupSetupSkipped": "このグループのセットアップがそのコンピューターでまだ承認されていないため、セットアップは実行されませんでした。",
+    "groupCreateUnconfirmed": "コンピューターが作成したワークスペースを返しませんでした。別のものを作成する前にワークスペースを確認してください。"
   },
   "notifications": {
     "desktopChannel": {

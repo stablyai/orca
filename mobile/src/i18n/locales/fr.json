@@ -2876,7 +2876,12 @@
       "hostUnsupported": "Approuvé. Mettez à jour Orca sur l'hôte de l'espace de travail pour exécuter le setup d'un espace de travail existant.",
       "changedAgain": "Le setup n'a pas été exécuté : le fichier orca.yaml de cet espace de travail a de nouveau changé depuis que vous l'avez examiné.",
       "runFailed": "Impossible de lancer le setup."
-    }
+    },
+    "groupProjects_one": "Groupe · {{count}} projet",
+    "groupProjects_other": "Groupe · {{count}} projets",
+    "groupSetupSkipped": "La configuration ne s’est pas lancée, car celle de ce groupe n’est pas encore approuvée sur cet ordinateur.",
+    "groupProjects_many": "Groupe · {{count}} projets",
+    "groupCreateUnconfirmed": "L’ordinateur n’a pas indiqué quel espace de travail il a créé. Vérifiez vos espaces de travail avant d’en créer un autre."
   },
   "notifications": {
     "desktopChannel": {

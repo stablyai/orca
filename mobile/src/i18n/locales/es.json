@@ -2876,7 +2876,12 @@
       "hostUnsupported": "Aprobado. Actualiza Orca en el host del espacio de trabajo para ejecutar la configuración en un espacio de trabajo existente.",
       "changedAgain": "La configuración no se ejecutó: el orca.yaml de este espacio de trabajo volvió a cambiar después de que lo revisaras.",
       "runFailed": "No se pudo iniciar la configuración."
-    }
+    },
+    "groupProjects_one": "Grupo · {{count}} proyecto",
+    "groupProjects_other": "Grupo · {{count}} proyectos",
+    "groupSetupSkipped": "La configuración no se ejecutó porque la de este grupo aún no está aprobada en ese equipo.",
+    "groupProjects_many": "Grupo · {{count}} proyectos",
+    "groupCreateUnconfirmed": "El equipo no indicó qué espacio de trabajo creó. Revisa tus espacios de trabajo antes de crear otro."
   },
   "notifications": {
     "desktopChannel": {
