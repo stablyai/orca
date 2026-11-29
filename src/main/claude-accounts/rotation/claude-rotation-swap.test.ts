@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ClaudeAccountRotationSettings } from '../../../shared/agent-accounts/claude/claude-account-rotation'
@@ -623,11 +623,6 @@ it('sets account details and records once, however often the step repeats', asyn
   }
   const a = folder(folders, 'a')
   const b = folder(folders, 'b')
-  // An abandoned Claude lock (untouched for years) does not hold the swap up.
-  const stale = `${a.home}.lock`
-  mkdirSync(stale)
-  const old = new Date('2020-01-01T00:00:00Z')
-  utimesSync(stale, old, old)
   const swapped = await swapFolderLogins(a, b, request, deps)
   expect(swapped.ok).toBe(true)
   const journal = await files.loadJournal()
@@ -640,6 +635,23 @@ it('sets account details and records once, however often the step repeats', asyn
     JSON.parse(readFileSync(path, 'utf8')).oauthAccount.emailAddress
   expect([email(a.stateFile), email(b.stateFile)]).toEqual(['b@example.test', 'a@example.test'])
   expect([records.get('a'), records.get('b')]).toEqual(['record-b', 'record-a'])
+})
+
+it('leaves an abandoned Claude lock where it is and does not swap past it', async () => {
+  const { folders, keychain, deps } = setup(['a', 'b'])
+  const a = folder(folders, 'a')
+  // Untouched for years. Another process may be taking it over right now, so Orca never moves or
+  // removes it, and Claude Code takes it over on its next refresh in that folder.
+  const stale = join(a.home, '.oauth_refresh.lock')
+  mkdirSync(stale)
+  const old = new Date('2020-01-01T00:00:00Z')
+  utimesSync(stale, old, old)
+  const lock = statSync(stale)
+  const result = await swapFolderLogins(a, folder(folders, 'b'), request, deps)
+  expect(result).toEqual({ ok: false, detail: 'refresh_in_progress' })
+  expect(statSync(stale)).toMatchObject({ ino: lock.ino, mtimeMs: lock.mtimeMs })
+  expect(keychain.slots.get('svc-a')).toEqual(slotOf('a'))
+  expect(keychain.slots.get('svc-b')).toEqual(slotOf('b'))
 })
 
 it('moves only claudeAiOauth and oauthAccount between folders', async () => {
@@ -728,6 +740,32 @@ it('never takes the login of a folder with running Claude sessions', async () =>
   })
   expect(blocked?.note).toBe('candidate_busy')
   expect(late.keychain.slots.get('svc-a')).toEqual(slotOf('a'))
+
+  // One that starts while the backups are written stops it too, and no journal or backup is left.
+  const during = setup(['a', 'b'])
+  during.deps.fetchUsage = deps.fetchUsage
+  const backups = backupsOf(during.files)
+  const write = during.keychain.write
+  let started = false
+  during.keychain.write = async (service, slot) => {
+    started ||= service === backups.a
+    return write(service, slot)
+  }
+  during.deps.readSessions = async () =>
+    new Map(started ? [[folder(during.folders, 'b').home, 1]] : [])
+  const stopped = await checkRotationFolder({
+    target: folder(during.folders, 'a'),
+    folders: [...during.folders.values()],
+    sessions: new Map(),
+    state: await during.files.loadState(),
+    settings,
+    deps: during.deps
+  })
+  expect(stopped?.note).toBe('candidate_busy')
+  expect(during.keychain.slots.get('svc-a')).toEqual(slotOf('a'))
+  expect(during.keychain.slots.get('svc-b')).toEqual(slotOf('b'))
+  expect([...during.keychain.slots.keys()].sort()).toEqual(['svc-a', 'svc-b'])
+  expect(await during.files.loadJournal()).toBeNull()
 
   // Sessions that cannot be counted count as running everywhere.
   const unknown = setup(['a', 'b'])

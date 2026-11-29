@@ -225,10 +225,6 @@ export async function swapFolderLogins(
     if (!fits) {
       return { ok: false, detail: 'slot_too_large' }
     }
-    const blocked = await guard?.beforeWrite()
-    if (blocked) {
-      return { ok: false, detail: blocked }
-    }
     const backedUp =
       (await deps.slots.write(backups.a, backupA)) && (await deps.slots.write(backups.b, backupB))
     if (!backedUp) {
@@ -256,6 +252,13 @@ export async function swapFolderLogins(
       backups
     }
     await deps.files.saveJournal(journal)
+    // Checked once only the two live writes are left, so a session that starts while the backups
+    // are written still keeps its folder.
+    const blocked = await guard?.beforeWrite()
+    if (blocked) {
+      await clearRotationJournal(deps, backups)
+      return { ok: false, detail: blocked }
+    }
     wrote = true
     await lock.touch()
     if (!(await deps.slots.write(a.service, nextA))) {

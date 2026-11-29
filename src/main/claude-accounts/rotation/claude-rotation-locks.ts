@@ -1,6 +1,4 @@
-import { randomUUID } from 'node:crypto'
-import type { Stats } from 'node:fs'
-import { lstat, mkdir, realpath, rename, rmdir, stat, utimes } from 'node:fs/promises'
+import { mkdir, realpath, rmdir, stat, utimes } from 'node:fs/promises'
 import { join } from 'node:path'
 
 async function realpathOrSelf(path: string): Promise<string> {
@@ -30,43 +28,19 @@ const defaultSleep = (ms: number): Promise<void> =>
 export const ABANDONED_LOCK_MS = 5 * 60_000
 
 /**
- * Removes a lock left by a holder that quit. rmdir on the path could remove a fresh lock taken
- * since the check, so the lock is moved aside first and removed only if it is the one checked.
- * A lock that changed, or holds files, goes back unless the path was taken again meanwhile.
+ * Whether the lock at `path` was left by a holder that quit. Orca never removes one: no move or
+ * remove can tell it apart from a lock another process takes over at the same moment, so it waits
+ * for Claude Code to take it over the next time it refreshes in that folder.
  */
-async function clearAbandoned(path: string, now: number): Promise<void> {
-  let seen: Stats
+async function isAbandoned(path: string, now: number): Promise<boolean> {
   try {
-    seen = await stat(path)
+    return now - (await stat(path)).mtimeMs >= ABANDONED_LOCK_MS
   } catch {
-    return
-  }
-  if (now - seen.mtimeMs < ABANDONED_LOCK_MS) {
-    return
-  }
-  const aside = `${path}.abandoned-${randomUUID()}`
-  try {
-    await rename(path, aside)
-  } catch {
-    return
-  }
-  try {
-    const moved = await stat(aside)
-    if (moved.ino === seen.ino && moved.mtimeMs === seen.mtimeMs) {
-      await rmdir(aside)
-      return
-    }
-  } catch {
-    // Not empty, so not a plain lock: put it back below.
-  }
-  try {
-    await lstat(path)
-  } catch {
-    await rename(aside, path).catch(() => {})
+    return false
   }
 }
 
-/** Takes every lock or none; another holder's lock is removed only once abandoned. */
+/** Takes every lock or none, and never removes another holder's lock. */
 export class RotationDirLock {
   private held: string[] = []
 
@@ -79,13 +53,13 @@ export class RotationDirLock {
     const end = Date.now() + waitMs
     for (;;) {
       const got: string[] = []
+      let blocked: string | undefined
       for (const path of this.paths) {
         try {
           await mkdir(path)
           got.push(path)
         } catch {
-          // A removed lock is taken on the next try, like any free one, so a racing taker can win.
-          await clearAbandoned(path, Date.now())
+          blocked = path
           break
         }
       }
@@ -96,7 +70,8 @@ export class RotationDirLock {
       for (const path of got.toReversed()) {
         await tryRemoveDir(path)
       }
-      if (Date.now() >= end) {
+      // Waiting can't free an abandoned lock, so the caller tries again on a later cycle.
+      if (Date.now() >= end || (blocked && (await isAbandoned(blocked, Date.now())))) {
         return false
       }
       await this.sleep(400 + Math.random() * 400)
