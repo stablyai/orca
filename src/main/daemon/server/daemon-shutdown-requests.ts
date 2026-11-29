@@ -19,7 +19,8 @@ export function answerShutdownIfIdle(
     options.admission.inFlight === 0 &&
     options.host.listSessions().length === 0 &&
     options.relays.liveCount === 0 &&
-    options.connections.hasOnlyTransportsFor(client)
+    options.connections.hasOnlyTransportsFor(client) &&
+    !options.relays.frontBusy()
   if (retiring) {
     options.lifecycle.retireAfterIdleReply(clientId, requestId, client.controlSocket)
   }

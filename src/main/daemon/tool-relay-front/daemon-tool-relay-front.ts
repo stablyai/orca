@@ -65,6 +65,9 @@ export class DaemonToolRelayFront {
   private readonly watchedControls = new WeakSet<Socket>()
   /** The grants of the agents this start keeps, for their relays' life. */
   readonly kept = new DaemonToolRelayKeptGrants()
+  /** Told once the front's work is gone, after it alone kept the daemon from retiring. */
+  onSettled: (() => void) | null = null
+  private recheck = false
 
   constructor(
     /** The daemon start holding this front. */
@@ -72,6 +75,20 @@ export class DaemonToolRelayFront {
     private readonly holdMs = TOOL_RELAY_FRONT_HOLD_MS,
     private readonly fdBudget = TOOL_RELAY_FRONT_FD_BUDGET
   ) {}
+
+  /** Held calls, live pipes or kept agents' grants: work the daemon must not retire under. */
+  busy(): boolean {
+    const busy = this.held.size > 0 || this.pipes.size > 0 || this.kept.size > 0
+    this.recheck ||= busy
+    return busy
+  }
+
+  private settled(): void {
+    if (this.recheck && !this.busy()) {
+      this.recheck = false
+      this.onSettled?.()
+    }
+  }
 
   /** Descriptors the front holds now: the listener, one per held or answering connection, two per pipe. */
   get descriptorCount(): number {
@@ -145,6 +162,13 @@ export class DaemonToolRelayFront {
     if (this.kept.forget(relayId)) {
       this.serving?.announce({ keptEnded: relayId })
     }
+    this.settled()
+  }
+
+  /** The owner's grants leave every relay this start keeps. */
+  revokeKept(owner: string): void {
+    this.kept.revoke(owner)
+    this.settled()
   }
 
   /** An app's control connection closed: it answers nothing more, and its pipes close. */
@@ -162,6 +186,7 @@ export class DaemonToolRelayFront {
         closePipe(pipe)
       }
     }
+    this.settled()
   }
 
   /** Joins a held connection to the app's authenticated one; false when it is no longer held. */
@@ -186,6 +211,7 @@ export class DaemonToolRelayFront {
     const close = (): void => {
       this.pipes.delete(pipe)
       closePipe(pipe)
+      this.settled()
     }
     // The app's answer may still be queued for a slow agent: ending flushes it, within the linger.
     const answered = (): void => {
@@ -254,6 +280,7 @@ export class DaemonToolRelayFront {
       if (this.held.get(id)?.socket === socket) {
         this.held.delete(id)
         this.answerAndClose(socket)
+        this.settled()
       }
     }, this.holdMs)
     timer.unref?.()
@@ -263,6 +290,7 @@ export class DaemonToolRelayFront {
       if (held?.socket === socket) {
         clearTimeout(held.timer)
         this.held.delete(id)
+        this.settled()
       }
     })
     this.serving?.announce({ frontConnectionId: id })

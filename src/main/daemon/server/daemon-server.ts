@@ -262,7 +262,8 @@ export class DaemonServer {
       this.admission.inFlight === 0 &&
       !this.host.hasLiveSessions() &&
       this.relays.liveCount === 0 &&
-      (this.endpoint.lost || noClients)
+      (this.endpoint.lost || noClients) &&
+      !this.relays.frontBusy()
     )
   }
 

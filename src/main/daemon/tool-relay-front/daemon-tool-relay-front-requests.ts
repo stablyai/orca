@@ -38,7 +38,7 @@ export function answerToolRelayFrontRequest(
     if (typeof owner !== 'string') {
       return Promise.reject(new Error('Invalid tool relay revoke'))
     }
-    front.kept.revoke(owner)
+    front.revokeKept(owner)
     return Promise.resolve({})
   }
   const port = front.serve(client.clientId, socket, noticesTo(client, front))

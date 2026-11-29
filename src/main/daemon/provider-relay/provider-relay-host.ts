@@ -64,6 +64,14 @@ export class ProviderRelayHost {
       this.supported && options.toolRelayFront && options.daemonInstance
         ? new DaemonToolRelayFront(options.daemonInstance)
         : null
+    if (this.toolRelayFront) {
+      this.toolRelayFront.onSettled = () => options.onLiveCountChanged()
+    }
+  }
+
+  /** The front's calls and kept grants are daemon work too; ask last, once otherwise idle. */
+  frontBusy(): boolean {
+    return this.toolRelayFront?.busy() === true
   }
 
   get daemonInstance(): string | null {

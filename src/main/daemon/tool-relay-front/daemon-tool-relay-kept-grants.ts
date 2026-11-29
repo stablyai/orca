@@ -105,6 +105,10 @@ export class DaemonToolRelayKeptGrants {
     }
   }
 
+  get size(): number {
+    return this.relays.size
+  }
+
   holds(relayId: string): boolean {
     return this.relays.has(relayId)
   }
