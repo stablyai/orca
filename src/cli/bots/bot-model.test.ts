@@ -191,6 +191,24 @@ describe('orca bot model', () => {
     ])
   })
 
+  it('keeps a supplied effort when the model\u2019s effort choices are unknown', async () => {
+    const unknown: AgentSessionModelOption[] = [
+      { id: 'mystery-model', label: 'Mystery', isDefault: false, efforts: [], effortsKnown: false }
+    ]
+    const { done, updates } = run(
+      'bot model set',
+      { bot: 'Scout', model: 'mystery-model', effort: 'high' },
+      { models: unknown, bots: [bot()] }
+    )
+    await done
+    expect(updates).toEqual([
+      {
+        botId: 'scout',
+        updates: { launch: { model: 'mystery-model', options: { effort: 'high' } } }
+      }
+    ])
+  })
+
   it('refuses an effort for a model that has no effort setting', async () => {
     const { done } = run('bot model set', {
       bot: 'Scout',

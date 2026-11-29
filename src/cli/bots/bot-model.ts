@@ -71,7 +71,9 @@ export function matchListedModel(
   requested: string,
   models: readonly AgentSessionModelOption[]
 ): { model: AgentSessionModelOption } | { closeMatches: AgentSessionModelOption[] } {
-  const model = models.find((entry) => modelMatches(requested, entry))
+  const model =
+    models.find((entry) => entry.id === requested) ??
+    models.find((entry) => modelMatches(requested, entry))
   return model ? { model } : { closeMatches: closeModelMatches(requested, models) }
 }
 
@@ -148,13 +150,15 @@ export const BOT_MODEL_HANDLERS: Record<string, CommandHandler> = {
       }
       model = matched.model.id
       const efforts = matched.model.efforts.map((choice) => choice.value)
-      if (effort !== undefined && efforts.length === 0) {
+      // Unknown effort metadata does not show that an effort is unsupported.
+      const effortsKnown = matched.model.effortsKnown !== false
+      if (effort !== undefined && effortsKnown && efforts.length === 0) {
         throw new RuntimeClientError(
           'invalid_argument',
           `${matched.model.id} has no effort setting, so --effort does not apply.`
         )
       }
-      if (effort !== undefined && !efforts.includes(effort)) {
+      if (effort !== undefined && effortsKnown && !efforts.includes(effort)) {
         throw new RuntimeClientError(
           'invalid_argument',
           `Unknown effort "${effort}" for ${matched.model.id}. Choose one of: ${efforts.join(', ')}`
