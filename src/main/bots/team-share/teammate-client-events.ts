@@ -10,6 +10,7 @@ import {
 import type { BotChangeKind } from '../../../shared/bots/bot-change-scope'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { toWireWorkspaceId } from '../../runtime/session-tabs/person/person-workspace-target'
+import { ptyWorkspaceOf } from '../../runtime/terminal/records/pty-audience'
 
 export const chatWorkspaceOf = (sessionId: string): string | undefined =>
   getStructuredAgentSessionHost()?.deps?.store.getConversation(sessionId)?.location.workspaceId
@@ -66,7 +67,7 @@ export const TEAMMATE_CLIENT_EVENT_DECISIONS: { [T in RuntimeClientEvent['type']
     return hasEither(sets, wired.worktreeId) ? wired : null
   },
   terminalSideEffects: (event, sets) => {
-    const filed = event.batch.worktreeId
+    const filed = event.batch.worktreeId ?? ptyWorkspaceOf(event.batch.ptyId)
     const wired = filed
       ? { ...event, batch: { ...event.batch, worktreeId: toWireWorkspaceId(filed) } }
       : event
