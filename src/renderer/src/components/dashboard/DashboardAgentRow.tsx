@@ -72,13 +72,14 @@ function rowNoUpdateLabel(agent: DashboardAgentRowData, now: number): string {
 function stateDotTooltipLabel(
   agent: DashboardAgentRowData,
   dotState: AgentDotState,
-  now: number
+  now: number,
+  t: Translate
 ): string {
   if (dotState === 'interrupted') {
-    return agentVerdictStatusLine(agent.entry) ?? agentStateLabel(dotState)
+    return agentVerdictStatusLine(agent.entry) ?? agentStateLabel(dotState, t)
   }
   // Report the observed silence; only the user knows whether a long build or download explains it.
-  return dotState === 'unverifiable' ? rowNoUpdateLabel(agent, now) : agentStateLabel(dotState)
+  return dotState === 'unverifiable' ? rowNoUpdateLabel(agent, now) : agentStateLabel(dotState, t)
 }
 
 type Props = {
@@ -203,7 +204,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   const dotStatusLabel = agentStateProgressLabel(
     dotState,
     presentation.progress,
-    stateDotTooltipLabel(agent, dotState, now)
+    stateDotTooltipLabel(agent, dotState, now, t)
   )
   const dotTooltipLabel =
     isUnvisited && dotState === 'done'
