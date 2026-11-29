@@ -3,6 +3,7 @@ import { createAgentModelEffortDiscovery } from './agent-model-catalog-effort-di
 import { createAgentModelCatalogFences } from './agent-model-catalog-fences'
 import {
   evictAgentModelCatalogEntries,
+  hydrateAgentModelCatalogEntries,
   createAgentModelCatalogEntryFactory,
   createAgentModelCatalogSuccessWriter,
   retireAgentModelCatalogObservations,
@@ -42,6 +43,7 @@ import {
 export { AGENT_MODEL_CATALOG_FAILURE_TTL_MS, AGENT_MODEL_CATALOG_PICKER_WAIT_MS }
 export type { AgentModelCatalogFailure }
 
+export { AGENT_MODEL_CATALOG_MAX_ENTRIES_PER_AGENT } from './agent-model-catalog-entry-lifetime'
 export const AGENT_MODEL_CATALOG_MAX_ENTRIES = 256
 
 import {
@@ -100,13 +102,10 @@ export class AgentModelCatalogStore {
   /** In-process listings take precedence over hydrated entries. */
   async attachPersistence(persistence: AgentModelCatalogPersistence): Promise<void> {
     this.persistence = persistence
-    for (const entry of await persistence.load()) {
-      if (!this.entries.has(entry.fingerprint)) {
-        this.entries.set(entry.fingerprint, entry)
-        this.dueEntries.add(entry.fingerprint)
-      }
+    hydrateAgentModelCatalogEntries(this.entries, this.dueEntries, await persistence.load())
+    if (this.evictOverCap() && this.persistence === persistence) {
+      persistence.save(() => [...this.entries.values()])
     }
-    this.evictOverCap()
   }
 
   flushPersistence(): Promise<void> {
@@ -342,8 +341,8 @@ export class AgentModelCatalogStore {
     )
   }
 
-  private evictOverCap(): void {
-    evictAgentModelCatalogEntries(
+  private evictOverCap(): boolean {
+    return evictAgentModelCatalogEntries(
       this.entries,
       this.dueEntries,
       this.partialAttempts,

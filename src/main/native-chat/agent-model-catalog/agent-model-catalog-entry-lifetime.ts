@@ -52,22 +52,73 @@ export function agentModelEffortProbeDue(
   )
 }
 
+export const AGENT_MODEL_CATALOG_MAX_ENTRIES_PER_AGENT = 8
+
+/** Merge hydrated rows behind any in-process listings so over-cap eviction trims older rows first. */
+export function hydrateAgentModelCatalogEntries(
+  entries: Map<string, AgentModelCatalogEntry>,
+  dueEntries: Set<string>,
+  loaded: readonly AgentModelCatalogEntry[]
+): void {
+  if (loaded.length === 0) {
+    return
+  }
+  const inProcess = new Map(entries)
+  entries.clear()
+  for (const entry of loaded) {
+    if (!inProcess.has(entry.fingerprint)) {
+      entries.set(entry.fingerprint, entry)
+      dueEntries.add(entry.fingerprint)
+    }
+  }
+  for (const [fingerprint, entry] of inProcess) {
+    entries.set(fingerprint, entry)
+  }
+}
+
 export function evictAgentModelCatalogEntries(
   entries: Map<string, AgentModelCatalogEntry>,
   dueEntries: Set<string>,
   partialAttempts: Map<string, { agent: string; at: number }>,
   cap: number,
-  retiredObservations: Set<string>
-): void {
+  retiredObservations: Set<string>,
+  maxPerAgent = AGENT_MODEL_CATALOG_MAX_ENTRIES_PER_AGENT
+): boolean {
+  const before = entries.size
+  if (entries.size > maxPerAgent) {
+    const counts = new Map<string, number>()
+    let hasExcess = false
+    for (const entry of entries.values()) {
+      const next = (counts.get(entry.agent) ?? 0) + 1
+      counts.set(entry.agent, next)
+      if (next > maxPerAgent) {
+        hasExcess = true
+      }
+    }
+    if (hasExcess) {
+      for (const [key, entry] of entries) {
+        const count = counts.get(entry.agent) ?? 0
+        if (count <= maxPerAgent) {
+          continue
+        }
+        entries.delete(key)
+        dueEntries.delete(key)
+        partialAttempts.delete(key)
+        retiredObservations.delete(key)
+        counts.set(entry.agent, count - 1)
+      }
+    }
+  }
   for (const key of entries.keys()) {
     if (entries.size <= cap) {
-      return
+      break
     }
     entries.delete(key)
     dueEntries.delete(key)
     partialAttempts.delete(key)
     retiredObservations.delete(key)
   }
+  return entries.size < before
 }
 
 export function retireAgentModelCatalogObservations(
