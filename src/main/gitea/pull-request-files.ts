@@ -1,6 +1,6 @@
 import { resolveGiteaRepoTarget, type GiteaRepoTarget } from './requests/gitea-repo-target'
 import type { GiteaPRFile, GiteaPRFileStatus } from '../../shared/gitea/gitea-types'
-import { encodedRepoPath, giteaRepoGet } from './requests/gitea-request'
+import { encodedRepoPath, giteaRepoGetAllPages } from './requests/gitea-request'
 
 type RawGiteaPullFile = {
   filename?: string | null
@@ -10,7 +10,6 @@ type RawGiteaPullFile = {
   deletions?: number
 }
 
-const PULL_FILE_PAGE_LIMIT = 50
 // Up to 1,000 changed files; past that the Files tab says how many of the PR's changed files it shows.
 const PULL_FILE_MAX_PAGES = 20
 
@@ -37,20 +36,11 @@ export async function listGiteaPullRequestFiles(
   if (!repo) {
     return []
   }
-  // Gitea caps a page at MAX_RESPONSE_ITEMS (50 by default), so a short page is not the end.
-  const raw: RawGiteaPullFile[] = []
-  for (let page = 1; page <= PULL_FILE_MAX_PAGES; page += 1) {
-    const batch = await giteaRepoGet<RawGiteaPullFile[]>(
-      repo,
-      `/repos/${encodedRepoPath(repo)}/pulls/${encodeURIComponent(String(prNumber))}/files`,
-      { searchParams: { limit: PULL_FILE_PAGE_LIMIT, page } },
-      true
-    )
-    if (!Array.isArray(batch) || batch.length === 0) {
-      break
-    }
-    raw.push(...batch)
-  }
+  const raw = await giteaRepoGetAllPages<RawGiteaPullFile>(
+    repo,
+    `/repos/${encodedRepoPath(repo)}/pulls/${encodeURIComponent(String(prNumber))}/files`,
+    PULL_FILE_MAX_PAGES
+  )
   return raw
     .filter((entry): entry is RawGiteaPullFile & { filename: string } => Boolean(entry.filename))
     .map((entry) => ({
