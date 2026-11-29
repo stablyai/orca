@@ -11,7 +11,7 @@ import { keybindingMatchesAction } from '../../../../../../shared/keybindings/ma
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import type { PinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
 import type { LastActiveCycleWorkspace, SidebarWorkspacePreview } from './worktree-keyboard-cycle'
-import { resolveCycledWorkspaceRow } from './worktree-keyboard-cycle'
+import { stepSidebarWorkspace } from './sidebar-shortcut-step'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { focusActiveWorkspaceSurfaceFromSidebar, focusProjects } from './focus-workspace-surface'
@@ -115,7 +115,9 @@ export function useWorktreeListKeyboardNavigation(args: {
         previewState && previewState.fromWorktreeId === activeWorktreeId ? previewState.row : null
       const focused = selectInList ? focusedWorktree : null
       // Cycle actual rendered rows so collapse, pins, hosts and folder workspaces stay aligned with the screen.
-      const nextRow = resolveCycledWorkspaceRow({
+      // The shortcut also crosses into the Bots section's rows; arrows in the focused list stay in it.
+      const nextRow = stepSidebarWorkspace({
+        bots: selectInList ? null : { beforeOpen: dropPreview },
         rows,
         pinnedDisplayPolicy,
         activeWorktreeId: preview?.worktree.id ?? focused?.id ?? activeWorktreeId,
