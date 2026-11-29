@@ -57,7 +57,43 @@ describe('placeBrowserExtensionPopup', () => {
       windowBounds: offscreen,
       zoomFactor: 1
     })
-    expect(placed.x + size.width).toBe(workArea.width)
+    expect(placed.x + size.width).toBe(workArea.width - 8)
+  })
+
+  it('uses the bare screen only when the popup is wider than the inset screen', () => {
+    const wide = { width: 1430, height: 200 }
+    const placed = placeBrowserExtensionPopup({
+      anchor,
+      size: wide,
+      workArea,
+      windowBounds,
+      zoomFactor: 1
+    })
+    expect(placed.x).toBe(workArea.x)
+  })
+
+  it('keeps 8px from the screen bottom, flipping above rather than touching it', () => {
+    // Below would end at 895: on screen (bottom 900) but inside the 8px inset.
+    const placed = placeBrowserExtensionPopup({
+      anchor: { ...anchor, y: 658 },
+      size,
+      workArea,
+      windowBounds: { ...windowBounds, height: 1000 },
+      zoomFactor: 1
+    })
+    expect(placed.y).toBe(658 - 4 - size.height)
+  })
+
+  it('hangs below a window shorter than the popup instead of covering the toolbar', () => {
+    const short = { ...windowBounds, height: 120 }
+    const placed = placeBrowserExtensionPopup({
+      anchor,
+      size,
+      workArea,
+      windowBounds: short,
+      zoomFactor: 1
+    })
+    expect(placed.y).toBe(anchor.y + anchor.height + 4)
   })
 
   it('flips above the button when there is no room below', () => {

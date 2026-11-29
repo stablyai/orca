@@ -53,10 +53,20 @@ function clampSpan(preferred: number, size: number, min: number, max: number): n
   return Math.max(min, Math.min(preferred, max - size))
 }
 
+type Span = [min: number, max: number]
+
+/** Clamps into the first span wide enough for `size`, else into `last`. */
+function fitSpan(preferred: number, size: number, spans: Span[], last: Span): number {
+  const [min, max] = spans.find(([lo, hi]) => hi - lo >= size) ?? last
+  return clampSpan(preferred, size, min, max)
+}
+
 /**
  * Below the toolbar with its right edge on the button's (Chrome's toolbar bubble), an even inset
  * from Orca's window edges, or from the screen's when the window is too narrow; flips above the
- * button when there is no room below.
+ * button when there is no room below. Why not the window's bottom: the popup hangs from the
+ * toolbar, so keeping it inside a short window would push it back over the toolbar; like a
+ * browser's toolbar popup it may extend past the window, keeping the inset from the screen.
  */
 export function placeBrowserExtensionPopup({
   anchor,
@@ -69,18 +79,32 @@ export function placeBrowserExtensionPopup({
   const inset = Math.round(EDGE_INSET_PX * zoomFactor)
   const workRight = workArea.x + workArea.width
   const workBottom = workArea.y + workArea.height
-  const preferredX = anchor.x + anchor.width - size.width
-  const left = Math.max(workArea.x, windowBounds.x + inset)
-  const right = Math.min(workRight, windowBounds.x + windowBounds.width - inset)
-  const x =
-    right - left >= size.width
-      ? clampSpan(preferredX, size.width, left, right)
-      : clampSpan(preferredX, size.width, workArea.x, workRight)
+  const screenLeft = workArea.x + inset
+  const screenRight = workRight - inset
+  const x = fitSpan(
+    anchor.x + anchor.width - size.width,
+    size.width,
+    [
+      [
+        Math.max(screenLeft, windowBounds.x + inset),
+        Math.min(screenRight, windowBounds.x + windowBounds.width - inset)
+      ],
+      [screenLeft, screenRight]
+    ],
+    [workArea.x, workRight]
+  )
   const below = anchor.y + anchor.height + gap
   const above = anchor.y - gap - size.height
   const y =
-    below + size.height <= workBottom || above < workArea.y
-      ? clampSpan(below, size.height, workArea.y, workBottom)
-      : above
+    below + size.height <= workBottom - inset
+      ? below
+      : above >= workArea.y + inset
+        ? above
+        : fitSpan(
+            below,
+            size.height,
+            [[workArea.y + inset, workBottom - inset]],
+            [workArea.y, workBottom]
+          )
   return { x, y, width: size.width, height: size.height }
 }
