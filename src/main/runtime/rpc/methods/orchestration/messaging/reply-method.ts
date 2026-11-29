@@ -199,13 +199,13 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         threadId: original.thread_id ?? original.id,
         replyTo: original.id,
         runId: recipient.runId,
-        // Refuses a second answer to a bot request, before the original is marked read.
+        // Refuses a group room's second answer, before the original is marked read.
         payload: botAnswerPayload(db, original, answerTurn !== null)
       })
       db.markAsRead([original.id], { kind: 'reply' })
       return stored
     })
-    // Written only now, so a reply refused above (a second answer) never shows in the room.
+    // Written only now, so a reply refused above (the room's second answer) never shows in it.
     if (answerTurn) {
       runtimeBotGroups(runtime).saveAnswer(answerTurn, params.body)
     }
