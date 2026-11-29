@@ -64,6 +64,24 @@ function recordTerminalSurfaceRetirement(
   )
 }
 
+/** A surface whose pane, row and records are all gone; retiring it again only bumps the revision. */
+export function isTerminalSurfaceUnrecorded(
+  session: WorkspaceSessionState,
+  surface: RetiredTerminalSurface
+): boolean {
+  const paneKey = `${surface.parentTabId}:${surface.leafId}`
+  const layout = session.terminalLayoutsByTabId?.[surface.parentTabId]
+  const persistedTab = session.tabsByWorktree[surface.worktreeId]?.find(
+    (tab) => tab.id === surface.parentTabId
+  )
+  return (
+    !(layout && layoutContainsLeaf(layout.root, surface.leafId)) &&
+    !(!layout && persistedTab?.ptyId === surface.ptyId) &&
+    session.terminalPtyIncarnationsByPaneKey?.[paneKey] === undefined &&
+    session.terminalSurfaceTombstonesByPaneKey?.[paneKey] === undefined
+  )
+}
+
 export function retireTerminalSurfaceFromPersistence(
   session: WorkspaceSessionState,
   surface: RetiredTerminalSurface

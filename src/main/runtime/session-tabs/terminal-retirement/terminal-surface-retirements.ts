@@ -13,7 +13,10 @@ import {
   forgetClosedPaneOfExit,
   type ClosedPaneOfExit
 } from '../../terminal/lifecycle/closed-pane-of-exited-pty'
-import { retireTerminalSurfaceFromPersistence } from '../../terminal/surface/mobile-session-terminal-persistence-retirement'
+import {
+  isTerminalSurfaceUnrecorded,
+  retireTerminalSurfaceFromPersistence
+} from '../../terminal/surface/mobile-session-terminal-persistence-retirement'
 import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement'
 import { attachRetirementProofsToSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement-proof'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
@@ -54,6 +57,20 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
         keepsExitedPane(current, surface, exit)
       ) {
         kept.push(surface)
+        continue
+      }
+      const paneKey = `${surface.parentTabId}:${surface.leafId}`
+      // Main's close already wrote it and bumped the revision; local fences are revision-based, runtime ones are timed by this write.
+      if (
+        ORCA_LAYOUT_OWNER_IS_MAIN &&
+        parseExecutionHostId(hostId)?.kind !== 'runtime' &&
+        closedPane?.paneKey !== paneKey &&
+        isTerminalSurfaceUnrecorded(current, surface)
+      ) {
+        accepted.push(surface)
+        if (exit) {
+          fenceExitClosedPane(paneKey)
+        }
         continue
       }
       const retired = retireTerminalSurfaceFromPersistence(current, surface)
