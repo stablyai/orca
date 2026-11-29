@@ -268,7 +268,7 @@ export class ExternalConversationSeam {
   /** Links a conversation to an existing native chat, which runs only on this host. */
   linkChat(key: ConversationKey, chat: LinkableChat, text?: string, asker?: ConnectorAsker): void {
     const fresh = findLink(this.deps.store, key) === null
-    const written = writeChatLink(this.deps.store, key, chat, text)
+    const written = writeChatLink(this.deps.store, key, chat, text, asker)
     const linked = (asker && this.deps.slackMirror?.()?.opened(written, asker, fresh)) || written
     if (linked) {
       this.events?.linked(linked, this.deps.actsForOf?.(chat.sessionId))
