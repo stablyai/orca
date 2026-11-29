@@ -5,6 +5,7 @@ import { createInitialTerminalSeeder } from './initial-terminal-seeder'
 import {
   ENV,
   WT,
+  makeSnapshot,
   resetWebSessionTabsSyncTestState
 } from '../testing/web-session-tabs-sync.test-fixture'
 import type { SessionTabsStreamEvent } from '../state'
@@ -26,13 +27,7 @@ vi.mock('@/lib/workspace/activation/initial-surface/empty-workspace-default-agen
   openDefaultAgentChatInEmptyWorkspace: mocks.openChat
 }))
 
-const emptyFrame = {
-  type: 'snapshot',
-  worktree: WT,
-  tabs: [],
-  publicationEpoch: 'e',
-  snapshotKind: 'authoritative'
-} as unknown as SessionTabsStreamEvent
+const emptyFrame: SessionTabsStreamEvent = { type: 'snapshot', ...makeSnapshot([]) }
 
 describe('server workspace initial surface', () => {
   beforeEach(() => {

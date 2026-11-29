@@ -158,30 +158,26 @@ export function ensureWebRuntimeWorktreeTerminalAfterWake(
           activate: opts?.activate !== false,
           selectWorktree: false
         }).then((result) => result.outcome)
-      : createWebRuntimeSessionTerminal(
-          {
-            worktreeId,
-            environmentId: runtimeEnvironmentId,
-            ...(startup
-              ? {
-                  command: startup.command,
-                  ...(startup.env ? { env: startup.env } : {}),
-                  ...(startup.launchConfig ? { launchConfig: startup.launchConfig } : {}),
-                  ...(startup.launchToken ? { launchToken: startup.launchToken } : {}),
-                  ...(launchAgent ? { launchAgent, preparedAgentCommand: true } : {}),
-                  ...(startup.startupCommandDelivery
-                    ? { startupCommandDelivery: startup.startupCommandDelivery }
-                    : {})
-                }
-              : launchAgent
-                ? { agent: launchAgent }
-                : {}),
-            activate: opts?.activate !== false,
-            selectWorktree: false
-          },
-          // This flow toasts every failure itself, including a disconnected host.
-          { notifyFailure: false }
-        )
+      : createWakeTerminal({
+          worktreeId,
+          environmentId: runtimeEnvironmentId,
+          ...(startup
+            ? {
+                command: startup.command,
+                ...(startup.env ? { env: startup.env } : {}),
+                ...(startup.launchConfig ? { launchConfig: startup.launchConfig } : {}),
+                ...(startup.launchToken ? { launchToken: startup.launchToken } : {}),
+                ...(launchAgent ? { launchAgent, preparedAgentCommand: true } : {}),
+                ...(startup.startupCommandDelivery
+                  ? { startupCommandDelivery: startup.startupCommandDelivery }
+                  : {})
+              }
+            : launchAgent
+              ? { agent: launchAgent }
+              : {}),
+          activate: opts?.activate !== false,
+          selectWorktree: false
+        })
   void creation
     .then((outcome) => {
       if (outcome.status === 'failed' && !startup?.freshAgentLaunch) {
@@ -196,16 +192,24 @@ export function ensureWebRuntimeWorktreeTerminalAfterWake(
   return true
 }
 
+// This flow toasts every failure itself, including a disconnected host.
+function createWakeTerminal(
+  params: Parameters<typeof createWebRuntimeSessionTerminal>[0]
+): ReturnType<typeof createWebRuntimeSessionTerminal> {
+  return createWebRuntimeSessionTerminal(params, { notifyFailure: false })
+}
+
 async function createWakeShell(
   worktreeId: string,
   environmentId: string,
   activate: boolean
 ): Promise<boolean> {
-  // This flow toasts every failure itself, including a disconnected host.
-  const outcome = await createWebRuntimeSessionTerminal(
-    { worktreeId, environmentId, activate, selectWorktree: false },
-    { notifyFailure: false }
-  )
+  const outcome = await createWakeTerminal({
+    worktreeId,
+    environmentId,
+    activate,
+    selectWorktree: false
+  })
   if (outcome.status === 'failed') {
     toast.error(outcome.message, {
       id: `web-runtime-worktree-terminal:${environmentId}:${worktreeId}`
