@@ -29,6 +29,7 @@ import { useHiddenTaskSources } from '../task-list/hidden-task-sources'
 import { taskBaseQuery, type TasksView, type TaskState } from '../task-list/task-view'
 import type {
   GitHubProjectRow,
+  GiteaView,
   GitHubTaskKind,
   LinearDisplayProperty,
   LinearFilter,
@@ -108,6 +109,8 @@ export function useMobileTasksRouteAndItemState() {
     setTodoSourceHostId(hostId)
     setSelectedGitLabTodoRepoId(null)
   }
+  const [giteaView, setGiteaView] = useState<GiteaView>('all')
+  const [giteaFilter, setGiteaFilter] = useState<GiteaWorkItemFilter>('all')
   const [linearFilter, setLinearFilter] = useState<LinearFilter>('all')
   const [linearGroupBy, setLinearGroupBy] = useState<LinearGroupBy>('none')
   const [linearOrderBy, setLinearOrderBy] = useState<LinearOrderBy>('priority')
@@ -130,6 +133,7 @@ export function useMobileTasksRouteAndItemState() {
       : null
   }, [client, hostCapabilities, hostId])
   const jiraConnectSupported = hostCapabilities.includes(JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY)
+  const giteaTasksSupported = hostCapabilities.includes(GITEA_MOBILE_TASKS_RUNTIME_CAPABILITY)
   const [showJiraConnect, setShowJiraConnect] = useState(false)
   const jiraAccountBindingRef = useRef<TrackerAccountBinding | null>(null)
   // Called as Jira setup opens; its connect and the status read after it share one host.
@@ -251,6 +255,10 @@ export function useMobileTasksRouteAndItemState() {
     setGithubKind,
     selectedGitLabTodoRepoId,
     setSelectedGitLabTodoRepoId,
+    giteaView,
+    setGiteaView,
+    giteaFilter,
+    setGiteaFilter,
     linearFilter,
     setLinearFilter,
     linearGroupBy,
@@ -273,6 +281,7 @@ export function useMobileTasksRouteAndItemState() {
     linearAccountBindingRef,
     bindLinearAccountHost,
     jiraConnectSupported,
+    giteaTasksSupported,
     showJiraConnect,
     setShowJiraConnect,
     jiraAccountBindingRef,

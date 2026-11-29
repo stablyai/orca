@@ -80,7 +80,8 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
       // Closing ends the open; reopening the same item is a new one.
       lastLoadedItem.current = null
     }
-    if (!tasksSupported || !actionItem || !client) {
+    // Gitea has no phone detail read yet; its rows open the workspace form instead.
+    if (!tasksSupported || !actionItem || !client || actionItem.provider === 'gitea') {
       setDetailPayload(null)
       setDetailLoading(false)
       setDetailError('')

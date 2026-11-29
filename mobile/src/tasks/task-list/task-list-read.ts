@@ -1,5 +1,6 @@
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { fetchJiraTaskIssues } from '../providers/jira/mobile-jira-task-source'
+import { readGiteaRepoTasks } from '../providers/gitea/mobile-gitea-task-source'
 import { joinSentences } from '../../../../src/shared/text/sentence-joining'
 import { translate } from '../../i18n/mobile-i18n'
 import { gitlabTodoListRead } from './mobile-task-list-operations'
@@ -140,6 +141,15 @@ export async function readTaskListRows(
       notice: failedCount > 0 ? buildPartialRepositoryNotice(failedCount, repos.length) : ''
     }
   }
+  if (provider === 'gitea') {
+    const view = { view: input.giteaView, filter: input.giteaFilter }
+    return readEachRepo(
+      repos,
+      live,
+      translate('tasks.taskListRead.giteaLoadFailed', 'Failed to load Gitea tasks'),
+      async (repo) => ({ items: await readGiteaRepoTasks(client, repo, view) })
+    )
+  }
   if (input.gitlabView === 'todos') {
     const repo = repos[0]!
     const reply = await gitlabTodoListRead.request(client, {
@@ -154,11 +164,11 @@ export async function readTaskListRows(
         .sort((a, b) => taskTime(b.updatedAt) - taskTime(a.updatedAt))
     }
   }
-  const results = await mapWithConcurrency(repos, GITHUB_REPO_CONCURRENCY, async (repo) => {
-    if (!live()) {
-      return { items: [] }
-    }
-    try {
+  return readEachRepo(
+    repos,
+    live,
+    translate('tasks.listErrors.loadGitLabTasksFailed', 'Failed to load GitLab tasks'),
+    async (repo) => {
       const reply = await gitlabWorkItemSearchRead.request(client, {
         repo: `id:${repo.id}`,
         state: input.gitlabFilter ?? 'opened',
@@ -177,23 +187,31 @@ export async function readTaskListRows(
         return { items: [], error: envelope.error.message }
       }
       return { items: envelope.items.map((item) => createGitLabTask(repo, item)) }
+    }
+  )
+}
+
+/** Reads every repo, newest first; fails only when every repo failed, else notes how many did. */
+async function readEachRepo(
+  repos: RepoSummary[],
+  live: () => boolean,
+  failedMessage: string,
+  readRepo: (repo: RepoSummary) => Promise<{ items: TaskItem[]; error?: string }>
+): Promise<TaskListSnapshot> {
+  const results = await mapWithConcurrency(repos, GITHUB_REPO_CONCURRENCY, async (repo) => {
+    if (!live()) {
+      return { items: [] }
+    }
+    try {
+      return await readRepo(repo)
     } catch (err) {
-      console.warn(`[mobile tasks] failed to fetch ${provider} work items`, repo.id, err)
-      return {
-        items: [] as TaskItem[],
-        error:
-          err instanceof Error
-            ? err.message
-            : translate('tasks.listErrors.loadGitLabTasksFailed', 'Failed to load GitLab tasks')
-      }
+      console.warn('[mobile tasks] failed to fetch work items', repo.id, err)
+      return { items: [] as TaskItem[], error: err instanceof Error ? err.message : failedMessage }
     }
   })
   const failedCount = results.filter((result) => result.error).length
   if (failedCount === repos.length) {
-    throw new Error(
-      results.find((result) => result.error)?.error ??
-        translate('tasks.listErrors.loadGitLabTasksFailed', 'Failed to load GitLab tasks')
-    )
+    throw new Error(results.find((result) => result.error)?.error ?? failedMessage)
   }
   return {
     items: results

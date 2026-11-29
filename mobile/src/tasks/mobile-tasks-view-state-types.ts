@@ -14,6 +14,8 @@ export type GitLabView = 'project' | 'todos'
 
 export type GitLabFilter = 'opened' | 'merged' | 'closed' | 'all'
 
+export type GiteaView = 'all' | 'issues' | 'prs'
+
 export type LinearFilter = 'assigned' | 'created' | 'all' | 'completed'
 
 export type LinearGroupBy = 'none' | 'status' | 'assignee' | 'priority' | 'team'

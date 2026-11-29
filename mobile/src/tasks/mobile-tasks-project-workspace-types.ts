@@ -1,6 +1,7 @@
 import type { OrcaHookTrustPrompt } from '../components/hook-trust/OrcaHookTrustDrawer'
 import type { CreatedWorkspaceWarning } from '../host-new-worktree-session-route'
 import type {
+  GiteaTaskWorkItem,
   GitHubWorkItem,
   GitLabWorkItem,
   GitLabTodo,
@@ -33,6 +34,15 @@ export type TaskItem =
       status: string
       updatedAt: string
       source: GitLabWorkItem
+    }
+  | {
+      key: string
+      provider: 'gitea'
+      title: string
+      subtitle: string
+      status: string
+      updatedAt: string
+      source: GiteaTaskWorkItem
     }
   | {
       key: string

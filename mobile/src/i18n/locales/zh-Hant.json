@@ -6173,7 +6173,12 @@
       "team": "團隊",
       "updated": "更新時間",
       "newest": "最新",
-      "pullRequests": "拉取請求"
+      "pullRequests": "拉取請求",
+      "giteaOpenDescription": "開放的議題與 PR",
+      "giteaAssignedDescription": "指派給你的開放議題與 PR",
+      "giteaCreatedDescription": "由你建立的開放議題與 PR",
+      "giteaClosedDescription": "已關閉的議題與 PR",
+      "giteaDescription": "議題與 PR"
     },
     "pickerProjection": {
       "allRepos": "所有存放庫",
@@ -6329,7 +6334,8 @@
       "noMergedPullRequests": "沒有已合併的拉取請求",
       "noOpenIssues": "沒有開啟的議題",
       "noOpenPullRequests": "沒有開啟的拉取請求",
-      "nothingForYou": "沒有指派給你的項目"
+      "nothingForYou": "沒有指派給你的項目",
+      "noGiteaTasks": "沒有 Gitea 任務"
     },
     "tasksCreateDrawers": {
       "connect": "連線",
@@ -6547,6 +6553,9 @@
     },
     "tabs": {
       "forYou": "與你相關"
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "無法載入 Gitea 任務"
     }
   },
   "terminal": {

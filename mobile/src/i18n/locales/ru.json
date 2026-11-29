@@ -6389,7 +6389,12 @@
       "team": "Команда",
       "updated": "Обновлено",
       "newest": "Сначала новые",
-      "pullRequests": "Пул-реквесты"
+      "pullRequests": "Пул-реквесты",
+      "giteaOpenDescription": "Открытые задачи и пул-реквесты",
+      "giteaAssignedDescription": "Открытые задачи и пул-реквесты, назначенные вам",
+      "giteaCreatedDescription": "Открытые задачи и пул-реквесты, созданные вами",
+      "giteaClosedDescription": "Закрытые задачи и пул-реквесты",
+      "giteaDescription": "Задачи и пул-реквесты"
     },
     "pickerProjection": {
       "allRepos": "Все репозитории",
@@ -6553,7 +6558,8 @@
       "noMergedPullRequests": "Нет слитых пул-реквестов",
       "noOpenIssues": "Нет открытых задач",
       "noOpenPullRequests": "Нет открытых пул-реквестов",
-      "nothingForYou": "Вам ничего не назначено"
+      "nothingForYou": "Вам ничего не назначено",
+      "noGiteaTasks": "Нет задач в Gitea"
     },
     "tasksCreateDrawers": {
       "connect": "Подключить",
@@ -6872,6 +6878,9 @@
     },
     "tabs": {
       "forYou": "Для вас"
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "Не удалось загрузить задачи Gitea"
     }
   },
   "terminal": {

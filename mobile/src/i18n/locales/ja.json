@@ -6057,7 +6057,12 @@
       "team": "チーム",
       "updated": "更新日時",
       "newest": "新しい順",
-      "pullRequests": "プルリクエスト"
+      "pullRequests": "プルリクエスト",
+      "giteaOpenDescription": "オープンな Issue と PR",
+      "giteaAssignedDescription": "自分に割り当てられたオープンな Issue と PR",
+      "giteaCreatedDescription": "自分が作成したオープンな Issue と PR",
+      "giteaClosedDescription": "クローズした Issue と PR",
+      "giteaDescription": "Issue と PR"
     },
     "pagination": {
       "pageUnreachable": "ページ {{page}} は GitHub 検索で取得できる範囲を超えています。",
@@ -6312,7 +6317,8 @@
       "noMergedPullRequests": "マージ済みのプルリクエストはありません",
       "noOpenIssues": "オープンな Issue はありません",
       "noOpenPullRequests": "オープンなプルリクエストはありません",
-      "nothingForYou": "あなたに割り当てられたものはありません"
+      "nothingForYou": "あなたに割り当てられたものはありません",
+      "noGiteaTasks": "Gitea のタスクはありません。"
     },
     "tasksCreateDrawers": {
       "connect": "接続",
@@ -6530,6 +6536,9 @@
     },
     "tabs": {
       "forYou": "あなた向け"
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "Gitea のタスクを読み込めませんでした"
     }
   },
   "terminal": {

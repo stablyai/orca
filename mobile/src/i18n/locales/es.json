@@ -6322,7 +6322,12 @@
       "team": "Equipo",
       "updated": "Actualizado",
       "newest": "Más recientes",
-      "pullRequests": "Pull requests"
+      "pullRequests": "Pull requests",
+      "giteaOpenDescription": "Issues y pull requests abiertos",
+      "giteaAssignedDescription": "Issues y pull requests abiertos asignados a ti",
+      "giteaCreatedDescription": "Issues y pull requests abiertos que has creado",
+      "giteaClosedDescription": "Issues y pull requests cerrados",
+      "giteaDescription": "Issues y pull requests"
     },
     "pickerProjection": {
       "allRepos": "Todos los repositorios",
@@ -6482,7 +6487,8 @@
       "noMergedPullRequests": "No hay pull requests fusionadas",
       "noOpenIssues": "No hay issues abiertas",
       "noOpenPullRequests": "No hay pull requests abiertas",
-      "nothingForYou": "No tienes nada asignado"
+      "nothingForYou": "No tienes nada asignado",
+      "noGiteaTasks": "No hay tareas de Gitea"
     },
     "tasksCreateDrawers": {
       "connect": "Conectar",
@@ -6703,6 +6709,9 @@
     },
     "tabs": {
       "forYou": "Para ti"
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "No se pudieron cargar las tareas de Gitea"
     }
   },
   "terminal": {
