@@ -1391,8 +1391,7 @@
     "agentLaunchNotice": {
       "copyFailed": "無法複製",
       "copyPrompt": "複製提示詞",
-      "statusUnreadable": "無法讀取此主機的狀態。正在重試…",
-      "updateRequired": "更新此主機上的 Orca 後，即可從手機啟動代理程式。"
+      "statusUnreadable": "無法讀取此主機的狀態。正在重試…"
     },
     "agentSpinner": {
       "monitoring": "監控背景任務",
@@ -1528,8 +1527,7 @@
       "terminal": "終端機",
       "terminalLabel": "{{title}} ({{id}})",
       "unsentNotes_one": "{{count}} 則未傳送的備註",
-      "unsentNotes_other": "{{count}} 則未傳送的備註",
-      "updateRequired": "請更新此主機上的 Orca"
+      "unsentNotes_other": "{{count}} 則未傳送的備註"
     },
     "diffReviewFileSummary": {
       "changed": "已變更",
@@ -3560,8 +3558,7 @@
       "agentStartedIn": "已在 {{label}} 啟動代理程式",
       "emptyPrompt": "此動作儲存的提示詞為空白。請在電腦上更新「原始碼控制 AI」設定。",
       "loadFailed": "無法載入可用的代理程式。",
-      "promptNotSent": "代理程式已啟動，但提示詞未傳送。",
-      "updateRequired": "更新此主機上的 Orca 後，即可從手機啟動代理程式。"
+      "promptNotSent": "代理程式已啟動，但提示詞未傳送。"
     },
     "prSidebarState": {
       "loadFailed": "無法載入 PR"

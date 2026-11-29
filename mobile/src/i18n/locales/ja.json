@@ -1391,8 +1391,7 @@
     "agentLaunchNotice": {
       "copyFailed": "コピーできませんでした",
       "copyPrompt": "プロンプトをコピー",
-      "statusUnreadable": "このホストの状態を読み取れませんでした。再試行中…",
-      "updateRequired": "スマートフォンから Agent を起動するには、このホストの Orca を更新してください。"
+      "statusUnreadable": "このホストの状態を読み取れませんでした。再試行中…"
     },
     "agentSpinner": {
       "monitoring": "バックグラウンドタスクを監視中",
@@ -1528,8 +1527,7 @@
       "terminal": "ターミナル",
       "terminalLabel": "{{title}} ({{id}})",
       "unsentNotes_one": "未送信のメモ {{count}} 件",
-      "unsentNotes_other": "未送信のメモ {{count}} 件",
-      "updateRequired": "このホストの Orca を更新してください。"
+      "unsentNotes_other": "未送信のメモ {{count}} 件"
     },
     "diffReviewFileSummary": {
       "changed": "変更あり",
@@ -3560,8 +3558,7 @@
       "agentStartedIn": "「{{label}}」で Agent を起動しました。",
       "emptyPrompt": "この操作用に保存されたプロンプトが空です。コンピュータで「ソース管理 AI」の設定を更新してください。",
       "loadFailed": "利用可能な Agent を読み込めませんでした。",
-      "promptNotSent": "Agent は起動しましたが、プロンプトは送信されませんでした。",
-      "updateRequired": "スマートフォンから Agent を起動するには、このホストの Orca を更新してください。"
+      "promptNotSent": "Agent は起動しましたが、プロンプトは送信されませんでした。"
     },
     "prSidebarState": {
       "loadFailed": "PR を読み込めませんでした。"
