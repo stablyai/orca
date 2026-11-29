@@ -16,7 +16,8 @@ type GiteaIssueMetaControlsProps = {
   title: string
   labelNames: string[]
   labelIds: number[] | undefined
-  assigneeLogins: string[]
+  // Undefined until the issue loads: a toggle replaces the whole list, so it must start from the real one.
+  assigneeLogins: string[] | undefined
   repoLabels: GiteaLabel[]
   repoAssignees: GiteaUser[]
   onChanged: () => Promise<void>
@@ -64,7 +65,7 @@ export function GiteaIssueMetaControls({
   }
 
   const selectedLabelNames = new Set(labelNames)
-  const selectedLogins = new Set(assigneeLogins)
+  const selectedLogins = new Set(assigneeLogins ?? [])
 
   const toggleLabel = (label: GiteaLabel): void => {
     if (!labelIds) {
@@ -80,6 +81,9 @@ export function GiteaIssueMetaControls({
   }
 
   const toggleAssignee = (user: GiteaUser): void => {
+    if (!assigneeLogins) {
+      return
+    }
     const next = new Set(selectedLogins)
     if (next.has(user.login)) {
       next.delete(user.login)
@@ -175,15 +179,15 @@ export function GiteaIssueMetaControls({
 
       <Popover>
         <PopoverTrigger asChild>
-          <Button variant="outline" size="sm" disabled={pending === 'assignees'}>
+          <Button variant="outline" size="sm" disabled={pending === 'assignees' || !assigneeLogins}>
             {pending === 'assignees' ? (
               <LoaderCircle className="size-3.5 animate-spin" />
             ) : (
               <UserPlus className="size-3.5" />
             )}
             {t('auto.components.gitea.issue.meta.controls.401f7dc7a2', 'Assignees')}
-            {assigneeLogins.length > 0 ? (
-              <span className="text-muted-foreground">{assigneeLogins.length}</span>
+            {selectedLogins.size > 0 ? (
+              <span className="text-muted-foreground">{selectedLogins.size}</span>
             ) : null}
           </Button>
         </PopoverTrigger>
