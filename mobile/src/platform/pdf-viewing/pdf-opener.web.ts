@@ -5,7 +5,7 @@ import {
   useNativeVerbs
 } from '../../mobile-web-shell/bridge/native-capabilities/use-native-verbs'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
-import { PdfOpenRefusedError, type PdfOpener } from './pdf-opener-contract'
+import { PdfHostOutdatedError, PdfOpenRefusedError, type PdfOpener } from './pdf-opener-contract'
 
 // Older shells lack the verbs, so callers get null and ask for an app update instead.
 export function usePdfOpener(): PdfOpener | null {
@@ -29,9 +29,7 @@ export function usePdfOpener(): PdfOpener | null {
             throw new PdfOpenRefusedError('No app on this phone can open PDFs')
           }
           if (error instanceof NativeVerbError && error.reason === 'native_pdf_host_outdated') {
-            throw new PdfOpenRefusedError(
-              'Update Orca where this workspace runs to open PDFs on mobile'
-            )
+            throw new PdfHostOutdatedError()
           }
           throw new Error('Unable to open this PDF')
         }

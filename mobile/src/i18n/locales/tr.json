@@ -2345,7 +2345,8 @@
     "fileMediaPreview": {
       "downloading": "İndiriliyor: {{bytes}} / {{total}}",
       "loadFailed": "Medya yüklenemedi",
-      "loading": "Medya yükleniyor…"
+      "loading": "Medya yükleniyor…",
+      "needsNewerOrca": "Medya önizlemesi daha yeni bir sürüm gerektirir."
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "SSH bağlantısı doğrulanamadı. Sunucuya yeniden bağlanın ve tekrar deneyin."
@@ -2412,7 +2413,8 @@
       "open": "PDF aç",
       "openFailed": "Bu PDF açılamadı",
       "opening": "PDF açılıyor…",
-      "updateRequired": "PDF'leri açmak için Orca Mobile'ı güncelleyin"
+      "updateRequired": "PDF'leri açmak için Orca Mobile'ı güncelleyin",
+      "needsNewerOrca": "PDF açmak daha yeni bir sürüm gerektirir."
     },
     "unsavedEditsOffer": {
       "changedSince": "Düzenlemelerinizden ({{time}}) sonra masaüstünde değişti",

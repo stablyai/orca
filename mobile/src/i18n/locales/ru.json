@@ -2473,7 +2473,8 @@
     "fileMediaPreview": {
       "downloading": "Скачивание: {{bytes}} из {{total}}",
       "loadFailed": "Не удалось загрузить медиафайл",
-      "loading": "Загрузка медиафайла…"
+      "loading": "Загрузка медиафайла…",
+      "needsNewerOrca": "Для предпросмотра медиа нужна более новая версия."
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "Не удалось проверить SSH-соединение. Подключитесь к серверу заново и повторите попытку."
@@ -2540,7 +2541,8 @@
       "open": "Открыть PDF",
       "openFailed": "Не удалось открыть этот PDF",
       "opening": "Открытие PDF…",
-      "updateRequired": "Обновите Orca Mobile, чтобы открывать PDF"
+      "updateRequired": "Обновите Orca Mobile, чтобы открывать PDF",
+      "needsNewerOrca": "Для открытия PDF нужна более новая версия."
     },
     "unsavedEditsOffer": {
       "changedSince": "Изменён на компьютере после ваших правок от {{time}}",

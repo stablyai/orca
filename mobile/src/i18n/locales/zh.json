@@ -2341,7 +2341,8 @@
     "fileMediaPreview": {
       "downloading": "正在下载：{{bytes}} / {{total}}",
       "loadFailed": "无法加载媒体",
-      "loading": "正在加载媒体…"
+      "loading": "正在加载媒体…",
+      "needsNewerOrca": "预览媒体需要更新的版本。"
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "无法验证 SSH 连接。请重新连接主机后重试"
@@ -2408,7 +2409,8 @@
       "open": "打开 PDF",
       "openFailed": "无法打开此 PDF",
       "opening": "正在打开 PDF…",
-      "updateRequired": "更新 Orca Mobile 才能打开 PDF"
+      "updateRequired": "更新 Orca Mobile 才能打开 PDF",
+      "needsNewerOrca": "打开 PDF 需要更新的版本。"
     },
     "unsavedEditsOffer": {
       "changedSince": "自你 {{time}} 的编辑后，桌面上的文件已更改",

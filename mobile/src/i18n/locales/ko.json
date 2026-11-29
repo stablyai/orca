@@ -2340,7 +2340,8 @@
     "fileMediaPreview": {
       "downloading": "{{total}} 중 {{bytes}} 다운로드 중",
       "loadFailed": "미디어를 불러올 수 없습니다.",
-      "loading": "미디어 로드 중…"
+      "loading": "미디어 로드 중…",
+      "needsNewerOrca": "미디어를 미리 보려면 더 최신 버전이 필요합니다."
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "SSH 연결을 확인하지 못했습니다. 호스트에 다시 연결한 후 다시 시도하세요."
@@ -2407,7 +2408,8 @@
       "open": "PDF 열기",
       "openFailed": "이 PDF를 열 수 없습니다.",
       "opening": "PDF 여는 중…",
-      "updateRequired": "PDF를 열려면 Orca 모바일을 업데이트하세요."
+      "updateRequired": "PDF를 열려면 Orca 모바일을 업데이트하세요.",
+      "needsNewerOrca": "PDF를 열려면 더 최신 버전이 필요합니다."
     },
     "unsavedEditsOffer": {
       "changedSince": "{{time}} 편집 이후 데스크톱에서 변경됨",

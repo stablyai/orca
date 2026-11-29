@@ -2340,7 +2340,8 @@
     "fileMediaPreview": {
       "downloading": "正在下載 {{bytes}}，共 {{total}}",
       "loadFailed": "無法載入媒體",
-      "loading": "正在載入媒體…"
+      "loading": "正在載入媒體…",
+      "needsNewerOrca": "預覽媒體需要更新的版本。"
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "無法驗證 SSH 連線。請重新連線至主機後再試一次。"
@@ -2407,7 +2408,8 @@
       "open": "開啟 PDF",
       "openFailed": "無法開啟此 PDF",
       "opening": "正在開啟 PDF…",
-      "updateRequired": "請更新 Orca Mobile 以開啟 PDF"
+      "updateRequired": "請更新 Orca Mobile 以開啟 PDF",
+      "needsNewerOrca": "開啟 PDF 需要更新的版本。"
     },
     "unsavedEditsOffer": {
       "changedSince": "自你 {{time}} 的編輯後，已在電腦上變更",
