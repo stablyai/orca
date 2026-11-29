@@ -35,12 +35,15 @@ export function mainStartsLocalPane(
   const tab = state.tabsByWorktree[session.deps.worktreeId]?.find(
     (candidate) => candidate.id === session.deps.tabId
   )
+  // Main's restore start does not carry a saved shell yet: such a pane keeps the window's start.
+  if (tab?.shellOverride !== undefined) {
+    return false
+  }
   return tabStartRunsInMain(
     state,
     {
       worktreeId: session.deps.worktreeId,
-      forceHostRuntime: tab?.forceHostRuntime,
-      shellOverride: tab?.shellOverride
+      forceHostRuntime: tab?.forceHostRuntime
     },
     startup
   )

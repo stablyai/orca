@@ -175,7 +175,8 @@ function makeSession(overrides: Partial<ConnectPanePtySession> = {}): ConnectPan
   const transport = {
     connect: vi.fn((options?: { attachPane?: { onReply: (reply: unknown) => void } }) => {
       const starting = mocks.storeState.terminalPaneStartsByPaneKey[cacheKey]?.status === 'starting'
-      options?.attachPane?.onReply({ state: starting ? 'unknown' : 'sleeping' })
+      // An unbound pane main holds with no start asked for yet answers `unstarted`.
+      options?.attachPane?.onReply({ state: starting ? 'unknown' : 'unstarted' })
       return Promise.resolve(null)
     }),
     attach: vi.fn(() => Promise.resolve(null)),
@@ -329,6 +330,24 @@ describe('restored panes and initial activation tabs start in main, never throug
     runDeferredSessionAttach(session)
     await flushAsync()
 
+    expect(session.startFreshSpawn).not.toHaveBeenCalled()
+    expect(mocks.layoutApplyCalls).toContainEqual({
+      worktreeId: WORKTREE_ID,
+      command: { type: 'startPane', tabId: TAB_ID, paneKey: PANE_KEY }
+    })
+  })
+
+  it('starts a hidden unbound restored pane through main only on its first view', async () => {
+    const session = makeSession()
+    session.deps.isVisibleRef.current = false
+
+    runDeferredSessionAttach(session)
+    await flushAsync()
+    expect(mocks.layoutApplyCalls).toEqual([])
+    expect(session.mainPaneStartOnReveal).toBeTypeOf('function')
+
+    session.mainPaneStartOnReveal!()
+    await flushAsync()
     expect(session.startFreshSpawn).not.toHaveBeenCalled()
     expect(mocks.layoutApplyCalls).toContainEqual({
       worktreeId: WORKTREE_ID,

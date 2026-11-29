@@ -24,6 +24,7 @@ import { askMainToStartPane, settlePaneStartOwner } from './pane-start-owner'
 import {
   askMainToStartWindowTab,
   createWindowTabInMain,
+  tabStartRunsInMain,
   windowStartsWindowTab,
   windowTabStartsInMain
 } from './window-tab-start-in-main'
@@ -169,9 +170,13 @@ export function createInitialTerminalThroughLayoutOwner(
   }
   // Kept until the frame bringing main's tab takes it, even one an owed write holds back.
   const release = expectTabRowFields(tabId, ACTIVATION_ROW_FIELDS)
-  // Main starts its first terminal; the pane's connect waits for that, then attaches.
+  // Main starts its first terminal; the pane's connect waits for that, then attaches. SSH and WSL
+  // keep the window's start, which carries the user's act for a stopped distro.
   const paneKey = makePaneKey(tabId, leafId)
-  askMainToStartPane(paneKey)
+  const startsInMain = tabStartRunsInMain(getState(), { worktreeId }, undefined)
+  if (startsInMain) {
+    askMainToStartPane(paneKey)
+  }
   void callRuntimeRpc<LayoutApplyReply>({ kind: 'local' }, 'layout.apply', {
     command: {
       type: 'createTerminalTab',
@@ -186,7 +191,9 @@ export function createInitialTerminalThroughLayoutOwner(
         // After the frame with main's tab: the stream may end first, and the window draws it then.
         afterLayoutFrame(reply.frameSeq, () => {
           if (reply.ok && reply.result.tabId === tabId) {
-            startInitialTerminalInMain(getState(), worktreeId, tabId, paneKey)
+            if (startsInMain) {
+              startInitialTerminalInMain(getState(), worktreeId, tabId, paneKey)
+            }
             return
           }
           // No tab id: main's copy already shows a tab here, which its frames bring.
