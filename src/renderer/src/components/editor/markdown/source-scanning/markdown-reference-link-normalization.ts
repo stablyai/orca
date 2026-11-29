@@ -52,15 +52,34 @@ function unwrapReferenceUrl(rawUrl: string): string {
   return rawUrl.startsWith('<') && rawUrl.endsWith('>') ? rawUrl.slice(1, -1) : rawUrl
 }
 
-function parseReferenceDefinition(line: string): ReferenceLinkDefinition | null {
+function hasBalancedBareDestinationParentheses(url: string): boolean {
+  let depth = 0
+  for (const match of url.matchAll(/[()]/g)) {
+    if (isEscaped(url, match.index)) {
+      continue
+    }
+    depth += match[0] === '(' ? 1 : -1
+    if (depth < 0) {
+      return false
+    }
+  }
+  return depth === 0
+}
+
+function parseReferenceDefinition(line: string): ReferenceLinkDefinition | 'unbalanced-url' | null {
   const match = line.match(REFERENCE_DEFINITION_PATTERN)
   if (!match) {
     return null
   }
 
+  const url = unwrapReferenceUrl(match[2])
+  if (url === match[2] && !hasBalancedBareDestinationParentheses(url)) {
+    return 'unbalanced-url'
+  }
+
   return {
     label: normalizeReferenceLabel(match[1]),
-    url: unwrapReferenceUrl(match[2]),
+    url,
     title: match[3] ?? match[4] ?? match[5] ?? null
   }
 }
@@ -68,15 +87,23 @@ function parseReferenceDefinition(line: string): ReferenceLinkDefinition | null 
 function splitReferenceDefinitions(content: string): {
   definitions: Map<string, ReferenceLinkDefinition>
   markdown: string
+  malformedDefinitionEnds: Map<number, number> | undefined
 } {
   const definitions = new Map<string, ReferenceLinkDefinition>()
   const fence = createMarkdownFenceTracker()
   let markdown = ''
+  let malformedDefinitionEnds: Map<number, number> | undefined
 
   forEachReferenceDefinitionLine(content, (line, newline) => {
     const isFenceLine = fence.consume(line)
     const definition = isFenceLine || fence.insideFence ? null : parseReferenceDefinition(line)
-    if (definition) {
+    if (definition === 'unbalanced-url') {
+      malformedDefinitionEnds ??= new Map()
+      malformedDefinitionEnds.set(
+        markdown.length + line.indexOf('['),
+        markdown.length + line.length
+      )
+    } else if (definition) {
       // CommonMark resolves references using the first matching definition.
       if (!definitions.has(definition.label)) {
         definitions.set(definition.label, definition)
@@ -87,7 +114,7 @@ function splitReferenceDefinitions(content: string): {
     markdown += line + newline
   })
 
-  return { definitions, markdown }
+  return { definitions, markdown, malformedDefinitionEnds }
 }
 
 function forEachReferenceDefinitionLine(
@@ -139,7 +166,8 @@ function formatInlineReferenceLink(text: string, definition: ReferenceLinkDefini
 
 function replaceReferenceLinks(
   markdown: string,
-  definitions: Map<string, ReferenceLinkDefinition>
+  definitions: Map<string, ReferenceLinkDefinition>,
+  malformedDefinitionEnds: Map<number, number> | undefined
 ): string {
   let result = ''
   let index = 0
@@ -149,6 +177,14 @@ function replaceReferenceLinks(
     if (isInsideFence(index) || markdown[index] !== '[' || isEscaped(markdown, index)) {
       result += markdown[index]
       index += 1
+      continue
+    }
+
+    // Escape the opener so Marked preserves the rejected definition as visible text.
+    const malformedDefinitionEnd = malformedDefinitionEnds?.get(index)
+    if (malformedDefinitionEnd !== undefined) {
+      result += `\\${markdown.slice(index, malformedDefinitionEnd)}`
+      index = malformedDefinitionEnd
       continue
     }
 
@@ -200,11 +236,11 @@ export function hasMarkdownReferenceDefinitionLines(content: string): boolean {
 }
 
 export function normalizeMarkdownReferenceLinks(content: string): string {
-  const { definitions, markdown } = splitReferenceDefinitions(content)
-  if (definitions.size === 0) {
+  const { definitions, markdown, malformedDefinitionEnds } = splitReferenceDefinitions(content)
+  if (definitions.size === 0 && !malformedDefinitionEnds) {
     return content
   }
 
   // Inline shortcut references before Tiptap drops definitions, preserving links such as Linear issue mentions.
-  return replaceReferenceLinks(markdown, definitions)
+  return replaceReferenceLinks(markdown, definitions, malformedDefinitionEnds)
 }
