@@ -95,16 +95,14 @@ export function placeBrowserExtensionPopup({
   )
   const below = anchor.y + anchor.height + gap
   const above = anchor.y - gap - size.height
-  const y =
-    below + size.height <= workBottom - inset
-      ? below
-      : above >= workArea.y + inset
-        ? above
-        : fitSpan(
-            below,
-            size.height,
-            [[workArea.y + inset, workBottom - inset]],
-            [workArea.y, workBottom]
-          )
+  const preferredY =
+    below + size.height <= workBottom - inset || above < workArea.y + inset ? below : above
+  // Why clamp either choice: an anchor partly off the work area would put the popup's edge off it.
+  const y = fitSpan(
+    preferredY,
+    size.height,
+    [[workArea.y + inset, workBottom - inset]],
+    [workArea.y, workBottom]
+  )
   return { x, y, width: size.width, height: size.height }
 }

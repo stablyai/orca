@@ -96,6 +96,17 @@ describe('placeBrowserExtensionPopup', () => {
     expect(placed.y).toBe(anchor.y + anchor.height + 4)
   })
 
+  it('keeps the inset when the toolbar sits partly above the screen', () => {
+    const placed = placeBrowserExtensionPopup({
+      anchor: { ...anchor, y: -40 },
+      size,
+      workArea,
+      windowBounds: { ...windowBounds, y: -60 },
+      zoomFactor: 1
+    })
+    expect(placed.y).toBe(workArea.y + 8)
+  })
+
   it('flips above the button when there is no room below', () => {
     const low = { ...anchor, y: 800 }
     const placed = placeBrowserExtensionPopup({
