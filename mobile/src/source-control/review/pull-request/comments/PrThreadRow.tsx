@@ -29,7 +29,7 @@ import { PrCommentAvatar } from './PrCommentAvatar'
 import { PrTextLink } from '../PrTextLink'
 import { commentRelativeTime } from './pr-comment-relative-time'
 import { prCommentSeverity, type PrCommentSeverity } from './pr-comment-severity'
-import { prCommentIsSuggestion, prCommentPreview } from './pr-comment-preview'
+import { prCommentPreview, type PrCommentPreview } from './pr-comment-preview'
 
 export type PRCommentRepoSlug = { owner: string; repo: string; host?: string }
 
@@ -129,14 +129,14 @@ export function PrThreadRow({
   const lastReplyBody = lastReply?.body ?? ''
   const lastReplyPreview = useMemo(() => prCommentPreview(lastReplyBody), [lastReplyBody])
   // A comment that is only a suggestion, code or an image still says what it holds.
-  const wordless = (body: string): string =>
-    !body.trim()
-      ? ''
-      : prCommentIsSuggestion(body)
-        ? t('pullRequest.screens.previewSuggestion', 'Suggested change')
-        : t('pullRequest.screens.previewNoText', 'Code or images only')
-  const preview = rootPreview || wordless(root.body)
-  const replyPreview = lastReplyPreview || wordless(lastReplyBody)
+  const shown = ({ text, wordless }: PrCommentPreview): string =>
+    wordless === 'suggestion'
+      ? t('pullRequest.screens.previewSuggestion', 'Suggested change')
+      : wordless === 'other'
+        ? t('pullRequest.screens.previewNoText', 'Code or images only')
+        : text
+  const preview = shown(rootPreview)
+  const replyPreview = shown(lastReplyPreview)
   const menuGroups: ActionSheetAction[][] = [
     root.url
       ? [
