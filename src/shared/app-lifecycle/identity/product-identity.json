@@ -3,6 +3,12 @@
   "publisher": "Studio Saelix",
   "applicationId": "io.saelix.kairo",
   "repository": "Studio-Saelix/kairo",
+  "runtime": {
+    "cliCommandName": "kairo",
+    "cliDevCommandName": "kairo-dev",
+    "daemonCommandName": "kairod",
+    "urlScheme": "kairo"
+  },
   "development": {
     "applicationName": "Kairo Dev",
     "applicationId": "io.saelix.kairo.dev",

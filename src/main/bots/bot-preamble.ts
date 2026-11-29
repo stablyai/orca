@@ -6,12 +6,14 @@ import { fenceQuotedText } from '../../shared/quoted-text-fence'
 import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
 import { BOT_ITEMS_UI_READY } from '../../shared/bot-items-ui'
 import { workflowWaitRecipe } from '../../shared/automation-workflow-wait-recipe'
+import { CLI_COMMAND_NAME } from '../../shared/app-lifecycle/identity/product-identity'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { type BotHomeFilesystem, localBotHomeFilesystem } from './bot-home'
 
-// A login shell can put another install's `orca` first on PATH; ORCA_CLI_COMMAND names this session's.
+// A login shell can put another install's CLI first on PATH; ORCA_CLI_COMMAND names this session's.
 // Windows shells don't expand this form.
-export const BOT_ORCA_CLI = process.platform === 'win32' ? 'orca' : '"${ORCA_CLI_COMMAND:-orca}"'
+export const BOT_ORCA_CLI =
+  process.platform === 'win32' ? CLI_COMMAND_NAME : `"\${ORCA_CLI_COMMAND:-${CLI_COMMAND_NAME}}"`
 
 // Which command does which job, ahead of SOUL.md and MEMORY.md so a remembered listing never outranks it.
 // Workflow only: the soul owns style.

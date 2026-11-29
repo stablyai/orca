@@ -17,7 +17,7 @@ export const ORCAD_PUBLIC_KEY_SED = `sed -n 's/.*"publicKeyB64"[[:space:]]*:[[:s
 /** `home`'s orcad public key; the private key never leaves the distro. */
 export function orcadPublicKeyCommand(home: string): string {
   // The redirect feeds sed, never head: head would print the file's raw first line.
-  return `${ORCAD_PUBLIC_KEY_SED} < "${home}/.orca/${E2EE_KEYPAIR_FILENAME}" 2>/dev/null | head -n 1`
+  return `${ORCAD_PUBLIC_KEY_SED} < "${home}/.kairo/${E2EE_KEYPAIR_FILENAME}" 2>/dev/null | head -n 1`
 }
 
 const READ_PUBLIC_KEY = orcadPublicKeyCommand('$HOME')

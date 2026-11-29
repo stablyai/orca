@@ -1,3 +1,9 @@
+import {
+  CLI_COMMAND_NAME,
+  CLI_DEV_COMMAND_NAME,
+  WINDOWS_CLI_COMMAND_NAME
+} from '../../../shared/app-lifecycle/identity/product-identity'
+
 export function resolveOrchestrationCliExecutable(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform
@@ -7,9 +13,9 @@ export function resolveOrchestrationCliExecutable(
     return configured
   }
   if (env.ORCA_DEV_REPO_ROOT) {
-    return 'orca-dev'
+    return CLI_DEV_COMMAND_NAME
   }
-  return platform === 'linux' ? 'orca-ide' : 'orca'
+  return platform === 'win32' ? WINDOWS_CLI_COMMAND_NAME : CLI_COMMAND_NAME
 }
 
 export function buildOrchestrationRecoveryCommand(

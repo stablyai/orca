@@ -7,7 +7,7 @@ import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { PRIVATE_DIR_MODE } from './daemon-private-file-modes'
 
 // Keep the fallback path independent of user-directory length.
-export const SHORT_DAEMON_SOCKET_DIR_PREFIX = '/tmp/.orca-daemon-'
+export const SHORT_DAEMON_SOCKET_DIR_PREFIX = '/tmp/.kairo-daemon-'
 
 export function shortDaemonSocketDir(runtimeDir: string, uid: number): string {
   const runtimeHash = createHash('sha256').update(runtimeDir).digest('hex').slice(0, 12)

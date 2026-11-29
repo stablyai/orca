@@ -133,28 +133,31 @@ describe('bot folder names', () => {
     expect(folder).toBe('a'.repeat(39))
   })
 
-  it.each(['Orca', 'orca-dev'])('keeps the %s profile on ~/.orca/bots', (profile) => {
-    const appData = join('home', 'me', 'Library', 'Application Support')
-    const home = join('home', 'me')
-    expect(botsRootFolder({ userData: join(appData, profile), appData, home })).toBe(
-      join('home', 'me', '.orca', 'bots')
-    )
-  })
+  it.each(['Kairo', 'Kairo Dev', 'kairo-dev'])(
+    'keeps the %s profile on ~/.kairo/bots',
+    (profile) => {
+      const appData = join('home', 'me', 'Library', 'Application Support')
+      const home = join('home', 'me')
+      expect(botsRootFolder({ userData: join(appData, profile), appData, home })).toBe(
+        join('home', 'me', '.kairo', 'bots')
+      )
+    }
+  )
 
   it.each([
-    ['orcad under XDG_DATA_HOME', join('home', 'me', '.local', 'share', 'Orca')],
-    ['a shared-home server', join('home', 'me', '.orca-0a1b2c3d')]
-  ])('keeps %s on ~/.orca/bots', (_label, userData) => {
+    ['the headless server under XDG_DATA_HOME', join('home', 'me', '.local', 'share', 'Kairo')],
+    ['a shared-home server', join('home', 'me', '.kairo-0a1b2c3d')]
+  ])('keeps %s on ~/.kairo/bots', (_label, userData) => {
     const paths = {
       userData,
       appData: join('home', 'me', '.config'),
       home: join('home', 'me'),
       xdgDataHome: join('home', 'me', '.local', 'share')
     }
-    expect(botsRootFolder(paths)).toBe(join('home', 'me', '.orca', 'bots'))
+    expect(botsRootFolder(paths)).toBe(join('home', 'me', '.kairo', 'bots'))
   })
 
-  it('keeps an isolated data folder out of ~/.orca', () => {
+  it('keeps an isolated data folder out of ~/.kairo', () => {
     const paths = {
       userData: join('tmp', 'review617', 'profile'),
       appData: join('home', 'me', 'Library', 'Application Support'),

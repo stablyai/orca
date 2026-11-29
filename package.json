@@ -9,8 +9,8 @@
     "url": "git+https://github.com/Studio-Saelix/kairo.git"
   },
   "bin": {
-    "orca": "./out/cli/index.js",
-    "orca-dev": "./config/scripts/development/launch/orca-dev.mjs"
+    "kairo": "./out/cli/index.js",
+    "kairo-dev": "./config/scripts/development/launch/orca-dev.mjs"
   },
   "main": "./out/main/index.js",
   "scripts": {

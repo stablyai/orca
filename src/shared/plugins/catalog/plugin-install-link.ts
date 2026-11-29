@@ -1,4 +1,5 @@
 import { isAllowedPluginGitUrl } from '../installation/plugin-install-lockfile'
+import { URL_SCHEME } from '../../app-lifecycle/identity/product-identity'
 import { isQualifiedPluginKey } from '../frames/plugin-tab-key'
 import {
   isOfficialMarketplaceGitSource,
@@ -8,7 +9,8 @@ import {
 
 export const PLUGIN_INSTALL_LINK_MAX_LENGTH = 2048
 const CATALOG_URL_MAX_LENGTH = 512
-const PLUGIN_INSTALL_LINK_PREFIX = 'orca://plugins'
+// Kairo's own links plus Orca's, which stay importable without Kairo claiming orca:// system-wide.
+const PLUGIN_INSTALL_LINK_PREFIXES = [`${URL_SCHEME}://plugins`, 'orca://plugins'] as const
 
 export const COMMUNITY_MARKETPLACE_GIT_SOURCE: PluginMarketplaceGitSource = {
   kind: 'git',
@@ -25,11 +27,11 @@ export type PluginInstallLink = { pluginKey: string; catalog: PluginInstallLinkC
 
 /** True for anything shaped like a plugin link, valid or not, so a malformed one still reaches the error toast. */
 export function isPluginInstallLinkArgument(value: string): boolean {
-  const lower = value
-    .trim()
-    .slice(0, PLUGIN_INSTALL_LINK_PREFIX.length + 1)
-    .toLowerCase()
-  return lower === `${PLUGIN_INSTALL_LINK_PREFIX}/` || lower === `${PLUGIN_INSTALL_LINK_PREFIX}?`
+  const lower = value.trim().toLowerCase()
+  return PLUGIN_INSTALL_LINK_PREFIXES.some((prefix) => {
+    const head = lower.slice(0, prefix.length + 1)
+    return head === `${prefix}/` || head === `${prefix}?`
+  })
 }
 
 export function pluginInstallLinkFromArguments(argv: readonly string[]): string | null {
@@ -52,7 +54,7 @@ function parseCatalog(value: string | null): PluginInstallLinkCatalog | null {
   return isOfficialMarketplaceGitSource(source.url) ? { kind: 'official' } : { kind: 'url', source }
 }
 
-/** `orca://plugins/<publisher.id>?catalog=<official|community|https or ssh URL>`; null when malformed. */
+/** `kairo://plugins/<publisher.id>?catalog=...` (and the legacy `orca://` form); null when malformed. */
 export function parsePluginInstallLink(value: string): PluginInstallLink | null {
   if (value.length > PLUGIN_INSTALL_LINK_MAX_LENGTH || !isPluginInstallLinkArgument(value)) {
     return null

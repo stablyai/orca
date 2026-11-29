@@ -4,6 +4,11 @@ import { basename, dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { CliInstallStatus } from '../../../shared/cli/cli-install-types'
 import {
+  CLI_COMMAND_NAME,
+  PRODUCT_NAME,
+  WINDOWS_CLI_COMMAND_NAME
+} from '../../../shared/app-lifecycle/identity/product-identity'
+import {
   hasAppImagePathEnvironment,
   resolveAppImageRuntimeIdentity
 } from '../../updater/linux-package/appimage-runtime-identity'
@@ -13,10 +18,7 @@ import {
   type AppImageExtractionOptions
 } from '../appimage/appimage-extracted-root'
 import { resolveGenerationStableLauncherPath } from '../appimage/appimage-generation-stable-launcher'
-import {
-  getBundledLauncherPath,
-  LINUX_CLI_COMMAND_NAME
-} from '../packaged-assets/bundled-cli-launcher-path'
+import { getBundledLauncherPath } from '../packaged-assets/bundled-cli-launcher-path'
 import { DEFAULT_MAC_COMMAND_PATH, DEV_COMMAND_NAME } from './cli-install-constants'
 import { ensureDevLauncher } from '../launchers/cli-dev-launcher'
 import type { CliInstallerOptions, InstallSpec } from './cli-installer-contracts'
@@ -70,7 +72,7 @@ export abstract class CliInstallLocation {
       // Why: development builds must not claim the production shell command.
       return DEV_COMMAND_NAME
     }
-    return this.platform === 'linux' ? LINUX_CLI_COMMAND_NAME : 'orca'
+    return this.platform === 'win32' ? WINDOWS_CLI_COMMAND_NAME : CLI_COMMAND_NAME
   }
 
   constructor(options: CliInstallerOptions = {}) {
@@ -92,7 +94,7 @@ export abstract class CliInstallLocation {
     const candidateMacPath = options.defaultMacCommandPath ?? DEFAULT_MAC_COMMAND_PATH
     this.macCommandPath = existsSync(dirname(candidateMacPath))
       ? candidateMacPath
-      : join(this.homePath, '.local', 'bin', 'orca')
+      : join(this.homePath, '.local', 'bin', CLI_COMMAND_NAME)
     this.privilegedRunner = options.privilegedRunner ?? runMacPrivilegedCommand
     this.userPathReader = options.userPathReader ?? readWindowsUserPathRegistry
     this.userPathMutationReader =
@@ -223,7 +225,13 @@ export abstract class CliInstallLocation {
         return join(this.homePath, '.local', 'bin', DEV_COMMAND_NAME)
       }
       if (this.platform === 'win32') {
-        return join(this.localAppDataPath, 'Programs', 'Orca Dev', 'bin', `${DEV_COMMAND_NAME}.cmd`)
+        return join(
+          this.localAppDataPath,
+          'Programs',
+          `${PRODUCT_NAME} Dev`,
+          'bin',
+          `${DEV_COMMAND_NAME}.cmd`
+        )
       }
     }
 
@@ -233,12 +241,13 @@ export abstract class CliInstallLocation {
 
     if (this.platform === 'linux') {
       // Linux registration stays user-scoped; it has no privileged global install flow.
-      return join(this.homePath, '.local', 'bin', LINUX_CLI_COMMAND_NAME)
+      return join(this.homePath, '.local', 'bin', CLI_COMMAND_NAME)
     }
 
     if (this.platform === 'win32') {
-      // Why: NSIS /D installs can live outside LOCALAPPDATA, so use the packaged resources dir as authoritative.
-      return getBundledLauncherPath(this.platform, this.resourcesPath)
+      // Why a Kairo-owned wrapper instead of the bundled launcher: adding resources/bin to PATH
+      // would publish Orca's executable names, and Kairo must never claim them.
+      return join(this.localAppDataPath, 'Programs', PRODUCT_NAME, 'bin', WINDOWS_CLI_COMMAND_NAME)
     }
 
     return null

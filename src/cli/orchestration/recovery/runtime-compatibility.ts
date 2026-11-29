@@ -1,21 +1,30 @@
 import { basename } from 'node:path'
 import { RuntimeClientError } from '../../runtime/connection/types'
-import { isDevProfileUserDataPath } from '../../../shared/app-lifecycle/identity/product-identity'
+import {
+  CLI_COMMAND_NAME,
+  CLI_DEV_COMMAND_NAME,
+  isDevProfileUserDataPath
+} from '../../../shared/app-lifecycle/identity/product-identity'
 
-export function resolveCompatibilityCliCommand(): 'orca' | 'orca-ide' | 'orca-dev' {
+export function resolveCompatibilityCliCommand():
+  | typeof CLI_COMMAND_NAME
+  | typeof CLI_DEV_COMMAND_NAME {
   const configured = process.env.ORCA_CLI_COMMAND
-  if (configured === 'orca' || configured === 'orca-ide' || configured === 'orca-dev') {
+  if (configured === CLI_COMMAND_NAME || configured === CLI_DEV_COMMAND_NAME) {
     return configured
   }
-  return process.platform === 'linux' ? 'orca-ide' : 'orca'
+  return CLI_COMMAND_NAME
 }
 
-export function resolvePackagedWindowsCompatibilityCommand(): 'orca' | 'orca-ide' | undefined {
+export function resolvePackagedWindowsCompatibilityCommand():
+  | typeof CLI_COMMAND_NAME
+  | typeof CLI_DEV_COMMAND_NAME
+  | undefined {
   if (process.env.ORCA_WINDOWS_PACKAGED_CLI_LAUNCHER !== '1') {
     return undefined
   }
   const command = process.env.ORCA_CLI_COMMAND
-  if (command === 'orca' || command === 'orca-ide') {
+  if (command === CLI_COMMAND_NAME || command === CLI_DEV_COMMAND_NAME) {
     return command
   }
   throw new RuntimeClientError(
@@ -43,19 +52,12 @@ export function isDevCliInvocation(): boolean {
   )
 }
 
-// Linux desktop installs the app CLI as `orca-ide` (GNOME's screen reader owns `orca`), while
-// Orca terminals advertise their shim via ORCA_CLI_COMMAND, dev launchers are `orca-dev`, and
-// SSH/headless Node CLIs stay `orca`.
+// Kairo terminals advertise their launcher via ORCA_CLI_COMMAND; dev launchers are `kairo-dev`,
+// and packaged/hosted CLIs are `kairo`.
 export function resolveInvokedCliCommand(): string {
-  if (process.platform !== 'linux') {
-    return 'orca'
-  }
   const configured = process.env.ORCA_CLI_COMMAND?.trim()
   if (configured) {
     return basename(configured)
   }
-  if (isDevCliInvocation()) {
-    return 'orca-dev'
-  }
-  return process.env.ELECTRON_RUN_AS_NODE === '1' ? 'orca-ide' : 'orca'
+  return isDevCliInvocation() ? CLI_DEV_COMMAND_NAME : CLI_COMMAND_NAME
 }

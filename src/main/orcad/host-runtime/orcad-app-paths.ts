@@ -4,6 +4,10 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import type { AppPathName } from '../../../shared/app-lifecycle/app-environment'
+import {
+  CLI_COMMAND_NAME,
+  PRODUCT_NAME
+} from '../../../shared/app-lifecycle/identity/product-identity'
 
 // Empty exported paths remain unset.
 function env(name: string): string | null {
@@ -17,7 +21,7 @@ export function resolveUserDataPath(): string {
     return explicit
   }
   const xdg = env('XDG_DATA_HOME')
-  return xdg ? join(xdg, 'Orca') : join(homedir(), '.orca')
+  return xdg ? join(xdg, PRODUCT_NAME) : join(homedir(), `.${CLI_COMMAND_NAME}`)
 }
 
 function resolveAppDataPath(): string {

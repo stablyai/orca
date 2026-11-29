@@ -1,5 +1,6 @@
 // How a look-around command reads as shell text: its characters, its chain parts and their words,
 // and the shell syntax named when a part isn't plain words.
+import { CLI_COMMAND_NAME } from '../../shared/app-lifecycle/identity/product-identity'
 
 /** The shell a command runs in: Bash (or Codex's sh wrapper), or Claude's PowerShell tool on Windows. */
 export type LookAroundShell = 'bash' | 'powershell'
@@ -104,7 +105,7 @@ export function unwrapShell(command: string): string {
 }
 
 /** How a bot's preamble names this session's own CLI on POSIX; Orca seals the variable. */
-export const BOT_CLI_PREFIX = '"${ORCA_CLI_COMMAND:-orca}" '
+export const BOT_CLI_PREFIX = `"\${ORCA_CLI_COMMAND:-${CLI_COMMAND_NAME}}" `
 
 /** Shell syntax a look-around command may not use, named for the refusal, with the matched text or not. */
 const SHELL_SYNTAX: readonly (readonly [RegExp, string, boolean])[] = [

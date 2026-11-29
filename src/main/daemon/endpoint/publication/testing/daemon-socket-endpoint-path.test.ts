@@ -18,7 +18,11 @@ import { createOutOfProcessLauncher } from '../../../launch/daemon-out-of-proces
 
 import { getDaemonSocketBindPath } from '../daemon-endpoint-ownership'
 import { getDaemonSocketPath, getDaemonTokenPath } from '../../../launch/daemon-spawner'
-import { ensureDaemonSocketDir, shortDaemonSocketDir } from '../daemon-socket-endpoint-path'
+import {
+  ensureDaemonSocketDir,
+  SHORT_DAEMON_SOCKET_DIR_PREFIX,
+  shortDaemonSocketDir
+} from '../daemon-socket-endpoint-path'
 
 describe.skipIf(process.platform === 'win32')('relocated endpoint binds (#17840)', () => {
   // Skipped describes still run their body during collection, and win32 has no getuid.
@@ -102,5 +106,19 @@ describe.skipIf(process.platform === 'win32')('relocated endpoint binds (#17840)
       }
       await new Promise<void>((resolve) => fake.close(() => resolve()))
     }
+  })
+})
+
+describe('daemon endpoint identity', () => {
+  it('keeps Kairo sockets out of Orca’s namespace and per-data-root', () => {
+    expect(SHORT_DAEMON_SOCKET_DIR_PREFIX).toBe('/tmp/.kairo-daemon-')
+    expect(SHORT_DAEMON_SOCKET_DIR_PREFIX).not.toContain('orca')
+
+    const kairoRuntime = '/home/me/.config/Kairo/daemon'
+    const orcaRuntime = '/home/me/.config/orca/daemon'
+    const kairoSocket = shortDaemonSocketDir(kairoRuntime, 1000)
+    const orcaSocket = shortDaemonSocketDir(orcaRuntime, 1000)
+    expect(kairoSocket).not.toBe(orcaSocket)
+    expect(kairoSocket.startsWith('/tmp/.kairo-daemon-1000/')).toBe(true)
   })
 })

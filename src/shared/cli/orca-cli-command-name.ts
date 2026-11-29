@@ -1,21 +1,16 @@
-import { getAppEnvironment, hasAppEnvironment } from '../app-lifecycle/app-environment'
+import {
+  CLI_COMMAND_NAME,
+  WINDOWS_CLI_COMMAND_NAME
+} from '../app-lifecycle/identity/product-identity'
 
 export function getOrcaCliCommandNameForPlatform(platform: NodeJS.Platform): string {
-  if (platform === 'linux') {
-    return 'orca-ide'
-  }
-  if (platform === 'win32') {
-    return 'orca.cmd'
-  }
-  return 'orca'
+  return platform === 'win32' ? WINDOWS_CLI_COMMAND_NAME : CLI_COMMAND_NAME
 }
 
-/** The GNOME-conflict `orca-ide` rename is desktop-only: SSH relays and headless Orca servers put plain `orca` on PATH. */
-export function skipsLinuxOrcaCliRename(isRemote: boolean | undefined): boolean {
-  if (isRemote) {
-    return true
-  }
-  // Only a headless server publishes its own launcher; Windows ones (WSL launches) keep the rename.
-  const launcher = hasAppEnvironment() ? getAppEnvironment().getCliLauncherPath?.() : null
-  return launcher?.endsWith('/orca') ?? false
+/**
+ * Kairo's command name is its own on every platform, so Linux never needs the old `orca-ide`
+ * dodge around GNOME's screen reader. Kept so callers keep a single branch point.
+ */
+export function skipsLinuxOrcaCliRename(_isRemote: boolean | undefined): boolean {
+  return true
 }
