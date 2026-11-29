@@ -1,3 +1,9 @@
+import {
+  BROWSER_SCREENCAST_HD_INTERVAL_MS,
+  BROWSER_SCREENCAST_HD_MAX_WIDTH,
+  BROWSER_SCREENCAST_HD_QUALITY,
+  fitHdScreencastDimensions
+} from '../../../../src/shared/browser/screencast/browser-screencast-hd'
 import type { BrowserScreencastFormat } from './browser-screencast-protocol'
 
 // Common request assembly lives outside platform siblings so .web cannot self-resolve its native import; only mobile density is passed per platform.
@@ -18,6 +24,7 @@ export type MobileBrowserScreencastRequest = {
   mobile?: boolean
   everyNthFrame: number
   minFrameIntervalMs: number
+  hd?: 1
 }
 
 export type MobileBrowserViewMode = 'web' | 'mobile'
@@ -40,10 +47,45 @@ export function assembleMobileBrowserScreencastRequest(
   layout: BrowserStreamLayout | null,
   pixelRatio: number,
   viewMode: MobileBrowserViewMode,
-  mobileViewDeviceScaleFactor: number
+  mobileViewDeviceScaleFactor: number,
+  hd = false
 ): MobileBrowserScreencastRequest | null {
-  if (!layout || layout.width <= 0 || layout.height <= 0) {
+  if (
+    !layout ||
+    !Number.isFinite(layout.width) ||
+    !Number.isFinite(layout.height) ||
+    layout.width <= 0 ||
+    layout.height <= 0
+  ) {
     return null
+  }
+  if (hd) {
+    const density = clamp(Number.isFinite(pixelRatio) ? pixelRatio : 1, 1, 3)
+    const width = Math.max(BROWSER_MIN_FRAME_WIDTH, Math.round(layout.width))
+    const height = Math.max(BROWSER_MIN_FRAME_HEIGHT, Math.round(layout.height))
+    const dimensions =
+      viewMode === 'web'
+        ? { maxWidth: BROWSER_SCREENCAST_HD_MAX_WIDTH, maxHeight: 1440 }
+        : fitHdScreencastDimensions(width * density, height * density)
+    return {
+      format: BROWSER_FRAME_FORMAT,
+      quality: BROWSER_SCREENCAST_HD_QUALITY,
+      ...dimensions,
+      everyNthFrame: BROWSER_FRAME_EVERY_NTH_FRAME,
+      minFrameIntervalMs: BROWSER_SCREENCAST_HD_INTERVAL_MS,
+      hd: 1,
+      ...(viewMode === 'mobile'
+        ? {
+            viewportWidth: width,
+            viewportHeight: height,
+            deviceScaleFactor: Math.max(
+              1,
+              Math.min(density, dimensions.maxWidth / width, dimensions.maxHeight / height)
+            ),
+            mobile: true
+          }
+        : {})
+    }
   }
   // Improve image density without desktop viewport params, which would switch Chromium into phone emulation.
   const streamScale = clamp(

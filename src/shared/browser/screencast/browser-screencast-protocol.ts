@@ -2,13 +2,13 @@ import { assertJsonTextStructureWithinLimits } from '../../json-stream/json-text
 
 const BROWSER_SCREENCAST_KIND = 0x62
 const BROWSER_SCREENCAST_VERSION = 1
-const HEADER_BYTES = 16
+export const BROWSER_SCREENCAST_HEADER_BYTES = 16
 export const BROWSER_SCREENCAST_MAX_METADATA_BYTES = 64 * 1024
 export const BROWSER_SCREENCAST_METADATA_JSON_STRUCTURE_LIMITS = {
   structuralTokens: 512,
   nestingDepth: 8
 } as const
-const METADATA_KEYS = [
+export const METADATA_KEYS = [
   'offsetTop',
   'pageScaleFactor',
   'deviceWidth',
@@ -102,7 +102,9 @@ function decodeFrameMetadata(bytes: Uint8Array): BrowserScreencastFrameMetadata 
 
 export function encodeBrowserScreencastFrame(frame: BrowserScreencastFrame): Uint8Array {
   const metadata = encodeJson(frame.metadata)
-  const out = new Uint8Array(HEADER_BYTES + metadata.byteLength + frame.image.byteLength)
+  const out = new Uint8Array(
+    BROWSER_SCREENCAST_HEADER_BYTES + metadata.byteLength + frame.image.byteLength
+  )
   const view = new DataView(out.buffer, out.byteOffset, out.byteLength)
   view.setUint8(0, BROWSER_SCREENCAST_KIND)
   view.setUint8(1, BROWSER_SCREENCAST_VERSION)
@@ -111,21 +113,21 @@ export function encodeBrowserScreencastFrame(frame: BrowserScreencastFrame): Uin
   view.setUint32(4, Math.max(0, Math.floor(frame.seq)) >>> 0, true)
   view.setUint32(8, metadata.byteLength, true)
   view.setUint32(12, 0, true)
-  out.set(metadata, HEADER_BYTES)
-  out.set(frame.image, HEADER_BYTES + metadata.byteLength)
+  out.set(metadata, BROWSER_SCREENCAST_HEADER_BYTES)
+  out.set(frame.image, BROWSER_SCREENCAST_HEADER_BYTES + metadata.byteLength)
   return out
 }
 
 /** The seq of an encoded frame, read from its header without decoding the metadata. */
 export function readBrowserScreencastFrameSeq(bytes: Uint8Array): number | null {
-  if (bytes.byteLength < HEADER_BYTES) {
+  if (bytes.byteLength < BROWSER_SCREENCAST_HEADER_BYTES) {
     return null
   }
   return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(4, true)
 }
 
 export function decodeBrowserScreencastFrame(bytes: Uint8Array): BrowserScreencastFrame | null {
-  if (bytes.byteLength < HEADER_BYTES) {
+  if (bytes.byteLength < BROWSER_SCREENCAST_HEADER_BYTES) {
     return null
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
@@ -150,7 +152,7 @@ export function decodeBrowserScreencastFrame(bytes: Uint8Array): BrowserScreenca
   if (view.getUint32(12, true) !== 0) {
     return null
   }
-  const payloadStart = HEADER_BYTES
+  const payloadStart = BROWSER_SCREENCAST_HEADER_BYTES
   const imageStart = payloadStart + metadataLength
   if (imageStart > bytes.byteLength) {
     return null

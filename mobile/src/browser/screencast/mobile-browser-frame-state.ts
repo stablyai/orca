@@ -60,7 +60,8 @@ export function peekCachedBrowserFrame(cacheKey: string | null): BrowserFrameCac
 }
 
 export function cacheBrowserFrame(cacheKey: string | null, entry: BrowserFrameCacheEntry): void {
-  if (!cacheKey) {
+  // Native URLs expire on eviction or unsubscribe.
+  if (!cacheKey || !entry.uri.startsWith('data:')) {
     return
   }
   browserFrameCache.delete(cacheKey)

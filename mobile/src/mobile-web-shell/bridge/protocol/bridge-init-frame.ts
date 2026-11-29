@@ -22,12 +22,25 @@ import {
 import type { BridgeFoldDivision } from '../page-geometry/bridge-fold-division'
 import type { BridgeTerminalKeyRail } from '../native-capabilities/bridge-terminal-key'
 import type { HostStatusReply } from '../../../transport/hosts/host-status-reply-schema'
+import { BRIDGE_SCREENCAST_BINARY_GRANT } from '../screencast/bridge-screencast-grant'
+import { BRIDGE_SCREENCAST_FRAME_URL_GRANT } from '../screencast/bridge-screencast-frame-url'
 
 // Grant the intersection of implemented capabilities and route declarations, plus protocol fault. Use the same resolved list for init and enforcement; new names need no version bump.
 export const BRIDGE_NATIVE_GRANTS: readonly string[] = [
   ...BRIDGE_SHELL_GRANTS,
   ...MOBILE_WEB_SHELL_GRANTS
 ]
+
+export function resolveBridgeNativeGrants(
+  routeGrants: readonly string[],
+  supportsScreencastFrameUrl: boolean
+): readonly string[] {
+  const grants = [...BRIDGE_SHELL_GRANTS, ...routeGrants]
+  if (supportsScreencastFrameUrl && routeGrants.includes(BRIDGE_SCREENCAST_BINARY_GRANT)) {
+    grants.push(BRIDGE_SCREENCAST_FRAME_URL_GRANT)
+  }
+  return grants
+}
 
 export function createBridgeInitFrame(args: {
   sessionId: string

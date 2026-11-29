@@ -2,10 +2,15 @@ import type {
   BrowserScreencastFrameBudget,
   BrowserScreencastViewport
 } from '../../../browser/cdp/screencast/browser-screencast-stream-types'
+import {
+  BROWSER_SCREENCAST_HD_INTERVAL_MS,
+  BROWSER_SCREENCAST_HD_MAX_HEIGHT,
+  fitHdScreencastDimensions
+} from '../../../../shared/browser/screencast/browser-screencast-hd'
 import type { BrowserScreencastParams } from './browser-screencast-contracts'
 
 export function normalizeScreencastViewport(
-  params: BrowserScreencastParams
+  params: BrowserScreencastViewport
 ): BrowserScreencastViewport {
   return {
     viewportWidth: clampOptionalInteger(params.viewportWidth, 320, 3840),
@@ -18,12 +23,25 @@ export function normalizeScreencastViewport(
 export function normalizeScreencastFrameBudget(
   params: BrowserScreencastParams
 ): BrowserScreencastFrameBudget {
+  const maxWidth = clampInteger(params.maxWidth, 320, 3840, 1440)
+  const hd = params.hd === 1
+  const maxHeight = clampInteger(
+    params.maxHeight,
+    240,
+    hd ? BROWSER_SCREENCAST_HD_MAX_HEIGHT : 2160,
+    1200
+  )
   return {
     quality: clampInteger(params.quality, 10, 100, 70),
-    maxWidth: clampInteger(params.maxWidth, 320, 3840, 1440),
-    maxHeight: clampInteger(params.maxHeight, 240, 2160, 1200),
+    ...(hd ? fitHdScreencastDimensions(maxWidth, maxHeight) : { maxWidth, maxHeight }),
     everyNthFrame: clampInteger(params.everyNthFrame, 1, 10, 2),
-    minFrameIntervalMs: clampInteger(params.minFrameIntervalMs, 0, 1000, 0)
+    minFrameIntervalMs: clampInteger(
+      params.minFrameIntervalMs,
+      hd ? BROWSER_SCREENCAST_HD_INTERVAL_MS : 0,
+      1000,
+      hd ? BROWSER_SCREENCAST_HD_INTERVAL_MS : 0
+    ),
+    ...(hd ? { hd } : {})
   }
 }
 

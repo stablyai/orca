@@ -36,12 +36,16 @@ import { useMobileBrowserInteractions } from './page-interaction/use-mobile-brow
 import type { BrowserPageCommandSend } from './page-interaction/use-mobile-browser-request'
 import { useMobileBrowserStream } from './screencast/use-mobile-browser-stream'
 import { useMobileBrowserPagePrompts } from './page-interaction/use-mobile-browser-page-prompts'
-import { useBrowserBinaryScreencastGrant } from './screencast/use-browser-binary-screencast-grant'
+import {
+  useBrowserBinaryScreencastGrant,
+  useBrowserScreencastFrameUrlGrant
+} from './screencast/use-browser-binary-screencast-grant'
 import type { MobileBrowserHostSupport } from './mobile-browser-host-support'
 import { useRouteRelaysCapability } from '../worktree/execution-hosts/workspace-server-context'
 import {
   BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY,
-  BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY
+  BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY,
+  BROWSER_SCREENCAST_HD_RUNTIME_CAPABILITY
 } from '../../../src/shared/browser/runtime/browser-runtime-capabilities'
 
 type MobileBrowserPaneProps = {
@@ -104,7 +108,6 @@ export function MobileBrowserPane({
     AppState.currentState === 'active' ? 0 : null
   )
   const foregroundVisitCountRef = useRef(0)
-  const streamGenerationRef = useRef(0)
   const layoutRef = useRef<BrowserTouchLayout | null>(null)
   const frameMetadataRef = useRef<BrowserScreencastFrameMetadata | null>(
     cachedInitialFrame?.metadata ?? null
@@ -203,6 +206,8 @@ export function MobileBrowserPane({
   }, [tab.browserPageId, tab.url, worktreeId])
 
   const binaryScreencastGranted = useBrowserBinaryScreencastGrant()
+  const frameUrlGranted = useBrowserScreencastFrameUrlGrant()
+  const relaysScreencastHd = useRouteRelaysCapability(BROWSER_SCREENCAST_HD_RUNTIME_CAPABILITY)
 
   const {
     frameGeometry,
@@ -214,6 +219,7 @@ export function MobileBrowserPane({
     streamStopped
   } = useMobileBrowserStream({
     binaryScreencastGranted,
+    hd: frameUrlGranted && hostSupport.screencastHd && relaysScreencastHd,
     // A desktop relaying to a server must also forward the answers.
     pagePromptsSupported: hostSupport.pagePrompts && relaysPagePrompts,
     handlePageEvent: pagePrompts.handlePageEvent,
@@ -237,7 +243,6 @@ export function MobileBrowserPane({
     setError,
     setFrameMetadata,
     setZoom,
-    streamGenerationRef,
     tab,
     worktreeId,
     zoomRef

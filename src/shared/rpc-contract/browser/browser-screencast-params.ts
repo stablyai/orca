@@ -19,6 +19,7 @@ export const Screencast = lazyZodSchema(() =>
     mobile: OptionalBoolean,
     everyNthFrame: OptionalFiniteNumber,
     minFrameIntervalMs: OptionalFiniteNumber,
+    hd: z.literal(1).optional(),
     // Ask for frame credit; the host echoes `frameAck: true` in `ready`. Old hosts strip it.
     frameAck: z.literal(1).optional(),
     // Ask for the page's cursor and hovered link: `ready.pointer`, then `pointer` events. Old hosts strip it.

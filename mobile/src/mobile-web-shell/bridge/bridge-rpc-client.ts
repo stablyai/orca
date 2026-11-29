@@ -94,6 +94,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
 
   const subscriptions = new BridgeClientSubscriptions({
     send: posted,
+    hasGrant,
     onDroppedBinaryFrame: () => report({ kind: 'binary-frame-dropped' })
   })
 

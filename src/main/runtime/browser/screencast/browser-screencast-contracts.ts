@@ -26,6 +26,7 @@ export type BrowserScreencastParams = {
   minFrameIntervalMs?: number
   // The viewer acks frames with browser.screencast.ack; `ready` echoes `frameAck: true`.
   frameAck?: 1
+  hd?: 1
   // The viewer draws the page's cursor and link bubble: `ready.pointer`, then `pointer` events.
   pointerEvents?: 1
   // The viewer asks the page's permission, sign-in and open-app prompts: `pagePrompt` events.

@@ -2,6 +2,7 @@ import {
   BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY,
   BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY,
   BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY,
+  BROWSER_SCREENCAST_HD_RUNTIME_CAPABILITY,
   BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY
 } from '../../../src/shared/browser/runtime/browser-runtime-capabilities'
 
@@ -14,13 +15,15 @@ export type MobileBrowserHostSupport = {
   hardReload: boolean
   /** Older hosts neither stream page prompts nor take browser.pagePromptAnswer. */
   pagePrompts: boolean
+  screencastHd: boolean
 }
 
 export const NO_MOBILE_BROWSER_HOST_SUPPORT: MobileBrowserHostSupport = {
   certificateTrust: false,
   stop: false,
   hardReload: false,
-  pagePrompts: false
+  pagePrompts: false,
+  screencastHd: false
 }
 
 export function mobileBrowserHostSupport(
@@ -30,6 +33,7 @@ export function mobileBrowserHostSupport(
     certificateTrust: capabilities.includes(BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY),
     stop: capabilities.includes(BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY),
     hardReload: capabilities.includes(BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY),
-    pagePrompts: capabilities.includes(BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY)
+    pagePrompts: capabilities.includes(BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY),
+    screencastHd: capabilities.includes(BROWSER_SCREENCAST_HD_RUNTIME_CAPABILITY)
   }
 }

@@ -22,6 +22,7 @@ import {
   BridgeTerminalKeyIdSchema,
   BridgeTerminalKeyRailSchema
 } from '../native-capabilities/bridge-terminal-key'
+import { SCREENCAST_FRAME_URL_PATTERN } from '../screencast/bridge-screencast-frame-url'
 import { BRIDGE_ID_PATTERN, idSchema, methodSchema, versionSchema } from './bridge-frame-fields'
 
 import {
@@ -112,7 +113,14 @@ const screencastMetadataSchema = z.looseObject({
   imageHeight: z.number().optional(),
   scrollOffsetX: z.number().optional(),
   scrollOffsetY: z.number().optional(),
-  timestamp: z.number().optional()
+  timestamp: z.number().optional(),
+  zoomFactor: z.number().optional()
+})
+
+const screencastFrameHeader = z.object({
+  format: z.enum(BRIDGE_BINARY_FORMATS),
+  frameSeq: z.number().int().nonnegative(),
+  metadata: screencastMetadataSchema
 })
 
 const replyPartSchema = z.object({
@@ -159,6 +167,7 @@ const BridgeClientMessageSchema = z.discriminatedUnion('type', [
     method: methodSchema,
     params: z.unknown(),
     wantsBinary: z.boolean().optional(),
+    wantsScreencastFrameUrl: z.literal(true).optional().catch(undefined),
     envelope: RpcEnvelopeFieldsSchema.optional()
   }),
   z.object({
@@ -193,13 +202,11 @@ const BridgeHostMessageSchema = z.union([
     type: z.literal('event'),
     id: idSchema,
     seq: z.number().int().nonnegative(),
-    // Carry decoded-frame metadata alongside base64. Keep bridge seq separate from screencast frameSeq: only the former drives backpressure.
-    binary: z.object({
-      b64: z.string(),
-      format: z.enum(BRIDGE_BINARY_FORMATS),
-      frameSeq: z.number().int().nonnegative(),
-      metadata: screencastMetadataSchema
-    })
+    // Bridge seq tracks delivery to the page; frameSeq credits the desktop stream.
+    binary: z.union([
+      screencastFrameHeader.extend({ url: z.string().regex(SCREENCAST_FRAME_URL_PATTERN) }),
+      screencastFrameHeader.extend({ b64: z.string() })
+    ])
   }),
   z.object({
     v: versionSchema,

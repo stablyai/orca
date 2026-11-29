@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer'
 import type { BrowserScreencastFrameMetadata } from '../../../../shared/browser/screencast/browser-screencast-protocol'
 import { enrichFrameMetadata, readFrameMetadata } from './browser-screencast-frame-metadata'
 import { readBrowserScreencastImageSize } from './browser-screencast-image-size'
+import { fitScreencastImageBytes } from './browser-screencast-image-budget'
 import type {
   BrowserScreencastEvent,
   BrowserScreencastOptions,
@@ -109,19 +110,28 @@ export function createBrowserScreencastFrameHandler(
         return
       }
       const decoded = Buffer.from(data, 'base64')
-      const image =
-        decoded.buffer.byteLength === decoded.byteLength ? decoded : new Uint8Array(decoded)
-      const imageSize = readBrowserScreencastImageSize(image, options.format)
-      if (!isLiveFrameCompatibleWithViewport(imageSize, options)) {
+      const decodedSize = readBrowserScreencastImageSize(decoded, options.format)
+      if (!isLiveFrameCompatibleWithViewport(decodedSize, options)) {
         // Tab switches and navigation can briefly stream the host surface instead of the client viewport.
         ackScreencastFrame(sessionId)
         scheduleNavigationFrameCapture('viewport-recovery')
         return
       }
+      const image = options.hd ? fitScreencastImageBytes(decoded, options) : decoded
+      if (image.byteLength === 0) {
+        ackScreencastFrame(sessionId)
+        return
+      }
+      const frameMetadata = enrichFrameMetadata(metadata, decodedSize, options)
+      const fittedSize = image !== decoded && readBrowserScreencastImageSize(image, options.format)
+      if (fittedSize) {
+        frameMetadata.imageWidth = fittedSize.width
+        frameMetadata.imageHeight = fittedSize.height
+      }
       bumpSnapshotGeneration()
       clearNavigationCaptureTimer()
       queueFrame({
-        metadata: enrichFrameMetadata(metadata, imageSize, options),
+        metadata: frameMetadata,
         image,
         sessionId
       })

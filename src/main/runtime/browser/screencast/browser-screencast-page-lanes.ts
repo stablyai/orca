@@ -8,7 +8,7 @@ import type {
   BrowserScreencastLaneViewers,
   BrowserScreencastSession
 } from '../../../browser/cdp/screencast/browser-screencast-stream-types'
-import { hasScreencastViewportSize } from './browser-screencast-budget'
+import { hasScreencastViewportSize, normalizeScreencastViewport } from './browser-screencast-budget'
 import type {
   ActiveBrowserScreencastLane,
   ActiveBrowserScreencastPage
@@ -126,8 +126,9 @@ export function leaveScreencastPage(
       hasScreencastViewportSize(candidate.viewport)
     )
     page.viewportOwnerSubscriptionId = fallback?.[0] ?? null
-    if (fallback) {
-      void session.updateViewport(fallback[1].viewport).catch(() => {})
+    if (page.subscribers.size > 0) {
+      const viewport = fallback?.[1].viewport ?? normalizeScreencastViewport({})
+      void session.updateViewport(viewport).catch(() => {})
     }
   }
   if (page.subscribers.size === 0) {

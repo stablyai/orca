@@ -2,11 +2,7 @@ import { utf8ByteLength } from '../bridge/protocol/bridge-caps'
 import { MOBILE_BRIDGE_MAX_FRAME_BYTES as BRIDGE_MAX_MESSAGE_BYTES } from '../../../../src/shared/mobile-bridge/mobile-bridge-frame-bytes'
 import { BRIDGE_PROTOCOL_VERSION } from '../bridge/protocol/bridge-frame-fields'
 import type { BridgeHostMessage } from '../bridge/protocol/bridge-envelope'
-import {
-  bridgeScreencastBase64Length,
-  bridgeScreencastFrameHeader,
-  encodeBridgeScreencastFrame
-} from '../bridge/screencast/bridge-screencast-encoder'
+import { prepareBridgeScreencastEvent } from '../bridge/screencast/bridge-screencast-encoder'
 import {
   BridgeTerminalOutputBacklog,
   drainTerminalBacklog,
@@ -15,10 +11,14 @@ import {
   type TerminalBacklogEnd,
   type TerminalBacklogTimers
 } from './bridge-terminal-output-backlog'
-import type { BridgeBinaryEvent } from '../bridge/screencast/bridge-screencast-binary'
-import type { BrowserScreencastFrame } from '../../browser/screencast/browser-screencast-protocol'
+import {
+  readScreencastReady,
+  type BrowserScreencastFrame
+} from '../../browser/screencast/browser-screencast-protocol'
+import type { NativeScreencastFrames } from '../bridge/screencast/bridge-screencast-frame-url'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcEnvelopeFields } from '../../transport/rpc/rpc-envelope-fields'
+import { isStreamEndResult } from '../../transport/rpc/rpc-subscription-result-shapes'
 
 export type BridgeEndReason = Extract<BridgeHostMessage, { type: 'end' }>['reason']
 
@@ -35,6 +35,8 @@ type OpenSubscription = {
   unackedBytes: number
   droppedFrames: number
   backlog: BridgeTerminalOutputBacklog | null
+  screencastFrames?: NativeScreencastFrames
+  screencastSubscriptionId?: string | null
 }
 
 export type BridgeTerminalBacklogReport = {
@@ -59,6 +61,7 @@ export class BridgeHostSubscriptions {
   constructor(
     private readonly options: {
       client: RpcClient
+      screencastFrames?: NativeScreencastFrames
       post: (json: string) => void
       onBinaryFrameDropped: (dropped: BridgeDroppedBinaryFrame) => void
       onTerminalBacklog?: (report: BridgeTerminalBacklogReport) => void
@@ -87,7 +90,8 @@ export class BridgeHostSubscriptions {
     method: string,
     params: unknown,
     wantsBinary = false,
-    envelope?: RpcEnvelopeFields
+    envelope?: RpcEnvelopeFields,
+    wantsScreencastFrameUrl = false
   ): void {
     const record: OpenSubscription = {
       unsubscribe: () => undefined,
@@ -95,6 +99,8 @@ export class BridgeHostSubscriptions {
       unacked: [],
       unackedBytes: 0,
       droppedFrames: 0,
+      screencastFrames:
+        wantsBinary && wantsScreencastFrameUrl ? this.options.screencastFrames : undefined,
       backlog: holdsTerminalOutput(method)
         ? new BridgeTerminalOutputBacklog({
             // No acknowledgement within the silence bound means the page stopped answering, rather than merely draining slowly.
@@ -124,6 +130,7 @@ export class BridgeHostSubscriptions {
       )
     } catch (error) {
       this.open.delete(id)
+      record.screencastFrames?.clear(id)
       record.backlog?.dispose()
       throw error
     }
@@ -160,6 +167,7 @@ export class BridgeHostSubscriptions {
       return
     }
     this.open.delete(id)
+    record.screencastFrames?.clear(id)
     this.reportBacklog(id, record, null)
     try {
       record.unsubscribe()
@@ -183,6 +191,15 @@ export class BridgeHostSubscriptions {
     if (record === undefined) {
       return
     }
+    if (record.screencastFrames) {
+      const nextId = isStreamEndResult(payload)
+        ? null
+        : readScreencastReady(payload)?.subscriptionId
+      if (nextId !== undefined && nextId !== record.screencastSubscriptionId) {
+        record.screencastFrames.clear(id)
+        record.screencastSubscriptionId = nextId
+      }
+    }
     const backlog = record.backlog
     // Hold terminal payloads before serialization when the window or existing backlog blocks delivery; the normal window path never sees them.
     if (backlog !== null && (backlog.held || !this.windowHasRoom(record))) {
@@ -191,6 +208,10 @@ export class BridgeHostSubscriptions {
       }
       return
     }
+    this.sendPayload(id, record, payload)
+  }
+
+  private sendPayload(id: string, record: OpenSubscription, payload: unknown): void {
     const seq = record.seq + 1
     let json: string
     try {
@@ -206,36 +227,26 @@ export class BridgeHostSubscriptions {
   // Use the same sequence ledger for binary and JSON; acknowledgements must not name frames never sent. Binary fields are all serializable.
   private deliverBinaryFrame(id: string, frame: BrowserScreencastFrame): void {
     const record = this.open.get(id)
-    if (record === undefined) {
+    if (record === undefined || !('image' in frame)) {
       return
     }
     const seq = record.seq + 1
-    // Measure envelope plus exact ASCII base64 length before encoding; a closed window must not pay for full-image passes on discarded frames.
-    const bytes =
-      utf8ByteLength(this.binaryEventJson(id, seq, bridgeScreencastFrameHeader(frame))) +
-      bridgeScreencastBase64Length(frame.image.byteLength)
-    if (!this.canCarry(record, bytes)) {
-      this.dropBinaryFrame(id, record, bytes)
+    const event = prepareBridgeScreencastEvent({
+      id,
+      seq,
+      frame,
+      nativeFrames: record.screencastFrames,
+      canCarry: (bytes) => this.canCarry(record, bytes)
+    })
+    if ('droppedBytes' in event) {
+      this.dropBinaryFrame(id, record, event.droppedBytes)
       return
     }
-    this.sendEvent(
-      id,
-      record,
-      seq,
-      this.binaryEventJson(id, seq, encodeBridgeScreencastFrame(frame)),
-      true
-    )
-  }
-
-  private binaryEventJson(id: string, seq: number, binary: BridgeBinaryEvent): string {
-    return JSON.stringify({ v: BRIDGE_PROTOCOL_VERSION, type: 'event', id, seq, binary })
+    this.sendEvent(id, record, seq, event.json, true)
   }
 
   private windowHasRoom(record: OpenSubscription): boolean {
-    return (
-      record.unacked.length < BRIDGE_MAX_UNACKED_FRAMES &&
-      record.unackedBytes < BRIDGE_MAX_UNACKED_BYTES
-    )
+    return this.canCarry(record, 1)
   }
 
   private drainBacklog(id: string, record: OpenSubscription): void {
@@ -249,15 +260,7 @@ export class BridgeHostSubscriptions {
       availableWindowBytes: () => BRIDGE_MAX_UNACKED_BYTES - record.unackedBytes,
       windowEmpty: () => record.unacked.length === 0,
       send: (payload) => {
-        const seq = record.seq + 1
-        let json: string
-        try {
-          json = JSON.stringify({ v: BRIDGE_PROTOCOL_VERSION, type: 'event', id, seq, payload })
-        } catch {
-          this.cancel(id, 'closed')
-          return 'retired'
-        }
-        this.sendEvent(id, record, seq, json, false)
+        this.sendPayload(id, record, payload)
         // sendEvent may retire this stream; stop draining once the ledger no longer owns its record.
         return this.open.get(id) === record ? 'sent' : 'retired'
       }
