@@ -2126,6 +2126,9 @@
     "browserUse": {
       "teamDisabled": "Browser Use is turned off by your team."
     },
+    "keepAwake": {
+      "teamDisabled": "Keep computer awake is turned off by your team."
+    },
     "artifacts": {
       "teamDisabled": "Artifact sharing is turned off by your team."
     },
