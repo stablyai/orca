@@ -28,27 +28,36 @@ function LaunchModeRow({ label }: { label: string }): React.JSX.Element {
 function Lists({ count }: { count: number }): React.JSX.Element {
   const agents = AGENTS.slice(0, count)
   return (
-    <div className="space-y-8 p-6">
-      <SettingsGroup title="Default launch mode per agent" description="Opens new sessions as.">
-        <SettingsGroupScrollRows rowCount={agents.length} maxHeightClassName="max-h-[15.9375rem]">
-          {agents.map((agent) => (
-            <LaunchModeRow key={agent} label={agent} />
-          ))}
-        </SettingsGroupScrollRows>
-      </SettingsGroup>
-      <SettingsGroup title="Behavior">
-        <SettingsRow label="Permissions for new chats" control={<span>Settings → Agents</span>} />
-        <SettingsGroupScrollRows rowCount={agents.length} maxHeightClassName="max-h-[10.3125rem]">
-          {agents.map((agent) => (
+    // The Settings shell's density (44px rows, 9px padding) applies under its first child.
+    <div className="settings-view-shell bg-background text-foreground">
+      <div className="space-y-8 p-6">
+        <SettingsGroup title="Default launch mode per agent" description="Opens new sessions as.">
+          <SettingsGroupScrollRows rowCount={agents.length}>
+            {agents.map((agent) => (
+              <LaunchModeRow key={agent} label={agent} />
+            ))}
+          </SettingsGroupScrollRows>
+        </SettingsGroup>
+        <SettingsGroup title="Behavior">
+          {/* Nested like the real setting: header and rows share one searchable wrapper. */}
+          <div className="w-full">
             <SettingsRow
-              key={agent}
-              label={agent}
-              control={<span className="text-xs text-muted-foreground">Own settings</span>}
+              label="Permissions for new chats"
+              control={<span>Settings → Agents</span>}
             />
-          ))}
-        </SettingsGroupScrollRows>
-        <SettingsRow label="Row after the list" control={<span>Control</span>} />
-      </SettingsGroup>
+            <SettingsGroupScrollRows rowCount={agents.length}>
+              {agents.map((agent) => (
+                <SettingsRow
+                  key={agent}
+                  label={agent}
+                  control={<span className="text-xs text-muted-foreground">Own settings</span>}
+                />
+              ))}
+            </SettingsGroupScrollRows>
+          </div>
+          <SettingsRow label="Row after the list" control={<span>Control</span>} />
+        </SettingsGroup>
+      </div>
     </div>
   )
 }

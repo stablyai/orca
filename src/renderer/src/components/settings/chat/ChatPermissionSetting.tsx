@@ -68,8 +68,7 @@ export function ChatPermissionSetting({
       />
       {modern ? (
         // Why: one row per agent; past five they scroll under the header row.
-        // 5 × (1px rule + py-2 + 16px text-xs line) = 165px.
-        <SettingsGroupScrollRows rowCount={agents.length} maxHeightClassName="max-h-[10.3125rem]">
+        <SettingsGroupScrollRows rowCount={agents.length}>
           {agents.map((agent) => {
             const mode = newChatPermissionModeForSettings(agent, permissionSettings)
             const label =

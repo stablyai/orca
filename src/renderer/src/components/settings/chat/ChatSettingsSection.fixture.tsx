@@ -24,3 +24,28 @@ function ChatSettingsPreview(): React.JSX.Element | null {
 
 export const desktop = defineFixture({ width: 820, render: () => <ChatSettingsPreview /> })
 export const narrow = defineFixture({ width: 390, render: () => <ChatSettingsPreview /> })
+
+// The real page density: Settings shell rows are 44px minimum, which sets the five-row caps.
+function InSettingsShell(): React.JSX.Element {
+  return (
+    <div className="settings-view-shell bg-background text-foreground">
+      <div className="p-6">
+        <ChatSettingsPreview />
+      </div>
+    </div>
+  )
+}
+
+export const shell = defineFixture({ width: 820, render: () => <InSettingsShell /> })
+export const shellNarrow = defineFixture({ width: 390, render: () => <InSettingsShell /> })
+export const shellScrolledToBottom = defineFixture({
+  width: 820,
+  render: () => <InSettingsShell />,
+  interact: (frame) => {
+    for (const scroller of frame.querySelectorAll<HTMLElement>(
+      '[data-settings-scroll-rows] > div'
+    )) {
+      scroller.scrollTop = scroller.scrollHeight
+    }
+  }
+})
