@@ -72,6 +72,7 @@ describe('older server without layout.emptyGroups.v1', () => {
   it('strips sibling local empty groups from newGroupSplitOf so the first open targets a group the older server holds', () => {
     registerServerRoute(false)
     const split = newGroupSplitOf(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a partial store fixture; the code under test reads only these fields.
       {
         ...remoteRouteState(),
         groupsByWorktree: {
@@ -125,6 +126,7 @@ describe('older server without layout.emptyGroups.v1', () => {
       ENV_ID,
       WS,
       { type: 'moveTab', tabId: 'tab-2', toGroupId: 'empty-1', index: 0, afterTabId: null },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a partial store fixture; the code under test reads only these fields.
       drawn as never
     )
     expect(routed).toBeNull()
@@ -230,6 +232,7 @@ describe('older server without layout.emptyGroups.v1', () => {
       browserTabs: []
     }
 
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a partial store fixture; the code under test reads only these fields.
     const patch = workspaceLayoutFrameBuildPatch(state as never, { [WS]: olderServerFrame }, [WS], {
       keepsTerminalLayout: () => false,
       newRowFields: () => null,
