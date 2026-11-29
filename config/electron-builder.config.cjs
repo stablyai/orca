@@ -314,8 +314,11 @@ module.exports = {
     '!cloud{,/**/*}',
     // Release archives and other build staging are not runtime resources.
     '!.build{,/**/*}',
-    // Worktree-local Vite dependency caches are development inputs.
-    '!.cache/vite{,.lock}{,/**/*}',
+    // Worktree-local build, typecheck, test, and lint caches are development inputs.
+    '!.cache{,/**/*}',
+    '!.tmp{,/**/*}',
+    '!.anti-slop-plugin{,/**/*}',
+    '!.mcp.json',
     '!docs{,/**/*}',
     '!mobile{,/**/*}',
     '!native{,/**/*}',
