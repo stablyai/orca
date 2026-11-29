@@ -67,8 +67,10 @@ export function findApproximateSubstring(
   let previousStart = width * 2
   let currentStart = width * 3
   const blocked = maxEdits + 1
+  // The whole first code point, so an astral letter cannot match on its high surrogate alone.
+  const first = String.fromCodePoint(pattern.codePointAt(0) ?? 0)
   for (let j = 0; j <= n; j += 1) {
-    scratch[previous + j] = j < n && text[j] === pattern[0] ? 0 : blocked
+    scratch[previous + j] = text.startsWith(first, j) ? 0 : blocked
     scratch[previousStart + j] = j
   }
   for (let i = 1; i <= m; i += 1) {
@@ -78,9 +80,15 @@ export function findApproximateSubstring(
     let rowMinimum = blocked
     const character = pattern[i - 1]
     for (let j = 1; j <= n; j += 1) {
-      const substitute = scratch[previous + j - 1] + (character === text[j - 1] ? 0 : 1)
-      const skipPattern = i === 1 ? blocked : scratch[previous + j] + 1
-      const skipText = scratch[current + j - 1] + 1
+      const inFirst = i <= first.length
+      const substitute =
+        character === text[j - 1]
+          ? scratch[previous + j - 1]
+          : inFirst
+            ? blocked
+            : scratch[previous + j - 1] + 1
+      const skipPattern = inFirst ? blocked : scratch[previous + j] + 1
+      const skipText = i < first.length ? blocked : scratch[current + j - 1] + 1
       let cost = substitute
       let start = scratch[previousStart + j - 1]
       if (skipPattern < cost) {
