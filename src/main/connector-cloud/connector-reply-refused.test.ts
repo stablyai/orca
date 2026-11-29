@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
+import { z } from 'zod'
 import {
   CONNECTOR_PATHS,
   CONNECTOR_REPLIES_OUTBOX_FEATURE
@@ -15,7 +16,7 @@ import {
   slackAnswerText
 } from '../../shared/connectors/slack-answer-presentation'
 import type { ConnectorReplyBody } from './connector-replies'
-import type { ConnectorFailure } from './connector-cloud-request'
+import { requestConnector, type ConnectorFailure } from './connector-cloud-request'
 import { ConnectorTurnEvents } from './connector-turn-events'
 import { ConnectorEventRequests } from './connector-event-requests'
 import { ConnectorOutboxSender } from './connector-outbox'
@@ -282,6 +283,116 @@ it('keeps a prepared turn across a receiver downgrade and restart while an unrel
     })
   ])
 })
+
+it.each([30, 120])(
+  'keeps staggered prepared turn ends owed through their own %is retry delay',
+  async (laterDelaySeconds) => {
+    const events = new ConnectorTurnEvents(h.userDataPath, 'ada')
+    events.useCloudFeatures(
+      new Set([CONNECTOR_SLACK_PRESENTATION_FEATURE, CONNECTOR_SLACK_PRESENTATION_TURN_END_FEATURE])
+    )
+    const later = {
+      ...preparedEnd,
+      conversation: { source: 'slack' as const, externalId: 'T1:C2:1792.9:U5' },
+      turnId: preparedEnd.turnId + 1
+    }
+    const independent = {
+      ...preparedEnd,
+      turnId: preparedEnd.turnId + 2,
+      presentation: undefined,
+      lastAssistantMessage: 'An independent answer.'
+    }
+    const refused = new Set([preparedEnd.turnId, later.turnId])
+    const accepted: { turnId: number | null; stateOnly?: true; lastAssistantMessage?: string }[] =
+      []
+    const requests = new ConnectorEventRequests({
+      events,
+      watch: () => () => {},
+      observe: () => {},
+      flush: () => sender.flush(),
+      rejected: () => null,
+      post: async (body, _rev, batch) => {
+        const ends = batch.filter((event) => event.kind === 'turn-ended')
+        const blocked = ends.find(
+          (event) => event.presentation && event.turnId !== null && refused.has(event.turnId)
+        )
+        const result = await requestConnector(
+          {
+            url: 'https://connector.test/v1/connector/events',
+            body,
+            fetchImpl: async () =>
+              blocked
+                ? Response.json(
+                    { error: 'slack_answer_draining' },
+                    {
+                      status: 503,
+                      ...(blocked.turnId === later.turnId && laterDelaySeconds > 30
+                        ? { headers: { 'Retry-After': String(laterDelaySeconds) } }
+                        : {})
+                    }
+                  )
+                : new Response(null, { status: 204 })
+          },
+          z.undefined()
+        )
+        if (!result.ok) {
+          return result
+        }
+        accepted.push(...ends)
+        return null
+      }
+    })
+    let revision = 1
+    const sender = new ConnectorOutboxSender(
+      events,
+      (batch, rev, seq) => requests.post(batch, rev, seq),
+      () => revision,
+      () => 0.5
+    )
+    onTestFinished(() => {
+      requests.stop()
+      sender.stop()
+      events.clear()
+    })
+    requests.watch()
+    const emit = async (event: typeof preparedEnd | typeof independent) => {
+      events.observe(event)
+      sender.flush()
+      await settle()
+    }
+    const delivered = () =>
+      accepted.filter((event) => !event.stateOnly).map((event) => event.turnId)
+
+    await emit(preparedEnd)
+    await settle(5_000)
+    await emit(later)
+    await emit(independent)
+    expect(delivered()).toEqual([independent.turnId])
+    expect(accepted.filter((event) => event.stateOnly).map((event) => event.turnId)).toEqual([
+      preparedEnd.turnId,
+      later.turnId
+    ])
+    for (const event of [preparedEnd, later]) {
+      expect(events.turnEndPending(event.conversation, event.turnId)).toBe(true)
+    }
+    refused.clear()
+    revision++
+    events.resetLive()
+    sender.resume()
+    await settle(25_000)
+    expect(delivered()).toEqual([independent.turnId, preparedEnd.turnId])
+    expect(events.turnEndPending(later.conversation, later.turnId)).toBe(true)
+    await settle((laterDelaySeconds - 25) * 1_000 - 100)
+    expect(delivered()).toEqual([independent.turnId, preparedEnd.turnId])
+    await settle(100)
+    expect(delivered()).toEqual([independent.turnId, preparedEnd.turnId, later.turnId])
+    expect(accepted.at(-1)).toMatchObject({
+      lastAssistantMessage: later.lastAssistantMessage,
+      presentation: later.presentation
+    })
+    expect(events.turnEndPending(later.conversation, later.turnId)).toBe(false)
+  }
+)
 
 it('drains a real journal page and a later turn and approval while a prepared end is refused', async () => {
   const db = new Database(join(h.userDataPath, 'journal.db'))

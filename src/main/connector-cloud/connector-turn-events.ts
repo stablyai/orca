@@ -201,7 +201,7 @@ export class ConnectorTurnEvents {
   /** A new transport or changed capabilities can take work this receiver could not. */
   resetPresentationTransport(): void {
     this.presentationGeneration++
-    this.outbox.retryDeferred(true)
+    this.outbox.resetPreparedRetry()
     this.replies.presentationTransportChanged()
   }
 
@@ -351,7 +351,7 @@ export class ConnectorTurnEvents {
     this.stored.clear()
     this.replies.retire()
     this.setAside.clear()
-    this.outbox.retryDeferred(true)
+    this.outbox.resetPreparedRetry()
     this.outbox.restart([], () => false)
     this.trace.flush()
   }

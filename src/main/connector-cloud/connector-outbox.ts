@@ -1,13 +1,8 @@
 import { CONNECTOR_MAX_RETRY_AFTER_MS, type ConnectorFailure } from './connector-cloud-request'
+import { ConnectorPreparedRetry } from './connector-prepared-retry'
 
 const RETRY_BASE_MS = 1_000
 const RETRY_MAX_MS = 30_000
-
-/** Prepared answers can keep their bodies through transient refusal without fixed-rate retries. */
-export function deferredAnswerRetryMs(attempt: number, failure?: ConnectorFailure): number {
-  const delay = Math.min(30_000 * 2 ** attempt, CONNECTOR_MAX_RETRY_AFTER_MS)
-  return Math.max(delay, Math.min(failure?.retryAfterMs ?? 0, CONNECTOR_MAX_RETRY_AFTER_MS))
-}
 
 export function parkPreparedAnswer(failure?: ConnectorFailure): boolean {
   return failure?.status === 400 || failure?.status === 413
@@ -41,10 +36,10 @@ export type ConnectorOutboxHead<T> = { stamp: ConnectorStamp; batch: T[] }
 export class ConnectorOutbox<T> {
   private items: T[]
   private stamp: ConnectorStamp | null = null
-  private readonly deferredItems = new Set<T>()
+  private readonly deferredItems = new ConnectorPreparedRetry<T>(() =>
+    this.options.deferredReady?.()
+  )
   private readonly parkedItems = new Set<T>()
-  private deferredRetry: ReturnType<typeof setTimeout> | undefined
-  private deferredRetries = 0
 
   constructor(
     private readonly options: {
@@ -93,14 +88,9 @@ export class ConnectorOutbox<T> {
     this.replace([...this.items, ...items])
   }
 
-  retryDeferred(capabilityChanged = false): void {
-    clearTimeout(this.deferredRetry)
-    this.deferredRetry = undefined
-    this.deferredItems.clear()
-    if (capabilityChanged) {
-      this.parkedItems.clear()
-      this.deferredRetries = 0
-    }
+  resetPreparedRetry(): void {
+    this.deferredItems.reset()
+    this.parkedItems.clear()
   }
 
   /** Numbering starts again from 0 with `first` in front, keeping what `keep` accepts. */
@@ -177,19 +167,12 @@ export class ConnectorOutbox<T> {
         this.items.unshift(held.stateOnly)
       }
       this.stamp = { ...stamp, size: held.stateOnly === undefined ? 0 : 1 }
-      const waiting = held.untilChange ? this.parkedItems : this.deferredItems
-      waiting.add(held.answer)
-      this.notify()
-      if (!held.untilChange && !this.deferredRetry) {
-        this.deferredRetry = setTimeout(
-          () => {
-            this.retryDeferred()
-            this.options.deferredReady?.()
-          },
-          deferredAnswerRetryMs(this.deferredRetries++, failure)
-        )
-        this.deferredRetry.unref?.()
+      if (held.untilChange) {
+        this.parkedItems.add(held.answer)
+      } else {
+        this.deferredItems.defer([held.answer], failure)
       }
+      this.notify()
       return null
     }
     const [dropped] = this.items.splice(0, 1)
