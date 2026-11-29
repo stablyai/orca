@@ -44,6 +44,7 @@ export class JournalCheckpointOwner {
       factory?: () => WorkerRequestTransport
       restartDelayMs?: number
       stallMs?: number
+      writerFallbackStallMs?: number
       idleTeardownMs?: number
       /** The SQL writer thread's own checkpoints while a write waits; without it the owner only measures. */
       relief?: JournalWalWriterRelief
@@ -53,6 +54,7 @@ export class JournalCheckpointOwner {
       factory: options.factory,
       restartDelayMs: options.restartDelayMs,
       stallMs: options.stallMs,
+      writerFallbackStallMs: options.writerFallbackStallMs,
       idleTeardownMs: options.idleTeardownMs,
       onWarn: this.warn,
       onStateChange: () => this.syncWriterCheckpoints(),
@@ -155,9 +157,15 @@ export class JournalCheckpointOwner {
     return this.workers.stalled() || failed
   }
 
-  /** The writer checkpoints its own commits only when off-thread checkpointing is degraded or unavailable. */
+  /** The writer checkpoints its own commits only when off-thread checkpointing is unavailable or long-hung. */
   private syncWriterCheckpoints(): void {
-    const alone = this.stopped || this.workers.isSpawnFailed() || this.degraded()
+    const alone =
+      this.stopped ||
+      this.workers.isSpawnFailed() ||
+      this.checkpointFailed ||
+      this.truncateFailed ||
+      this.unknown ||
+      this.workers.writerFallbackStalled()
     if (this.writerCheckpoints === alone || this.closing) {
       return
     }
