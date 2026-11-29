@@ -3,13 +3,11 @@ import type { Page } from '@stablyai/playwright-test'
 import { expect, test } from './helpers/orca-app'
 import { readPairedPaneContent } from './helpers/paired-host-terminal'
 import { startFreezableTcpProxy, type FreezableTcpProxy } from './helpers/freezable-tcp-proxy'
-import { expectUnlessKnownSwitchOnSymptom } from './helpers/layout-owner-known-failure'
 import {
   echoMarker,
   expectPaneText,
   expectTerminalAnswers,
   launchManagedWorkspace,
-  lostKeysIn,
   openTerminalTab,
   skipUnlessManagedDockerHost,
   typeInTerminal,
@@ -46,12 +44,9 @@ for (const { mode, ms, label } of OUTAGES) {
         const tabId = await openTerminalTab(page, seeded.worktreeId)
         // Quoted apart so the typed command line itself never matches.
         await typeInTerminal(page, tabId, "echo SHELL''_PID=$$")
-        // The new tab's first command: the one place C5-L312 can be forgiven.
-        await expectUnlessKnownSwitchOnSymptom(lostKeysIn(page, tabId), () =>
-          expect
-            .poll(async () => /SHELL_PID=(\d+)/.exec(await readPairedPaneContent(page, tabId))?.[1])
-            .toBeTruthy()
-        )
+        await expect
+          .poll(async () => /SHELL_PID=(\d+)/.exec(await readPairedPaneContent(page, tabId))?.[1])
+          .toBeTruthy()
         const shellPid = /SHELL_PID=(\d+)/.exec(await readPairedPaneContent(page, tabId))![1]
         const marker = await echoMarker(page, tabId, 'BEFORE_OUTAGE')
 

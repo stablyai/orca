@@ -3,6 +3,7 @@ import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolv
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { paneStartOwner } from '@/store/terminals/tabs/creation/pane-start-owner'
+import { tabStartRunsInMain } from '@/store/terminals/tabs/creation/window-tab-start-in-main'
 
 /** Whether main starts this pane's terminal: a layout-owner build, and main owns the workspace. */
 export function mainStartsPane(session: {
@@ -16,6 +17,40 @@ export function mainStartsPane(session: {
     // Main handed a twin's start back: the window starts it as today from then on.
     (session.cacheKey === undefined || paneStartOwner(session.cacheKey) !== 'window') &&
     !runtimeEnvironmentIdUnlessTwin(useAppStore.getState(), session.deps.worktreeId)
+  )
+}
+
+/**
+ * The one rule for "main starts and restarts this local pane": main accepted this window's own
+ * start of it, or the pane's durable facts (the switch, the workspace's host, the tab's own
+ * fields, as `windowTabStartsInMain` reads them, and no saved shell) say so, which a reload or
+ * relaunch decides the same.
+ */
+export function mainStartsLocalPane(
+  session: ConnectPanePtySession,
+  startup: ConnectPanePtySession['paneStartup'] = session.paneStartup
+): boolean {
+  if (!mainStartsPane(session) || session.unservedSshTargetId || session.legacyRelayBridgePtyId) {
+    return false
+  }
+  if (paneStartOwner(session.cacheKey) === 'main') {
+    return true
+  }
+  const state = useAppStore.getState()
+  const tab = state.tabsByWorktree[session.deps.worktreeId]?.find(
+    (candidate) => candidate.id === session.deps.tabId
+  )
+  // Main's restore start does not carry a saved shell: such a pane keeps the window's start.
+  if (tab?.shellOverride !== undefined) {
+    return false
+  }
+  return tabStartRunsInMain(
+    state,
+    {
+      worktreeId: session.deps.worktreeId,
+      forceHostRuntime: tab?.forceHostRuntime
+    },
+    startup
   )
 }
 

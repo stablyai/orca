@@ -60,8 +60,9 @@ export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWit
     const boundTabIds = new Set(
       [...rawBindings.keys()].flatMap((paneKey) => parsePaneKey(paneKey)?.tabId ?? [])
     )
+    const mainWrites = this.captureMainOwnership()
     for (const [worktreeId, stored] of this.mobileSessionTabsByWorktree) {
-      if (!this.mainWritesSessionRows(worktreeId)) {
+      if (!mainWrites(worktreeId)) {
         continue
       }
       const changed =

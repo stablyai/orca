@@ -137,8 +137,8 @@
         "stoppedUpdate_other": "{{count}} agents stopped when Orca updated."
       },
       "PullRequestPage": {
-        "filesViewed_one": "{{viewed}} / {{count}} file viewed",
-        "filesViewed_other": "{{viewed}} / {{count}} files viewed"
+        "statusChecksFailing_one": "{{count}} check failing",
+        "statusChecksFailing_other": "{{count}} checks failing"
       },
       "QuickOpen": {
         "filesFound_one": "{{count}} file found",
@@ -3186,6 +3186,18 @@
         "clearAllLabel_other": "Clear all {{count}} failed workers",
         "commandCount_one": "{{count}} command",
         "commandCount_other": "{{count}} commands",
+        "elsewhereChip_one": "{{count}} elsewhere",
+        "elsewhereChip_other": "{{count}} elsewhere",
+        "elsewhereMoreSpoken_one": "{{count}} more running in other chats",
+        "elsewhereMoreSpoken_other": "{{count}} more running in other chats",
+        "elsewhereRowStatic_one": "{{chat}}, {{count}} running",
+        "elsewhereRowStatic_other": "{{chat}}, {{count}} running",
+        "elsewhereRow_one": "{{chat}}, {{count}} running, opens chat",
+        "elsewhereRow_other": "{{chat}}, {{count}} running, opens chat",
+        "elsewhereSpoken_one": "{{count}} worker running in other chats",
+        "elsewhereSpoken_other": "{{count}} workers running in other chats",
+        "moreChats_one": "+{{count}} more chat",
+        "moreChats_other": "+{{count}} more chats",
         "newQuestions_one": "{{count}} new worker question waiting on you",
         "newQuestions_other": "{{count}} new worker questions waiting on you",
         "workerCount_one": "{{count}} worker",

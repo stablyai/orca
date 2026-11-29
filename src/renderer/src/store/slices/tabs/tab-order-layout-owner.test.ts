@@ -1,188 +1,200 @@
+import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { LayoutApplyReply } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
-import { createTestStore } from '../../testing/app-store-test-fixture'
+import type { Repo } from '../../../../../shared/repository/repo-types'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import { isDrawnTabHeld } from '@/runtime/workspace-layout/intents/layout-owner-drawn-tab-holds'
+import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
 import { makeWorktree } from '../worktrees/worktree.test-fixture'
-import {
-  isDrawnTabHeld,
-  onDrawnTabsRedraw
-} from '@/runtime/workspace-layout/intents/layout-owner-drawn-tab-holds'
-import { recordTabOrderInLayoutOwner } from './tab-order-layout-owner'
+import { drawTabsFromMain, type TabsDrawnFromMain } from './tabs-drawn-from-main.test-fixture'
 
-type PendingCall = {
-  tabId: string
-  answer: (reply: LayoutApplyReply | null) => void
-  replied?: () => void
-}
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeRpcClientWithLayoutApply({
+    ...(await importOriginal<typeof RuntimeRpcCallModule>()),
+    callRuntimeRpc: vi.fn().mockResolvedValue({ ok: true })
+  })
+)
+vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeLayoutClientWithTestFrames(await importOriginal())
+)
+vi.mock('@/store/index', async () => {
+  const { createTestStore } = await import('../../testing/app-store-test-fixture')
+  return { useAppStore: createTestStore() }
+})
+vi.stubGlobal('window', { api: { worktrees: { updateMeta: vi.fn() }, ui: { set: vi.fn() } } })
 
-const pendingCalls: PendingCall[] = []
-
-vi.mock('@/runtime/workspace-layout/commands/layout-apply-call', () => ({
-  callLayoutApply: (
-    _target: unknown,
-    _worktreeId: string,
-    command: { type: string; tabId?: string },
-    answer: (reply: LayoutApplyReply | null) => void,
-    replied?: () => void
-  ) => {
-    pendingCalls.push({ tabId: command.tabId ?? '', answer, replied })
-  }
-}))
-
-const WT = 'repo-1::/work/feature'
+const REPO = 'repo-1'
+const WT = `${REPO}::/work/feature`
 const GROUP = 'group-1'
 
+const repoBase: Repo = {
+  id: REPO,
+  path: '/work/repo',
+  displayName: 'repo',
+  badgeColor: '#000',
+  addedAt: 0
+}
+
+let main: TabsDrawnFromMain | undefined
+
 afterEach(() => {
-  pendingCalls.length = 0
-  vi.useRealTimers()
+  main?.close()
+  main = undefined
 })
 
-describe('recordTabOrderInLayoutOwner', () => {
-  it('holds the whole reordered group until out-of-order and refused moveTab replies all settle, then redraws once', () => {
-    vi.useFakeTimers()
-    const store = createTestStore()
-    const redraws: (readonly string[])[] = []
-    const stop = onDrawnTabsRedraw((workspaces) => redraws.push(workspaces))
-    try {
-      const from = ['t1', 't2', 't3', 't4']
-      const to = ['t4', 't3', 't2', 't1']
-      recordTabOrderInLayoutOwner(store.getState(), GROUP, { worktreeId: WT, from, to })
+const { useAppStore: store } = await import('@/store/index')
 
-      expect(pendingCalls.map((call) => call.tabId)).toEqual(['t4', 't3', 't2'])
-      // Every tab in the group (including unmoved t1) stays held across intermediate replies.
-      for (const id of to) {
-        expect(isDrawnTabHeld(WT, id)).toBe(true)
-      }
-      expect(redraws).toEqual([])
+function makeTerminalTab(id: string, sortOrder: number) {
+  return {
+    id,
+    ptyId: null,
+    worktreeId: WT,
+    title: `Terminal ${sortOrder + 1}`,
+    customTitle: null,
+    color: null,
+    sortOrder,
+    createdAt: sortOrder + 1
+  }
+}
 
-      // Settle move #3 out of order.
-      pendingCalls[2]!.answer({ ok: true, frameSeq: 1, result: {} })
-      vi.advanceTimersByTime(0)
-      for (const id of to) {
-        expect(isDrawnTabHeld(WT, id)).toBe(true)
-      }
-      expect(redraws).toEqual([])
+function makeUnifiedTab(id: string, sortOrder: number) {
+  return {
+    id,
+    entityId: id,
+    groupId: GROUP,
+    worktreeId: WT,
+    contentType: 'terminal' as const,
+    label: `Terminal ${sortOrder + 1}`,
+    customLabel: null,
+    color: null,
+    sortOrder,
+    createdAt: sortOrder + 1
+  }
+}
 
-      // Settle move #1 with a refusal.
-      pendingCalls[0]!.answer({ ok: false, code: 'tab_not_found' })
-      vi.advanceTimersByTime(0)
-      for (const id of to) {
-        expect(isDrawnTabHeld(WT, id)).toBe(true)
-      }
-      expect(redraws).toEqual([])
+async function localWorkspaceWithTabs(tabIds: readonly string[]) {
+  store.setState(store.getInitialState(), true)
+  store.setState({
+    activeWorktreeId: WT,
+    repos: [{ ...repoBase, executionHostId: 'local' }],
+    worktreesByRepo: {
+      [REPO]: [makeWorktree({ id: WT, repoId: REPO, path: '/work/feature', hostId: 'local' })]
+    },
+    tabsByWorktree: {
+      [WT]: tabIds.map((id, index) => makeTerminalTab(id, index))
+    },
+    unifiedTabsByWorktree: {
+      [WT]: tabIds.map((id, index) => makeUnifiedTab(id, index))
+    },
+    groupsByWorktree: {
+      [WT]: [
+        {
+          id: GROUP,
+          worktreeId: WT,
+          activeTabId: tabIds[0] ?? null,
+          tabOrder: [...tabIds]
+        }
+      ]
+    },
+    layoutByWorktree: {
+      [WT]: { type: 'leaf', groupId: GROUP }
+    },
+    activeGroupIdByWorktree: { [WT]: GROUP },
+    activeTabIdByWorktree: { [WT]: tabIds[0] ?? null }
+  })
+  main = await drawTabsFromMain(store)
+}
 
-      // Final reply releases the shared hold and triggers one redraw.
-      pendingCalls[1]!.answer({ ok: true, frameSeq: 2, result: {} })
-      vi.advanceTimersByTime(0)
-      for (const id of to) {
-        expect(isDrawnTabHeld(WT, id)).toBe(false)
-      }
-      expect(redraws).toEqual([[WT]])
-    } finally {
-      stop()
+describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('reorderUnifiedTabs main-first', () => {
+  it('waits for main’s frame with no hold, draws on ok, and stays unchanged on refusal', async () => {
+    await localWorkspaceWithTabs(['t1', 't2', 't3'])
+    layoutApplyTestTransport.answerWith('pending')
+
+    store.getState().reorderUnifiedTabs(GROUP, ['t3', 't2', 't1'], { recordInteraction: false })
+
+    // Main-first: no local reorder and no drawn-tab hold before main's frame arrives.
+    expect(store.getState().groupsByWorktree[WT]?.[0]?.tabOrder).toEqual(['t1', 't2', 't3'])
+    for (const id of ['t1', 't2', 't3']) {
+      expect(isDrawnTabHeld(WT, id)).toBe(false)
     }
+    expect(layoutApplyTestTransport.sentOfType('moveTab')).toMatchObject([
+      { type: 'moveTab', tabId: 't3', toGroupId: GROUP, index: 0, afterTabId: null },
+      { type: 'moveTab', tabId: 't2', toGroupId: GROUP, index: 1, afterTabId: 't3' }
+    ])
+
+    layoutApplyTestTransport.answerPending({ ok: false, code: 'tab_not_found' })
+    layoutApplyTestTransport.answerPending({ ok: false, code: 'tab_not_found' })
+    await main!.settle()
+
+    expect(store.getState().groupsByWorktree[WT]?.[0]?.tabOrder).toEqual(['t1', 't2', 't3'])
+
+    store.getState().reorderUnifiedTabs(GROUP, ['t3', 't2', 't1'], { recordInteraction: false })
+    expect(isDrawnTabHeld(WT, 't3')).toBe(false)
+    layoutApplyTestTransport.answerWith('apply')
+    layoutApplyTestTransport.answerPending()
+    layoutApplyTestTransport.answerPending()
+    await main!.settle()
+
+    expect(store.getState().groupsByWorktree[WT]?.[0]?.tabOrder).toEqual(['t3', 't2', 't1'])
   })
 
-  it('releases the group hold cleanly when every moveTab send is skipped', () => {
-    vi.useFakeTimers()
-    const store = createTestStore()
+  it('still applies window-only membership changes (such as launch-slot removal) locally', async () => {
+    await localWorkspaceWithTabs(['t1', 't2'])
+    store.setState({
+      groupsByWorktree: {
+        [WT]: [
+          {
+            id: GROUP,
+            worktreeId: WT,
+            activeTabId: 't1',
+            tabOrder: ['t1', 'agent-session-slot:1', 't2']
+          }
+        ]
+      }
+    })
+
+    store.getState().reorderUnifiedTabs(GROUP, ['t1', 't2'], { recordInteraction: false })
+
+    expect(layoutApplyTestTransport.sentOfType('moveTab')).toEqual([])
+    expect(store.getState().groupsByWorktree[WT]?.[0]?.tabOrder).toEqual(['t1', 't2'])
+  })
+
+  it('falls back to local reorder when a paired server owns the workspace without a layout route', () => {
+    store.setState(store.getInitialState(), true)
     store.setState({
       repos: [
         {
-          id: 'repo-1',
-          path: '/work/repo',
-          displayName: 'repo',
-          badgeColor: '#000',
-          addedAt: 0,
+          ...repoBase,
           connectionId: 'env-1',
           executionHostId: 'runtime:env-1'
         }
       ],
       worktreesByRepo: {
-        'repo-1': [
+        [REPO]: [
           makeWorktree({
             id: WT,
-            repoId: 'repo-1',
+            repoId: REPO,
             path: '/work/feature',
             hostId: 'runtime:env-1',
             runtimeOwnerEnvironmentId: 'env-1'
           })
         ]
+      },
+      unifiedTabsByWorktree: {
+        [WT]: [makeUnifiedTab('t1', 0), makeUnifiedTab('t2', 1)]
+      },
+      groupsByWorktree: {
+        [WT]: [{ id: GROUP, worktreeId: WT, activeTabId: 't1', tabOrder: ['t1', 't2'] }]
       }
     })
-    const from = ['t1', 't2']
-    const to = ['t2', 't1']
-    recordTabOrderInLayoutOwner(store.getState(), GROUP, { worktreeId: WT, from, to })
 
-    expect(pendingCalls).toEqual([])
-    vi.advanceTimersByTime(0)
-    for (const id of to) {
-      expect(isDrawnTabHeld(WT, id)).toBe(false)
-    }
-  })
+    store.getState().reorderUnifiedTabs(GROUP, ['t2', 't1'], { recordInteraction: false })
 
-  it('starts the 15s frame-wait fallback once all moveTab RPCs reply even if frames never arrive', () => {
-    vi.useFakeTimers()
-    const store = createTestStore()
-    const redraws: (readonly string[])[] = []
-    const stop = onDrawnTabsRedraw((workspaces) => redraws.push(workspaces))
-    try {
-      const from = ['t1', 't2', 't3']
-      const to = ['t3', 't2', 't1']
-      recordTabOrderInLayoutOwner(store.getState(), GROUP, { worktreeId: WT, from, to })
-
-      expect(pendingCalls.length).toBe(2)
-      // Wait for main's reply is unbounded: advancing 20s before all replies arrive keeps the hold.
-      pendingCalls[0]!.replied?.()
-      vi.advanceTimersByTime(20_000)
-      for (const id of to) {
-        expect(isDrawnTabHeld(WT, id)).toBe(true)
-      }
-      expect(redraws).toEqual([])
-
-      // Once every RPC has replied, missing frames fall back after 15s.
-      pendingCalls[1]!.replied?.()
-      vi.advanceTimersByTime(14_999)
-      for (const id of to) {
-        expect(isDrawnTabHeld(WT, id)).toBe(true)
-      }
-      vi.advanceTimersByTime(1)
-      vi.runOnlyPendingTimers()
-      for (const id of to) {
-        expect(isDrawnTabHeld(WT, id)).toBe(false)
-      }
-      expect(redraws).toEqual([[WT]])
-    } finally {
-      stop()
-    }
-  })
-
-  it('starts the 15s fallback even when one moveTab RPC rejects without calling replied', () => {
-    vi.useFakeTimers()
-    const store = createTestStore()
-    const redraws: (readonly string[])[] = []
-    const stop = onDrawnTabsRedraw((workspaces) => redraws.push(workspaces))
-    try {
-      const from = ['t1', 't2', 't3']
-      const to = ['t3', 't2', 't1']
-      recordTabOrderInLayoutOwner(store.getState(), GROUP, { worktreeId: WT, from, to })
-
-      expect(pendingCalls.length).toBe(2)
-      // Rejected RPC calls answer(null) without calling replied.
-      pendingCalls[0]!.answer(null)
-      pendingCalls[1]!.replied?.()
-
-      vi.advanceTimersByTime(14_999)
-      for (const id of to) {
-        expect(isDrawnTabHeld(WT, id)).toBe(true)
-      }
-      vi.advanceTimersByTime(1)
-      vi.runOnlyPendingTimers()
-      for (const id of to) {
-        expect(isDrawnTabHeld(WT, id)).toBe(false)
-      }
-      expect(redraws).toEqual([[WT]])
-    } finally {
-      stop()
-    }
+    expect(store.getState().groupsByWorktree[WT]?.[0]?.tabOrder).toEqual(['t2', 't1'])
+    expect(isDrawnTabHeld(WT, 't1')).toBe(false)
+    expect(isDrawnTabHeld(WT, 't2')).toBe(false)
   })
 })

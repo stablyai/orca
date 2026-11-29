@@ -1,9 +1,5 @@
 import { join } from 'node:path'
-import {
-  KeyedJsonRowCache,
-  parseKeyedJsonRows,
-  type KeyedJsonRow
-} from '../../sqlite/row-cache/keyed-json-row-cache'
+import { KeyedJsonRowCache, type KeyedJsonRow } from '../../sqlite/row-cache/keyed-json-row-cache'
 import { nextRetryDelayMs } from '../../sqlite/row-cache/row-cache-failure'
 import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
@@ -25,7 +21,10 @@ const MAX_RETRY_DELAY_MS = 60_000
 export type AgentModelCatalogPersistence = {
   load: () => Promise<AgentModelCatalogEntry[]>
   /** Coalesce saves; failures leave the in-memory store authoritative. */
-  save: (snapshot: () => readonly AgentModelCatalogEntry[]) => void
+  save: (
+    snapshot: () => readonly AgentModelCatalogEntry[],
+    changedEntries?: readonly AgentModelCatalogEntry[]
+  ) => void
   /** Flush at quit because the delayed-save timer is unref'd. */
   flush: () => Promise<void>
 }
@@ -188,18 +187,12 @@ function persistedEntry(entry: AgentModelCatalogEntry): unknown {
   }
 }
 
-function parseEntries(values: readonly unknown[]): AgentModelCatalogEntry[] {
-  const pool = new AgentModelCatalogInternPool()
-  return values
-    .map((value) => parseEntry(value, pool))
-    .filter((entry): entry is AgentModelCatalogEntry => entry !== null)
+function catalogRowKey(entry: Pick<AgentModelCatalogEntry, 'agent' | 'fingerprint'>): string {
+  return `${entry.agent}\u0000${entry.fingerprint}`
 }
 
 function catalogRow(entry: AgentModelCatalogEntry): KeyedJsonRow {
-  return {
-    key: `${entry.agent}\u0000${entry.fingerprint}`,
-    json: JSON.stringify(persistedEntry(entry))
-  }
+  return { key: catalogRowKey(entry), json: JSON.stringify(persistedEntry(entry)) }
 }
 
 /** Entries of an older build's file; bytes it cannot use (corrupt, other version) reject it. */
@@ -208,7 +201,10 @@ function legacyEntries(text: string): AgentModelCatalogEntry[] | null {
   if (!root || root.version !== SCHEMA_VERSION || !Array.isArray(root.entries)) {
     return null
   }
-  return parseEntries(root.entries)
+  const pool = new AgentModelCatalogInternPool()
+  return root.entries
+    .map((value) => parseEntry(value, pool))
+    .filter((entry): entry is AgentModelCatalogEntry => entry !== null)
 }
 
 /** One row per catalog entry, so a save writes only the entries whose listing changed. */
@@ -224,6 +220,7 @@ export function createAgentModelCatalogFilePersistence(
     legacyPath: join(directory, 'agent-model-catalog.json')
   })
   let pending: (() => readonly AgentModelCatalogEntry[]) | null = null
+  let pendingDirtyKeys: Set<string> | 'full' | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
   let retryDelayMs = SAVE_COALESCE_MS
 
@@ -238,15 +235,40 @@ export function createAgentModelCatalogFilePersistence(
       timer = null
     }
     const snapshot = pending
+    const dirty = pendingDirtyKeys
     pending = null
+    pendingDirtyKeys = null
     if (snapshot && !cold) {
       try {
-        cache.write(snapshot().map(catalogRow))
+        const entries = snapshot()
+        if (dirty && dirty !== 'full' && dirty.size > 0) {
+          const changes = new Map<string, string | null>()
+          for (const key of dirty) {
+            changes.set(key, null)
+          }
+          for (const entry of entries) {
+            const key = catalogRowKey(entry)
+            if (dirty.has(key)) {
+              changes.set(key, JSON.stringify(persistedEntry(entry)))
+            }
+          }
+          cache.patch(changes, () => entries.map(catalogRow), { reinsertKeys: dirty })
+        } else {
+          cache.write(entries.map(catalogRow))
+        }
         retryDelayMs = SAVE_COALESCE_MS
       } catch {
         // Optional bookkeeping (a lock elsewhere, a full disk): memory stays authoritative and
         // the latest snapshot is retried later unless a newer save replaces it.
         pending ??= snapshot
+        if (dirty === 'full' || pendingDirtyKeys === 'full') {
+          pendingDirtyKeys = 'full'
+        } else if (dirty) {
+          pendingDirtyKeys ??= new Set()
+          for (const key of dirty) {
+            pendingDirtyKeys.add(key)
+          }
+        }
         retryDelayMs = nextRetryDelayMs(retryDelayMs, {
           minMs: SAVE_COALESCE_MS,
           maxMs: MAX_RETRY_DELAY_MS
@@ -259,13 +281,24 @@ export function createAgentModelCatalogFilePersistence(
 
   return {
     async load() {
-      const loaded = cache.load(legacyEntries)
+      const pool = new AgentModelCatalogInternPool()
+      const entries: AgentModelCatalogEntry[] = []
+      const loaded = cache.loadStreamed(legacyEntries, ({ json }) => {
+        try {
+          const entry = parseEntry(JSON.parse(json), pool)
+          if (entry) {
+            entries.push(entry)
+          }
+        } catch {
+          // Ignore malformed persisted rows just like parseKeyedJsonRows.
+        }
+      })
       if (loaded.kind === 'unavailable') {
         cold = true
         return loaded.legacy ?? []
       }
       if (loaded.kind === 'rows') {
-        return parseEntries(parseKeyedJsonRows(loaded.rows).map(({ value }) => value))
+        return loaded.rebuilt ? [] : entries
       }
       try {
         // An older build's file is newer than the rows: save it now, which removes the file.
@@ -275,8 +308,16 @@ export function createAgentModelCatalogFilePersistence(
       }
       return loaded.value
     },
-    save(snapshot) {
+    save(snapshot, changedEntries) {
       pending = snapshot
+      if (!changedEntries) {
+        pendingDirtyKeys = 'full'
+      } else if (pendingDirtyKeys !== 'full') {
+        pendingDirtyKeys ??= new Set()
+        for (const entry of changedEntries) {
+          pendingDirtyKeys.add(catalogRowKey(entry))
+        }
+      }
       schedule(SAVE_COALESCE_MS)
     },
     flush

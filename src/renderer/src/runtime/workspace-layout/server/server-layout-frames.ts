@@ -12,6 +12,7 @@ import {
   isDisconnectedRuntimeHostState,
   runtimeHostConnectionStateForEntry
 } from '../../hosts/connections/runtime-host-connection-state'
+import { followServerHandles } from './server-handle-wait'
 import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
 import { routingInputs, sameValues } from './server-layout-frame-routing-inputs'
 import {
@@ -34,10 +35,7 @@ import {
   isFrameDrawnServerWorkspace,
   setFrameDrawnServerWorkspaces
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
-import {
-  mirroredTerminalHandle,
-  onMirroredTerminalHandlesChanged
-} from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-handle-index'
+import { mirroredTerminalHandle } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-handle-index'
 import { resyncMirroredServerWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspaces'
 
 type FramesStore = {
@@ -161,6 +159,9 @@ function openServerFrames(
     }
   }
 
+  const handleWaitTimer = followServerHandles(environmentId, translator, (frame) =>
+    sync.receive(frame)
+  )
   const sync = openWorkspaceLayoutFrameSync(frameStore, {
     target: { kind: 'environment', environmentId },
     owns: () => owns,
@@ -191,6 +192,7 @@ function openServerFrames(
         queueMicrotask(() => queueMicrotask(reportCurrent))
       }
       showHeld()
+      handleWaitTimer.schedule()
       return translated
     },
     onStatus: (status) => {
@@ -225,12 +227,6 @@ function openServerFrames(
     routing = next
     admitNew()
   })
-  const stopHandles = onMirroredTerminalHandlesChanged((environment, worktreeId) => {
-    const frame = environment === environmentId ? translator.rebind(worktreeId) : null
-    if (frame) {
-      sync.receive(frame)
-    }
-  })
   // Layout intents for a workspace these frames draw go to this server's main (H5c).
   const stopRoutes = provideServerLayoutApplyRoutes(environmentId, (worktreeId) =>
     live && gated.has(worktreeId)
@@ -248,10 +244,10 @@ function openServerFrames(
   return {
     gated: () => gated,
     close: (returnWorkspaces) => {
+      handleWaitTimer.stop()
       handover.close()
       stopRoutes()
       stopRouting()
-      stopHandles()
       stopControlWatch()
       sync.close()
       if (returnWorkspaces) {

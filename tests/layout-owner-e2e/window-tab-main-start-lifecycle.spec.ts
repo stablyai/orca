@@ -492,3 +492,96 @@ test('refused create starts no terminal anywhere, and commands exiting before vi
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('in-place account-switch restart after a window reload starts in main, never through window pty:spawn', async ({
+  testRepoPath
+}, testInfo) => {
+  test.skip(
+    !LAYOUT_OWNER_SWITCH_ON,
+    'Main starts restored pane restarts only on the layout-owner path'
+  )
+  test.skip(process.platform === 'win32', 'Uses POSIX node scripts as the agent')
+  test.setTimeout(180_000)
+  const dir = testInfo.outputPath()
+  const { agent, log, input } = writeFakeAgent(dir)
+  const session = createRestartSession(testInfo, {
+    PATH: [GOLDEN_STUB_DIR, process.env.PATH ?? ''].join(path.delimiter)
+  })
+  let app: ElectronApplication | undefined
+  try {
+    const launched = await session.launch()
+    app = launched.app
+    const { page } = launched
+    await waitForSessionReady(page)
+    const worktreeId = await attachRepoAndOpenTerminal(page, testRepoPath)
+    await page.evaluate(
+      (command) =>
+        window.__store!.getState().updateSettings({
+          agentCmdOverrides: { codex: command },
+          agentDefaultArgs: { codex: '' }
+        }),
+      agent
+    )
+    await expect.poll(() => tabIdsOf(page, worktreeId), { timeout: 30_000 }).toHaveLength(1)
+
+    const restartTab = await openTab(page, worktreeId, {
+      launchAgent: 'codex',
+      pendingStartup: {
+        command: agent,
+        launchConfig: { agentCommand: agent, agentArgs: '', agentEnv: {} },
+        launchAgent: 'codex'
+      }
+    })
+    await expect.poll(() => paneBinding(page, restartTab), { timeout: 30_000 }).not.toBeNull()
+    const before = (await paneBinding(page, restartTab))!
+    await expect.poll(() => readLaunches(log, before.paneKey).length, { timeout: 30_000 }).toBe(1)
+    const firstPid = readLaunches(log, before.paneKey)[0]!.pid
+    expect(isPidAlive(firstPid)).toBe(true)
+
+    // Reload wipes the renderer's in-memory paneStartOwner map; the restored pane must still restart in main.
+    await page.reload()
+    await waitForSessionReady(page)
+    await switchToWorktree(page, worktreeId)
+    await page.evaluate((id) => window.__store!.getState().setActiveTab(id), restartTab)
+    await expect.poll(() => paneBinding(page, restartTab), { timeout: 30_000 }).toEqual(before)
+    expect(readLaunches(log, before.paneKey)).toHaveLength(1)
+
+    await installSpawnSpy(app)
+    await page.evaluate(
+      (ptyId) =>
+        window.__store!.setState((state) => ({
+          pendingPaneAccountRestarts: { ...state.pendingPaneAccountRestarts, [ptyId]: 'codex' }
+        })),
+      before.ptyId
+    )
+
+    await expect.poll(() => readLaunches(log, before.paneKey).length, { timeout: 30_000 }).toBe(2)
+    await expect
+      .poll(async () => (await paneBinding(page, restartTab))?.ptyId ?? null, { timeout: 30_000 })
+      .not.toBe(before.ptyId)
+    const after = (await paneBinding(page, restartTab))!
+    expect(after.ptyId).not.toBe(before.ptyId)
+
+    await expect.poll(() => isPidAlive(firstPid), { timeout: 15_000 }).toBe(false)
+    const secondPid = readLaunches(log, before.paneKey)[1]!.pid
+    expect(secondPid).not.toBe(firstPid)
+    expect(isPidAlive(secondPid)).toBe(true)
+
+    await page.evaluate(
+      (id) => window.api.pty.write(id, 'AFTER_RELOAD_RESTART_LIVE', 'driving'),
+      after.ptyId
+    )
+    await expect
+      .poll(() => readFileSync(input, 'utf8'), { timeout: 15_000 })
+      .toContain(`${before.paneKey} AFTER_RELOAD_RESTART_LIVE`)
+
+    await page.waitForTimeout(2_000)
+    expect(readLaunches(log, before.paneKey)).toHaveLength(2)
+    const windowSpawns = await app.evaluate(() => globalThis.__windowSpawnTabs586 ?? [])
+    expect(windowSpawns.filter((id) => id === restartTab)).toEqual([])
+    await expect(page.getByText('The terminal could not start')).toHaveCount(0)
+  } finally {
+    await session.dispose(app)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

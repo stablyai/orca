@@ -105,6 +105,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       consumeRestartReplacement(session)
       session.resumeDeferredSpawnOnReveal()
       session.mainPaneStartOnReveal?.()
+      session.transport.wakeForUse?.()
       session.requestKnownWindowsShiftEnterReconfirmation()
       session.sampleVisiblePaneForegroundAgent()
     },

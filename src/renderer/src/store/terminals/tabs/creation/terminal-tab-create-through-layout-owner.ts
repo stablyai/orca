@@ -19,12 +19,22 @@ import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-
 import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/structured-agent-session-launch-status'
 import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
 import { hasRecordIndependentRenderableTab } from '../../../slices/tabs/tabs-reconciliation'
+import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { recordTerminalTabCloseThroughLayoutOwner } from '../../retirement/terminal-tab-close-layout-owner'
 import {
   askMainToStartWindowTab,
   createWindowTabInMain,
+  tabStartRunsInMain,
   windowStartsWindowTab,
+  windowTabStartsAtFirstConnect,
   windowTabStartsInMain
 } from './window-tab-start-in-main'
+import {
+  askMainToStartPane,
+  forgetPaneStartOwnersForTab,
+  settlePaneStartOwner,
+  startPaneAtFirstConnect
+} from './pane-start-owner'
 
 /** Use main’s creation facts while retaining fields it omitted, such as window-resolved WSL shell when launch named none. */
 export function withMainTerminalFacts(tab: TerminalTab): TerminalTab {
@@ -50,22 +60,27 @@ export function withMainTerminalFacts(tab: TerminalTab): TerminalTab {
   }
 }
 
-/** What the window's `createTab` just drew, as main's create command. */
-export function terminalTabCreateCommand(
-  state: AppState,
-  tab: TerminalTab
-): CommandOf<'createTerminalTab'> & { tabId: string; leafId: string } {
-  const root = state.terminalLayoutsByTabId[tab.id]?.root
-  const entry = state.unifiedTabsByWorktree[tab.worktreeId]?.find(
-    (candidate) => candidate.entityId === tab.id && candidate.contentType === 'terminal'
-  )
-  const creation = {
+/** Creation facts carried by both drawn-ahead and main-first `createTerminalTab` commands. */
+export function terminalCreationFields(tab: TerminalTab) {
+  return {
     defaultTitle: tab.defaultTitle ?? tab.title,
     ...(tab.shellOverride ? { shellOverride: tab.shellOverride } : {}),
     ...(tab.startupCwd ? { startupCwd: tab.startupCwd } : {}),
     ...(tab.forceHostRuntime ? { forceHostRuntime: true } : {}),
     ...(tab.launchAgent ? { launchAgent: tab.launchAgent } : {})
   }
+}
+
+/** What the window's `createTab` just drew, as main's create command. */
+export function terminalTabCreateCommand(
+  state: AppState,
+  tab: TerminalTab,
+  afterTabId?: string
+): CommandOf<'createTerminalTab'> & { tabId: string; leafId: string } {
+  const root = state.terminalLayoutsByTabId[tab.id]?.root
+  const entry = state.unifiedTabsByWorktree[tab.worktreeId]?.find(
+    (candidate) => candidate.entityId === tab.id && candidate.contentType === 'terminal'
+  )
   return {
     type: 'createTerminalTab',
     workspace: tab.worktreeId,
@@ -80,10 +95,11 @@ export function terminalTabCreateCommand(
           ...newGroupSplitOf(state, tab.worktreeId, entry.groupId, entry.id)
         }
       : {}),
+    ...(afterTabId ? { afterTabId } : {}),
     ...(entry?.viewMode ? { viewMode: entry.viewMode } : {}),
     ...(tab.quickCommandLabel?.trim() ? { quickCommandLabel: tab.quickCommandLabel.trim() } : {}),
     createdAt: entry?.createdAt ?? tab.createdAt,
-    creation
+    creation: terminalCreationFields(tab)
   }
 }
 
@@ -105,6 +121,7 @@ export function recordCreatedTerminalTabInLayoutOwner(
     windowTabStartsInMain(state, start.tab)
   // Before the pane mounts: its connect waits for main's answer, so it never starts this itself.
   const startup = startsInMain ? state.pendingStartupByTabId[command.tabId] : undefined
+  const atFirstConnect = startsInMain && windowTabStartsAtFirstConnect(state, start.tab)
   if (startsInMain) {
     askMainToStartWindowTab(workspace, command.tabId, command.leafId, startup)
   }
@@ -114,8 +131,8 @@ export function recordCreatedTerminalTabInLayoutOwner(
     }
   }
   const sent = sendLayoutApply(state, workspace, rest, {
-    // Main settled who starts it in the same call that wrote the tab.
-    apply: () => {},
+    // Main settled who starts it in the same call that wrote the tab, or wrote it unstarted.
+    apply: () => atFirstConnect && startPaneAtFirstConnect(`${command.tabId}:${command.leafId}`),
     // Main's frame shows the tab: release its holds then, not after main's disk write.
     framed: {
       shows: () => layoutFrameTerminalTab(command.workspace, command.tabId) !== undefined,
@@ -126,13 +143,87 @@ export function recordCreatedTerminalTabInLayoutOwner(
     // Main refused the tab: it closes, so nobody starts it; its close drops the pane's latch.
     refused: () => state.closeTab(command.tabId, { reason: 'cleanup' }),
     drawn: true,
-    ...(start && startsInMain
+    ...(start && startsInMain && !atFirstConnect
       ? { call: () => createWindowTabInMain(start.store, start.tab, command, startup) }
       : {})
   })
   if (!sent) {
     windowStarts()
   }
+}
+
+/** Send a split-with-new-terminal create to main without drawing ahead or holding tabs; `onShown` runs once main's frame draws the tab. */
+export function createSplitTerminalTabInLayoutOwner(
+  state: AppState,
+  command: CommandOf<'createTerminalTab'> & { tabId: string; leafId: string },
+  options: {
+    tab: TerminalTab
+    store: Parameters<typeof createWindowTabInMain>[0]
+    onShown: () => void
+    drawHere: () => void
+  }
+): boolean {
+  if (layoutFrameTerminalTab(command.workspace, command.tabId)) {
+    return false
+  }
+  const { workspace, ...rest } = command
+  const startsInMain =
+    runtimeEnvironmentIdUnlessTwin(state, workspace) === null &&
+    windowTabStartsInMain(state, options.tab)
+  if (startsInMain) {
+    askMainToStartWindowTab(workspace, command.tabId, command.leafId, undefined)
+  }
+  const windowStarts = (): void => {
+    if (startsInMain) {
+      windowStartsWindowTab(options.tab, command.leafId, undefined)
+    }
+  }
+  let shown = false
+  const show = (): void => {
+    if (shown) {
+      return
+    }
+    shown = true
+    options.onShown()
+  }
+  const sent = sendLayoutApply(state, workspace, rest, {
+    apply: show,
+    // Main's frame draws the split group and tab: select it then, not after main's disk write.
+    framed: {
+      shows: () => layoutFrameTerminalTab(command.workspace, command.tabId) !== undefined,
+      act: show
+    },
+    // Twin fallback: main refused `host_not_owned`, so the window draws and starts the tab locally.
+    asToday: () => {
+      windowStarts()
+      options.drawHere()
+    },
+    // Explicit refusal wrote nothing; call_failed may have written/started in main, so close it and keep the latch from letting a pane spawn a second terminal.
+    refused: (code) => {
+      if (code === 'call_failed') {
+        if (startsInMain) {
+          settlePaneStartOwner(makePaneKey(command.tabId, command.leafId), 'main', code)
+        }
+        const latest = options.store.getState()
+        if (latest.tabsByWorktree[workspace]?.some((entry) => entry.id === command.tabId)) {
+          latest.closeTab(command.tabId, { reason: 'cleanup' })
+        } else {
+          recordTerminalTabCloseThroughLayoutOwner(latest, workspace, command.tabId, 'cleanup')
+        }
+        return
+      }
+      if (startsInMain) {
+        forgetPaneStartOwnersForTab(command.tabId)
+      }
+    },
+    ...(startsInMain
+      ? { call: () => createWindowTabInMain(options.store, options.tab, command, undefined) }
+      : {})
+  })
+  if (!sent) {
+    windowStarts()
+  }
+  return sent
 }
 
 /** F23: main atomically creates only in empty owned workspaces, preventing concurrent window/runtime duplicates. Frames/reopened snapshots carry window row fields; paired ownership or rolled-back writes use create fallback. */
@@ -167,6 +258,13 @@ export function createInitialTerminalThroughLayoutOwner(
   }
   // Kept until the frame bringing main's tab takes it, even one an owed write holds back.
   const release = expectTabRowFields(tabId, ACTIVATION_ROW_FIELDS)
+  // Main starts its first terminal; the pane's connect waits for that, then attaches. SSH and WSL
+  // keep the window's start, which carries the user's act for a stopped distro.
+  const paneKey = makePaneKey(tabId, leafId)
+  const startsInMain = tabStartRunsInMain(getState(), { worktreeId }, undefined)
+  if (startsInMain) {
+    askMainToStartPane(paneKey)
+  }
   void callRuntimeRpc<LayoutApplyReply>({ kind: 'local' }, 'layout.apply', {
     command: {
       type: 'createTerminalTab',
@@ -181,9 +279,13 @@ export function createInitialTerminalThroughLayoutOwner(
         // After the frame with main's tab: the stream may end first, and the window draws it then.
         afterLayoutFrame(reply.frameSeq, () => {
           if (reply.ok && reply.result.tabId === tabId) {
+            if (startsInMain) {
+              startInitialTerminalInMain(getState(), worktreeId, tabId, paneKey)
+            }
             return
           }
           // No tab id: main's copy already shows a tab here, which its frames bring.
+          settlePaneStartOwner(paneKey, 'window')
           release()
           if (!reply.ok && reply.code === 'host_not_owned') {
             createAsToday()
@@ -192,6 +294,7 @@ export function createInitialTerminalThroughLayoutOwner(
           }
         }),
       (error: unknown) => {
+        settlePaneStartOwner(paneKey, 'window')
         release()
         // Why as today: a thrown write is rolled back, so main holds no such tab.
         console.warn(
@@ -208,6 +311,28 @@ export function createInitialTerminalThroughLayoutOwner(
       )
     })
   return true
+}
+
+/** Main's start of the tab it just wrote; a refusal shows on the pane, a twin's start stays the window's. */
+function startInitialTerminalInMain(
+  state: AppState,
+  worktreeId: string,
+  tabId: string,
+  paneKey: string
+): void {
+  const sent = sendLayoutApply(
+    state,
+    worktreeId,
+    { type: 'startPane', tabId, paneKey },
+    {
+      apply: () => settlePaneStartOwner(paneKey, 'main'),
+      asToday: () => settlePaneStartOwner(paneKey, 'window'),
+      refused: (code) => settlePaneStartOwner(paneKey, 'main', code)
+    }
+  )
+  if (!sent) {
+    settlePaneStartOwner(paneKey, 'window')
+  }
 }
 
 /** The window's own mark on a first terminal: its spawn does not count as workspace activity. */

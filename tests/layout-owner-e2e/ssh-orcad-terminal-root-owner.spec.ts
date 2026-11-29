@@ -4,10 +4,6 @@ import path from 'node:path'
 import { expect, test } from './helpers/orca-app'
 import { serverCall } from './helpers/orcad-convert-flow'
 import {
-  expectUnlessKnownSwitchOnSymptom,
-  lostTerminalKeys
-} from './helpers/layout-owner-known-failure'
-import {
   launchConvertedProfile,
   skipUnlessManagedDockerHost,
   withManagedHost
@@ -98,14 +94,9 @@ test('a managed terminal path link cannot switch to a desktop workspace at the s
     await focusActiveTerminalInput(page)
     await page.keyboard.insertText('pwd; cat TERMINAL_OWNER.txt')
     await page.keyboard.press('Enter')
-    // The new pane's first command; a local desktop terminal, so C5-L312 is not specific to SSH workspaces.
-    await expectUnlessKnownSwitchOnSymptom(
-      lostTerminalKeys(() => getTerminalContent(page)),
-      () =>
-        expect
-          .poll(() => getTerminalContent(page), { timeout: 30_000 })
-          .toContain('DESKTOP_TERMINAL_DIRECTORY_OWNER')
-    )
+    await expect
+      .poll(() => getTerminalContent(page), { timeout: 30_000 })
+      .toContain('DESKTOP_TERMINAL_DIRECTORY_OWNER')
     console.log('[actual-desktop-terminal]', await getTerminalContent(page))
     await openTerminalWorkspaceRootLink(page, testInfo, intermediate)
     const nativeRoot = page.locator('[data-terminal-link-action-popover]')
@@ -158,19 +149,29 @@ test('a managed terminal path link cannot switch to a desktop workspace at the s
       .locator('[data-file-explorer-row]')
       .filter({ hasText: 'OWNER_SUBDIRECTORY' })
       .click({ button: 'right' })
+    const managedTabsBefore = await page.evaluate(
+      (id) => (window.__store?.getState().tabsByWorktree[id] ?? []).map((tab) => tab.id),
+      seeded.worktreeId
+    )
     await page.getByRole('menuitem', { name: 'Open in Terminal', exact: true }).click()
+    // The terminal Open in Terminal made comes to the front once the host has drawn it.
+    await expect
+      .poll(
+        () =>
+          page.evaluate((known) => {
+            const s = window.__store?.getState()
+            return s?.activeTabType === 'terminal' && !known.includes(s.activeTabId ?? '')
+          }, managedTabsBefore),
+        { timeout: 30_000 }
+      )
+      .toBe(true)
     await waitForActivePanePtyId(page, 30_000)
     await focusActiveTerminalInput(page)
     await page.keyboard.insertText('pwd; cat TERMINAL_OWNER.txt')
     await page.keyboard.press('Enter')
-    // The new managed pane's first command.
-    await expectUnlessKnownSwitchOnSymptom(
-      lostTerminalKeys(() => getTerminalContent(page)),
-      () =>
-        expect
-          .poll(() => getTerminalContent(page), { timeout: 30_000 })
-          .toContain('REMOTE_TERMINAL_DIRECTORY_OWNER')
-    )
+    await expect
+      .poll(() => getTerminalContent(page), { timeout: 30_000 })
+      .toContain('REMOTE_TERMINAL_DIRECTORY_OWNER')
     console.log('[actual-managed-terminal]', await getTerminalContent(page))
     execute(
       `mkdir -p ${quotePosixShell(intermediate)} && printf 'REMOTE_LINK_DIRECTORY_OWNER\n' > ${quotePosixShell(path.join(intermediate, 'LINK_DIRECTORY_OWNER.txt'))}`

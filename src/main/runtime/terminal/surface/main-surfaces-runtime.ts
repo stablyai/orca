@@ -4,7 +4,7 @@
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { OrcaRuntimeWithTouchMobileSessionTabsForWorktree as TouchMobileSessionTabsForWorktreeMethods } from '../../session-tabs/restoration/mobile-session-membership'
 import { OrcaRuntimeWithSyncWindowGraph } from '../../session-graph/session-window-graph'
-import { mainTerminalSurfaces } from './main-terminal-surfaces'
+import { mainTerminalSurfaces, startedMainTerminalSurfaces } from './main-terminal-surfaces'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import type { WorkspaceLayoutReads } from './workspace-layout-stream'
 import type { MainSessionTabRows } from '../../session-tabs/layout/main-session-tab-rows'
@@ -69,6 +69,13 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
 
   protected mainWritesSessionRows(worktreeId: string): boolean {
     return ORCA_LAYOUT_OWNER_IS_MAIN && this.mainSurfaces().writesRowsOf(worktreeId)
+  }
+
+  protected captureMainOwnership(): (worktreeId: string) => boolean {
+    const owned = ORCA_LAYOUT_OWNER_IS_MAIN
+      ? startedMainTerminalSurfaces(this)?.ownedWorkspaces()
+      : undefined
+    return owned ? (worktreeId) => owned.has(worktreeId) : () => false
   }
 
   /** Main's rows of the workspaces it owns, after a window graph or a client's view report. */

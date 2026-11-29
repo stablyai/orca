@@ -64,7 +64,7 @@ export function attachMainStartedPane(session: ConnectPanePtySession): void {
 }
 
 /** Resolves true once the pane is bound to main's terminal. */
-function reattachMainStartedPane(session: ConnectPanePtySession): Promise<boolean> {
+export function reattachMainStartedPane(session: ConnectPanePtySession): Promise<boolean> {
   const generation = session.transportStreamGeneration
   return (async () => {
     if (!isAgentStatusStartupSnapshotReady()) {
@@ -85,11 +85,25 @@ function reattachMainStartedPane(session: ConnectPanePtySession): Promise<boolea
  * The pane's Restart (a died agent, an account switch): main stops its terminal and starts the
  * pane again through the same per-pane starter, as a new start; the pane then attaches to it.
  */
-export function restartMainStartedPane(session: ConnectPanePtySession): void {
+export function restartMainStartedPane(
+  session: ConnectPanePtySession,
+  /** Main ran nothing (a paired server's twin): the window restarts it, as before. */
+  asToday?: () => void
+): void {
   // Main stops the replaced terminal itself; the window must not kill it on dispose.
-  session.claimPendingReplacedPtyId()
+  const replaced = session.claimPendingReplacedPtyId()
   // One Restart sends one restartPane; a later connect of this session attaches.
   session.deps.restartsPane = undefined
+  const today = asToday
+    ? () => {
+        if (session.disposed) {
+          return
+        }
+        session.pendingReplacedPtyId = replaced
+        session.deps.restartsPane = true
+        asToday()
+      }
+    : () => showPaneStartFailure(session, 'host_not_owned')
   const tabId = parsePaneKey(session.cacheKey)?.tabId
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> RESTART THROUGH MAIN`)
   const sent =
@@ -104,12 +118,12 @@ export function restartMainStartedPane(session: ConnectPanePtySession): void {
             attachMainStartedPane(session)
           }
         },
-        asToday: () => showPaneStartFailure(session, 'host_not_owned'),
+        asToday: today,
         refused: (code) => showPaneStartFailure(session, code)
       }
     )
   if (!sent) {
-    showPaneStartFailure(session, 'host_not_owned')
+    today()
   }
 }
 

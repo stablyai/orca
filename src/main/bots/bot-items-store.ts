@@ -57,4 +57,14 @@ export class BotItemsStore extends BotItemsOwner {
     }
     return [...uploads]
   }
+
+  shrinkMemory(): void {
+    if (!this.db.isTransaction) {
+      try {
+        this.db.pragma('shrink_memory')
+      } catch {
+        // Best-effort release of idle SQLite page cache.
+      }
+    }
+  }
 }

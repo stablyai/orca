@@ -23,3 +23,6 @@ src/main/runtime/terminal/surface/main-owned-session-rows.test.ts
 src/renderer/src/store/slices/tabs/tab-pin-actions.test.ts
 src/renderer/src/store/workspace-layout/frames/frame-dropped-terminal-tab-records.test.ts
 src/renderer/src/runtime/workspace-layout/server/server-layout-frames-lifecycle.test.ts
+src/renderer/src/runtime/workspace-layout/frames/switch-off-frame-applier.test.ts
+src/main/runtime/terminal/surface/switch-off-frame-stream.test.ts
+src/main/runtime/terminal/surface/layout-cache-oracle-scale.test.ts

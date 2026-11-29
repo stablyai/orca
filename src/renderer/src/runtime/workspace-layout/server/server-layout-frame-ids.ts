@@ -7,6 +7,7 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { createServerHandleWaits, type AwaitsServerHandle } from './server-handle-wait'
 import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { TabContentType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
@@ -73,18 +74,25 @@ function desktopPane(
   pane: PublishedPane,
   hostTabId: string,
   environmentId: string,
-  handleOf: ServerTerminalHandleOf
+  handleOf: ServerTerminalHandleOf,
+  awaitsHandle: AwaitsServerHandle
 ): PublishedPane {
   const { ptyId, ptyGeneration, ...rest } = pane
-  const handle = ptyId ? handleOf(hostTabId, pane.leafId) : null
-  // A bound pane without a handle yet shows as pending, as the mirror's `pending-handle` does.
-  return handle
-    ? {
-        ...rest,
-        ptyId: toRemoteRuntimePtyId(handle, environmentId),
-        ...(ptyGeneration !== undefined ? { ptyGeneration } : {})
-      }
-    : rest
+  if (!ptyId) {
+    return rest
+  }
+  const handle = handleOf(hostTabId, pane.leafId)
+  // Why starting: the server's terminal exists, so the pane waits for its handle (holding typed keys) instead of
+  // creating one. The server's own status (a sleeping pane whose terminal died) wins: it says how the pane starts.
+  // The wait is bounded so a terminal that died without a status cannot hold the pane forever.
+  if (handle) {
+    return {
+      ...rest,
+      ptyId: toRemoteRuntimePtyId(handle, environmentId),
+      ...(ptyGeneration !== undefined ? { ptyGeneration } : {})
+    }
+  }
+  return awaitsHandle(hostTabId, pane.leafId) ? { status: 'starting', ...rest } : rest
 }
 
 function desktopTab(
@@ -92,7 +100,8 @@ function desktopTab(
   layout: PublishedWorkspaceLayout,
   host: ExecutionHostId,
   environmentId: string,
-  handleOf: ServerTerminalHandleOf
+  handleOf: ServerTerminalHandleOf,
+  awaitsHandle: AwaitsServerHandle
 ): PublishedTab {
   const terminal = tabIdRule(tab.kind) === 'terminal'
   return {
@@ -120,7 +129,7 @@ function desktopTab(
           terminal: {
             ...tab.terminal,
             panes: tab.terminal.panes.map((pane) =>
-              desktopPane(pane, tab.entityId, environmentId, handleOf)
+              desktopPane(pane, tab.entityId, environmentId, handleOf, awaitsHandle)
             )
           }
         }
@@ -132,7 +141,8 @@ function desktopTab(
 export function serverLayoutForDesktop(
   layout: PublishedWorkspaceLayout,
   environmentId: string,
-  handleOf: ServerTerminalHandleOf
+  handleOf: ServerTerminalHandleOf,
+  awaitsHandle: AwaitsServerHandle = () => true
 ): PublishedWorkspaceLayout {
   const host = toRuntimeExecutionHostId(environmentId)
   const terminalEntityByTabId = new Map(
@@ -147,7 +157,9 @@ export function serverLayoutForDesktop(
   return {
     ...layout,
     groups: layout.groups.map((group) => ({ ...group, tabIds: group.tabIds.map(tabId) })),
-    tabs: layout.tabs.map((tab) => desktopTab(tab, layout, host, environmentId, handleOf)),
+    tabs: layout.tabs.map((tab) =>
+      desktopTab(tab, layout, host, environmentId, handleOf, awaitsHandle)
+    ),
     editorFiles: layout.editorFiles.map((file) => desktopEditorFile(file, environmentId)),
     browserTabs: layout.browserTabs
   }
@@ -207,14 +219,18 @@ export type ServerLayoutFrameTranslator = {
   desktopTabId: (key: string, serverTabId: string) => string
   /** A workspace as the server publishes it, under the server's ids. */
   serverLayout: (key: string) => PublishedWorkspaceLayout | undefined
+  /** When the earliest handle wait runs out, so the caller can rebind then; null when nothing waits. */
+  handleWaitDeadline: () => number | null
 }
 
 /** Retain server workspace copies and re-diff under desktop IDs; group/tab references depend on records a single delta may omit. */
 export function createServerLayoutFrameTranslator(
   environmentId: string,
-  handleOf: (worktreeId: string) => ServerTerminalHandleOf
+  handleOf: (worktreeId: string) => ServerTerminalHandleOf,
+  now: () => number = Date.now
 ): ServerLayoutFrameTranslator {
   const server = new Map<string, PublishedWorkspaceLayout>()
+  const handleWaits = createServerHandleWaits(now)
   /** The server's copy without the tabs this desktop never draws, which `desktop` maps one to one. */
   const shown = new Map<string, PublishedWorkspaceLayout>()
   const desktop = new Map<string, Translated>()
@@ -223,7 +239,14 @@ export function createServerLayoutFrameTranslator(
 
   const show = (key: string, layout: PublishedWorkspaceLayout): Translated => {
     const drawn = withoutOtherDesktopsOwnTabs(layout, readBrowserClientHostId())
-    const translated = serverLayoutForDesktop(drawn, environmentId, handleOf(layout.worktreeId))
+    const wait = handleWaits.begin(key)
+    const translated = serverLayoutForDesktop(
+      drawn,
+      environmentId,
+      handleOf(layout.worktreeId),
+      wait.awaitsHandle
+    )
+    wait.end()
     const entry = { layout: translated, index: indexPublishedLayout(translated) }
     server.set(key, layout)
     shown.set(key, drawn)
@@ -231,6 +254,7 @@ export function createServerLayoutFrameTranslator(
     return entry
   }
   const drop = (key: string): void => {
+    handleWaits.forget(key)
     server.delete(key)
     shown.delete(key)
     desktop.delete(key)
@@ -261,6 +285,7 @@ export function createServerLayoutFrameTranslator(
     translate: (frame) => {
       switch (frame.type) {
         case 'snapshot':
+          handleWaits.clear()
           server.clear()
           shown.clear()
           desktop.clear()
@@ -293,6 +318,7 @@ export function createServerLayoutFrameTranslator(
       return index < 0 ? serverTabId : (desktop.get(key)?.layout.tabs[index]?.id ?? serverTabId)
     },
     serverLayout: (key) => server.get(key),
+    handleWaitDeadline: handleWaits.deadline,
     rebind: (key) => {
       const layout = server.get(key)
       const workspaces = layout ? changeTo(key, layout) : []
