@@ -16,7 +16,7 @@ export type LayoutOwnerProcessKind = 'desktop' | 'electron-server' | 'orcad' | '
  * The path the process itself reported, appended to ORCA_E2E_LAYOUT_OWNER_LOG for the lane's check.
  * `override`: the spec launched it with a setting other than the run's, as the isolation spec does.
  */
-function recordProcessOwner(
+export function recordProcessOwner(
   kind: LayoutOwnerProcessKind,
   owner: string,
   setting: 'ORCA_LAYOUT_OWNER' | 'ORCA_SERVER_LAYOUT_OWNER',

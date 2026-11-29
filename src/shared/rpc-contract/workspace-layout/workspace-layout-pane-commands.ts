@@ -69,6 +69,20 @@ export function buildWorkspaceLayoutPaneCommands() {
     direction: z.enum(['left', 'right', 'up', 'down'])
   })
 
+  /** An empty split group the window drew under its own id; main holds it until its first tab. */
+  const CreateEmptyGroupCommand = z.object({
+    type: z.literal('createEmptyGroup'),
+    workspace,
+    groupId: z.string().min(1),
+    split: NewGroupSplit.unwrap()
+  })
+
+  const CloseEmptyGroupCommand = z.object({
+    type: z.literal('closeEmptyGroup'),
+    workspace,
+    groupId: z.string().min(1)
+  })
+
   /** Record terminal closes with the window’s reason; editor closes leave no terminal record. */
   const CloseTabsCommand = z.object({
     type: z.literal('closeTabs'),
@@ -152,6 +166,8 @@ export function buildWorkspaceLayoutPaneCommands() {
     SetChatPaneCommand,
     MoveTabCommand,
     SplitGroupCommand,
+    CreateEmptyGroupCommand,
+    CloseEmptyGroupCommand,
     CloseTabsCommand,
     RenameTabCommand,
     SetTabPropsCommand,

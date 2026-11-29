@@ -62,6 +62,8 @@ export type WindowLayoutCommand =
       isPinned?: boolean
     }
   | { type: 'splitGroup'; tabId: string; besideGroupId: string; direction: GroupSide }
+  | { type: 'createEmptyGroup'; groupId: string; split: NewGroupSplit }
+  | { type: 'closeEmptyGroup'; groupId: string }
   | { type: 'setGroupRatios'; ratios: SplitRatioIntent[] }
   | {
       type: 'closeTabs'
