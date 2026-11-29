@@ -190,7 +190,7 @@ Checks this installed plugin's configured Git source in the current desktop prof
 From a real press in this desktop panel, request the exact candidateId from plugin.checkForUpdate. A candidate can expire. Returns changed if it expired or the candidate or install changed. Updates asking for more access open Orca's review and keep the old version active until approval.
 
 ```ts
-(params: { candidateId: string }) => { status: "updated"; version: string } | { status: "changed" | "busy" | "review-required" }
+(params: { candidateId: string }) => { status: "updated"; version: string; needsReview?: true } | { status: "changed" | "busy" | "review-required" }
 ```
 
 ### `plugin.request`
