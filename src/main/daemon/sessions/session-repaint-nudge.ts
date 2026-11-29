@@ -16,10 +16,9 @@ export type ScrollbackClearRepaint = {
  *  its frame would leave the cleared rows blank until it happened to rewrite them. */
 export function repaintAfterScrollbackClear(
   repaint: ScrollbackClearRepaint | undefined,
-  platform: NodeJS.Platform,
-  onEmptyPowerShellPrompt: boolean
+  powerShellRepaintSent: boolean
 ): void {
-  if (platform !== 'win32' || !onEmptyPowerShellPrompt) {
+  if (!powerShellRepaintSent) {
     repaint?.requestRepaint()
   }
 }

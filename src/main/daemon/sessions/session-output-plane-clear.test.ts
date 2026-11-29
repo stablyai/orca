@@ -15,7 +15,11 @@ function clearSubprocess(foregroundProcess: string) {
 }
 
 function planeAtEmptyPrompt(requestRepaint: () => void): SessionOutputPlane {
-  const plane = new SessionOutputPlane({ cols: 80, rows: 24, repaintAfterClear: { requestRepaint } })
+  const plane = new SessionOutputPlane({
+    cols: 80,
+    rows: 24,
+    repaintAfterClear: { requestRepaint }
+  })
   plane.emit({ data: '\r\n> ', rawStartSeq: 0, rawEndSeq: 4, transformed: false })
   return plane
 }
@@ -34,6 +38,18 @@ describe('SessionOutputPlane.clearScrollback repaint decision on Windows', () =>
     plane.clearScrollback(subprocess, false)
 
     expect(plane.isCursorOnEmptyPromptLine()).toBe(true)
+    expect(write).not.toHaveBeenCalled()
+    expect(repaint).toHaveBeenCalledOnce()
+  })
+
+  it('falls back to a resize repaint while PowerShell startup still gates writes', () => {
+    withPlatform('win32')
+    const repaint = vi.fn()
+    const plane = planeAtEmptyPrompt(repaint)
+    const { subprocess, write } = clearSubprocess('pwsh.exe')
+
+    plane.clearScrollback(subprocess, true)
+
     expect(write).not.toHaveBeenCalled()
     expect(repaint).toHaveBeenCalledOnce()
   })
