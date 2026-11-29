@@ -6,7 +6,9 @@ type Size = { width: number; height: number }
 /** Chrome's action popup limits. */
 export const BROWSER_EXTENSION_POPUP_MIN: Size = { width: 25, height: 25 }
 export const BROWSER_EXTENSION_POPUP_MAX: Size = { width: 800, height: 600 }
-const ANCHOR_GAP_PX = 2
+/** Orca's menus open 4px off their trigger and keep 8px from the edges they would cross. */
+const ANCHOR_GAP_PX = 4
+const EDGE_INSET_PX = 8
 
 export function clampBrowserExtensionPopupSize(size: Size): Size {
   const clamp = (value: number, min: number, max: number): number =>
@@ -35,22 +37,50 @@ export function anchorToScreen(
   }
 }
 
+export type BrowserExtensionPopupPlacement = {
+  /** The anchor in screen pixels; its bottom is the toolbar's bottom edge. */
+  anchor: Rect
+  size: Size
+  workArea: Rect
+  /** Orca's window content bounds, which the popup stays inside when it fits. */
+  windowBounds: Rect
+  /** Orca's zoom, so the gap and inset match its menus at any zoom. */
+  zoomFactor: number
+}
+
+/** Positions `size` inside [min, max]: at `preferred` when it fits, else at the nearer edge. */
+function clampSpan(preferred: number, size: number, min: number, max: number): number {
+  return Math.max(min, Math.min(preferred, max - size))
+}
+
 /**
- * Below the button with right edges aligned (Chrome's toolbar bubble), kept inside the work
- * area; flips above the button when there is no room below.
+ * Below the toolbar with its right edge on the button's (Chrome's toolbar bubble), an even inset
+ * from Orca's window edges, or from the screen's when the window is too narrow; flips above the
+ * button when there is no room below.
  */
-export function placeBrowserExtensionPopup(anchor: Rect, size: Size, workArea: Rect): Rect {
+export function placeBrowserExtensionPopup({
+  anchor,
+  size,
+  workArea,
+  windowBounds,
+  zoomFactor
+}: BrowserExtensionPopupPlacement): Rect {
+  const gap = Math.round(ANCHOR_GAP_PX * zoomFactor)
+  const inset = Math.round(EDGE_INSET_PX * zoomFactor)
   const workRight = workArea.x + workArea.width
   const workBottom = workArea.y + workArea.height
-  const x = Math.max(
-    workArea.x,
-    Math.min(anchor.x + anchor.width - size.width, workRight - size.width)
-  )
-  const below = anchor.y + anchor.height + ANCHOR_GAP_PX
-  const above = anchor.y - ANCHOR_GAP_PX - size.height
+  const preferredX = anchor.x + anchor.width - size.width
+  const left = Math.max(workArea.x, windowBounds.x + inset)
+  const right = Math.min(workRight, windowBounds.x + windowBounds.width - inset)
+  const x =
+    right - left >= size.width
+      ? clampSpan(preferredX, size.width, left, right)
+      : clampSpan(preferredX, size.width, workArea.x, workRight)
+  const below = anchor.y + anchor.height + gap
+  const above = anchor.y - gap - size.height
   const y =
     below + size.height <= workBottom || above < workArea.y
-      ? Math.max(workArea.y, Math.min(below, workBottom - size.height))
+      ? clampSpan(below, size.height, workArea.y, workBottom)
       : above
   return { x, y, width: size.width, height: size.height }
 }

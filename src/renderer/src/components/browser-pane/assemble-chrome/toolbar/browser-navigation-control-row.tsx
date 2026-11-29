@@ -7,6 +7,9 @@ import {
   BROWSER_CHROME_ADDRESS_SLOT_HEIGHT_CLASS
 } from '../address-bar/browser-chrome-address-slot'
 
+/** Marks the toolbar row so native popups anchored in it can open below its bottom edge. */
+export const BROWSER_TOOLBAR_ROW_ATTRIBUTE = 'data-browser-toolbar-row'
+
 /** Local/client-hosted panes provide webview controls; legacy streamed panes provide runtime RPCs. */
 export type BrowserNavigationControls = {
   canGoBack: boolean
@@ -46,6 +49,7 @@ export function BrowserNavigationControlRow({
     <div
       ref={rowRef}
       className="relative z-10 flex shrink-0 items-center gap-1 border-b border-border/70 bg-background/95 px-2 py-1"
+      {...{ [BROWSER_TOOLBAR_ROW_ATTRIBUTE]: '' }}
       {...(showTourAnchors ? { 'data-contextual-tour-target': 'browser-toolbar' } : {})}
     >
       <Button

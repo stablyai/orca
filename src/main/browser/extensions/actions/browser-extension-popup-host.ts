@@ -100,15 +100,15 @@ export function openBrowserExtensionPopup(options: BrowserExtensionPopupOptions)
   }
   const url = popupUrl(options.extensionId, options.popupPath)
   closeBrowserExtensionPopup()
-  const anchor = anchorToScreen(
-    options.anchor,
-    mainWindow.getContentBounds(),
-    mainWindow.webContents.getZoomFactor()
-  )
+  const windowBounds = mainWindow.getContentBounds()
+  const zoomFactor = mainWindow.webContents.getZoomFactor()
+  const anchor = anchorToScreen(options.anchor, windowBounds, zoomFactor)
   const workArea = screen.getDisplayMatching(anchor).workArea
+  const place = (size: { width: number; height: number }): Electron.Rectangle =>
+    placeBrowserExtensionPopup({ anchor, size, workArea, windowBounds, zoomFactor })
   // Why start at the maximum: a page lays out (and sizes itself, as Bitwarden does from
   // innerHeight) at the size its window was created with, like Chrome's popup before it shrinks.
-  const initial = placeBrowserExtensionPopup(anchor, BROWSER_EXTENSION_POPUP_MAX, workArea)
+  const initial = place(BROWSER_EXTENSION_POPUP_MAX)
   const window = new BrowserWindow({
     ...initial,
     parent: mainWindow,
@@ -151,10 +151,7 @@ export function openBrowserExtensionPopup(options: BrowserExtensionPopupOptions)
     return watchBrowserExtensionPopupSize(
       contents,
       () => generation === watchGeneration && !window.isDestroyed(),
-      (size) =>
-        window.setBounds(
-          placeBrowserExtensionPopup(anchor, clampBrowserExtensionPopupSize(size), workArea)
-        )
+      (size) => window.setBounds(place(clampBrowserExtensionPopupSize(size)))
     )
   }
   contents.on('did-navigate', () => {

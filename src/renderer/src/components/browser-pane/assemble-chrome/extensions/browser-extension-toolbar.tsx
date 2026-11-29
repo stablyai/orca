@@ -25,6 +25,8 @@ import {
   BrowserExtensionDropdownEntries,
   useBrowserExtensionActionMenuEntries
 } from './browser-extension-action-menu'
+import { browserExtensionPopupAnchorRect } from './browser-extension-popup-anchor'
+import { BROWSER_TOOLBAR_ROW_ATTRIBUTE } from '../toolbar/browser-navigation-control-row'
 
 /** Chrome shows at most four badge characters. */
 const MAX_BADGE_CHARACTERS = 4
@@ -38,12 +40,15 @@ function activate(
   if (!anchor) {
     return
   }
-  const { x, y, width, height } = anchor.getBoundingClientRect()
+  const row = anchor.closest(`[${BROWSER_TOOLBAR_ROW_ATTRIBUTE}]`)
   void window.api.browser
     .extensionsActivateAction({
       browserPageId,
       extensionId,
-      anchor: { x, y, width, height },
+      anchor: browserExtensionPopupAnchorRect(
+        anchor.getBoundingClientRect(),
+        row?.getBoundingClientRect() ?? null
+      ),
       popupOnly
     })
     .then((result) => {
