@@ -365,7 +365,7 @@ const TYPECHECK_INPUTS = [
     config: 'config/tsconfig.tc.web.json',
     inputs: ['src/renderer/', 'src/preload/', 'src/shared/', 'src/main/']
   },
-  { config: 'config/tsconfig.tc.cli.json', inputs: ['src/cli/', 'src/shared/', 'src/main/'] },
+  { config: 'config/tsconfig.cli.json', inputs: ['src/cli/', 'src/shared/', 'src/main/'] },
   {
     config: 'config/tsconfig.tc.bot-evals.json',
     inputs: ['src/cli/', 'src/shared/', 'src/main/', 'cloud/packages/connector-contract/']

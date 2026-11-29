@@ -1,8 +1,8 @@
-// An open question's answers: one row per quick reply, the recommended one first, marked Suggested, with a
+// An open question's answers: one row per quick reply, the recommended one first, starred, with a
 // light tint, then an Other… field. Keys 1–n pick a row and n+1 goes to the field while
 // the item's pane has focus outside any text field; Enter in an empty field picks the recommended reply.
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { Check } from 'lucide-react'
+import { Check, Star } from 'lucide-react'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -147,16 +147,16 @@ export function BotItemQuickReplyRows({
           onClick={(event) => onPick(reply, event.altKey || event.shiftKey)}
         >
           <Key label={String(index + 1)} />
-          {/* In a narrow pane, Suggested moves under the label so the label keeps the row. */}
-          <span className="flex min-w-0 flex-1 items-baseline gap-2.5 @max-[18rem]/item-pane:flex-col @max-[18rem]/item-pane:gap-0 @max-[18rem]/item-pane:py-1">
-            <span className="w-full min-w-0 flex-1 truncate text-foreground">{reply.label}</span>
-            {reply.recommended ? (
-              // The accent a fifth toward black (white in dark), away from any background: 4.5:1 on the row's tint, hovered too.
-              <span className="shrink-0 text-xs text-[color-mix(in_srgb,var(--color-theme-accent)_80%,black)] dark:text-[color-mix(in_srgb,var(--color-theme-accent)_80%,white)]">
-                {suggested}
-              </span>
-            ) : null}
-          </span>
+          <span className="min-w-0 flex-1 truncate text-foreground">{reply.label}</span>
+          {reply.recommended ? (
+            <span title={suggested} className="flex flex-none">
+              <Star
+                role="img"
+                aria-label={suggested}
+                className="size-3.5 fill-current text-theme-accent"
+              />
+            </span>
+          ) : null}
           {reply.label === current ? (
             <Check aria-hidden className="size-3.5 shrink-0 text-theme-accent" />
           ) : null}

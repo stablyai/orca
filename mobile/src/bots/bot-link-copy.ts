@@ -5,7 +5,7 @@ import type { AccessRequestRedemption } from '../../../src/shared/bots/bot-link-
 
 export const BOT_LINK_UPDATE_NOTICE = 'bots-update'
 
-function joinHostNames(
+export function joinHostNames(
   t: Translate,
   hostNames: readonly string[],
   intlLocale: string,
