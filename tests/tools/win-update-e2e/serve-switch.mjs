@@ -1,9 +1,9 @@
 // Packaged-Windows D7: a terminal the installed desktop app opened (its daemon forked from the
-// relocated %LOCALAPPDATA%\Orca\daemon-host) survives `orca serve` taking the same profile on
+// relocated %LOCALAPPDATA%\Kairo\daemon-host) survives `kairo serve` taking the same profile on
 // orcad, and the desktop reattaches it afterwards. Also proves the desktop still writes its
 // settings once orcad has applied its data-root ACL. Windows-only; run on a disposable runner.
 //
-//   node tests/tools/win-update-e2e/serve-switch.mjs --installer dist/orca-windows-setup.exe \
+//   node tests/tools/win-update-e2e/serve-switch.mjs --installer dist/kairo-windows-setup.exe \
 //     --template out/orcad-template
 
 import { execFileSync, spawn } from 'node:child_process'
@@ -55,7 +55,7 @@ function killPid(pid, { tree = false } = {}) {
   }
 }
 
-/** `orca serve` through the installed app's own CLI, on the desktop's profile. */
+/** `kairo serve` through the installed app's own CLI, on the desktop's profile. */
 async function startOrcaServe(exePath, userDataDir) {
   const cli = path.join(path.dirname(exePath), 'resources', 'app.asar', 'out', 'cli', 'index.js')
   const child = spawn(
@@ -77,7 +77,7 @@ async function startOrcaServe(exePath, userDataDir) {
   child.stderr.on('data', (chunk) => (stderr += chunk))
   const readiness = await new Promise((resolve, reject) => {
     // A first run fetches and verifies the pinned Node before orcad starts.
-    const timer = setTimeout(() => reject(new Error(`orca serve not ready: ${stderr}`)), 300_000)
+    const timer = setTimeout(() => reject(new Error(`kairo serve not ready: ${stderr}`)), 300_000)
     child.stdout.on('data', (chunk) => {
       stdout += chunk
       const line = stdout.split('\n').find((candidate) => candidate.trim().startsWith('{'))
@@ -88,7 +88,7 @@ async function startOrcaServe(exePath, userDataDir) {
     })
     child.once('exit', (code) => {
       clearTimeout(timer)
-      reject(new Error(`orca serve exited ${code}: ${stderr}`))
+      reject(new Error(`kairo serve exited ${code}: ${stderr}`))
     })
   })
   return { child, readiness, stderr: () => stderr }
@@ -119,10 +119,10 @@ async function waitForText(page, text, timeoutMs = 30_000) {
 async function run(ctx) {
   const installer = argValue('--installer')
   const template = argValue('--template')
-  const runDir = mkdtempSync(path.join(tmpdir(), 'orca-serve-switch-'))
+  const runDir = mkdtempSync(path.join(tmpdir(), 'kairo-serve-switch-'))
   const userDataDir = path.join(runDir, 'userData')
   const heartbeatFile = path.join(runDir, 'heartbeat.txt')
-  const canary = `ORCA-SERVE-SWITCH-${Date.now()}`
+  const canary = `KAIRO-SERVE-SWITCH-${Date.now()}`
   ctx.userDataDir = userDataDir
 
   const installed = silentInstall(installer)
@@ -147,7 +147,7 @@ async function run(ctx) {
   ctx.daemonPid = before.pid
   check(
     'desktop daemon runs from the relocated daemon-host',
-    /\\Orca\\daemon-host(?:-profiles)?\\/i.test(before.commandLine),
+    /\\Kairo\\daemon-host(?:-profiles)?\\/i.test(before.commandLine),
     before.commandLine.slice(0, 160)
   )
   await closeApp(ctx.session.app, 45_000, { allowForceKill: false })

@@ -1,11 +1,11 @@
-# Snapshot of an Orca install folder for the update scenarios. Prints one JSON object.
+# Snapshot of an Kairo install folder for the update scenarios. Prints one JSON object.
 param([Parameter(Mandatory = $true)][string]$InstallDir)
 
-$exe = Join-Path $InstallDir 'Orca.exe'
+$exe = Join-Path $InstallDir 'Kairo.exe'
 $present = Test-Path -LiteralPath $exe
 $uninstall = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue |
   ForEach-Object { Get-ItemProperty $_.PSPath } |
-  Where-Object { $_.DisplayName -like 'Orca*' } | Select-Object -First 1
+  Where-Object { $_.DisplayName -like 'Kairo*' } | Select-Object -First 1
 $prefix = (Join-Path $InstallDir '').ToLowerInvariant()
 $procs = @(Get-CimInstance -ClassName Win32_Process | Where-Object {
     $_.ExecutablePath -and $_.ExecutablePath.ToLowerInvariant().StartsWith($prefix)

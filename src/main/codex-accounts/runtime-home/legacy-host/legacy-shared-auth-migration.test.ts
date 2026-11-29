@@ -12,6 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
+import { MANAGED_HOME_MARKER } from '../../managed-homes/host-codex-managed-home-ownership'
 import type * as CodexAccountFs from '../../../filesystem/atomic-file-publication'
 
 const writeFailure = vi.hoisted(() => ({ failNextAuthWrite: false }))
@@ -218,7 +219,7 @@ function createFixture() {
     createAccount(accountId: string, providerAccountId: string, auth: string) {
       const managedHomePath = join(managedAccountsRoot, accountId, 'home')
       mkdirSync(managedHomePath, { recursive: true })
-      writeFileSync(join(managedHomePath, '.orca-managed-home'), `${accountId}\n`, 'utf-8')
+      writeFileSync(join(managedHomePath, MANAGED_HOME_MARKER), `${accountId}\n`, 'utf-8')
       writeFileSync(join(managedHomePath, 'auth.json'), auth, 'utf-8')
       return createAccount(accountId, providerAccountId, managedHomePath)
     },

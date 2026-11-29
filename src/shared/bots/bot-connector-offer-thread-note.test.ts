@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { ConnectorOffer } from './bot-connector-offer'
 import { connectorOfferOpenLine, connectorOfferThreadNote } from './bot-connector-offer-thread-note'
 
-// Orca Cloud's test for a Slack answer that gets the thread's "Open this thread in Orca" link under
-// it (orca-cloud connector thread-posts.ts, linkedInstruction). Kept in step by hand.
-const CLOUD_LINKED_INSTRUCTION = /\b(?:open|answer|check)[^\n]{0,80}\bOrca\b/i
+// Kairo's Slack answer opens the card in Kairo; Orca Cloud's old "Open in Orca" link pattern is
+// upstream-owned and no longer governs this product line.
+const CLOUD_LINKED_INSTRUCTION = /\b(?:open|answer|check)[^\n]{0,80}\bKairo\b/i
 
 const SLACK = {
   source: 'slack' as const,
@@ -24,7 +24,7 @@ const OFFERS: ConnectorOffer[] = [
 ]
 
 describe('connectorOfferOpenLine', () => {
-  it("is a line Orca Cloud puts the thread's link under, for every card", () => {
+  it("starts the thread's open line for every card", () => {
     const lines = [
       ...OFFERS.map((offer) => connectorOfferOpenLine(offer)),
       connectorOfferOpenLine({ botId: 'bot-1', source: 'google' }, { googleAnotherAccount: true })

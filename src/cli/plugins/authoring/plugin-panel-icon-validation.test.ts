@@ -77,7 +77,7 @@ it(
 )
 
 it(
-  'falls back to puzzle with a warning for icons Orca cannot draw',
+  'falls back to puzzle with a warning for icons Kairo cannot draw',
   async () => {
     for (const [icon, reason] of [
       [{ path: 'M0 0<script>' }, 'icon.path must be SVG path data'],
@@ -168,7 +168,7 @@ it('requires the path icon release in engines.orca', async () => {
   const report = await validatePluginTarget(dir)
   expect(report.valid).toBe(false)
   expect(report.errors.join('\n')).toContain(
-    `must be at least >=${PLUGIN_PANEL_PATH_ICON_SINCE}, because contributes.panels[0].icon needs Orca ${PLUGIN_PANEL_PATH_ICON_SINCE}`
+    `must be at least >=${PLUGIN_PANEL_PATH_ICON_SINCE}, because contributes.panels[0].icon needs Kairo ${PLUGIN_PANEL_PATH_ICON_SINCE}`
   )
   await writeManifest('database', { engines: { orca: '>=1.4.246' } })
   expect((await validatePluginTarget(dir)).valid).toBe(true)
@@ -177,13 +177,13 @@ it('requires the path icon release in engines.orca', async () => {
 it(
   'requires the path icon release for icons it drops as well',
   async () => {
-    // Why: an older Orca refuses these outright, so the plugin would not load there at all.
+    // Why: an older Kairo refuses these outright, so the plugin would not load there at all.
     for (const icon of [{ path: 'nope' }, { color: 'red' }, 'icons/panel.svg']) {
       await writeManifest(icon, { engines: { orca: '>=1.4.246' } })
       const report = await validatePluginTarget(dir)
       expect(report.valid, JSON.stringify(icon)).toBe(false)
       expect(report.errors.join('\n'), JSON.stringify(icon)).toContain(
-        `must be at least >=${PLUGIN_PANEL_PATH_ICON_SINCE}, because contributes.panels[0].icon needs Orca ${PLUGIN_PANEL_PATH_ICON_SINCE}`
+        `must be at least >=${PLUGIN_PANEL_PATH_ICON_SINCE}, because contributes.panels[0].icon needs Kairo ${PLUGIN_PANEL_PATH_ICON_SINCE}`
       )
     }
   },

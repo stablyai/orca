@@ -1,6 +1,11 @@
 // Stable desktop release tags (vX.Y.Z); shared by the cross-version harness and the R1 protocol gate.
 export const STABLE_DESKTOP_RELEASE_TAG = /^v\d+\.\d+\.\d+$/
 
+// First-release compatibility peer while Kairo has no stable tags of its own: the immutable v1.4.214
+// release commit inherited from the fork. It is a protocol peer, not Kairo's product version; once
+// Kairo publishes vX.Y.Z, the newest tag replaces it.
+export const KAIRO_INITIAL_COMPATIBILITY_BASELINE = '7468e9cccb35a8494f76dc95a37627121113ee80'
+
 export function compareReleaseTags(a, b) {
   const parts = (tag) =>
     tag

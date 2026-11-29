@@ -1,4 +1,4 @@
-// Drive per-user oneClick NSIS /S install/update/uninstall. Discover Orca.exe under Programs with case tolerance; install directory casing varies.
+// Drive per-user oneClick NSIS /S install/update/uninstall. Discover Kairo.exe under Programs with case tolerance; install directory casing varies.
 
 import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -6,9 +6,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { assertWin32 } from './platform-guard.mjs'
 import { runCommandSync } from './powershell-runner.mjs'
-
-const PRODUCT_NAME = 'Orca'
-const EXE_NAME = 'Orca.exe'
+import { EXE_NAME, PRODUCT_NAME } from './product-identity.mjs'
 
 /** Programs root that per-user oneClick NSIS installs into. */
 function programsRoot() {
@@ -28,7 +26,7 @@ export function resolveInstaller({ localPath, releaseTag, assetPattern }) {
   if (!releaseTag) {
     throw new Error('resolveInstaller: neither localPath nor releaseTag provided')
   }
-  const outDir = mkdtempSync(path.join(tmpdir(), 'orca-e2e-installer-'))
+  const outDir = mkdtempSync(path.join(tmpdir(), 'kairo-e2e-installer-'))
   const result = spawnSync(
     'gh',
     ['release', 'download', releaseTag, '--pattern', assetPattern, '--dir', outDir],
@@ -120,7 +118,7 @@ function waitForInstalledExe(timeoutMs, installDir = null, expectedVersion = nul
   return null
 }
 
-// Use fixed isolated installDir/Orca.exe or case-tolerant per-user Programs discovery.
+// Use fixed isolated installDir/Kairo.exe or case-tolerant per-user Programs discovery.
 export function locateInstalledExe(installDir = null) {
   if (installDir) {
     const exe = path.join(installDir, EXE_NAME)
@@ -153,7 +151,7 @@ export function getExeVersion(exePath) {
  * SAFETY: `installDir` is REQUIRED and must be the exact directory the harness
  * installed into this run — there is deliberately no scan-and-discover fallback,
  * because a `null` default once made this function locate and uninstall the
- * developer's REAL Orca. It additionally refuses to run against the default
+ * developer's REAL Kairo. It additionally refuses to run against the default
  * per-user install location unless `allowDefaultLocation` is explicitly set (only
  * the owns-the-install non-isolated teardown may do so).
  */
@@ -166,7 +164,7 @@ export function silentUninstall(installDir, { allowDefaultLocation = false } = {
   if (!allowDefaultLocation && pathsEqual(resolved, path.join(programsRoot(), PRODUCT_NAME))) {
     throw new Error(
       `Refusing to uninstall the default install location "${resolved}" — this is where a ` +
-        `developer's REAL Orca lives. Isolated mode must target a separate --install-dir.`
+        `developer's REAL Kairo lives. Isolated mode must target a separate --install-dir.`
     )
   }
   const exe = path.join(resolved, EXE_NAME)

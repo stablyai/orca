@@ -21,11 +21,12 @@ import { assertWin32 } from './platform-guard.mjs'
 import { runScriptFileJson, runCommandSync } from './powershell-runner.mjs'
 import { launchInstalledApp, closeApp } from './app-driver.mjs'
 import { isPidAlive } from './daemon-processes.mjs'
+import { EXE_NAME, PRODUCT_NAME, UNINSTALLER_NAME } from './product-identity.mjs'
 
 const HERE = import.meta.dirname
 const PROBE = path.join(HERE, 'install-folder-probe.ps1')
 const DIALOG = path.join(HERE, 'installer-dialog.ps1')
-const INSTALL_DIR = path.join(process.env.LOCALAPPDATA, 'Programs', 'Orca')
+const INSTALL_DIR = path.join(process.env.LOCALAPPDATA, 'Programs', PRODUCT_NAME)
 const INSTALLER_TIMEOUT_MS = 5 * 60_000
 
 function arg(name) {
@@ -44,7 +45,7 @@ const installers = {
 }
 const outDir = arg('--out') ?? 'artifacts/scenarios'
 const only = arg('--only')?.split(',')
-const work = mkdtempSync(path.join(tmpdir(), 'orca-update-scenarios-'))
+const work = mkdtempSync(path.join(tmpdir(), 'kairo-update-scenarios-'))
 const rows = []
 const owned = new Set()
 
@@ -60,7 +61,7 @@ function shortHash(file) {
 
 function probe() {
   const snapshot = runScriptFileJson(PROBE, [INSTALL_DIR])
-  snapshot.exeSha = shortHash(path.join(INSTALL_DIR, 'Orca.exe'))
+  snapshot.exeSha = shortHash(path.join(INSTALL_DIR, EXE_NAME))
   snapshot.asarSha = shortHash(path.join(INSTALL_DIR, 'resources', 'app.asar'))
   return snapshot
 }
@@ -99,12 +100,12 @@ function runInstaller(exe, args, extraEnv = {}) {
   return { exit, seconds }
 }
 
-// One idle process running from the install folder: Orca.exe in Node mode, which maps the
+// One idle process running from the install folder: Kairo.exe in Node mode, which maps the
 // executable, its DLLs, icudtl.dat and the V8 snapshot, like a fallback daemon or a stray CLI.
 function startLeftover() {
   const script = path.join(work, 'idle.js')
   writeFileSync(script, 'setInterval(() => {}, 1 << 30)\n')
-  const child = spawn(path.join(INSTALL_DIR, 'Orca.exe'), [script], {
+  const child = spawn(path.join(INSTALL_DIR, EXE_NAME), [script], {
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
     detached: true,
     stdio: 'ignore',
@@ -193,7 +194,7 @@ function installFolderProcesses() {
   return Array.isArray(parsed) ? parsed : [parsed]
 }
 
-// One leftover that holds app.asar the way Orca itself does: the installed Orca.exe in Electron
+// One leftover that holds app.asar the way Kairo itself does: the installed Kairo.exe in Electron
 // mode (it has loaded its main code from app.asar), reduced to that one main process. GPU and
 // network service run inside it so there are no children to restart; any other child is ended.
 let appLeftoverNote = null
@@ -202,7 +203,7 @@ function startAppLeftover() {
   void _drop
   void _codex
   const child = spawn(
-    path.join(INSTALL_DIR, 'Orca.exe'),
+    path.join(INSTALL_DIR, EXE_NAME),
     ['--in-process-gpu', '--disable-gpu', '--enable-features=NetworkServiceInProcess'],
     {
       env: {
@@ -230,7 +231,7 @@ function startAppLeftover() {
   }
   const remaining = installFolderProcesses()
   appLeftoverNote =
-    `Electron-mode Orca.exe pid ${child.pid} alive=${isPidAlive(child.pid)}; ` +
+    `Electron-mode Kairo.exe pid ${child.pid} alive=${isPidAlive(child.pid)}; ` +
     `install-folder processes now ${remaining.length}; app.asar ${asarMovable()}; ` +
     `children ended: ${ended.join(', ') || 'none'}`
   log(`app leftover: ${appLeftoverNote}`)
@@ -258,7 +259,7 @@ async function launches() {
   const userDataDir = mkdtempSync(path.join(work, 'profile-'))
   let session = null
   try {
-    session = await launchInstalledApp({ exePath: path.join(INSTALL_DIR, 'Orca.exe'), userDataDir })
+    session = await launchInstalledApp({ exePath: path.join(INSTALL_DIR, EXE_NAME), userDataDir })
     return true
   } catch (error) {
     log(`launch failed: ${error.message.split('\n')[0]}`)
@@ -284,14 +285,14 @@ function cleanSlate() {
   for (const p of probe().processes) {
     killPid(p.pid)
   }
-  const uninstaller = path.join(INSTALL_DIR, 'Uninstall Orca.exe')
+  const uninstaller = path.join(INSTALL_DIR, UNINSTALLER_NAME)
   if (existsSync(uninstaller)) {
     spawnSync(uninstaller, ['/S', `_?=${INSTALL_DIR}`], { timeout: INSTALLER_TIMEOUT_MS })
   }
   rmSync(INSTALL_DIR, { recursive: true, force: true })
   runCommandSync(
     "Get-ChildItem 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall' | " +
-      "Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -like 'Orca*' } | Remove-Item -Recurse -Force"
+      "Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -like 'Kairo*' } | Remove-Item -Recurse -Force"
   )
 }
 

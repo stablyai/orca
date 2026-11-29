@@ -1,4 +1,4 @@
-// How `orca gmail|calendar|contacts` print their answers: Orca's own lines plain, everything a
+// How `kairo gmail|calendar|contacts` print their answers: Kairo's own lines plain, everything a
 // sender, organizer or author wrote fenced as content, the content capped, and paging lines after it.
 import type {
   CalendarEventSummary,
@@ -92,7 +92,7 @@ export function eventLine(event: CalendarEventSummary, timeZone: string): string
   ].join(' · ')
 }
 
-/** Fenced content, cut at the cap with Orca's note outside the fence. */
+/** Fenced content, cut at the cap with Kairo's note outside the fence. */
 function cappedUntrusted(label: string, text: string, hint: string): string {
   if (text.length <= TOOL_OUTPUT_MAX_CHARS) {
     return untrustedContent(label, text)
@@ -117,7 +117,7 @@ export function formatGmailSearch(view: GmailSearchView, query: string): string 
   )
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
   return [
-    `${view.threads.length} threads for ${view.account}${about}, times in ${zone}; \`orca gmail read <ref>\` opens one.`,
+    `${view.threads.length} threads for ${view.account}${about}, times in ${zone}; \`kairo gmail read <ref>\` opens one.`,
     cappedUntrusted(
       'senders, subjects and snippets as the mail has them',
       lines.join('\n'),
@@ -125,7 +125,7 @@ export function formatGmailSearch(view: GmailSearchView, query: string): string 
     ),
     ...(view.nextPageToken
       ? [
-          `Next page: orca gmail search ${JSON.stringify(query)} --page ${view.nextPageToken}${accountFlag(view.account)}`
+          `Next page: kairo gmail search ${JSON.stringify(query)} --page ${view.nextPageToken}${accountFlag(view.account)}`
         ]
       : [])
   ].join('\n')
@@ -142,7 +142,7 @@ export function formatGmailRead(view: GmailReadView, ref: string): string {
     ]
     const part = message.part
       ? [
-          `[Orca: characters ${message.part.from}–${message.part.to} of ${message.part.of} in this message]`
+          `[Kairo: characters ${message.part.from}–${message.part.to} of ${message.part.of} in this message]`
         ]
       : []
     return [
@@ -150,7 +150,7 @@ export function formatGmailRead(view: GmailReadView, ref: string): string {
       ...part,
       ...message.attachments.map(
         (file) =>
-          `[Orca: attachment ${file.ref}: ${inlineUntrusted(file.name, 120)}${file.type ? `, ${file.type}` : ''}${file.size === undefined ? '' : `, ${Math.ceil(file.size / 1024)} KB`}; --download ${file.ref} saves it]`
+          `[Kairo: attachment ${file.ref}: ${inlineUntrusted(file.name, 120)}${file.type ? `, ${file.type}` : ''}${file.size === undefined ? '' : `, ${Math.ceil(file.size / 1024)} KB`}; --download ${file.ref} saves it]`
       )
     ].join('\n')
   })
@@ -159,7 +159,7 @@ export function formatGmailRead(view: GmailReadView, ref: string): string {
     untrustedContent('subject', view.subject.slice(0, 1_000) || '(no subject)'),
     ...messages,
     ...(view.nextOffset !== undefined
-      ? [`More: orca gmail read ${ref} --offset ${view.nextOffset}${accountFlag(view.account)}`]
+      ? [`More: kairo gmail read ${ref} --offset ${view.nextOffset}${accountFlag(view.account)}`]
       : [])
   ].join('\n')
 }
@@ -181,10 +181,10 @@ export function formatCalendarList(view: CalendarListView): string {
       view.events.map((event) => eventLine(event, view.timeZone)).join('\n'),
       'Pick a shorter window with --from/--to.'
     ),
-    '`orca calendar get <ref>` shows one in full.',
+    '`kairo calendar get <ref>` shows one in full.',
     ...(view.nextPageToken
       ? [
-          `Next page: orca calendar list --calendar ${view.calendar.id} --from ${view.from} --to ${view.to} --page ${view.nextPageToken}${accountFlag(view.account)}`
+          `Next page: kairo calendar list --calendar ${view.calendar.id} --from ${view.from} --to ${view.to} --page ${view.nextPageToken}${accountFlag(view.account)}`
         ]
       : [])
   ].join('\n')
@@ -237,7 +237,7 @@ export function formatCalendars(view: CalendarsView): string {
 export function formatContacts(view: ContactsFindView): string {
   const skipped = view.skipped.map(
     (entry) =>
-      `[Orca: ${SOURCE_NAMES[entry.source]} not searched: ${inlineUntrusted(entry.reason)}]`
+      `[Kairo: ${SOURCE_NAMES[entry.source]} not searched: ${inlineUntrusted(entry.reason)}]`
   )
   if (view.people.length === 0) {
     return [`Nobody named ${JSON.stringify(view.query)} for ${view.account}.`, ...skipped].join(

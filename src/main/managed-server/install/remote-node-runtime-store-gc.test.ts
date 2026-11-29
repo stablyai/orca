@@ -25,6 +25,7 @@ import {
   sweepStaleRuntimeStagesCommand
 } from './remote-node-runtime-store-gc'
 import { RUNTIME_STORE_LOCK_NAME } from './remote-node-runtime-store-lock'
+import { RELAY_REMOTE_DIR } from './remote-install-root'
 import { RUNTIME_REF_NODE_PREFIX } from './remote-node-runtime-store-inventory'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
@@ -44,7 +45,7 @@ posixOnly('gcRemoteNodeRuntimeStore (real shell)', () => {
 
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), 'runtime-store-'))
-    root = join(home, '.orca-remote')
+    root = join(home, RELAY_REMOTE_DIR)
     mkdirSync(join(root, 'runtimes'), { recursive: true })
     mockExec.mockReset()
     mockExec.mockImplementation(async (_conn, command) =>

@@ -172,7 +172,7 @@ async function runProof(ctx, args) {
   const seedProfile = buildFreshProfile({ repo: seededRepo })
 
   // A LOCALAPPDATA this deep puts the daemon-host copy past conpty's 250-character path budget, so
-  // the daemon starts from the install folder's Orca.exe (daemon-host-relocation.ts).
+  // the daemon starts from the install folder's Kairo.exe (daemon-host-relocation.ts).
   const appEnv = opts.daemonFallback
     ? { LOCALAPPDATA: path.join(runDir, 'deep-local-app-data', 'x'.repeat(180)) }
     : {}
@@ -526,7 +526,7 @@ async function teardown({
   // Uninstall only fully owned targets; leave a pre-existing developer install that this run updated.
   if (hadPreexistingInstall) {
     console.log(
-      '\n*** NOTE: an Orca install existed before this run. It was OVERWRITTEN and the\n' +
+      '\n*** NOTE: an Kairo install existed before this run. It was OVERWRITTEN and the\n' +
         '    --to version is now installed. Your prior build was NOT restored — reinstall\n' +
         '    your intended build if needed. Skipping uninstall. ***\n'
     )

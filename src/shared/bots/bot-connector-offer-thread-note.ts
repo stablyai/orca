@@ -12,9 +12,8 @@ type ThreadLink = Pick<ExternalConversationLink, 'source' | 'bot' | 'place'>
 export type ConnectorOfferCardKind = { googleAnotherAccount?: boolean }
 
 /**
- * The line the bot ends a Slack answer with. Orca Cloud puts its "Open this thread in Orca" link under
- * a Slack answer that asks, in English and on one line, to open, answer or check something in Orca,
- * so this line always starts "Open Orca to" (pinned against the cloud's pattern in the tests).
+ * The line the bot ends a Slack answer with: it opens the card in Kairo, in English on one line, so a
+ * reader can follow it from the thread.
  */
 export function connectorOfferOpenLine(
   offer: ConnectorOffer,
