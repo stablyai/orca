@@ -37,6 +37,7 @@ import {
   NewBotAgentSheet,
   NewBotComputerSheet,
   NewBotPicture,
+  NewBotImportUpdateNotice,
   NewBotPurposeUpdateNotice,
   isOlderHostPurposeRefusal,
   NewBotRunsOnRow,
@@ -280,6 +281,7 @@ function NewBotForm(props: NewBotSheetProps) {
         key={computerId ?? ''}
         visible={props.visible && importing && picking === null}
         hostLabel={computer?.label ?? ''}
+        updateNotice={<NewBotImportUpdateNotice computer={computer} />}
         client={client}
         read={importRead}
         picture={pictureView}
@@ -377,9 +379,7 @@ function NewBotForm(props: NewBotSheetProps) {
             })}
           </SettingsNote>
         ) : null}
-        {computer && purposeRefusedBy === computer.id ? (
-          <NewBotPurposeUpdateNotice computer={computer} />
-        ) : null}
+        <NewBotPurposeUpdateNotice computer={computer} refusedBy={purposeRefusedBy} />
         {error ? <SettingsNote error>{error}</SettingsNote> : null}
         {proposal ? null : (
           <SettingsSection>
