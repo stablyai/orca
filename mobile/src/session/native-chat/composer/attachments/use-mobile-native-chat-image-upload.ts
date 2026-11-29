@@ -102,7 +102,7 @@ export function useMobileNativeChatImageUpload(args: {
               : readMobilePastedImages(from, clipboard),
           remainingImageSlots: () =>
             AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT -
-            readMobileNativeChatDraftInputs(scope).images.length,
+            readMobileNativeChatDraftInputs(destination.scope).images.length,
           onPhotoUploaded: (images) => {
             onImagesUploaded(destination, images)
             addedPhoto = true
