@@ -13,6 +13,7 @@ import {
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { DEFAULT_LOCAL_ORCA_PROFILE_ID } from '../../shared/orca-profiles/orca-profiles'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import type { AgentHookConsent } from '../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { ProfileStateOfflineLocation } from '../../main/persistence/profile-state/offline-access/profile-state-offline-settings'
 
 type AgentHookCommandResult = {
@@ -117,7 +118,11 @@ async function updateAdmittedEnabledOnDisk(enabled: boolean): Promise<{
   return updateAgentHookSettingsFromProfileState(location, enabled)
 }
 
-async function updateRunningRuntime(client: RuntimeClient, enabled: boolean): Promise<boolean> {
+/** Null when no runtime answers; else the running app's answers (undefined from an older app). */
+async function updateRunningRuntime(
+  client: RuntimeClient,
+  enabled: boolean
+): Promise<{ consent: AgentHookConsent | undefined } | null> {
   const status = await client.getOfflineRuntimeAdmission()
   if (!status.reachable) {
     if (status.legacyPidRunning) {
@@ -126,10 +131,30 @@ async function updateRunningRuntime(client: RuntimeClient, enabled: boolean): Pr
         'Orca is running but unavailable. Retry when it responds, or stop Orca before changing agent hooks offline.'
       )
     }
-    return false
+    return null
   }
-  await client.call('settings.update', { agentStatusHooksEnabled: enabled }, { timeoutMs: 10_000 })
-  return true
+  const response = await client.call<{ settings: { agentHookConsent?: AgentHookConsent } }>(
+    'settings.update',
+    { agentStatusHooksEnabled: enabled },
+    { timeoutMs: 10_000 }
+  )
+  return { consent: response.result.settings.agentHookConsent }
+}
+
+/** The running app installs only approved agents; say so for the rest, as the offline path does. */
+function withUnapprovedReasons(
+  statuses: AgentHookInstallStatus[],
+  consent: AgentHookConsent | undefined,
+  detail: string
+): AgentHookInstallStatus[] {
+  if (!consent) {
+    return statuses
+  }
+  return statuses.map((status) =>
+    status.managedHooksPresent || consent[status.agent] === 'granted'
+      ? status
+      : { ...status, state: 'skipped', skipReason: 'not_consented', detail }
+  )
 }
 
 /** Null when no runtime answers; a running app owns the live setting. */
@@ -179,13 +204,19 @@ async function setAgentHooksEnabled(
   client: RuntimeClient,
   enabled: boolean
 ): Promise<AgentHookCommandResult> {
-  const { applyAgentStatusHooksEnabled, getManagedAgentHookStatuses } =
+  const { applyAgentStatusHooksEnabled, getManagedAgentHookStatuses, NOT_APPROVED_DETAIL } =
     await import('../../main/agent-hooks/installation/managed-agent-hook-controls.js')
   const updatedRuntime = await updateRunningRuntime(client, enabled)
   const offlineUpdate = updatedRuntime ? null : await updateEnabledOnDisk(enabled)
   const settingsPath = offlineUpdate?.settingsPath ?? (await getSettingsPath())
   const statuses = updatedRuntime
-    ? getManagedAgentHookStatuses()
+    ? enabled
+      ? withUnapprovedReasons(
+          getManagedAgentHookStatuses(),
+          updatedRuntime.consent,
+          NOT_APPROVED_DETAIL
+        )
+      : getManagedAgentHookStatuses()
     : await applyAgentStatusHooksEnabled(enabled, offlineUpdate?.settings)
   return {
     enabled,

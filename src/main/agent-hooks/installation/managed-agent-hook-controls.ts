@@ -78,7 +78,7 @@ function errorStatus(agent: AgentHookTarget, error: unknown): AgentHookInstallSt
   }
 }
 
-const NOT_APPROVED_DETAIL = 'Not approved yet. Install it from Settings › Agents in the app.'
+export const NOT_APPROVED_DETAIL = 'Not approved yet. Install it from Settings › Agents in the app.'
 
 function skippedStatus(
   agent: AgentHookTarget,
