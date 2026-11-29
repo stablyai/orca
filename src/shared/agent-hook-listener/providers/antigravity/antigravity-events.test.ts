@@ -31,3 +31,18 @@ it('distinguishes a quota stop from a successful turn that mentions the same err
     })
   ).toMatchObject({ state: 'done', lastAssistantMessage: quotaStop.error, mainAgent: undefined })
 })
+
+it('tells ask_permission from ask_question', () => {
+  const state = createHookListenerState()
+  expect(
+    normalizeAntigravityEvent(state, 'PreToolUse', '', 'pane', {
+      toolCall: { name: 'ask_permission' }
+    })
+  ).toMatchObject({ state: 'waiting', waitKind: 'approval' })
+  const other = createHookListenerState()
+  expect(
+    normalizeAntigravityEvent(other, 'PreToolUse', '', 'pane', {
+      toolCall: { name: 'ask_question' }
+    })
+  ).toMatchObject({ state: 'waiting', waitKind: 'question' })
+})

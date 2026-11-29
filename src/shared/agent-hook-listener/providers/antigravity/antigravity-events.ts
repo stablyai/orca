@@ -166,6 +166,14 @@ export function normalizeAntigravityEvent(
     toolName: snapshot.toolName,
     toolInput: snapshot.toolInput,
     interactivePrompt: snapshot.interactivePrompt,
+    waitKind:
+      stateName !== 'waiting'
+        ? undefined
+        : snapshot.toolName === 'ask_permission'
+          ? 'approval'
+          : snapshot.toolName === 'ask_question'
+            ? 'question'
+            : undefined,
     lastAssistantMessage: snapshot.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
     ...(heldOpenByCommands ? { workingMode: 'monitoring' as const } : {}),
