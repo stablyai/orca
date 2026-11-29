@@ -14,6 +14,7 @@ import {
   type StructuredAgentSessionMutationCallResult
 } from './mobile-structured-agent-session-rpc'
 import { actionableStructuredPrompts } from '../input/prompts/mobile-structured-actionable-prompt'
+import { structuredStateKey } from '../transcript/persistence/mobile-native-chat-transcript-writer'
 import { awaitingCurrentRequestsAuthority } from '../../../../../src/shared/agent-session/requests/agent-session-current-requests'
 
 type PromptIdentity = { itemId: string; expectedRevision: number }
@@ -30,6 +31,8 @@ export async function requestMobileStructuredAgentSessionCancel(args: {
   sessionId: string | null
   enabled: boolean
   stateRef: { readonly current: StructuredAgentSessionState }
+  /** The pressed card's chat (host, agent and session); the state read must be that chat's. */
+  sessionKey?: string | null
   promptCancelSupported: boolean | null
   prompt?: PromptIdentity
   /** Whether the host answers a repeated Stop of a turn quietly; null until the status probe answers. */
@@ -53,8 +56,9 @@ export async function requestMobileStructuredAgentSessionCancel(args: {
     args.prompt &&
     awaitingCurrentRequestsAuthority(current) &&
     (!prompt ||
-      // stateRef follows the shown chat a layout effect late: it must be this session's state.
+      // stateRef follows the shown chat a layout effect late: it must be this chat's state.
       current.requestMarker?.sessionId !== sessionId ||
+      (args.sessionKey !== undefined && structuredStateKey(current) !== args.sessionKey) ||
       !actionableStructuredPrompts(current).some(
         (item) => item.itemId === prompt.itemId && item.revision === prompt.expectedRevision
       ))
@@ -130,10 +134,11 @@ export function useMobileStructuredRequestCancel(args: {
   sessionId: string | null
   enabled: boolean
   hostSupport: StructuredAgentSessionHostSupport | null
+  sessionKey: string | null
   stateRef: { readonly current: StructuredAgentSessionState }
   onSendError: (message: string) => void
 }): (prompt?: PromptIdentity) => Promise<boolean> {
-  const { client, enabled, hostSupport, onSendError, sessionId, stateRef } = args
+  const { client, enabled, hostSupport, onSendError, sessionId, sessionKey, stateRef } = args
   const promptCancelSupported = hostSupport?.promptCancel ?? null
   const hostAnswersRepeatedStops = hostSupport?.quietRepeatedStop ?? null
   const hostStopsConversation = hostSupport?.conversationStop ?? null
@@ -153,6 +158,7 @@ export function useMobileStructuredRequestCancel(args: {
         prompt,
         promptCancelSupported,
         sessionId,
+        sessionKey,
         stateRef
       }),
     [
@@ -164,6 +170,7 @@ export function useMobileStructuredRequestCancel(args: {
       onSendError,
       promptCancelSupported,
       sessionId,
+      sessionKey,
       stateRef
     ]
   )

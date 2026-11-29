@@ -153,7 +153,7 @@ export function startStructuredAgentSessionLiveRead(args: {
       return
     }
     const read = readTextAppends ? readTextAppends(received) : received
-    const event = requests.withoutForeignRequestMarker(read, args.sessionId)
+    const event = requests.qualifyRequestMarker(read, args.sessionId)
     if (!event) {
       replaceStream(eventOpenGeneration)
       return

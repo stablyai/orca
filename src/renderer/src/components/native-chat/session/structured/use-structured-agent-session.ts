@@ -19,10 +19,8 @@ import {
 } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { structuredAgentSessionStopControl } from '../../../../../../shared/agent-session/view/structured-agent-session-stop-control'
 import type { AgentSessionPromptResponse } from '../../../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
-import {
-  respondToStructuredAgentSessionPrompt,
-  cancelStructuredAgentSessionPrompt
-} from '../../prompts/structured-agent-session-prompt-response'
+import { respondToStructuredAgentSessionPrompt } from '../../prompts/structured-agent-session-prompt-response'
+import { useStructuredPromptCancel } from '../../prompts/use-structured-prompt-cancel'
 import {
   pendingStructuredSessionPrompts,
   type StructuredPromptItem
@@ -229,6 +227,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     admit,
     capturePresentation
   })
+  const promptCancel = useStructuredPromptCancel({ admit, stateRef, target, capturePresentation })
   return {
     epoch: state.epoch,
     /** Whether a live `/clear` is fading the old transcript out, and how many this view drew. */
@@ -306,8 +305,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     sendsQueue: structuredAgentSessionSendQueues(queue),
     /** What a plain send does now, and whether its alternate would send any differently. */
     sendFollowUp: nativeChatSendFollowUp((alt) => structuredAgentSessionSendQueues(queue, alt)),
-    cancel: (turnId: string | undefined, prompt?: { itemId: string; expectedRevision: number }) =>
-      cancelStructuredAgentSessionPrompt(admit(), turnId, prompt, () => stateRef.current),
+    cancel: promptCancel,
     stopBackgroundTask: (taskId?: string) =>
       stopStructuredAgentSessionBackgroundTask(mutate, taskId),
     respond: (item: StructuredPromptItem, response: AgentSessionPromptResponse) =>

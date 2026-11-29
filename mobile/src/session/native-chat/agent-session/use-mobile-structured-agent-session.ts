@@ -244,12 +244,11 @@ export function useMobileStructuredAgentSession(
     ...(onActionResolved ? { onActionResolved } : {})
   })
   // Stop preserves host-held cards under queue pause; only a later user action resumes them.
+  // The chat's own identity (client, session and its transcript key) binds Cancel to this chat.
   const requestCancel = useMobileStructuredRequestCancel({
-    client,
-    enabled,
+    ...stateArgs,
     hostSupport,
     onSendError,
-    sessionId,
     stateRef
   })
 
