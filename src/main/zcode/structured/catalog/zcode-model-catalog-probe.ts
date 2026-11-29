@@ -84,7 +84,10 @@ export function createZcodeModelCatalogProbe(
       ): Promise<AgentModelCatalogSuccess> => {
         assertStructuredAgentResolutionCurrent(runOperation)
         signal?.throwIfAborted()
-        // Frames can arrive before the spawn promise settles, so asks route through a holder.
+        // Frames can arrive before the spawn promise settles and while the key store is still
+        // being read, so asks buffer here and replay in order once answering can start; a
+        // dropped readiness ask would leave the backend waiting forever.
+        const earlyAsks: ZcodeAppServerServerRequest[] = []
         let asks: ((request: ZcodeAppServerServerRequest) => void) | null = null
         let declaredModels: readonly { providerId: string; modelId: string }[] = []
         const connection = await spawnZcodeAppServerConnection(
@@ -98,11 +101,14 @@ export function createZcodeModelCatalogProbe(
             envToDelete: zcodeDesktopEnvKeys(environment, launch.env)
           },
           {
-            onServerRequest: (request) => asks?.(request)
+            onServerRequest: (request) => asks?.(request) ?? earlyAsks.push(request)
           }
         )
         const chatCredentials = await deps.resolveChatCredentials()
         asks = (request) => answerProbeAsk(connection, request, chatCredentials)
+        for (const request of earlyAsks.splice(0)) {
+          asks(request)
+        }
         try {
           signal?.throwIfAborted()
           // The backend accepts nothing until its storage boots, which it announces no other way

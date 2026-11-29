@@ -14,7 +14,7 @@ import type {
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { ProviderTimelineEvent } from '../../../native-chat/agent-session-timeline/provider-timeline-event'
 import { zcodeModelStreamingEvents, zcodeToolUpdatedEvents } from './zcode-tool-stream-translation'
-import { zcodeGoalSetEvents } from './zcode-goal-events'
+import { ZcodeGoalTracker, zcodeGoalSetEvents } from './zcode-goal-events'
 import { ZcodeTurnAttribution } from './zcode-turn-attribution'
 
 // zcode session events → provider timeline events. One turn runs at a time; `turn.started`
@@ -48,6 +48,7 @@ export class ZcodeTimelineTranslator {
   /** Each turn key's provider input message id — the fork/rewind anchor session/messages matches. */
   private readonly turnInputMessageIds = new Map<string, string>()
   private readonly attribution = new ZcodeTurnAttribution()
+  private readonly goals = new ZcodeGoalTracker()
 
   constructor(options: ZcodeTimelineTranslatorOptions) {
     this.providerSessionId = options.providerSessionId
@@ -68,6 +69,14 @@ export class ZcodeTimelineTranslator {
 
   get currentTurnKey(): string | null {
     return this.openTurnKey
+  }
+
+  /** Journals a goal change Orca itself made (pause/resume/clear); zcode emits no event for one. */
+  goalChange(
+    change: { kind: 'status'; status: 'active' | 'paused' } | { kind: 'clear' },
+    at: number
+  ): ProviderTimelineEvent[] {
+    return this.goals.changeEvents(this.providerSessionId, change, at)
   }
 
   /** The provider input message id a settled send's turn anchored on, for its rewind identity. */
@@ -99,6 +108,7 @@ export class ZcodeTimelineTranslator {
       case 'turn.steerDrained':
         return this.steerDrained(payload, at)
       case 'goalSet':
+        this.goals.noteSetFromPayload(payload, at)
         return zcodeGoalSetEvents(this.providerSessionId, payload, at)
       default:
         return []

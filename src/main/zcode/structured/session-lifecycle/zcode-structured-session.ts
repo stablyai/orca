@@ -227,6 +227,18 @@ export class ZcodeStructuredSession {
     }
   }
 
+  /** Journals a goal change Orca itself made; zcode announces none, so the adapter records it. */
+  recordGoalChange(
+    change: { kind: 'status'; status: 'active' | 'paused' } | { kind: 'clear' }
+  ): void {
+    this.whenLane(() => {
+      const lane = this.lane
+      if (lane) {
+        lane.apply(lane.translator.goalChange(change, this.deps.now()))
+      }
+    })
+  }
+
   /** Replays buffered frames after open creates the lane; later frames deliver directly. */
   drainEarly(): void {
     for (const deliver of this.early.splice(0)) {

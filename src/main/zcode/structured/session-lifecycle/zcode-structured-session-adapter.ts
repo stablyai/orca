@@ -171,7 +171,7 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentSessionAdap
     if (providerSessionId === null) {
       throw new Error('zcode session is not open yet')
     }
-    return changeZcodeThreadGoal({
+    const result = await changeZcodeThreadGoal({
       connection: session.connection,
       providerSessionId,
       change: input.change,
@@ -179,6 +179,11 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentSessionAdap
       timeoutMs: this.deps.requestTimeoutMs ?? null,
       ...(input.signal ? { signal: input.signal } : {})
     })
+    // zcode announces pause/resume/clear to nobody; the confirmed change is what the chat reads.
+    if (result.ok && input.change.kind !== 'set') {
+      session.recordGoalChange(input.change)
+    }
+    return result
   }
 
   compact: NonNullable<StructuredAgentSessionAdapter['compact']> = async (input) => {
