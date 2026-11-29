@@ -29,7 +29,7 @@ export function SidebarActivityBadge({
       <span
         aria-hidden
         // Ringed in the header's color so it reads as cut out of the bell.
-        className="pointer-events-none absolute top-[3px] right-[3px] size-2 rounded-full bg-unread ring-2 ring-worktree-sidebar"
+        className="pointer-events-none absolute top-1 right-1 size-1.5 rounded-full bg-activity-bell-dot ring-2 ring-worktree-sidebar"
       />
     </>
   )
