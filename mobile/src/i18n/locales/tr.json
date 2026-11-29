@@ -6073,7 +6073,12 @@
       "team": "Takım",
       "updated": "Güncellenme",
       "newest": "En yeni",
-      "pullRequests": "Pull request’ler"
+      "pullRequests": "Pull request’ler",
+      "giteaOpenDescription": "Açık sorunlar ve pull request'ler",
+      "giteaAssignedDescription": "Size atanan açık sorunlar ve pull request'ler",
+      "giteaCreatedDescription": "Oluşturduğunuz açık sorunlar ve pull request'ler",
+      "giteaClosedDescription": "Kapatılan sorunlar ve pull request'ler",
+      "giteaDescription": "Sorunlar ve pull request'ler"
     },
     "pickerProjection": {
       "allRepos": "Tüm repolar",
@@ -6229,7 +6234,8 @@
       "noMergedPullRequests": "Birleştirilen pull request yok",
       "noOpenIssues": "Açık issue yok",
       "noOpenPullRequests": "Açık pull request yok",
-      "nothingForYou": "Size atanmış bir şey yok"
+      "nothingForYou": "Size atanmış bir şey yok",
+      "noGiteaTasks": "Gitea görevi yok"
     },
     "tasksCreateDrawers": {
       "tasksComputerKeyHint": "Anahtarınız, Orca’nın Görevler için kullandığı bilgisayarda saklanır.",
@@ -6545,6 +6551,9 @@
     },
     "tabs": {
       "forYou": "Sizin için"
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "Gitea görevleri yüklenemedi"
     }
   },
   "terminal": {

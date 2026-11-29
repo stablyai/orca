@@ -61,8 +61,10 @@ version. No administrator token is required.
    A failed resource displays an error without discarding successful resources.
 5. Disconnect the server in Settings and reload Tasks.
 
-The Gitea phone views are not available yet, so the mobile app hides the Gitea
-source.
+On the phone, Tasks lists Gitea issues and pull requests with the same views and
+filters, and tapping one starts a workspace linked to it. The phone shows Gitea
+only when its Orca host is new enough to serve that list; issue and PR details
+and edits stay on the desktop and web client for now.
 
 ## Link Gitea issues to a workspace
 

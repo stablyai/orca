@@ -45,7 +45,7 @@ export function linearFilterOptions(t: Translate): PickerOption<LinearFilter>[] 
 }
 
 export function taskWorkspaceFallback(item: ActionableTaskItem): string {
-  if (item.provider === 'github' || item.provider === 'gitlab') {
+  if (item.provider === 'github' || item.provider === 'gitlab' || item.provider === 'gitea') {
     return `${item.source.type}-${item.source.number}`
   }
   if (item.provider === 'jira') {
@@ -59,6 +59,7 @@ function taskWorkspaceSeedName(item: ActionableTaskItem): string {
   switch (item.provider) {
     case 'github':
     case 'gitlab':
+    case 'gitea':
       return resolveWorkItemAutoName({
         type: item.source.type,
         number: item.source.number,

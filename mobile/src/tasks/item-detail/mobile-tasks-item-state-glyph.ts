@@ -34,6 +34,13 @@ export function taskItemStateGlyph(item: TaskItem, colors: MobilePalette): TaskI
       return item.source.type === 'mr'
         ? reviewGlyph(item.source.state, colors)
         : issueGlyph(item.source.state, colors)
+    case 'gitea':
+      return item.source.type === 'pr'
+        ? reviewGlyph(
+            item.source.draft && item.source.state === 'open' ? 'draft' : item.source.state,
+            colors
+          )
+        : issueGlyph(item.source.state, colors)
     case 'gitlabTodo':
       return { icon: CircleDot, color: colors.accentBlue }
     case 'linear':

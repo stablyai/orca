@@ -6729,6 +6729,9 @@
     },
     "tabs": {
       "forYou": "あなた向け"
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "Gitea のタスクを読み込めませんでした"
     }
   },
   "terminal": {
