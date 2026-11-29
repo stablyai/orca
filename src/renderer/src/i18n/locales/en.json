@@ -13983,8 +13983,6 @@
           "rcDescription": "Release candidates published before a stable release.",
           "hourlyLabel": "Hourly",
           "hourlyDescription": "Built every hour from main.",
-          "dailyLabel": "Daily",
-          "dailyDescription": "Built once a day from main.",
           "adhocLabel": "Ad hoc",
           "adhocDescription": "One-off builds from a branch for trying changes before they merge.",
           "devChannelPlatforms": "macOS and Windows",

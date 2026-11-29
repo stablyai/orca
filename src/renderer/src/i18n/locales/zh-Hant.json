@@ -13775,8 +13775,6 @@
           "rcDescription": "穩定版發行前提供的候選版本。",
           "hourlyLabel": "每小時版",
           "hourlyDescription": "每小時從 main 分支封裝一次。",
-          "dailyLabel": "每日版",
-          "dailyDescription": "每天從 main 分支封裝一次。",
           "adhocLabel": "分支版",
           "adhocDescription": "從個別分支封裝，可試用尚未合併的變更。",
           "devChannelPlatforms": "macOS 和 Windows",

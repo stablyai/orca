@@ -14312,8 +14312,6 @@
           "rcDescription": "Кандидаты в релиз, которые выходят перед стабильной сборкой.",
           "hourlyLabel": "Почасовой",
           "hourlyDescription": "Сборки из main выходят каждый час.",
-          "dailyLabel": "Ежедневный",
-          "dailyDescription": "Сборки из main выходят раз в день.",
           "adhocLabel": "Разовый",
           "adhocDescription": "Разовые сборки из ветки, чтобы опробовать изменения до слияния.",
           "devChannelPlatforms": "macOS и Windows",

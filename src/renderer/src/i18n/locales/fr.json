@@ -13765,8 +13765,6 @@
           "rcDescription": "Versions candidates publiées avant une version stable.",
           "hourlyLabel": "Horaire",
           "hourlyDescription": "Une version générée chaque heure à partir de main.",
-          "dailyLabel": "Quotidien",
-          "dailyDescription": "Une version générée chaque jour à partir de main.",
           "adhocLabel": "Ponctuel",
           "adhocDescription": "Versions ponctuelles issues d’une branche pour essayer des changements avant leur fusion.",
           "devChannelPlatforms": "macOS et Windows",
