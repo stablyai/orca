@@ -122,6 +122,14 @@ export async function startWorker(
     taskDeps,
     coordinator,
     callerSession: orchestrationCaller,
+    hasLocalCaller:
+      orchestrationCaller?.kind !== 'peer' &&
+      !ctx.orchestrationCompatibilityEvidence?.host &&
+      Boolean(
+        orchestrationCaller ||
+        ctx.orchestrationCompatibilityEvidence?.paneKey ||
+        ctx.orchestrationCompatibilityEvidence?.terminalHandle
+      ),
     existingTask,
     orchestrationMutation,
     mode,

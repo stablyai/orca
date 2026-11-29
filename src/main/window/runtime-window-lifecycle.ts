@@ -6,8 +6,6 @@ import { randomUUID } from 'node:crypto'
 
 import { ipcMain, type BrowserWindow } from 'electron'
 
-import type { CreateWorktreeResult } from '../../shared/worktree/create-types'
-import type { WorktreeStartupLaunch } from '../../shared/worktree/creation/launch-types'
 import type { RuntimeMobileSessionTabMove } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { TerminalTabCreateReply } from '../../shared/workspace-layout/terminal-surfaces/terminal-reveal-identity'
 import { runWorktreeChangeInvalidators } from '../ipc/worktrees/listing/worktree-change-invalidators'
@@ -62,14 +60,7 @@ export function registerRuntimeWindowLifecycle(
     peerMailReturned: () => send('runtime:peerMailReturned'),
     mcpServersChanged: () => send('runtime:mcpServersChanged'),
     workspaceCleanupRunFinished: (run) => send('workspaceCleanup:runFinished', run),
-    activateWorktree: (
-      repoId,
-      worktreeId,
-      setup?: CreateWorktreeResult['setup'],
-      startup?: WorktreeStartupLaunch,
-      defaultTabs?: CreateWorktreeResult['defaultTabs'],
-      providesInitialSurface?: boolean
-    ) =>
+    activateWorktree: (repoId, worktreeId, setup, startup, defaultTabs, providesInitialSurface) =>
       send('ui:activateWorktree', {
         repoId,
         worktreeId,
@@ -87,6 +78,7 @@ export function registerRuntimeWindowLifecycle(
         title: opts.title,
         ...(opts.presentation ? { presentation: opts.presentation } : {})
       }),
+    placeWorkerChat: (notice) => send('ui:placeWorkerChat', notice),
     revealTerminalSession: (worktreeId, opts) =>
       new Promise((resolve, reject) => {
         const requestId = randomUUID()
@@ -142,6 +134,7 @@ export function registerRuntimeWindowLifecycle(
           ...(opts.launchToken ? { launchToken: opts.launchToken } : {}),
           ...(opts.launchAgent ? { launchAgent: opts.launchAgent } : {}),
           ...(opts.viewMode ? { viewMode: opts.viewMode } : {}),
+          ...(opts.workerPlacement ? { workerPlacement: opts.workerPlacement } : {}),
           ...(opts.targetGroupId ? { targetGroupId: opts.targetGroupId } : {}),
           ...(opts.afterTabId ? { afterTabId: opts.afterTabId } : {}),
           ...(opts.shellOverride ? { shellOverride: opts.shellOverride } : {}),

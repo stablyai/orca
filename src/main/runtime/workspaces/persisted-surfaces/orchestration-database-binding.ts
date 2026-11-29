@@ -1,3 +1,7 @@
+import type {
+  WorkerTabPlacement,
+  WorkerTabSurface
+} from '../../../../shared/orchestration/workers/worker-tab-placement'
 import { orchestrationDbFile } from '../../orchestration/db/orchestration-db-file'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { OrcaRuntimeWithPtyForegroundProcessReads } from '../../client/runtime-client-state'
@@ -7,10 +11,61 @@ import type { AgentActivityOrchestrationResult } from '../../../../shared/rpc-co
 import { createAgentOrchestrationChangeNotice } from './agent-orchestration-change-notice'
 import { AgentOrchestrationSnapshotRevision } from './agent-orchestration-snapshot-revision'
 
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { CHAT_PANE_ADDRESS_PREFIX } from '../../../../shared/agent-session/view/chat-pane-address'
+import {
+  createCanonicalSessionResolver,
+  readAgentSessionRecordStore
+} from '../../orchestration/addressing/session-lineage/structured-session-lineage'
+import type { DispatchContextRow } from '../../orchestration/db/orchestration-records'
+
 // Keyed by runtime, not a field: the database can open while the runtime is still constructing.
 const runtimesWatchingAutoReleaseSetting = new WeakSet<object>()
 
 export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRuntimeWithPtyForegroundProcessReads {
+  getWorkerTabPlacement(
+    worktreeId: string,
+    dispatch: DispatchContextRow
+  ): WorkerTabPlacement | undefined {
+    if (
+      !this.store?.getSettings?.()?.orchestrationWorkerTabsBesideCoordinator ||
+      ORCA_LAYOUT_OWNER_IS_MAIN ||
+      !this.hasAuthoritativeWindow() ||
+      this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId) !== 'local'
+    ) {
+      return undefined
+    }
+    const resolveSession = createCanonicalSessionResolver(readAgentSessionRecordStore())
+    const surface = (session: string | null, pane: string | null): WorkerTabSurface | undefined => {
+      const terminal =
+        pane && !pane.startsWith(CHAT_PANE_ADDRESS_PREFIX) ? parsePaneKey(pane) : null
+      if (terminal) {
+        return { terminalLeafId: terminal.leafId }
+      }
+      return session ? { sessionId: resolveSession(session) } : undefined
+    }
+    const session = dispatch.creator_orca_session_id
+    const pane = dispatch.creator_pane_key
+    const creator = surface(session, pane)
+    if (!creator) {
+      return undefined
+    }
+    const siblings = this.getOrchestrationDb()
+      .listDispatchLinksCreatedByAny({
+        orcaSessionIds: session ? [session] : [],
+        paneKeys: pane ? [pane] : []
+      })
+      .flatMap((link) => {
+        if (link.id === dispatch.id || link.serverEnvironmentId || link.worktreeId !== worktreeId) {
+          return []
+        }
+        const sibling = surface(link.assigneeOrcaSessionId, link.assigneePaneKey)
+        return sibling ? [sibling] : []
+      })
+    return { creator, siblings }
+  }
+
   protected orchestrationDbPath(): string {
     return orchestrationDbFile(getAppEnvironment().getPath('userData'))
   }

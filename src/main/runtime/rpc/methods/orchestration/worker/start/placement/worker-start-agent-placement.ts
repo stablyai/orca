@@ -1,3 +1,4 @@
+import type { DispatchContextRow } from '../../../../../../orchestration/db/orchestration-records'
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 /** Use the shared executor for new workers; structured worktrees omit startup agent, then resolve host support before chat creation.
  * Keep worker lineage/effects and background presentation in factories; caller passes the pre-decided mode.
@@ -50,6 +51,8 @@ export type WorkerAgentPlacement = {
 }
 
 type WorkerAgentPlacementArgs = {
+  tabCreator?: DispatchContextRow
+  creatorWorktreeId?: string
   runtime: OrcaRuntimeService
   db: OrchestrationDb
   dispatchId: string
@@ -248,6 +251,13 @@ function workerSurfaceFactory(
   onTerminalCreation: (terminal: RuntimeTerminalCreate) => void,
   onStructuredSession: (session: WorkerStructuredSession) => void
 ): AgentLaunchSurfaceFactory {
+  const placementFor = (worktreeId: string) => {
+    const placement =
+      args.tabCreator && args.creatorWorktreeId === worktreeId
+        ? args.runtime.getWorkerTabPlacement(worktreeId, args.tabCreator)
+        : undefined
+    return placement ? { workerPlacement: placement } : {}
+  }
   const recordSurfaceStage = (worktreeId: string): void => {
     args.db.recordWorkerStage({
       dispatchId: args.dispatchId,
@@ -260,6 +270,7 @@ function workerSurfaceFactory(
     createStructuredSession: async ({ worktreeId }) => {
       recordSurfaceStage(worktreeId)
       const session = await createStructuredWorkerSessionForWorktree({
+        ...placementFor(worktreeId),
         runtime: args.runtime,
         worktreeId,
         agent,
@@ -278,6 +289,7 @@ function workerSurfaceFactory(
     createTerminalAgent: async ({ worktreeId }) => {
       recordSurfaceStage(worktreeId)
       const terminal = await createExistingWorktreeWorkerTerminal({
+        ...placementFor(worktreeId),
         runtime: args.runtime,
         worktreeId,
         agent,

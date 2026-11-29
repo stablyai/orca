@@ -1,4 +1,8 @@
 import type {
+  WorkerTabPlacement,
+  WorkerChatPlacement
+} from '../../../shared/orchestration/workers/worker-tab-placement'
+import type {
   RuntimeEditorTabReveal,
   RuntimeFileOpenPosition
 } from '../../../shared/file-access/runtime-editor-file-open'
@@ -43,6 +47,7 @@ export const uiTerminalAndSessionTabsApi = {
       launchToken?: string
       launchAgent?: TuiAgent
       viewMode?: 'terminal' | 'chat'
+      workerPlacement?: WorkerTabPlacement
       targetGroupId?: string
       afterTabId?: string
       shellOverride?: string
@@ -73,6 +78,7 @@ export const uiTerminalAndSessionTabsApi = {
         launchToken?: string
         launchAgent?: TuiAgent
         viewMode?: 'terminal' | 'chat'
+        workerPlacement?: WorkerTabPlacement
         targetGroupId?: string
         afterTabId?: string
         shellOverride?: string
@@ -143,6 +149,12 @@ export const uiTerminalAndSessionTabsApi = {
       callback(data)
     ipcRenderer.on('ui:agentLaunchPaneVerdict', listener)
     return () => ipcRenderer.removeListener('ui:agentLaunchPaneVerdict', listener)
+  },
+  onPlaceWorkerChat: (callback: (notice: WorkerChatPlacement) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, notice: WorkerChatPlacement) =>
+      callback(notice)
+    ipcRenderer.on('ui:placeWorkerChat', listener)
+    return () => ipcRenderer.removeListener('ui:placeWorkerChat', listener)
   },
   onLaunchRecipe: (callback: (data: PaneLaunchRecipe) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: PaneLaunchRecipe) => callback(data)

@@ -1,3 +1,4 @@
+import type { WorkerTabPlacement } from '../../../../../../shared/orchestration/workers/worker-tab-placement'
 import {
   closeStructuredAgentSessionChild,
   type StructuredAgentSessionCloseOptions
@@ -117,6 +118,7 @@ async function seedListedAntigravityFamily(
 }
 
 export async function createStructuredWorkerSession(args: {
+  workerPlacement?: WorkerTabPlacement
   runtime: OrcaRuntimeService
   worktreeId: string
   agent: TuiAgent
@@ -165,6 +167,7 @@ export async function createStructuredWorkerSession(args: {
       ...(args.options ? { options: args.options } : {}),
       // A named model replaces the saved selection so another model's options cannot ride along.
       ...(args.options?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
+      ...(args.workerPlacement ? { workerPlacement: args.workerPlacement } : {}),
       // Dispatching a worker is background work; it must not pull the surface away from the user.
       atRest: true,
       activate: false

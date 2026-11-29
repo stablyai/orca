@@ -58,6 +58,7 @@ export async function startLocalWorker(args: {
   bindRun: () => RunRow
   taskDeps: string[] | undefined
   coordinator: OrchestrationCallerIdentity | null
+  hasLocalCaller?: boolean
   callerSession?: OrchestrationEntryCaller
   existingTask?: TaskRow
   orchestrationMutation?: WorkerStartMutation
@@ -183,18 +184,17 @@ export async function startLocalWorker(args: {
   }
   try {
     placed = await placeWorkerAgent({
-      runtime,
+      ...host,
+      tabCreator: args.hasLocalCaller ? started.dispatch : undefined,
+      creatorWorktreeId: coordinatorWorktreeId,
       db,
       dispatchId: started.dispatch.id,
       taskId: task.id,
       params,
       requestedWorktree,
-      creationTarget,
       orchestrationRunId: run.id,
-      resolvedWorktree,
       mode,
       parentPermission: args.parentPermission,
-      agent,
       launch,
       effects,
       onStage,

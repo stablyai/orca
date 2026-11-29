@@ -1,3 +1,4 @@
+import type { WorkerTabPlacement } from '../../../../shared/orchestration/workers/worker-tab-placement'
 import {
   normalizeMobileSessionTabSelection,
   selectMobileSessionTab
@@ -22,6 +23,7 @@ import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 import { withMainTabOrder } from '../layout/main-session-tab-order'
 
 export type StructuredSessionTabPublicationInput = {
+  workerPlacement?: WorkerTabPlacement
   workspaceId: string
   sessionId: string
   agent: StructuredAgentId

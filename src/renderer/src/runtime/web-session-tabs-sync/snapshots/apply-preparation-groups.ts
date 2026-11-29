@@ -1,3 +1,4 @@
+import { adoptNewWorkerChat } from '../../local-structured-session-tabs-sync/worker-chat-adoption'
 import type { TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { prepareWebSessionTabsSnapshotUnified } from './apply-preparation-unified'
 import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
@@ -122,9 +123,21 @@ export function prepareWebSessionTabsSnapshotGroups(
         previous = localTabId
       }
     }
+    let layoutState: Pick<
+      typeof state,
+      'groupsByWorktree' | 'layoutByWorktree' | 'activeGroupIdByWorktree'
+    > = state
     const adoptedTabs = mirroredUnifiedTabs
       .filter((tab) => !knownGroupTabIds.has(tab.id))
       .map((tab) => {
+        const notice = options?.workerChatPlacements?.get(tab.entityId)
+        if (notice && tab.contentType === 'agent-session' && notice.worktreeId === worktreeId) {
+          const adoption = adoptNewWorkerChat(state, layoutState, tab, notice)
+          if (adoption) {
+            layoutState = adoption.layout
+            return { tabId: tab.id, groupId: adoption.groupId }
+          }
+        }
         const afterTabId = hostPredecessor.get(tab.id)
         return {
           tabId: tab.id,
@@ -133,7 +146,7 @@ export function prepareWebSessionTabsSnapshotGroups(
         }
       })
     return reconcileClientOwnedTabPlacement({
-      currentGroups,
+      currentGroups: layoutState.groupsByWorktree[worktreeId] ?? currentGroups,
       worktreeId,
       validUnifiedTabIds,
       adoptedTabs,
@@ -142,7 +155,7 @@ export function prepareWebSessionTabsSnapshotGroups(
       intentTabId: honorSnapshotActiveFocus ? (intentUnifiedTabId ?? null) : null,
       reservedEmptyGroupFallbackTabId: reservedEmptyPreviewFallbackTabId,
       currentActiveGroupId: state.activeGroupIdByWorktree[worktreeId] ?? null,
-      currentLayout: state.layoutByWorktree[worktreeId] ?? null,
+      currentLayout: layoutState.layoutByWorktree[worktreeId] ?? null,
       isGroupReserved: (groupId) =>
         isWebSessionBrowserPlacementGroupReserved({ worktreeId, groupId })
     })

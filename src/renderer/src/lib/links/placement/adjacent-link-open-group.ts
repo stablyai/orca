@@ -26,7 +26,7 @@ function clampRatio(ratio: number | undefined): number {
 }
 
 /** Leaves in stable tree order, each projected into the unit square by its split ratios. */
-function projectLayoutLeaves(layout: TabGroupLayoutNode): LayoutLeaf[] {
+export function projectLayoutLeaves(layout: TabGroupLayoutNode): LayoutLeaf[] {
   const leaves: LayoutLeaf[] = []
   const visit = (node: TabGroupLayoutNode, rect: LayoutRect): void => {
     if (node.type === 'leaf') {

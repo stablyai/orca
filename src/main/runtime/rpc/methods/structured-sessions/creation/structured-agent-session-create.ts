@@ -1,3 +1,4 @@
+import type { WorkerTabPlacement } from '../../../../../../shared/orchestration/workers/worker-tab-placement'
 import { computeAgentSessionPayloadFingerprint } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { StructuredSessionSurface } from '../../../../agent-session/lifecycle/structured-agent-session-close'
 import { structuredAgentSessionTabId } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -168,6 +169,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
 
 /** The commit half. Past `attach`, a failure no longer proves the session does not exist. */
 export async function commitStructuredAgentSessionCreate(args: {
+  workerPlacement?: WorkerTabPlacement
   runtime: OrcaRuntimeService
   caller: StructuredAgentSessionCaller
   prepared: PreparedStructuredAgentSessionCreate
@@ -181,6 +183,7 @@ export async function commitStructuredAgentSessionCreate(args: {
   const { prepared } = args
   const tab = prepared.tab
   const tabPlace = {
+    ...(args.workerPlacement ? { workerPlacement: args.workerPlacement } : {}),
     ...(args.capture ? { capture: args.capture } : {}),
     ...(args.placedByWindow ? { placedByWindow: true } : {}),
     ...(args.tabPlacement ? { placement: args.tabPlacement } : {})
@@ -270,6 +273,7 @@ export async function commitStructuredAgentSessionCreate(args: {
 }
 
 export async function createStructuredAgentSessionForWorktree(args: {
+  workerPlacement?: WorkerTabPlacement
   runtime: OrcaRuntimeService
   ensureHost: () => Promise<StructuredAgentSessionHost>
   caller: StructuredAgentSessionCaller
@@ -315,9 +319,7 @@ export async function createStructuredAgentSessionForWorktree(args: {
   }
   assertAgentPromptRequestActive(args.signal)
   return commitStructuredAgentSessionCreate({
-    runtime: args.runtime,
-    caller: args.caller,
-    prepared: args.publishTab === false ? { ...prepared, tab: null } : prepared,
-    activate: args.activate
+    ...args,
+    prepared: args.publishTab === false ? { ...prepared, tab: null } : prepared
   })
 }

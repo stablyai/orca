@@ -149,6 +149,13 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
         }
       }
     }
+    if (input.workerPlacement) {
+      this.notifier?.placeWorkerChat?.({
+        worktreeId: input.workspaceId,
+        sessionId: input.sessionId,
+        placement: input.workerPlacement
+      })
+    }
     this.projectStructuredAgentSessionTab({ ...input, tabId, eligible, savedOrder })
     input.workspaceAuthority?.committed()
     if (!eligible()) {

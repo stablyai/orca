@@ -23,7 +23,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { resolveNestedWorkerMaxDepth } from '../../../../../shared/orchestration/workers/nested-worker-depth'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { NumberField } from '../form-controls/SettingsFormControls'
+import { getWorkerSplitTitle, getWorkerSplitDescription } from './worker-split-copy'
+import { NumberField, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import {
   getNestedWorkerDepthDescription,
   getNestedWorkerDepthTitle
@@ -161,6 +162,20 @@ export function OrchestrationPane({
             integer
             onChange={(nestedWorkerMaxDepth) => {
               void updateSettings({ nestedWorkerMaxDepth })
+            }}
+          />
+        ) : null}
+        {showLocalRuntimeSettings ? (
+          <SettingsSwitchRow
+            label={getWorkerSplitTitle(t)}
+            ariaLabel={getWorkerSplitTitle(t)}
+            description={getWorkerSplitDescription(t)}
+            checked={settings.orchestrationWorkerTabsBesideCoordinator === true}
+            onChange={() => {
+              void updateSettings({
+                orchestrationWorkerTabsBesideCoordinator:
+                  !settings.orchestrationWorkerTabsBesideCoordinator
+              })
             }}
           />
         ) : null}

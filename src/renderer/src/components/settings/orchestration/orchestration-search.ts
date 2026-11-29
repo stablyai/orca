@@ -16,15 +16,18 @@ import {
   getCoordinatorApprovalsSearchKeywords,
   getCoordinatorApprovalsTitle
 } from './coordinator-approvals-copy'
+import { getWorkerSplitDescription, getWorkerSplitTitle } from './worker-split-copy'
 
 type OrchestrationPaneSearchOptions = {
   includeLocalRuntimeSettings?: boolean
 }
 
 const NESTED_WORKER_DEPTH_SEARCH_ENTRY_ID = 'nested-worker-depth'
+const WORKER_SPLIT_SEARCH_ENTRY_ID = 'worker-split'
 const WORKER_AUTO_RELEASE_SEARCH_ENTRY_ID = 'worker-auto-release'
 const COORDINATOR_APPROVALS_SEARCH_ENTRY_ID = 'coordinator-approvals'
 const LOCAL_RUNTIME_SEARCH_ENTRY_IDS: ReadonlySet<string | undefined> = new Set([
+  WORKER_SPLIT_SEARCH_ENTRY_ID,
   NESTED_WORKER_DEPTH_SEARCH_ENTRY_ID,
   WORKER_AUTO_RELEASE_SEARCH_ENTRY_ID,
   COORDINATOR_APPROVALS_SEARCH_ENTRY_ID
@@ -102,6 +105,12 @@ const getAllOrchestrationPaneSearchEntries = createLocalizedCatalog(() => [
     title: getNestedWorkerDepthTitle(),
     description: getNestedWorkerDepthDescription(),
     keywords: getNestedWorkerDepthSearchKeywords()
+  },
+  {
+    id: WORKER_SPLIT_SEARCH_ENTRY_ID,
+    title: getWorkerSplitTitle(),
+    description: getWorkerSplitDescription(),
+    keywords: []
   },
   {
     id: WORKER_AUTO_RELEASE_SEARCH_ENTRY_ID,
