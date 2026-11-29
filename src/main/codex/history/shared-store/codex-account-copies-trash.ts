@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto'
 import { type BigIntStats, renameSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { emptyTally, type CopiesTally } from './codex-account-copies-tally'
@@ -12,7 +11,7 @@ import {
 import {
   busyOnWindows,
   homePath,
-  newListName,
+  newBatch,
   safeToRemove,
   trashFolder,
   writeList,
@@ -91,8 +90,12 @@ export function moveCheckedCopiesToTrash(
   } catch {
     // Kept below.
   }
-  // Random too: two launches in the same millisecond must not pick the same names.
-  const stamp = `${now.toString(36)}${randomBytes(2).toString('hex')}`
+  const batch = trash ? newBatch(trash, now) : null
+  if (!trash || !batch) {
+    tally.error += passing.length
+    return tally
+  }
+  const { list: listName, stamp } = batch
   const moving = passing.map(({ copy, stats }, index) => {
     const entry: TrashEntry = {
       name: `${stamp}-${index}-${basename(copy.copy)}`,
@@ -104,10 +107,8 @@ export function moveCheckedCopiesToTrash(
     }
     return { copy, stats, entry }
   })
-  const listName = newListName(now)
   // Listed before any move, so a copy in the trash always has its origin and checks on record.
   if (
-    !trash ||
     !writeList(
       trash,
       listName,
@@ -137,7 +138,12 @@ export function moveCheckedCopiesToTrash(
   }
   // Only the copies that moved stay listed, so a skipped name never points at another batch's
   // file; rewritten only when that or an added key changes it.
-  if (moved.length < moving.length || moved.some((entry) => entry.movedKey !== undefined)) {
+  // Tried twice: a failed write leaves the first list, whose unmoved entries name no file and
+  // whose moved ones, lacking keys, go back.
+  if (
+    (moved.length < moving.length || moved.some((entry) => entry.movedKey !== undefined)) &&
+    !writeList(trash, listName, moved)
+  ) {
     writeList(trash, listName, moved)
   }
   return tally

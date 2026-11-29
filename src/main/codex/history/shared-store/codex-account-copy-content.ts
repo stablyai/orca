@@ -40,20 +40,26 @@ export function originalHoldsCopy(
   options: { from?: number; maxBytes?: number; deadline?: number } = {}
 ): CompareResult {
   const size = Number(copySize)
-  // A saved offset is trusted only inside the copy: past its end nothing would be compared.
+  const compressed = copy.endsWith(COMPRESSED_ROLLOUT_SUFFIX)
+  // A saved offset is trusted only inside the copy, where bytes remain to compare; a `.zst` copy
+  // may also stop at its end, with only the original's length left to check.
   const from =
-    options.from !== undefined && options.from >= 0 && options.from < size ? options.from : 0
+    options.from !== undefined &&
+    options.from >= 0 &&
+    (options.from < size || (compressed && options.from === size))
+      ? options.from
+      : 0
   const deadline = options.deadline ?? Infinity
   const end = Math.min(size, from + Math.max(1, options.maxBytes ?? Infinity))
-  const compressed = copy.endsWith(COMPRESSED_ROLLOUT_SUFFIX)
   // One more byte of a `.zst` original past the copy's end, to see it isn't longer.
   const theirs = chunks(original, from, end - from + (compressed && end === size ? 1 : 0))
   const ours = chunks(copy, from, end - from)
   let matched = from
   try {
     let pending: Buffer = Buffer.alloc(0)
-    // The clock is read before every read of either file, so none starts past the deadline.
-    for (;;) {
+    // The clock is read before every read of either file, so none starts past the deadline; a
+    // compare with nothing left to read answers without it, never as progress at the end.
+    while (matched < end) {
       if (Date.now() > deadline) {
         return { partial: true, matched }
       }
@@ -87,7 +93,17 @@ export function originalHoldsCopy(
     if (matched < size) {
       return end < size ? { partial: true, matched } : { holds: false }
     }
-    return { holds: compressed ? pending.length === 0 && theirs.next().done === true : true }
+    if (!compressed) {
+      return { holds: true }
+    }
+    if (pending.length > 0) {
+      return { holds: false }
+    }
+    // The one-byte look past the end is a read too.
+    if (Date.now() > deadline) {
+      return { partial: true, matched }
+    }
+    return { holds: theirs.next().done === true }
   } finally {
     ours.return(undefined)
     theirs.return(undefined)

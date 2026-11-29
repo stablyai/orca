@@ -43,8 +43,26 @@ function realDirectory(path: string): boolean {
 
 export type CopyRoot = { root: string; storeFolder: string; twinOnly: boolean }
 
-/** Where sharing left the home's own forms of rollouts that ~/.codex already had. */
-export function listCopyRoots(accountHome: string, storeHome: string): CopyRoot[] {
+/**
+ * Where sharing left the home's own forms of rollouts that ~/.codex already had. With
+ * `onUnreadable`, a folder that can't be looked at is reported and left out instead of failing all.
+ */
+export function listCopyRoots(
+  accountHome: string,
+  storeHome: string,
+  onUnreadable?: (folder: string) => void
+): CopyRoot[] {
+  const isRoot = (folder: string): boolean => {
+    try {
+      return realDirectory(folder)
+    } catch (error) {
+      if (!onUnreadable) {
+        throw error
+      }
+      onUnreadable(folder)
+      return false
+    }
+  }
   const roots: CopyRoot[] = []
   for (const entry of readdirSync(accountHome, { withFileTypes: true })) {
     const match = entry.isDirectory() ? MERGE_FOLDER.exec(entry.name) : null
@@ -56,16 +74,14 @@ export function listCopyRoots(accountHome: string, storeHome: string): CopyRoot[
       })
     }
   }
-  for (const name of realDirectory(join(accountHome, SET_ASIDE_ROLLOUTS_DIR))
-    ? HISTORY_FOLDERS
-    : []) {
+  for (const name of isRoot(join(accountHome, SET_ASIDE_ROLLOUTS_DIR)) ? HISTORY_FOLDERS : []) {
     roots.push({
       root: join(accountHome, SET_ASIDE_ROLLOUTS_DIR, name),
       storeFolder: join(storeHome, name),
       twinOnly: true
     })
   }
-  return roots.filter((root) => realDirectory(root.root))
+  return roots.filter((root) => isRoot(root.root))
 }
 
 const byName = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
@@ -157,7 +173,9 @@ export function* walkCopies(
   const listed = new Map<string, Dirent[]>()
   let found: CopyRoot[]
   try {
-    found = listCopyRoots(accountHome, storeHome)
+    found = listCopyRoots(accountHome, storeHome, (folder) =>
+      stop.failed.push(relative(accountHome, folder).split(/[\\/]/).join('/'))
+    )
   } catch {
     stop.failed.push('')
     return

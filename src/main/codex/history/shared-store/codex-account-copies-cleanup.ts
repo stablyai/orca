@@ -17,6 +17,8 @@ const MAX_MS_PER_LAUNCH = 3 * 60_000
 // Each home's moves get their own time after its comparisons, so a long check still moves.
 const MOVE_MS_PER_HOME = 60_000
 const GAP_BETWEEN_HOMES_MS = 1_000
+// Codex retries lock coordination every 50 ms: a pause after each hold lets a waiting one in.
+const GAP_BETWEEN_HOLDS_MS = 100
 // Codex gives up waiting on lock coordination after 30 s; a batch's renames take milliseconds.
 const LOCK_HOLD_MS = 10_000
 // One lock hold and one `lsof` per batch: Codex waits on coordination for well under a second,
@@ -47,6 +49,8 @@ export async function cleanUpCodexAccountCopies(args: {
   findAcl?: typeof findFilesWithAcl
   /** The longest Codex's lock coordination is held for one batch, whatever the disk does. */
   lockHoldMs?: number
+  /** Waits between steps (between lock holds, and between homes). */
+  pause?: (ms: number) => Promise<void>
   /** How long a step outside the locks may run past its deadline before the run is abandoned. */
   stepWaitMs?: number
   /** Called after any batch deleted a copy, so a stop midway still refreshes disk usage. */
@@ -68,6 +72,12 @@ export async function cleanUpCodexAccountCopies(args: {
     platform === 'darwin' ? (args.findAcl ?? findFilesWithAcl)(paths) : new Set()
   const lockHoldMs = args.lockHoldMs ?? LOCK_HOLD_MS
   const stepWaitMs = args.stepWaitMs ?? STEP_WAIT_MS
+  const pause =
+    args.pause ??
+    ((ms: number) =>
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, ms).unref?.()
+      }))
   // A step that never answers ends this launch's run (the worker too); the next launch retries.
   const settle = async <T>(work: Promise<T>, by = Date.now()): Promise<{ value: T } | null> => {
     const result = await withTimeoutResult(work, Math.max(0, by - Date.now()) + stepWaitMs)
@@ -297,6 +307,7 @@ export async function cleanUpCodexAccountCopies(args: {
           void args.worker.stop()
         }
         await hold.release()
+        await pause(GAP_BETWEEN_HOLDS_MS)
       }
     }
     if (
@@ -314,7 +325,7 @@ export async function cleanUpCodexAccountCopies(args: {
     ) {
       return null
     }
-    await new Promise((resolve) => setTimeout(resolve, GAP_BETWEEN_HOMES_MS).unref?.())
+    await pause(GAP_BETWEEN_HOMES_MS)
   }
   return total
 }

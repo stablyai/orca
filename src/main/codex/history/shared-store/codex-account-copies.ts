@@ -264,24 +264,31 @@ export async function verifyCodexAccountCopies(args: {
   verified.push(...turn.taken)
   tally.deferred += retry.length - turn.taken.length
   // Entries the walk didn't reach are kept as-is: all of them when time ran out, else only those
-  // under a folder that couldn't be listed (the rest are gone from folders it did list).
-  const unreached = (name: string): boolean =>
-    !visited.has(name) &&
-    (outOfTime || walkStop.failed.some((folder) => folder === '' || name.startsWith(`${folder}/`)))
-  for (const [name, key] of Object.entries(remembered)) {
-    if (unreached(name)) {
-      nextVerified[name] = key
+  // under a folder that couldn't be listed (the rest are gone from folders it did list). A walk
+  // that finished cleanly carries nothing over.
+  const failed = new Set(walkStop.failed)
+  if (outOfTime || failed.size > 0) {
+    const underFailed = (name: string): boolean => {
+      if (outOfTime || failed.has('')) {
+        return true
+      }
+      for (let slash = name.lastIndexOf('/'); slash > 0; slash = name.lastIndexOf('/', slash - 1)) {
+        if (failed.has(name.slice(0, slash))) {
+          return true
+        }
+      }
+      return false
     }
-  }
-  for (const [name, key] of Object.entries(kept)) {
-    if (unreached(name)) {
-      nextKept[name] = key
+    const carry = <T>(saved: Record<string, T>, next: Record<string, T>): void => {
+      for (const [name, value] of Object.entries(saved)) {
+        if (!visited.has(name) && underFailed(name)) {
+          next[name] = value
+        }
+      }
     }
-  }
-  for (const [name, saved] of Object.entries(progress)) {
-    if (unreached(name)) {
-      nextProgress[name] = saved
-    }
+    carry(remembered, nextVerified)
+    carry(kept, nextKept)
+    carry(progress, nextProgress)
   }
   // Only what can't become deletable in this streak: a differing, open or orphaned copy could.
   const settled =

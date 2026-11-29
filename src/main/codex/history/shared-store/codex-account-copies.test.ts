@@ -26,16 +26,21 @@ import { listFiles, readList, TRASH_GRACE_MS } from './codex-account-copies-tras
 import { recheckTrashedCopies } from './codex-account-copies-trash-recheck'
 import type { CodexHistoryMoveOutcome } from '../../../telemetry/codex-history-move-telemetry'
 
-// On: every 2-byte random part is the same, as when two moves draw the same trash name.
+// On: every random part is the same, as when two move batches draw the same id.
 const sameRandom = vi.hoisted(() => ({ on: false }))
 vi.mock('node:crypto', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeCrypto>()
   const randomBytes = (size: number): Buffer =>
-    sameRandom.on && size === 2 ? Buffer.alloc(2) : actual.randomBytes(size)
+    sameRandom.on ? Buffer.alloc(size) : actual.randomBytes(size)
   return { ...actual, randomBytes, default: { ...actual, randomBytes } }
 })
 // Paths whose lstat fails as on a failing disk.
 const lstatFails = vi.hoisted(() => new Set<string>())
+// Runs before each file write, to fail one at an exact moment.
+const writeHook = vi.hoisted(() => {
+  const hook: { before?: (path: string) => void } = {}
+  return hook
+})
 // Runs before each lstat, to land a write at an exact moment.
 const lstatHook = vi.hoisted(() => {
   const hook: { before?: (path: string) => void } = {}
@@ -50,7 +55,16 @@ vi.mock('node:fs', async (importOriginal) => {
     }
     return actual.lstatSync(...args)
   }
-  return { ...actual, lstatSync, default: { ...actual, lstatSync } }
+  function writeFileSync(...args: Parameters<typeof actual.writeFileSync>) {
+    writeHook.before?.(String(args[0]))
+    actual.writeFileSync(...args)
+  }
+  return {
+    ...actual,
+    lstatSync,
+    writeFileSync,
+    default: { ...actual, lstatSync, writeFileSync }
+  }
 })
 
 const REL = '2026/11/20/rollout-2026-11-20T10-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.jsonl'
@@ -91,6 +105,8 @@ function run(
     lateMove?: boolean
     /** This step outside the locks (or taking the locks: 'locks') never answers. */
     hang?: string
+    /** Records each pause in `events`. */
+    trackPauses?: boolean
     events?: string[]
   } = {}
 ) {
@@ -131,6 +147,11 @@ function run(
     },
     lockHoldMs: 50,
     stepWaitMs: options.hang ? 20 : undefined,
+    pause: async (ms) => {
+      if (options.trackPauses) {
+        options.events?.push(`pause:${ms}`)
+      }
+    },
     worker: {
       call: async (request) => {
         options.events?.push(request.op)
@@ -191,6 +212,7 @@ beforeEach(() => {
 
 afterEach(() => {
   sameRandom.on = false
+  writeHook.before = undefined
   lstatFails.clear()
   lstatHook.before = undefined
   rmSync(root, { recursive: true, force: true })
@@ -523,6 +545,32 @@ describe('trashed copies', () => {
   })
 })
 
+describe('Codex waiting on the lock', () => {
+  it('gets a pause after every hold before the next one is taken', async () => {
+    const day = '2026/11/20'
+    for (let i = 0; i < 129; i += 1) {
+      const rel = `${day}/rollout-2026-11-20T10-00-00-0199a1b2-c3d4-7e5f-8a9b-${i.toString(16).padStart(12, '0')}.jsonl`
+      put(storeFile(rel), LINE_1)
+      put(conflictCopy(rel), LINE_1)
+    }
+    const events: string[] = []
+
+    expect(await run({ events, trackPauses: true })).toMatchObject({ trashed: 129 })
+
+    const holds = events.filter(
+      (event) => event === 'hold' || event.startsWith('pause:') || event === 'release'
+    )
+    expect(holds.slice(0, 6)).toEqual([
+      'hold',
+      'release',
+      'pause:100',
+      'hold',
+      'release',
+      'pause:100'
+    ])
+  })
+})
+
 describe('a step that never answers', () => {
   it('handles taking the locks failing after the run gave up on it', async () => {
     put(storeFile(), LINE_1)
@@ -622,7 +670,7 @@ describe('trash bookkeeping', () => {
     expect(trashed()).toHaveLength(2)
   })
 
-  it('never lists a copy whose trash name was taken, so nothing is restored in its place', async () => {
+  it('moves nothing in a batch whose id is taken, so nothing is restored in its place', async () => {
     const days = ['2026/11/20', '2026/11/21']
     for (const day of days) {
       put(storeFile(REL.replace('2026/11/20', day)), LINE_1)
@@ -647,6 +695,22 @@ describe('trash bookkeeping', () => {
     await afterGrace()
 
     expect(existsSync(second)).toBe(false)
+  })
+
+  it('retries a failed list rewrite after a move, so the moved copy keeps its key', async () => {
+    put(storeFile(), LINE_1)
+    put(conflictCopy(), LINE_1)
+    let listWrites = 0
+    writeHook.before = (path) => {
+      if (/[\\/]list-[^\\/]+\.tmp$/.test(path) && ++listWrites === 2) {
+        throw Object.assign(new Error('EIO: i/o error, write'), { code: 'EIO' })
+      }
+    }
+    await run()
+    writeHook.before = undefined
+    expect(listWrites).toBe(3)
+
+    expect(await afterGrace()).toMatchObject({ deleted: 1, restored: 0 })
   })
 
   it('never deletes a trashed copy rewritten in place after its recheck, times put back', async () => {

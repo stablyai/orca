@@ -19,8 +19,9 @@ import { recheckTrashedCopies } from './codex-account-copies-trash-recheck'
 import { originalHoldsCopy } from './codex-account-copy-content'
 import { HISTORY_CLEANUP_MANIFEST } from './codex-account-history-cleanup-manifest'
 
-// Folders whose listing fails as on a failing disk.
+// Folders whose listing, or paths whose lstat, fails as on a failing disk.
 const readdirFails = vi.hoisted(() => new Set<string>())
+const lstatFails = vi.hoisted(() => new Set<string>())
 // Lets a test count directory listings, and make each cost time as on a slow or network disk.
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFs>()
@@ -30,7 +31,18 @@ vi.mock('node:fs', async (importOriginal) => {
     }
     return actual.readdirSync(...args)
   })
-  return { ...actual, readdirSync, default: { ...actual, readdirSync } }
+  function lstatSync(...args: Parameters<typeof actual.lstatSync>) {
+    if (lstatFails.has(String(args[0]))) {
+      throw Object.assign(new Error('EIO: i/o error, lstat'), { code: 'EIO' })
+    }
+    return actual.lstatSync(...args)
+  }
+  return {
+    ...actual,
+    readdirSync,
+    lstatSync,
+    default: { ...actual, readdirSync, lstatSync }
+  }
 })
 const listingsOf = (path?: string): number =>
   vi.mocked(readdirSync).mock.calls.filter(([listed]) => path === undefined || listed === path)
@@ -64,10 +76,46 @@ beforeEach(() => {
 
 afterEach(() => {
   readdirFails.clear()
+  lstatFails.clear()
   rmSync(root, { recursive: true, force: true })
 })
 
 describe('originalHoldsCopy', () => {
+  // The clock passes its deadline from its third reading on.
+  const clockAfterTwoReads = () => {
+    let reads = 0
+    return vi.spyOn(Date, 'now').mockImplementation(() => ((reads += 1) > 2 ? 10 : 0))
+  }
+
+  it('answers a compare that read everything, even once its time is up', () => {
+    const copy = put(conflictCopy(), 'abc')
+    const original = put(storeFile(), 'abcd')
+    const clock = clockAfterTwoReads()
+    try {
+      expect(originalHoldsCopy(copy, original, 3n, { deadline: 5 })).toEqual({ holds: true })
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('resumes a compressed compare at its end, with only the length check left', () => {
+    const copy = put(`${conflictCopy()}.zst`, 'abc')
+    const original = put(`${storeFile()}.zst`, 'abc')
+    const clock = clockAfterTwoReads()
+    try {
+      expect(originalHoldsCopy(copy, original, 3n, { deadline: 5 })).toEqual({
+        partial: true,
+        matched: 3
+      })
+    } finally {
+      clock.mockRestore()
+    }
+
+    expect(originalHoldsCopy(copy, original, 3n, { from: 3, maxBytes: 0 })).toEqual({
+      holds: true
+    })
+  })
+
   it('never trusts a saved offset past the copy, which would compare nothing', () => {
     const copy = put(conflictCopy(), 'abcd')
     const original = put(storeFile(), 'abce')
@@ -458,6 +506,51 @@ describe('a walk that meets trouble', () => {
       storeHome: store,
       budget: { maxBytes: 4 * 1024 ** 3, deadline: Date.now() + 60_000 },
       version: 'test-trouble-2',
+      managedAccountsRoot: join(root, 'codex-accounts')
+    })
+
+    const record: unknown = JSON.parse(
+      readFileSync(join(home, '.orca-history-copies-kept.json'), 'utf8')
+    )
+    const verified =
+      record &&
+      typeof record === 'object' &&
+      'verified' in record &&
+      record.verified &&
+      typeof record.verified === 'object'
+        ? record.verified
+        : {}
+    expect(Object.keys(verified)).toEqual([`sessions.orca-profile-merge/${REL}`])
+  })
+
+  it('counts a copy folder it cannot look at against that folder only', async () => {
+    put(storeFile(), LINE_1)
+    const reached = put(conflictCopy(), LINE_1)
+    put(join(store, 'archived_sessions', REL), LINE_1)
+    put(join(home, 'archived_sessions.orca-profile-merge', REL), LINE_1)
+    lstatFails.add(join(home, 'archived_sessions.orca-profile-merge'))
+
+    const result = await verify()
+
+    expect(result.verified.map((item) => item.copy)).toEqual([reached])
+    expect(result.tally.error).toBe(1)
+  })
+
+  it('keeps saved results for copies nested anywhere under a folder it cannot list', async () => {
+    const nextMonth = REL.replace('2026/11/20', '2026/12/01')
+    for (const rel of [REL, nextMonth]) {
+      put(storeFile(rel), LINE_1)
+      put(conflictCopy(rel), LINE_1)
+    }
+    await verify()
+    readdirFails.add(join(home, 'sessions.orca-profile-merge', '2026', '11'))
+    rmSync(conflictCopy(nextMonth))
+
+    await verifyCodexAccountCopies({
+      accountHome: home,
+      storeHome: store,
+      budget: { maxBytes: 4 * 1024 ** 3, deadline: Date.now() + 60_000 },
+      version: 'test-trouble-3',
       managedAccountsRoot: join(root, 'codex-accounts')
     })
 

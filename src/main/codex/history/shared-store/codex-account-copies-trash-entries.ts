@@ -60,8 +60,20 @@ function isEntry(value: unknown): value is TrashEntry {
   )
 }
 
-export const newListName = (now: number): string =>
-  `list-${now.toString(36)}-${randomBytes(4).toString('hex')}.json`
+/**
+ * A move batch's list name and the stamp its copies' trash names start with, both from one id,
+ * so no two batches' names can meet unless their lists would; null if no free id turns up.
+ */
+export function newBatch(trash: string, now: number): { list: string; stamp: string } | null {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const id = randomBytes(4).toString('hex')
+    const list = `list-${now.toString(36)}-${id}.json`
+    if (!lstatOrNull(join(trash, list))) {
+      return { list, stamp: `${now.toString(36)}${id}` }
+    }
+  }
+  return null
+}
 
 /** The trash's lists, each with the time its batch was moved. */
 export function listFiles(trash: string): { name: string; movedAt: number }[] {
