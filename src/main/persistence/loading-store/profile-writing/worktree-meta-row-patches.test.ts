@@ -1,21 +1,20 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { omitDefaultWorktreeMetaFieldsInMap } from '../../../../shared/worktree/metadata/meta-persisted-defaults'
-import { WORKTREE_METADATA_DOMAINS } from '../../profile-save-domains'
 import { serializeSelectiveProfileStateDomains } from './profile-state-authority-writes'
 import { fixture } from './profile-state-delayed-authority-fixture'
 import { WorkspaceSessionSaveBaseline } from './workspace-session-save-baseline'
 
 const LOCAL = 'repo-local::/fixture/local'
-const METADATA: readonly string[] = WORKTREE_METADATA_DOMAINS
+const NOW = 1_700_000_000_000
 
 describe('worktree metadata row patches', () => {
   let appDir = ''
   afterEach(() => {
+    vi.useRealTimers()
     rmSync(appDir, { recursive: true, force: true })
   })
 
@@ -51,91 +50,86 @@ describe('worktree metadata row patches', () => {
     ])
   })
 
-  it('saves one changed row through the writer, and the whole domain after a failed write', async () => {
+  it('saves whole what only the whole domain JSON writes byte for byte, and removes dropped rows', () => {
+    const baseline = new WorkspaceSessionSaveBaseline()
+    const acknowledged = (value: unknown) =>
+      baseline.acknowledge([baseline.capture('worktreeMeta', value, 'whole').candidate])
+    const patchOf = (value: unknown) => baseline.capture('worktreeMeta', value, 'patch').patch
+
+    acknowledged({ a: { comment: 'a' }, b: { comment: 'b' } })
+    expect(patchOf({ a: { comment: 'a' } })?.operations).toEqual([{ kind: 'remove', path: ['b'] }])
+    acknowledged({ a: { comment: 'a' } })
+    expect(patchOf({})?.operations).toEqual([{ kind: 'remove', path: ['a'] }])
+    expect(
+      serializeSelectiveProfileStateDomains({ worktreeMeta: {} }, new Set(['worktreeMeta']))
+    ).toEqual([{ domain: 'worktreeMeta', payload: '{}' }])
+
+    // Proxies and raw JSON are normalized across the whole domain, so those saves go whole.
+    acknowledged({ a: { comment: 'a' } })
+    expect(patchOf(new Proxy({ a: { comment: 'b' } }, {}))).toBeUndefined()
+    acknowledged({ a: { comment: 'a' } })
+    expect(patchOf({ a: new Proxy({ comment: 'b' }, {}) })).toBeUndefined()
+    acknowledged({ a: { comment: 'a' } })
+    expect(patchOf({ a: { comment: JSON.rawJSON('"b"') } })).toBeUndefined()
+    // Once such a whole save is acknowledged it leaves no baseline, so the next save is whole too.
+    acknowledged({ a: { comment: JSON.rawJSON('"b"') } })
+    expect(patchOf({ a: { comment: 'c' } })).toBeUndefined()
+  })
+
+  it('stores what a whole save stores, through a failed write and after it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(NOW)
     appDir = mkdtempSync(join(tmpdir(), 'orca-meta-row-patches-'))
     installFakeAppEnvironment({ getPath: () => appDir })
     const { store, authority, readState } = await fixture()
     const local = hostWorktreeTarget({ id: LOCAL, hostId: 'local' })
+    const twin = hostWorktreeTarget({ id: LOCAL, hostId: 'ssh:twin-host' })
     store.setWorktreeMeta(local, { comment: 'naïve 修复 ✓' })
-    store.setWorktreeMeta(hostWorktreeTarget({ id: LOCAL, hostId: 'ssh:twin-host' }), {
-      comment: 'twin'
-    })
+    store.setWorktreeMeta(twin, { instanceId: 'instance-twin', comment: 'twin' })
     store.setWorktreeMeta(
       hostWorktreeTarget({ id: 'repo-local::/fixture/second', hostId: 'local' }),
-      {
-        displayName: 'Second'
-      }
+      { instanceId: 'instance-second', displayName: 'Second' }
     )
     await store.flushPendingOrThrowAsync()
-
-    const saved = async () => {
-      authority.captures.length = 0
-      authority.patchCaptures.length = 0
-      await store.flushPendingOrThrowAsync()
-      return {
-        replaced: authority.captures
-          .flat()
-          .map(({ domain }) => domain)
-          .filter((domain) => METADATA.includes(domain))
-          .sort(),
-        patched: authority.patchCaptures
-          .flat()
-          .filter(({ operations }) => operations.length > 0)
-          .map(({ domain, operations }) => ({
-            domain,
-            operations: operations.map((operation) =>
-              operation.kind === 'set'
-                ? { ...operation, payload: JSON.parse(operation.payload).comment }
-                : operation
-            )
-          }))
-      }
-    }
-    const twin = hostWorktreeTarget({ id: LOCAL, hostId: 'ssh:twin-host' })
-    // The local row is regenerated from its locator row, so only the twin is stored by identity.
-    const [twinKey] = Object.keys(readState().worktreeMetaByIdentity)
-
     store.setWorktreeMeta(local, { comment: 'naïve 修复 ✓✓' })
-    expect(await saved()).toEqual({
-      replaced: [],
-      patched: [
-        {
-          domain: 'worktreeMeta',
-          operations: [{ kind: 'set', path: [LOCAL], payload: 'naïve 修复 ✓✓' }]
-        }
-      ]
-    })
+    await store.flushPendingOrThrowAsync()
     store.setWorktreeMeta(twin, { comment: 'twin, edited' })
-    expect(await saved()).toEqual({
-      replaced: [],
-      patched: [
-        {
-          domain: 'worktreeMetaByIdentity',
-          operations: [{ kind: 'set', path: [twinKey], payload: 'twin, edited' }]
-        }
+    await store.flushPendingOrThrowAsync()
+
+    const localRow = (comment: string) =>
+      `{"instanceId":"instance-local","projectId":"project-fixture","hostId":"local","projectHostSetupId":"setup-local","displayName":"Fixture local","comment":"${comment}","linkedPR":42,"isUnread":true,"isPinned":true,"sortOrder":1,"lastActivityAt":${NOW},"createdAt":${NOW}}`
+    const remoteRow = `{"instanceId":"instance-remote","projectId":"project-fixture","hostId":"ssh:build-host","projectHostSetupId":"setup-remote","displayName":"Fixture remote","comment":"Preserve this comment","linkedPR":42,"isUnread":true,"isPinned":true,"sortOrder":1,"lastActivityAt":${NOW},"createdAt":${NOW}}`
+    const secondRow = `{"instanceId":"instance-second","displayName":"Second","comment":"","isUnread":false,"sortOrder":${NOW},"lastActivityAt":0,"workspaceStatus":"in-progress","hostId":"local"}`
+    const stored = () => {
+      const state = readState()
+      return [
+        JSON.stringify(state.worktreeMeta),
+        JSON.stringify(state.worktreeMetaByIdentity),
+        JSON.stringify(state.worktreeIdentityAliases)
       ]
-    })
-    const stored = readState()
-    expect(twinKey).toContain('twin-host')
-    expect(
-      Object.values<{ comment: string }>(stored.worktreeMetaByIdentity).map((row) => row.comment)
-    ).toEqual(['twin, edited'])
-    // Byte for byte what a whole-domain save writes.
-    expect(JSON.stringify(stored.worktreeMeta)).toBe(
-      JSON.stringify(omitDefaultWorktreeMetaFieldsInMap(store.getAllWorktreeMeta()))
-    )
+    }
+    // Defaulted fields (linkedIssue, isArchived, ...) stay omitted; the local row is regenerated
+    // from its locator row, so only the twin is stored by identity.
+    const byIdentity = `{"wt2:ssh%3Atwin-host:instance-twin":{"instanceId":"instance-twin","displayName":"","comment":"twin, edited","isUnread":false,"sortOrder":${NOW},"lastActivityAt":0,"workspaceStatus":"in-progress","hostId":"ssh:twin-host"}}`
+    const aliases =
+      '{"local|repo-local::/fixture/local":["wt2:local:instance-local"],"ssh:twin-host|repo-local::/fixture/local":["wt2:ssh%3Atwin-host:instance-twin"],"local|repo-local::/fixture/second":["wt2:local:instance-second"]}'
+    expect(stored()).toEqual([
+      `{"${LOCAL}":${localRow('naïve 修复 ✓✓')},"repo-remote::/fixture/remote":${remoteRow},"repo-local::/fixture/second":${secondRow}}`,
+      byIdentity,
+      aliases
+    ])
 
     authority.failNextWrite()
     store.setWorktreeMeta(local, { comment: 'after failure' })
     await expect(store.flushPendingOrThrowAsync()).rejects.toThrow('profile_state_write_failed')
-    expect(await saved()).toEqual({
-      replaced: ['worktreeIdentityAliases', 'worktreeMeta', 'worktreeMetaByIdentity'],
-      patched: []
-    })
-    expect(readState().worktreeMeta[LOCAL].comment).toBe('after failure')
-
+    await store.flushPendingOrThrowAsync()
+    expect(stored()[0]).toContain(localRow('after failure'))
     store.setWorktreeMeta(local, { comment: 'patched again' })
-    expect((await saved()).replaced).toEqual([])
-    expect(readState().worktreeMeta[LOCAL].comment).toBe('patched again')
+    await store.flushPendingOrThrowAsync()
+    expect(stored()).toEqual([
+      `{"${LOCAL}":${localRow('patched again')},"repo-remote::/fixture/remote":${remoteRow},"repo-local::/fixture/second":${secondRow}}`,
+      byIdentity,
+      aliases
+    ])
   })
 })

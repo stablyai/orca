@@ -101,8 +101,13 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
   ) {
     const captured = structuredClone(replacements)
     const capturedRuns = structuredClone(runs)
+    // As the writer worker runs `write-automation`, so patched domains refresh its committed copy.
     await this.dispatch(
-      () => this.inner.writeSerializedAutomationRuns(captured, capturedRuns),
+      () =>
+        this.inner.writeSerializedDomains(captured, {
+          automationRunsAfter: capturedRuns,
+          patching: profileStateWriterPatching
+        }),
       true
     )
   }
