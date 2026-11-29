@@ -108,31 +108,24 @@ export function BotItemQuickReplyRows({
     }
     setChecked(next)
   }
-  // Every checked row, and any words typed, in the agent's order: one reply.
-  const sendChecked = (words = other.trim()): void => {
-    const picked = botItemPicksText(quickReplies, checked)
-    if (!picked) {
-      if (words) {
-        setOther('')
-        onOther(words)
-      }
-      return
-    }
-    setOther('')
-    setChecked(new Set())
-    onMultiPick([picked, words].filter(Boolean).join(', '))
-  }
-  const sendOther = (): void => {
+  const sendOther = (toBox: boolean): void => {
     const words = other.trim()
-    if (multi) {
-      // Picks and words go together; words alone answer as a plain reply.
-      sendChecked(words)
-      return
-    }
-    if (words) {
+    const picked = multi ? botItemPicksText(quickReplies, checked) : ''
+    if (toBox || picked) {
+      const answer = [picked, words].filter(Boolean).join(', ')
+      setOther('')
+      if (multi) {
+        setChecked(new Set())
+      }
+      if (toBox) {
+        onAnswerInBox(answer)
+      } else {
+        onMultiPick(answer)
+      }
+    } else if (words) {
       setOther('')
       onOther(words)
-    } else if (recommended) {
+    } else if (!multi && recommended) {
       pick(recommended)
     }
   }
@@ -275,14 +268,7 @@ export function BotItemQuickReplyRows({
                 return
               }
               event.preventDefault()
-              if (event.shiftKey || event.altKey) {
-                // The words go after the box's own draft, which stays.
-                const words = other.trim()
-                setOther('')
-                onAnswerInBox(words)
-              } else {
-                sendOther()
-              }
+              sendOther(event.shiftKey || event.altKey)
             }}
           />
           {other.trim() || (multi && checked.size > 0) ? (
@@ -290,7 +276,7 @@ export function BotItemQuickReplyRows({
               type="button"
               aria-label={t('bots.items.ask.sendOther', 'Send answer')}
               className="shrink-0 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-              onClick={sendOther}
+              onClick={() => sendOther(false)}
             >
               <Key label="↵" />
             </button>

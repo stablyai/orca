@@ -54,6 +54,35 @@ it('checks several rows of a pick-several question before sending them as one an
   expect(rowButton(container, 'A').getAttribute('aria-pressed')).toBe('false')
 })
 
+it.each(['shiftKey', 'altKey'])(
+  'moves the checked answer and its Other words into the box with %s',
+  (modifier) => {
+    const onAnswerInBox = vi.fn()
+    const onMultiPick = vi.fn()
+    const { container } = render(
+      <BotItemQuickReplyRows
+        question="Which?"
+        quickReplies={replies}
+        multi
+        onPick={() => {}}
+        onMultiPick={onMultiPick}
+        onOther={() => {}}
+        onAnswerInBox={onAnswerInBox}
+      />
+    )
+    fireEvent.click(rowButton(container, 'C'))
+    fireEvent.click(rowButton(container, 'A'))
+    const field = container.querySelector('input')!
+    fireEvent.change(field, { target: { value: 'note' } })
+    fireEvent.keyDown(field, { key: 'Enter', [modifier]: true })
+    expect(onAnswerInBox.mock.calls).toEqual([['A, C, note']])
+    expect(onMultiPick).not.toHaveBeenCalled()
+    expect(rowButton(container, 'A').getAttribute('aria-pressed')).toBe('false')
+    expect(rowButton(container, 'C').getAttribute('aria-pressed')).toBe('false')
+    expect(field.value).toBe('')
+  }
+)
+
 it('still answers a single-pick question on the first click', () => {
   const onPick = vi.fn()
   const { container } = render(

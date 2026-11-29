@@ -70,6 +70,36 @@ describe('botItemPickedLabels', () => {
     }
   })
 
+  it('prefers an option the writer can reproduce before trying legacy click order', () => {
+    const options = ['A', 'B', 'B, A', 'C'].map((label) => ({ label, recommended: false }))
+    const shape = {
+      body: '',
+      decisions: [{ question: 'Pick?', multi: true as const, replies: options }]
+    }
+    const words = botItemPicksText(options, new Set(['B, A', 'C']))
+    expect([...botItemPickedLabels(options, words)!]).toEqual(['B, A', 'C'])
+    expect(botItemPickedReplies(shape, { text: words })[0]?.map(({ label }) => label)).toEqual([
+      'B, A',
+      'C'
+    ])
+    expect([...botItemPickedLabels(options, 'C, B')!]).toEqual(['C', 'B'])
+  })
+
+  it('reads a comma label once instead of consuming its shorter prefix twice', () => {
+    const options = ['A', 'A, A', 'B'].map((label) => ({ label, recommended: false }))
+    const shape = {
+      body: '',
+      decisions: [{ question: 'Pick?', multi: true as const, replies: options }]
+    }
+    const words = botItemPicksText(options, new Set(['A, A', 'B']))
+    expect([...botItemPickedLabels(options, words)!]).toEqual(['A, A', 'B'])
+    expect(botItemPickedReplies(shape, { text: words })[0]?.map(({ label }) => label)).toEqual([
+      'A, A',
+      'B'
+    ])
+    expect(botItemPickedReplies(shape, { text: 'B, B' })[0]).toEqual([])
+  })
+
   it('backs off a label that is another label’s prefix', () => {
     const odd = [
       { label: 'Retry', recommended: false },

@@ -7,10 +7,15 @@ import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { botItemAskText, botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
 import {
   botItemHeldAnswer,
+  readBotItemHeldAnswers,
   writeBotItemHeldAnswers
 } from '../../../../../shared/bots/bot-item-held-answers'
-import { writeNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
-import { botItemHeldAnswersScope } from './bot-item-held-answers'
+import type { BotItemPendingIntent } from '../../../../../shared/bots/bot-item-pending-comments'
+import {
+  readNativeChatDraftCache,
+  writeNativeChatDraftCache
+} from '../../native-chat/drafts/native-chat-draft-views'
+import { botItemClearDeliveredAnswers, botItemHeldAnswersScope } from './bot-item-held-answers'
 import { BotItemQuestionStep } from './BotItemQuestionStep'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 
@@ -57,12 +62,16 @@ function card(uid: string, held: (string | null)[], firstMulti = true) {
   setHeld(held)
   const posts: { text: string; skipped?: readonly number[] }[] = []
   const batches: (string | null)[][] = []
+  let delivered: BotItemPendingIntent | undefined
   function Card({ reply }: { reply?: BotItemEvent }) {
     const state = useBotItemQuestionSteps(
       fixtureCos,
       item,
       reply ? [asking, reply] : [asking],
-      (text, _paths, _id, _plain, _skills, skipped) => posts.push({ text, skipped }),
+      (text, _paths, _id, _plain, _skills, skipped, intent) => {
+        posts.push({ text, skipped })
+        delivered = intent
+      },
       []
     )
     const steps = state.steps!
@@ -86,6 +95,17 @@ function card(uid: string, held: (string | null)[], firstMulti = true) {
     container: view.container,
     posts,
     batches,
+    heldWords: () =>
+      readBotItemHeldAnswers(shape, readNativeChatDraftCache(scope)).map(
+        (answer) => answer?.words ?? null
+      ),
+    deliver: () => {
+      if (!delivered) {
+        throw new Error('No posted answer to deliver')
+      }
+      const intent = delivered
+      act(() => botItemClearDeliveredAnswers(scope, intent))
+    },
     holdNewAnswer: () => act(() => setHeld(['B', null])),
     postNewAnswer: () =>
       view.rerender(
@@ -203,6 +223,9 @@ it('posts only the other held answer when a reopened line was cleared', () => {
   fireEvent.click(row(view.container, 'A', true))
   fireEvent.click(sendButton(view.container))
   expect(view.posts).toEqual([{ text: `${second} → Yes`, skipped: [0] }])
+  expect(view.heldWords()).toEqual([null, 'Yes'])
+  view.deliver()
+  expect(view.heldWords()).toEqual([null, null])
 })
 
 it('sends a checked partial answer once and skips the unanswered line', () => {

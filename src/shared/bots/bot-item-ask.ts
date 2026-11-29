@@ -186,21 +186,26 @@ export function botItemPickedLabels(
 ): Set<string> | null {
   const words = answer.trim()
   const picked = new Set<string>()
-  const match = (at: number): boolean => {
-    for (const { label } of replies) {
+  const match = (at: number, from: number, ordered: boolean): boolean => {
+    for (let index = from; index < replies.length; index++) {
+      const { label } = replies[index]!
       if (picked.has(label) || !words.startsWith(label, at)) {
         continue
       }
       const end = at + label.length
       picked.add(label)
-      if (end === words.length || (words.startsWith(', ', end) && match(end + 2))) {
+      if (
+        end === words.length ||
+        (words.startsWith(', ', end) && match(end + 2, ordered ? index + 1 : 0, ordered))
+      ) {
         return true
       }
       picked.delete(label)
     }
     return false
   }
-  return words && match(0) ? picked : null
+  // Prefer a selection the writer can reproduce. Older held answers may use click order.
+  return words && (match(0, 0, true) || match(0, 0, false)) ? picked : null
 }
 
 // Each ask's heads, worked out once: matching runs per line, per option, per question.
@@ -303,33 +308,8 @@ function multiPicks(
   const line = shape.decisions.length > 1 ? lines.find((at) => headOf(at)) : lines[0]
   const head = line === undefined ? undefined : headOf(line)
   const words = (head ? line?.slice(head.length).trim() : line) ?? ''
-  const picks = words ? labelRun(words, 0, decision.replies, new Set()) : null
-  return picks ? decision.replies.filter((option) => picks.includes(option)) : []
-}
-
-/** `words` from `at` as whole option labels joined by ", ", or null: a label may hold ", " itself.
- *  `dead` holds the offsets already known not to read, so labels sharing prefixes stay linear. */
-function labelRun(
-  words: string,
-  at: number,
-  options: readonly BotItemQuickReply[],
-  dead: Set<number>
-): BotItemQuickReply[] | null {
-  for (const option of options) {
-    if (words.length - at === option.label.length && words.startsWith(option.label, at)) {
-      return [option]
-    }
-    const next = at + option.label.length + 2
-    const rest =
-      words.startsWith(`${option.label}, `, at) && !dead.has(next)
-        ? labelRun(words, next, options, dead)
-        : null
-    if (rest) {
-      return [option, ...rest]
-    }
-  }
-  dead.add(at)
-  return null
+  const labels = botItemPickedLabels(decision.replies, words)
+  return labels ? decision.replies.filter((option) => labels.has(option.label)) : []
 }
 
 /** The open question as views get it with the item, so the hover card never waits on its event's
