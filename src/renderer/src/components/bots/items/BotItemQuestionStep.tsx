@@ -127,8 +127,9 @@ export function BotItemQuestionStep({
     moveFocus.current = true
   }
   /** The shown line's Other… words, held as its answer before another line shows or Send posts, so
-   *  only the shown line ever has words not held. True when they were. */
-  const holdDraft = (): boolean => {
+   *  only the shown line ever has words not held. True when they were. `holdOnly` (Change): held,
+   *  never posted, though they fill the last open line, as the line changed waits for its new answer. */
+  const holdDraft = (holdOnly = false): boolean => {
     if (shown === undefined || !draft) {
       return false
     }
@@ -136,7 +137,7 @@ export function BotItemQuestionStep({
     if (botItemHeldAnswerIsReply(picks[shown], draft)) {
       return false
     }
-    steps.pick(shown, draft)
+    steps.pick(shown, draft, holdOnly)
     return true
   }
   const change = (index: number, pick: BotItemHeldAnswer): void => {
@@ -152,14 +153,14 @@ export function BotItemQuestionStep({
     ) {
       // The shown Other… words are held first; the box takes the answer once that shows, as two
       // writes in one click would race.
-      if (holdDraft()) {
+      if (holdDraft(true)) {
         afterHold.current = { kind: 'restore', index, pick }
       } else {
         ownWords(index, pick)
       }
       return
     }
-    holdDraft()
+    holdDraft(true)
     if (!reply) {
       setDraft(index, pick.words)
     }
