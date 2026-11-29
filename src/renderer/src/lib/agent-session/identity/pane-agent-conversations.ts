@@ -1,4 +1,6 @@
 import type { AgentProviderSessionMetadata } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
+import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 import type {
   AgentStatusEntry,
   AgentType
@@ -151,16 +153,19 @@ export function collectAgentPaneConversations<Agent extends AgentType>(
         )
       }
     : options.tab
+  // A viewed teammate's panes are theirs: this window names and titles none of them.
   const partitions = addressed
-    ? [
-        [
-          addressed.worktreeId,
-          (state.tabsByWorktree[addressed.worktreeId] ?? []).filter(
-            (tab) => tab.id === addressed.tabId
-          )
-        ] as const
-      ]
-    : Object.entries(state.tabsByWorktree)
+    ? isPersonWorkspaceKey(addressed.worktreeId)
+      ? []
+      : [
+          [
+            addressed.worktreeId,
+            (state.tabsByWorktree[addressed.worktreeId] ?? []).filter(
+              (tab) => tab.id === addressed.tabId
+            )
+          ] as const
+        ]
+    : ownWorkspaceEntries(state.tabsByWorktree)
   const tabsById = new Map<string, ConversationTab>()
   for (const [worktreeId, tabs] of partitions) {
     for (const tab of tabs) {

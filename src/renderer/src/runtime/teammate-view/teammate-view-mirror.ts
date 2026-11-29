@@ -61,6 +61,11 @@ function draw(key: PersonWorkspaceKey, snapshot: RuntimeMobileSessionTabsResult)
 function erase(key: PersonWorkspaceKey, last: RuntimeMobileSessionTabsResult | null): void {
   pageTabIdsByView.delete(key)
   applyClientHostedBrowserRows({ worktreeId: key, rows: [] })
+  const state = useAppStore.getState()
+  const viewKeys = new Set<string>([
+    key,
+    ...(state.unifiedTabsByWorktree[key] ?? []).flatMap((tab) => [tab.id, tab.entityId])
+  ])
   if (last) {
     draw(key, {
       worktree: key,
@@ -72,11 +77,12 @@ function erase(key: PersonWorkspaceKey, last: RuntimeMobileSessionTabsResult | n
       tabs: []
     })
   }
-  forgetWorkspaceKey(key)
+  forgetViewKeys(viewKeys)
 }
 
-/** The projection keeps a few per-workspace picks (layout, active group); a view's go. */
-function forgetWorkspaceKey(key: PersonWorkspaceKey): void {
+/** The projection keeps a few per-workspace picks (layout, active group) and per-tab marks (a
+ *  recently closed tab); a view's go, by its workspace key and its tabs' ids. */
+function forgetViewKeys(keys: ReadonlySet<string>): void {
   useAppStore.setState((state) => {
     const patch: Record<string, unknown> = {}
     for (const [field, value] of Object.entries(state)) {
@@ -85,10 +91,16 @@ function forgetWorkspaceKey(key: PersonWorkspaceKey): void {
         typeof value === 'object' &&
         !Array.isArray(value) &&
         !(value instanceof Map) &&
-        Object.hasOwn(value, key)
+        Object.keys(value).some((name) => keys.has(name))
       ) {
-        patch[field] = Object.fromEntries(Object.entries(value).filter(([name]) => name !== key))
+        patch[field] = Object.fromEntries(Object.entries(value).filter(([name]) => !keys.has(name)))
       }
+    }
+    // A tab picked in the view is gone with it: the Home's own pick stands again.
+    if (state.activeTabId && keys.has(state.activeTabId)) {
+      patch.activeTabId = state.activeWorktreeId
+        ? (state.activeTabIdByWorktree[state.activeWorktreeId] ?? null)
+        : null
     }
     return Object.keys(patch).length > 0 ? patch : state
   })

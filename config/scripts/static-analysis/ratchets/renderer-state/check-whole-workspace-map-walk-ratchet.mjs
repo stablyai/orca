@@ -21,11 +21,16 @@ const WORKSPACE_MAPS = [
   'openFilesByWorktree',
   'activeTabIdByWorktree',
   'activeGroupIdByWorktree',
-  'activeTabTypeByWorktree'
+  'activeTabTypeByWorktree',
+  // Keyed by tab, but a view's terminal tabs sit in them too.
+  'ptyIdsByTabId',
+  'terminalLayoutsByTabId',
+  'pendingReconnectPtyIdByTabId'
 ]
-// `Object.values(state.tabsByWorktree)`, `Object.keys(s?.groupsByWorktree ?? {})`.
+// `Object.values(state.tabsByWorktree)`, `Object.keys(s?.groupsByWorktree ?? {})`,
+// `Object.values(get().unifiedTabsByWorktree)`, `Object.values(useAppStore.getState().ptyIdsByTabId)`.
 const WALK = new RegExp(
-  String.raw`Object\.(?:keys|values|entries)\(\s*(?:[\w$]+\??\.)*(?:${WORKSPACE_MAPS.join('|')})\b`,
+  String.raw`Object\.(?:keys|values|entries)\(\s*(?:[\w$]+(?:\(\))?\??\.)*(?:${WORKSPACE_MAPS.join('|')})\b`,
   'g'
 )
 

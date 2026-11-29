@@ -3,31 +3,76 @@
 import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 import type { WorkspaceSessionSnapshot } from './workspace-session'
 
-/** Records keyed by workspace. */
-const BY_WORKSPACE = [
-  'tabsByWorktree',
-  'activeTabIdByWorktree',
-  'activeFileIdByWorktree',
-  'activeTabTypeByWorktree',
-  'browserTabsByWorktree',
-  'activeBrowserTabIdByWorktree',
-  'unifiedTabsByWorktree',
-  'groupsByWorktree',
-  'layoutByWorktree',
-  'activeGroupIdByWorktree',
-  'lastVisitedAtByWorktreeId',
-  'defaultTerminalTabsAppliedByWorktreeId'
-] as const satisfies readonly (keyof WorkspaceSessionSnapshot)[]
+/** How a view's state sits in each saved field. A new session field fails to compile until it is
+ *  classified here: `by-workspace` and `by-terminal-tab` records drop the view's keys, `own` fields
+ *  never hold a view, and `filtered` fields are handled one by one below. */
+const FIELD_ROLES = {
+  activeRepoId: 'own',
+  activeWorkspaceKey: 'own',
+  activeWorkspaceExecutionHostId: 'own',
+  activeWorktreeId: 'own',
+  activeTabId: 'filtered',
+  tabsByWorktree: 'by-workspace',
+  ptyIdsByTabId: 'by-terminal-tab',
+  terminalLayoutsByTabId: 'by-terminal-tab',
+  localOnlyScrollbackByTabId: 'by-terminal-tab',
+  activeTabIdByWorktree: 'by-workspace',
+  openFiles: 'filtered',
+  // Saved only for files in `openFiles`, which drops the view's.
+  editorDrafts: 'own',
+  markdownFrontmatterVisible: 'own',
+  activeFileIdByWorktree: 'by-workspace',
+  activeTabTypeByWorktree: 'by-workspace',
+  browserTabsByWorktree: 'by-workspace',
+  browserPagesByWorkspace: 'filtered',
+  browserAnnotationsByPageId: 'filtered',
+  activeBrowserTabIdByWorktree: 'by-workspace',
+  // A viewed page is a row placed on their computer: it never navigates here.
+  browserUrlHistory: 'own',
+  workspaceDocHistory: 'filtered',
+  remoteBrowserPageHandlesByPageId: 'filtered',
+  unifiedTabsByWorktree: 'by-workspace',
+  groupsByWorktree: 'by-workspace',
+  layoutByWorktree: 'by-workspace',
+  activeGroupIdByWorktree: 'by-workspace',
+  sshConnectionStates: 'own',
+  repos: 'own',
+  worktreesByRepo: 'own',
+  lastKnownRelayPtyIdByTabId: 'by-terminal-tab',
+  lastVisitedAtByWorktreeId: 'by-workspace',
+  defaultTerminalTabsAppliedByWorktreeId: 'by-workspace',
+  sleepingAgentSessionsByPaneKey: 'filtered',
+  clientHostedBrowserCloseIntentsByEnvironment: 'filtered',
+  pairedTerminalTabCloseIntentsByEnvironment: 'filtered',
+  pendingReconnectPtyIdByTabId: 'by-terminal-tab',
+  deferredSshSessionIdsByTabId: 'by-terminal-tab',
+  strandedEditorDrafts: 'by-workspace'
+} as const satisfies Record<
+  keyof WorkspaceSessionSnapshot,
+  'own' | 'by-workspace' | 'by-terminal-tab' | 'filtered'
+>
 
-/** Records keyed by a terminal tab. */
-const BY_TERMINAL_TAB = [
-  'ptyIdsByTabId',
-  'terminalLayoutsByTabId',
-  'localOnlyScrollbackByTabId',
-  'lastKnownRelayPtyIdByTabId',
-  'pendingReconnectPtyIdByTabId',
-  'deferredSshSessionIdsByTabId'
-] as const satisfies readonly (keyof WorkspaceSessionSnapshot)[]
+export const TEAMMATE_VIEW_SESSION_FIELDS = Object.keys(FIELD_ROLES)
+
+type FieldRoles = typeof FIELD_ROLES
+type FieldsWith<Role> = {
+  [Field in keyof FieldRoles]: FieldRoles[Field] extends Role ? Field : never
+}[keyof FieldRoles]
+
+function isSessionField(field: string): field is keyof FieldRoles {
+  return Object.hasOwn(FIELD_ROLES, field)
+}
+
+function fieldsWithRole<Role extends 'by-workspace' | 'by-terminal-tab'>(
+  role: Role
+): FieldsWith<Role>[] {
+  return Object.keys(FIELD_ROLES).filter(
+    (field): field is FieldsWith<Role> => isSessionField(field) && FIELD_ROLES[field] === role
+  )
+}
+
+const BY_WORKSPACE = fieldsWithRole('by-workspace')
+const BY_TERMINAL_TAB = fieldsWithRole('by-terminal-tab')
 
 /** The projection keys its ledgers for a view by this owner name (teammate-view-mirror.ts). */
 const VIEW_OWNER_PREFIX = 'teammate-view:'
@@ -42,6 +87,10 @@ function without<T>(
   return Object.fromEntries(Object.entries(record).filter(([key]) => !drop(key)))
 }
 
+function isViewedDoc(entry: { docLocation: { worktreeId: string } }): boolean {
+  return isPersonWorkspaceKey(entry.docLocation.worktreeId)
+}
+
 /** The snapshot with every viewed teammate workspace taken out; the same object when none is open. */
 export function withoutTeammateViews<T extends WorkspaceSessionSnapshot>(snapshot: T): T {
   const views = Object.keys(snapshot.unifiedTabsByWorktree)
@@ -49,7 +98,8 @@ export function withoutTeammateViews<T extends WorkspaceSessionSnapshot>(snapsho
     .filter((key) => isPersonWorkspaceKey(key))
   if (
     views.length === 0 &&
-    !snapshot.openFiles.some((file) => isPersonWorkspaceKey(file.worktreeId))
+    !snapshot.openFiles.some((file) => isPersonWorkspaceKey(file.worktreeId)) &&
+    !snapshot.workspaceDocHistory?.some(isViewedDoc)
   ) {
     return snapshot
   }
@@ -96,10 +146,7 @@ export function withoutTeammateViews<T extends WorkspaceSessionSnapshot>(snapsho
     pageIds.has(id)
   )
   next.openFiles = snapshot.openFiles.filter((file) => !fileIds.has(file.id))
-  next.editorDrafts = without(snapshot.editorDrafts, (id) => fileIds.has(id))
-  next.markdownFrontmatterVisible = without(snapshot.markdownFrontmatterVisible, (id) =>
-    fileIds.has(id)
-  )
+  next.workspaceDocHistory = snapshot.workspaceDocHistory?.filter((entry) => !isViewedDoc(entry))
   next.sleepingAgentSessionsByPaneKey = without(
     snapshot.sleepingAgentSessionsByPaneKey,
     (paneKey) => terminalTabIds.has(paneKey.split(':')[0] ?? '')

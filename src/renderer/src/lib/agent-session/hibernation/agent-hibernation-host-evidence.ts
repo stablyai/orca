@@ -72,7 +72,7 @@ export function getRuntimeLivenessTargetWorktrees(
     ? Object.hasOwn(state.tabsByWorktree, targetWorktreeId)
       ? [targetWorktreeId]
       : []
-    : ownWorkspaceKeys(state.tabsByWorktree)
+    : Object.keys(state.tabsByWorktree)
   for (const worktreeId of worktreeIds) {
     const owner = targetOwner ?? resolveAgentHibernationRuntimeOwner(state, worktreeId)
     if (owner.kind !== 'non-runtime') {
