@@ -143,6 +143,7 @@ export function useAgentHistoryHandoff(args: {
       args.worktreeId,
       args.worktrees,
       claimOwnership,
+      hostUpdateLine,
       client,
       connState,
       fail,
