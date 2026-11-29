@@ -1117,7 +1117,8 @@
       "updateMessage": "This screen needs a newer Orca on your phone or on {{host}}.",
       "updateMessageNoHost": "This screen needs a newer Orca.",
       "serverTitle": "Can’t reach this server",
-      "serverMessage": "Your phone can’t reach this workspace’s server through {{host}}."
+      "serverMessage": "Your phone can’t reach this workspace’s server through {{host}}.",
+      "updateFeature": "This screen needs a newer version."
     },
     "downloadProgress": {
       "megabytes": "{{received}} of {{total}} MB"
@@ -1553,16 +1554,15 @@
     },
     "protocolBlockScreen": {
       "updateMobileTitle": "Update Orca Mobile",
-      "updateDesktopTitle": "Update Orca on this host",
       "refreshWorkspaceTitle": "Refresh the mobile workspace",
       "refreshWorkspaceBody": "The workspace cached for this host is older than the host expects. Reconnect to this host to download the current one.",
+      "desktopUpdateFeature": "This phone needs a newer Orca there. On the computer, open Orca and check for updates.",
       "mobileTooOldAppStore": "This host needs a newer Orca Mobile app. Update Orca Mobile from the App Store, then try this host again.",
       "mobileTooOldGooglePlay": "This host needs a newer Orca Mobile app. Update Orca Mobile from Google Play, then try this host again.",
       "mobileTooOldGitHubReleases": "This host needs a newer Orca Mobile app. Update Orca Mobile from GitHub Releases, then try this host again.",
       "workspaceNeedsUpdateAppStore": "This host's mobile workspace needs a newer Orca Mobile app. Update Orca Mobile from the App Store, then try this host again.",
       "workspaceNeedsUpdateGooglePlay": "This host's mobile workspace needs a newer Orca Mobile app. Update Orca Mobile from Google Play, then try this host again.",
       "workspaceNeedsUpdateGitHubReleases": "This host's mobile workspace needs a newer Orca Mobile app. Update Orca Mobile from GitHub Releases, then try this host again.",
-      "desktopTooOldBody": "Orca on this host is too old for your current Orca Mobile app. Update Orca there, then try this host again.",
       "openAppStore": "Open App Store",
       "openGooglePlay": "Open Google Play",
       "openGitHubReleases": "Open GitHub Releases",

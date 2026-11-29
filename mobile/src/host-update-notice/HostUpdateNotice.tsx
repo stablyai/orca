@@ -5,7 +5,7 @@ import { useGlobalSearchParams } from 'expo-router'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { firstParam } from '../navigation/route-param-reader'
 import { CircleArrowUp } from 'lucide-react-native'
-import { MobileStateView } from '../components/feedback/MobileStateView'
+import { MobileStateView, type MobileStateAction } from '../components/feedback/MobileStateView'
 import { useOptionalHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { ListRow } from '../components/list/ListGroup'
 import { useHostProfile } from '../host-catalog/use-host-profile'
@@ -94,8 +94,11 @@ export function HostUpdateNotice(props: {
   computer?: boolean
   /** The computer's name when the screen already has it. */
   hostName?: string
-  /** A screen's own way to look again once the computer is updated, e.g. Check again. */
+  /** A screen's own second action beside Update, e.g. Check again once the computer is updated, or Back. */
   recheck?: { label: string; onPress: () => void } | null
+  /** The phone can't talk to this computer's Orca at all (its connection is refused), so Edit
+   *  computer can't open either: this action shows in place of Update. */
+  unreachable?: MobileStateAction
   bottomInset?: number
 }) {
   const t = useMobileTranslation()
@@ -105,6 +108,7 @@ export function HostUpdateNotice(props: {
     ...(props.hostName ? { hostName: props.hostName } : {})
   })
   const title = t('host.updateNotice.title', 'Update Orca on {{host}}', { host: target.name })
+  const primary = props.unreachable ?? target.action
   if (props.variant === 'row') {
     return (
       <ListRow
@@ -121,8 +125,8 @@ export function HostUpdateNotice(props: {
       icon={CircleArrowUp}
       title={title}
       message={props.feature}
-      action={target.action ?? props.recheck ?? null}
-      secondaryAction={target.action ? (props.recheck ?? null) : null}
+      action={primary ?? props.recheck ?? null}
+      secondaryAction={primary ? (props.recheck ?? null) : null}
       {...(props.bottomInset !== undefined ? { bottomInset: props.bottomInset } : {})}
     />
   )
