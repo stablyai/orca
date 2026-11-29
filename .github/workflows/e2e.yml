@@ -162,10 +162,12 @@ jobs:
 
       - wait: e2e-cli
 
-      # After the Electron build: it clears out/, and the CLI shares out/main.
+      # After the Electron build: it clears out/, and the CLI shares out/main. Specs serve no phone page, so a placeholder fills it.
       - name: Build orcad
         if: inputs.build_orcad
-        run: pnpm run build:orcad
+        run: |
+          node config/scripts/build/mobile-web-app/write-placeholder-mobile-web-bundle.mjs
+          pnpm run build:orcad
 
       - name: Check shared native runtime action
         id: native-runtime-action
