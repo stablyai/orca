@@ -53,7 +53,7 @@ export class UsageHistoryRecorder {
   private saveTimer: ReturnType<typeof setTimeout> | null = null
   private saving: Promise<void> | null = null
   private dirty = false
-  private readonly lastReadingAt = new Map<string, number>()
+  private readonly lastReadingAt = new Map<string, { at: number; account: string }>()
   // Readings before the file loads replay onto it, so a restored reading cannot replace saved history.
   private pending: { state: UsageState; now: number }[] | null = []
   /** Settles once the saved history has been loaded and any earlier readings replayed onto it. */
@@ -87,17 +87,18 @@ export class UsageHistoryRecorder {
     let changed = false
     for (const [slotKey, limits] of Object.entries(state)) {
       // Only fresh successful readings: an error keeps the last windows, which are not a new reading.
-      if (
-        !limits ||
-        limits.status !== 'ok' ||
-        this.lastReadingAt.get(slotKey) === limits.updatedAt
-      ) {
+      if (!limits || limits.status !== 'ok') {
         continue
       }
-      this.lastReadingAt.set(slotKey, limits.updatedAt)
       // Keyed by the provider id mobile reads, so the graph finds its window whatever the state slot is called.
       const provider = limits.provider
       const account = usageReadingAccountKey(limits)
+      // Same millisecond from two accounts is two readings. The next poll is not a correction for the one we dropped.
+      const previous = this.lastReadingAt.get(slotKey)
+      if (previous?.at === limits.updatedAt && previous.account === account) {
+        continue
+      }
+      this.lastReadingAt.set(slotKey, { at: limits.updatedAt, account })
       if (!this.activeAccounts.has(provider) && account !== '') {
         this.adoptUnattributedSeries(provider, account)
       }
