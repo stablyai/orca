@@ -17,13 +17,12 @@ export class BotTidyUpSlots {
   /** Bots with a tidy-up under way in this process, waiting for a slot included. */
   private readonly held = new Set<string>()
 
-  /** `changed`: the bot's tidy-up began or ended here, so its view reads again. */
+  /** `changed`: the bot's Tidy now began waiting or its run ended, so its view reads again. */
   constructor(private readonly changed: (botId: string) => void) {}
 
   /** One run of the bot's at a time: held from before anything is awaited until it ends. */
   hold(botId: string): void {
     this.held.add(botId)
-    this.changed(botId)
   }
 
   drop(botId: string): void {
@@ -40,17 +39,27 @@ export class BotTidyUpSlots {
     return this.queued.has(botId)
   }
 
+  /** A Tidy now waits for its slot: shown as running, since it was asked for and goes next. A
+   *  nightly run waiting is not, so its Tidy now stays there to move it ahead. */
+  waitingNow(botId: string): boolean {
+    return this.queued.get(botId)?.now === true
+  }
+
   /** The bot's waiting run becomes a Tidy now and goes next. */
   promote(botId: string): void {
     const turn = this.queued.get(botId)
     if (turn) {
       turn.now = true
+      this.changed(botId)
     }
   }
 
   /** Waits for a slot; its release is safe to call more than once. */
   async take(botId: string, turn: TidyUpTurn): Promise<() => void> {
     this.queued.set(botId, turn)
+    if (turn.now) {
+      this.changed(botId)
+    }
     try {
       return await this.semaphore.acquire(() => (turn.now ? 0 : 1))
     } finally {

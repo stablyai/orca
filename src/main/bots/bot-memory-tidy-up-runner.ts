@@ -200,17 +200,6 @@ export class BotTidyUpRunner {
         return
       }
       chatCount = chats.length
-      const memory = (await this.deps.fs.readText(join(folder, 'MEMORY.md'))) ?? ''
-      const files = await this.deps.memoryFiles(folder)
-      // The marker counts by being there: its contents are never read.
-      const pilot = (await this.deps.fs.statFile(join(folder, TIDY_UP_OPS_PILOT_FILE))) !== null
-      // A pilot bot never falls back to the whole-file reply: it waits until its file fits.
-      if (pilot && !memoryFitsOps(memory)) {
-        this.change(bot.id, (state) => beginTidyUp(state, sessionId, startedAt))
-        begun = true
-        ended = { error: TIDY_UP_FAILURES.notListLines, alerted: false }
-        return
-      }
       // Tidy now goes ahead of scheduled runs still waiting; only the run itself holds a slot.
       releaseSlot = await this.slots.take(bot.id, waiting)
       // The bot as it is after reading and the wait, as near the start as it can be: an owner
@@ -222,6 +211,18 @@ export class BotTidyUpRunner {
           ? !this.idle(current)
           : !this.scheduledMayStart(current, this.deps.now(), sessionId))
       ) {
+        return
+      }
+      // Memory is read with the slot held, so a long wait never works from an old copy.
+      const memory = (await this.deps.fs.readText(join(folder, 'MEMORY.md'))) ?? ''
+      const files = await this.deps.memoryFiles(folder)
+      // The marker counts by being there: its contents are never read.
+      const pilot = (await this.deps.fs.statFile(join(folder, TIDY_UP_OPS_PILOT_FILE))) !== null
+      // A pilot bot never falls back to the whole-file reply: it waits until its file fits.
+      if (pilot && !memoryFitsOps(memory)) {
+        this.change(bot.id, (state) => beginTidyUp(state, sessionId, startedAt))
+        begun = true
+        ended = { error: TIDY_UP_FAILURES.notListLines, alerted: false }
         return
       }
       startedAt = this.deps.now()
