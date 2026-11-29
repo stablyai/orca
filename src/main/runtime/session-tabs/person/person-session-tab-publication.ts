@@ -116,7 +116,7 @@ export abstract class OrcaRuntimeWithPersonSessionTabs extends OrcaRuntimeWithRu
       this.clientSessionTabSelections.hydrate(persisted)
     }
     getRuntimeBrowserPageRegistry(this).setHolderLookup((pageId) =>
-      heldPageOf(this.heldTerminals, this.store, pageId)
+      heldPageOf(this.heldPageStarts, this.store, pageId)
     )
     const bots = () => this.store?.getBots?.() ?? []
     this.clientSessionTabSelections.setPersistListener(() => this.persistSessionTabLists())
@@ -138,7 +138,7 @@ export abstract class OrcaRuntimeWithPersonSessionTabs extends OrcaRuntimeWithRu
     )
   }
 
-  protected readonly heldTerminals = new HeldPageStarts()
+  protected readonly heldPageStarts = new HeldPageStarts()
 
   /** Chat tabs titled for the list's reader (`readerOfTabList`), and their Home pinned: the host's
    *  list (the owner's), or a teammate's own (theirs, its chats named as their Home). */

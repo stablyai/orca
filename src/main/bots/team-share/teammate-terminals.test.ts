@@ -264,7 +264,7 @@ it('tells only a terminal’s own list’s devices of its bells and titles', asy
     expect(r.runtime['countTerminalSideEffectConsumingClientEventListeners']()).toBeGreaterThan(2)
   )
   for (const ptyId of [mates.ptyId, owners.ptyId]) {
-    r.runtime.onPtyData(ptyId, '\x1b]0;Build\x1b\\\x07', Date.now())
+    r.runtime.onPtyData(ptyId, '\x1b]0;Build\x1b\\\x07', 1_794_657_600_000)
   }
   await vi.waitFor(() => expect(owners$()).toContain(owners.ptyId))
   // Their own terminal's title reaches their own devices, naming the Home they address.

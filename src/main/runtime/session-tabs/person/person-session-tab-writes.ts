@@ -86,7 +86,7 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
       throw new Error('teammate_tab_list_required')
     }
     const browserPageId = params.page ?? randomUUID()
-    const created = await this.heldTerminals.whileStarting(browserPageId, listHolder, () =>
+    const created = await this.heldPageStarts.whileStarting(browserPageId, listHolder, () =>
       this.browserTabCreate({ ...params, worktree: `id:${home}`, page: browserPageId }, caller)
     )
     if (params.activate !== false) {

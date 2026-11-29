@@ -23,6 +23,9 @@ const paneOf = (terminalTabId: string) => {
 
 const homeRecord = (r: Rig) => r.profile.getFolderWorkspace(r.home.slice('folder:'.length))
 
+/** A use well after any the rig's own opens noted, so no throttle window hides it. */
+const USED_AT = 4_102_444_800_000
+
 it('keeps a teammate’s own terminal off the owner’s terminal use and activity facts', async () => {
   const r = await rig()
   const facts = requireSwitchedOn(r.runtime.sidebarFacts)
@@ -35,9 +38,9 @@ it('keeps a teammate’s own terminal off the owner’s terminal use and activit
   try {
     // Opening or typing in their terminal is not the owner's use of the Home.
     const before = homeRecord(r)?.lastTerminalUseAt
-    facts.terminalUse.noteTerminalUse(mates.ptyId, Date.now() + 60_000)
+    facts.terminalUse.noteTerminalUse(mates.ptyId, USED_AT)
     expect(homeRecord(r)?.lastTerminalUseAt).toBe(before)
-    facts.terminalUse.noteTerminalUse(owners.ptyId, Date.now() + 120_000)
+    facts.terminalUse.noteTerminalUse(owners.ptyId, USED_AT + 60_000)
     expect(homeRecord(r)?.lastTerminalUseAt).not.toBe(before)
 
     // An agent at work in their terminal is not the owner's row's.

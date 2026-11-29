@@ -98,6 +98,9 @@ async function besideOwnersWindow(r: Rig) {
   }
 }
 
+/** A fixed hook time: what the relay reads of a row is its pane and state, never its age. */
+const REPORTED_AT = 1_794_657_600_000
+
 /** A hook reporting that the agent in this terminal finished. */
 function finished(r: Rig, terminal: { tabId: string; paneKey: string }): void {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a hook's finished row, with the fields the relay reads.
@@ -106,8 +109,8 @@ function finished(r: Rig, terminal: { tabId: string; paneKey: string }): void {
     tabId: terminal.tabId,
     worktreeId: r.workspace,
     payload: { state: 'done', agentType: 'claude', prompt: '' },
-    receivedAt: Date.now(),
-    stateStartedAt: Date.now()
+    receivedAt: REPORTED_AT,
+    stateStartedAt: REPORTED_AT
   } as unknown as EnrichedAgentHookEventPayload
   agentHookServer['onAgentStatus']?.(row)
 }

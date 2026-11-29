@@ -24,6 +24,9 @@ import {
   servePagesWithEngine
 } from './teammate-browser-pages.test-support'
 
+/** An RPC call's params, as a client sends them. */
+type CallParams = Readonly<Record<string, unknown>>
+
 afterEach(async () => {
   setRuntimeBrowserCommandsFactory(null)
   await settleTeammateRig()
@@ -71,7 +74,7 @@ describe('a teammate’s browser selection in their agent’s Home', () => {
       ).browserPageId
     const matesPages = [await create(false), await create(false)]
     await chatTabCommandsSettled()
-    const answer = (deviceId: string, method: string, params: object = {}) =>
+    const answer = (deviceId: string, method: string, params: CallParams = {}) =>
       r.call(deviceId, method, { worktree, ...params }).then(
         (result) => JSON.stringify(result),
         (error: unknown) => String(error)
@@ -149,7 +152,7 @@ describe('a teammate’s tab commands never reach the owner’s tabs', () => {
     }
     await chatTabCommandsSettled()
     const worktree = `id:${r.workspace}`
-    const answer = (deviceId: string, method: string, params: object) =>
+    const answer = (deviceId: string, method: string, params: CallParams) =>
       r.call(deviceId, method, params).then(
         (result) => JSON.stringify(result),
         (error: unknown) => String(error).match(/"code":"(\w+)"/)?.[1] ?? String(error)
@@ -276,7 +279,7 @@ describe('a teammate’s pages on their own computer', () => {
         await ownersSide(r)
       ])
     const before = await owners()
-    const call = (deviceId: string, method: string, params: object) =>
+    const call = (deviceId: string, method: string, params: CallParams) =>
       r.call(deviceId, method, params).then(
         (result) => JSON.stringify(result),
         (error: unknown) => String(error).match(/"code":"(\w+)"/)?.[1] ?? String(error)

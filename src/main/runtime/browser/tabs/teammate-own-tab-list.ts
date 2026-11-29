@@ -3,6 +3,7 @@
 // engine or window holds, so no answer reaches either. A list that cannot be resolved answers empty,
 // never the owner's. Selection moves as a paired computer's does on a server's list.
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { RpcContext, RpcMethod, RpcStreamingMethod } from '../../rpc/core'
 import { isStreamingMethod } from '../../rpc/core'
 import { activeRpcBrowserPagePicker } from '../../../browser/agent-browser/session-routing/person-pick-hold'
@@ -29,9 +30,13 @@ type OwnListHost = Parameters<typeof getBrowserHostLeaseRegistry>[0] & {
 type BrowserTabCreateParams = z.infer<typeof BrowserTabCreateSchema>
 type Tab = BrowserTabListResult['tabs'][number]
 
-const Target = z.looseObject({ page: z.string().optional(), index: z.number().optional() })
-const ProfileTarget = z.looseObject({ page: z.string(), profileId: z.string() })
-const OpenUrl = z.looseObject({ url: z.string() })
+const Target = lazyZodSchema(() =>
+  z.looseObject({ page: z.string().optional(), index: z.number().optional() })
+)
+const ProfileTarget = lazyZodSchema(() =>
+  z.looseObject({ page: z.string(), profileId: z.string() })
+)
+const OpenUrl = lazyZodSchema(() => z.looseObject({ url: z.string() }))
 
 /** The list a page is filed into; an unresolved one opens nothing, never into the owner's. */
 function requireList(list: string | null): string {

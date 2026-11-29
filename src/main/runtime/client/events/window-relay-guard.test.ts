@@ -141,8 +141,13 @@ function recorder() {
   return { calls, answer, notifier }
 }
 
+/** A notifier read by method name, as the table names its rows. */
+type NotifierByName = Readonly<Record<string, ((...args: unknown[]) => unknown) | undefined>>
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every notifier member a test reads by name is a method or absent.
+const byName = (notifier: RuntimeNotifier) => notifier as unknown as NotifierByName
+
 const call = (notifier: RuntimeNotifier, name: string, args: unknown[]): unknown =>
-  Reflect.apply(Reflect.get(notifier, name), notifier, args)
+  byName(notifier)[name]?.(...args)
 
 describe('the window relay table', () => {
   it('has a row for exactly the census, each of its kind', () => {
@@ -225,7 +230,7 @@ describe('the window relay table', () => {
       lists
     )
     expect(partial.setPaneTitle).toBeUndefined()
-    expect(Reflect.get(partial, 'then')).toBeUndefined()
+    expect(byName(partial).then).toBeUndefined()
   })
 
   it('drops a refused relay in production and answers an awaited one as an unreachable window', async () => {
