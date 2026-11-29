@@ -15,7 +15,7 @@ import { recordAutomationSavedCard } from '../../../automation-saved-card'
 import { deleteAutomationRecordingCancelledWait } from '../../../../bots/bot-wait-cancel'
 import { LOOK_AROUND_REFUSAL } from '../../../../bots/bot-look-around-policy'
 import { automationForClient, readsGoogleRules } from '../../google-rules-for-client'
-import { targetInCallerChat } from './runs-in-caller-chat'
+import { callerAnswersThread, targetInCallerChat } from './runs-in-caller-chat'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import { onceClaimed } from '../../../../../shared/automation-once'
 
@@ -58,6 +58,31 @@ function firedWaits(
   } catch {
     // Unreadable run history must not fail the list; its waits read as before.
     return []
+  }
+}
+
+/** A saved wait that posts a new top-level channel message though the turn that made it answers a
+ *  thread, so the CLI can warn. Only read after the save: a failed read never fails it. */
+async function postsBesideCallerThread(
+  runtime: RpcContext['runtime'],
+  caller: string | undefined,
+  automation: Automation
+): Promise<boolean> {
+  const target = automation.bot
+  if (
+    !caller ||
+    !automation.once ||
+    !target ||
+    target.chat?.toConversation ||
+    typeof target.resultsTo !== 'object' ||
+    !('channel' in target.resultsTo)
+  ) {
+    return false
+  }
+  try {
+    return await callerAnswersThread(runtime, caller, target.botId)
+  } catch {
+    return false
   }
 }
 
@@ -127,7 +152,11 @@ export const AUTOMATION_METHODS = [
           )
         : await context.runtime.createAutomation(input)
       recordAutomationSavedCard(caller, 'created', automation)
-      return { automation: automationForClient(automation, context) }
+      const missesThread = await postsBesideCallerThread(context.runtime, caller, automation)
+      return {
+        automation: automationForClient(automation, context),
+        ...(missesThread ? { callerAnswersThread: true as const } : {})
+      }
     }
   }),
   defineMethod({

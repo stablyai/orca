@@ -20,6 +20,7 @@ import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getEventTriggersFlag } from '../automations/automation-event-triggers-cli'
 import { findBot } from '../bots/bot'
+import { threadMissWarning } from '../automations/automation-results-to'
 
 /** What --json shows of a hook: no URL, which alone is half a credential; the owner copies the
  *  whole URL from the automation's card in Orca. */
@@ -95,9 +96,10 @@ function filtersFlag(flags: Map<string, string | boolean>): WebhookFilters | und
   return { where, textContains, pick, subjectFrom, subject }
 }
 
-/** Prints a saved automation, then, when the save made its webhook, where the owner copies its URL. */
+/** Prints a saved automation, then, when the save made its webhook, where the owner copies its URL,
+ *  and a warning when a wait made in a thread posts outside it. */
 export function printSavedAutomation(
-  saved: RuntimeRpcSuccess<{ automation: Automation }>,
+  saved: RuntimeRpcSuccess<{ automation: Automation; callerAnswersThread?: true }>,
   json: boolean,
   on: readonly AutomationEventTrigger[] | undefined,
   before?: Automation
@@ -109,8 +111,13 @@ export function printSavedAutomation(
     rule !== undefined &&
     rule.id !== (before && automationWebhookTrigger(before)?.id)
   const note = made ? webhookNote(saved.result.automation) : null
-  printAutomationResult(saved, json, (value) =>
-    [formatAutomationShow(value), ...(note ? [note] : [])].join('\n')
+  const warning = threadMissWarning(
+    saved.result.automation,
+    saved.result.callerAnswersThread === true
+  )
+  const shown = warning ? { ...saved, result: { ...saved.result, warnings: [warning] } } : saved
+  printAutomationResult(shown, json, (value) =>
+    [formatAutomationShow(value), ...(note ? [note] : []), ...(warning ? [warning] : [])].join('\n')
   )
 }
 

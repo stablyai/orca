@@ -282,11 +282,15 @@ export function withFoldedEvent<Run extends Pick<AutomationRun, 'event' | 'event
   }
 }
 
+// Says what works: a wait made in a thread's chat answers there with no flags.
+const THREAD_RESULTS_NEED_EVENTS =
+  '--results-to thread answers the thread each event happened in, so only events can start the automation. For a reminder or wait made while replying in a thread, leave out --runs-in and --results-to: it answers in that thread.'
+
 // A thread is only an event's: a schedule, a webhook call or the bot's Chat has none to answer in.
 function assertThreadResults(automation: Automation): void {
   const triggers = automation.on ?? []
   if (hasAutomationSchedule(automation) || triggers.length === 0) {
-    throw new Error("Results can go to the event's thread only when events alone start it.")
+    throw new Error(THREAD_RESULTS_NEED_EVENTS)
   }
   if (triggers.some(isWebhookTrigger)) {
     throw new Error('A webhook call has no thread; send its results somewhere else.')

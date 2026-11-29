@@ -7,6 +7,28 @@ import { runtimeChatHost } from '../../../../external-conversations/external-con
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { readBotChats } from '../bots-chats'
 
+/** Whether a wait made from `caller` with no --runs-in would answer in the thread its turn answers,
+ *  as targetInCallerChat decides it: from one of the bot's chats other than its Home Chat. */
+export async function callerAnswersThread(
+  runtime: OrcaRuntimeService,
+  caller: string | undefined,
+  botId: string
+): Promise<boolean> {
+  if (!caller || isBotGroupMemberSession(caller)) {
+    return false
+  }
+  const bot = botOfSession(runtime.bots, caller)
+  if (bot?.id !== botId) {
+    return false
+  }
+  const self = (await readBotChats(runtime, bot, caller)).find((chat) => chat.self)
+  return Boolean(
+    self &&
+    !self.home &&
+    runtime.getExternalConversationSeam()?.conversationTurn(runtimeChatHost(runtime), self.id)
+  )
+}
+
 /**
  * With no --runs-in, a wait or recurring automation made from one of its bot's chats other than its
  * Home Chat runs in that chat, whoever asked. Gone by the time it runs, it runs in the Home Chat.
