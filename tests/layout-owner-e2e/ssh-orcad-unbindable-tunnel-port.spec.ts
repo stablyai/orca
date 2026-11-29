@@ -44,7 +44,7 @@ test('a relaunch whose saved tunnel port is taken moves to a free one and the pa
     await withManagedHost(testInfo, async (fixture) => {
       const { page, seeded, environmentId } = await launchManagedWorkspace(fixture)
       const tabId = await openTerminalTab(page, seeded.worktreeId)
-      await echoMarker(page, tabId, 'BEFORE_SQUAT', undefined, { forgiveLostKeys: true })
+      await echoMarker(page, tabId, 'BEFORE_SQUAT')
       const before = await managedTunnel(page, environmentId)
       expect(before.localPort).toBeTruthy()
 

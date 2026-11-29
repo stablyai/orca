@@ -16,6 +16,16 @@ export type PaneStartFactOf = (paneKey: string, binding: string) => PaneStartFac
 
 export class PaneStartStatuses extends PaneLiveFacts<PaneStartFact> {}
 
+/** Marks a pane whose terminal is gone as sleeping, unless a start already says how it starts. */
+export function markPaneSleeping(
+  statuses: PaneStartStatuses | null | undefined,
+  paneKey: string
+): void {
+  if (statuses && !statuses.peek(paneKey)) {
+    statuses.set(paneKey, { status: 'sleeping' })
+  }
+}
+
 /** Whether main's resume of a pane's agent came back, set with the terminal that start made. */
 export class PaneResumeOutcomes extends PaneLiveFacts<PaneResumeOutcome> {}
 

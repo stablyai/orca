@@ -212,7 +212,7 @@ test('a managed terminal reports agent status from hooks and from Pi-style title
   await withManagedHost(testInfo, async (fixture) => {
     const { page, seeded, environmentId } = await launchManagedWorkspace(fixture)
     const tabId = await openTerminalTab(page, seeded.worktreeId)
-    await echoMarker(page, tabId, 'HOOK_READY', undefined, { forgiveLostKeys: true })
+    await echoMarker(page, tabId, 'HOOK_READY')
     // Backgrounded: a foreground post ends the shell command, which rightly clears the turn.
     const prompt = `orca managed hook ${Date.now()}`
     const payload = JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt })

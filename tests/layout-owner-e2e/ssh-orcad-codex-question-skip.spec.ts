@@ -32,7 +32,7 @@ test('skipping a Codex async question in a managed SSH terminal clears its waiti
   await withManagedHost(testInfo, async (fixture) => {
     const { page, seeded } = await launchManagedWorkspace(fixture)
     const tabId = await openTerminalTab(page, seeded.worktreeId)
-    await echoMarker(page, tabId, 'SKIP_READY', undefined, { forgiveLostKeys: true })
+    await echoMarker(page, tabId, 'SKIP_READY')
     const prompt = `orca codex skip ${Date.now()}`
     const ask = {
       hook_event_name: 'PreToolUse',
