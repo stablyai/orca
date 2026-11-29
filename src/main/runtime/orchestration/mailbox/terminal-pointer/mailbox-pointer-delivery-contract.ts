@@ -5,7 +5,10 @@ import type {
   OrchestrationMailboxOwner,
   OrchestrationMailboxTerminal
 } from '../routing/mailbox-owner'
-import type { OrchestrationMailboxPointerSubmitTarget } from './mailbox-pointer-submit'
+import type {
+  OrchestrationMailboxPointerSubmitTarget,
+  OrchestrationPointerSubmitCheck
+} from './mailbox-pointer-submit'
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { AgentPromptChannel } from './mailbox-pointer-channel-submit'
 import type { WriteSettlement } from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
@@ -22,6 +25,7 @@ export type OrchestrationMailboxPointerMessage = {
 export type PointerDeliveryDependencies<TWaiter extends OrchestrationMessageWaiter> = {
   mailboxOwner: OrchestrationMailboxOwner
   deliveryTarget: OrchestrationMailboxDeliveryTarget
+  wakeSleepingRecipient?: (mailbox: string, reservedTypes?: ReadonlySet<string>) => void
   getDb: () => OrchestrationDb | null
   getTerminal: (ptyId: string) => OrchestrationMailboxTerminal | null
   /** Whether the terminal may take the pointer plus Enter now: at rest, or mid-turn (input queues). */
@@ -43,4 +47,4 @@ export type OrchestrationPointerPty = {
   resolvePromptChannel?: (terminal: OrchestrationMailboxTerminal) => AgentPromptChannel | null
   /** Enter's delay after `pointer` when the PTY's host is Windows; null keeps the default. */
   getWindowsPointerEnterDelayMs: (ptyId: string, pointer: string) => number | null
-}
+} & OrchestrationPointerSubmitCheck
