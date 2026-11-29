@@ -196,6 +196,39 @@ const editorOpen = (
 
 const COMMAND_CASES: [string, (session: WorkspaceSessionState) => Run][] = [
   [
+    'a pane grid',
+    (s) =>
+      apply(s, {
+        type: 'setPaneGrid',
+        workspace: key(3),
+        tabId: 't3',
+        leafId: leaf(3),
+        grid: { cols: 120, rows: 40 }
+      })
+  ],
+  [
+    'a pane grid in a workspace sharing a pane id',
+    (s) =>
+      apply(s, {
+        type: 'setPaneGrid',
+        workspace: key(21),
+        tabId: 't21',
+        leafId: leaf(99),
+        grid: { cols: 80, rows: 24 }
+      })
+  ],
+  [
+    'a pane grid on a row another workspace also lists',
+    (s) =>
+      apply(s, {
+        type: 'setPaneGrid',
+        workspace: key(22),
+        tabId: 't22',
+        leafId: leaf(122),
+        grid: { cols: 100, rows: 30 }
+      })
+  ],
+  [
     'a new editor tab',
     (s) => apply(s, editorOpen(key(40), '/fleet/w40/new.ts', { tabId: 'e-new' }))
   ],

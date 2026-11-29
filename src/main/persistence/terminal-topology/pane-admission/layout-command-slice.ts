@@ -25,6 +25,7 @@ function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
     case 'setPaneRatios':
       return { workspace, tabIds: [command.tabId], leafIds: [] }
     case 'renamePane':
+    case 'setPaneGrid':
     case 'closePane':
     case 'setChatPane':
       return { workspace, tabIds: [command.tabId], leafIds: [command.leafId ?? undefined] }
@@ -74,7 +75,6 @@ function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
     case 'restartPane':
     case 'setBrowserTabProfile':
     case 'setDefaultTabsApplied':
-    case 'setPaneGrid':
     case 'sleep':
     case 'startPane':
     case 'wake':
