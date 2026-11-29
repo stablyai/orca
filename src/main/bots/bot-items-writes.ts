@@ -101,8 +101,8 @@ export class BotItemsWrites extends BotItemsEdits {
   /** The bot takes back its open question, named by `ask`, once what it asked for is no longer
    *  needed: the item returns to In progress with the reason as its line. A question already
    *  answered, replaced or closed is refused, so a late withdraw never overrides the owner. A
-   *  snooze stays. `itemChatClosed`: another chat withdrew it while the item's chat was known to
-   *  take no mail, so the mail falling back to that chat is only its own echo. */
+   *  snooze stays. `itemChatClosed`: another chat withdrew it while the item's chat was confirmed
+   *  closed, so the mail falling back to that chat is only its own echo. */
   withdrawAsk(
     uid: string,
     ask: number,

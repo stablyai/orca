@@ -199,29 +199,29 @@ export async function callerBotChat(
   return live ? { id, sessionId: live.sessionId } : null
 }
 
-/** Whether the named chat is known to take no mail now, so its mail would fall back to Home Chat.
- *  False while the chat records can't be read or its lineage can't be verified: unread is not closed. */
+/** Whether the named chat is confirmed closed: its own record reads, and the chat its lineage runs
+ *  now had its tab closed. Anything less is unknown, never closed: no host or records store yet, a
+ *  read that fails, a record flagged unreadable or not loaded, a /clear successor not loaded, or a
+ *  chat that takes no mail for another reason (another host, a background run). */
 export async function botChatKnownClosedToMail(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'ensureStructuredAgentSessionHost' | 'getOrchestrationDb' | 'lookAround'
-  >,
-  bot: Pick<Bot, 'folderWorkspaceId'>,
+  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost' | 'getOrchestrationDb'>,
   id: string
 ): Promise<boolean> {
   await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
-  const store = readAgentSessionRecordStore()
-  if (!store) {
+  try {
+    const store = readAgentSessionRecordStore()
+    const record =
+      store && isOrcaSessionId(id) && store.isSessionUnreadable?.(id) !== true
+        ? store.getRecord(id)
+        : null
+    if (!store || !record) {
+      return false
+    }
+    const reach = structuredSessionMailReach(store, record, runtime.getOrchestrationDb())
+    return reach.kind === 'ended' && reach.reason === 'closed'
+  } catch {
     return false
   }
-  const record = isOrcaSessionId(id) ? store.getRecord(id) : null
-  if (
-    record &&
-    structuredSessionMailReach(store, record, runtime.getOrchestrationDb()).kind === 'unverifiable'
-  ) {
-    return false
-  }
-  return botChatTakingMailNow(runtime, bot, id) === null
 }
 
 /** `bot list`'s count of a bot's chats, naming the asking one when it is among them. */

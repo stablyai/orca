@@ -114,8 +114,8 @@ const WORK_HANDED_OVER =
 /** Every change is this bot's own, from another of its chats, so that chat only notes it. A
  *  reassignment is no echo. Nor is a withdrawn question, since the work it held waits in the item's
  *  chat, which wakes for it; unless that mail lands (`landsIn`, a chat root) in the very chat that
- *  withdrew it, and the item's chat already took no mail when it did. A chat that closed after
- *  leaves its work there. */
+ *  withdrew it, and the item's chat was confirmed closed when it did. A chat that closed after, or
+ *  one unread then, leaves its work there. */
 export function isSameBotSelfEcho(
   botId: string,
   changes: BotItemMail['changes'],
