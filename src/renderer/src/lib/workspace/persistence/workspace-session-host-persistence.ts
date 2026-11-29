@@ -65,7 +65,7 @@ import {
 } from './desktop-relay-write-plan'
 import type { DesktopRelayWrite } from '../../../../../shared/workspace-session/desktop-relay-write'
 import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
-import { withMainOwnedView } from './main-owned-session-saves'
+import { settleWindowLayoutCopies, withMainOwnedView } from './main-owned-session-saves'
 
 export type HostPersistenceState = WorkspaceTabOwnerCatalog & {
   repos: readonly Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>[]
@@ -271,7 +271,9 @@ export function patchWorkspaceSessionByHost(
   }
   const slices = splitWorkspaceSessionForWrite(patch as WorkspaceSessionState, state, 'patch')
   const relays = desktopRelayWriteFor(api, patch, slices, state)
-  acknowledged?.retainHosts(routedSessionHostIds(state, slices))
+  const routed = routedSessionHostIds(state, slices)
+  acknowledged?.retainHosts(routed)
+  settleWindowLayoutCopies(patch, slices, routed)
   // A host's relay ids ride with its entries patch, so main publishes them together once.
   const relayPlan =
     relays &&

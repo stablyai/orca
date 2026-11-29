@@ -40,6 +40,35 @@ export function forgetWindowLayoutCopies(): void {
 }
 
 /**
+ * Before a patch's slices are saved: a layout field the patch carries that a partition's slice lacks has no entry
+ * for that partition any more (its last tab, file or page went), so its copy drops the field. `hostIds`: the
+ * partitions this window still writes; the others' copies go.
+ */
+export function settleWindowLayoutCopies(
+  patch: WorkspaceSessionPatch,
+  slices: Readonly<Record<string, WorkspaceSessionPatch | undefined>>,
+  hostIds: ReadonlySet<ExecutionHostId>
+): void {
+  const fields = Object.keys(patch).filter((field) => isLayoutSessionField(field))
+  for (const [hostId, copy] of windowLayoutCopies) {
+    if (!hostIds.has(hostId)) {
+      windowLayoutCopies.delete(hostId)
+      continue
+    }
+    const slice = slices[hostId]
+    const emptied = fields.filter(
+      (field) => Object.hasOwn(copy, field) && !(slice && Object.hasOwn(slice, field))
+    )
+    if (emptied.length > 0) {
+      windowLayoutCopies.set(
+        hostId,
+        Object.fromEntries(Object.entries(copy).filter(([field]) => !emptied.includes(field)))
+      )
+    }
+  }
+}
+
+/**
  * The window's copy of the partition with this save's layout fields; the save's own fields win. `whole`: the save is
  * the whole partition (session:set, shutdown staging), so it replaces the copy: a field it lacks is empty now.
  */

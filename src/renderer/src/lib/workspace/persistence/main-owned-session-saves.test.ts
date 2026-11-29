@@ -2,7 +2,10 @@
 // and main must keep every view fact the save did not change, and every one it did.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toSshExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import {
   windowViewRecordOf,
   type WindowViewRecord
@@ -22,6 +25,7 @@ import {
   entriesWithMainOwnedView,
   forgetWindowLayoutCopies,
   patchWithMainOwnedView,
+  settleWindowLayoutCopies,
   withMainOwnedView
 } from './main-owned-session-saves'
 import {
@@ -231,5 +235,48 @@ describe('sparse window saves on a main-owned layout', () => {
     expect(patchWithMainOwnedView(host, visited).view).toEqual({ workspaces: [key(41)] })
     const whole = windowViewRecordOf(host, { ...fleet(), ...visited }, null)
     expect(whole.workspaces).toContain(key(41))
+  })
+
+  it('closing the last browser tab on an SSH host leaves no phantom label in later saves', () => {
+    const ssh = toSshExecutionHostId('box')
+    const session = fleet()
+    session.browserTabsByWorktree = {
+      [key(3)]: [
+        {
+          id: 'browser-1',
+          worktreeId: key(3),
+          label: 'Docs',
+          sessionProfileId: null,
+          activePageId: 'page-1',
+          pageIds: ['page-1'],
+          url: 'https://example.com/docs',
+          title: 'Docs',
+          loading: false,
+          faviconUrl: null,
+          canGoBack: false,
+          canGoForward: false,
+          loadError: null,
+          createdAt: 1_700_000_004_000
+        }
+      ]
+    }
+    const labels = (view: WindowViewRecord | undefined) =>
+      Object.values(view?.tabLabels?.[key(3)] ?? {})
+    const first = entriesWithMainOwnedView(ssh, session, { fields: session, entries: {} })
+    expect(labels(first.view)).toContain('Docs')
+
+    // The tab closed: the patch carries the emptied field, which the SSH slice leaves out.
+    settleWindowLayoutCopies(
+      { browserTabsByWorktree: {} },
+      { [LOCAL_EXECUTION_HOST_ID]: {}, [ssh]: {} },
+      new Set([LOCAL_EXECUTION_HOST_ID, ssh])
+    )
+    const unified = { unifiedTabs: structuredClone(session.unifiedTabs) }
+    const next = entriesWithMainOwnedView(ssh, unified, {
+      fields: {},
+      entries: { unifiedTabs: { set: { [key(3)]: unified.unifiedTabs![key(3)]! }, remove: [] } }
+    })
+    expect(next.view?.workspaces).toEqual([key(3)])
+    expect(labels(next.view)).not.toContain('Docs')
   })
 })
