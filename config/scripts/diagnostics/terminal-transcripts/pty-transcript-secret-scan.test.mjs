@@ -1,7 +1,8 @@
 // Pin identifier shapes from live agent transcripts so the commit-time scrub gate cannot leak account IDs.
 import { readdirSync, readFileSync } from 'node:fs'
+import os from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   formatFindings,
   redactTranscript,
@@ -27,6 +28,40 @@ describe('pty transcript secret scan', () => {
     )
     expect(findings).toHaveLength(1)
     expect(findings[0].kind).toBe('uuid')
+  })
+
+  it('finds the home directory of whoever recorded the transcript, not just the scanning user', () => {
+    const text = [
+      'exec /Users/qzrecorder/.local/bin/claude',
+      'cwd: /home/qzrecorder/src',
+      'C:\\Users\\qzrecorder\\AppData'
+    ].join('\n')
+    const findings = scanTranscriptForSecrets(text)
+    expect(findings.map((finding) => [finding.kind, finding.match])).toEqual([
+      ['home-directory-user', 'qzrecorder'],
+      ['home-directory-user', 'qzrecorder'],
+      ['home-directory-user', 'qzrecorder']
+    ])
+    expect(redactTranscript(text).text).toBe(text.replaceAll('qzrecorder', 'xxxxxxxxxx'))
+  })
+
+  it('accepts placeholder home directories and ignores nested home folders', () => {
+    const text = [
+      '/Users/xxxxxx/repo /Users/uuuuu/repo /Users/USER1/repo',
+      '/home/user/repo /Users/someuser/.codex /Users/Shared/cache',
+      '/tmp/a766337ace89/home/config.toml'
+    ].join('\n')
+    expect(scanTranscriptForSecrets(text)).toEqual([])
+  })
+
+  it('redacts a whole recorded home name that contains the scanning user name', () => {
+    const userInfo = vi.spyOn(os, 'userInfo').mockReturnValue({ ...os.userInfo(), username: 'qzr' })
+    try {
+      const text = 'exec /Users/qzrecorder/.local/bin/claude'
+      expect(redactTranscript(text).text).toBe('exec /Users/xxxxxxxxxx/.local/bin/claude')
+    } finally {
+      userInfo.mockRestore()
+    }
   })
 })
 

@@ -12,7 +12,7 @@
     "sourceFile": "claude-control.jsonl",
     "sourceSha256": "db149878a78961e5ac76197287eac33e22b30780c9ee88075b548936624cff38",
     "command": [
-      "/Users/m4air/.local/bin/claude",
+      "/Users/xxxxx/.local/bin/claude",
       "--print",
       "--input-format",
       "stream-json",

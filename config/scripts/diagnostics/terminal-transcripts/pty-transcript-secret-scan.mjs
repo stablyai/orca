@@ -15,16 +15,23 @@ function buildPatterns() {
     { kind: 'google-refresh-token', re: /\b1\/\/[0-9A-Za-z_-]{20,}/g },
     { kind: 'vendor-key', re: /\b(?:sk-|ghp_|gho_|github_pat_|xoxb-|xoxp-)[A-Za-z0-9_-]{16,}/g },
     { kind: 'bearer-token', re: /\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/gi },
+    // Catch whoever recorded the transcript, not just the user running the scan; the name is the span.
+    {
+      kind: 'home-directory-user',
+      re: /(?<=(?:^|[^\w.~-])[\\/](?:Users|home)[\\/])[A-Za-z0-9._-]+/g
+    },
     { kind: 'email', re: /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g },
     // UUIDs can identify resumable agy sessions, projects or installations, so redact operator identifiers too.
     { kind: 'uuid', re: /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi },
     { kind: 'opaque-token', re: /\b[A-Za-z0-9_-]{40,}\b/g }
   ]
+  // After home-directory-user: a short local name inside a longer recorded one must not claim part of it.
+  const localAt = patterns.findIndex((pattern) => pattern.kind === 'email')
   if (username.length >= 3) {
-    patterns.splice(5, 0, { kind: 'local-username', re: literalPattern(username) })
+    patterns.splice(localAt, 0, { kind: 'local-username', re: literalPattern(username) })
   }
   if (hostname.length >= 3) {
-    patterns.splice(5, 0, { kind: 'local-hostname', re: literalPattern(hostname) })
+    patterns.splice(localAt, 0, { kind: 'local-hostname', re: literalPattern(hostname) })
   }
   return patterns
 }
@@ -60,6 +67,8 @@ export function scanTranscriptForSecrets(text) {
 
 // Recognize own placeholders so scrubbed fixtures can pass clean verification.
 const PLACEHOLDER_DOMAIN_RE = /@(?:example\.(?:com|org|net)|localhost)$/i
+// Shared is macOS's all-users folder, not an account.
+const GENERIC_HOME_USER_RE = /^(?:user\d*|someuser|runner|Shared)$/i
 
 function isAlreadyScrubbed(kind, match) {
   if (kind === 'email') {
@@ -67,6 +76,9 @@ function isAlreadyScrubbed(kind, match) {
   }
   if (kind === 'uuid') {
     return match.toLowerCase() === PLACEHOLDER_UUID
+  }
+  if (kind === 'home-directory-user' && GENERIC_HOME_USER_RE.test(match)) {
+    return true
   }
   return /^(.)\1*$/.test(match)
 }
@@ -91,7 +103,7 @@ export function placeholderFor(kind, length) {
   if (kind === 'email' && length > EMAIL_DOMAIN.length) {
     return 'u'.repeat(length - EMAIL_DOMAIN.length) + EMAIL_DOMAIN
   }
-  return kind === 'local-username' || kind === 'local-hostname'
+  return kind === 'local-username' || kind === 'local-hostname' || kind === 'home-directory-user'
     ? 'x'.repeat(length)
     : 'X'.repeat(length)
 }

@@ -1,4 +1,4 @@
-qa-with-lb: removed 29 inherited ORCA_* variables; added ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN; exec /Users/m4air/.local/bin/claude as PID 78058
+qa-with-lb: removed 29 inherited ORCA_* variables; added ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN; exec /Users/xxxxx/.local/bin/claude as PID 78058
 7[r8[?25h[?25l[?2004h[?2031h[?1004h]0;✳ ultracode[12G[1mClaude[19GCode[24G[22m[38;2;153;153;153mv2.1.316[39m
 [38;2;215;119;87m ▐[48;2;0;0;0m▛███▛█[12G[49m[38;2;153;153;153mOpus[17G5.5[39m
 [38;2;215;119;87m▝▜[48;2;0;0;0m█████[49m█▀[12G[38;2;153;153;153mAPI[16GUsage[22GBilling[39m
