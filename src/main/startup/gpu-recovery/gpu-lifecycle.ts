@@ -66,7 +66,14 @@ export function createGpuCrashDiagnosticsRecorder(): LazyGpuCrashDiagnosticsReco
         .then((instance) => instance.warm())
         .catch(() => undefined)
     },
-    record: () => load().then((instance) => instance.record())
+    // The eager recorder's record() never rejected; keep that contract so `void record()`
+    // callers cannot turn a failed import into a fatal unhandled rejection mid-crash.
+    record: () =>
+      load()
+        .then((instance) => instance.record())
+        .catch((error: unknown) =>
+          console.warn('[crash-reporting] GPU crash diagnostics unavailable:', error)
+        )
   }
 }
 
