@@ -282,7 +282,7 @@ function ProjectHeaderRow({
   const t = useTranslate()
   return (
     <div
-      className="sticky top-0 z-10 grid items-center gap-3 border-b border-border/60 bg-background/95 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground backdrop-blur"
+      className="sticky top-0 z-10 grid items-stretch gap-3 border-b border-border/60 bg-background/95 px-3 text-[11px] font-medium uppercase tracking-wide text-muted-foreground backdrop-blur"
       style={{ gridTemplateColumns: gridTemplate }}
     >
       {fields.map((f, idx) => {
@@ -295,11 +295,12 @@ function ProjectHeaderRow({
           <div
             key={f.id}
             className={cn(
-              'flex min-w-0 items-center',
+              'flex min-w-0 items-center py-2',
               !frozen && 'relative',
               frozen &&
                 cn(
-                  'relative z-20 backdrop-blur before:absolute before:-left-3 before:top-0 before:bottom-0 before:w-3 before:bg-inherit',
+                  // Why: full-height opaque frozen header cells keep scrolled header labels from peeking above/below them.
+                  'relative z-20 before:pointer-events-none before:absolute before:-left-3 before:top-0 before:bottom-0 before:w-3 before:bg-inherit',
                   PROJECT_FROZEN_COLUMN_HEADER_SURFACE_CLASS
                 ),
               idx === 1 && 'border-r border-border/50'
@@ -341,7 +342,7 @@ function ProjectHeaderRow({
           </div>
         )
       })}
-      <div className="flex items-center justify-end">
+      <div className="flex items-center justify-end py-2">
         <Popover>
           <PopoverTrigger asChild>
             <button

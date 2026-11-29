@@ -3,7 +3,10 @@ import React, { useEffect, useRef } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Loader2 } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
+import {
+  LIST_TABLE_ROW_FOCUS_RING_CLASS,
+  LIST_TABLE_SPAN_TRACKS_CLASS
+} from '@/lib/list-interaction/list-table-layout'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { AutomationRunsDashboardEntry } from './automation-runs-dashboard-model'
@@ -130,7 +133,8 @@ export function AutomationRunsTable({
                     data-automation-run-key={automationRunFocusKey(entry.row.key, entry.run.id)}
                     className={cn(
                       AUTOMATION_RUNS_DASHBOARD_GRID_CLASS,
-                      'items-center rail-page-row-gutter py-2.5 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
+                      'items-center rail-page-row-gutter py-2.5 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50',
+                      LIST_TABLE_ROW_FOCUS_RING_CLASS
                     )}
                     onClick={() => onOpenRun(entry)}
                   >

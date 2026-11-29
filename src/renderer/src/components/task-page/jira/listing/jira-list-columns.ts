@@ -135,7 +135,8 @@ type JiraGridStyle = CSSProperties & {
 function jiraListMinimumWidth(columns: readonly JiraListColumn[], tier: 0 | 1 | 2): string {
   const shown = columns.filter((column) => column.widths[tier] > 0)
   const tracks = shown.reduce((sum, column) => sum + column.widths[tier], 104)
-  return `${tracks + shown.length * 12 + 24}px`
+  // Why: rows pad both sides with the page gutter; counting one side let the last column eat the end gutter.
+  return `calc(${tracks + shown.length * 12}px + 2 * var(--rail-page-gutter, 24px))`
 }
 
 export function jiraListGridStyle(columns: readonly JiraListColumn[]): JiraGridStyle {

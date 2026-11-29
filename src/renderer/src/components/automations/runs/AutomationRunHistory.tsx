@@ -1,7 +1,10 @@
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { cn } from '@/lib/class-names'
-import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
+import {
+  LIST_TABLE_ROW_FOCUS_RING_CLASS,
+  LIST_TABLE_SPAN_TRACKS_CLASS
+} from '@/lib/list-interaction/list-table-layout'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { getAutomationUsageStatusLabel } from './automation-usage-model'
@@ -289,7 +292,8 @@ export function AutomationRunHistory({
                     aria-current={selectedRun?.id === run.id || undefined}
                     className={cn(
                       RUN_ROW_GRID_CLASS,
-                      'items-center px-3 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                      'items-center px-3 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50',
+                      LIST_TABLE_ROW_FOCUS_RING_CLASS,
                       selectedRun?.id === run.id && 'bg-accent text-accent-foreground'
                     )}
                     onClick={() => {

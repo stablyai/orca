@@ -77,11 +77,12 @@ export default function ProjectRow({
           <div
             key={f.id}
             className={cn(
-              'flex min-w-0 items-stretch overflow-hidden',
-              !frozen && 'relative',
+              'flex min-w-0 items-stretch',
+              // Why: a frozen cell must not clip its before: strip, which covers the gutter/gap that scrolled cells slide under; the inner wrapper still clips content.
+              !frozen && 'relative overflow-hidden',
               frozen &&
                 cn(
-                  'relative z-10 before:absolute before:-left-3 before:top-0 before:bottom-0 before:w-3 before:bg-inherit',
+                  'relative z-10 before:pointer-events-none before:absolute before:-left-3 before:top-0 before:bottom-0 before:w-3 before:bg-inherit',
                   PROJECT_FROZEN_COLUMN_SURFACE_CLASS,
                   PROJECT_FROZEN_COLUMN_HOVER_SURFACE_CLASS
                 ),

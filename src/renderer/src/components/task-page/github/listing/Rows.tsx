@@ -21,6 +21,7 @@ import {
   EllipsisVertical
 } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { LIST_TABLE_ROW_FOCUS_RING_CLASS } from '@/lib/list-interaction/list-table-layout'
 import {
   GITHUB_TASK_STICKY_ID_CELL_CLASS,
   GITHUB_TASK_STICKY_TITLE_CELL_CLASS,
@@ -135,7 +136,8 @@ export function TaskPageGitHubRows({
               }}
               className={cn(
                 // Match full-height sticky cells to the row surface/hover transition so columns do not flash separately.
-                'group/github-task-row grid min-h-12 cursor-pointer gap-3 rail-page-row-gutter py-2.5 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+                'group/github-task-row grid min-h-12 cursor-pointer gap-3 rail-page-row-gutter py-2.5 text-left transition-colors hover:bg-accent focus-visible:after:z-25 focus-visible:after:ring-2 focus-visible:after:ring-ring/50',
+                LIST_TABLE_ROW_FOCUS_RING_CLASS,
                 githubTaskGridClass
               )}
             >
