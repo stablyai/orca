@@ -92,9 +92,7 @@ describe.skipIf(process.platform === 'win32')(
       })
     const sessionShimsRunA = () =>
       ['orca-dev', 'orca'].every((name) =>
-        readFileSync(path.join(fx.sessionProfile, 'cli', 'bin', name), 'utf8').includes(
-          JSON.stringify(fx.cliA)
-        )
+        readFileSync(path.join(fx.sessionProfile, 'cli', 'bin', name), 'utf8').includes(fx.cliA)
       )
     /** @param {string[]} command @param {Record<string, string>} env */
     const run = (command, env) => {
@@ -119,7 +117,7 @@ describe.skipIf(process.platform === 'win32')(
 
     it("never runs the session's CLI, and names the dev profile on stderr only", () => {
       const profile = path.join(root, 'explicit-profile')
-      const altEntry = path.join(root, 'alt-build', 'index.js')
+      const altEntry = path.join(root, 'alt$BUILD', 'index.js')
       mkdirSync(path.dirname(altEntry))
       writeFileSync(
         altEntry,
@@ -142,14 +140,17 @@ describe.skipIf(process.platform === 'win32')(
         expect(path.basename(output.cliCommand)).toBe('orca-dev')
         const replay = spawnSync(output.cliCommand, ['repo', 'list'], {
           env: {
-            PATH: `${path.dirname(nodeExecutable)}${path.delimiter}/usr/bin${path.delimiter}/bin`
+            PATH: `${path.dirname(nodeExecutable)}${path.delimiter}/usr/bin${path.delimiter}/bin`,
+            // A replay started from the parent session still inherits the session's value.
+            ORCA_CLI_COMMAND: fx.markerCli
           },
           encoding: 'utf8'
         })
         expect(JSON.parse(replay.stdout)).toMatchObject({
           ...(entryEnv.ORCA_DEV_CLI_ENTRY_PATH ? { alt: true } : {}),
           argv: ['repo', 'list'],
-          profile
+          profile,
+          cliCommand: output.cliCommand
         })
       }
       expect(existsSync(fx.sessionRan)).toBe(false)

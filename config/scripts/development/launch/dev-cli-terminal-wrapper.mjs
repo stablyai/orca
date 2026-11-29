@@ -7,14 +7,23 @@ function escapeWindowsBatchValue(value) {
   return value.replaceAll('%', '%%')
 }
 
-function devCliWrapper({ userDataPath, electronExecutable, cliPath, platform }) {
+// Why single quotes: bash expands $, ` and \ inside double quotes, so such a path would change.
+function shellLiteral(value) {
+  return `'${value.replaceAll("'", `'\\''`)}'`
+}
+
+function devCliWrapper({ userDataPath, electronExecutable, cliPath, cliCommand, platform }) {
   if (platform === 'win32') {
     const runCli = `node "${escapeWindowsBatchValue(cliPath)}" %*`
-    const content = `@echo off\r\nset "ORCA_USER_DATA_PATH=${escapeWindowsBatchValue(userDataPath)}"\r\nset "ORCA_DEV_CLI_INVOCATION=1"\r\nset "ORCA_APP_EXECUTABLE=${escapeWindowsBatchValue(electronExecutable)}"\r\nset "ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT=1"\r\n${runCli}\r\n`
+    const setCliCommand = cliCommand
+      ? `set "ORCA_CLI_COMMAND=${escapeWindowsBatchValue(cliCommand)}"\r\n`
+      : ''
+    const content = `@echo off\r\nset "ORCA_USER_DATA_PATH=${escapeWindowsBatchValue(userDataPath)}"\r\nset "ORCA_DEV_CLI_INVOCATION=1"\r\nset "ORCA_APP_EXECUTABLE=${escapeWindowsBatchValue(electronExecutable)}"\r\nset "ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT=1"\r\n${setCliCommand}${runCli}\r\n`
     return { runCli, content, names: ['orca-dev.cmd', 'orca.cmd'] }
   }
-  const runCli = `exec node ${JSON.stringify(cliPath)} "$@"`
-  const content = `#!/usr/bin/env bash\nexport ORCA_USER_DATA_PATH=${JSON.stringify(userDataPath)}\nexport ORCA_DEV_CLI_INVOCATION=1\nexport ORCA_APP_EXECUTABLE=${JSON.stringify(electronExecutable)}\nexport ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT=1\n${runCli}\n`
+  const runCli = `exec node ${shellLiteral(cliPath)} "$@"`
+  const setCliCommand = cliCommand ? `export ORCA_CLI_COMMAND=${shellLiteral(cliCommand)}\n` : ''
+  const content = `#!/usr/bin/env bash\nexport ORCA_USER_DATA_PATH=${shellLiteral(userDataPath)}\nexport ORCA_DEV_CLI_INVOCATION=1\nexport ORCA_APP_EXECUTABLE=${shellLiteral(electronExecutable)}\nexport ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT=1\n${setCliCommand}${runCli}\n`
   return { runCli, content, names: ['orca-dev', 'orca'] }
 }
 
@@ -62,12 +71,22 @@ export function prepareDevCliReplayWrapper({
   cliPath,
   platform = process.platform
 }) {
-  const { content, names } = devCliWrapper({ userDataPath, electronExecutable, cliPath, platform })
   // Why one directory per selection: shared wrappers are rewritten by later runs with other profiles.
-  const key = createHash('sha256').update(content).digest('hex').slice(0, 16)
+  const key = createHash('sha256')
+    .update(JSON.stringify([userDataPath, cliPath, electronExecutable]))
+    .digest('hex')
+    .slice(0, 16)
   const dir = path.join(repoRoot, 'out', 'bin', 'replay', key)
+  const wrapperPath = path.join(dir, platform === 'win32' ? 'orca-dev.cmd' : 'orca-dev')
+  // Why its own path as ORCA_CLI_COMMAND: a replay's own recovery commands must come back here too.
+  const { content } = devCliWrapper({
+    userDataPath,
+    electronExecutable,
+    cliPath,
+    cliCommand: wrapperPath,
+    platform
+  })
   mkdirSync(dir, { recursive: true })
-  const wrapperPath = path.join(dir, names[0])
   writeWrapper(wrapperPath, content, platform)
   return wrapperPath
 }
