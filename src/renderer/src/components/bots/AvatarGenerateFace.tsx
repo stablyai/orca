@@ -367,8 +367,16 @@ export function GenerateField({ face }: { face: GenerateFace }): React.JSX.Eleme
     if (!generatorGone) {
       return
     }
-    const timer = setTimeout(() => setLastGenerator(null), ROW_FOLD_MS)
-    return () => clearTimeout(timer)
+    // Timed from the fold's first frame, not its commit: a renderer that stalls before painting still
+    // plays the fold before the line goes.
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => setLastGenerator(null), ROW_FOLD_MS)
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(timer)
+    }
   }, [generatorGone])
   // Folding makes a row inert, which drops focus from inside it: the field as a picture lands (or
   // Esc), or Check again as a check finds an agent. Inside a dialog its focus trap would then pull
