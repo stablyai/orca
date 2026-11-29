@@ -1,6 +1,8 @@
 // An open question's answers: one row per quick reply, the recommended one first, starred, with a
 // light tint, then an Other… field. Keys 1–n pick a row and n+1 goes to the field while
 // the item's pane has focus outside any text field; Enter in an empty field picks the recommended reply.
+// A pick-several question (`multi`) takes several rows before answering: a click or key checks one,
+// Enter in an empty row field or Send posts every pick as one reply, and Escape clears them.
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Check, Star } from 'lucide-react'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
@@ -34,7 +36,9 @@ function orderedReplies(replies: readonly BotItemQuickReply[]): BotItemQuickRepl
 export function BotItemQuickReplyRows({
   question,
   quickReplies,
+  multi = false,
   onPick,
+  onMultiPick,
   onOther,
   onAnswerInBox,
   current,
@@ -44,8 +48,14 @@ export function BotItemQuickReplyRows({
 }: {
   question: string
   quickReplies: readonly BotItemQuickReply[]
-  /** `edit`: Alt- or Shift-click, the reply's words into the comment box to add to first. */
+  /** The agent asked for several picks (`--multi`): rows check until they are sent together. */
+  multi?: boolean
+  /** `edit`: Alt- or Shift-click, the reply's words into the comment box to add to first. Without
+   *  `multi`, one click answers the question. */
   onPick: (reply: BotItemQuickReply, edit: boolean) => void
+  /** A pick-several question's answer: every checked row's label, in the agent's order, joined by
+   *  ", ", with any words typed after them. One comment, as the phone's card sends its picks. */
+  onMultiPick: (words: string) => void
   onOther: (words: string) => void
   /** Answer in the comment box instead, which can attach files: it names this question again. The
    *  only way for a question with no replies; Shift- or Alt-Enter in Other… otherwise. */
@@ -59,6 +69,8 @@ export function BotItemQuickReplyRows({
 }): React.JSX.Element {
   const t = useTranslate()
   const [ownOther, setOwnOther] = useState('')
+  // A pick-several question's checked rows, by label, until they post.
+  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
   const other = draft ?? ownOther
   const setOther = onOtherChange ?? setOwnOther
   const ownRows = useRef<HTMLDivElement | null>(null)
@@ -68,9 +80,42 @@ export function BotItemQuickReplyRows({
   const recommended = replies.find((reply) => reply.recommended) ?? null
   const suggested = t('bots.items.ask.suggested', 'Suggested')
   const otherKey = replies.length + 1
-  const pick = (reply: BotItemQuickReply): void => onPick(reply, false)
+  const pick = (reply: BotItemQuickReply): void => {
+    if (!multi) {
+      onPick(reply, false)
+      return
+    }
+    setChecked((previous) => {
+      const next = new Set(previous)
+      if (next.has(reply.label)) {
+        next.delete(reply.label)
+      } else {
+        next.add(reply.label)
+      }
+      return next
+    })
+  }
+  // Every checked row, and any words typed, in the agent's order: one reply.
+  const sendChecked = (words = other.trim()): void => {
+    const picked = replies.filter((reply) => checked.has(reply.label))
+    if (!picked.length) {
+      if (words) {
+        setOther('')
+        onOther(words)
+      }
+      return
+    }
+    setOther('')
+    setChecked(new Set())
+    onMultiPick([...picked.map((reply) => reply.label), words].filter(Boolean).join(', '))
+  }
   const sendOther = (): void => {
     const words = other.trim()
+    if (multi) {
+      // Picks and words go together; words alone answer as a plain reply.
+      sendChecked(words)
+      return
+    }
     if (words) {
       setOther('')
       onOther(words)
@@ -131,37 +176,46 @@ export function BotItemQuickReplyRows({
       aria-label={question}
       className="mt-1.5 flex flex-col"
     >
-      {replies.map((reply, index) => (
-        <button
-          key={reply.label}
-          type="button"
-          aria-pressed={current === undefined ? undefined : reply.label === current}
-          title={reply.detail ? `${reply.label}\n${reply.detail}` : reply.label}
-          className={cn(
-            ROW,
-            'outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
-            reply.recommended
-              ? 'bg-theme-accent/8 hover:bg-theme-accent/14'
-              : 'hover:bg-foreground/5'
-          )}
-          onClick={(event) => onPick(reply, event.altKey || event.shiftKey)}
-        >
-          <Key label={String(index + 1)} />
-          <span className="min-w-0 flex-1 truncate text-foreground">{reply.label}</span>
-          {reply.recommended ? (
-            <span title={suggested} className="flex flex-none">
-              <Star
-                role="img"
-                aria-label={suggested}
-                className="size-3.5 fill-current text-theme-accent"
-              />
-            </span>
-          ) : null}
-          {reply.label === current ? (
-            <Check aria-hidden className="size-3.5 shrink-0 text-theme-accent" />
-          ) : null}
-        </button>
-      ))}
+      {replies.map((reply, index) => {
+        // A pick-several question checks rows in this render; the caller's `current` is a line's
+        // held answer.
+        const on = current === undefined ? checked.has(reply.label) : reply.label === current
+        return (
+          <button
+            key={reply.label}
+            type="button"
+            aria-pressed={current === undefined && !multi ? undefined : on}
+            title={reply.detail ? `${reply.label}\n${reply.detail}` : reply.label}
+            className={cn(
+              ROW,
+              'outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+              reply.recommended
+                ? 'bg-theme-accent/8 hover:bg-theme-accent/14'
+                : 'hover:bg-foreground/5'
+            )}
+            onClick={(event) => {
+              if (event.altKey || event.shiftKey) {
+                onPick(reply, true)
+              } else {
+                pick(reply)
+              }
+            }}
+          >
+            <Key label={String(index + 1)} />
+            <span className="min-w-0 flex-1 truncate text-foreground">{reply.label}</span>
+            {reply.recommended && !on ? (
+              <span title={suggested} className="flex flex-none">
+                <Star
+                  role="img"
+                  aria-label={suggested}
+                  className="size-3.5 fill-current text-theme-accent"
+                />
+              </span>
+            ) : null}
+            {on ? <Check aria-hidden className="size-3.5 shrink-0 text-theme-accent" /> : null}
+          </button>
+        )
+      })}
       {replies.length === 0 ? (
         // No replies: the comment box is the answer field, as it takes files too.
         <button
@@ -215,7 +269,7 @@ export function BotItemQuickReplyRows({
               }
             }}
           />
-          {other.trim() ? (
+          {other.trim() || (multi && checked.size > 0) ? (
             <button
               type="button"
               aria-label={t('bots.items.ask.sendOther', 'Send answer')}

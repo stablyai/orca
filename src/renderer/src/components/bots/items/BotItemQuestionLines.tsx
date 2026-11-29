@@ -7,6 +7,7 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import {
+  botItemDecisionText,
   botItemQuickReplyText,
   type BotItemQuestionShape
 } from '../../../../../shared/bots/bot-item-ask'
@@ -148,6 +149,7 @@ export function BotItemQuestionLines({
                 <BotItemQuickReplyRows
                   question={decision.question}
                   quickReplies={decision.replies}
+                  multi={decision.multi === true}
                   onPick={(reply, edit) => {
                     const text = botItemQuickReplyText(shape, decision, reply)
                     if (edit) {
@@ -156,6 +158,7 @@ export function BotItemQuestionLines({
                       actions.send(text)
                     }
                   }}
+                  onMultiPick={(words) => actions.send(botItemDecisionText(shape, decision, words))}
                   onOther={actions.send}
                   onAnswerInBox={(words) => actions.type(words)}
                 />

@@ -271,6 +271,85 @@ export const waitingQuestion = defineFixture({
   )
 })
 
+// `--multi`: the answer takes several drafts, checked one at a time before one reply sends them.
+const MULTI_ASK = {
+  context: 'Drafts for the launch post are ready.',
+  questions: [
+    {
+      prompt: 'Which drafts go out with the video tomorrow at 9 AM?',
+      options: [
+        { label: 'A: smoother day with your agents' },
+        { label: 'B: tiny friction' },
+        { label: 'C: juggling multiple agents' },
+        { label: 'None, redraft' }
+      ],
+      recommended: 0,
+      multi: true
+    }
+  ]
+}
+const multiAsking = makeTestBotItem(284, {
+  title: 'Launch post: pick the drafts',
+  owner: { botId: fixtureCos.id, name: 'Launch helper' },
+  status: 'needs_you',
+  question: {
+    eventId: 'e71',
+    text: 'readable copy',
+    gist: 'Drafts for the launch post are ready.',
+    decisions: [
+      {
+        question: MULTI_ASK.questions[0]!.prompt,
+        multi: true,
+        replies: MULTI_ASK.questions[0]!.options.map((option, index) => ({
+          label: option.label,
+          recommended: index === 0
+        }))
+      }
+    ]
+  }
+})
+const multiAskingView = {
+  ...askingView,
+  item: multiAsking,
+  events: [
+    { id: 'e70', kind: 'made' as const, actor: asker, data: {}, at: Date.now() - 3 * 3_600_000 },
+    {
+      id: 'e71',
+      kind: 'commented' as const,
+      actor: asker,
+      data: { text: MULTI_ASK.context, ask: MULTI_ASK },
+      at: Date.now() - 20 * 60_000
+    },
+    {
+      id: 'e72',
+      kind: 'status' as const,
+      actor: asker,
+      data: { from: 'working', to: 'needs_you' },
+      at: Date.now() - 20 * 60_000
+    }
+  ]
+}
+
+// A pick-several question: the first click checks a draft, and the item stays in Needs you for the rest.
+export const waitingMultiQuestion = defineFixture({
+  width: 360,
+  render: () => (
+    <div className="flex h-[680px] flex-col bg-sidebar">
+      <BotItemBody
+        bot={{ ...fixtureCos, name: 'Launch helper' }}
+        item={multiAsking}
+        view={multiAskingView}
+      />
+    </div>
+  ),
+  interact: async (frame) => {
+    const rows = [...frame.querySelectorAll<HTMLElement>('[aria-pressed="false"]')]
+    rows[0]?.click()
+    rows[2]?.click()
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+})
+
 const answered = makeTestBotItem(283, {
   title: 'Launch post: pick the draft',
   owner: { botId: fixtureCos.id, name: 'Launch helper' },

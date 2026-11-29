@@ -261,3 +261,42 @@ it('shows a recorded answer of several questions whole, as older hosts wrote it'
   ]).find((at) => at.key === 'r')
   expect(entry?.kind === 'comment' && entry.beside).toBeFalsy()
 })
+
+it('shows a pick-several answer as its picks, not as words that name them', () => {
+  const one = botItemQuestionShape({
+    ask: {
+      questions: [
+        {
+          prompt: 'Which workspaces should I remove?',
+          multi: true,
+          options: [{ label: 'A' }, { label: 'B' }, { label: 'C' }, { label: 'None' }]
+        }
+      ]
+    }
+  })
+  // One question posts the labels alone, as its rows and the phone's card send them.
+  expect(botItemAnswer(one, 0, { text: 'A, C' })).toEqual({ words: 'A, C', picked: true })
+  const several = botItemQuestionShape({
+    ask: {
+      questions: [
+        {
+          prompt: 'Which workspaces should I remove?',
+          multi: true,
+          options: [{ label: 'A' }, { label: 'B' }, { label: 'C' }]
+        },
+        { prompt: 'Confirm?', options: [{ label: 'Yes' }] }
+      ]
+    }
+  })
+  expect(botItemAnswer(several, 0, { text: 'Which workspaces should I remove? → A, C' })).toEqual({
+    words: 'A, C',
+    picked: true
+  })
+  // A single-pick question's answer that happens to read as labels stays the owner's own words.
+  const single = botItemQuestionShape({
+    ask: {
+      questions: [{ prompt: 'Which?', options: [{ label: 'A' }, { label: 'B' }] }]
+    }
+  })
+  expect(botItemAnswer(single, 0, { text: 'A, B' })).toEqual({ words: 'A, B', picked: false })
+})

@@ -121,7 +121,11 @@ export function botItemAnswer(
   if (!words) {
     return null
   }
-  if (line?.words && picksNormalizedReplies(shape.decisions[index], line.words)) {
+  // A pick-several line's "A, B" is its picks, not words that happen to name them.
+  if (
+    line?.words &&
+    (picksNormalizedReplies(shape.decisions[index], line.words) || multiLabels(shape, index, line))
+  ) {
     return { words: line.words, picked: true }
   }
   // Its images show on its own card, so the [Image #N] its send wrote go; an image alone keeps its mark.
@@ -213,4 +217,16 @@ export function botItemWordsBesideAnswers(
     .join('\n')
     .trim()
   return rest || null
+}
+
+/** Whether a pick-several line's words are its quick replies' labels joined by ", ", each a whole
+ *  label: what the desktop's rows and the phone's card send. */
+function multiLabels(shape: BotItemQuestionShape, index: number, line: NamedAnswerLine): boolean {
+  const decision = shape.decisions[index]
+  if (!decision?.multi) {
+    return false
+  }
+  return line.words.split(', ').every((label) =>
+    decision.replies.some((option) => option.label === label)
+  )
 }

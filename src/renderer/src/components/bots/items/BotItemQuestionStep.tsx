@@ -241,9 +241,11 @@ export function BotItemQuestionStep({
             rowsRef={rows}
             question={shape.decisions[shown]!.question}
             quickReplies={shape.decisions[shown]!.replies}
+            multi={shape.decisions[shown]!.multi === true}
             onPick={(reply, edit) =>
               edit ? ownWords(shown, reply.label) : hold(shown, reply.label)
             }
+            onMultiPick={(words) => hold(shown, words)}
             onOther={(words) => hold(shown, words)}
             onAnswerInBox={(words) => {
               steps.bind(shown)

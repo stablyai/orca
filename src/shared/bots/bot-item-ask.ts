@@ -156,6 +156,18 @@ export function botItemQuickReplyText(
     : reply.label
 }
 
+/** What a pick-several question's answer posts: its picks' labels, then any words typed, joined by
+ *  ", " under one "Question →", as the phone's ask card sends them. One question posts the words alone. */
+export function botItemDecisionText(
+  shape: BotItemQuestionShape,
+  decision: BotItemDecision,
+  words: string
+): string {
+  return shape.decisions.length > 1
+    ? `${botItemQuestionLine(decision.question)} → ${words}`
+    : words
+}
+
 // Each ask's heads, worked out once: matching runs per line, per option, per question.
 const headsByAsk = new WeakMap<readonly BotItemDecision[], readonly (readonly string[])[]>()
 
