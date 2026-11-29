@@ -91,6 +91,7 @@ export function PrThreadRow({
   botAuthorOverrides: ReadonlySet<string>
   now: number
   onOpenFile?: (filePath: string) => void
+  /** Opens the comment's page; `true` focuses its reply box, which only threads have. */
   onOpenThread?: (focusReply: boolean) => void
   /** Bot findings offer the same agent launch as desktop's Resolve comments with AI. */
   askToFix?: PrAskToFix
@@ -115,12 +116,16 @@ export function PrThreadRow({
   const resolveBusy = canResolve && root.threadId ? actions.isResolveBusy(root.threadId) : false
   const canMutate =
     actions !== undefined && group.kind === 'standalone' && canEditComment(root, actions.prRepo)
-  const openThread = group.kind === 'thread' && onOpenThread ? () => onOpenThread(false) : undefined
+  // Every row opens its page, so a clamped comment can always be read in full; only threads take replies.
+  const openThread = onOpenThread && !editing ? () => onOpenThread(false) : undefined
   const ask =
     askToFix && bot && group.kind === 'thread' && root.isResolved !== true ? askToFix : null
   const replyInThread =
     group.kind === 'thread' && onOpenThread ? () => onOpenThread(true) : undefined
-  const preview = useMemo(() => prCommentPreview(root.body), [root.body])
+  const preview = useMemo(
+    () => prCommentPreview(root.body, severity !== null),
+    [root.body, severity]
+  )
   const lastReplyBody = lastReply?.body ?? ''
   const replyPreview = useMemo(() => prCommentPreview(lastReplyBody), [lastReplyBody])
   const menuGroups: ActionSheetAction[][] = [
@@ -152,7 +157,7 @@ export function PrThreadRow({
         ]
       : []
   ].filter((items) => items.length > 0)
-  const showLinks = actions !== undefined && !editing && (openThread || canResolve)
+  const showLinks = actions !== undefined && !editing && (replyInThread || canResolve)
   const content = (
     <>
       <PrCommentAvatar login={root.author} size={PR_COMMENT_AVATAR} />
@@ -225,10 +230,10 @@ export function PrThreadRow({
         ) : null}
         {showLinks ? (
           <View style={styles.links}>
-            {openThread ? (
+            {replyInThread ? (
               <PrTextLink
                 label={t('pullRequest.commentCard.reply', 'Reply')}
-                onPress={replyInThread ?? openThread}
+                onPress={replyInThread}
                 style={styles.linkTarget}
               />
             ) : null}

@@ -1,17 +1,38 @@
 import type { Nodes } from 'mdast'
 import { parseMobileMarkdownTree } from '../../../../components/markdown/parsing/mobile-markdown-tree'
-import { plainText } from '../../../../components/markdown/parsing/mobile-markdown-plain-text'
 import { withoutSeverityLine } from './pr-comment-severity'
 
 // Blocks a one-glance preview skips: the thread page shows them in full.
 const SKIPPED = new Set(['code', 'details', 'table', 'thematicBreak', 'math', 'html', 'definition'])
+// A few lines need only the head of the comment; a bot's folded fix and logs can run to tens of KB.
+const PREVIEW_SOURCE_CHARS = 2000
+
+function inlineText(node: Nodes): string {
+  if (node.type === 'break') {
+    return ' '
+  }
+  if ('value' in node) {
+    return node.value
+  }
+  if (node.type === 'image') {
+    return node.alt ?? ''
+  }
+  if (!('children' in node)) {
+    return ''
+  }
+  let text = ''
+  for (const child of node.children) {
+    text += inlineText(child)
+  }
+  return text
+}
 
 function blockText(node: Nodes): string {
   if (SKIPPED.has(node.type)) {
     return ''
   }
   if (node.type === 'paragraph' || node.type === 'heading') {
-    return plainText(node)
+    return inlineText(node)
   }
   if (!('children' in node)) {
     return ''
@@ -26,8 +47,10 @@ function blockText(node: Nodes): string {
   return parts.join(' ')
 }
 
-/** A comment's words as one run of prose for a clamped row: no markup, code, folded sections or severity head. */
-export function prCommentPreview(body: string): string {
-  const root = parseMobileMarkdownTree(withoutSeverityLine(body), false)
+/** A comment's words as one run of prose for a clamped row: no markup, code or folded sections.
+ *  `severityShown`: the row draws the bot's severity, so its opening severity line is left out. */
+export function prCommentPreview(body: string, severityShown = false): string {
+  const head = body.slice(0, PREVIEW_SOURCE_CHARS)
+  const root = parseMobileMarkdownTree(severityShown ? withoutSeverityLine(head) : head, false)
   return blockText(root).replace(/\s+/g, ' ').trim()
 }
