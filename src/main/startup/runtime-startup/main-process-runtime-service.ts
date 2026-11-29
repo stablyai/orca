@@ -32,6 +32,7 @@ import { createOrchestrationEnvironmentTransport } from '../../ipc/runtime-envir
 import { trackRuntimeEnvironmentVerifiedTransitions } from '../../ipc/runtime-environments/status/runtime-environment-verified-transitions'
 import { onRuntimeEnvironmentStatusPublished } from '../../ipc/runtime-environments/status/runtime-environment-status-owner'
 import { installWslOrcadAccountShim } from '../wsl-startup/wsl-orcad-account-env-wiring'
+import { createClaudeUsageLimitNotices } from '../../claude-accounts/claude-usage-limit-notice'
 import { codexStructuredLaunchHomeResolvers } from '../agent-accounts/codex-launch-preparation'
 import type { RuntimeDesktopWindowStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { skillPackageDownloadOrigins } from '../../skills/runtime-transfer/skill-client-mediated-transfer'
@@ -201,6 +202,13 @@ export function configureRuntimeServices(
     }
   )
   runtime.setAccountServices({ claudeAccounts, codexAccounts, rateLimits })
+  // A banner here and a phone push when away, as other owner notices are.
+  rateLimits.onStateChange(
+    createClaudeUsageLimitNotices({
+      settings: () => store.getSettings(),
+      notify: (notice) => runtime.dispatchOwnerNotice(notice, store.getSettings().notifications)
+    })
+  )
   installWslOrcadAccountShim(store)
   runtime.setCommitMessageAgentEnvironmentResolvers({
     // Resolve every Codex launch through runtime-home, including default-account hooks/auth.
