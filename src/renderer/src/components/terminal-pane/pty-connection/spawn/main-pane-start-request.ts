@@ -11,6 +11,7 @@ import {
 } from './main-pane-start-wait'
 import { startDeferredSessionReattach } from '../reattach/deferred-session-reattach-connect'
 import { mainStartsPane } from './main-starts-pane'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 type MainPaneStartHandlers = {
@@ -100,6 +101,10 @@ export function defersToMainPaneStart(
 ): boolean {
   if (waitsForMainPaneStart(session, connect)) {
     return true
+  }
+  if (ORCA_LAYOUT_OWNER_IS_MAIN && !session.deps.restoredPtyIdByLeafId?.[session.pane.leafId]) {
+    // Why: a start that ended between mount and this connect bound the pane; attach it, never start another.
+    adoptMainBinding(session, useAppStore.getState())
   }
   if (!mainStartsPane(session)) {
     return false
