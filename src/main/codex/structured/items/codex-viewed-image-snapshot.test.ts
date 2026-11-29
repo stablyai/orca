@@ -1,5 +1,5 @@
 import { renameSync } from 'node:fs'
-import { lstat, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -52,6 +52,7 @@ it('preserves each viewed image when a chat reuses and then removes the original
       sessionFor: () => ({ connection, ended: false }),
       translate: translated
     })
+    let receivedAt = 0
     const receive = codexAcquisitionNotificationHandler({
       acquisition: new CodexAcquisitionWindow(),
       sessionId,
@@ -61,13 +62,11 @@ it('preserves each viewed image when a chat reuses and then removes the original
       deliver: (_, __, event) => {
         event()
       },
-      now: Date.now
+      now: () => receivedAt
     })
     const capture = async (id: string, rewrite?: () => void): Promise<string | null> => {
       const { mtimeMs, ctimeMs } = await lstat(original)
-      await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(Math.max(mtimeMs, ctimeMs)), {
-        interval: 1
-      })
+      receivedAt = Math.floor(Math.max(mtimeMs, ctimeMs)) + 1
       translated.mockClear()
       receive('item/completed', {
         item: { id, type: 'imageView', path: original }
@@ -97,6 +96,8 @@ it('preserves each viewed image when a chat reuses and then removes the original
     }
     const replacement = join(scope, 'replacement.png')
     await writeFile(replacement, Buffer.from(RED_PNG, 'base64'))
+    const newerThanOriginal = Math.ceil((await lstat(original)).ctimeMs / 1000) + 60
+    await utimes(replacement, newerThanOriginal, newerThanOriginal)
     expect(
       await capture('replaced-during-capture', () => renameSync(replacement, original))
     ).toBeNull()

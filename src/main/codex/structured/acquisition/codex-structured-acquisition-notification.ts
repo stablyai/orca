@@ -43,7 +43,10 @@ export function codexAcquisitionNotificationHandler(input: {
         input.acquisition.appliedSettings.observe(settings)
       }
     }
-    const preparation = snapshotCodexViewedImage(input.sessionId, method, params)
+    const preparation =
+      observedAt === undefined
+        ? null
+        : snapshotCodexViewedImage(input.sessionId, method, params, observedAt)
     input.deliver(
       input.acquisition,
       input.sessionId,

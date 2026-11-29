@@ -20,7 +20,8 @@ let activeSnapshots = 0
 export function snapshotCodexViewedImage(
   sessionId: string,
   method: string,
-  params: unknown
+  params: unknown,
+  receivedAt: number
 ): Promise<unknown> | null {
   if (method !== 'item/completed') {
     return null
@@ -46,7 +47,6 @@ export function snapshotCodexViewedImage(
     return Promise.resolve(withPath(null))
   }
 
-  const receivedAt = Date.now()
   activeSnapshots += 1
   return readViewedImage(stateDirectory, scope, targetPath, receivedAt)
     .then(({ buffer, extension }) => withPath(store.storeContent(buffer, extension)))
