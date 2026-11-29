@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
   agentSessionFailureFact,
-  readWholeAgentSessionFailureFact
+  readWholeAgentSessionFailureFact,
+  withProviderDiagnostic
 } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import {
   AgentSessionAcquisitionExitProvenError,
   AgentSessionAcquisitionExitUnprovenError
 } from '../../acquisition/structured-agent-session-acquisition-errors'
 import { AgentSessionStartFailure } from '../../startup/structured-agent-session-start-failure'
+import { AgentSessionAcquisitionRefusal } from '../../providers/structured-agent-session-adapter-errors'
+import { botSetupSteps, botSetupRefusal } from '../../../../../shared/bots/bot-setup-steps'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION
@@ -30,6 +33,32 @@ import {
 registerStartupAttemptHostTests()
 
 describe('what a started child reports', () => {
+  it('keeps a custom Command and its diagnostic through settlement into rejected bot setup', async () => {
+    await restartWith(async () => {
+      throw new AgentSessionAcquisitionExitProvenError(
+        withProviderDiagnostic(
+          AgentSessionAcquisitionRefusal.agentCommandExited('custom Command exited', 'cc'),
+          { text: 'exit code 1\ncompiler rejected Claude flags', audience: 'log' }
+        )
+      )
+    })
+    const id = await accept('kickoff')
+    await eventually(async () => {
+      const sent = await submission(id)
+      expect(sent?.dispatchState).toBe('rejected')
+      const refused = botSetupRefusal({
+        isWorking: false,
+        submissions: sent ? [sent] : []
+      })
+      const steps = botSetupSteps({ turn: [], ended: true, agentReady: false, refused })
+      expect(steps.start).toMatchObject({
+        state: 'failed',
+        failureKind: 'agentCommandExited',
+        failure: { kind: 'agentCommandExited', agentCommand: 'cc' },
+        diagnostic: 'exit code 1\ncompiler rejected Claude flags'
+      })
+    })
+  })
   it('preserves a final provider answer through nested acquisition exit proofs', async () => {
     await restartWith(async () => {
       throw new AgentSessionAcquisitionExitProvenError(

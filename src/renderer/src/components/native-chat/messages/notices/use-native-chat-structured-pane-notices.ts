@@ -90,6 +90,7 @@ export function useNativeChatStructuredPaneNotices({
     failure: provisionalLaunch.failure,
     startFailures,
     journalItems: controller.journalItems,
+    onCommandReset: demandModelCatalog,
     onRechecked
   })
   const availability = useNativeChatAvailabilityNotice({

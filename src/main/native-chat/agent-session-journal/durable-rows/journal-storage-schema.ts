@@ -59,6 +59,7 @@ const argumentProblem = z.object({ agent: z.string(), option: z.string(), proble
 
 const refusalDetails = z.object({
   reason: text,
+  agentCommand: text,
   ownerVerdict: text,
   rewindReason: text,
   account: text,

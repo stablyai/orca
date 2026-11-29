@@ -2,6 +2,8 @@ import { expect, it } from 'vitest'
 import { isWithheldOpeningMessage } from '../../acquisition/structured-agent-session-opening-withdrawal'
 import { createRestTestRig } from './structured-agent-session-rest-test-rig.test-fixture'
 import { claudeProfileSetupFailed } from '../../../../claude-accounts/profiles/routing/claude-profile-launch-errors'
+import { AgentSessionAcquisitionRefusal } from '../../providers/structured-agent-session-adapter-errors'
+import { AgentSessionAcquisitionExitProvenError } from '../../acquisition/structured-agent-session-acquisition-errors'
 import {
   createTestParams,
   CREATE_TEST_CALLER
@@ -50,6 +52,37 @@ it('returns a typed preparation failure on its first response and replay, then p
     await expect(
       rig.host.attach(CREATE_TEST_CALLER, hostTestAttachParams(null))
     ).resolves.toMatchObject({ ok: true })
+  } finally {
+    await rig.dispose()
+  }
+})
+
+it('keeps a bounded custom Command in a failed initial attach and its durable replay', async () => {
+  const rig = await createRestTestRig()
+  try {
+    rig.adapter.acquire.mockRejectedValueOnce(
+      new AgentSessionAcquisitionExitProvenError(
+        AgentSessionAcquisitionRefusal.agentCommandExited(
+          'custom Command exited',
+          `  cc${'x'.repeat(250)}  `
+        )
+      )
+    )
+    const params = hostTestAttachParams(null)
+    const expected = {
+      ok: false,
+      refusal: {
+        code: 'agent_session_operation_invalid',
+        details: {
+          reason: 'agentCommandExited',
+          ownerVerdict: 'exited',
+          agentCommand: `cc${'x'.repeat(198)}`
+        }
+      }
+    }
+    expect(await rig.host.attach(CREATE_TEST_CALLER, params)).toMatchObject(expected)
+    await rig.restart()
+    expect(await rig.host.attach(CREATE_TEST_CALLER, params)).toMatchObject(expected)
   } finally {
     await rig.dispose()
   }

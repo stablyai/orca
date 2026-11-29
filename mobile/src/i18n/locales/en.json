@@ -2936,7 +2936,9 @@
       "chooseClaudeAccountThenSend": "Choose or add one in Claude Accounts settings, then send your message again.",
       "unconfirmed": "Couldn't confirm whether this was sent. It hasn't been resent.",
       "agentCommandExited": "{{agent}}'s custom Command in Settings → Agents stopped before {{agent}} started. Use the default {{agent}} command, or change it.",
-      "agentCommandExitedNamed": "{{agent}}'s custom Command \"{{detail}}\" stopped before {{agent}} started. Use the default {{agent}} command, or change it in Settings → Agents."
+      "agentCommandExitedNamed": "{{agent}}'s custom Command \"{{detail}}\" stopped before {{agent}} started. Use the default {{agent}} command, or change it in Settings → Agents.",
+      "agentCommandExitedOnHost": "{{agent}}'s custom Command in Settings → Agents on {{host}} stopped before {{agent}} started. Use the default {{agent}} command, or change it there.",
+      "agentCommandExitedNamedOnHost": "{{agent}}'s custom Command \"{{detail}}\" stopped before {{agent}} started. Use the default {{agent}} command, or change it in Settings → Agents on {{host}}."
     },
     "writeNotice": {
       "notDoneReadHistory": "This chat's history couldn't be loaded.",

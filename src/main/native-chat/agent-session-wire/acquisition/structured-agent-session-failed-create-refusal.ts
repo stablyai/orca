@@ -130,7 +130,11 @@ function failedAcquisitionDetails(
   }
   const typed = startupAcquisitionRefusal(error)
   if (typed) {
-    return { reason: typed.reason, ...(typed.account ? { account: typed.account } : {}) }
+    return {
+      reason: typed.reason,
+      ...(typed.account ? { account: typed.account } : {}),
+      ...(typed.agentCommand ? { agentCommand: typed.agentCommand } : {})
+    }
   }
   if (isAgentSessionPreSpawnError(error) && error.reason) {
     return { reason: error.reason }

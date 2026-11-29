@@ -15,7 +15,7 @@ import { CLAUDE_STRUCTURED_BASE_OPTIONS } from '../structured/launch/claude-stru
 import { providerStartupFailureFact } from '../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import * as providerSpawn from '../../provider-process/provider-process-spawn'
 import { createFakeSpawnedChild } from '../../../shared/__fixtures__/fake-spawned-child'
-import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
+import { claudeStartupError } from '../structured/startup/claude-structured-session-startup-exit'
 
 // Exercise the real SDK against a scripted child CLI.
 const FAKE_CLI = join(__dirname, '../__fixtures__', 'claude-agent-sdk-scripted-cli.mjs')
@@ -146,17 +146,88 @@ describe('Claude stream-json connection', () => {
       )
       const launch = { ...launchFor(scenario), pathToClaudeCodeExecutable: compiler }
       const custom = await open({ ...launch, customCommand: 'cc' })
-      const fact = providerStartupFailureFact(await custom.exited)
+      const fact = providerStartupFailureFact(await claudeStartupError(await custom.exited, custom))
       expect(fact).toMatchObject({ kind: 'agentCommandExited', agentCommand: 'cc' })
       expect(fact.detail?.text).toContain("clang: error: unknown argument: '--output-format'")
-      expect(agentSessionFailureWords(fact, { agentName: 'Claude', surface: 'row' }).text).toBe(
-        'Claude\'s custom Command "cc" stopped before Claude started. Use the default Claude command, or change it in Settings → Agents.'
-      )
       // The same exit from the stock CLI stays Claude's own start failure.
       const stock = await open(launch)
       expect(providerStartupFailureFact(await stock.exited)).toMatchObject({
         kind: 'providerStartFailed'
       })
+    }
+  )
+
+  it.each([
+    ['missing-cwd', 'launchFolderMissing'],
+    ['processless', 'cliMissing'],
+    ['signal', 'providerStartFailed'],
+    ['transport', 'providerStartFailed'],
+    ['late-stdout', 'providerStartFailed'],
+    ['undrained-stdout', 'providerStartFailed'],
+    ['late-refusal', 'fullAccessAsRoot']
+  ] as const)(
+    'keeps the specific startup outcome for %s with a custom Command',
+    async (scenarioName, expectedKind) => {
+      const child = createFakeSpawnedChild(9_999_999)
+      const scenario = scriptScenario([])
+      const launch = {
+        ...launchFor(scenario),
+        customCommand: 'cc',
+        pathToClaudeCodeExecutable: join(scenario.cwd, 'cc')
+      }
+      if (scenarioName === 'missing-cwd') {
+        launch.cwd = join(scenario.cwd, 'vanished')
+      }
+      if (scenarioName === 'missing-cwd' || scenarioName === 'processless') {
+        Object.defineProperty(child, 'pid', { value: undefined })
+      }
+      vi.spyOn(providerSpawn, 'spawnProviderProcess').mockReturnValue(child)
+      const fault = Promise.withResolvers<Error>()
+      const connection = await open(launch, { onFault: fault.resolve })
+      if (scenarioName === 'missing-cwd') {
+        child.stdin.emit('error', Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }))
+      }
+      if (scenarioName === 'missing-cwd' || scenarioName === 'processless') {
+        child.emit(
+          'error',
+          Object.assign(new Error('spawn ENOENT'), {
+            code: 'ENOENT',
+            path: launch.pathToClaudeCodeExecutable
+          })
+        )
+      } else if (scenarioName === 'transport') {
+        child.emit('error', Object.assign(new Error('live transport failed'), { code: 'EIO' }))
+      } else {
+        child.emit(
+          'exit',
+          scenarioName === 'signal' ? null : 1,
+          scenarioName === 'signal' ? 'SIGTERM' : null
+        )
+      }
+      const error = await fault.promise
+      const result = claudeStartupError(error, connection)
+      if (scenarioName === 'late-stdout') {
+        child.stdout.write('{"type":"system","subtype":"init"}\n')
+        child.stderr.write('late provider diagnostic\n')
+      }
+      if (scenarioName === 'late-refusal') {
+        child.stderr.write('--dangerously-skip-permissions cannot be used with root\n')
+      }
+      if (scenarioName === 'undrained-stdout') {
+        child.stderr.write('late provider diagnostic\n')
+        child.stdout.destroy()
+      }
+      if (scenarioName === 'transport') {
+        child.emit('exit', 1, null)
+      }
+      child.stdout.end()
+      child.stderr.end()
+      child.emit('close', 1, null)
+      const fact = providerStartupFailureFact(await result)
+      expect(fact.kind).toBe(expectedKind)
+      if (scenarioName === 'late-stdout' || scenarioName === 'undrained-stdout') {
+        expect(fact.detail?.text).toContain('late provider diagnostic')
+      }
     }
   )
 

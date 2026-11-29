@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { NativeChatMessage } from '../native-chat/native-chat-types'
 import { botSetupSteps } from './bot-setup-steps'
+import type { AgentSessionFailureFact } from '../agent-session/failures/agent-session-failure'
 
 const retry: NativeChatMessage = {
   id: 'retry',
@@ -57,13 +58,14 @@ describe('botSetupSteps', () => {
         turn: [],
         ended: true,
         agentReady: false,
-        refused: 'Claude Code is not signed in.'
+        refused: { reason: 'Claude Code is not signed in.' }
       })
     ).toEqual({
       start: { state: 'failed', detail: 'Claude Code is not signed in.' },
       reply: { state: 'pending' }
     })
   })
+
   it('keeps what Claude printed before it stopped for the failed start’s Details', () => {
     const stopped: NativeChatMessage = {
       id: 'stopped',
@@ -82,19 +84,16 @@ describe('botSetupSteps', () => {
       source: 'transcript'
     }
     expect(
-      botSetupSteps({ turn: [stopped], ended: true, agentReady: false, refused: null })
-    ).toEqual({
-      start: {
-        state: 'failed',
-        detail: 'Claude stopped before it finished starting. Send your message to try again.',
-        diagnostic: 'exit code 1\nError: Invalid MCP configuration',
-        failureKind: 'providerStartFailed'
-      },
-      reply: { state: 'pending' }
+      botSetupSteps({ turn: [stopped], ended: true, agentReady: false, refused: null }).start
+    ).toMatchObject({
+      state: 'failed',
+      detail: 'Claude stopped before it finished starting. Send your message to try again.',
+      diagnostic: 'exit code 1\nError: Invalid MCP configuration',
+      failureKind: 'providerStartFailed'
     })
   })
 
-  it('carries the failure kind so the card offers the row fix for a custom Command', () => {
+  it('carries the custom Command fact from a transcript row and from a refused kickoff', () => {
     const exited: NativeChatMessage = {
       id: 'exited',
       role: 'system',
@@ -108,12 +107,30 @@ describe('botSetupSteps', () => {
       timestamp: 2,
       source: 'transcript'
     }
+    const expected = {
+      state: 'failed',
+      failureKind: 'agentCommandExited',
+      failure: { kind: 'agentCommandExited', agentCommand: 'cc' }
+    }
     expect(
       botSetupSteps({ turn: [exited], ended: true, agentReady: false, refused: null }).start
-    ).toEqual({
-      state: 'failed',
-      detail: 'Claude\'s custom Command "cc" stopped before Claude started.',
-      failureKind: 'agentCommandExited'
-    })
+    ).toMatchObject(expected)
+    // As the journal stores a rejected kickoff: the whole fact, read again on the card.
+    const rejection: AgentSessionFailureFact = {
+      kind: 'agentCommandExited',
+      agentCommand: 'cc',
+      detail: { text: 'exit code 1\nclang: error', audience: 'log' }
+    }
+    expect(
+      botSetupSteps({
+        turn: [],
+        ended: true,
+        agentReady: false,
+        refused: {
+          reason: 'Claude stopped before it finished starting.',
+          rejection
+        }
+      }).start
+    ).toMatchObject({ ...expected, diagnostic: 'exit code 1\nclang: error' })
   })
 })

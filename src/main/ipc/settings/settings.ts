@@ -186,13 +186,12 @@ export function registerSettingsHandlers(
     }
     // No-op UI saves must not inflate settings_changed adoption telemetry.
     const before = store.getSettings()
-    const updateOptions = {
-      notifyListeners: true,
-      originWebContentsId: event.sender.id
-    }
+    const updateOptions = { notifyListeners: true, originWebContentsId: event.sender.id }
+    // Command changes flush before acking: the reset's retry must not run the cleared Command.
     const result =
       'alwaysForceDeleteWorktrees' in sanitizedArgs ||
-      'alwaysForceDeletePreservedBranches' in sanitizedArgs
+      'alwaysForceDeletePreservedBranches' in sanitizedArgs ||
+      'agentCmdOverrides' in sanitizedArgs
         ? await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
         : store.updateSettings(sanitizedArgs, updateOptions)
     if (

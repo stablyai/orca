@@ -45,6 +45,22 @@ export async function claudeExitForReport(
     : undefined
 }
 
+/** The custom Command's refusal once its pipes drain, when it ran and exited unheard or its stderr
+ *  carries a typed refusal; undefined for the stock CLI, a typed cause, or any weaker evidence. Every
+ *  startup branch that settles on a physical exit asks this first, so no branch outruns the verdict. */
+export async function claudeCustomCommandRefusal(
+  connection: Pick<ClaudeStreamJsonConnection, 'customCommandExit'>,
+  cause: unknown
+): Promise<Error | undefined> {
+  if (!connection.customCommandExit || startupAcquisitionRefusal(cause)) {
+    return undefined
+  }
+  const verdict = await connection.customCommandExit(cause instanceof Error ? cause : undefined, {
+    refusalOnly: true
+  })
+  return verdict && startupAcquisitionRefusal(verdict) ? verdict : undefined
+}
+
 /** An exit before publication can follow initialize's answer, which only publication reads. */
 export async function claudeStartupError(
   error: unknown,
@@ -55,7 +71,11 @@ export async function claudeStartupError(
     return refusal ?? error
   }
   if (providerExitObserved(error)) {
-    return claudeStartupAnswerAfterExit(connection, connection.initializationResult(), error)
+    // A custom Command that ran and exited unheard never spoke Claude's protocol, so no answer can come.
+    const custom = await connection.customCommandExit?.(error instanceof Error ? error : undefined)
+    return custom && startupAcquisitionRefusal(custom)
+      ? custom
+      : claudeStartupAnswerAfterExit(connection, connection.initializationResult(), custom ?? error)
   }
   const result = connection.startupFailure?.()
   return result ? claudeStartFailure([result, error]) : error

@@ -20800,7 +20800,8 @@
     "native-chat": {
       "commandReset": {
         "failed": "Could not reset the Command in Settings → Agents. Try again.",
-        "useDefault": "Use default command"
+        "useDefault": "Use default command",
+        "done": "Command reset. Choose Retry to restart a chat, choose Try again for bot setup, or send your message again."
       },
       "install": {
         "checking": "Checking whether {{agent}} is ready on this host…",
@@ -20850,6 +20851,8 @@
         "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
         "agentCommandExited": "{{agent}}'s custom Command in Settings → Agents stopped before {{agent}} started. Use the default {{agent}} command, or change it.",
         "agentCommandExitedNamed": "{{agent}}'s custom Command \"{{detail}}\" stopped before {{agent}} started. Use the default {{agent}} command, or change it in Settings → Agents.",
+        "agentCommandExitedOnHost": "{{agent}}'s custom Command in Settings → Agents on {{host}} stopped before {{agent}} started. Use the default {{agent}} command, or change it there.",
+        "agentCommandExitedNamedOnHost": "{{agent}}'s custom Command \"{{detail}}\" stopped before {{agent}} started. Use the default {{agent}} command, or change it in Settings → Agents on {{host}}.",
         "runtimeNotInstalled": "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
         "fullAccessAsRoot": "{{agent}} won't use Full access while it runs as root. Choose another permission for {{agent}} in Settings → Agents for the computer running this chat, then start a new chat.",
         "launchPreparationFailed": "Orca couldn't prepare {{agent}} to start on the computer running this chat.",
@@ -27821,7 +27824,8 @@
       "tryAgain": "Try again",
       "subtitle": "Your new bot · runs your {{agent}}",
       "reading": "Getting to know your setup…",
-      "read": "Getting to know your setup"
+      "read": "Getting to know your setup",
+      "retryAfterReset": "After resetting the command, choose Try again below."
     },
     "header": {
       "runs": "runs your {{agent}}",

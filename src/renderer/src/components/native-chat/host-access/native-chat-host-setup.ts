@@ -96,11 +96,13 @@ export function useNativeChatHostSetupView(): NativeChatHostSetup | null {
   return useContext(NativeChatHostSetupContext)
 }
 
-/** The one action that fixes `kind` on the chat's host, shared by notices and transcript rows. */
+/** The one action that fixes `kind` on the chat's host, shared by notices and transcript rows;
+ *  none once `failure`'s Command reset is acknowledged, so its own retry shows. */
 export function nativeChatSetupAction(
   kind: string | undefined,
   setup: NativeChatHostSetup | null | undefined,
-  t: Translate = translate
+  t: Translate = translate,
+  failure?: unknown
 ): { label: string; primary: true; disabled: boolean; onClick: () => void } | undefined {
   const signIn = setup?.signIn
   if (signIn && !signIn.signedIn && isNativeChatSignInFailureKind(kind, signIn)) {
@@ -113,9 +115,8 @@ export function nativeChatSetupAction(
       onClick: signIn.signIn
     }
   }
-  const reset = kind === 'agentCommandExited' ? commandResetAction(setup?.resetCommand, t) : null
-  if (reset) {
-    return reset
+  if (kind === 'agentCommandExited' && setup?.resetCommand) {
+    return commandResetAction(setup.resetCommand, t, failure) ?? undefined
   }
   const install = setup?.install
   if (install && kind === 'cliMissing') {
@@ -179,6 +180,7 @@ type NativeChatHostSetupInput = {
   journalItems: readonly AgentJournalRenderItem[]
   /** After a recheck reads the host's agents, so the chat can retry what the install fixed. */
   onRechecked: () => void
+  onCommandReset?: () => void
 }
 
 function useNativeChatSignIn(

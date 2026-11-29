@@ -263,6 +263,7 @@ export function NativeChatNoticeRow({
     [
       'notSignedIn',
       'savedConversationMissing',
+      'agentCommandExited',
       'pluginInputRequired',
       'modelUnavailable',
       'providerUnavailable',

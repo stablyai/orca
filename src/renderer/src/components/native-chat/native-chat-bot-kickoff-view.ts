@@ -3,6 +3,11 @@ import { createContext, useLayoutEffect, useMemo, useRef } from 'react'
 import type { Bot } from '../../../../shared/bot-types'
 import type { AgentSessionLatestTurn } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  botSetupRefusal as nativeChatKickoffRefusal,
+  type BotSetupRefusal
+} from '../../../../shared/bots/bot-setup-steps'
+export { nativeChatKickoffRefusal }
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { nativeChatBotCardsOf } from '../../../../shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import { useBotForWorkspace } from '../bots/bot-workspace'
@@ -28,7 +33,7 @@ export type NativeChatBotKickoffView = {
 export type NativeChatFirstScreen = {
   phase: 'starting' | 'failed'
   turn: readonly NativeChatMessage[]
-  refused: string | null
+  refused: BotSetupRefusal | null
 }
 
 export const NativeChatBotKickoffContext = createContext<NativeChatBotKickoffView | null>(null)
@@ -42,7 +47,7 @@ function nativeChatKickoffLive(messages: readonly NativeChatMessage[]): boolean 
 export function nativeChatFirstScreen(
   messages: readonly NativeChatMessage[],
   turnEnded: boolean,
-  refused: string | null = null
+  refused: BotSetupRefusal | null = null
 ): NativeChatFirstScreen | null {
   // The latest kickoff: Try again sends another.
   const notice = messages.findLastIndex((message) => message.orcaNotice === 'bot-created')
@@ -78,13 +83,8 @@ export function nativeChatFirstScreen(
 type KickoffSession = {
   isWorking: boolean
   latestTurn?: AgentSessionLatestTurn | null
-  submissions?: readonly Pick<AgentJournalSubmission, 'dispatchState' | 'reason'>[]
-}
-
-/** The host's reason when it refused the latest send before any turn opened; else null. */
-export function nativeChatKickoffRefusal(session: KickoffSession): string | null {
-  const latest = session.isWorking ? undefined : session.submissions?.at(-1)
-  return latest?.dispatchState === 'rejected' ? (latest.reason ?? '') : null
+  submissions?: readonly (Pick<AgentJournalSubmission, 'dispatchState' | 'reason' | 'rejection'> &
+    Partial<Pick<AgentJournalSubmission, 'clientMessageId'>>)[]
 }
 
 /** Ended once the host has a turn record that no longer runs, or refused the kickoff before any turn
@@ -112,7 +112,16 @@ export function useNativeChatBotKickoffView(
   }, [transport])
   const live = useMemo(() => bot !== null && nativeChatKickoffLive(messages), [bot, messages])
   const turnEnded = nativeChatKickoffEnded(session)
-  const refused = nativeChatKickoffRefusal(session)
+  // Keyed by the latest submission, so a streamed token can't rebuild the first screen.
+  const latestSubmission = session.submissions?.at(-1)
+  const refused = useMemo(
+    () =>
+      nativeChatKickoffRefusal({
+        isWorking: session.isWorking,
+        submissions: latestSubmission ? [latestSubmission] : []
+      }),
+    [session.isWorking, latestSubmission]
+  )
   const firstScreen = useMemo(
     () => (live ? nativeChatFirstScreen(messages, turnEnded, refused) : null),
     [live, messages, turnEnded, refused]

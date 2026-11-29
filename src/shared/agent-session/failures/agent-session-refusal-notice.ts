@@ -169,6 +169,12 @@ function reasonParts(
               failure.code === 'agent_session_operation_invalid' &&
               failure.details?.account
                 ? { account: failure.details.account }
+                : {}),
+              // The refused start names the custom Command that stopped, as its chat row does.
+              ...(words.fact === 'agentCommandExited' &&
+              failure.code === 'agent_session_operation_invalid' &&
+              failure.details?.agentCommand
+                ? { agentCommand: failure.details.agentCommand }
                 : {})
             },
             surface: 'rejection',

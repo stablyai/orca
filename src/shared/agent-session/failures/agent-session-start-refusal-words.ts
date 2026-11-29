@@ -19,15 +19,21 @@ export function argumentProblemSentences(
   return [say(PROBLEM_COPY[problem.problem], { option: problem.option }), say('editSavedArguments')]
 }
 
-/** A custom Command in Settings → Agents that stopped before the agent started, named when known. */
+/** A custom Command in Settings → Agents that stopped before the agent started, named when known.
+ *  With `hostName`, the Settings it names are that host's, where the reset applies. */
 export function commandExitedSentence(
-  { agentName }: AgentSessionFailureWordsContext,
+  { agentName, hostName }: AgentSessionFailureWordsContext,
   fact: AgentSessionFailureFact,
   _surface: unknown,
   say: AgentSessionFailureSay
 ): string {
   const agent = agentName ?? say('theAgent')
-  return fact.agentCommand
-    ? say('agentCommandExitedNamed', { agent, detail: fact.agentCommand })
-    : say('agentCommandExited', { agent })
+  const values = { agent, ...(fact.agentCommand ? { detail: fact.agentCommand } : {}) }
+  if (hostName) {
+    return say(fact.agentCommand ? 'agentCommandExitedNamedOnHost' : 'agentCommandExitedOnHost', {
+      ...values,
+      host: hostName
+    })
+  }
+  return say(fact.agentCommand ? 'agentCommandExitedNamed' : 'agentCommandExited', values)
 }

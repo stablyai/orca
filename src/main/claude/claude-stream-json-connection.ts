@@ -23,21 +23,15 @@ import {
 import type { ClaudeStreamJsonLaunch } from './claude-stream-json-launch'
 import { withProviderSpawnAbsence } from '../provider-process/provider-executable-missing'
 import { claudeStreamJsonExitError } from './sdk-transport/claude-stream-json-exit-error'
+import { observeCustomCommandExit } from './sdk-transport/claude-custom-command-exit'
 import { withObservedProviderExit } from '../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import type { ProviderProcessCloseOptions } from '../provider-process/provider-process-close'
 import { withLostProviderOutcome } from '../provider-process/provider-process-exit-status'
+import { loadClaudeAgentSdk } from './sdk-transport/claude-agent-sdk-loader'
+export { loadClaudeAgentSdk } from './sdk-transport/claude-agent-sdk-loader'
 
 /** Bound output draining after proven exit so inherited pipes cannot hold close open. */
 export const CLAUDE_READER_DRAIN_AFTER_EXIT_MS = 2_000
-
-/** Lazy import confines SDK executable-search env mutation and missing-package failures to structured Claude. */
-
-let claudeAgentSdk: Promise<typeof ClaudeAgentSdk> | null = null
-
-export function loadClaudeAgentSdk(): Promise<typeof ClaudeAgentSdk> {
-  claudeAgentSdk ??= import('@anthropic-ai/claude-agent-sdk')
-  return claudeAgentSdk
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -77,6 +71,8 @@ export type ClaudeStreamJsonConnection = ClaudeControlSurface & {
   readonly executableMissing?: boolean
   exited?: Promise<Error>
   startupFailure?: () => Error | undefined
+  /** A custom launch's drained exit, naming the Command only when proven to have exited unheard. */
+  customCommandExit?: ReturnType<typeof observeCustomCommandExit>
   pauseReading?: () => void
   resumeReading?: () => void
   send: (message: Record<string, unknown>, beforeDispatch?: () => Promise<void>) => Promise<void>
@@ -159,6 +155,13 @@ export async function openClaudeStreamJsonConnection(
     void (tree.refresh?.() ?? tree.capture())
   }
   child.stderr.on('data', armTreeOnOutput)
+  let startupInterrupted = false
+  const customCommandExit = observeCustomCommandExit(
+    launch.customCommand,
+    managed,
+    child,
+    () => startup.heard() || startupInterrupted
+  )
   // The SDK may consume early stderr synchronously; its bounded tail preserves that observation.
   if (managed.stderrTail().length > 0) {
     armTreeOnOutput()
@@ -167,8 +170,7 @@ export async function openClaudeStreamJsonConnection(
   const handleUnexpectedEnd = (cause?: Error, settled = false): void => {
     resumeReading()
     if (!terminalError) {
-      const cmd = startup.heard() ? undefined : launch.customCommand
-      const error = claudeStreamJsonExitError(managed.stderrTail(), managed.exitStatus, cause, cmd)
+      const error = claudeStreamJsonExitError(managed.stderrTail(), managed.exitStatus, cause)
       terminalError = withProviderSpawnAbsence(error, managed.spawnAbsence)
     }
     withLostProviderOutcome(terminalError, child)
@@ -193,6 +195,7 @@ export async function openClaudeStreamJsonConnection(
   }
 
   const handleTransportFailure = async (error: Error): Promise<void> => {
+    startupInterrupted ||= !managed.rootExitObserved
     if (!closing && managed.rootVerdict !== 'exited') {
       await tree.reap()
     }
@@ -231,14 +234,13 @@ export async function openClaudeStreamJsonConnection(
 
   managed.onExit(() => handleUnexpectedEnd())
   child.on('error', (error) => {
+    startupInterrupted ||= !managed.rootExitObserved
     if (!closing && managed.rootVerdict !== 'exited') {
       void tree.reap()
     }
     handleUnexpectedEnd(error)
   })
-  child.on('close', () => {
-    handleUnexpectedEnd(undefined, true)
-  })
+  child.on('close', () => handleUnexpectedEnd(undefined, true))
   child.stdin.on('error', (error) => {
     if (!closing) {
       void handleTransportFailure(error)
@@ -266,6 +268,7 @@ export async function openClaudeStreamJsonConnection(
 
   const close = (options?: ProviderProcessCloseOptions): Promise<boolean> => {
     closePromise ??= (async () => {
+      startupInterrupted ||= !managed.rootExitObserved
       closing = true
       resumeReading()
       // Capture before stopping: exited roots can leave reparented descendants undiscoverable.
@@ -299,10 +302,10 @@ export async function openClaudeStreamJsonConnection(
     return closePromise
   }
 
-  const controls = createClaudeControlSurface(session)
   return {
-    ...controls,
+    ...createClaudeControlSurface(session),
     startupFailure: startup.failure,
+    customCommandExit,
     exited: exited.promise,
     spawned: spawner.spawned,
     get pid() {

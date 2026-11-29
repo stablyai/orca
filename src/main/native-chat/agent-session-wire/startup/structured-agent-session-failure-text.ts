@@ -191,7 +191,7 @@ function refusedStartFailureFact(
   if (typed) {
     return agentSessionFailureFact(typed, {
       ...(refusal.code === 'agent_session_operation_invalid'
-        ? { account: refusal.details?.account }
+        ? { account: refusal.details?.account, agentCommand: refusal.details?.agentCommand }
         : {}),
       detail: diagnostic
     })

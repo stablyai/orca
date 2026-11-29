@@ -97,6 +97,10 @@ export const AGENT_SESSION_FAILURE_COPY = {
     "{{agent}}'s custom Command in Settings → Agents stopped before {{agent}} started. Use the default {{agent}} command, or change it.",
   agentCommandExitedNamed:
     '{{agent}}\'s custom Command "{{detail}}" stopped before {{agent}} started. Use the default {{agent}} command, or change it in Settings → Agents.',
+  agentCommandExitedOnHost:
+    "{{agent}}'s custom Command in Settings → Agents on {{host}} stopped before {{agent}} started. Use the default {{agent}} command, or change it there.",
+  agentCommandExitedNamedOnHost:
+    '{{agent}}\'s custom Command "{{detail}}" stopped before {{agent}} started. Use the default {{agent}} command, or change it in Settings → Agents on {{host}}.',
   runtimeNotInstalled:
     "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
   fullAccessAsRoot:

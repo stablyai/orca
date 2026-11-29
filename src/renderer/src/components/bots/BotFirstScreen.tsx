@@ -1,23 +1,23 @@
-import { useMemo, useState } from 'react'
-import { Check, LoaderCircle, RotateCcw, X } from 'lucide-react'
+import { useMemo } from 'react'
+import { Check, LoaderCircle, X } from 'lucide-react'
 import { botTarget } from '@/lib/bot-hosts'
-import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { firstLookRows, type FirstLookRow } from '../../../../shared/bots/bot-first-look'
 import type { Bot } from '../../../../shared/bot-types'
-import { botSetupSteps } from '../../../../shared/bots/bot-setup-steps'
+import { botSetupSteps, type BotSetupStep } from '../../../../shared/bots/bot-setup-steps'
+import { agentSessionFailureSentence } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import { sayAgentSessionFailureTranslated } from '../native-chat/messages/notices/agent-session-failure-words-text'
 import type { NativeChatFirstScreen } from '../native-chat/native-chat-bot-kickoff-view'
 import { useNativeChatVisualOwner } from '../native-chat/media/visuals/native-chat-visual-owner'
 import { useBotForWorkspace } from './bot-workspace'
 import { BotAvatar } from './BotAvatar'
 import { StepIcon } from '../worktree-creation/WorktreeSetupSteps'
 import { NativeChatDetailsDisclosure } from '../native-chat/messages/diagnostics/NativeChatProviderDetails'
-import { NativeChatSetupButton } from '../native-chat/host-access/NativeChatSetupButton'
+import { useNativeChatHostSetupView } from '../native-chat/host-access/native-chat-host-setup'
+import { BotSetupStepFix, BotTryAgainButton, botSetupStepTriesAgain } from './BotSetupStepFix'
 import { useStructuredAgentSessionHostExecutionPhase } from '../native-chat/session/status/structured-agent-session-status-hooks'
 
 /** Shown by name; more are counted. */
@@ -154,37 +154,47 @@ function RowMark({ state }: { state: FirstLookRow['state'] }): React.JSX.Element
   }
 }
 
-async function tryAgain(bot: Bot): Promise<void> {
-  try {
-    await callRuntimeRpc(botTarget(bot), 'bots.kickoff.retry', { botId: bot.id })
-  } catch (error) {
-    console.error('Failed to retry a bot kickoff:', error)
-    toast.error(translate('bots.firstScreen.retryFailed', 'Could not try again. Try in a moment.'))
-  }
-}
-
 function TryAgain({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
-  const [asked, setAsked] = useState(false)
   return (
     <div className="mt-1 flex items-center gap-2 border-t border-border pt-2">
       <span className="min-w-0 flex-1 text-xs text-muted-foreground">
         {t('bots.firstScreen.failed', 'Couldn’t finish setting up')}
       </span>
-      <Button
-        variant="outline"
-        size="xs"
-        disabled={asked}
-        onClick={() => {
-          setAsked(true)
-          void tryAgain(bot).finally(() => setAsked(false))
-        }}
-      >
-        <RotateCcw />
-        {t('bots.firstScreen.tryAgain', 'Try again')}
-      </Button>
+      <BotTryAgainButton bot={bot} variant="outline" />
     </div>
   )
+}
+
+/** Failure kinds whose sentence its fact fully describes, as the chat row rewords them. */
+const REWORDED_FAILURE_KINDS: ReadonlySet<string> = new Set([
+  'notSignedIn',
+  'savedConversationMissing',
+  'agentCommandExited',
+  'pluginInputRequired',
+  'modelUnavailable',
+  'providerUnavailable',
+  'providerSafetyStopped',
+  'providerResponseFailed'
+])
+
+/** A step's line in this reader's language when its fact describes it; other host text as written. */
+function botSetupStepText(step: BotSetupStep, agentName: string): string | undefined {
+  const { failure, detail } = step
+  if (!failure || !REWORDED_FAILURE_KINDS.has(failure.kind)) {
+    return detail
+  }
+  const context = { agentName }
+  // A custom Command's refusal reason is host prose; its fact alone names the Command.
+  const surface =
+    failure.kind === 'agentCommandExited'
+      ? 'rejection'
+      : (['row', 'rejection'] as const).find(
+          (candidate) => detail === agentSessionFailureSentence(failure, candidate, context)
+        )
+  return surface
+    ? agentSessionFailureSentence(failure, surface, context, sayAgentSessionFailureTranslated)
+    : detail
 }
 
 /** Its setup after it exists, step by step from its first turn's own rows: its agent starting, then
@@ -226,6 +236,9 @@ function BotSetupSteps({
     { id: 'reply', step: reply, label: t('bots.firstScreen.stepReply', 'First message') }
   ]
   const failed = start.state === 'failed' || reply.state === 'failed'
+  const setup = useNativeChatHostSetupView()
+  // One Try again on the card: once a step offers its own after a Command reset, the footer's goes.
+  const stepTriesAgain = [start, reply].some((step) => botSetupStepTriesAgain(step, setup))
   return (
     <div className="mt-6 w-96 max-w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground">
       <ol className="flex flex-col">
@@ -245,15 +258,11 @@ function BotSetupSteps({
             </div>
             {step.detail ? (
               <p className="ml-5.5 line-clamp-3 break-words text-xs text-muted-foreground">
-                {step.detail}
+                {botSetupStepText(step, agent)}
               </p>
             ) : null}
             {/* The fix its chat row offers (Use default command, Sign in, Install); nothing for other failures. */}
-            {step.state === 'failed' && step.failureKind ? (
-              <div className="mt-1 ml-5.5 empty:hidden">
-                <NativeChatSetupButton failureKind={step.failureKind} rowId={undefined} />
-              </div>
-            ) : null}
+            <BotSetupStepFix bot={bot} step={step} />
             {/* What the agent printed before it stopped (stderr tail, exit status), as its chat row's Details. */}
             {step.state === 'failed' && step.diagnostic ? (
               <div className="ml-4">
@@ -267,7 +276,7 @@ function BotSetupSteps({
           </li>
         ))}
       </ol>
-      {failed ? <TryAgain bot={bot} /> : null}
+      {failed && !stepTriesAgain ? <TryAgain bot={bot} /> : null}
     </div>
   )
 }

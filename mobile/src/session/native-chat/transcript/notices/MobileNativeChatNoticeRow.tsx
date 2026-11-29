@@ -80,6 +80,7 @@ function noticeLineText(
     failure &&
     [
       'savedConversationMissing',
+      'agentCommandExited',
       'pluginInputRequired',
       'modelUnavailable',
       'providerUnavailable',
@@ -90,8 +91,13 @@ function noticeLineText(
           (candidate) => notice.text === agentSessionFailureSentence(failure, candidate, context)
         )
       : undefined
+  // A custom Command is reset in the Settings of the host the phone reaches, so name it.
+  const shown =
+    failure?.kind === 'agentCommandExited'
+      ? { ...context, hostName: names.hostName ?? nativeChatOrcaStopSay(t)('unnamedServer') }
+      : context
   return failure && surface
-    ? agentSessionFailureSentence(failure, surface, context, sayMobileAgentSessionFailure)
+    ? agentSessionFailureSentence(failure, surface, shown, sayMobileAgentSessionFailure)
     : (nativeChatRestartNoteText(notice.text, t) ?? notice.text)
 }
 

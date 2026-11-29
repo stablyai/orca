@@ -83,6 +83,8 @@ type DurableRefusalFacts = {
     rewindReason?: AgentSessionRewindReason
     account?: AgentSessionAccountKind
     argumentProblem?: AgentSessionArgumentProblem
+    /** On `agentCommandExited`: the bounded custom Command that stopped, which its words name. */
+    agentCommand?: string
     agent?: TuiAgent
     agentInstallation?: AgentCliInstallationProblem
     codexInstallation?: CodexInstallationProblem
@@ -99,6 +101,7 @@ const DURABLE_FACT_KEYS: Partial<Record<AgentSessionWireRefusalCode, readonly st
     'rewindReason',
     'account',
     'argumentProblem',
+    'agentCommand',
     'agent',
     'agentInstallation',
     'codexInstallation',

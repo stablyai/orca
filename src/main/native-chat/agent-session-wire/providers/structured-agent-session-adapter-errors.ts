@@ -1,4 +1,5 @@
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
+import { readAgentCommand } from '../../../../shared/agent-session/failures/agent-session-failure-details'
 import type { AgentSessionRefusalReason } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
 
 export class AgentSessionAcquisitionRefusal extends Error {
@@ -24,7 +25,7 @@ export class AgentSessionAcquisitionRefusal extends Error {
   /** The user's custom Command ran and stopped before the agent answered; the chat names it. */
   static agentCommandExited(message: string, agentCommand: string): AgentSessionAcquisitionRefusal {
     return Object.assign(new AgentSessionAcquisitionRefusal(message, 'agentCommandExited'), {
-      agentCommand
+      agentCommand: readAgentCommand(agentCommand)
     })
   }
 }

@@ -31,7 +31,10 @@ import {
 } from './structured-agent-session-start-failure'
 import { agentCliInstallationProblemOf } from '../../agent-launch/agent-cli-installation-error'
 import { failedCreateRefusal } from '../acquisition/structured-agent-session-failed-create-refusal'
-import { startFailureDiagnosticOf } from './structured-agent-session-failure-text'
+import {
+  startFailureDiagnosticOf,
+  structuredAgentSessionStartFailureFact
+} from './structured-agent-session-failure-text'
 import {
   joinClosingStructuredAgentSessionChild,
   releaseLeaseOfEndedStructuredAgentSessionChild
@@ -234,7 +237,7 @@ function withDiagnostic(
 ): StructuredAgentSessionResumeOutcome {
   const diagnostic = startFailureDiagnosticOf(error)
   const argumentProblem = argumentProblemOf(error)
-  const failure =
+  const provenFailure =
     !aborted &&
     !expired &&
     !argumentProblem &&
@@ -246,6 +249,13 @@ function withDiagnostic(
     Object.keys(refusal.details ?? {}).every((key) => key === 'reason' || key === 'ownerVerdict')
       ? provenAgentSessionStartFailure(error)
       : undefined
+  const failure =
+    !aborted &&
+    !expired &&
+    refusal.code === 'agent_session_operation_invalid' &&
+    refusal.details?.reason === 'agentCommandExited'
+      ? structuredAgentSessionStartFailureFact({ refusal, diagnostic })
+      : provenFailure?.fact
   return {
     ok: false,
     refusal,
@@ -253,7 +263,7 @@ function withDiagnostic(
     ...(aborted ? { aborted: true as const } : {}),
     ...(expired ? { expired: true as const } : {}),
     ...(argumentProblem ? { argumentProblem } : {}),
-    ...(failure ? { failure: failure.fact } : {}),
+    ...(failure ? { failure } : {}),
     retry: retryableAgentSessionAcquisition(error)
   }
 }

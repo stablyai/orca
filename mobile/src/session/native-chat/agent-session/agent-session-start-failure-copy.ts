@@ -229,6 +229,18 @@ export const START_FAILURE_COPY = {
       '{{agent}}\'s custom Command "{{detail}}" stopped before {{agent}} started. Use the default {{agent}} command, or change it in Settings → Agents.',
       values
     ),
+  agentCommandExitedOnHost: (values) =>
+    translate(
+      'session.failure.agentCommandExitedOnHost',
+      "{{agent}}'s custom Command in Settings → Agents on {{host}} stopped before {{agent}} started. Use the default {{agent}} command, or change it there.",
+      values
+    ),
+  agentCommandExitedNamedOnHost: (values) =>
+    translate(
+      'session.failure.agentCommandExitedNamedOnHost',
+      '{{agent}}\'s custom Command "{{detail}}" stopped before {{agent}} started. Use the default {{agent}} command, or change it in Settings → Agents on {{host}}.',
+      values
+    ),
   agentCommandNotRunnable: (values) =>
     translate(
       'session.failure.agentCommandNotRunnable',

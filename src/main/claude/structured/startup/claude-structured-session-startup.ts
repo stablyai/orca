@@ -32,6 +32,7 @@ import {
 } from '../launch/claude-structured-session-options'
 import { claudeExecutionObservations } from '../turns/claude-structured-execution-observations'
 import {
+  claudeCustomCommandRefusal,
   claudeExitForReport,
   claudeStartupAnswerAfterExit
 } from './claude-structured-session-startup-exit'
@@ -80,6 +81,11 @@ export async function readClaudeStartupFacts(input: {
   const initialization = await Promise.race([
     control.catch(async (error: unknown) => {
       const exit = await claudeExitForReport(input.connection, error)
+      // An initialize rejected by a custom Command's own exit waits for that exit's drained verdict.
+      const custom = await claudeCustomCommandRefusal(input.connection, exit ?? error)
+      if (custom) {
+        throw custom
+      }
       let proof: unknown
       try {
         input.initProof.seen()
@@ -104,7 +110,10 @@ export async function readClaudeStartupFacts(input: {
       if (startupAcquisitionRefusal(error) || !providerExitObserved(error)) {
         throw error
       }
-      throw await claudeStartupAnswerAfterExit(input.connection, control, error)
+      throw (
+        (await claudeCustomCommandRefusal(input.connection, error)) ??
+        (await claudeStartupAnswerAfterExit(input.connection, control, error))
+      )
     })
   ])
   if (input.connection.closed) {

@@ -17,6 +17,11 @@ import {
 } from '../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import {
+  getRuntimeEnvironmentRevision,
+  resolveContinuedRuntimeEnvironmentRevision
+} from '../rpc/environment-revisions/runtime-environment-revision'
+import { runtimeEnvironmentPairingChangedError } from '../rpc/environment-revisions/runtime-environment-pairing-refresh'
 
 export type AgentLaunchSettingsOwner = {
   environmentId: string
@@ -138,6 +143,16 @@ export async function mutateHostAgentLaunchSettings(
   mutation: AgentLaunchSettingsMutation,
   signal?: AbortSignal
 ): Promise<AgentLaunchSettings> {
+  const assertPairing = (): void => {
+    if (
+      owner.pairingRevision !== undefined &&
+      resolveContinuedRuntimeEnvironmentRevision(owner.environmentId, owner.pairingRevision) !==
+        getRuntimeEnvironmentRevision(owner.environmentId)
+    ) {
+      throw runtimeEnvironmentPairingChangedError()
+    }
+  }
+  assertPairing()
   if (
     !(await runtimeEnvironmentSupportsCapability(
       owner.environmentId,
@@ -181,6 +196,7 @@ export async function mutateHostAgentLaunchSettings(
   ) {
     throw new Error('agent_launch_choices_unsupported')
   }
+  assertPairing()
   const result = await callRuntimeRpc<{ settings: AgentLaunchSettings }>(
     { kind: 'environment', environmentId: owner.environmentId },
     'settings.mutateAgentLaunch',
