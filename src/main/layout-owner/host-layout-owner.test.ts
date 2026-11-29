@@ -12,18 +12,40 @@ import { resolveHostLayoutOwner, settleServerLayoutOwnerEnv } from './host-layou
 
 type Env = Record<string, string | undefined>
 
-function runBanner(input: { argv: string[]; env: Env; flag?: string }): Env {
+function runBanner(input: {
+  argv: string[]
+  env: Env
+  flag?: string
+  isPackaged?: boolean
+  flagsByDir?: Record<string, string>
+}): { env: Env; readPaths: string[] } {
   const env = { ...input.env }
+  const readPaths: string[] = []
+  const isPackaged = input.isPackaged ?? true
   const fakeRequire = (id: string): unknown => {
     if (id === 'node:path') {
       return path
     }
     if (id === 'electron') {
-      return { app: { isPackaged: true, getPath: () => '/user-data', getName: () => 'Orca' } }
+      return {
+        app: {
+          isPackaged,
+          getPath: (name: string) => (name === 'appData' ? '/app-data' : '/user-data'),
+          getName: () => 'Orca'
+        }
+      }
     }
     if (id === 'node:fs') {
       return {
-        readFileSync: () => {
+        readFileSync: (filePath: string) => {
+          readPaths.push(filePath)
+          if (input.flagsByDir) {
+            const value = input.flagsByDir[path.dirname(filePath)]
+            if (value === undefined) {
+              throw new Error('ENOENT')
+            }
+            return value
+          }
           if (input.flag === undefined) {
             throw new Error('ENOENT')
           }
@@ -40,7 +62,7 @@ function runBanner(input: { argv: string[]; env: Env; flag?: string }): Env {
     {},
     { warn: () => {} }
   )
-  return env
+  return { env, readPaths }
 }
 
 describe('host layout owner', () => {
@@ -68,7 +90,7 @@ describe('host layout owner', () => {
               ]
             : [['orca']]
           for (const argv of argvs) {
-            const settled = runBanner({ argv, env, flag })
+            const { env: settled } = runBanner({ argv, env, flag })
             expect(settled.ORCA_LAYOUT_OWNER_RESOLVED, JSON.stringify({ argv, flag, env })).toBe(
               expected
             )
@@ -88,8 +110,28 @@ describe('host layout owner', () => {
         argv: ['orca', '--serve'],
         env: { ORCA_LAYOUT_OWNER: 'main', ORCA_LAYOUT_OWNER_RESOLVED: 'main' },
         flag: 'main'
-      }).ORCA_LAYOUT_OWNER_RESOLVED
+      }).env.ORCA_LAYOUT_OWNER_RESOLVED
     ).toBe('window')
+  })
+
+  it('ignores ORCA_E2E_USER_DATA_DIR in packaged builds and honours it in non-packaged builds', () => {
+    const packaged = runBanner({
+      argv: ['orca'],
+      env: { ORCA_E2E_USER_DATA_DIR: '/tmp/e2e-profile' },
+      isPackaged: true,
+      flagsByDir: { '/tmp/e2e-profile': 'main' }
+    })
+    expect(packaged.readPaths).toEqual(['/user-data/layout-owner-mode'])
+    expect(packaged.env.ORCA_LAYOUT_OWNER_RESOLVED).toBe('window')
+
+    const nonPackaged = runBanner({
+      argv: ['orca'],
+      env: { ORCA_E2E_USER_DATA_DIR: '/tmp/e2e-profile' },
+      isPackaged: false,
+      flagsByDir: { '/tmp/e2e-profile': 'main' }
+    })
+    expect(nonPackaged.readPaths).toEqual(['/tmp/e2e-profile/layout-owner-mode'])
+    expect(nonPackaged.env.ORCA_LAYOUT_OWNER_RESOLVED).toBe('main')
   })
 
   it('resolves before index.js loads any chunk that could hold the switch module', () => {
