@@ -9,10 +9,7 @@ import {
   useSyncExternalStore
 } from 'react'
 import { getAgentSessionOptionCatalog } from '../../../../../../src/shared/agent-session/options/agent-session-option-catalog'
-import type {
-  CatalogCommandDelivery,
-  CatalogModel
-} from '../../../../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
+import type { CatalogModel } from '../../../../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import type {
   NativeChatSessionOptionSettingsMutation,
   SessionOptionsSurface,
@@ -20,6 +17,7 @@ import type {
   SessionOptionValue
 } from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
 import type { MobileNativeChatSendOutcome } from '../../composer/delivery/mobile-native-chat-send'
+import type { MobileNativeChatCommandOptions } from '../../composer/delivery/mobile-native-chat-command-write'
 import { createNativeChatPtySessionOptions } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-pty-session-options'
 import {
   holdNativeChatOptionPicksDuringTurns,
@@ -82,7 +80,7 @@ type HookArgs = {
   modelSwitchCommand?: string
   dispatchCommand: (
     command: string,
-    options?: { delivery?: CatalogCommandDelivery }
+    options?: MobileNativeChatCommandOptions
   ) => Promise<MobileNativeChatSendOutcome>
   onAgentPicker?: () => void
   /** Saves picks as the host's launch defaults, as desktop does. */
@@ -131,9 +129,11 @@ function createMobileSurfaceEntry(args: {
       if (activeIdentity.current !== identity) {
         throw new Error('The chat changed before the command was sent.')
       }
-      const outcome = options?.delivery
-        ? await latest.current.dispatchCommand(command, { delivery: options.delivery })
-        : await latest.current.dispatchCommand(command)
+      // A pick held through the turn waits for a queued send instead of failing on the terminal lock.
+      const outcome = await latest.current.dispatchCommand(command, {
+        ...(options?.delivery ? { delivery: options.delivery } : {}),
+        afterQueuedSends: entry.surface.sendingHeldPick() !== null
+      })
       if (entry.retired) {
         throw new Error('The tab started another agent.')
       }

@@ -15,6 +15,7 @@ import type {
 import { createNativeChatTurnNotedOptionPicksHook } from '../../../../../../src/shared/native-chat/input/session-options/use-native-chat-turn-noted-option-picks'
 import { mobileNativeChatScopeKey } from '../../conversation/mobile-native-chat-scope-key'
 import type { MobileNativeChatSendOutcome } from '../../composer/delivery/mobile-native-chat-send'
+import type { MobileNativeChatCommandOptions } from '../../composer/delivery/mobile-native-chat-command-write'
 import type { MobileNativeChatSessionOptionPickersProps } from './MobileNativeChatSessionOptionPickers'
 import {
   useMobileNativeChatSessionOptions,
@@ -38,7 +39,10 @@ export function useMobileNativeChatSessionOptionController(args: {
   activeChatStructured: boolean
   activeSessionTabId: string | null
   agent: string | null
-  dispatchCommand: (text: string) => Promise<MobileNativeChatSendOutcome>
+  dispatchCommand: (
+    text: string,
+    options?: MobileNativeChatCommandOptions
+  ) => Promise<MobileNativeChatSendOutcome>
   hostId: string
   isTabChatView: (tabId: string) => boolean
   isWorking: boolean
