@@ -24963,6 +24963,7 @@
     "commentsUnavailable": "Yorumlar yüklenemedi.",
     "linkedReviewUnavailable": "Bağlantılı pull request yüklenemedi.",
     "loadingReviewDetails": "İnceleme ayrıntıları yükleniyor…",
+    "staleChecksNotice": "Kontroller güncel olmayabilir",
     "unlinked": {
       "title": "Pull request bağlantısı kaldırıldı",
       "description": "PR #{{number}} bu çalışma alanı için gizlendi. Kontrolleri ve inceleme ayrıntılarını geri getirmek için tekrar bağlayın.",

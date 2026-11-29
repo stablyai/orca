@@ -24963,6 +24963,7 @@
     "commentsUnavailable": "Kommentare konnten nicht geladen werden.",
     "linkedReviewUnavailable": "Der verknüpfte Pull Request konnte nicht geladen werden.",
     "loadingReviewDetails": "Review-Details werden geladen…",
+    "staleChecksNotice": "Checks sind möglicherweise veraltet",
     "unlinked": {
       "title": "Verknüpfung mit Pull Request aufgehoben",
       "description": "PR #{{number}} ist für diesen Arbeitsbereich ausgeblendet. Erneut verknüpfen, um Checks und Review-Details wiederherzustellen.",

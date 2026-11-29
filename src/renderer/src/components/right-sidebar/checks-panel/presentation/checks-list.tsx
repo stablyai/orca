@@ -17,6 +17,7 @@ import { CHECK_COLOR, CHECK_ICON, checkPresentationKey } from './check-presentat
 import { CheckRunDetails } from './check-run-details'
 import { CheckRunTime } from './check-run-time'
 import { ChecksListLoading } from './checks-list-loading'
+import { ChecksStaleNotice } from './checks-stale-notice'
 import { getCheckStatusLabel } from '@/components/github/pr-check-presentation'
 import { type ChecksListProps, useChecksListState } from '../refresh/use-checks-list-state'
 import {
@@ -66,6 +67,7 @@ export function ChecksList(
   const emptyLoading = checks.length === 0 && !checksError && (loadingSkeleton ?? checksLoading)
   return (
     <>
+      <ChecksStaleNotice error={checks.length > 0 ? (checksError ?? null) : null} />
       {pipelineCheck && <PipelineCheckRow check={pipelineCheck} />}
       {checks.length > 0 && (
         <button

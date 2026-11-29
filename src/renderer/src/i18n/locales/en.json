@@ -25006,6 +25006,7 @@
     "commentsUnavailable": "Could not load comments.",
     "linkedReviewUnavailable": "Could not load the linked pull request.",
     "loadingReviewDetails": "Loading review details…",
+    "staleChecksNotice": "Checks may be out of date",
     "unlinked": {
       "title": "Pull request unlinked",
       "description": "PR #{{number}} is hidden for this workspace. Link it again to restore checks and review details.",

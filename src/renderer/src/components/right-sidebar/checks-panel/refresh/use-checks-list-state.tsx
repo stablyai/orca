@@ -23,7 +23,7 @@ export type ChecksListProps = {
   checks: PRCheckDetail[]
   /** A GitLab parent pipeline: shown as its provider link above the job rows, never as a job. */
   pipelineCheck?: PRCheckDetail | null
-  /** Set when the last read failed; replaces the empty-list copy. */
+  /** Set when the last read failed: replaces the empty-list copy, or marks kept checks stale. */
   checksError?: string | null
   checksLoading: boolean
   checkDetailsContextKey: string

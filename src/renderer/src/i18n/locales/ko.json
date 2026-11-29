@@ -24925,6 +24925,7 @@
     "commentsUnavailable": "댓글을 불러오지 못했습니다.",
     "linkedReviewUnavailable": "연결된 PR을 불러오지 못했습니다.",
     "loadingReviewDetails": "리뷰 세부 정보 로드 중…",
+    "staleChecksNotice": "체크가 최신이 아닐 수 있습니다",
     "unlinked": {
       "title": "PR 연결 해제됨",
       "description": "이 워크스페이스에서는 PR #{{number}}이(가) 숨겨져 있습니다. 체크와 리뷰 세부 정보를 복원하려면 다시 연결하세요.",

@@ -24613,6 +24613,7 @@
     "commentsUnavailable": "無法載入留言。",
     "linkedReviewUnavailable": "無法載入連結的 PR。",
     "loadingReviewDetails": "正在載入審查詳細資訊…",
+    "staleChecksNotice": "檢查結果可能不是最新的",
     "unlinked": {
       "title": "PR 已取消連結",
       "description": "此工作區已隱藏 PR #{{number}}。重新連結以恢復檢查與審查詳細資訊。",

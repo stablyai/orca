@@ -24590,6 +24590,7 @@
     "commentsUnavailable": "コメントを読み込めませんでした。",
     "linkedReviewUnavailable": "リンクされた PR を読み込めませんでした。",
     "loadingReviewDetails": "レビューの詳細を読み込み中…",
+    "staleChecksNotice": "チェックが最新でない可能性があります",
     "unlinked": {
       "title": "PR のリンクが解除されました",
       "description": "このワークスペースでは PR #{{number}} が非表示になっています。再度リンクしてチェックを復元し、詳細を確認します。",

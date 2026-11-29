@@ -24596,7 +24596,8 @@
     },
     "commentsUnavailable": "无法加载评论",
     "linkedReviewUnavailable": "无法加载关联的拉取请求",
-    "loadingReviewDetails": "正在加载评审详情…"
+    "loadingReviewDetails": "正在加载评审详情…",
+    "staleChecksNotice": "检查结果可能不是最新的"
   },
   "sourceControl": {
     "sectionAgentStarted": "已在 {{value0}} 中启动",

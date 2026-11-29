@@ -386,6 +386,7 @@
     "commentsUnavailable": "Não foi possível carregar os comentários.",
     "linkedReviewUnavailable": "Não foi possível carregar o pull request vinculado.",
     "loadingReviewDetails": "Carregando detalhes da revisão…",
+    "staleChecksNotice": "As verificações podem estar desatualizadas",
     "unlinked": {
       "title": "Pull request desvinculado",
       "description": "O PR #{{number}} está oculto para este espaço de trabalho. Vincule-o novamente para restaurar as verificações e os detalhes da revisão.",

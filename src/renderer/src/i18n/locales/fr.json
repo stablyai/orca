@@ -25344,6 +25344,7 @@
     "commentsUnavailable": "Impossible de charger les commentaires.",
     "linkedReviewUnavailable": "Impossible de charger la pull request liée.",
     "loadingReviewDetails": "Chargement des détails de la revue…",
+    "staleChecksNotice": "Les vérifications ne sont peut-être pas à jour",
     "unlinked": {
       "title": "Demande de tirage non liée",
       "description": "PR #{{number}} est masqué pour cet espace de travail. Liez-le à nouveau pour restaurer les vérifications et examiner les détails.",
