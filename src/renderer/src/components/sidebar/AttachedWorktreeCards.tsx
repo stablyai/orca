@@ -5,6 +5,8 @@ import {
   getLineageChildrenInlineStyle,
   LINEAGE_CHILDREN_INLINE_OFFSET
 } from '@/components/sidebar/worktree-list/rows/indentation'
+import { LineageGuides } from '@/components/sidebar/worktree-list/rows/lineage-guides'
+import type { LineageRail } from '@/components/sidebar/worktree-list/listing/lineage-row-projection'
 import { useAppStore } from '@/store'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -13,42 +15,14 @@ import { getWorktreeLineageGroupKey } from '../../../../shared/sidebar-list/sect
 import { getActiveSidebarWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { botWorkerLineRowKey } from '../../../../shared/sidebar-list/sidebar-reveal-target'
-import { botLineLanes, lanesNeedingYouFirst } from '../../../../shared/bots/bot-line-lanes'
+import { lanesNeedingYouFirst } from '../../../../shared/bots/bot-line-lanes'
 import { useWorktreeActivityStatuses } from './workspace-card/activity/use-worktree-activity-statuses'
 
-/** A bot line's connector: a tee, or an elbow on the last line so the rail ends at its branch. */
-function BotLineageConnector({ last }: { last: boolean }): React.JSX.Element {
-  if (last) {
-    return (
-      <span
-        aria-hidden="true"
-        data-worktree-lineage-guides=""
-        data-worktree-lineage-guide="branch"
-        className="pointer-events-none absolute -left-1.5 top-0 h-[calc(var(--bot-lineage-title-center)+1px)] w-4 rounded-bl-[6px] border-b border-l"
-      />
-    )
-  }
-  // Why: -bottom-1 bridges the space-y-1 gap to the next line.
-  return (
-    <span
-      aria-hidden="true"
-      data-worktree-lineage-guides=""
-      className="pointer-events-none absolute inset-0"
-    >
-      <span
-        data-worktree-lineage-guide="rail"
-        className="absolute -left-1.5 top-0 -bottom-1 w-px"
-      />
-      <span
-        data-worktree-lineage-guide="rail"
-        className="absolute left-[-5px] top-[var(--bot-lineage-title-center)] h-px w-[15px]"
-      />
-    </span>
-  )
+function lineageRails(xs: readonly number[]): LineageRail | null {
+  return xs.reduceRight<LineageRail | null>((next, x) => ({ x, next }), null)
 }
 
-/** Worktree cards attached to a folder workspace, each with its own child worktrees folded beneath it;
- *  a bot's line lists all of its descendants at one level, those waiting on the owner first. */
+/** Worktree cards attached to a folder workspace, each with its own child worktrees folded beneath it. */
 export function AttachedWorktreeCards({
   roots,
   lineageChildrenByParentIdentity,
@@ -85,43 +59,44 @@ export function AttachedWorktreeCards({
   const collapsedGroups = useAppStore((s) => s.collapsedGroups)
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
   const repoById = new Map(repos.map((repo) => [repo.id, repo]))
-  const lanesByRoot = useMemo(
-    () =>
-      compactLine
-        ? new Map(
-            roots.map((root) => [
-              root.id,
-              botLineLanes(
-                root,
-                (line) => lineageChildrenByParentIdentity.get(getWorktreeHostIdentity(line)) ?? [],
-                getWorktreeHostIdentity
-              )
-            ])
-          )
-        : null,
-    [compactLine, roots, lineageChildrenByParentIdentity]
-  )
-  const laneIdsKey = lanesByRoot
-    ? [...lanesByRoot.values()].flatMap((lanes) => lanes.map((lane) => lane.id)).join('\n')
-    : ''
+  const laneIdsKey = useMemo(() => {
+    if (!compactLine) {
+      return ''
+    }
+    const ids: string[] = []
+    const seen = new Set<string>()
+    const visit = (line: Worktree) => {
+      const identity = getWorktreeHostIdentity(line)
+      if (seen.has(identity)) {
+        return
+      }
+      seen.add(identity)
+      ids.push(line.id)
+      for (const child of lineageChildrenByParentIdentity.get(identity) ?? []) {
+        visit(child)
+      }
+    }
+    for (const root of roots) {
+      visit(root)
+    }
+    return ids.join('\n')
+  }, [compactLine, roots, lineageChildrenByParentIdentity])
   const laneIds = useMemo(() => (laneIdsKey ? laneIdsKey.split('\n') : []), [laneIdsKey])
   const laneStatuses = useWorktreeActivityStatuses(laneIds)
 
   const renderCard = (
     worktree: Worktree,
     ancestorIdentities: ReadonlySet<string> = new Set(),
-    lane = false
+    railXs: readonly number[] = []
   ): React.JSX.Element => {
     const identity = getWorktreeHostIdentity(worktree)
     const nextAncestorIdentities = new Set([...ancestorIdentities, identity])
-    const rootLanes = lanesByRoot?.get(worktree.id)
-    const children = lane
-      ? []
-      : rootLanes
-        ? lanesNeedingYouFirst(rootLanes, (line) => laneStatuses.get(line.id) === 'permission')
-        : (lineageChildrenByParentIdentity.get(identity) ?? []).filter(
-            (child) => !nextAncestorIdentities.has(getWorktreeHostIdentity(child))
-          )
+    const directChildren = (lineageChildrenByParentIdentity.get(identity) ?? []).filter(
+      (child) => !nextAncestorIdentities.has(getWorktreeHostIdentity(child))
+    )
+    const children = compactLine
+      ? lanesNeedingYouFirst(directChildren, (line) => laneStatuses.get(line.id) === 'permission')
+      : directChildren
     const groupKey = getWorktreeLineageGroupKey(worktree)
     const collapsed = collapsedGroups.has(groupKey)
     const isActive = isActiveSidebarWorkspace(worktree, {
@@ -149,7 +124,7 @@ export function AttachedWorktreeCards({
         contentIndent={0}
         affiliateListMode={affiliateListMode}
         lineageChildCount={children.length}
-        lineageChildWorktreeIds={rootLanes && !lane ? rootLanes.map((line) => line.id) : undefined}
+        lineageChildWorktreeIds={compactLine ? children.map((line) => line.id) : undefined}
         lineageCollapsed={collapsed}
         lineageChildren={
           !collapsed && children.length > 0
@@ -163,9 +138,21 @@ export function AttachedWorktreeCards({
                   onDragStart={stopNestedWorktreeCardBubble}
                 >
                   {compactLine ? (
-                    <BotLineageConnector last={index === children.length - 1} />
+                    <LineageGuides
+                      guides={{
+                        rails: lineageRails(railXs),
+                        branch: { x: -8, to: 5, last: index === children.length - 1 },
+                        stem: null
+                      }}
+                      before={0}
+                      hidden={false}
+                    />
                   ) : null}
-                  {renderCard(child, nextAncestorIdentities, rootLanes !== undefined)}
+                  {renderCard(
+                    child,
+                    nextAncestorIdentities,
+                    compactLine && index < children.length - 1 ? [...railXs, -8] : railXs
+                  )}
                 </div>
               ))
             : undefined
@@ -174,6 +161,17 @@ export function AttachedWorktreeCards({
           children.length > 0
             ? getLineageChildrenInlineStyle(LINEAGE_CHILDREN_INLINE_OFFSET)
             : undefined
+        }
+        lineageGuide={
+          compactLine && children.length > 0 ? (
+            <span style={{ '--worktree-lineage-title-center': '12px' } as React.CSSProperties}>
+              <LineageGuides
+                guides={{ rails: null, branch: null, stem: LINEAGE_CHILDREN_INLINE_OFFSET - 8 }}
+                before={0}
+                hidden={false}
+              />
+            </span>
+          ) : undefined
         }
         onLineageToggle={
           children.length > 0

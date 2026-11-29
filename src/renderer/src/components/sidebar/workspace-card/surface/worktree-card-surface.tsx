@@ -30,6 +30,7 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
     nativeDragEnabled,
     lineageChildren,
     lineageChildrenStyle,
+    lineageGuide,
     newCardStyle,
     titleRenaming,
     isDeleting,
@@ -121,6 +122,7 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
           </div>
         </div>
       )}
+      {lineageGuide}
       {newCardStyle ? (
         // Mix tokens for background-independent sleep dimming; scope to the parent so awake children stay bright.
         // Toggle the attribute, not the wrapper: waking must not remount the title mid-rename.
@@ -160,7 +162,11 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
     <>
       {surface}
       <div
-        className={cn('relative space-y-1', newCardStyle ? 'mt-1.5' : 'mt-3')}
+        className={cn(
+          'relative',
+          card.compactLine ? 'mt-0 space-y-0' : 'space-y-1',
+          !card.compactLine && (newCardStyle ? 'mt-1.5' : 'mt-3')
+        )}
         data-worktree-lineage-children=""
         style={{
           marginLeft: fullWidthChildMarginLeft,

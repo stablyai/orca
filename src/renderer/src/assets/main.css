@@ -2213,13 +2213,13 @@ html.native-shell .app-layout {
   border-color: var(--worktree-lineage-guide-color);
 }
 
-/* A bot's line has no nested lines, so its one card decides where the connector meets it. */
+/* Compact bot rows use the same guide renderer as workspace rows, with their tighter title center. */
 [data-bot-lineage-line] {
-  --bot-lineage-title-center: 16px;
+  --worktree-lineage-title-center: 12px;
 }
 
 [data-bot-lineage-line]:has([data-worktree-card-single-line]) {
-  --bot-lineage-title-center: 12px;
+  --worktree-lineage-title-center: 12px;
 }
 
 /* Why: title-only cards use py-2 instead of pt-1.25, which drops the title center by 3px. */
