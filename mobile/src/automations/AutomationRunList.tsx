@@ -62,11 +62,13 @@ function AutomationRunRow(props: {
 export function AutomationRecentRuns(props: {
   history: AutomationRunObservation
   connected: boolean
+  /** False while a page covers it, so its clock stops. */
+  live: boolean
   onSelect: (run: MobileAutomationRun) => void
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const now = useNow(60_000)
+  const now = useNow(60_000, props.live)
   const { history } = props
   const recent = history.runs.slice(0, 3)
   return (
@@ -110,10 +112,12 @@ export function AutomationRunsView(props: {
   outcome: string
   history: AutomationRunObservation
   connected: boolean
+  /** False while a page covers it, so its clock stops. */
+  live: boolean
   onSelect: (run: MobileAutomationRun) => void
 }) {
   const t = useMobileTranslation()
-  const now = useNow(60_000)
+  const now = useNow(60_000, props.live)
   const { history } = props
   const query = props.query.trim().toLocaleLowerCase()
   const visible = history.runs.filter(

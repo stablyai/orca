@@ -8,7 +8,7 @@ import type { AutomationRunScope } from './use-automation-runs'
 export type OpenedAutomationRun = { run: MobileAutomationRun; scope: AutomationRunScope }
 
 /** Automations' pages pushed like MCP's: list → automation → run, each keeping its own scroll. */
-export function useAutomationPageStack() {
+export function useAutomationPageStack(onDetailOpen: () => void) {
   const pager = useOptionPager<'detail' | 'run'>()
   const runPager = useOptionPager<'run'>()
   // Kept while a page slides away, so it leaves with what it showed.
@@ -17,6 +17,8 @@ export function useAutomationPageStack() {
   const runOverList = pager.page === 'run'
   function openDetail(selected: MobileAutomationRow, slide = true) {
     setOpened(selected)
+    // The one runs read follows the automation now, so the list under it shows the tab that doesn't use it.
+    onDetailOpen()
     if (pager.page === 'detail') {
       return
     }

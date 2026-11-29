@@ -32,7 +32,6 @@ export function MobileMcpServerList(props: {
   workspaceNames: ReadonlyMap<string, string> | null
   online: boolean
   onOpen: (server: PhoneMcpServer) => void
-  onSignIn: (server: PhoneMcpServer) => void
   onAdd: () => void
   onMove: (entry: PhoneDiscoveredMcpServer) => void
   onCopy: (entry: PhoneDiscoveredMcpServer) => void
@@ -50,7 +49,6 @@ export function MobileMcpServerList(props: {
       workspaceNames={props.workspaceNames}
       online={props.online}
       onOpen={() => props.onOpen(server)}
-      onSignIn={() => props.onSignIn(server)}
     />
   )
   return (
@@ -104,7 +102,6 @@ function McpServerRow(props: {
   workspaceNames: ReadonlyMap<string, string> | null
   online: boolean
   onOpen: () => void
-  onSignIn: () => void
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -150,15 +147,15 @@ function McpServerRow(props: {
       subtitleColor={failed ? colors.statusRed : undefined}
       subtitleLines={1}
       leading={<McpServerMark server={server} />}
-      // Sign in is the row's own value, in the accent, and the whole row starts it.
+      // Sign in reads as the row's value; the row opens the server's page, which leads with Sign in.
       value={
         canOrcaSignIn
           ? t('mcpServers.signIn', 'Sign in')
           : (mcpAgentsValue(server.agentsOff, props.agents, t) ?? undefined)
       }
       valueColor={canOrcaSignIn && props.online ? colors.accentBlue : undefined}
-      navigates={!canOrcaSignIn}
-      onPress={canOrcaSignIn && props.online ? props.onSignIn : props.onOpen}
+      navigates
+      onPress={props.onOpen}
     />
   )
 }
