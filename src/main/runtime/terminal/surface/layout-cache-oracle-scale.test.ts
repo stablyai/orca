@@ -41,6 +41,7 @@ import { applyCommandToSession } from '../../../persistence/terminal-topology/pa
 import { mobileSnapshotUnchanged } from '../../session-tabs/publication/mobile-session-snapshot-equality'
 import { MainOwnedSessionRows } from './main-owned-session-rows'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
+import { mainLeavesBindingPty } from './pty-pane-query'
 import { TerminalSurfaceIndex } from './terminal-surface-index'
 import { WorkspaceLayoutStream, type WorkspaceLayoutReads } from './workspace-layout-stream'
 
@@ -301,6 +302,16 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
           summarizePaneFacts(expectedSurfaces.paneFacts)
         )
       ).toEqual([])
+      // The by-terminal pane index of the (possibly reused) surfaces vs a scan of their leaves.
+      for (const ptyId of new Set(expectedSurfaces.leaves.flatMap((l) => l.ptyId ?? []))) {
+        expect(
+          diffJsonValues(
+            `${label}.leavesBindingPty[${ptyId}]`,
+            mainLeavesBindingPty(actualSurfaces, ptyId),
+            expectedSurfaces.leaves.filter((l) => l.ptyId === ptyId)
+          )
+        ).toEqual([])
+      }
 
       // 4. Incremental MainOwnedSessionRows (changedOnly=true) vs fresh full refresh
       const freshReads: WorkspaceLayoutReads = {

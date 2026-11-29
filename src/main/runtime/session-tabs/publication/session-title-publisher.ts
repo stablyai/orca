@@ -38,8 +38,11 @@ function titleSurfacesOf(rows: {
 }
 
 export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWithStopTerminalsForProject {
-  private currentSessionTitlePublisher(worktreeId: string): SessionTitlePublisher | undefined {
-    const publisher = this.mainWritesSessionRows(worktreeId)
+  private currentSessionTitlePublisher(
+    worktreeId: string,
+    mainWrites = this.mainWritesSessionRows(worktreeId)
+  ): SessionTitlePublisher | undefined {
+    const publisher = mainWrites
       ? this.mainRowsTitlePublisher(worktreeId)
       : this.acceptedRendererMobileSnapshotByWorktree.get(worktreeId)?.titlePublisher
     return (
@@ -75,15 +78,16 @@ export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWi
 
   protected captureSessionTitleAuthority(): SessionTitleAuthority {
     const authority = new Map<string, ReadonlySet<string>>()
+    const mainWrites = this.captureMainOwnership()
     const worktreeIds = new Set(this.acceptedRendererMobileSnapshotByWorktree.keys())
     for (const worktreeId of this.mobileSessionTabsByWorktree.keys()) {
-      if (this.mainWritesSessionRows(worktreeId)) {
+      if (mainWrites(worktreeId)) {
         worktreeIds.add(worktreeId)
       }
     }
     for (const worktreeId of worktreeIds) {
       // The close callback can run after the OS window is gone; ready still names its last publication.
-      const ids = this.currentSessionTitlePublisher(worktreeId)?.surfaceIds
+      const ids = this.currentSessionTitlePublisher(worktreeId, mainWrites(worktreeId))?.surfaceIds
       if (ids?.size) {
         authority.set(worktreeId, ids)
       }

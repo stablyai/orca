@@ -103,6 +103,28 @@ export function verifyTerminalSurfaceIndexResult(
   }
 }
 
+/** Verify the by-terminal pane index matches a scan of the surfaces' leaves. */
+export function verifyLeavesBindingPty(
+  surfaces: MainTerminalSurfaces,
+  ptyId: string,
+  actual: MainTerminalSurfaces['leaves']
+): void {
+  if (
+    surfaces.worktreeIds.size > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES ||
+    !isMainLayoutCacheOracleEnabled()
+  ) {
+    return
+  }
+  const expected = surfaces.leaves.filter((leaf) => leaf.ptyId === ptyId)
+  if (expected.length !== actual.length || expected.some((leaf, at) => leaf !== actual[at])) {
+    failMainLayoutCacheOracle(
+      'main-leaves-binding-pty',
+      `pty=${ptyId}`,
+      diffJsonValues('leaves', actual, expected)
+    )
+  }
+}
+
 function emptySessionRows(
   worktreeId: string
 ): NonNullable<ReturnType<TerminalSurfaceIndex['lastSessionTabsOf']>> {

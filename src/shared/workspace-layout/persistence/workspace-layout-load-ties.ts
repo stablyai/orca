@@ -70,10 +70,64 @@ function memoizedWorkspaceRefs(session: WorkspaceSessionState, key: string): Set
   return refs
 }
 
+type RefsIndex = ReverseIndexedMap<string, ReadonlySet<string>, string>
+
+const hasLegacyTombstones = (session: WorkspaceSessionState): boolean =>
+  Object.keys(session.terminalSurfaceTombstonesByPaneKey ?? {}).length > 0
+
+/** One session's index, updated in place from the last one: a write replaces only the records it
+ *  changes, so only those workspaces' refs are new objects. Each command's load reads it at once. */
+let lastSessionRefs: RefsIndex | null = null
+
+function sessionRefs(session: WorkspaceSessionState): RefsIndex | null {
+  if (hasLegacyTombstones(session)) {
+    return null
+  }
+  const refs: RefsIndex = (lastSessionRefs ??= new ReverseIndexedMap((value) => value))
+  const keys = workspaceKeys(session)
+  for (const key of keys) {
+    const held = memoizedWorkspaceRefs(session, key)
+    if (!held) {
+      return null
+    }
+    if (refs.get(key) !== held) {
+      refs.set(key, held)
+    }
+  }
+  if (refs.size > keys.length) {
+    const kept = new Set(keys)
+    for (const key of refs.keys()) {
+      if (!kept.has(key)) {
+        refs.delete(key)
+      }
+    }
+  }
+  return refs
+}
+
+function combinedRefs(sessions: readonly WorkspaceSessionState[]): RefsIndex | null {
+  const refs: RefsIndex = new ReverseIndexedMap((value) => value)
+  for (const session of sessions) {
+    if (hasLegacyTombstones(session)) {
+      return null
+    }
+    for (const key of workspaceKeys(session)) {
+      const held = memoizedWorkspaceRefs(session, key)
+      if (!held) {
+        return null
+      }
+      const known = refs.get(key)
+      refs.set(key, known ? new Set([...known, ...held]) : held)
+    }
+  }
+  return refs
+}
+
 /** The workspaces a slice must hold, in each session's partition order, and the worktree ids their refs name. */
 export type TiedWorkspaces = {
   tied: ReadonlySet<string>
   worktreeIds: ReadonlySet<string>
+  /** Read before the next tie: a one-session index is reused by it. */
   refs: ReverseIndexedMap<string, ReadonlySet<string>, string>
 }
 
@@ -87,20 +141,9 @@ export function tieWorkspaces(
   seedKeys: readonly string[],
   seedRefs: readonly string[]
 ): TiedWorkspaces | null {
-  const refs = new ReverseIndexedMap<string, ReadonlySet<string>, string>((value) => value)
-  for (const session of sessions) {
-    const legacy = session.terminalSurfaceTombstonesByPaneKey
-    if (legacy && Object.keys(legacy).length > 0) {
-      return null
-    }
-    for (const key of workspaceKeys(session)) {
-      const held = memoizedWorkspaceRefs(session, key)
-      if (!held) {
-        return null
-      }
-      const known = refs.get(key)
-      refs.set(key, known ? new Set([...known, ...held]) : held)
-    }
+  const refs = sessions.length === 1 ? sessionRefs(sessions[0]!) : combinedRefs(sessions)
+  if (!refs) {
+    return null
   }
   const tied = new Set<string>()
   const queue = [...seedRefs]
