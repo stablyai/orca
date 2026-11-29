@@ -3,7 +3,10 @@ import { join } from 'node:path'
 import { checkIgnoredPaths } from '../../source-control/ignores/check-ignored-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { resolvePatternIncludeCandidates } from './worktree-include-candidates'
+import {
+  dropPathsUnderReturnedDirectories,
+  resolvePatternIncludeCandidates
+} from './worktree-include-candidates'
 import {
   isSafeIncludePath,
   literalIncludeRule,
@@ -36,6 +39,7 @@ export function parseWorktreeIncludeFile(content: string): ParsedWorktreeInclude
     hasPositivePattern: false
   }
   const seenLiterals = new Set<string>()
+  const acceptedLiterals = new Set<string>()
   let warnedAboutLimit = false
   for (const rawLine of content.split(/\r?\n/)) {
     const line = parseIncludeLine(rawLine)
@@ -50,6 +54,9 @@ export function parseWorktreeIncludeFile(content: string): ParsedWorktreeInclude
       parsed.rules.push(line.rule)
       parsed.hasPattern = true
       parsed.hasPositivePattern ||= !line.rule.negated
+    } else if (acceptedLiterals.has(line.path)) {
+      // A repeated literal still re-includes after a later negation.
+      parsed.rules.push(literalIncludeRule(line.path))
     } else if (!seenLiterals.has(line.path)) {
       seenLiterals.add(line.path)
       if (parsed.literals.length >= WORKTREE_INCLUDE_MAX_ENTRIES) {
@@ -64,6 +71,7 @@ export function parseWorktreeIncludeFile(content: string): ParsedWorktreeInclude
           `[worktree-include] Skipping unsafe ${WORKTREE_INCLUDE_FILE} path "${line.path}"`
         )
       } else {
+        acceptedLiterals.add(line.path)
         parsed.literals.push(line.path)
         parsed.rules.push(literalIncludeRule(line.path))
       }
@@ -142,7 +150,9 @@ export async function resolveWorktreeIncludePaths(
 
     // Copying unignored paths would introduce spurious worktree diffs.
     const ignored = new Set(await checkIgnoredPaths(repoPath, existing, options))
-    return existing.filter((relativePath) => ignored.has(relativePath)).sort()
+    const copyable = existing.filter((relativePath) => ignored.has(relativePath))
+    // Only a parent that survives the ignore filter may stand in for its children.
+    return (hasPattern ? dropPathsUnderReturnedDirectories(new Set(copyable)) : copyable).sort()
   } catch (error) {
     console.warn(`[worktree-include] Failed to resolve ${WORKTREE_INCLUDE_FILE} paths:`, error)
     return []

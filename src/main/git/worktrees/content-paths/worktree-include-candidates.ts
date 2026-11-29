@@ -119,7 +119,7 @@ async function collectSeed(context: WalkContext, seed: Seed): Promise<string[]> 
 }
 
 /** A directory already returned covers everything inside it. */
-function dropPathsUnderReturnedDirectories(paths: Set<string>): string[] {
+export function dropPathsUnderReturnedDirectories(paths: Set<string>): string[] {
   return Array.from(paths).filter((path) => {
     const segments = path.split('/')
     for (let depth = 1; depth < segments.length; depth++) {
@@ -150,5 +150,5 @@ export async function resolvePatternIncludeCandidates(
   const perSeed = await mapWithConcurrency(seeds, WORKTREE_INCLUDE_SEED_CONCURRENCY, (seed) =>
     collectSeed(context, seed)
   )
-  return dropPathsUnderReturnedDirectories(new Set(perSeed.flat()))
+  return Array.from(new Set(perSeed.flat()))
 }
