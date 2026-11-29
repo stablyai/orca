@@ -8348,28 +8348,35 @@ export class RelayAssignmentStore {
     }
   }
 
+  // Probe origins: up to two healthy (ready, fresh heartbeat) enabled general cells per region. A
+  // region with no such cell (its cells all existing-only or migration-only, as when hosts move to
+  // the relay edge) falls back to its other healthy cells: probes are only GET /health and place
+  // nothing. Without that fallback
+  // the region drops out of the catalog, and desktops then send no region hint at all (they hint
+  // only when every region they know is measured), so region-judged lanes never see a region.
   async regionCatalog(): Promise<RelayRegionCatalogEntry[]> {
     const rows = await this.database.query(
-      `SELECT cell.cell_id, cell.cell_url, region.region
+      `SELECT cell.cell_id, cell.cell_url, cell.enabled, region.region, admission.admission_state
        FROM relay_cells cell
        LEFT JOIN relay_cell_regions region ON region.cell_id = cell.cell_id
        JOIN relay_cell_admission admission ON admission.cell_id = cell.cell_id
        JOIN relay_cell_runtime runtime ON runtime.cell_id = cell.cell_id
-       WHERE cell.enabled = 1
-         AND admission.admission_state = 'general'
-         AND runtime.ready = ? AND runtime.last_heartbeat_at > ?
+       WHERE runtime.ready = ? AND runtime.last_heartbeat_at > ?
        ORDER BY cell.cell_id ASC`,
       [1, this.now() - this.heartbeatTtlMs]
     )
-    const origins = new Map<RelayRegion, string[]>()
+    const general = new Map<RelayRegion, string[]>()
+    const fallback = new Map<RelayRegion, string[]>()
     for (const row of rows) {
       const region = optionalRelayRegion(row, 'region') ?? RELAY_DEFAULT_REGION
+      const isGeneral = integer(row, 'enabled') === 1 && text(row, 'admission_state') === 'general'
+      const origins = isGeneral ? general : fallback
       const current = origins.get(region) ?? []
       if (current.length < 2) current.push(text(row, 'cell_url'))
       origins.set(region, current)
     }
     return RELAY_REGIONS.flatMap((region) => {
-      const probeOrigins = origins.get(region)
+      const probeOrigins = general.get(region) ?? fallback.get(region)
       return probeOrigins?.length ? [{ region, probeOrigins }] : []
     })
   }

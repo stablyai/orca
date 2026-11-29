@@ -129,6 +129,40 @@ describe('Relay regional placement', () => {
     ])
   })
 
+  it('falls back to healthy non-general cells for a region with no general cell', async () => {
+    for (const [index, cell] of CELLS.entries()) {
+      await store.recordCellHeartbeat({
+        cellId: cell.id,
+        cellUrl: cell.url,
+        region: cell.region,
+        cellIncarnation: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+        startedAt: 1,
+        ready: true,
+        observedRequests: 0
+      })
+    }
+    await store.configureCell(CELLS[0]!, 'existing-only')
+    await store.configureCell(CELLS[2]!, 'migration-only')
+
+    // us-central1 has no general cell: its existing-only cell is probed. asia-east2 keeps general only.
+    await expect(store.regionCatalog()).resolves.toEqual([
+      { region: 'us-central1', probeOrigins: ['https://us-c1.relay.example.com'] },
+      {
+        region: 'asia-east2',
+        probeOrigins: ['https://asia-c1.relay.example.com', 'https://asia-c3.relay.example.com']
+      }
+    ])
+
+    // A region with no healthy cell still drops out.
+    await database.query(`UPDATE relay_cell_runtime SET ready = 0 WHERE cell_id = ?`, ['us-c1'])
+    await expect(store.regionCatalog()).resolves.toEqual([
+      {
+        region: 'asia-east2',
+        probeOrigins: ['https://asia-c1.relay.example.com', 'https://asia-c3.relay.example.com']
+      }
+    ])
+  })
+
   it('rejects a heartbeat whose explicit region conflicts with registration', async () => {
     await expect(
       store.recordCellHeartbeat({
