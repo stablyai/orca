@@ -112,6 +112,19 @@ describe('a person stops a Codex turn that Codex then reports as failed', () => 
     expect(turn.errors().map((row) => row.itemId)).toEqual([CHILD_TERMINAL_ROW])
     expect(turn.outcome()).toBe('cancellation')
   })
+
+  it('keeps a child thread’s same-id turn apart while the compaction still runs', () => {
+    const turn = codexTurn({ command: true, transitions: true })
+    turn.stop('user-stop')
+    // The child's turn starts and fails under the id while the compaction is still carried.
+    turn.childFailed(NOW + 1_000, NOW + 2_000)
+    turn.failed(NOW + 3_000)
+    // The child's failure keeps its row; the compaction ends once, by its own end, stopped.
+    expect(turn.errors().map((row) => row.itemId)).toEqual([CHILD_TERMINAL_ROW])
+    expect(turn.turns()).toEqual(['command-turn'])
+    expect(turn.turn()?.completedAt).toBe(NOW + 3_000)
+    expect(turn.outcome()).toBe('cancellation')
+  })
 })
 
 describe('the links kept for settled compactions', () => {
