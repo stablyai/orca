@@ -9,7 +9,10 @@ import {
   isRepoOnCatalogHost,
   LOCAL_EXECUTION_HOST_ID
 } from '../../shared/execution-host/execution-host'
-import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
+import {
+  createNormalizedPathInsideOrEqualMatcher,
+  normalizeRuntimePathForComparison
+} from '../../shared/file-access/cross-platform-path'
 import { isFolderRepo } from '../../shared/repository/repo-kind'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
@@ -45,9 +48,9 @@ type PerfNoticeSignalStore = Omit<ProjectRuntimeResolutionStore, 'getSettings'> 
   ) => Record<string, { archivedCheckout?: unknown }>
 }
 
-/** Roots whose filesystem call is still running. A later scan skips them, so one dead mount holds
- *  one libuv thread while other disks keep their readings. */
-const pendingRoots = new Set<string>()
+/** Roots whose filesystem call is still running, by comparison key. A later scan skips them and
+ *  what lies inside them, so one dead mount holds one libuv thread while other disks keep their readings. */
+const pendingRoots = new Map<string, string>()
 
 let disk: {
   key: string
@@ -116,18 +119,43 @@ async function statDisk(path: string): Promise<PerfNoticeDisk | null> {
   }
 }
 
-/** One root at a time, skipping roots an earlier scan is still waiting on. */
-async function readFullestDisk(roots: string[]): Promise<PerfNoticeDisk | null> {
-  let first: PerfNoticeDisk | null = null
+/** The first two folders of a comparison key, a rough guess at which mount holds it. */
+function mountGuess(key: string): string {
+  return key.split('/').filter(Boolean).slice(0, 2).join('/')
+}
+
+/** Roots outside every stalled root, those near a stalled root (same first two folders) last. */
+function readableRoots(roots: string[]): { root: string; key: string }[] {
+  const stalled = [...pendingRoots.values()]
+  // Why: looking up a path inside a hung folder hangs on that folder too.
+  const insideStalled = stalled.map(createNormalizedPathInsideOrEqualMatcher)
+  const nearStalled = new Set(
+    stalled.map((root) => mountGuess(normalizeRuntimePathForComparison(root)))
+  )
+  const far: { root: string; key: string }[] = []
+  const near: { root: string; key: string }[] = []
   for (const root of roots) {
     const key = normalizeRuntimePathForComparison(root)
-    if (pendingRoots.has(key)) {
+    if (insideStalled.some((inside) => inside(key))) {
       continue
     }
+    if (nearStalled.has(mountGuess(key))) {
+      near.push({ root, key })
+    } else {
+      far.push({ root, key })
+    }
+  }
+  return [...far, ...near]
+}
+
+/** One root at a time, far roots first, so a second stall comes only after every disk away from the first. */
+async function readFullestDisk(roots: string[]): Promise<PerfNoticeDisk | null> {
+  let first: PerfNoticeDisk | null = null
+  for (const { root, key } of readableRoots(roots)) {
     if (pendingRoots.size >= MAX_STALLED_READS) {
       break
     }
-    pendingRoots.add(key)
+    pendingRoots.set(key, root)
     let disk: PerfNoticeDisk | null
     try {
       disk = await statDisk(root)
