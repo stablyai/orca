@@ -4,6 +4,7 @@ import type {
   HookCommandConfig,
   HooksConfig
 } from '../../agent-hooks/installation/configuration/hook-config-schema'
+import { claudeAcceptsExecFormHooks } from '../cli-capabilities/claude-hook-event-versions'
 import { getManagedEventHook } from './claude-managed-event-hook'
 import { getClaudeManagedHookPlan } from './claude-managed-hook-events'
 import {
@@ -74,4 +75,41 @@ describe('Windows Claude-compatible hook ownership', () => {
       })
     }
   )
+
+  it('replaces a plain-path entry when the Claude version changes its form', () => {
+    const scriptPath = 'C:\\Users\\dev\\.orca\\agent-hooks\\claude-hook.cmd'
+    const exePath = 'C:\\Users\\dev\\.orca\\agent-hooks\\orca-agent-hook.exe'
+    const shellForm = {
+      type: 'command',
+      command: 'C:/Users/dev/.orca/agent-hooks/orca-agent-hook.exe claude',
+      timeout: 10
+    }
+    const execForm = {
+      type: 'command',
+      command: exePath,
+      args: ['claude', scriptPath],
+      timeout: 10
+    }
+    let config: HooksConfig = {}
+    for (const [version, expected] of [
+      [null, shellForm],
+      ['2.1.139', execForm],
+      ['2.1.138', shellForm],
+      ['2.1.139', execForm]
+    ] as const) {
+      const options = { execForm: claudeAcceptsExecFormHooks(version) }
+      config = applyManagedHooks(
+        config,
+        (eventName) =>
+          getManagedEventHook(eventName, scriptPath, CLAUDE_HOOK_SETTINGS, exePath, options),
+        'claude-hook.cmd',
+        plan,
+        false
+      )
+      expect(config.hooks?.PostToolUse?.flatMap((definition) => definition.hooks)).toEqual([
+        expected
+      ])
+    }
+    expect(removeManagedHooks(config, 'claude-hook.cmd').config.hooks).toEqual({})
+  })
 })
