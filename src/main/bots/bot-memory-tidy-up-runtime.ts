@@ -145,6 +145,7 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
       noteInChat(bot.chatSessionId ?? undefined, turnedOff(lastError))
     },
     power: systemBackgroundRunPower(),
+    changed: (botId) => runtime.notifyBotsChanged({ botIds: [botId], kinds: ['lookAround'] }),
     now: Date.now
   })
   runners.set(runtime, runner)

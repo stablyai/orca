@@ -39,19 +39,17 @@ import { memoryFitsOps, TIDY_UP_OPS_PILOT_FILE } from './bot-memory-ops-pilot'
 import { tidyUpFormat } from './bot-memory-tidy-up-format'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
 import { salvageCandidateTest } from './bot-memory-salvage'
-import { BotTidyUpSlots } from './bot-tidy-up-slots'
+import { BotTidyUpSlots, freeSlotPastLimit } from './bot-tidy-up-slots'
 
 type Failed = { error: string; alerted: boolean; asleep?: boolean }
 type Ended = Failed | { through: number }
 const TIDY_UP_ASLEEP: Failed = { error: TIDY_UP_FAILURES.asleep, alerted: false, asleep: true }
 
 export class BotTidyUpRunner {
-  /** Bots with a tidy-up running in this process. */
-  private readonly running = new Set<string>()
   /** Runs this process started; only a recorded run outside it was cut off by a restart. */
   private readonly ownSessions = new Set<string>()
   /** Taken after a run reads its chats, before its time limit starts. */
-  private readonly slots = new BotTidyUpSlots()
+  readonly slots = new BotTidyUpSlots((botId) => this.deps.changed?.(botId))
   private ticking = false
   private checkedAbandoned = false
 
@@ -75,7 +73,7 @@ export class BotTidyUpRunner {
     const bot = this.deps.bots().find((entry) => entry.id === botId)
     const waiting = bot !== undefined && this.slots.waiting(bot.id)
     const refusal = tidyNowRefusal(bot, {
-      running: bot ? this.running.has(bot.id) && !waiting : false,
+      running: bot ? this.slots.holds(bot.id) && !waiting : false,
       busy: bot ? this.deps.busy(bot) : false
     })
     if (!bot || refusal) {
@@ -121,7 +119,7 @@ export class BotTidyUpRunner {
     // A run being admitted is in the state already; its own slot is judged without it.
     const before = sessionId ? withoutBackgroundRun(state, sessionId) : state
     return (
-      (sessionId !== undefined || !this.running.has(bot.id)) &&
+      (sessionId !== undefined || !this.slots.holds(bot.id)) &&
       tidyUpOwed(bot, before, now) &&
       this.idle(bot)
     )
@@ -146,7 +144,7 @@ export class BotTidyUpRunner {
   /** One run of the bot's at a time: the bot is held from here, before anything is awaited, until
    *  the run ends, so a scheduled run and Tidy now can't both start. */
   private async run(bot: Bot, by: 'scheduled' | 'now'): Promise<void> {
-    this.running.add(bot.id)
+    this.slots.hold(bot.id)
     const sessionId = randomUUID()
     this.ownSessions.add(sessionId)
     const folder = this.deps.homeFolder(bot)
@@ -234,6 +232,7 @@ export class BotTidyUpRunner {
       // The ten minutes run from here, through the reply; the apply after is local and is never
       // cut off midway, though a sleep in it still makes the run missed.
       watch = watchBackgroundRun(this.deps.power, sessionId)
+      releaseSlot = freeSlotPastLimit(watch, releaseSlot)
       // A failed name read never fails the run: then only the word "owner" counts.
       const exempt = pilot
         ? salvageCandidateTest((await this.deps.ownerNames?.().catch(() => [])) ?? [])
@@ -245,7 +244,7 @@ export class BotTidyUpRunner {
           setup: () => this.deps.watchTurns(),
           start: async () => {
             await gate.beforeFirstMessage()
-            const send = await this.deps.sessions.startConversation(bot, {
+            const send = await this.deps.sessions.startConversation(current, {
               sessionId,
               text: format.prompt,
               beforeFirstMessage: gate.beforeFirstMessage,
@@ -314,7 +313,7 @@ export class BotTidyUpRunner {
         }
         void this.deps.sessions.release(sessionId)
       }
-      this.running.delete(bot.id)
+      this.slots.drop(bot.id)
       this.ownSessions.delete(sessionId)
     }
     const runs = tidyUpRunsSinceOn(tidyUpState(this.deps.store.get(bot.id)), this.current(bot))

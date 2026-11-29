@@ -1,6 +1,7 @@
 // The few tidy-ups that run at once across bots; the rest wait their turn, Tidy now first.
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { TIDY_UP_RUN_LIMIT_MS } from './bot-memory-tidy-up'
+import type { BackgroundRunWatch } from './bot-background-run'
 
 /** Tidy-ups running at once across bots. */
 export const TIDY_UP_CONCURRENCY = 2
@@ -13,6 +14,26 @@ export type TidyUpTurn = { now: boolean }
 export class BotTidyUpSlots {
   private readonly semaphore = new PrioritySemaphore(TIDY_UP_CONCURRENCY)
   private readonly queued = new Map<string, TidyUpTurn>()
+  /** Bots with a tidy-up under way in this process, waiting for a slot included. */
+  private readonly held = new Set<string>()
+
+  /** `changed`: the bot's tidy-up began or ended here, so its view reads again. */
+  constructor(private readonly changed: (botId: string) => void) {}
+
+  /** One run of the bot's at a time: held from before anything is awaited until it ends. */
+  hold(botId: string): void {
+    this.held.add(botId)
+    this.changed(botId)
+  }
+
+  drop(botId: string): void {
+    this.held.delete(botId)
+    this.changed(botId)
+  }
+
+  holds(botId: string): boolean {
+    return this.held.has(botId)
+  }
 
   /** The bot's run waits for a slot. */
   waiting(botId: string): boolean {
@@ -27,17 +48,33 @@ export class BotTidyUpSlots {
     }
   }
 
-  /** Waits for a slot; its release is safe to call more than once. A turn that never stops holds
-   *  its own bot, never every other bot's tidy-up: the slot frees itself past the run's limit. */
+  /** Waits for a slot; its release is safe to call more than once. */
   async take(botId: string, turn: TidyUpTurn): Promise<() => void> {
     this.queued.set(botId, turn)
-    const release = await this.semaphore.acquire(() => (turn.now ? 0 : 1))
-    this.queued.delete(botId)
-    const timer = setTimeout(release, TIDY_UP_RUN_LIMIT_MS + TIDY_UP_SLOT_GRACE_MS)
-    timer.unref?.()
-    return () => {
-      clearTimeout(timer)
+    try {
+      return await this.semaphore.acquire(() => (turn.now ? 0 : 1))
+    } finally {
+      this.queued.delete(botId)
+    }
+  }
+}
+
+/** A turn that never stops holds its own bot, never every other bot's tidy-up: the slot frees
+ *  itself once the run has been awake past its limit and a grace, on the clock its limit uses, so
+ *  time asleep never frees it early. Returns the release for the run's end. */
+export function freeSlotPastLimit(
+  watch: Pick<BackgroundRunWatch, 'limit'>,
+  release: () => void
+): () => void {
+  let over = (): void => {}
+  const ended = new Promise<void>((resolve) => (over = resolve))
+  void watch.limit(ended, TIDY_UP_RUN_LIMIT_MS + TIDY_UP_SLOT_GRACE_MS).then((result) => {
+    if (result === 'timed_out') {
       release()
     }
+  })
+  return () => {
+    over()
+    release()
   }
 }
