@@ -10,7 +10,7 @@ describe('bot rules on a later turn after background work', () => {
   it('state it for a known agent and say nothing about it for Codex or an unproven agent', () => {
     expect(botRulesSections('claude').rules).toContain(LATER_TURN)
     expect(botRulesSections('claude').rules).toContain(QUIET_EXCEPTION)
-    for (const agent of ['codex', 'grok'] as const) {
+    for (const agent of ['codex', 'cursor'] as const) {
       const { rules } = botRulesSections(agent)
       expect(rules).not.toContain('background work you started')
       expect(rules).not.toContain('started on its own')
