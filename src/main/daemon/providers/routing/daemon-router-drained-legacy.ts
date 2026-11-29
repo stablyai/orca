@@ -53,7 +53,7 @@ export class DaemonDrainedLegacyRetirement {
    */
   async legacyForSpawn(
     opts: Pick<PtySpawnOptions, 'sessionId' | 'isNewSession'>
-  ): Promise<DaemonPtyAdapter[]> {
+  ): Promise<readonly DaemonPtyAdapter[]> {
     const pending =
       opts.sessionId === undefined ||
       opts.isNewSession === true ||
@@ -68,10 +68,11 @@ export class DaemonDrainedLegacyRetirement {
       })
       await Promise.race([Promise.allSettled(pending), bound])
       clearTimeout(timer)
-      // Detached here too, so this router's resolver (attach-only) skips it, even after a restart handoff.
-      this.dropAlreadyRetired()
     }
-    return this.legacy.filter((adapter) => adapter.hasRetiredForIdle?.() !== true)
+    // Detached so this router's resolver (attach-only) skips it too, even after a restart handoff.
+    this.dropAlreadyRetired()
+    // The live list: a daemon that retires while the owner lookup awaits drops out of it.
+    return this.legacy
   }
 
   /** Drop legacy adapters whose retirement already completed (including from a handed-off router). */
