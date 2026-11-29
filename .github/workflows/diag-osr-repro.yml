@@ -11,8 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode:
-          [default60, set5-only, five-then-60, default60-set60, five-then-60-then-60, set60-before]
+        mode: [rate60-cast, rate60-serial, rate60-serial-raf1, rate30, rate15, rate60]
     steps:
       - uses: actions/checkout@v6
         with:
