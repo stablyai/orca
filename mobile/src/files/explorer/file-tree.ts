@@ -21,6 +21,8 @@ export type TreeNode = {
   entryCount?: number
   /** A search result names the folder it is in; tree rows show that by indent. */
   folder?: string
+  /** Folders folded into this row, outermost first; `relativePath` is the last one. */
+  folderChain?: readonly string[]
 }
 
 export type DirectoryState = {
@@ -103,11 +105,43 @@ const BINARY_EXTENSIONS = new Set([
 
 export function flattenDirectoryCache(
   cache: DirectoryCache,
-  expanded: ReadonlySet<string>
+  expanded: ReadonlySet<string>,
+  compactFolders: boolean
 ): FileExplorerRow[] {
   const rows: FileExplorerRow[] = []
-  visitDirectory('', 0, cache, expanded, rows)
+  visitDirectory('', 0, cache, expanded, compactFolders, rows)
   return rows
+}
+
+/** Whether every folder above `relativePath` is open, so its own read is on screen. */
+export function isDirectoryPathShown(relativePath: string, expanded: ReadonlySet<string>): boolean {
+  const segments = relativePath.split('/')
+  return segments.every(
+    (_, index) => index === 0 || expanded.has(segments.slice(0, index).join('/'))
+  )
+}
+
+/** Folders that continue an open folder's chain and still need opening. */
+export function nextCompactFolderPaths(
+  cache: DirectoryCache,
+  expanded: ReadonlySet<string>
+): string[] {
+  const next: string[] = []
+  for (const relativePath of expanded) {
+    if (!isDirectoryPathShown(relativePath, expanded)) {
+      continue
+    }
+    const child = onlyVisibleChildDirectory(cache, relativePath)
+    if (child !== null && !expanded.has(child)) {
+      next.push(child)
+    }
+  }
+  return next
+}
+
+/** The folder's own entries as the explorer shows them: desktop-hidden names dropped, folders first. */
+export function visibleDirectoryEntries(entries: readonly MobileDirEntry[]): MobileDirEntry[] {
+  return entries.filter(shouldIncludeMobileFileExplorerEntry).sort(compareDirectoryEntries)
 }
 
 function visitDirectory(
@@ -115,42 +149,98 @@ function visitDirectory(
   depth: number,
   cache: DirectoryCache,
   expanded: ReadonlySet<string>,
+  compactFolders: boolean,
   rows: FileExplorerRow[]
 ): void {
   const state = getDirectoryCacheState(cache, relativePath)
-  const entries = state?.entries ?? []
-  const visibleEntries = entries
-    .filter(shouldIncludeMobileFileExplorerEntry)
-    .sort(compareDirectoryEntries)
+  const visibleEntries = visibleDirectoryEntries(state?.entries ?? [])
 
   for (const entry of visibleEntries) {
     const childPath = joinRelativePath(relativePath, entry.name)
-    rows.push(toTreeNode(entry, childPath, depth, cache))
-    if (entry.isDirectory && expanded.has(childPath)) {
-      const childState = getDirectoryCacheState(cache, childPath)
-      if (childState?.loading) {
-        rows.push({
-          id: `loading:${childPath}`,
-          relativePath: childPath,
-          depth: depth + 1,
-          kind: 'loading'
-        })
-      } else if (childState?.error) {
-        rows.push({
-          id: `error:${childPath}`,
-          relativePath: childPath,
-          depth: depth + 1,
-          kind: 'error',
-          message: childState.error
-        })
-      } else {
-        visitDirectory(childPath, depth + 1, cache, expanded, rows)
-      }
+    if (!entry.isDirectory) {
+      rows.push(toTreeNode(entry, childPath, depth, cache))
+      continue
+    }
+    const chain = compactFolders ? compactFolderChain(cache, childPath) : [childPath]
+    const tailPath = chain[chain.length - 1]
+    rows.push(
+      chain.length === 1
+        ? toTreeNode(entry, childPath, depth, cache)
+        : compactTreeNode(entry, chain, depth, cache)
+    )
+    if (!expanded.has(childPath)) {
+      continue
+    }
+    const tailState = getDirectoryCacheState(cache, tailPath)
+    if (tailState?.loading) {
+      rows.push({
+        id: `loading:${tailPath}`,
+        relativePath: tailPath,
+        depth: depth + 1,
+        kind: 'loading'
+      })
+    } else if (tailState?.error) {
+      rows.push({
+        id: `error:${tailPath}`,
+        relativePath: tailPath,
+        depth: depth + 1,
+        kind: 'error',
+        message: tailState.error
+      })
+    } else if (chain.length > 1 && (tailState === undefined || !expanded.has(tailPath))) {
+      rows.push({
+        id: `loading:${tailPath}`,
+        relativePath: tailPath,
+        depth: depth + 1,
+        kind: 'loading'
+      })
+    } else {
+      visitDirectory(tailPath, depth + 1, cache, expanded, compactFolders, rows)
     }
   }
   const paging = folderPagingNode(relativePath, depth, state)
   if (paging) {
     rows.push(paging)
+  }
+}
+
+/** The child folder when a folder's only visible entry is a folder. */
+function onlyVisibleChildDirectory(cache: DirectoryCache, relativePath: string): string | null {
+  const state = getDirectoryCacheState(cache, relativePath)
+  if (!state || state.loading || state.hasMore) {
+    return null
+  }
+  const visibleEntries = visibleDirectoryEntries(state.entries)
+  const only = visibleEntries.length === 1 ? visibleEntries[0] : undefined
+  // Why: a symlink can point back into the tree, and auto-opening would follow it forever.
+  return only !== undefined && only.isDirectory && !only.isSymlink
+    ? joinRelativePath(relativePath, only.name)
+    : null
+}
+
+function compactFolderChain(cache: DirectoryCache, firstPath: string): string[] {
+  const chain = [firstPath]
+  for (;;) {
+    const child = onlyVisibleChildDirectory(cache, chain[chain.length - 1])
+    if (child === null) {
+      return chain
+    }
+    chain.push(child)
+  }
+}
+
+function compactTreeNode(
+  entry: MobileDirEntry,
+  chain: readonly string[],
+  depth: number,
+  cache: DirectoryCache
+): TreeNode {
+  const relativePath = chain[chain.length - 1]
+  return {
+    ...toTreeNode(entry, relativePath, depth, cache),
+    id: `dir:${chain[0]}`,
+    name: relativePath.slice(relativePath.lastIndexOf('/') + 1),
+    folderChain: chain
   }
 }
 
@@ -172,88 +262,6 @@ function folderPagingNode(
     // A folder that changed between pages can report a total at or below what is shown.
     total: Math.max(state.total ?? 0, loaded + 1)
   }
-}
-
-/**
- * Paths in folders already listed whose name contains `query`, as the search reports them (folders as `dir/`).
- * The host's search sees no SSH workspace and none offline; what was opened still answers.
- */
-export function listedPathMatches(
-  cache: DirectoryCache,
-  query: string,
-  limit: number,
-  /** Paths already shown, which take none of the limit. */
-  skip: ReadonlySet<string>
-): string[] {
-  const needle = query.trim().toLowerCase()
-  const found: string[] = []
-  const visit = (relativePath: string): void => {
-    const entries = getDirectoryCacheState(cache, relativePath)?.entries ?? []
-    for (const entry of [...entries].sort(compareDirectoryEntries)) {
-      if (found.length >= limit || !shouldIncludeMobileFileExplorerEntry(entry)) {
-        continue
-      }
-      const childPath = joinRelativePath(relativePath, entry.name)
-      const path = entry.isDirectory ? `${childPath}/` : childPath
-      if (entry.name.toLowerCase().includes(needle) && !skip.has(path)) {
-        found.push(path)
-      }
-      if (entry.isDirectory) {
-        visit(childPath)
-      }
-    }
-  }
-  if (needle !== '') {
-    visit('')
-  }
-  return found
-}
-
-/** A workspace search's paths as rows, each naming its folder; `dir/` paths are folders. */
-export function searchResultRows(paths: readonly string[]): TreeNode[] {
-  return paths.flatMap((path) => {
-    const isDirectory = path.endsWith('/')
-    const relativePath = isDirectory ? path.slice(0, -1) : path
-    const slash = relativePath.lastIndexOf('/')
-    const name = relativePath.slice(slash + 1)
-    if (!shouldIncludeMobileFileExplorerEntry({ name, isDirectory })) {
-      return []
-    }
-    return [
-      {
-        id: `${isDirectory ? 'dir' : 'file'}:${relativePath}`,
-        name,
-        relativePath,
-        depth: 0,
-        kind: isDirectory ? 'directory' : getMobileFileKind(relativePath),
-        folder: slash === -1 ? '' : relativePath.slice(0, slash)
-      }
-    ]
-  })
-}
-
-/** Content search answer as rows: each file as a result row, then its matched lines. */
-export function contentSearchRows(
-  files: readonly {
-    relativePath: string
-    matches: readonly Omit<ContentHitNode, 'id' | 'relativePath' | 'name' | 'depth' | 'kind'>[]
-  }[]
-): FileExplorerRow[] {
-  return files.flatMap((file) => {
-    const [fileRow] = searchResultRows([file.relativePath])
-    if (!fileRow || file.matches.length === 0) {
-      return []
-    }
-    const hits = file.matches.map((match): ContentHitNode => ({
-      ...match,
-      id: `hit:${file.relativePath}:${match.line}:${match.column}`,
-      relativePath: file.relativePath,
-      name: fileRow.name,
-      depth: 0,
-      kind: 'contentHit'
-    }))
-    return [{ ...fileRow, id: `hit-file:${file.relativePath}` }, ...hits]
-  })
 }
 
 function toTreeNode(

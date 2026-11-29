@@ -13,14 +13,14 @@ import {
   type useMobileNativeChatFileSearch
 } from '../../session/native-chat/composer/attachments/use-mobile-native-chat-file-search'
 import {
-  contentSearchRows,
   flattenDirectoryCache,
   getDirectoryCacheState,
-  listedPathMatches,
-  searchResultRows,
+  nextCompactFolderPaths,
   type DirectoryCache,
   type FileExplorerRow
 } from './file-tree'
+import { contentSearchRows, listedPathMatches, searchResultRows } from './file-search-rows'
+import { useFileExplorerCompactFolders } from './file-explorer-compact-folders-preference'
 import { useUploadRows } from './mobile-file-explorer-upload-queue'
 import { withUploadRows } from './mobile-file-explorer-upload-rows'
 
@@ -54,6 +54,7 @@ export function useMobileFileExplorerRows({
   /** A search that failed while offline asks again once connected. */
   connected: boolean
 }) {
+  const compactFolders = useFileExplorerCompactFolders()
   // Held with the scope it was typed in, so a new worktree starts unfiltered without an effect.
   // This workspace's uploads show inside the folders they go to.
   const uploads = useUploadRows(scope)
@@ -102,7 +103,11 @@ export function useMobileFileExplorerRows({
   const contentFiles = content.result?.files
   const rows = useMemo<FileExplorerRow[]>(() => {
     if (!filtering) {
-      return withUploadRows(flattenDirectoryCache(directoryCache, expanded), uploads, expanded)
+      return withUploadRows(
+        flattenDirectoryCache(directoryCache, expanded, compactFolders),
+        uploads,
+        expanded
+      )
     }
     const hits = contentFiles ? contentSearchRows(contentFiles) : []
     return [
@@ -112,22 +117,48 @@ export function useMobileFileExplorerRows({
         : []),
       ...hits
     ]
-  }, [contentFiles, directoryCache, expanded, filtering, searchPaths, uploads])
+  }, [compactFolders, contentFiles, directoryCache, expanded, filtering, searchPaths, uploads])
+
+  // A compact row opens as one folder: keep opening its single child as each listing arrives.
+  useEffect(() => {
+    if (!compactFolders || filtering) {
+      return
+    }
+    setExpanded((previous) => {
+      const opening = nextCompactFolderPaths(directoryCache, previous)
+      if (opening.length === 0) {
+        return previous
+      }
+      const next = new Set(previous)
+      for (const relativePath of opening) {
+        next.add(relativePath)
+      }
+      return next
+    })
+  }, [compactFolders, directoryCache, expanded, filtering, setExpanded])
 
   const toggleDirectory = useCallback(
-    (relativePath: string) => {
+    (relativePath: string, folderChain?: readonly string[]) => {
+      const chain = folderChain ?? [relativePath]
+      const opening = !expanded.has(chain[0])
       setExpanded((prev) => {
         const next = new Set(prev)
-        if (next.has(relativePath)) {
-          next.delete(relativePath)
-        } else {
-          next.add(relativePath)
+        for (const path of chain) {
+          if (opening) {
+            next.add(path)
+          } else {
+            next.delete(path)
+          }
         }
         return next
       })
-      const state = getDirectoryCacheState(directoryCache, relativePath)
-      if (!expanded.has(relativePath) && !state?.loading && (!state?.entries || state.error)) {
-        void loadDirectory(relativePath)
+      if (opening) {
+        for (const path of chain) {
+          const state = getDirectoryCacheState(directoryCache, path)
+          if (!state?.loading && (!state?.entries || state.error)) {
+            void loadDirectory(path)
+          }
+        }
       }
     },
     [directoryCache, expanded, loadDirectory, setExpanded]

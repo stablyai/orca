@@ -27,7 +27,7 @@ import { useWorkspaceClient } from '../../worktree/execution-hosts/use-workspace
 import { connectionRetryAction } from '../../transport/connection/connection-retry-action'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { getWorktreeLabel } from '../../worktree/row-presentation/worktree-label'
-import type { DirectoryCache, DirectoryState } from './file-tree'
+import { isDirectoryPathShown, type DirectoryCache, type DirectoryState } from './file-tree'
 import { spacing } from '../../theme/mobile-theme'
 import { fileDirectoryQuery, type DirectoryRead } from './mobile-file-explorer-operations'
 import { fileExplorerStylesSheet } from './mobile-file-explorer-styles'
@@ -74,12 +74,7 @@ function pickFolderReads(results: UseQueryResult<DirectoryRead>[]): FolderRead[]
 // Open folders whose parents are all open: only these are on screen, so only these refetch on reconnect.
 function shownFolders(expanded: ReadonlySet<string>): { relativePath: string }[] {
   return [...expanded]
-    .filter((path) => {
-      const segments = path.split('/')
-      return segments.every(
-        (_, index) => index === 0 || expanded.has(segments.slice(0, index).join('/'))
-      )
-    })
+    .filter((relativePath) => isDirectoryPathShown(relativePath, expanded))
     .map((relativePath) => ({ relativePath }))
 }
 
