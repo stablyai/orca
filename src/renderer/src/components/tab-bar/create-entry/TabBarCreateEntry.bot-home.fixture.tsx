@@ -8,6 +8,8 @@ import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/wor
 import { Toaster } from '../../ui/sonner'
 import TabBar from '../TabBar'
 import { beginBotChatStart } from '../../bots/bot-chat-start-generation'
+import { useAppStore } from '@/store'
+import { makeStructuredChatTab, makeTabGroup } from '@/store/slices/tabs/tab-group.test-fixture'
 
 // A bot's home: the + menu searches the bot's chats where other workspaces search agents.
 const bot: Bot = {
@@ -61,15 +63,47 @@ function recordBotRpcs(held?: StubBotCalls['held']): void {
   })
 }
 
-// A slow host: a chat's start waits until `releaseStart`, so the pending state can be seen.
+// What the host's tab frame does once it has started a chat: the chat's tab lands in the Home, so
+// the real open path finds and activates it as it would a host's.
+function publishChatTab(sessionId: string): void {
+  const tab = makeStructuredChatTab({
+    id: `chat-tab-${sessionId}`,
+    worktreeId: WORKSPACE_ID,
+    entityId: sessionId,
+    groupId: GROUP_ID,
+    executionHostId: 'local'
+  })
+  useAppStore.setState((state) => ({
+    unifiedTabsByWorktree: {
+      ...state.unifiedTabsByWorktree,
+      [WORKSPACE_ID]: [...(state.unifiedTabsByWorktree[WORKSPACE_ID] ?? []), tab]
+    },
+    groupsByWorktree: {
+      ...state.groupsByWorktree,
+      [WORKSPACE_ID]: [makeTabGroup({ id: GROUP_ID, worktreeId: WORKSPACE_ID, tabOrder: [tab.id] })]
+    }
+  }))
+}
+
+// A slow host: a chat's start waits until `releaseStart`, so the pending state can be seen; the
+// release publishes the chat's tab first, as the host would.
 function holdChatStarts(): void {
-  recordBotRpcs((method) =>
-    method === 'bots.session.start' || method === 'bots.chat.reset'
-      ? new Promise<void>((resolve) => {
-          releaseStart = resolve
+  recordBotRpcs((method) => {
+    const sessionId =
+      method === 'bots.session.start'
+        ? 'side-chat'
+        : method === 'bots.chat.reset'
+          ? 'home-chat'
+          : null
+    return sessionId === null
+      ? null
+      : new Promise<void>((resolve) => {
+          releaseStart = () => {
+            publishChatTab(sessionId)
+            resolve()
+          }
         })
-      : null
-  )
+  })
 }
 
 // Put back the bridge's own property as it was, so cases never stack stubs on each other.
@@ -268,6 +302,18 @@ export const slowStartSettles = searchCase(
     await settle()
     await settle()
     expect(!startingNoticeShown(), 'The notice clears once the start settles')
+    const group = useAppStore.getState().groupsByWorktree[WORKSPACE_ID]?.[0]
+    expect(
+      group?.activeTabId === 'chat-tab-side-chat',
+      `The started chat opens as the Home's active tab (active: ${group?.activeTabId ?? 'none'})`
+    )
+    const toasts = [...document.querySelectorAll('[data-sonner-toast]')].map(
+      (toast) => toast.textContent ?? ''
+    )
+    expect(
+      toasts.length === 0,
+      `No error or other notice remains (toasts: ${JSON.stringify(toasts)})`
+    )
   },
   holdChatStarts
 )
