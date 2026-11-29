@@ -234,7 +234,7 @@ export async function startLocalWorker(args: {
       reusesTerminal: Boolean(params.terminal),
       creation: placed.terminalCreation
     }
-    const sleptIncarnation = await wakeReusedSleptAgent(runtime, placed, workerChat, timeoutMs)
+    const sleptResume = await wakeReusedSleptAgent(runtime, placed, workerChat, timeoutMs)
     // Fixed now: the hand-over may run later, from the background wait.
     const placement = placed
     const handle = terminalHandle
@@ -252,7 +252,7 @@ export async function startLocalWorker(args: {
         effects,
         setupState: setupReceipt.state,
         terminalOwnership: external ? 'external' : 'created',
-        sleptProcessIncarnation: sleptIncarnation,
+        sleptResume,
         retainedSessionOfRetry: params.retainedSessionOfRetry
       })
     }

@@ -1,6 +1,7 @@
 import { OrchestrationError } from '../../orchestration-error'
 import { isEquivalentPaneKey } from '../pane-key-match'
 import type { OrchestrationDb } from '../orchestration-db'
+import type { SleptAgentResume } from '../worker-dispatch/worker-dispatch-authority'
 import {
   requireRetainedWorkerTerminal,
   type RetainedWorkerAuthority
@@ -53,20 +54,20 @@ export function reserveRetainedSessionOfRetry(
 }
 
 /** At the bind, in its transaction: the start still holds the reserved row, and the live process is
- *  the pinned one, or the resume Agent Sleep started in its place (recorded here as the row's). */
+ *  the pinned one, or exactly the process the start's wake resumed from it (recorded here as the
+ *  row's), never one that replaced that resume. */
 export function bindReservedSessionOfRetry(
   db: OrchestrationDb,
   pin: RetainedSessionPin,
   dispatchId: string,
   live: { paneKey: string | null; processIncarnation: string | null; hostScope: string | null },
-  sleptIncarnation: string | null | undefined
+  resume: SleptAgentResume | null | undefined
 ): void {
   const row = db.getWorkerTerminalResourceByOwner(dispatchId)
   const reusable =
     row?.release_state === 'not_requested' ||
     (row?.release_state === 'retained' &&
       RETRY_REUSABLE_RETAINED_REASONS.includes(row.retained_reason))
-  const resumedFrom = sleptIncarnation ?? live.processIncarnation
   if (
     !row ||
     !reusable ||
@@ -77,8 +78,10 @@ export function bindReservedSessionOfRetry(
     !live.processIncarnation ||
     !isEquivalentPaneKey(row.pane_key, live.paneKey) ||
     row.host_scope !== live.hostScope ||
-    (row.process_incarnation !== resumedFrom &&
-      row.process_incarnation !== live.processIncarnation) ||
+    (resume
+      ? row.process_incarnation !== resume.sleptIncarnation ||
+        live.processIncarnation !== resume.resumedIncarnation
+      : row.process_incarnation !== live.processIncarnation) ||
     db.workerTerminalResourceHasIdentityConflict(row.id)
   ) {
     throw new OrchestrationError(

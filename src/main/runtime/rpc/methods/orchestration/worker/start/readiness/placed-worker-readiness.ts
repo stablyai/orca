@@ -1,5 +1,6 @@
 import type { RuntimeTerminalWait } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { SleptAgentResume } from '../../../../../../orchestration/db/worker-dispatch/worker-dispatch-authority'
 import { agentStartupBlockedMessage } from '../../../../../../terminal/wait/agent-startup-blocked-message'
 import { waitForWorkerAgentReady } from '../../../../../../terminal/wait/launched-agent-composer-readiness'
 import { watchSetupEnd, type SetupEndWatch } from './worker-setup-end-watch'
@@ -159,19 +160,23 @@ async function awaitPlacedWorkerReadiness(
 }
 
 /** A reused slept agent resumes in place first, so readiness, authority and custody are its woken
- *  process's; returns the stopped process whose custody passes to the resume. */
+ *  process's; returns the stopped process whose custody passes to the resume and the process the
+ *  wake resumed, read as it settles, before any later wait: the only process the bind may take. */
 export async function wakeReusedSleptAgent(
   runtime: OrcaRuntimeService,
   placed: Pick<PlacedWorkerReadiness, 'structuredSession'> & { terminalHandle: string },
   workerChat: unknown,
   timeoutMs: number
-): Promise<string | null> {
+): Promise<SleptAgentResume | null> {
   if (placed.structuredSession || workerChat) {
     return null
   }
-  const incarnation = runtime.sleptAgentProcessIncarnation(placed.terminalHandle)
-  await runtime.wakeSleptAgentHandle(placed.terminalHandle, { timeoutMs })
-  return incarnation
+  const handle = placed.terminalHandle
+  const sleptIncarnation = runtime.sleptAgentProcessIncarnation(handle)
+  await runtime.wakeSleptAgentHandle(handle, { timeoutMs })
+  return sleptIncarnation
+    ? { sleptIncarnation, resumedIncarnation: runtime.getTerminalProcessIncarnation(handle) }
+    : null
 }
 
 /** Records the wait's Setup outcome; one that left the worker unready fails the start. */

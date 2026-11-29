@@ -134,14 +134,18 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
     }))
     vi.spyOn(server.runtime, 'readLaunchedAgentForeground').mockResolvedValue('agent')
     // The PTY writer's contract, as the runtime keeps it: `beforeWrite` runs before the paste and
-    // again before Enter, with nothing awaited between it and the write it admits.
+    // again before Enter, then `assertBeforeWrite` with nothing awaited before the write it admits.
+    // The runtime's own recipient checks and held-prompt Enters are covered with the real writer in
+    // held-prompt-resubmit-recipient.test.ts.
     vi.mocked(server.runtime.sendTerminalAgentPrompt).mockImplementation(
       async (handle, _prompt, options) => {
         duringBrief.beforePaste?.()
         await options.beforeWrite?.('pty_worker')
+        options.assertBeforeWrite?.('pty_worker')
         writes.push({ to: paneProcess, data: 'paste' })
         duringBrief.beforeEnter?.()
         await options.beforeWrite?.('pty_worker')
+        options.assertBeforeWrite?.('pty_worker')
         writes.push({ to: paneProcess, data: 'enter' })
         return { handle, accepted: true, bytesWritten: 1 }
       }
@@ -479,6 +483,31 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
       { to: RESUMED, data: 'paste' },
       { to: RESUMED, data: 'enter' }
     ])
+  })
+
+  it('adopts no process that replaced the resumed agent before the bind', async () => {
+    const failed = await failedOnServer()
+    asleepThenResumed()
+    // The readiness wait after the wake is the start's last await before its bind.
+    vi.mocked(server.runtime.waitForTerminal).mockImplementation(async (handle) => {
+      if (paneProcess === RESUMED) {
+        replaceProcess()
+      }
+      return { handle, condition: 'tui-idle', satisfied: true, status: 'running', exitCode: null }
+    })
+
+    await expect(retry(failed, 'req_resume_replaced')).resolves.toMatchObject({
+      state: 'failed',
+      lastError: expect.stringContaining('no longer runs the agent Agent Sleep resumed')
+    })
+    const latest = latestOnServer(failed.taskId)
+    expect(latest.process_incarnation).not.toBe(REPLACEMENT)
+    // The retry still holds the row it reserved, under the stopped process, never the replacement.
+    expect(server.db.getWorkerTerminalResource(failed.resourceId)).toMatchObject({
+      owner_dispatch_id: latest.id,
+      process_incarnation: workerIncarnation
+    })
+    expect(writes).toEqual([])
   })
 
   it('sends nothing to a process that replaced the resumed agent after the bind', async () => {

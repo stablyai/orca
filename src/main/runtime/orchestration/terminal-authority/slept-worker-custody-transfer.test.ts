@@ -35,7 +35,10 @@ function startWorker(
     setupState: 'not_applicable',
     effects: [],
     terminalOwnership: ownership,
-    sleptProcessIncarnation
+    // The wake resumed `processIncarnation` from the stopped process.
+    sleptResume: sleptProcessIncarnation
+      ? { sleptIncarnation: sleptProcessIncarnation, resumedIncarnation: processIncarnation }
+      : null
   })
   return started
 }
@@ -56,5 +59,48 @@ it("keeps Orca's custody when a worker reuses a slept worker's pane after its re
   expect(db.getWorkerTerminalResourceByOwner(second.dispatch.id)).toMatchObject({
     ownership_state: 'owned',
     process_incarnation: 'pty-resumed:inc-resumed'
+  })
+})
+
+it('takes no custody of a process that replaced the resumed agent before the bind', () => {
+  db = new OrchestrationDb(':memory:')
+  const first = startWorker('created', 'pty-stopped:inc-stopped')
+  db.markWorkerDispatchReady(first.dispatch.id)
+  db.settleWorkerReport({
+    taskId: first.task.id,
+    dispatchId: first.dispatch.id,
+    outcome: 'succeeded',
+    result: '{}'
+  })
+  const second = db.createStartingWorkerDispatch({
+    creator: { kind: 'system' },
+    maxDepth: Number.MAX_SAFE_INTEGER,
+    taskSpec: 'Reply PONG',
+    taskRunId: 'run_legacy_local',
+    startOptions: {}
+  })
+
+  // The wake resumed `inc-resumed`; by the bind, another process runs in the pane.
+  expect(() =>
+    db.prepareStartingWorkerAuthority({
+      dispatchId: second.dispatch.id,
+      handle: 'term_worker',
+      paneKey: PANE,
+      processIncarnation: 'pty-replacement:inc-replacement',
+      hostScope: HOST,
+      worktreeId: '/workspace',
+      setupState: 'not_applicable',
+      effects: [],
+      terminalOwnership: 'external',
+      sleptResume: {
+        sleptIncarnation: 'pty-stopped:inc-stopped',
+        resumedIncarnation: 'pty-resumed:inc-resumed'
+      }
+    })
+  ).toThrow(expect.objectContaining({ code: 'worker_identity_changed' }))
+  expect(db.getWorkerTerminalResourceByOwner(second.dispatch.id)).toBeUndefined()
+  expect(db.getDispatchContextById(second.dispatch.id)?.assignee_handle).toBeNull()
+  expect(db.getWorkerTerminalResourceByOwner(first.dispatch.id)).toMatchObject({
+    process_incarnation: 'pty-stopped:inc-stopped'
   })
 })

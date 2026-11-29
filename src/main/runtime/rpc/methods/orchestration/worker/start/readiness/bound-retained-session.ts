@@ -33,18 +33,27 @@ export function createBoundRetainedSessionFence(args: {
   dispatchId: string
   handle: string
   session: BoundRetainedSession
-}): { beforeWrite: (ptyId: string) => void; settle: (error: unknown) => unknown } {
+}): {
+  assertReached: (ptyId: string) => void
+  beforeWrite: (ptyId: string) => void
+  settle: (error: unknown) => unknown
+} {
   let admitted = 0
+  const assertReached = (ptyId: string): void => {
+    if (!boundSessionStillReached(args, ptyId)) {
+      throw admitted === 0
+        ? new OrchestrationError(
+            'worker_identity_changed',
+            'The retained session was replaced or released after the retry bound it, so no part of the brief was sent.'
+          )
+        : partialBriefError()
+    }
+  }
   return {
+    // Synchronous, with the runtime's own checks right before every write, held Enters included.
+    assertReached,
     beforeWrite: (ptyId) => {
-      if (!boundSessionStillReached(args, ptyId)) {
-        throw admitted === 0
-          ? new OrchestrationError(
-              'worker_identity_changed',
-              'The retained session was replaced or released after the retry bound it, so no part of the brief was sent.'
-            )
-          : partialBriefError()
-      }
+      assertReached(ptyId)
       admitted += 1
     },
     settle: (error) => {

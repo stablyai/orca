@@ -7,6 +7,10 @@ import {
   type RetainedSessionPin
 } from '../worker-terminal/retained-session-of-retry'
 
+/** A slept agent the start woke: the process Agent Sleep stopped, and the one the wake resumed,
+ *  read as the wake settled. */
+export type SleptAgentResume = { sleptIncarnation: string; resumedIncarnation: string | null }
+
 export function prepareStartingWorkerAuthority(
   this: OrchestrationDb,
   params: {
@@ -23,8 +27,9 @@ export function prepareStartingWorkerAuthority(
     stage?: typeof RETAINED_CHAT_BEFORE_BRIEF_STAGE
     // Created terminals acquire custody; external reuse transfers only an exact owned settled resource.
     terminalOwnership?: 'created' | 'external'
-    /** The process Agent Sleep stopped in this same pane before resuming it as this one. */
-    sleptProcessIncarnation?: string | null
+    /** Agent Sleep stopped this pane's process and the start's wake resumed it: the bind takes
+     *  only the process the wake resumed, never one that replaced it since. */
+    sleptResume?: SleptAgentResume | null
     /** A `--same-session` retry binds only the pinned session: never a replacement, a new row, or a released one. */
     retainedSessionOfRetry?: RetainedSessionPin
   }
@@ -72,6 +77,13 @@ export function prepareStartingWorkerAuthority(
         `Terminal ${params.handle} already has an active dispatch (${existing.id} for task ${existing.task_id})`
       )
     }
+    const resume = params.sleptResume
+    if (resume && params.processIncarnation !== resume.resumedIncarnation) {
+      throw new OrchestrationError(
+        'worker_identity_changed',
+        `Terminal ${params.handle} no longer runs the agent Agent Sleep resumed there: it exited or was replaced before the start was handed over, so no brief was sent.`
+      )
+    }
     // The claim reserved the pinned row for this Dispatch; bind only that row's live process.
     const pin = params.retainedSessionOfRetry
     if (pin) {
@@ -90,7 +102,7 @@ export function prepareStartingWorkerAuthority(
           processIncarnation: params.processIncarnation,
           hostScope: params.hostScope ?? null
         },
-        params.sleptProcessIncarnation
+        resume
       )
     }
     const endpointId = this.getWorkerDispatch(params.dispatchId)?.runtime_epoch ?? null
@@ -178,7 +190,7 @@ export function prepareStartingWorkerAuthority(
           ? this.findTransferableWorkerTerminalResource({
               terminalHandle: params.handle,
               ...exact,
-              processIncarnation: params.sleptProcessIncarnation ?? exact.processIncarnation,
+              processIncarnation: resume?.sleptIncarnation ?? exact.processIncarnation,
               hostScope: params.hostScope ?? null
             })
           : undefined

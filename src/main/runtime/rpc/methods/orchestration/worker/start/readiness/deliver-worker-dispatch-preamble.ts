@@ -157,8 +157,17 @@ export async function deliverWorkerDispatchPreamble(args: {
       runtime,
       handle: terminalHandle,
       beforeWrite,
-      // The runtime refuses, at every write, a handle that has come to reach another process.
-      ...(args.boundSession ? { expectedBinding: args.boundSession.recipient } : {}),
+      // The runtime refuses, at every write, a handle that has come to reach another process; the
+      // fence's own check runs with it, after the last await before each write.
+      ...(args.boundSession && fence
+        ? {
+            expectedBinding: args.boundSession.recipient,
+            assertBeforeWrite: (ptyId: string) => {
+              assertStarting()
+              fence.assertReached(ptyId)
+            }
+          }
+        : {}),
       // Its receipt names a withheld Enter, so the coordinator is told why the brief waits.
       withholdSubmitOnDialog: true,
       turn: { purpose: 'dispatch-preamble', body: preamble, operationId: args.requestId }
