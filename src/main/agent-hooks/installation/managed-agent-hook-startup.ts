@@ -18,16 +18,17 @@ export function reconcileStartupManagedAgentHooks(host: {
   shouldHydrateShellPath: boolean
   /** A server (orcad) has no card to ask, so it keeps installing every agent as it did before consent. */
   grantUnasked?: boolean
-}): void {
+}): Promise<void> {
   // Before the switch check: a server whose hooks are off today must still install once they're turned on.
   if (host.grantUnasked) {
     host.writeConsent(withUnaskedAgentsGranted(host.getSettings().agentHookConsent))
   }
   if (!isAgentStatusHooksEnabled(host.getSettings())) {
-    return
+    return Promise.resolve()
   }
   // Why lazy: the installers for every agent stay off the cold-boot module graph (#51052).
-  void Promise.all([
+  // Resolves when the pass ends (never rejects), so callers may ignore it and tests may await it.
+  return Promise.all([
     import('./managed-agent-hook-controls'),
     import('./agent-hook-consent-adoption')
   ])

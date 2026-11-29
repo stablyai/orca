@@ -141,6 +141,29 @@ describe('agent hook consent', () => {
     expect(calls.removed).toEqual([])
   })
 
+  it('local serve (desktop profile) never installs an undecided agent or records an approval', async () => {
+    const { orcadGrantsUnaskedAgentHooks } =
+      await import('../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env')
+    expect(orcadGrantsUnaskedAgentHooks({ ORCA_SERVE_DESKTOP_PROFILE: '1' })).toBe(false)
+    expect(orcadGrantsUnaskedAgentHooks({})).toBe(true)
+
+    const undecided: AgentHookConsent = {}
+    let current = { ...settings, agentHookConsent: undecided }
+    const writes: AgentHookConsent[] = []
+    await reconcileStartupManagedAgentHooks({
+      getSettings: () => current,
+      writeConsent: (agentHookConsent) => {
+        writes.push(agentHookConsent)
+        current = { ...current, agentHookConsent }
+      },
+      isQuitting: () => false,
+      shouldHydrateShellPath: false,
+      grantUnasked: orcadGrantsUnaskedAgentHooks({ ORCA_SERVE_DESKTOP_PROFILE: '1' })
+    })
+    expect(calls.installed).toEqual([])
+    expect(writes).toEqual([])
+  })
+
   it('offers an undecided agent and a decline never leaves hooks, with a class-backed store', async () => {
     // Why a class: the real Store reads `this`, which a detached method reference loses.
     class Store {

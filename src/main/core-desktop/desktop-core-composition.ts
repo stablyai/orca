@@ -272,7 +272,7 @@ export async function composeDesktopCore(
     }
   })
   if (shouldInstallManagedHooks(!paths.isPackaged)) {
-    reconcileStartupManagedAgentHooks({
+    void reconcileStartupManagedAgentHooks({
       getSettings: () => store.getSettings(),
       writeConsent: (agentHookConsent) =>
         store.updateSettings({ agentHookConsent }, { notifyListeners: true }),

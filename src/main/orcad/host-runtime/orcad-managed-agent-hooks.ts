@@ -1,3 +1,4 @@
+import { orcadGrantsUnaskedAgentHooks } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { startCodexHooks } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
@@ -71,8 +72,8 @@ export function startOrcadManagedAgentHooks(
         store.updateSettings({ agentHookConsent }, { notifyListeners: true }),
       isQuitting: () => stopping,
       shouldHydrateShellPath,
-      // Consent is asked on the desktop for this computer only; remote servers install as before.
-      grantUnasked: true
+      // Consent is asked on the desktop for this computer; remote and WSL servers install as before.
+      grantUnasked: orcadGrantsUnaskedAgentHooks(process.env)
     })
   )
   // Grok's, Cursor's and Droid's own MCP files follow this host's list; off with its switch.
