@@ -9,6 +9,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: fork-linux-appimage
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-22.04
@@ -33,12 +37,15 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
-            libgtk-3-dev libnss3 libgbm-dev libasound2t64 \
+            libgtk-3-dev libnss3 libgbm-dev libasound2 \
             libsecret-1-dev libxrandr-dev \
             xvfb fuse libfuse2
 
       - name: Build Linux AppImage
-        run: pnpm build:linux
+        # --publish never: this build passes GH_TOKEN and electron-builder 26
+        # defaults to onTagOrDraft in CI; without this it could find and
+        # upload to an upstream stablyai/orca draft release by version match.
+        run: pnpm build:linux --publish never
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -57,9 +64,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="fork-latest"
-          gh release delete "$TAG" --yes 2>/dev/null || true
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$TAG" \
+            --target "${{ github.sha }}" \
             --prerelease \
             --title "Fork build (no-restart profile switch)" \
-            --notes "sha256: ${{ steps.hash.outputs.sha256 }}" \
+            --notes "sha256: ${{ steps.hash.outputs.sha256 }} · commit: ${{ github.sha }}" \
             "${{ steps.hash.outputs.file }}"

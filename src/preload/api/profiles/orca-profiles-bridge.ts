@@ -30,20 +30,24 @@ export const orcaProfilesApi = {
   createLocal: (args) => ipcRenderer.invoke('orcaProfiles:createLocal', args),
   createCloudLinked: (args) => ipcRenderer.invoke('orcaProfiles:createCloudLinked', args),
   switchProfile: async (args) => {
-    const result: SwitchOrcaProfileResult = await ipcRenderer.invoke('orcaProfiles:switch', args)
-    if (result.status === 'switched') {
-      // In-process store swap completed on main; reload only the renderer.
-      await awaitBeforeUnloadCheckpoint()
-      window.location.reload()
-      return result // page reloads; this never reaches the caller
-    }
-    // Legacy relaunch path: main sends 'app:restart-committed' then quits.
-    return prepareAndInvokeAppRestart(
+    // Prep (beforeunload save + durability checkpoint) must complete BEFORE
+    // invoking the switch: main commits the store swap inside invoke(), so
+    // prep has to land in the OUTGOING profile's store, not the incoming one.
+    // A failed checkpoint throws here and the switch never starts.
+    const result = await prepareAndInvokeAppRestart(
       window,
-      () => Promise.resolve(result),
+      (): Promise<SwitchOrcaProfileResult> => ipcRenderer.invoke('orcaProfiles:switch', args),
       awaitBeforeUnloadCheckpoint,
-      (r) => r.status === 'relaunching'
+      // Both 'relaunching' and 'switched' commit a profile change; only
+      // 'already-active' should dispatch the restart-aborted event.
+      (r) => r.status === 'relaunching' || r.status === 'switched'
     )
+    if (result.status === 'switched') {
+      // Main already swapped the store; reload only the renderer (main
+      // process and daemon stay alive).
+      window.location.reload()
+    }
+    return result
   },
   transferProject: async (args) => {
     const invoke = (): Promise<TransferOrcaProfileProjectResult> =>
