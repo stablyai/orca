@@ -29,6 +29,7 @@ import {
 } from './external-conversation-reply-fill'
 import { usageLimitReplyPause } from './external-conversation-reply-pause'
 import { ConnectorReplyRecovery } from './external-conversation-reply-recovery'
+import { connectorRetryHost } from './external-conversation-reply-retry-host'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { threadActsFor } from '../../shared/bots/bot-acts-for'
@@ -44,7 +45,7 @@ import {
 
 /** The seam is local and subscribes to nothing until watched, so it lives for the process, built on first use. */
 export function installExternalConversations(
-  store: (ExternalConversationLinkStore & { getBots?: () => readonly Bot[] }) | null,
+  store: (ExternalConversationLinkStore & { getBots?: () => readonly Bot[] } & RetrySettings) | null,
   runtime: {
     getOrchestrationDb: () => DeliveryReceiptDb & OrchestrationDb
     listAutomationRuns: BotConversationActsForSources['listAutomationRuns']
@@ -177,9 +178,12 @@ export function installExternalConversations(
   }
 }
 
+/** The "Resume work on restart" setting, which also says whether a cut request continues on its own. */
+type RetrySettings = { getSettings?: () => { nativeChatResumeWorkOnRestart?: boolean } | undefined }
+
 /** The reply outbox's fill, boot recovery and watch (design item 125), for one enabled seam. */
 function connectorReplyOutbox(
-  store: ExternalConversationLinkStore,
+  store: ExternalConversationLinkStore & RetrySettings,
   runtime: {
     getConnectorCloud?: () => { repliesFilled(): void } | null
     structuredAgentSessionLaunchContinuation?: { continued: Promise<unknown> }
@@ -212,6 +216,10 @@ function connectorReplyOutbox(
     fillTurn: fill,
     filled,
     usageLimitDisposition,
+    retry: connectorRetryHost(
+      getStructuredAgentSessionHost,
+      () => store.getSettings?.()?.nativeChatResumeWorkOnRestart === true
+    ),
     // This start's own continuations of restart cuts claim first; whatever they left closes then.
     ...(runtime.structuredAgentSessionLaunchContinuation
       ? { continuationsSettled: runtime.structuredAgentSessionLaunchContinuation.continued }
