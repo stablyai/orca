@@ -22,7 +22,7 @@ import {
   type MobilePastedImages
 } from './mobile-native-chat-composer-paste'
 import { useClipboardReader } from '../../../../platform/clipboard/clipboard'
-import { fitMobileAgentImage } from '../../../../files/attachments/mobile-agent-image-fit'
+import { fitMobileAgentImages } from '../../../../files/attachments/mobile-agent-image-fit'
 
 type CurrentRef<T> = { readonly current: T }
 type UploadedNativeChatImage = Omit<PendingNativeChatImage, 'id'>
@@ -101,7 +101,7 @@ export function useMobileNativeChatImageUpload(args: {
             attachingCount.current += 1
             setIsAttaching(true)
           },
-          fitImage: fitMobileAgentImage
+          fitImages: fitMobileAgentImages
         })
       } catch (error) {
         uploadError = error

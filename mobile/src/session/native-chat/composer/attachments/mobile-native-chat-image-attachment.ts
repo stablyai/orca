@@ -38,8 +38,10 @@ export type UploadNativeChatImagesDeps<S = MobileImageSource> = {
     | AsyncIterable<PickedMobileImage>
     | Promise<Iterable<PickedMobileImage> | AsyncIterable<PickedMobileImage>>
   readonly onUploadStart?: () => void
-  // Injected so this module stays free of the page's canvas.
+  /** Injected so this module stays free of Expo/React Native at runtime. */
   readonly fitImage?: (image: PickedMobileImage) => Promise<PickedMobileImage>
+  /** Splits a tall screenshot into the tiles an agent can still read; falls back to `fitImage`. */
+  readonly fitImages?: (image: PickedMobileImage) => Promise<PickedMobileImage[]>
   /** Retains each completed upload if a later image in the same selection fails. */
   readonly onImageUploaded?: (image: Omit<PendingNativeChatImage, 'id'>) => void
 }
@@ -54,6 +56,7 @@ export async function uploadMobileNativeChatImages<S>(
     pickImages,
     onUploadStart,
     fitImage,
+    fitImages,
     onImageUploaded
   }: UploadNativeChatImagesDeps<S>
 ): Promise<Omit<PendingNativeChatImage, 'id'>[]> {
@@ -74,15 +77,23 @@ export async function uploadMobileNativeChatImages<S>(
     if (canContinue?.() === false) {
       break
     }
-    const image = fitImage ? await fitImage(pickedImage) : pickedImage
-    const path = await saveMobileClipboardImageAsTempFile(client, image.base64, { connectionId })
-    const previewUri = image.uri ?? `data:image/png;base64,${image.base64}`
-    const result = {
-      path,
-      previewUri
+    const fitted =
+      fitImages !== undefined
+        ? await fitImages(pickedImage)
+        : [fitImage ? await fitImage(pickedImage) : pickedImage]
+    for (const image of fitted) {
+      if (canContinue?.() === false) {
+        break
+      }
+      const path = await saveMobileClipboardImageAsTempFile(client, image.base64, { connectionId })
+      const previewUri = image.uri ?? `data:image/png;base64,${image.base64}`
+      const result = {
+        path,
+        previewUri
+      }
+      uploaded.push(result)
+      onImageUploaded?.(result)
     }
-    uploaded.push(result)
-    onImageUploaded?.(result)
     if (canContinue?.() === false) {
       break
     }
