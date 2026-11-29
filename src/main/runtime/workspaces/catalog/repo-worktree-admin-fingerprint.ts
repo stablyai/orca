@@ -58,7 +58,7 @@ function decodeTrimmedUtf8(buf: Buffer): string {
 const LINKED_WORKTREE_PROBE_CONCURRENCY = BACKGROUND_WORKTREE_FS_CONCURRENCY
 // Above this threshold, per-worktree stat/readFile probing (5+ ops/worktree) costs more than Git itself and
 // risks timing out into `null` anyway; rely on native watchers + adaptive TTL instead.
-export const MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES = 512
+const MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES = 512
 
 const inFlightAdminFingerprintProbes = new Map<string, Promise<WorktreeAdminProbeResult>>()
 const lastFingerprintUnknownWarnAt = new Map<string, number>()

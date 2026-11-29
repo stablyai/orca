@@ -1,6 +1,9 @@
 import { stat } from 'node:fs/promises'
 import { dirname, join, sep } from 'node:path'
-import { withBackgroundWorktreeFsSlot } from '../../../lib/worktree-background-fs-semaphore'
+import {
+  BACKGROUND_WORKTREE_FS_PRIORITY,
+  withBackgroundWorktreeFsSlot
+} from '../../../lib/worktree-background-fs-semaphore'
 
 const HEAD_FILE = 'HEAD'
 const GITDIR_FILE = 'gitdir'
@@ -127,7 +130,10 @@ export function snapshotGitCommonEntry(
         onDirGateMiss
       ),
     // entryPath is `<commonDir>/worktrees/<entryName>`; scope to `<commonDir>` to match all other producers.
-    { scopeKey: dirname(dirname(entryPath)) }
+    {
+      priority: BACKGROUND_WORKTREE_FS_PRIORITY.background,
+      scopeKey: dirname(dirname(entryPath))
+    }
   )
 }
 

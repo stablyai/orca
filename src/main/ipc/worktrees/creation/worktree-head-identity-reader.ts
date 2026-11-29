@@ -4,6 +4,7 @@ import type { WorktreeHeadIdentity } from '../../../../shared/worktree/types'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import {
   BACKGROUND_WORKTREE_FS_CONCURRENCY,
+  BACKGROUND_WORKTREE_FS_PRIORITY,
   withBackgroundWorktreeFsSlot
 } from '../../../lib/worktree-background-fs-semaphore'
 import { ownRetainedString } from '../../../../shared/text/own-retained-string'
@@ -305,7 +306,7 @@ export async function readGitCommonHeadIdentities(
   const reads = await mapWithConcurrency(staleNames, HEAD_IDENTITY_READ_CONCURRENCY, (name) =>
     withBackgroundWorktreeFsSlot(
       () => readLinkedEntryIdentity(commonDirPath, worktreesDir, name, packedRefs, resolved),
-      { scopeKey: commonDirPath }
+      { priority: BACKGROUND_WORKTREE_FS_PRIORITY.background, scopeKey: commonDirPath }
     )
   )
   const headlessEntryKeys = new Set<string>()

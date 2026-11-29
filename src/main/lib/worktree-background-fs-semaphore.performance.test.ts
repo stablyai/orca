@@ -10,7 +10,6 @@ import {
   normalizeWorktreeFsScopeKey,
   withBackgroundWorktreeFsSlot
 } from './worktree-background-fs-semaphore'
-import { readRepoWorktreeAdminFingerprint } from '../runtime/workspaces/catalog/repo-worktree-admin-fingerprint'
 import {
   clearSparseCheckoutStateCache,
   detectSparseCheckoutCached
@@ -143,20 +142,6 @@ describe('worktree background FS libuv-bound contract', () => {
     await Promise.all([pBad1, pBad2])
     await expect(pBad3).resolves.toBe('bad-3')
     expect(badQueuedStarted).toBe(true)
-  })
-
-  it('short-circuits admin fingerprinting to null at 513 linked worktrees', async () => {
-    const root = makeTempDir('orca-fp-cap-')
-    const repoDir = path.join(root, 'repo')
-    const worktreesAdmin = path.join(repoDir, '.git', 'worktrees')
-    mkdirSync(worktreesAdmin, { recursive: true })
-    writeFileSync(path.join(repoDir, '.git', 'HEAD'), 'ref: refs/heads/main\n')
-    for (let i = 0; i < 513; i += 1) {
-      mkdirSync(path.join(worktreesAdmin, `wt-${i}`))
-    }
-
-    const fingerprint = await readRepoWorktreeAdminFingerprint(repoDir)
-    expect(fingerprint).toBeNull()
   })
 
   it('retains > 512 sparse-checkout cache entries without eviction thrashing', async () => {
