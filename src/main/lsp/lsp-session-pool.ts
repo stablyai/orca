@@ -1,8 +1,14 @@
 import type { LspDocumentContext } from '../../shared/lsp-types'
 import {
-  resolveLanguageServerCommand,
-  type LanguageServerCommand
-} from './language-server-registry'
+  clearFailedLombokAgents,
+  clearLombokSessionState,
+  createLombokSessionState,
+  logLombokStartupFallback,
+  rememberFailedLombokAgent,
+  resolveSessionLaunchPlan,
+  type SessionLaunchPlan
+} from './java-lombok-session'
+import { resolveLanguageServerCommand } from './language-server-registry'
 import type { LspDocumentTracker } from './lsp-document-tracker'
 import { LspProcessSession } from './lsp-process-session'
 import { describeSessions, type LspServiceStats, type ManagedSession } from './lsp-session-types'
@@ -16,7 +22,11 @@ import {
   type SessionKey
 } from './lsp-session-host'
 import { LspSessionRetirement } from './lsp-session-retirement'
-import { LspStartupFailureTracker, type LspStartupFailure } from './lsp-startup-failure'
+import {
+  LspStartupFailureTracker,
+  LspTransportExitError,
+  type LspStartupFailure
+} from './lsp-startup-failure'
 
 export { assertLocalHost, sessionKey, unsupportedHostReason, type SessionKey }
 export type { LspServiceStats, ManagedSession }
@@ -28,6 +38,7 @@ export class LspSessionPool {
   private readonly pendingSessions = new Map<SessionKey, Promise<ManagedSession>>()
   private readonly initializingSessions = new Set<LspProcessSession>()
   private readonly startupFailures = new LspStartupFailureTracker()
+  private readonly lombokState = createLombokSessionState()
   private disposed = false
   private readonly retirement = new LspSessionRetirement(this.startupFailures, () => this.disposed)
   private authorizeWorkspaceRoot: ((worktreePath: string) => Promise<void>) | null = null
@@ -49,6 +60,7 @@ export class LspSessionPool {
 
   clearStartupFailure(command: string, worktreePath: string): void {
     this.startupFailures.clear(command, worktreePath)
+    clearFailedLombokAgents(this.lombokState, command)
   }
 
   async getOrCreate(args: LspDocumentContext): Promise<ManagedSession> {
@@ -146,6 +158,7 @@ export class LspSessionPool {
     this.initializingSessions.clear()
     this.pendingSessions.clear()
     this.startupFailures.clearAll()
+    clearLombokSessionState(this.lombokState)
     this.documents.clear()
     await Promise.allSettled([
       ...sessions.map(async (entry) => {
@@ -192,7 +205,11 @@ export class LspSessionPool {
     if (activeFailure) {
       throw new Error(activeFailure.reason)
     }
-    const entry = await this.startSession(key, args, resolved.command)
+    const plan = await resolveSessionLaunchPlan(resolved.command, args, this.lombokState)
+    if (this.disposed) {
+      throw new Error('LSP service is shutting down')
+    }
+    const entry = await this.startSession(key, args, plan)
     this.sessions.set(key, entry)
     try {
       await this.reopenTrackedDocuments(entry)
@@ -210,7 +227,7 @@ export class LspSessionPool {
   private async startSession(
     key: SessionKey,
     args: LspDocumentContext,
-    server: LanguageServerCommand
+    plan: SessionLaunchPlan
   ): Promise<ManagedSession> {
     const entry: ManagedSession = {
       key,
@@ -218,12 +235,12 @@ export class LspSessionPool {
       languageId: args.languageId,
       connectionId: args.connectionId,
       runtimeEnvironmentId: args.runtimeEnvironmentId,
-      server,
+      server: plan.server,
       session: new LspProcessSession({
         rootPath: args.worktreePath,
         languageId: args.languageId,
-        server,
-        workspaceDataDir: workspaceDataDirFor(server, args),
+        server: plan.server,
+        workspaceDataDir: workspaceDataDirFor(plan.server, args),
         connectionId: args.connectionId,
         onDiagnostics: (event) => {
           publishDiagnostics({
@@ -245,15 +262,27 @@ export class LspSessionPool {
       if (this.disposed) {
         throw new Error('LSP service is shutting down')
       }
-      this.startupFailures.clearAfterStart(server.command, args.worktreePath)
+      this.startupFailures.clearAfterStart(plan.server.command, args.worktreePath)
       return entry
     } catch (error) {
       const blocked = await this.retirement.retire(entry)
       if (this.disposed) {
         throw new Error('LSP service is shutting down')
       }
+      if (
+        !blocked &&
+        plan.fallbackServer &&
+        plan.lombokJarPath &&
+        error instanceof LspTransportExitError
+      ) {
+        logLombokStartupFallback(plan.lombokJarPath, args.worktreePath, plan.server.command, error)
+        const fallbackEntry = await this.startSession(key, args, { server: plan.fallbackServer })
+        rememberFailedLombokAgent(this.lombokState, plan.server.command, plan.lombokJarPath)
+        return fallbackEntry
+      }
       const failure =
-        blocked ?? (await this.startupFailures.recordFromError(server, args.worktreePath, error))
+        blocked ??
+        (await this.startupFailures.recordFromError(plan.server, args.worktreePath, error))
       if (!blocked) {
         announceStartupFailure(entry, failure)
       }
