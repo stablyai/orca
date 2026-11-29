@@ -26338,6 +26338,8 @@
     },
     "resources": "Ressources",
     "ptys": "PTY",
+    "memory": "Mémoire",
+    "trackedMemoryOfCapacity": "{{tracked}} comptabilisés sur {{capacity}} de RAM physique",
     "countUnavailable": "nombre de terminaux indisponible",
     "openToObserve": "Ouvrez Ressources pour observer les sessions de terminal.",
     "refresh": "Actualiser",

@@ -26573,6 +26573,8 @@
     },
     "resources": "Kaynaklar",
     "ptys": "PTY'ler",
+    "memory": "Bellek",
+    "trackedMemoryOfCapacity": "{{capacity}} fiziksel RAM’in {{tracked}} kadarı izleniyor",
     "countUnavailable": "terminal sayısı alınamıyor",
     "openToObserve": "Terminal oturumlarını izlemek için Kaynaklar bölümünü açın.",
     "refresh": "Yenile",

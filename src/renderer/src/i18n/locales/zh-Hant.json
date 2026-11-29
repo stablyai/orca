@@ -26208,6 +26208,8 @@
     },
     "resources": "資源",
     "ptys": "PTY",
+    "memory": "記憶體",
+    "trackedMemoryOfCapacity": "已統計 {{tracked}}，實體記憶體總容量為 {{capacity}}",
     "countUnavailable": "無法取得終端機數量",
     "openToObserve": "開啟「資源」以查看終端機工作階段。",
     "refresh": "重新整理",

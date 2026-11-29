@@ -27457,6 +27457,8 @@
     },
     "resources": "Ресурсы",
     "ptys": "PTY",
+    "memory": "Память",
+    "trackedMemoryOfCapacity": "Учтено {{tracked}} из {{capacity}} физической оперативной памяти",
     "countUnavailable": "число терминалов недоступно",
     "openToObserve": "Откройте «Ресурсы» для наблюдения за сессиями терминалов.",
     "refresh": "Обновить",

@@ -27030,6 +27030,8 @@
     "openToObserve": "Abra Recursos para observar as sessões de terminal.",
     "killAllLocal": "Encerrar todas as sessões locais",
     "ptys": "PTYs",
+    "memory": "Memória",
+    "trackedMemoryOfCapacity": "{{tracked}} contabilizados de um total de {{capacity}} de RAM física",
     "restartLocal": "Reiniciar daemon local"
   },
   "browserTab": {
