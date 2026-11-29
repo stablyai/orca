@@ -5,12 +5,16 @@ import { readBrowserClientHostId } from '../../browser/client-hosting/browser-cl
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
-import { buildLayoutFrameSlices } from '@/store/workspace-layout/frames/workspace-layout-frame-slices'
+import {
+  buildLayoutFrameSlices,
+  type LayoutFrameSliceInput
+} from '@/store/workspace-layout/frames/workspace-layout-frame-slices'
 import {
   buildLayoutFrameStorePatch,
   terminalLayoutsPatch
 } from '@/store/workspace-layout/frames/workspace-layout-frame-store-patch'
 import { terminalLayoutsWithFrameBindings } from './workspace-layout-frame-bindings'
+import { frameRowLiveBindingsPatch } from './frame-row-live-bindings'
 import type { HeldDrawnTabs } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 import { layoutViewAndFactsOfStore } from '@/store/workspace-layout/frames/workspace-layout-frame-store-view'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
@@ -36,6 +40,8 @@ export type LayoutFrameBuildHolds = {
   held: HeldDrawnTabs
   /** Main's own frames hide every tab another desktop hosts (its client row shows it); a server's, only other desktops' own tabs. */
   hidesHosted: 'desktopOnly' | 'everyHosted'
+  /** A paired server's frames bind each row to its live terminal before the pane mounts. */
+  bindsRows?: boolean
 }
 
 export type LayoutFrameBuildPatch = Partial<AppState>
@@ -43,24 +49,44 @@ export type LayoutFrameBuildPatch = Partial<AppState>
 /** A bucket, not a host: the view read-back routes the workspaces a build skips here. */
 const OTHER_WORKSPACES: ExecutionHostId = 'runtime:frame-sync-other-workspaces'
 
-function patchFromSlices(
-  state: AppState,
+function sliceInput(
   cache: WorkspaceLayoutCache,
   keys: readonly string[],
   { view, facts }: { view: DesktopLayoutView; facts: LayoutContentFacts },
   holds: LayoutFrameBuildHolds
-): LayoutFrameBuildPatch {
-  const built = buildLayoutFrameSlices({
+): LayoutFrameSliceInput {
+  return {
+    // A removed workspace builds empty, so its records leave the store.
     layouts: Object.fromEntries(
-      keys.map((key) => [
-        key,
-        withoutOtherDesktopsOwnTabs(cache[key]!, readBrowserClientHostId(), holds.hidesHosted)
-      ])
+      keys.flatMap((key) =>
+        cache[key]
+          ? [
+              [
+                key,
+                withoutOtherDesktopsOwnTabs(
+                  cache[key],
+                  readBrowserClientHostId(),
+                  holds.hidesHosted
+                )
+              ]
+            ]
+          : []
+      )
     ),
     // A tab this window asked main to open draws with the window's facts for it.
     facts: withPendingTabFacts(facts, keys),
     view
-  })
+  }
+}
+
+function patchFromSlices(
+  state: AppState,
+  cache: WorkspaceLayoutCache,
+  keys: readonly string[],
+  viewAndFacts: { view: DesktopLayoutView; facts: LayoutContentFacts },
+  holds: LayoutFrameBuildHolds
+): LayoutFrameBuildPatch {
+  const built = buildLayoutFrameSlices(sliceInput(cache, keys, viewAndFacts, holds))
   return buildLayoutFrameStorePatch(
     state,
     built,
@@ -136,6 +162,12 @@ export function layoutFrameFlushPatch(
       ...patch,
       ...workspaceLayoutFrameBuildPatch({ ...state, ...patch }, cache, workspaceBuilt, holds)
     }
+  }
+  if (holds.bindsRows) {
+    const keys = [...fullBuilt, ...workspaceBuilt, ...rebound.keys()]
+    const isHeld = (key: string, tabId: string): boolean =>
+      holds.keepsTerminalLayout(tabId) || holds.held.isTabHeld(key, tabId)
+    patch = { ...patch, ...frameRowLiveBindingsPatch({ ...state, ...patch }, cache, keys, isHeld) }
   }
   return patch
 }

@@ -78,6 +78,9 @@ export type LayoutCommand =
       dirtyTabIds?: string[]
       /** Record closed or missing terminal tabs so a later in-flight start cannot commit after a window close. */
       recordClose?: 'user' | 'cleanup'
+      /** A browser tab's shown page, which only a desktop that runs it knows; main keeps it for reopen.
+       *  At most MAX_CLOSED_PAGE_URL_LENGTH: a longer one is not sent, so the close never fails on it. */
+      closedPageUrl?: string
     })
   | (On & {
       type: 'moveTab'
@@ -387,3 +390,5 @@ export type LayoutApplyResult<Model> =
       outcomes?: PaneOutcomeChanges
     }
   | { ok: false; code: LayoutRefusalCode }
+
+export const MAX_CLOSED_PAGE_URL_LENGTH = 8192

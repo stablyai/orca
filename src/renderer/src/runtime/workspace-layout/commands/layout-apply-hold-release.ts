@@ -6,10 +6,10 @@ import type { WindowLayoutCommand } from './layout-apply-send'
 
 const HOLD_TIMEOUT_MS = 15_000
 
-/** Commands that change one tab's panes: frames wait to redraw that tab until the answer is in. */
+/** Commands that change one tab's panes: frames wait to redraw that tab until the answer is in.
+ *  Not closePane: the window draws nothing first, so a hold only kept main's frame from removing the pane until its disk write. */
 const PANE_COMMANDS: ReadonlySet<string> = new Set<WindowLayoutCommand['type']>([
   'splitPane',
-  'closePane',
   'renamePane',
   'equalizePanes',
   'movePane',

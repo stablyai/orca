@@ -65,7 +65,12 @@ export type WindowLayoutCommand =
   | { type: 'createEmptyGroup'; groupId: string; split: NewGroupSplit }
   | { type: 'closeEmptyGroup'; groupId: string }
   | { type: 'setGroupRatios'; ratios: SplitRatioIntent[] }
-  | { type: 'closeTabs'; tabIds: [string]; recordClose?: 'user' | 'cleanup' }
+  | {
+      type: 'closeTabs'
+      tabIds: [string]
+      recordClose?: 'user' | 'cleanup'
+      closedPageUrl?: string
+    }
   | ({ type: 'renameTab'; tabId: string } & TabTitle)
   | {
       type: 'setTabProps'

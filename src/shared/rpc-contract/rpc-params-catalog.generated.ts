@@ -2187,6 +2187,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'session.tabs.listAll': null,
   'session.tabs.move': MoveTab,
   'session.tabs.movePaneToNewTab': MovePaneToNewTab,
+  'session.tabs.reopenClosed': WorktreeTabSelector,
   'session.tabs.setTabProps': SetTabProps,
   'session.tabs.subscribe': WorktreeTabSelector,
   'session.tabs.subscribeAll': SessionTabsSubscribeAllParams,

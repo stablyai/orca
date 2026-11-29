@@ -1,4 +1,4 @@
-import type { Page } from '@stablyai/playwright-test'
+import type { Locator, Page } from '@stablyai/playwright-test'
 import '../../../src/shared/remote-runtime/protocol/protocol-version'
 import { TERMINAL_PAIRED_PARKING_RUNTIME_CAPABILITY } from '../../../src/shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import { toWebTerminalSurfaceTabId } from '../../../src/shared/workspace-layout/terminal-surface-id'
@@ -17,6 +17,19 @@ type ColdTab = {
   originalPtyId: string
   tabId: string
   terminal: string
+}
+
+/** Leave the workspace for another and come back to it; `shownTab` is active again. */
+async function switchAwayAndBack(
+  page: Page,
+  awayWorktreeId: string,
+  worktreeId: string,
+  shownTab: Locator
+): Promise<void> {
+  await page.evaluate((id) => window.__store?.getState().setActiveWorktree(id), awayWorktreeId)
+  await expect(shownTab).not.toBeVisible()
+  await page.evaluate((id) => window.__store?.getState().setActiveWorktree(id), worktreeId)
+  await expect(shownTab).toHaveAttribute('data-active', 'true')
 }
 
 export async function runPairedTerminalColdActivationOracle(
@@ -186,6 +199,19 @@ export async function runPairedTerminalColdActivationOracle(
       parked: TARGET_TAB_COUNT - 1
     })
     expect(await waitForActivePanePtyId(page, 30_000)).toBe(tabs[0].originalPtyId)
+    // Before any tab is force-mounted: unvisited tabs report their live terminal and stay parked
+    // across switching away and back.
+    expect(
+      await page.evaluate(
+        (ids) => ids.map((id) => window.__store?.getState().ptyIdsByTabId[id] ?? []),
+        tabIds
+      )
+    ).toEqual(tabs.map((tab) => [tab.originalPtyId]))
+    await switchAwayAndBack(page, fallbackWorktreeId, worktreeId, firstTab)
+    await expectStableColdActivationMountState(page, tabIds, {
+      mounted: 1,
+      parked: TARGET_TAB_COUNT - 1
+    })
 
     const deferred = tabs[4]
     await page.evaluate(async () => {
@@ -214,16 +240,7 @@ export async function runPairedTerminalColdActivationOracle(
       parked: TARGET_TAB_COUNT - 2
     })
 
-    await page.evaluate(
-      (fallbackWorktreeId) => window.__store?.getState().setActiveWorktree(fallbackWorktreeId),
-      fallbackWorktreeId
-    )
-    await expect(firstTab).not.toBeVisible()
-    await page.evaluate(
-      (targetWorktreeId) => window.__store?.getState().setActiveWorktree(targetWorktreeId),
-      worktreeId
-    )
-    await expect(firstTab).toHaveAttribute('data-active', 'true')
+    await switchAwayAndBack(page, fallbackWorktreeId, worktreeId, firstTab)
     await expectStableColdActivationMountState(page, tabIds, {
       mounted: 2,
       parked: TARGET_TAB_COUNT - 2
@@ -237,16 +254,7 @@ export async function runPairedTerminalColdActivationOracle(
       parked: TARGET_TAB_COUNT - 2
     })
 
-    await page.evaluate(
-      (fallbackWorktreeId) => window.__store?.getState().setActiveWorktree(fallbackWorktreeId),
-      fallbackWorktreeId
-    )
-    await expect(secondTab).not.toBeVisible()
-    await page.evaluate(
-      (targetWorktreeId) => window.__store?.getState().setActiveWorktree(targetWorktreeId),
-      worktreeId
-    )
-    await expect(secondTab).toHaveAttribute('data-active', 'true')
+    await switchAwayAndBack(page, fallbackWorktreeId, worktreeId, secondTab)
     await expectStableColdActivationMountState(page, tabIds, {
       mounted: 2,
       parked: TARGET_TAB_COUNT - 2

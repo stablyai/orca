@@ -30,6 +30,8 @@ export type MainLayoutCloseTarget = {
   addressedPtyId?: string | null
   /** False when the caller stops the terminals itself, or a lifecycle echo must not stop them. */
   stopEnded: boolean
+  /** 'user' keeps the tab for reopen; a lifecycle close (its terminal ended) does not. */
+  recordClose: 'user' | 'cleanup'
 }
 
 export type MainLayoutClose = {
@@ -65,7 +67,7 @@ export async function closeInMainLayout(
           tabIds: [target.tabId],
           // Unforced closes keep a pinned tab, as the window-era closes refused it.
           refusePinned: !target.force,
-          recordClose: 'user'
+          recordClose: target.recordClose
         }
       : {
           type: 'closePane',

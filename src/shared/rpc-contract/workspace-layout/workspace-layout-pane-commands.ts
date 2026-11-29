@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { isTerminalLeafId } from '../../workspace-layout/stable-pane-id'
+import { MAX_CLOSED_PAGE_URL_LENGTH } from '../../workspace-layout/workspace-layout-command-types'
 import { EditorFileRecord, EditorViewRecord } from './workspace-layout-editor-file-params'
 import { NewGroupSplit } from './workspace-layout-terminal-tab-params'
 
@@ -87,7 +88,8 @@ export function buildWorkspaceLayoutPaneCommands() {
     type: z.literal('closeTabs'),
     workspace,
     tabIds: z.tuple([z.string().min(1)]),
-    recordClose: z.enum(['user', 'cleanup']).optional()
+    recordClose: z.enum(['user', 'cleanup']).optional(),
+    closedPageUrl: z.string().max(MAX_CLOSED_PAGE_URL_LENGTH).optional()
   })
 
   /** Use window-proposed editor IDs, rejecting collisions; placement/preview replacement follows window rules. */
