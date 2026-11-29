@@ -7,6 +7,8 @@ import {
   type DurableFilePayload
 } from '../../filesystem/durable-file-write'
 
+const STALE_WRITE_TEMP_AGE_MS = 60_000
+
 // Serialize durable writes per store and skip superseded snapshots.
 export class UsageCacheSnapshotWriter {
   private generation = 0
@@ -25,7 +27,9 @@ export class UsageCacheSnapshotWriter {
       // Reclaim crash-orphaned temp files before the first write without touching disk when idle.
       if (!this.cleanedStaleTemps) {
         this.cleanedStaleTemps = true
-        await removeStaleDurableWriteTempFiles(this.resolveFile())
+        await removeStaleDurableWriteTempFiles(this.resolveFile(), {
+          minimumAgeMs: STALE_WRITE_TEMP_AGE_MS
+        })
       }
       return this.commit(generation, serialize)
     })

@@ -87,6 +87,9 @@ export abstract class UsageProviderStoreLifecycle<
 
   async setEnabled(enabled: boolean): Promise<PublicUsageProviderScanState<DataPresenceKey>> {
     await this.ensureLoaded()
+    if (this.stopping) {
+      throw new Error(`${this.config.logTag} Usage store is stopping`)
+    }
     this.state.scanState.enabled = enabled
     await this.writeToDisk()
     return this.getScanState()
@@ -145,6 +148,9 @@ export abstract class UsageProviderStoreLifecycle<
   private async load(): Promise<void> {
     const cacheFile = this.config.resolveCacheFile()
     try {
+      if (this.stopping) {
+        return
+      }
       if ((await stat(cacheFile)).size > MAIN_THREAD_PARSE_MAX_BYTES) {
         await this.loadOnWorker(cacheFile)
         return

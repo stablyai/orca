@@ -61,8 +61,8 @@ export function installOrcadUsageService(
   registerCleanup(async () => {
     abort.abort(new Error('Usage service is stopping.'))
     await (await service?.catch(() => null))?.stop()
-    await worktrees.flush()
     worktrees.dispose()
+    await worktrees.flush()
   })
   provideHostUsageAnalytics(async (call) => (await start()).invoke(call.method, call.params, false))
   const automationClient = (provider: keyof OrcadUsageClients): AutomationUsageClient => ({

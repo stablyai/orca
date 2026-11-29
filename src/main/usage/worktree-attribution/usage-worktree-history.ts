@@ -98,9 +98,10 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
   async flush(): Promise<void> {
     this.clearPersistTimer()
     await this.loaded
-    if (this.dirty) {
+    while (this.dirty) {
       this.dirty = false
       this.writeNow()
+      await this.writer.flush()
     }
     await this.writer.flush()
   }
