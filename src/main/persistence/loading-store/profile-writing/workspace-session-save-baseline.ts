@@ -179,7 +179,7 @@ export class WorkspaceSessionSaveBaseline {
       : content
         ? (contentSnapshot(value) ?? undefined)
         : snapshot(value, depth)
-    if (node && !content && process.env.VITEST) {
+    if (import.meta.env.MODE === 'test' && node && !content && process.env.VITEST) {
       recordEntryJson(node)
     }
     const candidate = { domain, epoch: this.epoch, node }

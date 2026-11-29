@@ -14,10 +14,10 @@ export function assertPaneBoundAtRegistration(
     return
   }
   const message = `pane_unbound_at_registration: ${ptyId} registered for ${claimedPaneKey} before main's layout bound it`
-  if (process.env.NODE_ENV === 'test') {
+  if (import.meta.env.MODE === 'test') {
     throw new Error(message)
   }
-  if (process.env.NODE_ENV === 'development') {
+  if (import.meta.env.MODE === 'development') {
     console.error(`[layout] ${message}`)
   }
 }
