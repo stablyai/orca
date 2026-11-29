@@ -5,6 +5,7 @@ import {
   BotLookNow,
   BotSuggest,
   BotSuggestionAct,
+  BotSuggestionStart,
   BotUpNextSeen,
   type BotLookAroundSetParams
 } from '../../../../shared/rpc-contract/bots-look-around-params'
@@ -20,6 +21,9 @@ import { markUpNextSeen, upNextUnseenByBot } from '../../../bots/bot-look-around
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { runtimeLookAroundRunner } from '../../../bots/bot-look-around-runtime'
 import { noteInChat } from '../../../bots/bot-chat-status-line'
+import { runtimeBotChats } from '../../../bots/bot-chat-session'
+import { admitToChat } from '../../../bots/bot-chat-admit'
+import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 
 /** A session id names a chat only on its own host, so a paired client's claim names none. */
@@ -112,8 +116,8 @@ export const BOT_LOOK_AROUND_METHODS = [
   defineMethod({
     name: 'bots.suggestions.start',
     permission: 'workspace',
-    params: BotSuggestionAct,
-    handler: (params, context) => {
+    params: BotSuggestionStart,
+    handler: async (params, context) => {
       botById(context, params.botId)
       const outcome = context.runtime.lookAround.update(params.botId, (state) => {
         const next = resolve(state, params.suggestionId, 'started', Date.now())
@@ -122,8 +126,21 @@ export const BOT_LOOK_AROUND_METHODS = [
       if (!outcome.ok) {
         throw new InvalidArgumentError(outcome.refusal)
       }
-      // The client puts this in the bot's message box, unsent.
-      return { ask: outcome.suggestion.ask }
+      const { ask } = outcome.suggestion
+      // An older client puts this in the bot's message box, unsent; so does an agent's call, since
+      // only a person's Start speaks as the person in the bot's Chat.
+      if (!params.send || isAgentRpcCaller(context.caller)) {
+        return { ask }
+      }
+      // Queued behind a running turn, as a message typed then would be; sent now when idle.
+      try {
+        await admitToChat(runtimeBotChats(context.runtime), params.botId, ask)
+        return { ask, sent: true as const }
+      } catch (error) {
+        // The ask is not lost: the client drafts it in the bot's message box instead.
+        console.warn('[bots] a started suggestion did not reach the Chat:', error)
+        return { ask }
+      }
     }
   }),
   defineMethod({

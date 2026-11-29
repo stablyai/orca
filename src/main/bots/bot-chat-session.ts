@@ -15,8 +15,8 @@ import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requ
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { nameNewHome, type BotHomeHost } from './bot-home-chat-name'
 export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
-import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { requireStructuredHost } from './bot-structured-host'
+export { requireStructuredHost } from './bot-structured-host'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   sendAgentTurn,
@@ -94,6 +94,9 @@ export type BotChatSender =
   | { kind: 'took-over'; tookOver: TookOverNotice }
 
 type Delivered = { sessionId: string; outcome: StructuredSessionTurnOutcome; fingerprint: string }
+
+/** The host's answer to a send, at admission. */
+export type BotChatSendAnswer = Awaited<ReturnType<StructuredAgentTurnHost['send']>>
 
 // One Chat change per bot at a time, so two first messages cannot each create a Chat.
 const queues = new Map<string, Promise<void>>()
@@ -193,14 +196,19 @@ export function botChatSessions(deps: BotChatDependencies) {
    *  so opening the Chat, or the next send, never waits on a starting agent. */
   const deliverUnderLock = (
     botId: string,
-    work: (host: BotChatHost, bot: Bot, admitting: StructuredAgentTurnHost) => Promise<Delivered>
+    work: (host: BotChatHost, bot: Bot, admitting: StructuredAgentTurnHost) => Promise<Delivered>,
+    onAnswered?: (answer: BotChatSendAnswer) => void
   ): Promise<Delivered> => {
     let delivered: Promise<Delivered> | undefined
     return underLock(botId, async (host, bot) => {
       let admitted = (): void => {}
       const admission = new Promise<void>((resolve) => (admitted = resolve))
       const admitting: StructuredAgentTurnHost = {
-        send: (...args) => host.send(...args).finally(admitted),
+        send: async (...args) => {
+          const answer = await host.send(...args).finally(admitted)
+          onAnswered?.(answer)
+          return answer
+        },
         waitForSendSettlement: (...args) => host.waitForSendSettlement(...args)
       }
       delivered = work(host, bot, admitting)
@@ -213,15 +221,19 @@ export function botChatSessions(deps: BotChatDependencies) {
    *  `card-answer` is an owner's click on a card, which the chat draws as nothing; `took-over` is
    *  Orca's turn handing the bot a workspace.
    *  Returns the Chat it went to, and the fingerprint of the body it sent, which a queued card keeps
-   *  until it is edited. */
+   *  until it is edited. `onAnswered` gets the host's answer at admission, before the turn settles. */
   const send = (
     botId: string,
     text: string,
     from?: BotChatSender,
-    run?: BotRunFields
+    run?: BotRunFields,
+    onAnswered?: (answer: BotChatSendAnswer) => void
   ): Promise<Delivered> =>
-    deliverUnderLock(botId, async (host, bot, admitting) =>
-      deliver(host, admitting, botId, await open(host, bot), text, from, run)
+    deliverUnderLock(
+      botId,
+      async (host, bot, admitting) =>
+        deliver(host, admitting, botId, await open(host, bot), text, from, run),
+      onAnswered
     )
 
   /** As `sendToChat`, into another of the bot's chats the caller already checked takes mail. */
@@ -242,18 +254,6 @@ export function botChatSessions(deps: BotChatDependencies) {
 /** The selector native chat resolves a bot's home folder workspace by. */
 export function botWorkspaceSelector(bot: Pick<Bot, 'folderWorkspaceId'>): string {
   return `id:${folderWorkspaceKey(bot.folderWorkspaceId)}`
-}
-
-/** Installs the native-chat host on first use. */
-export async function requireStructuredHost(
-  runtime: OrcaRuntimeService
-): Promise<StructuredAgentSessionHost> {
-  await runtime.ensureStructuredAgentSessionHost()
-  const installed = getStructuredAgentSessionHost()
-  if (!installed) {
-    throw new Error('structured_sessions_unavailable')
-  }
-  return installed
 }
 
 /** A new native chat in the bot's home, through native chat's own create, on the bot's agent (and its

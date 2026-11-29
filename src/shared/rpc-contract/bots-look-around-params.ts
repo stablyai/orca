@@ -34,6 +34,12 @@ export const BotSuggestionAct = lazyZodSchema(() =>
   })
 )
 
+/** Start: with `send`, the host sends the ask to the bot's Home chat, queued behind a running turn.
+ *  An older host strips `send` and hands the ask back to draft. */
+export const BotSuggestionStart = lazyZodSchema(() =>
+  BotSuggestionAct.extend({ send: z.literal(true).optional() })
+)
+
 /** Settings' Look now, and a new bot's onboarding: start a look without waiting for its hours. */
 export const BotLookNow = lazyZodSchema(() => z.object({ botId: requiredString('Missing bot id') }))
 

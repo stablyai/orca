@@ -122,7 +122,7 @@ export type Suggestion = {
   id: string
   title: string
   why: string
-  /** The message Start puts in the bot's message box. */
+  /** The message Start sends to the bot's Home chat (queued behind a running turn), as the owner's. */
   ask: string
   link?: string
   /** Read from the link's host, for its mark and label. */

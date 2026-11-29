@@ -20,14 +20,17 @@ function lookNowRefusalText(code: string): string {
   return translate('bots.upNext.lookNowFailed', 'Could not start a look. Try again.')
 }
 
-/** Puts the suggestion's request in the bot's Home message box, unsent. */
+/** Sends the suggestion's request to the bot's Home chat, queued behind a running turn as a message
+ *  typed then would be, and opens Home. A host that did not send it (older, or its chat refused)
+ *  hands it back, and it goes in Home's message box unsent instead. */
 export async function startSuggestion(bot: Bot, suggestionId: string): Promise<void> {
   try {
-    const { ask } = await callBotRpc<{ ask: string }>(bot, 'bots.suggestions.start', {
-      botId: bot.id,
-      suggestionId
-    })
-    await openBotHomeTab(bot, { draft: ask })
+    const { ask, sent } = await callBotRpc<{ ask: string; sent?: true }>(
+      bot,
+      'bots.suggestions.start',
+      { botId: bot.id, suggestionId, send: true }
+    )
+    await openBotHomeTab(bot, sent ? undefined : { draft: ask })
   } catch (error) {
     console.error('Failed to start a suggestion:', error)
     toast.error(translate('bots.upNext.startFailed', 'That suggestion is no longer listed.'))
