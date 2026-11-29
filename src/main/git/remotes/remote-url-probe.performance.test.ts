@@ -273,8 +273,44 @@ describe('signed remote URL and stand-in probe caching', () => {
     expect(gitSpans.length).toBeGreaterThan(0)
     const unattributed = gitSpans.filter((s) => {
       const attrs = typeof s.attributes === 'object' && s.attributes !== null ? s.attributes : null
-      return !attrs || attrs['git.caller'] === 'unattributed'
+      const caller = attrs?.['git.caller']
+      return typeof caller !== 'string' || caller.length === 0 || caller === 'unattributed'
     })
     expect(unattributed).toEqual([])
+  })
+
+  it('honors and forwards canStart and signal in resolveRemoteTrackingBase', async () => {
+    const repoPath = await createRepo()
+    git(repoPath, ['remote', 'add', 'origin', 'https://github.com/stablyai/orca.git'])
+
+    const spy = vi.spyOn(gitRunner, 'gitExecFileAsync')
+    const controller = new RuntimeRemoteFetchController()
+    const denied = await controller.resolveRemoteTrackingBase(repoPath, 'origin/main', {
+      canStart: () => false
+    })
+    expect(denied).toBeNull()
+    expect(spy).not.toHaveBeenCalled()
+
+    const allow = () => true
+    const base = await controller.resolveRemoteTrackingBase(repoPath, 'origin/main', {
+      canStart: allow
+    })
+    expect(base).toMatchObject({ remote: 'origin', branch: 'main' })
+    expect(spy).toHaveBeenCalledWith(['remote'], expect.objectContaining({ canStart: allow }))
+
+    _resetRemoteNameListingCache()
+    const abortController = new AbortController()
+    const listed = await listCachedRemoteNames(repoPath, null, {
+      canStart: allow,
+      signal: abortController.signal
+    })
+    expect(listed).toEqual(['origin'])
+    expect(spy).toHaveBeenCalledWith(
+      ['remote'],
+      expect.objectContaining({
+        canStart: allow,
+        signal: abortController.signal
+      })
+    )
   })
 })

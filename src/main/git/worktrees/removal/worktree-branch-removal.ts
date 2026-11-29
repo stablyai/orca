@@ -110,21 +110,15 @@ async function deleteAlreadyMergedBranchAfterSafeDeleteFailure(
   branchHead: string,
   options: GitWorktreeExecOptions = {}
 ): Promise<boolean> {
-  // Squash merges change OIDs; check local refs (including already-fetched remote-tracking refs)
-  // offline first so already-merged branches skip a synchronous network fetch.
-  const hasNoUnmergedChanges =
-    (await localBranchHasNoUnmergedChanges({
-      cwd: repoPath,
-      branchName,
-      refreshRemoteTargets: false,
-      options
-    })) ||
-    (await localBranchHasNoUnmergedChanges({
-      cwd: repoPath,
-      branchName,
-      refreshRemoteTargets: true,
-      options
-    }))
+  // Squash merges change OIDs; delete only after proving no unmerged tree changes.
+  // branchHasNoUnmergedChangesWithLazyTargetRefresh checks local refs offline first and only
+  // refreshes remote targets when local refs cannot prove the merge.
+  const hasNoUnmergedChanges = await localBranchHasNoUnmergedChanges({
+    cwd: repoPath,
+    branchName,
+    refreshRemoteTargets: true,
+    options
+  })
   if (!hasNoUnmergedChanges) {
     return false
   }

@@ -43,7 +43,7 @@ describe('worktree-branch-removal', () => {
     ])
   })
 
-  it('proves squash-merged branches offline first and skips synchronous remote fetch', async () => {
+  it('requires refreshing remote targets before deleting branches not proved by local refs', async () => {
     mocks.gitExecFileAsync.mockImplementation(async (args: string[]) => {
       if (args[0] === 'branch' && args[1] === '-d') {
         throw new Error('error: The branch is not fully merged.')
@@ -57,32 +57,9 @@ describe('worktree-branch-removal', () => {
     expect(result).toEqual({})
     expect(mocks.localBranchHasNoUnmergedChanges).toHaveBeenCalledTimes(1)
     expect(mocks.localBranchHasNoUnmergedChanges).toHaveBeenCalledWith(
-      expect.objectContaining({ branchName: 'feature', refreshRemoteTargets: false })
+      expect.objectContaining({ branchName: 'feature', refreshRemoteTargets: true })
     )
     expect(mocks.listWorktreeGraphSharedStrict).toHaveBeenCalledWith('/repo', {})
-  })
-
-  it('falls back to refreshing remote targets when offline proof returns false', async () => {
-    mocks.gitExecFileAsync.mockImplementation(async (args: string[]) => {
-      if (args[0] === 'branch' && args[1] === '-d') {
-        throw new Error('error: The branch is not fully merged.')
-      }
-      return { stdout: '', stderr: '' }
-    })
-    mocks.localBranchHasNoUnmergedChanges.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
-
-    const result = await deleteBranchAfterWorktreeRemoval('/repo', 'feature', 'b'.repeat(40), {})
-
-    expect(result).toEqual({})
-    expect(mocks.localBranchHasNoUnmergedChanges).toHaveBeenCalledTimes(2)
-    expect(mocks.localBranchHasNoUnmergedChanges).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({ refreshRemoteTargets: false })
-    )
-    expect(mocks.localBranchHasNoUnmergedChanges).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({ refreshRemoteTargets: true })
-    )
   })
 
   it('uses coalesced listWorktreeGraphSharedStrict when forceDeleteLocalBranch omits runGit', async () => {

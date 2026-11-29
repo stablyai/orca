@@ -8,6 +8,8 @@ import { withRepositoryGitCause } from '../repository-git-cause'
 export type RemoteNameListingGitOptions = {
   wslDistro?: string
   admissionTier?: GitAdmissionTier
+  canStart?: () => boolean
+  signal?: AbortSignal
 }
 
 const SIGNED_REMOTE_NAME_LISTING_TTL_MS = 5 * 60_000
@@ -96,15 +98,20 @@ export async function listCachedRemoteNames(
     }
   }
 
-  const inFlightKey = `${cacheKey}\0${localGitOptions.admissionTier ?? ''}`
-  return runCoalescedProbe(remoteNameListingInFlight, inFlightKey, async (ownsKey) => {
+  const probeAndCache = async (shouldCache: () => boolean): Promise<string[] | null> => {
+    if (localGitOptions.signal?.aborted || localGitOptions.canStart?.() === false) {
+      return null
+    }
     const configContext = listingGitConfigContext(repoPath, localGitOptions)
     const configSignatureBefore = await readLocalGitConfigSignature(configContext)
+    if (localGitOptions.signal?.aborted || localGitOptions.canStart?.() === false) {
+      return null
+    }
     const remotes = await listUncachedRemoteNames(repoPath, localGitOptions)
     if (remotes === null) {
       return null
     }
-    if (ownsKey()) {
+    if (shouldCache()) {
       const configSignatureAfter = await readLocalGitConfigSignature(configContext)
       const configSignature =
         configSignatureBefore !== undefined && configSignatureBefore === configSignatureAfter
@@ -122,7 +129,16 @@ export async function listCachedRemoteNames(
       pruneRemoteNameListingCache(Date.now())
     }
     return remotes
-  })
+  }
+
+  // Callers with per-request start/abort guards stay unshared so an abandoned read never borrows
+  // or keeps alive an unguarded probe, while still populating the shared result cache if fresh.
+  if (localGitOptions.canStart !== undefined || localGitOptions.signal !== undefined) {
+    return probeAndCache(() => !localGitOptions.signal?.aborted)
+  }
+
+  const inFlightKey = `${cacheKey}\0${localGitOptions.admissionTier ?? ''}`
+  return runCoalescedProbe(remoteNameListingInFlight, inFlightKey, probeAndCache)
 }
 
 async function listUncachedRemoteNames(
@@ -139,7 +155,11 @@ async function listUncachedRemoteNames(
           cwd: repoPath,
           timeout: REMOTE_URL_PROBE_TIMEOUT_MS,
           ...(localGitOptions.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {}),
-          ...(localGitOptions.admissionTier ? { admissionTier: localGitOptions.admissionTier } : {})
+          ...(localGitOptions.admissionTier
+            ? { admissionTier: localGitOptions.admissionTier }
+            : {}),
+          ...(localGitOptions.canStart ? { canStart: localGitOptions.canStart } : {}),
+          ...(localGitOptions.signal ? { signal: localGitOptions.signal } : {})
         })
     )
     return parseRemoteNames(stdout)

@@ -276,7 +276,9 @@ export function patchMatchingCatalogEntries<
         return false
       }
       pendingFlights.push(entry.flight)
-      continue
+      if (!entry.success) {
+        continue
+      }
     }
     if (!entry.success || !isCurrentEntry(entry, entry.success)) {
       return false

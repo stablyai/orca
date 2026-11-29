@@ -154,6 +154,7 @@ describe('worktree scan coalescing & catalog head-patching contract', () => {
     expect((await second)[0]?.head).toBe('2'.repeat(40))
   })
 
+  // Perf contract for #52404: preparation-only scan-generation bumps must not supersede settled visible catalog owners.
   it('fences preparation-only raw scans without invalidating settled visible catalog owners', async () => {
     const resolvers: ((rows: GitWorktreeInfo[]) => void)[] = []
     readTranslatedWorktreeGraph.mockImplementation(
