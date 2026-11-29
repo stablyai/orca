@@ -96,7 +96,7 @@ export function importRemoteOwnedItem(
     noteRemoteRunLinkPeerRun(db, link.conversation_id, parsed.value.peerRunId)
     return parsed.kind === 'worker_mail'
       ? importWorkerMail(db, link, parsed.value, options.deletedChat)
-      : importWorkerState(db, link, parsed.value)
+      : applyRemoteWorkerState(db, link, parsed.value)
   })
 }
 
@@ -220,10 +220,12 @@ function importWorkerMail(
   return { to, type: mail.message.type }
 }
 
-function importWorkerState(
+/** The server's state for one Dispatch and its Task, applied here. Called inside its caller's
+ *  transaction, after the caller re-read the link as open. */
+export function applyRemoteWorkerState(
   db: OrchestrationDb,
   link: RemoteRunLinkRow,
-  state: RemoteOwnedWorkerState
+  state: Pick<RemoteOwnedWorkerState, 'dispatch' | 'task' | 'correctedUnobservedPrompt' | 'removed'>
 ): undefined {
   const { dispatch, task } = state
   adoptRemoteAttempt(db, link, {
