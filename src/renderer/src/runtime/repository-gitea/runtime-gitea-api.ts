@@ -38,6 +38,9 @@ export function createRuntimeGiteaApi(call: RuntimeGiteaCall): GiteaApi {
     prMerge: route('prMerge'),
     prUpdate: route('prUpdate'),
     prSubmitReview: route('prSubmitReview'),
+    actionRuns: route('actionRuns'),
+    actionJobLog: route('actionJobLog'),
+    actionRerun: route('actionRerun'),
     prReviewComments: route('prReviewComments'),
     prAddReviewComment: route('prAddReviewComment')
   }

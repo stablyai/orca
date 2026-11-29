@@ -17,32 +17,7 @@ import { isSmartWorkspaceSourceQueryWithinLimit } from './smart-workspace-source
 
 export { isSmartWorkspaceSourceQueryWithinLimit } from './smart-workspace-source-query'
 
-export type SmartNameMode = 'smart' | 'github' | 'gitlab' | 'branches' | 'linear' | 'jira' | 'text'
-
-export type SmartWorkspaceSourceRow =
-  | { kind: 'use-name'; value: string; name: string }
-  | { kind: 'create-branch'; value: string; name: string }
-  | { kind: 'github'; value: string; item: GitHubWorkItem }
-  | { kind: 'gitlab'; value: string; item: GitLabWorkItem }
-  | { kind: 'branch'; value: string; refName: string; localBranchName: string; label?: string }
-  | { kind: 'linear'; value: string; issue: LinearIssue }
-  | { kind: 'jira'; value: string; issue: JiraIssue }
-
 type LinearIssueSourceInput = LinearIssue[] | LinearCollectionResult<LinearIssue> | null | undefined
-
-const EMPTY_HINT_BY_MODE: Record<SmartNameMode, string> = {
-  smart: 'Start typing to create a name or find a source.',
-  github: 'Start typing to search GitHub PRs and issues.',
-  gitlab: 'Start typing to search GitLab MRs and issues.',
-  branches: 'No matching branches.',
-  linear: 'Start typing to search Linear issues.',
-  jira: 'Start typing to search Jira issues, or paste an issue URL.',
-  text: ''
-}
-
-export function getSmartWorkspaceEmptyHint(mode: SmartNameMode): string {
-  return EMPTY_HINT_BY_MODE[mode]
-}
 
 /** The trimmed query when it is short enough and has words to search for; null otherwise. */
 export function getJiraIssueSearchQuery(query: string): string | null {
@@ -202,6 +177,7 @@ export function buildSmartWorkspaceSourceRows({
   gitlabAvailable,
   gitlabItems,
   gitlabUrlIntent,
+  giteaItems = [],
   jiraIntent = false,
   jiraIssue,
   jiraIssues = [],
@@ -219,6 +195,7 @@ export function buildSmartWorkspaceSourceRows({
   gitlabAvailable: boolean
   gitlabItems: GitLabWorkItem[]
   gitlabUrlIntent?: SmartWorkspaceGitLabUrlIntent | null
+  giteaItems?: SmartWorkspaceGiteaItem[]
   jiraIntent?: boolean
   jiraIssue?: JiraIssue | null
   jiraIssues?: JiraIssue[]
@@ -275,6 +252,15 @@ export function buildSmartWorkspaceSourceRows({
       ...gitlabItems.map((item) => ({
         kind: 'gitlab' as const,
         value: `gitlab-${item.repoId}-${item.type}-${item.number}`,
+        item
+      }))
+    )
+  }
+  if (mode === 'smart' || mode === 'gitea') {
+    nextRows.push(
+      ...giteaItems.map((item) => ({
+        kind: 'gitea' as const,
+        value: `gitea-${item.repoId}-${item.type}-${item.number}`,
         item
       }))
     )

@@ -5,6 +5,7 @@ import type { JiraIssue } from '../../../../../shared/jira/jira-types'
 import {
   buildLinearWorkspaceSource as toLinearLinkedWorkItem,
   buildJiraWorkspaceSource,
+  buildGiteaWorkspaceSource,
   buildWorkspaceSourceSelection,
   shouldApplyWorkspaceSourceAutoName
 } from '../../../../../shared/new-workspace/workspace-source'
@@ -24,6 +25,7 @@ import type {
   SmartWorkspaceNameSelection
 } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { SmartWorkspaceGiteaItem } from '../../../../../shared/new-workspace/smart-workspace-source-results'
 
 export function useIssueSourceActions(
   groups: Pick<
@@ -137,7 +139,6 @@ export function useIssueSourceActions(
       options?: JiraIssueSelectOptions
     ): void => {
       smartSourceSelectionRef.current = null
-      const linkedItem: LinkedWorkItemSummary = buildJiraWorkspaceSource(issue)
       setLinkedIssue('')
       setLinkedPR(null)
       setLinkedGitLabIssue(null)
@@ -160,7 +161,7 @@ export function useIssueSourceActions(
         linkedItem,
         getJiraIssueKeyCasingSeedOptions()
       ).seedName
-      // Why: the Jira lookup is async, so a name the user typed while it resolved must survive.
+      // Why: the item lookup is async, so a name the user typed while it resolved must survive.
       if (
         suggestedName &&
         shouldApplyWorkspaceSourceAutoName({
@@ -194,6 +195,17 @@ export function useIssueSourceActions(
       setPushTarget,
       smartSourceSelectionRef
     ]
+  )
+
+  const handleSmartJiraIssueSelect = useCallback(
+    (issue: JiraIssue, sourceContext: TaskSourceContext): void =>
+      selectTaskSourceItem(buildJiraWorkspaceSource(issue), sourceContext),
+    [selectTaskSourceItem]
+  )
+  const handleSmartGiteaItemSelect = useCallback(
+    (item: SmartWorkspaceGiteaItem): void =>
+      selectTaskSourceItem(buildGiteaWorkspaceSource(item), item.sourceContext),
+    [selectTaskSourceItem]
   )
 
   const handleClearSmartNameSelection = useCallback((): void => {
@@ -266,6 +278,7 @@ export function useIssueSourceActions(
   return {
     handleSmartLinearIssueSelect,
     handleSmartJiraIssueSelect,
+    handleSmartGiteaItemSelect,
     handleClearSmartNameSelection,
     smartNameSelection
   }
