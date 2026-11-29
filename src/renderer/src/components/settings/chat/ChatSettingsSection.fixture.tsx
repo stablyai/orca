@@ -56,11 +56,13 @@ function InSettingsShell(): React.JSX.Element {
 }
 
 function readAgentParam(params: unknown): string {
-  if (typeof params === 'object' && params !== null && 'agent' in params) {
-    const value = Reflect.get(params, 'agent')
-    if (typeof value === 'string') {
-      return value
-    }
+  if (
+    typeof params === 'object' &&
+    params !== null &&
+    'agent' in params &&
+    typeof params.agent === 'string'
+  ) {
+    return params.agent
   }
   return ''
 }
