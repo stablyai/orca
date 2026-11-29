@@ -1,3 +1,7 @@
+// Incident (#52172): `worker-terminal-listing` scanned all ~20k `dispatch_contexts` rows synchronously
+// on the main thread (up to 1,217 ms per call) for every filtered listing and inventory count.
+// This contract enforces indexed SQL pushdown, SQL GROUP BY counts, bounded query operations, and
+// reader-handler parity with the full-scan reference implementation.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -104,18 +108,18 @@ describe('worker-terminal-listing indexed pushdown, SQL counts, and off-main rea
     }
   })
 
-  it('matches scanWorkerTerminalStates exactly for every state filter and SQL inventory count', () => {
+  it('matches hardcoded fixture counts/identities and scanWorkerTerminalStates for every state filter', () => {
     // Unsupervised with null, empty, and non-empty handle
     addWorker({ workerState: null, handle: null })
     addWorker({ workerState: null, handle: '' })
-    addWorker({ workerState: null, handle: 'legacy_term' })
+    const legacyRetained = addWorker({ workerState: null, handle: 'legacy_term' })
     // Handed-on predecessor with handle (must NOT count as retained)
     const predecessor = addWorker({
       workerState: 'succeeded',
       handle: 'handed_term',
       incarnation: 'proc_handed'
     })
-    addWorker({
+    const activeFollowUp = addWorker({
       workerState: 'ready',
       handle: 'handed_term',
       followUpOf: predecessor,
@@ -123,78 +127,100 @@ describe('worker-terminal-listing indexed pushdown, SQL counts, and off-main rea
       resource: { ownership: 'owned', release: 'not_requested' }
     })
     // Resource-backed combinations across ownership, release, and worker states
-    addWorker({
+    const reclaimSucceeded = addWorker({
       workerState: 'succeeded',
       resource: { ownership: 'owned', release: 'not_requested' }
     })
-    addWorker({
+    const reclaimFailed = addWorker({
       workerState: 'failed',
       resource: { ownership: 'owned', release: 'not_requested' }
     })
-    addWorker({
+    const reclaimStopped = addWorker({
       workerState: 'stopped',
       resource: { ownership: 'owned', release: 'not_requested' }
     })
-    addWorker({
+    const reclaimAbandoned = addWorker({
       workerState: 'abandoned',
       resource: { ownership: 'owned', release: 'not_requested' }
     })
-    addWorker({
+    const retainedOwned = addWorker({
       workerState: 'ready',
       resource: { ownership: 'owned', release: 'retained' }
     })
-    addWorker({
+    const retainedExternal = addWorker({
       workerState: 'ready',
       resource: { ownership: 'external', release: 'not_requested' }
     })
-    addWorker({
+    const retainedUser = addWorker({
       workerState: 'ready',
       resource: { ownership: 'user_owned', release: 'not_requested' }
     })
-    addWorker({
+    const pendingRequested = addWorker({
       workerState: 'succeeded',
       resource: { ownership: 'owned', release: 'requested' }
     })
-    addWorker({
+    const pendingReleasing = addWorker({
       workerState: 'succeeded',
       resource: { ownership: 'owned', release: 'releasing' }
     })
-    addWorker({
+    const releaseUnknown = addWorker({
       workerState: 'succeeded',
       resource: { ownership: 'owned', release: 'unknown' }
     })
-    addWorker({
+    const released = addWorker({
       workerState: 'succeeded',
       resource: { ownership: 'owned', release: 'released' }
     })
 
-    const reference = scanWorkerTerminalStates.call(db, [], [])
-    const expectedCounts: Partial<Record<WorkerTerminalListState, number>> = {}
-    for (const row of reference) {
-      if (row.terminalState) {
-        expectedCounts[row.terminalState] = (expectedCounts[row.terminalState] ?? 0) + 1
-      }
+    const hardcodedCounts: Record<WorkerTerminalListState, number> = {
+      active: 1,
+      reclaimable: 2,
+      retained: 6,
+      release_pending: 2,
+      release_unknown: 1,
+      released: 1
+    }
+    const hardcodedIdsByState: Record<WorkerTerminalListState, string[]> = {
+      active: [activeFollowUp],
+      reclaimable: [reclaimFailed, reclaimSucceeded],
+      retained: [
+        retainedUser,
+        retainedExternal,
+        retainedOwned,
+        reclaimAbandoned,
+        reclaimStopped,
+        legacyRetained
+      ],
+      release_pending: [pendingReleasing, pendingRequested],
+      release_unknown: [releaseUnknown],
+      released: [released]
     }
 
     const sqlInventory = db.countWorkerTerminalInventory()
+    expect(sqlInventory.total).toBe(16)
+    expect(sqlInventory.counts).toEqual(hardcodedCounts)
+
+    const reference = scanWorkerTerminalStates.call(db, [], [])
     expect(sqlInventory.total).toBe(reference.length)
-    expect(sqlInventory.counts).toEqual(expectedCounts)
 
     for (const state of ALL_STATES) {
-      const expectedIds = reference
-        .filter((row) => row.terminalState === state)
-        .map((row) => row.dispatchId)
       const actualIds = db
         .listWorkerTerminalResources({ terminalState: state })
         .map((row) => row.dispatchId)
-      expect(actualIds).toEqual(expectedIds)
+      expect(actualIds).toEqual(hardcodedIdsByState[state])
+      expect(actualIds).toEqual(
+        reference.filter((row) => row.terminalState === state).map((row) => row.dispatchId)
+      )
       expect(db.countWorkerTerminalInventory({ terminalState: state }).total).toBe(
-        expectedIds.length
+        hardcodedCounts[state]
       )
     }
   })
 
-  it('uses idx_worker_terminal_resources_release for selective terminalState queries and emits cacheable SQL', () => {
+  it('uses idx_worker_terminal_resources_release with bounded SQL operations and cacheable SQL', () => {
+    for (let i = 0; i < 40; i += 1) {
+      addWorker({ workerState: 'succeeded', handle: null })
+    }
     addWorker({
       workerState: 'succeeded',
       handle: 'term_reclaim',
@@ -208,10 +234,12 @@ describe('worker-terminal-listing indexed pushdown, SQL counts, and off-main rea
     })
 
     const rows = db.listWorkerTerminalResources({ terminalState: 'reclaimable', limit: 10 })
+    const listQueryCount = preparedSqls.length
     const byHandle = db.getWorkerTerminalResourceByHandle('term_reclaim')
     spy.mockRestore()
 
     expect(rows).toHaveLength(1)
+    expect(listQueryCount).toBe(3)
     expect(byHandle?.terminal_handle).toBe('term_reclaim')
     // No SELECT * / SELECT r.* that bypasses SyncDatabase statement caching.
     expect(preparedSqls.some((sql) => /\bSELECT\s+(?:[a-z_]+\.)?\*/i.test(sql))).toBe(false)
@@ -231,7 +259,7 @@ describe('worker-terminal-listing indexed pushdown, SQL counts, and off-main rea
     ).toBe(true)
   })
 
-  it('executes workerTerminalListPage off-main via handleOrchestrationRead and preserves error codes', () => {
+  it('returns workerTerminalListPage inventory and invalid_argument for an unknown legacy cursor', () => {
     const filePath = makeTempDbPath()
     const fileDb = new OrchestrationDb(filePath)
     try {

@@ -16,8 +16,7 @@ import {
 import {
   createWorkerListSnapshot,
   ORCHESTRATION_WORKER_LIST_SNAPSHOT_MAX_ROWS,
-  pinWorkerListSnapshot,
-  readWorkerListSnapshot
+  pinWorkerListSnapshot
 } from './fleet/worker-list-snapshot-store'
 import { projectWorkerListFleet, type WorkerListPageParams } from './fleet/worker-list-projection'
 import { exposeWorkerTerminalResource } from './release/worker-terminal-resource-presentation'
@@ -83,13 +82,21 @@ async function listLocalWorkerPage(
   const limit = params.limit ?? ORCHESTRATION_FLEET_PAGE_MAX
   let cursor: WorkerListCursor | null = params.cursor ? decodeWorkerListCursor(params.cursor) : null
   if (cursor?.version === 3) {
-    return projectWorkerListPage({
-      runtime,
-      params,
-      limit,
-      rows: await readSnapshotRows(runtime, db, cursor, params, limit),
-      snapshotCursor: cursor
+    // Pin the v3 snapshot before awaiting the off-main reader so concurrent filtered listings
+    // cannot evict it from the bounded store while the database read is in flight.
+    const pinnedSnapshot = pinWorkerListSnapshot(runtime, cursor.snapshot.id, {
+      runId: params.run,
+      terminalState: params.terminalState
     })
+    try {
+      const rows = await readSnapshotRows(db, pinnedSnapshot.snapshot, cursor, limit)
+      return await projectWorkerListPageWithFilteredSnapshot(
+        { runtime, params, limit, rows, snapshotCursor: cursor },
+        pinnedSnapshot.snapshot
+      )
+    } finally {
+      pinnedSnapshot.release()
+    }
   }
   const carried = cursor?.inventory
   const needsInventory = !(
@@ -146,16 +153,11 @@ async function listLocalWorkerPage(
 }
 
 async function readSnapshotRows(
-  runtime: OrcaRuntimeService,
   db: OrchestrationDb,
+  stored: ReturnType<typeof pinWorkerListSnapshot>['snapshot'],
   cursor: Extract<WorkerListCursor, { version: 3 }>,
-  params: WorkerListPageParams,
   limit: number
 ) {
-  const stored = readWorkerListSnapshot(runtime, cursor.snapshot.id, {
-    runId: params.run,
-    terminalState: params.terminalState
-  })
   const dispatchIds = stored.dispatchIds.slice(cursor.offset, cursor.offset + limit + 1)
   const read = await orchestrationReader().read(db, 'workerTerminalListPage', {
     mode: 'v3_snapshot',
@@ -195,7 +197,7 @@ async function projectWorkerListPage(args: WorkerListPageArgs) {
 
 async function projectWorkerListPageWithFilteredSnapshot(
   args: WorkerListPageArgs,
-  filteredSnapshot: ReturnType<typeof readWorkerListSnapshot> | null
+  filteredSnapshot: ReturnType<typeof pinWorkerListSnapshot>['snapshot'] | null
 ) {
   const { runtime, params, limit, rows, snapshotCursor } = args
   const db = runtime.getOrchestrationDb()
