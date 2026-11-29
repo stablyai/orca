@@ -17,6 +17,17 @@ function summarize(...ops: BundledSkillOpOutcome[]) {
 }
 
 describe('summarizeBundledSkillOutcomes changedCount', () => {
+  it('counts a shared write when a dependent link fails', () => {
+    expect(
+      summarize({ path: shared, kind: 'write', status: 'done' }, { ...linked, status: 'failed' })
+    ).toMatchObject({
+      changedCount: 1,
+      ok: false,
+      exitCode: 1,
+      skills: [{ text: 'Needs attention' }]
+    })
+  })
+
   it('counts each publishing skill once regardless of the number of locations', () => {
     expect(summarize(replaced, linked)).toMatchObject({
       changedCount: 1,
