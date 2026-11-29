@@ -43,6 +43,8 @@ type AdmittedSpawnArgs = Parameters<Spawn>[0] & {
   groupId?: string
   afterTabId?: string
 }
+/** Spawn inputs looked up only once the pane is written, so main's frame shows it without waiting on them. */
+type AfterAdmission = () => Promise<Partial<Parameters<Spawn>[0]>>
 
 /** The pane its placement names: a new tab, or a split beside its parent pane. */
 function admissionFor(args: AdmittedSpawnArgs): TerminalPaneAdmission {
@@ -163,7 +165,11 @@ function admissionRefusal(code: LayoutRefusalCode, split: boolean): string {
 export async function spawnInAdmittedPane(
   store: RuntimeStore | null | undefined,
   controller: Pick<RuntimePtyController, 'spawn'>,
-  { startStatus, ...args }: AdmittedSpawnArgs & PaneStartArgs
+  {
+    startStatus,
+    afterAdmission,
+    ...args
+  }: AdmittedSpawnArgs & PaneStartArgs & { afterAdmission?: AfterAdmission }
 ): ReturnType<Spawn> {
   const { groupId: _groupId, afterTabId: _afterTabId, ...spawnArgs } = args
   const paneKey = `${args.tabId}:${args.leafId}`
@@ -196,9 +202,10 @@ export async function spawnInAdmittedPane(
       throw new Error(admissionRefusal(admitted, args.placement?.kind === 'split'))
     }
     admittedAs = admitted
+    const looked = afterAdmission ? await afterAdmission() : {}
     noteCallerOpenedTerminal(spawnArgs.preAllocatedHandle)
     // SAFETY: Callers require spawn; a lost capability during admission keeps the original failure.
-    return controller.spawn!(spawnArgs)
+    return controller.spawn!({ ...spawnArgs, ...looked })
   }
   try {
     // A reconnect into its own pane skips admission: the pane is already written.

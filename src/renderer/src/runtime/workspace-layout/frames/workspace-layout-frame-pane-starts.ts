@@ -7,12 +7,10 @@ import type {
   TerminalPaneStart
 } from '@/store/terminals/terminal-state'
 import { paneKeyOf } from '../../../../../shared/workspace-layout/workspace-layout-model'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type {
   PublishedPane,
   PublishedWorkspaceLayout
 } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
 
 type PaneStarts = AppState['terminalPaneStartsByPaneKey']
 type ShownByKey = Map<string, ReadonlySet<string>>
@@ -77,36 +75,26 @@ function paneFactsWithFrames<T>(
   keys: Iterable<string>,
   frames: Readonly<Record<string, PublishedWorkspaceLayout | undefined>>,
   shownByKey: ShownByKey,
-  fact: PaneFact<T>,
-  keepsPane?: (paneKey: string) => boolean
+  fact: PaneFact<T>
 ): Record<string, T> {
   let next = current
   const write = (): Record<string, T> => (next === current ? { ...current } : next)
   for (const key of keys) {
     const now = factsOf(frames[key], fact)
-    const nextShown = new Set<string>()
     for (const paneKey of shownByKey.get(key) ?? []) {
-      if (keepsPane?.(paneKey)) {
-        nextShown.add(paneKey)
-        continue
-      }
       if (!now.has(paneKey) && paneKey in next) {
         next = write()
         delete next[paneKey]
       }
     }
     for (const [paneKey, found] of now) {
-      if (keepsPane?.(paneKey)) {
-        continue
-      }
-      nextShown.add(paneKey)
       if (!fact.same(next[paneKey], found)) {
         next = write()
         next[paneKey] = found
       }
     }
-    if (nextShown.size > 0) {
-      shownByKey.set(key, nextShown)
+    if (now.size > 0) {
+      shownByKey.set(key, new Set(now.keys()))
     } else {
       shownByKey.delete(key)
     }
@@ -114,20 +102,14 @@ function paneFactsWithFrames<T>(
   return next
 }
 
-const isPaneInHeldTab = (paneKey: string): boolean => {
-  const tabId = parsePaneKey(paneKey)?.tabId
-  return tabId !== undefined && isTabPaneTreeHeld(tabId)
-}
-
 /** Return current on no-op; update shownByKey in place so ended/bound/removed starts leave the map. */
 export function paneStartsWithFrames(
   current: PaneStarts,
   keys: Iterable<string>,
   frames: Readonly<Record<string, PublishedWorkspaceLayout | undefined>>,
-  shownByKey: ShownByKey,
-  keepsPane: (paneKey: string) => boolean = () => false
+  shownByKey: ShownByKey
 ): PaneStarts {
-  return paneFactsWithFrames(current, keys, frames, shownByKey, START, keepsPane)
+  return paneFactsWithFrames(current, keys, frames, shownByKey, START)
 }
 
 /** Shows the starts of the `changed` workspaces, and drops those of workspaces main stopped sending. */
@@ -143,13 +125,7 @@ export function showFramePaneStarts(
     ...[...shownByKey.keys()].filter((key) => !(key in cache))
   ]
   const starts = state.terminalPaneStartsByPaneKey
-  const nextStarts = paneStartsWithFrames(
-    starts,
-    keysOf(shown.starts),
-    cache,
-    shown.starts,
-    isPaneInHeldTab
-  )
+  const nextStarts = paneStartsWithFrames(starts, keysOf(shown.starts), cache, shown.starts)
   const outcomes = state.terminalPaneResumeOutcomesByPaneKey
   const nextOutcomes = paneFactsWithFrames(
     outcomes,

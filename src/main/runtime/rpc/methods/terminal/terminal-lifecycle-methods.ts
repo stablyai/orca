@@ -166,6 +166,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
             direction: params.direction ?? 'horizontal',
             newLeafId: params.newLeafId,
             cwd: params.cwd,
+            ...(params.inheritCwd ? { inheritCwd: params.inheritCwd } : {}),
             initialSize: params.initialSize,
             command: params.command,
             env: params.env,
