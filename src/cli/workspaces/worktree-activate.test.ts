@@ -4,10 +4,10 @@ import { WORKTREE_ACTIVATE_HANDLERS } from './worktree-activate'
 
 // The clause that tells each host window outcome apart in the printed line.
 const OUTCOME_CLAUSE = {
-  requested: 'Orca does not confirm it switched',
-  none: 'no Orca window is open on',
-  unavailable: 'could not submit the request',
-  unreported: 'does not report whether the request was submitted'
+  requested: /^Asked the Orca window on /,
+  none: /^No Orca window is open on /,
+  unavailable: /^Could not reach the Orca window on /,
+  unreported: /^Asked (?!the Orca window)/
 } as const
 
 // [pairing code, environment name, host window outcome, computer named, outcome branch]
@@ -41,9 +41,9 @@ it.each([
         json: false
       })
       const line = String(output.mock.lastCall?.[0])
-      expect(line).toContain(`on ${computer}`)
+      expect(line).toContain(computer)
       for (const [outcome, clause] of Object.entries(OUTCOME_CLAUSE)) {
-        expect(line.includes(clause)).toBe(outcome === branch)
+        expect(clause.test(line)).toBe(outcome === branch)
       }
     } finally {
       output.mockRestore()

@@ -59,11 +59,10 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['worktree', 'activate'],
-    summary: "Ask the host's Orca window to open a worktree, waking a sleeping recipe VM behind it",
+    summary: 'Ask its host to open a worktree, waking a sleeping recipe VM behind it',
     usage: 'orca worktree activate --worktree <selector> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
     notes: [
-      'Prints whether the host submitted the request to its Orca window, could not submit it, or does not report it; it never confirms the window switched. No screen changes on any other computer, phone, or Slack.',
       'With --environment naming a recipe VM that is asleep, Orca on this computer wakes the VM first and waits for it.',
       'Folder workspaces cannot be activated from the CLI yet; open them from the Orca sidebar.'
     ],
@@ -204,12 +203,12 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     path: ['terminal', 'switch'],
     // Preserve the legacy focus verb.
     aliases: [['terminal', 'focus']],
-    summary: 'Ask an Orca window to show a terminal tab',
+    summary: 'Ask Orca to show a terminal tab',
     usage: 'orca terminal switch [--terminal <handle>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'terminal'],
     notes: [
-      'It asks an Orca window to show the terminal, which may not be the screen the user is looking at; agents should run it only when the user asked to switch, not to take someone to a terminal from a chat.',
-      "With --environment, Orca first asks that server's own window; only when the server does not confirm the request (a headless `orca serve` has no window, or the request may have been superseded by a newer one) does Orca ask the desktop app on this machine to reveal the terminal."
+      'It asks an Orca window to show the terminal; agents should run it only when the user asked to switch.',
+      "With --environment, Orca asks that server's window first, then this machine's desktop app if the server answers without confirming."
     ],
     examples: ['orca terminal switch --terminal term_abc123']
   },

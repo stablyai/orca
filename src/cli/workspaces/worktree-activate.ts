@@ -18,22 +18,16 @@ function formatWorktreeActivate(
   const name = environment || null
   const computer = remote ? (name ?? 'the paired computer') : 'this computer'
   if (hostWindow === 'none') {
-    return `No screen changed: no Orca window is open on ${computer} to show ${worktreeId}.`
+    return `No Orca window is open on ${computer}; nothing was opened.`
   }
   if (hostWindow === 'unavailable') {
-    return `No screen changed: could not submit the request to the Orca window on ${computer} to open ${worktreeId}.`
+    return `Could not reach the Orca window on ${computer}; nothing was opened.`
   }
-  const scope = remote
-    ? name
-      ? `Remote window only (${name})`
-      : 'Remote window only'
-    : 'Local window only'
-  // Requested means the host submitted it to its window, never that the window switched.
-  const request =
-    hostWindow === 'requested'
-      ? `requested that the Orca window on ${computer} open ${worktreeId}; Orca does not confirm it switched.`
-      : `requested that ${worktreeId} open on ${computer}; this Orca version does not report whether the request was submitted to a window.`
-  return `${scope}: ${request} No screen changes on any other computer, phone, or Slack.`
+  // Requested means the host submitted it to its window, never that the window switched; an
+  // older host does not say whether a window got it.
+  return hostWindow === 'requested'
+    ? `Asked the Orca window on ${computer} to open ${worktreeId}.`
+    : `Asked ${computer} to open ${worktreeId}.`
 }
 
 export const WORKTREE_ACTIVATE_HANDLERS: Record<string, CommandHandler> = {
