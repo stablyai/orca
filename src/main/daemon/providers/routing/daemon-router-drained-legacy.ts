@@ -1,9 +1,5 @@
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
-import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
-import type { LegacyDaemonExitProof } from './daemon-legacy-exit-proof'
-import { findLegacySessionOwner } from './daemon-router-legacy-owner'
-import { TerminalSessionOwnerUnverifiedError } from '../../protocol/daemon-errors'
 import type { DaemonPtyAdapterSubscriptionFanout } from './daemon-pty-adapter-subscription-fanout'
 import type { DaemonRouterRetirement } from './daemon-router-retirement'
 import type { DaemonSessionOwnerResolver } from './daemon-session-owner-resolution'
@@ -11,8 +7,6 @@ import type { DaemonSessionOwnerResolver } from './daemon-session-owner-resoluti
 // Relay-only legacy daemons emit no PTY exit when their last chat relay ends; recheck, backing off.
 const RELAY_ONLY_RECHECK_MS = 60_000
 const RELAY_ONLY_RECHECK_MAX_MS = 30 * 60_000
-/** A hung decision must not hold a refused spawn's retry for long. */
-const DECISION_FENCE_MAX_MS = 2_000
 
 /**
  * Retires individual legacy terminal-host daemons once they own neither PTYs nor chat relays.
@@ -47,61 +41,6 @@ export class DaemonDrainedLegacyRetirement {
     }
     this.relayRecheckTimers.clear()
     this.relayRecheckDelays.clear()
-  }
-
-  /** The legacy owner of an unrouted reattach; see awaitRetiringOwners for daemons deciding retirement. */
-  async findLegacyOwner(
-    opts: Pick<PtySpawnOptions, 'sessionId' | 'isNewSession' | 'attachOnly'>,
-    exitProof: LegacyDaemonExitProof
-  ): Promise<DaemonPtyAdapter | undefined> {
-    let probedAgain = false
-    const owner = await findLegacySessionOwner(
-      opts,
-      this.current,
-      this.legacy,
-      exitProof,
-      async (unverified) => (probedAgain = await this.awaitRetiringOwners(unverified))
-    )
-    // A restart or quit during the second probe must not let this router spawn.
-    if (probedAgain && (this.disposed || this.retirement.admissionClosed)) {
-      throw new TerminalSessionOwnerUnverifiedError(opts.sessionId ?? '')
-    }
-    return owner
-  }
-
-  /**
-   * When every legacy daemon an owner lookup could not verify is deciding (or has accepted) idle
-   * retirement, waits for those decisions (at most 2 s) and detaches the retired ones, so the lookup can
-   * probe again. False, without waiting, when any of them is not retiring or the router is closing, and
-   * false after the cap when a decision is still pending.
-   */
-  private async awaitRetiringOwners(unverified: readonly DaemonPtyAdapter[]): Promise<boolean> {
-    const closing = (): boolean => this.disposed || this.retirement.admissionClosed
-    const pending: Promise<void>[] = []
-    for (const adapter of unverified) {
-      const decision = adapter.pendingIdleRetirement?.()
-      if (decision) {
-        pending.push(decision)
-      } else if (adapter.hasRetiredForIdle?.() !== true) {
-        return false
-      }
-    }
-    if (closing()) {
-      return false
-    }
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const bound = new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, DECISION_FENCE_MAX_MS)
-      timer.unref?.()
-    })
-    await Promise.race([Promise.allSettled(pending), bound])
-    clearTimeout(timer)
-    // A decision still pending at the cap would refuse the second probe too.
-    if (closing() || unverified.some((adapter) => adapter.pendingIdleRetirement?.())) {
-      return false
-    }
-    this.dropAlreadyRetired()
-    return true
   }
 
   /** Drop legacy adapters whose retirement already completed (including from a handed-off router). */
@@ -263,7 +202,6 @@ export class DaemonDrainedLegacyRetirement {
         return
       }
       // Server-side shutdownIfIdle atomically re-verifies 0 PTYs, 0 relays, 0 in-flight spawns, and 1 client.
-      // The adapter records it in this same turn, so a spawn that starts after the check above sees it.
       const result = await adapter.requestIdleRetirement()
       if (result.state !== 'retiring') {
         return
