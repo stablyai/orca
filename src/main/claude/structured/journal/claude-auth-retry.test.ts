@@ -164,3 +164,16 @@ it('fails an interrupted turn whose sign-in notice Claude wrote before the resul
   expect(failureKinds(items)).toEqual(['notSignedIn'])
   expect(turnOutcome(items)).toBe('failure')
 })
+
+it("records a 403 retry's status on the failed row, so a hold can tell a denial from other failures", () => {
+  const { items, send } = claudeChat()
+  send(retry(403, 1))
+  send(interrupted)
+  const failures = items.flatMap((item) =>
+    item.body.kind === 'status' && item.body.tone === 'error' && 'failure' in item.body
+      ? [readAgentSessionFailureFact(item.body.failure)]
+      : []
+  )
+  expect(failures).toMatchObject([{ kind: 'providerResponseFailed', retry: { status: 403 } }])
+  expect(turnOutcome(items)).toBe('failure')
+})
