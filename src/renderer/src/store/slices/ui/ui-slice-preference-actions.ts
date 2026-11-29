@@ -43,6 +43,7 @@ import {
 import { createHostWorkspaceStatusActions } from './ui-slice-host-workspace-statuses'
 import { createUiBotPreferenceActions } from './ui-slice-bot-preference-actions'
 import { toggleCollapsedGroupSet } from './collapsed-group-toggle'
+import { isPairingLocalCollapsedGroup } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 
 /** Builds preference defaults and setters for the UI slice, leaving durable writes to the persistence layer. */
 export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
@@ -54,8 +55,9 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     groupBy: 'repo',
     // Why: group keys are mode-specific, so clear collapsed state on mode switch — stale keys are meaningless and accumulate.
     setGroupBy: (g) => {
-      window.api.ui.set({ groupBy: g, collapsedGroups: [] }).catch(console.error)
-      set({ groupBy: g, collapsedGroups: new Set<string>() })
+      const botFolds = [...get().collapsedGroups].filter(isPairingLocalCollapsedGroup)
+      window.api.ui.set({ groupBy: g, collapsedGroups: botFolds }).catch(console.error)
+      set({ groupBy: g, collapsedGroups: new Set(botFolds) })
     },
 
     sortBy: 'recent',

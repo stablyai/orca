@@ -29,12 +29,14 @@ export function BotSidebarVirtualRows<Entry extends { id: string }>({
   entries,
   draggingId,
   revealId,
+  groupEndIndices,
   renderEntry
 }: {
   entries: readonly Entry[]
   draggingId: string | null
   revealId: string | undefined
-  renderEntry: (entry: Entry, index: number) => ReactNode
+  groupEndIndices?: ReadonlyMap<string, number>
+  renderEntry: (entry: Entry, index: number, sectionBottom?: number) => ReactNode
 }): React.JSX.Element {
   const [focusedId, setFocusedId] = useState<string | null>(null)
   // Not the list's ref: when the list and rows mount together (sidebar reopen, or the first lazy
@@ -113,6 +115,9 @@ export function BotSidebarVirtualRows<Entry extends { id: string }>({
       {virtualRows.flatMap(({ key, index }, position) => {
         const entry = entries[index]!
         const gap = gaps[position]!
+        const groupEnd = groupEndIndices?.get(entry.id)
+        const sectionBottom =
+          groupEnd === undefined ? undefined : virtualizer.measurementsCache[groupEnd]?.end
         return [
           gap > 0 ? <div key={`gap:${key}`} aria-hidden style={{ height: gap }} /> : null,
           <div
@@ -130,7 +135,7 @@ export function BotSidebarVirtualRows<Entry extends { id: string }>({
               }
             }}
           >
-            {renderEntry(entry, index)}
+            {renderEntry(entry, index, sectionBottom)}
           </div>
         ]
       })}

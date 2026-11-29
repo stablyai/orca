@@ -39,7 +39,7 @@ export function normalizeBotSidebarFolderState(value: unknown): BotSidebarFolder
   }
 }
 
-const BOT_SIDEBAR_FOLDER_GROUP_PREFIX = 'bot-folder:'
+export const BOT_SIDEBAR_FOLDER_GROUP_PREFIX = 'bot-folder:'
 
 /** The fold key of a folder row, in the same persisted set as the sidebar's other folds. */
 export function getBotSidebarFolderGroupKey(folderId: string): string {

@@ -1,6 +1,6 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { callBotRpc } from '@/lib/bot-hosts'
-import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
+import { useProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/project-group-header-drag'
 import { getProjectGroupHeaderDragBucketKey } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list/drag/WorktreeSidebarDropIndicator'
 import { SidebarSectionHeader } from '@/components/sidebar/SidebarSectionHeader'
@@ -39,6 +39,7 @@ import { useBotsSidebarReveal } from './bots-sidebar-reveal'
 import { BotsRevealProvider } from './bots-sidebar-reveal-context'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
 import { BotSidebarVirtualRows } from './BotSidebarVirtualRows'
+import { getBotSidebarGroupEndIndices } from './bot-sidebar-folder-rows'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
 import { BotFolderDialogs, type BotFolderDialogState } from './BotFolderDialogs'
 import { BotGroupMoveDialog } from './BotGroupMoveDialog'
@@ -149,7 +150,9 @@ export function SidebarBotsSection({
     },
     [entries]
   )
-  const drag = useFloatingProjectGroupHeaderDrag({
+  const groupEndIndices = useMemo(() => getBotSidebarGroupEndIndices(treeRows), [treeRows])
+  // The virtual list lays out descendants separately, so keep branches in place until the drop.
+  const drag = useProjectGroupHeaderDrag({
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
     projectGroupById: dragItemById,
     onCommitProjectGroupTabOrder: commitOrder,
@@ -281,7 +284,8 @@ export function SidebarBotsSection({
                   entries={treeRows}
                   draggingId={drag.state.draggingGroupId}
                   revealId={pendingRenameKey ?? reveal.request?.target.entryKey}
-                  renderEntry={(row) => {
+                  groupEndIndices={draggable ? groupEndIndices : undefined}
+                  renderEntry={(row, _index, sectionBottom) => {
                     const entryDrag: BotSidebarEntryDrag | undefined =
                       draggable && row.kind === 'entry'
                         ? {
@@ -290,8 +294,7 @@ export function SidebarBotsSection({
                             }),
                             index: row.bucketIndex,
                             dragging: drag.state.draggingGroupId === row.id,
-                            settling: drag.state.draggingGroupId !== null,
-                            offset: drag.state.previewOffsetsById?.get(row.id) ?? 0,
+                            sectionBottom,
                             onPointerDown: (event) => drag.onHandlePointerDown(event, row.id)
                           }
                         : undefined
