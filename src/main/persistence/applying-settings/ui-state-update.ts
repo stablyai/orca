@@ -151,6 +151,8 @@ export function updatePersistedUI(
           ? sanitizedUpdates.sidebarBotsHeight
           : operations.state.ui?.sidebarBotsHeight
       ) ?? undefined,
+    sidebarWorkspaceTab:
+      sanitizedUpdates.sidebarWorkspaceTab ?? operations.state.ui?.sidebarWorkspaceTab,
     sidebarProjectsFirst:
       (sanitizedUpdates.sidebarProjectsFirst ?? operations.state.ui?.sidebarProjectsFirst) === true,
     syncTaskStatusFromWorkspaceBoard:

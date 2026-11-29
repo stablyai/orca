@@ -131,6 +131,8 @@ export type UISlicePreferences = {
   /** Dragged cap on the sidebar Bots section; null keeps the default 40% cap. */
   sidebarBotsHeight: number | null
   setSidebarBotsHeight: (height: number | null) => void
+  sidebarWorkspaceTab: 'bots' | 'projects'
+  setSidebarWorkspaceTab: (tab: UISlicePreferences['sidebarWorkspaceTab']) => void
   sidebarProjectsFirst: boolean
   setSidebarProjectsFirst: (projectsFirst: boolean) => void
   syncTaskStatusFromWorkspaceBoard: boolean

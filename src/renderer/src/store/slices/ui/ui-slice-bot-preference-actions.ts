@@ -32,6 +32,11 @@ export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): 
       window.api.ui.set({ sidebarBotsHeight: normalized }).catch(console.error)
       set({ sidebarBotsHeight: normalized })
     },
+    sidebarWorkspaceTab: 'projects',
+    setSidebarWorkspaceTab: (sidebarWorkspaceTab) => {
+      set({ sidebarWorkspaceTab })
+      window.api.ui.set({ sidebarWorkspaceTab }).catch(console.error)
+    },
     sidebarProjectsFirst: false,
     setSidebarProjectsFirst: (sidebarProjectsFirst) => {
       set({ sidebarProjectsFirst })

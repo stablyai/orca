@@ -51,14 +51,16 @@ import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
 /** Lists bots from this computer and paired servers in the sidebar. */
 export function SidebarBotsSection({
   onOpenBot,
-  reorderable = false
+  reorderable = false,
+  collapsible = true
 }: {
   onOpenBot: () => void
   reorderable?: boolean
+  collapsible?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const bots = useBots()
-  const savedCollapsed = useAppStore((s) => s.collapsedGroups.has(BOTS_GROUP_KEY))
+  const savedCollapsed = useAppStore((s) => collapsible && s.collapsedGroups.has(BOTS_GROUP_KEY))
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
   const activeWorkspaceId = useAppStore((s) =>
     s.activeView === 'tasks' ||
@@ -193,22 +195,26 @@ export function SidebarBotsSection({
         title={t('bots.section.title', 'Bots')}
         sectionId="bots"
         reorderable={reorderable}
-        fold={{
-          collapsed,
-          label: t(
-            'bots.section.summary',
-            '{{action}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working',
-            {
-              action: collapseLabel,
-              total: preview.total,
-              attention: preview.attention,
-              unread: preview.unread,
-              working: preview.working
-            }
-          ),
-          tooltip: collapseLabel,
-          onToggle: toggleBots
-        }}
+        fold={
+          collapsible
+            ? {
+                collapsed,
+                label: t(
+                  'bots.section.summary',
+                  '{{action}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working',
+                  {
+                    action: collapseLabel,
+                    total: preview.total,
+                    attention: preview.attention,
+                    unread: preview.unread,
+                    working: preview.working
+                  }
+                ),
+                tooltip: collapseLabel,
+                onToggle: toggleBots
+              }
+            : undefined
+        }
         titleAccessory={
           !collapsed && collapseAll && !searchOpen ? (
             <BotsCollapseAllButton collapseAll={collapseAll} />
