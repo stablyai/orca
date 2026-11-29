@@ -30,6 +30,8 @@ export type StructuredSendAdmissionParams = {
   personsMessage?: true
   usageLimitContinuationOfTurnItemId?: string
   expectedContinuationLaunch?: JournalContinuationLaunch
+  /** Orca's memory save: the turn whose end triggered it, which the writer requires still be newest. */
+  memorySaveAfterTurnId?: string
 }
 
 type SendContext = Pick<
@@ -96,6 +98,9 @@ export async function admitStructuredAgentSessionSend(
           : {}),
         ...(params.expectedContinuationLaunch
           ? { expectedContinuationLaunch: params.expectedContinuationLaunch }
+          : {}),
+        ...(params.memorySaveAfterTurnId !== undefined
+          ? { memorySaveAfterTurnId: params.memorySaveAfterTurnId }
           : {})
       },
       () => ({

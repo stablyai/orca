@@ -38,6 +38,8 @@ export type StructuredSessionTurn = {
   beforeRun?: () => void
   /** A person's text relayed by the host, so recovery keeps it as theirs. */
   personsMessage?: true
+  /** Orca's memory save: the turn whose end triggered it; the writer refuses it once a newer one exists. */
+  memorySaveAfterTurnId?: string
 }
 
 export type StructuredSessionTurnSend = {
@@ -147,7 +149,10 @@ async function sendStructuredSessionTurn(
     {
       ...message,
       ...(turn.beforeRun ? { beforeRun: turn.beforeRun } : {}),
-      ...(turn.personsMessage ? { personsMessage: turn.personsMessage } : {})
+      ...(turn.personsMessage ? { personsMessage: turn.personsMessage } : {}),
+      ...(turn.memorySaveAfterTurnId !== undefined
+        ? { memorySaveAfterTurnId: turn.memorySaveAfterTurnId }
+        : {})
     }
   )
   if (!result.ok) {

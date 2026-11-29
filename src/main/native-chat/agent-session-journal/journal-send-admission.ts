@@ -12,6 +12,8 @@ export type JournalSendAdmission = {
   deliveryMode: 'queue' | 'steer'
   queueOnly?: true
   continuationOfTurnItemId?: string
+  /** Orca's memory save is admitted only while this turn (its trigger) is still the chat's newest. */
+  memorySaveAfterTurnId?: string
   expectedContinuationLaunch?: JournalContinuationLaunch
 }
 

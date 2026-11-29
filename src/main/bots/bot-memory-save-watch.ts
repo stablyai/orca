@@ -45,10 +45,13 @@ export type BotMemorySaveWatchDeps = {
   /** Nothing running, no prompt open, nothing queued and nothing blocking a send. */
   idle: (sessionId: string) => Promise<boolean>
   /** `refused`: the chat's writer did not admit it (it never parks a save behind other work). */
+  /** `afterTurnId`: the turn whose end triggered it. The chat's writer refuses the save once a newer
+   *  turn exists, and the bot's eligibility is read again under its lock. */
   send: (
     botId: string,
     sessionId: string,
-    memorySave: AgentJournalMemorySave
+    memorySave: AgentJournalMemorySave,
+    afterTurnId: string
   ) => Promise<'admitted' | 'refused'>
   warn?: (message: string, error: unknown) => void
   /** Runs `check` later and returns its cancel; a due save that found the chat busy looks again a
@@ -69,7 +72,7 @@ export type BotMemorySaveWatch = {
   /** Resolves once this turn end's decision (and any send) is made; never rejects. `succeeded`: the
    *  turn ended as intended. A stopped, failed or cut turn may still be continued, so it starts no
    *  save (a save's turn would take the cut's place); its reading still re-arms the window. */
-  turnEnded: (sessionId: string, succeeded: boolean) => Promise<void>
+  turnEnded: (sessionId: string, succeeded: boolean, turnId: string) => Promise<void>
 }
 
 /** The ring's own number and hedge, so the divider and the composer agree at the moment of saving. */
@@ -85,7 +88,7 @@ export function createBotMemorySaveWatch(deps: BotMemorySaveWatchDeps): BotMemor
   // Each turn end cancels the chat's pending second look, so at most one timer waits per chat
   // and a look never acts on a turn end a newer one has superseded. Both are dropped once the
   // chat's decision is done, so chats that never save hold nothing.
-  const ends = new Map<string, { end: number; succeeded: boolean }>()
+  const ends = new Map<string, { end: number; succeeded: boolean; turnId: string }>()
   // A look's slot holds its own record: only that record's timer, or a newer turn end, removes it.
   const looks = new Map<string, { cancel: () => void }>()
   const current = (sessionId: string, end: number) => ends.get(sessionId)?.end === end
@@ -153,7 +156,9 @@ export function createBotMemorySaveWatch(deps: BotMemorySaveWatchDeps): BotMemor
       // A refusal proves nothing was sent (someone's message got in first): undo the reservation,
       // so the window stays open for the next idle turn end. An admitted send keeps it, and so does
       // a throw: the send may have landed.
-      if ((await deps.send(botId, sessionId, ringReading(usage))) === 'refused') {
+      // Owned just above, so this is the end that triggered it; the writer checks it is still newest.
+      const turnId = ends.get(sessionId)?.turnId ?? ''
+      if ((await deps.send(botId, sessionId, ringReading(usage), turnId)) === 'refused') {
         await undoReservation(sessionId, end, step.state)
       }
     } finally {
@@ -192,11 +197,11 @@ export function createBotMemorySaveWatch(deps: BotMemorySaveWatchDeps): BotMemor
   }
   let endCount = 0
   return {
-    turnEnded: (sessionId, ended) => {
+    turnEnded: (sessionId, ended, turnId) => {
       const end = ++endCount
       looks.get(sessionId)?.cancel()
       looks.delete(sessionId)
-      ends.set(sessionId, { end, succeeded: ended })
+      ends.set(sessionId, { end, succeeded: ended, turnId })
       return enqueue(sessionId, () => decide(sessionId, end, 0))
     }
   }

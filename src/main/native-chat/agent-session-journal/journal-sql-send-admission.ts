@@ -13,6 +13,8 @@ import { failureHoldsMail } from './queued-messages/queued-message-pause'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
 import { applyJournalDomainQueueCommand } from './journal-domain-queue-command'
 import { isBotMemorySaveMessage } from '../../../shared/agent-session/journal/agent-journal-exclusive-turn'
+import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { newestJournalDomainTurnOrClear } from './journal-sql-item-reads'
 import {
   journalDomainCarriedCards,
   settleJournalDomainCarriedCards
@@ -112,6 +114,16 @@ export function applyJournalSqlSendAdmission(
         'This chat has moved on. Check the latest messages before continuing.'
       )
     })
+  // Orca's memory save answers the turn end that triggered it: once a newer turn (a failed, Stopped
+  // or cut one included) or a clear exists, that reading is stale and the save is never written.
+  if (
+    isBotMemorySaveMessage(input.body) &&
+    (operation.memorySaveAfterTurnId === undefined ||
+      readAgentJournalTurn(newestJournalDomainTurnOrClear(db, scope.prefix)?.body)?.turnId !==
+        operation.memorySaveAfterTurnId)
+  ) {
+    return superseded()
+  }
   const launch = operation.expectedContinuationLaunch
   // Provider startup may prove a launch while this send waits for the writer.
   if (
