@@ -1,6 +1,8 @@
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import { CURSOR_LAUNCH_SPEC } from '../../cursor/cursor-acp-launch-spec'
 import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -38,10 +40,16 @@ afterEach(async () => {
 async function openChat(
   meta: unknown,
   provider: 'omp' | 'cursor' = 'omp',
-  options: { stopGraceMs?: number; onClose?: (child: FakeAcpChild) => Promise<boolean> } = {}
+  options: {
+    dialect?: AcpDialect
+    stopGraceMs?: number
+    onClose?: (child: FakeAcpChild) => Promise<boolean>
+  } = {}
 ) {
+  const base = provider === 'omp' ? acpLaunchSpecFor('omp')! : CURSOR_LAUNCH_SPEC
   const spec = {
-    ...(provider === 'omp' ? acpLaunchSpecFor('omp')! : CURSOR_LAUNCH_SPEC),
+    ...base,
+    ...(options.dialect ? { dialect: options.dialect } : {}),
     resumePreference: 'resume' as const
   }
   const agentsList: AcpScriptedAgent[] = []
@@ -454,5 +462,27 @@ describe('ACP orchestration mail steering', () => {
       ])
     })
     expect(chat.agentsList).toHaveLength(1)
+  })
+})
+
+describe('ACP idle confirmation', () => {
+  it('keeps the agent while a call that outran its turn is still running', async () => {
+    const chat = await openChat(undefined, 'cursor', { dialect: ANTIGRAVITY_ACP_DIALECT })
+    const update = (fields: Record<string, unknown>) =>
+      chat.agent.notify('session/update', {
+        sessionId: SESSION,
+        update: { toolCallId: 'daemon-call', ...fields }
+      })
+    update({
+      sessionUpdate: 'tool_call',
+      title: 'node server.js',
+      kind: 'execute',
+      status: 'in_progress',
+      rawInput: { CommandLine: 'node server.js', IsDaemon: true }
+    })
+    await chat.finish()
+    expect(await chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBe('busy')
+    update({ sessionUpdate: 'tool_call_update', status: 'completed' })
+    await vi.waitFor(() => expect(chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBeUndefined())
   })
 })
