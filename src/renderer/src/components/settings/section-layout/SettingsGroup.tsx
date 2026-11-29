@@ -259,7 +259,7 @@ function CappedSettingsRows({
         // clear of the row column, ends at the scrollbar gutter and is inset so nothing clips it.
         <span
           aria-hidden
-          className="pointer-events-none absolute inset-y-1 left-3 right-3 rounded-md peer-focus-visible:ring-2 peer-focus-visible:ring-inset peer-focus-visible:ring-ring/50"
+          className="pointer-events-none absolute inset-y-1 start-3 end-3 rounded-md peer-focus-visible:ring-2 peer-focus-visible:ring-inset peer-focus-visible:ring-ring"
         />
       ) : null}
     </div>
