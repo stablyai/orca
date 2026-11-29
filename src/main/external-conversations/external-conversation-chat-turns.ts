@@ -13,10 +13,9 @@ import { ToldWorkLinks } from './external-conversation-told-work-links'
 import { ConversationWorkers } from './external-conversation-workers'
 import { TurnDates } from './external-conversation-turn-dates'
 import type { ChatTurnsDeps } from './external-conversation-chat-turns-deps'
-import { readOnce } from './external-conversation-turn-ends'
 import {
-  answersConversation,
   endChatTurn,
+  ownDeliveries,
   type TurnEndFacts
 } from './external-conversation-chat-turn-end'
 
@@ -252,8 +251,10 @@ export class ChatTurns {
     }
     // Read with the end's turn id in one tick so both name one turn; its message is read later.
     const turnId = this.turnOf(paneKey)
-    const owed = news.owedSendBehind === true
-    const origin = owed ? null : this.deps.chatTurnOrigin(news.sessionId, turnId)
+    // An owed end's marks are set aside in this tick, so the owed send's turn can't read them.
+    const read = news.owedSendBehind
+      ? { settle: this.deps.chatTurnOwedEnd(news.sessionId, turnId) }
+      : { origin: this.deps.chatTurnOrigin(news.sessionId, turnId) }
     const ended = {
       kind: 'turn-ended' as const,
       ...at,
@@ -270,22 +271,25 @@ export class ChatTurns {
     }
     const live = () => generation === this.generation
     const turnEnd = { paneKey, linked, ended, adopted, mirrored, live }
-    if (origin !== null) {
-      return this.endTurn(news, turnEnd, origin, told || origin === 'delivery')
+    if ('origin' in read) {
+      return this.endTurn(news, turnEnd, read.origin, told || read.origin === 'delivery')
     }
-    // A send owed behind this end opens a turn of its own, and the chat's delivery mark (or a
+    // A send owed behind this end opens a turn of its own, and the chat's delivery marks (or a
     // telling of this turn when that send was taken) may be that send's: whom this end answers is
-    // read from its own rows, and it is the conversation's only when they answered it.
-    const readTurn = readOnce(news.readTurn)
-    void readTurn()
-      .catch((): EndedChatTurn => ({}))
-      .then((turn) => {
-        const answered = answersConversation(turn, linked.link)
-        const own = this.deps.chatTurnOrigin(news.sessionId, turnId, { answered })
-        if (live()) {
-          this.endTurn({ ...news, readTurn }, turnEnd, own, answered)
-        }
-      })
+    // read from its own rows, and it is the conversation's only when they answered it. Read once;
+    // a refused read is an unreadable turn, for this end and all it reads after.
+    const turnRead = news.readTurn().catch((): EndedChatTurn => ({}))
+    void turnRead.then((turn) => {
+      const { origin, returned } = read.settle(ownDeliveries(turn, linked.link))
+      if (!live()) {
+        return
+      }
+      this.endTurn({ ...news, readTurn: () => turnRead }, turnEnd, origin, origin === 'delivery')
+      // The owed send's delivery, given back: the turn it opened is the conversation's.
+      if (returned) {
+        this.delivered(paneKey, news.sessionId)
+      }
+    })
   }
 
   private endTurn(

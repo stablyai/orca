@@ -63,6 +63,7 @@ async function endLeftTurn(
     readHookRow: () => null,
     pendingPrompt: () => null,
     chatTurnOrigin: () => 'delivery',
+    chatTurnOwedEnd: () => () => ({ origin: 'delivery', returned: false }),
     chatTurnDelivered: () => true,
     chatTurnDelivery: () => undefined,
     chatTurnWaiting: () => false,

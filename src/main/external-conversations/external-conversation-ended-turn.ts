@@ -45,9 +45,10 @@ export type EndedChatTurn = {
   /** A paired device Orca can't place as the owner typed a message the turn answered (its opener,
    *  or a steer the provider took into it): the turn is never the owner's. */
   typedByAnother?: true
-  /** The connector's messages the turn answered (its opener, or a steer the provider took into
-   *  it), each with the conversation it names, when it names one. */
-  connectorMessages?: { conversation?: { source: string; externalId: string } }[]
+  /** The conversations the connector's messages the turn answered (its opener, or a steer the
+   *  provider took into it) name: whose delivery each is, or, a continuation's, whose requests it
+   *  claims. A message naming none names no conversation. */
+  connectorMessages?: { conversation: { source: string; externalId: string } }[]
 }
 
 export async function endedTurn(
@@ -55,7 +56,8 @@ export async function endedTurn(
   sessionId: string,
   turnId: string,
   cursor?: AgentJournalCursor,
-  // Its words are only those written inside the turn: a send owed behind it has rows of its own.
+  // Its words and opener are only its own rows: a send owed behind it has rows of its own, so no
+  // message by position stands in for an opener its rows can't name.
   options?: { ownWords?: boolean }
 ): Promise<EndedChatTurn> {
   // The ended turn (or its refused send's row) through the head, with the sends that place it: a
@@ -94,7 +96,7 @@ export async function endedTurn(
   return {
     ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
     ...(failure ? { failure } : {}),
-    latestOpener: latestTurnOpener(items),
+    ...(options?.ownWords ? {} : { latestOpener: latestTurnOpener(items) }),
     ...(opener === undefined ? {} : { opener }),
     ...outboxTurn(items, journal.submissions, opener, turnId)
   }
@@ -155,10 +157,9 @@ function outboxTurn(
   const answered = journalTurnAnsweredMessages({ items, submissions }, opener, turnItemId)
   const connectorMessages = answered.flatMap((item) => {
     const body = item.body.kind === 'message' ? item.body : null
-    const conversation = body?.connectorConversation ?? body?.connectorDelivery?.conversation
-    return body && (body.origin === 'connector' || body.connectorDelivery || body.connectorClaim)
-      ? [conversation ? { conversation } : {}]
-      : []
+    const own = body?.connectorConversation ?? body?.connectorDelivery?.conversation
+    const claimed = body?.connectorClaim?.origin.map((stamp) => stamp.conversation) ?? []
+    return [...(own ? [own] : []), ...claimed].map((conversation) => ({ conversation }))
   })
   return {
     turnItemId,

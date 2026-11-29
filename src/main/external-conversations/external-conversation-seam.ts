@@ -165,8 +165,8 @@ export class ExternalConversationSeam {
       ...chatPromptReads(host.chat),
       onChatNews: (listener) => (host.chat ? watchChatNews(host.chat, listener) : () => {}),
       onWatchDisposed: () => this.chatDeliveries.followUnwatched(host.chat),
-      chatTurnOrigin: (sessionId, turnAt, owed) =>
-        this.chatDeliveries.origin(sessionId, turnAt, owed),
+      chatTurnOrigin: (sessionId, turnAt) => this.chatDeliveries.origin(sessionId, turnAt),
+      chatTurnOwedEnd: (sessionId, turnAt) => this.chatDeliveries.owedEnd(sessionId, turnAt),
       ...(this.deps.actsForOf ? { actsForOf: this.deps.actsForOf } : {}),
       chatTurnDelivered: this.turnFacts(host.chat).delivered,
       runningTurnReported: this.turnFacts(host.chat).reported,

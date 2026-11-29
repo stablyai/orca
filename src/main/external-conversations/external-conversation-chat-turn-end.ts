@@ -23,15 +23,28 @@ import {
   type SlackMirrorTurn
 } from './external-conversation-turn-ends'
 
-/** Whether a turn's own rows answered the conversation: a delivery stamp naming it, or a message
- *  the connector sent that names it or none (a chat links one conversation at a time). */
-export function answersConversation(turn: EndedChatTurn, link: ExternalConversationLink): boolean {
+/** Whom a turn's own rows say it answered: the deliveries they name (its opener's, a continuation's
+ *  claimed ones, each steer's), and whether one names this conversation. Null when they can't say:
+ *  its row or its opener unread, so no message by position stands in for them. */
+export function ownDeliveries(
+  turn: EndedChatTurn,
+  link: ExternalConversationLink
+): { answered: boolean; deliveryIds: string[] } | null {
+  if (!turn.turnItemId || turn.opener === undefined) {
+    return null
+  }
   const named = (conversation: { source: string; externalId: string }) =>
     conversation.source === link.source && conversation.externalId === link.externalId
-  return Boolean(
-    turn.stamps?.some((stamp) => named(stamp.conversation)) ||
-    turn.connectorMessages?.some((message) => !message.conversation || named(message.conversation))
-  )
+  return {
+    answered: Boolean(
+      turn.stamps?.some((stamp) => named(stamp.conversation)) ||
+      turn.connectorMessages?.some((message) => named(message.conversation))
+    ),
+    deliveryIds: (turn.stamps ?? []).flatMap((stamp) => [
+      stamp.deliveryId,
+      ...(stamp.carried ?? [])
+    ])
+  }
 }
 
 /** The ended turn as ChatTurns closed it: its pane, link, end event, and whether it is still current. */

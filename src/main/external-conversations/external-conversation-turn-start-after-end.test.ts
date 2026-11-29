@@ -77,6 +77,7 @@ function endedTurn(
     readHookRow: () => statusRow(row),
     pendingPrompt: () => null,
     chatTurnOrigin: () => 'delivery',
+    chatTurnOwedEnd: () => () => ({ origin: 'delivery', returned: false }),
     // Published turn state lags the host's feed: the delivery still reads as the chat's.
     chatTurnDelivered: () => true,
     chatTurnDelivery: () => 'delivery-1',
