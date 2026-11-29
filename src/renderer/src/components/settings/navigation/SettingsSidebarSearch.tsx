@@ -62,6 +62,12 @@ export function SettingsSearchField({
           className="bg-background/60 pl-9 pr-14 text-[13px]"
         />
         {query === '' ? (
+          // Compact draws the placeholder itself: a focused input never ellipsizes its native one.
+          <span data-search-placeholder="" aria-hidden="true" className="hidden">
+            {t('auto.components.settings.SettingsSidebar.dbceaa8840', 'Search settings')}
+          </span>
+        ) : null}
+        {query === '' ? (
           <span
             data-search-shortcut-hint=""
             className="pointer-events-none absolute right-2 top-1/2 flex -translate-y-1/2 items-center"

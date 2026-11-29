@@ -12,7 +12,10 @@ import type { SettingsDeepLinkTargetWatch } from './settings-deep-link-target-wa
 import { botSettingsSectionId } from '../bots/bot-settings-section-ids'
 import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
 import { parseSettingsTitleTargetId } from '../section-layout/settings-target-highlight'
-import { isGeneralSubPageEntryAnchor } from '../general/general-setting-anchors'
+import {
+  parseGeneralSubPageEntryTargetId,
+  resolveGeneralSubPageEntryRowId
+} from '../general/general-setting-anchors'
 
 export const SETTINGS_NAV_GROUPS = [
   {
@@ -126,6 +129,11 @@ export function getSettingsScrollTarget(
   sectionId: string,
   container?: HTMLElement | null
 ): HTMLElement | null {
+  // A sub-page title hit stands for that page's first row.
+  const entryRowId = resolveGeneralSubPageEntryRowId(sectionId)
+  if (entryRowId !== null) {
+    return getSettingsScrollTarget(entryRowId, container)
+  }
   const title = parseSettingsTitleTargetId(sectionId)
   if (title !== null) {
     return (
@@ -188,16 +196,23 @@ export function scrollSubsectionIntoView(targetId: string, container?: HTMLEleme
     target.scrollIntoView({ block: container ? 'center' : 'start' })
     return
   }
+  // A hit on a sub-page's title opens the page at its top, wide or compact, so its first heading shows in
+  // full under the header. An explicit target, even the page's first row, is revealed below.
+  if (parseGeneralSubPageEntryTargetId(targetId) !== null) {
+    container.scrollTo({ top: 0 })
+    return
+  }
   const containerRect = container.getBoundingClientRect()
   const targetRect = target.getBoundingClientRect()
   const targetTop = targetRect.top - containerRect.top + container.scrollTop
   const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight)
-  // Compact sub-pages: the page's own entry row, or a target that is fully visible from the top, arrives at
-  // scroll zero with the back row. Any deeper target wins over the back row, so it is never left off-screen.
+  // Compact sub-pages: a target fully visible from the top arrives at scroll zero with the back row. A target
+  // taller than the pane can never be fully visible, so it does once it fills at least half the pane from there.
+  // Any deeper target wins over the back row, so it is never left off-screen.
   const backRow = container.querySelector<HTMLElement>('[data-settings-back-row]')
   if (backRow && backRow.getClientRects().length > 0) {
-    const targetBottom = targetTop + targetRect.height
-    if (isGeneralSubPageEntryAnchor(targetId) || targetBottom <= container.clientHeight) {
+    const shownFromTop = Math.min(targetRect.height, container.clientHeight / 2)
+    if (targetTop + shownFromTop <= container.clientHeight) {
       container.scrollTo({ top: 0 })
       return
     }

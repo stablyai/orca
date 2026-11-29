@@ -66,6 +66,7 @@ export function useSettingsNavigationActions(
   } = model
   const {
     applySourceControlAiPromptDiscard,
+    captureSettingsVisit,
     claimDestinationGeneration,
     confirmDiscardSourceControlAiPromptChanges,
     hasUnsavedSourceControlAiPromptChangesRef,
@@ -79,10 +80,15 @@ export function useSettingsNavigationActions(
     pendingFocusWatchRef
   } = interactions
   // Wide callers keep today's ask-and-discard; a compact caller asks first and applies only while current.
+  // Either way an answer that lands after this Settings visit ended navigates nowhere.
   const acceptNavigation = useCallback(
     async (crossesSection: boolean, authority?: SettingsActionAuthority): Promise<boolean> => {
+      const isVisitCurrent = captureSettingsVisit()
       if (!authority) {
-        return !crossesSection || (await confirmDiscardSourceControlAiPromptChanges())
+        if (crossesSection && !(await confirmDiscardSourceControlAiPromptChanges())) {
+          return false
+        }
+        return isVisitCurrent()
       }
       const needsAsk = crossesSection && hasUnsavedSourceControlAiPromptChangesRef.current
       if (needsAsk) {
@@ -94,7 +100,7 @@ export function useSettingsNavigationActions(
           return false
         }
       }
-      if (!authority.isCurrent()) {
+      if (!authority.isCurrent() || !isVisitCurrent()) {
         return false
       }
       if (needsAsk) {
@@ -105,6 +111,7 @@ export function useSettingsNavigationActions(
     },
     [
       applySourceControlAiPromptDiscard,
+      captureSettingsVisit,
       confirmDiscardSourceControlAiPromptChanges,
       hasUnsavedSourceControlAiPromptChangesRef,
       promptDiscardSourceControlAiPromptChanges
@@ -196,7 +203,8 @@ export function useSettingsNavigationActions(
   )
 
   const openComputerUseFromBrowser = useCallback(async () => {
-    if (!(await confirmDiscardSourceControlAiPromptChanges())) {
+    const isVisitCurrent = captureSettingsVisit()
+    if (!(await confirmDiscardSourceControlAiPromptChanges()) || !isVisitCurrent()) {
       return
     }
     cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
@@ -210,6 +218,7 @@ export function useSettingsNavigationActions(
     // Pending refs cannot schedule the jump effect; trigger a render.
     setPendingNavRequestTick((tick) => tick + 1)
   }, [
+    captureSettingsVisit,
     claimDestinationGeneration,
     confirmDiscardSourceControlAiPromptChanges,
     pendingNavSectionRef,

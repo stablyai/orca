@@ -1,7 +1,12 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
+import {
+  GENERAL_SETTING_ANCHORS,
+  GENERAL_SUB_PAGE_ENTRY_ANCHORS,
+  generalSubPageEntryTargetId
+} from '../general/general-setting-anchors'
+import { resolveGeneralSubPage } from '../general/general-sub-pages'
 import { scrollSubsectionIntoView } from './settings-navigation-foundations'
 
 type Box = { top: number; height: number }
@@ -21,7 +26,13 @@ function oneRect(): DOMRectList {
 }
 
 /** A compact sub-page: content scroller, its back row at the top and one target `targetTop` px down. */
-function subPage(options: { clientHeight: number; targetId: string; targetTop: number }) {
+function subPage(options: {
+  clientHeight: number
+  targetId: string
+  targetTop: number
+  targetHeight?: number
+  backRow?: boolean
+}) {
   const container = document.createElement('div')
   Object.defineProperty(container, 'clientHeight', { value: options.clientHeight })
   Object.defineProperty(container, 'scrollHeight', { value: 4000 })
@@ -34,8 +45,9 @@ function subPage(options: { clientHeight: number; targetId: string; targetTop: n
   backRow.getBoundingClientRect = () => rect({ top: 24, height: 28 })
   const target = document.createElement('div')
   target.id = options.targetId
-  target.getBoundingClientRect = () => rect({ top: options.targetTop, height: 60 })
-  container.append(backRow, target)
+  target.getBoundingClientRect = () =>
+    rect({ top: options.targetTop, height: options.targetHeight ?? 60 })
+  container.append(...(options.backRow === false ? [] : [backRow]), target)
   document.body.append(container)
   return { container, scrollTo }
 }
@@ -56,14 +68,65 @@ describe('scrollSubsectionIntoView on a compact sub-page', () => {
     expect(scrollTo).toHaveBeenCalledWith({ top: 134 })
   })
 
-  it('arrives at the top for the sub-page’s own entry row, even when it does not fit below the back row', () => {
+  for (const [page, firstRow] of GENERAL_SUB_PAGE_ENTRY_ANCHORS) {
+    it(`${page}: a hit on the page title arrives at the top, even when its first row does not fit`, () => {
+      const { container, scrollTo } = subPage({
+        clientHeight: 53,
+        targetId: firstRow,
+        targetTop: 76
+      })
+      scrollSubsectionIntoView(generalSubPageEntryTargetId(page), container)
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0 })
+    })
+
+    it(`${page}: an explicit search or deep link to the first row is revealed in a short pane`, () => {
+      // The back row can't fit with this row below it; the row wins and lands inside the 53px pane.
+      const { container, scrollTo } = subPage({
+        clientHeight: 53,
+        targetId: firstRow,
+        targetTop: 76
+      })
+      scrollSubsectionIntoView(firstRow, container)
+      expect(scrollTo).toHaveBeenCalledWith({ top: 60 })
+    })
+
+    it(`${page}: the title target and the first row open the same sub-page`, () => {
+      expect(resolveGeneralSubPage(generalSubPageEntryTargetId(page))).toBe(page)
+      expect(resolveGeneralSubPage(firstRow)).toBe(page)
+    })
+  }
+
+  it('an explicit first row that fits below the back row still arrives at the top', () => {
     const { container, scrollTo } = subPage({
-      clientHeight: 53,
+      clientHeight: 254,
       targetId: GENERAL_SETTING_ANCHORS.formatOnSave,
       targetTop: 76
     })
     scrollSubsectionIntoView(GENERAL_SETTING_ANCHORS.formatOnSave, container)
     expect(scrollTo).toHaveBeenCalledWith({ top: 0 })
+  })
+
+  it('a target taller than the pane keeps the top and the back row once it fills half the pane from there', () => {
+    // The Open in apps row (315px) in a 254px pane, as from the workspace Open in menu's deep link.
+    const { container, scrollTo } = subPage({
+      clientHeight: 254,
+      targetId: 'tall',
+      targetTop: 106,
+      targetHeight: 315
+    })
+    scrollSubsectionIntoView('tall', container)
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0 })
+  })
+
+  it('a taller target that shows less than half the pane from the top is revealed', () => {
+    const { container, scrollTo } = subPage({
+      clientHeight: 254,
+      targetId: 'tall',
+      targetTop: 200,
+      targetHeight: 315
+    })
+    scrollSubsectionIntoView('tall', container)
+    expect(scrollTo).toHaveBeenCalledWith({ top: 184 })
   })
 
   it('scrolls to a non-entry row further down the same sub-page (Auto save delay)', () => {
@@ -74,5 +137,38 @@ describe('scrollSubsectionIntoView on a compact sub-page', () => {
     })
     scrollSubsectionIntoView(GENERAL_SETTING_ANCHORS.autoSaveDelay, container)
     expect(scrollTo).toHaveBeenCalledWith({ top: 749 })
+  })
+
+  it('wide (no back row): a hit on a sub-page title still opens the page at its top', () => {
+    const { container, scrollTo } = subPage({
+      clientHeight: 776,
+      targetId: GENERAL_SETTING_ANCHORS.formatOnSave,
+      targetTop: 55,
+      backRow: false
+    })
+    scrollSubsectionIntoView(generalSubPageEntryTargetId('editor'), container)
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0 })
+  })
+
+  it('wide (no back row): an explicit first-row hit keeps the ordinary 16px offset', () => {
+    const { container, scrollTo } = subPage({
+      clientHeight: 776,
+      targetId: GENERAL_SETTING_ANCHORS.formatOnSave,
+      targetTop: 55,
+      backRow: false
+    })
+    scrollSubsectionIntoView(GENERAL_SETTING_ANCHORS.formatOnSave, container)
+    expect(scrollTo).toHaveBeenCalledWith({ top: 39 })
+  })
+
+  it('wide (no back row): any other row keeps its 16px offset', () => {
+    const { container, scrollTo } = subPage({
+      clientHeight: 776,
+      targetId: GENERAL_SETTING_ANCHORS.autoSaveDelay,
+      targetTop: 400,
+      backRow: false
+    })
+    scrollSubsectionIntoView(GENERAL_SETTING_ANCHORS.autoSaveDelay, container)
+    expect(scrollTo).toHaveBeenCalledWith({ top: 384 })
   })
 })
