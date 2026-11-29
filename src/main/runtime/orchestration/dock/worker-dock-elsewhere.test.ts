@@ -645,6 +645,84 @@ describe('backfilling earlier bot handoffs', () => {
     }
   })
 
+  /** A bot handoff stored straight into the tables, `ago` old (fast enough for whole pages). */
+  function storedBotHandoff(id: string, from: string, ago: number) {
+    const at = Math.floor((Date.now() - ago) / 1000)
+    db.db
+      .prepare(
+        `INSERT INTO messages (id, from_handle, to_handle, subject, type, created_at)
+         VALUES (?, ?, ?, 'Earlier', 'handoff', datetime(?, 'unixepoch'))`
+      )
+      .run(id, from, address(B), at)
+    db.db
+      .prepare(
+        `INSERT INTO bot_requests (message_id, root_key, to_bot_id, purpose, depth, record, created_at)
+         VALUES (?, ?, 'bot-b', 'handoff', 1, '{}', datetime(?, 'unixepoch'))`
+      )
+      .run(id, `root_${id}`, at)
+  }
+  const scanCursor = () =>
+    Number(
+      db.db.prepare('SELECT next_rowid FROM worker_dock_delegation_backfill_scan').get()?.next_rowid
+    )
+
+  it('runs one page with an open island’s first read and each later page on its own turn', async () => {
+    db.db.prepare('DELETE FROM worker_dock_delegation_backfill_scan').run()
+    // Every page renews A's young relation, so each one wakes A's open island.
+    const total = 3 * WORKER_DOCK_BACKFILL_PAGE + 10
+    for (let i = 0; i < total; i++) {
+      storedBotHandoff(`msg_young_${i}`, address(A), 60 * 60_000)
+    }
+    const seen: WorkerDockSnapshot[] = []
+    const stop = subscribeWorkerDock(
+      db,
+      address(A),
+      (value) => seen.push(value),
+      undefined,
+      true,
+      true
+    )
+    const afterFirst = scanCursor()
+    expect(workerDockDelegationsBackfilled(db)).toBe(false)
+    // The island's re-reads and other chats' reads run no further page on this turn; each later
+    // page is the only one its timer turn runs.
+    await microtasks()
+    read(address(C))
+    await microtasks()
+    expect(scanCursor()).toBe(afterFirst)
+    // Each timer turn runs at most one page, and its island re-reads run none.
+    let cursor = afterFirst
+    let pages = 1
+    for (let turn = 0; turn < 50 && !workerDockDelegationsBackfilled(db); turn++) {
+      await vi.advanceTimersToNextTimerAsync()
+      await microtasks()
+      const moved = cursor - scanCursor()
+      expect(moved).toBeLessThanOrEqual(WORKER_DOCK_BACKFILL_PAGE)
+      if (moved > 0) {
+        pages += 1
+      }
+      cursor = scanCursor()
+    }
+    expect(workerDockDelegationsBackfilled(db)).toBe(true)
+    expect(pages).toBe(Math.ceil(total / WORKER_DOCK_BACKFILL_PAGE))
+    expect(relations()).toEqual([expect.objectContaining({ source: A, target: B })])
+    stop()
+  })
+
+  it('wakes no chat for a page holding only older repeats of a pair it already has', () => {
+    db.db.prepare('DELETE FROM worker_dock_delegation_backfill_scan').run()
+    for (let i = 0; i < 10; i++) {
+      storedBotHandoff(`msg_older_${i}`, address(A), 2 * 60 * 60_000)
+    }
+    for (let i = 0; i < WORKER_DOCK_BACKFILL_PAGE; i++) {
+      storedBotHandoff(`msg_newer_${i}`, address(A), 60 * 60_000)
+    }
+    expect(backfillWorkerDockDelegations(db)).toEqual([A])
+    expect(workerDockDelegationsBackfilled(db)).toBe(false)
+    expect(backfillWorkerDockDelegations(db)).toEqual([])
+    expect(workerDockDelegationsBackfilled(db)).toBe(true)
+  })
+
   it('waits for the chats’ lineage, and a current read meanwhile does not count as seeded', () => {
     botRequest(earlierMail(address(A), address(B), DAY))
     db.db.prepare('DELETE FROM worker_dock_delegation_backfill_scan').run()

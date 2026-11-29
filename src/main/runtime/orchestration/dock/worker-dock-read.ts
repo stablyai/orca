@@ -34,7 +34,8 @@ import {
 } from './worker-dock-elsewhere'
 import {
   backfillWorkerDockDelegations,
-  workerDockDelegationsBackfilled
+  workerDockDelegationsBackfilled,
+  workerDockDelegationsBackfillStarted
 } from './worker-dock-delegations'
 import { workerDockDelegationWake } from './worker-dock-delegation-wake'
 
@@ -82,10 +83,10 @@ export function readWorkerDock(
     return readWorkerDockOnce(db, request).snapshot
   }
   const source = workerDockSession(request.party)
-  // The one-time backfill commits on its own, never inside this read's snapshot transaction: one
-  // bounded page here, the rest on later turns.
+  // The one-time backfill commits on its own, never inside this read's snapshot transaction: only
+  // its first bounded page runs here; every later page runs on a later turn, from the wake.
   if (!workerDockDelegationsBackfilled(db)) {
-    if (db.db.isTransaction) {
+    if (db.db.isTransaction || workerDockDelegationsBackfillStarted(db)) {
       workerDockDelegationWake(db).requestBackfill()
     } else {
       const sources = backfillWorkerDockDelegations(db)

@@ -98,14 +98,16 @@ function upsert(
   target: string,
   at: number,
   messageId: string
-): void {
-  db.db
+): boolean {
+  const written = db.db
     .prepare(
       `INSERT INTO worker_dock_delegations(source, target, last_at, message_id) VALUES (?, ?, ?, ?)
        ON CONFLICT(source, target) DO UPDATE SET last_at = excluded.last_at, message_id = excluded.message_id
        WHERE excluded.last_at >= worker_dock_delegations.last_at`
     )
     .run(source, target, at, messageId)
+  // An older repeat of a pair leaves the newer relation as it was: nothing for anyone to re-read.
+  return Number(written.changes) > 0
 }
 
 const pruned = new WeakMap<OrchestrationDb, Map<string, number>>()
@@ -176,6 +178,11 @@ export function workerDockDelegationsBackfilled(db: OrchestrationDb): boolean {
   return done
 }
 
+/** Whether a first backfill page has committed: later pages run only on later turns (the wake's). */
+export function workerDockDelegationsBackfillStarted(db: OrchestrationDb): boolean {
+  return workerDockDelegationsBackfilled(db) || readBackfillScan(db) !== undefined
+}
+
 /**
  * Backfills relations from bot handoff mail of the 30 days before the backfill started, one page of
  * at most WORKER_DOCK_BACKFILL_PAGE bot requests per call (newest first, by rowid, no index to build),
@@ -235,8 +242,13 @@ export function backfillWorkerDockDelegations(
       const source = root(parseOrcaSessionAddress(String(row.from_handle)))
       const target = root(storedRecipient(db, to))
       const at = Date.parse(exposeUtcTimestamp(String(row.created_at)) ?? '')
-      if (source && target && source !== target && Number.isFinite(at)) {
+      if (
+        source &&
+        target &&
+        source !== target &&
+        Number.isFinite(at) &&
         upsert(db, source, target, at, String(row.id))
+      ) {
         sources.add(source)
       }
     }
