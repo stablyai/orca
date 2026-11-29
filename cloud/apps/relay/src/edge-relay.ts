@@ -1286,7 +1286,9 @@ export class EdgeAssignments {
     if (!newest || newest.assignment_epoch === null || newest.assignment_epoch === undefined) { return undefined }
     const epoch = integer(newest, 'assignment_epoch')
     if (epoch <= integer(row, 'assignment_epoch')) { return undefined }
-    if (now - integer(newest, 'last_activity_at') < EDGE_DISPLACER_LIVE_MS) { return undefined }
+    // Not for a pending switch (always): finishing it pushes no devices, so over another account's
+    // object it must reclaim (wipe) whatever that account's liveness.
+    if (!always && now - integer(newest, 'last_activity_at') < EDGE_DISPLACER_LIVE_MS) { return undefined }
     return epoch
   }
 

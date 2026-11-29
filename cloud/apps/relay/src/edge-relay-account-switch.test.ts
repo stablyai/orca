@@ -414,6 +414,24 @@ describe('edge account switch guards', () => {
     expect(relay.assignment?.userId).toBe(FIRST.userId)
   })
 
+  it('a pending switch reclaims with a wiped push even while the other account is live', async () => {
+    const doors = new Set([DOOR])
+    const { edge, relay, raw, advance } = await switchedAway(doors)
+    const live = await edge.moveToEdge(SECOND, 0, 'us-central1', { switchable: false })
+    await raw.query(`UPDATE relay_edge_host_regions SET pending_epoch = ?, pending_cell_url = ? WHERE user_id = ?`, [
+      live.assignmentEpoch + 5,
+      DOOR,
+      FIRST.userId
+    ])
+    relay.pushes.length = 0
+    advance(5_000)
+    const reclaimed = await edge.moveToEdge(FIRST, 0, 'us-central1', { switchable: false })
+    expect(reclaimed.assignmentEpoch).toBe(live.assignmentEpoch + 6)
+    expect(relay.pushes).toHaveLength(1)
+    expect(relay.pushes[0]?.devices).toEqual([])
+    expect(relay.devices).toEqual([])
+  })
+
   it('at most EDGE_DISPLACED_CHECKS_PER_SECOND checks per second per director', async () => {
     const { edge, statements, advance } = await setup()
     await edge.moveToEdge(FIRST, 0, 'us-central1')
