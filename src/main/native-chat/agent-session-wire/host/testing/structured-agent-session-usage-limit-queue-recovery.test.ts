@@ -325,8 +325,14 @@ it('continues a resetless relaunched cut when room follows a day-old unknown spe
   )
 })
 
-it('caps resetless continuations after switch-derived resets', async () => {
+it.each([
+  { name: 'foreground native chat', background: false },
+  { name: 'background chat', background: true }
+])('caps resetless continuations after switch-derived resets in a $name', async ({ background }) => {
   const { current, fence, host, journal, pass, relaunch } = await relaunchedChat(null)
+  if (background) {
+    await current.store.setSessionTabVisibility(SESSION, false, undefined, { background: true })
+  }
 
   for (let count = 0; count < 5; count++) {
     const cut = await journal.reads.usageLimitCut()
