@@ -167,7 +167,9 @@ export function createBrowserScreencastSnapshotCapture(
             sourceSize = captured.getSize()
             const buffer = encodeScreencastCapture(captured, options, quality)
             if (buffer.byteLength > 0) {
-              image = buffer
+              // Avoid copying dedicated large PNG/JPEG allocations while still detaching slices of Node's shared pool.
+              image =
+                buffer.buffer.byteLength === buffer.byteLength ? buffer : new Uint8Array(buffer)
             }
           }
         } catch {
@@ -212,16 +214,17 @@ export function createBrowserScreencastSnapshotCapture(
         if (!data) {
           return
         }
-        const buffer = Buffer.from(data, 'base64')
-        sourceSize = readBrowserScreencastImageSize(buffer, options.format)
-        image =
+        const decoded = Buffer.from(data, 'base64')
+        sourceSize = readBrowserScreencastImageSize(decoded, options.format)
+        const bytes =
           options.hd &&
           sourceSize &&
           (sourceSize.width > options.maxWidth || sourceSize.height > options.maxHeight)
-            ? encodeScreencastCapture(nativeImage.createFromBuffer(buffer), options, quality)
+            ? encodeScreencastCapture(nativeImage.createFromBuffer(decoded), options, quality)
             : options.hd
-              ? fitScreencastImageBytes(buffer, options)
-              : buffer
+              ? fitScreencastImageBytes(decoded, options)
+              : decoded
+        image = bytes.buffer.byteLength === bytes.byteLength ? bytes : new Uint8Array(bytes)
       }
       if (isStale() || image.byteLength === 0) {
         return

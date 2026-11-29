@@ -245,9 +245,6 @@
   "auto.components.PullRequestPage.45877f5089": {
     "ko": "체크를 찾을 수 없습니다."
   },
-  "auto.components.PullRequestPage.4d18310d55": {
-    "ko": "변경된 파일"
-  },
   "auto.components.PullRequestPage.51c65c0265": {
     "ko": "수정할 실패한 체크가 없습니다."
   },
@@ -281,9 +278,6 @@
   "auto.components.PullRequestPage.a053bdd082": {
     "ko": "AI로 실패한 체크 수정"
   },
-  "auto.components.PullRequestPage.a4541fd3db": {
-    "ko": "실패한 체크 수정"
-  },
   "auto.components.PullRequestPage.ae9a38fd4a": {
     "ko": "리뷰어 {{value0}} 삭제"
   },
@@ -304,9 +298,6 @@
   },
   "auto.components.PullRequestPage.e04c027d98": {
     "ko": "체크 세부 정보를 로드하지 못했습니다."
-  },
-  "auto.components.PullRequestPage.eca289e593": {
-    "ko": "병합하려면 등록된 로컬 저장소가 필요합니다."
   },
   "auto.components.PullRequestPage.f119e5f5ef": {
     "ko": "답장"

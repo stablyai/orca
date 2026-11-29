@@ -1458,7 +1458,7 @@ body[data-modal-overlay-open]
   background-color: transparent;
 }
 
-/* Only terminal bodies are translucent; other tabs, empty groups and split gutters keep the old base. */
+/* Only terminal, agent-chat and room bodies are translucent; other tabs, empty groups and split gutters keep the old base. */
 :root:is([data-window-material], [data-theme-background])
   [data-tab-group-body-id]:not([data-translucent-tab-body]),
 :root:is([data-window-material], [data-theme-background]) .tab-group-split-resize-handle {
