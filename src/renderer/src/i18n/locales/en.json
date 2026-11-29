@@ -13588,7 +13588,10 @@
           "liveTabs": "{{value0}} live tabs",
           "livePaneOne": "1 live pane",
           "livePanes": "{{value0}} live panes",
-          "dca6780b3a": "Update remote Orca servers"
+          "dca6780b3a": "Update remote Orca servers",
+          "offlineSummary": "Orca couldn’t reach this server.",
+          "hideDetails": "Hide details",
+          "showDetails": "Show details"
         },
         "RemoteServerUpdateStatus": {
           "checking": "Checking…",

@@ -11,6 +11,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { Progress } from '@/components/ui/progress'
+import { RemoteServerOfflineNote } from './RemoteServerOfflineNote'
 import { useAppStore } from '@/store/index'
 import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { translate } from '@/i18n/i18n'
@@ -60,7 +61,8 @@ function ServerUpdateRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const canUpdate = entry.phase === 'available' || entry.phase === 'failed'
-  const help = entryHelp(entry, t)
+  const offline = entry.phase === 'offline'
+  const help = offline ? null : entryHelp(entry, t)
   return (
     <div className="space-y-2 px-3 py-3">
       <div className="flex items-start gap-3">
@@ -89,6 +91,7 @@ function ServerUpdateRow({
           )}
         />
       ) : null}
+      {offline ? <RemoteServerOfflineNote error={entry.error} /> : null}
       {help ? (
         <p
           className={
