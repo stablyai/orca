@@ -1375,7 +1375,7 @@
                   "tab": "tab1",
                   "leaf": "leaf1",
                   "pty": "ptyServe1",
-                  "title": "Terminal",
+                  "title": "Terminal 1",
                   "tree": "leaf1",
                   "paneTitles": []
                 },
@@ -1384,7 +1384,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal",
+                  "title": "Terminal 2",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -1404,7 +1404,7 @@
                   "tab": "tab1",
                   "leaf": "leaf1",
                   "pty": "ptyServe1",
-                  "title": "Terminal",
+                  "title": "Terminal 1",
                   "tree": "leaf1",
                   "paneTitles": []
                 },
@@ -1413,7 +1413,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal",
+                  "title": "Terminal 2",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -1428,8 +1428,10 @@
                 "activeGroupId",
                 "activeTabId",
                 "activeTabType",
+                "frameSeq",
                 "publicationEpoch",
                 "snapshotVersion",
+                "tabGroupLayout",
                 "tabGroups",
                 "tabs",
                 "worktree"
@@ -1449,7 +1451,7 @@
                   "tab": "tab1",
                   "leaf": "leaf1",
                   "pty": "ptyServe1",
-                  "title": "Terminal",
+                  "title": "Terminal 1",
                   "tree": "leaf1",
                   "paneTitles": []
                 },
@@ -1458,7 +1460,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal",
+                  "title": "Terminal 2",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -1478,7 +1480,7 @@
                   "tab": "tab1",
                   "leaf": "leaf1",
                   "pty": "ptyServe1",
-                  "title": "Terminal",
+                  "title": "Terminal 1",
                   "tree": "leaf1",
                   "paneTitles": []
                 },
@@ -1487,7 +1489,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal",
+                  "title": "Terminal 2",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -1498,381 +1500,13 @@
             "step": "phone renames the first",
             "reply": {
               "ok": true,
-              "fields": ["rename"]
+              "fields": ["frameSeq", "rename"]
             },
             "phone": {
               "activeTab": "tab1",
               "groups": [
                 {
                   "tabs": ["tab1", "tab2"],
-                  "active": "tab1"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab1",
-                  "leaf": "leaf1",
-                  "pty": "ptyServe1",
-                  "title": "phone-renamed",
-                  "tree": "leaf1",
-                  "paneTitles": []
-                },
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal",
-                  "tree": "leaf2",
-                  "paneTitles": []
-                }
-              ]
-            },
-            "server": {
-              "activeTab": "tab1",
-              "groups": [
-                {
-                  "tabs": ["tab1", "tab2"],
-                  "active": "tab1"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab1",
-                  "leaf": "leaf1",
-                  "pty": "ptyServe1",
-                  "title": "phone-renamed",
-                  "tree": "leaf1",
-                  "paneTitles": []
-                },
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal",
-                  "tree": "leaf2",
-                  "paneTitles": []
-                }
-              ]
-            }
-          },
-          {
-            "step": "phone focuses the second",
-            "reply": {
-              "ok": true,
-              "fields": ["focus"]
-            },
-            "phone": {
-              "activeTab": "tab1",
-              "groups": [
-                {
-                  "tabs": ["tab1", "tab2"],
-                  "active": "tab1"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab1",
-                  "leaf": "leaf1",
-                  "pty": "ptyServe1",
-                  "title": "phone-renamed",
-                  "tree": "leaf1",
-                  "paneTitles": []
-                },
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal",
-                  "tree": "leaf2",
-                  "paneTitles": []
-                }
-              ]
-            },
-            "server": {
-              "activeTab": "tab1",
-              "groups": [
-                {
-                  "tabs": ["tab1", "tab2"],
-                  "active": "tab1"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab1",
-                  "leaf": "leaf1",
-                  "pty": "ptyServe1",
-                  "title": "phone-renamed",
-                  "tree": "leaf1",
-                  "paneTitles": []
-                },
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal",
-                  "tree": "leaf2",
-                  "paneTitles": []
-                }
-              ]
-            }
-          },
-          {
-            "step": "host pins the second",
-            "phone": {
-              "activeTab": "tab1",
-              "groups": [
-                {
-                  "tabs": ["tab1", "tab2"],
-                  "active": "tab1"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab1",
-                  "leaf": "leaf1",
-                  "pty": "ptyServe1",
-                  "title": "phone-renamed",
-                  "tree": "leaf1",
-                  "paneTitles": []
-                },
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal",
-                  "pinned": true,
-                  "tree": "leaf2",
-                  "paneTitles": []
-                }
-              ]
-            },
-            "server": {
-              "activeTab": "tab1",
-              "groups": [
-                {
-                  "tabs": ["tab1", "tab2"],
-                  "active": "tab1"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab1",
-                  "leaf": "leaf1",
-                  "pty": "ptyServe1",
-                  "title": "phone-renamed",
-                  "tree": "leaf1",
-                  "paneTitles": []
-                },
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal",
-                  "pinned": true,
-                  "tree": "leaf2",
-                  "paneTitles": []
-                }
-              ]
-            }
-          },
-          {
-            "step": "phone closes the pinned tab",
-            "reply": {
-              "ok": false,
-              "error": "terminal_tab_pinned"
-            },
-            "phone": {
-              "activeTab": "tab1",
-              "groups": [
-                {
-                  "tabs": ["tab1", "tab2"],
-                  "active": "tab1"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab1",
-                  "leaf": "leaf1",
-                  "pty": "ptyServe1",
-                  "title": "phone-renamed",
-                  "tree": "leaf1",
-                  "paneTitles": []
-                },
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal",
-                  "pinned": true,
-                  "tree": "leaf2",
-                  "paneTitles": []
-                }
-              ]
-            },
-            "server": {
-              "activeTab": "tab1",
-              "groups": [
-                {
-                  "tabs": ["tab1", "tab2"],
-                  "active": "tab1"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab1",
-                  "leaf": "leaf1",
-                  "pty": "ptyServe1",
-                  "title": "phone-renamed",
-                  "tree": "leaf1",
-                  "paneTitles": []
-                },
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal",
-                  "pinned": true,
-                  "tree": "leaf2",
-                  "paneTitles": []
-                }
-              ]
-            }
-          },
-          {
-            "step": "phone opens a file",
-            "reply": {
-              "ok": true,
-              "fields": ["kind", "opened", "relativePath", "worktree"]
-            },
-            "phone": {
-              "activeTab": "tab1",
-              "groups": [
-                {
-                  "tabs": ["tab1", "tab2", "tab3"],
-                  "active": "tab1"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab1",
-                  "leaf": "leaf1",
-                  "pty": "ptyServe1",
-                  "title": "phone-renamed",
-                  "tree": "leaf1",
-                  "paneTitles": []
-                },
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal",
-                  "pinned": true,
-                  "tree": "leaf2",
-                  "paneTitles": []
-                },
-                {
-                  "type": "markdown",
-                  "tab": "tab3",
-                  "title": "README.md"
-                }
-              ]
-            },
-            "server": {
-              "activeTab": "tab1",
-              "groups": [
-                {
-                  "tabs": ["tab1", "tab2", "tab3"],
-                  "active": "tab1"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab1",
-                  "leaf": "leaf1",
-                  "pty": "ptyServe1",
-                  "title": "phone-renamed",
-                  "tree": "leaf1",
-                  "paneTitles": []
-                },
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal",
-                  "pinned": true,
-                  "tree": "leaf2",
-                  "paneTitles": []
-                },
-                {
-                  "type": "markdown",
-                  "tab": "tab3",
-                  "title": "README.md"
-                }
-              ]
-            }
-          },
-          {
-            "step": "phone reconnects after a server restart",
-            "snapshotBefore": {
-              "activeTab": "tab1",
-              "groups": [
-                {
-                  "tabs": ["tab1", "tab2", "tab3"],
-                  "active": "tab1"
-                }
-              ],
-              "rows": [
-                {
-                  "type": "terminal",
-                  "tab": "tab1",
-                  "leaf": "leaf1",
-                  "pty": "ptyServe1",
-                  "title": "phone-renamed",
-                  "tree": "leaf1",
-                  "paneTitles": []
-                },
-                {
-                  "type": "terminal",
-                  "tab": "tab2",
-                  "leaf": "leaf2",
-                  "pty": "ptyServe2",
-                  "title": "Terminal",
-                  "pinned": true,
-                  "tree": "leaf2",
-                  "paneTitles": []
-                },
-                {
-                  "type": "markdown",
-                  "tab": "tab3",
-                  "title": "README.md"
-                }
-              ]
-            },
-            "snapshotAfter": {
-              "activeTab": "tab1",
-              "groups": [
-                {
-                  "tabs": ["tab1", "tab2", "tab3"],
                   "active": "tab1"
                 }
               ],
@@ -1892,8 +1526,376 @@
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
                   "title": "Terminal 2",
+                  "tree": "leaf2",
+                  "paneTitles": []
+                }
+              ]
+            },
+            "server": {
+              "activeTab": "tab1",
+              "groups": [
+                {
+                  "tabs": ["tab1", "tab2"],
+                  "active": "tab1"
+                }
+              ],
+              "rows": [
+                {
+                  "type": "terminal",
+                  "tab": "tab1",
+                  "leaf": "leaf1",
+                  "pty": "ptyServe1",
+                  "title": "phone-renamed",
+                  "tree": "leaf1",
+                  "paneTitles": []
+                },
+                {
+                  "type": "terminal",
+                  "tab": "tab2",
+                  "leaf": "leaf2",
+                  "pty": "ptyServe2",
+                  "title": "Terminal 2",
+                  "tree": "leaf2",
+                  "paneTitles": []
+                }
+              ]
+            }
+          },
+          {
+            "step": "phone focuses the second",
+            "reply": {
+              "ok": true,
+              "fields": ["focus", "frameSeq"]
+            },
+            "phone": {
+              "activeTab": "tab1",
+              "groups": [
+                {
+                  "tabs": ["tab1", "tab2"],
+                  "active": "tab1"
+                }
+              ],
+              "rows": [
+                {
+                  "type": "terminal",
+                  "tab": "tab1",
+                  "leaf": "leaf1",
+                  "pty": "ptyServe1",
+                  "title": "phone-renamed",
+                  "tree": "leaf1",
+                  "paneTitles": []
+                },
+                {
+                  "type": "terminal",
+                  "tab": "tab2",
+                  "leaf": "leaf2",
+                  "pty": "ptyServe2",
+                  "title": "Terminal 2",
+                  "tree": "leaf2",
+                  "paneTitles": []
+                }
+              ]
+            },
+            "server": {
+              "activeTab": "tab1",
+              "groups": [
+                {
+                  "tabs": ["tab1", "tab2"],
+                  "active": "tab1"
+                }
+              ],
+              "rows": [
+                {
+                  "type": "terminal",
+                  "tab": "tab1",
+                  "leaf": "leaf1",
+                  "pty": "ptyServe1",
+                  "title": "phone-renamed",
+                  "tree": "leaf1",
+                  "paneTitles": []
+                },
+                {
+                  "type": "terminal",
+                  "tab": "tab2",
+                  "leaf": "leaf2",
+                  "pty": "ptyServe2",
+                  "title": "Terminal 2",
+                  "tree": "leaf2",
+                  "paneTitles": []
+                }
+              ]
+            }
+          },
+          {
+            "step": "host pins the second",
+            "phone": {
+              "activeTab": "tab1",
+              "groups": [
+                {
+                  "tabs": ["tab2", "tab1"],
+                  "active": "tab1"
+                }
+              ],
+              "rows": [
+                {
+                  "type": "terminal",
+                  "tab": "tab2",
+                  "leaf": "leaf2",
+                  "pty": "ptyServe2",
+                  "title": "Terminal 2",
                   "pinned": true,
                   "tree": "leaf2",
+                  "paneTitles": []
+                },
+                {
+                  "type": "terminal",
+                  "tab": "tab1",
+                  "leaf": "leaf1",
+                  "pty": "ptyServe1",
+                  "title": "phone-renamed",
+                  "tree": "leaf1",
+                  "paneTitles": []
+                }
+              ]
+            },
+            "server": {
+              "activeTab": "tab1",
+              "groups": [
+                {
+                  "tabs": ["tab2", "tab1"],
+                  "active": "tab1"
+                }
+              ],
+              "rows": [
+                {
+                  "type": "terminal",
+                  "tab": "tab2",
+                  "leaf": "leaf2",
+                  "pty": "ptyServe2",
+                  "title": "Terminal 2",
+                  "pinned": true,
+                  "tree": "leaf2",
+                  "paneTitles": []
+                },
+                {
+                  "type": "terminal",
+                  "tab": "tab1",
+                  "leaf": "leaf1",
+                  "pty": "ptyServe1",
+                  "title": "phone-renamed",
+                  "tree": "leaf1",
+                  "paneTitles": []
+                }
+              ]
+            }
+          },
+          {
+            "step": "phone closes the pinned tab",
+            "reply": {
+              "ok": false,
+              "error": "terminal_tab_pinned"
+            },
+            "phone": {
+              "activeTab": "tab1",
+              "groups": [
+                {
+                  "tabs": ["tab2", "tab1"],
+                  "active": "tab1"
+                }
+              ],
+              "rows": [
+                {
+                  "type": "terminal",
+                  "tab": "tab2",
+                  "leaf": "leaf2",
+                  "pty": "ptyServe2",
+                  "title": "Terminal 2",
+                  "pinned": true,
+                  "tree": "leaf2",
+                  "paneTitles": []
+                },
+                {
+                  "type": "terminal",
+                  "tab": "tab1",
+                  "leaf": "leaf1",
+                  "pty": "ptyServe1",
+                  "title": "phone-renamed",
+                  "tree": "leaf1",
+                  "paneTitles": []
+                }
+              ]
+            },
+            "server": {
+              "activeTab": "tab1",
+              "groups": [
+                {
+                  "tabs": ["tab2", "tab1"],
+                  "active": "tab1"
+                }
+              ],
+              "rows": [
+                {
+                  "type": "terminal",
+                  "tab": "tab2",
+                  "leaf": "leaf2",
+                  "pty": "ptyServe2",
+                  "title": "Terminal 2",
+                  "pinned": true,
+                  "tree": "leaf2",
+                  "paneTitles": []
+                },
+                {
+                  "type": "terminal",
+                  "tab": "tab1",
+                  "leaf": "leaf1",
+                  "pty": "ptyServe1",
+                  "title": "phone-renamed",
+                  "tree": "leaf1",
+                  "paneTitles": []
+                }
+              ]
+            }
+          },
+          {
+            "step": "phone opens a file",
+            "reply": {
+              "ok": true,
+              "fields": ["frameSeq", "kind", "opened", "relativePath", "worktree"]
+            },
+            "phone": {
+              "activeTab": "tab1",
+              "groups": [
+                {
+                  "tabs": ["tab2", "tab1", "tab3"],
+                  "active": "tab1"
+                }
+              ],
+              "rows": [
+                {
+                  "type": "terminal",
+                  "tab": "tab2",
+                  "leaf": "leaf2",
+                  "pty": "ptyServe2",
+                  "title": "Terminal 2",
+                  "pinned": true,
+                  "tree": "leaf2",
+                  "paneTitles": []
+                },
+                {
+                  "type": "terminal",
+                  "tab": "tab1",
+                  "leaf": "leaf1",
+                  "pty": "ptyServe1",
+                  "title": "phone-renamed",
+                  "tree": "leaf1",
+                  "paneTitles": []
+                },
+                {
+                  "type": "markdown",
+                  "tab": "tab3",
+                  "title": "README.md"
+                }
+              ]
+            },
+            "server": {
+              "activeTab": "tab1",
+              "groups": [
+                {
+                  "tabs": ["tab2", "tab1", "tab3"],
+                  "active": "tab1"
+                }
+              ],
+              "rows": [
+                {
+                  "type": "terminal",
+                  "tab": "tab2",
+                  "leaf": "leaf2",
+                  "pty": "ptyServe2",
+                  "title": "Terminal 2",
+                  "pinned": true,
+                  "tree": "leaf2",
+                  "paneTitles": []
+                },
+                {
+                  "type": "terminal",
+                  "tab": "tab1",
+                  "leaf": "leaf1",
+                  "pty": "ptyServe1",
+                  "title": "phone-renamed",
+                  "tree": "leaf1",
+                  "paneTitles": []
+                },
+                {
+                  "type": "markdown",
+                  "tab": "tab3",
+                  "title": "README.md"
+                }
+              ]
+            }
+          },
+          {
+            "step": "phone reconnects after a server restart",
+            "snapshotBefore": {
+              "activeTab": "tab1",
+              "groups": [
+                {
+                  "tabs": ["tab2", "tab1", "tab3"],
+                  "active": "tab1"
+                }
+              ],
+              "rows": [
+                {
+                  "type": "terminal",
+                  "tab": "tab2",
+                  "leaf": "leaf2",
+                  "pty": "ptyServe2",
+                  "title": "Terminal 2",
+                  "pinned": true,
+                  "tree": "leaf2",
+                  "paneTitles": []
+                },
+                {
+                  "type": "terminal",
+                  "tab": "tab1",
+                  "leaf": "leaf1",
+                  "pty": "ptyServe1",
+                  "title": "phone-renamed",
+                  "tree": "leaf1",
+                  "paneTitles": []
+                },
+                {
+                  "type": "markdown",
+                  "tab": "tab3",
+                  "title": "README.md"
+                }
+              ]
+            },
+            "snapshotAfter": {
+              "activeTab": "tab1",
+              "groups": [
+                {
+                  "tabs": ["tab2", "tab1", "tab3"],
+                  "active": "tab1"
+                }
+              ],
+              "rows": [
+                {
+                  "type": "terminal",
+                  "tab": "tab2",
+                  "leaf": "leaf2",
+                  "pty": "ptyServe2",
+                  "title": "Terminal 2",
+                  "pinned": true,
+                  "tree": "leaf2",
+                  "paneTitles": []
+                },
+                {
+                  "type": "terminal",
+                  "tab": "tab1",
+                  "leaf": "leaf1",
+                  "pty": "ptyServe1",
+                  "title": "phone-renamed",
+                  "tree": "leaf1",
                   "paneTitles": []
                 },
                 {
@@ -1918,7 +1920,7 @@
             "step": "phone closes the first terminal",
             "reply": {
               "ok": true,
-              "fields": ["close"]
+              "fields": ["close", "frameSeq"]
             },
             "phone": {
               "activeTab": "tab2",
@@ -1980,6 +1982,7 @@
           "activeTabType",
           "publicationEpoch",
           "snapshotVersion",
+          "tabGroupLayout",
           "tabGroups",
           "tabs",
           "type",
@@ -1998,6 +2001,7 @@
           "startupCwd",
           "status",
           "terminal",
+          "terminalTheme",
           "title",
           "type"
         ]
@@ -2953,6 +2957,7 @@
                 "activeGroupId",
                 "activeTabId",
                 "activeTabType",
+                "frameSeq",
                 "publicationEpoch",
                 "snapshotVersion",
                 "tabGroupLayout",
@@ -3024,7 +3029,7 @@
             "step": "phone renames the first",
             "reply": {
               "ok": true,
-              "fields": ["rename"]
+              "fields": ["frameSeq", "rename"]
             },
             "phone": {
               "activeTab": "tab1",
@@ -3089,7 +3094,7 @@
             "step": "phone focuses the second",
             "reply": {
               "ok": true,
-              "fields": ["focus"]
+              "fields": ["focus", "frameSeq"]
             },
             "phone": {
               "activeTab": "tab1",
@@ -3284,7 +3289,7 @@
             "step": "phone opens a file",
             "reply": {
               "ok": true,
-              "fields": ["kind", "opened", "relativePath", "worktree"]
+              "fields": ["frameSeq", "kind", "opened", "relativePath", "worktree"]
             },
             "phone": {
               "activeTab": "tab1",
@@ -3444,7 +3449,7 @@
             "step": "phone closes the first terminal",
             "reply": {
               "ok": true,
-              "fields": ["close"]
+              "fields": ["close", "frameSeq"]
             },
             "phone": {
               "activeTab": "tab2",
@@ -3529,6 +3534,220 @@
           "title",
           "type"
         ]
+      }
+    },
+    "serve-restart-keeps-@@-terminals.layout-owner": {
+      "linux": {
+        "created": {
+          "cli": "pty@@1",
+          "serve": "tab3"
+        },
+        "before": {
+          "server": {
+            "activeTab": "tab1",
+            "groups": [
+              {
+                "tabs": ["tab1", "tab2", "tab3"],
+                "active": "tab1"
+              }
+            ],
+            "rows": [
+              {
+                "type": "terminal",
+                "tab": "tab1",
+                "leaf": "leaf1",
+                "pty": "ptyServe1",
+                "title": "Terminal 1",
+                "tree": "leaf1",
+                "paneTitles": []
+              },
+              {
+                "type": "terminal",
+                "tab": "tab2",
+                "leaf": "leaf2",
+                "pty": "pty@@1",
+                "title": "cli-created",
+                "tree": "leaf2",
+                "paneTitles": []
+              },
+              {
+                "type": "terminal",
+                "tab": "tab3",
+                "leaf": "leaf3",
+                "pty": "ptyServe2",
+                "title": "Terminal 3",
+                "tree": "leaf3",
+                "paneTitles": []
+              }
+            ]
+          },
+          "terminals": [
+            {
+              "tab": "tab2",
+              "leaf": "leaf2",
+              "pty": "pty@@1",
+              "title": "cli-created"
+            },
+            {
+              "tab": "tab1",
+              "leaf": "leaf1",
+              "pty": "ptyServe1",
+              "title": "Terminal 1"
+            },
+            {
+              "tab": "tab3",
+              "leaf": "leaf3",
+              "pty": "ptyServe2",
+              "title": "Terminal 3"
+            }
+          ],
+          "published": {
+            "groups": [["tab1", "tab2", "tab3"]],
+            "tabs": [
+              {
+                "tab": "tab1",
+                "kind": "terminal",
+                "customTitle": null,
+                "tree": "leaf1",
+                "panes": [
+                  {
+                    "leaf": "leaf1",
+                    "pty": "ptyServe1"
+                  }
+                ]
+              },
+              {
+                "tab": "tab2",
+                "kind": "terminal",
+                "customTitle": "cli-created",
+                "tree": "leaf2",
+                "panes": [
+                  {
+                    "leaf": "leaf2",
+                    "pty": "pty@@1"
+                  }
+                ]
+              },
+              {
+                "tab": "tab3",
+                "kind": "terminal",
+                "customTitle": null,
+                "tree": "leaf3",
+                "panes": [
+                  {
+                    "leaf": "leaf3",
+                    "pty": "ptyServe2"
+                  }
+                ]
+              }
+            ]
+          },
+          "desktopTabs": 3,
+          "desktopPanes": 1
+        },
+        "after": {
+          "server": {
+            "activeTab": "<first listed>",
+            "groups": [
+              {
+                "active": "<desktop tab or first listed>",
+                "tabs": ["tab1", "tab2", "tab3"]
+              }
+            ],
+            "rows": [
+              {
+                "type": "terminal",
+                "tab": "tab1",
+                "leaf": "leaf1",
+                "pty": "ptyServe1",
+                "title": "Terminal <position>",
+                "tree": "leaf1",
+                "paneTitles": []
+              },
+              {
+                "type": "terminal",
+                "tab": "tab2",
+                "leaf": "leaf2",
+                "pty": "pty@@1",
+                "title": "cli-created",
+                "tree": "leaf2",
+                "paneTitles": []
+              },
+              {
+                "type": "terminal",
+                "tab": "tab3",
+                "leaf": "leaf3",
+                "pty": "ptyServe2",
+                "title": "Terminal <position>",
+                "tree": "leaf3",
+                "paneTitles": []
+              }
+            ]
+          },
+          "terminals": [
+            {
+              "tab": "tab2",
+              "leaf": "leaf2",
+              "pty": "pty@@1",
+              "title": "cli-created"
+            },
+            {
+              "tab": "tab1",
+              "leaf": "leaf1",
+              "pty": "ptyServe1",
+              "title": "Terminal 1"
+            },
+            {
+              "tab": "tab3",
+              "leaf": "leaf3",
+              "pty": "ptyServe2",
+              "title": "Terminal 3"
+            }
+          ],
+          "published": {
+            "groups": [["tab1", "tab2", "tab3"]],
+            "tabs": [
+              {
+                "tab": "tab1",
+                "kind": "terminal",
+                "customTitle": null,
+                "tree": "leaf1",
+                "panes": [
+                  {
+                    "leaf": "leaf1",
+                    "pty": "ptyServe1"
+                  }
+                ]
+              },
+              {
+                "tab": "tab2",
+                "kind": "terminal",
+                "customTitle": "cli-created",
+                "tree": "leaf2",
+                "panes": [
+                  {
+                    "leaf": "leaf2",
+                    "pty": "pty@@1"
+                  }
+                ]
+              },
+              {
+                "tab": "tab3",
+                "kind": "terminal",
+                "customTitle": null,
+                "tree": "leaf3",
+                "panes": [
+                  {
+                    "leaf": "leaf3",
+                    "pty": "ptyServe2"
+                  }
+                ]
+              }
+            ]
+          },
+          "desktopTabs": 3,
+          "desktopPanes": 1
+        }
       }
     }
   }

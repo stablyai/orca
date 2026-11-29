@@ -20,7 +20,6 @@ import type { RuntimeCapability } from '../../src/shared/remote-runtime/protocol
 import type { RuntimeMobileSessionTabsResult } from '../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeTerminalListResult } from '../../src/shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeWorktreePsSummary } from '../../src/shared/worktree/catalog/runtime-worktree-contracts'
-import { knownSwitchOnFailure } from './helpers/layout-owner-known-failure'
 import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
 
 /** What mobile-android-v0.0.52 advertises (its mobile-runtime-client-capabilities.ts). */
@@ -111,8 +110,6 @@ for (const server of SERVERS) {
   }, testInfo) => {
     test.skip(server.kind === 'orcad' && !orcadNodeExecutable(), 'out/orcad is not built')
     test.setTimeout(240_000)
-    // C6: the server's own view loses its active tab once the phone acts; the baseline holds the old server's tab1.
-    knownSwitchOnFailure('C6 (L311)')
     const oracleHost = await startHeadlessOracleHost(server.kind, { mobilePairing: true })
     const host = {
       client: cliClient(oracleHost),
