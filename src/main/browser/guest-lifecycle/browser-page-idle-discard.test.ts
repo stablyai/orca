@@ -122,17 +122,18 @@ describe('urgent discard under memory pressure', () => {
     expect(vi.getTimerCount()).toBe(timers)
   })
 
-  it('lets a duplicate refusal of an urgent free near the deadline end that hidden episode', () => {
+  it('never lets a late duplicate refusal of an urgent free settle the normal attempt after it', () => {
     report('page', 1, false)
     vi.advanceTimersByTime(4 * HOUR - 30_000)
     level = 'critical'
     tick()
     expect(sentIds()).toEqual(['page'])
-    const token = sent[0]!.policyToken
-    scheduler.refuse('page', 1, token)
+    const urgentToken = sent[0]!.policyToken
+    scheduler.refuse('page', 1, urgentToken)
     vi.advanceTimersByTime(MIN)
-    // The renderer's own refusal of the same request arrives late; no second attempt was sent to catch it.
-    scheduler.refuse('page', 1, token)
-    expect(sentIds()).toEqual(['page'])
+    expect(sentIds()).toEqual(['page', 'page'])
+    // Main and the renderer each refuse; the renderer's copy arrives after the normal request went out.
+    scheduler.refuse('page', 1, urgentToken)
+    expect(scheduler.admit('page', 1, sent[1]!.policyToken)).toBe(true)
   })
 })

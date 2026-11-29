@@ -61,6 +61,7 @@ export function createBrowserPageIdleDiscard(sources: {
   const dispatch = (pageId: string, episode: IdleDiscardEpisode, urgent: boolean): void => {
     episode.consumed = true
     episode.urgent = urgent
+    episode.attempt += 1
     pending.set(episode.guestId, { episode, retired: false })
     try {
       episode.send({
@@ -68,7 +69,11 @@ export function createBrowserPageIdleDiscard(sources: {
         webContentsId: episode.guestId,
         generation: episode.generation,
         visible: false,
-        policyToken: { rendererId: episode.rendererId, generation: episode.generation }
+        policyToken: {
+          rendererId: episode.rendererId,
+          generation: episode.generation,
+          attempt: episode.attempt
+        }
       })
     } catch {
       pending.delete(episode.guestId)
@@ -115,6 +120,7 @@ export function createBrowserPageIdleDiscard(sources: {
       episode.guestId === guestId &&
       episode.rendererId === token.rendererId &&
       episode.generation === token.generation &&
+      episode.attempt === token.attempt &&
       pending.get(guestId)?.episode === episode &&
       !pending.get(guestId)?.retired
       ? episode
@@ -167,6 +173,7 @@ export function createBrowserPageIdleDiscard(sources: {
         consumed: sameVisibility && previous?.consumed === true,
         urgent: false,
         urgentRefused: sameVisibility && previous?.urgentRefused === true,
+        attempt: previous?.attempt ?? 0,
         send
       }
       pages.set(report.browserPageId, episode)
@@ -205,14 +212,8 @@ export function createBrowserPageIdleDiscard(sources: {
       const episode = matches(pageId, guestId, token)
       if (episode) {
         removeRequest(episode)
-        // A protection that refuses an urgent free may lift, so the page keeps a Memory Saver deadline
-        // still a minute off. Nearer than that, this refusal is that attempt: main and the renderer each
-        // send one, and the second must not match a new request.
-        if (
-          episode.urgent &&
-          episode.hiddenAt !== null &&
-          episode.hiddenAt + policy.idleMs - sources.now() > 60_000
-        ) {
+        // A protection that refuses an urgent free may lift; the page keeps its Memory Saver deadline.
+        if (episode.urgent) {
           episode.consumed = false
           episode.urgent = false
           episode.urgentRefused = true
