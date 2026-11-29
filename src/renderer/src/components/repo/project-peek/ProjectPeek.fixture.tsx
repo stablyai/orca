@@ -15,7 +15,7 @@ const avatar = {
 
 const githubRepo: Repo = {
   id: 'orca',
-  path: '/Users/nwparker/orca/workspaces/orca/sidebar-squashed',
+  path: '/Users/xxxxxxxx/orca/workspaces/orca/sidebar-squashed',
   displayName: 'orca',
   badgeColor: '#8b5cf6',
   repoIcon: avatar,
@@ -32,7 +32,7 @@ const githubRepo: Repo = {
 const forkRepo: Repo = {
   ...githubRepo,
   id: 'pi-mono',
-  path: '/Users/nwparker/code/pi-mono',
+  path: '/Users/xxxxxxxx/code/pi-mono',
   displayName: 'pi-mono',
   badgeColor: '#737373',
   repoIcon: null,
@@ -63,7 +63,7 @@ const gitlabRepo: Repo = {
 
 const folderRepo: Repo = {
   id: 'notes',
-  path: '/Users/nwparker/Documents/notes',
+  path: '/Users/xxxxxxxx/Documents/notes',
   displayName: 'notes',
   badgeColor: '#737373',
   repoIcon: { type: 'emoji', emoji: '📝' },
@@ -73,7 +73,7 @@ const folderRepo: Repo = {
 
 const longRepo: Repo = {
   id: 'long',
-  path: '/Users/nwparker/orca/workspaces/orca-internal/customer-onboarding-flow-redesign-with-billing-migration',
+  path: '/Users/xxxxxxxx/orca/workspaces/orca-internal/customer-onboarding-flow-redesign-with-billing-migration',
   displayName: 'customer-onboarding-flow-redesign-with-billing-migration',
   badgeColor: '#0ea5e9',
   repoIcon: { type: 'lucide', name: 'Rocket' },
@@ -88,7 +88,7 @@ const longRepo: Repo = {
 
 const lettersRepo: Repo = {
   id: 'orca-internal',
-  path: '/Users/nwparker/code/orca-internal',
+  path: '/Users/xxxxxxxx/code/orca-internal',
   displayName: 'orca-internal',
   badgeColor: '#737373',
   repoIcon: { type: 'letters', text: 'OI' },
