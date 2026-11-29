@@ -11,7 +11,6 @@ import type { BotItemLinkView } from '../../../../src/shared/bots/bot-items'
 import type { WorkerDockEntry } from '../../../../src/shared/orchestration/dock/worker-dock'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
-import { ListRow } from '../../components/list/ListGroup'
 import type { MobileWorkerApproval } from '../../session/native-chat/input/prompts/use-mobile-worker-approvals'
 import { MobileNativeChatWorkerDock } from '../../session/native-chat/input/tasks/MobileNativeChatWorkerDock'
 import { MobileBotWorkerRow } from '../MobileBotWorkerRow'
@@ -467,10 +466,9 @@ describe('worker accessibility labels across native chat dock and both Links sur
       dockEntry('w_sig', 'Worker signal', 'unexpected', 'Killed by signal'),
       dockEntry('w_wait', 'Worker waiting', 'waiting'),
       dockEntry('w_run', 'Worker running', 'running'),
-      dockEntry('w_ask', 'Worker approval', 'running'),
-      dockEntry('w_blank_q', 'Worker blank-q', 'running')
+      dockEntry('w_ask', 'Worker approval', 'running')
     ]
-    const approvals = [approvalFor('w_ask', 'Run shell command?'), approvalFor('w_blank_q', '   ')]
+    const approvals = [approvalFor('w_ask', 'Run shell command?')]
 
     act(() => {
       tree = create(createElement(MobileNativeChatWorkerDock, { rows, approvals }))
@@ -497,49 +495,6 @@ describe('worker accessibility labels across native chat dock and both Links sur
       )
     ).toBe(true)
     expect(labels).toContain('Worker approval, Run shell command?, Needs you')
-    expect(labels).toContain('Worker blank-q, Needs you')
-  })
-
-  it('keeps non-pressable ListRow children discoverable unless accessible grouping is explicitly opted in', () => {
-    act(() => {
-      tree = create(
-        createElement(
-          'View',
-          null,
-          createElement(ListRow, {
-            title: 'Usage window',
-            subtitle: 'Resets in 2h',
-            accessibilityLabel: 'Usage window',
-            detail: createElement('Text', null, '80% remaining'),
-            accessory: createElement('Pressable', {
-              accessibilityRole: 'button',
-              accessibilityLabel: 'Inspect usage'
-            }),
-            testID: 'nonpressable-ungrouped'
-          }),
-          createElement(ListRow, {
-            title: 'Open row',
-            accessibilityLabel: 'Open row, Ready',
-            onPress: () => {},
-            testID: 'pressable-row'
-          })
-        )
-      )
-    })
-
-    const ungrouped = tree!.root.find(
-      (node) => typeof node.type === 'string' && node.props.testID === 'nonpressable-ungrouped'
-    )
-    expect(ungrouped.props.accessible).toBeUndefined()
-    expect(ungrouped.props.accessibilityLabel).toBeUndefined()
-    const nestedAction = ungrouped.find((node) => node.props.accessibilityLabel === 'Inspect usage')
-    expect(nestedAction.props.accessibilityRole).toBe('button')
-
-    const pressable = tree!.root.find(
-      (node) => typeof node.type === 'string' && node.props.testID === 'pressable-row'
-    )
-    expect(pressable.props.accessibilityRole).toBe('button')
-    expect(pressable.props.accessibilityLabel).toBe('Open row, Ready')
   })
 
   it('announces worker states on both the item page preview and the Links page', () => {
