@@ -7,12 +7,12 @@ import { notify } from '../host-bridge/host-notify'
 import { attachSurfaceMouseClickDragHandler } from './mouse-click-drag'
 import { routeScrollLines, shouldRouteScrollToTerminalInput } from './mouse-input-encoding'
 import {
-  COAST_FRICTION,
-  COAST_MIN_VEL,
-  RELEASE_VELOCITY_MAX_AGE_MS,
   applyNormalBufferScrollDelta,
   enqueueNormalBufferScrollDelta,
-  resetSmoothScrollOffset
+  resetSmoothScrollOffset,
+  COAST_FRICTION,
+  COAST_MIN_VEL,
+  RELEASE_VELOCITY_MAX_AGE_MS
 } from '../viewport/normal-buffer-smooth-scroll'
 import { dispatcherShouldBlockSurface } from './tap-dispatch'
 import { applyTextScale } from '../viewport/text-scaling'
