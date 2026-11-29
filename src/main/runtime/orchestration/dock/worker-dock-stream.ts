@@ -268,6 +268,7 @@ export function subscribeWorkerDock(
       unwatchDb()
       unwatchActivity?.()
       unwatchElsewhere?.()
+      elsewhereActivity?.release()
       clearTimeout(expiry)
       clearTimeout(elsewhereExpiry)
       clearTimeout(aging)

@@ -28,27 +28,37 @@ type Candidate = {
   dispatchId: string
   state: string
   changedAt: number | null
+  /** Where it runs: a resumed worker moves to another pane while it stays ready. */
+  binding: string
 }
 
-/** Running workers of the chats `source` handed work to that its relations count (before aging). */
-function readCandidates(db: OrchestrationDb, source: string): Candidate[] {
-  return db.db
-    .prepare(
-      `SELECT d.target, d.last_at, f.dispatch_id, f.state, f.changed_at
+/** Running workers of the chats `?` handed work to that its relations count (before aging). */
+export const WORKER_DOCK_ELSEWHERE_CANDIDATES_SQL = `SELECT d.target, d.last_at, f.dispatch_id, f.state, f.changed_at,
+         c.assignee_pane_key, c.assignee_handle, c.process_incarnation
        FROM worker_dock_delegations d
        JOIN worker_dock_facts f INDEXED BY worker_dock_source_state_time
          ON f.source = d.target AND f.state IN ('starting', 'ready', 'stopping')
        JOIN worker_dispatches w ON w.dispatch_id = f.dispatch_id
+       LEFT JOIN dispatch_contexts c ON c.id = f.dispatch_id
        WHERE d.source = ? AND d.target <> d.source
          AND unixepoch(w.created_at) * 1000 <= d.last_at + ${WORKER_DOCK_RELATION_WINDOW_MS}`
-    )
+
+/** Running workers of the chats `source` handed work to that its relations count (before aging). */
+function readCandidates(db: OrchestrationDb, source: string): Candidate[] {
+  return db.db
+    .prepare(WORKER_DOCK_ELSEWHERE_CANDIDATES_SQL)
     .all(source)
     .map((row) => ({
       source: String(row.target),
       lastAt: Number(row.last_at),
       dispatchId: String(row.dispatch_id),
       state: String(row.state),
-      changedAt: typeof row.changed_at === 'number' ? row.changed_at : null
+      changedAt: typeof row.changed_at === 'number' ? row.changed_at : null,
+      binding: JSON.stringify([
+        row.assignee_pane_key ?? null,
+        row.assignee_handle ?? null,
+        row.process_incarnation ?? null
+      ])
     }))
 }
 
@@ -68,8 +78,8 @@ export function workerDockElsewhereReadyCandidates(
   return byOwner
 }
 
-/** What the rows depend on in the database: relation times and the counted workers' states. A
- *  stream compares it after an unrelated change before re-reading everything. */
+/** What the rows depend on in the database: relation times and the counted workers' states, aging
+ *  times and pane bindings. A stream compares it after an unrelated change before re-reading. */
 export function workerDockElsewhereSignature(db: OrchestrationDb, source: string): string {
   return signatureOf(readCandidates(db, source))
 }
@@ -77,7 +87,7 @@ export function workerDockElsewhereSignature(db: OrchestrationDb, source: string
 function signatureOf(candidates: readonly Candidate[]): string {
   return JSON.stringify(
     candidates
-      .map((row) => [row.source, row.lastAt, row.dispatchId, row.state])
+      .map((row) => [row.source, row.lastAt, row.dispatchId, row.state, row.changedAt, row.binding])
       .sort((a, b) => String(a[2]).localeCompare(String(b[2])))
   )
 }
@@ -86,7 +96,8 @@ export type WorkerDockElsewhereRead = {
   elsewhere: WorkerDockElsewhereEntry[]
   /** A relation young enough that new work can still count: the island keeps watching. */
   relations: boolean
-  /** A counted ready worker aged out unverified: its pane stays watched, so a recovery shows. */
+  /** A counted ready worker not shown (aged out unverified, or idle): its pane stays watched, so a
+   *  recovery or a new turn shows it. */
   hasUnverifiedElsewhere: boolean
   nextExpiry?: number
   /** Every counted worker (before aging), mapped to its owning chat. */
@@ -138,7 +149,14 @@ export function readWorkerDockElsewhere(
       ids.push(row.dispatchId)
       ready.set(row.source, ids)
       const activity = readWorkerDockElsewhereActivity(db, source, row.source)
-      if (workerDockReadyUnverified(activity, activity?.get(row.dispatchId))) {
+      const live = activity?.get(row.dispatchId)
+      // Its pane says its turn is done: not counted as running, but its pane stays watched, so a
+      // new turn shows it again.
+      if (live?.state === 'idle') {
+        hasUnverifiedElsewhere = true
+        continue
+      }
+      if (workerDockReadyUnverified(activity, live)) {
         const expires = (row.changedAt ?? 0) + WORKER_DOCK_UNVERIFIED_READY_MS
         if (expires <= now) {
           hasUnverifiedElsewhere = true

@@ -49,6 +49,7 @@ const {
   WORKER_DOCK_BACKFILL_PAGE
 } = await import('./worker-dock-delegations')
 const { workerDockDelegationWake } = await import('./worker-dock-delegation-wake')
+const { WORKER_DOCK_ELSEWHERE_CANDIDATES_SQL } = await import('./worker-dock-elsewhere')
 const { sessionCrewChanges } = await import('../crew/crew-changes')
 
 // A hands work to B by mail; B starts the workers. A's island shows them as an Other chats row.
@@ -358,12 +359,7 @@ describe('Other chats rows', () => {
 
   it('reads both arms through the source/state index', () => {
     const plan = db.db
-      .prepare(
-        `EXPLAIN QUERY PLAN SELECT d.target FROM worker_dock_delegations d
-         JOIN worker_dock_facts f INDEXED BY worker_dock_source_state_time
-           ON f.source = d.target AND f.state IN ('starting', 'ready', 'stopping')
-         WHERE d.source = ?`
-      )
+      .prepare(`EXPLAIN QUERY PLAN ${WORKER_DOCK_ELSEWHERE_CANDIDATES_SQL}`)
       .all(A)
       .map((row) => String(row.detail))
     expect(plan.join('\n')).toContain('worker_dock_source_state_time')
@@ -603,12 +599,15 @@ describe('backfilling earlier bot handoffs', () => {
       expect(workerDockDelegationsBackfilled(db)).toBe(false)
       db.close()
       db = new OrchestrationDb(join(dir, 'orchestration.db'))
+      // Bounded: a stalled scan fails here instead of looping.
+      const expected = Math.ceil((repeats + 2) / WORKER_DOCK_BACKFILL_PAGE)
       let pages = 1
-      while (!workerDockDelegationsBackfilled(db)) {
+      while (!workerDockDelegationsBackfilled(db) && pages < expected + 1) {
         expect(backfillWorkerDockDelegations(db)).not.toBeNull()
         pages += 1
       }
-      expect(pages).toBe(Math.ceil((repeats + 2) / WORKER_DOCK_BACKFILL_PAGE))
+      expect(workerDockDelegationsBackfilled(db)).toBe(true)
+      expect(pages).toBe(expected)
       expect(relations().map((row) => [row.source, row.target])).toEqual(
         expect.arrayContaining([
           [A, B],

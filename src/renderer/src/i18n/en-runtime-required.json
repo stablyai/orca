@@ -3190,6 +3190,8 @@
         "elsewhereChip_other": "{{count}} elsewhere",
         "elsewhereMoreSpoken_one": "{{count}} more running in other chats",
         "elsewhereMoreSpoken_other": "{{count}} more running in other chats",
+        "elsewhereRowStatic_one": "{{chat}}, {{count}} running",
+        "elsewhereRowStatic_other": "{{chat}}, {{count}} running",
         "elsewhereRow_one": "{{chat}}, {{count}} running, opens chat",
         "elsewhereRow_other": "{{chat}}, {{count}} running, opens chat",
         "elsewhereSpoken_one": "{{count}} worker running in other chats",

@@ -21,6 +21,7 @@ import {
 } from '../../../orchestration/dock/worker-dock-activity'
 import {
   refreshWorkerDockElsewhereActivity,
+  releaseWorkerDockElsewhereActivity,
   workerDockElsewhereActivitySource
 } from '../../../orchestration/dock/worker-dock-elsewhere-activity'
 import { subscribeWorkerDock } from '../../../orchestration/dock/worker-dock-stream'
@@ -56,12 +57,15 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
       if (!request.seed) {
         refreshWorkerDockActivity(db, request.party, runtime)
       }
-      // Other chats' counted ready workers are refreshed on every read, seeds included.
-      return readWorkerDock(db, request, {
+      // Other chats' counted ready workers are refreshed on every read, seeds included; the copy
+      // is kept only while an open island of this chat watches them.
+      const snapshot = readWorkerDock(db, request, {
         refreshElsewhere: (ready) => {
           refreshWorkerDockElsewhereActivity(db, source, ready, runtime)
         }
       })
+      releaseWorkerDockElsewhereActivity(db, source)
+      return snapshot
     }
   }),
   defineOrchestrationMethod({

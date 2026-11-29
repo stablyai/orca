@@ -18,6 +18,11 @@ export function workerDockElsewhereShown(entries: readonly WorkerDockElsewhereEn
     : { shown: entries.slice(0, CAPPED_ROWS), more: entries.length - CAPPED_ROWS }
 }
 
+/** Whether a row can open its chat: only one whose workspace is known. */
+export function workerDockElsewhereOpenable(entry: { workspaceId?: string }): boolean {
+  return Boolean(entry.workspaceId)
+}
+
 /** A row's id in the card's keyboard order and focus tracking, apart from any worker's. */
 export function workerDockElsewhereRowId(entry: { source: string }): string {
   return `elsewhere:${entry.source}`
@@ -40,15 +45,19 @@ export function useWorkerDockElsewhere(
   entries: readonly WorkerDockElsewhereEntry[] = NO_ELSEWHERE
 ) {
   const view = useMemo(() => workerDockElsewhereShown(entries), [entries])
+  // Only rows that can open their chat take focus; the rest are read-only text.
   const ids = useMemo(
-    () => view.shown.map((entry) => ({ id: workerDockElsewhereRowId(entry) })),
+    () =>
+      view.shown
+        .filter(workerDockElsewhereOpenable)
+        .map((entry) => ({ id: workerDockElsewhereRowId(entry) })),
     [view]
   )
   return {
     entries,
     ids,
     running: workerDockElsewhereRunning(entries),
-    lines: ids.length ? ids.length + 1 + (view.more ? 1 : 0) : 0
+    lines: view.shown.length ? view.shown.length + 1 + (view.more ? 1 : 0) : 0
   }
 }
 
@@ -123,41 +132,84 @@ export function WorkerDockElsewhereRows({
           <div
             key={id}
             data-worker-dock-row={id}
-            className="group/worker relative flex min-w-0 rounded-md pr-2 hover:bg-accent has-focus-visible:bg-accent"
+            className={
+              workerDockElsewhereOpenable(entry)
+                ? 'group/worker relative flex min-w-0 rounded-md pr-2 hover:bg-accent has-focus-visible:bg-accent'
+                : 'relative flex min-w-0 rounded-md pr-2'
+            }
           >
-            <button
-              type="button"
-              data-worker-dock-open={id}
-              aria-label={t(
-                'components.native-chat.workerDock.elsewhereRow',
-                '{{chat}}, {{count}} running, opens chat',
-                {
-                  chat: title,
-                  count: entry.running,
-                  defaultValue_one: '{{chat}}, {{count}} running, opens chat'
-                }
-              )}
-              title={title}
-              className="flex h-8 min-w-0 flex-1 items-center gap-2 pl-2 text-left text-sm whitespace-nowrap after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
-              onClick={(event) => onOpen(entry, event.currentTarget)}
-            >
-              <span className="flex h-5 w-3 shrink-0 items-center justify-center">
-                <WorkerDockGlyph glyph="running" />
-              </span>
-              <span
-                data-worker-dock-elsewhere-title=""
-                className="min-w-0 flex-1 truncate text-muted-foreground"
+            {workerDockElsewhereOpenable(entry) ? (
+              <button
+                type="button"
+                data-worker-dock-open={id}
+                aria-label={t(
+                  'components.native-chat.workerDock.elsewhereRow',
+                  '{{chat}}, {{count}} running, opens chat',
+                  {
+                    chat: title,
+                    count: entry.running,
+                    defaultValue_one: '{{chat}}, {{count}} running, opens chat'
+                  }
+                )}
+                title={title}
+                className="flex h-8 min-w-0 flex-1 items-center gap-2 pl-2 text-left text-sm whitespace-nowrap after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
+                onClick={(event) => onOpen(entry, event.currentTarget)}
               >
-                {title}
-              </span>
-              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                {entry.running}
-              </span>
-              <ChevronRight
-                aria-hidden="true"
-                className="size-3.5 shrink-0 text-muted-foreground"
-              />
-            </button>
+                <span className="flex h-5 w-3 shrink-0 items-center justify-center">
+                  <WorkerDockGlyph glyph="running" />
+                </span>
+                <span
+                  data-worker-dock-elsewhere-title=""
+                  className="min-w-0 flex-1 truncate text-muted-foreground"
+                >
+                  {title}
+                </span>
+                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                  {entry.running}
+                </span>
+                <ChevronRight
+                  aria-hidden="true"
+                  className="size-3.5 shrink-0 text-muted-foreground"
+                />
+              </button>
+            ) : (
+              // Its chat's place is unknown here, so it can't be opened: shown, not offered.
+              <div
+                title={title}
+                className="flex h-8 min-w-0 flex-1 items-center gap-2 pl-2 text-sm whitespace-nowrap"
+              >
+                <span className="sr-only">
+                  {t(
+                    'components.native-chat.workerDock.elsewhereRowStatic',
+                    '{{chat}}, {{count}} running',
+                    {
+                      chat: title,
+                      count: entry.running,
+                      defaultValue_one: '{{chat}}, {{count}} running'
+                    }
+                  )}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="flex h-5 w-3 shrink-0 items-center justify-center"
+                >
+                  <WorkerDockGlyph glyph="running" />
+                </span>
+                <span
+                  aria-hidden="true"
+                  data-worker-dock-elsewhere-title=""
+                  className="min-w-0 flex-1 truncate text-muted-foreground"
+                >
+                  {title}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="shrink-0 text-xs text-muted-foreground tabular-nums"
+                >
+                  {entry.running}
+                </span>
+              </div>
+            )}
           </div>
         )
       })}

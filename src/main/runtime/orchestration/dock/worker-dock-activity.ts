@@ -129,7 +129,8 @@ export function workerDockActivitySource(
 type ActivityCandidate = Readonly<Record<string, unknown>>
 
 /** One pass over some ready workers: each worker's look from its pane's status, the earliest time a
- *  fresh status goes stale, and the panes worth watching. Reads panes only, never SQL. */
+ *  fresh status goes stale, and the panes worth watching. Reads pane statuses; a ready worker whose
+ *  assignee is a chat may also read that chat's durable worker session rows (indexed lookups). */
 export function deriveActivity(
   db: OrchestrationDb,
   runtime: ActivityRuntime,
@@ -197,7 +198,8 @@ export function deriveActivity(
     if (fresh && status.structuredHost !== 'owned') {
       const deadline =
         (status.evidenceObservedAt ?? status.receivedAt) + AGENT_STATUS_STALE_AFTER_MS
-      if (deadline > now) {
+      // Fresh at its deadline too: arm a check for just after it.
+      if (deadline >= now) {
         expiresAt = Math.min(expiresAt ?? deadline, deadline)
       }
     }

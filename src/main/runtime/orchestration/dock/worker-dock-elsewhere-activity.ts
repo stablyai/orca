@@ -75,10 +75,23 @@ export function refreshWorkerDockElsewhereActivity(
   return expiresAt
 }
 
+/** Open watches per reading chat: its cached activity of other chats' workers lives only while one
+ *  of them does, or for the length of a one-off read. */
+const watchers = new WeakMap<OrchestrationDb, Map<string, number>>()
+
+/** Drops `reader`'s cached activity of other chats' workers unless an open island still watches. */
+export function releaseWorkerDockElsewhereActivity(db: OrchestrationDb, reader: string): void {
+  if (!watchers.get(db)?.get(reader)) {
+    activityStore(db).elsewhere.delete(reader)
+  }
+}
+
 export type WorkerDockElsewhereActivitySource = {
   /** Refreshes each owner's candidate ready workers; returns the earliest stale deadline. */
   refresh: (candidates: ReadonlyMap<string, readonly string[]>) => number | null
   subscribe: (wake: () => void) => () => void
+  /** The stream closed: its reader's cache goes unless another open island of it still watches. */
+  release: () => void
 }
 
 /** One open stream's watch on the panes of other chats' candidate workers: a death, exit or recovery
@@ -104,8 +117,14 @@ export function workerDockElsewhereActivitySource(
       }
       return expiresAt
     },
-    subscribe: (wake) =>
-      runtime.subscribeAgentStatusRowChanges((pane) => {
+    subscribe: (wake) => {
+      let byReader = watchers.get(db)
+      if (!byReader) {
+        byReader = new Map()
+        watchers.set(db, byReader)
+      }
+      byReader.set(reader, (byReader.get(reader) ?? 0) + 1)
+      const unsubscribe = runtime.subscribeAgentStatusRowChanges((pane) => {
         if (!panes.has(pane)) {
           return
         }
@@ -116,5 +135,22 @@ export function workerDockElsewhereActivitySource(
         seen.set(pane, next)
         wake()
       })
+      let done = false
+      return () => {
+        if (done) {
+          return
+        }
+        done = true
+        unsubscribe()
+        const count = (watchers.get(db)?.get(reader) ?? 1) - 1
+        if (count > 0) {
+          watchers.get(db)?.set(reader, count)
+        } else {
+          watchers.get(db)?.delete(reader)
+          releaseWorkerDockElsewhereActivity(db, reader)
+        }
+      }
+    },
+    release: () => releaseWorkerDockElsewhereActivity(db, reader)
   }
 }

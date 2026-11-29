@@ -246,6 +246,8 @@ export function rebindRestartedWorkerTerminal(
     // Mail the lost terminal never acknowledged is delivered again to the resumed one.
     db.fenceUnacknowledgedMailboxDeliveries(`dispatch:${params.dispatchId}`)
     db.db.exec('COMMIT')
+    // Committed: open islands that count this worker from another chat look at its new pane.
+    db.crewChanges.notify(new Set(['assignments']))
     return true
   } catch (error) {
     db.db.exec('ROLLBACK')

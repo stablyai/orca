@@ -209,6 +209,7 @@ export function backfillWorkerDockDelegations(
   // The pairs this page wrote, each once: at most one page's worth.
   const written = new Map<string, [string, string]>()
   let done = false
+  let wake: string[] = []
   runLifecycleWriteTransaction(db.db, 'worker_dock_delegations_backfill', () => {
     if (!readBackfillScan(db)) {
       // Everything stored from here on is recorded live, so the scan starts below the newest request.
@@ -260,19 +261,21 @@ export function backfillWorkerDockDelegations(
         'UPDATE worker_dock_delegation_backfill_scan SET next_rowid = ?, done = ? WHERE id = 1'
       )
       .run(next, done ? 1 : 0)
+    // Inside the page's transaction, so a failed lookup rolls the page and its cursor back too. A
+    // chat looks again when a pair this page wrote is young or counts a worker (before aging). Only
+    // those pairs: the chat's other relations did not change. One primary-key lookup per written pair.
+    wake = db.db
+      .prepare(
+        `SELECT DISTINCT d.source FROM json_each(?) pairs
+         JOIN worker_dock_delegations d
+           ON d.source = json_extract(pairs.value, '$[0]') AND d.target = json_extract(pairs.value, '$[1]')
+         WHERE d.last_at > ? OR EXISTS (${workerDockRelationWorkersSql('d')})`
+      )
+      .all(JSON.stringify([...written.values()]), now - WORKER_DOCK_RELATION_WINDOW_MS)
+      .map((row) => String(row.source))
   })
   if (done) {
     backfilled.set(db, true)
   }
-  // A chat looks again when a pair this page wrote is young or counts a worker (before aging). Only
-  // those pairs: the chat's other relations did not change. One primary-key lookup per written pair.
-  return db.db
-    .prepare(
-      `SELECT DISTINCT d.source FROM json_each(?) pairs
-       JOIN worker_dock_delegations d
-         ON d.source = json_extract(pairs.value, '$[0]') AND d.target = json_extract(pairs.value, '$[1]')
-       WHERE d.last_at > ? OR EXISTS (${workerDockRelationWorkersSql('d')})`
-    )
-    .all(JSON.stringify([...written.values()]), now - WORKER_DOCK_RELATION_WINDOW_MS)
-    .map((row) => String(row.source))
+  return wake
 }

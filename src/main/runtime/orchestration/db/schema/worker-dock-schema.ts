@@ -125,6 +125,13 @@ export function installWorkerDockSchema(this: OrchestrationDb): void {
     DELETE FROM worker_dock_facts WHERE dispatch_id = OLD.id;
     DELETE FROM worker_dock_acknowledgments WHERE dispatch_id = OLD.id;
   END;`)
+  // A ready worker resumed in another pane: islands counting it from another chat compare again.
+  this.db.exec(`CREATE TRIGGER IF NOT EXISTS worker_dock_ready_rebound
+    AFTER UPDATE OF assignee_pane_key, assignee_handle, process_incarnation ON dispatch_contexts
+    WHEN (OLD.assignee_pane_key IS NOT NEW.assignee_pane_key OR OLD.assignee_handle IS NOT NEW.assignee_handle
+      OR OLD.process_incarnation IS NOT NEW.process_incarnation)
+      AND EXISTS (SELECT 1 FROM worker_dock_facts WHERE dispatch_id = NEW.id AND state = 'ready')
+    BEGIN UPDATE worker_dock_revision SET revision = revision + 1 WHERE id = 1; END;`)
   // The marker commits with the backfill, so an open that stopped mid-install backfills again.
   if (!this.db.prepare('SELECT 1 FROM worker_dock_backfill').get()) {
     runLifecycleWriteTransaction(this.db, 'worker_dock_install', () => {

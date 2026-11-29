@@ -106,3 +106,10 @@ export const fiveChatsOpen320 = pane(320, true, [], five)
 /** Four other chats show whole. */
 export const fourChatsOpen320 = pane(320, true, [], five.slice(1))
 export const ownAndElsewhereOpen720 = pane(720, true, running.slice(0, 2), [scan])
+/** F: a chat whose place is unknown here: shown as text, not offered as a row to open. */
+export const unlocatedChatOpen320 = pane(
+  320,
+  true,
+  [],
+  [scan, { source: 'chat-unlocated', sessionId: 'chat-unlocated', running: 2, title: 'Moved chat' }]
+)
