@@ -58,9 +58,12 @@ export function structuredMailOwed(input: {
   try {
     const delivery = db.getOutstandingMailboxDelivery?.(mailboxHandle)
     const held = delivery?.id === input.claimedDeliveryId ? undefined : delivery?.messageIds
-    const here = input.messageIds.some(
-      (id) => !held?.includes(id) && db.areUnreadMessages(mailboxHandle, [id])
-    )
+    // A card is owed only whole: one a check took part of goes back, and the rest is sent again.
+    const here =
+      input.messageIds.length > 0 &&
+      input.messageIds.every(
+        (id) => !held?.includes(id) && db.areUnreadMessages(mailboxHandle, [id])
+      )
     if (!here || input.ended(mailboxHandle)) {
       return 'stale'
     }

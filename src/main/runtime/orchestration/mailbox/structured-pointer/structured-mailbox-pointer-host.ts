@@ -233,6 +233,11 @@ export function createStructuredMailboxPointerHost(
       return host ? subscribeForRedrive(host, sessionId, onActivity, relevant) : () => {}
     },
 
+    async idle(sessionId) {
+      const facts = await readStructuredSessionGateFacts(sessionId)
+      return facts !== null && !facts.turnRunning
+    },
+
     currentFence(sessionId) {
       return (
         getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.currentFence ?? null
