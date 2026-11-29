@@ -4,7 +4,7 @@ import type { RuntimeClientEvent } from '../../../../../../../shared/remote-runt
 // that pane, so keys typed during the wake may follow it. A restart or close never lands here (#10065).
 
 const MAX_SLEPT_TERMINALS = 4_096
-// Insertion-ordered so the oldest entry goes first past the bound; a woken handle stays slept for good.
+// Insertion-ordered so the oldest entry goes first past the bound.
 const slept = new Set<string>()
 
 const keyOf = (environmentId: string, handle: string): string => `${environmentId}\0${handle}`
@@ -25,6 +25,11 @@ export function applyHostSleptTerminals(
   while (slept.size > MAX_SLEPT_TERMINALS) {
     slept.delete(slept.values().next().value!)
   }
+}
+
+/** The host serves this terminal live again, so a later restart of it is not a wake (#10065). */
+export function forgetHostSleptTerminal(environmentId: string, handle: string): void {
+  slept.delete(keyOf(environmentId, handle))
 }
 
 /** Whether the host committed this terminal to sleep. */

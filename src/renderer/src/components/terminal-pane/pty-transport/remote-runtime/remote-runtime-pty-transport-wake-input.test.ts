@@ -147,6 +147,45 @@ describe('keys typed while a server pane opens onto a different terminal', () =>
     await vi.waitFor(() => expect(sentText()).toBe('echo typed\recho after\r'))
   })
 
+  it('drops them once the slept terminal was seen live again under the same handle', async () => {
+    const { applyHostSleptTerminals } = await import('./attachment/host-slept-terminals')
+    applyHostSleptTerminals('env-1', {
+      type: 'worktreeTerminalSleepState',
+      worktreeId: 'wt-1',
+      generation: 1,
+      phase: 'committed',
+      ptyIds: ['pty-1'],
+      terminalHandles: ['terminal-1']
+    })
+    // An agent pane wakes into the handle it slept with, and the host serves it live.
+    const woken = await createServerPaneTransport()
+    woken.attach({
+      existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
+      cols: 80,
+      rows: 24,
+      callbacks: {}
+    })
+    await completeSubscribe(1)
+    await vi.waitFor(() => expect(woken.isConnected()).toBe(true))
+    woken.destroy?.()
+    subscriptionSendBinary.mockClear()
+    // Later another client restarts it, while a remounted pane holds keys typed at the old screen.
+    resolvedPaneHandle = 'terminal-2'
+    const remounted = await createServerPaneTransport()
+    remounted.attach({
+      existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
+      cols: 80,
+      rows: 24,
+      callbacks: {}
+    })
+    remounted.sendInput('echo typed\r', 'driving')
+    await completeSubscribe(1)
+    await vi.waitFor(() => expect(remounted.isConnected()).toBe(true))
+    await vi.waitFor(() => expect(remounted.hasUndeliveredInput?.()).toBe(false))
+    remounted.sendInput('echo after\r', 'driving')
+    await vi.waitFor(() => expect(sentText()).toBe('echo after\r'))
+  })
+
   it('delivers keys typed while a slept pane with no named terminal wakes (switch on)', async () => {
     const transport = await createServerPaneTransport({ keepTypeAheadThroughWake: () => true })
     resolvedPaneHandle = 'terminal-2'
@@ -236,5 +275,41 @@ describe("a server pane's wake", () => {
       transport.sendInput(key, 'driving')
     }
     expect(retryNow).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks the next reconnect as automatic once the key-started attempt fails', async () => {
+    const transport = await connectedPane()
+    const intents: string[] = []
+    const answer = runtimeCall.getMockImplementation()!
+    runtimeCall.mockImplementation(async (request: { method: string; params?: unknown }) => {
+      if (request.method === 'session.tabs.activate') {
+        const params: unknown = request.params
+        intents.push(
+          params && typeof params === 'object' && 'intent' in params ? String(params.intent) : ''
+        )
+      }
+      if (request.method === 'session.tabs.activate' || request.method === 'session.tabs.list') {
+        throw new Error('runtime_unavailable')
+      }
+      return answer(request)
+    })
+    vi.useFakeTimers()
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const untilBackoff = async (): Promise<void> => {
+      while (transport.getRecoveryState?.().phase !== 'backoff') {
+        await vi.advanceTimersByTimeAsync(50)
+      }
+    }
+    subscriptionCallbacks?.onClose?.()
+    await untilBackoff()
+    expect(intents).toEqual(['automatic'])
+    transport.sendInput('x', 'driving')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(intents).toEqual(['automatic', 'user'])
+    await untilBackoff()
+    await vi.waitFor(() => expect(intents.length).toBe(3))
+    expect(intents[2]).toBe('automatic')
   })
 })
