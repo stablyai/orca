@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { VisuallyHidden } from 'radix-ui'
-import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
+import { GiteaItemDescription } from './gitea-item-description'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { cn } from '@/lib/class-names'
@@ -172,6 +172,23 @@ export function GiteaIssueWorkspace({
     }
   }, [closed, item, loading, scope, statePending])
 
+  const handleSaveBody = useCallback(
+    async (nextBody: string): Promise<boolean> => {
+      if (!scope || !item) {
+        return false
+      }
+      const saved = await runGiteaMutation(
+        () => useAppStore.getState().updateGiteaIssue(scope, item.number, { body: nextBody }),
+        translate('auto.components.GiteaIssueWorkspace.2d2e69fe70', 'Failed to update issue.')
+      )
+      if (saved) {
+        await refreshDetail().catch(() => undefined)
+      }
+      return saved
+    },
+    [item, refreshDetail, scope]
+  )
+
   const handleSubmitComment = useCallback(async (): Promise<void> => {
     if (!scope || !item || submitting) {
       return
@@ -200,7 +217,7 @@ export function GiteaIssueWorkspace({
   }, [commentDraft, item, scope, submitting])
 
   const title = detail?.title ?? item?.title ?? ''
-  const body = detail?.body?.trim()
+  const body = detail?.body
   const labels = detail?.labels ?? item?.labels ?? []
 
   return (
@@ -338,18 +355,11 @@ export function GiteaIssueWorkspace({
             ) : null}
 
             <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
-              <section className="border-b border-border/40 px-4 py-4">
-                {body ? (
-                  <CommentMarkdown content={body} className="text-[14px] leading-relaxed" />
-                ) : (
-                  <p className="text-sm italic text-muted-foreground">
-                    {t(
-                      'auto.components.GiteaIssueWorkspace.ca242eaf5d',
-                      'No description provided.'
-                    )}
-                  </p>
-                )}
-              </section>
+              <GiteaItemDescription
+                body={body}
+                editable={detail !== null}
+                onSave={handleSaveBody}
+              />
               <GiteaIssueComments comments={comments} />
             </div>
 
