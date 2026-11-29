@@ -3,7 +3,8 @@
 
 export class WindowPageRows {
   private listener: ((worktreeId: string) => void) | null = null
-  private readonly mutedBrowserTabIds = new Set<string>()
+  /** Muted tab id → its workspace, which a clear refreshes. */
+  private readonly mutedBrowserTabs = new Map<string, string | null>()
 
   setListener(listener: ((worktreeId: string) => void) | null): void {
     this.listener = listener
@@ -25,27 +26,32 @@ export class WindowPageRows {
     }
   }
 
-  /** The window reloaded or closed: its tabs start unmuted, as its tab strip does. */
+  /** The window reloaded or closed: its tabs start unmuted, as its tab strip does. Their workspaces'
+   *  rows refresh, since a windowless host keeps serving them. */
   clearTabMutes(): void {
-    this.mutedBrowserTabIds.clear()
+    const worktreeIds = new Set(this.mutedBrowserTabs.values())
+    this.mutedBrowserTabs.clear()
+    for (const worktreeId of worktreeIds) {
+      this.changed(worktreeId)
+    }
   }
 
   forgetTab(browserTabId: string): void {
-    this.mutedBrowserTabIds.delete(browserTabId)
+    this.mutedBrowserTabs.delete(browserTabId)
   }
 
   isTabMuted(browserTabId: string): boolean {
-    return this.mutedBrowserTabIds.has(browserTabId)
+    return this.mutedBrowserTabs.has(browserTabId)
   }
 
   setTabMuted(browserTabId: string, muted: boolean, worktreeId: string | null | undefined): void {
-    if (muted === this.mutedBrowserTabIds.has(browserTabId)) {
+    if (muted === this.mutedBrowserTabs.has(browserTabId)) {
       return
     }
     if (muted) {
-      this.mutedBrowserTabIds.add(browserTabId)
+      this.mutedBrowserTabs.set(browserTabId, worktreeId ?? null)
     } else {
-      this.mutedBrowserTabIds.delete(browserTabId)
+      this.mutedBrowserTabs.delete(browserTabId)
     }
     this.changed(worktreeId)
   }

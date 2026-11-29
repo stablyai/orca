@@ -18,4 +18,19 @@ describe('window page rows: tab mutes', () => {
     rows.clearTabMutes()
     expect(rows.isTabMuted('tab-b')).toBe(false)
   })
+
+  it('a closed window leaves a windowless host serving its tabs unmuted, and says so', () => {
+    const rows = new WindowPageRows()
+    const seen: { worktreeId: string; muted: boolean }[] = []
+    rows.setListener((worktreeId) => seen.push({ worktreeId, muted: rows.isTabMuted('tab-a') }))
+    rows.setTabMuted('tab-a', true, 'wt-1')
+    rows.setTabMuted('tab-b', true, 'wt-2')
+    seen.length = 0
+    // The window closed; the app stays up serving phones.
+    rows.clearTabMutes()
+    expect(seen).toEqual([
+      { worktreeId: 'wt-1', muted: false },
+      { worktreeId: 'wt-2', muted: false }
+    ])
+  })
 })

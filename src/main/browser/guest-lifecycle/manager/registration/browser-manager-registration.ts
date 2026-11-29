@@ -257,12 +257,13 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
       this.cancelDownloadInternal(downloadId, 'Orca is shutting down.')
     }
     browserDownloadDestinationReservations.clear()
+    // Before the pages go: each one's refresh then reads its tab unmuted, as the window's next start shows it.
+    this.windowPageRows.clearTabMutes()
     for (const browserTabId of this.webContentsIdByTabId.keys()) {
       this.unregisterGuest(browserTabId)
     }
     this.policyAttachedGuestIds.clear()
     this.agentLedGuestIds.clear()
-    this.windowPageRows.clearTabMutes()
     this.offscreenGuestIds.clear()
     // Also clean up guests attached before registration.
     for (const [guestId, cleanup] of this.policyCleanupByGuestId) {
