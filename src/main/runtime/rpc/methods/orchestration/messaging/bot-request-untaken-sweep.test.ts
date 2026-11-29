@@ -723,6 +723,7 @@ it('a long pass does not push back the next request due, counted from when it wa
       // Reading the due request's chat takes ten minutes.
       facts: () =>
         new Promise((resolve) => {
+          // ast-grep-ignore: test-no-real-time-wait -- fake timers
           setTimeout(() => resolve({ admit: IDLE, working: false }), 10 * 60_000)
         })
     })
