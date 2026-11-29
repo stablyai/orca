@@ -52,6 +52,7 @@ class ProviderWorkerChildProcess extends EventEmitter {
   private spawnFailed = false
   private outputEnded: Promise<void> | null = null
   private readonly heldCredit = { stdout: 0, stderr: 0 }
+  private exited = false
 
   constructor(private readonly worker: WorkerThreadChildProcess) {
     super()
@@ -83,6 +84,10 @@ class ProviderWorkerChildProcess extends EventEmitter {
     worker.on('spawn', () => this.emit('spawn'))
     worker.on('error', (error: Error) => this.fail(error))
     worker.on('exit', (code: number | null, signal: NodeJS.Signals | null) => {
+      // As Node resumes a native child's pipes on exit, an exited child's EOF and close stop waiting on its reader.
+      this.exited = true
+      this.releaseCredit('stdout')
+      this.releaseCredit('stderr')
       // Like Node, a child that never started reports error and close, never exit.
       if (!this.spawnFailed) {
         this.emit('exit', code, signal)
@@ -114,7 +119,10 @@ class ProviderWorkerChildProcess extends EventEmitter {
   // Credit the worker only once the reader has room, so a paused or slow reader holds the worker back.
   private relayOutput(name: 'stdout' | 'stderr', chunk: Buffer): void {
     const stream = this[name]
-    if (stream.destroyed) {
+    if (stream.destroyed || this.exited) {
+      if (!stream.destroyed) {
+        stream.write(chunk)
+      }
       this.worker.creditOutput(name, chunk.byteLength)
       return
     }
@@ -132,7 +140,9 @@ class ProviderWorkerChildProcess extends EventEmitter {
   private releaseCredit(name: 'stdout' | 'stderr'): void {
     const bytes = this.heldCredit[name]
     this.heldCredit[name] = 0
-    this.worker.creditOutput(name, bytes)
+    if (bytes > 0) {
+      this.worker.creditOutput(name, bytes)
+    }
   }
 
   private fail(error: Error): void {

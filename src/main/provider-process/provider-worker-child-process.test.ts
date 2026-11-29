@@ -218,4 +218,31 @@ describe('agent output through a real process worker', () => {
       await closed
     }
   }, 60_000)
+
+  // The agent leaves 256 KiB unread, then exits; a detached grandchild that inherited its stdout
+  // keeps writing, so the worker passes its high-water mark again after the exit.
+  const EXITS_WITH_OUTPUT_UNREAD = `
+    const { spawn } = require('node:child_process')
+    const more = "process.stdout.write(Buffer.alloc(512 * 1024, 98)); setTimeout(() => process.exit(0), 20000).unref()"
+    process.stdout.write(Buffer.alloc(256 * 1024, 97), () => {
+      spawn(process.execPath, ['-e', more], { stdio: 'inherit', detached: true }).unref()
+    })
+  `
+
+  // Starts a real child and grandchild through the worker, and process creation can take seconds on Windows.
+  it('closes a child that exits while its paused reader holds output credit', async () => {
+    const agent = startAgent(EXITS_WITH_OUTPUT_UNREAD)
+    let received = 0
+    agent.stdout!.on('data', (chunk: Buffer) => {
+      received += chunk.byteLength
+    })
+    // As ACP's pauseReading does; this reader never resumes.
+    agent.stdout!.pause()
+    const exited = new Promise<void>((resolve) => agent.on('exit', () => resolve()))
+    const closed = new Promise<void>((resolve) => agent.on('close', () => resolve()))
+
+    await exited
+    await closed
+    expect(received).toBe(768 * 1024)
+  }, 30_000)
 })
