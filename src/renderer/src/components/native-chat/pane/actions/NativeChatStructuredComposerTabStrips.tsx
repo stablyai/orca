@@ -1,5 +1,4 @@
 import { NativeChatThreadGoalBanner } from '../../session/goals/NativeChatThreadGoalBanner'
-import { NativeChatStructuredWorkerLifetimeStrip } from '../../worker-lifetime/NativeChatStructuredWorkerLifetimeStrip'
 import { BotChatAutoCloseComposerStrip } from '../../../bots/BotChatAutoCloseStrip'
 import type { StructuredAgentSessionThreadGoal } from '../../session/goals/use-structured-agent-session-thread-goal'
 import type { NativeChatImageRuntimeContext } from '../../media/images/native-chat-image-runtime-context'
@@ -8,10 +7,9 @@ import type { NativeChatStructuredComposerTransport } from '../../composer/submi
 import { NativeChatMcpTray } from '../../mcp/NativeChatMcpTray'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
-/** The strips on the composer's top edge: the thread goal, a temporary worker's lifetime, a bot chat
- *  closing itself, then `/mcp`'s tray. */
+/** The strips on the composer's top edge: the thread goal, a bot chat closing itself, then `/mcp`'s
+ *  tray. */
 export function NativeChatStructuredComposerTabStrips(props: {
-  tabId: string
   target: RuntimeClientTarget
   focusComposer: () => void
   runtimeContext: NativeChatImageRuntimeContext
@@ -26,20 +24,17 @@ export function NativeChatStructuredComposerTabStrips(props: {
   return (
     <>
       <NativeChatStructuredGoalStrip {...props} sessionId={props.transport.sessionId} />
-      <NativeChatStructuredWorkerLifetimeStrip
-        tabId={props.tabId}
-        transport={props.transport}
-        isVisible={props.isVisible}
-      />
       <BotChatAutoCloseComposerStrip
         worktreeId={props.transport.worktreeId}
         sessionId={props.transport.sessionId}
         isVisible={props.isVisible}
       />
-      {mcpPanel?.isOpen ? (
+      {mcpPanel?.isOpen && !props.transport.sessionPending ? (
         <NativeChatMcpTray
           sessionId={props.transport.sessionId}
           target={props.target}
+          agent={mcpPanel.agent}
+          agentLabel={mcpPanel.agentLabel}
           opens={mcpPanel.opens}
           onClose={() => {
             mcpPanel.close()

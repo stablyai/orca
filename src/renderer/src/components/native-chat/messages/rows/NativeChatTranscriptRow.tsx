@@ -32,6 +32,10 @@ import type { NativeChatNewRowsMarkerState } from '../../viewport/new-rows/nativ
 export type NativeChatTranscriptRowContext = {
   turnBot?: BotChatIdentity | null
   agentName?: string
+  /** The chat this transcript shows, so its replies draw at once only text their own chat held. */
+  heldTextSession?: string
+  /** Its agent saves replies as they grow, so a reply that redraws whole may show only saves. */
+  savesAsRepliesGrow?: boolean
   /** The prompts the host says still wait on the person; absent from an older host. */
   actionablePromptIds?: readonly string[] | undefined
   expandSignal: boolean
@@ -113,7 +117,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   context,
   newRowsMarker,
   newRowsMarkerBelow = false,
-  joinsNotesAbove = false
+  joinsActivityAbove = false
 }: {
   slot: NativeChatTranscriptSlot
   context: NativeChatTranscriptRowContext
@@ -121,8 +125,8 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   newRowsMarker?: NativeChatNewRowsMarkerState
   /** The "New" marker opens the next row: left-side, so this row's actions keep their own height. */
   newRowsMarkerBelow?: boolean
-  /** Carries on the notes of the row above, 4 px below them (`nativeChatSlotJoinsNotesAbove`). */
-  joinsNotesAbove?: boolean
+  /** Opens 4 px below the row above's activity row (`nativeChatSlotJoinsActivityAbove`). */
+  joinsActivityAbove?: boolean
 }): React.JSX.Element {
   // Offered only on the conversation's own turn-opening prompts (`nativeChatRowOffersRewind`).
   const rewind = useContext(NativeChatRewindContext)
@@ -152,12 +156,19 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   ) : null
   // A settling quiet turn's bar fades alone, or with its whole row when nothing else draws in it.
   const leavesWhole = nativeChatSlotLeavesWhole(slot)
+  // Under its row, the bar meets the compaction row only when no timed row or "New" line comes between.
+  const compactionBelow =
+    slot.barMeetsCompaction === true &&
+    (slot.statusAbove === true ||
+      (!newRowsMarkerBelow &&
+        !(itemNotes ?? [message]).some((member) => context.timedRows?.get(member.id)?.length)))
   const bar = status ? (
     <NativeChatWorkingStatus
       bot={context.turnBot}
       startedAt={status.startedAt}
       workedSeconds={status.workedSeconds}
       verdict={status.verdict}
+      compactionBelow={compactionBelow}
       expanded={expanded === true}
       onToggleExpanded={
         slot.turnFolds && turnKey ? () => context.onToggleExpandedTurn(turnKey) : undefined
@@ -184,15 +195,16 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           !(slot.endsResponse && !slot.activeTurnIsWorking) &&
           !newRowsMarkerBelow &&
           '-mb-3',
-        // Into the row gap (gap-5) all but the notes' own gap (gap-1).
-        joinsNotesAbove && '-mt-4'
+        // Into the row gap (gap-5) all but the one-line rows' own gap (gap-1.5,
+        // NATIVE_CHAT_ACTIVITY_ROW_GAP_PX).
+        joinsActivityAbove && '-mt-3.5'
       )}
     >
       {newRowsMarker?.place === 'above-row' ? marker : null}
       {/* A turn with no user bubble carries its bar above its first row. */}
       {slot.statusAbove ? statusRow : null}
       {!slot.drawsMessage ? null : itemNotes ? (
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1.5">
           {itemNotes.map((note) => (
             <MessageRow
               key={note.id}
@@ -218,6 +230,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           previousTodoWrite={predecessors?.todowrite}
           previousUpdatePlan={predecessors?.update_plan}
           revealedDiff={
+            context.revealedDiff &&
             (workRun ?? [message]).some((member) => member.id === context.revealedDiff?.messageId)
               ? (context.revealedDiff ?? undefined)
               : undefined

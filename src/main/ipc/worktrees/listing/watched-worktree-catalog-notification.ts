@@ -30,6 +30,11 @@ export function notifyWatchedWorktreeHeadsMoved(repoId: string): void {
   notifyRemoteClientsOfWatchedCatalogChange(repoId)
 }
 
+/** Notify remote clients after spawn-free head reads patched the cached catalog in place. */
+export function notifyWatchedWorktreeHeadsPatched(repoId: string): void {
+  notifyRemoteClientsOfWatchedCatalogChange(repoId)
+}
+
 function notifyRemoteClientsOfWatchedCatalogChange(repoId: string): void {
   try {
     remoteClientNotifier?.notifyWorktreeCatalogChangedForRemoteClients(repoId)

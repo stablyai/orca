@@ -7,6 +7,7 @@ import {
 import type { MobileNotificationEvent } from './notifications/runtime-mobile-notification-controller'
 import {
   PushBurstSlots,
+  pushBurstHolder,
   pushBurstSubject,
   type ExecutionHostPushCoverage
 } from './push-burst-slots'
@@ -20,7 +21,7 @@ import type { MobilePushDeliveryMode } from './mobile-push-delivery-policy'
 
 const PUSH_RETRY_DELAY_MS = 2_000
 // Split requests at the gateway's per-send limit so extra paired phones still receive notifications.
-const MAX_REGISTRATIONS_PER_SEND = 20
+export const MAX_REGISTRATIONS_PER_SEND = 20
 
 export type PushDispatcherRegistry = {
   listDevices(): readonly { deviceId: string; pushRegistration?: MobilePushRegistration }[]
@@ -28,7 +29,7 @@ export type PushDispatcherRegistry = {
 }
 
 type PushDispatcherOptions = {
-  client: PushGatewayClient
+  client: Pick<PushGatewayClient, 'send'>
   registry: PushDispatcherRegistry
   deliveryMode?: MobilePushDeliveryMode
   /** Test seam: lets a suite drive the single retry without real time. */
@@ -52,7 +53,7 @@ export class PushDispatcher {
   private readonly slots = new PushBurstSlots()
   private readonly outcomes = new PushOutcomeCounters()
   private stopped = false
-  private readonly client: PushGatewayClient
+  private readonly client: Pick<PushGatewayClient, 'send'>
   private readonly registry: PushDispatcherRegistry
   private readonly deliveryMode: MobilePushDeliveryMode
   private readonly scheduleRetry: (run: () => void, delayMs: number) => void
@@ -85,16 +86,13 @@ export class PushDispatcher {
       return
     }
     const executionHost = event.type === 'notification' ? event.executionHost : undefined
-    const tokenDigests = this.registry
-      .listDevices()
-      .flatMap(({ pushRegistration: registration }) =>
-        executionHost &&
-        registration?.tokenDigest &&
-        registration.expiresAt > Date.now() &&
-        allowsMobilePushDelivery(registration.filter, event)
-          ? [registration.tokenDigest]
-          : []
-      )
+    const tokenDigests = executionHost
+      ? livePushTargets(this.registry.listDevices(), Date.now()).flatMap(({ registration }) =>
+          registration.tokenDigest && allowsMobilePushDelivery(registration.filter, event)
+            ? [registration.tokenDigest]
+            : []
+        )
+      : []
     if (!this.coverage || event.type !== 'notification' || !executionHost || !tokenDigests.length) {
       this.send(event, NO_COVERAGE)
       return
@@ -167,13 +165,8 @@ export class PushDispatcher {
       if (target.notificationSeq === undefined || !target.notificationEpoch) {
         return null
       }
-      const targets = this.registry
-        .listDevices()
-        .flatMap(({ deviceId, pushRegistration: registration }) =>
-          registration && registration.expiresAt > Date.now() ? [{ deviceId, registration }] : []
-        )
       return {
-        targets,
+        targets: livePushTargets(this.registry.listDevices(), Date.now()),
         notification: {
           kind: 'dismiss',
           expiresAt: Date.now() + 300_000,
@@ -192,21 +185,20 @@ export class PushDispatcher {
     if (!content) {
       return null
     }
-    const targets = this.registry.listDevices().flatMap((device) => {
-      const registration = device.pushRegistration
+    const targets = livePushTargets(this.registry.listDevices(), Date.now()).flatMap((target) => {
+      const { deviceId, registration } = target
       if (
-        !registration ||
-        registration.expiresAt <= Date.now() ||
         !allowsMobilePushDelivery(registration.filter, event) ||
         (registration.tokenDigest !== undefined && covered.has(registration.tokenDigest))
       ) {
         return []
       }
       if (event.emittedAt === undefined) {
-        return [{ deviceId: device.deviceId, registration }]
+        return [target]
       }
-      const slot = this.slots.reserve(device.deviceId, pushBurstSubject(event), event.emittedAt)
-      return slot ? [{ deviceId: device.deviceId, registration, slot }] : []
+      const holder = pushBurstHolder(deviceId, registration.tokenDigest)
+      const slot = this.slots.reserve(holder, pushBurstSubject(event), event.emittedAt)
+      return slot ? [{ ...target, slot }] : []
     })
     if (targets.length === 0) {
       return null
@@ -259,7 +251,7 @@ export class PushDispatcher {
             this.outcomes.record(entry.status)
           }
         }
-        this.dropDeadRegistrations(targets, result.results)
+        dropDeadPushRegistrations(this.registry, targets, result.results)
         return new Set(
           result.results.flatMap((entry) =>
             entry.status === 'queued' ? [entry.registrationId] : []
@@ -278,30 +270,58 @@ export class PushDispatcher {
     }
     return NOTHING_QUEUED
   }
+}
 
-  private dropDeadRegistrations(
-    targets: readonly PushTarget[],
-    results: readonly { registrationId: string; status: string }[]
-  ): void {
-    for (const result of results) {
-      if (result.status !== 'dead') {
-        continue
+/** One target per phone token: re-pairing a phone leaves a row per pairing, and each would push. */
+export function livePushTargets(
+  devices: ReturnType<PushDispatcherRegistry['listDevices']>,
+  now: number
+): PushTarget[] {
+  const targets: PushTarget[] = []
+  const indexByDigest = new Map<string, number>()
+  for (const { deviceId, pushRegistration: registration } of devices) {
+    if (!registration || registration.expiresAt <= now) {
+      continue
+    }
+    const digest = registration.tokenDigest
+    const index = digest === undefined ? undefined : indexByDigest.get(digest)
+    if (index === undefined) {
+      if (digest !== undefined) {
+        indexByDigest.set(digest, targets.length)
       }
-      const target = targets.find(
-        (entry) => entry.registration.registrationId === result.registrationId
-      )
-      if (
-        !target ||
-        this.registry.listDevices().find((device) => device.deviceId === target.deviceId)
-          ?.pushRegistration !== target.registration
-      ) {
-        continue
-      }
-      try {
-        this.registry.setPushRegistration(target.deviceId, null)
-      } catch (error) {
-        console.warn('[push] Failed to drop a dead push registration:', error)
-      }
+      targets.push({ deviceId, registration })
+    } else if (registration.expiresAt > targets[index].registration.expiresAt) {
+      // The newest registration carries the phone's current filter.
+      targets[index] = { deviceId, registration }
+    }
+  }
+  return targets
+}
+
+/** Forgets registrations the gateway reports dead, unless the device re-registered since. */
+export function dropDeadPushRegistrations(
+  registry: PushDispatcherRegistry,
+  targets: readonly { deviceId: string; registration: MobilePushRegistration }[],
+  results: readonly { registrationId: string; status: string }[]
+): void {
+  for (const result of results) {
+    if (result.status !== 'dead') {
+      continue
+    }
+    const target = targets.find(
+      (entry) => entry.registration.registrationId === result.registrationId
+    )
+    if (
+      !target ||
+      registry.listDevices().find((device) => device.deviceId === target.deviceId)
+        ?.pushRegistration !== target.registration
+    ) {
+      continue
+    }
+    try {
+      registry.setPushRegistration(target.deviceId, null)
+    } catch (error) {
+      console.warn('[push] Failed to drop a dead push registration:', error)
     }
   }
 }

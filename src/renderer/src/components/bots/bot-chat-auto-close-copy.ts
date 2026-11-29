@@ -40,7 +40,8 @@ export function botChatAutoCloseStripText(
   )
 }
 
-/** A row's line for a chat counting down, paused, or closed (by Orca or by its owner); null otherwise. */
+/** A row's line for a chat counting down, paused, or closed (by Orca or by its owner); null otherwise.
+ *  `narrow` (the sidebar) leaves the time off a chat Orca closed, so its title keeps room. */
 export function botChatCloseRowText(
   t: Translate,
   chat: {
@@ -49,8 +50,12 @@ export function botChatCloseRowText(
     autoClose?: BotChatAutoCloseView
     autoClosedAt?: number
   },
-  now: number
+  now: number,
+  narrow = false
 ): string | null {
+  if (chat.closed && chat.autoClosedAt && narrow) {
+    return t('bots.chats.autoClose.closedByOrcaShort', 'Closed by Orca')
+  }
   if (chat.closed && chat.autoClosedAt) {
     return t('bots.chats.autoClose.closedByOrca', 'Closed by Orca · {{time}}', {
       time: botChatCloseMoment(chat.autoClosedAt, now)
