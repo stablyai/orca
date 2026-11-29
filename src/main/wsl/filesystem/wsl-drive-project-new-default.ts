@@ -3,7 +3,7 @@
  * gets Git for Windows, keeping its terminals and agents in WSL: WSL Git there is ~300x slower and
  * misses Windows-side edits. Existing projects convert through wsl-drive-project-windows-git.ts.
  */
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   getRepoExecutionHostId,
@@ -18,6 +18,7 @@ import type { Project } from '../../../shared/project/project-types'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { isForeignLink } from '../../git/worktrees/removal/worktree-prune-guard'
+import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
 import { wslHostsOptedIn } from '../host-lifecycle/wsl-host-gate'
 
 export type NewWindowsDriveProjectDefaultArgs = {
@@ -90,21 +91,22 @@ export function applyNewWindowsDriveProjectDefault(
 export function readMainCheckoutWorktreeLinks(repoPath: string): string[] | null {
   try {
     const gitDir = join(repoPath, '.git')
-    if (!statSync(gitDir).isDirectory()) {
-      return null
-    }
-    const root = join(gitDir, 'worktrees')
-    let names: string[]
-    try {
-      names = readdirSync(root)
-    } catch {
+    // Listing `.git` proves it readable, so a missing records folder means none (a file throws ENOTDIR).
+    if (!readdirSync(gitDir).includes('worktrees')) {
       return []
     }
+    const root = join(gitDir, 'worktrees')
+    const names = readdirSync(root)
     return names.flatMap((name) => {
       try {
         return [readFileSync(join(root, name, 'gitdir'), 'utf8').trim()]
-      } catch {
-        return []
+      } catch (error) {
+        // A stray file, or an entry Git prunes itself, has no link; any other failure is unknown.
+        const code = getErrorCode(error)
+        if (code === 'ENOENT' || code === 'ENOTDIR') {
+          return []
+        }
+        throw error
       }
     })
   } catch {

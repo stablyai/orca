@@ -126,6 +126,7 @@ export async function windowsGitWorktreeVerdict(
     if (!isMissing(error)) {
       throw error
     }
+    signal?.throwIfAborted()
     return readdir(found.commonDir).then(() => [])
   })
   for (let start = 0; start < entries.length; start += RECORD_READS_AT_ONCE) {

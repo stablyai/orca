@@ -97,7 +97,8 @@ export async function readWorktreeLinks(
       return readdir(dirname(adminRoot)).then(() => [])
     })
   ).map((name) => join(adminRoot, name))
-  const links = await Promise.all(
+  // Settle every read before rejecting, so a refused prune leaves none running behind it.
+  const settled = await Promise.allSettled(
     entries.map(async (entry) => ({
       entry,
       link: await readFile(join(entry, 'gitdir'), 'utf8').then(
@@ -113,7 +114,13 @@ export async function readWorktreeLinks(
       )
     }))
   )
-  return links.filter(({ link }) => link)
+  const failed = settled.find((result) => result.status === 'rejected')
+  if (failed) {
+    throw failed.reason
+  }
+  return settled.flatMap((result) =>
+    result.status === 'fulfilled' && result.value.link ? [result.value] : []
+  )
 }
 
 /**
