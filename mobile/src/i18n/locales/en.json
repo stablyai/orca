@@ -5581,6 +5581,9 @@
     "github": {
       "needsNewerOrca": "Editing GitHub items needs a newer version.",
       "repositoryServer": "the server running this repository"
+    },
+    "trackerAccount": {
+      "destinationUnconfirmed": "Couldn't confirm which computer saves this account. Reconnect, then try again."
     }
   },
   "terminal": {

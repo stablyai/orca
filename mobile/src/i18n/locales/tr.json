@@ -5481,6 +5481,9 @@
     "github": {
       "needsNewerOrca": "GitHub öğelerini düzenlemek için daha yeni bir sürüm gerekiyor.",
       "repositoryServer": "bu depoyu çalıştıran sunucu"
+    },
+    "trackerAccount": {
+      "destinationUnconfirmed": "Bu hesabı hangi bilgisayarın kaydedeceği doğrulanamadı. Yeniden bağlan, sonra tekrar dene."
     }
   },
   "terminal": {

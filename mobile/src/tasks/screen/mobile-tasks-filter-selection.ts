@@ -14,7 +14,7 @@ import {
 } from '../../../../src/shared/work-items/task-github-search'
 import { normalizeJiraFilter } from '../providers/jira/mobile-jira-issue-filters'
 import { linearWorkspaceSelect } from '../screen-state/mobile-task-runtime-operations'
-import { trackerAccountClient } from '../task-list/tracker-account-host'
+import { trackerAccountWriteClient } from '../task-list/tracker-account-host'
 import type {
   GitHubMode,
   GitHubPreset,
@@ -155,13 +155,13 @@ export function selectMobileTasksLinearWorkspace(
   model: ConnectionPresentationModel,
   workspaceId: string
 ) {
-  const { client, linearAccountBindingRef, loadLinearContext, setError } = model
+  const { client, hostCapabilities, linearAccountBindingRef, loadLinearContext, setError } = model
   model.setSelectedLinearWorkspaceId(workspaceId)
   model.setSelectedLinearTeamIds(new Set())
   if (!client) {
     return
   }
-  void trackerAccountClient(linearAccountBindingRef.current, client)
+  void trackerAccountWriteClient(linearAccountBindingRef.current, client, hostCapabilities)
     .then((target) => linearWorkspaceSelect.request(target, { workspaceId }))
     .then(() => loadLinearContext())
     .catch((err) => {

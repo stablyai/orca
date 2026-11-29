@@ -5635,6 +5635,9 @@
     "github": {
       "needsNewerOrca": "Para editar elementos de GitHub se necesita una versión más reciente.",
       "repositoryServer": "el servidor que ejecuta este repositorio"
+    },
+    "trackerAccount": {
+      "destinationUnconfirmed": "No se pudo confirmar qué ordenador guarda esta cuenta. Vuelve a conectarte e inténtalo de nuevo."
     }
   },
   "terminal": {

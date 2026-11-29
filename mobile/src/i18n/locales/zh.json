@@ -5478,6 +5478,9 @@
     "github": {
       "needsNewerOrca": "编辑 GitHub 项目需要更新的版本。",
       "repositoryServer": "运行此仓库的服务器"
+    },
+    "trackerAccount": {
+      "destinationUnconfirmed": "无法确认由哪台电脑保存此账户。请重新连接后再试。"
     }
   },
   "terminal": {
