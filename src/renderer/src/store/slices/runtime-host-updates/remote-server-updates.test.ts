@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { REMOTE_SERVER_UPDATE_CAPABILITY } from '../../../../../shared/remote-runtime/host-catalog/remote-server-update'
-import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import {
+  REMOTE_SERVER_UPDATE_CAPABILITY,
+  type RemoteServerUpdateInstallResult,
+  type RemoteServerUpdaterSnapshot
+} from '../../../../../shared/remote-runtime/host-catalog/remote-server-update'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { getRuntimeServerProblemLine } from '@/components/settings/runtime-environments/server-rows/runtime-server-row-meta'
 import { getRuntimeServerVersionText } from '@/components/settings/runtime-environments/server-rows/runtime-server-row-presentation'
@@ -27,6 +31,12 @@ const SERVER: PublicKnownRuntimeEnvironment = {
 type Host = { runtimeId: string; appVersion: string; updater?: boolean }
 type Store = ReturnType<typeof createTestStore>
 
+const AUTOMATIC_SUPPORT = {
+  installMode: 'interactive',
+  automatic: true,
+  reason: 'available'
+} as const
+
 function runtimeStatus({ runtimeId, appVersion, updater = false }: Host): RuntimeStatus {
   const { result } = createCompatibleRuntimeStatusResponse(runtimeId)
   return updater
@@ -34,9 +44,18 @@ function runtimeStatus({ runtimeId, appVersion, updater = false }: Host): Runtim
         ...result,
         appVersion,
         capabilities: [...(result.capabilities ?? []), REMOTE_SERVER_UPDATE_CAPABILITY],
-        remoteUpdateSupport: { installMode: 'interactive', automatic: true, reason: 'available' }
+        remoteUpdateSupport: AUTOMATIC_SUPPORT
       }
     : { ...result, appVersion }
+}
+
+function updaterSnapshot(status: UpdateStatus, host: Host): RemoteServerUpdaterSnapshot {
+  return {
+    appVersion: host.appVersion,
+    runtimeId: host.runtimeId,
+    support: AUTOMATIC_SUPPORT,
+    status
+  }
 }
 
 type Held = { release: () => void; released: boolean }
@@ -54,7 +73,6 @@ let nextUpdaterReply: (method: string) => unknown = () => ({
   ok: false,
   error: { code: 'remote_update_failed', message: 'Download failed' }
 })
-let versionReply: () => Promise<string> = async () => APP_VERSION
 
 function hold<T>(answer: () => T | Error): { promise: Promise<T>; held: Held } {
   let release = (): void => {}
@@ -90,7 +108,6 @@ beforeEach(() => {
     ok: false,
     error: { code: 'remote_update_failed', message: 'Download failed' }
   })
-  versionReply = async () => APP_VERSION
   vi.stubGlobal('window', {
     setTimeout: (callback: () => void) => setTimeout(callback, 0),
     api: {
@@ -117,7 +134,7 @@ beforeEach(() => {
           return promise
         }
       },
-      updater: { getVersion: () => versionReply() }
+      updater: { getVersion: async () => APP_VERSION }
     }
   })
 })
@@ -145,15 +162,6 @@ async function releaseAll(): Promise<void> {
   }
 }
 
-function publishHost(store: Store, runtimeId: string | null): void {
-  const status: RuntimeEnvironmentStatus = {
-    status:
-      runtimeId === null ? null : runtimeStatus({ runtimeId, appVersion: 'reported-elsewhere' }),
-    checkedAt: 1
-  }
-  store.setState({ runtimeStatusByEnvironmentId: new Map([[ID, status]]) })
-}
-
 const entryOf = (store: Store) => store.getState().remoteServerUpdates.get(ID)
 
 /** What the settings row shows for this server, read from the shared entry. */
@@ -176,182 +184,146 @@ function rowLine(store: Store): string | null {
   return problem?.text ?? getRuntimeServerVersionText(remoteUpdate, null)
 }
 
-async function refreshed(host: Host, options?: { includePrerelease: boolean }): Promise<Store> {
+async function refreshed(host: Host): Promise<Store> {
   const store = createTestStore()
-  publishHost(store, host.runtimeId)
   nextHost = host
-  const refresh = store.getState().refreshRemoteServerUpdates(options)
+  const refresh = store.getState().refreshRemoteServerUpdates()
   await flush()
   await releaseAll()
   await refresh
   return store
 }
 
-/** Starts a refresh and leaves its status read held; returns the held read and the refresh. */
-async function heldRefresh(store: Store, host: Host): Promise<{ read: Held; done: Promise<void> }> {
-  nextHost = host
-  const done = store.getState().refreshRemoteServerUpdates()
-  await flush()
-  return { read: statusReads.at(-1)!, done }
-}
-
-/** As the managed row does after Update or Update anyway settles. */
-/** Starts the check and lets it reach its held status read; returns the check still running. */
-async function afterUpdate(store: Store, host: Host | Error): Promise<{ done: Promise<void> }> {
-  nextHost = host
-  const done = store.getState().recheckRemoteServerUpdate(ID)
-  await flush()
-  return { done }
-}
-
 describe('the shared update entry after an update settles', () => {
-  it('returns every surface to the version once the updated host is read', async () => {
+  it('returns row and Update all to agreement once refreshed after a managed update settles', async () => {
     const store = await refreshed({ runtimeId: 'runtime-old', appVersion: '1.2.0' })
     expect(entryOf(store)?.phase).toBe('manual')
     expect(rowLine(store)).toBe('Update Orca on the server host')
 
-    const { done: check } = await afterUpdate(store, {
-      runtimeId: 'runtime-new',
-      appVersion: APP_VERSION
-    })
+    const readsBefore = statusReads.length
+    nextHost = { runtimeId: 'runtime-new', appVersion: APP_VERSION }
+    const refresh = store.getState().refreshRemoteServerUpdates()
+    await flush()
     await releaseAll()
-    await check
+    await refresh
 
+    expect(statusReads.length).toBe(readsBefore + 1)
+    expect(updaterCalls).toHaveLength(0)
     expect(entryOf(store)).toMatchObject({
       phase: 'current',
       currentVersion: APP_VERSION,
       runtimeId: 'runtime-new'
     })
     expect(rowLine(store)).toBe(`v${APP_VERSION}`)
+
     // A second consumer of the same entry: Update all has nothing left to start.
+    const readsAfter = statusReads.length
     await store.getState().startRemoteServerUpdates()
     expect(entryOf(store)?.phase).toBe('current')
     expect(store.getState().remoteServerUpdatesRunning).toBe(false)
+    expect(statusReads.length).toBe(readsAfter)
   })
 
-  it('reads nothing new while the host is unchanged', async () => {
-    const store = await refreshed({ runtimeId: 'runtime-old', appVersion: '1.2.0' })
-    const { done: check } = await afterUpdate(store, {
-      runtimeId: 'runtime-old',
-      appVersion: '1.2.0'
-    })
-    await releaseAll()
-    await check
-    expect(rowLine(store)).toBe('Update Orca on the server host')
-  })
-
-  it('keeps a newer update failure when the check answers after it', async () => {
-    const updater = { updater: true, appVersion: '1.2.0' }
-    const store = await refreshed({ runtimeId: 'runtime-old', ...updater })
+  it('refreshes the shared entry after a dialog update succeeds', async () => {
+    const initialHost: Host = { runtimeId: 'runtime-old', appVersion: '1.2.0', updater: true }
+    const updatedHost: Host = { runtimeId: 'runtime-new', appVersion: APP_VERSION, updater: true }
+    const store = await refreshed(initialHost)
     expect(entryOf(store)?.phase).toBe('available')
-    const { done: check } = await afterUpdate(store, {
-      runtimeId: 'runtime-new',
-      ...updater,
-      appVersion: APP_VERSION
-    })
-    const heldCheck = statusReads.at(-1)!
+
+    let downloaded = false
+    nextUpdaterReply = (method) => {
+      if (method === 'updater.check') {
+        return {
+          id: 'updater',
+          ok: true,
+          result: updaterSnapshot(
+            { state: 'available', version: APP_VERSION, changelog: null },
+            initialHost
+          )
+        }
+      }
+      if (method === 'updater.download') {
+        downloaded = true
+        return {
+          id: 'updater',
+          ok: true,
+          result: updaterSnapshot({ state: 'downloaded', version: APP_VERSION }, initialHost)
+        }
+      }
+      if (method === 'updater.getStatus') {
+        return {
+          id: 'updater',
+          ok: true,
+          result: updaterSnapshot(
+            downloaded
+              ? { state: 'downloaded', version: APP_VERSION }
+              : { state: 'available', version: APP_VERSION, changelog: null },
+            initialHost
+          )
+        }
+      }
+      if (method === 'updater.install') {
+        nextHost = updatedHost
+        const result: RemoteServerUpdateInstallResult = {
+          accepted: true,
+          fromVersion: initialHost.appVersion,
+          targetVersion: APP_VERSION,
+          runtimeId: initialHost.runtimeId
+        }
+        return { id: 'updater', ok: true, result }
+      }
+      throw new Error(`Unexpected updater method: ${method}`)
+    }
 
     const update = store.getState().startRemoteServerUpdates([ID])
     await flush()
-    updaterCalls.at(-1)!.release()
-    await update
-    expect(entryOf(store)?.phase).toBe('failed')
-
-    heldCheck.release()
-    await check
-    expect(entryOf(store)?.phase).toBe('failed')
-    expect(rowLine(store)).toBe('Update failed')
-  })
-
-  it('yields to a refresh result written after it began', async () => {
-    const store = await refreshed({ runtimeId: 'runtime-old', appVersion: '1.2.0' })
-    const { done: check } = await afterUpdate(store, {
-      runtimeId: 'runtime-new',
-      appVersion: APP_VERSION
-    })
-    const heldCheck = statusReads.at(-1)!
-    const refresh = await heldRefresh(store, { runtimeId: 'runtime-new', appVersion: '1.2.5' })
-    refresh.read.release()
-    await refresh.done
-    heldCheck.release()
-    await check
-    expect(entryOf(store)).toMatchObject({ phase: 'manual', currentVersion: '1.2.5' })
-  })
-
-  it('drops a check that began before the server was removed and added again', async () => {
-    const store = await refreshed({ runtimeId: 'runtime-old', appVersion: '1.2.0' })
-    const { done: check } = await afterUpdate(store, {
-      runtimeId: 'runtime-new',
-      appVersion: APP_VERSION
-    })
-    const stale = statusReads.at(-1)!
-
-    listed = []
-    await store.getState().refreshRemoteServerUpdates()
-    expect(store.getState().remoteServerUpdates.has(ID)).toBe(false)
-    listed = [SERVER]
-    const readded = await heldRefresh(store, { runtimeId: 'runtime-new', appVersion: '1.2.5' })
-
-    stale.release()
-    await check
-    expect(entryOf(store)?.phase).not.toBe('current')
-    readded.read.release()
-    await readded.done
-    expect(entryOf(store)).toMatchObject({ phase: 'manual', currentVersion: '1.2.5' })
-  })
-
-  it('drops a check when the server was paired again under the same ID', async () => {
-    const store = await refreshed({ runtimeId: 'runtime-old', appVersion: '1.2.0' })
-    const { done: check } = await afterUpdate(store, {
-      runtimeId: 'runtime-new',
-      appVersion: APP_VERSION
-    })
-    store.setState({
-      runtimeEnvironments: store
-        .getState()
-        .runtimeEnvironments.map((environment) =>
-          environment.id === ID ? { ...environment, pairingRevision: 2 } : environment
-        )
-    })
-    await releaseAll()
-    await check
-    expect(entryOf(store)?.phase).toBe('manual')
-  })
-
-  it('keeps the entry when the host cannot be reached or the check cannot run', async () => {
-    const store = await refreshed({ runtimeId: 'runtime-old', appVersion: '1.2.0' })
-    const { done: unreachable } = await afterUpdate(store, new Error('connection lost'))
-    await releaseAll()
-    await unreachable
-    expect(entryOf(store)?.phase).toBe('manual')
-
-    versionReply = async () => {
-      throw new Error('version unavailable')
+    // Release check, poll, download, poll, install, and the replacement status read.
+    for (let step = 0; step < 5; step += 1) {
+      updaterCalls.at(-1)!.release()
+      await flush()
     }
-    // Resolves rather than rejecting: nothing escapes as an unhandled rejection.
-    await expect(
-      afterUpdate(store, { runtimeId: 'runtime-new', appVersion: APP_VERSION }).then(
-        ({ done }) => done
-      )
-    ).resolves.toBeUndefined()
-    expect(entryOf(store)?.phase).toBe('manual')
+    const readsBeforeReplacement = statusReads.length
+    statusReads.at(-1)!.release()
+    await update
+    await flush()
+
+    const updaterCallsAtSettle = updaterCalls.length
+    expect(statusReads.length).toBe(readsBeforeReplacement + 1)
+    expect(store.getState().remoteServerUpdatesChecking).toBe(true)
+
+    statusReads.at(-1)!.release()
+    await flush()
+    expect(updaterCalls).toHaveLength(updaterCallsAtSettle)
+    expect(store.getState().remoteServerUpdatesChecking).toBe(false)
+    expect(entryOf(store)).toMatchObject({
+      phase: 'current',
+      currentVersion: APP_VERSION,
+      runtimeId: 'runtime-new'
+    })
+    expect(rowLine(store)).toBe(`v${APP_VERSION}`)
   })
 
-  it('reads a host that rolled back during an update that then failed (RS-04)', async () => {
+  it('refreshes the shared entry after a dialog update fails', async () => {
     const updater = { updater: true, appVersion: '1.2.0' }
     const store = await refreshed({ runtimeId: 'runtime-old', ...updater })
     const update = store.getState().startRemoteServerUpdates([ID])
     await flush()
-    // The host restarts on a rolled-back build while the update is running.
+
+    // The host answers on a rolled-back build when the failed update settles.
     nextHost = { runtimeId: 'runtime-rolled-back', ...updater, appVersion: '1.1.0' }
-    publishHost(store, 'runtime-rolled-back')
-    await flush()
-    const readsDuringUpdate = statusReads.length
+    const readsBeforeSettle = statusReads.length
+    const updaterCallsBeforeSettle = updaterCalls.length
     updaterCalls.at(-1)!.release()
     await update
     await flush()
-    expect(statusReads.length).toBe(readsDuringUpdate + 1)
-    await releaseAll()
+
+    expect(statusReads.length).toBe(readsBeforeSettle + 1)
+    expect(store.getState().remoteServerUpdatesChecking).toBe(true)
+
+    statusReads.at(-1)!.release()
+    await flush()
+    expect(updaterCalls).toHaveLength(updaterCallsBeforeSettle)
+    expect(store.getState().remoteServerUpdatesChecking).toBe(false)
     expect(entryOf(store)).toMatchObject({
       phase: 'available',
       currentVersion: '1.1.0',
@@ -359,25 +331,39 @@ describe('the shared update entry after an update settles', () => {
     })
   })
 
-  it('does not read again after a failed update when the host did not move', async () => {
-    const updater = { updater: true, appVersion: '1.2.0' }
-    const store = await refreshed({ runtimeId: 'runtime-old', ...updater })
-    const update = store.getState().startRemoteServerUpdates([ID])
-    await flush()
-    const readsDuringUpdate = statusReads.length
-    updaterCalls.at(-1)!.release()
-    await update
-    await flush()
-    expect(statusReads.length).toBe(readsDuringUpdate)
-    expect(entryOf(store)?.phase).toBe('failed')
-  })
-
-  it('does not re-check when only the host status changes', async () => {
+  it('queues one more refresh when another arrives while a refresh is in flight', async () => {
     const store = await refreshed({ runtimeId: 'runtime-old', appVersion: '1.2.0' })
-    const reads = statusReads.length
-    publishHost(store, null)
-    publishHost(store, 'runtime-new')
+
+    nextHost = { runtimeId: 'runtime-old', appVersion: '1.2.0' }
+    const first = store.getState().refreshRemoteServerUpdates()
     await flush()
-    expect(statusReads).toHaveLength(reads)
+    const readsAfterFirstStart = statusReads.length
+    expect(store.getState().remoteServerUpdatesChecking).toBe(true)
+
+    // The server finishes updating while the first refresh is still in flight; multiple calls coalesce.
+    nextHost = { runtimeId: 'runtime-new', appVersion: APP_VERSION }
+    const second = store.getState().refreshRemoteServerUpdates()
+    const third = store.getState().refreshRemoteServerUpdates()
+    await flush()
+    expect(statusReads.length).toBe(readsAfterFirstStart)
+
+    // Releasing the in-flight refresh runs the single queued follow-up pass.
+    statusReads.at(-1)!.release()
+    await flush()
+    expect(statusReads.length).toBe(readsAfterFirstStart + 1)
+    expect(store.getState().remoteServerUpdatesChecking).toBe(true)
+
+    statusReads.at(-1)!.release()
+    await Promise.all([first, second, third])
+
+    expect(statusReads.length).toBe(readsAfterFirstStart + 1)
+    expect(updaterCalls).toHaveLength(0)
+    expect(store.getState().remoteServerUpdatesChecking).toBe(false)
+    expect(entryOf(store)).toMatchObject({
+      phase: 'current',
+      currentVersion: APP_VERSION,
+      runtimeId: 'runtime-new'
+    })
+    expect(rowLine(store)).toBe(`v${APP_VERSION}`)
   })
 })
