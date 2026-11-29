@@ -211,7 +211,11 @@ function botHomePathStatusCopy(status: FolderWorkspacePathStatus | null | undefi
           'Its path is no longer a folder.'
         )
       }
-    default:
+    // An unknown wire reason reads as one Orca can't check, never as a healthy Home.
+    case 'ambiguous-connection':
+    case 'unavailable':
+    case undefined:
+    case null:
       return {
         title,
         description: translate(
