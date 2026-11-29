@@ -22,6 +22,10 @@ const supported = new Set([
   'commandDelivery'
 ])
 
+export function supportsRexZshWrapperArgs(args: readonly string[]): boolean {
+  return args.every((arg) => ['-i', '-l', '-il', '-li'].includes(arg))
+}
+
 export function validateRexFreshLaunch(opts: PtySpawnOptions): void {
   if (process.platform !== 'darwin' && process.platform !== 'linux') {
     throw new Error('Rex requires a supported POSIX host')

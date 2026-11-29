@@ -18,7 +18,7 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
   ctx.provider = getProviderForSpawn(
     getConnectionExecutionHostId(args.connectionId),
     args.sessionId,
-    preferRexFreshLaunch(args)
+    preferRexFreshLaunch(args, ctx.deps.getSettings?.())
   )
   ctx.isDaemonHostSpawn =
     !(ctx.provider instanceof LocalPtyProvider) && !routesFreshSpawnsToLocalProvider(ctx.provider)

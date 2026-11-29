@@ -79,6 +79,10 @@ def main():
     for mode in ("rpc-budget", "send-budget", "cancel", "post-create"):
         run_case(root, rex, wasm, "create-not-sent", mode, 1)
     run_case(root, rex, wasm, "retirement-release", "", 2)
+    run_case(root, rex, wasm, "cancel-after-save", "confirmed", 2)
+    run_case(root, rex, wasm, "cancel-after-save", "uncertain", 1)
+    if Path("/bin/zsh").is_file():
+        run_case(root, rex, wasm, "configured-zsh", "", 3)
 
 
 if __name__ == "__main__":

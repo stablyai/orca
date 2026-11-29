@@ -38,7 +38,8 @@ export class RexFreshPtyProvider extends RexAttachmentState {
   async spawn(
     opts: PtySpawnOptions,
     beforeCreate?: (evidence: RexDispatchEvidence) => Promise<void>,
-    afterRelease?: (incarnationId: string) => Promise<void>
+    afterRelease?: (incarnationId: string) => Promise<void>,
+    afterRetire?: () => Promise<void>
   ): Promise<PtySpawnResult> {
     if (rexPowerLifecycle.isHeld()) {
       throw new Error('Rex host suspended')
@@ -69,9 +70,16 @@ export class RexFreshPtyProvider extends RexAttachmentState {
       await afterRelease?.(session.record.incarnationId)
     } catch (error) {
       discard()
-      await this.retireAttached(session.id, {}).catch((cleanup) => {
+      try {
+        if (
+          this.sessions.get(session.id) === session &&
+          (await this.retireAttached(session.id, {}))
+        ) {
+          await afterRetire?.()
+        }
+      } catch (cleanup) {
         throw new AggregateError([error, cleanup], 'Rex release and cleanup failed')
-      })
+      }
       throw error
     }
     return {
@@ -247,10 +255,10 @@ export class RexFreshPtyProvider extends RexAttachmentState {
   private async retireAttached(
     id: string,
     opts: Parameters<IPtyProvider['shutdown']>[1]
-  ): Promise<void> {
+  ): Promise<boolean> {
     const session = this.sessions.get(id)
     if (!session) {
-      return
+      return false
     }
     validateRexShutdown(session, opts)
     session.closing = true
@@ -265,5 +273,6 @@ export class RexFreshPtyProvider extends RexAttachmentState {
         await rm(session.gateDir, { recursive: true, force: true })
       }
     }
+    return true
   }
 }

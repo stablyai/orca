@@ -44,7 +44,7 @@ export async function prepareRuntimePtySpawn(
   ctx.provider = getProviderForSpawn(
     getConnectionExecutionHostId(args.connectionId),
     args.sessionId,
-    preferRexFreshLaunch(args)
+    preferRexFreshLaunch(args, ctx.deps.getSettings?.())
   )
   const freshSpawnRecovery = ctx.preAdoptedStablePane
     ? undefined

@@ -76,13 +76,13 @@ export class RexPtyProvider extends RexReclaimingPtyProvider implements IPtyProv
           await reserved.markDispatch(evidence)
           attempted = true
         },
-        (incarnation) => reserved.markReleased(incarnation)
+        (incarnation) => reserved.markReleased(incarnation),
+        () => reserved.release()
       )
       await reserved.release()
       return result
     } catch (error) {
-      // Before native dispatch the reservation is safely releasable. Any
-      // possible dispatch stays fenced across controllers and restarts.
+      // Confirmed retirement releases through the callback; unknown dispatch stays fenced.
       if (
         !attempted ||
         error instanceof RexSessionCapacityError ||

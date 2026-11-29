@@ -2,9 +2,37 @@ import { createLocalLifecycleProvider } from './local-lifecycle-routing'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { describe, expect, it } from 'vitest'
 import { selectLocalPtyBackend } from './backend-routing'
+import { preferRexFreshLaunch } from './rex-fresh-selection'
 import { getLocalPtyBackendId } from '../../../../shared/terminal/pty/lifecycle/pty-backend-id'
 
 describe('local backend identity', () => {
+  it('keeps compatible configured zsh arguments on Rex and routes other profiles before minting', () => {
+    for (const terminalDefaultShellArgs of [[], ['-i'], ['-l'], ['-il'], ['-li']]) {
+      expect(
+        preferRexFreshLaunch({}, { terminalDefaultShell: '/bin/zsh', terminalDefaultShellArgs })
+      ).toBe(true)
+    }
+    expect(
+      preferRexFreshLaunch(
+        {},
+        { terminalDefaultShell: '/bin/zsh', terminalDefaultShellArgs: ['-f'] }
+      )
+    ).toBe(false)
+    expect(
+      preferRexFreshLaunch(
+        {},
+        { terminalDefaultShell: '/bin/bash', terminalDefaultShellArgs: ['--norc'] }
+      )
+    ).toBe(false)
+    expect(
+      preferRexFreshLaunch(
+        { shellOverride: '/bin/zsh' },
+        { terminalDefaultShell: '/bin/bash', terminalDefaultShellArgs: ['--norc'] }
+      )
+    ).toBe(true)
+    expect(selectLocalPtyBackend('rex-existing', 'standard', 'rex')).toBe('rex')
+  })
+
   it('keeps default and existing workspace ids on the existing route', () => {
     for (const id of [
       undefined,

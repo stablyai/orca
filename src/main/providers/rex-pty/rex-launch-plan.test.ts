@@ -70,6 +70,15 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
             shellOverride: '/bin/zsh',
             env: { ZDOTDIR: explicit, ORCA_HISTFILE: join(directory, 'history') }
           }
+          for (const terminalShellArgs of [[], ['-i'], ['-l'], ['-il'], ['-li']]) {
+            const configured = createRexLaunchPlan({ ...opts, terminalShellArgs }, directory)
+            expect(configured.argv).toEqual(['/bin/zsh', ...terminalShellArgs])
+            expect(configured.env.ORCA_ORIG_ZDOTDIR).toBe(explicit)
+            expect(configured.env.ORCA_SHELL_FEATURES).toContain('history')
+          }
+          expect(() =>
+            createRexLaunchPlan({ ...opts, terminalShellArgs: ['-f'] }, directory)
+          ).toThrow('conflict with required startup wrappers')
           const plan = createRexLaunchPlan(opts, directory)
           expect(plan.env.ORCA_ORIG_ZDOTDIR).toBe(explicit)
           expect(plan.env.ZDOTDIR).not.toBe(explicit)

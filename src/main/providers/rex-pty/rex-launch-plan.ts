@@ -17,6 +17,7 @@ import { POSIX_SHELL_STARTUP_COMMAND_ENV } from '../../pty/shell-startup/posix-s
 import { seedPowerlevel10kWizardEnv } from '../../pty/shell-startup/powerlevel10k-wizard-env'
 import { isRexLaunchEnvName } from './rex-launch-gate'
 import { resolveRexLaunchShell } from './rex-shell-profiles'
+import { supportsRexZshWrapperArgs } from './rex-fresh-validation'
 
 /** Reuse Orca's existing environment scrubbing and per-worktree history policy.
  * The server's own capabilities are retained by the private launch gate, not supplied by Orca.
@@ -61,7 +62,11 @@ export function createRexLaunchPlan(
     waitsForShellReady: false,
     emitsStartupIdentity: false
   })
-  if (opts.terminalShellArgs && features.length) {
+  if (
+    opts.terminalShellArgs &&
+    features.length &&
+    !(resolveShellKind(shell) === 'zsh' && supportsRexZshWrapperArgs(opts.terminalShellArgs))
+  ) {
     throw new Error('Rex shell arguments conflict with required startup wrappers')
   }
   const launch = getShellLaunchConfig(shell, features, undefined, {
