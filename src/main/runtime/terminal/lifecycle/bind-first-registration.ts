@@ -10,6 +10,9 @@ export function assertPaneBoundAtRegistration(
   claimedPaneKey: string,
   boundPaneKey: string | null
 ): void {
+  if (import.meta.env.MODE !== 'test' && import.meta.env.MODE !== 'development') {
+    return
+  }
   if (boundPaneKey !== null) {
     return
   }
@@ -17,9 +20,7 @@ export function assertPaneBoundAtRegistration(
   if (import.meta.env.MODE === 'test') {
     throw new Error(message)
   }
-  if (import.meta.env.MODE === 'development') {
-    console.error(`[layout] ${message}`)
-  }
+  console.error(`[layout] ${message}`)
 }
 
 /** A paired server's workspace: main's index leaves it out, as that server owns its layout. */
