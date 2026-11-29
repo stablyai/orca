@@ -373,6 +373,7 @@ describe('bot_work open-row storm performance contract', () => {
     )
 
     vi.useFakeTimers()
+    const slowResolvers: (() => void)[] = []
     const record = new BotWorkRecord({
       store: () => store,
       workers: async (ids) =>
@@ -387,13 +388,11 @@ describe('bot_work open-row storm performance contract', () => {
           ])
         ),
       workspaces: () => (worker) =>
-        new Promise((resolve) => {
-          if (worker.dispatchId === 'fast') {
-            setTimeout(() => resolve(makeWorkspace({ pullRequest: OPEN_PR })), 10)
-          } else {
-            setTimeout(() => resolve(makeWorkspace()), 3_000)
-          }
-        }),
+        worker.dispatchId === 'fast'
+          ? Promise.resolve(makeWorkspace({ pullRequest: OPEN_PR }))
+          : new Promise((resolve) => {
+              slowResolvers.push(() => resolve(makeWorkspace()))
+            }),
       conversationTitle: () => 'Slack thread',
       turnAddress: async () => null
     })
@@ -404,7 +403,10 @@ describe('bot_work open-row storm performance contract', () => {
     const prs = await prsPromise
     expect(prs).toEqual([OPEN_PR])
     expect(ops).toEqual(['work.addressRows', 'work.isOpenBatch'])
-    await vi.advanceTimersByTimeAsync(2_000)
+    for (const resolveSlow of slowResolvers) {
+      resolveSlow()
+    }
+    await vi.advanceTimersByTimeAsync(0)
   })
 
   it('does not treat a missing worktree as gone if the repo volume disappears mid-batch', async () => {
