@@ -282,19 +282,23 @@ export function storedStructuredCopy(
   }
 }
 
-/** Which chat (host, agent and session, as its transcript identity) each reduced state belongs to. */
-const stateKeys = new WeakMap<StructuredAgentSessionState, string>()
+/** Which chat (its transcript identity: host, agent and session) and which client connection each
+ *  reduced state was reduced for. */
+const stateOwners = new WeakMap<StructuredAgentSessionState, { key: string; client: unknown }>()
 
-/** Records `key` as the chat `state` was reduced for; returns the state. */
+/** Records the chat and client `state` was reduced for; returns the state. */
 export function keyedStructuredState(
   state: StructuredAgentSessionState,
-  key: string
+  key: string,
+  client: unknown
 ): StructuredAgentSessionState {
-  stateKeys.set(state, key)
+  stateOwners.set(state, { key, client })
   return state
 }
 
-/** The chat a reduced state was recorded for, if any. */
-export function structuredStateKey(state: StructuredAgentSessionState): string | undefined {
-  return stateKeys.get(state)
+/** The chat and client a reduced state was recorded for, if any. */
+export function structuredStateOwner(
+  state: StructuredAgentSessionState
+): { key: string; client: unknown } | undefined {
+  return stateOwners.get(state)
 }
