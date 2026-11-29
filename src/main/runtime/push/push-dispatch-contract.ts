@@ -12,7 +12,7 @@ export type PushDispatcherRegistry = {
 }
 
 export type PushDispatcherOptions = {
-  client: PushGatewayClient
+  client: Pick<PushGatewayClient, 'send'>
   registry: PushDispatcherRegistry
   deliveryMode?: MobilePushDeliveryMode
   /** Test seam: lets a suite drive the single retry without real time. */
