@@ -1,5 +1,6 @@
 import { CrewChanges } from '../crew/crew-changes'
 import Database from '../../../sqlite/sync-database'
+import { SqliteIdleShrinkTimer } from '../../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { attachOrchestrationDbMethods } from './attach-orchestration-db-methods'
 import type { MailHandBack } from './messages/helper-mailbox-hand-back'
 import { hardenOrchestrationDatabaseFiles } from './database-file-permissions'
@@ -33,6 +34,8 @@ import { WorkerDockSourcePresence } from './worker-dock-source-presence'
 class OrchestrationDbCore {
   readonly crewChanges = new CrewChanges()
   db: Database.Database
+  private readonly idleShrink = new SqliteIdleShrinkTimer()
+  private readonly getShrinkableDb = (): Database.Database | null => (this.closed ? null : this.db)
   readonly workerDockSources: WorkerDockSourcePresence
 
   // Cache Dispatch emptiness to skip per-terminal queries on 16ms graph ticks for users without orchestration.
@@ -157,6 +160,7 @@ class OrchestrationDbCore {
     createCoordinatorMailRoutingTrigger.call(this as unknown as OrchestrationDb)
     rememberCurrentRunCoordinatorHandles.call(this as unknown as OrchestrationDb)
     installWorkerStatusNotice(this.db, (dispatchId, change) => {
+      this.idleShrink.schedule(this.getShrinkableDb)
       if (this.workerStatusNoticeSuppressedDepth > 0) {
         return
       }
@@ -170,6 +174,7 @@ class OrchestrationDbCore {
       }
     })
     hardenOrchestrationDatabaseFiles(dbPath)
+    this.idleShrink.schedule(this.getShrinkableDb)
   }
 
   /** Runs a write without firing worker-status triggers (used for heartbeat-only timestamp updates). */
@@ -179,6 +184,9 @@ class OrchestrationDbCore {
       return operation()
     } finally {
       this.workerStatusNoticeSuppressedDepth -= 1
+      if (!this.closed) {
+        this.idleShrink.schedule(this.getShrinkableDb)
+      }
     }
   }
 
@@ -221,6 +229,7 @@ class OrchestrationDbCore {
 
   close(): void {
     this.closed = true
+    this.idleShrink.clear()
     for (const listener of this.closeListeners) {
       listener()
     }
