@@ -248,6 +248,42 @@ describe('paired server layout frames lifecycle (C3/C4 edge cases)', () => {
     expect((store.getState().tabsByWorktree[WT] ?? []).map((t) => t.id)).toEqual([webTabId])
   })
 
+  // A replacement stream inherits the workspaces its predecessor drew; it holds none of them until its snapshot.
+  async function replacedStream(store: ReturnType<typeof harness.mirroredStore>) {
+    harness.setServers(store, [CAPABLE])
+    harness.install(store)
+    const first = mocks.streams!.openTo(ENV)
+    mocks.streams!.send(first, senderSnapshot(mainLayoutFrameSender(), { [WT]: SERVER_LAYOUT }, 1))
+    await settle()
+    expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(true)
+    harness.setServers(store, [{ ...CAPABLE, runtimeId: 'runtime-2' }])
+    await settle()
+    mocks.resyncCalls.length = 0
+    return mocks.streams!.openTo(ENV)
+  }
+
+  it('returns inherited workspaces to the mirror when a replacement stream stops before its snapshot', async () => {
+    const store = harness.mirroredStore()
+    const replacement = await replacedStream(store)
+
+    replacement.onStatus({ state: 'refused', code: 'forbidden' })
+    await settle()
+
+    expect(mocks.resyncCalls).toEqual([{ environmentId: ENV, worktreeId: WT }])
+    expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(false)
+  })
+
+  it("returns an inherited workspace to the mirror when the replacement stream's snapshot omits it", async () => {
+    const store = harness.mirroredStore()
+    const replacement = await replacedStream(store)
+
+    mocks.streams!.send(replacement, senderSnapshot(mainLayoutFrameSender(), {}, 1))
+    await settle()
+
+    expect(mocks.resyncCalls).toEqual([{ environmentId: ENV, worktreeId: WT }])
+    expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(false)
+  })
+
   it('rebinds cleanly when the server closes and recreates a tab with the same id across separate frames', async () => {
     const store = harness.mirroredStore()
     const webTabId = toWebTerminalSurfaceTabId('host-tab-1')
