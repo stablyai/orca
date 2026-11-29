@@ -14,6 +14,8 @@ import {
 import { DEFAULT_LOCAL_ORCA_PROFILE_ID } from '../../shared/orca-profiles/orca-profiles'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { AgentHookConsent } from '../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { getManagedAgentHookTarget } from '../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
+import { normalizeDisabledTuiAgents } from '../../shared/agent-launch/catalog/tui-agent-selection'
 import type { ProfileStateOfflineLocation } from '../../main/persistence/profile-state/offline-access/profile-state-offline-settings'
 
 type AgentHookCommandResult = {
@@ -122,7 +124,7 @@ async function updateAdmittedEnabledOnDisk(enabled: boolean): Promise<{
 async function updateRunningRuntime(
   client: RuntimeClient,
   enabled: boolean
-): Promise<{ consent: AgentHookConsent | undefined } | null> {
+): Promise<{ consent: AgentHookConsent | undefined; disabled: unknown } | null> {
   const status = await client.getOfflineRuntimeAdmission()
   if (!status.reachable) {
     if (status.legacyPidRunning) {
@@ -133,28 +135,42 @@ async function updateRunningRuntime(
     }
     return null
   }
-  const response = await client.call<{ settings: { agentHookConsent?: AgentHookConsent } }>(
-    'settings.update',
-    { agentStatusHooksEnabled: enabled },
-    { timeoutMs: 10_000 }
-  )
-  return { consent: response.result.settings.agentHookConsent }
+  const response = await client.call<{
+    settings: { agentHookConsent?: AgentHookConsent; disabledTuiAgents?: unknown }
+  }>('settings.update', { agentStatusHooksEnabled: enabled }, { timeoutMs: 10_000 })
+  const { agentHookConsent, disabledTuiAgents } = response.result.settings
+  return { consent: agentHookConsent, disabled: disabledTuiAgents }
 }
 
 /** The running app installs only approved agents; say so for the rest, as the offline path does. */
 function withUnapprovedReasons(
   statuses: AgentHookInstallStatus[],
-  consent: AgentHookConsent | undefined,
+  app: { consent: AgentHookConsent | undefined; disabled: unknown },
   detail: string
 ): AgentHookInstallStatus[] {
+  const { consent } = app
   if (!consent) {
     return statuses
   }
-  return statuses.map((status) =>
-    status.managedHooksPresent || consent[status.agent] === 'granted'
+  const disabled = new Set<string>(normalizeDisabledTuiAgents(app.disabled))
+  return statuses.map((status): AgentHookInstallStatus => {
+    if (status.managedHooksPresent) {
+      return status
+    }
+    // Same wording as the offline path: a turned-off agent has no Settings row to approve from.
+    const target = getManagedAgentHookTarget(status.agent)
+    if (target && disabled.has(target.tuiAgent)) {
+      return {
+        ...status,
+        state: 'skipped',
+        skipReason: 'agent_disabled',
+        detail: 'Agent is disabled in Settings.'
+      }
+    }
+    return consent[status.agent] === 'granted'
       ? status
       : { ...status, state: 'skipped', skipReason: 'not_consented', detail }
-  )
+  })
 }
 
 /** Null when no runtime answers; a running app owns the live setting. */
@@ -211,11 +227,7 @@ async function setAgentHooksEnabled(
   const settingsPath = offlineUpdate?.settingsPath ?? (await getSettingsPath())
   const statuses = updatedRuntime
     ? enabled
-      ? withUnapprovedReasons(
-          getManagedAgentHookStatuses(),
-          updatedRuntime.consent,
-          NOT_APPROVED_DETAIL
-        )
+      ? withUnapprovedReasons(getManagedAgentHookStatuses(), updatedRuntime, NOT_APPROVED_DETAIL)
       : getManagedAgentHookStatuses()
     : await applyAgentStatusHooksEnabled(enabled, offlineUpdate?.settings)
   return {
