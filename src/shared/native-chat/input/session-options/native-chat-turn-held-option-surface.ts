@@ -157,12 +157,27 @@ export function holdNativeChatOptionPicksDuringTurns(args: {
       try {
         await inner.setOption(id, pick.value)
       } catch (error) {
+        // A chat left while the write waited takes its picks with it.
+        if (tookDrop()) {
+          publishShown()
+          return
+        }
         if (error instanceof NativeChatHeldPickDeferredError) {
           holdAgain(ids.slice(index), picks)
           publishShown()
           return
         }
         args.onHeldPickFailed?.(error)
+        // The other picks were made for the new model; on the old one they would change the wrong settings.
+        if (id === 'model') {
+          for (const rest of ids.slice(index)) {
+            if (turn.sending.get(rest) === picks.get(rest)) {
+              settleSending(rest)
+            }
+          }
+          publishShown()
+          return
+        }
       } finally {
         if (turn.sending.get(id) === pick) {
           settleSending(id)
