@@ -1,4 +1,5 @@
 import type React from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { cn } from '@/lib/class-names'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 
@@ -128,6 +129,98 @@ export function SettingsGroupNestedRows({
       )}
     >
       {children}
+    </div>
+  )
+}
+
+// Past this many rows a per-item list scrolls inside its card instead of growing the page.
+export const SETTINGS_GROUP_SCROLL_ROW_LIMIT = 5
+
+/**
+ * Rows of a list that grows with every item (one per agent, say). Up to the limit they render
+ * as plain rows; past it the list scrolls with exactly the first five rows in view.
+ */
+export function SettingsGroupScrollRows({
+  rowCount,
+  children
+}: {
+  rowCount: number
+  children?: React.ReactNode
+}): React.JSX.Element {
+  if (rowCount <= SETTINGS_GROUP_SCROLL_ROW_LIMIT) {
+    return <>{children}</>
+  }
+  return <CappedSettingsRows>{children}</CappedSettingsRows>
+}
+
+function CappedSettingsRows({ children }: { children?: React.ReactNode }): React.JSX.Element {
+  const scrollerRef = useRef<HTMLDivElement>(null)
+  const rowsRef = useRef<HTMLDivElement>(null)
+  // Why: the cap is where the sixth row starts, measured, not a row-height constant: Settings
+  // density, a wrapped narrow row or an install line all change row heights. The height is
+  // written straight to style, no re-render.
+  // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- track() re-observes rows on the one ResizeObserver; cleanup disconnects it and the child-list observer.
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current
+    const rows = rowsRef.current
+    if (!scroller || !rows) {
+      return
+    }
+    const listRows = (): HTMLElement[] => [
+      ...rows.querySelectorAll<HTMLElement>(':scope > [data-settings-row]')
+    ]
+    const fit = (): void => {
+      const next = listRows()[SETTINGS_GROUP_SCROLL_ROW_LIMIT]
+      const height = next ? next.getBoundingClientRect().top - rows.getBoundingClientRect().top : 0
+      scroller.style.maxHeight = height > 0 ? `${height}px` : ''
+    }
+    if (typeof ResizeObserver === 'undefined' || typeof MutationObserver === 'undefined') {
+      fit()
+      return
+    }
+    // Why: only the first five rows set where the sixth starts, so the one resize observer
+    // watches exactly those; the rows block alone would miss a row above the boundary growing
+    // while one below shrinks. A child-list observer re-targets it when rows are added,
+    // removed or replaced.
+    const resize = new ResizeObserver(fit)
+    let watched: HTMLElement[] = []
+    const track = (): void => {
+      const leading = listRows().slice(0, SETTINGS_GROUP_SCROLL_ROW_LIMIT)
+      for (const row of watched) {
+        if (!leading.includes(row)) {
+          resize.unobserve(row)
+        }
+      }
+      for (const row of leading) {
+        if (!watched.includes(row)) {
+          resize.observe(row)
+        }
+      }
+      watched = leading
+      fit()
+    }
+    const children = new MutationObserver(track)
+    children.observe(rows, { childList: true })
+    track()
+    return () => {
+      children.disconnect()
+      resize.disconnect()
+    }
+  }, [])
+  return (
+    // Why: the scroller bleeds to the card edges so the bar sits in the card's right inset. The
+    // container gives 100cqi = the scroller's full width while 100% = its width minus a classic
+    // scrollbar, so the end padding shrinks by exactly the bar and rows keep the card's columns.
+    <div data-settings-scroll-rows="" className={cn(SETTINGS_GROUP_BLEED_CLASS, '@container')}>
+      <div
+        ref={scrollerRef}
+        // Why: scroll-py-3 keeps a Tab-focused control and its ring clear of the scroller edge.
+        className="scrollbar-sleek scroll-py-3 overflow-y-auto overscroll-contain"
+      >
+        <div ref={rowsRef} className="ps-5 pe-[max(0px,calc(1.25rem_-_100cqi_+_100%))]">
+          {children}
+        </div>
+      </div>
     </div>
   )
 }
