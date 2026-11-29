@@ -27,6 +27,7 @@ import {
 import { recordMessageSenderDispatch } from '../messages/message-sender-dispatch'
 import {
   oneLineComputerName,
+  workerReportFacts,
   workerReportSignInMessage,
   workerReportStartStoppedOn
 } from '../../workers/launch/worker-agent-computer-words'
@@ -197,11 +198,10 @@ function importWorkerMail(
   // The server can only name itself; here it has this Orca's name for it, current over stored.
   const computer =
     oneLineComputerName(name) || oneLineComputerName(link.server_name) || link.environment_id
-  const signIn = workerReportSignInMessage(mail.message.payload, computer)
-  const report = workerReportStartStoppedOn(
-    { body: presented.body, payload: mail.message.payload ?? null },
-    computer
-  )
+  const payload = mail.message.payload ?? null
+  const facts = workerReportFacts(payload)
+  const signIn = workerReportSignInMessage(facts, computer)
+  const report = workerReportStartStoppedOn({ body: presented.body, facts, payload }, computer)
   db.insertMessage({
     id: mail.id,
     from: presented.from,

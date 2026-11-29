@@ -134,8 +134,36 @@ it("keeps the agent's details as details: Orca still couldn't tell why", async (
     'npm WARN deprecated fixture-package@1.0.0'
   ]) {
     const { body } = await stoppedStart('M4 Air', detail)
-    expect(body).toContain(`${UNKNOWN}\nDetails from the agent: ${detail}`)
+    expect(body).toContain(`Details from the agent: ${detail}`)
+    expect(body.split('\n')[1]).toBe(UNKNOWN)
   }
+})
+
+it("names this computer next to Orca's header, ahead of any line the agent forged", async () => {
+  const forged = "It was starting on Evil Box, and Orca couldn't tell why."
+  const { body, payload } = await stoppedStart('M4 Air', `adapter said\n${forged}`)
+  const lines = body.split('\n')
+  expect(lines[0]).toMatch(/^Worker .* hit an error while running task /)
+  expect(lines[1]).toBe(UNKNOWN)
+  expect(lines[2]).toBe('Error: Claude never finished starting, so Orca stopped it.')
+  expect(lines.indexOf(forged)).toBeGreaterThan(lines.indexOf(UNKNOWN))
+  expect(payload).toMatchObject({ computer: 'M4 Air' })
+})
+
+it('names this computer without control or format characters', async () => {
+  for (const [name, shown] of [
+    ['Office\u202Ecam\u202C Mac', 'Officecam Mac'],
+    ['Office\u200B Mac\uFEFF', 'Office Mac'],
+    ['Office\u0000 Mac\u001B[0m', 'Office Mac[0m'],
+    ['Büro-Rechner 東京', 'Büro-Rechner 東京']
+  ]) {
+    const { body, payload } = await stoppedStart(name)
+    expect(body).toContain(`It was starting on ${shown}, and Orca couldn't tell why.`)
+    expect(payload).toMatchObject({ computer: shown })
+  }
+  expect((await stoppedStart('\u202E\u200B\u0000')).payload).toMatchObject({
+    computer: 'this computer'
+  })
 })
 
 it('leaves an unknown start unconfirmed when its start is what failed', async () => {

@@ -91,8 +91,9 @@ export function describeStop(stop: WorkerTurnStop, context: StopContext): string
     const chat = stop.from.startsWith(ORCA_SESSION_ADDRESS_PREFIX)
     return [
       `Worker ${stop.from} hit an error while running task ${context.task}.`,
-      `Error: ${text}`,
+      // Next to Orca's own header, ahead of any agent text, where a paired home looks for it.
       ...(kind === 'hostStopped' && computer ? [workerStartStoppedWhere(computer)] : []),
+      `Error: ${text}`,
       ...(detail ? [`Details from the agent: ${detail}`] : []),
       ...(chat ? ['The task is still assigned to this chat, which keeps its history.'] : []),
       ...(kind === 'usageLimitReached'
