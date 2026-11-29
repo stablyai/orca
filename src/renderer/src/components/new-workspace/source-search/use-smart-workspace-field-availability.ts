@@ -128,10 +128,16 @@ export function useSmartWorkspaceFieldAvailability({
     }
     return item.id !== 'text' || props.typedTextEnabled === true
   })
-  // Why: an unknown status is not a disconnect; keep a chosen Linear tab until it settles.
+  // Why: an unknown status is not a disconnect; keep a chosen Linear or It's a Plan tab until it settles.
+  const itsaplanStatusPending =
+    itsaplanConnection.hostContext !== null && itsaplanConnection.status === null
   const mode =
     availableModes.some((item) => item.id === storedMode) ||
     (storedMode === 'linear' && linearStatusPending && !textOnly) ||
+    (storedMode === 'itsaplan' &&
+      itsaplanStatusPending &&
+      !textOnly &&
+      !repoBackedSourcesDisabled) ||
     (storedMode === 'gitlab' && !preflightStatusCurrent && !textOnly && !repoBackedSourcesDisabled)
       ? storedMode
       : (availableModes[0]?.id ?? 'text')

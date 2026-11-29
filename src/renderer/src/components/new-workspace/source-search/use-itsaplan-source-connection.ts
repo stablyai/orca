@@ -39,6 +39,7 @@ export function useItsaplanSourceConnection({
   const hostKey = hostContext?.hostId ?? null
   const [loaded, setLoaded] = useState<{
     hostKey: string | null
+    revision: ItsaplanConnectionStatus | null
     status: ItsaplanConnectionStatus
   } | null>(null)
 
@@ -52,7 +53,7 @@ export function useItsaplanSourceConnection({
       .catch(() => ({ connected: false, viewer: null, instance: null }))
       .then((status) => {
         if (!cancelled) {
-          setLoaded({ hostKey: hostContext.hostId, status })
+          setLoaded({ hostKey: hostContext.hostId, revision: connectionRevision, status })
         }
       })
     return () => {
@@ -62,6 +63,10 @@ export function useItsaplanSourceConnection({
 
   return {
     hostContext,
-    status: loaded && loaded.hostKey === hostKey ? loaded.status : null
+    // A status read before a reconnect may name the replaced instance, so it waits for the reread.
+    status:
+      loaded && loaded.hostKey === hostKey && loaded.revision === connectionRevision
+        ? loaded.status
+        : null
   }
 }

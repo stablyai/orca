@@ -16,6 +16,7 @@ import { RESULT_LIMIT, type RepoOption } from '../name-field/smart-workspace-nam
 import type { ItsaplanSourceConnection } from './use-itsaplan-source-connection'
 
 const EMPTY_ISSUES: ItsaplanIssue[] = []
+const EMPTY_PROJECTS: ItsaplanProject[] = []
 
 export function useItsaplanComposerSource({
   selectedRepo,
@@ -44,9 +45,11 @@ export function useItsaplanComposerSource({
   )
   const scopeKey = active ? `${hostContext.hostId}::${instance.id}` : null
 
-  const [projects, setProjects] = useState<{ scopeKey: string; list: ItsaplanProject[] } | null>(
-    null
-  )
+  const [projects, setProjects] = useState<{
+    scopeKey: string
+    list: ItsaplanProject[]
+    failed: boolean
+  } | null>(null)
   useEffect(() => {
     if (!client || !scopeKey) {
       return
@@ -54,23 +57,26 @@ export function useItsaplanComposerSource({
     let cancelled = false
     void client
       .listProjects()
-      .catch((): ItsaplanProject[] => [])
-      .then((list) => {
+      .then(
+        (list) => ({ list, failed: false }),
+        () => ({ list: EMPTY_PROJECTS, failed: true })
+      )
+      .then((result) => {
         if (!cancelled) {
-          setProjects({ scopeKey, list })
+          setProjects({ scopeKey, ...result })
         }
       })
     return () => {
       cancelled = true
     }
   }, [client, scopeKey])
-  const scopedProjects = projects && projects.scopeKey === scopeKey ? projects.list : null
+  const scopedProjects = projects && projects.scopeKey === scopeKey ? projects : null
 
   const repoDefault = selectedRepo?.defaultItsaplanProject
   const projectRef =
     repoDefault && repoDefault.instanceId === instance?.id
       ? repoDefault.projectRef
-      : (scopedProjects?.[0]?.ref ?? null)
+      : (scopedProjects?.list[0]?.ref ?? null)
   const search = debouncedQuery.trim()
   const query = useMemo<ItsaplanIssueListQuery | null>(
     () =>
@@ -126,10 +132,13 @@ export function useItsaplanComposerSource({
     [instance, projectRef, selectedRepo]
   )
 
+  // Without a repo default, the issue read waits on the project inventory.
+  const inventoryPending = scopeKey !== null && projectRef === null && scopedProjects === null
   return {
     itsaplanIssues: currentIssues?.list ?? EMPTY_ISSUES,
-    itsaplanLoading: requestKey !== null && currentIssues === null,
-    itsaplanReadFailed: currentIssues?.failed === true,
+    itsaplanLoading: (requestKey !== null && currentIssues === null) || inventoryPending,
+    itsaplanReadFailed:
+      currentIssues?.failed === true || (projectRef === null && scopedProjects?.failed === true),
     itsaplanSourceContext
   }
 }

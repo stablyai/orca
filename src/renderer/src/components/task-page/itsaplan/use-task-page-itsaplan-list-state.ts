@@ -135,9 +135,11 @@ export function useTaskPageItsaplanListState(model: TaskPageJiraListStateModel) 
 
   // Label and member ids are per project, so any effective project change (a pick, a repo
   // switch or a reconnect) drops those filters before paint.
-  const [filtersProjectRef, setFiltersProjectRef] = useState(itsaplanProjectRef)
-  if (filtersProjectRef !== itsaplanProjectRef) {
-    setFiltersProjectRef(itsaplanProjectRef)
+  // Two instances can share a project ref, so the instance is part of the identity.
+  const filtersScope = `${itsaplanInstanceId ?? ''}::${itsaplanProjectRef ?? ''}`
+  const [prevFiltersScope, setPrevFiltersScope] = useState(filtersScope)
+  if (prevFiltersScope !== filtersScope) {
+    setPrevFiltersScope(filtersScope)
     setItsaplanLabelIds([])
     setItsaplanAssignee((current) => (typeof current === 'object' ? 'me' : current))
   }

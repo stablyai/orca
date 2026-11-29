@@ -221,17 +221,17 @@ export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> 
     updateItsaplanIssue: async (issueId, updates, projectRef) => {
       const gen = generation
       const result = await client().updateIssue({ issueId, projectRef, updates })
+      if (gen !== generation) {
+        return result
+      }
       invalidateIssue(issueId)
       if (!result.ok) {
         // The PATCH may have committed before a later step failed, so reread from the server.
-        setIfCurrent(gen, (state) => ({
-          itsaplanIssueLists: markIssueListsStale(state.itsaplanIssueLists)
-        }))
-        if (get().itsaplanIssueDetails[issueId]) {
-          void get()
-            .loadItsaplanIssueDetail(issueId, { force: true, projectRef })
-            .catch(() => {})
-        }
+        // Reload even when no detail is cached: invalidation drops a first read still in flight.
+        set((state) => ({ itsaplanIssueLists: markIssueListsStale(state.itsaplanIssueLists) }))
+        void get()
+          .loadItsaplanIssueDetail(issueId, { force: true, projectRef })
+          .catch(() => {})
       }
       if (result.ok) {
         const updated = result.issue

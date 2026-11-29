@@ -10,6 +10,7 @@ const updateIssue = vi.fn()
 const disconnect = vi.fn()
 const status = vi.fn()
 const createIssue = vi.fn()
+const getIssue = vi.fn()
 
 vi.mock('@/runtime/itsaplan/runtime-itsaplan-client', () => ({
   createRuntimeItsaplanClient: () => ({
@@ -17,7 +18,8 @@ vi.mock('@/runtime/itsaplan/runtime-itsaplan-client', () => ({
     updateIssue: (...args: unknown[]) => updateIssue(...args),
     disconnect: (...args: unknown[]) => disconnect(...args),
     status: (...args: unknown[]) => status(...args),
-    createIssue: (...args: unknown[]) => createIssue(...args)
+    createIssue: (...args: unknown[]) => createIssue(...args),
+    getIssue: (...args: unknown[]) => getIssue(...args)
   })
 }))
 
@@ -52,6 +54,7 @@ describe('itsaplan slice', () => {
   beforeEach(() => {
     listIssues.mockReset()
     updateIssue.mockReset()
+    getIssue.mockReset()
     disconnect.mockReset().mockResolvedValue(undefined)
     status.mockReset().mockResolvedValue({ connected: true, viewer: null, instance: null })
   })
@@ -109,6 +112,27 @@ describe('itsaplan slice', () => {
     listIssues.mockResolvedValueOnce([issue(4, 1), issue(6, 1)])
     const reloaded = await store.getState().loadItsaplanIssues(query)
     expect(reloaded.map((item) => item.id)).toEqual([4, 6])
+  })
+
+  it('still loads the detail when an update fails while the first read is in flight', async () => {
+    let resolveFirst!: (detail: unknown) => void
+    getIssue
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveFirst = resolve
+        })
+      )
+      .mockResolvedValueOnce({ ...issue(5, 9), subtasks: [], comments: [] })
+    updateIssue.mockResolvedValue({ ok: false, error: 'metadata read failed' })
+    const store = createTestStore()
+    const first = store.getState().loadItsaplanIssueDetail(5)
+
+    await store.getState().updateItsaplanIssue(5, { columnId: 9 })
+    resolveFirst({ ...issue(5, 1), subtasks: [], comments: [] })
+    await first
+    await vi.waitFor(() => expect(store.getState().itsaplanIssueDetails[5]).toBeDefined())
+
+    expect(store.getState().itsaplanIssueDetails[5].state.columnId).toBe(9)
   })
 
   it('drops a list read that resolves after disconnect', async () => {
