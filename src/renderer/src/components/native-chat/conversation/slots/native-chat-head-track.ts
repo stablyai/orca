@@ -2,18 +2,17 @@
 // applied older-history page (including the mount prefetch) keeps open there.
 
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { openNativeChatExpandedKeys } from '../../messages/disclosure/native-chat-expanded-keys'
-import { NO_TURNS, nativeChatTurnsHeldOpen, withTurns } from './native-chat-held-open-turns'
-import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import {
-  buildNativeChatTranscript,
-  type NativeChatTranscriptSlot
-} from './native-chat-transcript-slots'
+  NO_TURNS,
+  nativeChatTurnsHeldOpen,
+  withTurns,
+  type NativeChatTranscriptBuild
+} from './native-chat-held-open-turns'
+import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
 
-type HeadWindow = {
-  messages: readonly NativeChatMessage[]
-  turnKeys: readonly (string | undefined)[]
-}
+/** The rows and what was drawn for them as of the last structural change, with the build input
+ *  they were drawn from: the window the next page lands on, exactly as the reader had it. */
+type HeadWindow = NativeChatTranscriptBuild & { build: object }
 
 export type NativeChatHeadTrack = {
   /** Whose transcript this is; another one starts over. */
@@ -22,7 +21,6 @@ export type NativeChatHeadTrack = {
   generation: number | undefined
   /** Older pages applied as of the window. */
   pages: number
-  /** The rows as of their last structural change: the window the next page lands on. */
   window: HeadWindow | null
   /** Turns a page would have folded, drawn open until the reader's expanded turns hold them. */
   held: ReadonlySet<string>
@@ -45,10 +43,14 @@ export type NativeChatHeadStep = {
   generation: number | undefined
   /** Older pages that added rows, counted with the update that applies each. */
   pages: number
-  /** This commit's input, with the reader's own expanded turns. */
-  input: NativeChatTranscriptSlotsInput
-  /** `input.messages` as of their last structural change, row for row. */
+  /** The structural build input this commit drew from; a new one means a new structure. */
+  build: object
+  /** This commit's rows; `structure` is the same rows as of their last structural change. */
+  messages: readonly NativeChatMessage[]
   structure: readonly NativeChatMessage[]
+  turnKeys: readonly (string | undefined)[]
+  /** The reader's own expanded turns (without the held ones). */
+  expanded: ReadonlySet<string>
   /** What this commit draws. */
   slots: readonly NativeChatTranscriptSlot[]
 }
@@ -82,28 +84,21 @@ function acceptedPage(
   step: NativeChatHeadStep,
   window: HeadWindow
 ): NativeChatHeadTrack {
-  const { input, slots } = step
   const next = { ...head, pages: step.pages, window }
-  if (!head.window || !nativeChatPageContinuesWindow(head.window.messages, input.messages)) {
+  if (!head.window || !nativeChatPageContinuesWindow(head.window.messages, step.messages)) {
     return next
   }
-  // Capped as the drawn union is, so these builds draw what the reader will see.
-  const expanded = openNativeChatExpandedKeys(input.expandedTurnKeys, head.held)
-  // The window the page landed on, drawn as it would be now: with the reader's folds and the
-  // turns already held, so what it drew is what the reader has.
-  const before = {
-    ...head.window,
-    slots: buildNativeChatTranscript({ ...input, ...head.window, expandedTurnKeys: expanded }).slots
-  }
+  // Against the window as it was drawn, from its own turns and statuses: a turn the reader saw
+  // folded there is never opened, and one they saw open is judged by what this page draws.
   const held = nativeChatTurnsHeldOpen(
-    before,
-    { messages: input.messages, turnKeys: input.turnKeys, slots },
-    expanded
+    head.window,
+    { messages: step.messages, turnKeys: step.turnKeys, slots: step.slots },
+    withTurns(step.expanded, head.held)
   )
   if (held.size === 0) {
     return next
   }
-  return { ...next, held: withTurns(head.held, held), heldSince: input.expandedTurnKeys }
+  return { ...next, held: withTurns(head.held, held), heldSince: step.expanded }
 }
 
 /**
@@ -115,7 +110,12 @@ export function nativeChatHeadTrackStep(
   head: NativeChatHeadTrack,
   step: NativeChatHeadStep
 ): NativeChatHeadTrack {
-  const window = { messages: step.structure, turnKeys: step.input.turnKeys }
+  const window: HeadWindow = {
+    messages: step.structure,
+    turnKeys: step.turnKeys,
+    slots: step.slots,
+    build: step.build
+  }
   if (head.transcript !== step.transcript || head.generation !== step.generation) {
     // Another transcript, or a trim or reset: the window starts over.
     return {
@@ -126,16 +126,18 @@ export function nativeChatHeadTrackStep(
       window
     }
   }
-  if (head.pages !== step.pages) {
-    return acceptedPage(head, step, window)
+  // The reader's expanded turns took the held ones over (their status row folds them as usual),
+  // even in the commit a page lands in.
+  const current =
+    head.held.size > 0 && step.expanded !== head.heldSince
+      ? { ...head, held: NO_TURNS, heldSince: null }
+      : head
+  if (current.pages !== step.pages) {
+    return acceptedPage(current, step, window)
   }
-  if (head.held.size > 0 && step.input.expandedTurnKeys !== head.heldSince) {
-    // The reader's expanded turns took the held ones over; their status row folds them as usual.
-    return { ...head, held: NO_TURNS, heldSince: null }
+  // A structural change (rows, turns, statuses or folds) keeps the window current.
+  if (current.window?.messages !== step.structure || current.window.build !== step.build) {
+    return { ...current, window }
   }
-  // A structural change (rows, or only which turn a row is in) keeps the window current.
-  if (head.window?.messages !== step.structure || head.window.turnKeys !== step.input.turnKeys) {
-    return { ...head, window }
-  }
-  return head
+  return current
 }

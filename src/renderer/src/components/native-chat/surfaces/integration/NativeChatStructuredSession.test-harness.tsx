@@ -385,6 +385,7 @@ export function createStructuredSessionMocks() {
     mocks.hasOlder = false
     mocks.readCurrent = false
     mocks.loadingOlder = false
+    mocks.olderPages = 0
     mocks.olderHistoryGeneration = 0
     mocks.loadOlder.mockReset()
     mocks.queuedCards = []

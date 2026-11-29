@@ -32,13 +32,13 @@ const NO_ROWS: readonly NativeChatMessage[] = []
 export function useNativeChatTranscriptSlots({
   line,
   structureMessages,
-  openTurns,
+  setExpandedTurnKeys,
   paging,
   ...input
 }: Omit<NativeChatTranscriptSlotsInput, 'liveReasoningId' | 'workers'> & {
-  /** Opens turns in the reader's expanded turns, under their cap: turns an older page would have
-   *  folded while the reader was looking at their work. */
-  openTurns: (turnKeys: ReadonlySet<string>) => void
+  /** Updates the reader's expanded turns: receives turns an older page would have folded while
+   *  the reader was looking at their work. */
+  setExpandedTurnKeys: (update: (current: ReadonlySet<string>) => ReadonlySet<string>) => void
   /** Whose transcript this is and its older-history generation (either changing starts over),
    *  and how many older-history pages (including the mount prefetch) added rows. */
   paging?: { transcript: string; generation: number; pages: number }
@@ -187,8 +187,11 @@ export function useNativeChatTranscriptSlots({
     transcript: paging?.transcript,
     generation: paging?.generation,
     pages: paging?.pages ?? 0,
-    input: { ...buildInput, messages, expandedTurnKeys },
+    build: buildInput,
+    messages,
     structure: saved,
+    turnKeys,
+    expanded: expandedTurnKeys,
     slots
   })
   if (nextHead !== head) {
@@ -202,9 +205,15 @@ export function useNativeChatTranscriptSlots({
     setLeaving: setLeavingTurnKeys
   })
   useLayoutEffect(() => {
-    if (head.held.size > 0) {
-      openTurns(head.held)
+    if (head.held.size === 0) {
+      return
     }
-  }, [head.held, openTurns])
+    // Hands the reader the very set drawn, so taking the held turns over rebuilds nothing.
+    setExpandedTurnKeys((current) =>
+      current === expandedTurnKeys
+        ? drawnExpandedTurnKeys
+        : openNativeChatExpandedKeys(current, head.held)
+    )
+  }, [head.held, expandedTurnKeys, drawnExpandedTurnKeys, setExpandedTurnKeys])
   return { slots, forkPoint, liveLine }
 }

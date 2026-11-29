@@ -27,18 +27,16 @@ export function withTurns(
   return turns
 }
 
-function drawnIds(slot: NativeChatTranscriptSlot): readonly string[] {
-  if (slot.kind !== 'message' || slot.folded || !slot.drawsMessage) {
-    return []
-  }
-  return slot.workRun ? slot.workRun.map((member) => member.id) : [slot.message.id]
-}
-
+/** Every row a slot holds: a work run's members, a cluster of item notes, or its one message. */
 function rowIds(slot: NativeChatTranscriptSlot): readonly string[] {
   if (slot.kind !== 'message') {
     return []
   }
-  return slot.workRun ? slot.workRun.map((member) => member.id) : [slot.message.id]
+  return (slot.workRun ?? slot.itemNotes ?? [slot.message]).map((member) => member.id)
+}
+
+function drawnIds(slot: NativeChatTranscriptSlot): readonly string[] {
+  return slot.kind !== 'message' || slot.folded || !slot.drawsMessage ? [] : rowIds(slot)
 }
 
 /**
