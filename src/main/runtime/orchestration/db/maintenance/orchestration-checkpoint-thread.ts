@@ -14,8 +14,11 @@ const CHECKPOINT_BATCH_FRAMES = 1000
 const WAL_SPAWN_THRESHOLD_BYTES = 32 + CHECKPOINT_BATCH_FRAMES * (4096 + 24)
 const WAL_WATCH_POLL_MS = 5000
 const WORKER_IDLE_RETIRE_MS = 10_000
-// Pages returned per short write transaction; only while no other connection commits.
+// Pages per short write transaction, and the most one ask may hold the writer lock across them.
 const RECLAIM_PAGES_PER_STEP = 64
+const RECLAIM_BUDGET_MS = 10
+// 8 MiB of WAL frames per ask, far below main's checkpoint backstop.
+const RECLAIM_MAX_PAGES = 2048
 // Main checkpoints only if the thread falls this far behind (~40 MiB of 4 KiB pages).
 export const MAIN_CHECKPOINT_BACKSTOP_PAGES = 10_000
 
@@ -34,31 +37,32 @@ const [major, minor, patch] = db.prepare('SELECT sqlite_version() AS v').get().v
 if (!(major > 3 || (major === 3 && (minor > 51 || (minor === 51 && patch >= 3))))) {
   throw new Error('SQLite ' + major + '.' + minor + '.' + patch + ' cannot checkpoint off the writer');
 }
-db.exec('PRAGMA busy_timeout = 1000;');
+// As the runtime: its commits (reclaim steps) sync at checkpoints, not at each commit.
+db.exec('PRAGMA busy_timeout = 1000; PRAGMA synchronous = NORMAL;');
 const frames = db.prepare('PRAGMA wal_checkpoint(NOOP)');
 const checkpoint = db.prepare('PRAGMA wal_checkpoint(PASSIVE)');
 const version = db.prepare('PRAGMA data_version');
 const freePages = db.prepare('PRAGMA freelist_count');
 frames.get();
-// Free pages main asked this thread to return to disk.
-let reclaimOwed = false;
+// Once per ask from main (at most one a minute): back-to-back short write transactions that never wait,
+// for a few ms at most, so caches keyed on other connections' commits are invalidated once, not per step.
 parentPort?.on('message', (message) => {
-  if (message?.type === 'reclaim') reclaimOwed = true;
-});
-// One short write transaction that never waits: a busy writer skips this tick.
-const reclaimStep = () => {
+  if (message?.type !== 'reclaim') return;
+  const until = Date.now() + workerData.reclaimBudgetMs;
+  let pages = 0;
   db.exec('PRAGMA busy_timeout = 0');
   try {
-    db.exec('PRAGMA incremental_vacuum(' + workerData.reclaimPages + ')');
-  } catch (error) {
-    // Busy retries next tick; anything else (a full disk, a read-only file) waits for main's next ask.
-    if ((error?.errcode & 0xff) !== 5) reclaimOwed = false;
-    return;
+    do {
+      db.exec('PRAGMA incremental_vacuum(' + workerData.reclaimPages + ')');
+      pages += workerData.reclaimPages;
+    } while (pages < workerData.reclaimMaxPages && Date.now() < until && freePages.get().freelist_count > 0);
+  } catch {
+    // A busy writer or a failing step: main asks again next minute.
   } finally {
     db.exec('PRAGMA busy_timeout = 1000');
   }
-  if (freePages.get().freelist_count === 0) reclaimOwed = false;
-};
+  idleSince = null;
+});
 let failures = 0;
 let interval = workerData.busyMs;
 let seen = version.get().data_version;
@@ -78,7 +82,7 @@ const run = (before) => {
   last = after;
 };
 const retireIfIdle = (paused, pending) => {
-  if (!paused || owed || reclaimOwed || pending >= workerData.batchFrames) {
+  if (!paused || owed || pending >= workerData.batchFrames) {
     idleSince = null;
     return false;
   }
@@ -121,9 +125,8 @@ const tick = () => {
     } else if (retireIfIdle(paused, pending)) {
       return;
     }
-    if (reclaimOwed) reclaimStep();
     failures = 0;
-    interval = owed || reclaimOwed ? workerData.catchUpMs : !paused ? workerData.busyMs : Math.min(interval * 2, workerData.idleMs);
+    interval = owed ? workerData.catchUpMs : !paused ? workerData.busyMs : Math.min(interval * 2, workerData.idleMs);
     seen = current;
   } catch (error) {
     // Exiting hands checkpoints back to main rather than letting the WAL grow.
@@ -218,7 +221,9 @@ export function checkpointOffMainThread(
           batchFrames: CHECKPOINT_BATCH_FRAMES,
           catchUpMs: CHECKPOINT_CATCH_UP_INTERVAL_MS,
           idleRetireMs: WORKER_IDLE_RETIRE_MS,
-          reclaimPages: RECLAIM_PAGES_PER_STEP
+          reclaimPages: RECLAIM_PAGES_PER_STEP,
+          reclaimBudgetMs: RECLAIM_BUDGET_MS,
+          reclaimMaxPages: RECLAIM_MAX_PAGES
         }
       })
     } catch {

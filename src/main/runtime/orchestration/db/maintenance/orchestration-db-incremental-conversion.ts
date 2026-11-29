@@ -3,16 +3,19 @@ import { dirname } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import type Database from '../../../../sqlite/sync-database'
 import { removeStaleDurableWriteTempFiles } from '../../../../filesystem/durable-file-write'
+import { settleWithinMs } from '../../../../startup/quit/quit-teardown-deadline'
 
 const MIB = 1024 * 1024
 // 60 MiB live in a 1.8 GB file took 1.4-1.6 s on a fast SSD; larger files keep reusing their free pages.
 const MAX_LIVE_BYTES = 32 * MIB
 // The whole conversion, spawn to exit; a slower disk is killed here and SQLite rolls the VACUUM back.
 export const CONVERSION_BUDGET_MS = 2_000
+// Quit's own wait: the budget plus admission's file checks and the runtime's close.
+const QUIT_SLACK_MS = 500
 
 export type IncrementalConversion =
   | { kind: 'none' | 'busy' | 'stopped' | 'failed' }
-  | { kind: 'converted'; beforeBytes: number; afterBytes: number; ms: number }
+  | { kind: 'converted'; afterBytes: number; ms: number }
 
 const FILE_STATE_SQL = `SELECT a.auto_vacuum, p.page_size, c.page_count, f.freelist_count
   FROM pragma_auto_vacuum AS a, pragma_page_size AS p, pragma_page_count AS c, pragma_freelist_count AS f`
@@ -36,9 +39,11 @@ async function hasRoomFor(filename: string, liveBytes: number): Promise<boolean>
   }
 }
 
-/** Created only if absent, so a file is tried at most once in its life, whatever the outcome. */
+const markerPath = (filename: string): string => `${filename}-incremental-conversion`
+
+/** Created only if absent, so a file pays for at most one conversion in its life. */
 async function claimTheOneAttempt(filename: string): Promise<boolean> {
-  return writeFile(`${filename}-incremental-conversion`, '', { flag: 'wx', mode: 0o600 }).then(
+  return writeFile(markerPath(filename), '', { flag: 'wx', mode: 0o600 }).then(
     () => true,
     () => false
   )
@@ -57,17 +62,17 @@ export async function mayConvertAtQuit(
   )
 }
 
-// Joins the file before the runtime closes, so the runtime's close never checkpoints on main. With no wait on
-// locks, an outside writer makes it busy. In place: every connection, outside ones too, sees a normal commit.
-const conversionChildSource = `
+// SQLite runs on a thread, so the child's own timer and the app's closed stdin still stop it mid-VACUUM.
+// Its read joins the WAL index before 'ready', so the runtime's close isn't the last and leaves the checkpoint
+// here. With no wait on locks, an outside writer makes it busy. In place: every connection sees a normal commit.
+const conversionThreadSource = `
+const { parentPort, workerData } = require('node:worker_threads');
 const { DatabaseSync } = require('node:sqlite');
-const db = new DatabaseSync(process.env.ORCA_ORCHESTRATION_CONVERSION);
+const db = new DatabaseSync(workerData.filename);
 db.exec('PRAGMA busy_timeout = 0; PRAGMA temp_store = MEMORY');
-// A read opens the WAL index, so the runtime's close isn't the last and leaves the checkpoint to this child.
 db.prepare('SELECT count(*) FROM sqlite_schema').get();
-process.stdout.write('ready\\n');
-process.stdin.once('end', () => process.exit(4));
-process.stdin.once('data', () => {
+parentPort.postMessage('ready');
+parentPort.once('message', () => {
   let code = 0;
   try {
     if (db.prepare('PRAGMA auto_vacuum').get().auto_vacuum === 0) {
@@ -77,34 +82,78 @@ process.stdin.once('data', () => {
     code = [5, 6].includes(error.errcode & 0xff) ? 3 : 1;
   }
   try { db.close(); } catch {}
-  process.exit(code);
+  parentPort.postMessage(code);
+});
+`
+
+const conversionChildSource = `
+const { Worker } = require('node:worker_threads');
+const { filename, budgetMs } = JSON.parse(process.env.ORCA_ORCHESTRATION_CONVERSION);
+const stop = () => process.kill(process.pid, 'SIGKILL');
+setTimeout(stop, budgetMs);
+process.stdin.on('end', stop).on('error', stop);
+const thread = new Worker(${JSON.stringify(conversionThreadSource)}, { eval: true, workerData: { filename } });
+thread.on('error', () => process.exit(1));
+thread.on('message', (message) => {
+  if (message === 'ready') {
+    process.stdout.write('ready\\n');
+    process.stdin.once('data', () => thread.postMessage('go'));
+  } else {
+    process.exit(message);
+  }
 });
 `
 
 /**
  * At the end of a clean quit: switches a small legacy file to incremental auto-vacuum with one in-place
  * VACUUM in a child process. `closeRuntime` closes every connection of this process once the child holds
- * the file. Killed at the budget, which SQLite rolls back; quit never waits longer.
+ * the file. Killed at the budget, which SQLite rolls back.
  */
 export async function convertToIncrementalAtQuit(
   filename: string,
   closeRuntime: () => Promise<void>
 ): Promise<IncrementalConversion> {
   const started = performance.now()
-  const beforeBytes = await stat(filename).then(
-    (info) => info.size,
-    () => 0
-  )
+  const result = await runConversionChild(filename, closeRuntime)
+  // Nothing was paid for a child that never started its VACUUM, so a later quit may try again.
+  if (result === 'not-started' || result === 'busy') {
+    await rm(markerPath(filename), { force: true }).catch(() => {})
+    return { kind: result === 'busy' ? 'busy' : 'failed' }
+  }
+  if (result !== 'converted') {
+    return { kind: result }
+  }
+  return {
+    kind: 'converted',
+    afterBytes: await stat(filename).then(
+      (info) => info.size,
+      () => 0
+    ),
+    ms: Math.round(performance.now() - started)
+  }
+}
+
+async function runConversionChild(
+  filename: string,
+  closeRuntime: () => Promise<void>
+): Promise<'not-started' | 'busy' | 'stopped' | 'failed' | 'converted'> {
   let child: ReturnType<typeof spawnProcess>
   try {
     child = spawnProcess({
       program: process.execPath,
       args: ['-e', conversionChildSource],
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', ORCA_ORCHESTRATION_CONVERSION: filename },
+      env: {
+        ...process.env,
+        ELECTRON_RUN_AS_NODE: '1',
+        ORCA_ORCHESTRATION_CONVERSION: JSON.stringify({
+          filename,
+          budgetMs: CONVERSION_BUDGET_MS
+        })
+      },
       stdio: ['pipe', 'pipe', 'ignore']
     })
   } catch {
-    return { kind: 'failed' }
+    return 'not-started'
   }
   const exited = new Promise<number | null>((resolve) => {
     child.once('error', () => resolve(null))
@@ -122,24 +171,13 @@ export async function convertToIncrementalAtQuit(
       void exited.then(() => resolve(false))
     })
     if (!ready) {
-      return { kind: 'failed' }
+      return 'not-started'
     }
     await closeRuntime()
     child.stdin?.on('error', () => child.kill('SIGKILL'))
     child.stdin?.write('go\n')
     const code = await exited
-    if (code !== 0) {
-      return { kind: code === 3 ? 'busy' : code === null ? 'stopped' : 'failed' }
-    }
-    return {
-      kind: 'converted',
-      beforeBytes,
-      afterBytes: await stat(filename).then(
-        (info) => info.size,
-        () => 0
-      ),
-      ms: Math.round(performance.now() - started)
-    }
+    return code === 0 ? 'converted' : code === 3 ? 'busy' : code === null ? 'stopped' : 'failed'
   } finally {
     clearTimeout(budget)
     process.off('exit', killOnExit)
@@ -169,10 +207,19 @@ export type OrchestrationDbQuitOwner = {
 export async function convertOrchestrationDbAtQuit(
   owner: OrchestrationDbQuitOwner | null | undefined
 ): Promise<void> {
+  if (!owner) {
+    return
+  }
   try {
-    const result = await owner?.convertOrchestrationDbForQuit()
-    if (result && result.kind !== 'none') {
-      console.info('[orchestration] database conversion to incremental auto-vacuum', result)
+    // Admission's file checks and the runtime's close included; a late child is still killed at exit.
+    const settled = await settleWithinMs(
+      owner.convertOrchestrationDbForQuit(),
+      CONVERSION_BUDGET_MS + QUIT_SLACK_MS
+    )
+    if (settled.outcome !== 'settled') {
+      console.warn('[orchestration] database conversion failed', settled)
+    } else if (settled.value.kind !== 'none') {
+      console.info('[orchestration] database conversion to incremental auto-vacuum', settled.value)
     }
   } catch (error) {
     console.warn('[orchestration] database conversion failed', error)
