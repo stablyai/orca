@@ -7,7 +7,11 @@ import type {
   KeybindingOverrides,
   PhysicalModifierToken
 } from './types'
-import { resolveZoomShortcut, zoomShortcutId, type ZoomShortcutAction } from './zoom-shortcut-policy'
+import {
+  resolveZoomShortcut,
+  zoomShortcutId,
+  type ZoomShortcutAction
+} from './zoom-shortcut-policy'
 
 export type WindowShortcutInput = {
   type?: string

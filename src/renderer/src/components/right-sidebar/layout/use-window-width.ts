@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
+import { panelCssZoomFactor } from '@/app-shell/chrome/ui-zoom'
+import { useAppStore } from '@/store/index'
 
-// Clamp persisted widths to the current window so resized/hydrated sidebars cannot cover editor/terminal content.
+// In panel CSS pixels, so resized/hydrated/zoomed sidebars clamped to it cannot cover editor/terminal content.
 export function useWindowWidth(): number | null {
+  const panelZoom = panelCssZoomFactor(useAppStore((state) => state.uiZoomLevel))
   const [windowWidth, setWindowWidth] = useState(() => getWindowWidth())
 
   useEffect(() => {
@@ -12,7 +15,7 @@ export function useWindowWidth(): number | null {
     return () => window.removeEventListener('resize', update)
   }, [])
 
-  return windowWidth
+  return windowWidth === null ? null : windowWidth / panelZoom
 }
 
 function getWindowWidth(): number | null {

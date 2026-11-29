@@ -14,6 +14,11 @@ export function windowDipToCssPx(dip: number): number {
   return dip / getUIZoomFactor()
 }
 
+/** CSS zoom on the web client's root; `innerWidth` ignores it, unlike desktop's Electron zoom. */
+export function panelCssZoomFactor(level: number): number {
+  return isPairedWebClientWindow() ? uiZoomFactorFromLevel(level) : 1
+}
+
 export function applyPanelZoom(level: number): void {
   const factor = uiZoomFactorFromLevel(level)
   const root = document.documentElement
