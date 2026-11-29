@@ -11,29 +11,42 @@ const mocks = vi.hoisted(() => {
   const runtimeRpcCalls: { target: unknown; method: string; params: unknown }[] = []
   const reportedErrors: { paneId: number; message: string }[] = []
   const storeSubscribers = new Set<() => void>()
-  const noRows: unknown[] = []
-  const noWorktrees: Record<string, unknown[]> = {}
-  const storeState = {
-    activeWorktreeId: 'wt-1',
-    // A local repo workspace: no SSH connection, no WSL path.
-    repos: noRows,
-    worktreesByRepo: noWorktrees,
-    folderWorkspaces: noRows,
-    projectGroups: noRows,
-    tabsByWorktree: {} as Record<
-      string,
-      { id: string; ptyId: string | null; generation?: number }[]
-    >,
-    ptyIdsByTabId: {} as Record<string, string[]>,
-    terminalLayoutsByTabId: {} as Record<
+  type MockStoreState = {
+    activeWorktreeId: string
+    repos: unknown[]
+    worktreesByRepo: Record<string, unknown[]>
+    folderWorkspaces: unknown[]
+    projectGroups: unknown[]
+    tabsByWorktree: Record<string, { id: string; ptyId: string | null; generation?: number }[]>
+    ptyIdsByTabId: Record<string, string[]>
+    terminalLayoutsByTabId: Record<
       string,
       { root?: unknown; ptyIdsByLeafId?: Record<string, string> }
-    >,
-    terminalPaneStartsByPaneKey: {} as Record<string, { status: string; reason?: string }>,
-    sleepingAgentSessionsByPaneKey: {} as Record<string, unknown>,
-    agentStatusByPaneKey: new Map<string, unknown>(),
-    deleteStateByWorktreeId: {} as Record<string, unknown>,
-    pendingWorktreeCreations: [] as unknown[],
+    >
+    terminalPaneStartsByPaneKey: Record<string, { status: string; reason?: string }>
+    sleepingAgentSessionsByPaneKey: Record<string, unknown>
+    agentStatusByPaneKey: Map<string, unknown>
+    deleteStateByWorktreeId: Record<string, unknown>
+    pendingWorktreeCreations: unknown[]
+  }
+  const state: MockStoreState = {
+    activeWorktreeId: 'wt-1',
+    // A local repo workspace: no SSH connection, no WSL path.
+    repos: [],
+    worktreesByRepo: {},
+    folderWorkspaces: [],
+    projectGroups: [],
+    tabsByWorktree: {},
+    ptyIdsByTabId: {},
+    terminalLayoutsByTabId: {},
+    terminalPaneStartsByPaneKey: {},
+    sleepingAgentSessionsByPaneKey: {},
+    agentStatusByPaneKey: new Map(),
+    deleteStateByWorktreeId: {},
+    pendingWorktreeCreations: []
+  }
+  const storeState = {
+    ...state,
     clearSleepingAgentSession: vi.fn(),
     consumeSuppressedPtyExit: () => false,
     isPtyShutdownPending: () => false,
@@ -104,6 +117,7 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: (target: unknown, method: string, params: unknown) => {
     mocks.runtimeRpcCalls.push({ target, method, params })
     if (method === 'layout.apply' && params && typeof params === 'object' && 'command' in params) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test mocks narrow the recorded call shapes they built themselves.
       const command = params.command as { tabId?: string; leafId?: string }
       return Promise.resolve({
         ok: true,
@@ -112,6 +126,7 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
       })
     }
     const tabParams =
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test mocks narrow the recorded call shapes they built themselves.
       params && typeof params === 'object' ? (params as { tabId?: string; leafId?: string }) : {}
     return Promise.resolve({
       frameSeq: 1,
@@ -228,6 +243,7 @@ function makeSession(overrides: Partial<ConnectPanePtySession> = {}): ConnectPan
     startFreshSpawn: vi.fn(() => Promise.resolve(null)),
     startFreshColdRestoreAgentResume: vi.fn(() => Promise.resolve(null)),
     ...overrides
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test mocks narrow the recorded call shapes they built themselves.
   } as unknown as ConnectPanePtySession
 }
 
@@ -255,6 +271,7 @@ function makeSleepStartup(): ColdRestoreAgentResumeStartup {
         state: 'working'
       }
     }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test mocks narrow the recorded call shapes they built themselves.
   } as unknown as ColdRestoreAgentResumeStartup
 }
 
@@ -378,6 +395,7 @@ describe('restored panes and initial activation tabs start in main, never throug
     const fallbackCreate = vi.fn()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal AppState slice read by createInitialTerminalThroughLayoutOwner.
     const started = createInitialTerminalThroughLayoutOwner(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test mocks narrow the recorded call shapes they built themselves.
       () => mocks.storeState as unknown as AppState,
       WORKTREE_ID,
       fallbackCreate
@@ -394,13 +412,16 @@ describe('restored panes and initial activation tabs start in main, never throug
           typeof call.params === 'object' &&
           call.params !== null &&
           'command' in call.params &&
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test mocks narrow the recorded call shapes they built themselves.
           (call.params as { command?: { type?: string } }).command?.type === 'createTerminalTab')
     )
     expect(createCall).toBeDefined()
     const payload =
       createCall!.method === 'terminal.create'
-        ? (createCall!.params as { tabId: string; leafId: string })
-        : (createCall!.params as { command: { tabId: string; leafId: string } }).command
+        ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test mocks narrow the recorded call shapes they built themselves.
+          (createCall!.params as { tabId: string; leafId: string })
+        : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test mocks narrow the recorded call shapes they built themselves.
+          (createCall!.params as { command: { tabId: string; leafId: string } }).command
     const { tabId, leafId } = payload
     expect(tabId).toBeTruthy()
     expect(leafId).toBeTruthy()
@@ -415,6 +436,7 @@ describe('restored panes and initial activation tabs start in main, never throug
     }
 
     const session = makeSession({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test mocks narrow the recorded call shapes they built themselves.
       pane: { id: 2, leafId } as unknown as ConnectPanePtySession['pane'],
       deps: {
         ...makeSession().deps,
@@ -436,7 +458,9 @@ describe('restored panes and initial activation tabs start in main, never throug
           typeof call.command === 'object' &&
           call.command !== null &&
           'type' in call.command &&
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test mocks narrow the recorded call shapes they built themselves.
           (call.command as { type: string }).type === 'startPane' &&
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test mocks narrow the recorded call shapes they built themselves.
           (call.command as { tabId?: string }).tabId === tabId
       )
     expect(mainStartedIt).toBe(true)

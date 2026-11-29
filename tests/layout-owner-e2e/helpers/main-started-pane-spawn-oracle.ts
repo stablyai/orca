@@ -81,6 +81,7 @@ export async function installMainStartedPaneSpawnOracle(app: ElectronApplication
           typeof persisted.terminalLayoutsByTabId === 'object'
         ) {
           for (const [tabId, layout] of Object.entries(
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: checked to be a non-null object just above; values are narrowed per entry.
             persisted.terminalLayoutsByTabId as Record<string, unknown>
           )) {
             if (layout && typeof layout === 'object' && 'root' in layout) {
