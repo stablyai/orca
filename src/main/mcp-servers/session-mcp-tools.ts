@@ -142,13 +142,15 @@ export class SessionMcpTools {
    * no token.
    */
   get appBound(): boolean {
+    return this.front === null && this.usesRelay
+  }
+
+  /** Something the agent gets reaches the relay (a token, or a server addressed through it). */
+  get usesRelay(): boolean {
     return (
-      this.front === null &&
-      (Object.keys(this.env).length > 0 ||
-        Object.keys(this.commandEnv).length > 0 ||
-        this.servers.some(
-          (server) => 'url' in server && server.headers?.authorization !== undefined
-        ))
+      Object.keys(this.env).length > 0 ||
+      Object.keys(this.commandEnv).length > 0 ||
+      this.servers.some((server) => 'url' in server && server.headers?.authorization !== undefined)
     )
   }
 
