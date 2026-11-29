@@ -2,6 +2,7 @@ import type React from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store/index'
+import { useRemoteServerUpdateActionable } from '@/runtime/hosts/updates/use-remote-server-update-actionable'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getUpdateCheckClickOptions,
@@ -14,6 +15,7 @@ export function GeneralRemoteServerUpdates(): React.JSX.Element | null {
   const t = useTranslate()
   const entryMap = useAppStore((state) => state.remoteServerUpdates)
   const entries = [...entryMap.values()]
+  const actionable = useRemoteServerUpdateActionable()
   const checking = useAppStore((state) => state.remoteServerUpdatesChecking)
   const running = useAppStore((state) => state.remoteServerUpdatesRunning)
   const refresh = useAppStore((state) => state.refreshRemoteServerUpdates)
@@ -24,9 +26,7 @@ export function GeneralRemoteServerUpdates(): React.JSX.Element | null {
     return null
   }
 
-  const available = entries.filter(
-    (entry) => entry.phase === 'available' || entry.phase === 'failed'
-  ).length
+  const available = entries.filter(actionable).length
   const manual = entries.filter((entry) => entry.phase === 'manual').length
   const offline = entries.filter((entry) => entry.phase === 'offline').length
   const settled = entries.filter((entry) => entry.phase === 'current' || entry.phase === 'updated')

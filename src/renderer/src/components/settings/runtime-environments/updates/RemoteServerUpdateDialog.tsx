@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dialog'
 import { Progress } from '@/components/ui/progress'
 import { useAppStore } from '@/store/index'
+import { useRemoteServerUpdateActionable } from '@/runtime/hosts/updates/use-remote-server-update-actionable'
 import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -51,15 +52,16 @@ function entryHelp(entry: RemoteServerUpdateEntry, t: Translate = translate): st
 
 function ServerUpdateRow({
   entry,
+  canUpdate,
   disabled,
   onUpdate
 }: {
   entry: RemoteServerUpdateEntry
+  canUpdate: boolean
   disabled: boolean
   onUpdate: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const canUpdate = entry.phase === 'available' || entry.phase === 'failed'
   const help = entryHelp(entry, t)
   return (
     <div className="space-y-2 px-3 py-3">
@@ -114,9 +116,8 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
   const running = useAppStore((state) => state.remoteServerUpdatesRunning)
   const refresh = useAppStore((state) => state.refreshRemoteServerUpdates)
   const start = useAppStore((state) => state.startRemoteServerUpdates)
-  const eligible = entries.filter(
-    (entry) => entry.phase === 'available' || entry.phase === 'failed'
-  )
+  const actionable = useRemoteServerUpdateActionable()
+  const eligible = entries.filter(actionable)
   const allCurrent =
     entries.length > 0 &&
     !checking &&
@@ -198,6 +199,7 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
                 <ServerUpdateRow
                   key={entry.environmentId}
                   entry={entry}
+                  canUpdate={actionable(entry)}
                   disabled={running || checking}
                   onUpdate={() => void start([entry.environmentId])}
                 />
