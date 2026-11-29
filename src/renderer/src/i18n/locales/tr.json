@@ -5565,8 +5565,6 @@
               },
               "failed": {
                 "toast": {
-                  "62a0af2cb4": "Terminal pano kopyalaması doğrulanamadı",
-                  "fdd3e7e977": "Terminal uygulaması bir kopyalama istedi ancak Orca bunun sistem panosuna ulaştığını doğrulayamadı.",
                   "de286dcfe1": "Terminalden kopyalamak için tıklama gerekli",
                   "84c938ffa2": "Tarayıcı, terminal uygulamasının kopyalama işlemini engelledi. Metni panonuza almak için Kopyala düğmesine tıklayın.",
                   "a73165c6c5": "Kopyala"

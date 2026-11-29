@@ -5565,8 +5565,6 @@
               },
               "failed": {
                 "toast": {
-                  "62a0af2cb4": "Das Kopieren vom Terminal in die Zwischenablage konnte nicht bestätigt werden",
-                  "fdd3e7e977": "Die Terminal-App hat einen Kopiervorgang angefordert, aber Orca konnte nicht bestätigen, dass der Text in der Systemzwischenablage angekommen ist.",
                   "de286dcfe1": "Zum Kopieren aus dem Terminal ist ein Klick erforderlich",
                   "84c938ffa2": "Der Browser hat einen Kopiervorgang aus der Terminal-App blockiert. Auf „Kopieren“ klicken, um den Text in die Zwischenablage zu übernehmen.",
                   "a73165c6c5": "Kopieren"

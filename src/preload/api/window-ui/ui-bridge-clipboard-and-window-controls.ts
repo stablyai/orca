@@ -21,6 +21,9 @@ import type {
   AgentPaneActivityRequest
 } from '../../../shared/agent-status/presentation/agent-list-status'
 import type { PreloadApi } from '../../api-types'
+import { createClipboardWriteSequence } from '../../../shared/clipboard/clipboard-write-sequence'
+
+const clipboardWrites = createClipboardWriteSequence()
 
 export const uiClipboardAndWindowControlsApi = {
   onOpenDiffFromMobile: (
@@ -137,22 +140,27 @@ export const uiClipboardAndWindowControlsApi = {
   readClipboardImageThumbnail: (): Promise<ClipboardImageThumbnail | null> =>
     ipcRenderer.invoke('clipboard:readImageThumbnail'),
   writeClipboardText: (text: string): Promise<void> =>
-    ipcRenderer.invoke('clipboard:writeText', text),
+    clipboardWrites.track(ipcRenderer.invoke('clipboard:writeText', text)),
   /** For a secret: cleared from the clipboard after a minute if it's still there. */
   writeSecretClipboardText: (text: string): Promise<{ clearsLater: boolean }> =>
-    ipcRenderer.invoke('clipboard:writeSecretText', text),
+    clipboardWrites.track(ipcRenderer.invoke('clipboard:writeSecretText', text)),
   writeTerminalClipboardText: (text: string): Promise<void> =>
-    ipcRenderer.invoke('clipboard:writeTerminalText', text),
+    clipboardWrites.track(ipcRenderer.invoke('clipboard:writeTerminalText', text)),
+  getClipboardWriteSequence: (): number => clipboardWrites.current(),
   writeSelectionClipboardText: (text: string): Promise<void> =>
     ipcRenderer.invoke('clipboard:writeSelectionText', text),
   writeClipboardImage: (dataUrl: string): Promise<void> =>
-    ipcRenderer.invoke('clipboard:writeImage', dataUrl),
+    clipboardWrites.track(ipcRenderer.invoke('clipboard:writeImage', dataUrl)),
   performNativePaste: (options?: { mode?: 'paste' | 'paste-and-match-style' }): void => {
     ipcRenderer.send('ui:performNativePaste', {
       mode: options?.mode === 'paste-and-match-style' ? 'paste-and-match-style' : 'paste'
     })
   },
   performNativeSelectionAction: (action: 'copy' | 'select-all'): void => {
+    if (action === 'copy') {
+      // Fire-and-forget native copy: count it as landed so an older retry never overwrites it.
+      clipboardWrites.advance()
+    }
     ipcRenderer.send('ui:performNativeSelectionAction', action)
   },
   writeClipboardFile: (
@@ -162,7 +170,13 @@ export const uiClipboardAndWindowControlsApi = {
           connectionId?: string | null
         }
       | string
-  ): Promise<{ ok: boolean; reason?: string }> => ipcRenderer.invoke('clipboard:writeFile', args),
+  ): Promise<{ ok: boolean; reason?: string }> =>
+    ipcRenderer.invoke('clipboard:writeFile', args).then((result: { ok: boolean }) => {
+      if (result?.ok) {
+        clipboardWrites.advance()
+      }
+      return result
+    }),
   getZoomLevel: (): number => webFrame.getZoomLevel(),
   setZoomLevel: (level: number): void => webFrame.setZoomLevel(level),
   syncTrafficLights: (zoomFactor: number): void =>

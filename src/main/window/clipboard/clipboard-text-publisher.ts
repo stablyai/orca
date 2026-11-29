@@ -13,7 +13,7 @@ import { stageClipboardPublisher } from './clipboard-publisher-executable'
 import { envWithoutAppImageRuntime } from '../../pty/shell-startup/appimage-terminal-env'
 import { isLegacyAppImageRuntimeIdentity } from '../../updater/linux-package/linux-update-package-type'
 
-const WAYLAND_CLIPBOARD_WRITE_FAILED_ERROR = 'Wayland clipboard write failed'
+export const WAYLAND_CLIPBOARD_WRITE_FAILED_ERROR = 'Wayland clipboard write failed'
 const MAX_PENDING_CLIPBOARD_WRITES = 32
 const MAX_PENDING_CLIPBOARD_OPERATION_BYTES = CLIPBOARD_IMAGE_MAX_BASE64_CHARS * 2
 
@@ -79,7 +79,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
       count >= MAX_PENDING_CLIPBOARD_WRITES ||
       text.length > CLIPBOARD_TEXT_WRITE_MAX_BYTES - queuedCodeUnits
     ) {
-      return Promise.reject(new Error('Too many pending clipboard writes'))
+      return Promise.reject(new ClipboardPublisherBusyError())
     }
     count += 1
     queuedCodeUnits += text.length

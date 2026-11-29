@@ -5568,11 +5568,17 @@
               },
               "failed": {
                 "toast": {
-                  "62a0af2cb4": "Terminal clipboard copy could not be confirmed",
-                  "fdd3e7e977": "The terminal app requested a copy, but Orca could not confirm that it reached the system clipboard.",
                   "de286dcfe1": "Terminal copy needs a click",
                   "84c938ffa2": "The browser blocked a copy from the terminal app. Click Copy to put the text on your clipboard.",
-                  "a73165c6c5": "Copy"
+                  "a73165c6c5": "Copy",
+                  "failedTitle": "Couldn't copy to your clipboard",
+                  "failedDescription": "The terminal app tried to copy text, but it didn't go through.",
+                  "unconfirmedTitle": "Your copy may not have gone through",
+                  "unconfirmedDescription": "Paste to check, or copy it again.",
+                  "copyAgain": "Copy again",
+                  "retryFailedTitle": "Still couldn't copy",
+                  "retryFailedDescription": "Hold {{modifier}} to select the text, then press {{shortcut}}.",
+                  "retryFailedUnboundDescription": "Hold {{modifier}} to select the text, then copy it."
                 }
               }
             }

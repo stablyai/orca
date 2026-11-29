@@ -73,6 +73,7 @@ export function createTerminalPaneClosedHandler(
     paneKittyKeyboardModesRef.current.delete(paneId)
     paneLastThemeModeRef.current.delete(paneId)
     disposeMapEntry(refs.osc52DisposablesRef.current, paneId)
+    disposeMapEntry(refs.osc52UserInputDisposablesRef.current, paneId)
     disposeMapEntry(refs.osc7DisposablesRef.current, paneId)
     paneCwdRef.current.delete(paneId)
     disposeMapEntry(refs.mouseHideDisposablesRef.current, paneId)

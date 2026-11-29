@@ -6,9 +6,9 @@ import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-
 import { createOsc52OscHandler } from '../../../../../shared/terminal/clipboard/osc52-clipboard'
 import {
   showOsc52ClipboardBlockedToast,
-  showOsc52ClipboardCopyRetryToast,
-  showOsc52ClipboardFailedToast
+  trackOsc52ClipboardWrite
 } from '../clipboard/osc52-clipboard-toast'
+import { installTerminalPaneUserInputRecency } from '../clipboard/terminal-pane-user-input-recency'
 import { parseOsc7 } from '../emulation/parse-osc7'
 import { mergePaneCwdFromOsc7, settlePaneCwdDeferredSpawn } from '../layout/split/resolve-split-cwd'
 import {
@@ -69,6 +69,10 @@ export function createTerminalPaneCreatedHandler(
     }
     const handoffForInput = deferredSplitHandoff
 
+    const userInputRecency = installTerminalPaneUserInputRecency(pane.container)
+    refs.osc52UserInputDisposablesRef.current.set(pane.id, userInputRecency)
+    // Web clipboards need a recent gesture that a host round trip can outlive (#33937).
+    const isWeb = isWebClientLocation()
     const osc52Disposable = pane.terminal.parser.registerOscHandler(
       52,
       guardParserHandler(
@@ -78,13 +82,12 @@ export function createTerminalPaneCreatedHandler(
           getReplaying: () => isPaneReplaying(replayingPanesRef, pane.id),
           writeClipboardText: (text) => window.api.ui.writeTerminalClipboardText(text),
           showBlockedWriteToast: showOsc52ClipboardBlockedToast,
-          // Web clipboards need a recent gesture that a host round trip can outlive (#33937).
-          showWriteFailedToast: isWebClientLocation()
-            ? (text) =>
-                showOsc52ClipboardCopyRetryToast(text, (retry) =>
-                  window.api.ui.writeTerminalClipboardText(retry)
-                )
-            : showOsc52ClipboardFailedToast
+          getUserInitiated: userInputRecency.isRecent,
+          onWriteDispatched: (write) =>
+            trackOsc52ClipboardWrite(write, {
+              isWeb,
+              writeClipboardText: (text) => window.api.ui.writeTerminalClipboardText(text)
+            })
         })
       )
     )

@@ -54,6 +54,43 @@ function reportOsc52ClipboardWriteFailure(notify?: () => void): void {
   }
 }
 
+export type Osc52ClipboardWriteDispatch = { text: string; userInitiated: boolean }
+
+export type Osc52ClipboardWriteOutcomeHooks = {
+  onSucceeded: () => void
+  onFailed: (error: unknown) => void
+}
+
+function readUserInitiated(getUserInitiated?: () => boolean): boolean {
+  try {
+    return getUserInitiated?.() === true
+  } catch {
+    return false
+  }
+}
+
+function dispatchOsc52ClipboardWrite(
+  write: Osc52ClipboardWriteDispatch,
+  deps: {
+    writeClipboardText: (text: string) => Promise<void>
+    onWriteDispatched?: (write: Osc52ClipboardWriteDispatch) => Osc52ClipboardWriteOutcomeHooks
+  }
+): void {
+  let hooks: Osc52ClipboardWriteOutcomeHooks | undefined
+  reportOsc52ClipboardWriteFailure(() => {
+    hooks = deps.onWriteDispatched?.(write)
+  })
+  // Microtasks run outside the parser guard; catch synchronous missing/broken bridges as well as rejected writes.
+  try {
+    void deps.writeClipboardText(write.text)?.then(
+      () => reportOsc52ClipboardWriteFailure(hooks?.onSucceeded),
+      (error: unknown) => reportOsc52ClipboardWriteFailure(() => hooks?.onFailed(error))
+    )
+  } catch (error) {
+    reportOsc52ClipboardWriteFailure(() => hooks?.onFailed(error))
+  }
+}
+
 export function resolveOsc52ClipboardGate(input: {
   /** Null/undefined until settings hydrate. */
   settingEnabled: boolean | null | undefined
@@ -81,29 +118,24 @@ export function createOsc52OscHandler(deps: {
   getReplaying: () => boolean
   writeClipboardText: (text: string) => Promise<void>
   showBlockedWriteToast?: () => void
-  /** Receives the refused text so a web client can retry it from a fresh click. */
-  showWriteFailedToast?: (text: string) => void
+  /** Read at parse time: whether the user just acted in this pane, so a later failure can be shown. */
+  getUserInitiated?: () => boolean
+  /** Called as each coalesced write is handed to the bridge; the returned hooks receive its outcome. */
+  onWriteDispatched?: (write: Osc52ClipboardWriteDispatch) => Osc52ClipboardWriteOutcomeHooks
 }): (data: string) => boolean {
   // Hostile chunks can issue millions of writes. Coalesce to the last per microtask, roughly one native write per xterm parse yield.
-  let pendingText: string | null = null
+  let pending: Osc52ClipboardWriteDispatch | null = null
   let flushScheduled = false
   const writeCoalesced = (text: string): Promise<void> => {
-    pendingText = text
+    pending = { text, userInitiated: readUserInitiated(deps.getUserInitiated) }
     if (!flushScheduled) {
       flushScheduled = true
       queueMicrotask(() => {
         flushScheduled = false
-        const next = pendingText
-        pendingText = null
+        const next = pending
+        pending = null
         if (next !== null) {
-          // Microtasks run outside the parser guard; catch synchronous missing/broken bridges as well as rejected writes and surface failures.
-          try {
-            void deps.writeClipboardText(next)?.catch(() => {
-              reportOsc52ClipboardWriteFailure(() => deps.showWriteFailedToast?.(next))
-            })
-          } catch {
-            reportOsc52ClipboardWriteFailure(() => deps.showWriteFailedToast?.(next))
-          }
+          dispatchOsc52ClipboardWrite(next, deps)
         }
       })
     }

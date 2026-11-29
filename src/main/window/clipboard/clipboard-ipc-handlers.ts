@@ -59,6 +59,7 @@ import {
   publishClipboardText
 } from './clipboard-text-publisher'
 import { clearSecretFromClipboard } from './clipboard-secret-clear'
+import { publishTerminalClipboardText } from './terminal-clipboard-write-error'
 import { restoreNativeChatPastes } from '../../native-chat/paste-files/native-chat-paste-files'
 import { savePastedTextAsFile, type SavePastedTextAsFileArgs } from './native-chat-pasted-text-file'
 import { agentSessionPastedImageName } from '../../../shared/agent-session/agent-session-attachments'
@@ -268,7 +269,7 @@ export function registerClipboardHandlers(
   })
   ipc.handle('clipboard:writeTerminalText', async (event, text: string) => {
     assertTrustedClipboardTextSender(event)
-    return publishClipboardText(text)
+    return publishTerminalClipboardText(text)
   })
   ipc.handle('clipboard:writeSelectionText', async (event, text: string) => {
     assertTrustedClipboardSender(event)

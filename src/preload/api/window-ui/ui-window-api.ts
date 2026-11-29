@@ -44,6 +44,8 @@ export type UiWindowApi = {
   readClipboardImageThumbnail: () => Promise<ClipboardImageThumbnail | null>
   writeClipboardText: (text: string) => Promise<void>
   writeTerminalClipboardText: (text: string) => Promise<void>
+  /** Increments after each clipboard write from this renderer completes. */
+  getClipboardWriteSequence: () => number
   /** For a secret: cleared after a minute if it's still there; clearsLater false where that isn't promised. */
   writeSecretClipboardText: (text: string) => Promise<{ clearsLater: boolean }>
   writeSelectionClipboardText: (text: string) => Promise<void>

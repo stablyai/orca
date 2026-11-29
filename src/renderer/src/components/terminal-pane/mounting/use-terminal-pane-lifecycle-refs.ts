@@ -23,6 +23,7 @@ export function useTerminalPaneLifecycleRefs() {
   const nativeCopyDisposablesRef = useRef(new Map<number, IDisposable>())
   const selectionCaptureTimersRef = useRef(new Map<number, number>())
   const osc52DisposablesRef = useRef(new Map<number, IDisposable>())
+  const osc52UserInputDisposablesRef = useRef(new Map<number, IDisposable>())
   const osc7DisposablesRef = useRef(new Map<number, IDisposable>())
   const mouseHideDisposablesRef = useRef(new Map<number, IDisposable>())
   const imeCompositionDisposablesRef = useRef(new Map<number, IDisposable>())
@@ -45,6 +46,7 @@ export function useTerminalPaneLifecycleRefs() {
     nativeCopyDisposablesRef,
     selectionCaptureTimersRef,
     osc52DisposablesRef,
+    osc52UserInputDisposablesRef,
     osc7DisposablesRef,
     mouseHideDisposablesRef,
     imeCompositionDisposablesRef,
