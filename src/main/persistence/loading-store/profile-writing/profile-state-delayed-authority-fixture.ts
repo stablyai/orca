@@ -31,15 +31,16 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
     | { started: ReturnType<typeof deferred<void>>; finish: ReturnType<typeof deferred<void>> }
     | undefined
   readonly captures: ProfileStateDomainReplacement[][] = []
-  private failNext = false
+  /** Writes to let through before the failing one; undefined fails none. */
+  private failAfter: number | undefined
   readonly close = vi.fn(async () => {
     this.inner.close()
   })
 
   constructor(readonly inner: ProfileStateSqliteAuthority) {}
 
-  failNextWrite() {
-    this.failNext = true
+  failNextWrite(after = 0) {
+    this.failAfter = after
   }
 
   pause() {
@@ -117,9 +118,12 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
     this.next = undefined
     gate?.started.resolve()
     await gate?.finish.promise
-    if (write && this.failNext) {
-      this.failNext = false
-      throw new Error('profile_state_write_failed')
+    if (write && this.failAfter !== undefined) {
+      if (this.failAfter === 0) {
+        this.failAfter = undefined
+        throw new Error('profile_state_write_failed')
+      }
+      this.failAfter--
     }
     operation()
   }

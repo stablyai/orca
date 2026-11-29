@@ -4,16 +4,13 @@ import {
   parseCodexResetCreditAttemptLedger,
   type CodexResetCreditAttemptLedger
 } from '../../../../shared/agent-accounts/codex/codex-reset-credit-attempt-ledger'
-import {
-  stopAfterFailedPrimaryStateMutation,
-  type PrimaryStateWriteOperationsRuntime
-} from './primary-state-write-runtime'
+import type { PrimaryStateWriteOperationsRuntime } from './primary-state-write-runtime'
+import { queuedDurableMutation, runDurableMutationBatch } from './durable-mutation-batches'
 import type { StateSerializationSecretHandlingOperations } from './state-serialization-secret-handling'
 import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
 import { writeToDiskSync } from './primary-state-write-sync'
 import { writeProfileStateInWorker } from './primary-state-write-worker'
 import type { DurableProfileStateMutation } from '../store-runtime-state'
-import { profileStateWriterFailureOutcome } from '../../profile-state/writer/profile-state-writer-errors'
 import { notifyWorkspaceSessionOperationEnded } from '../workspace-sessions/workspace-session-write-listeners'
 
 const primaryStateWriteOperationsContext = Symbol('PrimaryStateWriteOperations')
@@ -54,56 +51,45 @@ export class PrimaryStateWriteOperations {
 
   /** Use persist:false for expected refusal; thrown mutations freeze saving to protect partial state. */
   runDurableMutation<T>(mutate: () => DurableProfileStateMutation<T>): Promise<T> {
-    const { runtime } = this[primaryStateWriteOperationsContext]
+    const context = this[primaryStateWriteOperationsContext]
+    const { runtime } = context
     if (runtime.writesFrozen || runtime.quitFlushStarted || runtime.profileMaintenancePending) {
       return Promise.reject(new Error('Cannot mutate finalized profile persistence'))
     }
-    const write = enqueuePrimaryStateOperation(this, async () => {
-      if (runtime.profileStateAuthority?.asynchronous) {
-        runtime.profileStateAuthority.assertWritable()
-      }
-      let mutation: DurableProfileStateMutation<T>
-      try {
-        mutation = this.runAdmittedMutationCallback('mutate', mutate, (result) => result)
-      } catch (error) {
-        await stopAfterFailedPrimaryStateMutation(runtime, error)
-        throw error
-      }
-      if (
-        mutation.persist === false ||
-        (mutation.persist === 'if-dirty' &&
-          runtime.lastDurableWriteGeneration >= runtime.writeGeneration)
-      ) {
-        return mutation.value
-      }
-      runtime.writeGeneration++
-      const requiredGeneration = runtime.writeGeneration
-      try {
-        const captured = runtime.profileStateAuthority?.asynchronous
-          ? await writeToDiskAsync(this)
-          : writeToDiskSync(this[primaryStateWriteOperationsContext], {
-              expectedGeneration: requiredGeneration
-            })
-        if (!captured || runtime.lastDurableWriteGeneration < requiredGeneration) {
-          throw new Error('Profile mutation changed while preparing its durable snapshot')
+    const { queued, promise } = queuedDurableMutation(mutate, (admitted) =>
+      this.runAdmittedMutationCallback('mutate', admitted, (result) => result)
+    )
+    // Mutations queued behind one write share the next; any other operation ends the batch.
+    if (context.queuedMutations) {
+      context.queuedMutations.push(queued)
+    } else {
+      const batch = [queued]
+      enqueuePrimaryStateOperation(this, async () => {
+        if (context.queuedMutations === batch) {
+          context.queuedMutations = undefined
         }
-      } catch (error) {
-        if (profileStateWriterFailureOutcome(error) !== 'indeterminate') {
-          if (mutation.rollback) {
-            try {
-              this.runAdmittedMutationCallback('rollback', mutation.rollback)
-            } catch (rollbackError) {
-              await stopAfterFailedPrimaryStateMutation(runtime, rollbackError)
-              throw rollbackError
-            }
+        if (runtime.profileStateAuthority?.asynchronous) {
+          try {
+            runtime.profileStateAuthority.assertWritable()
+          } catch (error) {
+            batch.forEach((mutation) => mutation.reject(error))
+            throw error
           }
         }
-        throw error
-      }
-      return mutation.value
-    })
-    noteRequestWrite(write)
-    return write
+        await runDurableMutationBatch(batch, runtime, {
+          rollback: (rollback) => this.runAdmittedMutationCallback('rollback', rollback),
+          write: (requiredGeneration) =>
+            runtime.profileStateAuthority?.asynchronous
+              ? writeToDiskAsync(this)
+              : Promise.resolve(
+                  writeToDiskSync(context, { expectedGeneration: requiredGeneration })
+                )
+        })
+      })
+      context.queuedMutations = batch
+    }
+    noteRequestWrite(promise)
+    return promise
   }
 
   private runAdmittedMutationCallback<T>(
@@ -223,8 +209,9 @@ export function enqueuePrimaryStateOperation<T>(
 ): Promise<T> {
   const context = owner[primaryStateWriteOperationsContext]
   const { runtime } = context
-  // Independent operations separate adjacent snapshot batches.
+  // Independent operations separate adjacent snapshot and mutation batches.
   context.queuedSnapshot = undefined
+  context.queuedMutations = undefined
   const previousWrite = Promise.all([
     runtime.pendingWrite,
     runtime.pendingSnapshotFileWork ?? Promise.resolve()

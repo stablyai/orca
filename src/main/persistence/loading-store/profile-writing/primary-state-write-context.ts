@@ -1,5 +1,6 @@
 import type { PrimaryStateWriteOperationsRuntime } from './primary-state-write-runtime'
 import type { StateSerializationSecretHandlingOperations } from './state-serialization-secret-handling'
+import type { QueuedDurableMutation } from './durable-mutation-batches'
 
 export type PrimaryStateWriteOperationsContext = {
   runtime: PrimaryStateWriteOperationsRuntime
@@ -13,4 +14,6 @@ export type PrimaryStateWriteOperationsContext = {
       pendingSnapshotFileWork: Promise<void> | null
     }
   }
+  /** Durable mutations not yet started; ones arriving now join this batch. */
+  queuedMutations?: QueuedDurableMutation[]
 }
