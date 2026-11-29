@@ -4,7 +4,7 @@ import {
   type PluginHookName
 } from '../../../shared/plugins/contributions/plugin-hook-contribution'
 import type { PluginHookChainOutcome } from '../../../shared/plugins/workers/plugin-hook-chain'
-import { toWireWorkspaces } from '../../bots/team-share/teammate-wire-workspaces'
+import { toWireWorkspaces } from '../../bots/team-share/teammate-wire-workspace-values'
 
 /**
  * Where Orca's own code meets plugin hooks. Hooks run in the plugin workers of the Orca process
