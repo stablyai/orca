@@ -142,11 +142,8 @@ fn run(agent: &Agent) {
         form.push(("hook_event_name", var(event_var)));
     }
     // Lets the host tell this agent's exit, or a process that reused its PID, from a live owner.
-    // Not `agentProcess`: an older Orca that can't check a Windows identity must not record one.
-    if let Some(identity) = agent_process::capture(agent.images) {
-        form.push(("windowsAgentProcess", identity));
-    }
-    post(agent.source, &port, &token, &form, &payload);
+    let identity = agent_process::capture(agent.images);
+    post(agent.source, &port, &token, &form, &payload, identity.as_deref());
 }
 
 fn var(name: &str) -> String {
@@ -180,7 +177,14 @@ fn endpoint_value(text: &str, key: &str) -> Option<String> {
     })
 }
 
-fn post(source: &str, port: &str, token: &str, form: &[(&str, String)], payload: &[u8]) {
+fn post(
+    source: &str,
+    port: &str,
+    token: &str,
+    form: &[(&str, String)],
+    payload: &[u8],
+    identity: Option<&str>,
+) {
     let Ok(port) = port.parse::<u16>() else {
         return;
     };
@@ -194,6 +198,16 @@ fn post(source: &str, port: &str, token: &str, form: &[(&str, String)], payload:
         body.push(b'&');
     }
     append_form_field(&mut body, "payload", payload);
+    // Not `agentProcess`: an older Orca that can't check a Windows identity must not record one.
+    // Optional, so an event near the size cap still reports without it.
+    if let Some(identity) = identity {
+        let mut field = Vec::with_capacity(160);
+        field.push(b'&');
+        append_form_field(&mut field, "windowsAgentProcess", identity.as_bytes());
+        if body.len() + field.len() <= REQUEST_BYTE_LIMIT {
+            body.extend_from_slice(&field);
+        }
+    }
     // The listener rejects a larger body, so skip the connection and the wait.
     if body.len() > REQUEST_BYTE_LIMIT {
         return;

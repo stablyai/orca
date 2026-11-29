@@ -9,6 +9,11 @@ import { readSavedStatus } from './last-status.test-fixtures'
 
 vi.mock('../../../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
+vi.mock('../../../../windows/windows-process-table', () => ({
+  // This host can check Windows identities, whatever addon the test machine has.
+  isWindowsProcessStartTimeAvailable: () => true,
+  readWindowsProcessCreationTime: () => 1
+}))
 
 describe('a saved Windows agent process', () => {
   let userDataPath: string

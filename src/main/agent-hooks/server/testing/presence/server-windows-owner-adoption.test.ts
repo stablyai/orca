@@ -7,6 +7,11 @@ import { buildBody, PANE, postHookEvent } from '../server.test-fixtures'
 
 vi.mock('../../../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
+vi.mock('../../../../windows/windows-process-table', () => ({
+  // This host can check Windows identities, whatever addon the test machine has.
+  isWindowsProcessStartTimeAvailable: () => true,
+  readWindowsProcessCreationTime: () => 1
+}))
 
 describe('a Windows pane owner recorded before its hooks proved a process', () => {
   let server: AgentHookServer
