@@ -120,19 +120,14 @@ export class UsageLimitAccountHolds {
         }
         const home = (await launch) ?? record.accountHome
         movedTo = hit.home && !sameAccountHome(home, hit.home) ? home : null
+        const selectedAccountId = host.usageLimitAutoContinue?.launchAccountId?.(record)
         // In the same home, the selected saved account may be another than the one the cut hit.
         savedMove =
           !movedTo && hit.home
-            ? this.savedAccounts.move(
-                record.provider,
-                hit.accountId,
-                host.usageLimitAutoContinue?.launchAccountId?.(record),
-                now
-              )
+            ? this.savedAccounts.move(record.provider, hit.accountId, selectedAccountId, now)
             : null
         movedTo = savedMove ? home : movedTo
         relaunchedOn = hit?.relaunched ? home : null
-        const selectedAccountId = host.usageLimitAutoContinue?.launchAccountId?.(record)
         onHit = cutOnHitAccount({
           hit,
           movedTo,

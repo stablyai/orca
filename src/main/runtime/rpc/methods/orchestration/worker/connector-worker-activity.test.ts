@@ -88,3 +88,24 @@ it('reads no worker after one with no chat here, such as a terminal worker', () 
   expect(sessions(group)).toEqual([null, null])
   expect(calls()).toBe(0)
 })
+
+it('reads an idle worker the store cannot place once, not on every poll', () => {
+  const db = {
+    getWorkerDispatch: vi.fn(() => null),
+    getDispatchContextById: vi.fn(() => null),
+    getWorkerTerminalResourceByHandle: vi.fn(() => null)
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the identity lookup reads only these
+  const typed = db as unknown as OrchestrationDb
+  for (let poll = 0; poll < 3; poll += 1) {
+    // A row naming no handle, then one whose structured handle has no identity in memory.
+    const unnamed = [worker({ handle: null })]
+    const uncached = [{ ...worker({ handle: 'structworker_not-in-memory' }), dispatchId: 'other' }]
+    withChatSessions(typed, unnamed)
+    withChatSessions(typed, uncached)
+    expect(sessions([...unnamed, ...uncached])).toEqual([null, null])
+  }
+  expect(db.getWorkerDispatch).toHaveBeenCalledTimes(1)
+  expect(db.getDispatchContextById).toHaveBeenCalledTimes(1)
+  expect(db.getWorkerTerminalResourceByHandle).toHaveBeenCalledTimes(1)
+})

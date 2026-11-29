@@ -31,6 +31,8 @@ function hostOn(
     launchedFence?: number
     accountId?: string
     selectedAccountId?: string
+    /** No saved account selected now, or the selection not read yet. */
+    deselected?: boolean
     usedPercent?: number
     /** No launch recorded the account the cut ran under. */
     unattributed?: boolean
@@ -60,7 +62,8 @@ function hostOn(
     launchAccountHome: home,
     usageLimitAutoContinue: {
       accountWitness: () => state.witness,
-      launchAccountId: () => options.selectedAccountId ?? options.accountId,
+      launchAccountId: () =>
+        options.deselected ? undefined : (options.selectedAccountId ?? options.accountId),
       accountUsage: async (_provider: string, current: LegacyAgentSessionAccountHome) => ({
         scope: current.path,
         account: {
@@ -111,6 +114,11 @@ it('never holds once the chat moved to another saved account in the same home', 
   const moved = hostOn({ accountId: 'a', selectedAccountId: 'b', usedPercent: 10 })
   expect((await heldAfter(moved.host)).held).toBe(false)
   expect((await heldAfter(hostOn({ accountId: 'a' }).host)).held).toBe(true)
+})
+
+it('never holds a cut on a saved account once no saved account is selected', async () => {
+  // Deselected, or before the selection is read at startup: the launch may not run on that account.
+  expect((await heldAfter(hostOn({ accountId: 'a', deselected: true }).host)).held).toBe(false)
 })
 
 it('never holds once the chat relaunched since its cut', async () => {

@@ -12,10 +12,11 @@ type BindingHost = Parameters<typeof usageLimitAttributionBindingHolds>[1]
 export type HitCut = { turnItemId: string; resetsAt: number }
 
 /** Proved still on the account it hit: not moved or relaunched since, and either a launch names
- *  that account or, with none naming it, the chat still launches under its own home with no saved
- *  account selected, so it has nowhere it could have moved to. */
+ *  that account and the saved account selected now is the one the cut ran on (none for none), or,
+ *  with no launch naming it, the chat still launches under its own home with no saved account
+ *  selected, so it has nowhere it could have moved to. */
 export function cutOnHitAccount(input: {
-  hit: { home: AgentSessionAccountHome | null; relaunched: boolean }
+  hit: { home: AgentSessionAccountHome | null; relaunched: boolean; accountId?: string }
   movedTo: AgentSessionAccountHome | null
   /** The home a launch would use now; absent where it isn't resolved here (WSL). */
   home?: AgentSessionAccountHome
@@ -26,12 +27,11 @@ export function cutOnHitAccount(input: {
   if (movedTo || hit.relaunched) {
     return false
   }
-  return (
-    hit.home !== null ||
-    (home !== undefined &&
-      sameAccountHome(home, input.ownHome) &&
-      input.selectedAccountId === undefined)
-  )
+  return hit.home !== null
+    ? hit.accountId === input.selectedAccountId
+    : home !== undefined &&
+        sameAccountHome(home, input.ownHome) &&
+        input.selectedAccountId === undefined
 }
 
 /** Each chat's cut as its last attribution proved it still on the account it hit. */

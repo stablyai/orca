@@ -195,17 +195,19 @@ export class ThreadStatus implements ConversationWorkersWatcher {
     if ((this.notBefore.get(id) ?? 0) > this.now()) {
       return
     }
-    const decide = (held: (link: ExternalConversationLink) => boolean) => {
+    const decide = (held: (link: ExternalConversationLink) => boolean, worded = true) => {
       const current = read()
       const view = current ? this.views.get(current.link.paneKey) : undefined
       const eligible = !!current && threadStatusEligible(this.deps, current.link)
       const pendingMayHavePosted = this.waits.mayHavePosted(id, current?.fact.pending?.replyId)
       const input = { now: this.now(), fact: current?.fact, view, eligible, pendingMayHavePosted }
       const given = { ...input, held: !!current && held(current.link) }
-      return { current, decided: decideThreadStatusNow(this.deps, current?.link, given) }
+      // With no link it reads no usage limit, which changes only a line's words, never its kind.
+      const link = worded ? current?.link : undefined
+      return { current, decided: decideThreadStatusNow(this.deps, link, given) }
     }
     // A saved line goes again only as a new one would: unheld, still due and still the same line.
-    const unheld = decide(() => false)
+    const unheld = decide(() => false, false)
     if (unheld.decided.kind === 'disarm' && unheld.current) {
       return this.disarm(unheld.current.link, unheld.current.fact)
     }

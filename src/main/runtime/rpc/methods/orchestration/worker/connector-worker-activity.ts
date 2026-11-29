@@ -169,11 +169,43 @@ export function withChatSessions(db: OrchestrationDb, group: readonly ConnectorW
     return
   }
   for (const { facts, dispatchId, durable } of running) {
-    facts.chatSessionId ??= workerChatSessionId(db, dispatchId, durable)
+    facts.chatSessionId ??= keptWorkerChatSessionId(db, dispatchId, durable)
     if (facts.chatSessionId === null) {
       return
     }
   }
+}
+
+/** Chat sessions the limit read resolved, misses included, by database, Dispatch and handle: a
+ *  Dispatch's assignee and a handle's minted session don't change, so an idle worker whose row
+ *  names no handle, or whose handle isn't in memory, costs its database reads once, not every poll.
+ *  A miss kept too long names no limit, never a wrong one. */
+const keptChatSessions = new WeakMap<OrchestrationDb, Map<string, string | null>>()
+const KEPT_CHAT_SESSIONS_MAX = 256
+
+function keptWorkerChatSessionId(
+  db: OrchestrationDb,
+  dispatchId: string,
+  durable: FleetDurableWorker
+): string | null {
+  let kept = keptChatSessions.get(db)
+  if (!kept) {
+    kept = new Map()
+    keptChatSessions.set(db, kept)
+  }
+  const key = JSON.stringify([dispatchId, durable.agentTerminalHandle ?? null])
+  const known = kept.get(key)
+  if (known !== undefined) {
+    return known
+  }
+  const sessionId = workerChatSessionId(db, dispatchId, durable)
+  const oldest = kept.size >= KEPT_CHAT_SESSIONS_MAX ? kept.keys().next() : null
+  if (oldest && !oldest.done) {
+    // The oldest goes first; a worker still asked about is read once more.
+    kept.delete(oldest.value)
+  }
+  kept.set(key, sessionId)
+  return sessionId
 }
 
 function workerChatSessionId(

@@ -1,6 +1,6 @@
 // How a saved line that may or may not be in the thread is counted when it is sent, dropped or
 // its run stops.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { ConnectorReplyBody } from '../../connector-cloud/connector-replies'
 import { closeTestStores, createStore } from '../../persistence/persistence-test-harness'
 import { findLink } from '../external-conversation-links'
@@ -336,5 +336,16 @@ describe('ThreadStatus saved lines', () => {
     await cleared.advance(MIN)
     expect(cleared.sent.map((body) => body.text)).toEqual([limited])
     expect(cleared.fact()?.pending).toBeUndefined()
+  })
+
+  it('reads no usage limit on a tick a running turn holds', async () => {
+    const usageLimitOf = vi.fn(() => ({ agent: 'claude', resetsAt: START + 2 * HOUR }))
+    const run = harness(botHome(), { timeZone: 'America/Los_Angeles', usageLimitOf })
+    await run.turnEnded(view({ activity: 'idle', liveSessions: ['worker-chat'] }))
+    // The line falls due while a turn runs: held, so its wording is never read.
+    run.clock.running = START + 25 * MIN
+    await run.advance(30 * MIN)
+    expect(run.sent).toHaveLength(0)
+    expect(usageLimitOf).not.toHaveBeenCalled()
   })
 })
