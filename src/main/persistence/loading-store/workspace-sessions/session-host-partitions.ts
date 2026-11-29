@@ -28,6 +28,7 @@ import {
 } from '../../restoring-sessions/session-owner-removal'
 
 import type { StoreRuntimeState } from '../store-runtime-state'
+import { forgetHeldLayouts, forgetHeldWorktrees } from './held-layouts'
 import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
 import {
   pruneMissingLocalWorktreeSessionsForRepo as pruneMissingLocalWorktreeSessions,
@@ -55,7 +56,7 @@ import {
 
 type SessionHostPartitionOperationsRuntime = Pick<
   StoreRuntimeState,
-  'state' | 'terminalScrollbackSnapshotStorage'
+  'state' | 'terminalScrollbackSnapshotStorage' | 'heldLayouts'
 >
 
 const sessionHostPartitionOperationsContext = Symbol('SessionHostPartitionOperations')
@@ -121,6 +122,7 @@ export class SessionHostPartitionOperations {
     }
     const { [hostId]: _removed, ...remaining } = partitions
     runtime.state.workspaceSessionsByHostId = remaining
+    forgetHeldLayouts(runtime, (heldHostId) => heldHostId === hostId)
     invalidateLocalWorktreeMetadataPruneInputs()
     scheduleSave(
       this[sessionHostPartitionOperationsContext].scheduling,
@@ -178,6 +180,7 @@ export class SessionHostPartitionOperations {
       missingWorktreeIds
     )
     if (removed.length > 0) {
+      forgetHeldWorktrees(context.runtime, LOCAL_EXECUTION_HOST_ID, removed)
       // Releasing session ownership unblocks metadata pruning for the same worktrees.
       invalidateLocalWorktreeMetadataPruneInputs()
       scheduleSave(context.scheduling, [WORKSPACE_SESSION_DOMAINS[0]], LOCAL_EXECUTION_HOST_ID)
@@ -215,36 +218,34 @@ export function removeWorkspaceSessionOwnerInPartition(
   if (resolved === LOCAL_EXECUTION_HOST_ID && isWslMoveWorkspaceSessionFrozen(worktreeId)) {
     return
   }
+  const { runtime, scheduling } = owner[sessionHostPartitionOperationsContext]
+  const domains = [
+    resolved === LOCAL_EXECUTION_HOST_ID ? 'workspaceSession' : 'workspaceSessionsByHostId'
+  ]
+  const forgot = forgetHeldWorktrees(runtime, resolved, [worktreeId])
   const current = owner.getWorkspaceSession(resolved)
   const advanceTerminalTopologyRevision = options.advanceTerminalTopologyRevision ?? true
   const session = removeWorkspaceSessionOwner(current, worktreeId, {
     advanceTerminalTopologyRevision
   })
   if (advanceTerminalTopologyRevision) {
-    noteRuntimeTopologyChange(
-      owner[sessionHostPartitionOperationsContext].runtime,
-      resolved,
-      worktreeId
-    )
+    noteRuntimeTopologyChange(runtime, resolved, worktreeId)
   }
   if (!session) {
-    return
+    // A lone chooser has no saved record: the save still tells the layout its workspace went.
+    return forgot ? scheduleSave(scheduling, domains, resolved) : undefined
   }
   // Releasing session ownership may unblock metadata pruning; no other signal covers this write.
   invalidateLocalWorktreeMetadataPruneInputs()
   if (resolved === LOCAL_EXECUTION_HOST_ID) {
-    owner[sessionHostPartitionOperationsContext].runtime.state.workspaceSession = session
+    runtime.state.workspaceSession = session
   } else {
-    owner[sessionHostPartitionOperationsContext].runtime.state.workspaceSessionsByHostId = {
-      ...owner[sessionHostPartitionOperationsContext].runtime.state.workspaceSessionsByHostId,
+    runtime.state.workspaceSessionsByHostId = {
+      ...runtime.state.workspaceSessionsByHostId,
       [resolved]: session
     }
   }
-  scheduleSave(
-    owner[sessionHostPartitionOperationsContext].scheduling,
-    resolved === LOCAL_EXECUTION_HOST_ID ? ['workspaceSession'] : ['workspaceSessionsByHostId'],
-    resolved
-  )
+  scheduleSave(scheduling, domains, resolved)
 }
 
 export function partitionOwnsWorktreeTabs(

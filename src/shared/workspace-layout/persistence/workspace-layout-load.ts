@@ -44,6 +44,16 @@ export function workspaceKeys(session: WorkspaceSessionState): string[] {
   ]
 }
 
+/** The partition's workspaces: the saved ones, then any holding only empty groups main keeps. */
+export function layoutWorkspaceKeys(
+  session: WorkspaceSessionState,
+  context: Pick<WorkspaceLayoutLoadContext, 'emptyGroupKeys'>
+): string[] {
+  const keys = workspaceKeys(session)
+  const held = context.emptyGroupKeys?.() ?? []
+  return held.length === 0 ? keys : [...new Set([...keys, ...held])]
+}
+
 /** Keep a terminal row in the workspace whose tab bar/group names it, falling back to its first occurrence. */
 function resolveTerminalHomes(session: WorkspaceSessionState): Map<string, string> {
   const homes = new Map<string, string>()
@@ -228,7 +238,7 @@ export function loadWorkspaceLayoutParts(
       subsumedByKey.set(loadingKey, own.set(tabId, canonicalTabId))
     }
   }
-  for (const key of workspaceKeys(session)) {
+  for (const key of layoutWorkspaceKeys(session, context)) {
     loadingKey = key
     layout.workspaces[key] = loadWorkspace(
       {

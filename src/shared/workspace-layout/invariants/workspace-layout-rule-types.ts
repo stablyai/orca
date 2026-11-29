@@ -18,7 +18,6 @@ export type WorkspaceLayoutRule =
   | 'tab_in_two_places'
   | 'tab_bar_missing'
   | 'tab_without_group'
-  | 'group_empty'
   | 'group_tree_mismatch'
   | 'leaf_without_pane'
   | 'leaf_sleeping_and_resume'

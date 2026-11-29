@@ -1,11 +1,13 @@
 import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { removeGroupLayoutLeaf } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import type { NewGroupSplit } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { TabsSlice } from '@/store/slices/tabs/tabs-slice-contract'
+import { removeGroupLayoutLeaf } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
+import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
+import { mainHoldsEmptyGroups } from '../server/empty-group-holders'
 
-/** Describe the sole tab’s new group beside its sibling, omitting empty groups main never stores. None for the workspace’s only group. state may predate tab creation, as editor opens do. */
+/** Describe the sole tab’s new group beside its sibling. None for the workspace’s only group. state may predate tab creation, as editor opens do. */
 export function newGroupSplitOf(
-  state: Pick<TabsSlice, 'groupsByWorktree' | 'layoutByWorktree'>,
+  state: Pick<TabsSlice, 'groupsByWorktree' | 'layoutByWorktree'> & WorktreeOperationRouteState,
   worktreeId: string,
   groupId: string,
   tabId: string
@@ -16,6 +18,10 @@ export function newGroupSplitOf(
   if (!group || group.tabOrder.some((id) => id !== tabId) || !layout) {
     return null
   }
+  if (mainHoldsEmptyGroups(state, worktreeId)) {
+    return splitBeside(layout, groupId)
+  }
+  // An older server never got the window's empty groups, so the split names none of them.
   let held: TabGroupLayoutNode | null = layout
   for (const other of groups) {
     if (held && other.id !== groupId && other.tabOrder.length === 0) {
