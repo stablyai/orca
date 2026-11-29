@@ -446,6 +446,21 @@ describe('protected Antigravity account snapshots', () => {
     })
   })
 
+  it('lists a keychain login saved without a name as its saved account after a restart', async () => {
+    const h = harness(refreshedWithoutIdToken(1), { keychain: true })
+    const store = createEncryptedAntigravityAccountStore(join(dir, 'vault'))
+    const open = () => new AntigravityAccountService(store, h.backend, Date.now, h.lookupIdentity)
+    const service = open()
+    await service.readCurrentAccount()
+    expect(await service.listAccounts()).toMatchObject({
+      activeAccountId: null,
+      currentAccount: { subject: null, identityKnown: false }
+    })
+    const id = (await service.addCurrentAccount({ keepUnidentified: true })).activeAccountId!
+    expect(id).toBeTruthy()
+    expect(await open().listAccounts()).toMatchObject({ activeAccountId: id })
+  })
+
   it('moves the selection to a login signed in over the selected one, so launches keep it', async () => {
     const h = harness(credential('a'))
     const { accounts } = await h.service.addCurrentAccount()

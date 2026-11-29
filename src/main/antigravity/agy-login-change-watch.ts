@@ -1,7 +1,7 @@
 import { watch, type FSWatcher } from 'node:fs'
 import { performance } from 'node:perf_hooks'
 import { stat } from 'node:fs/promises'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { getAntigravityWindowsHome } from './native-windows-credentials'
 import { readAntigravityMacOSCredentialRevision } from './native-macos-credentials'
@@ -108,6 +108,7 @@ async function publishChanges(): Promise<void> {
   const stores = [...pending.values()]
   pending.clear()
   let moved = false
+  const unsettled: AgyLoginStore[] = []
   for (const store of stores) {
     if (store.keychain) {
       keychainReadAt = performance.now()
@@ -123,6 +124,14 @@ async function publishChanges(): Promise<void> {
       moved = true
     }
     seen.set(store.dir, next)
+    if (next.uncertain) {
+      unsettled.push(store)
+    }
+  }
+  // The read after an unsettled one is taken once agy's write settles, not left to the next
+  // write by any app, which would count as a change hours later.
+  for (const store of unsettled) {
+    changed(store)
   }
   if (moved) {
     // The cached sign-in answers vouched for the login agy held before.
@@ -236,7 +245,8 @@ function watchFolder(
           return
         }
       }
-      if (event === 'rename') {
+      // The watched folder itself removed or replaced; agy's own files coming and going say nothing.
+      if (event === 'rename' && (!name || name.toString() === basename(target))) {
         void stat(target).then(
           (now) => now.ino !== folder && moveOn(),
           () => moveOn()

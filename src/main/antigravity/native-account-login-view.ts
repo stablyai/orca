@@ -4,6 +4,7 @@ import {
   type AntigravityNativeCredential
 } from './native-credential-codec'
 import { keychainAccessIsBrief, type AntigravityKeychainRevision } from './native-macos-credentials'
+import { takeOverReplacedSelection } from './native-account-rewritten-login'
 import type {
   AntigravityAccountStore,
   AntigravityAccountVault,
@@ -145,6 +146,27 @@ export class AntigravityLoginReader {
           ? before.fingerprint
           : null
     }
+  }
+
+  /** agy's login was saved as `accountId`: the selection it signed in over follows it, and, as a
+   *  login saved without a name can't be found again by name, the cached view of agy's login names
+   *  that account while its keychain item is unchanged. Whether `vault` changed. */
+  async savedAs(
+    vault: AntigravityAccountVault,
+    accountId: string | undefined,
+    replacing: string | undefined
+  ): Promise<boolean> {
+    const took = takeOverReplacedSelection(vault, accountId, replacing)
+    const cached = vault.verifiedLogin
+    if (!accountId || !cached || cached.subject !== null || cached.accountId) {
+      return took
+    }
+    const quiet = await this.backend.readWithoutPrompt?.().catch(() => undefined)
+    if (!quiet || !('fingerprint' in quiet) || quiet.fingerprint !== cached.fingerprint) {
+      return took
+    }
+    vault.verifiedLogin = { ...cached, accountId }
+    return true
   }
 
   note(fingerprint: string | null, current: AntigravityNativeCredential | null): void {

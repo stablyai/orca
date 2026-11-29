@@ -114,7 +114,7 @@ export class AntigravityAccountService {
       }
       const existing = vault.accounts.find((entry) => this.matches(entry, current))
       if (existing) {
-        if (saved.takeOverReplacedSelection(vault, existing.id, options?.replacing)) {
+        if (await this.logins.savedAs(vault, existing.id, options?.replacing)) {
           await this.store.write(vault)
         }
         return this.state({ vault, current })
@@ -139,7 +139,7 @@ export class AntigravityAccountService {
       }
       this.updateSnapshot(latest, identified)
       const kept = latest.accounts.find((entry) => this.matches(entry, identified))
-      saved.takeOverReplacedSelection(latest, kept?.id, options?.replacing)
+      await this.logins.savedAs(latest, kept?.id, options?.replacing)
       await this.store.write(latest)
       return this.state({ vault: latest, current: identified })
     })
