@@ -1,8 +1,10 @@
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
-import type { DaemonPtyAdapterSubscriptionFanout } from './daemon-pty-adapter-subscription-fanout'
-import type { DaemonRouterRetirement } from './daemon-router-retirement'
-import type { DaemonSessionOwnerResolver } from './daemon-session-owner-resolution'
+
+export type DrainedLegacyCoordinator = {
+  readonly spawnInFlight: number
+  readonly admissionClosed: boolean
+}
 
 // Relay-only legacy daemons emit no PTY exit when their last chat relay ends; poll at a low cadence.
 const RELAY_ONLY_RECHECK_MS = 60_000
@@ -23,10 +25,9 @@ export class DaemonDrainedLegacyRetirement {
   constructor(
     private readonly current: DaemonPtyAdapter,
     private readonly legacy: DaemonPtyAdapter[],
-    private readonly sessionAdapters: ReadonlyMap<string, DaemonPtyAdapter>,
-    private readonly retirement: DaemonRouterRetirement,
-    private readonly subscriptions: DaemonPtyAdapterSubscriptionFanout,
-    private readonly ownerResolver: DaemonSessionOwnerResolver<DaemonPtyAdapter>
+    private readonly sessionOwners: ReadonlyMap<string, unknown>,
+    private readonly retirement: DrainedLegacyCoordinator,
+    private readonly dropAdapter: (adapter: DaemonPtyAdapter) => void
   ) {}
 
   dispose(): void {
@@ -84,7 +85,7 @@ export class DaemonDrainedLegacyRetirement {
   }
 
   private hasRoutedSession(adapter: DaemonPtyAdapter): boolean {
-    for (const routed of this.sessionAdapters.values()) {
+    for (const routed of this.sessionOwners.values()) {
       if (routed === adapter) {
         return true
       }
@@ -144,8 +145,7 @@ export class DaemonDrainedLegacyRetirement {
     if (index !== -1) {
       this.legacy.splice(index, 1)
     }
-    this.subscriptions.dropAdapter(adapter)
-    this.ownerResolver.dropProvider(adapter)
+    this.dropAdapter(adapter)
     void Promise.resolve()
       .then(() => adapter.disconnectOnly())
       .catch(() => undefined)

@@ -131,6 +131,8 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       // Only GUI macOS daemons follow login-session death; serve must survive SSH disconnect.
       await initDaemonPtyProvider(signal, {
         macosLoginSessionWatch: process.platform === 'darwin' && !state.isServeMode,
+        // Old daemons retain prior bundle code; recycle once drained on Windows and Linux desktop too.
+        recycleStaleDaemonOnEveryPlatform: true,
         // Desktop and serve share one per-machine restore budget (D1 Q1).
         spawnAdmission: resolveTerminalSpawnAdmissionMode()
       })

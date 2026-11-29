@@ -73,8 +73,7 @@ export class DaemonPtyRouter implements IPtyProvider {
       this.legacy,
       this.sessionAdapters,
       this.retirement,
-      this.subscriptions,
-      this.ownerResolver
+      this.dropRetiredLegacy
     )
     this.legacyExitProof.record(this.legacy)
   }
@@ -314,8 +313,7 @@ export class DaemonPtyRouter implements IPtyProvider {
   }
 
   dispose(): void {
-    this.drainedLegacy.dispose()
-    this.subscriptions.dispose()
+    this.disposeRouterOnly()
     for (const adapter of this.allAdapters()) {
       adapter.dispose()
     }
@@ -328,23 +326,21 @@ export class DaemonPtyRouter implements IPtyProvider {
   }
 
   async disconnectOnly(): Promise<void> {
-    this.drainedLegacy.dispose()
-    this.subscriptions.dispose()
+    this.disposeRouterOnly()
     await Promise.all([...this.allAdapters()].map((adapter) => adapter.disconnectOnly()))
   }
 
-  getCurrentAdapter(): DaemonPtyAdapter {
-    return this.current
+  private dropRetiredLegacy = (adapter: DaemonPtyAdapter): void => {
+    this.subscriptions.dropAdapter(adapter)
+    this.ownerResolver.dropProvider(adapter)
   }
+
+  getCurrentAdapter = (): DaemonPtyAdapter => this.current
 
   // Preserve array identity while removing exited legacy adapters in place.
-  getLegacyAdapters(): readonly DaemonPtyAdapter[] {
-    return this.legacy
-  }
+  getLegacyAdapters = (): readonly DaemonPtyAdapter[] => this.legacy
 
-  getAllAdapters(): readonly DaemonPtyAdapter[] {
-    return this.allAdapters()
-  }
+  getAllAdapters = (): readonly DaemonPtyAdapter[] => this.allAdapters()
 
   private adapterFor(sessionId: string): DaemonPtyAdapter {
     return this.sessionAdapters.get(sessionId) ?? this.current
