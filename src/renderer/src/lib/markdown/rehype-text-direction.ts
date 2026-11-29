@@ -33,6 +33,8 @@ const DIRECTED_TAGS = new Set([
 const LTR_TAGS = new Set(['pre', 'code', 'kbd', 'samp'])
 const UNCOUNTED_TAGS = new Set([...LTR_TAGS, 'svg', 'math', 'script', 'style'])
 const LIST_TAGS = new Set(['ul', 'ol'])
+/** Void elements that separate the words on either side. */
+const WORD_BREAK_TAGS = new Set(['br', 'hr', 'img'])
 /** Blocks whose text sits in child blocks; Latin runs are isolated inside those children. */
 const CONTAINER_TAGS = new Set([...LIST_TAGS, 'table', 'dl'])
 
@@ -59,7 +61,7 @@ function collectText(node: Element | ElementContent, parts: string[]): void {
   if (node.type !== 'element') {
     return
   }
-  if (isUncounted(node) || DIRECTED_TAGS.has(node.tagName)) {
+  if (isUncounted(node) || DIRECTED_TAGS.has(node.tagName) || WORD_BREAK_TAGS.has(node.tagName)) {
     parts.push(' ')
   }
   if (isUncounted(node)) {

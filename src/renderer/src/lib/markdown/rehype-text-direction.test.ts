@@ -69,6 +69,23 @@ describe('rehypeTextDirection', () => {
     expect(html).toContain('<li dir="ltr">second item</li>')
     // A word split by formatting votes once.
     expect(render('سلام دنیا a**b** c**d**')).toMatch(/^<p dir="rtl">/)
+    // Raw HTML `<br>` has no newline text node after it, unlike a markdown hard break.
+    const rawBreak: Root = {
+      type: 'root',
+      children: [
+        {
+          type: 'element',
+          tagName: 'p',
+          properties: {},
+          children: [
+            { type: 'text', value: 'Hello' },
+            { type: 'element', tagName: 'br', properties: {}, children: [] },
+            { type: 'text', value: 'سلام دنیا امروز' }
+          ]
+        }
+      ]
+    }
+    expect(toHtml(unified().use(rehypeTextDirection).runSync(rawBreak))).toMatch(/^<p dir="rtl">/)
     expect(html).toContain('<pre dir="ltr"><code class="language-ts">')
   })
 

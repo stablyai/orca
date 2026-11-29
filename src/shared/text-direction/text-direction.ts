@@ -81,21 +81,31 @@ const LTR_RUN = new RegExp(`[^\\s${RTL_SCRIPT_CLASS}]+(?:\\s+[^\\s${RTL_SCRIPT_C
 const LEADING_PUNCTUATION = /^[([{«"'“‘]+/u
 const TRAILING_PUNCTUATION = /[.,;:!?،؛)\]}»"'”’…]+$/u
 const BRACKET_OPENER: Record<string, string> = { ')': '(', ']': '[', '}': '{' }
-
-function count(text: string, char: string): number {
-  return text.split(char).length - 1
-}
+const BRACKET_CHARS = new Set('()[]{}')
 
 /** Length of trailing punctuation to trim, keeping closers that balance an opener (`foo()`). */
 function trailingTrimLength(run: string): number {
   const trailing = TRAILING_PUNCTUATION.exec(run)?.[0] ?? ''
+  if (!trailing) {
+    return 0
+  }
+  // Bracket counts of the kept text, updated as characters are trimmed (linear, not quadratic).
+  const counts = new Map<string, number>()
+  for (const char of run) {
+    if (BRACKET_CHARS.has(char)) {
+      counts.set(char, (counts.get(char) ?? 0) + 1)
+    }
+  }
   let trim = 0
   while (trim < trailing.length) {
     const char = trailing[trailing.length - 1 - trim]
     const opener = BRACKET_OPENER[char]
-    const kept = run.slice(0, run.length - trim - 1)
-    if (opener && count(kept, opener) > count(kept, char)) {
-      break
+    if (opener) {
+      const closers = (counts.get(char) ?? 0) - 1
+      if ((counts.get(opener) ?? 0) > closers) {
+        break
+      }
+      counts.set(char, closers)
     }
     trim += 1
   }
