@@ -124,11 +124,11 @@ export function useBotSlackSetup(
       mount: SetupMount | null,
       openNow = false
     ) => {
+      // The new link clears any earlier refusal. Wait for status read after it was issued.
+      const fresh = requestBotSlack(bot)
       if (!isCurrent(mount)) {
         return
       }
-      // The new link clears any earlier refusal. Wait for status read after it was issued.
-      const fresh = requestBotSlack(bot)
       const link = {
         ...slackInstallLink(app),
         appId: app.appId,
@@ -158,11 +158,11 @@ export function useBotSlackSetup(
         botId: bot.id,
         teamId
       })
-      if (!isCurrent(mount)) {
-        return
-      }
       if (result.ok) {
         await install(teamId, result.value, mount, openNow)
+        return
+      }
+      if (!isCurrent(mount)) {
         return
       }
       if (result.error !== 'grant_expired') {
@@ -183,9 +183,6 @@ export function useBotSlackSetup(
       setStep({ kind: 'setting-up', handOff: true })
       const host = botSlackCalls(bot.hostId)
       const code = await host.handOff({ botId: bot.id, teamId })
-      if (!isCurrent(mount)) {
-        return
-      }
       // Spent by this desktop's own Orca account, from this window only.
       // A rejected bridge call is a plain failure, so the spinner always ends.
       const app = code.ok
@@ -193,14 +190,17 @@ export function useBotSlackSetup(
             .redeem({ code: code.value.code })
             .catch(() => ({ ok: false as const, error: BOT_SLACK_DESKTOP_ERRORS.failed }))
         : code
-      if (!isCurrent(mount)) {
-        return
-      }
       if (!app.ok) {
         // Installed meanwhile (by anyone): the dialog shows it, with who can ask.
         if (app.error === 'already_installed') {
           void refreshBotSlack(bot)
+          if (!isCurrent(mount)) {
+            return
+          }
           setStep({ kind: 'installed', teamId })
+          return
+        }
+        if (!isCurrent(mount)) {
           return
         }
         // The server turned out to be on this desktop's own account: today's paste flow.
