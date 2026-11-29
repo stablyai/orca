@@ -208,11 +208,11 @@ const { rebindRestartedWorkerTerminal } =
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a stand-in pane-status runtime with only the members the activity refresh reads.
 const asRuntime = (runtime: ReturnType<typeof deadRuntime>) => runtime as never
 
-function openIsland(runtime = deadRuntime()) {
+function openIsland(runtime = deadRuntime(), party = address(A)) {
   const seen: WorkerDockSnapshot[] = []
   const stop = subscribeWorkerDock(
     db,
-    address(A),
+    party,
     (value) => seen.push(value),
     undefined,
     true,
@@ -310,7 +310,8 @@ describe('the reading chat’s copy of other chats’ activity', () => {
     readyWorker(B, 'structworker_kept', 0, 0)
     await microtasks()
     const first = openIsland()
-    const second = openIsland(first.runtime)
+    // The same chat open as its live session: a second stream that reads as the same chat.
+    const second = openIsland(first.runtime, address(A_LIVE))
     expect(activityStore(db).elsewhere.has(A)).toBe(true)
     first.stop()
     expect(activityStore(db).elsewhere.has(A)).toBe(true)
