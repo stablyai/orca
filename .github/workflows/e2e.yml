@@ -168,6 +168,8 @@ jobs:
         run: |
           node config/scripts/build/mobile-web-app/write-placeholder-mobile-web-bundle.mjs
           pnpm run build:orcad
+          # Artifacts drop file modes; the test job restores these (orcad's Node and helpers).
+          find out/orcad out/runtimes -type f -perm -u+x > out/orcad-executables.txt
 
       - name: Check shared native runtime action
         id: native-runtime-action
@@ -284,6 +286,10 @@ jobs:
         with:
           name: e2e-build-out${{ inputs.artifact_suffix }}
           path: out/
+
+      - name: Restore orcad executable modes
+        if: inputs.build_orcad
+        run: xargs -r chmod +x < out/orcad-executables.txt
 
       - name: Download old release
         if: inputs.old_release != ''

@@ -112,11 +112,13 @@ test.describe('layout compat: released desktop and CLI on the current server', (
             steps.push({ step, ...observed })
           }
 
+          // Before the old desktop opens the workspace, so a later step's change is the desktop's.
+          await record('paired, workspace not opened')
           await client.page
             .locator(`[data-worktree-id="${worktreeId}"] [data-worktree-card-surface]`)
             .click()
           await expect(client.page.locator(PANE)).toHaveCount(1, { timeout: 60_000 })
-          // The released desktop opens a tab of its own in the server workspace; it draws that tab.
+          // Old server: the released desktop opens a tab of its own and draws it. New: it draws the server's.
           await record('old desktop opens the server workspace')
 
           const [firstLeaf] = await drawnLeaves(client.page)
