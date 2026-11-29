@@ -4,8 +4,10 @@ import type { EditorSlice } from '../types/editor-slice'
 import { createUntitledMarkdownFileWithTemplateSelection } from '@/lib/editor/file-operations/create-untitled-markdown'
 import { createUntitledFileInActiveWorkspace } from '../opening/untitled-file-creation'
 import type { OpenFile } from '../types/open-file'
-import { resolveEditorFileIdForOwner } from '../file-ids/editor-file-ids'
-import { shouldRequestExistingFileContentReload } from '../file-ids/editor-file-ids'
+import {
+  resolveEditorFileIdForOwner,
+  shouldRequestExistingFileContentReload
+} from '../file-ids/editor-file-ids'
 import {
   buildEditorActiveResult,
   resolveEditorLinkOpenPlacement
@@ -108,9 +110,6 @@ export function createMarkdownPreviewActions(
             'markdown-preview'
           )
         : null
-      if (placement?.kind === 'refused') {
-        return false
-      }
       const targetGroupId =
         placement?.kind === 'group'
           ? placement.groupId
@@ -122,7 +121,8 @@ export function createMarkdownPreviewActions(
                 { activate: false }
               ) ?? undefined)
             : options?.targetGroupId
-      if (placement?.kind === 'split' && !targetGroupId) {
+      // A refused placement, or a split that could not be made, opens nothing.
+      if (placement?.kind === 'refused' || (placement?.kind === 'split' && !targetGroupId)) {
         return false
       }
       intent.register(id)
