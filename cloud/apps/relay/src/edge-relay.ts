@@ -41,6 +41,24 @@ export const EDGE_CELL_ID = 'edge'
 // answered from memory, so 401 traffic cannot turn into edge calls one for one.
 export const EDGE_VERIFY_NEGATIVE_TTL_MS = 60_000
 const EDGE_VERIFY_NEGATIVE_MAX = 4_096
+// A host's edge object (HostRelay) is keyed by relayHostId alone and holds one account's
+// assignment. A machine that signs into a second account moves that account onto the same object
+// at a newer epoch; back on the first account, its row still names the edge at the older epoch,
+// which the edge refuses (4409) at every dial. A sticky ask checks for that (displacedBy) only
+// when the row's own last ask is this recent: a stuck desktop re-asks within seconds, while a
+// healthy one asks at connect and at its hourly region refresh. So the common sticky ask reads
+// nothing more, and a stuck host is reclaimed at its next re-ask.
+export const EDGE_DISPLACED_CHECK_WINDOW_MS = 5 * 60_000
+// The check reads relay_edge_host_regions by relay_host_id, which has no index of its own, under the
+// row lock: at most this many per second per director (a reconnect storm re-asks within the
+// window), so it can never become a burst on the pool. An ask over the budget is answered as today
+// and is checked at a later re-ask; a stuck desktop re-asks within seconds.
+export const EDGE_DISPLACED_CHECKS_PER_SECOND = 10
+// Another account that asked this recently: the machine has only just switched (relayHostId derives
+// from the install's keypair and the desktop holds a single-instance lock, so two accounts are not
+// live on one host id at once). Waiting this long avoids reclaiming in the instant of a switch, and
+// any rare overlap can at worst swap the object once per this window. Answer as today meanwhile.
+export const EDGE_DISPLACER_LIVE_MS = 2 * 60_000
 
 export type EdgeRelayConfig = {
   cellUrl: string
@@ -686,13 +704,27 @@ export class EdgeAssignments {
         return this.answer(identity, integer(winner, 'assignment_epoch'), integer(winner, 'lease_expires_at'))
       }
       if (text(row, 'cell_id') === EDGE_CELL_ID) {
+        const rowEpoch = integer(row, 'assignment_epoch')
+        const displaced = await this.displacedBy(transaction, identity, row, now)
+        if (displaced !== undefined) {
+          const pushed = await this.reclaim(
+            transaction,
+            identity,
+            Math.max(rowEpoch, displaced, mapFloor) + 1,
+            leaseExpiresAt,
+            now,
+            region
+          )
+          await recordRegion(transaction)
+          return this.answer(identity, pushed, leaseExpiresAt)
+        }
         await transaction.query(
           `UPDATE relay_assignments SET lease_expires_at = ?, last_activity_at = ?
            WHERE user_id = ? AND relay_host_id = ?`,
           [leaseExpiresAt, now, identity.userId, identity.relayHostId]
         )
         await recordRegion(transaction, true)
-        return this.answer(identity, integer(row, 'assignment_epoch'), leaseExpiresAt)
+        return this.answer(identity, rowEpoch, leaseExpiresAt)
       }
       const heldBefore = requestUnits(row)
       let own = await this.heldUnits(transaction, identity, row, options)
@@ -982,6 +1014,27 @@ export class EdgeAssignments {
         )[0]
         const pendingEpoch =
           recordRow?.pending_epoch === null || recordRow?.pending_epoch === undefined ? undefined : integer(recordRow, 'pending_epoch')
+        // Before a pending switch is finished: that push sends no devices, so over another account's
+        // object it would leave that account's data under this one. Above the pending epoch too.
+        // A pending switch is always checked, however old the row's last ask: finishing it would
+        // otherwise push above another account's epoch without wiping that account's data.
+        const displaced = await this.displacedBy(transaction, identity, row, now, pendingEpoch !== undefined)
+        if (displaced !== undefined) {
+          // Origin as the sticky rule below: only a real reconnect takes the route's choice.
+          const recorded = this.allowedFrontDoor(recordRow?.cell_url)
+          const target = route.switchable ? chosen : recorded
+          const pushed = await this.reclaim(
+            transaction,
+            identity,
+            Math.max(rowEpoch, pendingEpoch ?? 0, displaced, mapFloor) + 1,
+            leaseExpiresAt,
+            now,
+            region,
+            { viaFrontDoor: placeApac }
+          )
+          await record(transaction, target)
+          return this.answer(identity, pushed, leaseExpiresAt, target)
+        }
         if (pendingEpoch !== undefined && pendingEpoch > rowEpoch) {
           // A switch whose push was (or may have been) sent: the edge may hold pendingEpoch. Finish
           // it before anything else, whatever this ask's shape: push the same epoch again (answered
@@ -1193,6 +1246,93 @@ export class EdgeAssignments {
        WHERE cell_id = ?`,
       [own.units, own.units, now, own.cellId]
     )
+  }
+
+  // A sticky ask of a host whose row names the edge (under that row's lock): the newest epoch at
+  // which another account's row for the same relayHostId holds the edge, when it is newer than this
+  // row's. The edge object is the host id's alone and epochs only move forward there, so that
+  // account's push replaced this one's assignment and every dial at this row's epoch is refused.
+  // Undefined otherwise, and outside EDGE_DISPLACED_CHECK_WINDOW_MS unless `always` (no read at all).
+  // relay_assignments has no host-id index; relay_edge_host_regions holds a row for every host
+  // moved onto the edge (and is small), as verifyOnEdge reads it, and the join is by primary key.
+  private displacedChecks = { second: -1, used: 0 }
+
+  private async displacedBy(
+    transaction: RelayDatabase,
+    identity: Identity,
+    row: SqlRow,
+    now: number,
+    always = false
+  ): Promise<number | undefined> {
+    if (!this.admin) { return undefined }
+    if (!always) {
+      if (now - integer(row, 'last_activity_at') > EDGE_DISPLACED_CHECK_WINDOW_MS) { return undefined }
+      const second = Math.floor(now / 1000)
+      if (this.displacedChecks.second !== second) { this.displacedChecks = { second, used: 0 } }
+      if (this.displacedChecks.used >= EDGE_DISPLACED_CHECKS_PER_SECOND) { return undefined }
+      this.displacedChecks.used += 1
+    }
+    // The other account's pending (pushed, maybe uncommitted) epoch counts too: the edge may hold it.
+    const newest = (
+      await transaction.query(
+        `SELECT CASE WHEN r.pending_epoch IS NOT NULL AND r.pending_epoch > a.assignment_epoch
+                     THEN r.pending_epoch ELSE a.assignment_epoch END AS assignment_epoch,
+                a.last_activity_at AS last_activity_at
+         FROM relay_edge_host_regions r
+         JOIN relay_assignments a ON a.user_id = r.user_id AND a.relay_host_id = r.relay_host_id
+         WHERE r.relay_host_id = ? AND r.user_id <> ? AND a.cell_id = ?
+         ORDER BY 1 DESC LIMIT 1`,
+        [identity.relayHostId, identity.userId, EDGE_CELL_ID]
+      )
+    )[0]
+    if (!newest || newest.assignment_epoch === null || newest.assignment_epoch === undefined) { return undefined }
+    const epoch = integer(newest, 'assignment_epoch')
+    if (epoch <= integer(row, 'assignment_epoch')) { return undefined }
+    // Not for a pending switch (always): finishing it pushes no devices, so over another account's
+    // object it must reclaim (wipe) whatever that account's liveness.
+    if (!always && now - integer(newest, 'last_activity_at') < EDGE_DISPLACER_LIVE_MS) { return undefined }
+    return epoch
+  }
+
+
+  // Takes the edge object back for this account (displacedBy), as the edge-native director does
+  // for an ask from another account: a strictly newer epoch, and the object's host data void. The
+  // push carries an empty device set, which replaces the other account's devices and invites. Not
+  // this account's Postgres set: its devices lived on the edge, were lost when the other account's
+  // push replaced them, and revokes made there are unknown, so (as skipExport does) its Postgres
+  // rows are removed rather than resurrected, in this transaction, and its phones pair again.
+  // Without devices the object would keep the other account's credentials under this assignment.
+  // Any push failure is busy, never deferred: today's path would answer the refused epoch again.
+  private async reclaim(
+    transaction: RelayDatabase,
+    identity: Identity,
+    epoch: number,
+    leaseExpiresAt: number,
+    now: number,
+    region: RelayRegion | undefined,
+    options: { viaFrontDoor?: boolean } = {}
+  ): Promise<number> {
+    await transaction.query(
+      `UPDATE relay_assignments SET assignment_epoch = ?, lease_expires_at = ?, last_activity_at = ?
+       WHERE user_id = ? AND relay_host_id = ?`,
+      [epoch, leaseExpiresAt, now, identity.userId, identity.relayHostId]
+    )
+    const removed = await transaction.query(
+      `DELETE FROM relay_devices WHERE user_id = ? AND relay_host_id = ? RETURNING relay_device_id`,
+      [identity.userId, identity.relayHostId]
+    )
+    let pushed: number
+    try {
+      // The delete above leaves pushOnto's device read empty: the push wipes the object's host data.
+      pushed = await this.pushOnto(transaction, identity, epoch, region, options)
+    } catch (error) {
+      if (error instanceof EdgeMoveDeferredError) { throw new EdgeMoveBusyError() }
+      throw error
+    }
+    console.warn(
+      JSON.stringify({ event: 'orca_relay_edge_reclaimed', assignmentEpoch: pushed, devicesRemoved: removed.length })
+    )
+    return pushed
   }
 
   // Pushes the row just written (epoch `epoch`, still uncommitted) with the host's devices. An edge
