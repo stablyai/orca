@@ -71,10 +71,15 @@ type CarriedCommand = {
   failureShown: boolean
 }
 
+// Settled commands whose provider turn Codex may still repeat a failed completion for.
+const MAX_SETTLED_COMMAND_TURNS = 8
+
 export class CodexJournalCommandTurn {
   // Sent but not yet claimed by a provider turn.
   private awaiting: StructuredAgentSessionCommandRun | null = null
   private readonly carried = new Map<string, CarriedCommand>()
+  // Provider turn -> the settled command's journal turn, so a repeat meets the command's Stop.
+  private readonly settledTurns = new Map<string, string>()
 
   begin(command: StructuredAgentSessionCommandRun): void {
     this.awaiting = command
@@ -109,9 +114,14 @@ export class CodexJournalCommandTurn {
       : null
   }
 
-  /** The journal turn a provider turn's rows belong to: the command's own when it carries one. */
+  /** The journal turn a provider turn's rows belong to: the command's own when it carries or
+   *  carried one. */
   journalTurnId(providerTurnId: string): string {
-    return this.carried.get(providerTurnId)?.command.turnId ?? providerTurnId
+    return (
+      this.carried.get(providerTurnId)?.command.turnId ??
+      this.settledTurns.get(providerTurnId) ??
+      providerTurnId
+    )
   }
 
   /** An unclaimed command has no provider turn to interrupt. */
@@ -211,11 +221,24 @@ export class CodexJournalCommandTurn {
   }
 
   settled(providerTurnId: string): void {
+    const carried = this.carried.get(providerTurnId)
+    if (!carried) {
+      return
+    }
     this.carried.delete(providerTurnId)
+    this.settledTurns.delete(providerTurnId)
+    this.settledTurns.set(providerTurnId, carried.command.turnId)
+    if (this.settledTurns.size > MAX_SETTLED_COMMAND_TURNS) {
+      const oldest = this.settledTurns.keys().next().value
+      if (oldest !== undefined) {
+        this.settledTurns.delete(oldest)
+      }
+    }
   }
 
   clear(): void {
     this.awaiting = null
     this.carried.clear()
+    this.settledTurns.clear()
   }
 }

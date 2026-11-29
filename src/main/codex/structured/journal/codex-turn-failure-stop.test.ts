@@ -74,6 +74,20 @@ describe('a person stops a Codex turn that Codex then reports as failed', () => 
     expect(turn.errors()).toEqual([])
     expect(turn.outcome()).toBe('cancellation')
   })
+
+  it('shows none when Codex repeats a stopped compaction’s failed completion, on either writer', () => {
+    for (const deferred of [false, true]) {
+      const turn = codexTurn({ deferred, command: true })
+      turn.stop('user-stop')
+      turn.failed(NOW + 1_000)
+      turn.drain()
+      // The repeat arrives after the first completion settled the command.
+      turn.failed(NOW + 2_000)
+      turn.drain()
+      expect(turn.errors()).toEqual([])
+      expect(turn.outcome()).toBe('cancellation')
+    }
+  })
 })
 
 describe('a real Codex failure keeps exactly one error row', () => {
