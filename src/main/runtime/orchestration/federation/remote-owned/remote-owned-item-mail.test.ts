@@ -100,5 +100,9 @@ describe('send --item about a worker or question an asleep paired server owns', 
       ok: false,
       error: { code: 'invalid_argument', data: { effectsApplied: false } }
     })
+    // Nor did it write here: not even the caller identity a forward would have gone out under.
+    expect(db.db.prepare('SELECT COUNT(*) AS n FROM mutation_caller_identities').get()).toEqual({
+      n: 0
+    })
   })
 })

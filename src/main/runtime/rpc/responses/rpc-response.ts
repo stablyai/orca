@@ -220,7 +220,10 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
     const recovery = computerUseErrorRecoveryData(code, message)
     // An orchestration refusal keeps its own data, effectsApplied above all, beside the generic steps.
     const own =
-      error instanceof OrchestrationError && typeof error.data === 'object' && error.data !== null
+      error instanceof OrchestrationError &&
+      typeof error.data === 'object' &&
+      error.data !== null &&
+      !Array.isArray(error.data)
         ? error.data
         : undefined
     return errorResponse(id, meta, code, message, own ? { ...recovery, ...own } : recovery)

@@ -81,6 +81,7 @@ export async function routeRemoteOwnedCall(
   checkDeclaredOrchestrationAccess(access, params, ctx)
   // The forward carries the ordinary contract, so the server would run a missing receipt anew.
   refuseReplayOnly(request)
+  await refuseRemoteItemMail(runtime, request, subject, values)
   const record = subject.dispatchId ? getRemoteDispatch(db, subject.dispatchId) : undefined
   if (request.method === 'orchestration.workerShow' && record) {
     // A status read is this Orca's record, never a call there: instant whatever the server is doing.
@@ -92,7 +93,6 @@ export async function routeRemoteOwnedCall(
     access.caller && stringField(values, access.caller),
     request.orchestrationRequestId
   )
-  await refuseRemoteItemMail(runtime, request.method, subject, values, forward)
   if (request.method === 'orchestration.workerStop' && subject.dispatchId) {
     return {
       handled: true,
