@@ -1,4 +1,3 @@
-import { levenshtein } from '../text/edit-distance'
 import {
   searchableFields,
   toCompactMatch,
@@ -14,12 +13,40 @@ type Chain = { pieces: ChainPiece[]; distance: number }
 
 const MAX_CHAIN_FIELDS = 30
 
+/** Levenshtein distance, or `max + 1` as soon as every cell of a row exceeds `max`. */
+function boundedEditDistance(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) {
+    return max + 1
+  }
+  let previous = Array.from({ length: b.length + 1 }, (_, j) => j)
+  for (let i = 1; i <= a.length; i += 1) {
+    const current = [i]
+    let rowMinimum = i
+    for (let j = 1; j <= b.length; j += 1) {
+      const cost = Math.min(
+        previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
+        previous[j] + 1,
+        current[j - 1] + 1
+      )
+      current.push(cost)
+      rowMinimum = Math.min(rowMinimum, cost)
+    }
+    if (rowMinimum > max) {
+      return max + 1
+    }
+    previous = current
+  }
+  return previous[b.length]
+}
+
 /** Edits for one word-prefix piece against its query slice; short pieces must match exactly. */
 function pieceDistance(prefix: string, slice: string, budget: number): number {
   if (prefix === slice) {
     return 0
   }
-  return prefix.length < PALETTE_TYPO_MIN_LENGTH ? budget + 1 : levenshtein(prefix, slice)
+  return prefix.length < PALETTE_TYPO_MIN_LENGTH
+    ? budget + 1
+    : boundedEditDistance(prefix, slice, budget)
 }
 
 /**

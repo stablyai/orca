@@ -43,7 +43,10 @@ function compactQueryTypoBudget(length: number): number {
 // Reused across calls: allocating DP rows per field dominated the cost at 500 workspaces.
 let scratch = new Int32Array(256)
 
-/** Sellers' approximate substring DP: O(pattern·text), exits once every row cell exceeds the budget. */
+/**
+ * Sellers' approximate substring DP: O(pattern·text), exits once every row cell exceeds the budget.
+ * A span starts on the pattern's first letter, which typos never touch.
+ */
 export function findApproximateSubstring(
   pattern: string,
   text: string,
@@ -63,18 +66,20 @@ export function findApproximateSubstring(
   let current = width
   let previousStart = width * 2
   let currentStart = width * 3
+  const blocked = maxEdits + 1
   for (let j = 0; j <= n; j += 1) {
-    scratch[previous + j] = 0
+    scratch[previous + j] = j < n && text[j] === pattern[0] ? 0 : blocked
     scratch[previousStart + j] = j
   }
   for (let i = 1; i <= m; i += 1) {
-    scratch[current] = i
+    // Column 0 would mean the first letter was dropped.
+    scratch[current] = blocked
     scratch[currentStart] = 0
-    let rowMinimum = i
+    let rowMinimum = blocked
     const character = pattern[i - 1]
     for (let j = 1; j <= n; j += 1) {
       const substitute = scratch[previous + j - 1] + (character === text[j - 1] ? 0 : 1)
-      const skipPattern = scratch[previous + j] + 1
+      const skipPattern = i === 1 ? blocked : scratch[previous + j] + 1
       const skipText = scratch[current + j - 1] + 1
       let cost = substitute
       let start = scratch[previousStart + j - 1]

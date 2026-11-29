@@ -119,7 +119,7 @@ export function matchPaletteDocumentCrossFieldTypoQuery(
       const right = compactField(fields[second])
       const span = findApproximateSubstring(query.text, left.text + right.text, query.maxEdits)
       const split = left.text.length
-      // The left part must start a word: `nuctmain` is not "…ut" + "main".
+      // The left part must start a word, never the tail of one.
       if (!span || span.start >= split || span.end <= split) {
         continue
       }
