@@ -14,8 +14,6 @@ import type {
 /** null until the first check answers. */
 let agents: readonly AvatarImageAgentStatus[] | null = null
 let checking: Promise<void> | null = null
-/** Whether the probe out skips main's cache. */
-let checkingFresh = false
 /** A Check again is out (or queued behind a quiet check); the picker shows it as checking. */
 let rechecking = false
 let freshQueued = false
@@ -66,9 +64,10 @@ export function refreshAvatarCapability({ fresh = false }: { fresh?: boolean } =
     notify()
   }
   if (checking) {
-    // A fresh check already out answers this one too. A quiet one may reuse main's cache, so a fresh
-    // request asks again after it, and the quiet one's older answer is dropped.
-    if (fresh && !checkingFresh) {
+    // The check out started before this request (perhaps before a run found its agent gone, or on
+    // main's cache), so a fresh request asks again once it settles, and its older answer is dropped.
+    // Requests made meanwhile share that one follow-up.
+    if (fresh) {
       freshQueued = true
     }
     return
@@ -79,7 +78,6 @@ export function refreshAvatarCapability({ fresh = false }: { fresh?: boolean } =
 function probe(api: AvatarGenerationApi, fresh: boolean): void {
   // A run outcome learned while this probe is out is newer than its answer.
   const startedAt = evidence
-  checkingFresh = fresh
   checking = api
     .capability(fresh ? { fresh: true } : undefined)
     .then(
@@ -99,7 +97,6 @@ function probe(api: AvatarGenerationApi, fresh: boolean): void {
     )
     .finally(() => {
       checking = null
-      checkingFresh = false
       if (freshQueued) {
         freshQueued = false
         probe(api, true)
@@ -108,16 +105,6 @@ function probe(api: AvatarGenerationApi, fresh: boolean): void {
         notify()
       }
     })
-}
-
-/** Forgets every answer and check out, as at launch; for tests, since the store is app-wide. */
-export function resetAvatarCapabilityForTests(): void {
-  agents = null
-  checking = null
-  checkingFresh = false
-  rechecking = false
-  freshQueued = false
-  evidence = 0
 }
 
 /** A run's outcome is fresher than the last check: it proves an agent ready or signed out. */
