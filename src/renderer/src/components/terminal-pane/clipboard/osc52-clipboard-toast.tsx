@@ -9,7 +9,11 @@ import type {
   Osc52ClipboardWriteDispatch,
   Osc52ClipboardWriteOutcomeHooks
 } from '../../../../../shared/terminal/clipboard/osc52-clipboard'
-import { createOsc52ClipboardNotes, type Osc52ClipboardNoteKind } from './osc52-clipboard-notes'
+import {
+  createOsc52ClipboardNotes,
+  OSC52_RETRY_CEILING_MS,
+  type Osc52ClipboardNoteKind
+} from './osc52-clipboard-notes'
 import { readClipboardWriteSequence } from '../../../../../shared/clipboard/clipboard-write-sequence'
 
 let hasShownOsc52ClipboardBlockedToast = false
@@ -168,8 +172,8 @@ const notes = createOsc52ClipboardNotes({
     show: (note) =>
       showOsc52ClipboardNoteView({
         kind: note.kind,
-        // Hold the note open while its retry runs; the outcome replaces it in place.
-        duration: note.retrying ? Number.POSITIVE_INFINITY : undefined,
+        // Hold the note open while its retry runs, up to the ceiling; the outcome replaces it in place.
+        duration: note.retrying ? OSC52_RETRY_CEILING_MS : undefined,
         forceSelectModifier: osc52ForceSelectModifierLabel(),
         copyShortcut: formatOptionalPrimaryShortcutLabel(
           'terminal.copySelection',

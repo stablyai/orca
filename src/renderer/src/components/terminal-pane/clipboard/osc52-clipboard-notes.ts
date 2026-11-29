@@ -31,14 +31,26 @@ export type Osc52ClipboardWriteHandle = {
  * numbered when they start, so a newer copy wins whichever finishes first, and a newer write that
  * fails never supersedes anything.
  */
+/** How long a retry may hold its note open; a later outcome is ignored. */
+export const OSC52_RETRY_CEILING_MS = 30_000
+
 export function createOsc52ClipboardNotes(deps: {
   sequence: () => ClipboardWriteSequenceSnapshot
   screen: Osc52ClipboardNoteScreen
   /** Explicit retry write; must go through the numbered bridge. */
   writeText: (text: string) => Promise<void>
+  /** Schedules the retry ceiling; returns a cancel function. */
+  setTimer?: (ms: number, run: () => void) => () => void
 }) {
   let displayed: Osc52ClipboardNote | null = null
   let lastSerial = 0
+  let cancelRetryCeiling: (() => void) | null = null
+  const setTimer =
+    deps.setTimer ??
+    ((ms: number, run: () => void) => {
+      const timer = setTimeout(run, ms)
+      return () => clearTimeout(timer)
+    })
 
   const isSuperseded = (seq: number): boolean => deps.sequence().live > seq
   const show = (note: Omit<Osc52ClipboardNote, 'serial'>): void => {
@@ -50,13 +62,18 @@ export function createOsc52ClipboardNotes(deps: {
     displayed = null
     deps.screen.dismiss()
   }
+  const endRetryCeiling = (): void => {
+    cancelRetryCeiling?.()
+    cancelRetryCeiling = null
+  }
 
   function settleRetry(serial: number, ok: boolean): void {
     const note = displayed
-    if (!note || note.serial !== serial) {
-      // A newer note took the slot; leave it alone.
+    if (!note || note.serial !== serial || !note.retrying) {
+      // A newer note took the slot, or the retry outlived its ceiling; a late outcome changes nothing.
       return
     }
+    endRetryCeiling()
     if (ok || isSuperseded(note.seq)) {
       dismiss()
       return
@@ -132,6 +149,14 @@ export function createOsc52ClipboardNotes(deps: {
       // so a background refusal can no longer take the slot; show() holds the toast open meanwhile.
       displayed = { ...note, seq: deps.sequence().dispatched, retrying: true, userInitiated: true }
       deps.screen.show(displayed)
+      endRetryCeiling()
+      cancelRetryCeiling = setTimer(OSC52_RETRY_CEILING_MS, () => {
+        cancelRetryCeiling = null
+        if (displayed?.serial === serial && displayed.retrying) {
+          // A retry that never answers must not pin the note or its text.
+          dismiss()
+        }
+      })
       void write.then(
         () => settleRetry(serial, true),
         () => settleRetry(serial, false)

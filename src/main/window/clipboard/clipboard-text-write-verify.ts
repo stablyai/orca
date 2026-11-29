@@ -52,20 +52,24 @@ export function createClipboardTextWriteVerifier(deps: ClipboardTextWriteVerifyD
   }
 }
 
+/** setTimeout that an abort both resolves and clears, so a won race leaves no timer behind. */
+export function waitOrAbort(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms)
+    signal?.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer)
+        resolve()
+      },
+      { once: true }
+    )
+  })
+}
+
 export const writeClipboardTextAndVerify = createClipboardTextWriteVerifier({
   platform: process.platform,
   writeText: (text) => clipboard.writeText(text),
   readText: () => clipboard.readText(),
-  wait: (ms, signal) =>
-    new Promise((resolve) => {
-      const timer = setTimeout(resolve, ms)
-      signal?.addEventListener(
-        'abort',
-        () => {
-          clearTimeout(timer)
-          resolve()
-        },
-        { once: true }
-      )
-    })
+  wait: waitOrAbort
 })

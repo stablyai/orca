@@ -189,7 +189,11 @@ export function BrowserPageContextMenu({
     y: number
   }): BrowserPageContextMenuActions => ({
     edit: (command) => {
-      webviewRef.current?.[command]()
+      const webview = webviewRef.current
+      if (!webview) {
+        return
+      }
+      webview[command]()
       if (command === 'cut' || command === 'copy') {
         // The guest copies natively, outside the clipboard bridge; count it so an older terminal retry yields.
         window.api.ui.noteClipboardWrite()

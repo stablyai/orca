@@ -4,7 +4,7 @@ vi.mock('electron', () => ({ app: {}, clipboard: {} }))
 
 import { CLIPBOARD_TEXT_WRITE_TOO_LARGE_ERROR } from '../../../shared/clipboard/clipboard-text'
 import { readTerminalClipboardWriteFailureReason } from '../../../shared/clipboard/terminal-clipboard-write-failure'
-import { createClipboardTextWriteVerifier } from './clipboard-text-write-verify'
+import { createClipboardTextWriteVerifier, waitOrAbort } from './clipboard-text-write-verify'
 import { ClipboardPublisherBusyError, createClipboardPublisher } from './clipboard-text-publisher'
 import {
   createTerminalClipboardWriteErrorReporter,
@@ -92,21 +92,20 @@ describe('terminal clipboard write verification', () => {
     expect(await reasonFor(() => verify('text'))).toBe('unconfirmed')
   })
 
-  it('clears the read-back time limit once the read answers', async () => {
-    const limits: AbortSignal[] = []
-    const verify = createClipboardTextWriteVerifier({
-      platform: 'win32',
-      writeText: () => {},
-      readText: () => 'text',
-      wait: (_ms, signal) => {
-        if (signal) {
-          limits.push(signal)
-        }
-        return new Promise<void>(() => {})
-      }
-    })
-    expect(await reasonFor(() => verify('text'))).toBe('ok')
-    expect(limits.map((signal) => signal.aborted)).toEqual([true])
+  it('leaves no read-back timer pending once the read answers', async () => {
+    vi.useFakeTimers()
+    try {
+      const verify = createClipboardTextWriteVerifier({
+        platform: 'win32',
+        writeText: () => {},
+        readText: () => 'text',
+        wait: waitOrAbort
+      })
+      expect(await reasonFor(() => verify('text'))).toBe('ok')
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('gives up on a Windows read-back that never returns instead of stalling the queue', async () => {

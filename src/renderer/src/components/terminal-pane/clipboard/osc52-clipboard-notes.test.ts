@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { createClipboardWriteSequence } from '../../../../../shared/clipboard/clipboard-write-sequence'
 import type { TerminalClipboardWriteFailureReason } from '../../../../../shared/clipboard/terminal-clipboard-write-failure'
-import { createOsc52ClipboardNotes, type Osc52ClipboardNote } from './osc52-clipboard-notes'
+import {
+  createOsc52ClipboardNotes,
+  OSC52_RETRY_CEILING_MS,
+  type Osc52ClipboardNote
+} from './osc52-clipboard-notes'
 
 type Gate = { promise: Promise<void>; land: () => Promise<void>; fail: () => Promise<void> }
 
@@ -31,7 +35,22 @@ function gate(): Gate {
 function harness(sequence = createClipboardWriteSequence()) {
   const slot: { note: Osc52ClipboardNote | null } = { note: null }
   const retries: Gate[] = []
+  // A fake clock for the retry ceiling: timers fire only when the test elapses time.
+  const clock = { now: 0, timers: [] as { at: number; run: () => void }[] }
+  const elapse = (ms: number): void => {
+    clock.now += ms
+    const due = clock.timers.filter((timer) => timer.at <= clock.now)
+    clock.timers = clock.timers.filter((timer) => timer.at > clock.now)
+    due.forEach((timer) => timer.run())
+  }
   const notes = createOsc52ClipboardNotes({
+    setTimer: (ms, run) => {
+      const timer = { at: clock.now + ms, run }
+      clock.timers.push(timer)
+      return () => {
+        clock.timers = clock.timers.filter((candidate) => candidate !== timer)
+      }
+    },
     sequence: sequence.snapshot,
     screen: {
       show: (note) => {
@@ -72,7 +91,7 @@ function harness(sequence = createClipboardWriteSequence()) {
     return write
   }
   const click = () => notes.retryClicked(slot.note!.serial)
-  return { sequence, slot, retries, osc, explicitCopy, click, notes }
+  return { sequence, slot, retries, osc, explicitCopy, click, notes, elapse }
 }
 
 describe('OSC 52 clipboard notes: dispatch-order rule', () => {
@@ -228,5 +247,25 @@ describe('OSC 52 clipboard notes: dispatch-order rule', () => {
     await popout.track(() => Promise.resolve())
     expect(click()).toEqual({ keepOpen: false })
     expect(slot.note?.text).toBe('mine')
+  })
+
+  it('a retry that never answers lets go of the note at the ceiling, and its late outcome is ignored', async () => {
+    const { slot, retries, osc, click, notes, elapse } = harness()
+    await osc('mine').fail()
+    click()
+    elapse(OSC52_RETRY_CEILING_MS)
+    expect(slot.note).toBeNull()
+    expect(notes.current()).toBeNull()
+    await retries[0].fail()
+    expect(slot.note).toBeNull()
+  })
+
+  it('a retry that answers before the ceiling keeps its C past it', async () => {
+    const { slot, retries, osc, click, elapse } = harness()
+    await osc('mine').fail()
+    click()
+    await retries[0].fail()
+    elapse(OSC52_RETRY_CEILING_MS)
+    expect(slot.note?.kind).toBe('retryFailed')
   })
 })
