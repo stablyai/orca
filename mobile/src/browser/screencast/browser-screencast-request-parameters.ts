@@ -61,12 +61,14 @@ export function assembleMobileBrowserScreencastRequest(
   }
   if (hd) {
     const density = clamp(Number.isFinite(pixelRatio) ? pixelRatio : 1, 1, 3)
-    const width = Math.max(BROWSER_MIN_FRAME_WIDTH, Math.round(layout.width))
-    const height = Math.max(BROWSER_MIN_FRAME_HEIGHT, Math.round(layout.height))
+    const viewportWidth = Math.max(1, Math.round(layout.width))
+    const viewportHeight = Math.max(1, Math.round(layout.height))
+    const captureWidth = Math.max(BROWSER_MIN_FRAME_WIDTH, Math.round(viewportWidth * density))
+    const captureHeight = Math.max(BROWSER_MIN_FRAME_HEIGHT, Math.round(viewportHeight * density))
     const dimensions =
       viewMode === 'web'
         ? { maxWidth: BROWSER_SCREENCAST_HD_MAX_WIDTH, maxHeight: 1440 }
-        : fitHdScreencastDimensions(width * density, height * density)
+        : fitHdScreencastDimensions(captureWidth, captureHeight)
     return {
       format: BROWSER_FRAME_FORMAT,
       quality: BROWSER_SCREENCAST_HD_QUALITY,
@@ -76,11 +78,16 @@ export function assembleMobileBrowserScreencastRequest(
       hd: 1,
       ...(viewMode === 'mobile'
         ? {
-            viewportWidth: width,
-            viewportHeight: height,
+            // Mobile view uses responsive CSS at measured pane size, not capture minimums.
+            viewportWidth,
+            viewportHeight,
             deviceScaleFactor: Math.max(
               1,
-              Math.min(density, dimensions.maxWidth / width, dimensions.maxHeight / height)
+              Math.min(
+                density,
+                dimensions.maxWidth / viewportWidth,
+                dimensions.maxHeight / viewportHeight
+              )
             ),
             mobile: true
           }
