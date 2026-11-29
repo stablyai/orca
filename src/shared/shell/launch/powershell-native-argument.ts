@@ -44,8 +44,9 @@ export function quotePowerShellNativeStartupPrompt(value: string): string {
   if (!/["\\]/.test(value)) {
     return literal
   }
+  // Use backslash-escaped quotes: Go's Windows argv parser treats doubled quotes differently.
   const windowsPowerShellLiteral = quotePowerShellLiteral(
-    `"${value.replace(/(\\*)"/g, '$1$1""').replace(/(\\+)$/, '$1$1')}"`
+    `"${value.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`
   )
   const legacyPwshLiteral = quotePowerShellNativeArgument(value)
   return `$(if ($PSVersionTable.PSVersion.Major -lt 6) { ${windowsPowerShellLiteral} } elseif ((Get-Variable -Name PSNativeCommandArgumentPassing -ValueOnly -ErrorAction SilentlyContinue) -notin @('Standard', 'Windows')) { ${legacyPwshLiteral} } else { ${literal} })`
