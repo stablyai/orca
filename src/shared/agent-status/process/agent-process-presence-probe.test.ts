@@ -44,5 +44,8 @@ describe('probeAgentProcessPresence on Windows', () => {
       await once(child, 'exit')
     }
     expect(await probeAgentProcessPresence(identity)).toBe('exited')
+    // A gone PID needs no creation time to prove the exit.
+    addon.available = false
+    expect(await probeAgentProcessPresence(identity)).toBe('exited')
   })
 })

@@ -89,9 +89,6 @@ export async function readAgentProcess(pid: number): Promise<AgentProcessObserva
 
 /** The hook exe's startTime: creation time in Unix ms, which the process-tree addon reads alike. */
 function readWindowsAgentProcess(pid: number): AgentProcessObservation {
-  if (!isWindowsProcessStartTimeAvailable()) {
-    return { verdict: 'unverifiable' }
-  }
   // Signal 0 checks the exit code, so an exited agent whose handle is still held reads as gone.
   try {
     process.kill(pid, 0)
@@ -101,7 +98,7 @@ function readWindowsAgentProcess(pid: number): AgentProcessObservation {
     }
   }
   // Read after the liveness check: a PID reused in between carries a later creation time.
-  const created = readWindowsProcessCreationTime(pid)
+  const created = isWindowsProcessStartTimeAvailable() ? readWindowsProcessCreationTime(pid) : null
   return created === null
     ? { verdict: 'unverifiable' }
     : { verdict: 'live', startTime: String(created), zombie: false }
