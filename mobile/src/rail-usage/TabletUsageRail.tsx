@@ -9,7 +9,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useReservedRegions } from '../layout/reserved-regions'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import { useSideRailStrip } from '../layout/side-rail'
-import { spacing } from '../theme/mobile-theme'
+import { radii, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useHostClient } from '../transport/connection/host-client-hooks'
@@ -25,14 +25,16 @@ import {
 const EXPANDED_WIDTH = STANDALONE_RING_DIAMETER + spacing.md * 2
 const COLLAPSED_WIDTH = 44
 const COMPACT_EXPANDED_WIDTH = 56
-const COMPACT_TOGGLE_SIZE = 48
+const ANDROID_TOGGLE_SIZE = 48
+const FLOATING_TOGGLE_FACE_SIZE = spacing.lg * 2
 
 export type TabletUsageRailState = {
   hostId: string
   snapshot: AccountsSnapshot | null
   compact: boolean
   expanded: boolean
-  /** 0 while the rail is hidden. */
+  floatingToggle: boolean
+  /** Space reserved beside the page. */
   width: number
   /** The page's top edge, which the rail starts level with. */
   top: number
@@ -52,7 +54,8 @@ export function useTabletUsageRail(
   const { isLandscape, isTabletLayout, isWideLayout } = useResponsiveLayout()
   const strip = useSideRailStrip()
   const { hasFoldDivision } = useReservedRegions()
-  const compact = Platform.OS === 'android' && !isLandscape && !isTabletLayout
+  const android = Platform.OS === 'android'
+  const compact = android && !isLandscape && !isTabletLayout
   const room = allowed && (isWideLayout || compact) && strip === null && hasFoldDivision !== true
   const { client } = useHostClient(hostId)
   const expanded = useTabletUsageRailExpanded(compact)
@@ -65,17 +68,18 @@ export function useTabletUsageRail(
     },
     [onShellLayout]
   )
+  const available = room && (compact || listRailUsage(snapshot).length > 0)
+  const floatingToggle = available && android && !expanded
   let width = 0
-  if (room && compact) {
-    width = expanded ? COMPACT_EXPANDED_WIDTH : COMPACT_TOGGLE_SIZE + 1
-  } else if (room && listRailUsage(snapshot).length > 0) {
-    width = expanded ? EXPANDED_WIDTH : COLLAPSED_WIDTH
+  if (available && !floatingToggle) {
+    width = expanded ? (compact ? COMPACT_EXPANDED_WIDTH : EXPANDED_WIDTH) : COLLAPSED_WIDTH
   }
   return {
     hostId,
     snapshot,
     compact,
     expanded,
+    floatingToggle,
     width,
     top,
     pageStyle: width > 0 ? { marginRight: width } : null,
@@ -95,10 +99,39 @@ export function TabletUsageRail({
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
   const bots = useHostRailBotsSource(rail.width > 0 && rail.expanded ? rail.hostId : null)
-  if (rail.width === 0) {
+  if (rail.width === 0 && !rail.floatingToggle) {
     return null
   }
   const Icon = rail.expanded ? PanelRightClose : PanelRightOpen
+  const icon = <Icon size={18} color={colors.textSecondary} strokeWidth={2} />
+  const toggle = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={
+        rail.expanded
+          ? t('tabletUsageRail.collapse', 'Hide usage rail')
+          : t('tabletUsageRail.expand', 'Show usage rail')
+      }
+      accessibilityState={{ expanded: rail.expanded }}
+      hitSlop={rail.floatingToggle ? 0 : 6}
+      onPress={() => setTabletUsageRailExpanded(!rail.expanded, rail.compact)}
+      style={({ pressed }) => [
+        composerInputStyles.ghostButton,
+        (rail.compact || rail.floatingToggle) && styles.androidToggle,
+        rail.floatingToggle && [
+          styles.floatingToggle,
+          { top: Math.max(rail.top, insets.top) + ANDROID_TOGGLE_SIZE + spacing.md }
+        ],
+        pressed && composerInputStyles.pressed
+      ]}
+      testID="tablet-usage-rail-toggle"
+    >
+      {rail.floatingToggle ? <View style={styles.floatingToggleFace}>{icon}</View> : icon}
+    </Pressable>
+  )
+  if (rail.floatingToggle) {
+    return toggle
+  }
   return (
     <View
       style={[
@@ -112,25 +145,7 @@ export function TabletUsageRail({
       ]}
       testID="tablet-usage-rail"
     >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={
-          rail.expanded
-            ? t('tabletUsageRail.collapse', 'Hide usage rail')
-            : t('tabletUsageRail.expand', 'Show usage rail')
-        }
-        accessibilityState={{ expanded: rail.expanded }}
-        hitSlop={6}
-        onPress={() => setTabletUsageRailExpanded(!rail.expanded, rail.compact)}
-        style={({ pressed }) => [
-          composerInputStyles.ghostButton,
-          rail.compact && styles.compactToggle,
-          pressed && composerInputStyles.pressed
-        ]}
-        testID="tablet-usage-rail-toggle"
-      >
-        <Icon size={18} color={colors.textSecondary} strokeWidth={2} />
-      </Pressable>
+      {toggle}
       {rail.expanded ? (
         <RailUsageStack
           snapshot={rail.snapshot}
@@ -152,8 +167,22 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderLeftColor: colors.borderSubtle,
     backgroundColor: colors.bgBase
   },
-  compactToggle: {
-    width: COMPACT_TOGGLE_SIZE,
-    height: COMPACT_TOGGLE_SIZE
+  androidToggle: {
+    width: ANDROID_TOGGLE_SIZE,
+    height: ANDROID_TOGGLE_SIZE
+  },
+  floatingToggle: {
+    position: 'absolute',
+    right: 0
+  },
+  floatingToggleFace: {
+    width: FLOATING_TOGGLE_FACE_SIZE,
+    height: FLOATING_TOGGLE_FACE_SIZE,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.bgRaised,
+    alignItems: 'center',
+    justifyContent: 'center'
   }
 }))
