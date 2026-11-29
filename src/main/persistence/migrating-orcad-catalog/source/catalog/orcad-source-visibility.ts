@@ -126,6 +126,24 @@ export function visibleFolderWorkspaces(
   return folderWorkspaces.filter((workspace) => !hiddenIds.has(workspace.id))
 }
 
+/** One listed folder by id: a keyed read, with the full listing pass only while a retained source is hidden. */
+export function visibleFolderWorkspace(
+  store: CatalogStore & Pick<Store, 'getFolderWorkspace' | 'getSshTargets'>,
+  folderWorkspaceId: string,
+  getUserDataPath = appUserDataPath
+): FolderWorkspace | null {
+  const row = store.getFolderWorkspace(folderWorkspaceId)
+  if (!row || withoutWslMovedFolderWorkspaces([row]).length === 0) {
+    return null
+  }
+  if (hiddenRetainedSourceTargetIds(getUserDataPath, store.getSshTargets()).length === 0) {
+    return row
+  }
+  return (
+    visibleFolderWorkspaces(store, getUserDataPath).find((w) => w.id === folderWorkspaceId) ?? null
+  )
+}
+
 /** Hide setups with their source repo rows so managed server listings do not duplicate same-id setups (#30859). */
 export function visibleProjectHostSetups(
   store: CatalogStore & Pick<Store, 'getProjectHostSetups' | 'getSshTargets'>,

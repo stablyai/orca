@@ -7,6 +7,7 @@ import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-
 import { callHostRoute } from '@/runtime/rpc/calls/host-route-call'
 import { hostRouteForAuthority } from '@/runtime/rpc/targets/runtime-client-target'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 
 // Why: a list sent without a base replaces the host's whole list, erasing other clients' notes.
 type HostDiffCommentWrite =
@@ -73,6 +74,43 @@ export async function writeDiffCommentsToHost(
   return worktree && (worktree.diffComments ?? [])
 }
 
+// Why a read: an empty folder update would bump updatedAt and schedule a catalog save.
+async function readFolderFromHost(
+  folderWorkspaceId: string,
+  runtimeEnvironmentId: string | null
+): Promise<FolderWorkspace | null> {
+  if (!runtimeEnvironmentId) {
+    return window.api.folderWorkspaces.get({ folderWorkspaceId })
+  }
+  // Why local: the folder's catalog row lives on the server even when it names an SSH target.
+  const route = hostRouteForAuthority({
+    endpoint: { kind: 'environment', environmentId: runtimeEnvironmentId },
+    at: 'local'
+  })
+  try {
+    return (
+      await callHostRoute<{ folderWorkspace: FolderWorkspace | null }>(
+        route,
+        'folderWorkspace.show',
+        { folderWorkspaceId },
+        { timeoutMs: 15_000 }
+      )
+    ).folderWorkspace
+  } catch (error) {
+    if (!hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+      throw error
+    }
+  }
+  // Older servers can only list the whole catalog.
+  const { folderWorkspaces } = await callHostRoute<{ folderWorkspaces: FolderWorkspace[] }>(
+    route,
+    'folderWorkspace.list',
+    undefined,
+    { timeoutMs: 15_000 }
+  )
+  return folderWorkspaces.find((row) => row.id === folderWorkspaceId) ?? null
+}
+
 /** The notes a copy's host holds now; this computer's worktrees are read through an update that changes nothing. */
 export async function readDiffCommentsFromHost(owner: DiffCommentOwner): Promise<DiffComment[]> {
   if (owner.kind === 'folder') {
@@ -80,20 +118,7 @@ export async function readDiffCommentsFromHost(owner: DiffCommentOwner): Promise
     if (scope?.type !== 'folder') {
       throw new Error('The workspace host is unresolved; review notes were not read.')
     }
-    const runtimeEnvironmentId = owner.runtimeEnvironmentId
-    // Why list: an empty folder update would bump updatedAt and schedule a catalog save.
-    const { folderWorkspaces } = runtimeEnvironmentId
-      ? await callHostRoute<{ folderWorkspaces: FolderWorkspace[] }>(
-          hostRouteForAuthority({
-            endpoint: { kind: 'environment', environmentId: runtimeEnvironmentId },
-            at: 'local'
-          }),
-          'folderWorkspace.list',
-          undefined,
-          { timeoutMs: 15_000 }
-        )
-      : { folderWorkspaces: await window.api.folderWorkspaces.list() }
-    const folder = folderWorkspaces.find((row) => row.id === scope.folderWorkspaceId)
+    const folder = await readFolderFromHost(scope.folderWorkspaceId, owner.runtimeEnvironmentId)
     if (!folder) {
       throw new Error('The folder workspace is gone; review notes were not read.')
     }
