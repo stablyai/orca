@@ -69,6 +69,82 @@ describe('pty transcript secret scan', () => {
     expect(scanTranscriptForSecrets(text)).toEqual([])
   })
 
+  it('lets a whole email or UUID home name keep its own redaction', () => {
+    const text = [
+      '/home/qz.rec@corp.io/src',
+      '/home/user1@corp.io/src',
+      '/Users/26dc1986-9eec-456a-a534-d93e5c1076c2/src',
+      '/Users/qz-26dc1986-9eec-456a-a534-d93e5c1076c2/src'
+    ].join('\n')
+    expect(scanTranscriptForSecrets(text).map((finding) => [finding.kind, finding.match])).toEqual([
+      ['email', 'qz.rec@corp.io'],
+      ['email', 'user1@corp.io'],
+      ['uuid', '26dc1986-9eec-456a-a534-d93e5c1076c2'],
+      ['home-directory-user', 'qz-26dc1986-9eec-456a-a534-d93e5c1076c2']
+    ])
+    const redacted = redactTranscript(text).text
+    expect(redacted).toBe(
+      [
+        '/home/uu@example.com/src',
+        '/home/u@example.com/src',
+        '/Users/00000000-0000-4000-8000-000000000000/src',
+        `/Users/${'x'.repeat(39)}/src`
+      ].join('\n')
+    )
+    expect(scanTranscriptForSecrets(redacted)).toEqual([])
+  })
+
+  it('finds Windows profile folders in any letter case or JSON escaping, but not URL routes', () => {
+    const text = [
+      'C:\\users\\qzrec\\AppData',
+      'D:\\USERS\\qzrec',
+      'file:///c:/UsErS/qzrec/repo',
+      '"cwd": "C:\\\\Users\\\\qzrec\\\\repo"',
+      'GET /users/qzrec https://api.example.org/users/qzrec src\\users\\qzrec /HOME/qzrec'
+    ].join('\n')
+    const redacted = redactTranscript(text).text
+    expect(redacted).toBe(
+      [
+        'C:\\users\\xxxxx\\AppData',
+        'D:\\USERS\\xxxxx',
+        'file:///c:/UsErS/xxxxx/repo',
+        '"cwd": "C:\\\\Users\\\\xxxxx\\\\repo"',
+        'GET /users/qzrec https://api.example.org/users/qzrec src\\users\\qzrec /HOME/qzrec'
+      ].join('\n')
+    )
+    expect(scanTranscriptForSecrets(redacted)).toEqual([])
+  })
+
+  it('keeps approved placeholders stable on a host whose account name is one of them', () => {
+    const userInfo = vi
+      .spyOn(os, 'userInfo')
+      .mockReturnValue({ ...os.userInfo(), username: 'user' })
+    try {
+      const text = [
+        '/home/user/repo user@example.com',
+        '/Users/00000000-0000-4000-8000-000000000000/repo uuuu@example.com'
+      ].join('\n')
+      expect(scanTranscriptForSecrets(text)).toEqual([])
+      expect(redactTranscript(text).text).toBe(text)
+      // A real address still goes whole, not just the part matching this host.
+      expect(redactTranscript('mail user@corp.io').text).toBe('mail XXXXXXXXXXXX')
+    } finally {
+      userInfo.mockRestore()
+    }
+  })
+
+  it('redacts a whole address that contains the scanning user name', () => {
+    const userInfo = vi.spyOn(os, 'userInfo').mockReturnValue({ ...os.userInfo(), username: 'qzr' })
+    try {
+      const text = 'from qzr.dev@corp.io and qzr@example.com'
+      const redacted = redactTranscript(text).text
+      expect(redacted).toBe('from uuu@example.com and uuu@example.com')
+      expect(scanTranscriptForSecrets(redacted)).toEqual([])
+    } finally {
+      userInfo.mockRestore()
+    }
+  })
+
   it('redacts a whole recorded home name that contains the scanning user name', () => {
     const userInfo = vi.spyOn(os, 'userInfo').mockReturnValue({ ...os.userInfo(), username: 'qzr' })
     try {

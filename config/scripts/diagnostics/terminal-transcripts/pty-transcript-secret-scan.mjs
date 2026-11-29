@@ -5,10 +5,25 @@ import os from 'node:os'
 const EMAIL_DOMAIN = '@example.com'
 const PLACEHOLDER_UUID = '00000000-0000-4000-8000-000000000000'
 
+// Lookbehind alternatives that let a home folder sit flush against them: line start, a non-path char,
+// a CSI sequence, or an OSC 7 file://host.
+// oxlint-disable-next-line no-control-regex -- a CSI sequence is ESC-framed by definition.
+const PATH_BOUNDARY = /(?:^|[^\w.~-]|\x1b\[[0-?]*[ -/]*[@-~]|file:\/\/[\w.-]*)/.source
+// Windows matches `Users` case-insensitively and JSON escapes double each backslash. Lowercase
+// `/users/` without a drive is usually a URL route, so only a drive or a backslash opens that spelling.
+const WINDOWS_SEPARATOR = String.raw`(?:\\{1,2}|\/)`
+const WINDOWS_USERS = String.raw`(?:[A-Za-z]:${WINDOWS_SEPARATOR}|(?<!\\)\\{1,2})[Uu][Ss][Ee][Rr][Ss]${WINDOWS_SEPARATOR}`
+const UNIX_HOME = String.raw`[\\/](?:Users|home)[\\/]`
+// A whole-name UUID or an email's local part belongs to those patterns, which own their placeholders.
+const UUID_NAME = String.raw`[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}(?![\w.-])`
+const EMAIL_TAIL = String.raw`[\w.%+-]*@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`
+const HOME_DIRECTORY_USER_RE = new RegExp(
+  String.raw`(?<=${PATH_BOUNDARY}(?:${UNIX_HOME}|${WINDOWS_USERS}))(?!${UUID_NAME})[A-Za-z0-9._-]+(?!${EMAIL_TAIL})`,
+  'g'
+)
+
 /** Ordered most-specific first; the first pattern to claim a span owns it. */
 function buildPatterns() {
-  const username = os.userInfo().username
-  const hostname = os.hostname()
   const patterns = [
     { kind: 'jwt', re: /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}/g },
     { kind: 'google-api-key', re: /\bAIza[0-9A-Za-z_-]{20,}/g },
@@ -16,26 +31,27 @@ function buildPatterns() {
     { kind: 'vendor-key', re: /\b(?:sk-|ghp_|gho_|github_pat_|xoxb-|xoxp-)[A-Za-z0-9_-]{16,}/g },
     { kind: 'bearer-token', re: /\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/gi },
     // Catch whoever recorded the transcript, not just the user running the scan; the name is the span.
-    // A CSI sequence or an OSC 7 file://host can sit flush against the path, so those count as a boundary.
-    {
-      kind: 'home-directory-user',
-      // oxlint-disable-next-line no-control-regex -- a CSI sequence is ESC-framed by definition.
-      re: /(?<=(?:^|[^\w.~-]|\x1b\[[0-?]*[ -/]*[@-~]|file:\/\/[\w.-]*)[\\/](?:Users|home)[\\/])[A-Za-z0-9._-]+/g
-    },
+    { kind: 'home-directory-user', re: HOME_DIRECTORY_USER_RE },
+    // Before the local names so a whole address is replaced, never just the part matching this host.
     { kind: 'email', re: /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g },
     // UUIDs can identify resumable agy sessions, projects or installations, so redact operator identifiers too.
     { kind: 'uuid', re: /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi },
     { kind: 'opaque-token', re: /\b[A-Za-z0-9_-]{40,}\b/g }
   ]
   // After home-directory-user: a short local name inside a longer recorded one must not claim part of it.
-  const localAt = patterns.findIndex((pattern) => pattern.kind === 'email')
-  if (username.length >= 3) {
-    patterns.splice(localAt, 0, { kind: 'local-username', re: literalPattern(username) })
-  }
-  if (hostname.length >= 3) {
-    patterns.splice(localAt, 0, { kind: 'local-hostname', re: literalPattern(hostname) })
+  const localAt = patterns.findIndex((pattern) => pattern.kind === 'opaque-token')
+  for (const [kind, value] of localNames()) {
+    patterns.splice(localAt, 0, { kind, re: literalPattern(value) })
   }
   return patterns
+}
+
+/** Names of the scanning host, skipping ones too short to be specific. */
+function localNames() {
+  return [
+    ['local-hostname', os.hostname()],
+    ['local-username', os.userInfo().username]
+  ].filter(([, value]) => value.length >= 3)
 }
 
 function literalPattern(value) {
@@ -49,6 +65,9 @@ function literalPattern(value) {
 export function scanTranscriptForSecrets(text) {
   const claimed = []
   const findings = []
+  const personalNames = localNames()
+    .map(([, value]) => value)
+    .filter((value) => !GENERIC_HOME_USER_RE.test(value))
   for (const { kind, re } of buildPatterns()) {
     re.lastIndex = 0
     let match = re.exec(text)
@@ -57,7 +76,7 @@ export function scanTranscriptForSecrets(text) {
       const end = start + match[0].length
       if (!claimed.some(([from, to]) => start < to && end > from)) {
         claimed.push([start, end])
-        if (!isAlreadyScrubbed(kind, match[0])) {
+        if (!isAlreadyScrubbed(kind, match[0], personalNames)) {
           findings.push({ kind, index: start, match: match[0], ...locate(text, start) })
         }
       }
@@ -72,14 +91,22 @@ const PLACEHOLDER_DOMAIN_RE = /@(?:example\.(?:com|org|net)|localhost)$/i
 // Shared is macOS's all-users folder, not an account.
 const GENERIC_HOME_USER_RE = /^(?:user\d*|someuser|runner|Shared)$/i
 
-function isAlreadyScrubbed(kind, match) {
+function isAlreadyScrubbed(kind, match, personalNames) {
   if (kind === 'email') {
-    return PLACEHOLDER_DOMAIN_RE.test(match)
+    // Email claims before the local names, so a placeholder domain must not hide this host's name.
+    const localPart = match.slice(0, match.lastIndexOf('@'))
+    return (
+      PLACEHOLDER_DOMAIN_RE.test(match) && !personalNames.some((name) => localPart.includes(name))
+    )
   }
   if (kind === 'uuid') {
     return match.toLowerCase() === PLACEHOLDER_UUID
   }
-  if (kind === 'home-directory-user' && GENERIC_HOME_USER_RE.test(match)) {
+  // A generic name stays a placeholder even on a host whose account carries that name.
+  if (
+    (kind === 'home-directory-user' || kind === 'local-username') &&
+    GENERIC_HOME_USER_RE.test(match)
+  ) {
     return true
   }
   return /^(.)\1*$/.test(match)
