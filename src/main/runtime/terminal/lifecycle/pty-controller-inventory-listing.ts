@@ -3,7 +3,8 @@ import type * as PtyControllerContract from './runtime-pty-controller-contract'
 import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 import {
   type ExecutionHostId,
-  getConnectionExecutionHostId
+  getConnectionExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host/execution-host'
 import {
   PTY_CONTROLLER_LIST_PROVIDER_MARGIN_MS,
@@ -41,8 +42,8 @@ export abstract class OrcaRuntimeWithPtyControllerInventoryListing extends OrcaR
     connectionId: string | null | undefined,
     inventoryOptions: PtyControllerContract.PtyInventoryRefreshOptions | undefined
   ): Promise<PtyInventoryListing | null> {
-    const scopedRex = inventoryOptions?.localBackend === 'rex'
-    if (scopedRex && connectionId !== null) {
+    const localBackend = inventoryOptions?.localBackend
+    if (localBackend && connectionId !== null) {
       return null
     }
     const controller = this.ptyController
@@ -51,6 +52,9 @@ export abstract class OrcaRuntimeWithPtyControllerInventoryListing extends OrcaR
     }
     let generation = ++this.ptyControllerInventorySequence
     const providerKey = getConnectionExecutionHostId(connectionId)
+    const scopedKey = localBackend ? 'local-backend:'.concat(localBackend) : undefined
+    const generationOf = (key: string) =>
+      this.ptyControllerInventoryGenerationByProvider.get(key) ?? 0
     // Why one deadline: joining newer listings must not extend a deadline-free read without end.
     const overallDeadline = deadline ?? Date.now() + PTY_CONTROLLER_LIST_TIMEOUT_MS
     const listBudget = () =>
@@ -58,7 +62,7 @@ export abstract class OrcaRuntimeWithPtyControllerInventoryListing extends OrcaR
     const listBudgetMs = listBudget()
     const providerListOpts = {
       deadlineMs: Date.now() + Math.max(1, listBudgetMs - PTY_CONTROLLER_LIST_PROVIDER_MARGIN_MS),
-      ...(scopedRex ? { localBackend: 'rex' as const } : {}),
+      ...(localBackend ? { localBackend } : {}),
       ...(inventoryOptions?.includeForegroundProcessEvidence === undefined
         ? {}
         : { includeForegroundProcessEvidence: inventoryOptions.includeForegroundProcessEvidence })
@@ -69,11 +73,11 @@ export abstract class OrcaRuntimeWithPtyControllerInventoryListing extends OrcaR
         : controller
             .listProcesses(connectionId === undefined ? undefined : providerKey, providerListOpts)
             .then((listed) => ({
-              processes: scopedRex
-                ? listed.filter((pty) => getLocalPtyBackendId(pty.id) === 'rex')
+              processes: localBackend
+                ? listed.filter((pty) => getLocalPtyBackendId(pty.id) === localBackend)
                 : listed,
               // A backend-only census must never certify host-wide absence.
-              hostIds: scopedRex ? [] : [providerKey]
+              hostIds: localBackend ? [] : [providerKey]
             }))
     if (connectionId === undefined) {
       this.latestAggregatePtyInventoryListing = { generation, processes, opts: providerListOpts }
@@ -84,8 +88,13 @@ export abstract class OrcaRuntimeWithPtyControllerInventoryListing extends OrcaR
           ![...this.ptyControllerInventoryGenerationByProvider.values()].some(
             (provider) => provider > generation
           )
-        : (this.ptyControllerInventoryGenerationByProvider.get(providerKey) ?? 0) <= generation &&
-          this.ptyControllerAggregateInventoryGeneration <= generation
+        : generationOf(providerKey) <= generation &&
+          this.ptyControllerAggregateInventoryGeneration <= generation &&
+          (scopedKey
+            ? generationOf(scopedKey) <= generation
+            : providerKey !== LOCAL_EXECUTION_HOST_ID ||
+              (generationOf('local-backend:default') <= generation &&
+                generationOf('local-backend:rex') <= generation))
     let result = await withTimeoutResult(processes, listBudgetMs)
     // A newer census can satisfy a superseded read without another provider request.
     while (result.ok && targeted && connectionId === undefined && !isCurrent()) {
@@ -107,11 +116,11 @@ export abstract class OrcaRuntimeWithPtyControllerInventoryListing extends OrcaR
       return null
     }
     const stale = !isCurrent()
-    if (!stale && !scopedRex && inventoryOptions?.supersedesPendingListings !== false) {
+    if (!stale && inventoryOptions?.supersedesPendingListings !== false) {
       if (connectionId === undefined) {
         this.ptyControllerAggregateInventoryGeneration = generation
       } else {
-        this.ptyControllerInventoryGenerationByProvider.set(providerKey, generation)
+        this.ptyControllerInventoryGenerationByProvider.set(scopedKey ?? providerKey, generation)
         pruneOldestMapEntry(this.ptyControllerInventoryGenerationByProvider, 512)
       }
     }

@@ -4,7 +4,10 @@ import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id
 import { worktreeIdentityKey, worktreeIdsEqual } from '../../../../shared/worktree/id'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { getLocalPtyBackendId } from '../../../../shared/terminal/pty/lifecycle/pty-backend-id'
+import {
+  getLocalPtyBackendId,
+  type LocalPtyBackendId
+} from '../../../../shared/terminal/pty/lifecycle/pty-backend-id'
 import { getSshConnectionManager } from '../../../ssh/targets/ssh-target-registry'
 import {
   recordPtySurface,
@@ -31,6 +34,7 @@ import {
   type ExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host/execution-host'
+import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
 import { getExplicitWorktreeIdSelector } from '../catalog/runtime-worktree-selection'
 import { followExportedPaneKeys } from '../../terminal/identity/exported-pane-key-follow'
 
@@ -119,40 +123,60 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWor
     if (scope === 'all') {
       await this.unbindPanesFromOtherWorkspacesTerminals()
     }
-    const rexOnly = !this.canRecoverPersistentLocalPtysFn()
-    if (rexOnly && scope === 'all') {
-      // Preserve the standard owner's existing no-daemon behavior, but never
-      // interpret unavailable standard persistence as Rex absence.
-      this.markDeadBoundPanesSleeping(true)
+    const recoverStandard = this.canRecoverPersistentLocalPtysFn()
+    if (!recoverStandard && scope === 'all') {
+      this.markDeadBoundPanesSleeping('default')
     }
+    // Resolve the catalog once, but never make a responsive owner wait for the other census.
+    const resolved = await this.getResolvedWorktreeMap().catch((error: unknown) => {
+      console.warn('[layout] live terminal workspace census failed:', error)
+      return null
+    })
+    if (!resolved) {
+      return { placed: [], declined: [] }
+    }
+    const workspaces = [
+      ...resolved.values(),
+      ...(this.store?.getFolderWorkspaces?.() ?? []).map((folder) =>
+        this.folderWorkspaceToResolvedWorktree(folder)
+      )
+    ]
+    const placements = await Promise.all([
+      ...(recoverStandard ? [this.placeLocalOwner(scope, workspaces, 'default')] : []),
+      this.placeLocalOwner(scope, workspaces, 'rex')
+    ])
+    return {
+      placed: placements.flatMap((placement) => placement.placed),
+      declined: placements.flatMap((placement) => placement.declined)
+    }
+  }
+
+  private async placeLocalOwner(
+    scope: 'all' | ReadonlySet<string>,
+    workspaces: ResolvedWorktree[],
+    localBackend: LocalPtyBackendId
+  ): Promise<LiveTerminalPlacement> {
     let censusRead = false
-    let observedRexIds: ReadonlySet<string> = new Set()
+    let observedIds: ReadonlySet<string> = new Set()
     const placement = await placeUnshownLiveTerminals({
       refreshInventory: async () => {
-        // Project-group folder workspaces are not in the worktree map; they resolve on their own.
-        const workspaces = [
-          ...(await this.getResolvedWorktreeMap()).values(),
-          ...(this.store?.getFolderWorkspaces?.() ?? []).map((folder) =>
-            this.folderWorkspaceToResolvedWorktree(folder)
-          )
-        ]
         const inventory = await this.refreshPtyWorktreeRecordsWithControllerInventory(
           workspaces,
           null,
           undefined,
           null,
           false,
-          rexOnly ? { localBackend: 'rex' } : undefined
+          { localBackend }
         )
         const workspaceIds = new Set(workspaces.map((workspace) => workspace.id))
         censusRead = inventory !== null
-        observedRexIds = inventory?.allLivePtyIds ?? new Set()
+        observedIds = inventory?.allLivePtyIds ?? new Set()
         return inventory && { ...inventory, workspaceIds }
       },
       ptys: () =>
         [...this.ptysById.values()].filter(
           (pty) =>
-            (!rexOnly || observedRexIds.has(pty.ptyId)) &&
+            observedIds.has(pty.ptyId) &&
             (scope === 'all' ||
               [...scope].some((worktreeId) => worktreeIdsEqual(worktreeId, pty.worktreeId)))
         ),
@@ -181,19 +205,19 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWor
       }
     })
     // Only a census that answered proves a terminal gone; an unread one leaves panes as they are.
-    if (!rexOnly && censusRead && scope === 'all') {
-      this.markDeadBoundPanesSleeping()
+    if (censusRead && scope === 'all') {
+      this.markDeadBoundPanesSleeping(localBackend)
     }
     return placement
   }
 
-  private markDeadBoundPanesSleeping(standardOnly = false): void {
+  private markDeadBoundPanesSleeping(localBackend: LocalPtyBackendId): void {
     const session = this.store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
     for (const paneKey of session
       ? panesBoundToGoneLocalTerminals(
           session,
           (ptyId) =>
-            (standardOnly && getLocalPtyBackendId(ptyId) === 'rex') ||
+            getLocalPtyBackendId(ptyId) !== localBackend ||
             this.ptysById.get(ptyId)?.connected === true
         )
       : []) {

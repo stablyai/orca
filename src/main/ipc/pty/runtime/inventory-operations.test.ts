@@ -109,6 +109,13 @@ describe('backend-scoped recovery inventory', () => {
       ).resolves.toEqual([{ id: 'rex-fixture', cwd: '', title: '' }])
       expect(list).toHaveBeenCalledWith({ deadlineMs: 1234 })
       expect(standardList).not.toHaveBeenCalled()
+      standardList.mockResolvedValue([{ id: 'standard-fixture', cwd: '', title: '' }])
+      await expect(
+        listProcessesFromRuntimeController({}, LOCAL_EXECUTION_HOST_ID, { localBackend: 'default' })
+      ).resolves.toEqual([{ id: 'standard-fixture', cwd: '', title: '' }])
+      expect(list).toHaveBeenCalledOnce()
+      expect(standardList).toHaveBeenCalledOnce()
+      standardList.mockClear()
       setRexPtyProvider(undefined)
       await expect(
         listProcessesFromRuntimeController({}, LOCAL_EXECUTION_HOST_ID, opts)

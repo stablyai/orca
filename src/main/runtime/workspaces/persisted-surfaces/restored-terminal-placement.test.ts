@@ -3,6 +3,7 @@ import { OrcaRuntimeService } from '../../orca-runtime'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { RuntimePtyController } from '../../terminal/lifecycle/runtime-pty-controller-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
 import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
@@ -49,7 +50,7 @@ class RecoveryRuntime extends OrcaRuntimeService {
   }
 }
 
-function fixture() {
+function fixture(recoverStandard = false) {
   const session: WorkspaceSessionState = {
     ...getDefaultWorkspaceSession(),
     tabsByWorktree: {
@@ -89,7 +90,7 @@ function fixture() {
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the startup census reads only the fixture's workspace/session accessors.
   const runtime = new RecoveryRuntime(store as unknown as RuntimeStore, undefined, {
-    canRecoverPersistentLocalPtys: () => false
+    canRecoverPersistentLocalPtys: () => recoverStandard
   })
   return runtime
 }
@@ -141,5 +142,65 @@ describe('Rex recovery without the daemon', () => {
     expect(list).toHaveBeenCalledOnce()
     expect(runtime.sleeping.mock.calls).toEqual([['tab:'.concat(STANDARD_LEAF)]])
     runtime['stopFollowingProviderRebinds']?.()
+  })
+})
+
+describe('independent local recovery with the daemon', () => {
+  it('places standard terminals before the Rex census settles and preserves failed-owner bindings', async () => {
+    const runtime = fixture(true)
+    const pending = Promise.withResolvers<never>()
+    const standard = [{ id: UNBOUND_STANDARD, cwd: '/fixture', title: '', worktreeId: WORKTREE }]
+    const list = vi.fn<NonNullable<RuntimePtyController['listProcesses']>>(async (_host, opts) =>
+      opts?.localBackend === 'rex' ? pending.promise : standard
+    )
+    runtime.setPtyController({
+      write: () => true,
+      kill: () => true,
+      getForegroundProcess: async () => null,
+      listProcesses: list
+    })
+    runtime.markPtyLivenessLive(REX)
+    const pass = runtime.placeUnshownLiveTerminals()
+    try {
+      await vi.waitFor(() =>
+        expect(runtime.applyLayoutCommand).toHaveBeenCalledWith(
+          expect.objectContaining({ adopt: expect.objectContaining({ ptyId: UNBOUND_STANDARD }) })
+        )
+      )
+      expect(list).toHaveBeenCalledTimes(2)
+    } finally {
+      pending.reject(new Error('Rex unavailable'))
+      await expect(pass).resolves.toEqual({ placed: [UNBOUND_STANDARD], declined: [] })
+      runtime['stopFollowingProviderRebinds']?.()
+    }
+    expect(runtime.sleeping.mock.calls).toEqual([['tab:'.concat(STANDARD_LEAF)]])
+    expect(runtime.getPtyLivenessVerdict(REX)?.status).toBe('live')
+  })
+
+  it('restores Rex when standard inventory fails, without sleeping the standard pane', async () => {
+    const runtime = fixture(true)
+    const list = vi.fn<NonNullable<RuntimePtyController['listProcesses']>>(async (_host, opts) => {
+      if (opts?.localBackend !== 'rex') {
+        throw new Error('standard unavailable')
+      }
+      return [{ id: UNBOUND_REX, cwd: '/fixture', title: '', worktreeId: WORKTREE }]
+    })
+    runtime.setPtyController({
+      write: () => true,
+      kill: () => true,
+      getForegroundProcess: async () => null,
+      listProcesses: list
+    })
+    runtime.markPtyLivenessLive(STANDARD)
+    try {
+      await expect(runtime.placeUnshownLiveTerminals()).resolves.toEqual({
+        placed: [UNBOUND_REX],
+        declined: []
+      })
+      expect(runtime.sleeping.mock.calls).toEqual([['tab:'.concat(REX_LEAF)]])
+      expect(runtime.getPtyLivenessVerdict(STANDARD)?.status).toBe('live')
+    } finally {
+      runtime['stopFollowingProviderRebinds']?.()
+    }
   })
 })

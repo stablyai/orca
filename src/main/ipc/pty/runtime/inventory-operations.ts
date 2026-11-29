@@ -10,6 +10,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import type { LocalPtyBackendId } from '../../../../shared/terminal/pty/lifecycle/pty-backend-id'
 import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
@@ -69,15 +70,17 @@ export async function listProcessesFromRuntimeController(
     includeForegroundProcessEvidence?: boolean
     ptyIds?: readonly string[]
     targetOwnerOnly?: boolean
-    localBackend?: 'rex'
+    localBackend?: LocalPtyBackendId
   }
 ) {
-  if (opts?.localBackend === 'rex') {
-    const rex = getRegisteredRexPtyProvider()
-    if (hostId !== LOCAL_EXECUTION_HOST_ID || !rex) {
-      throw new Error('Rex PTY backend unavailable for scoped inventory')
+  if (opts?.localBackend) {
+    const provider = opts.localBackend === 'rex' ? getRegisteredRexPtyProvider() : localProvider
+    if (hostId !== LOCAL_EXECUTION_HOST_ID || !provider) {
+      throw new Error('Local PTY backend unavailable for scoped inventory')
     }
-    return rex.listProcesses({ deadlineMs: opts.deadlineMs })
+    return opts.localBackend === 'rex'
+      ? provider.listProcesses({ deadlineMs: opts.deadlineMs })
+      : provider.listProcesses()
   }
   if (hostId === LOCAL_EXECUTION_HOST_ID) {
     // Local inventory keeps its own deadline (#18078); only a target scope is forwarded.

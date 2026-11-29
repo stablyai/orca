@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createLocalLifecycleProvider } from '../../../ipc/pty/provider/local-lifecycle-routing'
+import { stopMissingWorktreeTerminals } from './missing-worktree-terminal-reconciliation'
+import { OrcaRuntimeService } from '../../orca-runtime'
 import { sweepProviderByPrefix } from './worktree-pty-surface-sweeps'
 import type { LocalPtyLifecycleProvider } from '../../../providers/pty/local-lifecycle-provider'
 
@@ -45,6 +47,31 @@ describe('independent local backend teardown', () => {
       pending.reject(new Error('Rex unavailable'))
       await expect(sweep).resolves.toBe(1)
     }
+  })
+
+  it('shares a single full snapshot per owner across missing worktrees', async () => {
+    const standard = owner(standardId)
+    const rex = owner(rexId)
+    const missing = [worktreeId, 'repo::/other']
+    vi.mocked(standard.listProcesses).mockResolvedValue(
+      missing.map((id) => ({ id: id.concat('@@standard'), cwd: '', title: '', worktreeId: id }))
+    )
+    vi.mocked(rex.listProcesses).mockResolvedValue(
+      missing.map((id) => ({ id: id.concat('@@rex-fixture'), cwd: '', title: '', worktreeId: id }))
+    )
+    const runtime = new OrcaRuntimeService(null)
+    vi.spyOn(runtime, 'stopTerminalsForWorktree').mockResolvedValue({ stopped: 0 })
+    const result = await stopMissingWorktreeTerminals(
+      { id: 'repo', path: '/fixture', displayName: 'Fixture', badgeColor: '', addedAt: 1 },
+      missing,
+      [],
+      { runtime, getLocalProvider: () => createLocalLifecycleProvider(standard, rex) }
+    )
+    expect(result.stoppedWorktreeIds).toEqual(missing)
+    expect(standard.listProcesses).toHaveBeenCalledOnce()
+    expect(rex.listProcesses).toHaveBeenCalledOnce()
+    expect(standard.shutdown).toHaveBeenCalledTimes(2)
+    expect(rex.shutdown).toHaveBeenCalledTimes(2)
   })
 
   it('still refuses proof-requiring removal after stopping the responding owner', async () => {

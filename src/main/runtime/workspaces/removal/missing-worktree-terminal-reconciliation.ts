@@ -10,10 +10,14 @@ const MISSING_WORKTREE_TEARDOWN_CONCURRENCY = 4
 // Share one snapshot across known-missing workspaces to avoid O(N²) inventory traffic.
 // Best-effort only: requirePhysicalStop needs fresh post-shutdown evidence and must never reuse this cache.
 function withSharedProcessSnapshot(provider: LocalPtyLifecycleProvider): LocalPtyLifecycleProvider {
+  const owners = provider.inventoryOwners?.().map(withSharedProcessSnapshot)
   let snapshot: Promise<Awaited<ReturnType<LocalPtyLifecycleProvider['listProcesses']>>> | null =
     null
   return new Proxy(provider, {
     get(target, property) {
+      if (property === 'inventoryOwners' && owners) {
+        return () => owners
+      }
       if (property !== 'listProcesses') {
         // Bind to the real provider so internal this.listProcesses reads live state, not this sweep's cache.
         // oxlint-disable-next-line anti-slop/no-reflect-get -- Proxy get trap default forward.
