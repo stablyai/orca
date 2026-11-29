@@ -7,9 +7,6 @@ import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import type { BotTidyUpView } from '../../../../shared/bots/bot-tidy-up'
 
-/** While a run is going, how often its end is looked for. */
-const RUNNING_POLL_MS = 5_000
-
 function tidyNowRefusalText(error: unknown): string {
   const code = error instanceof Error ? error.message : ''
   if (code.includes('tidy_now_running')) {
@@ -62,19 +59,11 @@ export function useBotTidyUp(bot: BotRef): BotTidyUpControls {
     }
   }, [botId, hostId])
 
+  // The host notices a run's start, wait for a slot and end, so nothing polls while it runs.
   useEffect(() => {
     void load()
     return onBotsChanged(() => void load(), hostId, { botId, kinds: BOT_VIEW_KINDS })
   }, [load, hostId, botId])
-
-  const running = view?.running === true
-  useEffect(() => {
-    if (!running) {
-      return
-    }
-    const timer = setInterval(() => void load(), RUNNING_POLL_MS)
-    return () => clearInterval(timer)
-  }, [running, load])
 
   const tidyNow = useCallback(async (): Promise<void> => {
     try {

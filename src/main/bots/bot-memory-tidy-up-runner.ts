@@ -202,7 +202,17 @@ export class BotTidyUpRunner {
       chatCount = chats.length
       // Tidy now goes ahead of scheduled runs still waiting; only the run itself holds a slot.
       releaseSlot = await this.slots.take(bot.id, waiting)
-      // The bot as it is after reading and the wait, as near the start as it can be: an owner
+      // The ten minutes run from here, through the reply; the apply after is local and is never
+      // cut off midway, though a sleep in it still makes the run missed. From the slot on, so
+      // reads that never settle can't hold it past its limit either.
+      watch = watchBackgroundRun(this.deps.power, sessionId)
+      releaseSlot = freeSlotPastLimit(watch, releaseSlot)
+      // Memory is read with the slot held, so a long wait never works from an old copy.
+      const memory = (await this.deps.fs.readText(join(folder, 'MEMORY.md'))) ?? ''
+      const files = await this.deps.memoryFiles(folder)
+      // The marker counts by being there: its contents are never read.
+      const pilot = (await this.deps.fs.statFile(join(folder, TIDY_UP_OPS_PILOT_FILE))) !== null
+      // The bot as it is after the wait and its reads, as near the start as it can be: an owner
       // turn may have begun, it may be paused or gone, or no longer owe a scheduled run.
       const current = this.deps.bots().find((entry) => entry.id === bot.id)
       if (
@@ -213,11 +223,6 @@ export class BotTidyUpRunner {
       ) {
         return
       }
-      // Memory is read with the slot held, so a long wait never works from an old copy.
-      const memory = (await this.deps.fs.readText(join(folder, 'MEMORY.md'))) ?? ''
-      const files = await this.deps.memoryFiles(folder)
-      // The marker counts by being there: its contents are never read.
-      const pilot = (await this.deps.fs.statFile(join(folder, TIDY_UP_OPS_PILOT_FILE))) !== null
       // A pilot bot never falls back to the whole-file reply: it waits until its file fits.
       if (pilot && !memoryFitsOps(memory)) {
         this.change(bot.id, (state) => beginTidyUp(state, sessionId, startedAt))
@@ -230,10 +235,6 @@ export class BotTidyUpRunner {
       // Recorded before the session exists, so its launch already knows it gets no tools.
       this.change(bot.id, (state) => beginTidyUp((before = state), sessionId, startedAt))
       begun = true
-      // The ten minutes run from here, through the reply; the apply after is local and is never
-      // cut off midway, though a sleep in it still makes the run missed.
-      watch = watchBackgroundRun(this.deps.power, sessionId)
-      releaseSlot = freeSlotPastLimit(watch, releaseSlot)
       // A failed name read never fails the run: then only the word "owner" counts.
       const exempt = pilot
         ? salvageCandidateTest((await this.deps.ownerNames?.().catch(() => [])) ?? [])

@@ -68,17 +68,19 @@ export class BotTidyUpSlots {
   }
 }
 
-/** A turn that never stops holds its own bot, never every other bot's tidy-up: the slot frees
- *  itself once the run has been awake past its limit and a grace, on the clock its limit uses, so
- *  time asleep never frees it early. Returns the release for the run's end. */
+/** A turn or read that never settles holds its own bot, never every other bot's tidy-up or the
+ *  host awake: both free themselves once the run has been awake past its limit and a grace, on
+ *  the clock its limit uses, so time asleep never frees them early. Returns the release for the
+ *  run's end. */
 export function freeSlotPastLimit(
-  watch: Pick<BackgroundRunWatch, 'limit'>,
+  watch: Pick<BackgroundRunWatch, 'limit' | 'releaseHold'>,
   release: () => void
 ): () => void {
   let over = (): void => {}
   const ended = new Promise<void>((resolve) => (over = resolve))
   void watch.limit(ended, TIDY_UP_RUN_LIMIT_MS + TIDY_UP_SLOT_GRACE_MS).then((result) => {
     if (result === 'timed_out') {
+      watch.releaseHold()
       release()
     }
   })

@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
 import { BotTidyUpRunner } from './bot-memory-tidy-up-runner'
 import { TIDY_UP_CONCURRENCY } from './bot-tidy-up-slots'
@@ -117,4 +117,28 @@ it('moves a waiting run to the front when its bot is told to tidy now', async ()
   await settle()
   expect(started('bot-4')).toBe(true)
   expect(started('bot-2')).toBe(false)
+})
+
+it('frees the slots of runs whose memory reads never settle (#52673)', async () => {
+  vi.useFakeTimers()
+  try {
+    const { states, deps } = rig(3)
+    let awake = 0
+    deps.power = { ...deps.power, awakeNow: () => awake }
+    const hung = new Set(['/homes/bot-0/MEMORY.md', '/homes/bot-1/MEMORY.md'])
+    deps.fs = {
+      readText: (path: string) => (hung.has(path) ? new Promise(() => {}) : Promise.resolve('')),
+      statFile: async () => null
+    } as never
+    const runner = new BotTidyUpRunner(deps)
+    await runner.tick()
+    await vi.advanceTimersByTimeAsync(0)
+    const started = () => tidyUpState(states.get('bot-2') ?? {}).runs.length > 0
+    expect(started()).toBe(false)
+    awake = 13 * 60 * 1000
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(started()).toBe(true)
+  } finally {
+    vi.useRealTimers()
+  }
 })
