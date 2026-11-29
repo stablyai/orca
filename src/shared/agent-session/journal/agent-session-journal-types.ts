@@ -457,6 +457,8 @@ export type AgentJournalSubmission = {
    *  A restart or a close keeps only a person's Send cut short as a card. The snapshot still
    *  carries it; no released client reads it. */
   origin?: 'client' | 'host'
+  /** The synthetic reset used when an account move released an otherwise resetless cut. */
+  usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   /** Who it is from: the kind of its `AgentSessionMessageSource` ('user' or 'agent'), so a restart
    *  or a close keeps only a person's unsent send as a card. Only the kind: the senders stay on the
    *  card, host-only, and publishing them here would need a strip. A newer build's kind is kept as

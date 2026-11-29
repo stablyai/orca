@@ -128,6 +128,7 @@ export type JournalSubmissionRow = JournalRowBase & {
   queuedMessageId?: string
   /** client means explicit user send; host includes automatic queue drain and orchestration. */
   origin?: JournalSubmissionOrigin
+  usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   source?: { kind: string }
   /** Apply accepted execution choices at handover; ignore unknown legacy option keys. */
   options?: AgentSessionExecutionOptions

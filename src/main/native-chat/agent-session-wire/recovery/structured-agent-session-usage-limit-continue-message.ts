@@ -31,6 +31,15 @@ export async function usageLimitContinueMutation(input: {
       blocks: [{ type: 'text', text: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }],
       ...(claim ? { connectorClaim: claim } : {})
     },
-    usageLimitContinuationOfTurnItemId: cut.turnItemId
+    usageLimitContinuationOfTurnItemId: cut.turnItemId,
+    ...(cut.resetFromSwitch
+      ? {
+          usageLimitContinuation: {
+            turnItemId: cut.turnItemId,
+            resetsAt: cut.resetsAt,
+            resetFromSwitch: true
+          }
+        }
+      : {})
   })
 }
