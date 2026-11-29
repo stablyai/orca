@@ -1,5 +1,6 @@
 import type { ProcessMemoryMetric } from '../../shared/diagnostics/process-stats-types'
 import type { FootprintSample } from './darwin-process-footprint'
+import { measuredMemoryBytes } from './memory-metric-clamp'
 import {
   getProcessOutputFields,
   iterateProcessOutputLines
@@ -10,8 +11,8 @@ export type ProcRow = {
   ppid: number
   /** Percent of one core; may exceed 100 across cores. */
   cpu: number
-  /** Resident bytes from the process table. Footprints are stored in the sample. */
-  memory: number
+  /** Resident bytes from the process table, or undefined if unreadable. */
+  memory: number | undefined
   /** Committed bytes, including paged-out memory; absent when unavailable. */
   privateMemory?: number
   /** Executable basename; never a path or command line. */
@@ -65,36 +66,28 @@ export function hasProcessFootprintCoverage(
 }
 
 /** Use only a footprint map that covers the rows being summed. */
-export function readProcessRowMemory(
+export function requireProcessRowMemory(
   row: ProcRow,
   footprints: ReadonlyMap<number, number> | undefined
 ): number {
-  return footprints?.get(row.pid) ?? row.memory
-}
-
-export function measuredMemory(
-  index: ProcIndex,
-  pid: number,
-  footprints: ReadonlyMap<number, number> | undefined
-): number | undefined {
-  if (footprints) {
-    return footprints.get(pid)
+  const memory = footprints ? footprints.get(row.pid) : row.memory
+  if (memory === undefined) {
+    throw new Error('memory_snapshot_incomplete: process memory unavailable')
   }
-  const memory = index.byPid.get(pid)?.memory
-  return memory !== undefined && Number.isFinite(memory) && memory > 0 ? memory : undefined
+  return memory
 }
 
 export function parsePsOutput(stdout: string, withName = false): ProcRow[] {
   const rows: ProcRow[] = []
   for (const line of iterateProcessOutputLines(stdout)) {
     const fields = getProcessOutputFields(line, 4)
-    if (fields.length < 4) {
+    if (fields.length < 2) {
       continue
     }
     const pid = Number.parseInt(fields[0], 10)
     const ppid = Number.parseInt(fields[1], 10)
     const cpu = Number.parseFloat(fields[2])
-    const rssKb = Number.parseInt(fields[3], 10)
+    const rss = fields[3]
     if (Number.isNaN(pid) || Number.isNaN(ppid)) {
       continue
     }
@@ -103,7 +96,7 @@ export function parsePsOutput(stdout: string, withName = false): ProcRow[] {
       pid,
       ppid,
       cpu: Number.isFinite(cpu) && cpu > 0 ? cpu : 0,
-      memory: Number.isFinite(rssKb) && rssKb > 0 ? rssKb * 1024 : 0,
+      memory: rss && /^\d+$/.test(rss) ? measuredMemoryBytes(Number(rss) * 1024) : undefined,
       ...(name ? { name } : {})
     })
   }

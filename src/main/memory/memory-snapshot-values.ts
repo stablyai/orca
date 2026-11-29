@@ -2,8 +2,6 @@ import type {
   MemorySnapshot,
   ProcessCommitMetric
 } from '../../shared/diagnostics/process-stats-types'
-import { fallbackHostMemory } from './host-memory'
-import { getProcessMemoryMetric } from './process-memory-metric'
 import { clampMemoryMetric } from './memory-metric-clamp'
 
 export { clampMemoryMetric } from './memory-metric-clamp'
@@ -28,17 +26,4 @@ export function snapshotCommitFields(
         totalPrivateMemory: clampMemoryMetric(totalPrivateMemory)
       }
     : {}
-}
-
-export function emptyMemorySnapshot(): MemorySnapshot {
-  const zero = { cpu: 0, memory: 0 }
-  return {
-    app: { ...zero, main: zero, renderer: zero, other: zero, history: [] },
-    worktrees: [],
-    host: fallbackHostMemory(),
-    processMemoryMetric: getProcessMemoryMetric(),
-    totalCpu: 0,
-    totalMemory: 0,
-    collectedAt: Date.now()
-  }
 }

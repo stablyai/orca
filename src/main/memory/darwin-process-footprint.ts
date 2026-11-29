@@ -4,6 +4,7 @@ import { runProcess } from '@orca/process-host'
 import type { ProcessResult } from '@orca/process-host/process-spec'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { launchOwnedProcessSpecOnPosixWorker } from '../git/command-runner/process-capture/process-spec-worker-launch'
+import { isAbandonedWorkerChildError } from '../worker-thread-child-process/worker-thread-child-process'
 import { parseHelperFootprints, parseTopFootprints } from './darwin-footprint-output'
 
 export { parseHelperFootprints, parseTopFootprints } from './darwin-footprint-output'
@@ -131,15 +132,19 @@ function updateHealth(source: FootprintSource, outcome: Outcome, started: number
   return outcome
 }
 
-function classifyResult(result: ProcessResult | undefined, fenceClearedAtReject: boolean): Outcome {
+function classifyResult(
+  result: ProcessResult | undefined,
+  fenceClearedAtReject: boolean,
+  workerLost: boolean
+): Outcome {
   if (controller.signal.aborted) {
     return 'aborted'
   }
-  if (!result && fenceClearedAtReject) {
-    return 'unavailable'
-  }
   if (childFence) {
     return 'fatal'
+  }
+  if (!result && fenceClearedAtReject && !workerLost) {
+    return 'unavailable'
   }
   if (result?.timedOut) {
     return 'timeout'
@@ -169,6 +174,7 @@ async function sampleSource(source: FootprintSource): Promise<Outcome> {
   const capturedAtWall = Date.now()
   let result: ProcessResult | undefined
   let fenceClearedAtReject = false
+  let workerLost = false
   childFence = true
   try {
     result = await runProcess({
@@ -186,11 +192,12 @@ async function sampleSource(source: FootprintSource): Promise<Outcome> {
         resolveFence?.()
       }
     })
-  } catch {
+  } catch (error) {
     fenceClearedAtReject = !childFence
+    workerLost = isAbandonedWorkerChildError(error)
   }
   await waitForChildExit()
-  const outcome = classifyResult(result, fenceClearedAtReject)
+  const outcome = classifyResult(result, fenceClearedAtReject, workerLost)
   if (outcome === 'ok' && result) {
     const parsed =
       source === 'helper' ? parseHelperFootprints(result.stdout) : parseTopFootprints(result.stdout)

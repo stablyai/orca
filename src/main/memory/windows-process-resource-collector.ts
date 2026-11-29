@@ -149,7 +149,7 @@ async function execFileText(file: string, args: string[]): Promise<string> {
     timeoutMs: PROCESS_QUERY_TIMEOUT_MS,
     maxOutputBytes: PROCESS_QUERY_MAX_BUFFER
   })
-  if (result.timedOut || result.code !== 0) {
+  if (result.timedOut || result.outputTruncated || result.code !== 0) {
     throw new Error(`${file} exited ${result.code ?? 'on timeout'}`)
   }
   return result.stdout

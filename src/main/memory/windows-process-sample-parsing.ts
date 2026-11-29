@@ -1,4 +1,5 @@
 import { executableBasename } from './process-index'
+import { measuredMemoryBytes } from './memory-metric-clamp'
 import {
   iterateProcessOutputLines,
   PROCESS_OUTPUT_FIELD_SCAN_MAX_CHARS
@@ -26,7 +27,7 @@ export type WindowsProcessResourceRow = {
   /** Percent of one core; may exceed 100 across cores. */
   cpu: number
   /** Resident memory in bytes. */
-  memory: number
+  memory: number | undefined
   /** Committed bytes, including paged-out memory; absent when unavailable. */
   privateMemory?: number
   name?: string
@@ -57,12 +58,12 @@ export function parseWindowsProcessSample(stdout: string): ParsedWindowsProcessS
   const cpuByPid = new Map<number, WindowsCpuTimes>()
   for (const line of iterateProcessOutputLines(stdout)) {
     const fields = parseCimTabFields(line)
-    if (fields.length < 3) {
+    if (fields.length < 2) {
       continue
     }
     const pid = Number.parseInt(fields[0], 10)
     const ppid = Number.parseInt(fields[1], 10)
-    const memory = Number.parseInt(fields[2], 10)
+    const memory = fields[2]
     if (!Number.isSafeInteger(pid) || pid <= 0 || !Number.isSafeInteger(ppid) || ppid < 0) {
       continue
     }
@@ -73,7 +74,7 @@ export function parseWindowsProcessSample(stdout: string): ParsedWindowsProcessS
       pid,
       ppid,
       cpu: 0,
-      memory: Number.isFinite(memory) && memory > 0 ? memory : 0,
+      memory: memory && /^\d+$/.test(memory) ? measuredMemoryBytes(Number(memory)) : undefined,
       ...(privateMemory === null ? {} : { privateMemory }),
       ...(name ? { name } : {}),
       ...(startTicks ? { startTicks } : {})
@@ -147,7 +148,8 @@ export function parseTypeperfProcessOutput(
     if (!path || path.instance === '_Total') {
       continue
     }
-    const value = Number.parseFloat(values[index])
+    const field = values[index].trim()
+    const value = field ? Number(field) : Number.NaN
     if (!Number.isFinite(value)) {
       continue
     }
@@ -178,7 +180,7 @@ export function parseTypeperfProcessOutput(
       pid: row.pid,
       ppid: row.ppid,
       cpu: 0,
-      memory: row.memory !== undefined && row.memory > 0 ? row.memory : 0,
+      memory: measuredMemoryBytes(row.memory),
       ...(row.privateMemory !== undefined && row.privateMemory >= 0
         ? { privateMemory: row.privateMemory }
         : {}),

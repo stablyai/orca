@@ -78,7 +78,7 @@ export function codexServerOwnMemory(index: ProcIndex, rootPid: number): number 
   }
   const sample = index.footprintSample
   const footprints = sample && isFootprintSampleFresh(sample) ? sample.footprints : undefined
-  let residentTotal = 0
+  let residentTotal: number | undefined = 0
   let footprintTotal = footprints ? 0 : undefined
   let foundCodex = false
   const queue = [rootPid]
@@ -91,7 +91,10 @@ export function codexServerOwnMemory(index: ProcIndex, rootPid: number): number 
       continue
     }
     seen.add(pid)
-    residentTotal += row.memory
+    residentTotal =
+      residentTotal === undefined || row.memory === undefined
+        ? undefined
+        : residentTotal + row.memory
     if (footprintTotal !== undefined) {
       const footprint = footprints?.get(pid)
       footprintTotal = footprint === undefined ? undefined : footprintTotal + footprint
@@ -111,5 +114,5 @@ export function codexServerOwnMemory(index: ProcIndex, rootPid: number): number 
       }
     }
   }
-  return foundCodex ? (footprintTotal ?? residentTotal) : null
+  return foundCodex ? (footprintTotal ?? residentTotal ?? null) : null
 }

@@ -5,7 +5,7 @@ export type PtyRegistration = {
   worktreeId: string | null
   sessionId: string | null
   paneKey: string | null
-  // Capture at spawn to avoid IPC lookups; unavailable PIDs retain zero-attribution rows.
+  // Capture at spawn to avoid IPC lookups. Null means the tree cannot be attributed.
   pid: number | null
   /** From startup restore, before any pane mounted; only this machine's Resource Manager reads it. */
   restoredPaneKey?: string

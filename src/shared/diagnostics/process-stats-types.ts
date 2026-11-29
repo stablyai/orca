@@ -80,8 +80,10 @@ export type MemorySnapshot = {
   /** Every agent process outside terminals, including the chats listed under worktrees; absent from older hosts. */
   agentProcesses?: UsageValues
   host: HostMemory
-  /** Per-process byte metric used by app, session, worktree, history, and totalMemory values. */
+  /** Per-process byte metric used by live app, session, worktree and totalMemory values. */
   processMemoryMetric: ProcessMemoryMetric
+  /** Basis of held history during a pending change. Omitted when history uses the live basis. */
+  historyProcessMemoryMetric?: ProcessMemoryMetric
   /** Committed-byte metric; absent on older hosts or unsupported captures means unknown, never zero. */
   processCommitMetric?: ProcessCommitMetric
   /** Sum of app + agent processes + all tracked worktree sessions. Percent of a single core, so may exceed 100 on multi-core machines. */

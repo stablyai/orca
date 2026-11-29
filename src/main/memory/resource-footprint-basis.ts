@@ -1,7 +1,8 @@
 import { isFootprintSampleFresh, type FootprintSample } from './darwin-process-footprint'
 
-const BASIS_RECOVERY_MS = 30_000
-let footprintBasis = true
+const BASIS_SETTLE_MS = 30_000
+let footprintBasis: boolean | undefined
+let firstMissAt: number | undefined
 let firstHealthyCapture: number | undefined
 
 function coversAccountedPids(
@@ -19,20 +20,34 @@ function coversAccountedPids(
 export function selectResourceFootprints(
   sample: FootprintSample | null,
   accountedPids: ReadonlySet<number>
-): ReadonlyMap<number, number> | undefined {
+): { footprints?: ReadonlyMap<number, number>; recordHistory: boolean } {
   if (
     !sample ||
     !isFootprintSampleFresh(sample) ||
     !coversAccountedPids(sample.footprints, accountedPids)
   ) {
-    footprintBasis = false
     firstHealthyCapture = undefined
-    return undefined
+    if (footprintBasis) {
+      // Wall time can invalidate a capture, but only elapsed monotonic time settles the loss.
+      const now = performance.now()
+      firstMissAt ??= now
+      if (now - firstMissAt < BASIS_SETTLE_MS) {
+        return { recordHistory: false }
+      }
+    }
+    return { recordHistory: true }
   }
-  if (!footprintBasis) {
+  firstMissAt = undefined
+  if (footprintBasis === false) {
     // Recovery is measured across observed captures. An incomplete sample starts it over.
     firstHealthyCapture ??= sample.capturedAtMono
-    footprintBasis = sample.capturedAtMono - firstHealthyCapture >= BASIS_RECOVERY_MS
+    if (sample.capturedAtMono - firstHealthyCapture < BASIS_SETTLE_MS) {
+      return { recordHistory: true }
+    }
   }
-  return footprintBasis ? sample.footprints : undefined
+  return { footprints: sample.footprints, recordHistory: true }
+}
+
+export function recordResourceHistoryBasis(usesFootprint: boolean): void {
+  footprintBasis = usesFootprint
 }

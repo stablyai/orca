@@ -6,7 +6,7 @@ import { getKnownLocalDaemonPid } from '../../memory/local-daemon-pid'
 import {
   collectSubtree,
   hasProcessFootprintCoverage,
-  readProcessRowMemory,
+  requireProcessRowMemory,
   type ProcIndex,
   type ProcRow
 } from '../../memory/process-index'
@@ -286,10 +286,10 @@ async function collectPtyTreeMemory(
   daemonPid: number | null
 ): Promise<CrashReportDetails | null> {
   const index = await enumerateHostProcesses({ trackCpu: false, withNames: true })
-  if (index.byPid.size === 0) {
+  const rows = claimPtyProcessTrees(index, ptys).flatMap((tree) => tree.rows)
+  if (rows.length === 0) {
     return null
   }
-  const rows = claimPtyProcessTrees(index, ptys).flatMap((tree) => tree.rows)
   const daemon = findAttributedDaemon(index, ptys, daemonPid)
   // Report the daemon's other descendants apart from both tracked terminals and the daemon itself.
   const others = daemon
@@ -306,9 +306,7 @@ async function collectPtyTreeMemory(
     hasProcessFootprintCoverage(others, sample.footprints)
       ? sample.footprints
       : undefined
-  const memoryOf = (row: ProcRow): number => readProcessRowMemory(row, footprints)
-  const top = topByCommit(rows, memoryOf)
-  await readExecutableNames(top)
+  const memoryOf = (row: ProcRow): number => requireProcessRowMemory(row, footprints)
   const details: CrashReportDetails = {
     [`${KEY_PREFIX}PtyCount`]: ptys.length,
     [`${KEY_PREFIX}ProcessCount`]: rows.length,
@@ -319,6 +317,8 @@ async function collectPtyTreeMemory(
     addMemoryDetails(details, 'Daemon', sumMemory([daemon], memoryOf))
     addMemoryDetails(details, 'Unattributed', sumMemory(others, memoryOf))
   }
+  const top = topByCommit(rows, memoryOf)
+  await readExecutableNames(top)
   top.forEach((row, i) => {
     const key = `${KEY_PREFIX}Top${i + 1}`
     details[`${key}Name`] = row.name ?? 'unknown'

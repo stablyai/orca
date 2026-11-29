@@ -28,11 +28,13 @@ type HistoryRing = {
 const historyByKey = new Map<string, HistoryRing>()
 let historyMetric: ProcessMemoryMetric | undefined
 
-export function alignMemoryHistoryMetric(metric: ProcessMemoryMetric): void {
+export function alignMemoryHistoryMetric(metric: ProcessMemoryMetric): boolean {
   if (historyMetric !== metric) {
     historyByKey.clear()
     historyMetric = metric
+    return true
   }
+  return false
 }
 
 export function pushMemoryHistorySample(key: string, memoryBytes: number, now: number): void {

@@ -16,7 +16,7 @@ import { collectHostMemory } from './host-memory'
 import { resolveAccountedDaemonPid } from './local-daemon-pid'
 import { accountAppProcesses } from './app-process-memory'
 import { enumerateHostProcesses } from './host-process-index'
-import { selectResourceFootprints } from './resource-footprint-basis'
+import { recordResourceHistoryBasis, selectResourceFootprints } from './resource-footprint-basis'
 import { claimProcessTree, claimPtyProcessTrees } from './pty-process-trees'
 import {
   agentRegistrationMark,
@@ -24,9 +24,10 @@ import {
   listAgentProcessRoots,
   readAgentProcessChat
 } from './agent-process-registry'
-import { measuredMemory, readProcessRowMemory, type ProcRow } from './process-index'
+import { requireProcessRowMemory, type ProcRow } from './process-index'
 import { recordPairedReplyParts } from './memory-snapshot-paired-reply'
 import {
+  clearChatMemorySeries,
   hasChatSeries,
   readWorkspaceHistory,
   recordWorkspaceMemorySeries
@@ -44,7 +45,6 @@ import {
 } from './memory-snapshot-buckets'
 import {
   clampMemoryMetric,
-  emptyMemorySnapshot,
   optionalCommitField,
   snapshotCommitFields
 } from './memory-snapshot-values'
@@ -59,14 +59,9 @@ export async function collectMemorySnapshot(store: MemorySnapshotStore): Promise
   if (inflight) {
     return inflight
   }
-  inflight = runSnapshot(store)
-    .catch((err) => {
-      console.warn('[memory] snapshot failed; returning empty', err)
-      return emptyMemorySnapshot()
-    })
-    .finally(() => {
-      inflight = null
-    })
+  inflight = runSnapshot(store).finally(() => {
+    inflight = null
+  })
   return inflight
 }
 
@@ -115,36 +110,36 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   const claimed = new Set(metrics.keys())
   const daemonPid =
     candidateDaemonPid !== null &&
-    (processIndex.byPid.has(candidateDaemonPid) ||
-      footprintSample?.footprints.has(candidateDaemonPid))
+    (platform === 'darwin' || processIndex.byPid.has(candidateDaemonPid))
       ? candidateDaemonPid
       : null
   if (daemonPid !== null) {
     claimed.add(daemonPid)
   }
-  // A footprint capture has no parent links to attribute terminals or agents without ps.
-  const canAttributeTrees = platform !== 'darwin' || processIndex.byPid.size > 0
-  const observedTree = (pid: number | null, rows: readonly ProcRow[]): boolean =>
-    platform !== 'darwin' || rows.length > 0 || (pid !== null && processIndex.byPid.has(pid))
-  const ptyTrees = canAttributeTrees
-    ? claimPtyProcessTrees(processIndex, listRegisteredPtys(), claimed).filter(({ pty, rows }) =>
-        observedTree(pty.pid, rows)
-      )
-    : []
-  const agentTrees = (canAttributeTrees ? listAgentProcessRoots(agentMark) : [])
+  const ptys = listRegisteredPtys()
+  const agentRoots = listAgentProcessRoots(agentMark)
+  const hasTrees = ptys.length > 0 || agentRoots.length > 0
+  if (ptys.some(({ pid }) => pid === null) || (hasTrees && processIndex.byPid.size === 0)) {
+    // A footprint capture has no parent links and cannot establish complete attribution.
+    throw new Error('memory_snapshot_incomplete: process trees unavailable')
+  }
+  const ptyTrees = claimPtyProcessTrees(processIndex, ptys, claimed).filter(
+    ({ pty, rows }) => rows.length > 0 || (pty.pid !== null && claimed.has(pty.pid))
+  )
+  const agentTrees = agentRoots
     .map((root) => ({
       ...root,
       // An agent's tree outlives its starting process, so a reused parent PID is ruled out by start order.
       rows: claimProcessTree(processIndex, root.pid, claimed, true)
     }))
-    .filter(({ pid, rows }) => observedTree(pid, rows))
+    .filter(({ rows }) => rows.length > 0)
 
-  const footprints = selectResourceFootprints(footprintSample, claimed)
+  const { footprints, recordHistory } = selectResourceFootprints(footprintSample, claimed)
   const memoryMetric = footprints ? 'footprint' : processIndex.residentMemoryMetric
-  const rowMemory = (row: ProcRow): number => readProcessRowMemory(row, footprints)
+  const rowMemory = (row: ProcRow): number => requireProcessRowMemory(row, footprints)
   const app = accountAppProcesses({
     metrics,
-    memoryOf: (pid) => measuredMemory(processIndex, pid, footprints),
+    memoryOf: (pid) => (footprints ? footprints.get(pid) : processIndex.byPid.get(pid)?.memory),
     psRowOf: (pid) => processIndex.byPid.get(pid),
     allowElectronFallback: !footprints,
     daemonPid
@@ -260,9 +255,20 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
 
   // Write before reading history to include this sample and refresh active-worktree retention.
   const now = Date.now()
-  alignMemoryHistoryMetric(memoryMetric)
-  pushAppMemoryHistory(appBuckets.memory, now)
-  const terminalSeries = recordWorkspaceMemorySeries(bucketList, terminalUsage, now, hasChats)
+  if (recordHistory) {
+    recordResourceHistoryBasis(footprints !== undefined)
+    if (alignMemoryHistoryMetric(memoryMetric)) {
+      clearChatMemorySeries()
+    }
+    pushAppMemoryHistory(appBuckets.memory, now)
+  }
+  const terminalSeries = recordWorkspaceMemorySeries(
+    bucketList,
+    terminalUsage,
+    now,
+    hasChats,
+    recordHistory
+  )
 
   // Without chats or a chat series still drawn, every row draws its terminal history, as it always did.
   const historyOf = hasChats || hasChatSeries() ? readWorkspaceHistory : readMemoryHistory
@@ -288,6 +294,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     ...(asPaired ? {} : { agentProcesses }),
     host,
     processMemoryMetric: memoryMetric,
+    ...(recordHistory ? {} : { historyProcessMemoryMetric: 'footprint' }),
     ...snapshotCommitFields(
       hasPrivateMemory,
       clampMemoryMetric(appBuckets.privateMemory) + agents.privateMemory + terminals.privateMemory

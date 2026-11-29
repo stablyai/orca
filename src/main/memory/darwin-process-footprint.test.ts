@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ProcessResult, ProcessSpec } from '@orca/process-host/process-spec'
+import { WORKER_CHILD_ABANDONED_CODE } from '../worker-thread-child-process/worker-thread-child-process'
 
 type Step = {
   result?: Partial<ProcessResult>
-  reject?: 'before-spawn' | 'after-spawn'
+  reject?: 'before-spawn' | 'after-spawn' | 'worker-lost-after-exit'
   holdResult?: boolean
   waitForExit?: boolean
 }
@@ -86,6 +87,11 @@ async function runScript(spec: ProcessSpec): Promise<ProcessResult> {
   if (step.reject === 'before-spawn') {
     throw new Error('ENOENT')
   }
+  if (step.reject === 'worker-lost-after-exit') {
+    throw Object.assign(new Error('worker transport ended after exit'), {
+      code: WORKER_CHILD_ABANDONED_CODE
+    })
+  }
   return {
     code: 0,
     signal: null,
@@ -142,25 +148,23 @@ it('backs off after a transient timeout without opening the top fallback', async
   expect(await read()).toEqual(['helper', 111])
 })
 
-it('downgrades on unavailable or fatal outcomes and distinguishes a rejection with a child', async () => {
-  for (const unavailable of [
-    { reject: 'before-spawn' } satisfies Step,
-    { result: { code: null, signal: 'SIGKILL' } } satisfies Step,
-    null
-  ]) {
-    vi.resetModules()
-    const read = await sampler()
-    if (unavailable) {
-      helperSteps.push(unavailable)
-    } else {
-      probe = () => Promise.reject(new Error('not executable'))
-    }
-    topSteps.push({})
-    expect(await read()).toEqual(['top', 222])
-  }
+it('uses top when the helper is not executable', async () => {
+  probe = () => Promise.reject(new Error('not executable'))
+  const read = await sampler()
+  topSteps.push({})
+  expect(await read()).toEqual(['top', 222])
+})
 
-  probe = () => Promise.resolve()
-  vi.resetModules()
+it('treats a worker loss after confirmed exit as transient', async () => {
+  const read = await sampler()
+  helperSteps.push({ reject: 'worker-lost-after-exit' }, helper(111))
+  topSteps.push({})
+  expect(await read()).toBeNull()
+  await vi.advanceTimersByTimeAsync(15_000)
+  expect(await read()).toEqual(['helper', 111])
+})
+
+it('keeps a post-spawn rejection transient after exit is confirmed and cools down after three bad exits', async () => {
   const read = await sampler()
   helperSteps.push({ reject: 'after-spawn' }, { result: { code: 1 } }, { result: { code: 1 } })
   topSteps.push({})
@@ -235,33 +239,28 @@ it('shares the same fallback across callers while the helper is in flight', asyn
   ])
 })
 
-it('returns no sample or fallback after quit during either the probe or the runner', async () => {
-  for (const duringAccess of [true, false]) {
-    vi.resetModules()
-    let releaseProbe = (): void => {
-      throw new Error('probe did not start')
-    }
-    probe = duringAccess
-      ? () =>
-          new Promise<void>((resolve) => {
-            releaseProbe = resolve
-          })
-      : () => Promise.resolve()
-    const read = await sampler()
-    helperSteps.push({ ...helper(111), holdResult: true }, helper(333))
-    topSteps.push({})
-    const pending = read()
-    await vi.advanceTimersByTimeAsync(1_000)
-    quit()
-    if (duringAccess) {
-      releaseProbe()
-    }
-    await vi.advanceTimersByTimeAsync(8_000)
-    expect(await pending).toBeNull()
-    expect(await read()).toBeNull()
-    helperSteps.length = 0
-    topSteps.length = 0
-  }
+it('returns no sample after quit interrupts the executable probe', async () => {
+  const access = Promise.withResolvers<void>()
+  probe = () => access.promise
+  const read = await sampler()
+  helperSteps.push(helper(111))
+  topSteps.push({})
+  const pending = read()
+  quit()
+  access.resolve()
+  expect(await pending).toBeNull()
+  expect(await read()).toBeNull()
+})
+
+it('returns no sample after quit interrupts the runner', async () => {
+  const read = await sampler()
+  helperSteps.push({ ...helper(111), holdResult: true }, helper(333))
+  topSteps.push({})
+  const pending = read()
+  await vi.advanceTimersByTimeAsync(1_000)
+  quit()
+  expect(await pending).toBeNull()
+  expect(await read()).toBeNull()
 })
 
 it('keeps a retry blocked after repeated timeouts and resets recovery after a success', async () => {
