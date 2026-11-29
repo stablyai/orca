@@ -15,12 +15,14 @@ import { BottomSearchBar } from '../components/nav-bar/BottomSearchBar'
 import {
   MobileBotChatTree,
   botChatTreeSearchable,
+  botOwnChats,
   type BotChatTreeActions
 } from './MobileBotChatTree'
 import type { PhoneBotChatTree } from './use-phone-bot-chat-tree'
+import type { BotChatTreeChat } from '../../../src/shared/bots/bot-chat-tree'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
-type ActivityTabProps = Omit<Parameters<typeof MobileBotActivityTab>[0], 'chatQuery'>
+type ActivityTabProps = Omit<Parameters<typeof MobileBotActivityTab>[0], 'chatQuery' | 'ownChats'>
 
 /** The bot panel's Chats tab: the chats, with their search in the bottom bar. Holds the query, so
  *  typing redraws only this tab. */
@@ -29,9 +31,11 @@ export function MobileBotChatsTab(props: ActivityTabProps) {
   const t = useMobileTranslation()
   const [query, setQuery] = useState('')
   const [barHeight, setBarHeight] = useState(0)
-  const chats = props.tree.kind === 'tree' ? props.tree.chats : null
+  const treeChats = props.tree.kind === 'tree' ? props.tree.chats : null
+  // Projected once per read here, for the bar and the list both.
+  const ownChats = useMemo(() => (treeChats ? botOwnChats(treeChats) : []), [treeChats])
   // Only Home has nothing to search.
-  const searchable = useMemo(() => chats !== null && botChatTreeSearchable(chats), [chats])
+  const searchable = treeChats !== null && botChatTreeSearchable(ownChats)
   return (
     <>
       <ScrollView
@@ -40,7 +44,7 @@ export function MobileBotChatsTab(props: ActivityTabProps) {
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
       >
-        <MobileBotActivityTab {...props} chatQuery={searchable ? query : ''} />
+        <MobileBotActivityTab {...props} ownChats={ownChats} chatQuery={searchable ? query : ''} />
       </ScrollView>
       {searchable ? (
         <BottomSearchBar
@@ -69,6 +73,7 @@ export function MobileBotActivityTab({
   onRetry,
   online,
   hostName,
+  ownChats,
   chatQuery,
   withoutUpNext = false
 }: {
@@ -84,6 +89,8 @@ export function MobileBotActivityTab({
   onRetry?: () => void
   online: boolean
   hostName: string
+  /** The tree's chats as `botOwnChats` projects them. */
+  ownChats: readonly BotChatTreeChat[]
   /** The panel's search bar's text, which the chats are filtered by. */
   chatQuery: string
   /** The bot panel shows Up next at the end of Items instead, as the desktop does. */
@@ -132,7 +139,7 @@ export function MobileBotActivityTab({
         <MobileBotChatTree
           bot={bot}
           hostKey={hostKey}
-          chats={tree.chats}
+          chats={ownChats}
           loadMore={tree.loadMore}
           search={tree.search}
           query={chatQuery}

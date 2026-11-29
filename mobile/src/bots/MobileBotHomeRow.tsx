@@ -324,6 +324,9 @@ export function MobileBotRowView({
 }
 
 const WORD_CHAR = /[\p{L}\p{N}]/u
+// Scripts written without spaces, where any character can start a word.
+const UNSPACED =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u
 
 /** A search's matches that start a word, drawn bold within the line, keyed by where each starts;
  *  a match inside a word stays plain, as half a word in bold reads as a typo. */
@@ -331,7 +334,12 @@ function BoldMatches({ text, ranges }: { text: string; ranges: readonly BotSearc
   const styles = useThemedStyles(stylesSheet)
   const parts = splitBotSearchText(
     text,
-    ranges.filter((range) => range.start === 0 || !WORD_CHAR.test(text.charAt(range.start - 1)))
+    ranges.filter(
+      (range) =>
+        range.start === 0 ||
+        !WORD_CHAR.test(text.charAt(range.start - 1)) ||
+        UNSPACED.test(text.charAt(range.start))
+    )
   )
   const starts = parts.map((_, at) =>
     parts.slice(0, at).reduce((length, part) => length + part.text.length, 0)
