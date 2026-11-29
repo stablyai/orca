@@ -50,7 +50,9 @@ export class DaemonDrainedLegacyRetirement {
    * Before a reattach with no route yet probes legacy daemons for its owner: waits out their
    * retirement decisions in flight, then detaches any that retired (they own nothing).
    */
-  async fenceLegacyLookup(opts: Pick<PtySpawnOptions, 'sessionId' | 'isNewSession'>): Promise<void> {
+  async fenceLegacyLookup(
+    opts: Pick<PtySpawnOptions, 'sessionId' | 'isNewSession'>
+  ): Promise<void> {
     const pending =
       opts.sessionId === undefined ||
       opts.isNewSession === true ||
