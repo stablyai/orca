@@ -291,7 +291,13 @@ function PullRequestPageItem({
         ) : (
           <PullRequestPageTabs
             tab={tab}
-            onTabChange={setTab}
+            onTabChange={(nextTab) => {
+              // Why: a Fix checks request belongs to that one trip to Checks; leaving drops it.
+              if (nextTab !== 'checks') {
+                setFixChecksRequested(false)
+              }
+              setTab(nextTab)
+            }}
             workItem={displayWorkItem ?? workItem}
             displayWorkItem={displayWorkItem}
             repoPath={repoPath}
@@ -325,6 +331,7 @@ function PullRequestPageItem({
           localState={localState}
           checks={checks}
           actions={stateActions}
+          canFixChecks={Boolean(effectiveRepoId)}
           onFixChecks={() => {
             setFixChecksRequested(true)
             setTab('checks')

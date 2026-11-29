@@ -100,7 +100,8 @@ export function PullRequestPageTabs({
       />
       {/* Why: the line variant already underlines the active tab via ::after; a second border would box the trigger. */}
       <div className="flex h-[38px] shrink-0 items-end border-b border-border/60 px-6">
-        <TabsList variant="line">
+        {/* Why: pull the list left by its padding and the trigger's border and padding so the first icon sits on the page edge. */}
+        <TabsList variant="line" className="-ml-3">
           <TabsTrigger value="conversation">
             <MessageSquare className="size-3.5" />
             {t('auto.components.PullRequestPage.9e8d45700e', 'Conversation')}

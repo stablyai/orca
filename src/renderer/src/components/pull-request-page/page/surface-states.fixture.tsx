@@ -63,6 +63,8 @@ const sampleFiles: GitHubPRFile[] = [
   }
 ]
 
+const FAILING_VIEWED_PATH = 'src/sidebar/card-status.tsx'
+
 const check = (name: string, conclusion: PRCheckDetail['conclusion']): PRCheckDetail => ({
   name,
   status: 'completed',
@@ -93,6 +95,7 @@ function seedGitHub(scenario: Scenario): () => void {
       comments: [],
       headSha: 'a41c9e2',
       baseSha: '31ff0a8',
+      pullRequestId: 'fixture-pr-node',
       checks: scenario.checks ?? passingChecks,
       files: scenario.files ?? sampleFiles,
       filesUnavailable: scenario.filesUnavailable,
@@ -109,6 +112,13 @@ function seedGitHub(scenario: Scenario): () => void {
         }
         if (name === 'workItem') {
           return [name, () => Promise.resolve(item)]
+        }
+        if (name === 'setPRFileViewed') {
+          // Why: one file's write fails so the fixture shows the rollback path next to the folding path.
+          return [
+            name,
+            (args: { path: string }) => Promise.resolve(args.path !== FAILING_VIEWED_PATH)
+          ]
         }
         if (name === 'prFileContents') {
           return [

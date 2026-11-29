@@ -68,6 +68,9 @@ export function PullRequestPageHeader({
   const workspaceLabel = hasAttachedWorkspace
     ? t('auto.components.PullRequestPage.c9e7094a7b', 'Resume workspace')
     : t('auto.components.PullRequestPage.71a3c0f9d2', 'Start workspace')
+  const workspaceActionLabel = hasAttachedWorkspace
+    ? t('auto.components.PullRequestPage.a459866967', 'Resume workspace attached to PR')
+    : t('auto.components.PullRequestPage.25690a3855', 'Start workspace from PR')
   const canClose = localState !== 'closed' && stateActions.canMutateState
 
   return (
@@ -79,6 +82,7 @@ export function PullRequestPageHeader({
               type="button"
               variant="ghost"
               size="icon-toolbar"
+              className="-ml-1.5"
               onClick={onClose}
               aria-label={backLabel}
             >
@@ -104,22 +108,38 @@ export function PullRequestPageHeader({
         <Button
           type="button"
           size="toolbar"
+          className="@max-lg:hidden"
           onClick={onOpenOrUsePR}
-          aria-label={
-            hasAttachedWorkspace
-              ? t('auto.components.PullRequestPage.a459866967', 'Resume workspace attached to PR')
-              : t('auto.components.PullRequestPage.25690a3855', 'Start workspace from PR')
-          }
+          aria-label={workspaceActionLabel}
         >
           <ArrowRight className="size-3.5" />
-          <span className="@max-lg:hidden">{workspaceLabel}</span>
+          {workspaceLabel}
         </Button>
+        {/* Why: at narrow widths an unlabeled primary would outweigh the title, so it drops to a quiet icon. */}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-toolbar"
+              className="hidden @max-lg:inline-flex"
+              onClick={onOpenOrUsePR}
+              aria-label={workspaceActionLabel}
+            >
+              <ArrowRight className="size-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" sideOffset={6}>
+            {workspaceLabel}
+          </TooltipContent>
+        </Tooltip>
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <Button
               type="button"
               variant="ghost"
               size="icon-toolbar"
+              className="-mr-1.5"
               aria-label={t('auto.components.PullRequestPage.moreActions', 'More actions')}
             >
               <MoreHorizontal className="size-4" />

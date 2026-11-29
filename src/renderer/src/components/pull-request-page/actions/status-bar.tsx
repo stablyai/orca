@@ -39,12 +39,15 @@ export function PRStatusBar({
   localState,
   checks,
   actions,
+  canFixChecks,
   onFixChecks
 }: {
   item: GitHubWorkItem
   localState: GitHubWorkItem['state']
   checks: PRCheckDetail[]
   actions: PullRequestStateActions
+  /** Fix checks launches an agent in a registered repo; without one the action is unavailable. */
+  canFixChecks: boolean
   onFixChecks: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -110,6 +113,8 @@ export function PRStatusBar({
       !canMergeWithRepoContext || actions.mergePending || (!autoMerge && mergeDisabled)
     const primaryLabel =
       autoMerge?.label ?? getPullRequestMergeMethodLabel(mergeMethods.defaultMethod, t)
+    // Why: with failing checks, Fix checks is the primary and a green merge would read as safe.
+    const mergeVariant = brokenCount > 0 ? 'outline' : 'merge'
     trailing =
       chip.kind === 'conflicts' && brokenCount === 0 ? (
         <Button
@@ -124,7 +129,7 @@ export function PRStatusBar({
       ) : (
         <>
           {brokenCount > 0 ? (
-            <Button type="button" variant="outline" size="toolbar" onClick={onFixChecks}>
+            <Button type="button" size="toolbar" disabled={!canFixChecks} onClick={onFixChecks}>
               <Wrench className="size-3.5" />
               {t('auto.components.PullRequestPage.c808db1dd1', 'Fix checks')}
             </Button>
@@ -133,7 +138,7 @@ export function PRStatusBar({
             <ButtonGroup>
               <Button
                 type="button"
-                variant="merge"
+                variant={mergeVariant}
                 size="toolbar"
                 className="min-w-0"
                 disabled={primaryDisabled}
@@ -148,15 +153,20 @@ export function PRStatusBar({
                 ) : (
                   <GitMerge className="size-3.5" />
                 )}
-                <span className="truncate @max-lg:hidden">{primaryLabel}</span>
-                <span className="hidden @max-lg:inline">
-                  {t('auto.components.github.pr.merge.state.bd4f27b50e', 'Merge')}
+                {/* Why: only a plain merge may shorten to Merge; auto-merge actions keep their real name. */}
+                <span className={cn('truncate', !autoMerge && '@max-lg:hidden')}>
+                  {primaryLabel}
                 </span>
+                {autoMerge ? null : (
+                  <span className="hidden @max-lg:inline">
+                    {t('auto.components.github.pr.merge.state.bd4f27b50e', 'Merge')}
+                  </span>
+                )}
               </Button>
               <DropdownMenuTrigger asChild>
                 <Button
                   type="button"
-                  variant="merge"
+                  variant={mergeVariant}
                   size="icon-toolbar"
                   aria-label={t('auto.components.PullRequestPage.mergeOptions', 'Merge options')}
                 >

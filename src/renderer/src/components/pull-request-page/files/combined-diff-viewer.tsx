@@ -304,7 +304,9 @@ export function PRFilesCombinedDiffViewer({
     fileByPath,
     pendingViewedPaths,
     onViewedChange,
-    toggleSection
+    sectionsRef,
+    toggleSection,
+    scrollContainerRef
   })
 
   return (

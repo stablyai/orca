@@ -64,7 +64,7 @@ export function PRFilesDiffToolbar({
             type="button"
             variant="ghost"
             size="icon-toolbar"
-            className="@max-2xl:hidden"
+            className="-ml-1.5 @max-2xl:hidden"
             aria-label={fileTreeLabel}
             aria-pressed={!fileTreeCollapsed}
             onClick={() => onFileTreeCollapsedChange(!fileTreeCollapsed)}
@@ -135,6 +135,7 @@ export function PRFilesDiffToolbar({
             type="button"
             variant="ghost"
             size="icon-toolbar"
+            className="-mr-1.5"
             aria-label={t('auto.components.PullRequestPage.diffOptions', 'Diff options')}
           >
             <MoreHorizontal className="size-4" />
