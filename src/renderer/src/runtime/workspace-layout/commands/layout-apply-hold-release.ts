@@ -45,6 +45,7 @@ export function drawnTabHolds(worktreeId: string, command: WindowLayoutCommand):
     // Renames, tab moves, and group splits are main-first: the window draws them from main's frame.
     case 'renameTab':
     case 'moveTab':
+    case 'moveTabs':
     case 'splitGroup':
     case 'openBrowserTab':
     case 'openBrowserPage':

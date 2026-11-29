@@ -28,6 +28,7 @@ export type WindowLayoutCommand =
         | { type: 'moveTabToWorkspace' }
         | { type: 'renameEditorFiles' }
         | { type: 'createEmptyGroup' | 'closeEmptyGroup' }
+        | { type: 'moveTabs' }
         | { type: 'setDefaultTabsApplied' | 'applyDefaultTabs' }
       ))
 
@@ -67,7 +68,9 @@ export async function applyWindowLayoutCommand(
       ? (command.tabId ?? null)
       : command.type === 'closeTabs'
         ? command.tabIds[0]
-        : null
+        : command.type === 'moveTabs'
+          ? command.moves[0]!.tabId
+          : null
   const hostIds = hostIdsFor(command.workspace, routedTabId)
   // Paired servers keep mirrored layout until they advertise ownership.
   if (!hostIds[0] || parseExecutionHostId(hostIds[0])?.kind === 'runtime') {

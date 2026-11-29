@@ -120,12 +120,19 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('reorderUnifiedTabs main-first', () =>
     for (const id of ['t1', 't2', 't3']) {
       expect(isDrawnTabHeld(WT, id)).toBe(false)
     }
-    expect(layoutApplyTestTransport.sentOfType('moveTab')).toMatchObject([
-      { type: 'moveTab', tabId: 't3', toGroupId: GROUP, index: 0, afterTabId: null },
-      { type: 'moveTab', tabId: 't2', toGroupId: GROUP, index: 1, afterTabId: 't3' }
+    // One reorder, one command: main writes and draws it once.
+    expect(layoutApplyTestTransport.sentOfType('moveTab')).toEqual([])
+    expect(layoutApplyTestTransport.sentOfType('moveTabs')).toMatchObject([
+      {
+        type: 'moveTabs',
+        toGroupId: GROUP,
+        moves: [
+          { tabId: 't3', index: 0, afterTabId: null },
+          { tabId: 't2', index: 1, afterTabId: 't3' }
+        ]
+      }
     ])
 
-    layoutApplyTestTransport.answerPending({ ok: false, code: 'tab_not_found' })
     layoutApplyTestTransport.answerPending({ ok: false, code: 'tab_not_found' })
     await main!.settle()
 
@@ -134,7 +141,6 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('reorderUnifiedTabs main-first', () =>
     store.getState().reorderUnifiedTabs(GROUP, ['t3', 't2', 't1'], { recordInteraction: false })
     expect(isDrawnTabHeld(WT, 't3')).toBe(false)
     layoutApplyTestTransport.answerWith('apply')
-    layoutApplyTestTransport.answerPending()
     layoutApplyTestTransport.answerPending()
     await main!.settle()
 

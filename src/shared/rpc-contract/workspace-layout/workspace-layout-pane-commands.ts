@@ -61,6 +61,22 @@ export function buildWorkspaceLayoutPaneCommands() {
     isPinned: z.boolean().optional()
   })
 
+  /** A reorder of one group: each step is a `moveTab` into it, applied in order in one write. */
+  const MoveTabsCommand = z.object({
+    type: z.literal('moveTabs'),
+    workspace,
+    toGroupId: z.string().min(1),
+    moves: z
+      .array(
+        z.object({
+          tabId,
+          index: z.number().int().nonnegative(),
+          afterTabId: z.union([z.string().min(1), z.null()]).optional()
+        })
+      )
+      .min(1)
+  })
+
   /** Main mints the new group's id, or moves a lone tab's group whole. */
   const SplitGroupCommand = z.object({
     type: z.literal('splitGroup'),
@@ -165,6 +181,7 @@ export function buildWorkspaceLayoutPaneCommands() {
     MovePaneCommand,
     SetChatPaneCommand,
     MoveTabCommand,
+    MoveTabsCommand,
     SplitGroupCommand,
     CreateEmptyGroupCommand,
     CloseEmptyGroupCommand,

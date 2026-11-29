@@ -62,6 +62,7 @@ export type WindowLayoutCommand =
       afterTabId?: string | null
       isPinned?: boolean
     }
+  | Omit<CommandOf<'moveTabs'>, 'workspace'>
   | { type: 'splitGroup'; tabId: string; besideGroupId: string; direction: GroupSide }
   | { type: 'createEmptyGroup'; groupId: string; split: NewGroupSplit }
   | { type: 'closeEmptyGroup'; groupId: string }
