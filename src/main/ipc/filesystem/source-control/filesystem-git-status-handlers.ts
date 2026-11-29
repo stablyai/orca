@@ -1,6 +1,5 @@
 import { ipcMain } from 'electron'
-import { registerLazyIpcHandleGroup } from '../../lazy-ipc-handle-group'
-import { registerFilesystemGitAbortHandlers } from './filesystem-git-abort-handlers'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type {
   GitConflictOperation,
   GitStagingArea,
@@ -40,37 +39,14 @@ import {
   wslDistroForPath
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
-const FILESYSTEM_GIT_HISTORY_CHANNELS = ['git:refs', 'git:history', 'git:blame'] as const
-const FILESYSTEM_GIT_AT_RISK_CHANNELS = [
-  'git:atRiskLocalFiles',
-  'git:cancelAtRiskLocalFiles'
-] as const
-const FILESYSTEM_GIT_REBASE_CHANNELS = ['git:continueRebase', 'git:rebaseAutoStash'] as const
-
-export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerContext): void {
+export async function registerFilesystemGitStatusHandlers(
+  context: FilesystemHandlerContext,
+  ipc: IpcHandleRegistrar = ipcMain
+): Promise<void> {
   const { store, gitStatusCancellations } = context
-  for (const channel of [
-    ...FILESYSTEM_GIT_HISTORY_CHANNELS,
-    ...FILESYSTEM_GIT_AT_RISK_CHANNELS,
-    ...FILESYSTEM_GIT_REBASE_CHANNELS
-  ]) {
-    ipcMain.removeHandler(channel)
-  }
-  registerLazyIpcHandleGroup(FILESYSTEM_GIT_HISTORY_CHANNELS, async (ipc) => {
-    const { registerFilesystemGitHistoryHandlers } =
-      await import('./filesystem-git-history-handlers')
-    registerFilesystemGitHistoryHandlers(context, ipc)
-  })
-  registerLazyIpcHandleGroup(FILESYSTEM_GIT_AT_RISK_CHANNELS, async (ipc) => {
-    const { registerFilesystemGitAtRiskLocalFilesHandlers } =
-      await import('./filesystem-git-at-risk-local-files-handlers')
-    registerFilesystemGitAtRiskLocalFilesHandlers(context, ipc)
-  })
-  registerLazyIpcHandleGroup(FILESYSTEM_GIT_REBASE_CHANNELS, async (ipc) => {
-    const { registerFilesystemGitRebaseHandlers } = await import('./filesystem-git-rebase-handlers')
-    registerFilesystemGitRebaseHandlers(context, ipc)
-  })
-  ipcMain.handle(
+  const { registerFilesystemGitHistoryHandlers } = await import('./filesystem-git-history-handlers')
+  registerFilesystemGitHistoryHandlers(context, ipc)
+  ipc.handle(
     'git:status',
     async (
       event,
@@ -137,18 +113,18 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
     }
   )
 
-  ipcMain.handle('git:cancelStatus', (event, args: { requestToken: string }): void => {
+  ipc.handle('git:cancelStatus', (event, args: { requestToken: string }): void => {
     gitStatusCancellations.cancel(event, args.requestToken)
   })
 
-  ipcMain.handle(
+  ipc.handle(
     'git:setStatusUpstreamRefWatch',
     (_event, args: GitStatusUpstreamRefWatchRequest): Promise<void> =>
       applyGitStatusUpstreamRefWatchRequest(store, args)
   )
 
   // Parent status exposes only gitlinks; read inner changes from each submodule worktree.
-  ipcMain.handle(
+  ipc.handle(
     'git:submoduleStatus',
     async (
       _event,
@@ -174,7 +150,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:checkIgnored',
     async (
       _event,
@@ -195,7 +171,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:findHugeFoldersToIgnore',
     async (_event, args: { worktreePath: string }): Promise<string[]> =>
       readWorktreeGitUnlessWslStopped(store, args.worktreePath, false, (worktreePath, gitOptions) =>
@@ -203,7 +179,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
       )
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:appendGitignore',
     async (_event, args: { worktreePath: string; folderName: string }): Promise<boolean> => {
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
@@ -212,7 +188,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
   )
 
   // Filesystem probes clear inactive-worktree conflict badges without a full Git status.
-  ipcMain.handle(
+  ipc.handle(
     'git:conflictOperation',
     async (
       _event,
@@ -231,7 +207,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:mutationInFlight',
     async (
       _event,
@@ -248,9 +224,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
     }
   )
 
-  registerFilesystemGitAbortHandlers(context)
-
-  ipcMain.handle(
+  ipc.handle(
     'git:diff',
     async (
       _event,

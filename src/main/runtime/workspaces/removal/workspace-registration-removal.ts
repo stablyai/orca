@@ -25,7 +25,7 @@ import {
   PERFORCE_COPY_GENERIC_REMOVAL_MESSAGE
 } from '../../../../shared/worktree/perforce-copy-worktree'
 import { getRuntimeFolderWorkspaceRootId } from '../catalog/runtime-folder-workspace'
-import { killAllProcessesForWorktree } from './worktree-teardown'
+import { killAllProcessesForWorktree } from './lazy-worktree-teardown'
 import { teardownFolderWorkspacePtys } from './folder-workspace-pty-teardown'
 import { teardownStops } from './owned-session-teardown-policy'
 
