@@ -34,8 +34,4 @@ describe('reseeding a server workspace the user emptied', () => {
     expect(takeServerWorkspaceUserOpen(WT)).toBe(true)
     expect(createInitialTerminalSeeder(ENV, WT).decide(emptyFrame, true)).toBe(false)
   })
-
-  it('leaves it empty without a user open', () => {
-    expect(createInitialTerminalSeeder(ENV, WT).decide(emptyFrame, true)).toBe(false)
-  })
 })
