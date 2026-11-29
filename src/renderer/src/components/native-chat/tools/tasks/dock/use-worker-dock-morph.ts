@@ -74,24 +74,43 @@ export function useWorkerDockMorph({
     }
     const element = card.current
     const settle = () => setPhase('idle')
-    // A fold ends when its width lands: the transition starts a frame or more after the commit, so
-    // a 280ms timer from the commit released the width short of its end, and the release eased
-    // through the rest again. The timer only covers a fold whose width never transitions (an
-    // unchanged width, or a hidden window that draws no frames).
-    const landed = (event: TransitionEvent) => {
-      if (event.target === element && event.propertyName === 'width') {
-        settle()
+    // A fold ends at FOLD_MS, unless its width is still moving: that transition starts a frame or
+    // more after the commit (later again when a label change re-aims it), and releasing the width
+    // short of its end eased through the rest a second time. A fold whose width never transitions
+    // (an unchanged width, a hidden window drawing no frames) still ends at FOLD_MS.
+    let moving = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const wait = (ms: number, done: () => void) => {
+      clearTimeout(timer)
+      timer = setTimeout(done, ms)
+    }
+    const ownWidth = (event: TransitionEvent) =>
+      event.target === element && event.propertyName === 'width'
+    const run = (event: TransitionEvent) => {
+      moving ||= ownWidth(event)
+    }
+    const stop = (event: TransitionEvent) => {
+      if (ownWidth(event)) {
+        moving = false
       }
     }
+    const landed = (event: TransitionEvent) => ownWidth(event) && settle()
     const folding = phase === 'folding' && !reduced
     if (folding) {
+      element?.addEventListener('transitionrun', run)
+      element?.addEventListener('transitioncancel', stop)
       element?.addEventListener('transitionend', landed)
     }
     // Reduced motion folds and opens at once, so nothing waits on a motion that does not run.
-    const timer = setTimeout(settle, reduced ? 0 : phase === 'entering' ? ENTER_MS : FOLD_MS * 2)
+    wait(reduced ? 0 : phase === 'entering' ? ENTER_MS : FOLD_MS, () =>
+      // Still moving: its end settles it; the cap covers a window hidden mid-fold.
+      moving ? wait(FOLD_MS * 2, settle) : settle()
+    )
     return () => {
       clearTimeout(timer)
       if (folding) {
+        element?.removeEventListener('transitionrun', run)
+        element?.removeEventListener('transitioncancel', stop)
         element?.removeEventListener('transitionend', landed)
       }
     }
