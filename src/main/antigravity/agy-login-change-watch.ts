@@ -76,8 +76,25 @@ async function storeContents(
   return { contents: file ? `${file.ino}:${file.size}:${file.mtimeMs}` : 'none', uncertain: false }
 }
 
-// Checks run one after another, so a slow read can't record an older state over a newer one.
-let checking: Promise<void> = Promise.resolve()
+// Checks run one after another, so a slow read can't record an older state over a newer one; a
+// change while one runs leaves one more to follow it.
+let checking = false
+let checkAgain = false
+
+function check(): void {
+  if (checking) {
+    checkAgain = true
+    return
+  }
+  checking = true
+  void publishChanges().finally(() => {
+    checking = false
+    if (checkAgain) {
+      checkAgain = false
+      check()
+    }
+  })
+}
 
 async function publishChanges(): Promise<void> {
   const at = generation
@@ -115,7 +132,7 @@ function changed(store: AgyLoginStore): void {
   }
   settle = setTimeout(() => {
     settle = null
-    checking = checking.then(publishChanges)
+    check()
   }, SETTLE_MS)
   settle.unref?.()
 }
@@ -139,7 +156,7 @@ async function attach(store: AgyLoginStore, home: string): Promise<void> {
       }
       if (folder) {
         const watcher = watchFolder(store, home, target, folder.ino)
-        if (watcher) {
+        if (watcher && watcher !== 'gone') {
           watchers.set(dir, watcher)
           if (target !== dir && !unwatchable) {
             // The next folder down may have appeared after the read above, before this watch.
@@ -151,7 +168,7 @@ async function attach(store: AgyLoginStore, home: string): Promise<void> {
           }
           return
         }
-        unwatchable = true
+        unwatchable ||= watcher === null
       }
       if (target === home || dirname(target) === target) {
         return
@@ -182,7 +199,7 @@ function watchFolder(
   home: string,
   target: string,
   folder: number
-): FSWatcher | null {
+): FSWatcher | 'gone' | null {
   const { dir, file } = store
   // The entry under `target` that leads to the store: the store file itself once `target` is `dir`.
   const next = target === dir ? file : relative(target, dir).split(sep)[0]
@@ -208,8 +225,9 @@ function watchFolder(
         )
       }
     })
-  } catch {
-    return null
+  } catch (error) {
+    // Removed since it was read, rather than unwatchable.
+    return error instanceof Error && 'code' in error && error.code === 'ENOENT' ? 'gone' : null
   }
   // Windows reports a removed folder as a watch error: watch again shortly.
   watcher.on('error', () => {
