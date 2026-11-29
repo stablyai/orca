@@ -1,13 +1,14 @@
 import { useSyncExternalStore } from 'react'
 import type { NativeChatComposerNotice } from '../../composer/controls/native-chat-composer-notice'
 
-// The one line a chat's message box shows when a viewer's notes couldn't be added to it. In the
+// The line a chat's message box shows when a viewer's notes couldn't be added to it. In the
 // message box rather than a corner toast, so it sits beside what it talks about. It stays until
-// dismissed or replaced: the user must not miss it, even when they come back to the chat later.
+// dismissed: the user must not miss it, even when they come back to the chat later. A later loss
+// adds to the line rather than replacing it, so every loss not yet dismissed is named.
 
 type NotesNotice = { text: string }
 
-const notices = new Map<string, NotesNotice>()
+const notices = new Map<string, readonly NotesNotice[]>()
 const listeners = new Map<string, Set<() => void>>()
 
 function notify(scopeKey: string): void {
@@ -16,17 +17,25 @@ function notify(scopeKey: string): void {
   }
 }
 
-/** Shows `text` in the chat's message box, replacing any earlier notes line. */
+/** Adds `text` to the chat's notes line, after any loss not yet dismissed. */
 export function showNativeChatNotesNotice(scopeKey: string, notice: NotesNotice): void {
-  notices.set(scopeKey, notice)
+  notices.set(scopeKey, [...(notices.get(scopeKey) ?? []), notice])
   notify(scopeKey)
 }
 
-/** Removes the line, only while it is still `notice`, so a newer line survives. */
-function dismissNativeChatNotesNotice(scopeKey: string, notice: NotesNotice): void {
-  if (notices.get(scopeKey) === notice && notices.delete(scopeKey)) {
-    notify(scopeKey)
+/** Removes the losses the line showed, so one added since it was shown survives. */
+function dismissNativeChatNotesNotice(scopeKey: string, shown: readonly NotesNotice[]): void {
+  const held = notices.get(scopeKey) ?? []
+  const left = held.filter((notice) => !shown.includes(notice))
+  if (left.length === held.length) {
+    return
   }
+  if (left.length > 0) {
+    notices.set(scopeKey, left)
+  } else {
+    notices.delete(scopeKey)
+  }
+  notify(scopeKey)
 }
 
 function subscribe(scopeKey: string, listener: () => void): () => void {
@@ -41,30 +50,31 @@ function subscribe(scopeKey: string, listener: () => void): () => void {
   }
 }
 
-const cached = new Map<NotesNotice, NativeChatComposerNotice>()
+const cached = new Map<readonly NotesNotice[], NativeChatComposerNotice>()
 
 /** The chat's notes line as a message-box notice, or null. */
 export function useNativeChatNotesNotice(
   scopeKey: string | undefined
 ): NativeChatComposerNotice | null {
-  const notice = useSyncExternalStore(
+  const held = useSyncExternalStore(
     (listener) => (scopeKey ? subscribe(scopeKey, listener) : () => {}),
     () => (scopeKey ? (notices.get(scopeKey) ?? null) : null)
   )
-  if (!notice || !scopeKey) {
+  if (!held || !scopeKey) {
     return null
   }
   // One notice object per line, so the message box doesn't re-render it as new.
-  let shown = cached.get(notice)
+  let shown = cached.get(held)
   if (!shown) {
     shown = {
       key: 'native-chat-notes',
       kind: 'attachment',
-      text: notice.text,
-      onDismiss: () => dismissNativeChatNotesNotice(scopeKey, notice)
+      // The same loss twice (two viewers of one image) is named once.
+      text: [...new Set(held.map(({ text }) => text))].join(' '),
+      onDismiss: () => dismissNativeChatNotesNotice(scopeKey, held)
     }
     cached.clear()
-    cached.set(notice, shown)
+    cached.set(held, shown)
   }
   return shown
 }

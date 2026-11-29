@@ -141,8 +141,15 @@ export function NativeChatMediaNotesPanel({
               {t('components.native-chat.notes.undo', 'Undo')}
             </Button>
           ) : status.kind === 'error' && status.discard ? (
-            // Closes without these notes: the only way they are dropped.
-            <Button type="button" variant="media-paper-ghost" size="xs" onClick={status.discard}>
+            // Closes without these notes: the only way they are dropped. Waits while Close is
+            // adding them again (still focusable, so focus isn't dropped).
+            <Button
+              type="button"
+              variant="media-paper-ghost"
+              size="xs"
+              aria-disabled={editor.locked || undefined}
+              onClick={status.discard}
+            >
               {t('components.native-chat.notes.discard', 'Discard')}
             </Button>
           ) : null}

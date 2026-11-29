@@ -11,6 +11,7 @@ import {
 } from '../../drafts/native-chat-composer-draft-store'
 import { slicePromptDocument } from '../../composer/editor/native-chat-prompt-document-text'
 import { removeImageWithReferences } from '../../composer/editor/native-chat-composer-image-references'
+import { imageReferenceToken } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
 import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
 import { drawNativeChatNotesImage } from './native-chat-media-notes-draw'
 import {
@@ -101,8 +102,9 @@ export function nativeChatNotesBlockedIn(
  *  message (journaled like any text the message box takes back). Nothing half-added: a failure takes
  *  back the images already attached and the text, and the notes stay in the viewer. Before each
  *  image and before the text, the chat's shown message box is found again: one that went, was
- *  replaced or hidden takes nothing more, and the one still there is asked whether it takes notes
- *  now, as that may change while the images are prepared. */
+ *  replaced, hidden or now shows another draft (a new-chat box reused for another chat) takes
+ *  nothing more, and the one still there is asked whether it takes notes now, as that may change
+ *  while the images are prepared. */
 export async function attachNativeChatNotes(args: {
   composer: NativeChatNotesComposer
   mediaName: string
@@ -115,10 +117,13 @@ export async function attachNativeChatNotes(args: {
   const beforeText = readNativeChatComposerDraft(composer.scopeKey).text
   const groups = groupNativeChatNotesByFrame(args.notes)
   const ids: string[] = []
-  /** The same message box, as it is now (its handle is replaced as it re-renders). */
+  const own: NativeChatNotesOwnWrites = { words: beforeText, others: false }
+  const words = (): string => readNativeChatComposerDraft(composer.scopeKey).text
+  /** The same message box showing the same draft, as it is now (its handle is replaced as it
+   *  re-renders). */
   const stillTaking = (): NativeChatComposerHandle => {
     const now = root?.isConnected ? nativeChatNotesComposer(root) : null
-    if (now?.element !== composer.element) {
+    if (now?.element !== composer.element || now.scopeKey !== composer.scopeKey) {
       throw new NativeChatNotesBlockedError('unavailable')
     }
     const blocked = nativeChatNotesBlockedIn(now)
@@ -144,6 +149,7 @@ export async function attachNativeChatNotes(args: {
           if (!attach) {
             throw new Error('This message box cannot take images.')
           }
+          own.others ||= words() !== own.words
           return await attach(image)
         } finally {
           drawable.release?.()
@@ -151,11 +157,23 @@ export async function attachNativeChatNotes(args: {
       })
       // A chat that can't take images keeps no image, and so no notes text either.
       if (!id || !nativeChatNotesStillInDraft(composer.scopeKey, [id])) {
+        // The box switched drafts while the copy was saved, and it landed in the one shown now: it
+        // goes from there too.
+        const shown = composer.element.dataset.nativeChatComposerScope
+        if (
+          id &&
+          shown &&
+          shown !== composer.scopeKey &&
+          nativeChatNotesStillInDraft(shown, [id])
+        ) {
+          removeImageWithReferences(shown, null, id)
+        }
         // A box that stopped taking notes meanwhile says why, rather than that the image failed.
         stillTaking()
         throw new Error('The marked image could not be attached.')
       }
       ids.push(id)
+      noteOwnChip(own, words(), id)
     }
     stillTaking()
     const precise = nativeChatNoteTimesNeedTenths(args.notes)
@@ -164,6 +182,7 @@ export async function attachNativeChatNotes(args: {
       .join('\n\n')
     // Always its own text after the message, even when the message already ends in the same words
     // (the same notes added twice): each marked image has its notes beside it.
+    own.beforeNotes = readNativeChatComposerDraft(composer.scopeKey)
     const durable = appendToNativeChatComposerDraft(
       composer.scopeKey,
       { text },
@@ -172,6 +191,7 @@ export async function attachNativeChatNotes(args: {
       true
     )
     added = { ids, text }
+    own.afterNotes = words()
     // Not journaled, the words could be lost to a crash before the draft is saved: they stay in the
     // viewer instead, as a hand-back keeps its source when its destination isn't durable.
     if (!durable) {
@@ -180,37 +200,70 @@ export async function attachNativeChatNotes(args: {
     return added
   } catch (error) {
     // With no text added yet, only the images (and the blank line a chip added) go.
-    takeOutNativeChatNotesHandOff(composer.scopeKey, added ?? { ids, text: '' }, beforeText)
+    takeOutNativeChatNotesHandOff(composer.scopeKey, added ?? { ids, text: '' }, beforeText, own)
     throw error
   }
+}
+
+/** What the hand-off itself wrote, so taking it back touches nothing anyone else wrote meanwhile.
+ *  `words`: the draft's words as the hand-off last left them; `others`: someone else wrote since it
+ *  began; `beforeNotes`/`afterNotes`: the draft around appending the notes text. */
+type NativeChatNotesOwnWrites = {
+  words: string
+  others: boolean
+  beforeNotes?: Pick<ReturnType<typeof readNativeChatComposerDraft>, 'text' | 'document'>
+  afterNotes?: string
+}
+
+/** A marked image's chip landed: the words are the hand-off's own when they are the last ones it
+ *  left with only the chip (and the spaces or blank line around it) added. */
+function noteOwnChip(own: NativeChatNotesOwnWrites, now: string, id: string): void {
+  const token = imageReferenceToken(id)
+  const at = now.indexOf(token)
+  own.others ||=
+    at === -1 ||
+    !now.startsWith(own.words) ||
+    now.slice(own.words.length, at).trim() !== '' ||
+    !['', ' '].includes(now.slice(at + token.length))
+  own.words = now
 }
 
 /** Takes one hand-off's own additions out of the draft, its notes text after the message and its
  *  marked images, leaving everything else (any typing, a filled image, the editor's document) as
  *  it is. `beforeText`: the words before the hand-off, so the blank line a chip added after them
- *  goes with the chip. */
+ *  goes with the chip, unless someone else wrote meanwhile (`own`), whose spaces then stay. */
 export function takeOutNativeChatNotesHandOff(
   scopeKey: string,
   added: NativeChatNotesAdded,
-  beforeText: string
+  beforeText: string,
+  own?: NativeChatNotesOwnWrites
 ): void {
-  // Whitespace the message box put after the notes text goes with it.
-  const words = readNativeChatComposerDraft(scopeKey).text.trimEnd()
-  const text = !added.text
-    ? null
-    : words === added.text
-      ? ''
-      : words.endsWith(`\n\n${added.text}`)
-        ? words.slice(0, words.length - added.text.length - 2)
-        : null
-  if (text !== null) {
-    setDraftWords(scopeKey, text)
+  const current = readNativeChatComposerDraft(scopeKey).text
+  if (added.text && own?.beforeNotes && current === own.afterNotes) {
+    // Nothing written since the notes text: the draft goes back to just before it, with the spaces
+    // that appending trimmed from the end of the message.
+    const { text, document } = own.beforeNotes
+    updateNativeChatComposerDraft(scopeKey, { text, document }, 'immediate')
+  } else {
+    // Whitespace the message box put after the notes text goes with it.
+    const words = current.trimEnd()
+    const text = !added.text
+      ? null
+      : words === added.text
+        ? ''
+        : words.endsWith(`\n\n${added.text}`)
+          ? words.slice(0, words.length - added.text.length - 2)
+          : null
+    if (text !== null) {
+      setDraftWords(scopeKey, text)
+    }
   }
   for (const id of added.ids) {
     removeImageWithReferences(scopeKey, null, id)
   }
   const left = readNativeChatComposerDraft(scopeKey).text
   if (
+    !own?.others &&
     left !== beforeText &&
     left.startsWith(beforeText) &&
     left.slice(beforeText.length).trim() === ''
