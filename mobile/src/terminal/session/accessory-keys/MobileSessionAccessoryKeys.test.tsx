@@ -219,7 +219,7 @@ it('gives the sheet the rest of the key row, without its own ⋯, Paste or custo
   ])
 })
 
-it('keeps the scrolling row as it was for tablets and the page build', () => {
+it('keeps the scrolling row as it was for tablets', () => {
   const root = render(fakeController().controller, 'row')
   expect(labels(root)).toEqual([
     'Escape',

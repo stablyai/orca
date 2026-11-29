@@ -86,7 +86,7 @@ function sheetProps(besideRail: boolean, phoneBar: boolean) {
   return tree!.root.find((node) => node.type === 'Sheet').props
 }
 
-it('keeps the sheet as it was for tablets and the page build', () => {
+it('keeps the sheet as it was for tablets', () => {
   const props = sheetProps(false, false)
   expect(props.showClose).toBe(false)
   expect(props.keyRow).toBeNull()

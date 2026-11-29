@@ -75,9 +75,9 @@ function shortcutName(t: Translate, id: string): string | null {
 type TerminalMoreKeysSheetProps = {
   /** Keys the current row already shows, which the sheet leaves out. */
   readonly rowKeyIds: ReadonlySet<string>
-  /** The native phone's scrolling key row, shown first; null where the dock shows it. */
+  /** The phone's scrolling key row, shown first; null where the dock shows it. */
   readonly keyRow: ReactNode
-  /** A ✕ in the header, for the native phone's fixed bar. */
+  /** A ✕ in the header, for the phone's fixed bar. */
   readonly showClose: boolean
   readonly visible: boolean
   readonly onClose: () => void

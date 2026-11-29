@@ -32,7 +32,7 @@ export function MobileTerminalMoreKeysSheet({
   visible: boolean
   /** Opened from the Duo's side rail, which shows its own set of keys. */
   besideRail: boolean
-  /** Opened from the native phone's fixed bar: the sheet holds the rest of the key row and a ✕. */
+  /** Opened from the phone's fixed bar: the sheet holds the rest of the key row and a ✕. */
   phoneBar: boolean
   onClose: () => void
 }) {

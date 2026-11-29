@@ -50,8 +50,8 @@ const PHONE_BAR_ARROWS = [builtIn('arrowUp'), builtIn('arrowDown')]
 const ENTER_KEY = builtIn('enter')
 
 /**
- * `row`: the scrolling key row above the live input (tablets, the page build), then ⋯ for the rest.
- * `phoneBar`: the native phone's fixed bar, ↑ ↓ Paste Enter More, each a full-size target.
+ * `row`: the scrolling key row above the live input on tablets, then ⋯ for the rest.
+ * `phoneBar`: the installed app's fixed bar on a phone, ↑ ↓ Paste Enter More, each a full-size target.
  * `sheet`: the scrolling row inside ⋯ on the phone, without its own ⋯.
  */
 export type TerminalAccessoryKeysVariant = 'row' | 'phoneBar' | 'sheet'
@@ -225,7 +225,7 @@ export function MobileSessionAccessoryKeys({
             key={key.id}
             style={barKeyStyle(styles.phoneBarArrow)}
             {...builtInPressProps(key)}
-            // Native only: the page's <button> double-send guard on held keys does not apply here.
+            // The bar's held arrows are buttons too; the wider row leaves them unroled for the browser's <button> double send.
             accessibilityRole="button"
           >
             <Text style={styles.keyText}>{key.label}</Text>
