@@ -1,6 +1,6 @@
 import { watch, type FSWatcher } from 'node:fs'
 import { stat } from 'node:fs/promises'
-import { dirname, join, relative, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { getAntigravityWindowsHome } from './native-windows-credentials'
 import { readAntigravityMacOSCredentialRevision } from './native-macos-credentials'
@@ -150,7 +150,8 @@ async function attach(store: AgyLoginStore, home: string): Promise<void> {
     let unwatchable = false
     // The home folder itself is never watched: every write in it would wake the watch. Until agy
     // makes its folder there, its first login shows on a sign-in's own re-read, Refresh or reopen.
-    while (target !== home && dirname(target) !== target) {
+    const homeDir = resolve(home)
+    while (resolve(target) !== homeDir && dirname(target) !== target) {
       // Read before watching: a folder replaced after this read is caught by its next event.
       const folder = await stat(target).catch(() => null)
       if (at !== generation) {

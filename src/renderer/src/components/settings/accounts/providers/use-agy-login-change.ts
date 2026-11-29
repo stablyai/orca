@@ -138,6 +138,12 @@ export function useAgyLoginChange(
     }
   })
   const login = useAgyLoginRevision(owner, follow, visible)
+  // Whether this host has answered on the stream: one that never has (an older host, WSL rows)
+  // gives an unnamed login a fixed key instead of waiting on a count.
+  const [streamedOnce, setStreamedOnce] = useState(false)
+  if (login !== null && !streamedOnce) {
+    setStreamedOnce(true)
+  }
   // Every stream's first frame reads too: it comes once the host watches, so a change between the
   // rows' first read and the watch starting isn't missed.
   useEffect(() => {
@@ -147,7 +153,10 @@ export function useAgyLoginChange(
     }
   }, [login])
   // The stream's count, without which stream it came on, so a reconnect isn't a change.
-  useOnLaterChange(loginKey(state, login?.split(':')[1] ?? null), loginChanged)
+  useOnLaterChange(
+    loginKey(state, streamedOnce ? (login?.split(':')[1] ?? null) : ''),
+    loginChanged
+  )
   const left = expiresIn(state)
   const shownLogin = state?.currentAccount ?? null
   // When the host answered: a window shown again counts down from then, not afresh.

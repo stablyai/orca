@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
 import { AntigravityLoginUnsubscribeParams } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
 import {
@@ -47,12 +48,15 @@ export const ANTIGRAVITY_LOGIN_METHODS = [
       if (stream.isClosed()) {
         return
       }
-      const following = followAgyLoginChanges((loginRevision) => emit({ loginRevision }))
+      // Names this follow, so a client whose connection replays the subscription, or that reaches a
+      // restarted host, sees a new follow rather than an old count.
+      const followId = randomUUID()
+      const following = followAgyLoginChanges((loginRevision) => emit({ loginRevision, followId }))
       dispose = following.release
       // The first frame comes once a change would be seen, so a read after it misses none.
       await following.ready
       if (!stream.isClosed()) {
-        emit({ loginRevision: agyLoginRevision() })
+        emit({ loginRevision: agyLoginRevision(), followId })
       }
     }
   }),

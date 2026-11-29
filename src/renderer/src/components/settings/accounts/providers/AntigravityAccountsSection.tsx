@@ -143,6 +143,8 @@ export function AntigravityAccountsSection({
       }
     }
     const read = ++reads.current.issued
+    // The rows weren't loaded: a read that loads them answers the error that said so.
+    const loadFailed = state === null
     try {
       if (action === 'Select' && accountId) {
         const previous = state
@@ -166,7 +168,11 @@ export function AntigravityAccountsSection({
         }
         return
       }
-      apply(read, await callAntigravityAccounts(owner, target, action, accountId))
+      const next = await callAntigravityAccounts(owner, target, action, accountId)
+      apply(read, next)
+      if (action === 'List' && loadFailed && next && mounted.current) {
+        setError(null)
+      }
     } catch (cause) {
       if (action === 'Select') {
         announceAntigravityAccountSwitchFailure(cause)

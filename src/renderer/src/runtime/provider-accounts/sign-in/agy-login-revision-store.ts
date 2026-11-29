@@ -5,19 +5,28 @@ import { subscribeAntigravityLoginChanges } from './runtime-antigravity-accounts
 const hostKey = (owner: RuntimeClientTarget): string =>
   owner.kind === 'local' ? '' : owner.environmentId
 
-const frameRevision = (result: unknown): number | null =>
-  typeof result === 'object' &&
-  result !== null &&
-  'loginRevision' in result &&
-  typeof result.loginRevision === 'number'
-    ? result.loginRevision
-    : null
+const frameLogin = (result: unknown): { revision: number; followId: string | null } | null => {
+  if (
+    typeof result !== 'object' ||
+    result === null ||
+    !('loginRevision' in result) ||
+    typeof result.loginRevision !== 'number'
+  ) {
+    return null
+  }
+  const followId =
+    'followId' in result && typeof result.followId === 'string' ? result.followId : null
+  return { revision: result.loginRevision, followId }
+}
 
 let opened = 0
+// Orders every frame this renderer accepts: a stream a connection replays, or a restarted host,
+// can send a count no higher than before, which is still news.
+let frames = 0
 
 /** Per host, how many times agy's stored login has changed; one stream however many rows follow,
- *  opened again after a lost connection. `login` names the stream and its count, so a reopened
- *  stream, which can't say what changed while it was closed, reads as a change. */
+ *  opened again after a lost connection. `login` names the host's follow and its count, so a follow
+ *  that starts again, which can't say what changed meanwhile, reads as a change. */
 export const agyLoginRevisions = createRevisionedHostStateStore<
   RuntimeClientTarget,
   { revision: number; login: string }
@@ -30,9 +39,12 @@ export const agyLoginRevisions = createRevisionedHostStateStore<
     return subscribeAntigravityLoginChanges(owner, {
       ...handlers,
       onEvent: (result, runtimeId) => {
-        const revision = frameRevision(result)
-        if (revision !== null) {
-          handlers.onEvent({ revision, login: `${stream}:${revision}` }, runtimeId)
+        const frame = frameLogin(result)
+        if (frame) {
+          handlers.onEvent(
+            { revision: ++frames, login: `${frame.followId ?? stream}:${frame.revision}` },
+            runtimeId
+          )
         }
       }
     })
