@@ -26,6 +26,7 @@ export const WORKTREE_SET_COMMAND_SPEC: CommandSpec = {
   notes: [
     'Workspace status ids match the board columns (defaults: todo, in-progress, in-review, completed); custom statuses use their configured id.',
     'Pass --comment "" (or --comment=) to clear the comment.',
+    'Pass --display-name "" (or --display-name=) to return a worktree\'s name to automatic, following its branch.',
     'Pass --linear-issue null to clear the Linear issue link.',
     "--parent-worktree is looked up in the worktree's own environment; add --parent-environment <local|environment-id> for a parent in another environment. No other environment is searched.",
     'Pass --pr null, --gitlab-issue null, or --gitlab-mr null to clear only the matching link.',

@@ -22,6 +22,8 @@ Every key an app theme may set in `tokens` (see [plugin themes](plugin-themes.md
 | `--accent` | Hover and selected fills | no | `--foreground` mixed 12% into `--background` |
 | `--accent-foreground` | Text on `--accent` | no | same as `--foreground` |
 | `--border` | Borders and separators | no | `--foreground` mixed 16% into `--background` |
+| `--floating-border` | Outlines of menus, popovers, select lists, hover cards, dialogs, sheets and the command palette | no | same as `--border` |
+| `--menu-separator` | Separator lines inside menus and menu-style command lists | no | same as `--border` |
 | `--input` | Input borders | no | same as `--border` |
 | `--ring` | Focus rings | no | same as `--primary` |
 | `--chart-1` | Chart series 1 | no | same as `--primary` |

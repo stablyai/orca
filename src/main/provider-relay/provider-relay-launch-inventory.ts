@@ -5,6 +5,9 @@ import { providerRelayChannel, type ProviderRelayChannel } from './provider-rela
 import { readFile } from 'node:fs/promises'
 import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import { spawnTokenFromEnvironBlock } from '../runtime/agent-session/ownership/agent-session-spawn-token-readback'
+import { serveKeptToolGrants } from '../bots/tool-relay/kept-tool-grants'
+import { forgetKeptSharedToolChat } from '../runtime/agent-session/environment/shared-tool-process-callers'
+import { scheduleProviderRelayRelist } from './provider-relay-relist'
 import {
   forgetProviderRelayRunVerdict,
   providerRelayRunAskUnfenced,
@@ -284,7 +287,10 @@ async function listOne(client: DaemonClient): Promise<boolean> {
   if (!identity?.providerRelay) {
     return identity !== null
   }
-  return (await listProviderRelayInstance(client, identity.launchNonce)) !== null
+  const listing = await listProviderRelayInstance(client, identity.launchNonce)
+  // An agent this start keeps carries a tool grant: its front is served from now on.
+  serveKeptToolGrants(listing?.values() ?? [])
+  return listing !== null
 }
 
 /**
@@ -303,6 +309,10 @@ export function listKeptProviderRelays(clients: () => Promise<DaemonClient[]>): 
       const answered = all ? await Promise.all(all.map(listOne)) : [false]
       if (answered.includes(false)) {
         retryAt = Date.now() + RETRY_AFTER_MS
+        scheduleProviderRelayRelist(RETRY_AFTER_MS, () => {
+          retryAt = 0
+          void listKeptProviderRelays(clients)
+        })
       } else {
         launchListed = true
       }
@@ -362,6 +372,8 @@ export function dropListedProviderRelay(chatKey: string, keepUnread = false): vo
   }
   const relay = keptProviderRelay(chatKey)
   if (relay) {
+    // Its agent goes, so the shared-tool caller its daemon start kept for it goes too.
+    forgetKeptSharedToolChat(chatKey)
     forgetKeptProviderRelay(chatKey, relay)
     if (!keepUnread || !keptProviderRelayUnread(relay.info)) {
       void relay.channel.close(relay.info.relayId).catch(() => {})
