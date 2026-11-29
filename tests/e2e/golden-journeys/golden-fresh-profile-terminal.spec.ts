@@ -86,7 +86,9 @@ async function assertHydrationGuard(page: Page): Promise<void> {
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Enter' : 'Control+Enter')
   expect(await page.evaluate(() => window.api.onboarding.get())).toEqual(before)
   await page.getByRole('button', { name: 'Retry' }).click()
-  await expect(page.getByRole('radio', { name: /^Chat\b/ })).toBeVisible()
+  await expect(
+    page.locator('[data-onboarding-modal]').getByRole('button', { name: /^Chat\b/ })
+  ).toBeVisible()
 }
 
 async function assertPreferenceWriteFailure(page: Page): Promise<void> {
@@ -106,7 +108,9 @@ async function assertPreferenceWriteFailure(page: Page): Promise<void> {
   })
   await page.getByRole('button', { name: 'Set up later' }).click()
   await expect(page.getByText('Could not save progress', { exact: true })).toBeVisible()
-  await expect(page.getByRole('radio', { name: /^Chat\b/ })).toHaveAttribute('aria-checked', 'true')
+  await expect(
+    page.locator('[data-onboarding-modal]').getByRole('button', { name: /^Chat\b/ })
+  ).toHaveAttribute('aria-pressed', 'true')
   expect(await page.evaluate(() => window.api.onboarding.get())).toEqual(onboarding)
 }
 
@@ -180,8 +184,11 @@ for (const arm of ['control', 'treatment'] as const) {
         async () => (await window.api.settings.get()).telemetry
       )
       expect(telemetry?.onboardingAgentSurfaceCohort).toBe(arm)
-      const chat = modal.getByRole('radio', { name: /^Chat\b/ })
-      await expect(chat).toHaveAttribute('aria-checked', 'true')
+      const chat = modal.getByRole(arm === 'treatment' ? 'button' : 'radio', { name: /^Chat\b/ })
+      await expect(chat).toHaveAttribute(
+        arm === 'treatment' ? 'aria-pressed' : 'aria-checked',
+        'true'
+      )
       const surfaceBefore = await orcaPage.evaluate(
         async () => (await window.api.settings.get()).agentDefaultSurface
       )
@@ -189,7 +196,7 @@ for (const arm of ['control', 'treatment'] as const) {
         await assertHydrationGuard(orcaPage)
         await chat.focus()
         await orcaPage.keyboard.press('Tab')
-        await expect(modal.getByRole('radio', { name: /^Terminal\b/ })).toBeFocused()
+        await expect(modal.getByRole('button', { name: /^Terminal\b/ })).toBeFocused()
         await orcaPage.keyboard.press('Tab')
         await expect(modal.getByRole('button', { name: 'Set up later' })).toBeFocused()
         await orcaPage.keyboard.press('Tab')

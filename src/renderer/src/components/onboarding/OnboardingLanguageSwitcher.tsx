@@ -24,11 +24,11 @@ export function OnboardingLanguageSwitcherButton({
     // Why English literal: the escape hatch for anyone who can't read the current UI.
     <Button
       ref={buttonRef}
-      variant="ghost"
+      variant={muted ? 'ghost-muted' : 'ghost'}
       size="sm"
       lang="en"
       onClick={onOpen}
-      className={muted ? 'text-muted-foreground' : undefined}
+      className={muted ? '-mr-2.5' : undefined}
     >
       <Languages />
       {/* Why a span: Button is flex with a gap, which would split the label's text runs. */}

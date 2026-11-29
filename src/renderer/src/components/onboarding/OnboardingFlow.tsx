@@ -143,6 +143,7 @@ export default function OnboardingFlow({
           aria-label={t('auto.components.onboarding.OnboardingFlow.277ba45540', 'Orca onboarding')}
           aria-modal="true"
           data-onboarding-modal
+          data-agent-surface-treatment={showTreatment || undefined}
           className={cn(
             'relative flex h-[calc(100vh-2rem)] max-h-[960px] min-h-0 w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-[0_10px_24px_rgba(0,0,0,0.18)] transition-[max-width] duration-[760ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
             'max-w-[1100px]'
@@ -255,12 +256,15 @@ export default function OnboardingFlow({
 
             <div
               ref={stepFades.ref}
+              data-agent-surface-scroll={showTreatment || undefined}
               className={cn(
                 'min-h-0 flex-1 transition-[margin-top] duration-[760ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
                 // Agent permissions stay outside the capped grid scroll; other steps use the outer scroller.
                 currentStep.id === 'agent'
                   ? 'mt-10 flex flex-col overflow-hidden'
-                  : cn('scrollbar-sleek overflow-y-auto pr-1', 'mt-10', stepFades.className),
+                  : showTreatment
+                    ? cn('mt-10', stepFades.className)
+                    : cn('scrollbar-sleek overflow-y-auto pr-1', 'mt-10', stepFades.className),
                 showTreatment && '[@media(max-height:560px)]:mt-4'
               )}
             >

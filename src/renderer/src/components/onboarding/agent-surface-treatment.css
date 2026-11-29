@@ -1,22 +1,38 @@
-.agent-surface-treatment-card[data-state='checked'] {
+[data-agent-surface-scroll] {
+  overflow-y: auto;
+  scrollbar-width: none;
+  margin-inline: -4px;
+  padding: 4px;
+}
+
+[data-agent-surface-treatment] footer > button:first-child {
+  margin-left: -0.75rem;
+}
+
+[data-agent-surface-treatment] :is([data-agent-surface-card], footer button):focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+
+[data-agent-surface-card][aria-pressed='true'] {
   border-color: color-mix(in srgb, var(--foreground) 55%, transparent);
   box-shadow: none;
 }
 
-.dark .agent-surface-treatment-card {
+.dark [data-agent-surface-card] {
   background: color-mix(in srgb, var(--card) 75%, var(--accent));
   border-color: rgb(255 255 255 / 15%);
 }
 
-.dark .agent-surface-treatment-card[data-state='checked'] {
+.dark [data-agent-surface-card][aria-pressed='true'] {
   border-color: rgb(255 255 255 / 70%);
   box-shadow: 0 0 0 0.5px rgb(255 255 255 / 70%);
 }
 
 /* Static treatment of the orca-site ocean background. */
-.agent-surface-treatment-well {
+[data-agent-surface-preview] {
   position: relative;
-  height: clamp(7.5rem, 23vw, 15rem);
+  height: 180px;
   overflow: hidden;
   background:
     radial-gradient(ellipse at 50% -25%, #b5e2df, transparent 66%),
@@ -24,7 +40,7 @@
     radial-gradient(ellipse at 100% 85%, #d3edeb, transparent 50%), #eef6f6;
 }
 
-.dark .agent-surface-treatment-well {
+.dark [data-agent-surface-preview] {
   background: radial-gradient(
     130% 105% at 50% 0%,
     hsl(186 44% 35%) 0%,
@@ -33,7 +49,7 @@
   );
 }
 
-.agent-surface-treatment-well::before {
+[data-agent-surface-preview]::before {
   position: absolute;
   inset: 0;
   content: '';
@@ -50,7 +66,7 @@
   mask-image: linear-gradient(black, transparent 85%);
 }
 
-.dark .agent-surface-treatment-well::before {
+.dark [data-agent-surface-preview]::before {
   opacity: 0.6;
   background: conic-gradient(
     from 145deg at 52% -15%,
@@ -64,7 +80,7 @@
   );
 }
 
-.agent-surface-treatment-shot {
+[data-agent-surface-shot] {
   position: absolute;
   inset: 1.375rem 1rem -7px;
   border: 1px solid rgb(0 0 0 / 14%);
@@ -75,32 +91,33 @@
   box-shadow: 0 12px 28px rgb(16 40 44 / 22%);
 }
 
-.agent-surface-treatment-shot[data-surface='chat'] {
-  background-color: var(--card);
-  background-image: url('./assets/agent-surface-chat-light.webp');
-}
-
-.dark .agent-surface-treatment-shot[data-surface='chat'] {
+[data-agent-surface-shot='chat'] {
   background-color: #151515;
   background-image: url('./assets/agent-surface-chat-dark.webp');
 }
 
-.agent-surface-treatment-shot[data-surface='terminal'] {
+[data-agent-surface-shot='terminal'] {
   background-color: #0a0a0a;
   background-image: url('./assets/agent-surface-term-dark.webp');
 }
 
-.dark .agent-surface-treatment-shot {
+.dark [data-agent-surface-shot] {
   border-color: rgb(255 255 255 / 12%);
   box-shadow: 0 22px 30px -14px rgb(0 0 0 / 60%);
 }
 
-.agent-surface-treatment-card[data-state='checked'] .agent-surface-treatment-shot {
+[data-agent-surface-card][aria-pressed='true'] [data-agent-surface-shot] {
   transform: translateY(-6px);
 }
 
-@media (max-height: 560px) {
-  .agent-surface-treatment-well {
-    height: clamp(3.25rem, 15vh, 8rem);
+@media (min-width: 720px) {
+  [data-agent-surface-preview] {
+    height: 240px;
+  }
+}
+
+@media (max-height: 519px) {
+  [data-agent-surface-preview] {
+    display: none;
   }
 }
