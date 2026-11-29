@@ -91,5 +91,5 @@ export function readSshRemoteOnlyRequests(target: DockerSshHostTarget): SshRemot
   return contents
     .split('\n')
     .filter((line) => line.trim().length > 0)
-    .map((line) => JSON.parse(line) as SshRemoteOnlyRequest)
+    .map((line): SshRemoteOnlyRequest => JSON.parse(line))
 }

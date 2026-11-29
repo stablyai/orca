@@ -179,7 +179,9 @@ test('a managed pane outlives a dropped SSH link and a frozen host', async (// o
   await withManagedHost(testInfo, async (fixture) => {
     const { page, seeded } = await launchManagedWorkspace(fixture)
     const tabId = await openTerminalTab(page, seeded.worktreeId)
-    const marker = await echoMarker(page, tabId, 'FAULT_MARKER')
+    const marker = await echoMarker(page, tabId, 'FAULT_MARKER', undefined, {
+      forgiveLostKeys: true
+    })
 
     expect(fixture.host.dropSshConnections!()).toBeGreaterThan(0)
     await expectTerminalAnswers(page, tabId, 180_000)

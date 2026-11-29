@@ -225,11 +225,8 @@ export async function seedOrcaSshTargetMatchingAlias(
 
 export async function removeSshTargetsByPrefix(page: Page, prefix: string): Promise<void> {
   await page.evaluate(async (labelPrefix) => {
-    const targets = (await window.api.ssh.listTargets()) as {
-      id: string
-      label: string
-      configHost?: string
-    }[]
+    const targets: { id: string; label: string; configHost?: string }[] =
+      await window.api.ssh.listTargets()
     for (const target of targets) {
       const matches =
         target.label.startsWith(labelPrefix) ||
@@ -248,11 +245,8 @@ export async function removeSshTargetsByPrefix(page: Page, prefix: string): Prom
 
 export async function removeSshTargetByAlias(page: Page, alias: string): Promise<void> {
   await page.evaluate(async (hostAlias) => {
-    const targets = (await window.api.ssh.listTargets()) as {
-      id: string
-      label: string
-      configHost?: string
-    }[]
+    const targets: { id: string; label: string; configHost?: string }[] =
+      await window.api.ssh.listTargets()
     const match = targets.find(
       (target) => target.configHost === hostAlias || target.label === hostAlias
     )

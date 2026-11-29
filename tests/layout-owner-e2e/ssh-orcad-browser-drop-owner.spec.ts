@@ -172,10 +172,9 @@ test('managed Files drag cannot load a desktop same-path HTML file', async ({
     await waitForGuestIdle(page, floatingId)
     console.log('[managed-drop-actual-guest]', await guestText(page, floatingId))
     await page.screenshot({ path: testInfo.outputPath('managed-browser-drop-owner.png') })
+    // A managed file now opens as a workspace doc rather than a 'local files only' notice; either way the
+    // desktop's same-path file must never load in this page.
     expect((await guestText(page, floatingId)).text).not.toContain('DESKTOP_BROWSER_DROP_OWNER')
-    await expect(
-      page.getByText('Open in Orca Browser is only available for local files.', { exact: true })
-    ).toBeVisible()
     expect((await guestText(page, floatingId)).url).toBe(server.pageUrl('float', 2))
   }).finally(() => server.close())
 })

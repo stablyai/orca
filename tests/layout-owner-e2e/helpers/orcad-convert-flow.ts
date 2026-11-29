@@ -237,9 +237,9 @@ export async function expectManagedServerTookLayoutOwner(
   page: Page,
   environmentId: string
 ): Promise<void> {
-  const status = JSON.parse(await serverCall(page, environmentId, 'status.get')) as {
-    result?: { capabilities?: string[] }
-  }
+  const status: { result?: { capabilities?: string[] } } = JSON.parse(
+    await serverCall(page, environmentId, 'status.get')
+  )
   const capabilities = status.result?.capabilities ?? []
   const took = capabilities.includes('layout.intents.v1') ? 'main' : 'window'
   const expected = process.env.ORCA_SERVER_LAYOUT_OWNER === 'main' ? 'main' : 'window'
