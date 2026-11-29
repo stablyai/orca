@@ -1,3 +1,4 @@
+import { homedir } from 'node:os'
 import { resolve, relative, isAbsolute, posix, sep, win32 } from 'node:path'
 import type { WorktreePathSettings } from './worktree-path-settings'
 import type { OrcaWorkspaceLayout } from '../../../../shared/worktree/paths/orca-workspace-layout'
@@ -153,9 +154,17 @@ function workspaceRootForMirrorHome(
   wslHome: string | null
 ): string {
   // Desktop absolute roots must mirror into WSL; repo-relative roots already resolve inside the distro.
-  return wslHome
-    ? win32.join(wslHome, 'orca', 'workspaces')
-    : resolveWorkspaceDirForRepo(repoPath, workspaceDir)
+  if (!wslHome) {
+    return resolveWorkspaceDirForRepo(repoPath, workspaceDir)
+  }
+  // Keep the configured folder shape, so a profile on ~/orca/workspaces keeps that path in WSL
+  // and a fresh Kairo profile mirrors ~/kairo/workspaces instead of adopting Orca's directory.
+  const relativeRoot = relative(homedir(), workspaceDir)
+  const segments =
+    relativeRoot && !relativeRoot.startsWith('..') && !isAbsolute(relativeRoot)
+      ? relativeRoot.split(sep)
+      : ['kairo', 'workspaces']
+  return win32.join(wslHome, ...segments)
 }
 
 export function computeRemoteWorktreePath(
