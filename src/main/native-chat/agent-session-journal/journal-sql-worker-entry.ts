@@ -84,6 +84,8 @@ async function open(): Promise<void> {
     }
     readOnly = opened.readOnly
     if (!readOnly) {
+      // Keep hot B-tree index pages warm on the single writer; idleShrinkTimer trims via shrink_memory.
+      db.pragma('cache_size = -16384')
       db.exec(JOURNAL_ASYNC_QUESTION_INDEXES)
       runJournalTransaction(db, (writer) => writer.exec(JOURNAL_ENDED_TURN_COUNTS_SCHEMA))
     }
