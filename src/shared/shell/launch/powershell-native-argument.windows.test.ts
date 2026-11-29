@@ -112,6 +112,7 @@ describe.each(POWERSHELLS)('agent startup under $name', ({ powershell, prelude, 
   it.skipIf(!available).each([
     ['san', 'Review "this" & that\r\nTreat $HOME, %PATH%, ` and | as text'],
     ['san', '--help'],
+    ['san', 'Print "hello"'],
     ['devin', 'Reply OK']
   ] as const)('passes the %s prompt intact: %j', async (agent, prompt) => {
     const root = await mkdtemp(join(tmpdir(), 'orca-agent-startup-'))
