@@ -848,7 +848,6 @@
       "incompleteReply": "El adjunto cambió o su respuesta estaba incompleta. Ciérralo e inténtalo de nuevo.",
       "notText": "No se puede previsualizar este archivo como texto. Guárdalo para abrirlo en otra aplicación.",
       "openFailed": "No se pudo abrir el adjunto. Inténtalo de nuevo.",
-      "hostUpdate": "Este host aún no puede abrir adjuntos de texto. Actualiza Orca en ese host y vuelve a intentarlo.",
       "copyTooLarge": "Este archivo es demasiado grande para copiarlo. Guárdalo.",
       "connectionChanged": "La conexión cambió. Vuelve a intentar abrir el adjunto.",
       "hostChanged": "El host del adjunto cambió. Ciérralo y vuelve a abrirlo.",

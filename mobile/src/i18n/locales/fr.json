@@ -865,7 +865,6 @@
       "incompleteReply": "La pièce jointe a changé ou sa réponse était incomplète. Fermez-la et réessayez.",
       "notText": "Ce fichier ne peut pas être prévisualisé en texte. Enregistrez-le pour l’ouvrir dans une autre application.",
       "openFailed": "Impossible d’ouvrir la pièce jointe. Réessayez.",
-      "hostUpdate": "Cet hôte ne peut pas encore ouvrir les pièces jointes texte. Mettez Orca à jour sur cet hôte, puis réessayez.",
       "copyTooLarge": "Ce fichier est trop volumineux pour être copié. Enregistrez-le plutôt.",
       "connectionChanged": "La connexion a changé. Réessayez d’ouvrir la pièce jointe.",
       "hostChanged": "L’hôte de la pièce jointe a changé. Fermez-la et rouvrez-la.",

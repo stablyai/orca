@@ -865,7 +865,6 @@
       "incompleteReply": "O anexo foi alterado ou a resposta estava incompleta. Feche-o e tente novamente.",
       "notText": "Não é possível visualizar este arquivo como texto. Salve-o para abri-lo em outro aplicativo.",
       "openFailed": "Não foi possível abrir o anexo. Tente novamente.",
-      "hostUpdate": "Este host ainda não pode abrir anexos de texto. Atualize o Orca nesse host e tente novamente.",
       "copyTooLarge": "Este arquivo é grande demais para copiar. Salve-o em vez disso.",
       "connectionChanged": "A conexão mudou. Tente abrir o anexo novamente.",
       "hostChanged": "O host do anexo mudou. Feche-o e abra-o novamente.",

@@ -820,7 +820,6 @@
       "incompleteReply": "附件已變更或回應不完整。請關閉後重試。",
       "notText": "無法以文字預覽此檔案。請儲存後在其他應用程式中開啟。",
       "openFailed": "無法開啟附件。請重試。",
-      "hostUpdate": "此主機尚無法開啟文字附件。請更新該主機上的 Orca，然後重試。",
       "copyTooLarge": "檔案太大，無法複製。請改為儲存。",
       "connectionChanged": "連線已變更。請重試以重新開啟附件。",
       "hostChanged": "附件所在的主機已變更。請關閉附件並重新開啟。",
