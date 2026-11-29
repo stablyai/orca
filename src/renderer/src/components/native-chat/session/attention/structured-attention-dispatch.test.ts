@@ -4,6 +4,7 @@ import { useAppStore } from '@/store'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { makeStructuredChatTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import type { Bot } from '../../../../../../shared/bot-types'
+import type { AgentSessionExecutionLocation } from '../../../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { BotRowLineChat } from '../../../../../../shared/bots/bot-row-line'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
@@ -16,12 +17,10 @@ import {
 const HOME = folderWorkspaceKey('bot-home')
 const HOME_CHAT = 'home-chat-session'
 
-const tabFor = (sessionId: string): StructuredTab =>
-  makeStructuredChatTab({
-    id: `tab-${sessionId}`,
-    worktreeId: HOME,
-    entityId: sessionId
-  }) as StructuredTab
+const tabFor = (sessionId: string): StructuredTab => ({
+  ...makeStructuredChatTab({ id: `tab-${sessionId}`, worktreeId: HOME, entityId: sessionId }),
+  contentType: 'agent-session'
+})
 const thread = tabFor('slack-thread-session')
 const sideChat = tabFor('own-side-chat-session')
 const homeChat = tabFor(HOME_CHAT)
@@ -29,16 +28,18 @@ const member = tabFor('bot-group-member-1')
 const opened = tabFor('opened-thread-session')
 
 // The host's tabless bot sessions and the person's side chats are read from the host.
-const host = vi.hoisted(() => ({
-  standIns: [] as unknown[],
-  ownChats: undefined as readonly BotRowLineChat[] | undefined
-}))
+const host = vi.hoisted(
+  (): { standIns: readonly StructuredTab[]; ownChats: readonly BotRowLineChat[] | undefined } => ({
+    standIns: [],
+    ownChats: undefined
+  })
+)
 vi.mock('../../../bots/bot-background-sessions', () => ({
   readBotBackgroundSessionTabs: () => host.standIns
 }))
 vi.mock('@/lib/bot-own-chats', () => ({ readBotOwnChats: () => host.ownChats }))
 // Delivery is the OS notification IPC.
-const delivered = vi.hoisted(() => [] as string[])
+const delivered = vi.hoisted((): string[] => [])
 vi.mock('@/attention/agent-attention-notification-delivery', () => ({
   deliverAgentAttentionNotification: (args: { worktreeId: string }) =>
     delivered.push(args.worktreeId),
@@ -76,12 +77,12 @@ beforeEach(() => {
 })
 
 let turn = 0
-const scope = {
+const scope: AgentSessionExecutionLocation = {
   executionHostId: 'local',
   wslDistro: null,
   workspaceId: HOME,
   workspaceKind: 'folder'
-} as const
+}
 
 /** Whether the turn left an unread on the bot's home; it must be delivered either way. */
 function leavesUnread(
@@ -106,7 +107,7 @@ function leavesUnread(
         turnId: `t${turn}`,
         outcome: edge.outcome ?? 'success',
         completedAt: turn,
-        ...(edge.awaitingUser ? { awaitingUser: true as const } : {})
+        awaitingUser: edge.awaitingUser
       },
       { kind: 'local' }
     )
