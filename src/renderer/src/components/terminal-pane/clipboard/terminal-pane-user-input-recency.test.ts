@@ -4,20 +4,31 @@ import {
   TERMINAL_USER_INPUT_RECENCY_MS
 } from './terminal-pane-user-input-recency'
 
-// Real DOM event targets; synthetic events are never trusted, so a marker stands in for trust.
+// Synthetic DOM events are never trusted, so a test event carries its own trust marker.
+class TestInputEvent extends Event {
+  readonly trusted: boolean
+  readonly pointerId: number
+  constructor(type: string, init: { pointerId?: number; trusted?: boolean } = {}) {
+    super(type)
+    this.trusted = init.trusted ?? true
+    this.pointerId = init.pointerId ?? 0
+  }
+}
+
+// Real DOM event targets and a fake clock.
 function pane() {
   const clock = { now: 10_000 }
   const view = new EventTarget()
   const container = Object.assign(new EventTarget(), { ownerDocument: { defaultView: view } })
   const recency = installTerminalPaneUserInputRecency(container, {
     now: () => clock.now,
-    isTrusted: (event) => Reflect.get(event, 'trusted') === true
+    isTrusted: (event) => event instanceof TestInputEvent && event.trusted
   })
   const fire = (
     target: EventTarget,
     type: string,
     init: { pointerId?: number; trusted?: boolean } = {}
-  ) => target.dispatchEvent(Object.assign(new Event(type), { trusted: true, ...init }))
+  ) => target.dispatchEvent(new TestInputEvent(type, init))
   return { clock, view, container, recency, fire }
 }
 
