@@ -63,3 +63,15 @@ version. No administrator token is required.
 
 The Gitea phone views are not available yet, so the mobile app hides the Gitea
 source.
+
+## Link Gitea issues to a workspace
+
+Pass a Gitea issue or pull request URL to `orca worktree create --reference`
+or `orca reference add`, or pick "Gitea issue" or "Gitea PR" when adding a link
+on a workspace card.
+
+A self-hosted `/<owner>/<repo>/issues/<n>` URL looks the same as a GitHub
+Enterprise one, so the CLI asks the Orca host whether that URL belongs to a
+Gitea server it knows: one connected in Settings, or `ORCA_GITEA_API_BASE_URL`.
+Installs under a subpath (`https://git.example.com/gitea/...`) match only their
+own server. `/pulls/<n>` URLs and Codeberg links need no lookup.

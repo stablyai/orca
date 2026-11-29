@@ -49,7 +49,11 @@ export const ATTACHMENT_INPUT_KINDS = [
     value: 'azure-devops-pr',
     label: () => translate('workspace.links.kind.azure_devops_pr', 'Azure DevOps PR')
   },
-  { value: 'gitea-pr', label: () => translate('workspace.links.kind.gitea_pr', 'Gitea PR') }
+  { value: 'gitea-pr', label: () => translate('workspace.links.kind.gitea_pr', 'Gitea PR') },
+  {
+    value: 'gitea-issue',
+    label: () => translate('workspace.links.kind.gitea_issue', 'Gitea issue')
+  }
 ] as const
 export type AttachmentInputKind = (typeof ATTACHMENT_INPUT_KINDS)[number]['value']
 
@@ -93,6 +97,10 @@ export function parseWorkspaceAttachmentInput(
   const jira = parseJiraIssueUrl(value)
   const linear = parseLinearIssueInput(value)
   if (/^https?:\/\//i.test(value)) {
+    const gitea = kind === 'gitea-issue' || kind === 'gitea-pr' ? parseGiteaUrl(value) : null
+    if (gitea) {
+      return gitea
+    }
     if (github) {
       return { provider: 'github', type: github.type, number: github.number, url: value }
     }
@@ -146,6 +154,9 @@ export function parseWorkspaceAttachmentInput(
   }
   if (kind === 'gitlab-mr' || kind === 'gitlab-issue') {
     return { provider: 'gitlab', type: kind === 'gitlab-mr' ? 'mr' : 'issue', number }
+  }
+  if (kind === 'gitea-issue') {
+    return { provider: 'gitea', type: 'issue', number }
   }
   if (kind === 'bitbucket-pr' || kind === 'azure-devops-pr' || kind === 'gitea-pr') {
     const provider =
