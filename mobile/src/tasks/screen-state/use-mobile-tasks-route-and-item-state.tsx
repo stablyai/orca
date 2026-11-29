@@ -121,7 +121,7 @@ export function useMobileTasksRouteAndItemState() {
   const defaultLinearTeamSelectionRef = useRef<string[] | null>(null)
   const [showLinearConnect, setShowLinearConnect] = useState(false)
   const linearAccountBindingRef = useRef<TrackerAccountBinding | null>(null)
-  // Called as Linear setup opens; its status, connect and workspace switch then share one host.
+  // Called as Linear setup opens; its connect and workspace switch go only to that confirmed host.
   const bindLinearAccountHost = useCallback(() => {
     linearAccountBindingRef.current = client ? bindTrackerAccount(client, hostCapabilities) : null
   }, [client, hostCapabilities])

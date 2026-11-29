@@ -72,17 +72,6 @@ function clientOnHost(
     : rpcClientForExecutionHost(client, hostCapabilities, host)
 }
 
-/** Account reads follow the bound host when it is known; otherwise the desktop answers, as before. */
-export async function trackerAccountReadClient(
-  binding: TrackerAccountBinding | null,
-  client: RpcClient
-): Promise<RpcClient> {
-  const destination = await binding?.destination
-  return binding && destination?.kind === 'host'
-    ? (clientOnHost(client, binding.hostCapabilities, destination.host) ?? client)
-    : client
-}
-
 /** The client an account write (a token, a workspace choice) goes through. It refuses unless the
  *  destination bound at setup is confirmed and still the desktop's tracker host right now. A refusal
  *  rebinds to the current destination, so trying again in the same sheet checks against it. */
