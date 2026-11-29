@@ -50,7 +50,7 @@ function release(entry: StreamPosition, ready: (waiter: Waiter) => boolean): voi
 
 const frameWatches = new Set<() => boolean>()
 
-/** Checks `shows` after every applied frame until it returns true; the returned stop ends it early. */
+/** Checks `shows` after every applied frame of this window's own main until it returns true; the returned stop ends it early. */
 export function watchLayoutFrames(shows: () => boolean): () => void {
   frameWatches.add(shows)
   return () => {
@@ -77,7 +77,9 @@ export function noteLayoutFramePosition(
   seq: number | undefined,
   key: string = LOCAL_LAYOUT_STREAM
 ): void {
-  runFrameWatches()
+  if (key === LOCAL_LAYOUT_STREAM) {
+    runFrameWatches()
+  }
   if (seq === undefined) {
     return
   }

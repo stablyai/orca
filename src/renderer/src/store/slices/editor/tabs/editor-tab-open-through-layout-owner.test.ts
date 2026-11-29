@@ -23,6 +23,26 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: vi.fn(() => new Promise<LayoutApplyReply>((resolve) => rpc.replies.push(resolve)))
 }))
 
+const paired = vi.hoisted((): { positions: Map<string, (seq: number) => void> } => ({
+  positions: new Map()
+}))
+
+// A paired server's layout stream: only its transport is faked.
+vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', () => ({
+  subscribeRuntimeLayout: (
+    target: { kind: string; environmentId?: string },
+    _params: unknown,
+    _onFrame: unknown,
+    _onStatus: unknown,
+    onPosition?: (seq: number) => void
+  ) => {
+    if (onPosition) {
+      paired.positions.set(target.environmentId ?? target.kind, onPosition)
+    }
+    return { close: () => {} }
+  }
+}))
+
 vi.mock('@/store/index', async () => {
   const { createTestStore } = await import('@/store/testing/app-store-test-fixture')
   return { useAppStore: createTestStore() }
@@ -30,6 +50,8 @@ vi.mock('@/store/index', async () => {
 
 const { useAppStore: store } = await import('@/store/index')
 const { openEditorTabThroughLayoutOwner } = await import('./editor-tab-open-through-layout-owner')
+const { openWorkspaceLayoutFrameSync } =
+  await import('@/runtime/workspace-layout/frames/workspace-layout-frame-sync')
 
 const WT = 'repo-1::/work/feature'
 const FILE = '/work/feature/a.ts'
@@ -144,5 +166,24 @@ describe('opening an editor tab through main', () => {
 
     frame(['tab-refused'])
     expect(activateTab).not.toHaveBeenCalled()
+  })
+
+  it('a paired server’s stream neither replaces main’s framed workspaces nor settles a local open', async () => {
+    const { activateTab } = open('tab-local')
+    const server = openWorkspaceLayoutFrameSync(store, {
+      target: { kind: 'environment', environmentId: 'env-1' },
+      draws: () => () => false
+    })
+    server.start()
+    framedTabIds = ['tab-local']
+    // The server's frame: main's frames still name the tab, but the open belongs to local main.
+    paired.positions.get('env-1')?.(1)
+    await flushMicrotasks()
+    expect(activateTab).not.toHaveBeenCalled()
+    expect(isPendingTab('tab-local')).toBe(true)
+
+    server.close()
+    frame(['tab-local'])
+    expect(activateTab.mock.calls.map((call) => call[0])).toEqual(['tab-local'])
   })
 })

@@ -279,10 +279,13 @@ export function openWorkspaceLayoutFrameSync(
   return {
     start: () => {
       started = true
-      // A closed stream's cache is frozen: main may have changed the workspace since.
-      stopWorkspaceReader = provideLayoutFrameWorkspaces((worktreeId) =>
-        streamOpen ? cache[worktreeId] : undefined
-      )
+      // A closed stream's cache is frozen: main may have changed the workspace since. Only this
+      // window's own main provides it; a paired server's stream would replace it with its own.
+      if (source.target.kind === 'local') {
+        stopWorkspaceReader = provideLayoutFrameWorkspaces((worktreeId) =>
+          streamOpen ? cache[worktreeId] : undefined
+        )
+      }
       // Before its snapshot, the snapshot starts it; a stream that ends first leaves restore's.
       live = snapshotReceived
       // A re-run restore rebuilt the slices, so every workspace is shown again.
