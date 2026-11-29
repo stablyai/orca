@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { nativeChatMarksNewMessages } from '../../shared/native-chat/settings/native-chat-appearance-settings'
+import { installFakeAppEnvironment } from '../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import {
   closeTestStores,
+  createSqliteTestStore,
   createStore,
   dataFile,
   readPersistedState,
@@ -13,12 +15,15 @@ import {
   writePersistedStateJson
 } from './persistence-test-harness'
 import { profileStateDatabaseFile } from '../../shared/orca-profiles/profile-state-storage-paths'
+import { openProfileStateDatabase } from './profile-state/database/profile-state-database'
+import * as versionedExport from './profile-state/legacy-json/profile-state-versioned-export'
 import {
   updateAgentHookSettingsFromProfileState,
   updateAgentHookSettingsInProfileState
 } from './profile-state/offline-access/profile-state-offline-settings'
 import { initializeNewOrcaProfileState } from '../orca-profiles/storage/new-profile-state'
 import { getOrcaProfileDataFile } from '../orca-profiles/profile-storage-paths'
+import { Store } from './loading-store/store'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -186,6 +191,176 @@ describe('existing-profile default cohorts', () => {
     expect(downgraded.deleteAgentTranscriptsWithWorkspace).toBe(false)
   })
 
+  const telemetryOnlyProfile = {
+    settings: {
+      telemetry: { optedIn: true, existedBeforeTelemetryRelease: false, installId: 'install-1' }
+    }
+  }
+  const noCardNotices = { worktreeCardsIntroNoticeSeen: true, worktreeCardsUpdateNoticeSeen: true }
+  const noFreshProfileNotices = {
+    ...noCardNotices,
+    statusBarCompactChangeNoticeDismissed: true,
+    usagePercentageDisplayChangeNoticeDismissed: true
+  }
+  const offlineLocation = () => ({
+    dataFile: dataFile(),
+    databaseFile: profileStateDatabaseFile(testState.dir),
+    profileId: 'persistence-test'
+  })
+
+  async function expectCardsAcrossRestart(
+    open: () => Store,
+    newCards: boolean,
+    notices: Record<string, boolean>,
+    hooksEnabled?: boolean
+  ): Promise<void> {
+    for (let run = 0; run < 2; run++) {
+      const store = open()
+      expect(store.getSettings().experimentalNewWorktreeCardStyle).toBe(newCards)
+      expect(store.getUI()).toMatchObject(notices)
+      if (hooksEnabled !== undefined) {
+        expect(store.getSettings().agentStatusHooksEnabled).toBe(hooksEnabled)
+      }
+      await store.flushAsync()
+      await closeTestStores()
+    }
+  }
+
+  it.each([
+    [
+      'inherited consent',
+      { optedIn: true, installId: 'inherited', existedBeforeTelemetryRelease: true }
+    ],
+    ['no consent', undefined]
+  ] as const)(
+    'starts a profile created with %s on the new cards without notices',
+    async (_, telemetry) => {
+      installFakeAppEnvironment({ getPath: () => testState.dir })
+      initializeNewOrcaProfileState('persistence-test', telemetry, testState.dir)
+      const createdFile = getOrcaProfileDataFile('persistence-test', testState.dir)
+      await expectCardsAcrossRestart(
+        () => createSqliteTestStore(Store, { dataFile: createdFile }),
+        true,
+        noCardNotices
+      )
+    }
+  )
+
+  // Preservation controls: these pass with or without the fix.
+  it('starts a new profile on the new cards without notices and keeps a later Classic choice', async () => {
+    await expectCardsAcrossRestart(createStore, true, noCardNotices)
+    const store = createStore()
+    store.updateSettings({ experimentalNewWorktreeCardStyle: false })
+    await store.flushAsync()
+    await closeTestStores()
+    await expectCardsAcrossRestart(createStore, false, noCardNotices)
+  })
+
+  it.each([
+    ['saved Classic', { experimentalNewWorktreeCardStyle: false }, false, true, false],
+    ['saved New', { experimentalNewWorktreeCardStyle: true }, true, false, false],
+    ['no saved choice', { theme: 'dark' }, false, false, false]
+  ])(
+    'keeps an existing profile with %s on its cards and notice state',
+    async (_, settings, newCards, introSeen, updateSeen) => {
+      const notices = {
+        worktreeCardsIntroNoticeSeen: introSeen,
+        worktreeCardsUpdateNoticeSeen: updateSeen
+      }
+      writeDataFile({ ...legacyProfile(settings), ui: notices })
+      await expectCardsAcrossRestart(createStore, newCards, notices)
+    }
+  )
+
+  const offlineFreshProfiles = [
+    ['an absent profile', undefined],
+    ['telemetry-only JSON', telemetryOnlyProfile]
+  ] as const
+
+  it.each(offlineFreshProfiles)(
+    'starts %s on the new cards without notices after an offline hooks change',
+    async (_, saved) => {
+      if (saved) {
+        writeDataFile(saved)
+      }
+      updateAgentHookSettingsFromProfileState(offlineLocation(), false)
+      await expectCardsAcrossRestart(createStore, true, noFreshProfileNotices, false)
+    }
+  )
+
+  function interruptOfflineHooksAfterPublishing(): void {
+    const exportFailure = new Error('interrupted before writing the recovery export')
+    const writeExport = vi
+      .spyOn(versionedExport, 'writeVersionedProfileStateExport')
+      .mockImplementationOnce(() => {
+        throw exportFailure
+      })
+    try {
+      const location = offlineLocation()
+      expect(() => updateAgentHookSettingsFromProfileState(location, false)).toThrow(exportFailure)
+      expect(existsSync(location.databaseFile)).toBe(true)
+    } finally {
+      writeExport.mockRestore()
+    }
+  }
+
+  it.each(offlineFreshProfiles)(
+    'opens %s without notices after publication interrupted the offline hooks change',
+    async (_, saved) => {
+      if (saved) {
+        writeDataFile(saved)
+      }
+      interruptOfflineHooksAfterPublishing()
+      await expectCardsAcrossRestart(createStore, true, noFreshProfileNotices)
+    }
+  )
+
+  it.each(offlineFreshProfiles)(
+    'retries an interrupted offline hooks change for %s before reopening',
+    async (_, saved) => {
+      if (saved) {
+        writeDataFile(saved)
+      }
+      interruptOfflineHooksAfterPublishing()
+      updateAgentHookSettingsFromProfileState(offlineLocation(), false)
+      await expectCardsAcrossRestart(createStore, true, noFreshProfileNotices, false)
+    }
+  )
+
+  it('seeds fresh notices on an already imported telemetry-only SQLite profile', async () => {
+    writePersistedStateJson(dataFile(), JSON.stringify(telemetryOnlyProfile))
+    updateAgentHookSettingsFromProfileState(offlineLocation(), false)
+    await expectCardsAcrossRestart(createStore, true, noFreshProfileNotices, false)
+  })
+
+  it('seeds fresh notices on an empty revision-zero SQLite profile', async () => {
+    const { databaseFile, profileId } = offlineLocation()
+    openProfileStateDatabase(databaseFile, profileId).db.close()
+    updateAgentHookSettingsFromProfileState(offlineLocation(), false)
+    await expectCardsAcrossRestart(createStore, true, noFreshProfileNotices, false)
+  })
+
+  it.each([
+    ['Classic', false, true, false],
+    ['New', true, false, true]
+  ])(
+    'keeps a saved %s choice and notice state through an offline hooks change',
+    async (_, newCards, introSeen, compactDismissed) => {
+      const notices = {
+        worktreeCardsIntroNoticeSeen: introSeen,
+        worktreeCardsUpdateNoticeSeen: false,
+        statusBarCompactChangeNoticeDismissed: compactDismissed,
+        usagePercentageDisplayChangeNoticeDismissed: !compactDismissed
+      }
+      writeDataFile({
+        ...legacyProfile({ experimentalNewWorktreeCardStyle: newCards }),
+        ui: notices
+      })
+      updateAgentHookSettingsFromProfileState(offlineLocation(), false)
+      await expectCardsAcrossRestart(createStore, newCards, notices, false)
+    }
+  )
+
   it('marks new chat messages only for existing profiles without a choice', async () => {
     const fresh = createStore()
     expect(nativeChatMarksNewMessages(fresh.getSettings())).toBe(false)
@@ -208,7 +383,7 @@ describe('existing-profile default cohorts', () => {
 
   it('keeps New messages on for an existing profile after an offline write that spreads defaults', async () => {
     writePersistedStateJson(dataFile(), JSON.stringify(legacyProfile({ theme: 'dark' })))
-    updateAgentHookSettingsInProfileState(
+    updateAgentHookSettingsFromProfileState(
       {
         dataFile: dataFile(),
         databaseFile: profileStateDatabaseFile(testState.dir),

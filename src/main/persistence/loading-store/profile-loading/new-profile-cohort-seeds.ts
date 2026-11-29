@@ -26,6 +26,12 @@ export const NEW_PROFILE_WORKTREE_CARD_NOTICES = {
   worktreeCardsUpdateNoticeSeen: true
 } as const satisfies Partial<PersistedState['ui']>
 
+export const NEW_OFFLINE_PROFILE_NOTICES = {
+  ...NEW_PROFILE_WORKTREE_CARD_NOTICES,
+  statusBarCompactChangeNoticeDismissed: true,
+  usagePercentageDisplayChangeNoticeDismissed: true
+} as const satisfies Partial<PersistedState['ui']>
+
 export const TELEMETRY_ONLY_PROFILE_COHORT_SEEDS = {
   ...NEW_PROFILE_COHORT_SEEDS,
   // Resume on restart uses saved-profile existence, independent of the rollout cohorts.
@@ -71,7 +77,7 @@ export function seedTelemetryOnlyProfileJson(rawJson: string): string {
   }
   return JSON.stringify({
     settings: { telemetry, ...TELEMETRY_ONLY_PROFILE_COHORT_SEEDS },
-    ui: NEW_PROFILE_WORKTREE_CARD_NOTICES
+    ui: NEW_OFFLINE_PROFILE_NOTICES
   })
 }
 

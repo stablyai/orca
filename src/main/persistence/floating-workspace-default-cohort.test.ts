@@ -13,10 +13,7 @@ import {
   writePersistedStateJson
 } from './persistence-test-harness'
 import { profileStateDatabaseFile } from '../../shared/orca-profiles/profile-state-storage-paths'
-import {
-  updateAgentHookSettingsFromProfileState,
-  updateAgentHookSettingsInProfileState
-} from './profile-state/offline-access/profile-state-offline-settings'
+import { updateAgentHookSettingsFromProfileState } from './profile-state/offline-access/profile-state-offline-settings'
 import { initializeNewOrcaProfileState } from '../orca-profiles/storage/new-profile-state'
 import { getOrcaProfileDataFile } from '../orca-profiles/profile-storage-paths'
 import { migrateProfileProjectTransferParticipant } from '../orca-profiles/project-transfer/profile-project-transfer-migration'
@@ -199,7 +196,7 @@ describe('floating workspace default cohort', () => {
   it('seeds a provably empty SQLite authority', async () => {
     // A fresh startup leaves an empty revision-zero database before its first write.
     openProfileStateDatabase(profileStateDatabaseFile(testState.dir), 'persistence-test').db.close()
-    updateAgentHookSettingsInProfileState(offlineLocation(), true)
+    updateAgentHookSettingsFromProfileState(offlineLocation(), true)
     expect(await loadedCohort()).toEqual([false, false])
   })
 
@@ -214,10 +211,10 @@ describe('floating workspace default cohort', () => {
           settings: { ...newProfileSeededState().settings, theme: 'light' }
         })
       )
-    expect(() => updateAgentHookSettingsInProfileState(offlineLocation(), true)).toThrow(
+    expect(() => updateAgentHookSettingsFromProfileState(offlineLocation(), true)).toThrow(
       ProfileStateRevisionConflictError
     )
-    updateAgentHookSettingsInProfileState(offlineLocation(), true)
+    updateAgentHookSettingsFromProfileState(offlineLocation(), true)
     const settings = createStore().getSettings()
     expect(settings.floatingWorkspaceInSettings).toBe(false)
     expect(settings.floatingTerminalEnabled).toBe(false)
