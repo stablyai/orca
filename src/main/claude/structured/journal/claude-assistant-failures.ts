@@ -1,6 +1,7 @@
 import {
   agentSessionFailureFact,
-  providerDiagnostic
+  providerDiagnostic,
+  type AgentSessionProviderRetry
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import {
   agentSessionFailureWords,
@@ -106,7 +107,9 @@ export class ClaudeAssistantFailures {
         turnId,
         shown: false,
         // A 403 is also an access denial, so only a 401 earns sign-in guidance.
-        row: this.failureRow(status === 401 ? 'notSignedIn' : 'providerResponseFailed', detail)
+        row: this.failureRow(status === 401 ? 'notSignedIn' : 'providerResponseFailed', detail, {
+          status
+        })
       }
     }
   }
@@ -121,7 +124,8 @@ export class ClaudeAssistantFailures {
 
   private failureRow(
     kind: 'modelUnavailable' | 'notSignedIn' | 'providerResponseFailed',
-    detail: ReturnType<typeof providerDiagnostic>
+    detail: ReturnType<typeof providerDiagnostic>,
+    retry?: AgentSessionProviderRetry
   ): ClaudeFailureRow {
     return {
       kind: 'status' as const,
@@ -129,7 +133,8 @@ export class ClaudeAssistantFailures {
       ...agentSessionFailureWords(
         agentSessionFailureFact(kind, {
           account: this.account?.(),
-          detail
+          detail,
+          ...(retry ? { retry } : {})
         }),
         { agentName: 'Claude', provider: 'claude', surface: 'row' }
       )
