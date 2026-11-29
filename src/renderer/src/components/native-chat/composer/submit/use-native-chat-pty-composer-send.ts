@@ -7,7 +7,10 @@ import {
   restoreNativeChatReplyTarget,
   settleNativeChatReplySend
 } from '../reply/native-chat-reply-target'
-import { withNativeChatReplyContext } from '../reply/native-chat-reply-quote'
+import {
+  nativeChatSendCarriesReply,
+  withNativeChatReplyContext
+} from '../reply/native-chat-reply-quote'
 import {
   admitNativeChatPastedText,
   resolveNativeChatPastedText
@@ -108,7 +111,7 @@ export function useNativeChatPtyComposerSend(args: {
       const route = nativeChatPtySendRoute(classification, imagePaths.length)
       // Only a message carries the reply; a real command keeps it for the next message.
       const reply =
-        !retry && route === 'message' && classification !== 'command'
+        !retry && nativeChatSendCarriesReply(classification, imagePaths.length)
           ? readNativeChatReplyTarget(args.draftScopeKey)
           : null
       if (reply) {

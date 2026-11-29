@@ -5,7 +5,11 @@ import {
   restoreNativeChatReplyTarget,
   settleNativeChatReplySend
 } from '../reply/native-chat-reply-target'
-import { withNativeChatReplyContext } from '../reply/native-chat-reply-quote'
+import {
+  nativeChatSendCarriesReply,
+  withNativeChatReplyContext
+} from '../reply/native-chat-reply-quote'
+import type { NativeChatPickerState } from '../pickers/use-native-chat-picker-state'
 import {
   hasNativeChatStagedFiles,
   captureNativeChatStagedInput
@@ -58,6 +62,8 @@ export type UseNativeChatStructuredComposerSendArgs = {
   imageAttachments: readonly NativeChatComposerImageAttachment[]
   structuredTransport?: NativeChatStructuredComposerTransport
   isComposing: () => boolean
+  /** The picker's reading of the text: a command, the chat's or the agent's, never carries a reply. */
+  classifySend: NativeChatPickerState['classifySend']
   clearSkillOrigin: () => void
   setDraft: (value: string) => void
   setCaret: (caret: number) => void
@@ -76,6 +82,7 @@ export function useNativeChatStructuredComposerSend({
   imageAttachments,
   structuredTransport,
   isComposing,
+  classifySend,
   clearSkillOrigin,
   setDraft,
   setCaret
@@ -93,6 +100,7 @@ export function useNativeChatStructuredComposerSend({
       const submittedText = text
       text = projectNativeChatPastedText(text, submitted.pastedTextFiles)
       const pickedModeSkill = promptHasInteractionModeSkill(agent, text, submitted.document)
+      const classification = classifySend(text)
       const hostCommand =
         !pickedModeSkill &&
         isStructuredAgentSessionHostCommand(
@@ -143,8 +151,12 @@ export function useNativeChatStructuredComposerSend({
           hostCommand ? 'goal' : 'message'
         )
       }
-      // A reply is part of the message, quoted once here; commands never carry one.
-      const reply = hostCommand ? null : readNativeChatReplyTarget(draftScopeKey)
+      // A reply is part of the message, quoted once here; commands, the chat's own or the agent's,
+      // never carry one and leave it for the next message.
+      const reply =
+        !hostCommand && nativeChatSendCarriesReply(classification, attachments.length)
+          ? readNativeChatReplyTarget(draftScopeKey)
+          : null
       if (reply) {
         text = withNativeChatReplyContext(text, reply, formatAgentTypeLabel(agent))
       }
@@ -288,6 +300,7 @@ export function useNativeChatStructuredComposerSend({
     },
     [
       agent,
+      classifySend,
       clearSkillOrigin,
       draftScopeKey,
       imageAttachments,

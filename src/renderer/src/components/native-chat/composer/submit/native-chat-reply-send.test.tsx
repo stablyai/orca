@@ -22,6 +22,7 @@ import {
   setNativeChatReplyTarget
 } from '../reply/native-chat-reply-target'
 import { withNativeChatReplyContext } from '../reply/native-chat-reply-quote'
+import { classifyNativeChatSend } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
 
 vi.mock('@/components/native-chat/telemetry/native-chat-telemetry', () => ({
   emitNativeChatMessageSent: vi.fn()
@@ -34,6 +35,9 @@ const target = {
   author: 'agent' as const,
   excerpt: 'Updated the three cards.\nThe Continue button is blue now.'
 }
+
+/** Commands the picker lists: `/ship` is the agent's own, handled by the agent rather than the chat. */
+const AGENT_COMMANDS = [{ name: 'compact' }, { name: 'ship' }]
 
 function fixture(accept: boolean | (() => Promise<boolean>)) {
   const transport: NativeChatStructuredComposerTransport = {
@@ -66,6 +70,7 @@ function fixture(accept: boolean | (() => Promise<boolean>)) {
       imageAttachments: [],
       structuredTransport: transport,
       isComposing: () => false,
+      classifySend: (text) => classifyNativeChatSend(text, AGENT_COMMANDS, null, null),
       clearSkillOrigin: vi.fn(),
       setDraft: draft.setDraft,
       setCaret: vi.fn()
@@ -201,6 +206,16 @@ describe('replying to a message from a structured chat', () => {
       await send('/compact')
     })
     expect(transport.send).not.toHaveBeenCalled()
+    expect(readNativeChatReplyTarget(scope)?.id).toBe('reply-1')
+  })
+
+  it('sends an agent’s own command as typed and leaves the reply for the next message', async () => {
+    setNativeChatReplyTarget(scope, target)
+    const { transport, send } = fixture(true)
+    await act(async () => {
+      await send('/ship')
+    })
+    expect(vi.mocked(transport.send).mock.calls.map((call) => call[0])).toEqual(['/ship'])
     expect(readNativeChatReplyTarget(scope)?.id).toBe('reply-1')
   })
 })

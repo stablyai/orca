@@ -137,6 +137,7 @@ function fixture() {
       imageAttachments: [],
       structuredTransport: transport,
       isComposing: () => false,
+      classifySend: () => 'chat',
       clearSkillOrigin: vi.fn(),
       setDraft: draft.setDraft,
       setCaret: vi.fn()

@@ -232,6 +232,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         imageAttachments,
         structuredTransport,
         isComposing: imeEnterGesture.isComposing,
+        classifySend,
         clearSkillOrigin,
         setDraft,
         setCaret
