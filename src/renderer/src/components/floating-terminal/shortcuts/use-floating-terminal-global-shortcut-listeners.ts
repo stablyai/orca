@@ -12,10 +12,8 @@ import { toModifierDoubleTapEvent } from '../../../../../shared/keybindings/modi
 import type { FloatingTerminalPanelLocalState } from '../state/use-floating-terminal-panel-local-state'
 import type { FloatingTerminalPanelShortcuts } from './use-floating-terminal-panel-shortcuts'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
-import {
-  dispatchWorkspaceTabCommand,
-  moveActiveTab
-} from '@/lib/workspace/tabs/workspace-tab-commands'
+import { moveActiveTab } from '@/lib/workspace/tabs/workspace-tab-commands'
+import { dispatchTabMoveToSplitChord } from '@/components/terminal-workspace-tab-move-shortcuts'
 import { matchTabMoveToSplitAction } from '../../../../../shared/keybindings/tab-move-to-split-definitions'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 
@@ -89,7 +87,11 @@ export function useFloatingTerminalGlobalShortcutListeners({
       }
       if (event.repeat) {
         // Why: a held tab chord switches once; its repeats must not reach the next terminal.
-        if (FLOATING_TAB_SWITCH_ACTIONS.some(matches)) {
+        const heldSplit = matchTabMoveToSplitAction(matches)
+        if (
+          FLOATING_TAB_SWITCH_ACTIONS.some(matches) ||
+          (heldSplit && dispatchTabMoveToSplitChord(event, heldSplit.direction, true))
+        ) {
           consume()
         }
         return
@@ -144,14 +146,7 @@ export function useFloatingTerminalGlobalShortcutListeners({
         return
       }
       const split = matchTabMoveToSplitAction(matches)
-      if (
-        split &&
-        dispatchWorkspaceTabCommand({
-          type: 'move-to-split',
-          direction: split.direction,
-          floatingPanelOwned: true
-        })
-      ) {
+      if (split && dispatchTabMoveToSplitChord(event, split.direction, true)) {
         consume()
       }
     }

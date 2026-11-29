@@ -263,6 +263,35 @@ describe('tab.moveToSplit*', () => {
     expect(editorKeyDown).not.toHaveBeenCalled()
   })
 
+  function pressHeld(direction: keyof typeof arrowKeys): KeyboardEvent {
+    const { key, code, metaKey, altKey, shiftKey } = chord(direction)
+    const event = new KeyboardEvent('keydown', {
+      key,
+      code,
+      metaKey,
+      altKey,
+      shiftKey,
+      repeat: true,
+      cancelable: true
+    })
+    handleTerminalWorkspaceKeyDown(event, boundController, 'darwin')
+    return event
+  }
+
+  it('claims held repeats of a chord whose first press moved a tab, without moving again', () => {
+    seed(['a', 'b'])
+    press('down')
+    expect(pressHeld('down').defaultPrevented).toBe(true)
+    expect(dropUnifiedTab).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets held repeats through when the first press could not move a tab', () => {
+    seed(['a'])
+    press('down')
+    expect(pressHeld('down').defaultPrevented).toBe(false)
+    expect(dropUnifiedTab).not.toHaveBeenCalled()
+  })
+
   it('lets the chord fall through when the active tab is alone in its group', () => {
     seed(['a'])
     expect(press('down').defaultPrevented).toBe(false)
@@ -343,6 +372,25 @@ describe('tab.moveToSplit*', () => {
       unmount()
       expect(event.defaultPrevented).toBe(true)
       expect(dropUnifiedTab).toHaveBeenCalledWith('a', { groupId: 'g', splitDirection: 'up' })
+    })
+
+    it('claims held repeats in the floating listener after its first press moved a tab', () => {
+      const unmount = mountFloatingListener()
+      window.dispatchEvent(chord('up'))
+      const { key, code, metaKey, altKey, shiftKey } = chord('up')
+      const held = new KeyboardEvent('keydown', {
+        key,
+        code,
+        metaKey,
+        altKey,
+        shiftKey,
+        repeat: true,
+        cancelable: true
+      })
+      window.dispatchEvent(held)
+      unmount()
+      expect(held.defaultPrevented).toBe(true)
+      expect(dropUnifiedTab).toHaveBeenCalledTimes(1)
     })
 
     it.each([

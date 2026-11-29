@@ -1,5 +1,8 @@
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
-import { matchTabMoveToSplitAction } from '../../../shared/keybindings/tab-move-to-split-definitions'
+import {
+  matchTabMoveToSplitAction,
+  type TabMoveToSplitDirection
+} from '../../../shared/keybindings/tab-move-to-split-definitions'
 import type { KeybindingActionId } from '../../../shared/keybindings/types'
 
 type TabMoveShortcutContext = {
@@ -8,6 +11,27 @@ type TabMoveShortcutContext = {
   matchShortcut: (actionId: KeybindingActionId) => boolean
   notifyTerminalCapture: (actionId: KeybindingActionId) => void
   claimTabSwitch: () => boolean
+}
+
+// Repeats only follow their own first press, so the first press decides whether the held chord stays claimed.
+let movedSplitChordCode: string | null = null
+
+/** Move into a split on a first press; claim its held repeats only when that press moved a tab. */
+export function dispatchTabMoveToSplitChord(
+  event: KeyboardEvent,
+  direction: TabMoveToSplitDirection,
+  floatingPanelOwned: boolean
+): boolean {
+  if (event.repeat) {
+    return event.code === movedSplitChordCode
+  }
+  const moved = dispatchWorkspaceTabCommand({
+    type: 'move-to-split',
+    direction,
+    floatingPanelOwned
+  })
+  movedSplitChordCode = moved ? event.code : null
+  return moved
 }
 
 /** Chords that move the focused group's active tab: reorder within the group, or into a new split. */
@@ -34,20 +58,15 @@ export function handleTerminalWorkspaceTabMoveShortcut({
     }
     return
   }
-  const split = event.repeat ? undefined : matchTabMoveToSplitAction(matchShortcut)
+  const split = matchTabMoveToSplitAction(matchShortcut)
   // Claim the chord only when a tab moved, so an unmovable layout or hidden workbench lets it reach the focused surface.
-  if (
-    split &&
-    dispatchWorkspaceTabCommand({
-      type: 'move-to-split',
-      direction: split.direction,
-      floatingPanelOwned: floatingWorkspaceFocused
-    })
-  ) {
+  if (split && dispatchTabMoveToSplitChord(event, split.direction, floatingWorkspaceFocused)) {
     // Same claim as the tab-switch chords: Monaco ignores defaultPrevented and would also run the chord.
     event.preventDefault()
     event.stopPropagation()
     event.stopImmediatePropagation()
-    notifyTerminalCapture(split.id)
+    if (!event.repeat) {
+      notifyTerminalCapture(split.id)
+    }
   }
 }
