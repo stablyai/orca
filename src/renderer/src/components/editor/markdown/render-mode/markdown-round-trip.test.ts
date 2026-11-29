@@ -87,7 +87,7 @@ describe('rich markdown round trip', () => {
       '',
       '[guide]:./first.md',
       '[GUIDE]:./second.md',
-      '[setup  guide]:./setup.md "First title"',
+      '[ setup  guide ]:./setup.md "First title"',
       '[SETUP GUIDE]:./other.md "Second title"',
       '[only]:./only.md',
       ''
@@ -103,13 +103,13 @@ describe('rich markdown round trip', () => {
   it('preserves a malformed definition line and uses the next valid destination', () => {
     const source = '[guide]\n\n[guide]:./broken(\n\n[GUIDE]:./first.md\n'
 
-    expect(roundTripMarkdown(source)).toBe('[guide](./first.md)\n\n\\[guide\\]:./broken(')
+    expect(roundTripMarkdown(source)).toBe('[guide](./first.md)\n\n[guide](./first.md):./broken(')
   })
 
   it.each([
     [
       'prose\n[guide]:./wrong.md\n\n[guide]:./first.md',
-      './first.md)\n\nprose\n\\[guide\\]:./wrong.md'
+      './first.md)\n\nprose\n[guide](./first.md):./wrong.md'
     ],
     [
       '<!-- note\n[guide]:./wrong.md\n-->\n\n[guide]:./first.md',
@@ -119,6 +119,22 @@ describe('rich markdown round trip', () => {
   ])('resolves definitions with their block context in %s', (source, expected) => {
     expect(roundTripMarkdown(`[guide]\n\n${source}\n`)).toBe(`[guide](${expected}`)
   })
+
+  it('resolves a reference followed by a colon at the start of prose', () => {
+    expect(roundTripMarkdown('[guide]: see this page\n\n[guide]: ./a.md')).toBe(
+      '[guide](./a.md): see this page'
+    )
+  })
+
+  it.each(['./with space.md', 'with space.md'])(
+    'round-trips a spaced destination %s with a nested definition',
+    (destination) => {
+      const source = `[a]\n\n> [b]: ./q.md\n>\n> Quoted text\n\n[a]: <${destination}>`
+      const saved = roundTripMarkdown(source)
+      expect(saved).toBe(`[a](<${destination}>)\n\n> Quoted text`)
+      expect(roundTripMarkdown(saved)).toBe(saved)
+    }
+  )
 
   it('preserves an image in a details summary across an edit', () => {
     expect(

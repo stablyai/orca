@@ -19,6 +19,7 @@ import {
 } from 'marked'
 import { ORDERED_LIST_MARKER_PATTERN } from '@tiptap/extension-list'
 import { findProseUrlEnd } from '../../../../../../shared/text/prose-url-boundary'
+import { hasBalancedDestination } from '../../markdown/source-scanning/markdown-reference-link-normalization'
 
 // Same item start Tiptap's ordered list accepts, so every list it built can be re-read here.
 const TIPTAP_LIST_ITEM = new RegExp(`^(\\s*(?:${ORDERED_LIST_MARKER_PATTERN})[.)])(\\s+)`)
@@ -60,21 +61,23 @@ function isListToken(token: Tokens.Generic | undefined): token is Tokens.List {
   return token?.type === 'list' && Array.isArray(token.items)
 }
 
-export class RichMarkdownTokenizer extends Tokenizer {
+class RichMarkdownTokenizer extends Tokenizer {
   def(source: string): Tokens.Def | undefined {
     const token = super.def(source)
     if (!token) {
       return undefined
     }
-    // Marked 17 accepts unbalanced bare destinations and unescapes href before returning it.
+    // Match Preview's parenthesis rule. Marked 17 strips escapes from href, but def group 2 keeps the raw URL.
     const rawUrl = /[()]/.test(token.href) ? this.rules.block.def.exec(token.raw)?.[2] : undefined
-    const valid =
-      !rawUrl || (rawUrl.startsWith('<') && rawUrl.endsWith('>')) || hasBalancedDestination(rawUrl)
-    return this.referenceDefinition(source, token, valid)
-  }
-
-  protected referenceDefinition(_source: string, token: Tokens.Def, valid: boolean) {
-    return valid ? token : undefined
+    if (
+      rawUrl &&
+      !(rawUrl.startsWith('<') && rawUrl.endsWith('>')) &&
+      !hasBalancedDestination(rawUrl)
+    ) {
+      return undefined
+    }
+    token.tag = token.tag.trim()
+    return token
   }
 
   // Marked v18 lazy quotes call list directly then read raw, bypassing Tiptap’s no-break-space list tokenizer.
@@ -99,20 +102,6 @@ export class RichMarkdownTokenizer extends Tokenizer {
     const end = token ? findProseUrlEnd(token.raw) : -1
     return end === -1 ? token : super.url(source.slice(0, end))
   }
-}
-
-function hasBalancedDestination(url: string): boolean {
-  let depth = 0
-  for (let index = 0; index < url.length; index += 1) {
-    if (url[index] === '\\') {
-      index += 1
-    } else if (url[index] === '(') {
-      depth += 1
-    } else if (url[index] === ')' && --depth < 0) {
-      return false
-    }
-  }
-  return depth === 0
 }
 
 export function createTiptapMarkedFacade(): typeof marked {
@@ -149,6 +138,10 @@ export function createTiptapMarkedFacade(): typeof marked {
         ...options,
         tokenizer: options?.tokenizer ?? registry.defaults.tokenizer ?? new RichMarkdownTokenizer(),
         extensions: registry.defaults.extensions
+      })
+      // Marked folds case and internal whitespace. Trim edge whitespace on lookup like Preview.
+      this.tokens.links = new Proxy(this.tokens.links, {
+        get: (links, label) => (typeof label === 'string' ? links[label.trim()] : undefined)
       })
     }
   }

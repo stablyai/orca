@@ -42,6 +42,14 @@ function matchBlockHtml(content: string, start: number): string | null {
   return isLineOnlyHtml(line) ? line : null
 }
 
+function markdownDestinationMarker(content: string, start: number): string | undefined {
+  let marker = start - 1
+  while (content[marker] === ' ' || content[marker] === '\t') {
+    marker -= 1
+  }
+  return content[marker - 1] === ']' ? content[marker] : undefined
+}
+
 export function encodeRawMarkdownHtmlForRichEditor(
   content: string,
   codec: RichMarkdownEditorCodec,
@@ -51,6 +59,20 @@ export function encodeRawMarkdownHtmlForRichEditor(
   const matchDetails = createDetailsMatcher(normalizedContent)
   const lastCommentClose = normalizedContent.lastIndexOf('-->')
   const { transport } = codec
+  let referenceDestinations: Set<string> | undefined
+  const isAngleDestination = (raw: string, start: number): boolean => {
+    const marker = markdownDestinationMarker(normalizedContent, start)
+    if (marker === '(') {
+      return /^[ \t]*(?:[()"']|\r?\n)/.test(normalizedContent.slice(start + raw.length))
+    }
+    if (marker === ':') {
+      referenceDestinations ??= new Set(
+        Object.values(codec.marked.lexer(content).links).map(({ href }) => href)
+      )
+      return referenceDestinations.has(raw.slice(1, -1))
+    }
+    return false
+  }
   let index = 0
   let nextDocLinkClose = 0
   let activeFence: '`' | '~' | null = null
@@ -172,7 +194,8 @@ export function encodeRawMarkdownHtmlForRichEditor(
         normalizedContent.startsWith('<!--', index) && index + 4 > lastCommentClose
           ? null
           : (normalizedContent.slice(index).match(INLINE_HTML_PATTERN)?.[0] ?? null)
-      if (inlineHtml) {
+      // A destination such as <with space.md> can look like a tag to the HTML matcher.
+      if (inlineHtml && (inlineHtml.startsWith('<!--') || !isAngleDestination(inlineHtml, index))) {
         result += transport.create('inline-html', inlineHtml)
         index += inlineHtml.length
         continue
