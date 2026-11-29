@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, render as renderBare } from '@testing-library/react'
+import type { ReactElement } from 'react'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { NativeChatCodeBlock, NativeChatDeferredCodeBlock } from './NativeChatCodeBlock'
 
@@ -35,6 +37,9 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
+
+// The wrap button's hover label needs a provider; `wrapper` also covers rerender.
+const render = (ui: ReactElement) => renderBare(ui, { wrapper: TooltipProvider })
 
 const code = (n: number) =>
   Array.from({ length: n }, (_, i) => `const value${i}: number = ${i} // line`).join('\n')
