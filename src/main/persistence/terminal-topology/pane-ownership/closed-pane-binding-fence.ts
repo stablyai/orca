@@ -116,7 +116,11 @@ function fencingRemovedPanes<V>(
   const layoutsOf = () => hostIds.map((id) => sessions.getSession(id)?.terminalLayoutsByTabId)
   const beforeLayouts = layoutsOf()
   // Read before the write: the check must fail if a write edited a layout record in place.
-  const wholeBefore = isMainLayoutCacheOracleEnabled() ? paneKeysIn(beforeLayouts, null) : null
+  const wholeBefore =
+    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+    isMainLayoutCacheOracleEnabled()
+      ? paneKeysIn(beforeLayouts, null)
+      : null
   const result = write()
   const afterLayouts = layoutsOf()
   const tabIds = changedTabIds(beforeLayouts, afterLayouts)
