@@ -45,11 +45,14 @@ export type AutomationLaunch = {
 }
 
 /** Launches a run in main. */
-export type AutomationMainLauncher<Target> = (request: {
+export type AutomationMainLauncher<Target> = ((request: {
   automation: Automation
   run: AutomationRun
   target: Target
-}) => Promise<AutomationLaunch>
+}) => Promise<AutomationLaunch>) & {
+  /** Preload lazy launch modules before the final synchronous admission check. */
+  prepare?: () => Promise<void>
+}
 
 export type AutomationLauncher = AutomationMainLauncher<AutomationRepoRunTarget>
 
