@@ -440,7 +440,7 @@ it('cancels a held Space press when the feed is replaced during it, then takes a
 })
 
 /** Retry with focus on it, holding the retried Stop open until the test rejects it. */
-async function retryHeldOpen() {
+async function retryHeldOpen(beforeRetry?: () => void) {
   await failFirstStop()
   let reject: (error: Error) => void = () => {}
   hoisted.rpc.mockImplementation((_target, method) =>
@@ -451,6 +451,7 @@ async function retryHeldOpen() {
       : Promise.resolve({})
   )
   const retry = screen.getByRole('button', { name: 'Retry' })
+  beforeRetry?.()
   retry.focus()
   fireEvent.click(retry)
   await act(async () => {})
@@ -608,48 +609,62 @@ it("leaves focus on the toggle after a Dismiss, even when another dispatch's Ret
   expect(toggle).toHaveFocus()
 })
 
+type ListenerEntry = { type: string; listener: unknown; capture: boolean }
+const sameListener = (a: ListenerEntry) => (b: ListenerEntry) =>
+  a.type === b.type && a.listener === b.listener && a.capture === b.capture
+
 /** Records registrations on a target through call-through spies, so the target keeps its own
- *  listener store. `live` lists each registration of the given types not yet removed, matched
- *  by type, callback and capture flag, one removal per registration. */
+ *  listener store. `live` replays the calls in order with the DOM's rules: one registration per
+ *  type, callback and capture flag (adding it again is a no-op), and a removal drops it.
+ *  `since` lists what is live now and was not in an earlier `live` snapshot, so listeners other
+ *  components hold for their whole lifetime stay out of the count. */
 function recordListeners(target: EventTarget, types: readonly string[]) {
   const add = vi.spyOn(target, 'addEventListener')
   const remove = vi.spyOn(target, 'removeEventListener')
-  const entries = (calls: readonly (readonly unknown[])[]) =>
-    calls.flatMap(([type, listener, options]) =>
-      typeof type === 'string' && types.includes(type)
-        ? [
-            {
-              type,
-              listener,
-              capture:
-                typeof options === 'boolean'
-                  ? options
-                  : Boolean(
-                      options && typeof options === 'object' && 'capture' in options
-                        ? options.capture
-                        : false
-                    )
-            }
-          ]
-        : []
-    )
-  return {
-    live: () => {
-      const removed = entries(remove.mock.calls)
-      return entries(add.mock.calls).filter((entry) => {
-        const at = removed.findIndex(
-          (gone) =>
-            gone.type === entry.type &&
-            gone.listener === entry.listener &&
-            gone.capture === entry.capture
-        )
-        if (at === -1) {
-          return true
+  const entry = ([type, listener, options]: readonly unknown[]): ListenerEntry | null =>
+    typeof type === 'string' && types.includes(type)
+      ? {
+          type,
+          listener,
+          capture:
+            typeof options === 'boolean'
+              ? options
+              : Boolean(
+                  options && typeof options === 'object' && 'capture' in options
+                    ? options.capture
+                    : false
+                )
         }
-        removed.splice(at, 1)
-        return false
-      })
-    },
+      : null
+  const live = (): ListenerEntry[] => {
+    const calls = [
+      ...add.mock.calls.map((args, i) => ({
+        added: true,
+        at: add.mock.invocationCallOrder[i],
+        args
+      })),
+      ...remove.mock.calls.map((args, i) => ({
+        added: false,
+        at: remove.mock.invocationCallOrder[i],
+        args
+      }))
+    ].sort((a, b) => a.at - b.at)
+    const registered: ListenerEntry[] = []
+    for (const call of calls) {
+      const next = entry(call.args)
+      const at = next ? registered.findIndex(sameListener(next)) : -1
+      if (next && call.added && at === -1) {
+        registered.push(next)
+      } else if (next && !call.added && at !== -1) {
+        registered.splice(at, 1)
+      }
+    }
+    return registered
+  }
+  return {
+    live,
+    since: (before: readonly ListenerEntry[]) =>
+      live().filter((current) => !before.some(sameListener(current))),
     restore: () => {
       add.mockRestore()
       remove.mockRestore()
@@ -662,8 +677,9 @@ it('removes the window release listeners of a held press when only its row unmou
   try {
     hoisted.rows = [worker, builder]
     const dock = renderDock()
+    const before = release.live()
     fireEvent.pointerDown(screen.getByRole('button', { name: STOP }), { button: 0, pointerId: 1 })
-    const held = release.live()
+    const held = release.since(before)
     expect(held).toEqual([
       { type: 'pointerup', listener: expect.any(Function), capture: true },
       { type: 'pointercancel', listener: expect.any(Function), capture: true }
@@ -675,7 +691,7 @@ it('removes the window release listeners of a held press when only its row unmou
     dock.update()
     expect(screen.queryByRole('button', { name: STOP })).toBeNull()
     expect(screen.getByRole('button', { name: STOP_BUILDER })).toBeInTheDocument()
-    expect(release.live()).toEqual([])
+    expect(release.since(before)).toEqual([])
   } finally {
     release.restore()
   }
@@ -684,20 +700,23 @@ it('removes the window release listeners of a held press when only its row unmou
 it('arms a focus claim only for a pressed Retry, and a Dismiss leaves none', async () => {
   const focus = recordListeners(document, ['focusin'])
   try {
-    const { toggle, rejectLate } = await retryHeldOpen()
+    let before: ListenerEntry[] = []
+    const { toggle, rejectLate } = await retryHeldOpen(() => {
+      before = focus.live()
+    })
     // Control: the Retry's attempt holds focus for its next line.
-    expect(focus.live()).toEqual([
+    expect(focus.since(before)).toEqual([
       { type: 'focusin', listener: expect.any(Function), capture: true }
     ])
     await rejectLate()
-    expect(focus.live()).toEqual([])
+    expect(focus.since(before)).toEqual([])
     const dismiss = screen.getByRole('button', { name: 'Dismiss' })
     dismiss.focus()
     fireEvent.click(dismiss)
     await act(async () => {})
     expect(screen.queryByText('Connection dropped')).toBeNull()
     expect(toggle).toHaveFocus()
-    expect(focus.live()).toEqual([])
+    expect(focus.since(before)).toEqual([])
   } finally {
     focus.restore()
   }
@@ -714,6 +733,7 @@ it('leaves no focus claim when a focused final line leaves for another attempt',
       throw new Error(stopCalls().length === 1 ? 'Connection dropped' : 'Host busy')
     })
     const dock = renderDock()
+    const before = focus.live()
     fireEvent.click(screen.getByRole('button', { name: STOP }))
     await screen.findByText('Connection dropped')
     // The worker settles with its detail evicted, so its Retry ends as a final line.
@@ -728,12 +748,12 @@ it('leaves no focus claim when a focused final line leaves for another attempt',
     fireEvent.click(retry)
     expect(await screen.findByText('Already stopped')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Dismiss' })).toHaveFocus()
-    expect(focus.live()).toEqual([])
+    expect(focus.since(before)).toEqual([])
     // Another Stop clears the focused final line, which nothing continues.
     fireEvent.click(screen.getByRole('button', { name: STOP_BUILDER }))
     await screen.findByText('Host busy')
     expect(screen.getByRole('button', { expanded: true })).toHaveFocus()
-    expect(focus.live()).toEqual([])
+    expect(focus.since(before)).toEqual([])
   } finally {
     focus.restore()
   }
