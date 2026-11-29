@@ -32,6 +32,8 @@ function noRef(): void {}
 
 function animateTo(value: SharedValue<number>, to: number, spec: MotionSpec): void {
   if (value.value === to) {
+    // Already there: the plain write still cancels a motion heading elsewhere, and runs no frames.
+    value.value = to
     return
   }
   if ('curve' in spec) {
