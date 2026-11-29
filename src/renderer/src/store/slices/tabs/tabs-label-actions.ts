@@ -171,25 +171,28 @@ export function createTabsLabelActions(
           changes.push({ worktreeId, from: group.tabOrder, to: nextTabOrder })
           const nextGroups = updateGroup(groups, { ...group, tabOrder: nextTabOrder })
           const orderMap = new Map(nextTabOrder.map((id, index) => [id, index]))
-          const workspaceOrder = new Map<string, number>()
-          for (const candidate of nextGroups) {
-            for (const id of candidate.tabOrder) {
-              if (!workspaceOrder.has(id)) {
-                workspaceOrder.set(id, workspaceOrder.size)
-              }
-            }
-          }
           const unifiedTabs = (state.unifiedTabsByWorktree[worktreeId] ?? []).map((tab) => {
             const sortOrder = orderMap.get(tab.id)
             return sortOrder === undefined ? tab : { ...tab, sortOrder }
           })
-          const nextUnifiedTabs = unifiedTabs
-            .map((tab, index) => ({
-              tab,
-              rank: workspaceOrder.get(tab.id) ?? unifiedTabs.length + index
-            }))
-            .sort((a, b) => a.rank - b.rank)
-            .map(({ tab }) => tab)
+          let nextUnifiedTabs = unifiedTabs
+          if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+            const workspaceOrder = new Map<string, number>()
+            for (const candidate of nextGroups) {
+              for (const id of candidate.tabOrder) {
+                if (!workspaceOrder.has(id)) {
+                  workspaceOrder.set(id, workspaceOrder.size)
+                }
+              }
+            }
+            nextUnifiedTabs = unifiedTabs
+              .map((tab, index) => ({
+                tab,
+                rank: workspaceOrder.get(tab.id) ?? unifiedTabs.length + index
+              }))
+              .sort((a, b) => a.rank - b.rank)
+              .map(({ tab }) => tab)
+          }
           return {
             groupsByWorktree: replaceRecordEntries(state.groupsByWorktree, [
               [worktreeId, nextGroups]

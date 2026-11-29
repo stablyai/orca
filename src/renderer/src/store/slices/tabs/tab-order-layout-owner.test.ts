@@ -155,4 +155,34 @@ describe('recordTabOrderInLayoutOwner', () => {
       stop()
     }
   })
+
+  it('starts the 15s fallback even when one moveTab RPC rejects without calling replied', () => {
+    vi.useFakeTimers()
+    const store = createTestStore()
+    const redraws: (readonly string[])[] = []
+    const stop = onDrawnTabsRedraw((workspaces) => redraws.push(workspaces))
+    try {
+      const from = ['t1', 't2', 't3']
+      const to = ['t3', 't2', 't1']
+      recordTabOrderInLayoutOwner(store.getState(), GROUP, { worktreeId: WT, from, to })
+
+      expect(pendingCalls.length).toBe(2)
+      // Rejected RPC calls answer(null) without calling replied.
+      pendingCalls[0]!.answer(null)
+      pendingCalls[1]!.replied?.()
+
+      vi.advanceTimersByTime(14_999)
+      for (const id of to) {
+        expect(isDrawnTabHeld(WT, id)).toBe(true)
+      }
+      vi.advanceTimersByTime(1)
+      vi.runOnlyPendingTimers()
+      for (const id of to) {
+        expect(isDrawnTabHeld(WT, id)).toBe(false)
+      }
+      expect(redraws).toEqual([[WT]])
+    } finally {
+      stop()
+    }
+  })
 })

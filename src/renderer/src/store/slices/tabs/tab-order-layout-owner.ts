@@ -1,6 +1,5 @@
 // Mirror window-set tab order to main so the subsequent save cannot reorder anchored creates or paired-client moves.
 
-import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { releaseLayoutApplyHolds } from '@/runtime/workspace-layout/commands/layout-apply-hold-release'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { holdDrawnTabs } from '@/runtime/workspace-layout/intents/layout-owner-drawn-tab-holds'
@@ -20,29 +19,35 @@ export function recordTabOrderInLayoutOwner(
     return
   }
   // Hold the whole reordered group until all moves settle so intermediate moveTab frames do not churn sibling sortOrders.
-  const canHoldGroup =
-    runtimeEnvironmentIdForWorkspaceOwner(state, { workspaceId: change.worktreeId }).kind ===
-    'resolved'
-  const groupHold = canHoldGroup
-    ? releaseLayoutApplyHolds('moveTab', [
-        holdDrawnTabs([{ workspace: change.worktreeId, ids: change.to }])
-      ])
-    : null
+  const groupHold = releaseLayoutApplyHolds('moveTab', [
+    holdDrawnTabs([{ workspace: change.worktreeId, ids: change.to }])
+  ])
   let remaining = 1
   let pendingReplies = 1
   const settle = (): void => {
     if (--remaining === 0) {
-      groupHold?.release()
+      groupHold.release()
     }
   }
   const onReplied = (): void => {
     if (--pendingReplies === 0) {
-      groupHold?.replied()
+      groupHold.replied()
     }
   }
   for (const { tabId, index } of moves) {
     remaining++
     pendingReplies++
+    let didReply = false
+    const markReplied = (): void => {
+      if (!didReply) {
+        didReply = true
+        onReplied()
+      }
+    }
+    const finish = (): void => {
+      markReplied()
+      settle()
+    }
     const sent = sendLayoutApply(
       state,
       change.worktreeId,
@@ -55,10 +60,10 @@ export function recordTabOrderInLayoutOwner(
         afterTabId: tabOrderAnchor(change.to, index)
       },
       {
-        apply: settle,
-        asToday: settle,
-        refused: settle,
-        replied: onReplied
+        apply: finish,
+        asToday: finish,
+        refused: finish,
+        replied: markReplied
       }
     )
     if (!sent) {
