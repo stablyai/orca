@@ -5,6 +5,7 @@ import { savedWorkspaceCatalog } from '../../persistence/profile-save-domains'
 import type { PluginAgentStatusChangedPayload } from '../../../shared/plugins/events/plugin-events'
 import { PLUGIN_WORKSPACE_TERMINAL_LIMIT } from '../../../shared/plugins/workers/plugin-host-api-workspace-context'
 import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-service-bindings'
+import type { PluginGitHostRelay } from '../workers/host-api/plugin-host-git-bindings'
 import type { PluginService } from '../plugin-service'
 import { installPluginHookRunner } from '../hooks/plugin-hook-participants'
 import { installPluginOpenedTerminalPruning } from '../workers/host-api/plugin-opened-terminals'
@@ -35,7 +36,7 @@ type PluginEvents = {
 
 type RuntimeDelegateSource = Omit<
   PluginRuntimeDelegate,
-  'listAgentStatuses' | 'listAgentTaskTitles' | 'callRuntime'
+  'listAgentStatuses' | 'listAgentTaskTitles' | 'callRuntime' | 'gitHostRelay'
 > & {
   listAgentTasksByPaneKey(): Readonly<Record<string, PluginAgentTask>>
 }
@@ -80,10 +81,12 @@ const WORKSPACE_CHANGE_DEBOUNCE_MS = 150
 export function pluginRuntimeDelegate(
   runtime: RuntimeDelegateSource,
   agentStatuses: () => readonly PluginAgentStatusRow[],
-  callRuntime?: PluginRuntimeRpc
+  callRuntime?: PluginRuntimeRpc,
+  gitHostRelay?: PluginGitHostRelay | null
 ): PluginRuntimeDelegate {
   return {
     ...(callRuntime ? { callRuntime } : {}),
+    gitHostRelay: gitHostRelay ?? null,
     resolveActiveWorktreeContext: () => runtime.resolveActiveWorktreeContext(),
     listTerminals: (...args) => runtime.listTerminals(...args),
     sendTerminal: (...args) => runtime.sendTerminal(...args),
@@ -114,7 +117,9 @@ export function bindPluginRuntime(
   methodsOrConfig:
     | DispatcherOptions['methods']
     | Pick<DispatcherOptions, 'methods' | 'lazyGroups'> = DEFAULT_RPC_DISPATCH_CONFIG,
-  lazyGroups?: DispatcherOptions['lazyGroups']
+  lazyGroups?: DispatcherOptions['lazyGroups'],
+  /** The paired-server half of the read-only git route; null where no runtime is bound (tests). */
+  gitHostRelay?: PluginGitHostRelay | null
 ): PluginRuntimeDelegate {
   const statuses = pluginAgentStatuses(hookServer)
   const resolved =
@@ -122,7 +127,8 @@ export function bindPluginRuntime(
   const delegate = pluginRuntimeDelegate(
     runtime,
     statuses,
-    pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups)
+    pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups),
+    gitHostRelay
   )
   service.setRuntimeDelegate(delegate)
   installPluginHookRunner(service, runtime)
