@@ -27,6 +27,7 @@ import {
 } from '../navigation/settings-navigation-foundations'
 import { cancelPendingSettingsTargetFocus } from '../navigation/settings-target-focus'
 import { useSettingsDestinationOwnership } from './use-settings-destination-ownership'
+import { useSettingsVisit } from './settings-visit'
 
 const RESOLVED_WRITE_QUEUE = Promise.resolve()
 
@@ -225,24 +226,30 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
       })
   }, [setFontSuggestions])
 
+  const { askInVisit, captureSettingsVisit } = useSettingsVisit()
+
   // Ask without clearing drafts because a later close guard may still veto.
   const promptDiscardSourceControlAiPromptChanges = useCallback(
     (signal?: AbortSignal): Promise<boolean> => {
-      return confirm({
-        signal,
-        title: translate(
-          'auto.components.settings.Settings.17bdee4ff1',
-          'Discard unsaved AI settings?'
-        ),
-        description: translate(
-          'auto.components.settings.Settings.43b68e10f0',
-          'You have unsaved AI settings. Leaving will discard them.'
-        ),
-        confirmLabel: translate('auto.components.settings.Settings.65358016ea', 'Discard'),
-        confirmVariant: 'destructive'
-      })
+      return askInVisit(
+        (visitSignal) =>
+          confirm({
+            signal: visitSignal,
+            title: translate(
+              'auto.components.settings.Settings.17bdee4ff1',
+              'Discard unsaved AI settings?'
+            ),
+            description: translate(
+              'auto.components.settings.Settings.43b68e10f0',
+              'You have unsaved AI settings. Leaving will discard them.'
+            ),
+            confirmLabel: translate('auto.components.settings.Settings.65358016ea', 'Discard'),
+            confirmVariant: 'destructive'
+          }),
+        signal
+      )
     },
-    [confirm]
+    [askInVisit, confirm]
   )
 
   // The side effects of an accepted discard, separate from asking, so a caller can check its authority in between.
@@ -260,16 +267,20 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
 
   const confirmDiscardSourceControlAiPromptChanges = useCallback(
     async (signal?: AbortSignal): Promise<boolean> => {
+      const isVisitCurrent = captureSettingsVisit()
       if (!hasUnsavedSourceControlAiPromptChanges) {
-        return true
+        return isVisitCurrent()
       }
       const shouldDiscard = await promptDiscardSourceControlAiPromptChanges(signal)
-      if (shouldDiscard) {
-        applySourceControlAiPromptDiscard()
+      // A Discard that lands after this visit ended must not clear the drafts of the visit that replaced it.
+      if (!shouldDiscard || !isVisitCurrent()) {
+        return false
       }
-      return shouldDiscard
+      applySourceControlAiPromptDiscard()
+      return true
     },
     [
+      captureSettingsVisit,
       promptDiscardSourceControlAiPromptChanges,
       hasUnsavedSourceControlAiPromptChanges,
       applySourceControlAiPromptDiscard
@@ -288,11 +299,13 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
   )
 
   const closeSettingsPageWithPromptGuard = useCallback(async (): Promise<void> => {
-    if (!(await confirmDiscardSourceControlAiPromptChanges())) {
+    const isVisitCurrent = captureSettingsVisit()
+    // A close answered after this visit ended must not close the Settings visit that replaced it.
+    if (!(await confirmDiscardSourceControlAiPromptChanges()) || !isVisitCurrent()) {
       return
     }
     closeSettingsPage()
-  }, [closeSettingsPage, confirmDiscardSourceControlAiPromptChanges])
+  }, [captureSettingsVisit, closeSettingsPage, confirmDiscardSourceControlAiPromptChanges])
 
   return {
     contentScrollRef,
@@ -314,6 +327,7 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
     setSettingsRootNode,
     setContentScrollNode,
     requestFontSuggestions,
+    captureSettingsVisit,
     promptDiscardSourceControlAiPromptChanges,
     applySourceControlAiPromptDiscard,
     confirmDiscardSourceControlAiPromptChanges,

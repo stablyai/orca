@@ -3077,6 +3077,25 @@ html.native-shell .app-layout {
 }
 .settings-view-shell[data-compact] [data-settings-drawer-search] input {
   padding-inline-end: 12px;
+  text-overflow: ellipsis;
+}
+.settings-view-shell[data-compact] [data-settings-drawer-search] input::placeholder {
+  color: transparent;
+}
+/* The drawn placeholder sits where the input's text starts and ends in an ellipsis, focused or not. */
+.settings-view-shell[data-compact] [data-settings-drawer-search] [data-search-placeholder] {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 2.25rem;
+  inset-inline-end: 12px;
+  display: block;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 2.25rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-muted-foreground);
+  pointer-events: none;
 }
 .settings-view-shell[data-compact] [data-settings-drawer-search] input[data-has-query] {
   padding-inline-end: 32px;
@@ -3114,16 +3133,24 @@ html.native-shell .app-layout {
     overflow: hidden;
   }
 }
-/* A pill that doesn't fit whole beside its label wraps to a second line, which the one-line row clips. */
+/* A pill that doesn't fit whole beside its label wraps to a second line. The one-line row clips at its
+   content box, so that line paints nothing (not even into the bottom padding): the pill is hidden whole and
+   stays in the row's accessible name. The row gap starts that line clear of the clip edge even when
+   fractional zoom rounds the first line a hair taller than the content box. */
 .settings-view-shell[data-compact] [data-settings-nav-row] {
   container: settings-nav-row / inline-size;
   flex-wrap: wrap;
-  row-gap: 0;
+  row-gap: 4px;
   height: calc(1lh + 0.75rem);
-  overflow: hidden;
+  overflow: clip;
+  overflow-clip-margin: content-box;
 }
+/* A wrapping row breaks lines by content width, so an uncapped long label would wrap below its icon and be
+   clipped whole. Capped to the space beside the icon (size-4 plus the row's gap-2), it stays on the first line
+   and truncates; only what follows it (a pill) can wrap away. */
 .settings-view-shell[data-compact] [data-nav-label] {
   min-width: 0;
+  max-width: calc(100% - 1.5rem);
   flex-shrink: 1;
 }
 .settings-view-shell[data-compact] [data-nav-pill] {
@@ -4975,20 +5002,38 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
    are left to their components. Wide Settings matches none of this. */
 .settings-view-shell[data-compact]
   [data-settings-content-scroller]
-  :is([data-settings-row].flex, [data-settings-row] > .flex):not(.flex-col, .flex-col-reverse) {
+  :is([data-settings-row].flex, [data-settings-row] > .flex):not(
+    .flex-col,
+    .flex-col-reverse,
+    button,
+    a,
+    [role]
+  ) {
   flex-wrap: wrap;
 }
 /* The label block (an authored `min-w-0` text column) keeps a readable width; when it and the control
    don't fit, the control wraps below. */
 .settings-view-shell[data-compact]
   [data-settings-content-scroller]
-  :is([data-settings-row].flex, [data-settings-row] > .flex):not(.flex-col, .flex-col-reverse)
+  :is([data-settings-row].flex, [data-settings-row] > .flex):not(
+    .flex-col,
+    .flex-col-reverse,
+    button,
+    a,
+    [role]
+  )
   > div.min-w-0:first-child:not(:only-child) {
   min-width: min(8rem, 100%);
 }
 .settings-view-shell[data-compact]
   [data-settings-content-scroller]
-  :is([data-settings-row].flex, [data-settings-row] > .flex):not(.flex-col, .flex-col-reverse)
+  :is([data-settings-row].flex, [data-settings-row] > .flex):not(
+    .flex-col,
+    .flex-col-reverse,
+    button,
+    a,
+    [role]
+  )
   > :last-child:not(:only-child) {
   max-width: 100%;
 }
@@ -5150,10 +5195,17 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
   min-width: 0;
   flex-wrap: nowrap;
 }
+/* Its label truncates: a direct text element, or the last child of a direct wrapper. Bare text has no element
+   to target, so those triggers wrap their label in a compact-truncating span in the component. */
 .settings-view-shell[data-compact]
   [data-settings-content-scroller]
   [data-size][aria-haspopup]:not([data-size^='icon'])
-  :is(> :not(svg), > :not(svg) > :last-child) {
+  > :not(svg),
+.settings-view-shell[data-compact]
+  [data-settings-content-scroller]
+  [data-size][aria-haspopup]:not([data-size^='icon'])
+  > :not(svg)
+  > :last-child {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

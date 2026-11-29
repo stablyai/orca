@@ -185,7 +185,9 @@ export function WorkspaceDirectorySetting({
           </div>
         )}
       </div>
-      <div className="flex gap-2">
+      {/* Below a 400px column the path field takes the full width, reaching into the card's inset so the
+          path stays readable, and Browse sits under it. */}
+      <div className="flex gap-2 [[data-parent-narrow]_&]:-mx-3.5 [[data-parent-narrow]_&]:flex-col [[data-parent-narrow]_&]:*:data-[slot=button]:self-start">
         <Input
           id={inputId}
           value={draftValue}
