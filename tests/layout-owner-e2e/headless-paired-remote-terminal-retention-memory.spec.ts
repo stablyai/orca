@@ -3,7 +3,6 @@ import { launchHeadlessPairedRuntimeHost } from './helpers/headless-paired-runti
 import { launchPairedWebClient, type PairedWebClient } from './helpers/paired-electron-client'
 import { runPairedTerminalColdActivationOracle } from './helpers/paired-terminal-cold-activation-oracle'
 import { runPairedTerminalParkingOracle } from './helpers/paired-terminal-parking-oracle'
-import { knownSwitchOnFailure } from './helpers/layout-owner-known-failure'
 
 test('ordinary-parks paired terminals against an isolated headless Orca host', async ({
   testRepoPath
@@ -44,7 +43,6 @@ test('ordinary-parks paired terminals against an isolated headless Orca host', a
 test('cold-activates only visible paired terminals against an isolated headless host', async ({
   testRepoPath
 }) => {
-  knownSwitchOnFailure('C3 (L313)')
   test.setTimeout(240_000)
   const host = await launchHeadlessPairedRuntimeHost()
   let client: PairedWebClient | null = null
