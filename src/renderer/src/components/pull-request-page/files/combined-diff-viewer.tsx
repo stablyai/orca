@@ -34,7 +34,7 @@ import {
 import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { prFilesDiffScrollTopCache, prFilesDiffViewStateCache } from '../cache/files-diff-view'
-import { PRFilesDiffToolbar } from './toolbar'
+import { PRFilesDiffToolbar, useUserFileTreeToggle } from './toolbar'
 import { usePRViewedFold } from './viewed-toggle'
 import { addPullRequestLineComment } from './line-comment'
 import { usePRFileSectionLoader } from './section-loader'
@@ -117,6 +117,7 @@ export function PRFilesCombinedDiffViewer({
   const [sections, setSections] = useState<DiffSection[]>([])
   const [sideBySide, setSideBySide] = useState(false)
   const [fileTreeCollapsed, setFileTreeCollapsed] = useState(false)
+  const treeToggle = useUserFileTreeToggle(setFileTreeCollapsed)
   const [sectionHeights, setSectionHeights] = usePRFileSectionHeights(entrySignature)
   const [activeTreeSectionKey, setActiveTreeSectionKey] = usePRFileActiveSection(entrySignature)
   // Why: short virtualizer-key token; entrySignature serializes every file and would be copied into every item key.
@@ -327,7 +328,8 @@ export function PRFilesCombinedDiffViewer({
         fileTreeCollapsed={fileTreeCollapsed}
         allSectionsCollapsed={allSectionsCollapsed}
         sideBySide={sideBySide}
-        onFileTreeCollapsedChange={setFileTreeCollapsed}
+        onFileTreeCollapsedChange={treeToggle.toggle}
+        treeToggleUserInitiatedRef={treeToggle.userInitiatedRef}
         onToggleAllCollapsed={() => setAllSectionsCollapsed(!allSectionsCollapsed)}
         onSideBySideChange={setSideBySide}
       />
@@ -342,7 +344,7 @@ export function PRFilesCombinedDiffViewer({
             activeSectionKey={visibleActiveTreeSectionKey}
             viewedSectionKeys={viewedSectionKeys}
             collapsed={fileTreeCollapsed}
-            onCollapsedChange={setFileTreeCollapsed}
+            onCollapsedChange={treeToggle.toggle}
             onNavigate={handleTreeNavigate}
           />
         </div>

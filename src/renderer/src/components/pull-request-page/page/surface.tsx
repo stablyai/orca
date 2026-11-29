@@ -247,6 +247,7 @@ function PullRequestPageItem({
   })
   // Why: Fix checks opens the Checks tab's own dialog, so the bar leaves a request for that tab to take on mount.
   const [fixChecksRequested, setFixChecksRequested] = useState(false)
+  const [fixingChecks, setFixingChecks] = useState(false)
   const showStatusBar = workItem.type === 'pr' && !error
 
   const content = (
@@ -322,6 +323,7 @@ function PullRequestPageItem({
             onReviewRequestsChange={onReviewRequestsChange}
             fixChecksRequested={fixChecksRequested}
             onFixChecksRequestHandled={() => setFixChecksRequested(false)}
+            onFixingChecksChange={setFixingChecks}
           />
         )}
       </div>
@@ -332,6 +334,7 @@ function PullRequestPageItem({
           checks={checks}
           actions={stateActions}
           canFixChecks={Boolean(effectiveRepoId)}
+          fixChecksPending={fixChecksRequested || fixingChecks}
           onFixChecks={() => {
             setFixChecksRequested(true)
             setTab('checks')

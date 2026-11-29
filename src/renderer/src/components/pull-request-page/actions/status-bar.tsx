@@ -40,6 +40,7 @@ export function PRStatusBar({
   checks,
   actions,
   canFixChecks,
+  fixChecksPending,
   onFixChecks
 }: {
   item: GitHubWorkItem
@@ -48,6 +49,8 @@ export function PRStatusBar({
   actions: PullRequestStateActions
   /** Fix checks launches an agent in a registered repo; without one the action is unavailable. */
   canFixChecks: boolean
+  /** A Fix checks request or launch is in flight. */
+  fixChecksPending: boolean
   onFixChecks: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -65,10 +68,15 @@ export function PRStatusBar({
       type="button"
       variant={variant}
       size="toolbar"
-      disabled={!canFixChecks}
+      disabled={!canFixChecks || fixChecksPending}
+      aria-busy={fixChecksPending}
       onClick={onFixChecks}
     >
-      <Wrench className="size-3.5" />
+      {fixChecksPending ? (
+        <LoaderCircle className="size-3.5 animate-spin" />
+      ) : (
+        <Wrench className="size-3.5" />
+      )}
       {t('auto.components.PullRequestPage.c808db1dd1', 'Fix checks')}
     </Button>
   )

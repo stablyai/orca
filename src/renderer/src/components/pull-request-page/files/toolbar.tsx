@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef } from 'react'
+import React, { useCallback, useLayoutEffect, useRef } from 'react'
 import { MoreHorizontal, PanelLeft, Pilcrow } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -21,12 +21,29 @@ import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pu
 
 type DiffLayout = 'unified' | 'split'
 
+/** A tree toggle the user pressed, as opposed to a restored preference, so only it moves focus. */
+export function useUserFileTreeToggle(setFileTreeCollapsed: (collapsed: boolean) => void): {
+  toggle: (collapsed: boolean) => void
+  userInitiatedRef: React.RefObject<boolean>
+} {
+  const userInitiatedRef = useRef(false)
+  const toggle = useCallback(
+    (collapsed: boolean) => {
+      userInitiatedRef.current = true
+      setFileTreeCollapsed(collapsed)
+    },
+    [setFileTreeCollapsed]
+  )
+  return { toggle, userInitiatedRef }
+}
+
 export function PRFilesDiffToolbar({
   files,
   fileTreeCollapsed,
   allSectionsCollapsed,
   sideBySide,
   onFileTreeCollapsedChange,
+  treeToggleUserInitiatedRef,
   onToggleAllCollapsed,
   onSideBySideChange
 }: {
@@ -35,6 +52,7 @@ export function PRFilesDiffToolbar({
   allSectionsCollapsed: boolean
   sideBySide: boolean
   onFileTreeCollapsedChange: (collapsed: boolean) => void
+  treeToggleUserInitiatedRef: React.RefObject<boolean>
   onToggleAllCollapsed: () => void
   onSideBySideChange: (sideBySide: boolean) => void
 }): React.JSX.Element {
@@ -60,8 +78,10 @@ export function PRFilesDiffToolbar({
       return
     }
     previousTreeCollapsedRef.current = fileTreeCollapsed
+    const userInitiated = treeToggleUserInitiatedRef.current
+    treeToggleUserInitiatedRef.current = false
     const active = document.activeElement
-    if (active && active !== document.body) {
+    if (!userInitiated || (active && active !== document.body)) {
       return
     }
     const target = fileTreeCollapsed
@@ -72,7 +92,7 @@ export function PRFilesDiffToolbar({
           ) ?? [])
         ].find((button) => button.getAttribute('aria-label') === collapseTreeLabel)
     target?.focus()
-  }, [collapseTreeLabel, fileTreeCollapsed])
+  }, [collapseTreeLabel, fileTreeCollapsed, treeToggleUserInitiatedRef])
   const hideWhitespaceLabel = t('auto.components.PullRequestPage.hideWhitespace', 'Hide whitespace')
   const unifiedLabel = t('auto.components.PullRequestPage.diffUnified', 'Unified')
   const splitLabel = t('auto.components.PullRequestPage.diffSplit', 'Split')

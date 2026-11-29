@@ -56,7 +56,8 @@ export function PullRequestPageTabs({
   handlePRFileViewedChange,
   onReviewRequestsChange,
   fixChecksRequested,
-  onFixChecksRequestHandled
+  onFixChecksRequestHandled,
+  onFixingChecksChange
 }: {
   tab: ItemDialogTab
   onTabChange: (value: ItemDialogTab) => void
@@ -86,6 +87,7 @@ export function PullRequestPageTabs({
   ) => void
   fixChecksRequested: boolean
   onFixChecksRequestHandled: () => void
+  onFixingChecksChange: (fixing: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const brokenChecksCount = getBrokenChecks(checks).length
@@ -113,7 +115,15 @@ export function PullRequestPageTabs({
             {t('auto.components.PullRequestPage.94d95cf1f7', 'Checks')}
             {brokenChecksCount > 0 ? (
               <span className="ml-1 rounded-full bg-destructive/15 px-1.5 text-2xs text-destructive">
-                {brokenChecksCount}
+                {/* Why: the tint alone says these are failures; spell it out for assistive tech. */}
+                <span aria-hidden="true">{brokenChecksCount}</span>
+                <span className="sr-only">
+                  {t(
+                    'auto.components.PullRequestPage.statusChecksFailing',
+                    '{{count}} checks failing',
+                    { count: brokenChecksCount, defaultValue_one: '{{count}} check failing' }
+                  )}
+                </span>
               </span>
             ) : checks.length > 0 ? (
               <span className="ml-1 rounded-full bg-muted px-1.5 text-2xs text-muted-foreground">
@@ -189,6 +199,7 @@ export function PullRequestPageTabs({
             variant="page"
             fixRequested={fixChecksRequested && tab === 'checks'}
             onFixRequestHandled={onFixChecksRequestHandled}
+            onFixingChange={onFixingChecksChange}
             onChecksUpdated={(nextChecks) => {
               if (detailsCacheKey) {
                 patchCachedPRChecks(detailsCacheKey, nextChecks)

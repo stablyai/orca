@@ -69,6 +69,7 @@ export function ChecksTab({
   variant = 'compact',
   fixRequested = false,
   onFixRequestHandled,
+  onFixingChange,
   onChecksUpdated
 }: {
   item: GitHubWorkItem
@@ -82,6 +83,8 @@ export function ChecksTab({
   /** The status bar asked for Fix checks before this tab mounted. */
   fixRequested?: boolean
   onFixRequestHandled?: () => void
+  /** Mirrors the fix launch's in-flight state to the page's status bar. */
+  onFixingChange?: (fixing: boolean) => void
   onChecksUpdated: (checks: PRCheckDetail[]) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -308,7 +311,10 @@ export function ChecksTab({
       failedChecks,
       item,
       list,
-      setFixingChecks,
+      setFixingChecks: (fixing: boolean) => {
+        setFixingChecks(fixing)
+        onFixingChange?.(fixing)
+      },
       setFixChecksComposerPrompt
     })
   }
