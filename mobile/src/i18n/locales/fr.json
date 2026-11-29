@@ -670,7 +670,8 @@
       "defaultMarker": "Par défaut",
       "notReportedMarker": "Non communiqué",
       "moreModels": "Plus de modèles",
-      "fewerModels": "Moins de modèles"
+      "fewerModels": "Moins de modèles",
+      "permissionModesNeedNewerOrca": "Tous les chats ici utilisent les mêmes autorisations. Choisir un mode par chat nécessite une version plus récente."
     },
     "stopButton": {
       "stopAgent": "Arrêter l'agent",
@@ -4597,7 +4598,8 @@
       "generateMessage": "Générer le message de commit avec l'IA",
       "reconnectingToComputer": "Reconnexion…",
       "noChanges": "Aucune modification",
-      "regenerateHint": "Effacez le message pour le régénérer."
+      "regenerateHint": "Effacez le message pour le régénérer.",
+      "stageAllNeedsNewerOrca": "Indexer toutes les modifications nécessite une version plus récente. Rien n’a été indexé."
     },
     "createPrAction": {
       "checkingStatus": "Vérification du statut de revue…",
@@ -5620,6 +5622,10 @@
       "createToken": "Créer un jeton d’API",
       "failed": "Échec de la connexion",
       "serverNeedsUpdate": "Ce serveur doit d’abord être mis à jour vers une version récente d’Orca. Connectez plutôt Jira depuis Orca sur ordinateur."
+    },
+    "github": {
+      "needsNewerOrca": "Modifier les éléments GitHub nécessite une version plus récente.",
+      "repositoryServer": "le serveur qui exécute ce dépôt"
     }
   },
   "terminal": {
@@ -6563,7 +6569,8 @@
       "membersHere": "{{names}} sont là.",
       "starting": "Démarrage…",
       "peerReadReplyFrom": "{{reader}} a lu la réponse de {{peer}}",
-      "stopValue": "Arrêter {{value0}}"
+      "stopValue": "Arrêter {{value0}}",
+      "peerNeedsNewerOrca": "Ajouter ses bots à un groupe nécessite une version plus récente."
     },
     "templates": {
       "title": "Modèles de bots",

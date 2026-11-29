@@ -986,7 +986,8 @@
       "defaultMarker": "기본값",
       "notReportedMarker": "보고되지 않음",
       "moreModels": "모델 더 보기",
-      "fewerModels": "모델 간단히 보기"
+      "fewerModels": "모델 간단히 보기",
+      "permissionModesNeedNewerOrca": "여기의 모든 채팅은 같은 권한을 사용합니다. 채팅마다 모드를 선택하려면 더 최신 버전이 필요합니다."
     },
     "stopButton": {
       "stopAgent": "에이전트 중지",
@@ -4467,7 +4468,8 @@
       "generateMessage": "AI로 커밋 메시지 생성",
       "reconnectingToComputer": "다시 연결 중…",
       "noChanges": "변경 사항 없음",
-      "regenerateHint": "다시 생성하려면 메시지를 지웁니다."
+      "regenerateHint": "다시 생성하려면 메시지를 지웁니다.",
+      "stageAllNeedsNewerOrca": "모든 변경 사항을 스테이징하려면 더 최신 버전이 필요합니다. 아무것도 스테이징되지 않았습니다."
     },
     "createPrAction": {
       "checkingStatus": "리뷰 상태 확인 중…",
@@ -5462,6 +5464,10 @@
       "createToken": "API 토큰 만들기",
       "failed": "연결 실패",
       "serverNeedsUpdate": "이 서버는 먼저 Orca 업데이트가 필요합니다. 대신 Orca 데스크톱에서 Jira를 연결하세요."
+    },
+    "github": {
+      "needsNewerOrca": "GitHub 항목을 편집하려면 더 최신 버전이 필요합니다.",
+      "repositoryServer": "이 저장소를 실행하는 서버"
     }
   },
   "terminal": {
@@ -6856,7 +6862,8 @@
       "membersHere": "{{names}}이(가) 여기 있습니다.",
       "starting": "시작 중…",
       "peerReadReplyFrom": "{{reader}}이(가) {{peer}}의 답장을 읽음",
-      "stopValue": "{{value0}} 중지"
+      "stopValue": "{{value0}} 중지",
+      "peerNeedsNewerOrca": "해당 봇을 그룹에 추가하려면 더 최신 버전이 필요합니다."
     },
     "templates": {
       "title": "봇 템플릿",

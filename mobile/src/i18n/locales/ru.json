@@ -663,7 +663,8 @@
       "defaultMarker": "По умолчанию",
       "notReportedMarker": "Нет данных",
       "moreModels": "Другие модели",
-      "fewerModels": "Меньше моделей"
+      "fewerModels": "Меньше моделей",
+      "permissionModesNeedNewerOrca": "Все чаты здесь используют одни и те же разрешения. Чтобы выбирать режим для каждого чата, нужна более новая версия."
     },
     "stopButton": {
       "stopAgent": "Остановить агента",
@@ -4722,7 +4723,8 @@
       "generateMessage": "Создать сообщение коммита с помощью ИИ",
       "reconnectingToComputer": "Повторное подключение…",
       "noChanges": "Нет изменений",
-      "regenerateHint": "Очистите сообщение для повторного создания."
+      "regenerateHint": "Очистите сообщение для повторного создания.",
+      "stageAllNeedsNewerOrca": "Для индексации всех изменений нужна более новая версия. Ничего не проиндексировано."
     },
     "createPrAction": {
       "checkingStatus": "Получение статуса PR/MR…",
@@ -5773,6 +5775,10 @@
       "createToken": "Создать API-токен",
       "failed": "Не удалось подключиться",
       "serverNeedsUpdate": "Сначала обновите Orca на этом сервере. Или подключите Jira в Orca на компьютере."
+    },
+    "github": {
+      "needsNewerOrca": "Для изменения элементов GitHub нужна более новая версия.",
+      "repositoryServer": "сервере, где работает этот репозиторий"
     }
   },
   "terminal": {
@@ -6628,7 +6634,8 @@
       "membersHere_one": "{{names}} здесь.",
       "membersHere_few": "{{names}} здесь.",
       "membersHere_many": "{{names}} здесь.",
-      "membersHere_other": "{{names}} здесь."
+      "membersHere_other": "{{names}} здесь.",
+      "peerNeedsNewerOrca": "Чтобы добавить его ботов в группу, нужна более новая версия."
     },
     "templates": {
       "title": "Шаблоны ботов",

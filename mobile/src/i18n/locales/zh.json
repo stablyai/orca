@@ -660,7 +660,8 @@
       "defaultMarker": "默认",
       "notReportedMarker": "未上报",
       "moreModels": "更多模型",
-      "fewerModels": "较少模型"
+      "fewerModels": "较少模型",
+      "permissionModesNeedNewerOrca": "这里的所有聊天使用相同的权限。按聊天选择模式需要更新的版本。"
     },
     "stopButton": {
       "stopAgent": "停止智能体",
@@ -4469,7 +4470,8 @@
       "generateMessage": "使用 AI 生成提交信息",
       "reconnectingToComputer": "正在重新连接…",
       "noChanges": "没有更改",
-      "regenerateHint": "清除消息以重新生成"
+      "regenerateHint": "清除消息以重新生成",
+      "stageAllNeedsNewerOrca": "暂存全部更改需要更新的版本。未暂存任何内容。"
     },
     "createPrAction": {
       "checkingStatus": "正在检查评审状态…",
@@ -5464,6 +5466,10 @@
       "createToken": "创建 API 令牌",
       "failed": "连接失败",
       "serverNeedsUpdate": "此服务器需要先更新 Orca。请改为在 Orca 桌面版中连接 Jira。"
+    },
+    "github": {
+      "needsNewerOrca": "编辑 GitHub 项目需要更新的版本。",
+      "repositoryServer": "运行此仓库的服务器"
     }
   },
   "terminal": {
@@ -6359,7 +6365,8 @@
       "membersHere_other": "{{names}} 都在这里",
       "membersHere": "{{names}} 都在这里",
       "starting": "正在启动…",
-      "peerReadReplyFrom": "{{reader}} 已读取 {{peer}} 的回复"
+      "peerReadReplyFrom": "{{reader}} 已读取 {{peer}} 的回复",
+      "peerNeedsNewerOrca": "将其机器人加入群组需要更新的版本。"
     },
     "templates": {
       "title": "Bot 模板",

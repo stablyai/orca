@@ -660,7 +660,8 @@
       "defaultMarker": "預設",
       "notReportedMarker": "未回報",
       "moreModels": "更多模型",
-      "fewerModels": "較少模型"
+      "fewerModels": "較少模型",
+      "permissionModesNeedNewerOrca": "這裡的所有聊天使用相同的權限。按聊天選擇模式需要更新的版本。"
     },
     "stopButton": {
       "stopAgent": "停止代理程式",
@@ -4457,7 +4458,8 @@
       "generateMessage": "使用 AI 產生提交訊息",
       "reconnectingToComputer": "正在重新連線…",
       "noChanges": "沒有變更",
-      "regenerateHint": "清除訊息以重新產生。"
+      "regenerateHint": "清除訊息以重新產生。",
+      "stageAllNeedsNewerOrca": "暫存全部變更需要更新的版本。未暫存任何內容。"
     },
     "createPrAction": {
       "checkingStatus": "正在檢查審查狀態…",
@@ -5452,6 +5454,10 @@
       "createToken": "建立 API 權杖",
       "failed": "連線失敗",
       "serverNeedsUpdate": "此伺服器需要先更新 Orca。請改為在 Orca 桌面版中連接 Jira。"
+    },
+    "github": {
+      "needsNewerOrca": "編輯 GitHub 項目需要更新的版本。",
+      "repositoryServer": "執行此儲存庫的伺服器"
     }
   },
   "terminal": {
@@ -6379,7 +6385,8 @@
       "membersHere": "{{names}} 都在這裡。",
       "starting": "正在啟動…",
       "peerReadReplyFrom": "{{reader}} 已讀取 {{peer}} 的回覆",
-      "stopValue": "停止 {{value0}}"
+      "stopValue": "停止 {{value0}}",
+      "peerNeedsNewerOrca": "將其機器人加入群組需要更新的版本。"
     },
     "templates": {
       "title": "機器人範本",

@@ -660,7 +660,8 @@
       "defaultMarker": "既定",
       "notReportedMarker": "未報告",
       "moreModels": "その他のモデル",
-      "fewerModels": "表示を減らす"
+      "fewerModels": "表示を減らす",
+      "permissionModesNeedNewerOrca": "ここではすべてのチャットが同じ権限を使います。チャットごとにモードを選ぶには新しいバージョンが必要です。"
     },
     "stopButton": {
       "stopAgent": "Agent を停止",
@@ -4457,7 +4458,8 @@
       "generateMessage": "AIでコミットメッセージを生成",
       "reconnectingToComputer": "再接続中…",
       "noChanges": "変更はありません",
-      "regenerateHint": "再生成するには、メッセージをクリアしてください。"
+      "regenerateHint": "再生成するには、メッセージをクリアしてください。",
+      "stageAllNeedsNewerOrca": "すべての変更をステージするには新しいバージョンが必要です。何もステージされていません。"
     },
     "createPrAction": {
       "checkingStatus": "レビュー状態を確認中…",
@@ -5452,6 +5454,10 @@
       "createToken": "API トークンを作成",
       "failed": "接続に失敗しました",
       "serverNeedsUpdate": "このサーバーは先に Orca の更新が必要です。代わりに Orca デスクトップで Jira を接続してください。"
+    },
+    "github": {
+      "needsNewerOrca": "GitHub の項目を編集するには新しいバージョンが必要です。",
+      "repositoryServer": "このリポジトリを実行しているサーバー"
     }
   },
   "terminal": {
@@ -6372,7 +6378,8 @@
       "membersHere": "{{names}} が参加しています。",
       "starting": "開始中…",
       "peerReadReplyFrom": "{{reader}} が {{peer}} からの返信を読みました",
-      "stopValue": "{{value0}} を停止"
+      "stopValue": "{{value0}} を停止",
+      "peerNeedsNewerOrca": "そのボットをグループに追加するには新しいバージョンが必要です。"
     },
     "templates": {
       "title": "ボットテンプレート",
