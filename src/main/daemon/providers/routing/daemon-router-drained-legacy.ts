@@ -59,7 +59,12 @@ export class DaemonDrainedLegacyRetirement {
       const pending = this.legacy.flatMap((adapter) => adapter.pendingIdleRetirement?.() ?? [])
       const retiring =
         pending.length > 0 || this.legacy.some((adapter) => adapter.hasRetiredForIdle?.() === true)
-      if (this.disposed || this.retirement.admissionClosed || !retiring || !isRefusedUnsent(error)) {
+      if (
+        this.disposed ||
+        this.retirement.admissionClosed ||
+        !retiring ||
+        !isRefusedUnsent(error)
+      ) {
         throw error
       }
       if (pending.length > 0) {
