@@ -57,17 +57,21 @@ describe('rehypeTextDirection', () => {
         '```'
       ].join('\n')
     )
-    expect(html).toContain('<h1 dir="rtl">راهنمای <bdi dir="ltr">Orca</bdi></h1>')
+    expect(html).toContain(
+      '<h1 dir="rtl">راهنمای <span dir="ltr" data-bidi-run="">Orca</span></h1>'
+    )
     expect(html).toContain('<p dir="ltr">This is English.</p>')
     expect(html).toContain('<li dir="rtl">مورد اول با <code dir="ltr">npm test</code></li>')
     expect(html).toContain('<li dir="ltr">second item</li>')
+    // A word split by formatting votes once.
+    expect(render('سلام دنیا a**b** c**d**')).toMatch(/^<p dir="rtl">/)
     expect(html).toContain('<pre dir="ltr"><code class="language-ts">')
   })
 
   it('isolates Latin runs inside right-to-left text, including formatted ones', () => {
     const html = render('فایل ~/.orca/config را با **VS Code** باز کن.')
     expect(html).toBe(
-      '<p dir="rtl">فایل <bdi dir="ltr">~/.orca/config</bdi> را با <strong><bdi dir="ltr">VS Code</bdi></strong> باز کن.</p>'
+      '<p dir="rtl">فایل <span dir="ltr" data-bidi-run="">~/.orca/config</span> را با <strong><span dir="ltr" data-bidi-run="">VS Code</span></strong> باز کن.</p>'
     )
   })
 

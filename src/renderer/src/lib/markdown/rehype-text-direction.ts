@@ -50,30 +50,47 @@ function isUncounted(element: Element): boolean {
   )
 }
 
-function tallyText(node: Element | ElementContent, tally: TextDirectionTally): void {
+/** Joins a block's words so a word split by formatting, such as `ab**cd**`, votes once. */
+function collectText(node: Element | ElementContent, parts: string[]): void {
   if (node.type === 'text') {
-    tally.add(node.value)
+    parts.push(node.value)
     return
   }
-  if (node.type !== 'element' || isUncounted(node)) {
+  if (node.type !== 'element') {
+    return
+  }
+  if (isUncounted(node) || DIRECTED_TAGS.has(node.tagName)) {
+    parts.push(' ')
+  }
+  if (isUncounted(node)) {
     return
   }
   for (const child of node.children) {
-    tallyText(child, tally)
+    collectText(child, parts)
+  }
+  if (DIRECTED_TAGS.has(node.tagName)) {
+    parts.push(' ')
   }
 }
 
-function blockDirection(element: Element): TextDirection | null {
+function textDirection(nodes: readonly (Element | ElementContent)[]): TextDirection | null {
+  const parts: string[] = []
+  for (const node of nodes) {
+    collectText(node, parts)
+  }
   const tally = new TextDirectionTally()
+  tally.add(parts.join(''))
+  return tally.result()
+}
+
+function blockDirection(element: Element): TextDirection | null {
   // A list item's own words decide its side; a nested list decides its own.
   const skipLists = element.tagName === 'li'
-  for (const child of element.children) {
-    if (skipLists && child.type === 'element' && LIST_TAGS.has(child.tagName)) {
-      continue
-    }
-    tallyText(child, tally)
-  }
-  return tally.result()
+  return textDirection(
+    element.children.filter(
+      (child) => !(skipLists && child.type === 'element' && LIST_TAGS.has(child.tagName))
+    )
+  )
 }
 
 function isolateLtrRuns(text: Text): ElementContent[] {
@@ -90,8 +107,8 @@ function isolateLtrRuns(text: Text): ElementContent[] {
     }
     parts.push({
       type: 'element',
-      tagName: 'bdi',
-      properties: { dir: 'ltr' },
+      tagName: 'span',
+      properties: { dir: 'ltr', dataBidiRun: '' },
       children: [{ type: 'text', value: value.slice(start, end) }]
     })
     cursor = end
@@ -103,7 +120,8 @@ function isolateLtrRuns(text: Text): ElementContent[] {
 }
 
 /** Inside right-to-left text, a Latin run such as `~/.orca`, `@name` or `Node.js 22` keeps its
- *  own order; otherwise its punctuation would resolve right to left and move to the wrong end. */
+ *  own order; otherwise its punctuation would resolve right to left and move to the wrong end.
+ *  Runs are embedded rather than isolated (see main.css) so pieces split by formatting join up. */
 function isolateLtrRunsIn(element: Element): void {
   const children: ElementContent[] = []
   let changed = false
@@ -155,9 +173,7 @@ function visit(node: Root | Element, inheritedRtl: boolean): void {
       }
     } else if (child.tagName === 'a' && authored === undefined && inheritedRtl) {
       // A link label is one unit: an English label keeps its order inside right-to-left prose.
-      const tally = new TextDirectionTally()
-      tallyText(child, tally)
-      const direction = tally.result()
+      const direction = textDirection(child.children)
       if (direction) {
         child.properties.dir = direction
       }

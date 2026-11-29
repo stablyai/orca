@@ -16,6 +16,8 @@ Open the settings and set the language to فارسی before restarting (version 
 
 \`pnpm dev\` را در ترمینال اجرا کنید تا برنامه بالا بیاید.
 
+برای نصب **pnpm** install را بزنید، سپس \`git\` clone و [Orca docs](https://example.com) page را ببینید.
+
 - مرحله اول: نصب Node.js نسخه 22
 - مرحله دوم: اجرای \`pnpm dev\` در ترمینال
 - Step three: read https://github.com/stablyai/orca/pull/123 for details

@@ -1,6 +1,14 @@
 import { Extension } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
+import {
+  AddMarkStep,
+  AddNodeMarkStep,
+  AttrStep,
+  RemoveMarkStep,
+  RemoveNodeMarkStep,
+  type Step
+} from '@tiptap/pm/transform'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import {
   TextDirectionTally,
@@ -25,6 +33,8 @@ const LIST_ITEMS = new Set(['listItem', 'taskItem'])
 const LISTS = new Set(['bulletList', 'orderedList', 'taskList'])
 const LTR_ATTRS = { dir: 'ltr' }
 const LTR_SPEC = { dir: 'ltr' }
+// Embedded rather than isolated (see main.css) so pieces split by marks stay one run.
+const RUN_ATTRS = { dir: 'ltr', 'data-bidi-run': '' }
 
 // Nodes are immutable and shared between documents, so unchanged blocks keep their result.
 const directionCache = new WeakMap<ProseMirrorNode, TextDirection | null>()
@@ -33,14 +43,21 @@ function isCode(node: ProseMirrorNode): boolean {
   return node.isText && node.marks.some((mark) => mark.type.spec.code)
 }
 
+/** A textblock's words joined, so a word split by marks, such as `ab**cd**`, votes once. */
+function textblockVoteText(block: ProseMirrorNode): string {
+  let text = ''
+  block.forEach((child) => {
+    text += child.isText && !isCode(child) ? (child.text ?? '') : ' '
+  })
+  return text
+}
+
 function tallyNode(node: ProseMirrorNode, tally: TextDirectionTally, skipLists: boolean): void {
   if (node.type.spec.code) {
     return
   }
-  if (node.isText) {
-    if (!isCode(node)) {
-      tally.add(node.text ?? '')
-    }
+  if (node.isTextblock) {
+    tally.add(textblockVoteText(node))
     return
   }
   node.forEach((child) => {
@@ -70,11 +87,11 @@ function addTextblockRuns(out: Decoration[], block: ProseMirrorNode, contentPos:
     }
     const from = contentPos + offset
     if (isCode(child)) {
-      out.push(Decoration.inline(from, from + child.nodeSize, LTR_ATTRS, LTR_SPEC))
+      out.push(Decoration.inline(from, from + child.nodeSize, RUN_ATTRS, LTR_SPEC))
       return
     }
     for (const [start, end] of ltrRunRanges(child.text ?? '')) {
-      out.push(Decoration.inline(from + start, from + end, LTR_ATTRS, LTR_SPEC))
+      out.push(Decoration.inline(from + start, from + end, RUN_ATTRS, LTR_SPEC))
     }
   })
 }
@@ -116,16 +133,36 @@ function decorateRange(doc: ProseMirrorNode, from: number, to: number): Decorati
   return out
 }
 
+function unmappedStepRange(step: Step): [number, number] | null {
+  if (step instanceof AddMarkStep || step instanceof RemoveMarkStep) {
+    return [step.from, step.to]
+  }
+  if (
+    step instanceof AttrStep ||
+    step instanceof AddNodeMarkStep ||
+    step instanceof RemoveNodeMarkStep
+  ) {
+    return [step.pos, step.pos + 1]
+  }
+  return null
+}
+
 /** The span of the new document's top-level blocks a transaction touched, or null. */
 function changedTopLevelRange(tr: Transaction): [number, number] | null {
   let from = Infinity
   let to = -Infinity
-  tr.mapping.maps.forEach((map, index) => {
+  tr.steps.forEach((step, index) => {
     const after = tr.mapping.slice(index + 1)
-    map.forEach((_oldStart, _oldEnd, newStart, newEnd) => {
-      from = Math.min(from, after.map(newStart, -1))
-      to = Math.max(to, after.map(newEnd, 1))
-    })
+    const include = (start: number, end: number): void => {
+      from = Math.min(from, after.map(start, -1))
+      to = Math.max(to, after.map(end, 1))
+    }
+    step.getMap().forEach((_oldStart, _oldEnd, newStart, newEnd) => include(newStart, newEnd))
+    // Mark and attribute steps leave positions unchanged, so their maps are empty.
+    const range = unmappedStepRange(step)
+    if (range) {
+      include(range[0], range[1])
+    }
   })
   if (from > to) {
     return null

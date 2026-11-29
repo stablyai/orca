@@ -1057,9 +1057,20 @@ body[data-modal-overlay-open]
   }
 
   /* Code reads left to right and keeps its punctuation in place inside right-to-left prose. */
-  :where(pre, code, kbd, samp) {
+  :where(pre) {
     direction: ltr;
     unicode-bidi: isolate;
+  }
+
+  /* Embedding, not isolation: adjacent left-to-right pieces split by formatting, such as
+     `**pnpm** install`, then stay one run instead of being reordered inside right-to-left text. */
+  :where(code, kbd, samp) {
+    direction: ltr;
+    unicode-bidi: embed;
+  }
+
+  :where(a[dir], [data-bidi-run]) {
+    unicode-bidi: embed;
   }
 
   /* Text blocks given a direction from their own words align to its start, over an inherited left. */

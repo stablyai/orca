@@ -22,6 +22,12 @@ const doc = schema.nodeFromJSON({
   ]
 })
 
+const MIXED = 'React Vue Svelte سلام دنیا'
+
+function paragraphNode(text: string): ProseMirrorNode {
+  return schema.nodes.paragraph.create(null, schema.text(text))
+}
+
 function describeSet(set: DecorationSet | undefined): string[] {
   return (set?.find() ?? [])
     .map((deco) => `${deco.from}-${deco.to}:${String(deco.spec.dir)}`)
@@ -55,7 +61,15 @@ describe('createTextDirectionPlugin', () => {
       (s) => s.apply(s.tr.setSelection(TextSelection.create(s.doc, 3)).split(3)),
       // Deleting across blocks joins them.
       (s) => s.apply(s.tr.delete(2, endOf(s, 2))),
-      (s) => s.apply(s.tr.insertText('English list item now', endOf(s, 2) - 2))
+      (s) => s.apply(s.tr.insertText('English list item now', endOf(s, 2) - 2)),
+      (s) => s.apply(s.tr.insert(s.doc.content.size, paragraphNode(MIXED))),
+      // Marking the English words as code removes their votes; the position map is empty.
+      (s) => {
+        const start = s.doc.content.size - 1 - MIXED.length
+        return s.apply(
+          s.tr.addMark(start, start + 'React Vue Svelte'.length, schema.marks.code.create())
+        )
+      }
     ]
     for (const edit of edits) {
       state = edit(state)
@@ -79,5 +93,21 @@ describe('createTextDirectionPlugin', () => {
       dirs.push(dirAt(pos, node))
     })
     expect(dirs).toEqual(['ltr', 'rtl', 'ltr', undefined])
+  })
+
+  it('counts a word split by marks once', () => {
+    const bold = schema.marks.bold.create()
+    const block = schema.nodes.paragraph.create(null, [
+      schema.text('سلام دنیا a'),
+      schema.text('b', [bold]),
+      schema.text(' c'),
+      schema.text('d', [bold])
+    ])
+    const plugin = createTextDirectionPlugin()
+    const state = EditorState.create({
+      doc: schema.nodes.doc.create(null, [block]),
+      plugins: [plugin]
+    })
+    expect(describeSet(plugin.getState(state))).toContain(`0-${block.nodeSize}:rtl`)
   })
 })
