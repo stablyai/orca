@@ -1,4 +1,7 @@
-import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type {
+  TabGroup,
+  TabGroupLayoutNode
+} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { NewGroupSplit } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { TabsSlice } from '@/store/slices/tabs/tabs-slice-contract'
 import { removeGroupLayoutLeaf } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
@@ -12,9 +15,26 @@ export function newGroupSplitOf(
   groupId: string,
   tabId: string
 ): { split: NewGroupSplit } | null {
-  const groups = state.groupsByWorktree[worktreeId] ?? []
+  return newGroupSplitIn(
+    state,
+    worktreeId,
+    state.groupsByWorktree[worktreeId] ?? [],
+    state.layoutByWorktree[worktreeId],
+    groupId,
+    tabId
+  )
+}
+
+/** As `newGroupSplitOf`, against a candidate group list and layout tree without mutating the store. */
+export function newGroupSplitIn(
+  state: WorktreeOperationRouteState,
+  worktreeId: string,
+  groups: readonly TabGroup[],
+  layout: TabGroupLayoutNode | undefined,
+  groupId: string,
+  tabId: string
+): { split: NewGroupSplit } | null {
   const group = groups.find((entry) => entry.id === groupId)
-  const layout = state.layoutByWorktree[worktreeId]
   if (!group || group.tabOrder.some((id) => id !== tabId) || !layout) {
     return null
   }
