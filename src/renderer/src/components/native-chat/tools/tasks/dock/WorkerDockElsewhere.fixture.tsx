@@ -113,3 +113,10 @@ export const unlocatedChatOpen320 = pane(
   [],
   [scan, { source: 'chat-unlocated', sessionId: 'chat-unlocated', running: 2, title: 'Moved chat' }]
 )
+/** G: nothing of its own and only an unlocated chat: the island still shows it, as text. */
+export const unlocatedOnlyOpen320 = pane(
+  320,
+  true,
+  [],
+  [{ source: 'chat-unlocated', sessionId: 'chat-unlocated', running: 2, title: 'Moved chat' }]
+)

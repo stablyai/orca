@@ -110,7 +110,8 @@ export function WorkerDockRoster(props: {
   const elsewhere = useWorkerDockElsewhere(props.elsewhere)
   // The list's rows: this chat's workers, then the Other chats lines.
   const listRows = items.length + elsewhere.lines
-  const shown = ownShown || elsewhere.ids.length > 0
+  // Every shown Other chats row counts, openable or not; only openable ones take focus.
+  const shown = ownShown || elsewhere.lines > 0
   const morph = useWorkerDockMorph({
     card,
     shown,
