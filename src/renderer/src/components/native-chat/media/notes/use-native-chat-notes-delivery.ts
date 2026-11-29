@@ -84,7 +84,7 @@ export function useNativeChatNotesDelivery({
     },
     [editor, onRestored, showPanel]
   )
-  const handOff = useCallback(async (): Promise<boolean> => {
+  const handOff = async (): Promise<boolean> => {
     // The message box as it is now: it may have remounted (a new handle) since the viewer opened.
     const composer = nativeChatNotesComposer(opener.current)
     if (!composer || !loaded || notes.length === 0 || busyRef.current) {
@@ -115,7 +115,7 @@ export function useNativeChatNotesDelivery({
     busyRef.current = false
     editor.setLocked(false)
     return handed
-  }, [closeViewer, editor, loaded, notes, opener, showError, t, title])
+  }
 
   const close = async (): Promise<void> => {
     if (busyRef.current) {
