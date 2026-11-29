@@ -22,6 +22,7 @@ import { convertAndRetain } from './helpers/orcad-convert-flow'
 import {
   activateManagedWorkspace,
   expectPaneText,
+  lostKeysIn,
   managedEnvironmentId,
   openTerminalTab,
   ORCAD_TEMPLATE,
@@ -29,7 +30,7 @@ import {
   typeInTerminal
 } from './helpers/orcad-managed-workspace'
 import { DESKTOP_BROWSER_BRIDGE_SETTING_LABEL } from '../../src/shared/browser/client-hosting/desktop-browser-bridge-protocol'
-import { knownSwitchOnFailure } from './helpers/layout-owner-known-failure'
+import { expectUnlessKnownSwitchOnSymptom } from './helpers/layout-owner-known-failure'
 
 skipUnlessManagedDockerHost()
 
@@ -58,7 +59,8 @@ async function hostCli(
     tabId,
     `${command} --json > ${out} 2>&1; printf '%s_%s\\n' BRIDGE_${step} DONE`
   )
-  await expectPaneText(page, tabId, marker, 90_000)
+  // Retried by hostCliUntilOk, which judges lost keys once retries run out.
+  await expectPaneText(page, tabId, marker, 90_000, { forgiveLostKeys: false })
   return CliResult.parse(JSON.parse(execDockerSshHostTargetCommand(target, `cat ${out}`)))
 }
 
@@ -70,20 +72,26 @@ async function hostCliUntilOk(
   command: string
 ): Promise<CliResult> {
   const results: CliResult[] = []
-  try {
-    await expect
-      .poll(
-        async () => {
-          const result = await hostCli(page, target, tabId, command)
-          results.push(result)
-          return result.ok
-        },
-        { timeout: 120_000, intervals: [2_000], message: 'the host CLI never reached the desktop' }
-      )
-      .toBe(true)
-  } catch (error) {
-    throw new Error(`${String(error)}\nlast CLI result: ${JSON.stringify(results.at(-1))}`)
-  }
+  await expectUnlessKnownSwitchOnSymptom(lostKeysIn(page, tabId), async () => {
+    try {
+      await expect
+        .poll(
+          async () => {
+            const result = await hostCli(page, target, tabId, command)
+            results.push(result)
+            return result.ok
+          },
+          {
+            timeout: 120_000,
+            intervals: [2_000],
+            message: 'the host CLI never reached the desktop'
+          }
+        )
+        .toBe(true)
+    } catch (error) {
+      throw new Error(`${String(error)}\nlast CLI result: ${JSON.stringify(results.at(-1))}`)
+    }
+  })
   return results.at(-1)!
 }
 
@@ -106,7 +114,6 @@ function browserTabUrls(page: Page, worktreeId: string): Promise<string[]> {
 
 test('a managed SSH host drives the desktop browser by default until its CLI control setting is turned off', async (// oxlint-disable-next-line no-empty-pattern -- Owns app launch.
 {}, testInfo) => {
-  knownSwitchOnFailure('C5-L312')
   test.setTimeout(8 * 60_000)
   const target = startDockerSshHostTarget(testInfo)
   const session = createRestartSession(testInfo, { ORCA_ORCAD_TEMPLATE_PATH: ORCAD_TEMPLATE! })

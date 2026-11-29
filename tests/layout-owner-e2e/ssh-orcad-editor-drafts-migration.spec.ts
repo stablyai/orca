@@ -16,7 +16,7 @@ import {
 } from './helpers/orcad-managed-workspace'
 import { reconnect } from './helpers/orcad-convert-flow'
 import { readPersistedProfileState } from './helpers/persisted-profile-state'
-import { knownSwitchOnFailure } from './helpers/layout-owner-known-failure'
+import { expectUnlessKnownSwitchOnSymptom } from './helpers/layout-owner-known-failure'
 
 skipUnlessManagedDockerHost()
 
@@ -146,7 +146,6 @@ for (const { label, bytes } of [
 ]) {
   test(`an unsaved ${label} editor draft survives conversion to a managed server`, async (// oxlint-disable-next-line no-empty-pattern -- This exercise owns its app launch.
   {}, testInfo) => {
-    knownSwitchOnFailure('C5-L310')
     test.setTimeout(14 * 60_000)
     await withManagedHost(testInfo, async (fixture) => {
       const marker = `S10D_${label.toUpperCase()}_${Date.now()}`
@@ -168,9 +167,23 @@ for (const { label, bytes } of [
         )
         .toBe('present')
         .catch(() => {})
-      await expect(page.locator(VISIBLE_EDITOR).first()).toContainText(`${marker} unsaved line 0`, {
-        timeout: 60_000
-      })
+      const visibleEditor = page.locator(VISIBLE_EDITOR).first()
+      await expectUnlessKnownSwitchOnSymptom(
+        {
+          row: 'C5-L310',
+          race: false,
+          observe: async () => {
+            const shown = await visibleEditor.innerText({ timeout: 5_000 })
+            return shown.trim() !== '' && !shown.includes(marker)
+              ? `the editor shows the file on disk (${JSON.stringify(shown.slice(0, 80))}), not the draft`
+              : null
+          }
+        },
+        () =>
+          expect(visibleEditor).toContainText(`${marker} unsaved line 0`, {
+            timeout: 60_000
+          })
+      )
       // A restart reads the draft back from this desktop's own record, now named for the server.
       const environmentId = await managedEnvironmentId(page, seeded.targetId)
       const restarted = await relaunchManagedApp(fixture)

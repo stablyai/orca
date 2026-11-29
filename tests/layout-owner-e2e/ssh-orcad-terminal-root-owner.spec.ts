@@ -4,6 +4,10 @@ import path from 'node:path'
 import { expect, test } from './helpers/orca-app'
 import { serverCall } from './helpers/orcad-convert-flow'
 import {
+  expectUnlessKnownSwitchOnSymptom,
+  lostTerminalKeys
+} from './helpers/layout-owner-known-failure'
+import {
   launchConvertedProfile,
   skipUnlessManagedDockerHost,
   withManagedHost
@@ -20,7 +24,6 @@ import {
   getTerminalContent,
   waitForActivePanePtyId
 } from './helpers/terminal'
-import { knownSwitchOnFailure } from './helpers/layout-owner-known-failure'
 
 skipUnlessManagedDockerHost()
 test.skip(process.platform === 'win32', 'Owned POSIX host collision fixture')
@@ -28,7 +31,6 @@ test.skip(process.platform === 'win32', 'Owned POSIX host collision fixture')
 test('a managed terminal path link cannot switch to a desktop workspace at the same path', async ({
   testRepoPath
 }, testInfo) => {
-  knownSwitchOnFailure('C5-L312')
   test.setTimeout(4 * 60_000)
   const fileName = 'COMMAND_FILE_OWNER.txt'
   const filePath = path.join(testRepoPath, fileName)
@@ -96,9 +98,17 @@ test('a managed terminal path link cannot switch to a desktop workspace at the s
     await focusActiveTerminalInput(page)
     await page.keyboard.insertText('pwd; cat TERMINAL_OWNER.txt')
     await page.keyboard.press('Enter')
-    await expect
-      .poll(() => getTerminalContent(page), { timeout: 30_000 })
-      .toContain('DESKTOP_TERMINAL_DIRECTORY_OWNER')
+    // A local desktop terminal: C5-L312 is not specific to SSH workspaces.
+    await expectUnlessKnownSwitchOnSymptom(
+      lostTerminalKeys(
+        () => getTerminalContent(page),
+        () => 'pwd; cat TERMINAL_OWNER.txt'
+      ),
+      () =>
+        expect
+          .poll(() => getTerminalContent(page), { timeout: 30_000 })
+          .toContain('DESKTOP_TERMINAL_DIRECTORY_OWNER')
+    )
     console.log('[actual-desktop-terminal]', await getTerminalContent(page))
     await openTerminalWorkspaceRootLink(page, testInfo, intermediate)
     const nativeRoot = page.locator('[data-terminal-link-action-popover]')

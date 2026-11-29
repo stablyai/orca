@@ -3,6 +3,7 @@ import { expect } from './orca-app'
 import { readPersistedProfileState } from './persisted-profile-state'
 import { findOrcadMigrationSourceCutoverForTarget } from '../../../src/main/persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal'
 import { RuntimeClient } from '../../../src/cli/runtime/client'
+import { recordProcessOwner } from './layout-owner-build'
 
 const CONVERT_TIMEOUT_MS = 8 * 60_000
 
@@ -242,6 +243,8 @@ export async function expectManagedServerTookLayoutOwner(
   const capabilities = status.result?.capabilities ?? []
   const took = capabilities.includes('layout.intents.v1') ? 'main' : 'window'
   const expected = process.env.ORCA_SERVER_LAYOUT_OWNER === 'main' ? 'main' : 'window'
+  // The run's own setting reaches the host through sshd, so this orcad is never an override.
+  recordProcessOwner('orcad', took, 'ORCA_SERVER_LAYOUT_OWNER', process.env)
   expect(capabilities.length, 'status.get lists capabilities').toBeGreaterThan(0)
   expect(took, 'managed orcad layout owner').toBe(expected)
 }

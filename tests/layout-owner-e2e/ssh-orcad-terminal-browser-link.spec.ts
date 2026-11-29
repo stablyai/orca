@@ -24,7 +24,6 @@ import {
   skipUnlessManagedDockerHost,
   typeInTerminal
 } from './helpers/orcad-managed-workspace'
-import { knownSwitchOnFailure } from './helpers/layout-owner-known-failure'
 
 skipUnlessManagedDockerHost()
 
@@ -131,7 +130,6 @@ async function expectRenderedLink(page: Page, worktreeId: string, url: string): 
 
 test('a managed SSH terminal link opens in the Orca Browser through the SSH host', async (// oxlint-disable-next-line no-empty-pattern -- Owns app launch.
 {}, testInfo) => {
-  knownSwitchOnFailure('C5-L312')
   test.setTimeout(5 * 60_000)
   const target = startDockerSshHostTarget(testInfo)
   const session = createRestartSession(testInfo, { ORCA_ORCAD_TEMPLATE_PATH: ORCAD_TEMPLATE! })

@@ -47,62 +47,68 @@ test('a managed orcad stops after idling and starts again on the next connect', 
   )
   test.setTimeout(15 * 60_000)
   const target = startDockerSshHostTarget(testInfo)
-  const session = createRestartSession(testInfo, {
-    ORCA_ORCAD_TEMPLATE_PATH: TEMPLATE_SOURCE!,
-    [ORCAD_E2E_IDLE_TIMEOUT_ENV]: String(IDLE_TIMEOUT_MS)
-  })
-  let app: ElectronApplication | null = null
   try {
-    const first = await session.launch()
-    app = first.app
-    await waitForSessionReady(first.page)
-    // A managed host is reached through its server, not a relay, so no relay repo is added.
-    const remote = await connectManagedHost(first.page, target)
-    expect(runningOrcadPids(target)).toHaveLength(1)
-
-    // While the client is connected the server stays up past its quiet period.
-    await first.page.waitForTimeout(IDLE_TIMEOUT_MS * 2)
-    expect(runningOrcadPids(target)).toHaveLength(1)
-
-    await session.close(app)
-    app = null
-    await expect
-      .poll(() => runningOrcadPids(target), { timeout: 3 * 60_000 })
-      .toEqual([])
-      .catch((error: unknown) => {
-        // The server logs what kept it up; without it a timeout explains nothing.
-        console.error(
-          execDockerSshHostTargetCommand(target, 'tail -n 40 /root/.orca-remote/orcad-*/orcad.log')
-        )
-        throw error
-      })
-    expect(readIdleStopRecord(target)).toMatchObject({
-      kind: 'orcad_idle_stop',
-      idleTimeoutMs: IDLE_TIMEOUT_MS
+    const session = createRestartSession(testInfo, {
+      ORCA_ORCAD_TEMPLATE_PATH: TEMPLATE_SOURCE!,
+      [ORCAD_E2E_IDLE_TIMEOUT_ENV]: String(IDLE_TIMEOUT_MS)
     })
+    let app: ElectronApplication | null = null
+    try {
+      const first = await session.launch()
+      app = first.app
+      await waitForSessionReady(first.page)
+      // A managed host is reached through its server, not a relay, so no relay repo is added.
+      const remote = await connectManagedHost(first.page, target)
+      expect(runningOrcadPids(target)).toHaveLength(1)
 
-    const second = await session.launch()
-    app = second.app
-    await waitForSessionReady(second.page)
-    const connected = await reconnect(second.page, remote.targetId)
-    // A start inherited from the launch-time connect this reconnect dropped would report `serving`.
-    expect(JSON.parse(connected)).toMatchObject({ kind: 'managed' })
-    expect(JSON.parse(connected)).not.toHaveProperty('serving')
-    await expect
-      .poll(
-        async () =>
-          (await callEnvironment(second.page, remote.environmentId, 'terminal.list', {})).ok,
-        { timeout: 60_000 }
-      )
-      .toBe(true)
-    expect(runningOrcadPids(target)).toHaveLength(1)
-    // The restarted server read the record, so a later crash cannot be mistaken for an idle stop.
-    expect(readIdleStopRecord(target)).toBeNull()
-  } finally {
-    if (app) {
+      // While the client is connected the server stays up past its quiet period.
+      await first.page.waitForTimeout(IDLE_TIMEOUT_MS * 2)
+      expect(runningOrcadPids(target)).toHaveLength(1)
+
       await session.close(app)
+      app = null
+      await expect
+        .poll(() => runningOrcadPids(target), { timeout: 3 * 60_000 })
+        .toEqual([])
+        .catch((error: unknown) => {
+          // The server logs what kept it up; without it a timeout explains nothing.
+          console.error(
+            execDockerSshHostTargetCommand(
+              target,
+              'tail -n 40 /root/.orca-remote/orcad-*/orcad.log'
+            )
+          )
+          throw error
+        })
+      expect(readIdleStopRecord(target)).toMatchObject({
+        kind: 'orcad_idle_stop',
+        idleTimeoutMs: IDLE_TIMEOUT_MS
+      })
+
+      const second = await session.launch()
+      app = second.app
+      await waitForSessionReady(second.page)
+      const connected = await reconnect(second.page, remote.targetId)
+      // A start inherited from the launch-time connect this reconnect dropped would report `serving`.
+      expect(JSON.parse(connected)).toMatchObject({ kind: 'managed' })
+      expect(JSON.parse(connected)).not.toHaveProperty('serving')
+      await expect
+        .poll(
+          async () =>
+            (await callEnvironment(second.page, remote.environmentId, 'terminal.list', {})).ok,
+          { timeout: 60_000 }
+        )
+        .toBe(true)
+      expect(runningOrcadPids(target)).toHaveLength(1)
+      // The restarted server read the record, so a later crash cannot be mistaken for an idle stop.
+      expect(readIdleStopRecord(target)).toBeNull()
+    } finally {
+      if (app) {
+        await session.close(app)
+      }
+      await session.dispose()
     }
-    await session.dispose()
+  } finally {
     cleanupDockerSshHostTarget(target)
   }
 })
@@ -165,54 +171,57 @@ test('a live managed process that does not answer remains unverifiable', async (
   )
   test.setTimeout(5 * 60_000)
   const target = startDockerSshHostTarget(testInfo)
-  const session = createRestartSession(testInfo, { ORCA_ORCAD_TEMPLATE_PATH: TEMPLATE_SOURCE! })
-  let app: ElectronApplication | null = null
-  let pausedPid: string | null = null
   try {
-    const launched = await session.launch()
-    app = launched.app
-    const page = launched.page
-    await waitForSessionReady(page)
-    const { targetId, environmentId } = await connectManagedHost(page, target)
-    await page.evaluate((targetId) => window.api.ssh.disconnect({ targetId }), targetId)
-    const pids = runningOrcadPids(target)
-    expect(pids).toHaveLength(1)
-    const pid = pids[0]
-    expect(pid).toMatch(/^\d+$/)
-    execDockerSshHostTargetCommand(target, `kill -STOP ${pid}`)
-    pausedPid = pid
-    const held = await page.evaluate((targetId) => window.api.ssh.connect({ targetId }), targetId)
-    console.log(
-      '[managed-live-process] held',
-      JSON.stringify({ held, pids: runningOrcadPids(target) })
-    )
-    expect(runningOrcadPids(target)).toEqual([pid])
-    expect(held?.managedServer).toMatchObject({
-      kind: 'managed',
-      environmentId,
-      serving: { state: 'unverifiable' }
-    })
-    execDockerSshHostTargetCommand(target, `kill -CONT ${pid}`)
-    pausedPid = null
-    const recovered = JSON.parse(await reconnect(page, targetId))
-    console.log(
-      '[managed-live-process] recovered',
-      JSON.stringify({ recovered, pids: runningOrcadPids(target) })
-    )
-    expect(recovered).toMatchObject({ kind: 'managed', environmentId })
-    expect(recovered).not.toHaveProperty('serving')
-    expect(await callEnvironment(page, environmentId, 'terminal.list', {})).toMatchObject({
-      ok: true
-    })
-    expect(runningOrcadPids(target)).toEqual([pid])
+    const session = createRestartSession(testInfo, { ORCA_ORCAD_TEMPLATE_PATH: TEMPLATE_SOURCE! })
+    let app: ElectronApplication | null = null
+    let pausedPid: string | null = null
+    try {
+      const launched = await session.launch()
+      app = launched.app
+      const page = launched.page
+      await waitForSessionReady(page)
+      const { targetId, environmentId } = await connectManagedHost(page, target)
+      await page.evaluate((targetId) => window.api.ssh.disconnect({ targetId }), targetId)
+      const pids = runningOrcadPids(target)
+      expect(pids).toHaveLength(1)
+      const pid = pids[0]
+      expect(pid).toMatch(/^\d+$/)
+      execDockerSshHostTargetCommand(target, `kill -STOP ${pid}`)
+      pausedPid = pid
+      const held = await page.evaluate((targetId) => window.api.ssh.connect({ targetId }), targetId)
+      console.log(
+        '[managed-live-process] held',
+        JSON.stringify({ held, pids: runningOrcadPids(target) })
+      )
+      expect(runningOrcadPids(target)).toEqual([pid])
+      expect(held?.managedServer).toMatchObject({
+        kind: 'managed',
+        environmentId,
+        serving: { state: 'unverifiable' }
+      })
+      execDockerSshHostTargetCommand(target, `kill -CONT ${pid}`)
+      pausedPid = null
+      const recovered = JSON.parse(await reconnect(page, targetId))
+      console.log(
+        '[managed-live-process] recovered',
+        JSON.stringify({ recovered, pids: runningOrcadPids(target) })
+      )
+      expect(recovered).toMatchObject({ kind: 'managed', environmentId })
+      expect(recovered).not.toHaveProperty('serving')
+      expect(await callEnvironment(page, environmentId, 'terminal.list', {})).toMatchObject({
+        ok: true
+      })
+      expect(runningOrcadPids(target)).toEqual([pid])
+    } finally {
+      if (pausedPid) {
+        execDockerSshHostTargetCommand(target, `kill -CONT ${pausedPid}`)
+      }
+      if (app) {
+        await session.close(app)
+      }
+      await session.dispose()
+    }
   } finally {
-    if (pausedPid) {
-      execDockerSshHostTargetCommand(target, `kill -CONT ${pausedPid}`)
-    }
-    if (app) {
-      await session.close(app)
-    }
-    await session.dispose()
     cleanupDockerSshHostTarget(target)
   }
 })
@@ -225,61 +234,64 @@ test('a killed managed orcad comes back with its terminal, and starts fresh afte
   )
   test.setTimeout(15 * 60_000)
   const target = startDockerSshHostTarget(testInfo)
-  const session = createRestartSession(testInfo, { ORCA_ORCAD_TEMPLATE_PATH: TEMPLATE_SOURCE! })
-  let app: ElectronApplication | null = null
   try {
-    const launched = await session.launch()
-    app = launched.app
-    const page = launched.page
-    await waitForSessionReady(page)
-    const { targetId, environmentId } = await connectManagedHost(page, target)
-    // A unique sleep length is the terminal's fingerprint in the process table.
-    const marker = String(800_000 + Math.floor(Math.random() * 100_000))
-    expect(
-      await callEnvironment(page, environmentId, 'repo.add', {
-        path: DOCKER_SSH_HOST_REMOTE_REPO_PATH
-      })
-    ).toMatchObject({ ok: true })
-    expect(
-      await callEnvironment(page, environmentId, 'terminal.create', {
-        worktree: `path:${DOCKER_SSH_HOST_REMOTE_REPO_PATH}`,
-        command: `exec sleep ${marker}`
-      })
-    ).toMatchObject({ ok: true })
-    await expect.poll(() => processAlive(target, marker), { timeout: 60_000 }).toBe(true)
+    const session = createRestartSession(testInfo, { ORCA_ORCAD_TEMPLATE_PATH: TEMPLATE_SOURCE! })
+    let app: ElectronApplication | null = null
+    try {
+      const launched = await session.launch()
+      app = launched.app
+      const page = launched.page
+      await waitForSessionReady(page)
+      const { targetId, environmentId } = await connectManagedHost(page, target)
+      // A unique sleep length is the terminal's fingerprint in the process table.
+      const marker = String(800_000 + Math.floor(Math.random() * 100_000))
+      expect(
+        await callEnvironment(page, environmentId, 'repo.add', {
+          path: DOCKER_SSH_HOST_REMOTE_REPO_PATH
+        })
+      ).toMatchObject({ ok: true })
+      expect(
+        await callEnvironment(page, environmentId, 'terminal.create', {
+          worktree: `path:${DOCKER_SSH_HOST_REMOTE_REPO_PATH}`,
+          command: `exec sleep ${marker}`
+        })
+      ).toMatchObject({ ok: true })
+      await expect.poll(() => processAlive(target, marker), { timeout: 60_000 }).toBe(true)
 
-    // Killed: the daemon keeps the terminal, and the next call starts orcad, which adopts it.
-    execDockerSshHostTargetCommand(
-      target,
-      'kill -TERM $(cat /root/.orca-remote/orcad-*/.orcad-pid)'
-    )
-    await expect.poll(() => runningOrcadPids(target), { timeout: 60_000 }).toEqual([])
-    expect(processAlive(target, marker)).toBe(true)
-    await expect
-      .poll(async () => (await callEnvironment(page, environmentId, 'terminal.list', {})).ok, {
-        timeout: 3 * 60_000
-      })
-      .toBe(true)
-    expect(runningOrcadPids(target)).toHaveLength(1)
-    expect(processAlive(target, marker)).toBe(true)
+      // Killed: the daemon keeps the terminal, and the next call starts orcad, which adopts it.
+      execDockerSshHostTargetCommand(
+        target,
+        'kill -TERM $(cat /root/.orca-remote/orcad-*/.orcad-pid)'
+      )
+      await expect.poll(() => runningOrcadPids(target), { timeout: 60_000 }).toEqual([])
+      expect(processAlive(target, marker)).toBe(true)
+      await expect
+        .poll(async () => (await callEnvironment(page, environmentId, 'terminal.list', {})).ok, {
+          timeout: 3 * 60_000
+        })
+        .toBe(true)
+      expect(runningOrcadPids(target)).toHaveLength(1)
+      expect(processAlive(target, marker)).toBe(true)
 
-    // A reboot takes orcad, the daemon and its terminal; the next connect starts both fresh.
-    execDockerSshHostTargetCommand(target, "pkill -KILL -f '/root/[.]orca-remote/' || true")
-    execDockerSshHostTargetCommand(target, `pkill -KILL -f '[s]leep ${marker}' || true`)
-    await expect.poll(() => runningOrcadPids(target), { timeout: 60_000 }).toEqual([])
-    const connected = JSON.parse(await reconnect(page, targetId))
-    expect(connected).toMatchObject({ kind: 'managed', environmentId })
-    expect(connected).not.toHaveProperty('serving')
-    expect(runningOrcadPids(target)).toHaveLength(1)
-    expect(processAlive(target, marker)).toBe(false)
-    expect(await callEnvironment(page, environmentId, 'terminal.list', {})).toMatchObject({
-      ok: true
-    })
-  } finally {
-    if (app) {
-      await session.close(app)
+      // A reboot takes orcad, the daemon and its terminal; the next connect starts both fresh.
+      execDockerSshHostTargetCommand(target, "pkill -KILL -f '/root/[.]orca-remote/' || true")
+      execDockerSshHostTargetCommand(target, `pkill -KILL -f '[s]leep ${marker}' || true`)
+      await expect.poll(() => runningOrcadPids(target), { timeout: 60_000 }).toEqual([])
+      const connected = JSON.parse(await reconnect(page, targetId))
+      expect(connected).toMatchObject({ kind: 'managed', environmentId })
+      expect(connected).not.toHaveProperty('serving')
+      expect(runningOrcadPids(target)).toHaveLength(1)
+      expect(processAlive(target, marker)).toBe(false)
+      expect(await callEnvironment(page, environmentId, 'terminal.list', {})).toMatchObject({
+        ok: true
+      })
+    } finally {
+      if (app) {
+        await session.close(app)
+      }
+      await session.dispose()
     }
-    await session.dispose()
+  } finally {
     cleanupDockerSshHostTarget(target)
   }
 })
@@ -294,40 +306,43 @@ test('after a reboot on a host without ps, a recycled server PID does not keep t
   // Deploys a real server, then reconnects after a simulated reboot.
   test.setTimeout(10 * 60_000)
   const target = startDockerSshHostTarget(testInfo)
-  const session = createRestartSession(testInfo, { ORCA_ORCAD_TEMPLATE_PATH: TEMPLATE_SOURCE! })
-  let app: ElectronApplication | null = null
   try {
-    const launched = await session.launch()
-    app = launched.app
-    const page = launched.page
-    await waitForSessionReady(page)
-    const { targetId, environmentId } = await connectManagedHost(page, target)
-    await page.evaluate((targetId) => window.api.ssh.disconnect({ targetId }), targetId)
+    const session = createRestartSession(testInfo, { ORCA_ORCAD_TEMPLATE_PATH: TEMPLATE_SOURCE! })
+    let app: ElectronApplication | null = null
+    try {
+      const launched = await session.launch()
+      app = launched.app
+      const page = launched.page
+      await waitForSessionReady(page)
+      const { targetId, environmentId } = await connectManagedHost(page, target)
+      await page.evaluate((targetId) => window.api.ssh.disconnect({ targetId }), targetId)
 
-    execDockerSshHostTargetCommand(target, "pkill -KILL -f '/root/[.]orca-remote/' || true")
-    await expect.poll(() => runningOrcadPids(target), { timeout: 60_000 }).toEqual([])
-    const marker = String(800_000 + Math.floor(Math.random() * 100_000))
-    // The stale pid file now names a live process of the same user that is not orcad.
-    execDockerSshHostTargetCommand(
-      target,
-      `setsid sleep ${marker} </dev/null >/dev/null 2>&1 & ` +
-        'for f in /root/.orca-remote/orcad-*/.orcad-pid; do echo $! > "$f"; done; ' +
-        'mv "$(command -v ps)" /usr/local/ps-hidden'
-    )
-    await expect.poll(() => processAlive(target, marker), { timeout: 10_000 }).toBe(true)
+      execDockerSshHostTargetCommand(target, "pkill -KILL -f '/root/[.]orca-remote/' || true")
+      await expect.poll(() => runningOrcadPids(target), { timeout: 60_000 }).toEqual([])
+      const marker = String(800_000 + Math.floor(Math.random() * 100_000))
+      // The stale pid file now names a live process of the same user that is not orcad.
+      execDockerSshHostTargetCommand(
+        target,
+        `setsid sleep ${marker} </dev/null >/dev/null 2>&1 & ` +
+          'for f in /root/.orca-remote/orcad-*/.orcad-pid; do echo $! > "$f"; done; ' +
+          'mv "$(command -v ps)" /usr/local/ps-hidden'
+      )
+      await expect.poll(() => processAlive(target, marker), { timeout: 10_000 }).toBe(true)
 
-    const connected = JSON.parse(await reconnect(page, targetId))
-    expect(connected).toMatchObject({ kind: 'managed', environmentId })
-    expect(connected).not.toHaveProperty('serving')
-    expect(await callEnvironment(page, environmentId, 'terminal.list', {})).toMatchObject({
-      ok: true
-    })
-    expect(processAlive(target, marker)).toBe(true)
-  } finally {
-    if (app) {
-      await session.close(app)
+      const connected = JSON.parse(await reconnect(page, targetId))
+      expect(connected).toMatchObject({ kind: 'managed', environmentId })
+      expect(connected).not.toHaveProperty('serving')
+      expect(await callEnvironment(page, environmentId, 'terminal.list', {})).toMatchObject({
+        ok: true
+      })
+      expect(processAlive(target, marker)).toBe(true)
+    } finally {
+      if (app) {
+        await session.close(app)
+      }
+      await session.dispose()
     }
-    await session.dispose()
+  } finally {
     cleanupDockerSshHostTarget(target)
   }
 })
@@ -340,39 +355,42 @@ test('a new desktop on the same build starts a server that was killed with its d
   )
   test.setTimeout(10 * 60_000)
   const target = startDockerSshHostTarget(testInfo)
-  const env = { ORCA_ORCAD_TEMPLATE_PATH: TEMPLATE_SOURCE! }
-  const deployer = createRestartSession(testInfo, env)
-  // Its own profile: it has never registered this host, so its connect runs the deploy.
-  const newcomer = createRestartSession(testInfo, env)
-  let app: ElectronApplication | null = null
-  let appSession = deployer
   try {
-    const first = await deployer.launch()
-    app = first.app
-    await waitForSessionReady(first.page)
-    await connectManagedHost(first.page, target)
-    await deployer.close(app)
-    app = null
+    const env = { ORCA_ORCAD_TEMPLATE_PATH: TEMPLATE_SOURCE! }
+    const deployer = createRestartSession(testInfo, env)
+    // Its own profile: it has never registered this host, so its connect runs the deploy.
+    const newcomer = createRestartSession(testInfo, env)
+    let app: ElectronApplication | null = null
+    let appSession = deployer
+    try {
+      const first = await deployer.launch()
+      app = first.app
+      await waitForSessionReady(first.page)
+      await connectManagedHost(first.page, target)
+      await deployer.close(app)
+      app = null
 
-    // Killed outside Orca, as after a reboot: the activation record still names the slot.
-    execDockerSshHostTargetCommand(target, "pkill -KILL -f '/root/[.]orca-remote/' || true")
-    await expect.poll(() => runningOrcadPids(target), { timeout: 60_000 }).toEqual([])
+      // Killed outside Orca, as after a reboot: the activation record still names the slot.
+      execDockerSshHostTargetCommand(target, "pkill -KILL -f '/root/[.]orca-remote/' || true")
+      await expect.poll(() => runningOrcadPids(target), { timeout: 60_000 }).toEqual([])
 
-    appSession = newcomer
-    const second = await newcomer.launch()
-    app = second.app
-    await waitForSessionReady(second.page)
-    const { environmentId } = await connectManagedHost(second.page, target)
-    expect(runningOrcadPids(target)).toHaveLength(1)
-    expect(await callEnvironment(second.page, environmentId, 'terminal.list', {})).toMatchObject({
-      ok: true
-    })
-  } finally {
-    if (app) {
-      await appSession.close(app)
+      appSession = newcomer
+      const second = await newcomer.launch()
+      app = second.app
+      await waitForSessionReady(second.page)
+      const { environmentId } = await connectManagedHost(second.page, target)
+      expect(runningOrcadPids(target)).toHaveLength(1)
+      expect(await callEnvironment(second.page, environmentId, 'terminal.list', {})).toMatchObject({
+        ok: true
+      })
+    } finally {
+      if (app) {
+        await appSession.close(app)
+      }
+      await deployer.dispose()
+      await newcomer.dispose()
     }
-    await deployer.dispose()
-    await newcomer.dispose()
+  } finally {
     cleanupDockerSshHostTarget(target)
   }
 })

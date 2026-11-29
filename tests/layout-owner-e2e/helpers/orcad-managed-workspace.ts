@@ -12,6 +12,11 @@ import { dismissTransientAnnouncement } from './ssh-config-host-picker'
 import { focusActiveTerminalInput } from './terminal'
 import { toRuntimeExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { getManagedOrcadSshTargetId } from '../../../src/shared/execution-host/managed-orcad-execution-host'
+import {
+  expectUnlessKnownSwitchOnSymptom,
+  lostTerminalKeys,
+  type KnownSwitchOnSymptom
+} from './layout-owner-known-failure'
 
 export const ORCAD_TEMPLATE = process.env.ORCA_E2E_ORCAD_CONVERT_TEMPLATE
 
@@ -209,38 +214,59 @@ export function selectTerminalTab(page: Page, tabId: string): Promise<void> {
   }, tabId)
 }
 
+/** The last line typed into each tab, so a missing answer can tell lost keys (C5-L312) from other failures. */
+const lastTypedByTab = new Map<string, string>()
+
 export async function typeInTerminal(page: Page, tabId: string, command: string): Promise<void> {
   await selectTerminalTab(page, tabId)
   await waitForPane(page, tabId)
   await focusActiveTerminalInput(page)
   await page.keyboard.insertText(command)
   await page.keyboard.press('Enter')
+  lastTypedByTab.set(tabId, command)
 }
 
+/** `forgiveLostKeys: false` for callers that retype until answered, which lost keys must not end early. */
 export async function expectPaneText(
   page: Page,
   tabId: string,
   text: string,
-  timeout = 60_000
+  timeout = 60_000,
+  { forgiveLostKeys = true }: { forgiveLostKeys?: boolean } = {}
 ): Promise<void> {
-  await expect
-    .poll(() => readPairedPaneContent(page, tabId), {
-      timeout,
-      message: `pane ${tabId} never showed ${text}`
-    })
-    .toContain(text)
+  const poll = (): Promise<void> =>
+    expect
+      .poll(() => readPairedPaneContent(page, tabId), {
+        timeout,
+        message: `pane ${tabId} never showed ${text}`
+      })
+      .toContain(text)
+  if (!forgiveLostKeys) {
+    await poll()
+    return
+  }
+  await expectUnlessKnownSwitchOnSymptom(lostKeysIn(page, tabId), poll)
+}
+
+/** C5-L312 for a managed tab: the line last typed through typeInTerminal never reached its shell. */
+export function lostKeysIn(page: Page, tabId: string): KnownSwitchOnSymptom {
+  return lostTerminalKeys(
+    () => readPairedPaneContent(page, tabId),
+    () => lastTypedByTab.get(tabId)
+  )
 }
 
 export async function echoMarker(
   page: Page,
   tabId: string,
   prefix: string,
-  timeout = 60_000
+  timeout = 60_000,
+  options: { forgiveLostKeys?: boolean } = {}
 ): Promise<string> {
   const marker = `${prefix}_${Date.now()}`
   // Quoted apart so the typed command line itself can never satisfy the check.
   await typeInTerminal(page, tabId, `echo ${prefix}''_${marker.slice(prefix.length + 1)}`)
-  await expectPaneText(page, tabId, marker, timeout)
+  await expectPaneText(page, tabId, marker, timeout, options)
   return marker
 }
 
@@ -251,7 +277,7 @@ export async function expectTerminalAnswers(
   timeout = 120_000
 ): Promise<void> {
   await expect(async () => {
-    await echoMarker(page, tabId, 'ANSWER', 10_000)
+    await echoMarker(page, tabId, 'ANSWER', 10_000, { forgiveLostKeys: false })
   }).toPass({ timeout })
 }
 
