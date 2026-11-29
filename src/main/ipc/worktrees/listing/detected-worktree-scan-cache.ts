@@ -29,9 +29,15 @@ import {
 import {
   invalidateWorktreeCatalogForRepo,
   isCurrentWorktreeCatalogObservation,
+  peekWorktreeCatalog,
   readWorktreeCatalog
 } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
-import { resolveWorktreeScanRuntime } from '../../../runtime/workspaces/catalog/runtime-worktree-scan-cache'
+import {
+  adaptiveWorktreeScanTtlMs,
+  MAX_ADAPTIVE_DESKTOP_SCAN_TTL_MS,
+  resolveWorktreeScanRuntime
+} from '../../../runtime/workspaces/catalog/runtime-worktree-scan-cache'
+import { createLocalAdminFingerprintVerifier } from '../../../runtime/workspaces/catalog/repo-worktree-admin-fingerprint'
 import {
   claimWorktreeCatalogHygiene,
   needsWorktreeCatalogHygieneClaim,
@@ -105,12 +111,23 @@ export async function listDetectedGitWorktrees(
       }
     }
   }
+  // WSL execution cannot be described by local admin reads; elsewhere unchanged repos skip `git worktree list`.
+  const verifier = localWorktreeGitOptions.wslDistro
+    ? undefined
+    : createLocalAdminFingerprintVerifier(repo)
+  const known = peekWorktreeCatalog(repo, runtimeKey)
+  const maxAgeMs = adaptiveWorktreeScanTtlMs(
+    DETECTED_WORKTREE_SCAN_CACHE_TTL_MS,
+    known?.current ? known.observation : undefined,
+    MAX_ADAPTIVE_DESKTOP_SCAN_TTL_MS
+  )
   const { observation, superseded } = await readWorktreeCatalog(
     repo,
     runtimeKey,
     {
       kind: 'desktop',
-      maxAgeMs: DETECTED_WORKTREE_SCAN_CACHE_TTL_MS,
+      maxAgeMs,
+      ...(verifier ? { verifier } : {}),
       needsHygieneClaim: needsWorktreeCatalogHygieneClaim(repo)
     },
     {

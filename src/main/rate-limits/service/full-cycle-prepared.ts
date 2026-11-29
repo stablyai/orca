@@ -25,7 +25,6 @@ export type FetchAllCyclePrepared = {
   zcodeGeneration: number
   commandCodeConfigChanged: boolean
   commandCodeGeneration: number
-  antigravityGeneration: number
   claudeFetchGated: boolean
   results: [
     PromiseSettledResult<ProviderRateLimits>,
@@ -38,5 +37,4 @@ export type FetchAllCyclePrepared = {
   cursorResultPromise: Promise<SettledProviderResult>
   zcodeResultPromise: Promise<SettledProviderResult>
   commandCodeResultPromise: Promise<SettledProviderResult>
-  antigravityResultPromise: Promise<SettledProviderResult>
 }

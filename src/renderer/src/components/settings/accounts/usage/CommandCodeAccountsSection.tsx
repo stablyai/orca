@@ -8,6 +8,8 @@ import type {
 } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callCommandCodeCredentials } from '@/runtime/provider-accounts/usage/runtime-usage-credentials-client'
+import { matchesSettingsSearch } from '../../search/settings-search'
+import { getAccountsCommandCodeSearchEntries } from '../accounts-search'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { usageCredentialAccessNotice, type UsageCredentialHost } from './usage-credential-host'
@@ -213,12 +215,16 @@ export function CommandCodeAccountsSection({
   )
 }
 
-// AccountsPane is at its line cap, so it renders this section through a keyed factory.
+// AccountsPane is at its line cap, so it renders this section through a keyed, search-aware factory.
 export function renderCommandCodeAccountsSection(
+  searchQuery: string,
   ownerKey: string,
   host: UsageCredentialHost,
   ownerUsage: OwnerUsageSnapshot
-): React.JSX.Element {
+): React.JSX.Element | null {
+  if (!matchesSettingsSearch(searchQuery, getAccountsCommandCodeSearchEntries())) {
+    return null
+  }
   return (
     <CommandCodeAccountsSection
       key={`command-code:${ownerKey}`}
