@@ -346,8 +346,10 @@ module.exports = {
     '!out/renderer/.vite{,/**/*}',
     // The installed browser serves its allowlisted assets from the unpacked renderer.
     '!out/web{,/**/*}',
-    // Local dev Electron.app caches (~270MB/branch) must not enter packaged builds.
+    // Local dev Electron.app caches (~270MB/branch) and dev-only native/fixture outputs must not enter packaged builds.
     '!out/electron-dev{,/**/*}',
+    '!out/native{,/**/*}',
+    '!out/packages{,/**/*}',
     // extraResources already ships relay; duplicating it in asar added 14MB and let script-heuristic quarantine gut the whole archive (#20966/#20972).
     '!out/relay{,/**/*}',
     '!electron.vite.config.{js,ts,mjs,cjs}',
@@ -365,6 +367,9 @@ module.exports = {
     '!node_modules/{transcribe-cpp,@transcribe-cpp,koffi,@koromix}{,/**/*}',
     // CLI shim belongs beside resources/bin/orca.exe; unpacking source creates a second .cmd without its executable (#7351).
     '!resources/win32{,/**/*}',
+    // Linux packaging scripts and ripgrep licenses ship via linux/deb/rpm/extraResources, not app.asar.
+    '!resources/linux{,/**/*}',
+    '!resources/licenses/ripgrep{,/**/*}',
     // Renderer-only assets bundled into out/renderer/assets by Vite (?url) and icon source scripts.
     '!resources/{gremlin,opencode,claude}.webp',
     '!resources/ghostty.svg',
@@ -429,11 +434,7 @@ module.exports = {
     'out/main/chunks/**',
     'out/renderer/**',
     'out/mobile-web/**',
-    'resources/**',
-    'node_modules/ws/**',
-    'node_modules/tweetnacl/**',
-    'node_modules/zod/**',
-    'node_modules/yaml/**'
+    'resources/**'
   ],
   artifactBuildCompleted: ({ file, arch }) => {
     if (file.endsWith('.AppImage')) {

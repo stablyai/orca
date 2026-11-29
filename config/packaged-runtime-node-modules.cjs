@@ -577,6 +577,7 @@ function prunePackagedBuildOnlyArtifacts(resourcesDir) {
   // PostHog packages ship compiled JS in dist/lib; src/ contains TypeScript sources and *.spec.ts tests.
   rmSync(join(nodeModulesDir, 'posthog-node', 'src'), { recursive: true, force: true })
   rmSync(join(nodeModulesDir, '@posthog', 'core', 'src'), { recursive: true, force: true })
+  rmSync(join(nodeModulesDir, '@posthog', 'types', 'src'), { recursive: true, force: true })
   // serve-sim Swift/Obj-C build sources and tests are compile-only (keep src/ for ./state export).
   const serveSimDir = join(nodeModulesDir, 'serve-sim')
   if (existsSync(serveSimDir)) {
