@@ -110,9 +110,10 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
       })
       break
     case 'write-automation':
-      // Patched domains written whole here must refresh the writer's committed copy too.
+      // Run-row deltas and split-domain patches commit atomically in one transaction.
       authority.writeSerializedDomains(request.replacements, {
         automationRunsAfter: request.runPayloads.map((payload): unknown => JSON.parse(payload)),
+        patches: request.patches,
         patching: profileStateWriterPatching
       })
       break
