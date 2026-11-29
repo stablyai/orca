@@ -17,15 +17,14 @@ import {
   cachedWorktreePathsForScope
 } from './worktree-head-identity-cached-paths'
 import { invalidateGitStatusReads } from '../../../git/source-control/git-read-cache-invalidation'
-import {
-  notifyWorktreeGitStatusMetadataChanged,
-  notifyWorktreesChanged
-} from '../../worktree-remote'
+import { notifyWorktreeGitStatusMetadataChanged, notifyWorktreesChanged } from '../worktree-remote'
 import {
   notifyGitStatusChangedForRemoteClients,
   notifyWatchedWorktreeCatalogChanged,
-  notifyWatchedWorktreeHeadsMoved
-} from '../../watched-worktree-catalog-notification'
+  notifyWatchedWorktreeHeadsMoved,
+  notifyWatchedWorktreeHeadsPatched
+} from '../listing/watched-worktree-catalog-notification'
+import { patchWorktreeCatalogHeads } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 
 export type WorktreeBaseNotificationWatch = WorktreeBaseWatchTarget & {
   mainWindow: BrowserWindow
@@ -161,13 +160,9 @@ export function scheduleWorktreeBaseNotification(
       notifyWorktreeGitStatusMetadataChanged(watch.mainWindow, repoId, gitStatusWorktreePaths)
       notifyGitStatusChangedForRemoteClients(repoId, gitStatusWorktreePaths)
     }
-    // Owners and remote clients re-read listed heads; the local renderer patches them from the identity read.
-    for (const repoId of headMoveRepoIds) {
-      notifyWatchedWorktreeHeadsMoved(repoId)
-    }
     if (
       supportsWorktreeHeadIdentityRefresh(watch) &&
-      (pendingStructure.length > 0 || hasHeadIdentity)
+      (pendingStructure.length > 0 || hasHeadIdentity || headMoveRepoIds.length > 0)
     ) {
       void refreshWorktreeHeadIdentities(
         watch,
@@ -176,13 +171,34 @@ export function scheduleWorktreeBaseNotification(
         headIdentityScope,
         headMoveRepoIds.length > 0
           ? () => {
-              // Owners and remote clients were already told; the local renderer re-lists unpublished heads.
+              // Unverified/failed head reads fall back to full invalidation + renderer re-list.
               for (const repoId of headMoveRepoIds) {
+                notifyWatchedWorktreeHeadsMoved(repoId)
                 notifyWorktreesChanged(watch.mainWindow, repoId)
+              }
+            }
+          : undefined,
+        headMoveRepoIds.length > 0
+          ? (changed, fresh) => {
+              // Patch cached catalog rows in place so HEAD-only moves keep #51984's adaptive TTL
+              // and avoid wiping the sparse-checkout cache or re-arming metadata pruning.
+              for (const repoId of headMoveRepoIds) {
+                if (
+                  (changed.length > 0 || fresh.length > 0) &&
+                  patchWorktreeCatalogHeads(repoId, changed, fresh)
+                ) {
+                  notifyWatchedWorktreeHeadsPatched(repoId)
+                } else {
+                  notifyWatchedWorktreeHeadsMoved(repoId)
+                }
               }
             }
           : undefined
       )
+    } else {
+      for (const repoId of headMoveRepoIds) {
+        notifyWatchedWorktreeHeadsMoved(repoId)
+      }
     }
   }, WATCH_DEBOUNCE_MS)
 }
