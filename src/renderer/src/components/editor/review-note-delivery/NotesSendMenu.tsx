@@ -31,6 +31,7 @@ import type { DiffCommentDeliverySnapshot } from '@/store/slices/diff-comments/c
 import {
   diffCommentSendKey,
   holdNotesForSend,
+  isDeliveredNoteSuppressed,
   isNoteInFlight
 } from '@/components/notes/delivery/notes-send-in-flight'
 import { useNotesInFlightVersion } from '@/components/notes/delivery/use-notes-in-flight-version'
@@ -123,7 +124,10 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
         scopes.map((scope) => ({
           ...scope,
           notes: owner
-            ? scope.notes.filter((note) => !isNoteInFlight(diffCommentSendKey(owner, note)))
+            ? scope.notes.filter((note) => {
+                const key = diffCommentSendKey(owner, note)
+                return !isDeliveredNoteSuppressed(key) && !isNoteInFlight(key)
+              })
             : []
         }))
       ),
@@ -153,7 +157,9 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
   // Notes only on their way to an agent are not sent yet.
   const disabledReason = !owner
     ? undefined
-    : scopes.some((scope) => scope.notes.length > 0)
+    : scopes.some((scope) =>
+          scope.notes.some((note) => isNoteInFlight(diffCommentSendKey(owner, note)))
+        )
       ? t('components.native-chat.question.sending', 'Sending…')
       : (disabledTooltip ??
         t('auto.components.editor.NotesSendMenu.allNotesSent', 'All notes sent'))
@@ -185,7 +191,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
       )
       return notes.every((note) => {
         const key = diffCommentSendKey(owner, note)
-        return pendingKeys.has(key) && !isNoteInFlight(key)
+        return pendingKeys.has(key) && !isDeliveredNoteSuppressed(key) && !isNoteInFlight(key)
       })
     },
     [owner]

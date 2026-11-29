@@ -6,6 +6,7 @@ import type { DiffCommentDeliverySnapshot } from '@/store/slices/diff-comments/c
 
 // Hold submitted notes out of later sends until delivery settles; restore on failure and let the owner remove delivered notes.
 const holds = new Map<unknown, number>()
+const deliveredForSession = new Map<string, () => boolean>()
 const listeners = new Set<() => void>()
 let version = 0
 
@@ -56,6 +57,22 @@ export function holdNotesForSend(
     changed()
   }
   void delivered.then(release, release)
+}
+
+export function suppressDeliveredNotesForSession(
+  keys: readonly string[],
+  isCurrent: () => boolean
+): void {
+  for (const key of keys) {
+    deliveredForSession.set(key, isCurrent)
+  }
+  if (keys.length) {
+    changed()
+  }
+}
+
+export function isDeliveredNoteSuppressed(key: string): boolean {
+  return deliveredForSession.get(key)?.() ?? false
 }
 
 export function isNoteInFlight(key: unknown): boolean {
