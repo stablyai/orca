@@ -2029,6 +2029,7 @@ export function createRemoteRuntimePtyTransport(
     }
     if (pending.endpoint && pending.endpoint.handle !== boundHandle) {
       // Why: keys typed at the old screen never reach its replacement (#10065); dropping them here shows the notice.
+      inputBatcher.clear()
       discardPendingInput()
     }
     recoveryInputHold.settleExpectation(pending, true)
