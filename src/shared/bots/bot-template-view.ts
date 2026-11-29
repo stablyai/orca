@@ -29,7 +29,15 @@ export const BOT_TEMPLATE_SKILL_LINES: Record<BotTemplateSkill, string> = {
   'spec-format': 'A one-page spec: problem, decision, scope, open questions.',
   'incident-timeline': 'Keep a timestamped timeline, then draft a blameless write-up.',
   'workspace-hygiene':
-    'When a workspace is done or abandoned, and what to check before removing it.'
+    'When a workspace is done or abandoned, and what to check before removing it.',
+  'agent-status': 'Tell a moving agent from a stuck, looping or quiet one, by its own pace.',
+  'claim-verification':
+    'Check each claim against the spec with evidence: pass, block or can’t tell.',
+  'research-brief': 'A one-page brief: checked facts apart from claims, what’s missing, sources.',
+  'change-watch': 'Save a baseline, then report only changes a customer would notice.',
+  'fact-check': 'Check claims, numbers, commands and links in a draft; never publish it.',
+  'decision-log': 'Log each decision with options, reasons and expectations; review it later.',
+  'run-discipline': 'Say done or blocked, never reuse old data, act once on an approved list.'
 }
 
 /** A template event's name split into its trigger and what it does ("…: review it and post here"). */

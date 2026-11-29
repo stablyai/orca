@@ -39,7 +39,14 @@ export const BOT_TEMPLATE_SKILLS = [
   'status-brief',
   'spec-format',
   'incident-timeline',
-  'workspace-hygiene'
+  'workspace-hygiene',
+  'agent-status',
+  'claim-verification',
+  'research-brief',
+  'change-watch',
+  'fact-check',
+  'decision-log',
+  'run-discipline'
 ] as const
 export type BotTemplateSkill = (typeof BOT_TEMPLATE_SKILLS)[number]
 

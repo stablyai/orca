@@ -86,6 +86,11 @@ describe('a template in Chinese', () => {
         skill: 'pr-review-checklist',
         name: `${zh.bots.templateSkills.prReviewChecklist}（pr-review-checklist）`,
         line: zh.bots.templateSkills.lines['pr-review-checklist']
+      },
+      {
+        skill: 'run-discipline',
+        name: `${zh.bots.templateSkills.runDiscipline}（run-discipline）`,
+        line: zh.bots.templateSkills.lines['run-discipline']
       }
     ])
     expect(words.events).toEqual([

@@ -464,15 +464,22 @@
     },
     "templateSkills": {
       "lines": {
+        "agent-status": "Tell a moving agent from a stuck, looping or quiet one, by its own pace.",
         "bug-reproduction": "Write down the exact steps that show the bug before looking for its cause.",
+        "change-watch": "Save a baseline, then report only changes a customer would notice.",
         "ci-failure-triage": "Tell a flaky check from a real failure or broken infrastructure, and find the commit that started it.",
+        "claim-verification": "Check each claim against the spec with evidence: pass, block or can’t tell.",
+        "decision-log": "Log each decision with options, reasons and expectations; review it later.",
         "dependency-upgrade": "Upgrade one group at a time, read the changelog, run the tests, one pull request each.",
+        "fact-check": "Check claims, numbers, commands and links in a draft; never publish it.",
         "feedback-themes": "Group feedback into themes with counts and short quotes; link existing issues.",
         "incident-timeline": "Keep a timestamped timeline, then draft a blameless write-up.",
         "issue-triage": "Label, find duplicates, ask for missing repro details in one comment.",
         "pr-review-checklist": "Read a diff for behaviour changes, missing tests and risky edits; cite each finding.",
         "release-notes-style": "Notes for users: new, fixed, changed; leave out refactors and code names.",
         "release-readiness": "What blocks a release and how to list it: checks, reviews, open blockers.",
+        "research-brief": "A one-page brief: checked facts apart from claims, what’s missing, sources.",
+        "run-discipline": "Say done or blocked, never reuse old data, act once on an approved list.",
         "security-checklist": "Secrets, injection, auth checks and unsafe defaults to look for in a change.",
         "spec-format": "A one-page spec: problem, decision, scope, open questions.",
         "status-brief": "Changed, blocked, needs a decision: a brief in under ten lines.",
@@ -480,6 +487,22 @@
       }
     },
     "templates": {
+      "agent-watch": {
+        "does": "Spots the ones that are stuck, looping or quiet, judged by each agent’s own pace.",
+        "example1": "fix-login has repeated the same failing test run 4 times since 10:20.",
+        "example2": "docs-sync has made no new output for 3 hours; it usually reports every few minutes.",
+        "firstChat": "Looks over the agents running in your workspaces and tells you which ones are stuck, looping or gone quiet, with the evidence and who can unstick each. Orca already tells you when an agent is waiting on you, and Unreviewed agent work covers what’s done; this covers the ones that aren’t moving. It stays quiet when everything is moving.",
+        "line": "Checks your running agents and tells you which ones are stuck or looping.",
+        "name": "Agent watch",
+        "reports": "Here, only when an agent stops moving",
+        "schedules": {
+          "agent-check": {
+            "what": "Agents that stopped moving",
+            "when": "Weekdays, every 2 hours from 9 AM to 5 PM"
+          }
+        },
+        "watches": "The agents running in your workspaces"
+      },
       "backlog-cleanup": {
         "does": "Lists stale issues, likely duplicates and issues with no owner.",
         "example1": "14 issues untouched since August.",
@@ -566,6 +589,58 @@
           }
         },
         "watches": "Check runs in the repos you pick"
+      },
+      "competitor-watch": {
+        "does": "Compares each page with the last saved copy and keeps only changes a customer would notice.",
+        "example1": "Pricing: the team plan went from $20 to $25 a seat; the free plan now caps at 3 projects.",
+        "example2": "Changelog: 2 new entries, both bug fixes.",
+        "firstChat": "Asks which pages to watch, like pricing, changelogs or docs, saves how each looks today, and from then on reports only changes a customer would notice, with before and after.",
+        "line": "Watches the public pages you pick and reports what changed.",
+        "name": "Competitor watch",
+        "reports": "Here, on Mondays",
+        "schedules": {
+          "weekly-changes": {
+            "what": "Changes on watched pages",
+            "when": "Mondays at 9 AM"
+          }
+        },
+        "watches": "Public pages you pick, like pricing, changelogs and docs"
+      },
+      "completion-check": {
+        "does": "Checks each claim and acceptance criterion against the code and tests, with evidence.",
+        "events": {
+          "pr-opened": {
+            "action": "Check it against its spec and post here",
+            "trigger": "When a pull request is opened"
+          },
+          "pr-ready": {
+            "action": "Check it against its spec and post here",
+            "trigger": "When a draft pull request is ready for review"
+          }
+        },
+        "example1": "#4210: AC-2 (retries stop after 3 tries) fails; the loop has no limit.",
+        "example2": "AC-1 and AC-3 pass; the new tests cover both.",
+        "firstChat": "Asks which repos to cover, then checks pull requests ready for review against their spec or issue, one claim at a time, and posts a pass, block or can’t tell here with the evidence. It checks claims, not code style. It never checks work it wrote, and it doesn’t comment on GitHub until you say it can.",
+        "line": "Checks whether a pull request really does what its spec asked, with evidence.",
+        "name": "Completion check",
+        "reports": "Here, when a pull request is ready for review",
+        "watches": "Pull requests ready for review, in the repos you pick"
+      },
+      "decision-journal": {
+        "does": "Logs each one with the options, the reasons and what you expect, then follows up.",
+        "example1": "Due: moving search to the new index (May 2). You expected half the query time.",
+        "example2": "Due: dropping the free trial (May 9). You expected more paid sign-ups.",
+        "firstChat": "Writes down each decision you tell it about: what you chose, the options, why, and what you expect. When a decision is due for review, it asks you how it turned out and adds your answer.",
+        "line": "Keeps a log of decisions and why, and asks later how each turned out.",
+        "name": "Decision journal",
+        "reports": "Here, on Fridays",
+        "schedules": {
+          "weekly-review": {
+            "what": "Decisions due for review",
+            "when": "Fridays at 11 AM"
+          }
+        },
+        "watches": "Decisions you tell it about"
       },
       "dependency-updates": {
         "does": "Lists advisories and outdated packages, most urgent first; upgrades one group per pull request once agreed.",
@@ -749,6 +824,16 @@
         "reports": "Here, when a review is requested",
         "watches": "Pull requests waiting on your review, in the repos you pick"
       },
+      "publish-check": {
+        "does": "Checks each claim, number, command and link, and suggests a fix for each problem.",
+        "example1": "\"3x faster\": the benchmark in #4180 shows 1.8x.",
+        "example2": "The install command uses a flag that was removed in 2.0.",
+        "firstChat": "Asks for the draft, a doc, a pull request or pasted text, then checks every claim, number, command and link and lists the problems here with a suggested fix. It never edits or publishes the draft.",
+        "line": "Fact-checks a draft before it goes out: claims, numbers, commands and links.",
+        "name": "Pre-publish check",
+        "reports": "Here, when a draft is checked",
+        "watches": "The drafts you send, like posts, docs and release notes"
+      },
       "release-notes": {
         "does": "Drafts release notes for users in three groups: new, fixed, changed.",
         "example1": "Draft for 1.5: 4 new, 9 fixed, 2 changed.",
@@ -774,6 +859,16 @@
           }
         },
         "watches": "Pull requests, checks and workspaces"
+      },
+      "research-desk": {
+        "does": "Reads primary sources and writes a short brief that keeps checked facts apart from claims.",
+        "example1": "Answer: yes, both offer SSO, but only on the enterprise plan (pricing pages, read today).",
+        "example2": "Not found: any public uptime numbers for the second one.",
+        "firstChat": "Asks what you want to know and what the answer is for, then posts a one-page brief here: the answer, what’s checked and what’s only reported, what’s disputed, what it couldn’t find, and every source with its date.",
+        "line": "Answers a research question with a short, sourced brief.",
+        "name": "Research desk",
+        "reports": "Here, when a brief is ready",
+        "watches": "The questions you send"
       },
       "security-check": {
         "does": "Checks them for leaked secrets, injection, missing auth and unsafe defaults.",
