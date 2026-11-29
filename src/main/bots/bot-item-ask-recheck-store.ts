@@ -1,16 +1,33 @@
 // The re-check wakes Orca meant and sent, kept beside the items: a side table, not a migration step, so
 // older builds keep writing the file. A row is written before its mail (pending), marked once the mail
-// is in (sent), and retired when its ask closed before the bot took it; a Stale ask is skipped for good.
+// is in (sent), taken once a turn read it, and retired when its ask closed before the bot took it:
+// retiring first, so a crash between dropping the mail and the mark never reads as taken. Outcomes
+// only move forward. A Stale ask is skipped for good.
 import type SyncDatabase from '../sqlite/sync-database'
 import { integer, optionalInteger, text } from './bot-items-rows'
 
-export type BotItemAskRecheckOutcome = 'pending' | 'sent' | 'taken' | 'retired' | 'skipped_stale'
+export type BotItemAskRecheckOutcome =
+  | 'pending'
+  | 'sent'
+  | 'taken'
+  | 'retiring'
+  | 'retired'
+  | 'skipped_stale'
+
+/** Where each outcome may be reached from: nothing leaves taken, retired or skipped_stale. */
+const OUTCOME_FROM = {
+  sent: ['pending'],
+  taken: ['sent'],
+  retiring: ['pending', 'sent'],
+  retired: ['pending', 'sent', 'retiring']
+} as const
 
 export type BotItemAskRecheckRow = {
   ask: number
   uid: string
-  ownerBotId: string
-  outcome: BotItemAskRecheckOutcome
+  /** Null for an intent whose item is gone. */
+  ownerBotId: string | null
+  outcome: 'pending' | 'sent' | 'retiring'
   messageId: string | null
   sessionId: string | null
   at: number
@@ -22,7 +39,8 @@ export function ensureAskRechecks(db: SyncDatabase): boolean {
     db.exec(`CREATE TABLE IF NOT EXISTS item_ask_rechecks (
       ask_event INTEGER PRIMARY KEY,
       item_uid TEXT NOT NULL,
-      outcome TEXT NOT NULL CHECK(outcome IN ('pending','sent','taken','retired','skipped_stale')),
+      outcome TEXT NOT NULL
+        CHECK(outcome IN ('pending','sent','taken','retiring','retired','skipped_stale')),
       message_id TEXT,
       session_id TEXT,
       at INTEGER NOT NULL
@@ -30,7 +48,7 @@ export function ensureAskRechecks(db: SyncDatabase): boolean {
     CREATE INDEX IF NOT EXISTS idx_item_ask_rechecks_mailed ON item_ask_rechecks(at)
       WHERE message_id IS NOT NULL;
     CREATE INDEX IF NOT EXISTS idx_item_ask_rechecks_open ON item_ask_rechecks(item_uid)
-      WHERE outcome IN ('pending','sent');`)
+      WHERE outcome IN ('pending','sent','retiring');`)
     return true
   } catch (error) {
     console.warn('[bots] items: question re-checks are off this run', error)
@@ -64,17 +82,19 @@ export function beginAskRecheck(
   return Number(result.changes) > 0
 }
 
+/** Moves a wake forward; false when it is not where `outcome` may come from (already further on). */
 export function settleAskRecheck(
   db: SyncDatabase,
   ask: number,
-  outcome: Extract<BotItemAskRecheckOutcome, 'sent' | 'taken' | 'retired'>
-): void {
-  db.prepare('UPDATE item_ask_rechecks SET outcome = ? WHERE ask_event = ?').run(outcome, ask)
-}
-
-/** A pending wake whose mail never went in: dropped, so its ask is a candidate again. */
-export function forgetPendingAskRecheck(db: SyncDatabase, ask: number): void {
-  db.prepare("DELETE FROM item_ask_rechecks WHERE ask_event = ? AND outcome = 'pending'").run(ask)
+  outcome: keyof typeof OUTCOME_FROM
+): boolean {
+  const result = db
+    .prepare(
+      `UPDATE item_ask_rechecks SET outcome = ?
+       WHERE ask_event = ? AND outcome IN (SELECT value FROM json_each(?))`
+    )
+    .run(outcome, ask, JSON.stringify(OUTCOME_FROM[outcome]))
+  return Number(result.changes) > 0
 }
 
 export function skipStaleAskRecheck(db: SyncDatabase, ask: number, uid: string, at: number): void {
@@ -94,35 +114,35 @@ export function askRechecksMailedSince(db: SyncDatabase, at: number): number {
   return row ? integer(row, 'count') : 0
 }
 
-/** Pending and sent wakes, of these items or of all: what a reconcile checks. */
+/** Pending, sent and retiring wakes, of these items (or all), after `afterAsk` up to `limit` in ask
+ *  order: what a reconcile checks. An intent whose item is gone comes with no owner. */
 export function openAskRechecks(
   db: SyncDatabase,
-  uids: readonly string[] | null
+  uids: readonly string[] | null,
+  afterAsk = 0,
+  limit = -1
 ): BotItemAskRecheckRow[] {
-  const rows =
-    uids === null
-      ? db
-          .prepare(
-            `SELECT r.*, i.owner_bot_id FROM item_ask_rechecks r JOIN items i ON i.uid = r.item_uid
-             WHERE r.outcome IN ('pending','sent')`
-          )
-          .all()
-      : db
-          .prepare(
-            `SELECT r.*, i.owner_bot_id FROM item_ask_rechecks r JOIN items i ON i.uid = r.item_uid
-             WHERE r.outcome IN ('pending','sent')
-               AND r.item_uid IN (SELECT value FROM json_each(?))`
-          )
-          .all(JSON.stringify(uids))
+  const rows = db
+    .prepare(
+      `SELECT r.*, i.owner_bot_id FROM item_ask_rechecks r LEFT JOIN items i ON i.uid = r.item_uid
+       WHERE r.outcome IN ('pending','sent','retiring') AND r.ask_event > ?
+         AND (? IS NULL OR r.item_uid IN (SELECT value FROM json_each(?)))
+       ORDER BY r.ask_event LIMIT ?`
+    )
+    .all(afterAsk, uids === null ? null : 1, JSON.stringify(uids ?? []), limit)
   return rows.map((row) => ({
     ask: integer(row, 'ask_event'),
     uid: text(row, 'item_uid'),
-    ownerBotId: text(row, 'owner_bot_id'),
-    outcome: text(row, 'outcome') === 'pending' ? 'pending' : 'sent',
+    ownerBotId: typeof row.owner_bot_id === 'string' ? row.owner_bot_id : null,
+    outcome: openOutcomeOf(text(row, 'outcome')),
     messageId: typeof row.message_id === 'string' ? row.message_id : null,
     sessionId: typeof row.session_id === 'string' ? row.session_id : null,
     at: optionalInteger(row, 'at') ?? 0
   }))
+}
+
+function openOutcomeOf(outcome: string): BotItemAskRecheckRow['outcome'] {
+  return outcome === 'pending' || outcome === 'retiring' ? outcome : 'sent'
 }
 
 /** The withdraw rate's parts: wakes sent, how many of those asks the bot then withdrew, and apart
@@ -148,7 +168,9 @@ export function askRecheckOutcomes(db: SyncDatabase): {
            AND json_extract(e.data, '$.cause') = 'withdrawn'
            AND json_extract(e.data, '$.ask') = r.ask_event)`
     ),
-    retired: count("SELECT COUNT(*) AS count FROM item_ask_rechecks WHERE outcome = 'retired'"),
+    retired: count(
+      "SELECT COUNT(*) AS count FROM item_ask_rechecks WHERE outcome IN ('retiring','retired')"
+    ),
     skippedStale: count(
       "SELECT COUNT(*) AS count FROM item_ask_rechecks WHERE outcome = 'skipped_stale'"
     )

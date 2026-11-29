@@ -293,6 +293,9 @@ export type AgentSessionStatusSummary = {
   updatedAt: number
   /** Date the lead status by its own lifecycle edge, never updatedAt (child rows change it). Missing/older-host dates leave readers tracking time themselves. */
   statusStartedAt?: number
+  /** The latest turn took in only Orca's background mail (a bot's question re-check), so it is no
+   *  activity of the chat's: saved previews and chat lists keep the turn before. Absent from older hosts. */
+  backgroundTurn?: true
 } & AgentSessionStatusPermissionFields
 
 /** `failedAt` dates the run, so a repeat failure with the same message still republishes. */

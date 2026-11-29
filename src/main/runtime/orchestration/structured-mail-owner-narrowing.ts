@@ -65,5 +65,10 @@ export function ownerAdjustedOwed(
     return owed
   }
   const rows = messageIds.flatMap((messageId) => db.getMessageById(messageId) ?? [])
-  return rows.length > 0 && narrow(sessionId, rows).ended.length === rows.length ? 'stale' : owed
+  const narrowed = rows.length > 0 ? narrow(sessionId, rows) : null
+  if (narrowed && narrowed.ended.length === rows.length) {
+    return 'stale'
+  }
+  // Mail the owner holds waits in place, as a held session's does, until the owner can tell.
+  return narrowed?.held?.length ? 'unavailable' : owed
 }

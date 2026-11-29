@@ -77,6 +77,10 @@ export class StructuredAgentSessionSavedStatus {
   ) {}
 
   observe = (summary: AgentSessionStatusSummary): void => {
+    // A turn only background mail opened is no activity of the chat's: the saved turn stays.
+    if (summary.backgroundTurn) {
+      return
+    }
     const { sessionId } = summary
     const state =
       summary.status === 'working' || summary.status === 'attention' ? 'open' : 'settled'

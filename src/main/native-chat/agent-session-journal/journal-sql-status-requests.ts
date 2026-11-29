@@ -143,8 +143,23 @@ export function readJournalSqlRequestStatus(
     }
   }
   const lastAssistantMessage = normalizeOptionalField(assistant, AGENT_STATUS_MAX_FIELD_LENGTH)
-  const openerMail =
-    latestRequest?.kind === 'turn' ? journalTurnOpenerMail(latestRequestItem, bodyOf) : undefined
+  const itemOf = (id: string) => {
+    const item = state.displayed(id)
+    return item && (!floor || item.sequence > floor) ? item : null
+  }
+  const laterInputs = (after: number) => {
+    const bodies: AgentJournalRenderItem['body'][] = []
+    for (const { item } of selects({ kind: 'users', floor })) {
+      if (item.sequence <= after) {
+        break
+      }
+      bodies.push(itemOf(item.itemId)?.body ?? item.body)
+    }
+    return bodies
+  }
+  const openerMail = latestRequestItem
+    ? journalTurnInputMail(latestRequestItem, itemOf, laterInputs)
+    : undefined
   return {
     hasRequest: true,
     latestPrompt: normalizePromptField(prompt ? latestStructuredAgentSessionPrompt([prompt]) : ''),
@@ -155,19 +170,29 @@ export function readJournalSqlRequestStatus(
   }
 }
 
-/** The ids of the orchestration mail whose message opened a turn, read from its turn row's opener;
- *  undefined when a person's message, or nothing readable, opened it. */
-export function journalTurnOpenerMail(
-  item: AgentJournalRenderItem | undefined,
-  bodyOf: (id: string) => AgentJournalRenderItem['body'] | null
+/** The ids of the orchestration mail that is all a turn (or a refused send) took in: its opener and
+ *  whatever was steered in after it. Undefined when any of it is a person's or a connector's message,
+ *  or nothing readable opened it. */
+export function journalTurnInputMail(
+  item: AgentJournalRenderItem,
+  itemOf: (id: string) => AgentJournalRenderItem | null,
+  laterInputs: (afterSequence: number) => readonly AgentJournalRenderItem['body'][]
 ): readonly string[] | undefined {
-  const opener =
-    item?.body.kind === 'turn' ? readAgentJournalTurn(item.body)?.userItemId : undefined
-  const body = opener ? bodyOf(opener) : item?.body
-  const notice = body?.kind === 'message' ? orchestrationMailNotice(body.from) : null
-  return notice && notice.messages.length > 0
-    ? notice.messages.map((message) => message.messageId)
-    : undefined
+  const openerId =
+    item.body.kind === 'turn' ? readAgentJournalTurn(item.body)?.userItemId : item.itemId
+  const opener = openerId ? itemOf(openerId) : null
+  if (!opener) {
+    return undefined
+  }
+  const ids: string[] = []
+  for (const body of [opener.body, ...laterInputs(opener.sequence)]) {
+    const notice = body.kind === 'message' ? orchestrationMailNotice(body.from) : null
+    if (!notice || notice.messages.length === 0) {
+      return undefined
+    }
+    ids.push(...notice.messages.map((message) => message.messageId))
+  }
+  return ids
 }
 
 /** Why the settled latest request failed: a refused send's rejection, else the newest failure status

@@ -148,6 +148,12 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     return ownerAdjustedOwed(owed, this.deps.host, sessionId, ids, db)
   }
 
+  /** Mailbox custody with the session owner's say (mail it ended or holds), as every handover asks. */
+  private ownerOwed(sessionId: string, mailbox: string, ids: readonly string[]): QueuedMessageOwed {
+    const owed = this.authority.owedTo(sessionId, mailbox, ids)
+    return ownerAdjustedOwed(owed, this.deps.host, sessionId, ids, this.deps.getDb())
+  }
+
   private deliver(mailboxHandle: string, reservedTypes?: ReadonlySet<string>): Promise<void> {
     // A send or settle that threw leaves its reservation without a definite answer: the next pass
     // asks about it, under its own id, before choosing newer mail.
@@ -181,13 +187,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
                 host: this.deps.host,
                 cliCommand: this.deps.getCliCommand(),
                 owed: (sessionId, messageIds) =>
-                  ownerAdjustedOwed(
-                    this.authority.owedTo(sessionId, mailboxHandle, messageIds),
-                    this.deps.host,
-                    sessionId,
-                    messageIds,
-                    db
-                  )
+                  this.ownerOwed(sessionId, mailboxHandle, messageIds)
               })
             )
           : { outstanding: new Set<string>(), resend: [], released: false }
@@ -307,7 +307,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       expectedRuntimeFence: fence,
       body,
       stillOwed: () => {
-        last.owed = this.authority.owedTo(sessionId, mailboxHandle, [message.id])
+        last.owed = this.ownerOwed(sessionId, mailboxHandle, [message.id])
         return (
           last.owed === 'owed' &&
           !shouldReleaseOrchestrationPointer(

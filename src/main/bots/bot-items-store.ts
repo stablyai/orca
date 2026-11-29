@@ -9,14 +9,13 @@ import { migrateBotItems, type BotItemRecord } from './bot-items-schema'
 import { BotItemsOwner } from './bot-items-owner'
 import { ownerCommentAttachmentBody } from './bot-item-comment-attachment-body'
 import { agentSessionAttachmentReferences } from '../native-chat/agent-session-attachments/agent-session-attachment-references'
-import { eventRecordOf, itemRecordOf } from './bot-items-rows'
+import { eventRecordOf } from './bot-items-rows'
 import {
   askRecheckOutcomes,
   askRecheckRecorded,
   askRechecksMailedSince,
   beginAskRecheck,
   ensureAskRechecks,
-  forgetPendingAskRecheck,
   hasAskRechecks,
   openAskRechecks,
   settleAskRecheck,
@@ -62,75 +61,120 @@ export class BotItemsStore extends BotItemsOwner {
     return !this.readOnly && hasAskRechecks(this.db)
   }
 
-  /** Up to `limit` Needs you items after `cursor` (by uid; null from the start), each open ask of the
-   *  owning bot that is due and has no re-check yet. `staleDays` names each bot this host has; an item
-   *  of any other bot is left. `next`: where the following page starts, null past the last. */
+  /** Needs you items from `cursor` (a uid; null from the first), round the ring once, each open ask of
+   *  the owning bot that is due and has no re-check yet. `staleDays` names each bot this host has; an
+   *  item of any other bot is left. At most `budget.items` items are read, and at most
+   *  `budget.pairings` read all their history for a waiting ask that is not kept; `next` is where the
+   *  following pass resumes, null when the ring was read through. One item that fails is skipped. */
   askRecheckCandidates(
     now: number,
     afterMs: number,
     staleDays: Readonly<Record<string, number | null>>,
     cursor: string | null,
-    limit: number
+    budget: { items: number; pairings: number }
   ): { candidates: BotItemAskRecheckCandidate[]; next: string | null } {
-    const rows = this.db
-      .prepare(`SELECT * FROM items WHERE status = 'needs_you' AND uid > ? ORDER BY uid LIMIT ?`)
-      .all(cursor ?? '', limit)
+    const uids = this.db
+      .prepare(`SELECT uid FROM items WHERE status = 'needs_you' ORDER BY uid`)
+      .all()
+      .flatMap((row) => (typeof row.uid === 'string' ? [row.uid] : []))
+    const from =
+      cursor === null
+        ? 0
+        : Math.max(
+            0,
+            uids.findIndex((uid) => uid >= cursor)
+          )
     const candidates: BotItemAskRecheckCandidate[] = []
-    for (const item of rows.map(itemRecordOf)) {
-      const days = staleDays[item.ownerBotId]
-      if (days === undefined || isBotItemSnoozed(item, now)) {
-        continue
+    let pairings = budget.pairings
+    for (let step = 0; step < uids.length; step++) {
+      const uid = uids[(from + step) % uids.length]!
+      if (step >= budget.items) {
+        return { candidates, next: uid }
       }
-      const open = this.openAskEvent(item)
-      if (!open || open.createdAt + afterMs > now || askRecheckRecorded(this.db, open.id)) {
-        continue
+      try {
+        const item = this.get(uid)
+        if (!item || staleDays[item.ownerBotId] === undefined || isBotItemSnoozed(item, now)) {
+          continue
+        }
+        // A waiting ask not kept costs a read of all the item's history: only so many per pass.
+        if (this.waitingAskKept(item) === undefined && pairings-- <= 0) {
+          return { candidates, next: uid }
+        }
+        const facts = this.askFacts(item, now, staleDays[item.ownerBotId] ?? null)
+        if (facts && facts.askAt + afterMs <= now && !askRecheckRecorded(this.db, facts.ask)) {
+          candidates.push(facts)
+        }
+      } catch (error) {
+        console.warn('[bots] items: question re-check skipped an item it could not read', error)
       }
-      const shape = botItemQuestionShape(open.data)
-      candidates.push({
-        uid: item.uid,
-        number: item.number,
-        ownerBotId: item.ownerBotId,
-        ask: open.id,
-        askAt: open.createdAt,
-        askChatId: open.actor.kind === 'bot' ? open.actor.chatId : item.chatId,
-        gist: botItemQuestionLine(shape.decisions[0]?.question ?? shape.body),
-        stale: isBotItemStale({ ...item, links: [] }, days, now)
-      })
     }
-    return { candidates, next: rows.length === limit ? uidOf(rows.at(-1)) : null }
+    return { candidates, next: null }
   }
 
-  /** Whether `ask` is still the item's open question, unsnoozed, and (with `staleDays`) not Stale. */
-  askRecheckStillOpen(uid: string, ask: number, now: number, staleDays?: number | null): boolean {
+  /** The item's open ask as a re-check reads it, or null when it has none. `stale`: hidden as Stale. */
+  private askFacts(
+    item: BotItemRecord,
+    now: number,
+    staleDays: number | null
+  ): BotItemAskRecheckCandidate | null {
+    const ask = this.openAskOf(item)
+    const row =
+      ask === null ? undefined : this.db.prepare('SELECT * FROM item_events WHERE id = ?').get(ask)
+    if (row === undefined) {
+      return null
+    }
+    const open = eventRecordOf(row)
+    const shape = botItemQuestionShape(open.data)
+    return {
+      uid: item.uid,
+      number: item.number,
+      ownerBotId: item.ownerBotId,
+      ask: open.id,
+      askAt: open.createdAt,
+      askChatId: open.actor.kind === 'bot' ? open.actor.chatId : item.chatId,
+      gist: botItemQuestionLine(shape.decisions[0]?.question ?? shape.body),
+      stale: isBotItemStale({ ...item, links: [] }, staleDays, now)
+    }
+  }
+
+  /** `ask` as a re-check sees it now: null when its item is gone; `open` while it is the item's open
+   *  question, unsnoozed and not Stale. */
+  askRecheckFacts(
+    uid: string,
+    ask: number,
+    now: number,
+    staleDays: number | null
+  ): (BotItemAskRecheckCandidate & { open: boolean }) | null {
     const item = this.get(uid)
-    return (
-      item !== null &&
-      !isBotItemSnoozed(item, now) &&
-      this.openAskOf(item) === ask &&
-      (staleDays === undefined || !isBotItemStale({ ...item, links: [] }, staleDays, now))
-    )
+    if (!item) {
+      return null
+    }
+    const facts = this.askFacts(item, now, staleDays)
+    if (!facts || facts.ask !== ask) {
+      return { ...(facts ?? emptyFacts(item)), ask, open: false }
+    }
+    return { ...facts, open: !facts.stale && !isBotItemSnoozed(item, now) }
   }
 
+  /** Records the intent for a wake only while its ask is open, in this one call, so no item write
+   *  lands between the check and the record. False when it is not, or already has one. */
   askRecheckBegin(row: {
     ask: number
     uid: string
     messageId: string
     sessionId: string
     at: number
+    staleDays: number | null
   }): boolean {
-    return !this.readOnly && beginAskRecheck(this.db, row)
+    return (
+      !this.readOnly &&
+      this.askRecheckFacts(row.uid, row.ask, row.at, row.staleDays)?.open === true &&
+      beginAskRecheck(this.db, row)
+    )
   }
 
-  askRecheckSettle(ask: number, outcome: 'sent' | 'taken' | 'retired'): void {
-    if (!this.readOnly) {
-      settleAskRecheck(this.db, ask, outcome)
-    }
-  }
-
-  askRecheckForget(ask: number): void {
-    if (!this.readOnly) {
-      forgetPendingAskRecheck(this.db, ask)
-    }
+  askRecheckSettle(ask: number, outcome: 'sent' | 'taken' | 'retiring' | 'retired'): boolean {
+    return !this.readOnly && settleAskRecheck(this.db, ask, outcome)
   }
 
   askRecheckSkipStale(ask: number, uid: string, at: number): void {
@@ -143,19 +187,16 @@ export class BotItemsStore extends BotItemsOwner {
     return askRechecksMailedSince(this.db, at)
   }
 
-  askRecheckOpenRows(uids: readonly string[] | null): BotItemAskRecheckRow[] {
-    return openAskRechecks(this.db, uids)
+  askRecheckOpenRows(
+    uids: readonly string[] | null,
+    afterAsk?: number,
+    limit?: number
+  ): BotItemAskRecheckRow[] {
+    return openAskRechecks(this.db, uids, afterAsk, limit)
   }
 
   askRecheckOutcomes(): ReturnType<typeof askRecheckOutcomes> {
     return askRecheckOutcomes(this.db)
-  }
-
-  private openAskEvent(item: BotItemRecord) {
-    const ask = this.openAskOf(item)
-    const row =
-      ask === null ? undefined : this.db.prepare('SELECT * FROM item_events WHERE id = ?').get(ask)
-    return row === undefined ? null : eventRecordOf(row)
   }
 
   /** Accepted uploads stay with the outbox until mail has custody, even when the first chat is deleted. */
@@ -199,6 +240,15 @@ export type BotItemAskRecheckCandidate = {
   stale: boolean
 }
 
-function uidOf(row: { uid?: unknown } | undefined): string | null {
-  return typeof row?.uid === 'string' ? row.uid : null
+function emptyFacts(item: BotItemRecord): BotItemAskRecheckCandidate {
+  return {
+    uid: item.uid,
+    number: item.number,
+    ownerBotId: item.ownerBotId,
+    ask: 0,
+    askAt: 0,
+    askChatId: item.chatId,
+    gist: '',
+    stale: false
+  }
 }

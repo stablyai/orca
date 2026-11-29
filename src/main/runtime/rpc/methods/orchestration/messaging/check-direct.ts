@@ -10,6 +10,7 @@ import { staleDelivery } from '../../../../orchestration/db/messages/role-mailbo
 import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../../shared/orchestration/orchestration-rpc-contract'
 import type { CheckParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import type { z } from 'zod'
+import { directMailAdmitted } from '../../../../../bots/bot-item-ask-recheck-runtime'
 
 type CheckParamsInput = z.infer<typeof CheckParams>
 
@@ -43,7 +44,12 @@ export async function checkDirectMailbox(args: {
       showAll
         ? db.getAllMessagesForHandle(handle, undefined, typeFilter, args.runId)
         : db.getUnreadMessages(handle, typeFilter, { excludeRunOwnedDirect: true })
-    ).filter((message) => args.runId === undefined || message.run_id === args.runId)
+    ).filter(
+      (message) =>
+        (args.runId === undefined || message.run_id === args.runId) &&
+        // History shows everything; an unread read never hands over re-check mail not proven live.
+        (showAll || directMailAdmitted(runtime, message.id))
+    )
     if (
       consumeUnread &&
       messages.some((message) => message.run_id === ORCHESTRATION_LEGACY_RUN_ID)

@@ -13,16 +13,18 @@ export function askRecheckSessionOf(handle: string): string | null {
   return handle.startsWith('orca_session_id:') ? handle.slice('orca_session_id:'.length) : null
 }
 
-/** Puts the wake in once: one already there (a crash after it went in) is left as it is. */
+/** Puts the wake in once. One already there (a crash after it went in) is left as it is and named
+ *  by the mailbox it was addressed to, for the caller to check against the recorded recipient. */
 export function insertAskRecheckMail(
   db: OrchestrationDb,
   messageId: string,
   sessionId: string,
-  candidate: BotItemAskRecheckCandidate,
-  askedFrom: string | null
-): void {
-  if (db.getMessageById(messageId)) {
-    return
+  candidate: Pick<BotItemAskRecheckCandidate, 'uid' | 'number' | 'ask' | 'gist'>,
+  askedFrom: () => string | null
+): { inserted: true } | { inserted: false; to: string } {
+  const present = db.getMessageById(messageId)
+  if (present) {
+    return { inserted: false, to: present.to_handle }
   }
   db.insertMessage({
     id: messageId,
@@ -34,9 +36,10 @@ export function insertAskRecheckMail(
       number: candidate.number,
       ask: candidate.ask,
       gist: candidate.gist,
-      askedFrom
+      askedFrom: askedFrom()
     }),
     payload: JSON.stringify({ recheck: { uid: candidate.uid, ask: `e${candidate.ask}` } }),
     orcaAuthored: 'item-mail'
   })
+  return { inserted: true }
 }

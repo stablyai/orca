@@ -8,7 +8,7 @@ import {
 } from '../../shared/bots/bot-items'
 import { BotItemError } from './bot-item-error'
 import { assertBotItemLinkRoom, linkWords, type BotItemLinkInput } from './bot-items-input'
-import { hasKeptWaitingAsks, waitingAskOf } from './bot-item-waiting-ask-keep'
+import { hasKeptWaitingAsks, keptWaitingAsk, waitingAskOf } from './bot-item-waiting-ask-keep'
 import { eventRecordOf, itemRecordOf, linkRecordOf, optionalInteger } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 
@@ -148,6 +148,11 @@ export class BotItemsTables {
     const row = this.db.prepare('SELECT * FROM item_events WHERE id = ?').get(anchor)
     const by = row === undefined ? null : eventRecordOf(row).actor
     return by?.kind === 'bot' && by.botId === item.ownerBotId ? anchor : null
+  }
+
+  /** The waiting ask while it is kept and current; undefined when only pairing every event can tell. */
+  protected waitingAskKept(item: Pick<BotItemRecord, 'uid'>): number | null | undefined {
+    return keptWaitingAsk(this.db, item.uid, this.keepsWaitingAsks())
   }
 
   private latestNeedsYouMove(uid: string): number | null {

@@ -56,10 +56,11 @@ export type StructuredMailboxPointerHost = {
 
 /** A session owner's rules for the mail it receives: what one turn carries, and admitting it. */
 export type StructuredMailOwner = {
+  /** `held`: mail the owner will carry once it can tell it may, which waits meanwhile. */
   narrowBatch: (
     sessionId: string,
     messages: MessageRow[]
-  ) => { messages: MessageRow[]; ended: string[] }
+  ) => { messages: MessageRow[]; ended: string[]; held?: string[] }
   beforeSend: (input: Parameters<StructuredMailboxPointerHost['send']>[0]) => void
   /** The session takes no mail now (a paused bot's chat): it stays unread, and waiting cards stay queued. */
   mailHeld: (sessionId: string) => boolean

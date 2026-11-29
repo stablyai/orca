@@ -2,162 +2,218 @@
 // Home Chat once, with Orca's item mail, so it re-runs the check behind it and withdraws a question
 // whose premise no longer holds. At most one wake per ask, ever; paced; skipped for paused or held
 // bots before any chat is resolved; retired, with no turn, once its ask closes before the bot takes it.
-import type { Bot } from '../../shared/bot-types'
+// Every scheduler step runs one at a time; re-check mail waits until the start check has seen it.
 import {
   botItemAskRecheckMailId,
   isBotItemAskRecheckMailId
 } from '../../shared/bots/bot-item-ask-recheck-mail'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { botItemStaleDays } from '../../shared/bots/bot-item-groups'
+import type { Bot } from '../../shared/bot-types'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
-import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemAskRecheckRow } from './bot-item-ask-recheck-store'
 import type { BotItemAskRecheckCandidate } from './bot-items-store'
 import {
-  askRecheckMailbox,
-  askRecheckSessionOf,
-  insertAskRecheckMail
-} from './bot-item-ask-recheck-mailbox'
+  BotItemAskRecheckCustody,
+  type BotItemAskRecheckDeps as CustodyDeps
+} from './bot-item-ask-recheck-custody'
+
+export type BotItemAskRecheckDeps = CustodyDeps
+type Db = NonNullable<ReturnType<BotItemAskRecheckDeps['db']>>
 
 /** How long a question waits before its one wake: the single tunable. */
 export const ASK_RECHECK_AFTER_MS = 60 * 60_000
 /** At most this many wakes per window per host, one per pass; the window survives a restart. */
 export const ASK_RECHECK_PACE = { wakes: 3, windowMs: 10 * 60_000 }
-/** Needs you items a pass reads, a page at a time: each reads its open ask once. */
-const SCAN_PAGE = 50
-
-export type BotItemAskRecheckDeps = {
-  /** The default-off switch. */
-  enabled: () => boolean
-  store: () => BotItemsRemote | null
-  db: () => OrchestrationDb | null
-  bots: () => readonly Bot[]
-  /** Starts the chat host, opening no tab: the passive Home Chat read needs it. */
-  ensureHost: () => Promise<void>
-  /** The bot's Home Chat session taking mail now, read without creating or showing anything. */
-  homeChat: (bot: Bot) => string | null
-  /** Whether that chat holds mail now (a usage-limit stop, a paused bot); a failed read holds. */
-  holdsMail: (sessionId: string) => Promise<boolean>
-  notifyArrived: (to: string) => void
-  /** Withdraws the cards a chat would be handed for mail it no longer owes. */
-  withdrawStale: (mailboxes: readonly string[]) => void
-  /** Has a chat's queue look at its mail again. */
-  redrive: (sessionId: string) => void
-  chatTitle: (chatId: string) => string | null
-}
-
-type Verdict = 'live' | 'stale'
+/** What one pass may read: Needs you items, items whose history it pairs, open wakes it re-checks. */
+export const ASK_RECHECK_PASS_BUDGET = { items: 200, pairings: 20, wakes: 25 }
 
 function warn(error: unknown): void {
   console.warn('[bots] items: question re-check', error)
 }
 
 export class BotItemAskRechecks {
-  /** Each re-check mail this run checked: live is carried, stale is retired. */
-  private readonly verdicts = new Map<string, Verdict>()
-  /** Chats whose re-check mail waited on the startup check, redriven once it is done. */
-  private readonly held = new Set<string>()
-  private started: Promise<void> | null = null
+  private readonly custody: BotItemAskRecheckCustody
   private ready = false
-  private running: Promise<void> | null = null
-  private cursor: string | null = null
+  private lane: Promise<unknown> = Promise.resolve()
+  private starting: Promise<void> | null = null
+  private ticking: Promise<void> | null = null
+  private itemCursor: string | null = null
+  private wakeCursor = 0
   private backlogTold = false
+  private drained = false
 
-  constructor(private readonly deps: BotItemAskRecheckDeps) {}
+  constructor(private readonly deps: BotItemAskRecheckDeps) {
+    this.custody = new BotItemAskRecheckCustody(deps)
+  }
 
   /** The scheduler's minute: one pass at a time; a minute during one is dropped. */
   tick(now: number): Promise<void> {
     if (!this.deps.enabled()) {
       return Promise.resolve()
     }
-    this.running ??= this.pass(now)
+    this.ticking ??= this.exclusive(() => this.pass(now))
       .catch(warn)
       .finally(() => {
-        this.running = null
+        this.ticking = null
       })
-    return this.running
+    return this.ticking
   }
 
   /** Items changed: a wake still unread whose ask closed is retired before a turn takes it. */
-  async itemsChanged(uids: readonly string[], now = Date.now()): Promise<void> {
-    const store = this.deps.store()
-    if (!this.deps.enabled() || !store || uids.length === 0 || !(await store.askRecheckReady())) {
-      return
+  itemsChanged(uids: readonly string[], now = Date.now()): Promise<void> {
+    if (!this.deps.enabled() || uids.length === 0) {
+      return Promise.resolve()
     }
-    await this.reconcile(store, await store.askRecheckOpenRows(uids), now)
+    return this.exclusive(async () => {
+      const store = await this.readyStore()
+      const db = this.deps.db()
+      if (store && db) {
+        await this.reconcile(store, db, await store.askRecheckOpenRows(uids), now)
+      }
+    })
   }
 
-  /** At startup, before any re-check mail is handed over: every pending and sent wake is checked.
-   *  Until the items file is open and that check ran, re-check mail waits; then its chats redrive. */
+  /** Every open wake checked before any re-check mail is handed over. Ready only once that ran
+   *  through with no read failing; until then the mail waits, and its chats redrive afterwards. */
   start(now = Date.now()): Promise<void> {
     if (this.ready) {
       return Promise.resolve()
     }
-    this.started ??= this.checkAtStart(now)
-      .then((checked) => {
-        if (checked) {
-          this.ready = true
-          for (const sessionId of this.held) {
-            this.deps.redrive(sessionId)
-          }
-          this.held.clear()
-        }
-      }, warn)
+    this.starting ??= this.exclusive(async () => {
+      const store = await this.readyStore()
+      const db = this.deps.db()
+      if (store && db) {
+        await this.checkAtStart(store, db, now)
+      }
+    })
+      .catch(warn)
       .finally(() => {
-        this.started = null
+        this.starting = null
       })
-    return this.started
+    return this.starting
   }
 
-  private async checkAtStart(now: number): Promise<boolean> {
-    const store = this.deps.store()
-    if (!store || !(await store.askRecheckReady())) {
-      return false
+  /** With re-checks off after they ran: every open wake is retired and its unread mail dropped. */
+  drain(): Promise<void> {
+    if (this.drained) {
+      return Promise.resolve()
     }
-    await this.reconcile(store, await store.askRecheckOpenRows(null), now)
-    return true
+    return this.exclusive(async () => {
+      const store = await this.readyStore()
+      const db = this.deps.db()
+      if (!store || !db || this.drained) {
+        return
+      }
+      for (const row of await store.askRecheckOpenRows(null)) {
+        if (row.messageId && row.sessionId) {
+          const recorded = { ...row, messageId: row.messageId, sessionId: row.sessionId }
+          await this.custody.retire(store, db, recorded)
+        } else {
+          await store.askRecheckSettle(row.ask, 'retired')
+        }
+      }
+      this.drained = true
+    }).catch(warn)
   }
 
-  /** The mail a chat's next pass may carry: re-check mail not yet checked this run waits for the
-   *  startup check; mail found stale (or any, with re-checks off) is ended, so no turn takes it. */
-  narrow(messages: MessageRow[]): { messages: MessageRow[]; ended: string[] } {
-    if (!messages.some((message) => isBotItemAskRecheckMailId(message.id))) {
-      return { messages, ended: [] }
-    }
+  /** What a chat may be handed: live re-check mail is carried; mail not yet proven live waits (held);
+   *  mail found stale, never seen once the start check ran, or any with re-checks off, is ended. */
+  narrow(messages: MessageRow[]): { messages: MessageRow[]; ended: string[]; held: string[] } {
     const carried: MessageRow[] = []
     const ended: string[] = []
+    const held: string[] = []
     for (const message of messages) {
-      if (!isBotItemAskRecheckMailId(message.id)) {
+      const verdict = this.verdictOf(message.id)
+      if (verdict === 'carry') {
         carried.push(message)
-        continue
-      }
-      const verdict = this.deps.enabled() ? this.verdicts.get(message.id) : 'stale'
-      if (verdict === 'live') {
-        carried.push(message)
-      } else if (verdict === 'stale' || this.ready) {
+      } else if (verdict === 'end') {
         ended.push(message.id)
       } else {
-        const sessionId = askRecheckSessionOf(message.to_handle)
-        if (sessionId) {
-          this.held.add(sessionId)
-        }
+        held.push(message.id)
+        this.custody.hold(message.to_handle)
         void this.start()
       }
     }
-    return { messages: carried, ended }
+    return { messages: carried, ended, held }
+  }
+
+  /** Whether a direct unread read may show this message now. */
+  admitsDirect(messageId: string): boolean {
+    return this.verdictOf(messageId) === 'carry'
+  }
+
+  private verdictOf(messageId: string): 'carry' | 'hold' | 'end' {
+    if (!isBotItemAskRecheckMailId(messageId)) {
+      return 'carry'
+    }
+    const verdict = this.deps.enabled() ? this.custody.verdicts.get(messageId) : 'stale'
+    return verdict === 'live'
+      ? 'carry'
+      : verdict === 'stale' || (!verdict && this.ready)
+        ? 'end'
+        : 'hold'
+  }
+
+  private exclusive<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.lane.then(work, work)
+    this.lane = run.catch(() => undefined)
+    return run
+  }
+
+  private async readyStore(): Promise<BotItemsRemote | null> {
+    const store = this.deps.store()
+    return store && (await store.askRecheckReady()) ? store : null
+  }
+
+  private async checkAtStart(store: BotItemsRemote, db: Db, now: number): Promise<void> {
+    if (
+      !this.ready &&
+      (await this.reconcile(store, db, await store.askRecheckOpenRows(null), now))
+    ) {
+      this.ready = true
+      this.custody.release()
+    }
+  }
+
+  /** True when every row was read through; a row whose read failed waits for the next check. */
+  private async reconcile(
+    store: BotItemsRemote,
+    db: Db,
+    rows: readonly BotItemAskRecheckRow[],
+    now: number
+  ): Promise<boolean> {
+    let clean = true
+    for (const row of rows) {
+      try {
+        await this.custody.settle(store, db, row, now)
+      } catch (error) {
+        clean = false
+        warn(error)
+      }
+    }
+    return clean
   }
 
   private async pass(now: number): Promise<void> {
-    const store = this.deps.store()
-    if (!store || !(await store.askRecheckReady())) {
+    const store = await this.readyStore()
+    const db = this.deps.db()
+    if (!store || !db) {
       return
     }
-    await this.start(now)
+    await this.checkAtStart(store, db, now)
     if (!this.ready) {
       return
     }
-    await this.reconcileAll(now)
+    // A page of open wakes each minute, round the table: item changes retire the rest as they come.
+    const wakes = await store.askRecheckOpenRows(
+      null,
+      this.wakeCursor,
+      ASK_RECHECK_PASS_BUDGET.wakes
+    )
+    this.wakeCursor = wakes.length === ASK_RECHECK_PASS_BUDGET.wakes ? wakes.at(-1)!.ask : 0
+    await this.reconcile(store, db, wakes, now)
     if (
       (await store.askRechecksMailedSince(now - ASK_RECHECK_PACE.windowMs)) >=
       ASK_RECHECK_PACE.wakes
@@ -172,10 +228,10 @@ export class BotItemAskRechecks {
       now,
       ASK_RECHECK_AFTER_MS,
       staleDays,
-      this.cursor,
-      SCAN_PAGE
+      this.itemCursor,
+      ASK_RECHECK_PASS_BUDGET
     )
-    this.cursor = next
+    this.itemCursor = next
     const stale = candidates.filter((candidate) => candidate.stale)
     for (const candidate of stale) {
       await store.askRecheckSkipStale(candidate.ask, candidate.uid, now)
@@ -183,14 +239,13 @@ export class BotItemAskRechecks {
     if (!this.backlogTold) {
       this.backlogTold = true
       console.info(
-        `[bots] items: question re-check backlog: ${candidates.length - stale.length} due, ${stale.length} skipped as stale (first page)`
+        `[bots] items: question re-check backlog: ${candidates.length - stale.length} due, ${stale.length} skipped as stale (first pass)`
       )
     }
-    const due = candidates
-      .filter((candidate) => !candidate.stale)
-      .toSorted((a, b) => a.askAt - b.askAt)
     let hostReady = false
-    for (const candidate of due) {
+    for (const candidate of candidates
+      .filter((each) => !each.stale)
+      .toSorted((a, b) => a.askAt - b.askAt)) {
       try {
         const bot = bots.find((entry) => entry.id === candidate.ownerBotId)
         // Paused or gone: nothing is resolved, created or shown for it.
@@ -201,7 +256,7 @@ export class BotItemAskRechecks {
           await this.deps.ensureHost()
           hostReady = true
         }
-        if (await this.dispatch(store, bot, candidate, staleDays[bot.id] ?? null, now)) {
+        if (await this.dispatch(store, db, bot, candidate, staleDays[bot.id] ?? null, now)) {
           return
         }
       } catch (error) {
@@ -211,124 +266,39 @@ export class BotItemAskRechecks {
     }
   }
 
-  /** True once this candidate's wake is mailed; false when it must wait (held, no Home Chat, closed). */
+  /** True once this candidate's wake is out; false when it must wait (held, no Home Chat, closed). */
   private async dispatch(
     store: BotItemsRemote,
+    db: Db,
     bot: Bot,
     candidate: BotItemAskRecheckCandidate,
     staleDays: number | null,
     now: number
   ): Promise<boolean> {
     const sessionId = this.deps.homeChat(bot)
-    if (!sessionId || isBotGroupMemberSession(sessionId)) {
-      return false
-    }
-    if (await this.deps.holdsMail(sessionId)) {
-      return false
-    }
-    if (!(await store.askRecheckStillOpen(candidate.uid, candidate.ask, now, staleDays))) {
-      return false
-    }
-    const messageId = botItemAskRecheckMailId(candidate.uid, candidate.ask)
-    // The intent is kept before the mail: a crash between them is settled by the next reconcile.
     if (
-      !(await store.askRecheckBegin({
-        ask: candidate.ask,
-        uid: candidate.uid,
-        messageId,
-        sessionId,
-        at: now
-      }))
+      !sessionId ||
+      isBotGroupMemberSession(sessionId) ||
+      (await this.deps.holdsMail(sessionId))
     ) {
       return false
     }
-    this.send(messageId, sessionId, candidate)
-    await store.askRecheckSettle(candidate.ask, 'sent')
-    console.info(
-      `[bots] items: question re-check sent for item ${candidate.uid} ask e${candidate.ask}, ${Math.round((now - candidate.askAt) / 60_000)} min old`
-    )
-    return true
-  }
-
-  private send(messageId: string, sessionId: string, candidate: BotItemAskRecheckCandidate): void {
-    const db = this.deps.db()
-    if (!db) {
-      throw new Error('orchestration database unavailable')
+    const recorded = {
+      ask: candidate.ask,
+      uid: candidate.uid,
+      messageId: botItemAskRecheckMailId(candidate.uid, candidate.ask),
+      sessionId
     }
-    this.verdicts.set(messageId, 'live')
-    const askedFrom = this.deps.chatTitle(candidate.askChatId)
-    insertAskRecheckMail(db, messageId, sessionId, candidate, askedFrom)
-    this.deps.notifyArrived(askRecheckMailbox(sessionId))
-  }
-
-  private async reconcileAll(now: number): Promise<void> {
-    const store = this.deps.store()
-    if (!store || !(await store.askRecheckReady())) {
-      return
+    // The intent is recorded only while the ask is open, in one store call, before any mail.
+    if (!(await store.askRecheckBegin({ ...recorded, at: now, staleDays }))) {
+      return false
     }
-    await this.reconcile(store, await store.askRecheckOpenRows(null), now)
-  }
-
-  private async reconcile(
-    store: BotItemsRemote,
-    rows: readonly BotItemAskRecheckRow[],
-    now: number
-  ): Promise<void> {
-    for (const row of rows) {
-      try {
-        await this.settle(store, row, now)
-      } catch (error) {
-        warn(error)
-      }
+    const sent = await this.custody.deliver(store, db, recorded, candidate, staleDays, now)
+    if (sent) {
+      console.info(
+        `[bots] items: question re-check sent for item ${candidate.uid} ask e${candidate.ask}, ${Math.round((now - candidate.askAt) / 60_000)} min old`
+      )
     }
-  }
-
-  /** One pending or sent wake against its mail as the orchestration database holds it. */
-  private async settle(store: BotItemsRemote, row: BotItemAskRecheckRow, now: number) {
-    const db = this.deps.db()
-    if (!db || !row.messageId || !row.sessionId) {
-      return
-    }
-    const message = db.getMessageById(row.messageId)
-    const to = message?.to_handle ?? askRecheckMailbox(row.sessionId)
-    const bot = this.deps.bots().find((entry) => entry.id === row.ownerBotId)
-    const home = bot ? this.deps.homeChat(bot) : null
-    // Only a Home Chat read that names another chat proves it was replaced; no read proves nothing.
-    const replaced = home !== null && home !== row.sessionId
-    const open = !replaced && (await store.askRecheckStillOpen(row.uid, row.ask, now))
-    if (row.outcome === 'pending') {
-      if (!message) {
-        // The intent outlived a crash before its mail: nothing was sent, so the ask is a candidate
-        // again, still open or not, and still at most one mail.
-        await store.askRecheckForget(row.ask)
-        return
-      }
-      await store.askRecheckSettle(row.ask, 'sent')
-      if (db.areUnreadMessages(to, [row.messageId]) && open) {
-        // A crash between the mail and its mark: the chat may never have heard of it.
-        this.verdicts.set(row.messageId, 'live')
-        this.deps.notifyArrived(to)
-        return
-      }
-    }
-    if (!message) {
-      await store.askRecheckSettle(row.ask, 'retired')
-      return
-    }
-    if (!db.areUnreadMessages(to, [row.messageId])) {
-      // A turn took it: the ask's fate is the bot's now, and the row leaves the reconcile.
-      this.verdicts.set(row.messageId, 'live')
-      await store.askRecheckSettle(row.ask, 'taken')
-      return
-    }
-    if (open) {
-      this.verdicts.set(row.messageId, 'live')
-      return
-    }
-    this.verdicts.set(row.messageId, 'stale')
-    db.markAsReadAndDelivered([row.messageId], { kind: 'dropped', why: 'question-recheck-stale' })
-    this.deps.withdrawStale([to])
-    await store.askRecheckSettle(row.ask, 'retired')
-    console.info(`[bots] items: question re-check retired for item ${row.uid} ask e${row.ask}`)
+    return sent
   }
 }

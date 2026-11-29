@@ -170,6 +170,35 @@ function keptRow(db: SyncDatabase, uid: string): SqliteRow | undefined {
   }
 }
 
+/** The kept ask while no event since it can change it; undefined when only pairing every event can
+ *  tell (none kept, or too much since), which a caller with a budget can put off. */
+export function keptWaitingAsk(
+  db: SyncDatabase,
+  uid: string,
+  keeps: boolean
+): number | null | undefined {
+  const kept = keeps ? keptRow(db, uid) : undefined
+  if (!kept) {
+    return undefined
+  }
+  const ask = optionalInteger(kept, 'ask') ?? 0
+  const since = db
+    .prepare('SELECT * FROM item_events WHERE item_uid = ? AND id > ? ORDER BY id LIMIT ?')
+    .all(uid, optionalInteger(kept, 'at') ?? 0, CHECKED_EVENTS + 1)
+    .map(eventRecordOf)
+  const changes = new Set(
+    since.map((event) => waitingAskChange(event.kind, event.actor, event.data))
+  )
+  if (
+    since.length <= CHECKED_EVENTS &&
+    !changes.has('asks') &&
+    (ask === 0 || !changes.has('answers'))
+  ) {
+    return ask === 0 ? null : ask
+  }
+  return undefined
+}
+
 /** The kept ask while no event since it can change it, else paired from all the item's events and kept for
  *  the next open when `store` (outside any write). */
 export function waitingAskOf(
@@ -178,23 +207,9 @@ export function waitingAskOf(
   keeps: boolean,
   store: boolean
 ): number | null {
-  const kept = keeps ? keptRow(db, uid) : undefined
-  if (kept) {
-    const ask = optionalInteger(kept, 'ask') ?? 0
-    const since = db
-      .prepare('SELECT * FROM item_events WHERE item_uid = ? AND id > ? ORDER BY id LIMIT ?')
-      .all(uid, optionalInteger(kept, 'at') ?? 0, CHECKED_EVENTS + 1)
-      .map(eventRecordOf)
-    const changes = new Set(
-      since.map((event) => waitingAskChange(event.kind, event.actor, event.data))
-    )
-    if (
-      since.length <= CHECKED_EVENTS &&
-      !changes.has('asks') &&
-      (ask === 0 || !changes.has('answers'))
-    ) {
-      return ask === 0 ? null : ask
-    }
+  const kept = keptWaitingAsk(db, uid, keeps)
+  if (kept !== undefined) {
+    return kept
   }
   const paired = pairWaitingAsk(db, uid)
   if (keeps && store) {

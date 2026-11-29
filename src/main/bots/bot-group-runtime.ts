@@ -109,7 +109,7 @@ export function botMailOwner(runtime: OrcaRuntimeService): StructuredMailOwner {
         return rechecked
       }
       const grouped = runtimeBotGroups(runtime).narrowMailBatch(sessionId, rechecked.messages)
-      return { messages: grouped.messages, ended: [...rechecked.ended, ...grouped.ended] }
+      return { ...grouped, ended: [...rechecked.ended, ...grouped.ended], held: rechecked.held }
     }
   }
 }
