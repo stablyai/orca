@@ -94,7 +94,15 @@ export function useGoogleAccountChoice(
           }
         : {}
     ).then(
-      () => true,
+      () => {
+        // The choice now stands on what this save wrote, so a retried Add isn't refused as stale.
+        setPicked((current) => ({
+          chosen: current?.chosen ?? chosen,
+          basedOn: next,
+          shown: current?.shown ?? shownNow
+        }))
+        return true
+      },
       async (error: unknown) => {
         toast.error(botErrorMessage(error))
         if (botFailureOf(error)?.code === 'googleAccountsChanged') {

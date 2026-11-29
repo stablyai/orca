@@ -1,4 +1,9 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useMemo, useState } from 'react'
+import {
+  beginClaudeAccountSignIn,
+  endClaudeAccountSignIn,
+  useClaudeAccountSigningIn
+} from './claude-account-sign-in-pending'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -136,26 +141,20 @@ function useManagedClaudeSignIn(
   failure: unknown,
   failureRows: number
 ): NativeChatSignIn | null {
-  const [signingIn, setSigningIn] = useState(false)
-  // Why a ref: the notice and a transcript row both sign in, and state lags a double press.
-  const signingInRef = useRef(false)
+  // Per account: a second press from any chat would cancel the first login.
+  const signingIn = useClaudeAccountSigningIn(accountId)
   const [signedInFor, setSignedInFor] = useState<{ failure: unknown; rows: number } | null>(null)
   const signIn = useCallback(() => {
-    if (!accountId || signingInRef.current) {
+    if (!accountId || !beginClaudeAccountSignIn(accountId)) {
       return
     }
-    signingInRef.current = true
-    setSigningIn(true)
     void signInToClaudeAccount(accountId)
       .then((signedIn) => {
         if (signedIn) {
           setSignedInFor({ failure, rows: failureRows })
         }
       })
-      .finally(() => {
-        signingInRef.current = false
-        setSigningIn(false)
-      })
+      .finally(() => endClaudeAccountSignIn(accountId))
   }, [accountId, failure, failureRows])
   const signedInSinceFailure =
     signedInFor !== null && signedInFor.failure === failure && signedInFor.rows === failureRows

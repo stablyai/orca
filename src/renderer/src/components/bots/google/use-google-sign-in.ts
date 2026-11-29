@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import type {
   GoogleAccountView,
   GoogleSignInAsk,
@@ -31,20 +31,12 @@ export function useGoogleSignIn(
   cancel: () => void
 } {
   const [state, setState] = useState<GoogleSignInState>({ kind: 'idle' })
-  const mounted = useRef(true)
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
   // Whether the module's running sign-in is this hook's, so cancel never stops another surface's.
   const waiting = useRef(false)
   const show = (next: GoogleSignInState): void => {
     waiting.current = next.kind === 'waiting'
-    if (mounted.current) {
-      setState(next)
-    }
+    // Unguarded by mount: a chat hidden in Activity keeps its state and must still see the result.
+    setState(next)
   }
   // A cancelled run's rejection is what the person asked for, not a failure to show.
   const runs = useRef(0)
@@ -54,6 +46,10 @@ export function useGoogleSignIn(
       account?: string,
       options?: Pick<GoogleSignInAsk, 'currentApp'>
     ) => {
+      // One run per surface: a second press would orphan the first's Cancel.
+      if (waiting.current) {
+        return null
+      }
       const run = ++runs.current
       show({ kind: 'waiting', prompt: null })
       try {
@@ -65,8 +61,16 @@ export function useGoogleSignIn(
             ...(options?.currentApp ? { currentApp: true } : {}),
             ...(bot ? { bot } : {})
           },
-          (prompt, way) => show({ kind: 'waiting', prompt, way })
+          (prompt, way) => {
+            if (runs.current === run) {
+              show({ kind: 'waiting', prompt, way })
+            }
+          }
         )
+        if (runs.current !== run) {
+          // Cancelled meanwhile: what it signed in isn't this surface's to act on.
+          return null
+        }
         show({ kind: 'idle' })
         return connected
       } catch (error) {

@@ -31,6 +31,21 @@ function groupTitle(group: BotImportPlanGroup, app: string): string {
 
 const GROUP_ORDER: BotImportPlanGroup[] = ['comes', 'changed', 'already', 'stays']
 
+// A virtualized row remounts on scroll; unsent choices are kept for the newest few plans.
+const KEPT_PLAN_CHOICES = 4
+const keptUnticked = new Map<string, ReadonlySet<number>>()
+
+function keepUnticked(key: string, unticked: ReadonlySet<number>): void {
+  keptUnticked.delete(key)
+  if (unticked.size === 0) {
+    return
+  }
+  keptUnticked.set(key, unticked)
+  if (keptUnticked.size > KEPT_PLAN_CHOICES) {
+    keptUnticked.delete(keptUnticked.keys().next().value!)
+  }
+}
+
 export function NativeChatImportPlanCard({
   plan,
   messageId
@@ -41,7 +56,14 @@ export function NativeChatImportPlanCard({
   const t = useTranslate()
   useTranslation()
   const answering = useNativeChatOffer(plan.botId, messageId)
-  const [unticked, setUnticked] = useState<ReadonlySet<number>>(new Set())
+  const choiceKey = `${plan.botId}:${messageId}`
+  const [unticked, setUntickedState] = useState<ReadonlySet<number>>(
+    () => keptUnticked.get(choiceKey) ?? new Set()
+  )
+  const setUnticked = (next: ReadonlySet<number>): void => {
+    keepUnticked(choiceKey, next)
+    setUntickedState(next)
+  }
   const items = plan.items.map((item, index) => ({ ...item, index }))
   const bringable = items.filter((item) => item.group === 'comes' || item.group === 'changed')
   const sent = answering.sent
