@@ -74,7 +74,7 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
   }
 
   /** A mod may stop checking in only where a click can probe its Claude process (a local pane with a
-   *  recorded process; the Windows .cmd fallback records none). Elsewhere it keeps the 5 s check-in and 15 s rule. */
+   *  recorded process; Windows records none from the .cmd fallback or a host that can't read creation times). Elsewhere it keeps the 5 s check-in and 15 s rule. */
   protected claudeViewMayGoQuiet(body: unknown): boolean {
     const paneKey =
       body && typeof body === 'object' && 'paneKey' in body && typeof body.paneKey === 'string'

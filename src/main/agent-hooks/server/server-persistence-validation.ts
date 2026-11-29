@@ -19,6 +19,7 @@ import {
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { AgentHookAuthorityEvidence, EnrichedAgentHookEventPayload } from './server-types'
 import { isValidPaneKey, isValidPiProviderSessionOnly } from './server-status-identity'
+import { withoutUncheckablePresenceProcess } from './uncheckable-agent-process'
 
 export function dropHydratedIdleClaudeSubagents(
   payload: ParsedAgentStatusPayload
@@ -157,7 +158,9 @@ export function sanitizeHydratedEntry(
     ...(payload.state === 'done' && !providerSessionOnly
       ? { paneSleep: readPaneSleep(record.paneSleep) }
       : {}),
-    agentPresence: readAgentProcessPresence(record.agentPresence),
+    agentPresence: withoutUncheckablePresenceProcess(
+      readAgentProcessPresence(record.agentPresence)
+    ),
     source,
     tabId: typeof tabId === 'string' ? tabId : undefined,
     worktreeId: typeof worktreeId === 'string' ? worktreeId : undefined,

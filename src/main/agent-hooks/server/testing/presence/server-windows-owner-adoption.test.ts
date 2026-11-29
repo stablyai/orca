@@ -51,5 +51,20 @@ describe('a Windows pane owner recorded before its hooks proved a process', () =
       agentProcess
     )
     expect(ownsProcess()).toBe(false)
+    expect(await server.agentAcceptsInput(PANE)).toBe(false)
+  })
+
+  it('ends it when its first proved hook is its own exit', async () => {
+    await post({ hook_event_name: 'UserPromptSubmit', session_id: 'session-a', prompt: 'task' })
+    const agentProcess = JSON.stringify({
+      pid: 4242,
+      platform: 'win32',
+      startTime: '1704067200123'
+    })
+    await post(
+      { hook_event_name: 'SessionEnd', session_id: 'session-a', reason: 'prompt_input_exit' },
+      agentProcess
+    )
+    expect(await server.agentAcceptsInput(PANE)).toBe(false)
   })
 })
