@@ -9,7 +9,8 @@ import {
   refreshLock,
   type RotationSwapDeps
 } from './claude-rotation-swap'
-import { folderGone, sideOf } from './claude-rotation-settle'
+import { endSwapWithFolderGone } from './claude-rotation-gone'
+import { sideOf } from './claude-rotation-settle'
 
 /** Whether the first write of a cut-off swap landed in `a`, by the side of the login it holds. */
 const LANDED = { from: 'no', to: 'yes', other: 'other' } as const
@@ -105,10 +106,9 @@ async function recover(deps: RotationSwapDeps): Promise<string | null> {
   const a = journal.aFolder
   const b = journal.bFolder
   // A folder removed with its account cannot be locked, and nothing can go back into it.
-  if ((await folderGone(a)) || (await folderGone(b))) {
-    await clearRotationJournal(deps, journalBackups(journal))
-    deps.files.log('recover', { result: 'folder_gone' })
-    return 'folder_gone'
+  const gone = await endSwapWithFolderGone(journal, deps)
+  if (gone) {
+    return gone === 'busy' ? 'refresh_in_progress' : gone
   }
   const lock = await refreshLock(deps, a, b)
   if (!(await lock.acquire(ROTATION_TIMING.lockWaitMs))) {

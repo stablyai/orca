@@ -72,7 +72,7 @@ export type RotationSettlement =
       /** The refresh-token hashes of `a` and `b` as settled, for the check before clearing. */
       hashes: [string, string]
     }
-  | { kind: 'unknown'; aHash: string }
+  | { kind: 'unknown' }
   | { kind: 'busy' }
   | { kind: 'unexpected' }
   | { kind: 'gone' }
@@ -88,7 +88,7 @@ export async function settleFolders(
 ): Promise<RotationSettlement> {
   const a = journal.aFolder
   const b = journal.bFolder
-  // A folder removed with its account cannot be locked, and nothing can go back into it.
+  // A folder removed with its account cannot be locked; `endSwapWithFolderGone` ends the swap.
   if ((await folderGone(a)) || (await folderGone(b))) {
     return { kind: 'gone' }
   }
@@ -107,7 +107,7 @@ export async function settleFolders(
       return { kind: 'unexpected' }
     }
     if (inA === null || inB === null) {
-      return { kind: 'unknown', aHash: hashA }
+      return { kind: 'unknown' }
     }
     if (inA !== inB) {
       const arrangement = inA === 'to' ? 'swapped' : 'original'

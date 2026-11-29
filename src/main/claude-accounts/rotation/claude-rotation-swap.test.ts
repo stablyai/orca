@@ -1,13 +1,4 @@
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  utimesSync,
-  writeFileSync
-} from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ClaudeAccountRotationSettings } from '../../../shared/agent-accounts/claude/claude-account-rotation'
@@ -17,16 +8,23 @@ import { externalRotatorActive } from './claude-rotation-folders'
 import {
   ROTATION_JOURNAL_SERVICE_A,
   ROTATION_JOURNAL_SERVICE_B,
-  rotationBackupServices,
-  type ClaudeKeychainSlot,
-  type RotationBackupServices,
-  type RotationSlotStore
+  type ClaudeKeychainSlot
 } from './claude-rotation-keychain'
-import type { RotationFolder } from './claude-rotation-login-meta'
 import type { RotationUsage } from './claude-rotation-policy'
-import { RotationStateFiles } from './claude-rotation-state-files'
 import { recoverInterruptedSwap } from './claude-rotation-recover'
 import { placeLoginMeta, swapFolderLogins } from './claude-rotation-swap'
+import {
+  ACCOUNT,
+  backupsOf,
+  folder,
+  login,
+  NOW,
+  removeTempRoots,
+  request,
+  setup,
+  slotOf,
+  tempRoot
+} from './claude-rotation-swap.test-fixtures'
 import { verifySwap } from './claude-rotation-verify'
 
 // Every check runs on an in-memory keychain; touching the real one fails the test.
@@ -42,113 +40,7 @@ vi.mock('../../macos-keychain/generic-password', async (importOriginal) => {
   }
 })
 
-const roots: string[] = []
-afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })))
-
-const NOW = 1_800_000_000_000
-const ACCOUNT = { a: 'aaaaaaaa', b: 'bbbbbbbb', c: 'cccccccc' } as const
-type Id = keyof typeof ACCOUNT
-
-function login(id: Id): Record<string, unknown> {
-  return {
-    accessToken: `access-${id}`,
-    refreshToken: `refresh-${id}`,
-    expiresAt: NOW + 3_600_000,
-    scopes: ['user:inference']
-  }
-}
-
-function slotOf(id: Id): ClaudeKeychainSlot {
-  return { claudeAiOauth: login(id), mcpOAuth: { server: `mcp-${id}` } }
-}
-
-/** A Map-backed keychain; `crashOnWrite` makes that write (1-based) throw like a killed process. */
-function fakeKeychain(): RotationSlotStore & {
-  slots: Map<string, ClaudeKeychainSlot>
-  crashOnWrite: number
-} {
-  let writes = 0
-  const store = {
-    slots: new Map<string, ClaudeKeychainSlot>(),
-    crashOnWrite: 0,
-    read: async (service: string) => structuredClone(store.slots.get(service) ?? null),
-    write: async (service: string, slot: ClaudeKeychainSlot) => {
-      writes += 1
-      if (writes === store.crashOnWrite) {
-        throw new Error('interrupted')
-      }
-      store.slots.set(service, structuredClone(slot))
-      return true
-    },
-    fits: () => true,
-    remove: async (service: string) => {
-      store.slots.delete(service)
-    }
-  }
-  return store
-}
-
-/** One Orca profile; pass another profile's keychain and a service prefix to share one keychain. */
-function setup(
-  ids: Id[],
-  keychain = fakeKeychain(),
-  prefix = 'svc-'
-): {
-  folders: Map<string, RotationFolder>
-  keychain: ReturnType<typeof fakeKeychain>
-  deps: RotationCheckDeps
-  files: RotationStateFiles
-} {
-  const root = mkdtempSync(join(tmpdir(), 'orca-claude-rotation-'))
-  roots.push(root)
-  const folders = new Map<string, RotationFolder>()
-  for (const id of ids) {
-    const home = join(root, id, 'home')
-    mkdirSync(home, { recursive: true })
-    const stateFile = join(home, '.claude.json')
-    writeFileSync(
-      stateFile,
-      JSON.stringify({
-        oauthAccount: { accountUuid: `${ACCOUNT[id]}-0000`, emailAddress: `${id}@example.test` },
-        projects: { [`/work/${id}`]: {} }
-      })
-    )
-    folders.set(id, { accountId: id, home, service: `${prefix}${id}`, stateFile })
-    keychain.slots.set(`${prefix}${id}`, slotOf(id))
-  }
-  const files = new RotationStateFiles(join(root, 'rotation'))
-  const whoami = async (token: string): Promise<string | null> =>
-    Object.entries(ACCOUNT).find(([id]) => token === `access-${id}`)?.[1] ?? null
-  const deps: RotationCheckDeps = {
-    slots: keychain,
-    files,
-    whoami,
-    now: () => NOW,
-    sleep: async () => {},
-    fetchUsage: async () => ({ status: 'failed' }),
-    readSessions: async () => new Map()
-  }
-  return { folders, keychain, deps, files }
-}
-
-function backupsOf(files: RotationStateFiles): RotationBackupServices {
-  return rotationBackupServices(files.dir)
-}
-
-function folder(folders: Map<string, RotationFolder>, id: Id): RotationFolder {
-  const found = folders.get(id)
-  if (!found) {
-    throw new Error(`missing folder ${id}`)
-  }
-  return found
-}
-
-const request = {
-  reason: 'test',
-  kind: 'over' as const,
-  fromAccount: ACCOUNT.a,
-  toAccount: ACCOUNT.b
-}
+afterEach(removeTempRoots)
 
 it('finishes or cancels a swap cut off mid-write without losing either login', async () => {
   // Crash on write 4 (the second folder): finish it from the backup copy.
@@ -237,6 +129,7 @@ function recordsFailingOnce(): NonNullable<RotationCheckDeps['records']> & {
       swapped = !swapped
       return true
     },
+    save: async () => true,
     swapped: () => swapped
   }
 }
@@ -375,6 +268,30 @@ it('keeps the backups and pauses switching while a folder holds no login after a
   expect([...keychain.slots.keys()].sort()).toEqual(['svc-a', 'svc-b'])
 })
 
+it('keeps the backups past the give-up time while a login cannot be named', async () => {
+  const { folders, keychain, deps, files } = setup(['a', 'b'])
+  expect(
+    (await swapFolderLogins(folder(folders, 'a'), folder(folders, 'b'), request, deps)).ok
+  ).toBe(true)
+  // A session in a wrote back a refreshed copy of its old login that the server cannot name
+  // yet, while b still holds a's old one: b's own login may be only in its backup.
+  const unnamed = { ...login('a'), accessToken: 'access-x', refreshToken: 'refresh-a2' }
+  keychain.slots.set('svc-a', { ...slotOf('a'), claudeAiOauth: unnamed })
+  expect((await verifySwap(deps, true))?.outcome).toBe('waiting')
+  deps.now = () => NOW + 1_000_000
+  expect((await verifySwap(deps, true))?.outcome).toBe('needs_repair')
+  expect((await verifySwap(deps, true))?.outcome).toBe('waiting')
+  expect(keychain.slots.get(backupsOf(files).b)?.claudeAiOauth).toEqual(login('b'))
+  // Once the server names it as a's, b gets its own login back from the backup.
+  keychain.slots.set('svc-a', {
+    ...slotOf('a'),
+    claudeAiOauth: { ...unnamed, accessToken: 'access-a' }
+  })
+  expect((await verifySwap(deps, true))?.outcome).toBe('reverted')
+  expect(keychain.slots.get('svc-b')).toEqual(slotOf('b'))
+  expect(await files.loadJournal()).toBeNull()
+})
+
 it('keeps the backups and reports once when a cut-off swap left a folder without its account', async () => {
   // Both writes landed but the journal still says a_written, and the session in a wrote its old
   // login back: with b holding a third account or none, b's login is left only in its backup.
@@ -426,28 +343,6 @@ it('keeps the backups and reports once when a cut-off swap left a folder without
   await swapFolderLogins(folder(inA.folders, 'a'), folder(inA.folders, 'b'), request, inA.deps)
   inA.keychain.slots.set('svc-a', { ...slotOf('a'), claudeAiOauth: login('c') })
   expect(await recoverInterruptedSwap(inA.deps)).toBe('needs_repair')
-})
-
-it('ends a pending swap once a folder was removed with its account', async () => {
-  const { folders, keychain, deps, files } = setup(['a', 'b'])
-  const b = folder(folders, 'b')
-  expect((await swapFolderLogins(folder(folders, 'a'), b, request, deps)).ok).toBe(true)
-  keychain.slots.set('svc-a', slotOf('a'))
-  keychain.slots.delete('svc-b')
-  rmSync(b.home, { recursive: true, force: true })
-  expect((await verifySwap(deps, true))?.outcome).toBe('folder_gone')
-  expect(await files.loadJournal()).toBeNull()
-  expect([...keychain.slots.keys()]).toEqual(['svc-a'])
-
-  // The same holds for a swap cut off between its writes.
-  const cut = setup(['a', 'b'])
-  cut.keychain.crashOnWrite = 4
-  const cutB = folder(cut.folders, 'b')
-  await swapFolderLogins(folder(cut.folders, 'a'), cutB, request, cut.deps)
-  cut.keychain.slots.delete('svc-b')
-  rmSync(cutB.home, { recursive: true, force: true })
-  expect(await recoverInterruptedSwap(cut.deps)).toBe('folder_gone')
-  expect(await cut.files.loadJournal()).toBeNull()
 })
 
 it('keeps the backups while the journal that points to them is still on disk', async () => {
@@ -508,7 +403,8 @@ it('finishes a swap whose journal was saved before backups were named per profil
       records.set(x, records.get(y) ?? '')
       records.set(y, first)
       return true
-    }
+    },
+    save: async () => true
   }
   keychain.crashOnWrite = 4
   await swapFolderLogins(folder(folders, 'a'), folder(folders, 'b'), request, deps)
@@ -571,7 +467,8 @@ it('keeps retrying account records that could not be saved, past the give-up tim
       records.set(x, records.get(y) ?? '')
       records.set(y, first)
       return true
-    }
+    },
+    save: async () => true
   }
   expect(
     (await swapFolderLogins(folder(folders, 'a'), folder(folders, 'b'), request, deps)).ok
@@ -583,6 +480,41 @@ it('keeps retrying account records that could not be saved, past the give-up tim
   saves = true
   expect((await verifySwap(deps, true))?.outcome).toBe('ok')
   expect([records.get('a'), records.get('b')]).toEqual(['record-b', 'record-a'])
+  expect(await files.loadJournal()).toBeNull()
+})
+
+it('keeps the journal until records exchanged in memory are also on disk', async () => {
+  const { folders, deps, files } = setup(['a', 'b'])
+  // A save whose outcome is unknown leaves its change in memory; only disk outlives a restart.
+  const memory = new Map(Object.entries({ a: 'record-a', b: 'record-b' }))
+  let disk = new Map(memory)
+  let writes = false
+  const save = async (): Promise<boolean> => {
+    if (writes) {
+      disk = new Map(memory)
+    }
+    return writes
+  }
+  deps.records = {
+    fingerprint: (id) => memory.get(id) ?? null,
+    identity: (id) => memory.get(id) ?? null,
+    exchange: async (x, y) => {
+      const first = memory.get(x) ?? ''
+      memory.set(x, memory.get(y) ?? '').set(y, first)
+      return save()
+    },
+    save
+  }
+  const result = await swapFolderLogins(folder(folders, 'a'), folder(folders, 'b'), request, deps)
+  expect(result.ok).toBe(true)
+  expect((await verifySwap(deps, true))?.outcome).toBe('waiting')
+  expect([memory.get('a'), disk.get('a')]).toEqual(['record-b', 'record-a'])
+  // The records in memory already lie swapped, but the journal waits until disk holds them too.
+  expect((await verifySwap(deps, true))?.outcome).toBe('waiting')
+  expect((await files.loadJournal())?.meta).toBe('records_unsaved')
+  writes = true
+  expect((await verifySwap(deps, true))?.outcome).toBe('ok')
+  expect([disk.get('a'), disk.get('b')]).toEqual(['record-b', 'record-a'])
   expect(await files.loadJournal()).toBeNull()
 })
 
@@ -604,7 +536,8 @@ it('trades a record renamed after the switch back with a rollback', async () => 
           records.set(y, first)
         }
         return true
-      }
+      },
+      save: async () => true
     }
     return { records, fake }
   }
@@ -652,8 +585,7 @@ it('treats files it cannot read as present, not absent', async () => {
   expect(result).toEqual({ ok: false, detail: 'meta_unreadable' })
   expect(keychain.slots.get('svc-a')).toEqual(slotOf('a'))
 
-  const home = mkdtempSync(join(tmpdir(), 'orca-claude-rotation-home-'))
-  roots.push(home)
+  const home = tempRoot('orca-claude-rotation-home-')
   const rotate = join(home, '.claude', 'rotate')
   mkdirSync(rotate, { recursive: true })
   expect(await externalRotatorActive(home)).toBe(false)
@@ -686,7 +618,8 @@ it('sets account details and records once, however often the step repeats', asyn
       records.set(x, records.get(y) ?? '')
       records.set(y, first)
       return true
-    }
+    },
+    save: async () => true
   }
   const a = folder(folders, 'a')
   const b = folder(folders, 'b')

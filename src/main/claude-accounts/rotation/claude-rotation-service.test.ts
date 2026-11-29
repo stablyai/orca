@@ -146,7 +146,9 @@ it('tells the user once and pauses when a cut-off swap left a folder with a thir
   expect(await service.runCycle()).toBe(ROTATION_TIMING.idleMaxMs)
   expect(await service.runCycle()).toBe(ROTATION_TIMING.idleMaxMs)
   expect(notify).toHaveBeenCalledTimes(1)
-  expect(notify.mock.calls[0]?.[0].body).toContain('no login or one for another account')
+  expect(notify.mock.calls[0]?.[0].body).toContain(
+    'one for another account, or one Orca cannot confirm'
+  )
   const status = await service.getStatus()
   expect(status.pendingSwitch).toBe(true)
   expect(status.switchNeedsRepair).toBe(true)

@@ -96,21 +96,35 @@ export function swappedAccountRecords(
 export function rotationAccountRecords(
   store: Pick<Store, 'getSettings' | 'updateSettingsAndFlush'>
 ): NonNullable<RotationSwapDeps['records']> {
+  // A write whose outcome is unknown keeps its change in memory without knowing it reached disk.
+  let unsaved = false
+  const write = async (patch: Partial<AccountRecordSettings>): Promise<boolean> => {
+    try {
+      await store.updateSettingsAndFlush(patch, { notifyListeners: true })
+      unsaved = false
+      return true
+    } catch {
+      unsaved = true
+      return false
+    }
+  }
   return {
     fingerprint: (id) => accountRecordFingerprint(store.getSettings(), id),
     identity: (id) => accountRecordIdentity(store.getSettings(), id),
     // Waits for the write: a journal marked done must not outlive records that never reached disk.
     exchange: async (a, b) => {
       const patch = swappedAccountRecords(store.getSettings(), a, b)
-      if (!patch) {
+      return patch ? write(patch) : true
+    },
+    save: async () => {
+      if (!unsaved) {
         return true
       }
-      try {
-        await store.updateSettingsAndFlush(patch, { notifyListeners: true })
-        return true
-      } catch {
-        return false
-      }
+      const { claudeManagedAccounts, managedAccountDisplayNames } = store.getSettings()
+      return write({
+        claudeManagedAccounts,
+        ...(managedAccountDisplayNames ? { managedAccountDisplayNames } : {})
+      })
     }
   }
 }

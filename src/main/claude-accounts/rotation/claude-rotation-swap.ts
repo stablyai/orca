@@ -38,6 +38,8 @@ export type RotationSwapDeps = {
     identity: (accountId: string) => string | null
     /** Resolves once the exchange is on disk; false when it could not be saved. */
     exchange: (a: string, b: string) => Promise<boolean>
+    /** Resolves once the records as they stand are on disk; false when they could not be saved. */
+    save: () => Promise<boolean>
   }
 }
 
@@ -121,7 +123,8 @@ async function placeRecords(
       return false
     }
     if (lies === want) {
-      return true
+      // A save that failed partway can leave the exchange in memory only: write it again.
+      return records.save()
     }
     return records.exchange(journal.a, journal.b)
   }
@@ -133,7 +136,7 @@ async function placeRecords(
   if (want === 'swapped' ? original && !swapped : swapped && !original) {
     return records.exchange(journal.a, journal.b)
   }
-  return true
+  return records.save()
 }
 
 /** The account details and records are in place, so the journal is no longer needed for them. */
