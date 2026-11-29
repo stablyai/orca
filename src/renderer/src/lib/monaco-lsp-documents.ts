@@ -2,6 +2,7 @@ import type * as monacoTypes from 'monaco-editor'
 import type { LspDocumentContext, LspServerStatus } from '../../../shared/lsp-types'
 import type { Monaco } from './monaco-lsp-conversions'
 import { clearLspNavigationModels } from './monaco-lsp-navigation-models'
+import { editorBufferPathKey } from '@/store/slices/editor/buffers/editor-buffer-identity'
 
 export type LspModelContext = LspDocumentContext & {
   modelUri: string
@@ -50,9 +51,10 @@ export function findOpenLspNavigationModel(
   context: LspModelContext,
   filePath: string
 ): monacoTypes.editor.ITextModel | undefined {
+  const targetPathKey = editorBufferPathKey(filePath, false)
   for (const entry of entriesByModelUri.values()) {
     if (
-      entry.context.filePath === filePath &&
+      editorBufferPathKey(entry.context.filePath, false) === targetPathKey &&
       entry.context.worktreeId === context.worktreeId &&
       entry.context.connectionId === context.connectionId &&
       entry.context.runtimeEnvironmentId === context.runtimeEnvironmentId
@@ -96,8 +98,9 @@ export function documentIdentityPayload(
 
 function sameDocumentIdentity(context: LspModelContext, args: LspDocumentContext): boolean {
   return (
-    context.worktreePath === args.worktreePath &&
-    context.filePath === args.filePath &&
+    editorBufferPathKey(context.worktreePath, false) ===
+      editorBufferPathKey(args.worktreePath, false) &&
+    editorBufferPathKey(context.filePath, false) === editorBufferPathKey(args.filePath, false) &&
     context.languageId === args.languageId &&
     (context.connectionId ?? undefined) === (args.connectionId ?? undefined) &&
     (context.runtimeEnvironmentId ?? undefined) === (args.runtimeEnvironmentId ?? undefined) &&
