@@ -29,19 +29,6 @@ function legacyModeOption(
   }
 }
 
-/** The reply to a config write also becomes what later reads build on. */
-export function rememberedAcpConfigOptions(
-  started: AcpSessionStarted | undefined,
-  received?: (response: SetSessionConfigOptionResponse) => void
-): (response: SetSessionConfigOptionResponse) => void {
-  return (response) => {
-    if (started) {
-      started.response.configOptions = response.configOptions
-    }
-    received?.(response)
-  }
-}
-
 /** A mode this session lists only in its legacy `modes`: written through session/set_mode and
  *  answered as the config option the chat reads modes back from. Null for any other write. */
 export async function writeAcpLegacyMode(
@@ -62,15 +49,13 @@ export async function writeAcpLegacyMode(
   if (!started || !modes || typeof value !== 'string') {
     return null
   }
-  const configOptions = started.response.configOptions ?? []
   if (
-    configOptions.some((option) => option.id === configId) ||
+    started.response.configOptions?.some((option) => option.id === configId) ||
     !modes.availableModes.some((mode) => mode.id === value)
   ) {
     return null
   }
   await connection.setMode(value, meta, timeoutMs)
-  return {
-    configOptions: [...configOptions, legacyModeOption(configId, modes, value)]
-  }
+  // The mode alone: the chat keeps the settings the agent reported, which this reply does not name.
+  return { configOptions: [legacyModeOption(configId, modes, value)] }
 }

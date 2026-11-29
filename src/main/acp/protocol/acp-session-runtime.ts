@@ -7,7 +7,7 @@ import { callAcpSession } from './acp-session-call'
 import { AcpJsonRpcPeer, type AcpRequestContext } from '../transport/acp-json-rpc-peer'
 import { answerAcpPermission, readAcpPermissionRequest } from './acp-permission-requests'
 import { readAcpSessionEvent, type AcpSessionEvent } from './acp-session-events'
-import { rememberedAcpConfigOptions, writeAcpLegacyMode } from './acp-legacy-mode-write'
+import { writeAcpLegacyMode } from './acp-legacy-mode-write'
 import {
   setupAcpSession,
   type AcpSessionStarted,
@@ -242,7 +242,7 @@ export class AcpSessionRuntime {
       'session/set_config_option',
       request,
       SetSessionConfigOptionResponseSchema,
-      rememberedAcpConfigOptions(this.started, received),
+      received,
       timeoutMs
     )
   }

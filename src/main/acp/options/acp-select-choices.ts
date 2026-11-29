@@ -57,17 +57,19 @@ export function acpWithCurrentMode(
 }
 
 /** The mode Orca derived from a legacy `modes` list survives updates, which never name it. */
-/** The mode Orca derived from a legacy `modes` list survives updates, which never name it. */
+/** The options a report named, plus the mode Orca derived from a legacy `modes` list: no report
+ *  names it, and an agent's own mode select replaces it. */
 export function acpWithKeptMode(
   previous: readonly SessionConfigOption[],
   options: SessionConfigOption[]
 ): SessionConfigOption[] {
-  const mode = previous.find(
-    (option) => option.category === 'mode' && option._meta?.orcaLegacyMode === true
+  const derived = previous.filter(
+    (option) =>
+      option.category === 'mode' &&
+      option._meta?.orcaLegacyMode === true &&
+      !options.some((named) => named.id === option.id)
   )
-  return mode && !options.some((option) => option.category === 'mode')
-    ? [...options, mode]
-    : options
+  return derived.length === 0 ? options : [...options, ...derived]
 }
 
 /** An agent may list an on/off thinking switch beside its effort levels; effort is the longer menu. */
