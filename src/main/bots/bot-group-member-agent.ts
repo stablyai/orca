@@ -11,7 +11,7 @@ import { requireStructuredHost, startBotSession } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
 /** The room a member chat talks in, as the store holds it now. */
-type Room = { groupId: string; threadId: string | undefined }
+type Room = { groupId: string; threadId: string | undefined; expectedSessionId?: string }
 
 /**
  * Rebuilds each of `bot`'s room member chats after its agent changed: one new chat per room on its
@@ -21,15 +21,16 @@ type Room = { groupId: string; threadId: string | undefined }
  */
 export async function rebuildGroupMembersForAgent(
   groups: BotGroupRuntime,
-  bot: Bot
+  bot: Bot,
+  rooms: readonly Room[] = roomsNeedingAgent(groups, bot.id)
 ): Promise<void> {
   const isCurrentAgent = (): boolean =>
     groups.runtime.bots.list().find(({ id }) => id === bot.id)?.agent === bot.agent
   const failures: Error[] = []
-  for (const { groupId, threadId } of roomsNeedingAgent(groups, bot.id)) {
+  for (const { groupId, threadId, expectedSessionId } of rooms) {
     try {
       await runKeyedSerializedOperation(groups.queues, groupId, () =>
-        replaceRoomMember(groups, groupId, threadId, bot, isCurrentAgent)
+        replaceRoomMember(groups, groupId, threadId, bot, isCurrentAgent, expectedSessionId)
       )
     } catch (cause) {
       failures.push(new Error(`Could not replace member in room ${threadId ?? groupId}`, { cause }))
@@ -40,17 +41,54 @@ export async function rebuildGroupMembersForAgent(
   }
 }
 
-/** Every room whose current members include `botId`, the original room first. */
+function* savedMembers(saved: readonly BotGroup[]) {
+  for (const group of saved) {
+    for (const threadId of [undefined, ...(group.threads ?? []).map((thread) => thread.id)]) {
+      for (const member of botGroupRoom(group, threadId).members) {
+        yield { groupId: group.id, threadId, member }
+      }
+    }
+  }
+}
+
 export function roomsNeedingAgent(groups: BotGroupRuntime, botId: string): Room[] {
-  return groups.store
-    .list()
-    .flatMap((group) =>
-      [undefined, ...(group.threads ?? []).map((thread) => thread.id)]
-        .filter((threadId) =>
-          botGroupRoom(group, threadId).members.some((member) => member.botId === botId)
-        )
-        .map((threadId) => ({ groupId: group.id, threadId }))
-    )
+  const rooms: Room[] = []
+  for (const { groupId, threadId, member } of savedMembers(groups.store.list())) {
+    if (member.botId === botId) {
+      rooms.push({ groupId, threadId })
+    }
+  }
+  return rooms
+}
+
+/** A failed switch leaves the old chat on disk. Its stored provider identifies it after restart. */
+export async function retryMismatchedGroupMembers(groups: BotGroupRuntime): Promise<void> {
+  const saved = groups.store.list()
+  if (!saved.length) {
+    return
+  }
+  const host = await requireStructuredHost(groups.runtime)
+  if (host.deps.store.readOnly) {
+    return
+  }
+  const bots = new Map(groups.runtime.bots.list().map((bot) => [bot.id, bot]))
+  const failures: unknown[] = []
+  for (const { groupId, threadId, member } of savedMembers(saved)) {
+    const bot = bots.get(member.botId)
+    const record = host.deps.store.getConversation(member.sessionId)
+    if (bot && record?.provider && record.provider !== bot.agent) {
+      try {
+        await rebuildGroupMembersForAgent(groups, bot, [
+          { groupId, threadId, expectedSessionId: member.sessionId }
+        ])
+      } catch (error) {
+        failures.push(error)
+      }
+    }
+  }
+  if (failures.length) {
+    throw new AggregateError(failures, 'Could not recover every room member agent')
+  }
 }
 
 /** `previous` with `botId`'s member in one room replaced by `member`: the old session joins the
@@ -99,7 +137,8 @@ async function replaceRoomMember(
   groupId: string,
   threadId: string | undefined,
   bot: Bot,
-  isCurrentAgent: () => boolean
+  isCurrentAgent: () => boolean,
+  expectedSessionId?: string
 ): Promise<void> {
   if (!isCurrentAgent()) {
     return
@@ -108,7 +147,7 @@ async function replaceRoomMember(
   const room =
     threadId === undefined ? previous : previous.threads?.find((thread) => thread.id === threadId)
   const replaced = room?.members.find((entry) => entry.botId === bot.id)
-  if (!replaced) {
+  if (!replaced || (expectedSessionId !== undefined && replaced.sessionId !== expectedSessionId)) {
     return
   }
   const member = {

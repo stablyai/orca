@@ -6,13 +6,15 @@ import type { BotGroupRuntime } from './bot-group-runtime'
 import {
   rebuildGroupMembersForAgent,
   roomsNeedingAgent,
+  retryMismatchedGroupMembers,
   withSwappedBotGroupMember
 } from './bot-group-member-agent'
 import { BotGroupStore } from './bot-group-store'
 
-const { closeChat, readJournal } = vi.hoisted(() => ({
+const { closeChat, readJournal, getConversation } = vi.hoisted(() => ({
   closeChat: vi.fn(),
-  readJournal: vi.fn()
+  readJournal: vi.fn(),
+  getConversation: vi.fn()
 }))
 
 vi.mock('./bot-mail-chat', () => ({ closeMemberChat: closeChat }))
@@ -20,6 +22,7 @@ vi.mock('./bot-chat-session', () => ({
   startBotSession: async (_runtime: unknown, _bot: unknown, options: { sessionId: string }) =>
     options.sessionId,
   requireStructuredHost: async () => ({
+    deps: { store: { readOnly: false, getConversation } },
     journalReads: async (sessionId: string) => ({ operationWindow: () => readJournal(sessionId) })
   })
 }))
@@ -175,6 +178,21 @@ describe("moving a bot's agent through its rooms", () => {
     expect(closed).toContain('bot-group-member-old-thread')
     expect(closed).not.toContain(current.members[0].sessionId)
     expect(closed).not.toContain(current.threads?.[0].members[0].sessionId)
+  })
+
+  it('recovers only a persisted room chat still on the previous agent at startup', async () => {
+    const groups = rooms()
+    getConversation.mockImplementation((id: string) => ({
+      provider: id === 'bot-group-member-old' ? 'claude' : 'codex'
+    }))
+    closeChat.mockReset().mockResolvedValue(undefined)
+    readJournal.mockReset().mockResolvedValue({ snapshot: { items: [], submissions: [] } })
+    await retryMismatchedGroupMembers(groups)
+    const current = groups.store.get(GROUP.id)
+    expect(current.members[0].sessionId).not.toBe('bot-group-member-old')
+    expect(current.threads?.[0].members).toEqual(GROUP.threads?.[0].members)
+    await retryMismatchedGroupMembers(groups)
+    expect(groups.store.get(GROUP.id)).toEqual(current)
   })
 
   it('discards a candidate if the saved agent changes while its journal is read', async () => {

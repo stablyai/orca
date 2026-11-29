@@ -24,7 +24,7 @@ import {
   removeBotFromGroups,
   updateBotGroup
 } from './bot-group-membership'
-import { rebuildGroupMembersForAgent } from './bot-group-member-agent'
+import { rebuildGroupMembersForAgent, retryMismatchedGroupMembers } from './bot-group-member-agent'
 import {
   assertGroupQueuedMessageAllowed,
   readBotGroup,
@@ -129,6 +129,8 @@ export function startBotGroupsSoon(runtime: OrcaRuntimeService, isCurrent: () =>
         const groups = runtimeBotGroups(runtime)
         settleStoredRoomMail(groups)
         void migrateBotGroupHomes(groups)
+          .catch(warn)
+          .then(() => (isCurrent() ? retryMismatchedGroupMembers(groups) : undefined))
           .catch(warn)
           .then(() => groups.resumePending())
           .catch(warn)
