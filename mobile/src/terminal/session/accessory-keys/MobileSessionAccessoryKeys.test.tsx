@@ -1,6 +1,7 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { ViewStyle } from 'react-native'
 import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
 import {
   NO_STICKY_MODIFIERS,
@@ -115,6 +116,8 @@ const labels = (root: ReactTestInstance) =>
   pressables(root).map((node) => node.props.accessibilityLabel)
 const byLabel = (root: ReactTestInstance, label: string) =>
   pressables(root).find((node) => node.props.accessibilityLabel === label)!
+// One entry of a bar key's flattened style: a style object, or a condition that was off.
+type BarKeyStyle = ViewStyle | false | null | undefined
 const styleOf = (node: ReactTestInstance) => node.props.style({ pressed: false }).flat()
 
 function tap(node: ReactTestInstance) {
@@ -183,8 +186,11 @@ it('gives More a faint outline when no Ctrl or Alt is held', () => {
   const idle = styleOf(
     byLabel(render(fakeController().controller, 'phoneBar'), 'More keys and actions')
   )
-  const outline = idle.findLast((style: object | false) => style && 'borderColor' in style)
-  expect(outline.borderColor).not.toBe('transparent')
+  const outline = idle.findLast(
+    (style: BarKeyStyle): style is ViewStyle => !!style && 'borderColor' in style
+  )
+  expect(outline).toHaveProperty('borderColor')
+  expect(outline?.borderColor).not.toBe('transparent')
 })
 
 it('shows the press on every bar key', () => {
@@ -199,7 +205,7 @@ it('draws Enter like its neighbours, with no fill or width of its own', () => {
   const root = render(fakeController().controller, 'phoneBar')
   const fills = (label: string) =>
     styleOf(byLabel(root, label)).filter(
-      (style: object | false) => style && ('backgroundColor' in style || 'flexGrow' in style)
+      (style: BarKeyStyle) => style && ('backgroundColor' in style || 'flexGrow' in style)
     )
   expect(fills('Enter')).toEqual(fills('Arrow Up'))
   const enterText = byLabel(root, 'Enter').find((node) => isHost(node, 'Text'))
