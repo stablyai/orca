@@ -142,15 +142,19 @@ function fixture() {
       setCaret: vi.fn()
     })
   })
-  return async (): Promise<void> => {
-    setNativeChatReplyTarget(scope, {
-      id: 'reply-live',
-      messageId: ORIGINAL,
-      author: 'agent',
-      excerpt
-    })
+  /** Sends `text` from the message box; by default with a Reply just picked on ORIGINAL, or with
+   *  `{ pick: false }` with whatever reply the box already holds. */
+  return async (text = words, { pick = true }: { pick?: boolean } = {}): Promise<void> => {
+    if (pick) {
+      setNativeChatReplyTarget(scope, {
+        id: 'reply-live',
+        messageId: ORIGINAL,
+        author: 'agent',
+        excerpt
+      })
+    }
     await act(async () => {
-      expect(await hook.result.current(words)).toBe(true)
+      expect(await hook.result.current(text)).toBe(true)
     })
   }
 }
@@ -270,6 +274,74 @@ describe('a staged reply while its upload is pending', () => {
       messageId: '',
       excerpt
     })
+    expect(storedIdentity()).toEqual([])
+  })
+
+  it('an upload that leaves the words unchanged sends them as admitted, naming no message', async () => {
+    const send = fixture()
+    const plain = 'No files in this one'
+    await send(plain)
+    mocks.uploads[0]!.finish()
+    await flush()
+    const admittedPlain = withNativeChatReplyContext(plain, { author: 'agent', excerpt }, 'Codex')
+    expect(dispatchedBodies()).toEqual([admittedPlain])
+    expect(nativeChatReplyTargetFromSentText(admittedPlain).target).toMatchObject({ messageId: '' })
+    expect(storedIdentity()).toEqual([])
+  })
+
+  it('a send that fails twice comes back each time as the words with one quote, and stores nothing', async () => {
+    const send = fixture()
+    await send()
+    mocks.uploads[0]!.fail()
+    await flush()
+    expectReturned()
+    // Sent again from the box, with the quote it came back with.
+    await send(words, { pick: false })
+    mocks.uploads[1]!.fail()
+    await flush()
+    expectReturned()
+    expect(dispatchedBodies()).toEqual([])
+    expect(storedIdentity()).toEqual([])
+  })
+
+  it('a Reply picked while the upload runs stays, and the returned words keep their quote as text', async () => {
+    const send = fixture()
+    await send()
+    const picked = { id: 'reply-new', messageId: 'm-picked', author: 'agent' as const, excerpt }
+    setNativeChatReplyTarget(scope, picked)
+    mocks.uploads[0]!.fail()
+    await flush()
+    // The same words as the new Reply, but that one is live: the returned quote stays in the words.
+    expect(readNativeChatComposerDraft(scope).text).toBe(
+      withNativeChatReplyContext(words, { author: 'agent', excerpt }, 'Codex')
+    )
+    expect(readNativeChatReplyTarget(scope)).toMatchObject({
+      id: 'reply-new',
+      messageId: 'm-picked'
+    })
+    expect(storedIdentity()).toEqual([])
+  })
+
+  it('a send refused after its upload finished comes back as the prepared words with their quote, naming no message', async () => {
+    mocks.call.mockImplementation((_target, method: string) =>
+      method === 'agentSession.send'
+        ? Promise.resolve({
+            ok: false,
+            refusal: {
+              code: 'agent_session_conflict',
+              message: 'busy',
+              details: { reason: 'chatStarting' }
+            }
+          })
+        : new Promise(() => {})
+    )
+    const send = fixture()
+    await send()
+    mocks.uploads[0]!.finish()
+    await flush()
+    expect(dispatchedBodies()).toEqual([prepared])
+    expect(readNativeChatComposerDraft(scope).text).toBe(words.replace('/local/', '/host/uploads/'))
+    expect(readNativeChatReplyTarget(scope)).toMatchObject({ messageId: '', excerpt })
     expect(storedIdentity()).toEqual([])
   })
 })

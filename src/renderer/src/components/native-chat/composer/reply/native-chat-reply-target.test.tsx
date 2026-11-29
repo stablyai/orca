@@ -153,6 +153,67 @@ function Chat({
 }
 
 describe('reply strip', () => {
+  it('names the agent a rebuilt quote was written for, in the strip, its announcement and a resend', async () => {
+    const sent = withNativeChatReplyContext(
+      'Why blue?',
+      { author: 'agent', excerpt: 'Updated the three cards.' },
+      'Codex'
+    )
+    const { rest, target } = nativeChatReplyTargetFromSentText(sent)
+    setNativeChatReplyTarget('scope', target!)
+    // This chat's agent is Claude; the quote was written for Codex.
+    render(<Chat messages={['m-7']} />)
+    expect(screen.getByRole('group', { name: 'Replying to Codex' })).toBeTruthy()
+    expect(screen.queryByText('Claude')).toBeNull()
+    await vi.waitFor(() => expect(screen.getByRole('status').textContent).toBe('Replying to Codex'))
+    expect(withNativeChatReplyContext(rest, target, 'Claude')).toBe(sent)
+  })
+
+  it('a reply saved by a build that linked restored replies loads as its quote only: no jump, never unavailable', () => {
+    for (const messageId of ['m-7', 'orca:ambiguous-reply-source']) {
+      cleanup()
+      localStorage.clear()
+      localStorage.setItem(
+        'orca.nativeChat.replyTargets.v1',
+        JSON.stringify([['scope', { id: 'old', messageId, author: 'agent', excerpt: 'Done.' }]])
+      )
+      resetNativeChatReplyTargetsForTests()
+      const view = render(<Chat messages={['m-7']} />)
+      expect(screen.getByText('Done.')).toBeTruthy()
+      expect(screen.queryByRole('button', { name: /Show the original message/ })).toBeNull()
+      expect(screen.queryByText('Message unavailable')).toBeNull()
+      view.unmount()
+    }
+  })
+
+  it('keeps one reveal listener while the transcript updates, and asks the strip again once per update', () => {
+    setNativeChatReplyTarget('scope', reply('r', 'm-7'))
+    const view = render(<Chat messages={['m-7']} />)
+    const root = document.querySelector('[data-native-chat-root]')!
+    const add = vi.spyOn(root, 'addEventListener')
+    const remove = vi.spyOn(root, 'removeEventListener')
+    let changes = 0
+    root.addEventListener('native-chat:messages-changed', () => {
+      changes += 1
+    })
+    add.mockClear()
+    const reveal = (calls: { mock: { calls: unknown[][] } }) =>
+      calls.mock.calls.filter(([type]) => type === 'native-chat:reveal-message').length
+    // The original leaves, then comes back: each update is one change, and the strip follows it.
+    view.rerender(<Chat messages={[]} />)
+    expect(changes).toBe(1)
+    expect(screen.getByText('Message unavailable')).toBeTruthy()
+    view.rerender(<Chat messages={['m-7']} />)
+    expect(changes).toBe(2)
+    expect(screen.queryByText('Message unavailable')).toBeNull()
+    expect(reveal(add)).toBe(0)
+    expect(reveal(remove)).toBe(0)
+    // The transcript going away is a change too.
+    view.rerender(<Chat messages={['m-7']} transcript={false} />)
+    expect(reveal(remove)).toBe(1)
+    expect(screen.getByText('Message unavailable')).toBeTruthy()
+  })
+
   it('shows a reply rebuilt from sent text as its quote alone: no jump, never unavailable', () => {
     const sent = withNativeChatReplyContext(
       'Why blue?',
