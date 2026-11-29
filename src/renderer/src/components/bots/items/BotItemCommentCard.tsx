@@ -2,7 +2,7 @@
 // the text as Markdown, its images and its file links. An agent's Needs you question is a comment too:
 // its body and attachments, then its question footer (BotItemQuestionLines). A reply to a question quotes it, and leads back to it.
 // Its text always shows whole, with no Show more: an open ask's context reads muted over the bold question and
-// its reply rows, a Needs you tag by its time. Answered, a one-question ask folds to
+// its reply rows, a Needs you tag by its name. Answered, a one-question ask folds to
 // "Answered <answer>", which opens the whole comment again.
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, CornerDownRight } from 'lucide-react'
@@ -38,7 +38,7 @@ import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
 function NeedsYouTag(): React.JSX.Element {
   const t = useTranslate()
   return (
-    <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-agent-question/12 px-2 py-px text-2xs font-semibold leading-4 text-agent-question-text">
+    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-agent-question/12 px-2 py-px text-2xs font-semibold leading-4 text-agent-question-text">
       <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-agent-question" />
       {t('bots.items.status.needsYou', 'Needs you')}
     </span>
