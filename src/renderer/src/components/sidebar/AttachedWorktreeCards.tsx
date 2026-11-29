@@ -22,6 +22,11 @@ function lineageRails(xs: readonly number[]): LineageRail | null {
   return xs.reduceRight<LineageRail | null>((next, x) => ({ x, next }), null)
 }
 
+const COMPACT_LINEAGE_GUIDE_STYLE: React.CSSProperties &
+  Record<'--worktree-lineage-title-center', string> = {
+  '--worktree-lineage-title-center': '12px'
+}
+
 /** Worktree cards attached to a folder workspace, each with its own child worktrees folded beneath it. */
 export function AttachedWorktreeCards({
   roots,
@@ -164,7 +169,7 @@ export function AttachedWorktreeCards({
         }
         lineageGuide={
           compactLine && children.length > 0 ? (
-            <span style={{ '--worktree-lineage-title-center': '12px' } as React.CSSProperties}>
+            <span style={COMPACT_LINEAGE_GUIDE_STYLE}>
               <LineageGuides
                 guides={{ rails: null, branch: null, stem: LINEAGE_CHILDREN_INLINE_OFFSET - 8 }}
                 before={0}
