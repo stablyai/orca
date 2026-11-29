@@ -22,6 +22,22 @@ export function botResultsPlace(resultsTo: Extract<AutomationBotResultsTo, objec
   return resultsTo.label ?? ('channel' in resultsTo ? resultsTo.channel : resultsTo.linearIssue)
 }
 
+/** A wait whose result goes only to a channel, as a new top-level post: it doesn't answer in the
+ *  conversation that made it, as one with no --runs-in or --results-to would. */
+export function waitPostsOnlyToChannel(automation: {
+  once?: unknown
+  bot?: AutomationBotTarget
+}): boolean {
+  const target = automation.bot
+  return Boolean(
+    automation.once &&
+    target &&
+    !target.chat?.toConversation &&
+    typeof target.resultsTo === 'object' &&
+    'channel' in target.resultsTo
+  )
+}
+
 /** The bot an automation runs as: its folder, agent and preamble replace the project target. */
 export type AutomationBotTarget = {
   botId: string

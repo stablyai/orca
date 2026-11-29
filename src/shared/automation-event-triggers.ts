@@ -284,7 +284,7 @@ export function withFoldedEvent<Run extends Pick<AutomationRun, 'event' | 'event
 
 // What works instead: a wait made in a thread's chat answers there with no flags.
 const CALLER_THREAD_WAIT =
-  'For a reminder or wait made while replying in a thread, leave out --runs-in and --results-to: it answers in that thread.'
+  'For a reminder or wait made while replying in a thread, leave out --runs-in and --results-to (and --agent, --model and --effort): it answers in that thread.'
 
 // A thread is only an event's: a schedule, a webhook call or the bot's Chat has none to answer in.
 function assertThreadResults(automation: Automation): void {

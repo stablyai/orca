@@ -6,6 +6,7 @@ import type { RuntimeClient } from '../runtime/client'
 import type { Automation } from '../../shared/automations/automation-definition'
 import { assertAutomationEventTriggers } from '../../shared/automation-event-triggers'
 import { AUTOMATION_HANDLERS } from './automations'
+import { isSlackChannelThread } from '../../shared/connectors/slack-channel-thread'
 import { formatAutomationResultsTo, type CallerSlackThread } from './automation-results-to'
 
 const BY = '2030-01-01T12:30:00Z'
@@ -90,16 +91,14 @@ describe('where a bot automation says its results go', () => {
     expect(shown.result).not.toHaveProperty('callerSlackThread')
   })
 
-  it("says a reminder made in a thread's chat with no flags answers in that conversation", async () => {
+  it("says a reminder made in a thread's chat with no flags answers in that conversation, and never warns then", async () => {
+    const inThread = {
+      sessionId: 'chat-1',
+      homeIfGone: true as const,
+      toConversation: true as const
+    }
     const { params, printed } = await create(REMINDER, {
-      saved: {
-        bot: {
-          botId: 'bot-1',
-          runsIn: 'chat',
-          chat: { sessionId: 'chat-1', homeIfGone: true, toConversation: true },
-          resultsTo: 'chat'
-        }
-      }
+      saved: { bot: { botId: 'bot-1', runsIn: 'chat', chat: inThread, resultsTo: 'chat' } }
     })
     expect(params).toMatchObject({
       runsInDefault: true,
@@ -109,6 +108,21 @@ describe('where a bot automation says its results go', () => {
       "results to: the conversation this chat is replying in; if this chat is closed, the bot's Chat"
     )
     expect(printed).not.toContain('Warning:')
+    // A hint beside a saved target that answers in the thread anyway warns of nothing.
+    const copied = await create([...REMINDER, '--results-to', 'channel:C0123ABCD'], {
+      ...IN_THREAD,
+      saved: {
+        bot: { botId: 'bot-1', runsIn: 'chat', chat: inThread, resultsTo: { channel: 'C0123ABCD' } }
+      }
+    })
+    expect(copied.printed).not.toContain('Warning:')
+  })
+
+  it('counts only a Slack channel thread as one to warn about', () => {
+    expect(isSlackChannelThread('T0123:C0123ABCD:1700000000.000100:UBOT')).toBe(true)
+    expect(isSlackChannelThread('T0123:D0123ABCD:D0123ABCD:UBOT')).toBe(false)
+    expect(isSlackChannelThread('T0123:C0123ABCD')).toBe(false)
+    expect(isSlackChannelThread('stablyai/orca#1')).toBe(false)
   })
 
   it('names every other place a result goes', () => {
@@ -138,7 +152,15 @@ describe('where a bot automation says its results go', () => {
       resultsTo: { channel: 'C1', label: '#ops' }
     }
     expect(formatAutomationResultsTo(inThread, 'chat-1')).toBe(
-      "results to: the conversation that chat is replying in, and a copy to #ops (a new top-level post); if that chat is closed, the bot's Chat"
+      "results to: the conversation that chat is replying in, and a copy to #ops (a new top-level post); if that chat is closed, the bot's Chat, and the post still goes out"
+    )
+    const chosenChat = {
+      runsIn: 'chat' as const,
+      chat: { sessionId: 'chat-2' },
+      resultsTo: { linearIssue: 'ENG-1' }
+    }
+    expect(formatAutomationResultsTo(chosenChat, 'chat-1')).toBe(
+      'results to: Linear issue ENG-1 (a comment); if that chat is closed, the run fails and nothing is posted'
     )
     const inChat = {
       runsIn: 'chat' as const,
@@ -155,7 +177,7 @@ describe('where a bot automation says its results go', () => {
 
   it('refuses thread results on a reminder or a chat-run event wait by saying what answers in the thread', () => {
     const hint =
-      /For a reminder or wait made while replying in a thread, leave out --runs-in and --results-to: it answers in that thread\./
+      /For a reminder or wait made while replying in a thread, leave out --runs-in and --results-to \(and --agent, --model and --effort\): it answers in that thread\./
     const reminder = {
       id: 'a1',
       once: { by: Date.parse(BY) },

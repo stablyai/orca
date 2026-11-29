@@ -4,7 +4,7 @@ import type {
   Automation,
   AutomationBotTarget
 } from '../../shared/automations/automation-definition'
-import { botResultsPlace } from '../../shared/automation-bot-target'
+import { botResultsPlace, waitPostsOnlyToChannel } from '../../shared/automation-bot-target'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
 type ResultsTarget = Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo'>
@@ -25,11 +25,19 @@ function placeText(place: ResultsPlace): string {
     : `Linear issue ${botResultsPlace(place)} (a comment)`
 }
 
-/** Where a result for a closed chat goes instead: the bot's Chat when Orca chose the chat. */
-function closedChatText(chat: NonNullable<AutomationBotTarget['chat']>, named: string): string {
-  return chat.homeIfGone
-    ? `; if ${named} is closed, the bot's Chat`
-    : `; if ${named} is closed, the run fails`
+/** What a closed chat changes: Orca runs one it chose in the bot's Chat, where a named place still
+ *  gets its post; a chat a person chose fails the run, so nothing posts. */
+function closedChatText(
+  chat: NonNullable<AutomationBotTarget['chat']>,
+  named: string,
+  posts: boolean
+): string {
+  if (!chat.homeIfGone) {
+    return `; if ${named} is closed, the run fails${posts ? ' and nothing is posted' : ''}`
+  }
+  return posts
+    ? `; if ${named} is closed, the bot's Chat, and the post still goes out`
+    : `; if ${named} is closed, the bot's Chat`
 }
 
 /** `results to: ...`: a wait made answering a conversation answers there, and a named place gets a copy. */
@@ -40,12 +48,15 @@ export function formatAutomationResultsTo(
   const { resultsTo, chat } = target
   const inChat = target.runsIn === 'chat' ? chat : undefined
   const thisChat = inChat?.sessionId === caller ? 'this chat' : 'that chat'
+  const posts = typeof resultsTo === 'object'
   if (inChat?.toConversation) {
-    const copy = typeof resultsTo === 'object' ? `, and a copy to ${placeText(resultsTo)}` : ''
-    return `results to: the conversation ${thisChat} is replying in${copy}${closedChatText(inChat, thisChat)}`
+    const copy = posts ? `, and a copy to ${placeText(resultsTo)}` : ''
+    return `results to: the conversation ${thisChat} is replying in${copy}${closedChatText(inChat, thisChat, posts)}`
   }
-  if (typeof resultsTo === 'object') {
-    return `results to: ${placeText(resultsTo)}`
+  if (posts) {
+    // Its chat only matters when it can close: a chat-run's post needs that chat open.
+    const closed = inChat && !inChat.homeIfGone ? closedChatText(inChat, thisChat, true) : ''
+    return `results to: ${placeText(resultsTo)}${closed}`
   }
   if (resultsTo === 'thread') {
     return "results to: each event's thread, pull request or issue (a reply); its run's conversation when the event has none"
@@ -57,12 +68,12 @@ export function formatAutomationResultsTo(
     return "results to: the bot's Chat"
   }
   return thisChat === 'this chat'
-    ? `results to: this chat${closedChatText(inChat, 'this chat')}`
-    : `results to: the chat it runs in${closedChatText(inChat, 'it')}`
+    ? `results to: this chat${closedChatText(inChat, 'this chat', false)}`
+    : `results to: the chat it runs in${closedChatText(inChat, 'it', false)}`
 }
 
 /** Said when a wait made while replying in a Slack channel thread posts a new top-level channel
- *  message instead. The host judges the thread before the save, which it never changes. */
+ *  message instead. The host judges the thread beside the save, which it never changes. */
 export function threadMissWarning(
   automation: Automation,
   thread: CallerSlackThread | undefined
@@ -71,6 +82,7 @@ export function threadMissWarning(
   if (
     !thread ||
     !target ||
+    !waitPostsOnlyToChannel(automation) ||
     typeof target.resultsTo !== 'object' ||
     !('channel' in target.resultsTo)
   ) {
