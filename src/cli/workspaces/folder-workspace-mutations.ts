@@ -93,7 +93,7 @@ async function setFolderWorkspace(
   refuseFolderFlags(flags, [
     [
       'parent-worktree',
-      `does not apply: a folder workspace cannot have a parent. To nest a worktree under it, run orca worktree set --worktree <child> --parent-worktree ${key}.`
+      `does not apply: a folder workspace cannot have a parent. To nest a worktree under it, run kairo worktree set --worktree <child> --parent-worktree ${key}.`
     ],
     ['no-parent', 'does not apply: a folder workspace never has a parent.'],
     ...LINK_FLAGS.map((flag): [string, string] => [

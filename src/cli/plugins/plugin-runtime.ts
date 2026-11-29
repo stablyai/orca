@@ -90,7 +90,7 @@ export function resolveHostPluginPath(ctx: HandlerContext, value: string): strin
   if (process.env.ORCA_CLI_CWD) {
     throw new RuntimeClientError(
       'invalid_environment',
-      'This shell forwards orca to an Orca host on another machine, which cannot read this folder. Run the command on the machine that runs Orca, or pass --environment for an Orca server that has the folder.'
+      'This shell forwards `kairo` to a Kairo host on another machine, which cannot read this folder. Run the command on the machine that runs Kairo, or pass --environment for a Kairo server that has the folder.'
     )
   }
   if (isAbsolute(value)) {
@@ -131,7 +131,7 @@ function formatDevLoad(result: DevLoadResult): string {
   return [
     `${result.added ? 'Loaded' : 'Reloaded'} ${result.pluginKey} from ${result.path} (${how}).`,
     result.plugin ? formatPluginRow(result.plugin) : '',
-    'Orca reloads it (and restarts its worker) when its files change; `orca plugin logs` shows what it printed.'
+    'Orca reloads it (and restarts its worker) when its files change; `kairo plugin logs` shows what it printed.'
   ]
     .filter(Boolean)
     .join('\n')
@@ -171,7 +171,7 @@ export function requirePluginKey(ctx: HandlerContext): string {
   if (!key || !isQualifiedPluginKey(key)) {
     throw new RuntimeClientError(
       'invalid_argument',
-      'Pass a plugin key such as acme.dusk; `orca plugin list` shows them.'
+      'Pass a plugin key such as acme.dusk; `kairo plugin list` shows them.'
     )
   }
   return key

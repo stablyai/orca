@@ -4,16 +4,16 @@
     {
       "name": "kairo-cli",
       "sourcePath": "skills/kairo-cli",
-      "packageDigest": "ea6973db363d17d08d5db624d38e91eba69dd098cda5ca52bbd44a6ecbb2a23f",
+      "packageDigest": "45680098231b5c49ce720e8bc3dd84fe005c0579313d68940c1389b181f913f4",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 3799,
+          "size": 3808,
           "executable": false,
           "classification": "text",
-          "exactSha256": "53e2701745c26c9721d43eaf2ef692e7378949842cc19b1c5e15cbb399aebb4d",
-          "textNormalizedSha256": "53e2701745c26c9721d43eaf2ef692e7378949842cc19b1c5e15cbb399aebb4d",
-          "identitySha256": "53e2701745c26c9721d43eaf2ef692e7378949842cc19b1c5e15cbb399aebb4d"
+          "exactSha256": "c27c44f1dff59cb1e34438bf6155f4b69bf70ad2cf1acfe0ac8d89ce7c8dc12e",
+          "textNormalizedSha256": "c27c44f1dff59cb1e34438bf6155f4b69bf70ad2cf1acfe0ac8d89ce7c8dc12e",
+          "identitySha256": "c27c44f1dff59cb1e34438bf6155f4b69bf70ad2cf1acfe0ac8d89ce7c8dc12e"
         }
       ]
     },

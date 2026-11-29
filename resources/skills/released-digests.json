@@ -2,7 +2,9 @@
   "schemaVersion": 1,
   "skills": {
     "kairo-cli": [
-      "53e2701745c26c9721d43eaf2ef692e7378949842cc19b1c5e15cbb399aebb4d"
+      "53e2701745c26c9721d43eaf2ef692e7378949842cc19b1c5e15cbb399aebb4d",
+      "c27c44f1dff59cb1e34438bf6155f4b69bf70ad2cf1acfe0ac8d89ce7c8dc12e",
+      "d7adecc782d88658a385d9cf726d8226e1c3fe4d9980ecdb6a1a3de520bacbbc"
     ],
     "kairo-computer-use": [
       "fbb7ab798cb18c78ebd09e4982bf85897b8d17b4103133f56b641e526f9ec21b"

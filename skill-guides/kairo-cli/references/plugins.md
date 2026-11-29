@@ -93,7 +93,7 @@ Exit codes: `0` ok, `1` error, `2` `plugin_invalid`, `3` `approval_required` or 
 6. `plugin dev unload <dir>` when done.
 
 Paths are on the machine that runs Orca. With `--environment <server>`, pass an absolute path
-on that server. From an SSH or WSL shell that forwards `orca` to another machine, the authoring
+on that server. From an SSH or WSL shell that forwards `kairo` to another machine, the authoring
 and dev commands refuse; work on the Orca host instead.
 
 `plugin_system_disabled` means plugins are off on that host. Ask the user to click "Turn on
