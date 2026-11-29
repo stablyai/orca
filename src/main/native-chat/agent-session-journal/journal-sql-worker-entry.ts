@@ -31,6 +31,7 @@ import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger
 import { JournalSqlQueueClock, journalSqlTimedGate } from './journal-sql-writer-timing'
 import { JournalSqlWriterQueue } from './journal-sql-writer-queue'
 import { JournalSqlWalParking } from './journal-sql-wal-parking'
+import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
 
 installWorkerSendLedger('orca-journal-sql-writer')
 
@@ -63,7 +64,7 @@ let readOnly = true
 let fault: unknown
 let closing = false
 let scheduled = false
-let idleShrinkTimer: ReturnType<typeof setTimeout> | undefined
+const idleShrink = new SqliteIdleShrinkTimer()
 const queue = new JournalSqlWriterQueue()
 let parking: JournalSqlWalParking | undefined
 const clock = new JournalSqlQueueClock(() => parking?.mark() ?? { bulk: 0, urgent: 0 })
@@ -99,6 +100,7 @@ async function open(): Promise<void> {
     }
     batch = new JournalSqlBatch(db, checkpoint && journalSqlTimedGate(checkpoint, gate))
     reply({ type: 'ready', readOnly })
+    scheduleIdleShrink()
   } catch (error) {
     fault = error
     reply({
@@ -129,11 +131,13 @@ port.on('message', (request: JournalSqlRequest) => {
     })
     return
   }
-  clearTimeout(idleShrinkTimer)
   if (request.command.type === 'close') {
+    idleShrink.clear()
     closing = true
     checkpointClosing = checkpoint?.close()
     void checkpointClosing?.catch(() => undefined)
+  } else {
+    scheduleIdleShrink()
   }
   clock.receive(request.id)
   if (queue.push(request)) {
@@ -287,6 +291,12 @@ async function runWrites(
   }
 }
 
+function scheduleIdleShrink(): void {
+  if (!closing && db) {
+    idleShrink.schedule(() => (closing || scheduled || queue.size > 0 ? null : (db ?? null)))
+  }
+}
+
 function scheduleNextDrain(): void {
   scheduled = false
   // Requests admitted while this drain awaited its commands start the next drain.
@@ -295,16 +305,7 @@ function scheduleNextDrain(): void {
     setImmediate(() => {
       void drain()
     })
-  } else if (!closing && db) {
-    clearTimeout(idleShrinkTimer)
-    idleShrinkTimer = setTimeout(() => {
-      if (db && !closing && !db.isTransaction) {
-        try {
-          db.pragma('shrink_memory')
-        } catch {
-          // Best-effort idle memory release.
-        }
-      }
-    }, 30_000).unref?.()
+  } else {
+    scheduleIdleShrink()
   }
 }
