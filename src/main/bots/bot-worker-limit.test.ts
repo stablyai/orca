@@ -2,16 +2,21 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { BotSchema, type Bot } from '../../shared/bot-types'
 import { formatOrcaSessionAddress } from '../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { formatBotWorkList } from '../../shared/bots/bot-work-list'
 import { applyBotUpdates } from '../../shared/rpc-contract/bots-params'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { peerCoordinatorCaller } from '../runtime/orchestration/addressing/orchestration-caller-identity'
+import { OrchestrationError } from '../runtime/orchestration/orchestration-error'
+import { BOT_WORKER_LIMIT_REACHED_CODE } from '../runtime/orchestration/db/worker-dispatch/bot-worker-concurrency'
 import { newBotRecord } from './bot-new-record'
 import {
   countActiveBotWorkers,
   countActiveWorkersByBot,
+  peerBotScopeId,
   resolveBotWorkerConcurrencyPolicy
 } from './bot-worker-limit'
 
@@ -107,7 +112,7 @@ describe('Bot maxConcurrentWorkers persistence and attribution', () => {
       coordinatorOrcaSessionId: botChatSession
     })
 
-    // 1. Direct start from a chat inside the Bot's home folder.
+    // 1. Direct start from a chat inside the Bot's home folder (tested without runId fallback).
     const otherChatSession = testOrcaSessionId('00000000-0000-4000-8000-000000000001')
     const unrelatedWorkerSession = testOrcaSessionId('00000000-0000-4000-8000-000000000002')
     const directPolicy = resolveBotWorkerConcurrencyPolicy(runtime, db, {
@@ -118,9 +123,8 @@ describe('Bot maxConcurrentWorkers persistence and attribution', () => {
         paneKey: null,
         orcaSessionId: otherChatSession,
         sessionId: otherChatSession,
-        workspaceId: bot.folderWorkspaceId!
-      },
-      runId: run.id
+        workspaceId: folderWorkspaceKey(bot.folderWorkspaceId!)
+      }
     })
     expect(directPolicy?.botId).toBe(bot.id)
     expect(directPolicy?.limit).toBe(2)
@@ -148,11 +152,10 @@ describe('Bot maxConcurrentWorkers persistence and attribution', () => {
       botConcurrency: directPolicy
     })
 
-    // 2. Nested helper started by that worker (now running in an unrelated project workspace).
+    // 2. Nested helper started by that worker (tested without runId fallback).
     const helperPolicy = resolveBotWorkerConcurrencyPolicy(runtime, db, {
       creator: { kind: 'session', orcaSessionId: unrelatedWorkerSession },
-      creatorDispatchId: parent.dispatch.id,
-      runId: run.id
+      creatorDispatchId: parent.dispatch.id
     })
     expect(helperPolicy?.botId).toBe(bot.id)
     expect(helperPolicy?.limit).toBe(2)
@@ -237,5 +240,101 @@ describe('Bot maxConcurrentWorkers persistence and attribution', () => {
       'bot-a': 1,
       'bot-b': 0
     })
+  })
+
+  it('enforces propagated Bot concurrency limits on paired servers without the local Bot record, including nested remote helpers', () => {
+    const db = createDb()
+    // Paired server has no local Bot records at all.
+    const pairedRuntime = {
+      bots: { list: () => [] },
+      getOrchestrationDb: () => db
+    }
+    const peerRun = db.admitPeerRun({
+      peerFingerprint: 'fp-home-desktop',
+      peerRun: {
+        runId: 'run-home-1',
+        conversationId: 'peerconv_11111111-1111-4111-8111-111111111111',
+        label: 'Home Desktop',
+        botConcurrency: { botId: 'bot-alpha', botLabel: 'Alpha', limit: 2 }
+      }
+    })
+    const expectedScope = peerBotScopeId('fp-home-desktop', 'bot-alpha')
+
+    // 1. Initial worker started via the paired peer call carries the scoped peer Bot policy.
+    const initialPolicy = resolveBotWorkerConcurrencyPolicy(pairedRuntime, db, {
+      creator: { kind: 'system' },
+      callerSession: peerCoordinatorCaller(peerRun),
+      runId: peerRun.run_id
+    })
+    expect(initialPolicy?.botId).toBe(expectedScope)
+    expect(initialPolicy?.botLabel).toBe('Alpha')
+    expect(initialPolicy?.limit).toBe(2)
+
+    const remoteWorker = db.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: 2,
+      taskRunId: peerRun.run_id,
+      taskSpec: 'remote worker on paired server',
+      startOptions: { mode: 'test' },
+      botConcurrency: initialPolicy
+    })
+    expect(remoteWorker.dispatch.bot_id).toBe(expectedScope)
+
+    // 2. Nested helper spawned locally on the paired server inherits the same peer Bot limit.
+    const helperSession = testOrcaSessionId('00000000-0000-4000-8000-000000000099')
+    const helperPolicy = resolveBotWorkerConcurrencyPolicy(pairedRuntime, db, {
+      creator: { kind: 'session', orcaSessionId: helperSession },
+      creatorDispatchId: remoteWorker.dispatch.id,
+      runId: peerRun.run_id
+    })
+    expect(helperPolicy?.botId).toBe(expectedScope)
+    expect(helperPolicy?.limit).toBe(2)
+
+    // First nested helper fills slot 2 of 2.
+    db.createStartingWorkerDispatch({
+      creator: { kind: 'session', orcaSessionId: helperSession },
+      maxDepth: 2,
+      taskRunId: peerRun.run_id,
+      taskSpec: 'remote helper 1',
+      startOptions: { mode: 'test' },
+      botConcurrency: helperPolicy
+    })
+
+    // Second nested helper exceeds the coordinating Bot's limit of 2 and is rejected.
+    let rejected: unknown
+    try {
+      db.createStartingWorkerDispatch({
+        creator: { kind: 'session', orcaSessionId: helperSession },
+        maxDepth: 2,
+        taskRunId: peerRun.run_id,
+        taskSpec: 'remote helper 2 should be blocked',
+        startOptions: { mode: 'test' },
+        botConcurrency: helperPolicy
+      })
+    } catch (error) {
+      rejected = error
+    }
+    expect(rejected).toBeInstanceOf(OrchestrationError)
+    if (rejected instanceof OrchestrationError) {
+      expect(rejected.code).toBe(BOT_WORKER_LIMIT_REACHED_CODE)
+    }
+
+    // Updating the Bot's limit on a later peer call refreshes existing open peer runs for that Bot.
+    db.admitPeerRun({
+      peerFingerprint: 'fp-home-desktop',
+      peerRun: {
+        runId: 'run-home-2',
+        conversationId: 'peerconv_22222222-2222-4222-8222-222222222222',
+        label: 'Home Desktop',
+        botConcurrency: { botId: 'bot-alpha', botLabel: 'Alpha Renamed', limit: 3 }
+      }
+    })
+    const refreshedPolicy = resolveBotWorkerConcurrencyPolicy(pairedRuntime, db, {
+      creator: { kind: 'session', orcaSessionId: helperSession },
+      creatorDispatchId: remoteWorker.dispatch.id,
+      runId: peerRun.run_id
+    })
+    expect(refreshedPolicy?.botLabel).toBe('Alpha Renamed')
+    expect(refreshedPolicy?.limit).toBe(3)
   })
 })

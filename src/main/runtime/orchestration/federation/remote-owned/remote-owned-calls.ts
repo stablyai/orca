@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto'
+import type { RemoteOwnedPeerRun } from '../../../../../shared/orchestration/remote-owned-wire'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationError } from '../../orchestration-error'
 import { environmentStoreWriteCount } from '../../../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
 import type { RuntimeRequestGuard } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { pairedOrchestrationPeers, type OrchestrationWorkerServer } from '../environment-transport'
+import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
 import {
   closeRemoteRunLink,
   getRemoteRunLink,
@@ -20,7 +22,7 @@ export type RemoteOwnedRuntime = Pick<
   | 'readMachineName'
   | 'getRuntimeId'
   | 'notifyMessageArrived'
->
+> & { bots?: OrcaRuntimeService['bots'] }
 
 /**
  * Every call this Orca makes about a Run it coordinates on a paired server: as that Run's
@@ -36,6 +38,8 @@ export async function callRemoteOwnedServer(
     timeoutMs: number
     requestId?: string
     whileLink: readonly RemoteRunLinkRow['state'][]
+    botConcurrency?: RemoteOwnedPeerRun['botConcurrency']
+    botDispatchId?: string
   }
 ): Promise<unknown> {
   const db = runtime.getOrchestrationDb()
@@ -101,6 +105,14 @@ export async function callRemoteOwnedServer(
     }
   }
   requireLink(await runtime.resolveOrchestrationWorkerServer(link.environment_id))
+  const botConcurrency =
+    call.botConcurrency ??
+    (call.botDispatchId
+      ? resolveRemoteDispatchBotConcurrency(
+          runtime,
+          getRemoteDispatch(db, call.botDispatchId)?.bot_id
+        )
+      : undefined)
   return runtime.callOrchestrationWorkerServer(
     link.environment_id,
     call.method,
@@ -111,7 +123,8 @@ export async function callRemoteOwnedServer(
       orchestrationPeerRun: {
         runId: link.run_id,
         conversationId: link.conversation_id,
-        label: runtime.readMachineName()
+        label: runtime.readMachineName(),
+        ...(botConcurrency ? { botConcurrency } : {})
       }
     },
     {
@@ -119,6 +132,30 @@ export async function callRemoteOwnedServer(
       prepareGuard
     }
   )
+}
+
+/** Serialize a resolved Bot concurrency policy onto the optional peer-run wire envelope. */
+export function wirePeerBotConcurrency(
+  policy: { botId: string; botLabel?: string; limit?: number | null } | undefined
+): RemoteOwnedPeerRun['botConcurrency'] {
+  return policy
+    ? { botId: policy.botId, botLabel: policy.botLabel, limit: policy.limit ?? null }
+    : undefined
+}
+
+/** Look up the current Bot concurrency policy for an already-recorded remote dispatch. */
+export function resolveRemoteDispatchBotConcurrency(
+  runtime: { bots?: OrcaRuntimeService['bots'] },
+  botId: string | null | undefined
+): RemoteOwnedPeerRun['botConcurrency'] {
+  const bot = botId ? runtime.bots?.list().find((candidate) => candidate.id === botId) : undefined
+  return bot
+    ? {
+        botId: bot.id,
+        botLabel: bot.name || bot.folder || bot.id,
+        limit: bot.maxConcurrentWorkers ?? null
+      }
+    : undefined
 }
 
 /** The server sees every caller here as one pairing, so the key is scoped to the caller first: two callers reusing an ID never collide there, and one caller retrying gets its first answer. */

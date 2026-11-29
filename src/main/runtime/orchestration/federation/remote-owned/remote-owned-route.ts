@@ -280,6 +280,7 @@ async function forwardToLink(
       params,
       timeoutMs: isOrchestrationMutation(method, params) ? FORWARD_TIMEOUT_MS : READ_TIMEOUT_MS,
       ...(forward ? { requestId: forward.key } : {}),
+      botDispatchId: dispatchId,
       whileLink: ['open']
     })
     seedNamedDispatches(db, subject, answer)

@@ -15,6 +15,9 @@ CREATE TABLE IF NOT EXISTS peer_runs (
   home_run_id      TEXT NOT NULL,
   home_label       TEXT NOT NULL,
   state            TEXT NOT NULL DEFAULT 'open' CHECK(state IN ('open', 'closed')),
+  bot_id           TEXT,
+  bot_label        TEXT,
+  bot_worker_limit INTEGER,
   created_at       TEXT NOT NULL DEFAULT (datetime('now'))
 );
 

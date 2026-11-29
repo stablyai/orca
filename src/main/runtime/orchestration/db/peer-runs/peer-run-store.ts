@@ -12,6 +12,9 @@ export type PeerRunRow = {
   home_run_id: string
   home_label: string
   state: 'open' | 'closed'
+  bot_id: string | null
+  bot_label: string | null
+  bot_worker_limit: number | null
   created_at: string
 }
 
@@ -44,6 +47,16 @@ export function admitPeerRun(
       )
     }
     const runId = existing?.run_id ?? generateId('run')
+    const botConcurrency = peerRun.botConcurrency
+    const nextBotId = botConcurrency?.botId ?? existing?.bot_id ?? null
+    const nextBotLabel =
+      botConcurrency !== undefined
+        ? (botConcurrency.botLabel ?? existing?.bot_label ?? null)
+        : (existing?.bot_label ?? null)
+    const nextBotWorkerLimit =
+      botConcurrency !== undefined && botConcurrency.limit !== undefined
+        ? botConcurrency.limit
+        : (existing?.bot_worker_limit ?? null)
     if (existing && existing.home_label !== peerRun.label) {
       this.db
         .prepare('UPDATE peer_runs SET home_label = ? WHERE run_id = ?')
@@ -58,10 +71,40 @@ export function admitPeerRun(
         .run(peerRun.conversationId, peerFingerprint)
       this.db
         .prepare(
-          `INSERT INTO peer_runs (run_id, conversation_id, peer_fingerprint, home_run_id, home_label)
-           VALUES (?, ?, ?, ?, ?)`
+          `INSERT INTO peer_runs (
+             run_id, conversation_id, peer_fingerprint, home_run_id, home_label,
+             bot_id, bot_label, bot_worker_limit
+           )
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
         )
-        .run(runId, peerRun.conversationId, peerFingerprint, peerRun.runId, peerRun.label)
+        .run(
+          runId,
+          peerRun.conversationId,
+          peerFingerprint,
+          peerRun.runId,
+          peerRun.label,
+          nextBotId,
+          nextBotLabel,
+          nextBotWorkerLimit
+        )
+    } else if (botConcurrency !== undefined) {
+      this.db
+        .prepare(
+          `UPDATE peer_runs
+           SET bot_id = ?, bot_label = ?, bot_worker_limit = ?
+           WHERE run_id = ?`
+        )
+        .run(nextBotId, nextBotLabel, nextBotWorkerLimit, runId)
+    }
+    if (botConcurrency !== undefined && nextBotId !== null) {
+      this.db
+        .prepare(
+          `UPDATE peer_runs
+           SET bot_label = COALESCE(?, bot_label),
+               bot_worker_limit = ?
+           WHERE peer_fingerprint = ? AND bot_id = ? AND state = 'open'`
+        )
+        .run(botConcurrency.botLabel ?? null, nextBotWorkerLimit, peerFingerprint, nextBotId)
     }
     if (!this.getRunRaw(runId)) {
       const coordinator = peerCoordinatorAddress(peerRun.conversationId)

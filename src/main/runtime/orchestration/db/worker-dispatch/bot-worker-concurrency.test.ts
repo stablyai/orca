@@ -9,7 +9,11 @@ import { SCHEMA_VERSION } from '../contract-constants'
 import { OrchestrationDb } from '../orchestration-db'
 import { recordRemoteDispatchState } from '../remote-owned/remote-dispatch-records'
 import { openRemoteRunLink } from '../remote-owned/remote-run-links'
-import { recordRemoteStart, reserveRemotePlacement } from '../remote-owned/remote-placements'
+import {
+  recordRemoteStart,
+  reserveRemotePlacement,
+  settleRemoteAttemptHere
+} from '../remote-owned/remote-placements'
 import {
   BOT_WORKER_LIMIT_REACHED_CODE,
   countOccupiedBotWorkerSlots,
@@ -107,7 +111,8 @@ function attachAndSettleWorker(
     handle: string
     paneKey: string
     processIncarnation: string
-    releaseState: 'retained' | 'released'
+    releaseState: 'retained' | 'released' | 'grace'
+    outcome?: 'succeeded' | 'failed'
   }
 ) {
   db.recordCreatedWorkerTerminalCustody({
@@ -119,12 +124,20 @@ function attachAndSettleWorker(
     worktreeId: 'wt-1'
   })
   db.markWorkerDispatchReady(dispatchId)
+  if (args.releaseState === 'retained') {
+    db.retainWorkerTerminalResource(dispatchId)
+  }
   db.settleWorkerReport({
     taskId,
     dispatchId,
-    outcome: 'succeeded',
-    result: 'done'
+    outcome: args.outcome ?? 'succeeded',
+    result: args.outcome === 'failed' ? 'boom' : 'done'
   })
+  if (args.releaseState === 'grace') {
+    const resource = db.getWorkerTerminalResourceByOwner(dispatchId)
+    expect(resource?.release_state).toBe('not_requested')
+    expect(resource?.auto_release_at).not.toBeNull()
+  }
   if (args.releaseState === 'released') {
     const resource = db.getWorkerTerminalResourceByOwner(dispatchId)
     if (!resource) {
@@ -147,12 +160,15 @@ function countRows(
 
 afterEach(() => {
   vi.restoreAllMocks()
-  for (const harness of harnesses.splice(0)) {
+  const closed = harnesses.splice(0)
+  for (const harness of closed) {
     try {
       harness.db.close()
     } catch {
       // Already closed inside a migration test.
     }
+  }
+  for (const harness of closed) {
     if (harness.dir) {
       rmSync(harness.dir, { recursive: true, force: true })
     }
@@ -576,7 +592,112 @@ describe('Per-Bot concurrent worker limit enforcement', () => {
     expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-keep-open' })).toBe(1)
   })
 
-  it('computes per-bot counts in one pass without scanning all dispatch_contexts rows', () => {
+  it('frees the slot immediately when a temporary worker finishes even while its 2-minute auto-close timer is armed', () => {
+    const { db } = openDb()
+    const run = createTestRun(db, 'run-temp-grace')
+    const policy: BotWorkerConcurrencyPolicy = { botId: 'bot-alpha', limit: 1 }
+
+    const first = startWorker(db, {
+      runId: run.id,
+      spec: 'temporary worker 1',
+      botConcurrency: policy
+    })
+    attachAndSettleWorker(db, first.dispatch.id, first.task.id, {
+      handle: 'term-temp-1',
+      paneKey: 'pane:temp-1',
+      processIncarnation: 'epoch-1:10101010-1111-4111-8111-111111111111',
+      releaseState: 'grace'
+    })
+    const resource = db.getWorkerTerminalResourceByOwner(first.dispatch.id)
+    expect(resource?.release_state).toBe('not_requested')
+    expect(resource?.auto_release_at).not.toBeNull()
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-alpha' })).toBe(0)
+
+    // Next worker starts immediately at limit = 1 without waiting 2 minutes for auto-close.
+    const second = startWorker(db, {
+      runId: run.id,
+      spec: 'temporary worker 2',
+      botConcurrency: policy
+    })
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-alpha' })).toBe(1)
+
+    // Failed temporary workers in auto-close grace also free their slot immediately.
+    attachAndSettleWorker(db, second.dispatch.id, second.task.id, {
+      handle: 'term-temp-2',
+      paneKey: 'pane:temp-2',
+      processIncarnation: 'epoch-1:20202020-1111-4111-8111-111111111111',
+      releaseState: 'grace',
+      outcome: 'failed'
+    })
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-alpha' })).toBe(0)
+  })
+
+  it('keeps an unanswered remote stop counted until the server confirms it ended, while abandoning frees the slot', () => {
+    const { db } = openDb()
+    const run = createTestRun(db, 'run-remote-unanswered-stop')
+    const policy: BotWorkerConcurrencyPolicy = { botId: 'bot-alpha', limit: 1 }
+    const link = openRemoteRunLink(
+      db,
+      run.id,
+      { environmentId: 'env-remote-stop', name: 'build-box', peerFingerprint: 'fp-stop' },
+      () => {}
+    )
+
+    reserveRemotePlacement(db, {
+      link,
+      taskId: 'task_remote_stop_1',
+      requestKey: 'req-stop-1',
+      creator: { kind: 'session', orcaSessionId: DEFAULT_CHAT_SESSION },
+      create: { spec: 'remote task stop' },
+      botConcurrency: policy
+    })
+    recordRemoteStart(db, {
+      conversationId: link.conversation_id,
+      taskId: 'task_remote_stop_1',
+      requestKey: 'req-stop-1',
+      dispatchId: 'ctx_remote_stop_1',
+      agent: 'codex'
+    })
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-alpha' })).toBe(1)
+
+    // Unanswered stop marks task_settled_here = 1 while stop_owed stays owed; slot stays occupied.
+    settleRemoteAttemptHere(db, 'ctx_remote_stop_1', 'stopped')
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-alpha' })).toBe(1)
+    expect(() =>
+      startWorker(db, { runId: run.id, spec: 'blocked during unanswered stop', botConcurrency: policy })
+    ).toThrow(OrchestrationError)
+
+    // Once the server confirms the worker stopped, the slot is freed.
+    recordRemoteDispatchState(db, 'ctx_remote_stop_1', {
+      status: 'cancelled',
+      worker_state: 'stopped',
+      last_failure: null,
+      agent: 'codex'
+    })
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-alpha' })).toBe(0)
+
+    // Abandoning an unreachable remote worker (task_settled_here = 2) frees the slot.
+    reserveRemotePlacement(db, {
+      link,
+      taskId: 'task_remote_stop_2',
+      requestKey: 'req-stop-2',
+      creator: { kind: 'session', orcaSessionId: DEFAULT_CHAT_SESSION },
+      create: { spec: 'remote task abandon' },
+      botConcurrency: policy
+    })
+    recordRemoteStart(db, {
+      conversationId: link.conversation_id,
+      taskId: 'task_remote_stop_2',
+      requestKey: 'req-stop-2',
+      dispatchId: 'ctx_remote_stop_2',
+      agent: 'codex'
+    })
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-alpha' })).toBe(1)
+    settleRemoteAttemptHere(db, 'ctx_remote_stop_2', 'abandoned')
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-alpha' })).toBe(0)
+  })
+
+  it('computes per-bot counts using Bot-filtered partial indexes without scanning worker history', () => {
     const { db } = openDb()
     const run = createTestRun(db, 'run-batch-counts')
     startWorker(db, {
@@ -603,68 +724,98 @@ describe('Per-Bot concurrent worker limit enforcement', () => {
       'bot-idle': 0
     })
 
-    const planRows = db.db
-      .prepare(
-        `EXPLAIN QUERY PLAN
-         WITH occupying_ids(id) AS (
-           SELECT w.dispatch_id AS id
-           FROM worker_dispatches w
-           WHERE w.state IN ('starting', 'ready', 'start_unknown', 'stopping', 'stop_unknown')
-             AND NOT EXISTS (
-               SELECT 1 FROM worker_terminal_resources r
-               WHERE r.owner_dispatch_id = w.dispatch_id
-                 AND r.release_state = 'released'
-             )
-           UNION
-           SELECT d.id
-           FROM dispatch_contexts d
-           WHERE d.status IN ('pending', 'dispatched')
-             AND NOT EXISTS (
-               SELECT 1 FROM worker_dispatches w WHERE w.dispatch_id = d.id
-             )
-           UNION
-           SELECT r.owner_dispatch_id AS id
-           FROM worker_terminal_resources r
-           WHERE r.release_state IN ('not_requested', 'retained', 'requested', 'releasing', 'unknown')
-             AND r.ownership_state = 'owned'
-           UNION
-           SELECT f.dispatch_id AS id
-           FROM federated_dispatches f
-           WHERE f.home_auto_release_at IS NOT NULL
-             AND f.home_auto_release_state = 'armed'
-         )
-         SELECT d.id FROM occupying_ids occ JOIN dispatch_contexts d ON d.id = occ.id`
+    const explain = (sql: string, ...params: (string | number | null)[]): string[] =>
+      db.db
+        .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+        .all(...params)
+        .flatMap((row) =>
+          row && typeof row === 'object' && 'detail' in row && typeof row.detail === 'string'
+            ? [row.detail]
+            : []
+        )
+
+    const localPlan = explain(
+      `WITH occupying_ids(id) AS (
+         SELECT w.dispatch_id AS id
+         FROM worker_dispatches w
+         WHERE w.state IN ('starting', 'ready', 'start_unknown', 'stopping', 'stop_unknown')
+           AND NOT EXISTS (
+             SELECT 1 FROM worker_terminal_resources r
+             WHERE r.owner_dispatch_id = w.dispatch_id
+               AND r.release_state = 'released'
+           )
+         UNION
+         SELECT d.id
+         FROM dispatch_contexts d
+         WHERE d.status IN ('pending', 'dispatched')
+           AND NOT EXISTS (
+             SELECT 1 FROM worker_dispatches w WHERE w.dispatch_id = d.id
+           )
+         UNION
+         SELECT r.owner_dispatch_id AS id
+         FROM worker_terminal_resources r
+         WHERE r.release_state = 'retained'
+           AND r.ownership_state = 'owned'
+           AND r.retained_reason IN ('user_kept', 'user_requested')
+       )
+       SELECT d.id FROM occupying_ids occ JOIN dispatch_contexts d ON d.id = occ.id WHERE d.bot_id = ?`,
+      'bot-a'
+    )
+    const remotePlacementPlan = explain(
+      `SELECT COUNT(*) AS count
+       FROM remote_placements p
+       JOIN remote_run_links l ON l.conversation_id = p.conversation_id AND l.state = 'open'
+       WHERE p.bot_id = ? AND p.state = 'reserved'`,
+      'bot-a'
+    )
+    const remoteDispatchPlan = explain(
+      `SELECT COUNT(*) AS count
+       FROM remote_dispatches rd
+       JOIN remote_run_links l ON l.conversation_id = rd.conversation_id AND l.state = 'open'
+       WHERE rd.bot_id = ?
+         AND rd.task_settled_here <> 2
+         AND (
+           (rd.worker_state IS NULL AND rd.status IN ('pending', 'dispatched'))
+           OR (rd.worker_state IS NOT NULL AND rd.worker_state NOT IN ('succeeded', 'failed', 'stopped', 'abandoned'))
+         )`,
+      'bot-a'
+    )
+
+    for (const planDetails of [localPlan, remotePlacementPlan, remoteDispatchPlan]) {
+      const unindexedTableScan = planDetails.filter(
+        (detail) => /\bSCAN (d|w|r|p|rd|l)\b/.test(detail) && !/\bUSING (COVERING )?INDEX\b/.test(detail)
       )
-      .all()
-    const planDetails = planRows.flatMap((row) =>
-      row && typeof row === 'object' && 'detail' in row && typeof row.detail === 'string'
-        ? [row.detail]
-        : []
-    )
-    // Every base table access (d, w, r, f) must use an index or partial index (no unindexed full table SCAN).
-    const unindexedTableScan = planDetails.filter(
-      (detail) => /\bSCAN (d|w|r|f)\b/.test(detail) && !/\bUSING (COVERING )?INDEX\b/.test(detail)
-    )
-    expect(unindexedTableScan).toEqual([])
-    expect(planDetails.some((detail) => /\bSCAN d\b/.test(detail))).toBe(false)
+      expect(unindexedTableScan).toEqual([])
+    }
+    expect(remotePlacementPlan.some((d) => d.includes('idx_remote_placements_bot_id'))).toBe(true)
+    expect(remoteDispatchPlan.some((d) => d.includes('idx_remote_dispatches_bot_id'))).toBe(true)
   })
 
-  it('migrates a v52 database to v53 across dispatch_contexts, remote_placements, and remote_dispatches', () => {
+  it('migrates a v52 database to v53 across dispatch_contexts, remote_placements, remote_dispatches, and peer_runs', () => {
     const { db, path } = openDb()
     expect(SCHEMA_VERSION).toBe(53)
     const run = createTestRun(db, 'pre-v53-run')
     const started = startWorker(db, { runId: run.id, spec: 'pre-upgrade worker' })
 
-    // Simulate a real v52 database where none of the three tables have bot_id columns or indexes.
+    // Simulate a real v52 database where none of the v53 columns or indexes exist.
     for (const index of [
       'idx_dispatch_bot_id',
       'idx_remote_placements_bot_id',
-      'idx_remote_dispatches_bot_id'
+      'idx_remote_placements_legacy_reserved',
+      'idx_remote_dispatches_bot_id',
+      'idx_remote_dispatches_legacy_active'
     ]) {
       db.db.exec(`DROP INDEX IF EXISTS ${index}`)
     }
-    for (const table of ['dispatch_contexts', 'remote_placements', 'remote_dispatches'] as const) {
-      db.db.exec(`ALTER TABLE ${table} DROP COLUMN bot_id`)
+    for (const [table, column] of [
+      ['dispatch_contexts', 'bot_id'],
+      ['remote_placements', 'bot_id'],
+      ['remote_dispatches', 'bot_id'],
+      ['peer_runs', 'bot_id'],
+      ['peer_runs', 'bot_label'],
+      ['peer_runs', 'bot_worker_limit']
+    ] as const) {
+      db.db.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`)
     }
     db.db.exec('PRAGMA user_version = 52')
     db.close()
@@ -673,6 +824,9 @@ describe('Per-Bot concurrent worker limit enforcement', () => {
     expect(reopened.db.hasColumn('dispatch_contexts', 'bot_id')).toBe(true)
     expect(reopened.db.hasColumn('remote_placements', 'bot_id')).toBe(true)
     expect(reopened.db.hasColumn('remote_dispatches', 'bot_id')).toBe(true)
+    expect(reopened.db.hasColumn('peer_runs', 'bot_id')).toBe(true)
+    expect(reopened.db.hasColumn('peer_runs', 'bot_label')).toBe(true)
+    expect(reopened.db.hasColumn('peer_runs', 'bot_worker_limit')).toBe(true)
     const row = reopened.db.getDispatchContextById(started.dispatch.id)
     expect(row).toBeDefined()
     expect(row?.bot_id).toBeNull()

@@ -4,11 +4,16 @@ import { Layers } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { botHostTarget } from '@/lib/bot-hosts'
+import { onBotsChanged } from '@/lib/bots-changed-window-event'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotWorkListResult } from '../../../../../shared/bots/bot-work-list'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
+
+/** While Bot settings are open and visible, keep the active worker count fresh. */
+const WORKER_COUNT_POLL_MS = 5_000
 
 function parseLimitDraft(raw: string): number | null | 'invalid' {
   const trimmed = raw.trim()
@@ -53,21 +58,42 @@ export function BotWorkersSettingsGroup({
       return
     }
     let cancelled = false
-    void callRuntimeRpc<BotWorkListResult>(botHostTarget(bot.hostId), 'bots.work.list', {
-      botId: bot.id
+    let inFlight = false
+    const refresh = (): void => {
+      if (cancelled || inFlight) {
+        return
+      }
+      inFlight = true
+      void callRuntimeRpc<BotWorkListResult>(botHostTarget(bot.hostId), 'bots.work.list', {
+        botId: bot.id
+      })
+        .then((result) => {
+          inFlight = false
+          if (!cancelled) {
+            setActiveWorkers(result.workerConcurrency?.active ?? null)
+          }
+        })
+        .catch(() => {
+          inFlight = false
+          if (!cancelled) {
+            setActiveWorkers(null)
+          }
+        })
+    }
+    refresh()
+    const unsubscribe = onBotsChanged(refresh, bot.hostId, {
+      botId: bot.id,
+      kinds: ['workers', 'bot']
     })
-      .then((result) => {
-        if (!cancelled) {
-          setActiveWorkers(result.workerConcurrency?.active ?? null)
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setActiveWorkers(null)
-        }
-      })
+    const stopPolling = installWindowVisibilityInterval({
+      run: refresh,
+      intervalMs: WORKER_COUNT_POLL_MS,
+      slowWhileUnfocused: true
+    })
     return () => {
       cancelled = true
+      unsubscribe()
+      stopPolling()
     }
   }, [bot.hostId, bot.id, bot.maxConcurrentWorkers, controlsOff])
 

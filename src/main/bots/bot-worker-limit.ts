@@ -12,6 +12,9 @@ import {
   type LegacyBotDispatchCandidate
 } from '../runtime/orchestration/db/worker-dispatch/bot-worker-concurrency'
 import { botOfSession } from './bot-session-tabs'
+import { peerBotScopeId, resolvePeerBotWorkerPolicy } from './bot-peer-worker-limit'
+
+export { peerBotScopeId }
 
 const MAX_ANCESTOR_HOPS = 12
 
@@ -41,13 +44,19 @@ function createBotLookup(runtime: BotLimitRuntime): BotLookup | null {
   if (list.length === 0) {
     return null
   }
+  const byWorkspace = (workspaceId: string | null | undefined): Bot | null =>
+    workspaceId
+      ? (botOfHomeWorkspace(list, workspaceId) ??
+          list.find((bot) => bot.folderWorkspaceId === workspaceId) ??
+          null)
+      : null
   return {
     byId: (botId) => list.find((bot) => bot.id === botId) ?? null,
     bySession: (sessionId) =>
       botOfSession(bots, sessionId) ?? list.find((bot) => bot.chatSessionId === sessionId) ?? null,
-    byWorkspace: (workspaceId) => botOfHomeWorkspace(list, workspaceId),
+    byWorkspace,
     byHandle: (handle) =>
-      botOfHomeWorkspace(list, runtime.getOrchestrationDispatchAuthority?.(handle)?.worktreeId)
+      byWorkspace(runtime.getOrchestrationDispatchAuthority?.(handle)?.worktreeId)
   }
 }
 
@@ -75,6 +84,7 @@ function resolveBotFromDispatchChain(
 ): Bot | null {
   const visited = new Set<string>()
   const queue = startIds.filter((id): id is string => Boolean(id))
+  const seenRunIds: string[] = []
   let hops = 0
 
   while (queue.length > 0 && hops < MAX_ANCESTOR_HOPS) {
@@ -116,7 +126,12 @@ function resolveBotFromDispatchChain(
         queue.push(parent)
       }
     }
-    const byRun = resolveBotFromRun(db, lookup, dispatch.run_id)
+    if (!seenRunIds.includes(dispatch.run_id)) {
+      seenRunIds.push(dispatch.run_id)
+    }
+  }
+  for (const runId of seenRunIds) {
+    const byRun = resolveBotFromRun(db, lookup, runId)
     if (byRun) {
       return byRun
     }
@@ -129,27 +144,18 @@ function resolveLegacyCandidateBotId(
   lookup: BotLookup,
   candidate: LegacyBotDispatchCandidate
 ): string | null {
-  if (candidate.creatorOrcaSessionId) {
-    const bySession = lookup.bySession(candidate.creatorOrcaSessionId)
-    if (bySession) {
-      return bySession.id
-    }
-  }
-  if (candidate.creatorHandle) {
-    const byHandle = lookup.byHandle(candidate.creatorHandle)
-    if (byHandle) {
-      return byHandle.id
-    }
-  }
-  const byAncestors = resolveBotFromDispatchChain(db, lookup, [
-    candidate.creatorDispatchId,
-    candidate.followUpOfDispatchId,
-    candidate.retryOfDispatchId
-  ])
-  if (byAncestors) {
-    return byAncestors.id
-  }
-  return resolveBotFromRun(db, lookup, candidate.runId)?.id ?? null
+  const bot =
+    (candidate.creatorDispatchId
+      ? resolveBotFromDispatchChain(db, lookup, [candidate.creatorDispatchId])
+      : null) ??
+    (candidate.creatorOrcaSessionId ? lookup.bySession(candidate.creatorOrcaSessionId) : null) ??
+    (candidate.creatorHandle ? lookup.byHandle(candidate.creatorHandle) : null) ??
+    resolveBotFromDispatchChain(db, lookup, [
+      candidate.followUpOfDispatchId,
+      candidate.retryOfDispatchId
+    ]) ??
+    resolveBotFromRun(db, lookup, candidate.runId)
+  return bot?.id ?? null
 }
 
 function resolveReuseTerminalAuthority(
@@ -167,13 +173,18 @@ function resolveReuseTerminalAuthority(
     terminalHandle,
     paneKey: authority.paneKey,
     processIncarnation: authority.processIncarnation,
-    hostScope: authority.hostScope ? JSON.stringify(authority.hostScope) : null
+    hostScope:
+      typeof authority.hostScope === 'string'
+        ? authority.hostScope
+        : authority.hostScope
+          ? JSON.stringify(authority.hostScope)
+          : null
   }
 }
 
 /**
  * Resolves the stable Bot owning a worker start or direct dispatch (across chats, projects, Runs,
- * and nested helpers) and builds the DB-enforced concurrency policy for that Bot.
+ * nested helpers, and peer-coordinated Runs) and builds the DB-enforced concurrency policy.
  */
 export function resolveBotWorkerConcurrencyPolicy(
   runtime: BotLimitRuntime,
@@ -190,13 +201,20 @@ export function resolveBotWorkerConcurrencyPolicy(
     reuseTerminalHandle?: string
   }
 ): BotWorkerConcurrencyPolicy | undefined {
+  const creatorDispatchId =
+    args.creatorDispatchId ?? db.resolveCreatorDispatchId(args.creator) ?? undefined
+  const reuseTerminal =
+    args.reuseTerminal ?? resolveReuseTerminalAuthority(runtime, args.reuseTerminalHandle)
+
+  const peerPolicy = resolvePeerBotWorkerPolicy(db, { ...args, creatorDispatchId, reuseTerminal })
+  if (peerPolicy) {
+    return peerPolicy
+  }
+
   const lookup = createBotLookup(runtime)
   if (!lookup) {
     return undefined
   }
-
-  const creatorDispatchId =
-    args.creatorDispatchId ?? db.resolveCreatorDispatchId(args.creator) ?? undefined
 
   // 1. Nested helper workers inherit the Bot that owns their parent Dispatch.
   let bot: Bot | null = creatorDispatchId
@@ -242,8 +260,7 @@ export function resolveBotWorkerConcurrencyPolicy(
     botLabel: bot.name || bot.folder || bot.id,
     limit: bot.maxConcurrentWorkers,
     resolveLegacyBotId: (candidate) => resolveLegacyCandidateBotId(db, lookup, candidate),
-    reuseTerminal:
-      args.reuseTerminal ?? resolveReuseTerminalAuthority(runtime, args.reuseTerminalHandle)
+    reuseTerminal
   }
 }
 

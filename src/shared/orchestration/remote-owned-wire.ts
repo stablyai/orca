@@ -9,7 +9,15 @@ export const RemoteOwnedPeerRun = lazyZodSchema(() =>
   z.object({
     runId: z.string().min(1).max(256),
     conversationId: z.string().min(1).max(256),
-    label: z.string().min(1).max(256)
+    label: z.string().min(1).max(256),
+    /** Bot attribution and concurrency limit from the coordinating host; older callers omit it. */
+    botConcurrency: z
+      .object({
+        botId: z.string().min(1).max(256),
+        botLabel: z.string().min(1).max(256).optional(),
+        limit: z.number().int().min(1).nullable().optional()
+      })
+      .optional()
   })
 )
 export type RemoteOwnedPeerRun = z.infer<typeof RemoteOwnedPeerRun>

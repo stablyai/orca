@@ -39,7 +39,7 @@ import {
 } from '../../db/remote-owned/remote-placement-hold'
 import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
-import { callRemoteOwnedServer } from './remote-owned-calls'
+import { callRemoteOwnedServer, wirePeerBotConcurrency } from './remote-owned-calls'
 import { resolveCrossMachineChildParent } from '../cross-machine-child-parent'
 import { adoptedTaskId, remoteForwardKey } from './remote-forward-caller'
 import {
@@ -172,20 +172,22 @@ export async function startRemoteOwnedWorker(
   const link = openRemoteRunLink(db, run.id, server, (handle, type) =>
     runtime.notifyMessageArrived(handle, type)
   )
+  const attribution = resolveStartBotAttribution(runtime, db, {
+    from: params.from,
+    callerSession: ctx.orchestrationCaller,
+    coordinator,
+    creatorDispatchId: helperCreator?.id,
+    retryOf: params.retryOf,
+    runId: run.id
+  })
+  const peerBotConcurrency = wirePeerBotConcurrency(attribution.botConcurrency)
   const { task, nothingSent, sendAttempt } = reserveRemotePlacement(db, {
     link,
     taskId,
     requestKey: forward.key,
     retryOf: params.retryOf,
     retriesAttemptHere: attemptHere !== undefined,
-    ...resolveStartBotAttribution(runtime, db, {
-      from: params.from,
-      callerSession: ctx.orchestrationCaller,
-      coordinator,
-      creatorDispatchId: helperCreator?.id,
-      retryOf: params.retryOf,
-      runId: run.id
-    }),
+    ...attribution,
     create: existingTask
       ? undefined
       : {
@@ -236,21 +238,15 @@ export async function startRemoteOwnedWorker(
           params: { ...baseParams, model, effort },
           timeoutMs: budgets.attachDeadlineMs,
           requestId: forward.key,
-          whileLink: ['open']
+          whileLink: ['open'],
+          botConcurrency: peerBotConcurrency
         })
     })
     receipt = called.result
     retryWarning = called.droppedWarning ?? retryWarning
   } catch (error) {
     settleUnansweredStart(
-      runtime,
-      link.conversation_id,
-      taskId,
-      forward.key,
-      error,
-      !existingTask,
-      nothingSent,
-      sendAttempt
+      runtime, link.conversation_id, taskId, forward.key, error, !existingTask, nothingSent, sendAttempt
     )
     throw nameRefusingComputer(inServerTerms(error, { server: server.name, forward }), server.name)
   }
