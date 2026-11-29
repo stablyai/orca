@@ -5,6 +5,10 @@ import type {
   PtyFencedTerminationOutcome
 } from '../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
 import type { TerminalHost } from '../terminal-host/terminal-host'
+import {
+  beginTerminalHostFencedTermination,
+  checkTerminalHostFencedTermination
+} from '../terminal-host/terminal-host-fenced-termination'
 import type { DaemonPtySpawnPreparations } from './daemon-pty-spawn-preparations'
 import type { DaemonSessionAttachments } from './daemon-session-attachments'
 
@@ -48,9 +52,20 @@ export async function handleDaemonFencedTermination(
   if (!payload.expectedIncarnationId) {
     return { outcome: 'refused', reason: 'unsupported' }
   }
+  const fences = {
+    id: payload.sessionId,
+    expectedIncarnationId: payload.expectedIncarnationId,
+    requireNoAgentOwner: payload.requireIdle === true || payload.requireNoAgentOwner === true,
+    requireUnattached: payload.requireUnattached === true
+  }
   const idleGuardStartedAt = payload.requireIdle ? Date.now() : undefined
   let idleShellPids: ReadonlySet<number> | undefined
   if (idleGuardStartedAt !== undefined) {
+    // An owner or viewer refuses on its own; inspecting first would report its work instead.
+    const checked = checkTerminalHostFencedTermination(fences, deps.host.fencedTerminationState)
+    if ('refusal' in checked) {
+      return checked.refusal
+    }
     try {
       const boundary = Number.isSafeInteger(payload.idleCheckSinceMs)
         ? payload.idleCheckSinceMs!
@@ -83,10 +98,7 @@ export async function handleDaemonFencedTermination(
     }
   }
   const request: PtyFencedTerminationRequest = {
-    id: payload.sessionId,
-    expectedIncarnationId: payload.expectedIncarnationId,
-    requireNoAgentOwner: payload.requireIdle === true || payload.requireNoAgentOwner === true,
-    requireUnattached: payload.requireUnattached === true,
+    ...fences,
     ...(idleGuardStartedAt === undefined
       ? {}
       : { requireIdle: true, idleCheckSinceMs: idleGuardStartedAt })
@@ -96,11 +108,11 @@ export async function handleDaemonFencedTermination(
     deps.attachments.clearInput(payload.sessionId)
   }
   const termination = idleShellPids
-    ? deps.host.beginFencedTermination(request, {
-        shellPids: idleShellPids,
-        onCommitting: clearPendingInput
+    ? beginTerminalHostFencedTermination(request, {
+        ...deps.host.fencedTerminationState,
+        idleEvidence: { shellPids: idleShellPids, onCommitting: clearPendingInput }
       })
-    : deps.host.beginFencedTermination(request)
+    : beginTerminalHostFencedTermination(request, deps.host.fencedTerminationState)
   if (!termination.accepted) {
     return termination.result
   }

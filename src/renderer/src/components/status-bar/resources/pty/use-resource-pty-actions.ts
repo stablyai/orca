@@ -183,11 +183,7 @@ export function useResourcePtyActions(inventory: ReturnType<typeof useResourceSe
             expectedIncarnationId: row.session.incarnationId,
             requireNoAgentOwner: protectAgent || row.session.agentOwnership === 'absent',
             requireUnattached: row.binding === 'unbound',
-            // A protected agent's terminal is refused for its owner, so an idle fence would only mask that reason.
-            ...(idleCheckSinceMs === undefined ||
-            (protectAgent && row.session.agentOwnership === 'present')
-              ? {}
-              : { requireIdle: true, idleCheckSinceMs })
+            ...(idleCheckSinceMs === undefined ? {} : { requireIdle: true, idleCheckSinceMs })
           }
         })
       }

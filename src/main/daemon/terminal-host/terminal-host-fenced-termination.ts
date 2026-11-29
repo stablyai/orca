@@ -18,34 +18,50 @@ export type FencedPosixIdleEvidence = {
   onCommitting: () => void
 }
 
+type FencedTerminationState = {
+  sessions: ReadonlyMap<string, Session>
+  pendingCreations: ReadonlyMap<string, unknown>
+  owners: ClaimedAgentPtyOwnerRegistry
+}
+
+/** The refusals that need no process inspection, so an idle check never masks an owner or viewer. */
+export function checkTerminalHostFencedTermination(
+  request: PtyFencedTerminationRequest,
+  deps: FencedTerminationState
+): { refusal: PtyFencedTerminationOutcome } | { session: Session } {
+  const session = deps.sessions.get(request.id)
+  if (!session || !session.isAlive) {
+    return { refusal: { outcome: 'already_exited' } }
+  }
+  if (session.incarnationId !== request.expectedIncarnationId) {
+    return { refusal: { outcome: 'refused', reason: 'replaced' } }
+  }
+  // Pending creates include claim reservation and promotion, before the owner is listed.
+  if (deps.pendingCreations.has(request.id)) {
+    return { refusal: { outcome: 'refused', reason: 'claimed' } }
+  }
+  if (request.requireNoAgentOwner && deps.owners.listForPty(request.id).length > 0) {
+    return { refusal: { outcome: 'refused', reason: 'claimed' } }
+  }
+  // Current mains check viewers themselves; this guards older mains and direct callers.
+  if (request.requireUnattached && session.hasAttachedClients) {
+    return { refusal: { outcome: 'refused', reason: 'attached' } }
+  }
+  return { session }
+}
+
 export function beginTerminalHostFencedTermination(
   request: PtyFencedTerminationRequest,
-  deps: {
-    sessions: ReadonlyMap<string, Session>
-    pendingCreations: ReadonlyMap<string, unknown>
-    owners: ClaimedAgentPtyOwnerRegistry
+  deps: FencedTerminationState & {
     kill: (id: string, options: { immediate: true; idleGuard?: PosixIdlePtyGuard }) => Promise<void>
     idleEvidence?: FencedPosixIdleEvidence
   }
 ): FencedTermination {
-  const session = deps.sessions.get(request.id)
-  if (!session || !session.isAlive) {
-    return { accepted: false, result: { outcome: 'already_exited' } }
+  const checked = checkTerminalHostFencedTermination(request, deps)
+  if ('refusal' in checked) {
+    return { accepted: false, result: checked.refusal }
   }
-  if (session.incarnationId !== request.expectedIncarnationId) {
-    return { accepted: false, result: { outcome: 'refused', reason: 'replaced' } }
-  }
-  // Pending creates include claim reservation and promotion, before the owner is listed.
-  if (deps.pendingCreations.has(request.id)) {
-    return { accepted: false, result: { outcome: 'refused', reason: 'claimed' } }
-  }
-  if (request.requireNoAgentOwner && deps.owners.listForPty(request.id).length > 0) {
-    return { accepted: false, result: { outcome: 'refused', reason: 'claimed' } }
-  }
-  // Current mains check viewers themselves; this guards older mains and direct callers.
-  if (request.requireUnattached && session.hasAttachedClients) {
-    return { accepted: false, result: { outcome: 'refused', reason: 'attached' } }
-  }
+  const { session } = checked
   const idleCheckSinceMs = request.idleCheckSinceMs ?? Date.now()
   if (request.requireIdle && session.getCommandActivity(idleCheckSinceMs) !== 'idle') {
     return { accepted: false, result: { outcome: 'refused', reason: 'running_work' } }

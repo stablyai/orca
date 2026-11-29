@@ -11,6 +11,8 @@ import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
 import { IDLE_FENCED_TERMINATION_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { createProcessTableSnapshotReader } from '../../../../shared/process-observation/tables/process-snapshot-cache'
 import { inspectSpawnFileChildProcessesFromRows } from '../../pty-subprocess/spawn-file-child-processes'
+import { ClaimedAgentPtyOwnerRegistry } from '../../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
+import type { AgentSessionOwnerBinding } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 
 function createMockSubprocess(): SubprocessHandle {
   let notifyExit: ((code: number) => void) | undefined
@@ -99,6 +101,39 @@ describe('fenced daemon kill protocol', () => {
     })
     expect(handle.forceKill).not.toHaveBeenCalled()
     await expect(harness.adapter.killFenced(request)).resolves.toEqual({ outcome: 'ended' })
+  })
+
+  it('refuses a listed agent owner before inspecting for running work', async () => {
+    const handle = createMockSubprocess()
+    harness = await startDaemonAdapterHarness(() => handle)
+    const created = await harness.adapter.spawn({ sessionId: 'pty', cols: 80, rows: 24 })
+    if (!created.incarnationId) {
+      throw new Error('Expected incarnation')
+    }
+    const owners = vi
+      .spyOn(ClaimedAgentPtyOwnerRegistry.prototype, 'listForPty')
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fence reads only how many owners are listed.
+      .mockImplementation((id) => (id === 'pty' ? [{} as AgentSessionOwnerBinding] : []))
+    try {
+      const inspect = vi.spyOn(harness.server.host, 'inspectProcess').mockResolvedValue({
+        foregroundProcess: 'claude',
+        hasChildProcesses: true,
+        runningWork: 'running'
+      })
+      await expect(
+        harness.adapter.killFenced({
+          id: 'pty',
+          expectedIncarnationId: created.incarnationId,
+          requireNoAgentOwner: true,
+          requireUnattached: false,
+          requireIdle: true
+        })
+      ).resolves.toEqual({ outcome: 'refused', reason: 'claimed' })
+      expect(inspect).not.toHaveBeenCalled()
+      expect(handle.forceKill).not.toHaveBeenCalled()
+    } finally {
+      owners.mockRestore()
+    }
   })
 
   it('requires confirmation for extra processes in an otherwise idle shell launch chain', () => {

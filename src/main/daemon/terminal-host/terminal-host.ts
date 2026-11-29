@@ -1,11 +1,6 @@
 import type { DaemonLaunchNoteChange } from '../protocol/daemon-launch-note-protocol'
 import { terminalSessionExitCode } from './terminal-host-returned-process'
 import { runTerminalCreation, type PendingTerminalCreation } from './terminal-creation-work'
-import {
-  beginTerminalHostFencedTermination,
-  type FencedPosixIdleEvidence
-} from './terminal-host-fenced-termination'
-import type { PtyFencedTerminationRequest } from '../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
 import type { Session } from '../sessions/session'
 import type { SessionInfo } from '../protocol/daemon-session-info'
 import type { TakePendingOutputResult } from '../protocol/daemon-rpc-contract'
@@ -82,6 +77,13 @@ export class TerminalHost {
     killedTombstones: this.killedTombstones
   }))
   private readonly agentSessionOwners = new ClaimedAgentPtyOwnerRegistry()
+  /** What a fenced end checks before it inspects processes or signals the terminal. */
+  readonly fencedTerminationState = {
+    sessions: this.sessions,
+    pendingCreations: this.pendingCreations,
+    owners: this.agentSessionOwners,
+    kill: (id: string, options: TerminalKillOptions) => this.kill(id, options)
+  }
   private readonly agentSessionGenerations = new TerminalHostAgentSessionGenerations()
   private readonly authorityGeneration = randomUUID()
   private observationEpoch = 0
@@ -193,19 +195,6 @@ export class TerminalHost {
 
   kill(sessionId: string, opts: TerminalKillOptions = {}): Promise<void> {
     return this.sessionTeardown.kill(sessionId, opts, this.killedTombstones)
-  }
-
-  beginFencedTermination(
-    request: PtyFencedTerminationRequest,
-    idleEvidence?: FencedPosixIdleEvidence
-  ) {
-    return beginTerminalHostFencedTermination(request, {
-      sessions: this.sessions,
-      pendingCreations: this.pendingCreations,
-      owners: this.agentSessionOwners,
-      kill: (id, options) => this.kill(id, options),
-      idleEvidence
-    })
   }
 
   // Reap the emulator so dead sessions do not retain scrollback for the daemon’s lifetime.
