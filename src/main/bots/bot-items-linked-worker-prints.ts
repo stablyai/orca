@@ -48,6 +48,7 @@ const PRINT_SQL = `SELECT j.key AS i,
   || char(30) || ifnull((SELECT ${rowPrint('t', TASK_COLUMNS)} FROM dispatch_contexts td JOIN tasks t ON t.id = td.task_id WHERE td.id = json_extract(j.value, '$.d')), '-')
   || char(30) || EXISTS(SELECT 1 FROM dispatch_contexts f WHERE f.follow_up_of_dispatch_id = json_extract(j.value, '$.d'))
   || char(30) || EXISTS(SELECT 1 FROM federated_dispatches fd WHERE fd.dispatch_id = json_extract(j.value, '$.d')) AS print,
+  EXISTS(SELECT 1 FROM dispatch_contexts f WHERE f.follow_up_of_dispatch_id = json_extract(j.value, '$.d')) AS has_follow_up,
   (SELECT reason FROM worker_dock_facts WHERE dispatch_id = json_extract(j.value, '$.d')) AS reason
   FROM json_each(?) j`
 
@@ -59,7 +60,7 @@ export function printKey(kept: PrintedRows): string {
 export function readPrints(
   db: OrchestrationDb,
   kept: readonly PrintedRows[]
-): Map<string, { print: number; reason: string | null }> {
+): Map<string, { print: number; reason: string | null; hasFollowUp: boolean }> {
   const keys = [...new Set(kept.map(printKey))]
   if (keys.length === 0) {
     return new Map()
@@ -70,12 +71,13 @@ export function readPrints(
   })
   try {
     const rows = db.db.prepare(PRINT_SQL).all(JSON.stringify(asked))
-    const prints = new Map<string, { print: number; reason: string | null }>()
+    const prints = new Map<string, { print: number; reason: string | null; hasFollowUp: boolean }>()
     for (const row of rows) {
       if (typeof row.print === 'string') {
         prints.set(keys[Number(row.i)], {
           print: hashText(row.print),
-          reason: typeof row.reason === 'string' ? row.reason : null
+          reason: typeof row.reason === 'string' ? row.reason : null,
+          hasFollowUp: Number(row.has_follow_up) === 1
         })
       }
     }
