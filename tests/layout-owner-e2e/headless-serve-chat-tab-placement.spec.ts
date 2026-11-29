@@ -7,17 +7,16 @@ import { HOST_TERMINAL_SURFACE_SEPARATOR } from '../../src/shared/workspace-layo
 import { expect, test } from './helpers/orca-app'
 import { launchHeadlessPairedRuntimeHost } from './helpers/headless-paired-runtime-host'
 import { readServerLayout } from './helpers/paired-desktop-server-layout'
-import { knownSwitchOnFailure } from './helpers/layout-owner-known-failure'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../src/shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import { pairedRuntimeConnectionFromOffer } from '../../src/shared/remote-runtime/pairing/paired-runtime-connection'
+import { decodePairingOffer } from '../../src/shared/remote-runtime/pairing/pairing'
+import { sendRemoteRuntimeRequestOnSocket } from '../../src/shared/remote-runtime/requests/remote-runtime-request-socket'
 import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
 
 test.describe('a chat a paired client creates lands where it asked', () => {
   test.skip(!LAYOUT_OWNER_SWITCH_ON, 'Needs the layout-owner path (ORCA_LAYOUT_OWNER=main)')
 
   test('between two terminals, after the one the client named', async ({ testRepoPath }) => {
-    // Fails switch-on on the Linux lane (passes switch-off there, and on darwin).
-    if (process.platform === 'linux') {
-      knownSwitchOnFailure('C7')
-    }
     test.setTimeout(180_000)
     const host = await launchHeadlessPairedRuntimeHost()
     try {
@@ -60,7 +59,10 @@ test.describe('a chat a paired client creates lands where it asked', () => {
         .toEqual([first, second])
 
       const sessionId = createStructuredAgentSessionId('claude', randomUUID)
-      await host.client.call(
+      // As a paired desktop sends it: its capabilities make the create at rest, so no agent CLI
+      // has to be installed on the host (CI has none) for the chat's tab to be placed.
+      const created = await sendRemoteRuntimeRequestOnSocket<{ ok: boolean }>(
+        pairedRuntimeConnectionFromOffer(decodePairingOffer(host.offer.pairingUrl)),
         'agentSession.create',
         structuredAgentSessionCreateParams({
           sessionId,
@@ -68,8 +70,16 @@ test.describe('a chat a paired client creates lands where it asked', () => {
           agent: 'claude',
           tabPlacement: { groupId, afterTabId: first },
           randomUuid: randomUUID
-        })
+        }),
+        30_000,
+        undefined,
+        undefined,
+        undefined,
+        ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
+        undefined,
+        undefined
       )
+      expect(created.ok && created.result).toMatchObject({ ok: true })
 
       const chatTabId = structuredAgentSessionTabId(sessionId)
       await expect

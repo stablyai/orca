@@ -20,6 +20,7 @@ import { diffTabRow, editorTabRow } from './old-client-session-editor-rows'
 import { agentSessionRowId, publishedTabOrderId, terminalRowId } from './old-client-session-row-ids'
 import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-tree'
 import { groupsInLayoutOrder } from './old-client-group-order'
+import { resolveGroupTab } from '../client-views/workspace-layout-views'
 import type { DesktopLayoutView, LayoutContentFacts } from '../persistence/workspace-layout-beside'
 import type {
   LayoutContentTab,
@@ -64,13 +65,21 @@ export function projectSessionTabs(
   facts: SessionTabsFacts,
   generatedTitlesEnabled: boolean,
   /** A client's live view, laid over the saved one (workspace-layout-reported-view.ts). */
-  reported?: ReportedWorkspaceView
+  reported?: ReportedWorkspaceView,
+  /** The rows last published under this view: a group it never picked a tab in keeps the one shown. */
+  shown?: Pick<ProjectedSessionTabs, 'tabGroups'>
 ): ProjectedSessionTabs {
   if (reported) {
     view = withReportedView(view, key, workspace, reported)
   }
   const activeGroupId = resolveActiveGroupId(workspace, view.activeGroupIdByWorktree?.[key])
-  const groupViews = view.groups[key] ?? {}
+  const byId = new Map(workspace.tabs.map((tab) => [tab.id, tab]))
+  const groupViews = Object.fromEntries(
+    workspace.groups.map((group) => [
+      group.id,
+      groupSelection(group, view.groups[key]?.[group.id], byId, shown)
+    ])
+  )
   const scope: Scope = {
     key,
     workspace,
@@ -80,7 +89,6 @@ export function projectSessionTabs(
     ...(reported?.editorFiles ? { reportedEditorFiles: reported.editorFiles } : {}),
     activeTabId: activeGroupId ? (groupViews[activeGroupId]?.activeTabId ?? null) : null
   }
-  const byId = new Map(workspace.tabs.map((tab) => [tab.id, tab]))
   const tabs: RuntimeMobileSessionSnapshotTab[] = []
   const tabGroups: RuntimeMobileSessionTabGroup[] = []
   for (const group of groupsInLayoutOrder(workspace)) {
@@ -127,6 +135,30 @@ export function projectSessionTabs(
   }
 }
 
+/** The view's pick, else its most recent surviving tab, else the tab last shown, else the first
+ *  (the read fallback a window restores with). A windowless host has no view writer, so without
+ *  the shown tab its pick would move when a pin or move reorders the group. */
+function groupSelection(
+  group: WorkspaceLayout['groups'][number],
+  recorded: { activeTabId: string | null; recentTabIds?: string[] } | undefined,
+  byId: ReadonlyMap<string, LayoutTab>,
+  shown: Pick<ProjectedSessionTabs, 'tabGroups'> | undefined
+): { activeTabId: string | null; recentTabIds: string[] } {
+  const resolved = resolveGroupTab(group.tabOrder, recorded)
+  const picked = recorded?.activeTabId && group.tabOrder.includes(recorded.activeTabId)
+  if (picked || resolved.recentTabIds.length > 0) {
+    return resolved
+  }
+  const shownId = shown?.tabGroups?.find((entry) => entry.id === group.id)?.activeTabId
+  const kept = shownId
+    ? group.tabOrder.find((id) => {
+        const tab = byId.get(id)
+        return tab !== undefined && publishedTabOrderId(tab) === shownId
+      })
+    : undefined
+  return kept ? { ...resolved, activeTabId: kept } : resolved
+}
+
 /** The workspace's saved view with each fact the report names in its place. Holds only this workspace's
  *  entries, which is all a projection reads, so a large partition's maps are not copied per workspace. */
 function withReportedView(
@@ -164,10 +196,13 @@ function resolveActiveGroupId(
   workspace: WorkspaceLayout,
   saved: string | undefined
 ): string | null {
-  if (saved && workspace.groups.some((group) => group.id === saved)) {
+  // An empty group is main's alone: older clients never see one.
+  const shown = (id: string) =>
+    workspace.groups.some((group) => group.id === id && group.tabOrder.length > 0)
+  if (saved && shown(saved)) {
     return saved
   }
-  return groupsInLayoutOrder(workspace)[0]?.id ?? null
+  return groupsInLayoutOrder(workspace).find((group) => shown(group.id))?.id ?? null
 }
 
 function projectTab(tab: LayoutTab, scope: Scope): RuntimeMobileSessionSnapshotTab[] {

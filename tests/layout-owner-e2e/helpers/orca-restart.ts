@@ -1,6 +1,4 @@
-import { closeHoldingMainStartedPanes } from './main-started-pane-spawn-oracle'
 // Retain one isolated user-data directory across launches; the ordinary per-test fixture deletes it on close.
-
 import {
   _electron as electron,
   expect,
@@ -19,6 +17,8 @@ export { launchOwnedBrowserForE2E } from './browser-sidecar-launch'
 import { getE2ECompletedOnboardingProfile } from './e2e-completed-onboarding-profile'
 import { getOrcaElectronLaunchArgs } from './electron-launch-args'
 import { expectAppTookLayoutOwner } from './layout-owner-build'
+import { forwardElectronProcessLogs } from './orca-app'
+import { closeHoldingMainStartedPanes } from './main-started-pane-spawn-oracle'
 import { retryTransientMainEvaluate } from './electron-main-evaluate-retry'
 import { cleanupE2EDaemons, closeElectronAppForE2E } from './electron-process-shutdown'
 import {
@@ -154,6 +154,7 @@ export function createRestartSession(
         ORCA_E2E_RUNTIME_WS_PORT: String(runtimeWsPort)
       }
     })
+    forwardElectronProcessLogs(app, testInfo)
     // Attach before firstWindow or daemon-guard/plugin startup logs may already be gone.
     if (options?.onStderr) {
       const onStderr = options.onStderr
@@ -180,9 +181,8 @@ export function createRestartSession(
     }
   }
 
-  const close = async (app: ElectronApplication): Promise<void> => {
-    await closeHoldingMainStartedPanes(app, () => closeElectronAppForE2E(app))
-  }
+  const close = (app: ElectronApplication): Promise<void> =>
+    closeHoldingMainStartedPanes(app, () => closeElectronAppForE2E(app))
 
   // Startup refusals exit before a renderer exists; capture their output from process creation.
   const launchUntilExit = async (executablePath: string): Promise<ProcessResult> => {
@@ -203,10 +203,9 @@ export function createRestartSession(
   }
 
   const dispose = async (app?: ElectronApplication): Promise<void> => {
+    const daemons = { cleanupDaemonsForUserDataDir: userDataDir }
     await (app
-      ? closeHoldingMainStartedPanes(app, () =>
-          closeElectronAppForE2E(app, { cleanupDaemonsForUserDataDir: userDataDir })
-        )
+      ? closeHoldingMainStartedPanes(app, () => closeElectronAppForE2E(app, daemons))
       : cleanupE2EDaemons(userDataDir))
     if (process.env.ORCA_E2E_PRESERVE_RESTART_PROFILE === '1') {
       console.log(`[e2e] Preserved restart profile at ${userDataDir}`)

@@ -12,7 +12,10 @@ import type {
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
+import type {
+  LayoutTab,
+  WorkspaceLayout
+} from '../../../../shared/workspace-layout/workspace-layout-model'
 import { projectRuntimeSurfaces } from '../records/runtime-leaf-record-projection'
 import { bindingOf } from './pane-live-facts'
 import type { ProjectedWorkspace } from './projected-workspaces-by-worktree'
@@ -225,4 +228,22 @@ export function sessionRowInputs(
 
 export function sameItems(left: readonly unknown[] | null, right: readonly unknown[]): boolean {
   return left?.length === right.length && left.every((item, index) => item === right[index])
+}
+
+/** A local workspace's terminal tab left in a server's partition that no owner partition holds. */
+export function spilledTerminalTab(
+  workspace: WorkspaceLayout,
+  tab: LayoutTab,
+  held: { tabIds: ReadonlySet<string>; ptyIds: ReadonlySet<string> },
+  isForeignBinding: (ptyId: string) => boolean
+): boolean {
+  return (
+    tab.kind === 'terminal' &&
+    !held.tabIds.has(tab.entityId) &&
+    !collectLayoutLeafIdsInOrder(tab.panes.root).some((leafId) => {
+      const ptyId = workspace.leaves?.[leafId]?.ptyId
+      // A terminal a paired server runs is that server's, not a local tab an older build spilled.
+      return ptyId !== undefined && (held.ptyIds.has(ptyId) || isForeignBinding(ptyId))
+    })
+  )
 }

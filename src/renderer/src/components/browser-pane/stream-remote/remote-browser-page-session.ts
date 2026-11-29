@@ -192,14 +192,10 @@ export class RemoteBrowserPageSession {
     }
     const existingHandle = this.deps.readStoredHandle()
     if (existingHandle?.environmentId !== token.environmentId) {
-      // Switch point: a frame-drawn host tab has no handle, but its row id is the host's page id.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        const adopted = await this.adoptHostPage(token)
-        if (adopted !== undefined) {
-          return adopted
-        }
-      }
-      return this.createRemotePage(token)
+      // Switch point: a frame-drawn host tab has no handle, but its row id is the host's page id; any other row creates.
+      const row = token.tabId && this.deps.frameDrawnServerTab?.(token.environmentId, token.tabId)
+      const adopted = ORCA_LAYOUT_OWNER_IS_MAIN && row ? await this.adoptHostPage(token) : undefined
+      return adopted !== undefined ? adopted : this.createRemotePage(token)
     }
     tokens.setRemotePage(existingHandle.remotePageId)
     try {

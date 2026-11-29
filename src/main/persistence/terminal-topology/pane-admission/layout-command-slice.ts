@@ -1,5 +1,5 @@
 // The ids a layout command names, so main loads only the workspaces it can read. Null keeps a whole-partition load:
-// a command that reads ids the slice does not tie (browser pages, editor files, live terminals) or several workspaces.
+// a command that reads ids the slice does not tie (browser pages, renamed editor files, live terminals) or several workspaces.
 
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
@@ -12,7 +12,7 @@ import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persist
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceLayoutModel } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { PartitionEditorViews } from '../../loading-store/workspace-sessions/layout-editor-views'
+import type { PartitionHeldLayout } from '../../loading-store/workspace-sessions/held-layouts'
 import { patchSlicedSession } from './pane-admission-change'
 import { loadPaneCommandSlice, type PaneCommandIds } from './pane-admission-slice-load'
 
@@ -25,6 +25,7 @@ function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
     case 'setPaneRatios':
       return { workspace, tabIds: [command.tabId], leafIds: [] }
     case 'renamePane':
+    case 'setPaneGrid':
     case 'closePane':
     case 'setChatPane':
       return { workspace, tabIds: [command.tabId], leafIds: [command.leafId ?? undefined] }
@@ -39,7 +40,15 @@ function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
     case 'splitGroup':
       return { workspace, tabIds: [command.tabId], leafIds: [], groupIds: [command.besideGroupId] }
     case 'setGroupRatios':
+    case 'closeEmptyGroup':
       return { workspace, tabIds: [], leafIds: [] }
+    case 'createEmptyGroup':
+      return {
+        workspace,
+        tabIds: [],
+        leafIds: [],
+        groupIds: [command.groupId, command.split.besideGroupId, command.split.besideLastGroupId]
+      }
     case 'createTerminalTab':
       return command.adopt
         ? null
@@ -49,6 +58,16 @@ function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
             leafIds: [command.leafId],
             groupIds: [command.groupId, command.split?.besideGroupId]
           }
+    // An editor open reads its own workspace's files and checks its drawn id against every workspace's tabs.
+    case 'openEditorTab':
+      return {
+        workspace,
+        tabIds: [command.tabId],
+        leafIds: [],
+        groupIds: [command.groupId, command.split?.besideGroupId, command.split?.besideLastGroupId]
+      }
+    case 'promotePreviewTab':
+      return { workspace, tabIds: [command.tabId], leafIds: [] }
     case 'applyDefaultTabs':
     case 'closeBrowserPage':
     case 'movePaneToNewTab':
@@ -56,17 +75,14 @@ function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
     case 'openAgentSessionTab':
     case 'openBrowserPage':
     case 'openBrowserTab':
-    case 'openEditorTab':
     case 'openRoomTab':
     case 'openSimulatorTab':
-    case 'promotePreviewTab':
     case 'releasePaneTerminal':
     case 'renameEditorFiles':
     case 'replaceTabContent':
     case 'restartPane':
     case 'setBrowserTabProfile':
     case 'setDefaultTabsApplied':
-    case 'setPaneGrid':
     case 'sleep':
     case 'startPane':
     case 'wake':
@@ -81,8 +97,14 @@ export function loadLayoutCommand(
   command: LayoutCommand,
   context: WorkspaceLayoutLoadContext
 ): { loaded: LoadedWorkspaceLayout; sliced: boolean } {
-  const ids = ORCA_LAYOUT_OWNER_IS_MAIN ? layoutCommandSliceIds(command) : null
-  const slice = ids ? loadPaneCommandSlice(hostId, session, ids, context) : null
+  // A lone chooser's workspace has no saved record for a slice to name; others' slices never load one.
+  const ids =
+    ORCA_LAYOUT_OWNER_IS_MAIN && !context.emptyGroupKeys?.().includes(command.workspace)
+      ? layoutCommandSliceIds(command)
+      : null
+  const slice = ids
+    ? loadPaneCommandSlice(hostId, session, ids, { ...context, emptyGroupKeys: () => [] })
+    : null
   return slice
     ? { loaded: slice.loaded, sliced: true }
     : { loaded: loadWorkspaceLayoutWithoutReport(hostId, session, context), sliced: false }
@@ -99,11 +121,11 @@ export function slicedRecords(
 
 /** The partition's views with the sliced workspaces' replaced by the command's. */
 export function withSliceViews(
-  views: PartitionEditorViews,
+  views: PartitionHeldLayout,
   slice: WorkspaceLayoutModel,
-  changed: PartitionEditorViews
-): PartitionEditorViews {
-  const next: Record<string, PartitionEditorViews[string]> = { ...views }
+  changed: PartitionHeldLayout
+): PartitionHeldLayout {
+  const next: Record<string, PartitionHeldLayout[string]> = { ...views }
   for (const key of Object.keys(slice.workspaces)) {
     delete next[key]
   }

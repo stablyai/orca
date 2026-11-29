@@ -46,3 +46,34 @@ describe('which desktop-hosted browser tabs a frame build draws', () => {
     ])
   })
 })
+
+describe('a split group another desktop’s own tab alone fills', () => {
+  it('goes from the frame, while a genuinely empty split group stays', () => {
+    const first = { type: 'openBrowserTab', workspace: WS, pageId: 'server-page' } as const
+    const g1 = build(testContext(), [first]).model.workspaces[WS]!.groups[0]!.id
+    const { model } = build(testContext(), [
+      first,
+      {
+        type: 'openBrowserTab',
+        workspace: WS,
+        pageId: 'a-own-page',
+        groupId: 'a-group',
+        split: { besideGroupId: g1, direction: 'right' },
+        clientHost: { browserHostClientId: 'host-a', desktopOnly: true, savedAt: 1 }
+      },
+      {
+        type: 'createEmptyGroup',
+        workspace: WS,
+        groupId: 'empty',
+        split: { besideGroupId: g1, direction: 'down' }
+      }
+    ])
+    const layout = publishWorkspaceLayout(model.workspaces[WS]!, LOCAL_EXECUTION_HOST_ID)
+    const drawn = withoutOtherDesktopsOwnTabs(layout, 'host-b')
+    expect(drawn.groups.map((group) => group.id)).toEqual(
+      layout.groups.map((group) => group.id).filter((id) => id !== 'a-group')
+    )
+    expect(JSON.stringify(drawn.groupLayout)).not.toContain('a-group')
+    expect(JSON.stringify(drawn.groupLayout)).toContain('empty')
+  })
+})

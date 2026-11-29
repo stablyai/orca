@@ -35,9 +35,10 @@ import { heldTabAdmission } from './held-tab-pane-admission'
 import { loadPaneChange } from './pane-admission-change'
 import { loadLayoutCommand, slicedRecords, withSliceViews } from './layout-command-slice'
 import {
-  editorViewsOfModel,
-  type PartitionEditorViews
-} from '../../loading-store/workspace-sessions/layout-editor-views'
+  heldLayoutLoadContext,
+  heldLayoutOfModel,
+  type PartitionHeldLayout
+} from '../../loading-store/workspace-sessions/held-layouts'
 
 export type TerminalPaneAdmission =
   | (CommandOf<'createTerminalTab'> & { tabId: string; leafId: string })
@@ -50,7 +51,7 @@ export type TerminalPaneAdmissionOutcome = 'admitted' | 'exists' | LayoutRefusal
 export type PaneLayoutChange<T> = {
   value: T
   session: WorkspaceSessionState | null
-  views?: PartitionEditorViews
+  views?: PartitionHeldLayout
   /** Run after persistence; never expose effects in replies. */
   effects?: LayoutEffects
   /** The workspaces whose layout the change replaced; absent means any. */
@@ -119,11 +120,11 @@ export function applyCommandToSession(
   session: WorkspaceSessionState,
   command: LayoutCommand,
   /** In-memory views absent from saved sessions. */
-  views?: PartitionEditorViews,
+  views?: PartitionHeldLayout,
   live: LayoutLiveContext = {}
 ): PaneLayoutChange<LayoutApplyOutcome> {
   const context = views
-    ? { ...nameBasedLoadContext(), editorViewsOf: (key: string) => views[key] }
+    ? { ...nameBasedLoadContext(), ...heldLayoutLoadContext(views) }
     : nameBasedLoadContext()
   const { loaded, sliced } = loadLayoutCommand(hostId, session, command, context)
   const taken = takenIds(loaded.layout, command)
@@ -201,13 +202,15 @@ function applyToSession(
     now: Date.now,
     droppedLeafReason: 'live-edit'
   })
+  // An unchanged model writes, publishes and reloads nothing; its effects (a live start) still run.
+  const changed = applied.ok && applied.model !== loaded.layout
   return applied.ok
     ? {
         value: { ok: true, result: applied.result },
-        session: write(saveWorkspaceLayout({ ...loaded, layout: applied.model })),
+        session: changed ? write(saveWorkspaceLayout({ ...loaded, layout: applied.model })) : null,
         effects: applied.effects,
         workspaces: replacedWorkspaces(loaded.layout, applied.model),
-        ...(keepsViews ? { views: editorViewsOfModel(applied.model) } : {})
+        ...(keepsViews && changed ? { views: heldLayoutOfModel(applied.model) } : {})
       }
     : { value: { ok: false, code: applied.code }, session: null }
 }

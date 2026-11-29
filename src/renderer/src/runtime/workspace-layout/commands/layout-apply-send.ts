@@ -62,6 +62,8 @@ export type WindowLayoutCommand =
       isPinned?: boolean
     }
   | { type: 'splitGroup'; tabId: string; besideGroupId: string; direction: GroupSide }
+  | { type: 'createEmptyGroup'; groupId: string; split: NewGroupSplit }
+  | { type: 'closeEmptyGroup'; groupId: string }
   | { type: 'setGroupRatios'; ratios: SplitRatioIntent[] }
   | { type: 'closeTabs'; tabIds: [string]; recordClose?: 'user' | 'cleanup' }
   | ({ type: 'renameTab'; tabId: string } & TabTitle)
@@ -179,6 +181,8 @@ export type LayoutApplyHandlers = {
   apply: (result: LayoutCommandResult, origin: LayoutApplyOrigin) => void
   asToday: () => void
   refused?: (code: WindowRefusalCode) => void
+  /** Main replied over RPC; its matching frame may still be awaited. */
+  replied?: () => void
   /** The window already drew the change: frames keep its tabs as drawn until the answer is in. */
   drawn?: true
   /** The local call that applies it, when not `layout.apply` (a new tab main also starts). */
@@ -222,12 +226,18 @@ export function sendLayoutApply(
       release()
     }
   }
+  const onReplied = handlers.replied
+    ? () => {
+        replied()
+        handlers.replied?.()
+      }
+    : replied
   callLayoutApply(
     target,
     worktreeId,
     server?.command ?? command,
     answer,
-    replied,
+    onReplied,
     server ? undefined : handlers.call
   )
   return true

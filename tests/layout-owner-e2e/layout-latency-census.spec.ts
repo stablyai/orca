@@ -4,6 +4,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { loadavg } from 'node:os'
 import path from 'node:path'
+import type { CDPSession } from '@stablyai/playwright-test'
 import { test, expect } from './helpers/orca-app'
 import { TEST_REPO_PATH_FILE } from './global-setup'
 import { attachRepoAndOpenTerminal, createRestartSession } from './helpers/orca-restart'
@@ -44,6 +45,7 @@ test('layout latency per action', async (// oxlint-disable-next-line no-empty-pa
   let launchMs = 0
   let worktreeCount = 0
   let seedMs = 0
+  let seededAfterRelaunch = 0
   let loop: unknown = null
   const errors = new Set<string>()
   const loadStart = loadavg()
@@ -113,6 +115,37 @@ test('layout latency per action', async (// oxlint-disable-next-line no-empty-pa
           { timeout: 600_000 }
         )
         .toBeGreaterThanOrEqual(SEEDED_TAB_WORKSPACES)
+      // Main has committed every seeded create once a later command round-trips (it applies them in order).
+      if (LAYOUT_OWNER_SWITCH_ON) {
+        await page.evaluate(async () => {
+          const s = window.__store!.getState()
+          const reply = await window.api.runtime.call({
+            method: 'layout.apply',
+            params: {
+              command: {
+                type: 'renameTab',
+                workspace: s.activeWorktreeId,
+                tabId: s.activeTabId,
+                kind: 'custom',
+                title: null
+              }
+            }
+          })
+          const applied =
+            reply &&
+            typeof reply === 'object' &&
+            'ok' in reply &&
+            reply.ok === true &&
+            'result' in reply &&
+            reply.result !== null &&
+            typeof reply.result === 'object' &&
+            'ok' in reply.result &&
+            reply.result.ok === true
+          if (!applied) {
+            throw new Error(`seed drain layout.apply failed: ${JSON.stringify(reply)}`)
+          }
+        })
+      }
       seedMs = Date.now() - seed0
       await page.waitForTimeout(5_000)
       // Measure a profile loaded from disk, as a long-used one is (not one built live this run).
@@ -122,6 +155,12 @@ test('layout latency per action', async (// oxlint-disable-next-line no-empty-pa
       await waitForSessionReady(page)
       await page.evaluate((id) => window.__store!.getState().setActiveWorktree(id), worktreeId)
       await waitForActiveTerminalManager(page, 60_000)
+      seededAfterRelaunch = await page.evaluate(
+        () =>
+          Object.values(window.__store!.getState().tabsByWorktree).filter(
+            (tabs) => (tabs?.length ?? 0) > 0
+          ).length
+      )
     }
     worktreeCount = worktrees.length
     const other = worktrees.find((id) => id !== worktreeId)!
@@ -163,71 +202,161 @@ test('layout latency per action', async (// oxlint-disable-next-line no-empty-pa
         ;(samples[name] ??= []).push(+ms.toFixed(2))
       }
     }
-    // Main's event-loop delay over the timed actions, from the app's own e2e probe.
-    const loopFrom = Date.now()
-    for (let i = 0; i < SAMPLES; i++) {
-      record('newTab', await timed(page, 'newTab', null), i)
-      await page.keyboard.press('Escape').catch(() => {})
-      record('split', await timed(page, 'split', null), i)
-      await page.waitForTimeout(150)
-      record('closePane', await timed(page, 'closePane', null), i)
-      const tabIds = await page.evaluate(
-        (id) =>
-          (window.__store!.getState().tabsByWorktree[id] ?? [])
-            .map((tab: { id: string }) => tab.id)
-            .slice(0, 2),
-        worktreeId
-      )
-      record('tabSwitch', await timed(page, 'tabSwitch', { ids: tabIds }), i)
-      record(
-        'reorder',
-        await timed(page, 'reorder', null).catch((e: Error) => {
-          errors.add(String(e.message).slice(0, 200))
-          return Number.NaN
-        }),
-        i
-      )
-      record('rename', await timed(page, 'rename', null), i)
-      record(
-        'openFile',
-        await timed(page, 'openFile', { filePath: file, firstLine }).catch((e: Error) => {
-          errors.add(String(e.message).slice(0, 200))
-          return Number.NaN
-        }),
-        i
-      )
-      await page.evaluate((filePath) => {
-        const s = window.__store!.getState()
-        for (const f of s.openFiles.filter((f: { filePath: string }) => f.filePath === filePath)) {
-          s.closeFile(f.id)
-        }
-      }, file)
-      await page.evaluate((id) => window.__store!.getState().setActiveWorktree(id), worktreeId)
-      await page.waitForTimeout(100)
-      // Workspace switch away and back; time the switch into a workspace with a drawn terminal.
-      record(
-        'workspaceSwitch',
-        await timed(page, 'workspaceSwitch', { ids: [worktreeId, other] }).catch((e: Error) => {
-          errors.add(String(e.message).slice(0, 200))
-          return Number.NaN
-        }),
-        i
-      )
-      await page.evaluate((id) => window.__store!.getState().setActiveWorktree(id), worktreeId)
-      await page.waitForTimeout(150)
-      // Keep the tab count bounded: close the tab newTab made.
-      await page.evaluate((id) => {
-        const s = window.__store!.getState()
-        const tabs = s.tabsByWorktree[id] ?? []
-        if (tabs.length > 3) {
-          s.closeTab?.(tabs.at(-1)!.id)
-        }
-      }, worktreeId)
-      await page.waitForTimeout(150)
+    // Optional CPU profiles of main and the window over the timed actions (post-warmup only).
+    let mainProfilerStarted = false
+    let rendererProfiler: CDPSession | null = null
+    let loopFrom: number | null = null
+    const startProfilers = async (): Promise<void> => {
+      if (env.ORCA_LAYOUT_LATENCY_PROFILE) {
+        await launched.app.evaluate(async () => {
+          const inspector = process.getBuiltinModule('node:inspector')
+          const session = new inspector.Session()
+          session.connect()
+          const post = (method: string) =>
+            new Promise<unknown>((resolve, reject) =>
+              session.post(method, (error, result) => (error ? reject(error) : resolve(result)))
+            )
+          await post('Profiler.enable')
+          await post('Profiler.start')
+          const stop = async (): Promise<string> => {
+            try {
+              const stopped = await post('Profiler.stop')
+              const profile =
+                stopped && typeof stopped === 'object' && 'profile' in stopped
+                  ? stopped.profile
+                  : null
+              return JSON.stringify(profile)
+            } finally {
+              await post('Profiler.disable').catch(() => {})
+              session.disconnect()
+              Reflect.deleteProperty(globalThis, '__layoutLatencyProfileStop')
+            }
+          }
+          Object.assign(globalThis, { __layoutLatencyProfileStop: stop })
+        })
+        mainProfilerStarted = true
+      }
+      if (env.ORCA_LAYOUT_LATENCY_RENDERER_PROFILE) {
+        rendererProfiler = await page.context().newCDPSession(page)
+        await rendererProfiler.send('Profiler.enable')
+        await rendererProfiler.send('Profiler.start')
+      }
     }
-    const loopTo = Date.now()
-    await waitForEventLoopDelayWindow(session.userDataDir, loopTo)
-    loop = summarizeEventLoopDelay(session.userDataDir, 'main', loopFrom, loopTo)
+    const stopMainProfiler = async (savePath?: string): Promise<void> => {
+      if (!mainProfilerStarted) {
+        return
+      }
+      mainProfilerStarted = false
+      const profile = await launched.app.evaluate(async () => {
+        const stop =
+          '__layoutLatencyProfileStop' in globalThis ? globalThis.__layoutLatencyProfileStop : null
+        if (typeof stop !== 'function') {
+          throw new Error('main profiler was not started')
+        }
+        return String(await stop())
+      })
+      if (savePath) {
+        mkdirSync(path.dirname(savePath), { recursive: true })
+        writeFileSync(savePath, profile)
+      }
+    }
+    const stopRendererProfiler = async (savePath?: string): Promise<void> => {
+      if (!rendererProfiler) {
+        return
+      }
+      const active = rendererProfiler
+      rendererProfiler = null
+      try {
+        const { profile } = await active.send('Profiler.stop')
+        if (savePath) {
+          mkdirSync(path.dirname(savePath), { recursive: true })
+          writeFileSync(savePath, JSON.stringify(profile))
+        }
+      } finally {
+        await active.send('Profiler.disable').catch(() => {})
+        await active.detach().catch(() => {})
+      }
+    }
+    try {
+      for (let i = 0; i < SAMPLES; i++) {
+        if (i === WARMUP) {
+          await startProfilers()
+          // Main's event-loop delay over the timed actions, from the app's own e2e probe.
+          loopFrom = Date.now()
+        }
+        record('newTab', await timed(page, 'newTab', null), i)
+        await page.keyboard.press('Escape').catch(() => {})
+        record('split', await timed(page, 'split', null), i)
+        await page.waitForTimeout(150)
+        record('closePane', await timed(page, 'closePane', null), i)
+        const tabIds = await page.evaluate(
+          (id) =>
+            (window.__store!.getState().tabsByWorktree[id] ?? [])
+              .map((tab: { id: string }) => tab.id)
+              .slice(0, 2),
+          worktreeId
+        )
+        record('tabSwitch', await timed(page, 'tabSwitch', { ids: tabIds }), i)
+        record(
+          'reorder',
+          await timed(page, 'reorder', null).catch((e: Error) => {
+            errors.add(String(e.message).slice(0, 200))
+            return Number.NaN
+          }),
+          i
+        )
+        record('rename', await timed(page, 'rename', null), i)
+        record(
+          'openFile',
+          await timed(page, 'openFile', { filePath: file, firstLine }).catch((e: Error) => {
+            errors.add(String(e.message).slice(0, 200))
+            return Number.NaN
+          }),
+          i
+        )
+        await page.evaluate((filePath) => {
+          const s = window.__store!.getState()
+          for (const f of s.openFiles.filter(
+            (f: { filePath: string }) => f.filePath === filePath
+          )) {
+            s.closeFile(f.id)
+          }
+        }, file)
+        await page.evaluate((id) => window.__store!.getState().setActiveWorktree(id), worktreeId)
+        await page.waitForTimeout(100)
+        // Workspace switch away and back; time the switch into a workspace with a drawn terminal.
+        record(
+          'workspaceSwitch',
+          await timed(page, 'workspaceSwitch', { ids: [worktreeId, other] }).catch((e: Error) => {
+            errors.add(String(e.message).slice(0, 200))
+            return Number.NaN
+          }),
+          i
+        )
+        await page.evaluate((id) => window.__store!.getState().setActiveWorktree(id), worktreeId)
+        await page.waitForTimeout(150)
+        // Keep the tab count bounded: close the tab newTab made.
+        await page.evaluate((id) => {
+          const s = window.__store!.getState()
+          const tabs = s.tabsByWorktree[id] ?? []
+          if (tabs.length > 3) {
+            s.closeTab?.(tabs.at(-1)!.id)
+          }
+        }, worktreeId)
+        await page.waitForTimeout(150)
+      }
+      if (loopFrom !== null) {
+        const loopTo = Date.now()
+        await stopRendererProfiler(env.ORCA_LAYOUT_LATENCY_RENDERER_PROFILE)
+        // Wait for the loopTo delay window to close before Profiler.stop blocks main.
+        await waitForEventLoopDelayWindow(session.userDataDir, loopTo)
+        loop = summarizeEventLoopDelay(session.userDataDir, 'main', loopFrom, loopTo)
+        await stopMainProfiler(env.ORCA_LAYOUT_LATENCY_PROFILE)
+      }
+    } finally {
+      await stopRendererProfiler().catch(() => {})
+      await stopMainProfiler().catch(() => {})
+    }
     // Relaunch: time from launch to a drawn restored terminal; the first relaunch is a warm-up.
     for (let i = 0; i <= RELAUNCHES; i++) {
       await session.close(launched.app)
@@ -270,6 +399,7 @@ test('layout latency per action', async (// oxlint-disable-next-line no-empty-pa
           nodeEnv: NODE_ENV,
           launchMs,
           seedMs,
+          seededAfterRelaunch,
           loop,
           loadStart,
           loadEnd: loadavg(),

@@ -1,3 +1,4 @@
+import { appendFileSync } from 'node:fs'
 import type { ElectronApplication, Page } from '@stablyai/playwright-test'
 import { installMainStartedPaneSpawnOracle } from './main-started-pane-spawn-oracle'
 
@@ -9,6 +10,26 @@ type LaunchEnv = Record<string, string | undefined>
 const expectedOwner = (setting: string | undefined): 'main' | 'window' =>
   setting === 'main' ? 'main' : 'window'
 
+/** Which process a check read; the lane requires a `main` record of each kind it runs. */
+export type LayoutOwnerProcessKind = 'desktop' | 'electron-server' | 'orcad' | 'cli-server'
+
+/**
+ * The path the process itself reported, appended to ORCA_E2E_LAYOUT_OWNER_LOG for the lane's check.
+ * `override`: the spec launched it with a setting other than the run's, as the isolation spec does.
+ */
+export function recordProcessOwner(
+  kind: LayoutOwnerProcessKind,
+  owner: string,
+  setting: 'ORCA_LAYOUT_OWNER' | 'ORCA_SERVER_LAYOUT_OWNER',
+  launchEnv: LaunchEnv
+): void {
+  const log = process.env.ORCA_E2E_LAYOUT_OWNER_LOG
+  if (log) {
+    const override = (launchEnv[setting] || '') !== (process.env[setting] || '')
+    appendFileSync(log, `${JSON.stringify({ kind, owner, override })}\n`)
+  }
+}
+
 /** A setting the app did not take would turn every switch-on spec into a silent switch-off run. */
 export async function expectAppTookLayoutOwner(
   app: ElectronApplication,
@@ -18,6 +39,12 @@ export async function expectAppTookLayoutOwner(
   const expected = expectedOwner(launchEnv.ORCA_LAYOUT_OWNER)
   const host = await app.evaluate(() => process.env.ORCA_LAYOUT_OWNER_RESOLVED)
   const renderer = page ? await page.evaluate(() => window.__orcaLayoutOwner ?? null) : expected
+  recordProcessOwner(
+    'desktop',
+    host === renderer ? String(host) : `${host}/${renderer}`,
+    'ORCA_LAYOUT_OWNER',
+    launchEnv
+  )
   if (host !== expected || renderer !== expected) {
     throw new Error(
       `Layout owner did not take effect: expected ${expected}, main ${String(host)}, renderer ${String(renderer)}`
@@ -35,6 +62,7 @@ export async function expectServerTookLayoutOwner(
 ): Promise<void> {
   const expected = expectedOwner(launchEnv.ORCA_SERVER_LAYOUT_OWNER)
   const host = await app.evaluate(() => process.env.ORCA_LAYOUT_OWNER_RESOLVED)
+  recordProcessOwner('electron-server', String(host), 'ORCA_SERVER_LAYOUT_OWNER', launchEnv)
   if (host !== expected) {
     throw new Error(
       `Server layout owner did not take effect: expected ${expected}, got ${String(host)}`
@@ -45,12 +73,19 @@ export async function expectServerTookLayoutOwner(
 /** For a server with no Electron handle (orcad, `orca serve`): its advertised capability shows the path it took. */
 export async function expectRuntimeTookLayoutOwner(
   client: { call<T>(method: string): Promise<{ result: T }> },
-  launchEnv: LaunchEnv
+  launchEnv: LaunchEnv,
+  kind: LayoutOwnerProcessKind = 'cli-server'
 ): Promise<void> {
   const expected = expectedOwner(launchEnv.ORCA_SERVER_LAYOUT_OWNER)
   const status = await client.call<{ capabilities?: string[] }>('status.get')
   const capabilities = status.result.capabilities ?? []
   const host = capabilities.includes('layout.intents.v1') ? 'main' : 'window'
+  recordProcessOwner(
+    kind,
+    capabilities.length === 0 ? 'unknown' : host,
+    'ORCA_SERVER_LAYOUT_OWNER',
+    launchEnv
+  )
   if (capabilities.length === 0 || host !== expected) {
     throw new Error(
       `Server layout owner did not take effect: expected ${expected}, capabilities say ${host}`

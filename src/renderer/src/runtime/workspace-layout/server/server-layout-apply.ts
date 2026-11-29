@@ -9,7 +9,8 @@ import type {
 import type { AppState } from '@/store/types'
 import type { LayoutApplyHandlers, WindowLayoutCommand } from '../commands/layout-apply-send'
 import { serverLayoutApplyRoute, type ServerLayoutApplyRoute } from './server-layout-apply-routes'
-import { serverEditorFileId } from './server-layout-frame-ids'
+import { serverEditorFileId, serverEditorViewFile } from './server-layout-editor-ids'
+import { reownedDiffEditorFileId } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
 import {
   areDesktopOwnBrowserEntries,
   isDesktopOwnBrowserTab,
@@ -20,6 +21,8 @@ import {
 export const SERVER_ROUTED_LAYOUT_COMMANDS = [
   'moveTab',
   'splitGroup',
+  'createEmptyGroup',
+  'closeEmptyGroup',
   'setGroupRatios',
   'setPaneRatios',
   'equalizePanes',
@@ -94,8 +97,15 @@ export function serverLayoutApplyFor(
   if (!route) {
     return null
   }
+  if (!route.holdsEmptyGroups && namesWindowEmptyGroup(command, drawn, worktreeId)) {
+    // An older server holds none of the window's empty groups and would refuse, redrawing the pane
+    // away: they stay the window's, as today.
+    return null
+  }
   if (
     command.type === 'setGroupRatios' ||
+    command.type === 'createEmptyGroup' ||
+    command.type === 'closeEmptyGroup' ||
     command.type === 'setDefaultTabsApplied' ||
     command.type === 'openBrowserTab' ||
     command.type === 'openBrowserPage' ||
@@ -133,12 +143,38 @@ export function serverLayoutApplyFor(
     : { route, command: { ...command, tabId } }
 }
 
+function namesWindowEmptyGroup(
+  command: WindowLayoutCommand,
+  drawn: ServerMoveDrawnTabs,
+  worktreeId: string
+): boolean {
+  if (command.type === 'createEmptyGroup' || command.type === 'closeEmptyGroup') {
+    return true
+  }
+  const groupId =
+    command.type === 'moveTab'
+      ? command.toGroupId
+      : command.type === 'splitGroup'
+        ? command.besideGroupId
+        : undefined
+  return (
+    groupId !== undefined &&
+    (drawn.groupsByWorktree?.[worktreeId] ?? []).some(
+      (group) => group.id === groupId && group.tabOrder.length === 0
+    )
+  )
+}
+
 type EditorOpen = Extract<WindowLayoutCommand, { type: 'openEditorTab' }>
 
 /** An editor open under the server's ids: its own file id, and a record owned by no environment. */
 export function serverEditorOpen(worktreeId: string, command: EditorOpen): EditorOpen {
-  const { file, ...rest } = command
-  const fileId = serverEditorFileId(command.fileId, worktreeId, file ? [file] : [])
+  const { file, view, ...open } = command
+  const rest = view ? { ...open, view: { ...view, file: serverEditorViewFile(view.file) } } : open
+  const fileId =
+    command.contentType === 'diff'
+      ? reownedDiffEditorFileId(command.fileId, worktreeId, undefined)
+      : serverEditorFileId(command.fileId, worktreeId, file ? [file] : [])
   if (!file) {
     return { ...rest, fileId }
   }

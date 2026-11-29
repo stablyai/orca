@@ -57,10 +57,11 @@ export function openEditorTab(
   }
   if (
     command.groupId &&
-    workspace?.groups.length &&
+    workspace?.groups.some((entry) => entry.tabOrder.length > 0) &&
     !workspace.groups.some((entry) => entry.id === command.groupId)
   ) {
-    // Another group would put the tab where its sender did not.
+    // Another group would put the tab where its sender did not. With only empty split groups left,
+    // the sender drew the workspace before main's frame did: the tab lands in main's first one.
     return refuse('group_not_found')
   }
   const target = withSendersGroup(model, key, command.groupId)
