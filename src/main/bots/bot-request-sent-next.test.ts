@@ -32,7 +32,13 @@ it('a handoff or question receipt says delivered is not read, and no longer that
 
 it('status and room receipts promise nothing more', () => {
   expect(botRequestSentNext(record({ purpose: 'status' }))).not.toContain(BOT_REQUEST_UNREAD_NOTE)
-  const group = { groupId: 'room' } as unknown as NonNullable<BotRequestRecord['group']>
+  const group: NonNullable<BotRequestRecord['group']> = {
+    id: 'room',
+    rootRequestId: 'msg_root',
+    rootSequence: 1,
+    sourceSessionId: 'source',
+    targetSessionId: 'target'
+  }
   for (const purpose of ['handoff', 'question'] as const) {
     expect(botRequestSentNext(record({ purpose, group }))).not.toContain(BOT_REQUEST_UNREAD_NOTE)
   }

@@ -2,18 +2,23 @@
 // loads it. A wake before the sweep has started (it loads lazily) is kept and handed to it when it
 // registers, so no early request is missed.
 
+import type { OrcaRuntimeService } from '../../../../orca-runtime'
+
 /** A sent question or handoff turns untaken this long after it was sent. */
 export const BOT_REQUEST_UNTAKEN_AFTER_MS = 15 * 60_000
 
 type Wake = (inMs: number) => void
 
-// Keyed by the runtime object, so the runtime's base layers can wake it without its full type.
-const sweeps = new WeakMap<object, Wake>()
+/** The runtime a sweep belongs to: any of its layers, so its base layers can wake it without its
+ *  full type. */
+export type UntakenSweepOwner = Pick<OrcaRuntimeService, 'notifyMessageArrived'>
+
+const sweeps = new WeakMap<UntakenSweepOwner, Wake>()
 /** The earliest look asked for before any sweep registered, as an absolute time. */
-const early = new WeakMap<object, number>()
+const early = new WeakMap<UntakenSweepOwner, number>()
 
 /** Registers the runtime's sweep, handing it any look asked for before it started. */
-export function registerUntakenBotRequestSweep(runtime: object, wake: Wake): void {
+export function registerUntakenBotRequestSweep(runtime: UntakenSweepOwner, wake: Wake): void {
   sweeps.set(runtime, wake)
   const at = early.get(runtime)
   early.delete(runtime)
@@ -24,7 +29,7 @@ export function registerUntakenBotRequestSweep(runtime: object, wake: Wake): voi
 
 /** Unregisters `wake` only while it is still the runtime's sweep: a sweep stopped after a newer one
  *  started leaves the newer one in place. */
-export function unregisterUntakenBotRequestSweep(runtime: object, wake: Wake): void {
+export function unregisterUntakenBotRequestSweep(runtime: UntakenSweepOwner, wake: Wake): void {
   if (sweeps.get(runtime) === wake) {
     sweeps.delete(runtime)
   }
@@ -32,7 +37,7 @@ export function unregisterUntakenBotRequestSweep(runtime: object, wake: Wake): v
 
 /** A question or handoff just arrived in a chat's mailbox: look once it could have turned untaken. */
 export function wakeUntakenBotRequestSweep(
-  runtime: object,
+  runtime: UntakenSweepOwner,
   // A second past the threshold, so the request's own row is due when the sweep reads it.
   inMs: number = BOT_REQUEST_UNTAKEN_AFTER_MS + 1_000
 ): void {
