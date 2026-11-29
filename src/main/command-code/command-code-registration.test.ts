@@ -48,16 +48,24 @@ describe('Command Code registration', () => {
     ])
   })
 
-  it('refuses to open a chat when the home it reads has moved', async () => {
+  it('points the launch at the home the chat was created under', async () => {
     const spec = acpLaunchSpecFor('command-code')
-    const launchEnv = { HOME: '/home/someone' }
-    const home = await spec?.account.resolve({ launchEnv, stateDirectory: '/state' })
+    const home = await spec?.account.resolve({
+      launchEnv: { HOME: '/home/someone' },
+      stateDirectory: '/state'
+    })
 
-    expect(spec?.account.environment(home!, launchEnv)).toBe(launchEnv)
-    // A moved home would reopen the chat against another store, so the launch stops instead.
-    expect(() => spec?.account.environment(home!, { HOME: '/home/elsewhere' })).toThrow(
-      /would read/
-    )
+    expect(spec?.account.environment(home!, { HOME: '/home/someone' })).toEqual({
+      HOME: '/home/someone'
+    })
+    // The shell's own HOME moved: the store the chat reads does not follow it.
+    expect(spec?.account.environment(home!, { HOME: '/home/elsewhere', PATH: '/bin' })).toEqual({
+      HOME: '/home/someone',
+      PATH: '/bin'
+    })
+    expect(spec?.account.environment(home!, { USERPROFILE: 'C:\\Users\\someone' })).toEqual({
+      USERPROFILE: '/home/someone'
+    })
   })
 
   it('refuses a folder whose only instructions file is a link', async () => {
