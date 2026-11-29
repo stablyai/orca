@@ -1651,7 +1651,8 @@
       "noProjectsFound": "プロジェクトが見つかりません",
       "note": "注記",
       "notePlaceholder": "メモを書く",
-      "workspaceName": "ワークスペース名"
+      "workspaceName": "ワークスペース名",
+      "branchChoiceNeedsNewerOrca": "ブランチを選ぶには新しいバージョンが必要です。"
     },
     "newWorktreeModal": {
       "remoteRepository": "リモートリポジトリ"
@@ -3277,7 +3278,8 @@
       "liveInputLabel": "ターミナルへのリアルタイム入力"
     },
     "contentRow": {
-      "dismissCreationWarning": "ワークスペース作成の警告を閉じる"
+      "dismissCreationWarning": "ワークスペース作成の警告を閉じる",
+      "setupNeedsNewerOrca": "セットアップは承認されました。ここで実行するには新しいバージョンが必要です。"
     },
     "diffLineRow": {
       "addNoteLabel": "{{line}} 行目にメモを追加",
@@ -3594,7 +3596,6 @@
       "globalScope": "グローバル",
       "label": "ラベル",
       "labelPlaceholder": "開発サーバーを起動する",
-      "olderHostPromptTooLong": "このホストには長すぎます。より長いプロンプトを保存するには、ホストの Orca を更新してください。",
       "projectScope": "プロジェクト",
       "prompt": "プロンプト",
       "promptHint": "スキル、ファイルパス、組み込みコマンドに対応しています。",
@@ -3602,7 +3603,8 @@
       "promptSizeCharacters": "{{used}} / {{max}} 文字",
       "promptSizeKilobytes": "{{used}} KB / {{max}} KB",
       "promptTooLong": "長すぎるため保存できません。",
-      "terminalCommand": "ターミナルコマンド"
+      "terminalCommand": "ターミナルコマンド",
+      "longerPromptsNeedNewerOrca": "このコンピューターには長すぎます。長いプロンプトには新しいバージョンが必要です。"
     },
     "quickCommandLaunch": {
       "defaultLabel": "クイックコマンド",
@@ -3845,12 +3847,12 @@
     "useTerminalCreateActions": {
       "createFailed": "ターミナルの作成に失敗しました。",
       "forkBusy": "別のターミナルを開いています。しばらく待ってから {{agentName}} のチャットを再試行してください。",
-      "forkUnavailable": "接続と更新が完了したホストで {{agentName}} のチャットを開き、再試行してください。",
       "inputLocked": "別のクライアントがターミナル入力をロックしています。",
       "notesSent": "メモを送信しました。",
       "sendNotesError": "メモを送信できませんでした。",
       "sendNotesFailed": "メモの送信に失敗しました。",
-      "terminalTitle": "ターミナル"
+      "terminalTitle": "ターミナル",
+      "forkUnavailableConnected": "接続中のホストで {{agentName}} のチャットを開いて、もう一度お試しください。"
     },
     "useTerminalInput": {
       "clearFailed": "ターミナルをクリアできませんでした。",
@@ -7691,7 +7693,6 @@
       "shuffle": "別の画像",
       "namePlaceholder": "ボットの名前を入力",
       "purposeLabel": "人物像",
-      "purposeTooLongForHost": "{{host}} の Orca では、用途は 200 文字までです。短くするか、{{host}} の Orca を更新してください。",
       "purposePlaceholder": "何者で、何をするか",
       "create": "作成",
       "fromTemplate": "テンプレートを使う",
@@ -7707,7 +7708,8 @@
       "noChatAgents": "{{host}} で利用できるチャット Agent はありません。",
       "botsOffOn": "{{host}} のボットはオフです",
       "updateDesktopFirst": "先に {{host}} の Orca を更新",
-      "checking": "確認中…"
+      "checking": "確認中…",
+      "longerPurposeNeedsNewerOrca": "用途が 200 文字を超えています。短くするか、更新して長い用途を使えるようにしてください。"
     },
     "chat": {
       "nothingToReport": "報告することはありません",

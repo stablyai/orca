@@ -1757,7 +1757,8 @@
       "startFrom": "Начать с",
       "loadingProjects": "Загрузка проектов…",
       "newWorkspace": "Новое рабочее пространство",
-      "create": "Создать"
+      "create": "Создать",
+      "branchChoiceNeedsNewerOrca": "Для выбора ветки нужна более новая версия."
     },
     "newWorktreeModal": {
       "remoteRepository": "Удалённый репозиторий"
@@ -3511,7 +3512,8 @@
       "liveInputLabel": "Прямой ввод в терминал"
     },
     "contentRow": {
-      "dismissCreationWarning": "Закрыть предупреждение о создании рабочего пространства"
+      "dismissCreationWarning": "Закрыть предупреждение о создании рабочего пространства",
+      "setupNeedsNewerOrca": "Настройка одобрена. Чтобы запустить её здесь, нужна более новая версия."
     },
     "diffLineRow": {
       "addNoteLabel": "Добавить заметку к строке {{line}}",
@@ -3836,7 +3838,6 @@
       "globalScope": "Для всех проектов",
       "label": "Название",
       "labelPlaceholder": "Запустить сервер разработки",
-      "olderHostPromptTooLong": "Текст слишком длинный для этого сервера. Обновите на нём Orca, чтобы сохранять более длинные запросы.",
       "projectScope": "Проект",
       "prompt": "Запрос",
       "promptHint": "Поддерживаются навыки, пути к файлам и встроенные команды.",
@@ -3844,7 +3845,8 @@
       "promptSizeCharacters": "{{used}} / {{max}} символов",
       "promptSizeKilobytes": "{{used}} КБ / {{max}} КБ",
       "promptTooLong": "Текст слишком длинный для сохранения.",
-      "terminalCommand": "Команда терминала"
+      "terminalCommand": "Команда терминала",
+      "longerPromptsNeedNewerOrca": "Слишком длинно для этого компьютера. Для более длинных промптов нужна новая версия."
     },
     "quickCommandLaunch": {
       "defaultLabel": "Быстрая команда",
@@ -4087,12 +4089,12 @@
     "useTerminalCreateActions": {
       "createFailed": "Не удалось создать терминал",
       "forkBusy": "Открывается другой терминал. Подождите и повторите попытку открыть чат {{agentName}}.",
-      "forkUnavailable": "Откройте чат {{agentName}} на подключённом сервере с актуальной версией Orca и повторите попытку.",
       "inputLocked": "Ввод в терминале заблокирован другим клиентом.",
       "notesSent": "Заметки отправлены",
       "sendNotesError": "Не удалось отправить заметки",
       "sendNotesFailed": "Не удалось отправить заметки",
-      "terminalTitle": "Терминал"
+      "terminalTitle": "Терминал",
+      "forkUnavailableConnected": "Откройте чат {{agentName}} на подключённом хосте и попробуйте снова."
     },
     "useTerminalInput": {
       "clearFailed": "Не удалось очистить терминал",
@@ -8289,10 +8291,10 @@
       "updateDesktopFirst": "Сначала обновите Orca на {{host}}",
       "checking": "Проверка…",
       "purposeLabel": "Описание бота",
-      "purposeTooLongForHost": "Orca на {{host}} принимает не более 200 символов для назначения. Сократите текст или обновите Orca на {{host}}.",
       "noAgent": "Нет",
       "purposePlaceholder": "Кто он и что делает",
-      "noChatAgents": "На {{host}} нет доступных агентов для чата."
+      "noChatAgents": "На {{host}} нет доступных агентов для чата.",
+      "longerPurposeNeedsNewerOrca": "Назначение длиннее 200 символов. Сократите его или обновите Orca для более длинных."
     },
     "workspaces": {
       "show": "Показать рабочие пространства {{name}}",

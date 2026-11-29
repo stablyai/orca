@@ -1536,7 +1536,8 @@
       "startFrom": "Start from",
       "loadingProjects": "Loading projects…",
       "newWorkspace": "New workspace",
-      "create": "Create"
+      "create": "Create",
+      "branchChoiceNeedsNewerOrca": "Choosing a branch needs a newer version."
     },
     "newWorktreeModal": {
       "remoteRepository": "Remote repository"
@@ -2568,7 +2569,8 @@
       "typeIntoTerminal": "Type into terminal"
     },
     "contentRow": {
-      "dismissCreationWarning": "Dismiss workspace creation warning"
+      "dismissCreationWarning": "Dismiss workspace creation warning",
+      "setupNeedsNewerOrca": "Setup was approved. Running it here needs a newer version."
     },
     "diffLineRow": {
       "diffLineLabel": "{{title}} diff line {{line}}",
@@ -2664,7 +2666,6 @@
       "prompt": "Prompt",
       "commandText": "Command Text",
       "promptPlaceholder": "Ask the agent to investigate this workspace",
-      "olderHostPromptTooLong": "Too long for this host. Update Orca on the host to save longer prompts.",
       "promptTooLong": "Too long to save.",
       "promptSizeKilobytes": "{{used}} KB / {{max}} KB",
       "promptSizeCharacters": "{{used}} / {{max}} characters",
@@ -2673,7 +2674,8 @@
       "appendEnter": "Append Enter",
       "appendEnterDescription": "Submit immediately instead of only inserting text.",
       "globalScope": "Global",
-      "projectScope": "Project"
+      "projectScope": "Project",
+      "longerPromptsNeedNewerOrca": "Too long for this computer. Longer prompts need a newer version."
     },
     "quickCommandRow": {
       "copyFailed": "Couldn't copy",
@@ -2878,14 +2880,14 @@
       "pairingInvalid": "Pairing invalid"
     },
     "useTerminalCreateActions": {
-      "forkUnavailable": "Open the {{agentName}} chat on a connected, updated host and try again.",
       "forkBusy": "Another terminal is opening. Wait, then retry the {{agentName}} chat.",
       "createFailed": "Failed to create terminal",
       "terminalTitle": "Terminal",
       "sendNotesFailed": "Failed to send notes",
       "inputLocked": "Terminal input is locked by another client.",
       "notesSent": "Notes sent",
-      "sendNotesError": "Couldn't send notes"
+      "sendNotesError": "Couldn't send notes",
+      "forkUnavailableConnected": "Open the {{agentName}} chat on a connected host and try again."
     },
     "sourceControlLaunchAgent": {
       "savedAgentUnavailable": "The saved agent for this action is not available on this workspace host.",
@@ -5816,7 +5818,6 @@
       "shuffle": "Another picture",
       "namePlaceholder": "Name your bot",
       "purposeLabel": "Identity",
-      "purposeTooLongForHost": "Orca on {{host}} takes up to 200 characters for what it's for. Shorten it, or update Orca on {{host}}.",
       "purposePlaceholder": "Who it is and what it does",
       "create": "Create",
       "fromTemplate": "Use template",
@@ -5832,7 +5833,8 @@
       "noChatAgents": "No chat agents available on {{host}}.",
       "botsOffOn": "Bots are off on {{host}}",
       "updateDesktopFirst": "Update Orca on {{host}} first",
-      "checking": "Checking…"
+      "checking": "Checking…",
+      "longerPurposeNeedsNewerOrca": "What it’s for is over 200 characters. Shorten it, or update for longer ones."
     },
     "connectorOffer": {
       "connected": "Connected",

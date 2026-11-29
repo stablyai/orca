@@ -1706,7 +1706,8 @@
       "noProjectsFound": "No se encontraron proyectos",
       "note": "Nota",
       "notePlaceholder": "Escribe una nota",
-      "workspaceName": "Nombre del espacio de trabajo"
+      "workspaceName": "Nombre del espacio de trabajo",
+      "branchChoiceNeedsNewerOrca": "Elegir una rama requiere una versión más reciente."
     },
     "newWorktreeModal": {
       "remoteRepository": "Repositorio remoto"
@@ -3400,7 +3401,8 @@
       "liveInputLabel": "Entrada al terminal en tiempo real"
     },
     "contentRow": {
-      "dismissCreationWarning": "Descartar la advertencia de creación del espacio de trabajo"
+      "dismissCreationWarning": "Descartar la advertencia de creación del espacio de trabajo",
+      "setupNeedsNewerOrca": "Se aprobó la configuración. Ejecutarla aquí requiere una versión más reciente."
     },
     "diffLineRow": {
       "addNoteLabel": "Agregar nota en la línea {{line}}",
@@ -3721,7 +3723,6 @@
       "globalScope": "Global",
       "label": "Etiqueta",
       "labelPlaceholder": "Iniciar el servidor de desarrollo",
-      "olderHostPromptTooLong": "El texto es demasiado largo para este host. Actualiza Orca en el host para guardar instrucciones más largas.",
       "projectScope": "Proyecto",
       "prompt": "Prompt",
       "promptHint": "Admite skills, rutas de archivos y comandos integrados.",
@@ -3729,7 +3730,8 @@
       "promptSizeCharacters": "{{used}} / {{max}} caracteres",
       "promptSizeKilobytes": "{{used}} KB / {{max}} KB",
       "promptTooLong": "El texto es demasiado largo para guardarlo.",
-      "terminalCommand": "Comando de terminal"
+      "terminalCommand": "Comando de terminal",
+      "longerPromptsNeedNewerOrca": "Demasiado largo para este equipo. Los prompts más largos requieren una versión más reciente."
     },
     "quickCommandLaunch": {
       "defaultLabel": "Comando rápido",
@@ -3972,12 +3974,12 @@
     "useTerminalCreateActions": {
       "createFailed": "No se pudo crear el terminal",
       "forkBusy": "Se está abriendo otro terminal. Espera y vuelve a intentar abrir el chat de {{agentName}}.",
-      "forkUnavailable": "Abre el chat de {{agentName}} en un host conectado y actualizado e inténtalo de nuevo.",
       "inputLocked": "La entrada del terminal está bloqueada por otro cliente.",
       "notesSent": "Notas enviadas",
       "sendNotesError": "No se pudieron enviar las notas",
       "sendNotesFailed": "No se pudieron enviar las notas",
-      "terminalTitle": "Terminal"
+      "terminalTitle": "Terminal",
+      "forkUnavailableConnected": "Abre el chat de {{agentName}} en un host conectado y vuelve a intentarlo."
     },
     "useTerminalInput": {
       "clearFailed": "No se pudo limpiar el terminal",
@@ -7899,7 +7901,6 @@
       "shuffle": "Otra imagen",
       "namePlaceholder": "Ponle nombre a tu bot",
       "purposeLabel": "Identidad",
-      "purposeTooLongForHost": "Orca en {{host}} admite hasta 200 caracteres para el propósito. Acórtalo o actualiza Orca en {{host}}.",
       "purposePlaceholder": "Quién es y qué hace",
       "create": "Crear",
       "fromTemplate": "Usar plantilla",
@@ -7915,7 +7916,8 @@
       "noChatAgents": "No hay agentes de chat disponibles en {{host}}.",
       "botsOffOn": "Los bots están desactivados en {{host}}",
       "updateDesktopFirst": "Primero actualiza Orca en {{host}}",
-      "checking": "Comprobando…"
+      "checking": "Comprobando…",
+      "longerPurposeNeedsNewerOrca": "Para qué sirve supera los 200 caracteres. Acórtalo o actualiza para permitir textos más largos."
     },
     "chat": {
       "nothingToReport": "Nada que informar",

@@ -1651,7 +1651,8 @@
       "noProjectsFound": "프로젝트를 찾을 수 없습니다.",
       "note": "메모",
       "notePlaceholder": "메모 쓰기",
-      "workspaceName": "워크스페이스 이름"
+      "workspaceName": "워크스페이스 이름",
+      "branchChoiceNeedsNewerOrca": "브랜치를 선택하려면 더 최신 버전이 필요합니다."
     },
     "newWorktreeModal": {
       "remoteRepository": "원격 저장소"
@@ -3287,7 +3288,8 @@
       "liveInputLabel": "실시간 터미널 입력"
     },
     "contentRow": {
-      "dismissCreationWarning": "워크스페이스 생성 경고 닫기"
+      "dismissCreationWarning": "워크스페이스 생성 경고 닫기",
+      "setupNeedsNewerOrca": "설정이 승인되었습니다. 여기서 실행하려면 더 최신 버전이 필요합니다."
     },
     "diffLineRow": {
       "addNoteLabel": "{{line}}행에 메모 추가",
@@ -3604,7 +3606,6 @@
       "globalScope": "글로벌",
       "label": "레이블",
       "labelPlaceholder": "개발 서버 시작",
-      "olderHostPromptTooLong": "이 호스트에는 너무 깁니다. 더 긴 프롬프트를 저장하려면 호스트의 Orca를 업데이트하세요.",
       "projectScope": "프로젝트",
       "prompt": "프롬프트",
       "promptHint": "스킬, 파일 경로, 기본 제공 명령을 지원합니다.",
@@ -3612,7 +3613,8 @@
       "promptSizeCharacters": "{{used}} / {{max}}자",
       "promptSizeKilobytes": "{{used}} KB / {{max}} KB",
       "promptTooLong": "너무 길어서 저장할 수 없습니다.",
-      "terminalCommand": "터미널 명령"
+      "terminalCommand": "터미널 명령",
+      "longerPromptsNeedNewerOrca": "이 컴퓨터에는 너무 깁니다. 더 긴 프롬프트에는 더 최신 버전이 필요합니다."
     },
     "quickCommandLaunch": {
       "defaultLabel": "빠른 명령어",
@@ -3855,12 +3857,12 @@
     "useTerminalCreateActions": {
       "createFailed": "터미널을 만들지 못했습니다.",
       "forkBusy": "다른 터미널을 여는 중입니다. 잠시 기다린 후 {{agentName}} 채팅을 다시 시도하세요.",
-      "forkUnavailable": "연결되어 있고 업데이트된 호스트에서 {{agentName}} 채팅을 열고 다시 시도하세요.",
       "inputLocked": "터미널 입력이 다른 클라이언트에 의해 잠겨 있습니다.",
       "notesSent": "메모 전송됨",
       "sendNotesError": "메모를 보내지 못했습니다.",
       "sendNotesFailed": "메모를 보내지 못했습니다.",
-      "terminalTitle": "터미널"
+      "terminalTitle": "터미널",
+      "forkUnavailableConnected": "연결된 호스트에서 {{agentName}} 채팅을 열고 다시 시도하세요."
     },
     "useTerminalInput": {
       "clearFailed": "터미널 내용을 지우지 못했습니다.",
@@ -8597,7 +8599,6 @@
       "shuffle": "다른 사진",
       "namePlaceholder": "봇 이름을 지정하세요",
       "purposeLabel": "정체성",
-      "purposeTooLongForHost": "{{host}}의 Orca는 용도를 200자까지만 받을 수 있습니다. 줄이거나 {{host}}의 Orca를 업데이트하세요.",
       "purposePlaceholder": "어떤 봇이고 무엇을 하는지",
       "create": "생성",
       "fromTemplate": "템플릿 사용",
@@ -8613,7 +8614,8 @@
       "noChatAgents": "{{host}}에서 사용할 수 있는 채팅 에이전트가 없습니다.",
       "botsOffOn": "{{host}}에서 봇이 꺼져 있음",
       "updateDesktopFirst": "먼저 {{host}}의 Orca를 업데이트하세요",
-      "checking": "확인 중…"
+      "checking": "확인 중…",
+      "longerPurposeNeedsNewerOrca": "용도가 200자를 넘습니다. 줄이거나 업데이트하면 더 길게 쓸 수 있습니다."
     }
   },
   "sidebar": {

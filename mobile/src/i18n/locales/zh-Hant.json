@@ -1651,7 +1651,8 @@
       "noProjectsFound": "找不到專案",
       "note": "備註",
       "notePlaceholder": "寫備註",
-      "workspaceName": "工作區名稱"
+      "workspaceName": "工作區名稱",
+      "branchChoiceNeedsNewerOrca": "選擇分支需要更新的版本。"
     },
     "newWorktreeModal": {
       "remoteRepository": "遠端存放庫"
@@ -3277,7 +3278,8 @@
       "liveInputLabel": "終端機即時輸入"
     },
     "contentRow": {
-      "dismissCreationWarning": "關閉工作區建立警告"
+      "dismissCreationWarning": "關閉工作區建立警告",
+      "setupNeedsNewerOrca": "已核准設定。在此執行它需要更新的版本。"
     },
     "diffLineRow": {
       "addNoteLabel": "在第 {{line}} 行新增備註",
@@ -3594,7 +3596,6 @@
       "globalScope": "全域",
       "label": "名稱",
       "labelPlaceholder": "啟動開發伺服器",
-      "olderHostPromptTooLong": "對此主機來說過長。請在主機上更新 Orca 以儲存更長的提示詞。",
       "projectScope": "專案",
       "prompt": "提示詞",
       "promptHint": "支援技能、檔案路徑及內建命令。",
@@ -3602,7 +3603,8 @@
       "promptSizeCharacters": "{{used}} / {{max}} 個字元",
       "promptSizeKilobytes": "{{used}} KB / {{max}} KB",
       "promptTooLong": "內容過長，無法儲存。",
-      "terminalCommand": "終端機命令"
+      "terminalCommand": "終端機命令",
+      "longerPromptsNeedNewerOrca": "對這台電腦來說太長。更長的提示詞需要更新的版本。"
     },
     "quickCommandLaunch": {
       "defaultLabel": "快速命令",
@@ -3845,12 +3847,12 @@
     "useTerminalCreateActions": {
       "createFailed": "建立終端機失敗",
       "forkBusy": "正在開啟另一個終端機。請稍候，再試著開啟 {{agentName}} 聊天。",
-      "forkUnavailable": "請在已連線且已更新的主機上開啟 {{agentName}} 聊天，然後重試。",
       "inputLocked": "終端機輸入已被另一個用戶端鎖定。",
       "notesSent": "已傳送備註",
       "sendNotesError": "無法傳送備註",
       "sendNotesFailed": "傳送備註失敗",
-      "terminalTitle": "終端機"
+      "terminalTitle": "終端機",
+      "forkUnavailableConnected": "請在已連線的主機上開啟 {{agentName}} 聊天，然後重試。"
     },
     "useTerminalInput": {
       "clearFailed": "無法清除終端機",
@@ -8157,7 +8159,6 @@
       "shuffle": "換一張圖片",
       "namePlaceholder": "為你的機器人命名",
       "purposeLabel": "身分",
-      "purposeTooLongForHost": "{{host}} 上的 Orca 最多接受 200 個字元的用途說明。請縮短內容，或更新 {{host}} 上的 Orca。",
       "purposePlaceholder": "它是誰，負責做什麼",
       "create": "建立",
       "fromTemplate": "使用範本",
@@ -8173,7 +8174,8 @@
       "noChatAgents": "{{host}} 上沒有可用的聊天代理程式。",
       "botsOffOn": "{{host}} 已關閉機器人功能",
       "updateDesktopFirst": "請先更新 {{host}} 上的 Orca",
-      "checking": "檢查中…"
+      "checking": "檢查中…",
+      "longerPurposeNeedsNewerOrca": "用途超過 200 個字元。請縮短，或更新以支援更長的內容。"
     }
   },
   "hostMutation": {

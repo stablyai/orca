@@ -1651,7 +1651,8 @@
       "notePlaceholder": "写备注",
       "workspaceName": "工作区名称",
       "newWorkspace": "新建工作区",
-      "create": "创建"
+      "create": "创建",
+      "branchChoiceNeedsNewerOrca": "选择分支需要更新的版本。"
     },
     "newWorktreeModal": {
       "remoteRepository": "远程仓库"
@@ -3286,7 +3287,8 @@
       "liveInputLabel": "终端实时输入"
     },
     "contentRow": {
-      "dismissCreationWarning": "关闭工作区创建警告"
+      "dismissCreationWarning": "关闭工作区创建警告",
+      "setupNeedsNewerOrca": "已批准设置。在此运行它需要更新的版本。"
     },
     "diffLineRow": {
       "addNoteLabel": "在第 {{line}} 行添加注释",
@@ -3603,7 +3605,6 @@
       "globalScope": "全局",
       "label": "名称",
       "labelPlaceholder": "启动开发服务器",
-      "olderHostPromptTooLong": "对此主机来说过长。请在主机上更新 Orca 以保存更长的提示词",
       "projectScope": "项目",
       "prompt": "提示词",
       "promptHint": "支持技能、文件路径和内置命令",
@@ -3611,7 +3612,8 @@
       "promptSizeCharacters": "{{used}} / {{max}} 个字符",
       "promptSizeKilobytes": "{{used}} KB / {{max}} KB",
       "promptTooLong": "内容过长，无法保存",
-      "terminalCommand": "终端命令"
+      "terminalCommand": "终端命令",
+      "longerPromptsNeedNewerOrca": "对这台电脑来说太长。更长的提示词需要更新的版本。"
     },
     "quickCommandLaunch": {
       "defaultLabel": "快捷命令",
@@ -3854,12 +3856,12 @@
     "useTerminalCreateActions": {
       "createFailed": "创建终端失败",
       "forkBusy": "另一个终端正在打开，请稍候再尝试打开 {{agentName}} 聊天",
-      "forkUnavailable": "请在已连接且已更新的主机上打开 {{agentName}} 聊天，然后重试",
       "inputLocked": "终端输入已被另一个客户端锁定",
       "notesSent": "笔记已发送",
       "sendNotesError": "无法发送笔记",
       "sendNotesFailed": "发送笔记失败",
-      "terminalTitle": "终端"
+      "terminalTitle": "终端",
+      "forkUnavailableConnected": "请在已连接的主机上打开 {{agentName}} 聊天，然后重试。"
     },
     "useTerminalInput": {
       "clearFailed": "无法清空终端",
@@ -6234,7 +6236,6 @@
       "shuffle": "换一张头像",
       "namePlaceholder": "为你的 bot 命名",
       "purposeLabel": "身份",
-      "purposeTooLongForHost": "{{host}} 上的 Orca 最多接受 200 个字符的用途说明。请缩短内容，或更新 {{host}} 上的 Orca",
       "purposePlaceholder": "它是谁，负责做什么",
       "create": "创建",
       "fromTemplate": "使用模板",
@@ -6250,7 +6251,8 @@
       "noChatAgents": "{{host}} 上没有可用的聊天智能体",
       "botsOffOn": "{{host}} 上的 Bots 已关闭",
       "updateDesktopFirst": "请先更新 {{host}} 上的 Orca",
-      "checking": "检查中…"
+      "checking": "检查中…",
+      "longerPurposeNeedsNewerOrca": "用途超过 200 个字符。请缩短，或更新以支持更长的内容。"
     },
     "connectorOffer": {
       "connected": "已连接",
