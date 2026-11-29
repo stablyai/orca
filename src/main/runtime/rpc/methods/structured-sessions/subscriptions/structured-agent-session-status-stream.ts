@@ -15,11 +15,13 @@ import { botShareScopedView } from '../../../../../bots/team-share/bot-share-sco
 import { runsForBot } from '../../../../../bots/bot-session-tabs'
 
 /** Ties a stream to both ends that can close it — the runtime's subscription registry and the
- *  transport abort — so either one runs `onClose` exactly once. */
+ *  transport abort — so either one runs `onClose` exactly once. With `requestId`, a client on a
+ *  shared socket can also end this one stream by the request that opened it. */
 export function bindStructuredAgentSessionStream(
   ctx: RpcContext,
   subscriptionId: string,
-  onClose: () => void
+  onClose: () => void,
+  requestId?: string
 ): { isClosed: () => boolean; close: () => void } {
   let closed = false
   let releaseTransportSubscription = (): void => {}
@@ -34,10 +36,11 @@ export function bindStructuredAgentSessionStream(
     registration = ctx.runtime.registerOwnedSubscriptionCleanup(
       subscriptionId,
       cleanup,
-      ctx.connectionId
+      ctx.connectionId,
+      requestId
     )
   } else {
-    ctx.runtime.registerSubscriptionCleanup(subscriptionId, cleanup, ctx.connectionId)
+    ctx.runtime.registerSubscriptionCleanup(subscriptionId, cleanup, ctx.connectionId, requestId)
     registration = { releaseIfCurrent: () => ctx.runtime.cleanupSubscription(subscriptionId) }
   }
   releaseTransportSubscription = registration.releaseIfCurrent
