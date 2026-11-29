@@ -262,7 +262,7 @@ function attachHostServerLogs(host: OrcadConvertHost, testInfo: TestInfo): void 
   }
   try {
     const logs = host.exec(
-      'for f in $(find ~/.orca-remote -maxdepth 5 -type f \\( -name "*.log" -o -name "*pid*" -o -name "*readiness*" \\) 2>/dev/null); do echo "== $f"; tail -c 6000 "$f"; echo; done; command -v ps || echo "no ps"'
+      'for f in $(find ~/.orca-remote -maxdepth 5 -type f \\( -name "*.log" -o -name "*pid*" -o -name "*readiness*" \\) 2>/dev/null); do echo "== $f"; tail -c 6000 "$f"; echo; done; ls -la ~/.orca-remote/orcad-*/; ps -eo pid,ppid,stat,args 2>/dev/null | grep -v " \\[" | head -40 || echo "no ps"'
     )
     console.error(`[host-server-logs:${testInfo.title}]\n${logs}`)
   } catch (error) {
