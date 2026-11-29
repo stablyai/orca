@@ -26,7 +26,7 @@ type LockHold =
       answer: 'ready'
       stillHeld: () => boolean
       releaseFirst: () => Promise<boolean>
-      release: () => Promise<void>
+      release: (killAfterMs?: number) => Promise<void>
     }
 
 // `no-flock`: the sh helper found no flock(1) to run.
@@ -115,10 +115,10 @@ async function runProbe(spec: ProbeSpec, hold: boolean): Promise<LockHold | null
       }
     }
   }
-  const stop = async (): Promise<void> => {
+  const stop = async (killAfterMs = PROBE_TIMEOUT_MS): Promise<void> => {
     child.stdin.end()
     // One that won't exit is killed, so a later pass never waits on it.
-    const kill = setTimeout(() => child.kill(), PROBE_TIMEOUT_MS)
+    const kill = setTimeout(() => child.kill(), killAfterMs)
     kill.unref?.()
     await closed
     clearTimeout(kill)
@@ -229,7 +229,11 @@ export async function moveIdleThreadLockFolder(
   }
 }
 
-export type ThreadLockFoldersHold = { stillHeld: () => boolean; release: () => Promise<void> }
+export type ThreadLockFoldersHold = {
+  stillHeld: () => boolean
+  /** Killing the helper also lets go, so `killAfterMs` bounds the release. */
+  release: (killAfterMs?: number) => Promise<void>
+}
 
 // Matches no thread lock's name, so the helper counts none as held.
 const NO_THREAD = '-'

@@ -51,11 +51,26 @@ export function hasNoLinkBelowHome(accountHome: string, path: string): boolean {
 
 /** Whether `path`'s folder is where it says inside the home: no link anywhere above it. */
 export function isInsideHome(accountHome: string, path: string): boolean {
-  try {
+  return insideHomeCheck(accountHome)(path)
+}
+
+/** `isInsideHome` for many paths: the home and each folder are resolved once. */
+export function insideHomeCheck(accountHome: string): (path: string) => boolean {
+  let home: string | null = null
+  const folders = new Map<string, boolean>()
+  return (path) => {
     const folder = dirname(path)
-    return realpathSync(folder) === join(realpathSync(accountHome), relative(accountHome, folder))
-  } catch {
-    return false
+    let inside = folders.get(folder)
+    if (inside === undefined) {
+      try {
+        home ??= realpathSync(accountHome)
+        inside = realpathSync(folder) === join(home, relative(accountHome, folder))
+      } catch {
+        inside = false
+      }
+      folders.set(folder, inside)
+    }
+    return inside
   }
 }
 

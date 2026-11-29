@@ -83,9 +83,7 @@ function run(
       }
     },
     lockHoldMs: 50,
-    pause: async (ms) => {
-      options.events?.push(`pause:${ms}`)
-    },
+    pause: async () => {},
     worker: {
       call: async (request) => {
         options.events?.push(request.op)
@@ -168,28 +166,13 @@ describe('cleanUpCodexAccountCopies', () => {
     expect(existsSync(copy)).toBe(true)
   })
 
-  it('keeps every copy when Codex lock coordination cannot be held, and still pauses', async () => {
+  it('keeps every copy when Codex lock coordination cannot be held', async () => {
     put(storeFile(), LINE_1)
     const copy = put(conflictCopy(), LINE_1)
-    const events: string[] = []
 
-    await run({ locks: false, events })
+    await run({ locks: false })
 
     expect(existsSync(copy)).toBe(true)
-    expect(events).toContain('pause:100')
-  })
-
-  it('pauses after every lock hold', async () => {
-    put(storeFile(), LINE_1)
-    put(conflictCopy(), LINE_1)
-    const events: string[] = []
-
-    await run({ events })
-
-    expect(events.slice(events.indexOf('release'), events.indexOf('release') + 2)).toEqual([
-      'release',
-      'pause:100'
-    ])
   })
 
   it('puts a copy back when its original was truncated after the rename', async () => {
@@ -221,11 +204,10 @@ describe('cleanUpCodexAccountCopies', () => {
   })
 
   it('keeps a plain copy against a cut-off compressed original, and never decodes one', async () => {
-    const setAside = (rel: string) => join(home, '.orca-set-aside-rollouts', 'sessions', rel)
     const whole = zstdCompressSync(Buffer.from(LINE_1 + LINE_2))
     // The checksum cut off: every declared byte still decodes.
     put(`${storeFile()}.zst`, whole.subarray(0, -4))
-    const readable = put(setAside(REL), LINE_1)
+    const readable = put(conflictCopy(), LINE_1)
     put(`${storeFile(otherThread(3))}.zst`, whole)
     const twin = put(conflictCopy(otherThread(3)), LINE_1)
     // A `.zst` copy that is a prefix of its original is a damaged file.
@@ -298,7 +280,8 @@ describe('cleanUpCodexAccountCopies', () => {
         hang: 'trash'
       })
     ).toBeNull()
-    expect(events.slice(events.indexOf('trash'))).toEqual(['trash', 'stop', 'release', 'pause:100'])
+    // The worker is ended before the lock goes, so no rename can follow the release.
+    expect(events.indexOf('stop')).toBeLessThan(events.indexOf('release'))
 
     await run()
     expect(readFileSync(copy, 'utf8')).toBe(LINE_1.replace('meta', 'mETA'))

@@ -24,12 +24,7 @@ const BATCH = 128
 // A step outside the locks that hasn't answered this long past its own deadline is on a hung disk.
 const STEP_WAIT_MS = 60_000
 
-/**
- * In homes whose history moved into ~/.codex: renames each rollout copy the move left behind into
- * the home's trash under Codex's lock, then with no lock compares it whole with its original,
- * checks it again, and deletes it, or links it back. Null when nothing ran: this platform can't
- * tell open files (Linux), or it stopped.
- */
+/** Deletes leftover copies ~/.codex holds; null when nothing ran (Linux, or stopped). */
 export async function cleanUpCodexAccountCopies(args: {
   homes: string[]
   storeHome: string
@@ -161,8 +156,12 @@ export async function cleanUpCodexAccountCopies(args: {
       if (args.shouldStop()) {
         return null
       }
-      if (!open || !hold.stillHeld() || !moved(accountHome)) {
+      if (!open) {
         total.open += batch.length
+        return 'skip-home'
+      }
+      if (!hold.stillHeld() || !moved(accountHome)) {
+        total.busy += batch.length
         return 'skip-home'
       }
       const closed = batch.filter((copy) => !open.has(copy.copy))
@@ -197,7 +196,8 @@ export async function cleanUpCodexAccountCopies(args: {
         // Ended first, so a rename still under way can't start the next one after the release.
         void args.worker.stop()
       }
-      await hold.release()
+      // Past the limit the helper is killed rather than awaited.
+      await hold.release(Math.max(0, releaseBy - Date.now()))
       await pause(GAP_BETWEEN_HOLDS_MS)
     }
   }
@@ -229,15 +229,17 @@ export async function cleanUpCodexAccountCopies(args: {
     }
     const open = probe.value
     const withAcl = aclProbe.value
-    // Checks that can't answer clear nothing: every copy goes back.
+    // A home no longer moved, or checks that can't answer, clear nothing: every copy goes back.
+    const stillMoved = moved(accountHome)
     const clear = (path: string): boolean =>
-      !!open && !!withAcl && !open.has(path) && !withAcl.has(path) && moved(accountHome)
+      stillMoved && !!open && !!withAcl && !open.has(path) && !withAcl.has(path)
     const finishAnswer = await settle(
       args.worker.call({
         op: 'finish',
         accountHome,
         remove: compared.passed.filter((copy) => clear(copy.trashed)),
-        back: compared.passed.filter((copy) => !clear(copy.trashed))
+        back: compared.passed.filter((copy) => !clear(copy.trashed)),
+        backAs: stillMoved ? 'open' : 'busy'
       })
     )
     const finished = finishAnswer?.value
@@ -266,7 +268,6 @@ export async function cleanUpCodexAccountCopies(args: {
     }
     if (bytesLeft === 0 || Date.now() > deadline) {
       // Later homes wait for a later launch.
-      total.deferred += 1
       break
     }
     const listAnswer = await settle(

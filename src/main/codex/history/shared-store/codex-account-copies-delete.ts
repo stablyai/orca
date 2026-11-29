@@ -9,8 +9,6 @@ import {
   type KeptCopies
 } from './codex-account-copies-kept'
 import { emptyTally, type CopiesTally, type KeptReason } from './codex-account-copies-tally'
-
-type PutBackReason = KeptReason | 'deferred'
 import { busyOnWindows, linkBack } from './codex-account-copies-trash'
 import {
   fileKey,
@@ -22,6 +20,8 @@ import {
 } from './codex-account-copy-checks'
 
 // Sync file calls on purpose: this runs on the copies cleanup's own worker thread.
+
+type PutBackReason = KeptReason | 'deferred'
 
 /** Links each copy back, counting why; one whose place is taken stays for a later launch. */
 export function putBack(
@@ -152,12 +152,13 @@ export function compareTrashedCopies(
 export function finishTrashedCopies(
   accountHome: string,
   remove: ComparedCopy[],
-  back: TrashedCopy[]
+  back: TrashedCopy[],
+  backAs: 'open' | 'busy'
 ): CopiesTally {
   const tally = emptyTally()
   const failed: { copy: TrashedCopy; reason: PutBackReason }[] = back.map((copy) => ({
     copy,
-    reason: 'open'
+    reason: backAs
   }))
   for (const copy of remove) {
     try {

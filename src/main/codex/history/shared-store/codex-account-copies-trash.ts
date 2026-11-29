@@ -1,7 +1,7 @@
 import { linkSync, lstatSync, mkdirSync, readdirSync, renameSync, unlinkSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
-import { COPIES_TRASH_DIR, SET_ASIDE_ROLLOUTS_DIR } from './codex-account-history-cleanup-manifest'
+import { COPIES_TRASH_DIR } from './codex-account-history-cleanup-manifest'
 import { emptyTally, type CopiesTally } from './codex-account-copies-tally'
 import {
   fileKey,
@@ -17,9 +17,7 @@ import {
 // Sync file calls on purpose: this runs on the copies cleanup's own worker thread.
 
 // Where a copy may go back: the folders sharing left copies in, never elsewhere in the home.
-const RESTORE_ROOT = new RegExp(
-  `^(?:(?:sessions|archived_sessions)(?:\\.\\d+)?\\.orca-profile-merge|${SET_ASIDE_ROLLOUTS_DIR.replaceAll('.', '\\.')})$`
-)
+const RESTORE_ROOT = /^(?:sessions|archived_sessions)(?:\.\d+)?\.orca-profile-merge$/
 
 export const homePath = (accountHome: string, path: string): string =>
   relative(accountHome, path).split(/[\\/]/).join('/')
@@ -57,11 +55,7 @@ function makeFolders(base: string, parts: string[]): boolean {
   return true
 }
 
-/**
- * Renames each copy into the trash under the same home-relative path, while the caller holds
- * Codex's lock coordination in `lockFolders`: only when no Codex holds its thread and the copy is
- * exactly as the walk saw it. A rename loses no bytes, so nothing here needs the compare yet.
- */
+/** Under the caller's lock: renames each idle, unchanged copy into the trash at its home path. */
 export function moveCopiesToTrash(
   accountHome: string,
   copies: CopyCandidate[],
@@ -125,7 +119,14 @@ export function linkBack(accountHome: string, trashed: string, from: string): bo
   const there = lstatOrNull(target)
   const here = lstatOrNull(trashed)
   // A link back cut short after its link: both names hold the same file.
-  if (there && here && there.dev === here.dev && there.ino === here.ino) {
+  if (
+    there &&
+    here &&
+    there.dev === here.dev &&
+    there.ino === here.ino &&
+    there.nlink >= 2n &&
+    here.nlink >= 2n
+  ) {
     unlinkSync(trashed)
     return true
   }

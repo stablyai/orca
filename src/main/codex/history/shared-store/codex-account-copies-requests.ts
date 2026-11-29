@@ -33,7 +33,12 @@ export async function runCodexAccountCopiesRequest(
       return {
         ok: true,
         op: 'finish',
-        tally: finishTrashedCopies(request.accountHome, request.remove, request.back)
+        tally: finishTrashedCopies(
+          request.accountHome,
+          request.remove,
+          request.back,
+          request.backAs
+        )
       }
     case 'prune':
       saveKeptCopies(request.accountHome)

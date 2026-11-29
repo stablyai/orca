@@ -11,7 +11,7 @@ import { emptyTally, type CopiesTally } from './codex-account-copies-tally'
 import { homePath, putBackLeftovers } from './codex-account-copies-trash'
 import {
   fileKey,
-  isInsideHome,
+  insideHomeCheck,
   lstatOrNull,
   onlyOwnerWrites,
   type CopyCandidate
@@ -55,6 +55,7 @@ export function listCodexAccountCopies(args: {
   const stillKept: KeptCopies = {}
   const stop: WalkStop = { failed: 0, cut: false }
   let reserved = 0
+  const insideHome = insideHomeCheck(args.accountHome)
   for (const { root, copy } of walkCopies(args.accountHome, args.storeHome, args.deadline, stop)) {
     if (Date.now() > args.deadline) {
       stop.cut = true
@@ -66,7 +67,7 @@ export function listCodexAccountCopies(args: {
       if (!stats?.isFile()) {
         continue
       }
-      if (!isInsideHome(args.accountHome, copy)) {
+      if (!insideHome(copy)) {
         tally.error += 1
         continue
       }

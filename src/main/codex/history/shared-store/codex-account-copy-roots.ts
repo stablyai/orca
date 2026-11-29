@@ -2,16 +2,15 @@ import { type BigIntStats, type Dirent, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { MERGE_PENDING_SUFFIX } from '../../../filesystem/merged-directory-link'
-import { COPIES_TRASH_DIR, SET_ASIDE_ROLLOUTS_DIR } from './codex-account-history-cleanup-manifest'
+import { COPIES_TRASH_DIR } from './codex-account-history-cleanup-manifest'
 import { rolloutTwinPath } from '../rollouts/codex-rollout-compressed-twin'
 import { lstatOrNull, removeEmptyFolders } from './codex-account-copy-checks'
 
 // Sync file calls on purpose: this runs on the copies cleanup's own worker thread.
 
-const HISTORY_FOLDERS = ['sessions', 'archived_sessions']
 // `sessions.orca-profile-merge`, or `sessions.<ms>.orca-profile-merge` when sharing was toggled.
 const MERGE_FOLDER = new RegExp(
-  `^(${HISTORY_FOLDERS.join('|')})(?:\\.\\d+)?${MERGE_PENDING_SUFFIX.replaceAll('.', '\\.')}$`
+  `^(sessions|archived_sessions)(?:\\.\\d+)?${MERGE_PENDING_SUFFIX.replaceAll('.', '\\.')}$`
 )
 const ROLLOUT_FILE = /^rollout-.*\.jsonl(?:\.zst)?$/
 
@@ -21,47 +20,33 @@ function realDirectory(path: string): boolean {
   return stats !== null && stats.isDirectory() && !stats.isSymbolicLink()
 }
 
-export type CopyRoot = { root: string; storeFolder: string; twinOnly: boolean }
+export type CopyRoot = { root: string; storeFolder: string }
 
 /**
- * Where sharing left the home's own forms of rollouts that ~/.codex already had. With
- * `onUnreadable`, a folder that can't be looked at is reported and left out instead of failing all.
+ * Where sharing left the home's own copies of rollouts that ~/.codex already had. A folder that
+ * can't be looked at is reported through `onUnreadable` and left out.
  */
 export function listCopyRoots(
   accountHome: string,
   storeHome: string,
-  onUnreadable?: (folder: string) => void
+  onUnreadable: (folder: string) => void
 ): CopyRoot[] {
-  const isRoot = (folder: string): boolean => {
-    try {
-      return realDirectory(folder)
-    } catch (error) {
-      if (!onUnreadable) {
-        throw error
-      }
-      onUnreadable(folder)
-      return false
-    }
-  }
   const roots: CopyRoot[] = []
   for (const entry of readdirSync(accountHome, { withFileTypes: true })) {
     const match = entry.isDirectory() ? MERGE_FOLDER.exec(entry.name) : null
-    if (match) {
-      roots.push({
-        root: join(accountHome, entry.name),
-        storeFolder: join(storeHome, match[1]),
-        twinOnly: false
-      })
+    if (!match) {
+      continue
+    }
+    const root = join(accountHome, entry.name)
+    try {
+      if (realDirectory(root)) {
+        roots.push({ root, storeFolder: join(storeHome, match[1]) })
+      }
+    } catch {
+      onUnreadable(root)
     }
   }
-  for (const name of isRoot(join(accountHome, SET_ASIDE_ROLLOUTS_DIR)) ? HISTORY_FOLDERS : []) {
-    roots.push({
-      root: join(accountHome, SET_ASIDE_ROLLOUTS_DIR, name),
-      storeFolder: join(storeHome, name),
-      twinOnly: true
-    })
-  }
-  return roots.filter((root) => isRoot(root.root))
+  return roots
 }
 
 export type WalkedCopy = { root: CopyRoot; copy: string }
@@ -127,10 +112,7 @@ export function findOriginal(
   copy: string
 ): { path: string; stats: BigIntStats } | null | 'error' {
   const sameName = join(root.storeFolder, relative(root.root, copy))
-  const candidates = root.twinOnly
-    ? [rolloutTwinPath(sameName)]
-    : [sameName, rolloutTwinPath(sameName)]
-  for (const path of candidates) {
+  for (const path of [sameName, rolloutTwinPath(sameName)]) {
     const stats = lstatOrNull(path)
     if (stats?.isFile()) {
       return { path, stats }
@@ -147,9 +129,7 @@ export function removeEmptiedCopyFolders(accountHome: string, storeHome: string)
   for (const root of listCopyRoots(accountHome, storeHome, () => {})) {
     removeEmptyFolders(root.root)
   }
-  for (const name of [SET_ASIDE_ROLLOUTS_DIR, COPIES_TRASH_DIR]) {
-    if (realDirectory(join(accountHome, name))) {
-      removeEmptyFolders(join(accountHome, name))
-    }
+  if (realDirectory(join(accountHome, COPIES_TRASH_DIR))) {
+    removeEmptyFolders(join(accountHome, COPIES_TRASH_DIR))
   }
 }

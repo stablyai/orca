@@ -10,12 +10,15 @@ import {
 } from './codex-account-copies-worker'
 import { reportCodexHistoryCopiesCleanup } from '../../../telemetry/codex-history-copies-telemetry'
 import { forgetCodexHistoryDiskUsage } from '../disk-usage/codex-history-disk-usage'
+import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { CodexHistoryMoveOutcome } from '../../../telemetry/codex-history-move-telemetry'
 
 // Once per run, a while after the launch's passes settle, and only while no pass runs.
 const DELAY_MS = 2 * 60_000
 const RETRY_MS = 60_000
 const MAX_RETRIES = 10
+// A lock hold ends within 10 s, its release within its limit too.
+const STOP_WAIT_MS = 20_000
 const inRootContext = AsyncLocalStorage.snapshot()
 
 /** The run's one cleanup of old account copies; a pass stops it before touching a home. */
@@ -23,6 +26,7 @@ export class CodexAccountCopiesCleanupRun {
   private scheduled = false
   private retries = 0
   private worker: CodexAccountCopiesWorker | null = null
+  private running: Promise<void> | null = null
 
   constructor(
     private readonly deps: {
@@ -39,7 +43,16 @@ export class CodexAccountCopiesCleanupRun {
       return
     }
     this.scheduled = true
-    const timer = inRootContext(() => setTimeout(() => void this.run(), delayMs))
+    const timer = inRootContext(() =>
+      setTimeout(() => {
+        const running = this.run().finally(() => {
+          if (this.running === running) {
+            this.running = null
+          }
+        })
+        this.running = running
+      }, delayMs)
+    )
     timer.unref?.()
   }
 
@@ -47,6 +60,10 @@ export class CodexAccountCopiesCleanupRun {
     const worker = this.worker
     this.worker = null
     await worker?.stop().catch(() => {})
+    // A batch may still hold Codex's lock for its open check; the pass starts after it lets go.
+    if (this.running) {
+      await withTimeoutResult(this.running, STOP_WAIT_MS)
+    }
   }
 
   private async run(): Promise<void> {

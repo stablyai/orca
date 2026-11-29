@@ -24,7 +24,13 @@ export type CodexAccountCopiesRequest =
   /** Whole files only: past `deadline` no new compare starts, and the rest go back. */
   | { op: 'compare'; accountHome: string; copies: TrashedCopy[]; deadline: number }
   /** `remove`: compared copies the open and ACL checks cleared; `back`: the ones they didn't. */
-  | { op: 'finish'; accountHome: string; remove: ComparedCopy[]; back: TrashedCopy[] }
+  | {
+      op: 'finish'
+      accountHome: string
+      remove: ComparedCopy[]
+      back: TrashedCopy[]
+      backAs: 'open' | 'busy'
+    }
   /** Once per home after its batches: saves newly differing copies, removes emptied folders. */
   | { op: 'prune'; accountHome: string; storeHome: string }
 
