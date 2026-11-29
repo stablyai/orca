@@ -75,6 +75,30 @@ describe('bot group outputs', () => {
     })
   })
 
+  it('discovers plain-text file paths and preserves literal filename characters', () => {
+    const rows = new BotGroupTranscriptRows()
+    rows.set('design', [
+      {
+        ...message('output', 'assistant', '', 25),
+        blocks: [
+          {
+            type: 'text',
+            text: 'Saved outputs/report.pdf. See https://example.org/web.pdf, `design#2/100%25.png`, and [build instructions](artifacts/Makefile).'
+          },
+          { type: 'image-ref', path: 'design#2/preview%25.png' }
+        ]
+      }
+    ])
+    expect(
+      collectBotGroupOutputs(rows.read(), turns).map(({ href }) => routeNativeChatHref(href))
+    ).toEqual([
+      expect.objectContaining({ kind: 'file', pathText: 'outputs/report.pdf' }),
+      expect.objectContaining({ kind: 'file', pathText: 'design#2/100%25.png' }),
+      expect.objectContaining({ kind: 'file', pathText: 'artifacts/Makefile' }),
+      expect.objectContaining({ kind: 'file', pathText: 'design#2/preview%25.png' })
+    ])
+  })
+
   it('updates the sidebar when a visible turn adds or removes outputs', () => {
     const rows = new BotGroupTranscriptRows()
     const observed: number[] = []

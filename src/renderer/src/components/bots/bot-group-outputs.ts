@@ -6,6 +6,8 @@ import {
   createNativeChatFileHref,
   routeNativeChatHref
 } from '../../../../shared/native-chat/file-access/native-chat-href-routing'
+import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
+import { extractTerminalFileLinks } from '../../../../shared/terminal/links/terminal-links'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import type { BotGroupOutputRoom } from './bot-group-output-room'
 
@@ -29,33 +31,46 @@ function messageFiles(message: NativeChatMessage): readonly FileReference[] {
     return cached
   }
   const files: FileReference[] = []
-  function add(value: string, inline = false): void {
-    if (!value || value.startsWith('//') || value.startsWith('#')) {
+  function addPath(path: string, inferred = false): void {
+    if (
+      !path ||
+      /[\\/]$/.test(path) ||
+      path.startsWith('//') ||
+      (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(path) && !isWindowsAbsolutePathLike(path))
+    ) {
       return
     }
-    const route = routeNativeChatHref(value)
-    if (route.kind !== 'file') {
-      return
-    }
-    const name = basename(route.pathText)
-    if (!/\.[\p{L}\p{N}][\p{L}\p{N}_-]*$/u.test(name)) {
-      return
-    }
+    const name = basename(path)
     const kind = imageExtensions.test(name)
       ? 'image'
       : documentExtensions.test(name)
         ? 'document'
         : 'file'
-    // Inline code is often a symbol or version number. Only infer common output files from it.
-    if (!inline || kind !== 'file') {
-      files.push({ name, kind, href: createNativeChatFileHref(route.pathText, 'literal') })
+    // Prose and code spans can also contain versions and symbols.
+    if (!inferred || kind !== 'file') {
+      files.push({ name, kind, href: createNativeChatFileHref(path, 'literal') })
+    }
+  }
+  function addDestination(url: string): void {
+    if (url.startsWith('//')) {
+      return
+    }
+    const route = routeNativeChatHref(url)
+    if (route.kind === 'file') {
+      addPath(route.pathText)
     }
   }
   function visit(node: Root | RootContent): void {
     if (node.type === 'link' || node.type === 'image' || node.type === 'definition') {
-      add(node.url)
-    } else if (node.type === 'inlineCode') {
-      add(node.value, true)
+      addDestination(node.url)
+      return
+    }
+    if (node.type === 'inlineCode') {
+      addPath(node.value, true)
+    } else if (node.type === 'text') {
+      for (const link of extractTerminalFileLinks(node.value)) {
+        addPath(link.pathText, true)
+      }
     }
     if ('children' in node) {
       for (const child of node.children) {
@@ -67,7 +82,11 @@ function messageFiles(message: NativeChatMessage): readonly FileReference[] {
     if (block.type === 'text') {
       visit(parser.parse(block.text))
     } else if (block.type === 'image-ref') {
-      add(block.path ?? block.url ?? '')
+      if (block.path) {
+        addPath(block.path)
+      } else if (block.url) {
+        addDestination(block.url)
+      }
     }
   }
   references.set(message.blocks, files)
