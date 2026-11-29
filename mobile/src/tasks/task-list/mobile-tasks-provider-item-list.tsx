@@ -138,8 +138,8 @@ export function renderMobileTasksProviderItemList(
                 void openExternalLink(item.source.targetUrl)
                 return
               }
-              // Gitea has no phone detail page yet; its rows go straight to the workspace form.
-              if (item.provider === 'gitea') {
+              // Hosts without the Gitea detail read send Gitea rows straight to the workspace form.
+              if (item.provider === 'gitea' && !model.giteaItemDetailSupported) {
                 openWorkspaceCreate(item)
                 return
               }
