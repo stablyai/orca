@@ -8,6 +8,7 @@ import {
 } from './structured-agent-session-usage-limit-chain'
 import { isUsageLimitChatOpen } from './structured-agent-session-usage-limit-disposition'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import { clearSuccessor } from '../../../runtime/agent-session/records/agent-session-sender-identity-revision'
 
 export function start(
   context: StructuredAgentSessionMutationContext,
@@ -62,7 +63,8 @@ export type ChatUsageLimit = { agent: string; resetsAt: number; limitedAccount?:
  * is gone once an idle close drops a tabless chat, and stale for one with a tab). Only a cut the
  * sweep has attributed to the account it hit counts, so nothing is said before that, after a move to
  * another account or a relaunch, or while the account selection changed since; nor once Orca would
- * continue before the reported reset.
+ * continue before the reported reset; nor for a chat a /clear continued in another session, which
+ * no longer runs there (its successor is not looked for).
  */
 export function usageLimitOf(
   host: Pick<StructuredAgentSessionHost, 'deps' | 'hasSession' | 'readStatusSummary'> & {
@@ -74,7 +76,7 @@ export function usageLimitOf(
   id: string
 ): ChatUsageLimit | null {
   const scheduler = host.usageLimitContinue
-  if (!scheduler) {
+  if (!scheduler || clearSuccessor(host.deps.store.getConversation(id)) !== null) {
     return null
   }
   let agent: string | undefined

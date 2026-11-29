@@ -17,6 +17,8 @@ import type { OrchestrationDb } from '../../../../orchestration/db/orchestration
 import { projectWorkerAttentionInput } from '../../../../orchestration/db/worker-terminal/worker-terminal-attention-query'
 import { chatAssigneeSessionId } from '../../../../orchestration/workers/lifecycle/chat-assignee'
 import { resolveStructuredWorkerIdentity } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import { structuredWorkerIdentities } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
+import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration/workers/structured-worker-handle'
 import { resolveStructuredWorkerForDispatch } from '../structured-workers/orchestration-structured-worker-lifecycle'
 import {
   hasPendingQuestion,
@@ -35,17 +37,16 @@ export type SessionWorkerActivityFacts = Pick<
 > & {
   /** Workers it started are still open: an idle lead waiting on them still has work running. */
   helpersRunning: boolean
-  /** A running local chat worker's session, read only where every running worker of its chat is
-   *  idle with nothing under it (the only state a usage limit is named in); null otherwise, and for
-   *  a terminal or remote worker. */
+  /** A running local chat worker's session, kept only where every running worker of its chat is
+   *  idle with nothing under it (the only state a usage limit is named in) and known with no
+   *  database read; null otherwise, and for a terminal or remote worker. */
   chatSessionId: string | null
 }
 
-/** A worker's facts and what its chat identity, if one is needed, is read from. */
+/** A worker's facts and what its chat identity, if one is needed, is taken from. */
 export type ConnectorWorkerRead = {
   facts: SessionWorkerActivityFacts
   local: boolean
-  dispatchId: string
   durable: FleetDurableWorker
 }
 
@@ -131,7 +132,6 @@ export async function readConnectorWorkerActivity(
         },
         // A paired server's chat publishes its usage limit there, not here.
         local: worker.host.kind !== 'remote',
-        dispatchId: worker.dispatchId,
         durable
       }
       facts.push(read.facts)
@@ -139,17 +139,19 @@ export async function readConnectorWorkerActivity(
     }
   }
   for (const group of reads.values()) {
-    withChatSessions(db, group)
+    withChatSessions(group)
   }
   return bySession
 }
 
 /**
- * Each running worker's chat session, read only where a usage limit could be named for its chat:
- * every running worker idle with nothing under it and none remote. One with none here (a terminal
- * worker) leaves nothing to name, so the workers after it are not read.
+ * Each running worker's chat session, kept only where a usage limit could be named for its chat:
+ * every running worker idle with nothing under it and none remote. It is taken from what this read
+ * already holds, never read from the database for this: a worker with none in memory (a terminal
+ * worker, or a structured worker this process hasn't placed yet) leaves nothing to name, so the
+ * workers after it are not looked at.
  */
-export function withChatSessions(db: OrchestrationDb, group: readonly ConnectorWorkerRead[]): void {
+export function withChatSessions(group: readonly ConnectorWorkerRead[]): void {
   const running = group.filter(({ facts }) => sessionWorkerIsRunning(facts))
   const idle =
     running.length > 0 &&
@@ -168,44 +170,24 @@ export function withChatSessions(db: OrchestrationDb, group: readonly ConnectorW
   if (!idle) {
     return
   }
-  for (const { facts, dispatchId, durable } of running) {
-    facts.chatSessionId ??= keptWorkerChatSessionId(db, dispatchId, durable)
+  for (const { facts, durable } of running) {
+    facts.chatSessionId ??= heldChatSessionId(durable)
     if (facts.chatSessionId === null) {
       return
     }
   }
 }
 
-/** Chat sessions the limit read resolved, misses included, by database, Dispatch and handle: a
- *  Dispatch's assignee and a handle's minted session don't change, so an idle worker whose row
- *  names no handle, or whose handle isn't in memory, costs its database reads once, not every poll.
- *  A miss kept too long names no limit, never a wrong one. */
-const keptChatSessions = new WeakMap<OrchestrationDb, Map<string, string | null>>()
-const KEPT_CHAT_SESSIONS_MAX = 256
-
-function keptWorkerChatSessionId(
-  db: OrchestrationDb,
-  dispatchId: string,
-  durable: FleetDurableWorker
-): string | null {
-  let kept = keptChatSessions.get(db)
-  if (!kept) {
-    kept = new Map()
-    keptChatSessions.set(db, kept)
+/** The chat the row's handle names with no database read: a chat assignee's own session, or a
+ *  structured worker's minted one when this process holds its identity; null otherwise. */
+function heldChatSessionId(durable: FleetDurableWorker): string | null {
+  const handle = durable.agentTerminalHandle
+  if (!handle) {
+    return null
   }
-  const key = JSON.stringify([dispatchId, durable.agentTerminalHandle ?? null])
-  const known = kept.get(key)
-  if (known !== undefined) {
-    return known
-  }
-  const sessionId = workerChatSessionId(db, dispatchId, durable)
-  const oldest = kept.size >= KEPT_CHAT_SESSIONS_MAX ? kept.keys().next() : null
-  if (oldest && !oldest.done) {
-    // The oldest goes first; a worker still asked about is read once more.
-    kept.delete(oldest.value)
-  }
-  kept.set(key, sessionId)
-  return sessionId
+  return isStructuredWorkerHandle(handle)
+    ? (structuredWorkerIdentities.get(handle)?.sessionId ?? null)
+    : chatAssigneeSessionId(handle)
 }
 
 function workerChatSessionId(

@@ -5,10 +5,8 @@ import { installSentConnectorCalls } from '../../connector-cloud/connector-sent-
 import { installConversationWorkersWatcher } from '../external-conversation-worker-view'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { usageLimitOf } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-host-background'
-import { conversationRecordReader } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { ThreadStatus } from './thread-status'
 import type { ThreadStatusDeps } from './thread-status-deps'
-import { createThreadStatusSessionResolver } from './thread-status-session'
 
 export function startThreadStatus(
   deps: Omit<ThreadStatusDeps, 'runningTurn' | 'botRefused' | 'usageLimitOf'> & {
@@ -16,8 +14,6 @@ export function startThreadStatus(
   },
   seam: () => { replyTarget: (paneKey: string) => { turnId: number | null } | null } | null
 ): ThreadStatus {
-  // Each chat's /clear end is kept past lineage changes and walked on only past that end.
-  const canonical = createThreadStatusSessionResolver()
   const status = new ThreadStatus({
     ...deps,
     runningTurn: (paneKey) => seam()?.replyTarget(paneKey)?.turnId ?? null,
@@ -26,12 +22,10 @@ export function startThreadStatus(
       const bot = bots?.find((candidate) => candidate.id === botId)
       return bots !== undefined && (!bot || bot.paused)
     },
+    // The chat the link or worker names, as named: one a /clear moved on from names no limit.
     usageLimitOf: (sessionId) => {
       const host = getStructuredAgentSessionHost()
-      if (!host) {
-        return null
-      }
-      return usageLimitOf(host, canonical(conversationRecordReader(host.deps.store), sessionId))
+      return host ? usageLimitOf(host, sessionId) : null
     }
   })
   installSentConnectorCalls((path, body, result) => status.observed(path, body, result))
