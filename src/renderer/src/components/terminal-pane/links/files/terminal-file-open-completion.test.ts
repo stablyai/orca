@@ -20,6 +20,11 @@ import {
 } from '../../../worktree-jump/worktree-jump-palette-test-fixtures'
 import { openDetectedFilePath } from './terminal-file-open-routing'
 import { openFilePathLinkAtBufferPosition } from './terminal-file-link-hit-testing'
+import {
+  getTerminalPathExistsCacheKey,
+  writeTerminalPathExistence,
+  type TerminalPathExistsCache
+} from './terminal-path-exists-cache'
 
 const PRIOR = 'repo-1::/repos/repo-1/prior'
 const SOURCE = 'repo-1::/repos/repo-1/source'
@@ -284,7 +289,85 @@ describe('terminal file completions across visible worktree creation', () => {
     expect(toast.error).not.toHaveBeenCalled()
   })
 
-  it.each(['pending', 'cancelled', 'current'])(
+  it.each([
+    ['path lookup', 'miss'],
+    ['path lookup', 'hit'],
+    ['line reveal', 'miss'],
+    ['line reveal', 'hit']
+  ] as const)('supersedes an admitted %s only for a link hit: %s', async (stage, gesture) => {
+    const io = prepareLocalOpen()
+    seedSourceTerminal()
+    const terminal = new Terminal({ cols: 100, rows: 4 })
+    const hit = gesture === 'hit'
+    const priorRoot = '/repos/repo-1/prior'
+    const cache: TerminalPathExistsCache = new Map()
+    writeTerminalPathExistence(
+      cache,
+      getTerminalPathExistsCacheKey({ absolutePath: `${SOURCE_ROOT}/console.log` }),
+      false
+    )
+    const deps = {
+      startupCwd: SOURCE_ROOT,
+      worktreeId: SOURCE,
+      worktreePath: SOURCE_ROOT,
+      runtimeEnvironmentId: null,
+      pathExistsCache: cache,
+      onOpenFailure: showFileLinkOpenFailureToast
+    }
+    const clickAtRow = (y: number) =>
+      openFilePathLinkAtBufferPosition(terminal.buffer.active, { x: 2, y }, terminal.cols, deps)
+    const isOpen = () => useAppStore.getState().openFiles.some((file) => file.filePath === FILE)
+    try {
+      await new Promise<void>((resolve) =>
+        terminal.write(`${FILE}:7:3\r\n${hit ? priorRoot : 'console.log'}`, resolve)
+      )
+      const frames = new Map<number, FrameRequestCallback>()
+      let nextFrameId = 0
+      vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+        const id = ++nextFrameId
+        frames.set(id, callback)
+        return id
+      })
+      vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+        frames.delete(id)
+      })
+
+      expect(clickAtRow(1)).toBe(true)
+      await io.statStarted
+      const stat = { size: 1, isDirectory: false, mtime: 0 }
+      if (stage === 'line reveal') {
+        io.stat.resolve(stat)
+        await setImmediate()
+        expect(isOpen()).toBe(true)
+        expect(useAppStore.getState().pendingEditorReveal).toBeNull()
+        expect(frames.size).toBe(1)
+      }
+
+      expect(clickAtRow(2)).toBe(hit)
+      if (stage === 'path lookup') {
+        io.stat.resolve(stat)
+      }
+      await setImmediate()
+      for (const [id, callback] of frames) {
+        frames.delete(id)
+        callback(0)
+      }
+
+      expect(isOpen()).toBe(stage === 'line reveal' || !hit)
+      const reveal = useAppStore.getState().pendingEditorReveal
+      if (hit) {
+        expect(useAppStore.getState().activeWorktreeId).toBe(PRIOR)
+        expect(reveal).toBeNull()
+      } else {
+        expect(reveal).toMatchObject({ filePath: FILE, line: 7, column: 3 })
+      }
+      expect(toast.error).not.toHaveBeenCalled()
+    } finally {
+      terminal.dispose()
+    }
+  })
+
+  it.each(['pending', 'cancelled', 'current', 'superseded'])(
     'keeps wrapped-probe fallback to a local root scoped to the physical click: %s',
     async (transition) => {
       const requested = Promise.withResolvers<string[]>()
@@ -314,7 +397,9 @@ describe('terminal file completions across visible worktree creation', () => {
         ).toBe(true)
         const paths = await requested.promise
         expect(paths).toContain(`${SOURCE_ROOT} extra.txt`)
-        if (transition !== 'current') {
+        if (transition === 'superseded') {
+          beginLinkOpenRequest()
+        } else if (transition !== 'current') {
           startCreation()
           if (transition === 'cancelled') {
             useAppStore.getState().removePendingWorktreeCreation('c1')

@@ -18,6 +18,7 @@ import type { FileLinkHost, FileLinkTarget } from './terminal-file-link-target'
 import { createTerminalPathExistenceBatch } from './terminal-path-existence-batch'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { worktreeCreationOwnershipGeneration } from '@/lib/workspace/creation/worktree-creation-ownership-generation'
 import type { FileOpenFailure } from './terminal-file-open-failure'
 import type { IBufferLine } from '@xterm/xterm'
 
@@ -54,6 +55,7 @@ export function openFilePathLinkAtBufferPosition(
   deps: FileLinkHitTestDeps
 ): boolean {
   const gesture = ++latestClickGesture
+  const creationAtClick = worktreeCreationOwnershipGeneration()
   const host: FileLinkHost = {
     ...deps,
     cwd: deps.startupCwd,
@@ -103,10 +105,13 @@ export function openFilePathLinkAtBufferPosition(
   if (!links.some((link) => !link.guess || link.cachedExists === true)) {
     return false
   }
-  const isCurrentRequest = beginTerminalFileOpenRequest()
   // Why: a failure names the path the user sees, never a guess.
   const shown = shortestPath(links.filter((link) => !link.guess))
-  const open = (link: ClickedFileLink, verified = link.cachedExists === true): void => {
+  const open = (
+    link: ClickedFileLink,
+    isCurrentRequest: () => boolean,
+    verified = link.cachedExists === true
+  ): void => {
     const { onOpenFailure } = deps
     // Why: a bare dotted word (`console.log`, `example.com`) is not a claim that a file exists.
     const reportsFailure =
@@ -140,14 +145,16 @@ export function openFilePathLinkAtBufferPosition(
   const visible = shown && !shown.hasOscLink && /[\\/]/.test(shown.pathText) ? shown : undefined
   if (toProbe.length === 0 || (!best && toProbe.length === 1 && !toProbe[0].guess)) {
     const link = best ?? toProbe[0] ?? visible
-    if (link) {
-      open(link)
+    if (!link) {
+      return false
     }
-    return link !== undefined
+    open(link, beginTerminalFileOpenRequest(creationAtClick))
+    return true
   }
 
   // Probe before choosing a longer hard-wrap or spaced reading; otherwise a bad join can hide the real path.
   const clickedHost = fileHostFingerprint(toProbe[0].fileContext)
+  const isCurrentRequest = beginTerminalFileOpenRequest(creationAtClick)
   void probeClickedFileLinks(toProbe, deps).then((existing) => {
     if (gesture !== latestClickGesture || !isCurrentRequest()) {
       return
@@ -163,7 +170,7 @@ export function openFilePathLinkAtBufferPosition(
     // Without a verified reading, opening the shortest unchecked path reports the real failure.
     const link = found ?? best ?? shortestPath(toProbe.filter((link) => !link.guess)) ?? visible
     if (link) {
-      open(link, link === found || link.cachedExists === true)
+      open(link, isCurrentRequest, link === found || link.cachedExists === true)
     }
   })
   return true
