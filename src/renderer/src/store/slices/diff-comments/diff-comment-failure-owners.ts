@@ -21,14 +21,11 @@ export function resolveDiffCommentsBaseAfterFailure(args: {
   floor: DiffComment[]
   requested: DiffComment[]
   normalize: (comment: DiffComment) => DiffComment
-}): DiffComment[] | undefined | Promise<DiffComment[]> {
+}): DiffComment[] | Promise<DiffComment[]> {
   const { floorKey, owner, floor, requested, normalize } = args
   const own = ownNoteIdsAfterFailure.get(floorKey)?.ids
   if (!own) {
     return floor
-  }
-  if (owner.kind !== 'worktree') {
-    return undefined
   }
   return readDiffCommentsFromHost(owner).then((held) => {
     const mine = new Set([...own, ...[...floor, ...requested].map((note) => note.id)])
@@ -60,10 +57,8 @@ export function recordDiffCommentFailureOwner(args: {
     return
   }
   const own = ownNoteIdsAfterFailure.get(floorKey)?.ids ?? new Set<string>()
-  if (owner.kind === 'worktree') {
-    for (const note of [...floor, ...sent]) {
-      own.add(note.id)
-    }
+  for (const note of [...floor, ...sent]) {
+    own.add(note.id)
   }
   ownNoteIdsAfterFailure.set(floorKey, { owner, ids: own })
 }
