@@ -247,7 +247,7 @@ function PullRequestPageItem({
   })
   // Why: Fix checks opens the Checks tab's own dialog, so the bar leaves a request for that tab to take on mount.
   const [fixChecksRequested, setFixChecksRequested] = useState(false)
-  const showStatusBar = workItem.type === 'pr' && !error && tab !== 'checks'
+  const showStatusBar = workItem.type === 'pr' && !error
 
   const content = (
     <div className="flex h-full min-h-0 flex-col">

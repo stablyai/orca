@@ -42,7 +42,7 @@ import { usePRFilesDiffViewPersistence } from './view-restore'
 import { buildInlineReviewComments } from './inline-comments'
 import { usePRFileSectionHeights } from './section-heights'
 import { usePRFileActiveSection } from './active-section'
-import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { openPullRequestFileOnGitHub } from './github-file-link'
 
 export function PRFilesCombinedDiffViewer({
   files,
@@ -281,9 +281,15 @@ export function PRFilesCombinedDiffViewer({
     [sectionIndexByKey, setActiveTreeSectionKey, toggleSection, virtualizer]
   )
 
-  const openFilesOnGitHub = useCallback(() => {
-    openAppHttpLink(`${prUrl.replace(/\/$/, '')}/files`)
-  }, [prUrl])
+  const openFileOnGitHub = useCallback(
+    (index: number) => {
+      const path = sectionsRef.current[index]?.path
+      if (path) {
+        void openPullRequestFileOnGitHub(prUrl, path)
+      }
+    },
+    [prUrl]
+  )
 
   const handleAddLineComment = useCallback(
     async (
@@ -372,10 +378,10 @@ export function PRFilesCombinedDiffViewer({
                     loadSection={loadSection}
                     retrySection={retrySection}
                     toggleSection={toggleSection}
-                    openSection={openFilesOnGitHub}
+                    openSection={openFileOnGitHub}
                     openSectionTitle={t(
-                      'auto.components.GitHubItemDialog.85a2b66f54',
-                      'Open files on GitHub'
+                      'auto.components.PullRequestPage.openFileOnGitHub',
+                      'Open file on GitHub'
                     )}
                     renderHeaderTrailingContent={renderViewedCheckbox}
                     imageUploadAddress={() =>

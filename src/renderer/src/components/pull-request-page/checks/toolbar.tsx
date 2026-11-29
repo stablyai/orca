@@ -143,7 +143,8 @@ export function buildChecksToolbar(
   const actions = (
     <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
       {refreshAction}
-      {fixBrokenChecksAction}
+      {/* Why: on the page the status bar carries Fix checks; a second copy here would compete with it. */}
+      {variant === 'page' ? null : fixBrokenChecksAction}
       {rerunAction}
     </div>
   )

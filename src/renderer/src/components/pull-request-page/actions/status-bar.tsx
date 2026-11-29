@@ -59,6 +59,19 @@ export function PRStatusBar({
   let label: string
   let tooltip: string | null = null
   let trailing: React.ReactNode = null
+  const brokenCount = getBrokenChecks(checks).length
+  const fixChecksButton = (variant: 'default' | 'outline'): React.JSX.Element => (
+    <Button
+      type="button"
+      variant={variant}
+      size="toolbar"
+      disabled={!canFixChecks}
+      onClick={onFixChecks}
+    >
+      <Wrench className="size-3.5" />
+      {t('auto.components.PullRequestPage.c808db1dd1', 'Fix checks')}
+    </Button>
+  )
 
   if (localState === 'merged') {
     label = item.baseRefName
@@ -83,20 +96,22 @@ export function PRStatusBar({
   } else if (localState === 'draft') {
     label = t('auto.components.github.pr.merge.state.ec8e2cebaa', 'Draft')
     trailing = (
-      <Button
-        type="button"
-        size="toolbar"
-        disabled={!canMergeWithRepoContext || actions.readyPending}
-        onClick={actions.markReady}
-      >
-        {actions.readyPending ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
-        {t('auto.components.PullRequestPage.readyForReview', 'Ready for review')}
-      </Button>
+      <>
+        {brokenCount > 0 ? fixChecksButton('outline') : null}
+        <Button
+          type="button"
+          size="toolbar"
+          disabled={!canMergeWithRepoContext || actions.readyPending}
+          onClick={actions.markReady}
+        >
+          {actions.readyPending ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
+          {t('auto.components.PullRequestPage.readyForReview', 'Ready for review')}
+        </Button>
+      </>
     )
   } else {
     const presentation = presentGitHubPRMergeState(actionItem, t)
     const chip = getGitHubPRMergeChip(resolveGitHubPRMergeState(actionItem).kind, actionItem)
-    const brokenCount = getBrokenChecks(checks).length
     dotClass = DOT_TONE[brokenCount > 0 ? 'danger' : chip.tone]
     label =
       brokenCount > 0
@@ -128,12 +143,7 @@ export function PRStatusBar({
         </Button>
       ) : (
         <>
-          {brokenCount > 0 ? (
-            <Button type="button" size="toolbar" disabled={!canFixChecks} onClick={onFixChecks}>
-              <Wrench className="size-3.5" />
-              {t('auto.components.PullRequestPage.c808db1dd1', 'Fix checks')}
-            </Button>
-          ) : null}
+          {brokenCount > 0 ? fixChecksButton('default') : null}
           <DropdownMenu modal={false}>
             <ButtonGroup className="min-w-0">
               {/* Why: the label can truncate, so hover or keyboard focus shows the full action name. */}
@@ -176,6 +186,7 @@ export function PRStatusBar({
                   type="button"
                   variant={mergeVariant}
                   size="icon-toolbar"
+                  disabled={!canMergeWithRepoContext}
                   aria-label={t('auto.components.PullRequestPage.mergeOptions', 'Merge options')}
                 >
                   <ChevronDown className="size-3.5" />
@@ -233,7 +244,7 @@ export function PRStatusBar({
         labelNode
       )}
       {needsRepo ? (
-        <span className="min-w-0 truncate text-muted-foreground @max-lg:hidden">
+        <span className="min-w-0 shrink-[2] truncate text-muted-foreground">
           {t('auto.components.PullRequestPage.statusNeedsLocalRepo', 'Needs a local repo')}
         </span>
       ) : null}

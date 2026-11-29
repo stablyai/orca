@@ -29,6 +29,7 @@ import { ConversationTab } from '../conversation/tab'
 import { ChecksTab } from '../checks/tab'
 import { PRFilesCombinedDiffViewer } from '../files/combined-diff-viewer'
 import { PRFilesLoading } from '../files/files-loading'
+import { getBrokenChecks } from '../../../../../shared/source-control/checks/pr-checks-fix-prompt'
 
 export function PullRequestPageTabs({
   tab,
@@ -87,6 +88,7 @@ export function PullRequestPageTabs({
   onFixChecksRequestHandled: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const brokenChecksCount = getBrokenChecks(checks).length
   return (
     <Tabs
       value={tab}
@@ -100,8 +102,8 @@ export function PullRequestPageTabs({
       />
       {/* Why: the line variant already underlines the active tab via ::after; a second border would box the trigger. */}
       <div className="flex h-[38px] shrink-0 items-end border-b border-border/60 px-6">
-        {/* Why: pull the list left by its padding and the trigger's border and padding so the first icon sits on the page edge. */}
-        <TabsList variant="line" className="-ml-3">
+        {/* Why: pull the list left by its own padding so the first tab's box, and its underline, start on the page edge. */}
+        <TabsList variant="line" className="-ml-[3px]">
           <TabsTrigger value="conversation">
             <MessageSquare className="size-3.5" />
             {t('auto.components.PullRequestPage.9e8d45700e', 'Conversation')}
@@ -109,11 +111,15 @@ export function PullRequestPageTabs({
           <TabsTrigger value="checks">
             <ListChecks className="size-3.5" />
             {t('auto.components.PullRequestPage.94d95cf1f7', 'Checks')}
-            {checks.length > 0 && (
+            {brokenChecksCount > 0 ? (
+              <span className="ml-1 rounded-full bg-destructive/15 px-1.5 text-2xs text-destructive">
+                {brokenChecksCount}
+              </span>
+            ) : checks.length > 0 ? (
               <span className="ml-1 rounded-full bg-muted px-1.5 text-2xs text-muted-foreground">
                 {checks.length}
               </span>
-            )}
+            ) : null}
           </TabsTrigger>
           <TabsTrigger value="files">
             <FileText className="size-3.5" />

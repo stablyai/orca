@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useLayoutEffect, useRef } from 'react'
 import { MoreHorizontal, PanelLeft, Pilcrow } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -46,9 +46,33 @@ export function PRFilesDiffToolbar({
   const viewedCount = files.filter(isPRFileViewed).length
   const viewedPercent = files.length > 0 ? (viewedCount / files.length) * 100 : 0
   const layout: DiffLayout = sideBySide ? 'split' : 'unified'
-  const fileTreeLabel = fileTreeCollapsed
-    ? t('auto.components.PullRequestPage.319cf2d54b', 'Show file tree')
-    : t('auto.components.PullRequestPage.hideFileTree', 'Hide file tree')
+  const fileTreeLabel = t('auto.components.PullRequestPage.319cf2d54b', 'Show file tree')
+  const collapseTreeLabel = t(
+    'auto.components.editor.CombinedDiffFileTree.21783df79f',
+    'Collapse file tree'
+  )
+  const rootRef = useRef<HTMLDivElement>(null)
+  const showTreeButtonRef = useRef<HTMLButtonElement>(null)
+  const previousTreeCollapsedRef = useRef(fileTreeCollapsed)
+  // Why: each tree toggle unmounts the control that was pressed; hand focus to the one that replaces it.
+  useLayoutEffect(() => {
+    if (previousTreeCollapsedRef.current === fileTreeCollapsed) {
+      return
+    }
+    previousTreeCollapsedRef.current = fileTreeCollapsed
+    const active = document.activeElement
+    if (active && active !== document.body) {
+      return
+    }
+    const target = fileTreeCollapsed
+      ? showTreeButtonRef.current
+      : [
+          ...(rootRef.current?.parentElement?.querySelectorAll<HTMLButtonElement>(
+            'button[aria-label]'
+          ) ?? [])
+        ].find((button) => button.getAttribute('aria-label') === collapseTreeLabel)
+    target?.focus()
+  }, [collapseTreeLabel, fileTreeCollapsed])
   const hideWhitespaceLabel = t('auto.components.PullRequestPage.hideWhitespace', 'Hide whitespace')
   const unifiedLabel = t('auto.components.PullRequestPage.diffUnified', 'Unified')
   const splitLabel = t('auto.components.PullRequestPage.diffSplit', 'Split')
@@ -57,25 +81,31 @@ export function PRFilesDiffToolbar({
   }
 
   return (
-    <div className="sticky top-0 z-20 flex h-10 shrink-0 items-center gap-2 border-b border-border bg-background px-6 text-xs text-muted-foreground">
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-toolbar"
-            className="-ml-1.5 @max-2xl:hidden"
-            aria-label={fileTreeLabel}
-            aria-pressed={!fileTreeCollapsed}
-            onClick={() => onFileTreeCollapsedChange(!fileTreeCollapsed)}
-          >
-            <PanelLeft className="size-4" />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="bottom" sideOffset={6}>
-          {fileTreeLabel}
-        </TooltipContent>
-      </Tooltip>
+    <div
+      ref={rootRef}
+      className="sticky top-0 z-20 flex h-10 shrink-0 items-center gap-2 border-b border-border bg-background px-6 text-xs text-muted-foreground"
+    >
+      {/* Why: the open tree has its own collapse control, so the toolbar offers only the way back. */}
+      {fileTreeCollapsed ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              ref={showTreeButtonRef}
+              type="button"
+              variant="ghost"
+              size="icon-toolbar"
+              className="-ml-1.5 @max-2xl:hidden"
+              aria-label={fileTreeLabel}
+              onClick={() => onFileTreeCollapsedChange(false)}
+            >
+              <PanelLeft className="size-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" sideOffset={6}>
+            {fileTreeLabel}
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
       <span
         className="h-1 w-16 shrink-0 overflow-hidden rounded-full bg-muted @max-lg:hidden"
         aria-hidden
@@ -151,7 +181,7 @@ export function PRFilesDiffToolbar({
           >
             {t('auto.components.PullRequestPage.wrapLines', 'Wrap lines')}
           </DropdownMenuCheckboxItem>
-          <DropdownMenuItem onSelect={onToggleAllCollapsed}>
+          <DropdownMenuItem inset onSelect={onToggleAllCollapsed}>
             {allSectionsCollapsed
               ? t('auto.components.PullRequestPage.eb722a5a8c', 'Expand all')
               : t('auto.components.PullRequestPage.dd94111c18', 'Collapse all')}

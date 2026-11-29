@@ -105,8 +105,10 @@ export function PullRequestPageHeader({
         ) : null}
         <span className="shrink-0 font-mono">#{workItem.number}</span>
         <span className="min-w-0 flex-1" />
+        {/* Why: the status bar holds the page's one primary action, so the workspace action stays outline. */}
         <Button
           type="button"
+          variant="outline"
           size="toolbar"
           className="@max-lg:hidden"
           onClick={onOpenOrUsePR}
@@ -115,7 +117,7 @@ export function PullRequestPageHeader({
           <ArrowRight className="size-3.5" />
           {workspaceLabel}
         </Button>
-        {/* Why: at narrow widths an unlabeled primary would outweigh the title, so it drops to a quiet icon. */}
+        {/* Why: at narrow widths the label drops; a workspace icon so it cannot read as "next pull request". */}
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -126,7 +128,7 @@ export function PullRequestPageHeader({
               onClick={onOpenOrUsePR}
               aria-label={workspaceActionLabel}
             >
-              <ArrowRight className="size-4" />
+              <FolderKanban className="size-4" />
             </Button>
           </TooltipTrigger>
           <TooltipContent side="bottom" sideOffset={6}>

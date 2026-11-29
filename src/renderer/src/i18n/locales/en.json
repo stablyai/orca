@@ -4285,7 +4285,6 @@
         "markedReady": "Pull request marked ready",
         "markReadyFailed": "Failed to mark ready",
         "filesTab": "Files",
-        "hideFileTree": "Hide file tree",
         "hideWhitespace": "Hide whitespace",
         "diffUnified": "Unified",
         "diffSplit": "Split",
@@ -4293,7 +4292,8 @@
         "diffOptions": "Diff options",
         "wrapLines": "Wrap lines",
         "eb722a5a8c": "Expand all",
-        "dd94111c18": "Collapse all"
+        "dd94111c18": "Collapse all",
+        "openFileOnGitHub": "Open file on GitHub"
       },
       "QuickOpen": {
         "1dbd3f59ff": "Move",
