@@ -5,23 +5,37 @@ import type {
 } from '../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { deleteChatHistoryOfDeletedWorkspaces } from './deleted-workspace-chat-history'
 import { reportDeletedChatsSweep } from '../../../telemetry/deleted-chats-telemetry'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 // Listing every transcript costs a stat and a cache read per file, so hourly runs sweep chats less often.
 const HOURLY_SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000
-// Chats left for later are retried alone, sooner at first, then backing off to the sweep's own pace.
-const FIRST_RETRY_DELAY_MS = 10 * 60 * 1000
+// Chats left for later are retried alone once conversion has copied them and gone quiet, never on a timer.
+const COPIES_SETTLE_MS = 30 * 1000
+
+type SubscribeCopied = (listener: (sessionId: string) => void) => (() => void) | null
+
+function subscribeHostCopied(listener: (sessionId: string) => void): (() => void) | null {
+  return getStructuredAgentSessionHost()?.deps.store.onChatCopied(listener) ?? null
+}
 
 /** When a cleanup run also sweeps chat history of deleted workspaces, and the sweep itself. */
 export class ChatHistorySweepSchedule {
   private lastSweptAt = 0
-  private retryTimer: ReturnType<typeof setTimeout> | null = null
-  private retryDelayMs = FIRST_RETRY_DELAY_MS
+  // Chats the last sweep left uncopied, and those conversion has copied since.
+  private skipped = new Set<string>()
+  private copied = new Set<string>()
+  private unsubscribeCopied: (() => void) | null = null
+  private settleTimer: ReturnType<typeof setTimeout> | null = null
+  // A sweep supersedes a retry that overlaps it: its result is the fresher one.
+  private generation = 0
+  private sweeping = false
 
   constructor(
     private readonly store: RuntimeStore,
-    private readonly signal: AbortSignal
+    private readonly signal: AbortSignal,
+    private readonly subscribeCopied: SubscribeCopied = subscribeHostCopied
   ) {
-    signal.addEventListener('abort', () => this.clearRetry(), { once: true })
+    signal.addEventListener('abort', () => this.leaveSkipped([]), { once: true })
   }
 
   /** Which parts are on: turning on another part sweeps again, even while one already was. */
@@ -61,6 +75,8 @@ export class ChatHistorySweepSchedule {
     if (!this.isDue(trigger, now) || signal.aborted) {
       return undefined
     }
+    this.generation += 1
+    this.sweeping = true
     try {
       const settings = this.store.getSettings()
       const started = performance.now()
@@ -77,12 +93,7 @@ export class ChatHistorySweepSchedule {
         transcripts,
         elapsedMs: performance.now() - started
       })
-      // A full sweep supersedes a pending retry; chats it still leaves keep backing off.
-      this.clearRetry()
-      if (!orcaChats.skipped?.length) {
-        this.retryDelayMs = FIRST_RETRY_DELAY_MS
-      }
-      this.scheduleRetry(orcaChats.skipped)
+      this.leaveSkipped(orcaChats.skipped ?? [])
       return {
         deleted: transcripts.deleted + orcaChats.deleted,
         failed: transcripts.failed + orcaChats.failed,
@@ -91,29 +102,53 @@ export class ChatHistorySweepSchedule {
     } catch (error) {
       console.warn('[workspace-cleanup] Chat history sweep failed', error)
       return undefined
+    } finally {
+      this.sweeping = false
     }
   }
 
-  private scheduleRetry(skipped: readonly string[] | undefined): void {
-    if (!skipped?.length || this.signal.aborted) {
+  /** Waits, without polling, for these chats' copies; listens only while some are waiting. */
+  private leaveSkipped(sessionIds: readonly string[]): void {
+    this.skipped = this.signal.aborted ? new Set() : new Set(sessionIds)
+    this.copied = new Set([...this.copied].filter((id) => this.skipped.has(id)))
+    if (this.skipped.size === 0) {
+      this.unsubscribeCopied?.()
+      this.unsubscribeCopied = null
+      this.clearSettle()
       return
     }
-    const ids = new Set(skipped)
-    const delayMs = this.retryDelayMs
-    this.retryDelayMs = Math.min(delayMs * 2, HOURLY_SWEEP_INTERVAL_MS)
-    this.retryTimer = setTimeout(() => {
-      this.retryTimer = null
-      void this.retrySkipped(ids)
-    }, delayMs)
-    this.retryTimer.unref?.()
+    this.unsubscribeCopied ??= this.subscribeCopied((sessionId) => {
+      if (this.skipped.has(sessionId)) {
+        this.copied.add(sessionId)
+        this.armSettle()
+      }
+    })
   }
 
-  /** Checks and deletes only the chats left for later, each as freshly as a full sweep does. */
-  private async retrySkipped(ids: ReadonlySet<string>): Promise<void> {
+  // A pass copies chats one after another: one retry once they stop, not one per chat.
+  private armSettle(): void {
+    this.clearSettle()
+    this.settleTimer = setTimeout(() => {
+      this.settleTimer = null
+      void this.retryCopied()
+    }, COPIES_SETTLE_MS)
+    this.settleTimer.unref?.()
+  }
+
+  /** Checks and deletes only the copied chats left for later, each as freshly as a full sweep does. */
+  private async retryCopied(): Promise<void> {
     const settings = this.store.getSettings()
-    if (settings.deleteOrcaChatsWithWorkspace !== true || this.signal.aborted) {
+    if (
+      this.sweeping ||
+      this.copied.size === 0 ||
+      settings.deleteOrcaChatsWithWorkspace !== true ||
+      this.signal.aborted
+    ) {
       return
     }
+    const ids = this.copied
+    const generation = this.generation
+    this.copied = new Set()
     try {
       const started = performance.now()
       const { transcripts, orcaChats } = await deleteChatHistoryOfDeletedWorkspaces(
@@ -129,16 +164,19 @@ export class ChatHistorySweepSchedule {
         transcripts,
         elapsedMs: performance.now() - started
       })
-      this.scheduleRetry(orcaChats.skipped)
+      if (generation === this.generation) {
+        const left = new Set(orcaChats.skipped)
+        this.leaveSkipped([...this.skipped].filter((id) => !ids.has(id) || left.has(id)))
+      }
     } catch (error) {
       console.warn('[workspace-cleanup] Retrying chats left for later failed', error)
     }
   }
 
-  private clearRetry(): void {
-    if (this.retryTimer) {
-      clearTimeout(this.retryTimer)
-      this.retryTimer = null
+  private clearSettle(): void {
+    if (this.settleTimer) {
+      clearTimeout(this.settleTimer)
+      this.settleTimer = null
     }
   }
 }

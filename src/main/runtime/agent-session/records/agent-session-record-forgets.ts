@@ -45,6 +45,10 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
     }
   }
 
+  /** Told when a chat an older Orca saved has been copied in, so a skipped deletion can retry. */
+  onChatCopied = (listener: (sessionId: string) => void): (() => void) =>
+    this.journalDatabase.conversions.onCopied(listener)
+
   /** Deletes a chat at rest for good, with its tab, when `stillWanted` agrees after any conversion
    *  of it. Its journal rows follow in background pages on the next maintenance tick, so a batch
    *  of deletions shares one pass. The caller holds the chat's conversation lane, so nothing opens

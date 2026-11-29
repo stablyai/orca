@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { claudeRestoredItemBody } from '../../claude/transcripts/claude-transcript-item-reader'
+import { journalPayload } from './item-lifecycle/journal-payload-bounds'
 import { capJournalToolOutput } from './journal-tool-output-cap'
 
 function toolItem(head: string): AgentJournalRenderItem {
@@ -36,5 +38,16 @@ describe('capJournalToolOutput', () => {
   it('never cuts an output an earlier revision saved whole', () => {
     const whole = toolItem('x'.repeat(200 * 1024))
     expect(capJournalToolOutput(whole, whole)).toBe(whole)
+  })
+
+  it('restores an unchanged Claude output over its saved cut copy as the same body', () => {
+    const whole = `${'row\n'.repeat(60_000)}end`
+    const written = toolItem(whole)
+    if (written.body.kind !== 'tool-call') {
+      throw new Error('not a tool call')
+    }
+    const transcript = { ...written.body, output: journalPayload(whole) }
+    const saved = capJournalToolOutput({ ...written, body: transcript }, undefined)
+    expect(claudeRestoredItemBody(transcript, saved.body)).toEqual(saved.body)
   })
 })

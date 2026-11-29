@@ -121,8 +121,8 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
     result.deleted += removed.deleted
     result.failed += removed.failed
     result.freedBytes += removed.freedBytes
-    if (removed.skipped) {
-      result.skipped = [...(result.skipped ?? []), ...removed.skipped]
+    for (const sessionId of removed.skipped ?? []) {
+      ;(result.skipped ??= []).push(sessionId)
     }
   }
   return result
