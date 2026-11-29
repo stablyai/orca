@@ -6,6 +6,7 @@ export type RelayedStreamCarrier = 'terminal-stream-id' | 'none' | 'phone-binary
 export const RELAYED_STREAM_CARRIERS: ReadonlyMap<string, RelayedStreamCarrier> = new Map([
   ['terminal.subscribe', 'terminal-stream-id'],
   ['terminal.multiplex', 'phone-binary-frames'],
+  ['terminal.subscribeClaudePromptSuggestion', 'none'],
   ['browser.screencast', 'none'],
   ['agentSession.subscribe', 'none'],
   ['agentSession.subscribeStatus', 'none'],

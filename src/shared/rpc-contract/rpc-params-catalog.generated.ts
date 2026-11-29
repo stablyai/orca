@@ -1102,6 +1102,7 @@ import { TerminalQuickCommandsUpdate } from './terminal/terminal-quick-command-p
 import { TerminalSplit } from './terminal/terminal-split-params'
 import {
   TerminalAckOutput,
+  TerminalHandle as TerminalHandleOfTerminalStreamParams,
   TerminalMultiplex,
   TerminalResizeForClient,
   TerminalSubscribe
@@ -2417,6 +2418,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminal.stopExact': TerminalStopExact,
   'terminal.subscribe': TerminalSubscribe,
   'terminal.subscribeClaudeAgentViews': null,
+  'terminal.subscribeClaudePromptSuggestion': TerminalHandleOfTerminalStreamParams,
   'terminal.unsubscribe': TerminalUnsubscribe,
   'terminal.updateViewport': TerminalUpdateViewport,
   'terminal.viewClaudeAgent': TerminalViewClaudeAgent,

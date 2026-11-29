@@ -1,4 +1,4 @@
-import { OrcaRuntimeWithVisibleSnapshotPreview } from './terminal-visible-state'
+import { OrcaRuntimeWithHeadlessTerminalScreenObservers } from './headless-terminal-screen-observers'
 import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from '../wait/terminal-interactive-probe-budget'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { showsClaudeDialog } from '../wait/claude-open-dialog-hold'
@@ -20,7 +20,7 @@ export type TrustedTerminalScreen = {
 
 /** A permission dialog open when the runtime went down is still open after reattach, since no input reached
  *  the pane meanwhile (#35962); its restored hook row stands until a current screen rules the dialog out. */
-export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRuntimeWithVisibleSnapshotPreview {
+export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRuntimeWithHeadlessTerminalScreenObservers {
   private readonly deliveryProviderCaptureInFlight = new Set<string>()
   protected abstract collectPaneKeysForPty(ptyId: string): Set<string>
   protected abstract getExistingTerminalHandlesForPtyId(ptyId: string): string[]
