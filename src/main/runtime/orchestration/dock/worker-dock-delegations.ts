@@ -1,6 +1,6 @@
 // Handoff mail from one chat to another, kept as the newest mail per pair (both /clear roots), so the
 // sender's island can show the work running in the chat it handed work to. Written in the mail's own
-// savepoint; a bot handoff from before this existed is backfilled once.
+// savepoint; bot handoffs from before this existed are backfilled once, in bounded pages.
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
 import { currentRunCoordinatorOrcaSessionId } from '../db/runs/run-coordinator-orca-session'
@@ -15,8 +15,8 @@ export const WORKER_DOCK_RELATION_WINDOW_MS = 24 * 60 * 60_000
 /** A relation this old goes, unless a worker it counts still runs. */
 export const WORKER_DOCK_RELATION_RETENTION_MS = 30 * 24 * 60 * 60_000
 const PRUNE_EVERY_MS = 60 * 60_000
-/** At most this many earlier bot handoffs are backfilled, newest first. */
-const BACKFILL_LIMIT = 2000
+/** Earlier bot requests read per backfill page, newest first; each page commits on its own. */
+export const WORKER_DOCK_BACKFILL_PAGE = 500
 
 /** Running workers of a relation's target that the relation counts (rules 1 and 3; aging is JS's). */
 export const workerDockRelationWorkersSql = (relation: string) => `
@@ -151,11 +151,24 @@ export function recordWorkerDockDelegation(
 
 const backfilled = new WeakMap<OrchestrationDb, boolean>()
 
-/** Whether the one-time backfill of earlier bot handoff mail has committed. */
+type BackfillScan = { next: number; cutoff: string; done: boolean }
+
+function readBackfillScan(db: OrchestrationDb): BackfillScan | undefined {
+  const row = db.db
+    .prepare(
+      'SELECT next_rowid, cutoff, done FROM worker_dock_delegation_backfill_scan WHERE id = 1'
+    )
+    .get()
+  return row
+    ? { next: Number(row.next_rowid), cutoff: String(row.cutoff), done: Number(row.done) === 1 }
+    : undefined
+}
+
+/** Whether the one-time backfill of earlier bot handoff mail has read its last page. */
 export function workerDockDelegationsBackfilled(db: OrchestrationDb): boolean {
   let done = backfilled.get(db)
   if (done === undefined) {
-    done = db.db.prepare('SELECT 1 FROM worker_dock_delegations_backfill').get() !== undefined
+    done = readBackfillScan(db)?.done === true
     if (done) {
       backfilled.set(db, true)
     }
@@ -164,11 +177,15 @@ export function workerDockDelegationsBackfilled(db: OrchestrationDb): boolean {
 }
 
 /**
- * Backfills relations from the last 30 days of bot handoff mail, once, as its own committed
- * transaction. Only bot requests: one is always mailed to one chat, so no group fan-out (which stores
- * ordinary mail with no group marker) can come back as a handoff. A Run-addressed mail is skipped:
- * who coordinated that Run then is not recorded. Returns the chats whose islands should look again,
- * or null when it did not run (already done, lineage not loaded yet, or inside a transaction).
+ * Backfills relations from bot handoff mail of the 30 days before the backfill started, one page of
+ * at most WORKER_DOCK_BACKFILL_PAGE bot requests per call (newest first, by rowid, no index to build),
+ * as its own committed transaction; the cursor is stored with the page, so a page is never read twice
+ * and the scan resumes after a restart. Mail stored after it started is recorded live. Only bot
+ * requests: one is always mailed to one chat, so no group fan-out (which stores ordinary mail with no
+ * group marker) can come back as a handoff. A Run-addressed mail is skipped: who coordinated that Run
+ * then is not recorded. Returns the chats whose islands should look again, or null when no page ran
+ * (already done, lineage not loaded yet, or inside a transaction); workerDockDelegationsBackfilled
+ * says whether pages remain.
  */
 export function backfillWorkerDockDelegations(
   db: OrchestrationDb,
@@ -182,24 +199,37 @@ export function backfillWorkerDockDelegations(
     return null
   }
   const sources = new Set<string>()
+  let done = false
   runLifecycleWriteTransaction(db.db, 'worker_dock_delegations_backfill', () => {
-    // Bounded by its index: only the last 30 days of bot handoffs are visited, newest first, capped.
-    db.db.exec(
-      'CREATE INDEX IF NOT EXISTS idx_bot_requests_purpose_created ON bot_requests(purpose, created_at)'
-    )
-    const rows = db.db
+    if (!readBackfillScan(db)) {
+      // Everything stored from here on is recorded live, so the scan starts below the newest request.
+      db.db
+        .prepare(
+          `INSERT INTO worker_dock_delegation_backfill_scan (id, next_rowid, cutoff)
+           VALUES (1, (SELECT COALESCE(max(rowid), 0) + 1 FROM bot_requests), datetime(?, 'unixepoch', '-30 days'))`
+        )
+        .run(Math.floor(now / 1000))
+    }
+    const scan = readBackfillScan(db)!
+    const page = db.db
       .prepare(
-        `SELECT m.id, m.from_handle, m.to_handle, m.created_at
-         FROM bot_requests r INDEXED BY idx_bot_requests_purpose_created
-         JOIN messages m ON m.id = r.message_id
-         WHERE r.purpose = 'handoff' AND r.created_at > datetime(?, 'unixepoch', '-30 days')
-           AND m.type = 'handoff'
-         ORDER BY r.created_at DESC LIMIT ${BACKFILL_LIMIT}`
+        `SELECT r.rid, r.purpose, r.requested_at, m.id, m.type, m.from_handle, m.to_handle, m.created_at
+         FROM (SELECT rowid AS rid, message_id, purpose, created_at AS requested_at FROM bot_requests
+               WHERE rowid < ? ORDER BY rowid DESC LIMIT ${WORKER_DOCK_BACKFILL_PAGE}) r
+         LEFT JOIN messages m ON m.id = r.message_id`
       )
-      .all(Math.floor(now / 1000))
-    for (const row of rows) {
+      .all(scan.next)
+    let next = scan.next
+    let inWindow = false
+    for (const row of page) {
+      next = Math.min(next, Number(row.rid))
+      // Both are SQLite datetime() text, so they compare in time order.
+      if (String(row.requested_at) <= scan.cutoff) {
+        continue
+      }
+      inWindow = true
       const to = String(row.to_handle)
-      if (to.startsWith('run:')) {
+      if (row.purpose !== 'handoff' || row.type !== 'handoff' || to.startsWith('run:')) {
         continue
       }
       const source = root(parseOrcaSessionAddress(String(row.from_handle)))
@@ -210,9 +240,17 @@ export function backfillWorkerDockDelegations(
         sources.add(source)
       }
     }
-    db.db.prepare('INSERT OR IGNORE INTO worker_dock_delegations_backfill(id) VALUES (1)').run()
+    // Requests are stored in time order, so a page wholly older than the cutoff ends the scan.
+    done = page.length < WORKER_DOCK_BACKFILL_PAGE || !inWindow
+    db.db
+      .prepare(
+        'UPDATE worker_dock_delegation_backfill_scan SET next_rowid = ?, done = ? WHERE id = 1'
+      )
+      .run(next, done ? 1 : 0)
   })
-  backfilled.set(db, true)
+  if (done) {
+    backfilled.set(db, true)
+  }
   // Every chat with a young relation, or a counted worker (before aging), looks again: one query.
   return db.db
     .prepare(

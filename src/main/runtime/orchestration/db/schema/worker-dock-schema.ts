@@ -72,7 +72,11 @@ export function installWorkerDockSchema(this: OrchestrationDb): void {
       source TEXT NOT NULL, target TEXT NOT NULL, last_at INTEGER NOT NULL, message_id TEXT NOT NULL,
       PRIMARY KEY(source, target)
     );
-    CREATE TABLE IF NOT EXISTS worker_dock_delegations_backfill (id INTEGER PRIMARY KEY CHECK(id = 1));
+    -- The one-time backfill of earlier bot handoffs, read in pages below next_rowid until done.
+    CREATE TABLE IF NOT EXISTS worker_dock_delegation_backfill_scan (
+      id INTEGER PRIMARY KEY CHECK(id = 1), next_rowid INTEGER NOT NULL, cutoff TEXT NOT NULL,
+      done INTEGER NOT NULL DEFAULT 0
+    );
   `)
   if (!this.hasColumn('worker_dock_facts', 'result_lost_at')) {
     this.db.exec('ALTER TABLE worker_dock_facts ADD COLUMN result_lost_at INTEGER')

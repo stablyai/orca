@@ -82,7 +82,8 @@ export function readWorkerDock(
     return readWorkerDockOnce(db, request).snapshot
   }
   const source = workerDockSession(request.party)
-  // The one-time backfill commits on its own, never inside this read's snapshot transaction.
+  // The one-time backfill commits on its own, never inside this read's snapshot transaction: one
+  // bounded page here, the rest on later turns.
   if (!workerDockDelegationsBackfilled(db)) {
     if (db.db.isTransaction) {
       workerDockDelegationWake(db).requestBackfill()
@@ -93,6 +94,9 @@ export function readWorkerDock(
       }
       if (sources?.length) {
         db.crewChanges.notify(new Set(['topology']))
+      }
+      if (sources !== null && !workerDockDelegationsBackfilled(db)) {
+        workerDockDelegationWake(db).requestBackfill()
       }
     }
   }

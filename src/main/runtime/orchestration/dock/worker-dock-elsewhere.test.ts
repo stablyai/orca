@@ -43,10 +43,12 @@ const {
   refreshWorkerDockElsewhereActivity,
   workerDockElsewhereActivitySource
 } = await import('./worker-dock-elsewhere-activity')
-const { backfillWorkerDockDelegations, workerDockDelegationsBackfilled } =
-  await import('./worker-dock-delegations')
-const { workerDockDelegationWake, watchWorkerDockBackfillHost } =
-  await import('./worker-dock-delegation-wake')
+const {
+  backfillWorkerDockDelegations,
+  workerDockDelegationsBackfilled,
+  WORKER_DOCK_BACKFILL_PAGE
+} = await import('./worker-dock-delegations')
+const { workerDockDelegationWake } = await import('./worker-dock-delegation-wake')
 const { sessionCrewChanges } = await import('../crew/crew-changes')
 
 // A hands work to B by mail; B starts the workers. A's island shows them as an Other chats row.
@@ -223,12 +225,15 @@ describe('recording handoff mail', () => {
     expect(relations()).toEqual([])
   })
 
-  it('stores a handoff and its relation together, or neither', () => {
-    const count = () =>
-      db.db.prepare("SELECT count(*) AS n FROM messages WHERE type = 'handoff'").get()?.n
+  it('stores a handoff, its sender record and its relation together, or none of them', () => {
+    const count = (table: string) => db.db.prepare(`SELECT count(*) AS n FROM ${table}`).get()?.n
+    const sender = workerBy(C)
     db.db.exec('DROP TABLE worker_dock_delegations')
-    expect(() => handoff(address(A), address(B))).toThrow()
-    expect(count()).toBe(0)
+    expect(() =>
+      handoff(address(A), address(B), { id: 'msg_handoff', senderDispatchId: sender })
+    ).toThrow()
+    expect(count("messages WHERE type = 'handoff'")).toBe(0)
+    expect(count('message_dispatch_provenance')).toBe(0)
     expect(db.db.isTransaction).toBe(false)
   })
 
@@ -513,7 +518,7 @@ describe('backfilling earlier bot handoffs', () => {
       .run(messageId)
   }
   function earlierMail(from: string, to: string, ago: number) {
-    db.db.prepare('DELETE FROM worker_dock_delegations_backfill').run()
+    db.db.prepare('DELETE FROM worker_dock_delegation_backfill_scan').run()
     const message = db.insertMessage({ from, to, subject: 'Earlier', type: 'handoff' })
     db.db
       .prepare("UPDATE messages SET created_at = datetime(?, 'unixepoch') WHERE id = ?")
@@ -526,7 +531,7 @@ describe('backfilling earlier bot handoffs', () => {
     botRequest(earlierMail(address(A), address(B), 2 * DAY))
     // Ordinary handoff mail could be one recipient of a group send: never backfilled.
     earlierMail(address(A), address(C), DAY)
-    db.db.prepare('DELETE FROM worker_dock_delegations_backfill').run()
+    db.db.prepare('DELETE FROM worker_dock_delegation_backfill_scan').run()
     db.db.prepare('DELETE FROM worker_dock_delegations').run()
     expect(backfillWorkerDockDelegations(db)).toEqual([])
     const rowsAfter = relations()
@@ -540,44 +545,109 @@ describe('backfilling earlier bot handoffs', () => {
     botRequest(earlierMail(address(A), address(B), 2 * DAY))
     const worker = workerBy(B, 2 * DAY - 60_000)
     settle(worker, 'ready', 2 * DAY)
-    db.db.prepare('DELETE FROM worker_dock_delegations_backfill').run()
+    db.db.prepare('DELETE FROM worker_dock_delegation_backfill_scan').run()
     db.db.prepare('DELETE FROM worker_dock_delegations').run()
     expect(backfillWorkerDockDelegations(db)).toEqual([A])
   })
 
   it('asks a chat with a relation younger than a day, and no work yet, to look again', () => {
     botRequest(earlierMail(address(A), address(B), 60 * 60_000))
-    db.db.prepare('DELETE FROM worker_dock_delegations_backfill').run()
+    db.db.prepare('DELETE FROM worker_dock_delegation_backfill_scan').run()
     db.db.prepare('DELETE FROM worker_dock_delegations').run()
     expect(backfillWorkerDockDelegations(db)).toEqual([A])
   })
 
-  it('never backfills inside a read’s enclosing transaction; it commits on its own afterwards', async () => {
+  it('waits out a read’s enclosing transaction across many retries, then commits on its own', async () => {
     botRequest(earlierMail(address(A), address(B), 60 * 60_000))
-    db.db.prepare('DELETE FROM worker_dock_delegations_backfill').run()
+    db.db.prepare('DELETE FROM worker_dock_delegation_backfill_scan').run()
     db.db.prepare('DELETE FROM worker_dock_delegations').run()
     await microtasks()
     db.db.exec('BEGIN')
     read()
+    for (let i = 0; i < 10; i++) {
+      await vi.advanceTimersByTimeAsync(1000)
+    }
     expect(workerDockDelegationsBackfilled(db)).toBe(false)
+    expect(workerDockDelegationWake(db).armed).toBe(true)
     db.db.exec('ROLLBACK')
     await vi.advanceTimersByTimeAsync(1000)
     expect(workerDockDelegationsBackfilled(db)).toBe(true)
+    // Committed on its own: a later, unrelated rollback keeps it.
+    db.db.exec('BEGIN')
+    handoff(address(C), address(B))
+    db.db.exec('ROLLBACK')
     expect(relations()).toEqual([expect.objectContaining({ source: A, target: B })])
+    expect(db.db.prepare('SELECT done FROM worker_dock_delegation_backfill_scan').get()?.done).toBe(
+      1
+    )
   })
 
-  it('backfills when the session host arrives, and stops watching it when the database closes', () => {
-    hostListeners.clear()
-    watchWorkerDockBackfillHost(db)
-    expect(hostListeners.size).toBe(1)
+  it('covers every bot handoff of the last 30 days in bounded pages that resume after a restart', async () => {
+    const { mkdtempSync, rmSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const dir = mkdtempSync(join(tmpdir(), 'worker-dock-backfill-'))
     db.close()
-    expect(hostListeners.size).toBe(0)
-    db = new OrchestrationDb(':memory:')
+    db = new OrchestrationDb(join(dir, 'orchestration.db'))
+    try {
+      const mail = (id: string, from: string, ago: number, requestedAgo = 0) => {
+        const at = (msAgo: number) => Math.floor((Date.now() - msAgo) / 1000)
+        db.db
+          .prepare(
+            `INSERT INTO messages (id, from_handle, to_handle, subject, type)
+             VALUES (?, ?, ?, 'Earlier', 'handoff')`
+          )
+          .run(id, from, address(B))
+        db.db
+          .prepare("UPDATE messages SET created_at = datetime(?, 'unixepoch') WHERE id = ?")
+          .run(at(ago), id)
+        db.db
+          .prepare(
+            `INSERT INTO bot_requests (message_id, root_key, to_bot_id, purpose, depth, record, created_at)
+             VALUES (?, ?, 'bot-b', 'handoff', 1, '{}', datetime(?, 'unixepoch'))`
+          )
+          .run(id, `root_${id}`, at(requestedAgo || ago))
+      }
+      // Over a month old: outside the window. Then one older distinct pair, then many newer repeats.
+      mail(
+        'msg_stale',
+        address(testOrcaSessionId('7a8b9cad-becf-4a0b-8c1d-6e7f8a9b0c1d')),
+        31 * DAY
+      )
+      mail('msg_older_pair', address(C), 20 * DAY)
+      const repeats = 4 * WORKER_DOCK_BACKFILL_PAGE + 100
+      for (let i = 0; i < repeats; i++) {
+        mail(`msg_repeat_${i}`, address(A), DAY)
+      }
+      expect(backfillWorkerDockDelegations(db)).not.toBeNull()
+      // One bounded page per call: the scan is not done, and it survives a restart.
+      expect(workerDockDelegationsBackfilled(db)).toBe(false)
+      db.close()
+      db = new OrchestrationDb(join(dir, 'orchestration.db'))
+      let pages = 1
+      while (!workerDockDelegationsBackfilled(db)) {
+        expect(backfillWorkerDockDelegations(db)).not.toBeNull()
+        pages += 1
+      }
+      expect(pages).toBe(Math.ceil((repeats + 2) / WORKER_DOCK_BACKFILL_PAGE))
+      expect(relations().map((row) => [row.source, row.target])).toEqual(
+        expect.arrayContaining([
+          [A, B],
+          [C, B]
+        ])
+      )
+      expect(relations()).toHaveLength(2)
+      expect(backfillWorkerDockDelegations(db)).toBeNull()
+    } finally {
+      db.close()
+      rmSync(dir, { recursive: true, force: true })
+      db = new OrchestrationDb(':memory:')
+    }
   })
 
   it('waits for the chats’ lineage, and a current read meanwhile does not count as seeded', () => {
     botRequest(earlierMail(address(A), address(B), DAY))
-    db.db.prepare('DELETE FROM worker_dock_delegations_backfill').run()
+    db.db.prepare('DELETE FROM worker_dock_delegation_backfill_scan').run()
     db.db.prepare('DELETE FROM worker_dock_delegations').run()
     hostRef.current = null
     expect(backfillWorkerDockDelegations(db)).toBeNull()
@@ -673,7 +743,7 @@ describe('an open island’s stream', () => {
     stream.stop()
   })
 
-  it('reads again after a transaction that ends with no further notice', async () => {
+  it('reads again after a transaction held across many retries ends with no further notice', async () => {
     handoff(address(A), address(B))
     const worker = workerBy(B)
     await microtasks()
@@ -682,7 +752,11 @@ describe('an open island’s stream', () => {
     db.db.exec('BEGIN')
     settle(worker, 'succeeded')
     db.crewChanges.notify()
-    await microtasks()
+    for (let i = 0; i < 10; i++) {
+      await microtasks()
+      await vi.advanceTimersByTimeAsync(1000)
+    }
+    expect(rows(stream.latest())).toEqual([[B, 1]])
     db.db.exec('COMMIT')
     await vi.advanceTimersByTimeAsync(1000)
     expect(rows(stream.latest())).toEqual([])

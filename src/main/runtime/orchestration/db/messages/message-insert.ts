@@ -47,42 +47,42 @@ export type MessageInsert = {
 }
 
 export function insertMessage(this: OrchestrationDb, msg: MessageInsert): MessageRow {
-  // Unbound senders get a lazily created unbound Run; the legacy Run denotes pre-Runs data to skew probes.
-  const runId = msg.runId ?? UNBOUND_RUN_ID
-  if (msg.runId == null) {
-    this.db
-      .prepare(
-        `INSERT OR IGNORE INTO runs (id, objective, home_database, consumer_generation, legacy)
-         VALUES (?, 'Mail from terminals in no Run', 'this_database', 0, 0)`
-      )
-      .run(UNBOUND_RUN_ID)
-  }
-  const payload = callerMailProvenance(msg)
-  const deliveryContract = msg.deliveryContract ?? 'current_delivery'
-  this.requireRun(runId)
-  const id = msg.id ?? generateId('msg')
   const type = msg.type ?? 'status'
-  // A heartbeat is never shown, so it names no one. Before the insert, whose trigger queues a peer Run's mail home with it.
-  if (msg.senderDispatchId && type !== 'heartbeat') {
-    recordMessageSenderDispatch(this, id, msg.senderDispatchId)
-  }
-  // Heartbeats only record liveness: store them handled so they never reach a mailbox or wake it.
-  const handled = type === 'heartbeat' ? 1 : 0
-  const stmt = this.db.prepare(`
-    INSERT INTO messages (
-      id, run_id, delivery_contract, from_handle, to_handle, subject, body,
-      type, priority, thread_id, payload, sender_pane_key, answer_sender_snapshot, reply_to, read,
-      delivered_at
-    )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 1 THEN datetime('now') END)
-  `)
-  // A handoff and the relation it records commit together: one savepoint around both.
+  const id = msg.id ?? generateId('msg')
+  // A handoff, its Run and sender rows, and the relation it records commit together: one savepoint around all.
   const handoff = type === 'handoff'
   if (handoff) {
     this.db.exec(`SAVEPOINT ${HANDOFF_INSERT_SAVEPOINT}`)
   }
   let delegated: string | null = null
   try {
+    // Unbound senders get a lazily created unbound Run; the legacy Run denotes pre-Runs data to skew probes.
+    const runId = msg.runId ?? UNBOUND_RUN_ID
+    if (msg.runId == null) {
+      this.db
+        .prepare(
+          `INSERT OR IGNORE INTO runs (id, objective, home_database, consumer_generation, legacy)
+           VALUES (?, 'Mail from terminals in no Run', 'this_database', 0, 0)`
+        )
+        .run(UNBOUND_RUN_ID)
+    }
+    const payload = callerMailProvenance(msg)
+    const deliveryContract = msg.deliveryContract ?? 'current_delivery'
+    this.requireRun(runId)
+    // A heartbeat is never shown, so it names no one. Before the insert, whose trigger queues a peer Run's mail home with it.
+    if (msg.senderDispatchId && type !== 'heartbeat') {
+      recordMessageSenderDispatch(this, id, msg.senderDispatchId)
+    }
+    // Heartbeats only record liveness: store them handled so they never reach a mailbox or wake it.
+    const handled = type === 'heartbeat' ? 1 : 0
+    const stmt = this.db.prepare(`
+      INSERT INTO messages (
+        id, run_id, delivery_contract, from_handle, to_handle, subject, body,
+        type, priority, thread_id, payload, sender_pane_key, answer_sender_snapshot, reply_to, read,
+        delivered_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 1 THEN datetime('now') END)
+    `)
     stmt.run(
       id,
       runId,

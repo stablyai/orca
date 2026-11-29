@@ -4,7 +4,10 @@
 // second while a transaction stays open (an in-memory check, no SQL), cancelled when the database
 // closes or the queue empties. A rolled-back mail is gone by then, so it wakes no one.
 import type { OrchestrationDb } from '../db/orchestration-db'
-import { backfillWorkerDockDelegations } from './worker-dock-delegations'
+import {
+  backfillWorkerDockDelegations,
+  workerDockDelegationsBackfilled
+} from './worker-dock-delegations'
 import { onStructuredAgentSessionHostChanged } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 const MAX_DELAY_MS = 1000
@@ -30,7 +33,7 @@ export class WorkerDockDelegationWake {
     this.schedule()
   }
 
-  /** Runs the one-time backfill as soon as no transaction is open. */
+  /** Runs the one-time backfill, page by page, as soon as no transaction is open. */
   requestBackfill(): void {
     if (this.closed) {
       return
@@ -88,9 +91,15 @@ export class WorkerDockDelegationWake {
       }
     }
     if (this.backfill) {
-      const backfilled = backfillWorkerDockDelegations(this.db)
-      // Not run while the session lineage is still loading: the host hook asks again.
-      this.backfill = false
+      let backfilled: string[] | null = null
+      try {
+        backfilled = backfillWorkerDockDelegations(this.db)
+      } catch {
+        // The page rolled back with its cursor; the next current read or host change asks again.
+      }
+      // Not run while the session lineage is still loading: the host hook asks again. A page ran and
+      // more remain: the next one runs on a later turn, so no one turn holds the main thread long.
+      this.backfill = backfilled !== null && !workerDockDelegationsBackfilled(this.db)
       for (const source of backfilled ?? []) {
         sources.add(source)
       }
@@ -100,6 +109,13 @@ export class WorkerDockDelegationWake {
     }
     if (sources.size) {
       this.db.crewChanges.notify(new Set(['topology']))
+    }
+    if (this.backfill) {
+      this.timer = setTimeout(() => {
+        this.timer = undefined
+        this.flush()
+      }, 0)
+      this.timer.unref?.()
     }
   }
 

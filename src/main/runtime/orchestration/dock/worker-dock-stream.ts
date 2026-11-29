@@ -200,18 +200,18 @@ export function subscribeWorkerDock(
       if (!held.listeners.size || dbClosed) {
         return
       }
-      // Never read inside a transaction: it may roll back. One unref'd timer, at most once a second.
-      if (db.db.isTransaction) {
-        retryDelay = Math.min(MAX_RETRY_MS, Math.max(1, retryDelay * 2))
-        retry = setTimeout(() => {
-          retry = undefined
-          run()
-        }, retryDelay)
-        retry.unref?.()
-        return
-      }
-      retryDelay = 0
       try {
+        // Never read inside a transaction: it may roll back. One unref'd timer, at most once a second.
+        if (db.db.isTransaction) {
+          retryDelay = Math.min(MAX_RETRY_MS, Math.max(1, retryDelay * 2))
+          retry = setTimeout(() => {
+            retry = undefined
+            run()
+          }, retryDelay)
+          retry.unref?.()
+          return
+        }
+        retryDelay = 0
         if (activityChanged) {
           activityChanged = false
           refresh()
