@@ -46,7 +46,7 @@
 2 src/main/persistence/profile-state/automation-runs/profile-state-automation-runs.ts
 4 src/main/persistence/profile-state/database/profile-state-database-snapshot.ts
 5 src/main/persistence/profile-state/database/profile-state-database-validation.ts
-15 src/main/persistence/profile-state/database/profile-state-database.ts
+12 src/main/persistence/profile-state/database/profile-state-database.ts
 3 src/main/persistence/profile-state/database/profile-state-read-snapshot.ts
 4 src/main/persistence/profile-state/database/profile-state-revision.ts
 3 src/main/persistence/profile-state/database/profile-state-write-transaction.ts

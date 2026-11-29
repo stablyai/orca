@@ -75,6 +75,8 @@ export function useMarkupEditor(
     if (!root) {
       return undefined
     }
+    const canvas = canvasRef.current
+    const layer = committedLayerRef.current
     const measure = () => {
       const rect = root.getBoundingClientRect()
       const dpr = window.devicePixelRatio || 1
@@ -93,6 +95,14 @@ export function useMarkupEditor(
     return () => {
       observer.disconnect()
       window.removeEventListener('resize', measure)
+      if (layer) {
+        layer.width = 0
+        layer.height = 0
+      }
+      if (canvas) {
+        canvas.width = 0
+        canvas.height = 0
+      }
     }
   }, [])
 

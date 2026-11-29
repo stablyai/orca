@@ -43,7 +43,16 @@ import { useNewWorkspaceExecutionTarget } from '../runtime/use-new-workspace-exe
 import { useNewWorkspaceRepositories } from '../runtime/use-new-workspace-repositories'
 import { useNewWorkspaceRuntimeContext } from '../runtime/use-new-workspace-runtime-context'
 import { useNewWorkspaceSetupScript } from '../runtime/use-new-workspace-setup-script'
-import { useNewWorktreeDrawerNavigation } from './use-new-worktree-drawer-navigation'
+import {
+  isAddProjectView,
+  useNewWorktreeDrawerNavigation
+} from './use-new-worktree-drawer-navigation'
+import { useNewWorkspaceAddProject } from './use-new-workspace-add-project'
+import type { ExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
+import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+
+const NO_SERVER_CLIENTS: ReadonlyMap<ExecutionHostId, RpcClient> = new Map()
+const NO_HOST_LABELS: ReadonlyMap<ExecutionHostId, string> = new Map()
 
 /** The server a repo runs on; undefined for the desktop's own (local, SSH, folder). */
 function serverOf(repo: MobileWorkspaceRepo): `runtime:${string}` | undefined {
@@ -80,22 +89,45 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     onClose,
     folderLaunch
   } = props
-  const { repos, allRepos, selectedRepo, setSelectedRepo, loading, loadError, retryLoad } =
-    useNewWorkspaceRepositories({
-      client: desktopClient,
-      serverClients,
-      hostId,
-      visible,
-      ...(folderLaunch
-        ? {
-            initialRepo: { id: folderLaunch.repoId, executionHostId: folderLaunch.executionHostId }
-          }
-        : {})
-    })
+  const {
+    repos,
+    allRepos,
+    selectedRepo,
+    setSelectedRepo,
+    loading,
+    loadError,
+    retryLoad,
+    admitRepo,
+    relist
+  } = useNewWorkspaceRepositories({
+    client: desktopClient,
+    serverClients,
+    hostId,
+    visible,
+    ...(folderLaunch
+      ? {
+          initialRepo: { id: folderLaunch.repoId, executionHostId: folderLaunch.executionHostId }
+        }
+      : {})
+  })
   // Route picked-repo operations to its host; desktop settings/accounts stay on desktop.
   const repoServer = selectedRepo ? serverOf(selectedRepo) : undefined
   const client = repoServer ? (serverClients?.get(repoServer) ?? null) : desktopClient
   const navigation = useNewWorktreeDrawerNavigation(visible)
+  // A folder's form adds to that folder's repos only, so it offers no new project.
+  const addProject = useNewWorkspaceAddProject({
+    visible: visible && !folderLaunch,
+    client: desktopClient,
+    hostId,
+    hostCapabilities: folderLaunch ? undefined : props.hostCapabilities,
+    serverClients: serverClients ?? NO_SERVER_CLIENTS,
+    hostLabelById: hostLabelById ?? NO_HOST_LABELS,
+    // An added project is picked as a picker pick is, dropping a source from another repo.
+    admitRepo: (repo, executionHost) => selectRepo(admitRepo(repo, executionHost), true),
+    relist,
+    drawerView: navigation.formContentView,
+    transitionDrawer: navigation.transitionDrawer
+  })
   // Kept per desktop until a create succeeds, and read only once the form shows. The host is in the key
   // because the tablet sidebar's native host list has no shell to bind it.
   const [note, setNote] = useDurableDraftField(
@@ -242,11 +274,12 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const selectedProject =
     projectPickerItems.find((project) => project.id === selectedProjectId) ?? null
   const runTargetPickerItems = useMemo(
-    () => buildNewWorkspaceRunTargetOptions(repos, selectedProjectId, hostPlatform, hostLabelById),
-    [hostLabelById, hostPlatform, repos, selectedProjectId]
+    () =>
+      buildNewWorkspaceRunTargetOptions(repos, selectedProjectId, t, hostPlatform, hostLabelById),
+    [hostLabelById, hostPlatform, repos, selectedProjectId, t]
   )
   const selectedRunTarget = selectedRepo
-    ? getNewWorkspaceRunTarget(selectedRepo, hostPlatform, hostLabelById)
+    ? getNewWorkspaceRunTarget(selectedRepo, t, hostPlatform, hostLabelById)
     : null
   const needsSetupChoice = Boolean(setupScript.setupCommand) && setupScript.setupRunPolicy === 'ask'
   const canCreate =
@@ -277,6 +310,8 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
       onClose()
     } else if (navigation.drawerView === 'trust') {
       createSubmit.closeSetupTrust()
+    } else if (isAddProjectView(navigation.drawerView) && addProject.flow.page) {
+      addProject.flow.back(addProject.flow.page)
     } else {
       navigation.transitionDrawer('form')
     }
@@ -291,6 +326,8 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         hasRepos={repos.length > 0}
         loadError={loadError}
         onRetryLoad={retryLoad}
+        addFlow={isAddProjectView(navigation.formContentView) ? addProject.flow : null}
+        onAddProject={addProject.available ? (way) => addProject.open(way, 'form') : null}
         project={selectedProject}
         runTarget={selectedRunTarget}
         projectBadgeColor={selectedRepo ? getMobileWorkspaceRepoBadgeColor(selectedRepo) : null}
@@ -364,6 +401,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         onApproveSetupTrust={(alwaysTrust) => void createSubmit.approveSetupTrust(alwaysTrust)}
         onSkipSetupTrust={createSubmit.skipSetupTrust}
         onCloseSetupTrust={createSubmit.closeSetupTrust}
+        onAddProject={addProject.available ? () => addProject.open('choose', 'project') : null}
       />
     </BottomDrawerModalHost>
   )

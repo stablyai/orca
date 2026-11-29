@@ -53,6 +53,8 @@ export function NewWorktreeModalDrawers(props: {
   onApproveSetupTrust: (alwaysTrust: boolean) => void
   onSkipSetupTrust: () => void
   onCloseSetupTrust: () => void
+  /** Set when this computer takes new projects from the phone: the project picker's "Add project…". */
+  onAddProject: (() => void) | null
 }) {
   const styles = useThemedStyles(newWorktreeFormStylesSheet)
   const t = useMobileTranslation()
@@ -84,6 +86,14 @@ export function NewWorktreeModalDrawers(props: {
         selectedId={props.selectedProjectId ?? ''}
         onSelect={(item) => props.onRepoChange(item.repo)}
         onClose={props.onTransitionToForm}
+        {...(props.onAddProject
+          ? {
+              action: {
+                label: t('components.newWorktreeModalDrawers.addProject', 'Add project…'),
+                onPress: props.onAddProject
+              }
+            }
+          : {})}
         renderIcon={(item) => (
           <View
             style={[

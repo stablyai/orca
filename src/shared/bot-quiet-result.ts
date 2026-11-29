@@ -16,6 +16,13 @@ export function quietBotResultText(message: string): string {
   return message.replace(QUIET_ENDING, '').trimEnd()
 }
 
+const ONLY_MARKER = new RegExp(`^[\`*_]*${BOT_QUIET_MARKER}[\`*_.!]*$`)
+
+/** A quiet message that said nothing before its marker. Anchored, so long prose fails at once. */
+export function isOnlyQuietBotMarker(message: string): boolean {
+  return ONLY_MARKER.test(message.trim())
+}
+
 // The trailing marker and its opening dressing, once QUIET_ENDING says the message ends with it.
 const TRAILING_MARKER = new RegExp(`([\`*_]*)${BOT_QUIET_MARKER}[\`*_.!]*\\s*$`)
 const HAS_WORD = /[\p{L}\p{N}]/u
@@ -66,6 +73,13 @@ function withoutGrowingMarker(words: string): string {
   return growing ? trimmed.slice(0, wordStart).trimEnd() : words
 }
 
+/** A quiet answer that said nothing reads "Nothing to report" unless its turn acted. */
+export function quietBotSaysNothingToReport(
+  row: Pick<QuietBotAnswerRow, 'inAutomationTurn' | 'inActingTurn'>
+): boolean {
+  return !row.inAutomationTurn && !row.inActingTurn
+}
+
 /** A bot chat's answer never draws its marker; only a settled turn that said and did nothing reads
  *  "Nothing to report", and not under the automation row that opened it. */
 export function quietBotAnswer(
@@ -90,7 +104,7 @@ export function quietBotAnswer(
   return {
     quiet: true,
     words: text,
-    nothingToReport: !text && !row.inAutomationTurn && !row.inActingTurn
+    nothingToReport: !text && quietBotSaysNothingToReport(row)
   }
 }
 
