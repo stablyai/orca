@@ -1832,6 +1832,12 @@ html.native-shell .app-layout {
   -webkit-app-region: no-drag;
 }
 
+/* The resize band at the panel's edge outranks row and button cursors under it. */
+[data-right-sidebar-seam-hover],
+[data-right-sidebar-seam-hover] * {
+  cursor: col-resize !important;
+}
+
 /* Reserve the fixed window-controls overlay width so the right-sidebar close button stays reachable. */
 .right-sidebar-header-inset {
   padding-right: var(--window-controls-width, 0px);
