@@ -70,6 +70,41 @@ export function takeJournalSqlReadyBatch(queue: JournalSqlRequest[]): JournalSql
   return queue.splice(0, count)
 }
 
+/**
+ * Whether waiting a short coalesce window can still grow the next batch without delaying any
+ * urgent, non-batchable, or already-bounded request.
+ */
+export function canCoalesceJournalSqlBatch(
+  requests: Iterable<JournalSqlRequest>,
+  maxBatch: number
+): boolean {
+  const sessions = new Set<string>()
+  let count = 0
+  let steps = 0
+  let bytes = 0
+  for (const request of requests) {
+    const next = request.batch
+    if (
+      !next ||
+      request.urgent ||
+      count >= maxBatch ||
+      sessions.has(next.sessionId) ||
+      steps + next.steps > MAX_STEPS ||
+      bytes + next.bytes > MAX_BYTES
+    ) {
+      return false
+    }
+    count++
+    steps += next.steps
+    bytes += next.bytes
+    sessions.add(next.sessionId)
+    if (count >= maxBatch || steps >= MAX_STEPS || bytes >= MAX_BYTES) {
+      return false
+    }
+  }
+  return count > 0
+}
+
 /** Settlements check their permit before COMMIT and lifecycle steps settle turns, so both commit alone. */
 function itemStep(step: JournalWriterStep): boolean {
   return step.kind === 'item' || step.kind === 'creation-fact' || step.kind === 'resolved-item'

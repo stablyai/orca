@@ -30,6 +30,10 @@ import { tryFoldJournalTextTails } from './journal-text-tail'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
 import { JournalSqlQueueClock, journalSqlTimedGate } from './journal-sql-writer-timing'
 import { JournalSqlWriterQueue } from './journal-sql-writer-queue'
+import {
+  JOURNAL_SQL_WRITER_CACHE_SIZE_KIB,
+  JournalSqlWriterScheduler
+} from './journal-sql-writer-scheduler'
 import { JournalSqlWalParking } from './journal-sql-wal-parking'
 import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
 
@@ -63,12 +67,21 @@ let destinationMain: string | undefined
 let readOnly = true
 let fault: unknown
 let closing = false
-let scheduled = false
 const idleShrink = new SqliteIdleShrinkTimer()
 const queue = new JournalSqlWriterQueue()
 let parking: JournalSqlWalParking | undefined
 const clock = new JournalSqlQueueClock(() => parking?.mark() ?? { bulk: 0, urgent: 0 })
 const gate = { ms: 0 }
+const scheduler = new JournalSqlWriterScheduler({
+  canDrain: () => queue.size > 0 && db !== undefined,
+  canCoalesce: () => queue.canCoalesce(),
+  headReceivedAt: () => {
+    const head = queue.peek()
+    return head ? clock.receivedAt(head.id) : undefined
+  },
+  onDrain: () => drain(),
+  onIdle: () => scheduleIdleShrink()
+})
 
 async function open(): Promise<void> {
   try {
@@ -86,7 +99,7 @@ async function open(): Promise<void> {
     readOnly = opened.readOnly
     if (!readOnly) {
       // Keep hot B-tree index pages warm on the single writer; idleShrinkTimer trims via shrink_memory.
-      db.pragma('cache_size = -16384')
+      db.pragma(`cache_size = ${JOURNAL_SQL_WRITER_CACHE_SIZE_KIB}`)
       db.exec(JOURNAL_ASYNC_QUESTION_INDEXES)
       runJournalTransaction(db, (writer) => writer.exec(JOURNAL_ENDED_TURN_COUNTS_SCHEMA))
     }
@@ -119,6 +132,7 @@ port.on('message', (request: JournalSqlRequest) => {
   if (request.command.type === 'promote') {
     if (queue.promote(request.command.sessionId)) {
       parking?.interrupt()
+      scheduler.schedule()
     }
     return
   }
@@ -143,12 +157,7 @@ port.on('message', (request: JournalSqlRequest) => {
   if (queue.push(request)) {
     parking?.interrupt()
   }
-  if (!scheduled) {
-    scheduled = true
-    setImmediate(() => {
-      void drain()
-    })
-  }
+  scheduler.schedule()
 })
 
 function reply(response: JournalSqlResponse): void {
@@ -162,7 +171,6 @@ async function drain(): Promise<void> {
   if (head && head.command.type !== 'close' && parking && !checkpoint!.admits(!!head.urgent)) {
     // Waiting for WAL room must not hold the writer while a send's urgent write queues behind it.
     await parking.park(!!head.urgent)
-    scheduleNextDrain()
     return
   }
   const depth = queue.size
@@ -239,7 +247,6 @@ async function drain(): Promise<void> {
       })
     }
   }
-  scheduleNextDrain()
 }
 
 async function runWrites(
@@ -293,19 +300,8 @@ async function runWrites(
 
 function scheduleIdleShrink(): void {
   if (!closing && db) {
-    idleShrink.schedule(() => (closing || scheduled || queue.size > 0 ? null : (db ?? null)))
-  }
-}
-
-function scheduleNextDrain(): void {
-  scheduled = false
-  // Requests admitted while this drain awaited its commands start the next drain.
-  if (queue.size > 0 && db) {
-    scheduled = true
-    setImmediate(() => {
-      void drain()
-    })
-  } else {
-    scheduleIdleShrink()
+    idleShrink.schedule(() =>
+      closing || scheduler.isActive || queue.size > 0 ? null : (db ?? null)
+    )
   }
 }
