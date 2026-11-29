@@ -4,9 +4,9 @@ import { botChatRowPreview } from './bot-chat-preview-text'
 
 describe('botChatRowPreview', () => {
   it('shows the last reply over the last ask', () => {
-    expect(botChatRowPreview({ home: false, lastAsked: 'Fix the build', lastSaid: '**Done**' })).toBe(
-      'Done'
-    )
+    expect(
+      botChatRowPreview({ home: false, lastAsked: 'Fix the build', lastSaid: '**Done**' })
+    ).toBe('Done')
   })
 
   it('falls back to the last ask when there is no reply', () => {

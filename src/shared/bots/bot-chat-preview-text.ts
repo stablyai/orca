@@ -18,7 +18,9 @@ export function botChatPreviewText(markdown: string): string {
 
 /** A chat row's preview: the last reply, else the last ask. The kickoff's "Getting set up" reads as
  *  the Home's state, so a Home a reset replaced, now an ordinary chat, doesn't keep showing it. */
-export function botChatRowPreview(row: Pick<BotChatRow, 'home' | 'lastAsked' | 'lastSaid'>): string {
+export function botChatRowPreview(
+  row: Pick<BotChatRow, 'home' | 'lastAsked' | 'lastSaid'>
+): string {
   const asked =
     !row.home && row.lastAsked !== null && isBotCreatedKickoffPreview(row.lastAsked)
       ? null

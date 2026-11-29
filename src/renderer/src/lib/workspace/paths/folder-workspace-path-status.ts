@@ -222,10 +222,7 @@ function botHomePathStatusCopy(status: FolderWorkspacePathStatus | null | undefi
     case 'missing':
       return {
         title,
-        description: translate(
-          'bots.homePathBlocked.missing',
-          'Its folder was moved or deleted.'
-        )
+        description: translate('bots.homePathBlocked.missing', 'Its folder was moved or deleted.')
       }
     case 'not-directory':
       return {
