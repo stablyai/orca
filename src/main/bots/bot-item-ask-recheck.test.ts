@@ -31,6 +31,8 @@ const DAY = 24 * HOUR
 const T0 = 1_800_000_000_000
 const HOME = '54889ba4-947c-4531-8221-8ab6aea262a9'
 const NEW_HOME = '6b1f5a3e-9d2c-4e7a-8f10-2c3d4e5f6a7b'
+// Home Chat after a /clear: a new session of the same lineage.
+const HOME_AFTER_CLEAR = 'c1ea4ed0-0000-4000-8000-000000000001'
 const THREAD = '2b86d615-52cf-490c-9514-563960ec11d0'
 const MEMBER = 'bot-group-member-6f1c2d'
 const OTHER_HOME = '9745ea23-ea63-43d8-9a38-7ac457e021b7'
@@ -64,6 +66,21 @@ function remoteOf(store: BotItemsStore): BotItemsRemote {
   }) as unknown as BotItemsRemote
 }
 
+/** The store with its re-check reads failing for these items, as a transient worker error would. */
+function faulty(remote: BotItemsRemote, failing: ReadonlySet<string>): BotItemsRemote {
+  return new Proxy(remote, {
+    get: (target, op) => {
+      const value: unknown = Reflect.get(target, op)
+      return op === 'askRecheckFacts' && typeof value === 'function'
+        ? (uid: string, ...rest: unknown[]) =>
+            failing.has(uid)
+              ? Promise.reject(new Error('worker read failed'))
+              : value.apply(target, [uid, ...rest])
+        : value
+    }
+  })
+}
+
 function rig() {
   const dir = mkdtempSync(join(tmpdir(), 'orca-ask-recheck-'))
   const itemsPath = join(dir, 'bot-items.sqlite')
@@ -79,6 +96,10 @@ function rig() {
     arrived: [] as { to: string; at: number }[],
     withdrawn: [] as string[],
     redriven: [] as string[],
+    enabled: true,
+    dbUp: true,
+    /** Item uids whose re-check read fails, as a transient worker error would. */
+    failing: new Set<string>(),
     now: T0
   }
   cleanups.push(() => {
@@ -87,9 +108,9 @@ function rig() {
     rmSync(dir, { recursive: true, force: true })
   })
   const deps = (): BotItemAskRecheckDeps => ({
-    enabled: () => true,
-    store: () => remoteOf(state.store),
-    db: () => state.db,
+    enabled: () => state.enabled,
+    store: () => faulty(remoteOf(state.store), state.failing),
+    db: () => (state.dbUp ? state.db : null),
     bots: () => state.bots,
     ensureHost: async () => {
       state.hostStarts++
@@ -98,10 +119,11 @@ function rig() {
       state.homeAsked.push(bot.id)
       return bot.chatSessionId
     },
+    rootOf: (sessionId) => (sessionId === HOME_AFTER_CLEAR ? HOME : sessionId),
     holdsMail: async (sessionId) => state.held.has(sessionId),
     notifyArrived: (to) => state.arrived.push({ to, at: state.now }),
     withdrawStale: (mailboxes) => state.withdrawn.push(...mailboxes),
-    redrive: (sessionId) => state.redriven.push(sessionId),
+    redrive: (mailbox) => state.redriven.push(mailbox),
     chatTitle: (chatId) => (chatId === THREAD ? 'Review of #51618' : null)
   })
   let rechecks = new BotItemAskRechecks(deps())
@@ -409,28 +431,27 @@ it('survives restarts: one wake at 1 h, never a second', async () => {
   expect(r.state.arrived).toHaveLength(1)
 })
 
-it('settles a crash at either step: intent kept but no mail, or mail in but not marked', async () => {
+it('settles a crash at either step: the intent goes to its recorded chat; mail in but unmarked is told', async () => {
   const r = rig()
-  // Crash after the intent, before the mail: the next start drops it and the ask is woken once.
+  const intent = (uid: string, askId: number, sessionId = HOME) =>
+    expect(
+      r.state.store.askRecheckBegin({
+        ask: askId,
+        uid,
+        messageId: botItemAskRecheckMailId(uid, askId),
+        sessionId,
+        at: T0 + HOUR,
+        staleDays: 5
+      })
+    ).toBe(true)
+  // Crash after the intent, before the mail.
   const before = r.item()
   const beforeAsk = r.ask(before, T0)
-  r.state.store.askRecheckBegin({
-    ask: beforeAsk,
-    uid: before,
-    messageId: botItemAskRecheckMailId(before, beforeAsk),
-    sessionId: HOME,
-    at: T0 + HOUR
-  })
-  // Crash after the mail, before its mark: the next start marks it sent and tells the chat again.
+  intent(before, beforeAsk)
+  // Crash after the mail, before its mark.
   const after = r.item()
   const afterAsk = r.ask(after, T0)
-  r.state.store.askRecheckBegin({
-    ask: afterAsk,
-    uid: after,
-    messageId: botItemAskRecheckMailId(after, afterAsk),
-    sessionId: HOME,
-    at: T0 + HOUR
-  })
+  intent(after, afterAsk)
   r.state.db.insertMessage({
     id: botItemAskRecheckMailId(after, afterAsk),
     from: BOT_ITEM_MAIL_SENDER,
@@ -442,16 +463,210 @@ it('settles a crash at either step: intent kept but no mail, or mail in but not 
   })
   r.restart()
   // Until the start check has run, re-check mail waits.
-  expect(r.rechecks.narrow([r.mail(after, afterAsk)!])).toEqual({ messages: [], ended: [] })
+  const waiting = r.mail(after, afterAsk)!
+  expect(r.rechecks.narrow([waiting])).toEqual({ messages: [], ended: [], held: [waiting.id] })
   await r.rechecks.start(T0 + HOUR + 5 * MIN)
-  expect(r.state.arrived).toEqual([{ to: `orca_session_id:${HOME}`, at: T0 }])
-  expect(r.mail(before, beforeAsk)).toBeUndefined()
+  // The intent is kept and its mail goes now, to the chat it recorded; the unmarked one is told again.
+  expect(r.mail(before, beforeAsk)?.to_handle).toBe(`orca_session_id:${HOME}`)
+  expect(r.homeMail()).toHaveLength(2)
+  expect(r.state.arrived.map((entry) => entry.to)).toEqual([
+    `orca_session_id:${HOME}`,
+    `orca_session_id:${HOME}`
+  ])
+  expect(r.state.store.askRecheckOutcomes().sent).toBe(2)
   for (let at = T0 + HOUR + 10 * MIN; at <= T0 + 2 * HOUR; at += 10 * MIN) {
     await r.tick(at)
   }
-  expect(r.mail(before, beforeAsk)).toBeDefined()
   expect(r.homeMail()).toHaveLength(2)
-  expect(r.state.store.askRecheckOutcomes().sent).toBe(2)
+})
+
+it('keeps an intent while Home Chat is unknown, follows a /clear, and retires on a new Home', async () => {
+  const r = rig()
+  const kept = r.item()
+  const keptAsk = r.ask(kept, T0)
+  const moved = r.item()
+  const movedAsk = r.ask(moved, T0)
+  for (const [uid, askId] of [
+    [kept, keptAsk],
+    [moved, movedAsk]
+  ] as const) {
+    r.state.store.askRecheckBegin({
+      ask: askId,
+      uid,
+      messageId: botItemAskRecheckMailId(uid, askId),
+      sessionId: HOME,
+      at: T0 + HOUR,
+      staleDays: 5
+    })
+  }
+  r.restart()
+  // No Home Chat read: unknown, so both wait, with nothing sent anywhere.
+  r.state.bots = [botOf(BOT_ID, null)]
+  await r.rechecks.start(T0 + HOUR + MIN)
+  expect(r.mail(kept, keptAsk)).toBeUndefined()
+  expect(r.mail(moved, movedAsk)).toBeUndefined()
+  expect(r.state.store.askRecheckOpenRows(null)).toHaveLength(2)
+  // Home is the same chat after a /clear: the wake goes to the recorded chat's mailbox.
+  r.state.bots = [botOf(BOT_ID, HOME_AFTER_CLEAR)]
+  await r.changed([kept], T0 + HOUR + 2 * MIN)
+  expect(r.mail(kept, keptAsk)?.to_handle).toBe(`orca_session_id:${HOME}`)
+  // A genuinely new Home lineage: the other intent is retired and nothing is sent to the new chat.
+  r.state.bots = [botOf(BOT_ID, NEW_HOME)]
+  await r.changed([moved], T0 + HOUR + 3 * MIN)
+  expect(r.mail(moved, movedAsk)).toBeUndefined()
+  expect(r.state.db.getAllMessages(`orca_session_id:${NEW_HOME}`, 50)).toHaveLength(0)
+  // The sent wake is live across the /clear, not mistaken for a replacement.
+  r.state.bots = [botOf(BOT_ID, HOME_AFTER_CLEAR)]
+  await r.tick(T0 + HOUR + 4 * MIN)
+  expect(r.owed(kept, keptAsk)).toBe('owed')
+  expect(r.state.store.askRecheckOutcomes()).toMatchObject({ sent: 1, retired: 1 })
+})
+
+it('fails closed on mail under its id addressed to another chat', async () => {
+  const r = rig()
+  const uid = r.item()
+  const askId = r.ask(uid, T0)
+  r.state.store.askRecheckBegin({
+    ask: askId,
+    uid,
+    messageId: botItemAskRecheckMailId(uid, askId),
+    sessionId: HOME,
+    at: T0 + HOUR,
+    staleDays: 5
+  })
+  r.state.db.insertMessage({
+    id: botItemAskRecheckMailId(uid, askId),
+    from: BOT_ITEM_MAIL_SENDER,
+    to: `orca_session_id:${OTHER_HOME}`,
+    type: 'status',
+    subject: 'Re-check your open question',
+    body: 'wake',
+    orcaAuthored: 'item-mail'
+  })
+  r.restart()
+  await r.rechecks.start(T0 + HOUR + MIN)
+  expect(r.state.arrived).toEqual([])
+  expect(r.rechecks.admitsDirect(botItemAskRecheckMailId(uid, askId))).toBe(false)
+  expect(r.state.store.askRecheckOutcomes()).toMatchObject({ sent: 0, retired: 1 })
+})
+
+it('stays not ready with no mail database or a failing read, holding the mail, until both clear', async () => {
+  const r = rig()
+  const uid = r.item()
+  const askId = r.ask(uid, T0)
+  await r.tick(T0 + HOUR)
+  const wake = r.mail(uid, askId)!
+  r.restart()
+  r.state.dbUp = false
+  await r.rechecks.start(T0 + HOUR + MIN)
+  expect(r.rechecks.narrow([wake]).held).toEqual([wake.id])
+  r.state.dbUp = true
+  r.state.failing.add(uid)
+  await r.rechecks.start(T0 + HOUR + 2 * MIN)
+  expect(r.rechecks.narrow([wake]).held).toEqual([wake.id])
+  expect(r.rechecks.admitsDirect(wake.id)).toBe(false)
+  expect(r.owed(uid, askId)).toBe('unavailable')
+  r.state.failing.clear()
+  await r.rechecks.start(T0 + HOUR + 3 * MIN)
+  expect(r.rechecks.narrow([wake])).toEqual({ messages: [wake], ended: [], held: [] })
+  expect(r.rechecks.admitsDirect(wake.id)).toBe(true)
+  expect(r.state.redriven).toContain(`orca_session_id:${HOME}`)
+})
+
+it('records an intent only while the ask is open, and outcomes only move forward', async () => {
+  const r = rig()
+  const uid = r.item()
+  const askId = r.ask(uid, T0)
+  r.state.store.ownerComment(uid, 'Signed in', OWNER, [], T0 + 50 * MIN, undefined, askId)
+  const begin = {
+    ask: askId,
+    uid,
+    messageId: botItemAskRecheckMailId(uid, askId),
+    sessionId: HOME,
+    at: T0 + HOUR,
+    staleDays: 5
+  }
+  // Answered before the intent: refused in the same store call that would record it.
+  expect(r.state.store.askRecheckBegin(begin)).toBe(false)
+
+  const live = r.item()
+  const liveAsk = r.ask(live, T0)
+  await r.tick(T0 + HOUR)
+  expect(r.state.store.askRecheckSettle(liveAsk, 'retiring')).toBe(true)
+  expect(r.state.store.askRecheckSettle(liveAsk, 'taken')).toBe(false)
+  expect(r.state.store.askRecheckSettle(liveAsk, 'sent')).toBe(false)
+})
+
+it('never counts a dropped wake as taken, even after a crash between the drop and its mark', async () => {
+  const r = rig()
+  const uid = r.item()
+  const askId = r.ask(uid, T0)
+  await r.tick(T0 + HOUR)
+  const wake = r.mail(uid, askId)!
+  // The retire began (retiring recorded, mail dropped as read), then the host died.
+  r.state.store.askRecheckSettle(askId, 'retiring')
+  r.state.db.markAsReadAndDelivered([wake.id], { kind: 'dropped', why: 'question-recheck-stale' })
+  r.restart()
+  await r.rechecks.start(T0 + HOUR + MIN)
+  expect(r.state.store.askRecheckOutcomes()).toEqual({
+    sent: 0,
+    withdrawn: 0,
+    retired: 1,
+    skippedStale: 0
+  })
+})
+
+it('bounds a pass: at most 20 cold histories paired, the rest reached on later passes', async () => {
+  const r = rig()
+  const asks: { uid: string; askId: number }[] = []
+  for (let index = 0; index < 30; index++) {
+    const uid = r.item(THREAD, T0)
+    asks.push({ uid, askId: r.ask(uid, T0) })
+  }
+  const file = new DatabaseSync(r.state.itemsPath)
+  cleanups.unshift(() => file.close())
+  const kept = () =>
+    Number(file.prepare('SELECT COUNT(*) AS count FROM item_waiting_asks').get()?.count ?? 0)
+  expect(kept()).toBe(0)
+  await r.tick(T0 + HOUR)
+  expect(kept()).toBeLessThanOrEqual(20)
+  expect(r.state.arrived).toHaveLength(1)
+  await r.tick(T0 + HOUR + MIN)
+  expect(kept()).toBe(30)
+  // Every due ask is reached: the window lets three a ten minutes through, oldest first.
+  for (let at = T0 + HOUR + 2 * MIN; at <= T0 + 3 * HOUR; at += MIN) {
+    await r.tick(at)
+  }
+  for (const { uid, askId } of asks) {
+    expect(r.mail(uid, askId)).toBeDefined()
+  }
+}, 60_000)
+
+it('off after an enabled run, retires the open wakes and never hands their mail over', async () => {
+  const r = rig()
+  const uid = r.item()
+  const askId = r.ask(uid, T0)
+  await r.tick(T0 + HOUR)
+  const wake = r.mail(uid, askId)!
+  r.restart()
+  r.state.enabled = false
+  expect(r.rechecks.narrow([wake]).ended).toEqual([wake.id])
+  expect(r.rechecks.admitsDirect(wake.id)).toBe(false)
+  await r.rechecks.drain()
+  expect(r.state.db.areUnreadMessages(`orca_session_id:${HOME}`, [wake.id])).toBe(false)
+  expect(r.state.withdrawn).toEqual([`orca_session_id:${HOME}`])
+  expect(r.state.store.askRecheckOutcomes()).toMatchObject({ sent: 0, retired: 1 })
+  // Ordinary mail is untouched.
+  r.state.db.insertMessage({
+    id: 'msg_report_1',
+    from: 'dispatch:ctx_1',
+    to: `orca_session_id:${HOME}`,
+    type: 'status',
+    subject: 'Done',
+    body: 'done'
+  })
+  expect(r.rechecks.admitsDirect('msg_report_1')).toBe(true)
+  expect(r.state.db.areUnreadMessages(`orca_session_id:${HOME}`, ['msg_report_1'])).toBe(true)
 })
 
 it('holds re-check mail until the start check, then carries live and ends stale mail', async () => {
@@ -466,10 +681,14 @@ it('holds re-check mail until the start check, then carries live and ends stale 
   r.state.store.ownerComment(answered, 'Signed in', OWNER, [], late, undefined, answeredAsk)
   r.restart()
   const rows = [r.mail(live, liveAsk)!, r.mail(answered, answeredAsk)!]
-  // Before the start check, the chat's next pass carries neither.
-  expect(r.rechecks.narrow(rows)).toEqual({ messages: [], ended: [] })
+  // Before the start check, the chat's next pass carries neither: both wait.
+  expect(r.rechecks.narrow(rows)).toEqual({
+    messages: [],
+    ended: [],
+    held: rows.map((row) => row.id)
+  })
   await r.rechecks.start(T0 + HOUR + 6 * MIN)
-  expect(r.state.redriven).toContain(HOME)
+  expect(r.state.redriven).toContain(`orca_session_id:${HOME}`)
   expect(r.owed(live, liveAsk)).toBe('owed')
   expect(r.owed(answered, answeredAsk)).toBe('stale')
 })
@@ -506,12 +725,10 @@ it('sweeps a backlog at three wakes per ten minutes, skipping held chats and Sta
     expect(r.mail(uid, askId)).toBeUndefined()
   }
   expect(r.mail(heldUid, heldAsk)).toBeUndefined()
-  expect(r.state.store.askRecheckOutcomes()).toEqual({
-    sent: fresh.length,
-    withdrawn: 0,
-    retired: 0,
-    skippedStale: stale.length
-  })
+  // A wake still unread when its ask turns Stale is retired: it never reaches a turn either.
+  const outcomes = r.state.store.askRecheckOutcomes()
+  expect(outcomes.sent + outcomes.retired).toBe(fresh.length)
+  expect(outcomes.skippedStale).toBe(stale.length)
 }, 120_000)
 
 it('does nothing on a read-only items file or without its table, and withdraw still works', async () => {

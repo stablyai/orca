@@ -9,7 +9,8 @@ import {
   botItemAskRecheckMailId,
   isBotItemAskRecheckTurn
 } from '../../shared/bots/bot-item-ask-recheck-mail'
-import { journalTurnOpenerMail } from '../native-chat/agent-session-journal/journal-sql-status-requests'
+import { journalTurnInputMail } from '../native-chat/agent-session-journal/journal-sql-status-requests'
+import { StructuredAgentSessionSavedStatus } from '../native-chat/agent-session-wire/observations/structured-agent-session-saved-status'
 import type { StructuredAgentSessionStatusState } from '../native-chat/agent-session-wire/observations/structured-agent-session-status-journal-projection'
 import { withHostTurnEnd } from '../native-chat/agent-session-wire/observations/structured-agent-session-turn-end-policy'
 
@@ -75,8 +76,9 @@ it('still forwards a tool prompt a re-check turn raises', () => {
   ).toEqual({ agentState: 'blocked' })
 })
 
-it('reads the opener mail from the turn row of a mail-woken turn', () => {
-  const opener = {
+function mailBody(...messageIds: string[]): AgentJournalRenderItem['body'] {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a mail notice as the journal keeps it.
+  return {
     kind: 'message',
     role: 'user',
     blocks: [],
@@ -87,23 +89,94 @@ it('reads the opener mail from the turn row of a mail-woken turn', () => {
         message: 'mail-notice',
         mailbox: 'orca_session_id:home',
         dispatchId: null,
-        messages: [{ messageId: RECHECK, runId: 'run', from: BOT_ITEM_MAIL_SENDER }]
+        messages: messageIds.map((messageId) => ({
+          messageId,
+          runId: 'run',
+          from: BOT_ITEM_MAIL_SENDER
+        }))
       }
     }
   } as unknown as AgentJournalRenderItem['body']
+}
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a typed message carries no source.
+const typed = {
+  kind: 'message',
+  role: 'user',
+  blocks: []
+} as unknown as AgentJournalRenderItem['body']
+
+function journalItem(itemId: string, sequence: number, body: AgentJournalRenderItem['body']) {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only id, sequence and body are read.
+  return { itemId, sequence, body } as unknown as AgentJournalRenderItem
+}
+
+it('reads what a turn took in: re-check mail only, unless a person or other mail was steered in', () => {
+  const opener = journalItem('mail-1', 3, mailBody(RECHECK))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a turn row names its opener by item id.
-  const turn = {
-    itemId: 'turn-1',
-    body: { kind: 'turn', turnId: 't1', state: 'completed', userItemId: 'mail-1' }
-  } as unknown as AgentJournalRenderItem
-  const bodies = (id: string) => (id === 'mail-1' ? opener : null)
-  expect(journalTurnOpenerMail(turn, bodies)).toEqual([RECHECK])
+  const turn = journalItem('turn-1', 4, {
+    kind: 'turn',
+    turnId: 't1',
+    state: 'completed',
+    userItemId: 'mail-1'
+  } as unknown as AgentJournalRenderItem['body'])
+  const itemOf = (id: string) => (id === 'mail-1' ? opener : null)
+  expect(journalTurnInputMail(turn, itemOf, () => [])).toEqual([RECHECK])
+  // The owner steered a message into the running re-check: it is the owner's turn too.
+  const steered = journalTurnInputMail(turn, itemOf, () => [typed])
+  expect(steered).toBeUndefined()
+  expect(news(settled('success', steered))).toEqual({ agentState: 'done', outcome: 'success' })
+  // Other mail steered in: not a re-check only.
+  const mixed = journalTurnInputMail(turn, itemOf, () => [mailBody('msg_report_1')])
+  expect(news(settled('failure', mixed))).toEqual({ agentState: 'done', outcome: 'failure' })
   // A person's message opened it: no mail.
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a typed message carries no source.
-  const typed = {
-    kind: 'message',
-    role: 'user',
-    blocks: []
-  } as unknown as AgentJournalRenderItem['body']
-  expect(journalTurnOpenerMail(turn, (id) => (id === 'mail-1' ? typed : null))).toBeUndefined()
+  expect(
+    journalTurnInputMail(
+      turn,
+      () => journalItem('mail-1', 3, typed),
+      () => []
+    )
+  ).toBeUndefined()
+})
+
+it('reads a refused re-check send by its own message, so its failure stays quiet', () => {
+  const refused = journalItem('send-1', 7, mailBody(RECHECK))
+  const mail = journalTurnInputMail(
+    refused,
+    (id) => (id === 'send-1' ? refused : null),
+    () => []
+  )
+  expect(mail).toEqual([RECHECK])
+  expect(news(settled('failure', mail))).toBeNull()
+})
+
+it('keeps the saved turn (chat lists, Recent Chats, previews) when only a re-check ran', async () => {
+  const writes: unknown[] = []
+  const saved = new StructuredAgentSessionSavedStatus(() => ({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the observer reads and writes the record only.
+    store: {
+      getRecord: () => null,
+      updateRecord: async (_id: string, change: unknown) => {
+        writes.push(change)
+      }
+    } as never,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no warning is expected.
+    logger: { warn: () => {} } as never
+  }))
+  const summary = {
+    sessionId: 'home',
+    workspaceId: 'bot-home',
+    agent: 'claude',
+    status: 'idle',
+    latestPrompt: 'Review #51618',
+    turnOutcome: 'success',
+    statusStartedAt: 100,
+    updatedAt: 100
+  } as const
+  saved.observe({ ...summary, backgroundTurn: true })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(writes).toEqual([])
+  saved.observe(summary)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(writes).toHaveLength(1)
 })
