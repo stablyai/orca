@@ -121,7 +121,12 @@ export function useWorktreeJumpPaletteRowFilters(
         ? partitionWorkspaceRowsByFilters(
             visible,
             { ...NO_WORKSPACE_ROW_FILTERS, filterRepoIds: sidebarRepoIds, visibleHostIds },
-            facts
+            {
+              ...facts,
+              // Folder rows carry no registered repo; their host is stamped on the row.
+              hostId: (row) =>
+                facts.isFolderWorkspace(row) ? (row.hostId ?? null) : facts.hostId(row)
+            }
           ).hiddenByFilters
         : []
     return {
