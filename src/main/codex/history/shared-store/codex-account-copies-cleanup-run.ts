@@ -76,7 +76,6 @@ export class CodexAccountCopiesCleanupRun {
         moveOutcome: (home) => (this.worker === worker ? this.deps.moveOutcome(home) : null),
         shouldStop: () => this.worker !== worker || isCodexAccountHistoryWorkStopping(),
         worker,
-        version: getAppEnvironment().getVersion(),
         managedAccountsRoot: join(getAppEnvironment().getPath('userData'), 'codex-accounts'),
         onDeleted: () => {
           deletedAny = true

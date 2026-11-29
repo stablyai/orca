@@ -11,20 +11,15 @@ export type KeptReason =
   | 'busy'
 
 export type CopiesTally = Record<KeptReason, number> & {
-  /** Moved into the home's trash under the lock. */
-  trashed: number
-  bytesTrashed: number
-  /** Deleted from the trash once their grace period ended and a recheck passed. */
+  /** Deleted once ~/.codex was shown to hold every byte. */
   deleted: number
   bytesReclaimed: number
-  /** Put back from the trash: the recheck no longer showed ~/.codex holding them. */
+  /** Linked back from the trash because a check after the move failed. */
   restored: number
   deferred: number
 }
 
 const TALLY_KEYS = [
-  'trashed',
-  'bytesTrashed',
   'deleted',
   'bytesReclaimed',
   'restored',
@@ -41,8 +36,6 @@ const TALLY_KEYS = [
 
 export function emptyTally(): CopiesTally {
   return {
-    trashed: 0,
-    bytesTrashed: 0,
     deleted: 0,
     bytesReclaimed: 0,
     restored: 0,

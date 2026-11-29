@@ -2,15 +2,19 @@ import { type BigIntStats, lstatSync, readdirSync, realpathSync, rmdirSync } fro
 import { basename, dirname, join, relative } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 
-/** A copy whose bytes its ~/.codex original holds, with both files as they were checked. */
-export type VerifiedCopy = {
+/** A rollout copy the walk found, with both files' keys as lstat saw them. */
+export type CopyCandidate = {
   copy: string
   original: string
   copyKey: string
-  originalKey: string
-  /** For a trashed copy: the trash list that names it. */
-  list?: string
+  size: number
 }
+
+/** A copy renamed into the trash: `from` is its home-relative place, where it goes back. */
+export type TrashedCopy = { trashed: string; from: string; original: string }
+
+/** A trashed copy whose compare passed, with both files' keys as compared. */
+export type ComparedCopy = TrashedCopy & { copyKey: string; originalKey: string }
 
 // Inode, size, mtime and ctime: any write, replace or compression since the check changes one.
 export function fileKey(stats: BigIntStats): string {
@@ -83,6 +87,21 @@ export function onlyOwnerWrites(stats: BigIntStats): boolean {
     return true
   }
   return stats.uid === BigInt(process.getuid?.() ?? -1) && (stats.mode & 0o022n) === 0n
+}
+
+// A copy another user could write, or that shares its bytes under another name, is never removed.
+export function safeToRemove(
+  accountHome: string,
+  path: string,
+  stats: BigIntStats | null
+): boolean {
+  return (
+    !!stats?.isFile() &&
+    stats.nlink === 1n &&
+    onlyOwnerWrites(stats) &&
+    isInsideHome(accountHome, path) &&
+    hasNoLinkBelowHome(accountHome, path)
+  )
 }
 
 export function removeEmptyFolders(folder: string): void {

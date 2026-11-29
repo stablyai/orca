@@ -1,71 +1,25 @@
-import type * as NodeCrypto from 'node:crypto'
-import type * as NodeFs from 'node:fs'
 import {
   appendFileSync,
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  readdirSync,
   renameSync,
   rmSync,
   symlinkSync,
-  utimesSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { cleanUpCodexAccountCopies } from './codex-account-copies-cleanup'
-import { verifyCodexAccountCopies } from './codex-account-copies'
 import { runCodexAccountCopiesRequest } from './codex-account-copies-requests'
-import { moveCheckedCopiesToTrash } from './codex-account-copies-trash'
-import { listFiles, readList, TRASH_GRACE_MS } from './codex-account-copies-trash-entries'
-import { recheckTrashedCopies } from './codex-account-copies-trash-recheck'
+import { originalHoldsCopy } from './codex-account-copy-content'
+import type { CodexAccountCopiesRequest } from './codex-account-copies-worker-protocol'
 import type { CodexHistoryMoveOutcome } from '../../../telemetry/codex-history-move-telemetry'
-
-// On: every random part is the same, as when two move batches draw the same id.
-const sameRandom = vi.hoisted(() => ({ on: false }))
-vi.mock('node:crypto', async (importOriginal) => {
-  const actual = await importOriginal<typeof NodeCrypto>()
-  const randomBytes = (size: number): Buffer =>
-    sameRandom.on ? Buffer.alloc(size) : actual.randomBytes(size)
-  return { ...actual, randomBytes, default: { ...actual, randomBytes } }
-})
-// Paths whose lstat fails as on a failing disk.
-const lstatFails = vi.hoisted(() => new Set<string>())
-// Runs before each file write, to fail one at an exact moment.
-const writeHook = vi.hoisted(() => {
-  const hook: { before?: (path: string) => void } = {}
-  return hook
-})
-// Runs before each lstat, to land a write at an exact moment.
-const lstatHook = vi.hoisted(() => {
-  const hook: { before?: (path: string) => void } = {}
-  return hook
-})
-vi.mock('node:fs', async (importOriginal) => {
-  const actual = await importOriginal<typeof NodeFs>()
-  function lstatSync(...args: Parameters<typeof actual.lstatSync>) {
-    lstatHook.before?.(String(args[0]))
-    if (lstatFails.has(String(args[0]))) {
-      throw Object.assign(new Error('EIO: i/o error, lstat'), { code: 'EIO' })
-    }
-    return actual.lstatSync(...args)
-  }
-  function writeFileSync(...args: Parameters<typeof actual.writeFileSync>) {
-    writeHook.before?.(String(args[0]))
-    actual.writeFileSync(...args)
-  }
-  return {
-    ...actual,
-    lstatSync,
-    writeFileSync,
-    default: { ...actual, lstatSync, writeFileSync }
-  }
-})
 
 const REL = '2026/11/20/rollout-2026-11-20T10-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.jsonl'
 const LINE_1 = '{"type":"session_meta"}\n'
@@ -84,89 +38,60 @@ function put(path: string, content: string | Buffer): string {
 const conflictCopy = (rel = REL): string => join(home, 'sessions.orca-profile-merge', rel)
 const storeFile = (rel = REL): string => join(store, 'sessions', rel)
 const otherThread = (n: number): string => REL.replace('0199a1b2', `0199a1b${n}`)
-
-// Fails a lock that's still being taken, once the test says so.
-const failTaking: { now?: () => void } = {}
+const trashDir = (): string => join(home, '.orca-copies-trash.orca-profile-merge')
+const inTrash = (copy: string): string =>
+  join(trashDir(), copy.slice(home.length + 1).replaceAll('\\', '/'))
 
 function run(
   options: {
     outcome?: CodexHistoryMoveOutcome
-    open?: (paths: string[]) => Set<string> | null
-    beforeMove?: () => void
+    /** The open check: under the lock (`lock`) and before the delete (`delete`). */
+    open?: (paths: string[], when: 'lock' | 'delete') => Set<string> | null
+    acl?: (paths: string[]) => Set<string> | null
     /** False: Codex's lock coordination can't be taken. */
     locks?: boolean
-    /** Copies carrying an ACL entry. */
-    acl?: (paths: string[]) => Set<string> | null
-    /** Moves never answer, as on a hung mount; `events` records the order of steps. */
-    hangMove?: boolean
-    /** The open check never answers, as on a stalled volume. */
-    hangOpen?: boolean
-    /** Moves happen, but their answer never arrives: a move that lands after the locks went. */
-    lateMove?: boolean
-    /** This step outside the locks (or taking the locks: 'locks') never answers. */
-    hang?: string
-    /** Records each pause in `events`. */
-    trackPauses?: boolean
+    /** Runs just before the worker gets this request. */
+    before?: Partial<Record<CodexAccountCopiesRequest['op'], () => void>>
+    /** This worker step never answers, as on a hung mount. */
+    hang?: CodexAccountCopiesRequest['op']
     events?: string[]
   } = {}
 ) {
+  let held = false
   return cleanUpCodexAccountCopies({
     homes: [home],
     storeHome: store,
     platform: 'darwin',
     managedAccountsRoot: join(root, 'codex-accounts'),
-    version: `test-${Math.random()}`,
     moveOutcome: () => options.outcome ?? 'moved',
     shouldStop: () => false,
     findOpen: async (paths) =>
-      options.hangOpen
-        ? new Promise<never>(() => {})
-        : options.open
-          ? options.open(paths)
-          : new Set(),
+      options.open ? options.open(paths, held ? 'lock' : 'delete') : new Set(),
     findAcl: async (paths) => (options.acl ? options.acl([...paths]) : new Set()),
     holdLocks: async () => {
-      if (options.hang === 'locks') {
-        return new Promise<never>(() => {})
-      }
-      if (options.hang === 'locks-then-fail') {
-        return new Promise<never>((_, reject) => {
-          failTaking.now = () => reject(new Error('lock helper failed'))
-        })
-      }
       if (options.locks === false) {
         return null
       }
       options.events?.push('hold')
+      held = true
       return {
         stillHeld: () => true,
         release: async () => {
+          held = false
           options.events?.push('release')
         }
       }
     },
     lockHoldMs: 50,
-    stepWaitMs: options.hang ? 20 : undefined,
     pause: async (ms) => {
-      if (options.trackPauses) {
-        options.events?.push(`pause:${ms}`)
-      }
+      options.events?.push(`pause:${ms}`)
     },
     worker: {
       call: async (request) => {
         options.events?.push(request.op)
+        options.before?.[request.op]?.()
         if (options.hang === request.op) {
           return new Promise<never>(() => {})
-        }
-        if (request.op === 'trash') {
-          options.beforeMove?.()
-          if (options.hangMove) {
-            return new Promise<never>(() => {})
-          }
-          if (options.lateMove) {
-            await runCodexAccountCopiesRequest(request)
-            return new Promise<never>(() => {})
-          }
         }
         return runCodexAccountCopiesRequest(request).catch((error: unknown) => ({
           ok: false as const,
@@ -180,28 +105,6 @@ function run(
   })
 }
 
-const trashDir = (): string => join(home, '.orca-copies-trash.orca-profile-merge')
-
-function trashed(): string[] {
-  if (!existsSync(trashDir())) {
-    return []
-  }
-  return readdirSync(trashDir())
-    .filter((name) => name.includes('rollout-'))
-    .map((name) => join(trashDir(), name))
-}
-
-/** A launch once the grace period has passed. */
-async function afterGrace(options: Parameters<typeof run>[0] = {}) {
-  vi.useFakeTimers({ toFake: ['Date'] })
-  vi.setSystemTime(Date.now() + TRASH_GRACE_MS + 60_000)
-  try {
-    return await run(options)
-  } finally {
-    vi.useRealTimers()
-  }
-}
-
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'orca-codex-copies-'))
   home = join(root, 'codex-accounts', 'acct-1', 'home')
@@ -211,15 +114,11 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  sameRandom.on = false
-  writeHook.before = undefined
-  lstatFails.clear()
-  lstatHook.before = undefined
   rmSync(root, { recursive: true, force: true })
 })
 
 describe('cleanUpCodexAccountCopies', () => {
-  it('trashes a copy identical to or a prefix of its original, keeps one with bytes it lacks', async () => {
+  it('deletes a copy identical to or a prefix of its original, keeps one with bytes it lacks', async () => {
     put(storeFile(), LINE_1 + LINE_2)
     const prefix = put(conflictCopy(), LINE_1)
     put(storeFile(otherThread(3)), LINE_1 + LINE_2)
@@ -236,40 +135,89 @@ describe('cleanUpCodexAccountCopies', () => {
 
     expect(existsSync(prefix)).toBe(false)
     expect(existsSync(identical)).toBe(false)
-    expect(existsSync(differs)).toBe(true)
+    expect(readFileSync(differs, 'utf8')).toBe(LINE_1 + LINE_2.replace('second', 'secAnd'))
     expect(existsSync(longer)).toBe(true)
     expect(existsSync(orphan)).toBe(true)
-    expect(tally).toMatchObject({ trashed: 2, deleted: 0, differs: 2, missing_original: 1 })
-    expect(trashed()).toHaveLength(2)
-    expect(existsSync(storeFile())).toBe(true)
+    expect(tally).toMatchObject({ deleted: 2, differs: 2, restored: 1, missing_original: 1 })
+    expect(existsSync(trashDir())).toBe(false)
+    expect(readFileSync(storeFile(), 'utf8')).toBe(LINE_1 + LINE_2)
+  })
+
+  it('does not move a copy again that differed, until either file changes', async () => {
+    put(storeFile(), LINE_1 + LINE_2)
+    const copy = put(conflictCopy(), LINE_1.replace('meta', 'mETA'))
+    await run()
+    const events: string[] = []
+
+    await run({ events })
+    expect(events).not.toContain('trash')
+    appendFileSync(storeFile(), LINE_2)
+    await run({ events })
+
+    expect(events).toContain('trash')
+    expect(existsSync(copy)).toBe(true)
   })
 
   it('keeps a copy whose thread a Codex has open to append, before it writes anything', async () => {
     put(storeFile(), LINE_1)
     const copy = put(conflictCopy(), LINE_1)
-    // Held: with coordination held, a lock file still there belongs to a live Codex.
+    // With coordination held, a lock file still there belongs to a live Codex.
     put(join(store, 'thread-writer-locks', '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.lock'), '')
 
-    expect(await run()).toMatchObject({ trashed: 0, busy: 1 })
+    expect(await run()).toMatchObject({ deleted: 0, busy: 1 })
     expect(existsSync(copy)).toBe(true)
   })
 
-  it('keeps every copy when Codex lock coordination cannot be held', async () => {
+  it('keeps every copy when Codex lock coordination cannot be held, and still pauses', async () => {
     put(storeFile(), LINE_1)
     const copy = put(conflictCopy(), LINE_1)
+    const events: string[] = []
 
-    await run({ locks: false })
+    await run({ locks: false, events })
 
     expect(existsSync(copy)).toBe(true)
+    expect(events).toContain('pause:100')
   })
 
-  it('keeps a copy whose original was truncated after the check', async () => {
+  it('pauses after every lock hold', async () => {
+    put(storeFile(), LINE_1)
+    put(conflictCopy(), LINE_1)
+    const events: string[] = []
+
+    await run({ events })
+
+    expect(events.slice(events.indexOf('release'), events.indexOf('release') + 2)).toEqual([
+      'release',
+      'pause:100'
+    ])
+  })
+
+  it('puts a copy back when its original was truncated after the rename', async () => {
     put(storeFile(), LINE_1 + LINE_2)
     const copy = put(conflictCopy(), LINE_1 + LINE_2)
 
-    await run({ beforeMove: () => writeFileSync(storeFile(), LINE_1.slice(0, 4)) })
+    await run({ before: { compare: () => writeFileSync(storeFile(), LINE_1.slice(0, 4)) } })
 
-    expect(existsSync(copy)).toBe(true)
+    expect(readFileSync(copy, 'utf8')).toBe(LINE_1 + LINE_2)
+  })
+
+  it('puts a copy back when either file changed between the compare and the delete', async () => {
+    put(storeFile(), LINE_1 + LINE_2)
+    const copy = put(conflictCopy(), LINE_1)
+    put(storeFile(otherThread(3)), LINE_1 + LINE_2)
+    const second = put(conflictCopy(otherThread(3)), LINE_1)
+
+    await run({
+      before: {
+        finish: () => {
+          appendFileSync(inTrash(copy), 'late')
+          writeFileSync(storeFile(otherThread(3)), 'x')
+        }
+      }
+    })
+
+    expect(readFileSync(copy, 'utf8')).toBe(`${LINE_1}late`)
+    expect(readFileSync(second, 'utf8')).toBe(LINE_1)
   })
 
   it('keeps a plain copy against a cut-off compressed original, and never decodes one', async () => {
@@ -280,12 +228,9 @@ describe('cleanUpCodexAccountCopies', () => {
     const readable = put(setAside(REL), LINE_1)
     put(`${storeFile(otherThread(3))}.zst`, whole)
     const twin = put(conflictCopy(otherThread(3)), LINE_1)
-    // A `.zst` copy against a plain original: its later frames could hold anything.
-    put(storeFile(otherThread(4)), LINE_1)
-    const frames = put(
-      `${conflictCopy(otherThread(4))}.zst`,
-      Buffer.concat([zstdCompressSync(Buffer.from(LINE_1)), zstdCompressSync(Buffer.from(LINE_2))])
-    )
+    // A `.zst` copy that is a prefix of its original is a damaged file.
+    put(`${storeFile(otherThread(4))}.zst`, whole)
+    const cut = put(`${conflictCopy(otherThread(4))}.zst`, whole.subarray(0, -4))
     // Identical compressed bytes are the one `.zst` case that goes.
     put(`${storeFile(otherThread(5))}.zst`, whole)
     const sameZst = put(`${conflictCopy(otherThread(5))}.zst`, whole)
@@ -294,9 +239,9 @@ describe('cleanUpCodexAccountCopies', () => {
 
     expect(existsSync(readable)).toBe(true)
     expect(existsSync(twin)).toBe(true)
-    expect(existsSync(frames)).toBe(true)
+    expect(existsSync(cut)).toBe(true)
     expect(existsSync(sameZst)).toBe(false)
-    expect(tally).toMatchObject({ compressed: 3, trashed: 1 })
+    expect(tally).toMatchObject({ compressed: 2, differs: 1, deleted: 1 })
   })
 
   it.skipIf(process.platform === 'win32')(
@@ -312,96 +257,62 @@ describe('cleanUpCodexAccountCopies', () => {
     }
   )
 
-  it('keeps a copy with an ACL entry, or when ACLs cannot be read', async () => {
+  it('puts a copy back when it has an ACL entry, or ACLs cannot be read', async () => {
     put(storeFile(), LINE_1)
     const copy = put(conflictCopy(), LINE_1)
 
     await run({ acl: (paths) => new Set(paths) })
-    expect(existsSync(copy)).toBe(true)
+    expect(readFileSync(copy, 'utf8')).toBe(LINE_1)
     await run({ acl: () => null })
-    expect(existsSync(copy)).toBe(true)
+    expect(readFileSync(copy, 'utf8')).toBe(LINE_1)
   })
 
-  it('does not read or offer a copy kept for an ACL again until it changes', async () => {
+  it('keeps a copy a process has open, under the lock or before the delete, or when that cannot be told', async () => {
+    put(storeFile(), LINE_1)
+    const copy = put(conflictCopy(), LINE_1)
+
+    for (const when of ['lock', 'delete'] as const) {
+      await run({ open: (paths, at) => (at === when ? new Set(paths) : new Set()) })
+      expect(readFileSync(copy, 'utf8')).toBe(LINE_1)
+      await run({ open: (_, at) => (at === when ? null : new Set()) })
+      expect(readFileSync(copy, 'utf8')).toBe(LINE_1)
+    }
+    expect(existsSync(trashDir())).toBe(false)
+  })
+
+  it('lets go of the locks on time when a rename is stuck, and the next launch puts it back', async () => {
     put(storeFile(), LINE_1 + LINE_2)
-    const copy = put(conflictCopy(), LINE_1)
-    const asked: string[] = []
-    const acl = (paths: string[]) => {
-      asked.push(...paths)
-      return new Set(paths)
-    }
-
-    await run({ acl })
-    await run({ acl })
-    expect(asked).toEqual([copy])
-    appendFileSync(copy, LINE_2)
-    await run({ acl })
-
-    expect(asked).toEqual([copy, copy])
-    expect(existsSync(copy)).toBe(true)
-  })
-
-  it('lets go of the locks on time when a move is stuck, without waiting for it', async () => {
-    put(storeFile(), LINE_1)
-    const copy = put(conflictCopy(), LINE_1)
+    const copy = put(conflictCopy(), LINE_1.replace('meta', 'mETA'))
     const events: string[] = []
 
-    expect(await run({ hangMove: true, events })).toBeNull()
-
-    expect(events.slice(events.indexOf('trash'))).toEqual(['trash', 'stop', 'release'])
-    expect(existsSync(copy)).toBe(true)
-  })
-
-  it('lets go of the locks on time when the open check stalls under them', async () => {
-    put(storeFile(), LINE_1)
-    const copy = put(conflictCopy(), LINE_1)
-    const events: string[] = []
-
-    expect(await run({ hangOpen: true, events })).toBeNull()
-
-    expect(events.slice(events.indexOf('hold'))).toEqual(['hold', 'stop', 'release'])
-    expect(existsSync(copy)).toBe(true)
-  })
-
-  it('checks ACLs before taking the locks', async () => {
-    put(storeFile(), LINE_1)
-    put(conflictCopy(), LINE_1)
-    const events: string[] = []
-
-    await run({ acl: (paths) => new Set(paths), events })
-
-    expect(events).toContain('remember-acl')
-    expect(events).not.toContain('hold')
-  })
-
-  it.skipIf(process.platform === 'win32')(
-    'keeps a copy whose folder became a link after its check',
-    async () => {
-      put(storeFile(), LINE_1)
-      const copy = put(conflictCopy(), LINE_1)
-      const folder = dirname(copy)
-      const moved = join(root, 'moved')
-
-      // The same file through a link: only the link checks tell the move would go elsewhere.
+    expect(
       await run({
-        beforeMove: () => {
-          renameSync(folder, moved)
-          symlinkSync(moved, folder)
-        }
+        events,
+        // The rename lands, but its answer never arrives.
+        before: {
+          trash: () => {
+            mkdirSync(dirname(inTrash(copy)), { recursive: true })
+            renameSync(copy, inTrash(copy))
+          }
+        },
+        hang: 'trash'
       })
+    ).toBeNull()
+    expect(events.slice(events.indexOf('trash'))).toEqual(['trash', 'stop', 'release', 'pause:100'])
 
-      expect(existsSync(join(moved, basename(copy)))).toBe(true)
-    }
-  )
+    await run()
+    expect(readFileSync(copy, 'utf8')).toBe(LINE_1.replace('meta', 'mETA'))
+  })
 
-  it('keeps a copy a process has open, or when that cannot be told', async () => {
-    put(storeFile(), LINE_1)
-    const copy = put(conflictCopy(), LINE_1)
+  it('leaves a leftover in the trash when its old place is taken', async () => {
+    put(storeFile(), LINE_1 + LINE_2)
+    const newer = put(conflictCopy(), LINE_1 + LINE_2 + LINE_2)
+    const leftover = put(inTrash(newer), LINE_1)
 
-    await run({ open: (paths) => new Set(paths) })
-    expect(existsSync(copy)).toBe(true)
-    await run({ open: () => null })
-    expect(existsSync(copy)).toBe(true)
+    await run()
+
+    expect(readFileSync(leftover, 'utf8')).toBe(LINE_1)
+    expect(readFileSync(newer, 'utf8')).toBe(LINE_1 + LINE_2 + LINE_2)
   })
 
   it('keeps every copy of a home whose move is stuck', async () => {
@@ -411,15 +322,6 @@ describe('cleanUpCodexAccountCopies', () => {
     for (const outcome of ['busy', 'refused', 'incomplete', 'failed'] as const) {
       await run({ outcome })
     }
-    expect(existsSync(copy)).toBe(true)
-  })
-
-  it('keeps a copy written to after its check', async () => {
-    put(storeFile(), LINE_1 + LINE_2)
-    const copy = put(conflictCopy(), LINE_1)
-
-    await run({ beforeMove: () => appendFileSync(copy, LINE_2.replace('second', 'other')) })
-
     expect(existsSync(copy)).toBe(true)
   })
 
@@ -443,311 +345,42 @@ describe('cleanUpCodexAccountCopies', () => {
 
     expect(existsSync(backupCopy)).toBe(true)
   })
-})
-
-describe('trashed copies', () => {
-  it('deletes a trashed copy only after its grace period, while its original still holds it', async () => {
-    put(storeFile(), LINE_1 + LINE_2)
-    put(conflictCopy(), LINE_1)
-
-    expect(await run()).toMatchObject({ trashed: 1 })
-    expect(await run()).toMatchObject({ deleted: 0 })
-    expect(trashed()).toHaveLength(1)
-    expect(await afterGrace()).toMatchObject({ deleted: 1, restored: 0 })
-
-    expect(existsSync(trashDir())).toBe(false)
-    expect(readFileSync(storeFile(), 'utf8')).toBe(LINE_1 + LINE_2)
-  })
-
-  it('puts a copy back when its original was truncated while it waited', async () => {
-    put(storeFile(), LINE_1 + LINE_2)
-    const copy = put(conflictCopy(), LINE_1 + LINE_2)
-    await run()
-
-    writeFileSync(storeFile(), LINE_1.slice(0, 4))
-
-    expect(await afterGrace()).toMatchObject({ deleted: 0, restored: 1 })
-    expect(readFileSync(copy, 'utf8')).toBe(LINE_1 + LINE_2)
-  })
-
-  it('never puts a copy back over a file that took its place', async () => {
-    put(storeFile(), LINE_1 + LINE_2)
-    const copy = put(conflictCopy(), LINE_1 + LINE_2)
-    await run()
-
-    writeFileSync(storeFile(), LINE_1.slice(0, 4))
-    put(copy, 'newer')
-
-    expect(await afterGrace()).toMatchObject({ deleted: 0, restored: 0 })
-    expect(readFileSync(copy, 'utf8')).toBe('newer')
-    expect(trashed().map((path) => readFileSync(path, 'utf8'))).toEqual([LINE_1 + LINE_2])
-  })
-
-  it('puts a copy back when Codex compressed its original meanwhile, never decoding it', async () => {
-    put(storeFile(), LINE_1)
-    const copy = put(conflictCopy(), LINE_1)
-    await run()
-
-    put(`${storeFile()}.zst`, zstdCompressSync(Buffer.from(LINE_1)))
-    rmSync(storeFile())
-
-    // Counted twice: by the recheck, then by this launch's verify of the restored copy.
-    expect(await afterGrace()).toMatchObject({ deleted: 0, restored: 1, compressed: 2 })
-    expect(readFileSync(copy, 'utf8')).toBe(LINE_1)
-  })
-
-  it('puts a copy back when a writer that had it open wrote to it in the trash', async () => {
-    put(storeFile(), LINE_1)
-    const copy = put(conflictCopy(), LINE_1)
-    await run()
-
-    appendFileSync(trashed()[0], LINE_2)
-
-    expect(await afterGrace()).toMatchObject({ deleted: 0, restored: 1 })
-    expect(readFileSync(copy, 'utf8')).toBe(LINE_1 + LINE_2)
-  })
-
-  it('keeps a trashed copy a process has open, or when that cannot be told', async () => {
-    put(storeFile(), LINE_1)
-    put(conflictCopy(), LINE_1)
-    await run()
-
-    await afterGrace({ open: (paths) => new Set(paths) })
-    await afterGrace({ open: () => null })
-
-    expect(trashed()).toHaveLength(1)
-  })
 
   it.skipIf(process.platform === 'win32')(
-    'puts back a trashed copy another user could write, which no open check can see them hold',
+    'keeps a copy whose folder became a link after the walk',
     async () => {
       put(storeFile(), LINE_1)
       const copy = put(conflictCopy(), LINE_1)
-      await run()
+      const folder = dirname(copy)
+      const moved = join(root, 'moved')
 
-      chmodSync(trashed()[0], 0o666)
+      await run({
+        before: {
+          trash: () => {
+            renameSync(folder, moved)
+            symlinkSync(moved, folder)
+          }
+        }
+      })
 
-      expect(await afterGrace()).toMatchObject({ deleted: 0, restored: 1 })
-      expect(existsSync(copy)).toBe(true)
+      expect(existsSync(join(moved, basename(copy)))).toBe(true)
     }
   )
-
-  it('checks a move that landed after the locks were let go before deleting it', async () => {
-    put(storeFile(), LINE_1 + LINE_2)
-    const copy = put(conflictCopy(), LINE_1 + LINE_2)
-
-    expect(await run({ lateMove: true })).toBeNull()
-    expect(trashed()).toHaveLength(1)
-    writeFileSync(storeFile(), LINE_1)
-
-    expect(await afterGrace()).toMatchObject({ deleted: 0, restored: 1 })
-    expect(readFileSync(copy, 'utf8')).toBe(LINE_1 + LINE_2)
-  })
 })
 
-describe('Codex waiting on the lock', () => {
-  it('gets a pause after every hold before the next one is taken', async () => {
-    const day = '2026/11/20'
-    for (let i = 0; i < 129; i += 1) {
-      const rel = `${day}/rollout-2026-11-20T10-00-00-0199a1b2-c3d4-7e5f-8a9b-${i.toString(16).padStart(12, '0')}.jsonl`
-      put(storeFile(rel), LINE_1)
-      put(conflictCopy(rel), LINE_1)
-    }
-    const events: string[] = []
+describe('originalHoldsCopy', () => {
+  it('reads the files lstat saw, not one swapped in at the same path', () => {
+    const copy = put(join(root, 'copy.jsonl'), LINE_1)
+    const original = put(join(root, 'original.jsonl'), LINE_1 + LINE_2)
+    const copyStats = lstatSync(copy, { bigint: true })
+    const originalStats = lstatSync(original, { bigint: true })
+    expect(originalHoldsCopy(copy, copyStats, original, originalStats)).toBe('holds')
 
-    expect(await run({ events, trackPauses: true })).toMatchObject({ trashed: 129 })
+    // Another file holding the copy's bytes, put where the original was after its lstat.
+    renameSync(original, join(root, 'real.jsonl'))
+    put(join(root, 'swap.jsonl'), LINE_1 + LINE_2)
+    renameSync(join(root, 'swap.jsonl'), original)
 
-    const holds = events.filter(
-      (event) => event === 'hold' || event.startsWith('pause:') || event === 'release'
-    )
-    expect(holds.slice(0, 6)).toEqual([
-      'hold',
-      'release',
-      'pause:100',
-      'hold',
-      'release',
-      'pause:100'
-    ])
-  })
-})
-
-describe('a step that never answers', () => {
-  it('handles taking the locks failing after the run gave up on it', async () => {
-    put(storeFile(), LINE_1)
-    put(conflictCopy(), LINE_1)
-
-    expect(await run({ hang: 'locks-then-fail' })).toBeNull()
-    // The failure lands after the run returned; an unhandled one would fail this test file.
-    failTaking.now?.()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    await new Promise((resolve) => setTimeout(resolve, 0))
-  })
-
-  it('abandons the run when taking the locks never answers', async () => {
-    put(storeFile(), LINE_1)
-    const copy = put(conflictCopy(), LINE_1)
-    const events: string[] = []
-
-    expect(await run({ hang: 'locks', events })).toBeNull()
-
-    expect(events.at(-1)).toBe('stop')
-    expect(existsSync(copy)).toBe(true)
-  })
-
-  it('abandons the run and deletes nothing when a delete outside the locks hangs', async () => {
-    put(storeFile(), LINE_1)
-    put(conflictCopy(), LINE_1)
-    await run()
-    const events: string[] = []
-
-    expect(await afterGrace({ hang: 'delete-trashed', events })).toBeNull()
-
-    expect(events.slice(events.indexOf('delete-trashed'))).toEqual(['delete-trashed', 'stop'])
-    expect(trashed()).toHaveLength(1)
-  })
-})
-
-describe('trash bookkeeping', () => {
-  it('keeps going through a list when one trashed copy cannot be looked at', async () => {
-    put(storeFile(), LINE_1)
-    put(conflictCopy(), LINE_1)
-    put(storeFile(otherThread(3)), LINE_1)
-    put(conflictCopy(otherThread(3)), LINE_1)
-    await run()
-    const [failing] = trashed()
-    lstatFails.add(failing)
-
-    expect(await afterGrace()).toMatchObject({ deleted: 1 })
-
-    expect(trashed()).toEqual([failing])
-    lstatFails.clear()
-    expect(await afterGrace()).toMatchObject({ deleted: 1 })
-  })
-
-  it('saves recheck progress when only the original key moved on', async () => {
-    const big = LINE_1.repeat(200)
-    put(storeFile(), big)
-    put(conflictCopy(), big)
-    await run()
-    const trash = trashDir()
-    const recheck = () =>
-      recheckTrashedCopies({
-        accountHome: home,
-        maxBytes: 1_001,
-        deadline: Date.now() + 60_000,
-        now: Date.now() + TRASH_GRACE_MS + 60_000
-      })
-    const matched = () => readList(trash, listFiles(trash)[0].name)?.[0].progress?.matched
-
-    recheck()
-    expect(matched()).toBe(500)
-    appendFileSync(storeFile(), LINE_2)
-    recheck()
-    recheck()
-
-    expect(matched()).toBe(1_000)
-  })
-
-  it('gives copies moved in the same millisecond under one name their own trash names', async () => {
-    const days = ['2026/11/20', '2026/11/21']
-    for (const day of days) {
-      put(storeFile(REL.replace('2026/11/20', day)), LINE_1)
-      put(conflictCopy(REL.replace('2026/11/20', day)), LINE_1)
-    }
-    const { verified } = await verifyCodexAccountCopies({
-      accountHome: home,
-      storeHome: store,
-      budget: { maxBytes: 4 * 1024 ** 3, deadline: Date.now() + 60_000 },
-      version: 'test-names',
-      managedAccountsRoot: join(root, 'codex-accounts')
-    })
-    const locks = join(root, 'locks')
-    mkdirSync(locks)
-
-    const tallies = verified.map((copy) => moveCheckedCopiesToTrash(home, [copy], [locks], 1_000))
-
-    expect(tallies.map((tally) => tally.trashed)).toEqual([1, 1])
-    expect(trashed()).toHaveLength(2)
-  })
-
-  it('moves nothing in a batch whose id is taken, so nothing is restored in its place', async () => {
-    const days = ['2026/11/20', '2026/11/21']
-    for (const day of days) {
-      put(storeFile(REL.replace('2026/11/20', day)), LINE_1)
-      put(conflictCopy(REL.replace('2026/11/20', day)), LINE_1)
-    }
-    const { verified } = await verifyCodexAccountCopies({
-      accountHome: home,
-      storeHome: store,
-      budget: { maxBytes: 4 * 1024 ** 3, deadline: Date.now() + 60_000 },
-      version: 'test-taken',
-      managedAccountsRoot: join(root, 'codex-accounts')
-    })
-    const locks = join(root, 'locks')
-    mkdirSync(locks)
-    sameRandom.on = true
-    const tallies = verified.map((copy) => moveCheckedCopiesToTrash(home, [copy], [locks], 1_000))
-    sameRandom.on = false
-    expect(tallies.map((tally) => tally.trashed)).toEqual([1, 0])
-    const second = conflictCopy(REL.replace('2026/11/20', '2026/11/21'))
-    rmSync(second)
-
-    await afterGrace()
-
-    expect(existsSync(second)).toBe(false)
-  })
-
-  it('retries a failed list rewrite after a move, so the moved copy keeps its key', async () => {
-    put(storeFile(), LINE_1)
-    put(conflictCopy(), LINE_1)
-    let listWrites = 0
-    writeHook.before = (path) => {
-      if (/[\\/]list-[^\\/]+\.tmp$/.test(path) && ++listWrites === 2) {
-        throw Object.assign(new Error('EIO: i/o error, write'), { code: 'EIO' })
-      }
-    }
-    await run()
-    writeHook.before = undefined
-    expect(listWrites).toBe(3)
-
-    expect(await afterGrace()).toMatchObject({ deleted: 1, restored: 0 })
-  })
-
-  it('never deletes a trashed copy rewritten in place after its recheck, times put back', async () => {
-    put(storeFile(), LINE_1)
-    const copy = put(conflictCopy(), LINE_1)
-    utimesSync(copy, 1_700_000_000, 1_700_000_000)
-    await run()
-    // The recheck passes, but the copy is open, so it waits.
-    await afterGrace({ open: (paths) => new Set(paths) })
-    const [inTrash] = trashed()
-
-    writeFileSync(inTrash, LINE_1.replace('meta', 'mETA'))
-    utimesSync(inTrash, 1_700_000_000, 1_700_000_000)
-
-    expect(await afterGrace()).toMatchObject({ deleted: 0, restored: 1 })
-    expect(readFileSync(copy, 'utf8')).toBe(LINE_1.replace('meta', 'mETA'))
-  })
-})
-
-describe('the key a move records', () => {
-  it('records none when a write lands between the rename and its look, so the copy goes back', async () => {
-    put(storeFile(), LINE_1 + LINE_2)
-    const copy = put(conflictCopy(), LINE_1)
-    let wrote = false
-    lstatHook.before = (path) => {
-      if (!wrote && path.startsWith(trashDir()) && path.includes('rollout-') && existsSync(path)) {
-        wrote = true
-        appendFileSync(path, LINE_2)
-      }
-    }
-    await run()
-    lstatHook.before = undefined
-    expect(wrote).toBe(true)
-
-    expect(await afterGrace()).toMatchObject({ deleted: 0, restored: 1 })
-    // Back in place, then verified again and moved by the same launch: either way still kept.
-    const kept = [copy, ...trashed()].filter((path) => existsSync(path))
-    expect(kept.map((path) => readFileSync(path, 'utf8'))).toEqual([LINE_1 + LINE_2])
+    expect(originalHoldsCopy(copy, copyStats, original, originalStats)).toBe('changed')
   })
 })

@@ -40,8 +40,6 @@ export async function reportCodexHistoryCopiesCleanup(
   const sent = track('codex_history_copies_cleanup', {
     platform,
     homes: cap(tally.homes, 1000),
-    files_trashed: cap(tally.trashed),
-    mb_trashed: cap(tally.bytesTrashed / (1024 * 1024)),
     files_deleted: cap(tally.deleted),
     mb_reclaimed: cap(tally.bytesReclaimed / (1024 * 1024)),
     files_restored: cap(tally.restored),

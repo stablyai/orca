@@ -1,111 +1,89 @@
-import { closeSync, openSync, readSync } from 'node:fs'
+import { type BigIntStats, closeSync, constants, fstatSync, openSync, readSync } from 'node:fs'
 import { COMPRESSED_ROLLOUT_SUFFIX } from '../rollouts/codex-rollout-compressed-twin'
 
 // Sync reads on purpose: this runs on the copies cleanup's own worker thread.
 const CHUNK_BYTES = 1024 * 1024
+const NO_FOLLOW = constants.O_NOFOLLOW ?? 0
 
-/** `partial`: the first `matched` bytes agree and the rest wasn't read (time or bytes ran out). */
-export type CompareResult = { holds: boolean } | { partial: true; matched: number }
+/** `changed`: an opened file isn't the one lstat saw (swapped or written since). */
+export type CompareResult = 'holds' | 'differs' | 'changed'
 
-function* chunks(path: string, start: number, limit: number): Generator<Buffer> {
-  const fd = openSync(path, 'r')
-  try {
-    for (let position = start, left = limit; left > 0;) {
-      const want = Math.min(CHUNK_BYTES, left)
-      const chunk = Buffer.allocUnsafe(want)
-      const read = readSync(fd, chunk, 0, want, position)
-      if (read === 0) {
-        return
-      }
-      left -= read
-      position += read
-      yield chunk.subarray(0, read)
-    }
-  } finally {
-    closeSync(fd)
+// The opened file must be the inode lstat saw, unchanged, so the bytes read are that file's.
+function openAs(path: string, expected: BigIntStats): number | null {
+  const fd = openSync(path, constants.O_RDONLY | NO_FOLLOW)
+  const opened = fstatSync(fd, { bigint: true })
+  if (
+    opened.dev === expected.dev &&
+    opened.ino === expected.ino &&
+    opened.size === expected.size &&
+    opened.mtimeNs === expected.mtimeNs
+  ) {
+    return fd
   }
+  closeSync(fd)
+  return null
+}
+
+function readFully(fd: number, buffer: Buffer, position: number): number {
+  let filled = 0
+  while (filled < buffer.length) {
+    const read = readSync(fd, buffer, filled, buffer.length - filled, position + filled)
+    if (read === 0) {
+      break
+    }
+    filled += read
+  }
+  return filled
 }
 
 /**
- * Whether every byte of `copy` is at the start of `original`, comparing the files' own bytes
- * (both plain or both `.zst`, never decoded). A plain copy may be a prefix the original grew past;
- * a `.zst` copy must be identical, since a compressed prefix is a damaged file. Starts at `from`
- * (bytes an earlier launch matched, with both files unchanged since) and reads at most `maxBytes`
- * of the copy before returning partial progress, as it does past `deadline`.
+ * Whether every byte of the copy is at the start of the original, reading both whole through
+ * handles bound to the lstat results given. Both plain or both `.zst`, never decoded: a plain
+ * copy may be a prefix the original grew past, a `.zst` copy must be identical.
  */
 export function originalHoldsCopy(
   copy: string,
+  copyStats: BigIntStats,
   original: string,
-  copySize: bigint,
-  options: { from?: number; maxBytes?: number; deadline?: number } = {}
+  originalStats: BigIntStats
 ): CompareResult {
-  const size = Number(copySize)
-  const compressed = copy.endsWith(COMPRESSED_ROLLOUT_SUFFIX)
-  // A saved offset is trusted only inside the copy, where bytes remain to compare; a `.zst` copy
-  // may also stop at its end, with only the original's length left to check.
-  const from =
-    options.from !== undefined &&
-    options.from >= 0 &&
-    (options.from < size || (compressed && options.from === size))
-      ? options.from
-      : 0
-  const deadline = options.deadline ?? Infinity
-  const end = Math.min(size, from + Math.max(1, options.maxBytes ?? Infinity))
-  // One more byte of a `.zst` original past the copy's end, to see it isn't longer.
-  const theirs = chunks(original, from, end - from + (compressed && end === size ? 1 : 0))
-  const ours = chunks(copy, from, end - from)
-  let matched = from
+  const size = copyStats.size
+  if (
+    copy.endsWith(COMPRESSED_ROLLOUT_SUFFIX)
+      ? originalStats.size !== size
+      : originalStats.size < size
+  ) {
+    return 'differs'
+  }
+  const ours = openAs(copy, copyStats)
+  if (ours === null) {
+    return 'changed'
+  }
   try {
-    let pending: Buffer = Buffer.alloc(0)
-    // The clock is read before every read of either file, so none starts past the deadline; a
-    // compare with nothing left to read answers without it, never as progress at the end.
-    while (matched < end) {
-      if (Date.now() > deadline) {
-        return { partial: true, matched }
-      }
-      const step = ours.next()
-      if (step.done) {
-        break
-      }
-      const mine = step.value
-      let offset = 0
-      while (offset < mine.length) {
-        if (pending.length === 0) {
-          if (Date.now() > deadline) {
-            return { partial: true, matched }
-          }
-          const next = theirs.next()
-          if (next.done) {
-            return { holds: false }
-          }
-          pending = next.value
-          continue
+    const theirs = openAs(original, originalStats)
+    if (theirs === null) {
+      return 'changed'
+    }
+    try {
+      const mine = Buffer.allocUnsafe(CHUNK_BYTES)
+      const other = Buffer.allocUnsafe(CHUNK_BYTES)
+      const total = Number(size)
+      for (let position = 0; position < total; position += CHUNK_BYTES) {
+        const want = Math.min(CHUNK_BYTES, total - position)
+        const a = readFully(ours, mine.subarray(0, want), position)
+        const b = readFully(theirs, other.subarray(0, want), position)
+        if (a !== want || b !== want) {
+          return 'changed'
         }
-        const length = Math.min(mine.length - offset, pending.length)
-        if (!mine.subarray(offset, offset + length).equals(pending.subarray(0, length))) {
-          return { holds: false }
+        if (!mine.subarray(0, want).equals(other.subarray(0, want))) {
+          return 'differs'
         }
-        offset += length
-        pending = pending.subarray(length)
       }
-      matched += mine.length
+      return 'holds'
+    } finally {
+      closeSync(theirs)
     }
-    if (matched < size) {
-      return end < size ? { partial: true, matched } : { holds: false }
-    }
-    if (!compressed) {
-      return { holds: true }
-    }
-    if (pending.length > 0) {
-      return { holds: false }
-    }
-    // The one-byte look past the end is a read too.
-    if (Date.now() > deadline) {
-      return { partial: true, matched }
-    }
-    return { holds: theirs.next().done === true }
   } finally {
-    ours.return(undefined)
-    theirs.return(undefined)
+    closeSync(ours)
   }
 }

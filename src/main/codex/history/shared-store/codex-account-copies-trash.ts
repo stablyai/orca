@@ -1,58 +1,84 @@
-import { type BigIntStats, renameSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { linkSync, lstatSync, mkdirSync, readdirSync, renameSync, unlinkSync } from 'node:fs'
+import { dirname, join, relative } from 'node:path'
+import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
+import { COPIES_TRASH_DIR, SET_ASIDE_ROLLOUTS_DIR } from './codex-account-history-cleanup-manifest'
 import { emptyTally, type CopiesTally } from './codex-account-copies-tally'
 import {
   fileKey,
+  hasNoLinkBelowHome,
+  isInsideHome,
   isThreadBusy,
   lstatOrNull,
-  onlyOwnerWrites,
-  type VerifiedCopy
-} from './codex-account-copy-checks'
-import {
-  busyOnWindows,
-  homePath,
-  newBatch,
   safeToRemove,
-  trashFolder,
-  writeList,
-  type TrashEntry
-} from './codex-account-copies-trash-entries'
+  type CopyCandidate,
+  type TrashedCopy
+} from './codex-account-copy-checks'
 
 // Sync file calls on purpose: this runs on the copies cleanup's own worker thread.
 
-/**
- * The copy's full key just after its rename, only if nothing but the rename touched it: any doubt
- * (a write landed, or it can't be read) leaves no key, and the recheck puts the copy back.
- */
-function keyAfterMove(target: string, before: BigIntStats): string | undefined {
-  try {
-    const moved = lstatOrNull(target)
-    return moved?.isFile() &&
-      moved.dev === before.dev &&
-      moved.ino === before.ino &&
-      moved.size === before.size &&
-      moved.mtimeNs === before.mtimeNs
-      ? fileKey(moved)
-      : undefined
-  } catch {
-    return undefined
+// Where a copy may go back: the folders sharing left copies in, never elsewhere in the home.
+const RESTORE_ROOT = new RegExp(
+  `^(?:(?:sessions|archived_sessions)(?:\\.\\d+)?\\.orca-profile-merge|${SET_ASIDE_ROLLOUTS_DIR.replaceAll('.', '\\.')})$`
+)
+
+export const homePath = (accountHome: string, path: string): string =>
+  relative(accountHome, path).split(/[\\/]/).join('/')
+
+export const busyOnWindows = (error: unknown): boolean =>
+  process.platform === 'win32' && ['EBUSY', 'EPERM', 'EACCES'].includes(errnoCodeOrUnknown(error))
+
+/** The home's trash folder, made if asked; null unless it is a real folder inside the home. */
+export function trashFolder(accountHome: string, create: boolean): string | null {
+  const trash = join(accountHome, COPIES_TRASH_DIR)
+  if (create && !lstatOrNull(trash)) {
+    mkdirSync(trash, { mode: 0o700 })
   }
+  const stats = lstatOrNull(trash)
+  return stats?.isDirectory() &&
+    hasNoLinkBelowHome(accountHome, trash) &&
+    isInsideHome(accountHome, join(trash, 'x'))
+    ? trash
+    : null
+}
+
+/** Makes each missing folder of `parts` under `base`, one level at a time; false on a link. */
+function makeFolders(base: string, parts: string[]): boolean {
+  let current = base
+  for (const part of parts) {
+    current = join(current, part)
+    if (!lstatOrNull(current)) {
+      mkdirSync(current)
+    }
+    const stats = lstatSync(current)
+    if (!stats.isDirectory() || stats.isSymbolicLink()) {
+      return false
+    }
+  }
+  return true
 }
 
 /**
- * Moves each copy the open check just cleared into the home's trash, while Codex's lock
- * coordination is held in `lockFolders` (by the caller), only when no Codex holds the thread and
- * both files are exactly as their comparison saw them. A move loses no bytes, so one that ends
- * after the caller let go of the locks is still safe: the trash is checked again before deleting.
+ * Renames each copy into the trash under the same home-relative path, while the caller holds
+ * Codex's lock coordination in `lockFolders`: only when no Codex holds its thread and the copy is
+ * exactly as the walk saw it. A rename loses no bytes, so nothing here needs the compare yet.
  */
-export function moveCheckedCopiesToTrash(
+export function moveCopiesToTrash(
   accountHome: string,
-  copies: VerifiedCopy[],
-  lockFolders: readonly string[],
-  now = Date.now()
-): CopiesTally {
+  copies: CopyCandidate[],
+  lockFolders: readonly string[]
+): { trashed: TrashedCopy[]; tally: CopiesTally } {
   const tally = emptyTally()
-  const passing: { copy: VerifiedCopy; stats: BigIntStats }[] = []
+  const trashed: TrashedCopy[] = []
+  let trash: string | null = null
+  try {
+    trash = trashFolder(accountHome, true)
+  } catch {
+    // Counted below.
+  }
+  if (!trash) {
+    tally.error += copies.length
+    return { trashed, tally }
+  }
   for (const copy of copies) {
     try {
       if (lockFolders.length === 0 || isThreadBusy(copy.copy, lockFolders)) {
@@ -60,91 +86,91 @@ export function moveCheckedCopiesToTrash(
         continue
       }
       const stats = lstatOrNull(copy.copy)
-      const original = lstatOrNull(copy.original)
-      if (stats?.isFile() && !onlyOwnerWrites(stats)) {
-        tally.open += 1
-        continue
-      }
-      // The link checks go last: a folder swapped for a link since would send the move elsewhere.
+      // The link checks go last: a folder swapped for a link since would send the rename elsewhere.
       if (
-        !stats?.isFile() ||
+        !stats ||
         fileKey(stats) !== copy.copyKey ||
-        !original ||
-        fileKey(original) !== copy.originalKey ||
         !safeToRemove(accountHome, copy.copy, stats)
       ) {
         tally.changed += 1
         continue
       }
-      passing.push({ copy, stats })
-    } catch {
-      tally.error += 1
-    }
-  }
-  if (passing.length === 0) {
-    return tally
-  }
-  let trash: string | null = null
-  try {
-    trash = trashFolder(accountHome, true)
-  } catch {
-    // Kept below.
-  }
-  const batch = trash ? newBatch(trash, now) : null
-  if (!trash || !batch) {
-    tally.error += passing.length
-    return tally
-  }
-  const { list: listName, stamp } = batch
-  const moving = passing.map(({ copy, stats }, index) => {
-    const entry: TrashEntry = {
-      name: `${stamp}-${index}-${basename(copy.copy)}`,
-      from: homePath(accountHome, copy.copy),
-      original: copy.original,
-      copyKey: copy.copyKey,
-      originalKey: copy.originalKey,
-      movedAt: now
-    }
-    return { copy, stats, entry }
-  })
-  // Listed before any move, so a copy in the trash always has its origin and checks on record.
-  if (
-    !writeList(
-      trash,
-      listName,
-      moving.map((m) => m.entry)
-    )
-  ) {
-    tally.error += passing.length
-    return tally
-  }
-  const moved: TrashEntry[] = []
-  for (const { copy, stats, entry } of moving) {
-    try {
-      const target = join(trash, entry.name)
-      if (lstatOrNull(target)) {
+      const from = homePath(accountHome, copy.copy)
+      const parts = from.split('/')
+      const target = join(trash, ...parts)
+      if (!makeFolders(trash, parts.slice(0, -1)) || lstatOrNull(target)) {
         tally.error += 1
         continue
       }
       renameSync(copy.copy, target)
-      tally.trashed += 1
-      tally.bytesTrashed += Number(stats.size)
-      entry.movedKey = keyAfterMove(target, stats)
-      moved.push(entry)
+      trashed.push({ trashed: target, from, original: copy.original })
     } catch (error) {
       // Windows: a handle opened without delete sharing, which a writer's could be.
       tally[busyOnWindows(error) ? 'open' : 'error'] += 1
     }
   }
-  // Only the copies that moved stay listed, so a skipped name never points at another batch's
-  // file; rewritten only when that or an added key changes it.
-  // Tried twice: a failed write leaves the first list, whose unmoved entries name no file and
-  // whose moved ones, lacking keys, go back.
-  if (
-    (moved.length < moving.length || moved.some((entry) => entry.movedKey !== undefined)) &&
-    !writeList(trash, listName, moved)
-  ) {
-    writeList(trash, listName, moved)
+  return { trashed, tally }
+}
+
+/**
+ * Puts a trashed copy back where it was, never over another file (a hard link fails on one that
+ * exists); false when that place is taken or isn't safely inside the home.
+ */
+export function linkBack(accountHome: string, trashed: string, from: string): boolean {
+  const parts = from.split('/')
+  if (!RESTORE_ROOT.test(parts[0]) || parts.some((part) => part === '' || part === '..')) {
+    return false
   }
-  return tally
+  const target = join(accountHome, ...parts)
+  const there = lstatOrNull(target)
+  const here = lstatOrNull(trashed)
+  // A link back cut short after its link: both names hold the same file.
+  if (there && here && there.dev === here.dev && there.ino === here.ino) {
+    unlinkSync(trashed)
+    return true
+  }
+  if (there || !makeFolders(accountHome, parts.slice(0, -1))) {
+    return false
+  }
+  if (!hasNoLinkBelowHome(accountHome, dirname(target)) || !isInsideHome(accountHome, target)) {
+    return false
+  }
+  linkSync(trashed, target)
+  unlinkSync(trashed)
+  return true
+}
+
+function* trashFiles(folder: string): Generator<string> {
+  for (const entry of readdirSync(folder, { withFileTypes: true })) {
+    const path = join(folder, entry.name)
+    if (entry.isDirectory()) {
+      yield* trashFiles(path)
+    } else {
+      yield path
+    }
+  }
+}
+
+/** Puts back whatever an earlier launch left in the trash (it stopped or crashed midway). */
+export function putBackLeftovers(accountHome: string, tally: CopiesTally): void {
+  const trash = trashFolder(accountHome, false)
+  if (!trash) {
+    return
+  }
+  try {
+    for (const path of trashFiles(trash)) {
+      try {
+        if (linkBack(accountHome, path, homePath(trash, path))) {
+          tally.restored += 1
+        } else {
+          tally.error += 1
+        }
+      } catch (error) {
+        tally[busyOnWindows(error) ? 'open' : 'error'] += 1
+      }
+    }
+  } catch {
+    // A trash folder that can't be listed: whatever is in it waits for a later launch.
+    tally.error += 1
+  }
 }

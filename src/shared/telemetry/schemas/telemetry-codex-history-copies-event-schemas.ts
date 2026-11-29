@@ -10,13 +10,10 @@ export const codexHistoryCopiesCleanupSchema = lazyZodSchema(() =>
     .object({
       platform: z.enum(['darwin', 'win32']),
       homes: z.number().int().nonnegative().max(1000),
-      // Moved into the account's trash; deleted after a grace period and a recheck.
-      files_trashed: fileCount,
-      mb_trashed: fileCount,
-      // Deleted from the trash.
+      // Deleted once ~/.codex was shown to hold every byte.
       files_deleted: fileCount,
       mb_reclaimed: fileCount,
-      // Put back from the trash: ~/.codex no longer provably held them (often compressed since).
+      // Linked back from the trash: a check after the rename failed.
       files_restored: fileCount,
       // Holds bytes ~/.codex lacks.
       kept_differs: fileCount,
@@ -25,7 +22,7 @@ export const codexHistoryCopiesCleanupSchema = lazyZodSchema(() =>
       // Another name shares its bytes.
       kept_linked: fileCount,
       kept_missing_original: fileCount,
-      // Written to between the check and the move, or in the trash.
+      // Written to, or swapped, between the walk and the delete.
       kept_changed: fileCount,
       kept_error: fileCount,
       // The original or the copy is compressed and the other isn't: never decoded to compare.
