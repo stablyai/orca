@@ -35,6 +35,8 @@ function Harness({
       onStage={() => {}}
       onUnstage={() => {}}
       onShare={async () => true}
+      giveAsk={null}
+      answerGive={() => {}}
       onCancelStaged={() => setStaged([])}
       onRemove={() => {}}
       removal={{

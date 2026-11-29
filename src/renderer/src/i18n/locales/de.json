@@ -27941,7 +27941,6 @@
     },
     "sharingPage": {
       "teammates": "Teammitglieder",
-      "teammatesFoot": "Läuft auf {{host}} mit deinen Konten. Du siehst ihre Chats damit, und jedes Teammitglied sieht nur seine eigenen.",
       "add": "Hinzufügen",
       "copyLink": "Kopierlink",
       "createCopyLink": "Kopierlink erstellen",

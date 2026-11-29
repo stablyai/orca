@@ -30600,7 +30600,6 @@
     },
     "sharingPage": {
       "teammates": "队友",
-      "teammatesFoot": "在 {{host}} 上使用你的账户运行。你能看到队友与它的聊天，每位队友只能看到自己的聊天。",
       "add": "添加",
       "copyLink": "副本链接",
       "createCopyLink": "创建副本链接",

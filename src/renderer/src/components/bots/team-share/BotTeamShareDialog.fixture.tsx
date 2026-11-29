@@ -84,6 +84,8 @@ function Scene({
   const [staged, setStaged] = useState<TeamShareSuggestion[]>(
     initialStaged.map((key) => STAGED[key])
   )
+  const [giveAsk, setGiveAsk] = useState<readonly string[] | null>(null)
+  const [answer, setAnswer] = useState<((give: boolean) => void) | null>(null)
   const drop = (key: string) => setPeople((current) => current.filter((entry) => entry.key !== key))
   const removal: TeammateAccessRemoval = {
     copy: (person) => ({
@@ -118,6 +120,13 @@ function Scene({
           setStaged(staged.filter((entry) => entry.key !== suggestion.key))
         }
         onShare={async () => {
+          const give = await new Promise<boolean>((resolve) => {
+            setAnswer(() => resolve)
+            setGiveAsk(staged.map((entry) => entry.email))
+          })
+          if (!give) {
+            return false
+          }
           setPeople([
             ...people,
             ...staged.map((entry): TeamSharePerson => ({
@@ -128,6 +137,11 @@ function Scene({
           ])
           setStaged([])
           return true
+        }}
+        giveAsk={giveAsk}
+        answerGive={(give) => {
+          setGiveAsk(null)
+          answer?.(give)
         }}
         onCancelStaged={() => setStaged([])}
         onRemove={(person) => drop(person.key)}

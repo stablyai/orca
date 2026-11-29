@@ -11,9 +11,12 @@ import type { LinkRead } from '../sharing/use-bot-share-link'
 import { BotSharedFromLine } from './BotSharedFromLine'
 import { BotSharingPage } from './BotSharingPage'
 
-const { removeBotTeamShare } = vi.hoisted(() => ({ removeBotTeamShare: vi.fn(async () => {}) }))
+const { addBotTeamShare, removeBotTeamShare } = vi.hoisted(() => ({
+  addBotTeamShare: vi.fn(async () => {}),
+  removeBotTeamShare: vi.fn(async () => {})
+}))
 vi.mock('../team-share/bot-team-share-rpc', () => ({
-  addBotTeamShare: vi.fn(),
+  addBotTeamShare,
   removeBotTeamShare,
   resendBotTeamShare: vi.fn()
 }))
@@ -75,6 +78,7 @@ afterEach(() => {
   linkRead.current = { kind: 'read', link: null }
   cleanup()
   removeBotTeamShare.mockClear()
+  addBotTeamShare.mockClear()
 })
 
 describe('Settings › Sharing and the Share dialog', () => {
@@ -108,6 +112,27 @@ describe('Settings › Sharing and the Share dialog', () => {
       [bot, 's1'],
       [bot, 's1']
     ])
+  })
+
+  it('asks Give access before Add shares, with the Share dialog’s words', async () => {
+    render(<BotSharingPage bot={bot} />, { wrapper: Providers })
+    const field = screen.getByRole('combobox')
+    fireEvent.focus(field)
+    fireEvent.change(field, { target: { value: 'priya@acme.co' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    })
+    expect(screen.getByText('Give priya@acme.co access to Ada on your computer?')).toBeTruthy()
+    expect(screen.getByText('They’ll have the same access you have on this computer.')).toBeTruthy()
+    expect(screen.getByText('Run commands and change any of your files')).toBeTruthy()
+    expect(screen.getByText('Use your accounts, like GitHub and Google')).toBeTruthy()
+    expect(screen.getByText('Read all of Ada’s chats, yours too')).toBeTruthy()
+    expect(addBotTeamShare).not.toHaveBeenCalled()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Give access' }))
+    })
+    expect(addBotTeamShare).toHaveBeenCalledWith(bot, ['priya@acme.co'])
   })
 
   it('names a copied agent by where it was copied from', () => {

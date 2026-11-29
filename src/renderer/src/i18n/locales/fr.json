@@ -27431,7 +27431,6 @@
     },
     "sharingPage": {
       "teammates": "Coéquipiers",
-      "teammatesFoot": "S’exécute sur {{host}} avec vos comptes. Vous voyez leurs discussions avec lui, et chaque coéquipier ne voit que les siennes.",
       "add": "Ajouter",
       "copyLink": "Lien de copie",
       "createCopyLink": "Créer un lien de copie",

@@ -28524,7 +28524,6 @@
     },
     "sharingPage": {
       "teammates": "Compañeros",
-      "teammatesFoot": "Se ejecuta en {{host}} con tus cuentas. Puedes ver sus chats con él, y cada compañero solo ve los suyos.",
       "add": "Añadir",
       "copyLink": "Enlace de copia",
       "createCopyLink": "Crear enlace de copia",

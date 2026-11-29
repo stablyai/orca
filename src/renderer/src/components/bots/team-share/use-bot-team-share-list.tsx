@@ -1,8 +1,9 @@
 // The one owner of an agent's people list, for the Share dialog and Settings › Sharing alike: picks
 // wait as chips until Share adds them through its host, which emails each invite as its signed-in
 // account (the owner row); removes and re-sends too. Only Orca people: Slack and GitHub people are
-// each connector's Who can ask.
-import { useState } from 'react'
+// each connector's Who can ask. Every share asks Give access first, here, whoever draws the list.
+import { useRef, useState } from 'react'
+import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
@@ -17,6 +18,8 @@ import {
   type TeamShareSuggestion
 } from './bot-team-share-people'
 import { addBotTeamShare, resendBotTeamShare } from './bot-team-share-rpc'
+import { stagedName } from './BotTeamShareStagedChip'
+import { GiveAccessFacts, GiveAccessTile, giveAccessWords } from './give-access-confirm'
 import { useRemoveTeammateAccess, type TeammateAccessRemoval } from './use-remove-teammate-access'
 
 export type BotTeamShareList = {
@@ -31,8 +34,11 @@ export type BotTeamShareList = {
   staged: readonly TeamShareSuggestion[]
   onStage: (suggestion: TeamShareSuggestion) => void
   onUnstage: (suggestion: TeamShareSuggestion) => void
-  /** Saves the picks; resolves true once they were added, false (picks kept) if it failed. */
+  /** Asks Give access, then saves the picks; true once added, false (picks kept) if declined or failed. */
   onShare: () => Promise<boolean>
+  /** Give access waiting for its answer in place (`asksInPlace`): who it is for. */
+  giveAsk: readonly string[] | null
+  answerGive: (give: boolean) => void
   /** Share is saving; its buttons wait until it settles. */
   sharing: boolean
   onCancelStaged: () => void
@@ -46,8 +52,19 @@ export type BotTeamShareList = {
   othersListed: boolean
 }
 
-export function useBotTeamShareList(bot: Bot): BotTeamShareList {
+export function useBotTeamShareList(
+  bot: Bot,
+  {
+    asksInPlace = false
+  }: {
+    /** The caller draws Give access itself from `giveAsk`; else it opens in the app's confirm. */
+    asksInPlace?: boolean
+  } = {}
+): BotTeamShareList {
   const t = useTranslate()
+  const confirm = useConfirmationDialog()
+  const [giveAsk, setGiveAsk] = useState<readonly string[] | null>(null)
+  const answerRef = useRef<((give: boolean) => void) | null>(null)
   const [query, setQuery] = useState('')
   const [staged, setStaged] = useState<TeamShareSuggestion[]>([])
   const [sharing, setSharing] = useState(false)
@@ -63,7 +80,25 @@ export function useBotTeamShareList(bot: Bot): BotTeamShareList {
     teamShareSuggestions(query, bot.shares)?.filter(
       (suggestion) => !stagedKeys.has(suggestion.key)
     ) ?? null
+  const askGive = (names: readonly string[]): Promise<boolean> => {
+    if (asksInPlace) {
+      return new Promise((resolve) => {
+        answerRef.current = resolve
+        setGiveAsk(names)
+      })
+    }
+    return confirm({
+      surface: 'security',
+      ...giveAccessWords(t, bot.name, names),
+      media: <GiveAccessTile />,
+      details: <GiveAccessFacts t={t} agent={bot.name} />,
+      confirmVariant: 'destructive'
+    })
+  }
   const share = async (): Promise<boolean> => {
+    if (staged.length === 0 || !(await askGive(staged.map(stagedName)))) {
+      return false
+    }
     setSharing(true)
     const saved = await addBotTeamShare(
       bot,
@@ -98,6 +133,12 @@ export function useBotTeamShareList(bot: Bot): BotTeamShareList {
       setStaged((current) => current.filter((entry) => entry.key !== suggestion.key)),
     sharing,
     onShare: share,
+    giveAsk,
+    answerGive: (give) => {
+      setGiveAsk(null)
+      answerRef.current?.(give)
+      answerRef.current = null
+    },
     onCancelStaged: () => {
       setStaged([])
       setQuery('')

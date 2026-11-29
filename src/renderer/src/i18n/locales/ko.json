@@ -28740,7 +28740,6 @@
     },
     "sharingPage": {
       "teammates": "팀원",
-      "teammatesFoot": "{{host}}에서 내 계정으로 실행됩니다. 팀원의 채팅은 내가 볼 수 있고, 각 팀원은 자신의 채팅만 봅니다.",
       "add": "추가",
       "copyLink": "복사 링크",
       "createCopyLink": "복사 링크 만들기",

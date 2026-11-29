@@ -30831,7 +30831,6 @@
     },
     "sharingPage": {
       "teammates": "Ekip arkadaşları",
-      "teammatesFoot": "{{host}} üzerinde senin hesaplarınla çalışır. Onların sohbetlerini görebilirsin; her ekip arkadaşı yalnızca kendi sohbetlerini görür.",
       "add": "Ekle",
       "copyLink": "Kopya bağlantısı",
       "createCopyLink": "Kopya bağlantısı oluştur",

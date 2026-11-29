@@ -2,7 +2,7 @@
 // owns the people, the picks and the search (useBotTeamShareList); this draws them. Share and a
 // person's remove confirm in place: the same box swaps its content, its top edge held still.
 import { useRef, useState } from 'react'
-import { KeyRound, Laptop, MessageSquare, ShieldAlert } from 'lucide-react'
+import { ShieldAlert } from 'lucide-react'
 import { ConfirmationDontAskAgain } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -14,32 +14,12 @@ import { BotAvatar } from '../BotAvatar'
 import { teamSharePersonName, type TeamSharePerson } from './bot-team-share-people'
 import { TeamShareAddField } from './BotTeamShareAddField'
 import { TeamSharePeopleList } from './BotTeamShareRows'
-import { stagedName } from './BotTeamShareStagedChip'
+import { GiveAccessFacts, GiveAccessTile, giveAccessWords } from './give-access-confirm'
 import type { BotTeamShareList } from './use-bot-team-share-list'
 import type { RemovableTeammate } from './use-remove-teammate-access'
 
-type Step = { kind: 'form' } | { kind: 'give' } | { kind: 'remove'; person: RemovableTeammate }
-
-/** Names under a many-person title: two at most, then how many more. */
-export function teamShareNamesLine(
-  t: ReturnType<typeof useTranslate>,
-  names: readonly string[]
-): string {
-  if (names.length <= 2) {
-    return names.join(t('bots.teamShare.namesAnd', ' and '))
-  }
-  const count = names.length - 2
-  return count === 1
-    ? t('bots.teamShare.namesAndOneOther', '{{first}}, {{second}} and 1 other', {
-        first: names[0],
-        second: names[1]
-      })
-    : t('bots.teamShare.namesAndOthers', '{{first}}, {{second}} and {{count}} others', {
-        first: names[0],
-        second: names[1],
-        count
-      })
-}
+// Give access is the list's own ask (`giveAsk`), so no way of sharing skips it.
+type Step = { kind: 'form' } | { kind: 'remove'; person: RemovableTeammate }
 
 export function BotTeamShareDialog({
   bot,
@@ -65,17 +45,26 @@ export function BotTeamShareDialog({
   const [step, setStep] = useState<Step>({ kind: 'form' })
   // Where the box's top edge was when it first left the form; it stays there from then on.
   const [pinnedTop, setPinnedTop] = useState<number | null>(null)
-  const go = (next: Step): void => {
+  const pin = (): void => {
     const top = contentRef.current?.getBoundingClientRect().top
     if (pinnedTop === null && top !== undefined) {
       setPinnedTop(top)
     }
-    setStep(next)
+  }
+  const backToForm = (): void => {
+    setStep({ kind: 'form' })
+    // The field is drawn afresh; focus goes back to it, as on open.
+    requestAnimationFrame(() => inputRef.current?.focus())
+  }
+  const go = (next: Step): void => {
+    pin()
     if (next.kind === 'form') {
-      // The field is drawn afresh; focus goes back to it, as on open.
-      requestAnimationFrame(() => inputRef.current?.focus())
+      backToForm()
+    } else {
+      setStep(next)
     }
   }
+  const shown = list.giveAsk ? 'give' : step.kind
   const onRemove = (person: TeamSharePerson): void => {
     const removable = { shareId: person.key, name: teamSharePersonName(person) }
     if (removal.asks()) {
@@ -84,11 +73,12 @@ export function BotTeamShareDialog({
       void removal.remove(removable)
     }
   }
-  const giveAccess = async (): Promise<void> => {
+  const share = async (): Promise<void> => {
+    pin()
     if (await list.onShare()) {
       onShared()
     } else {
-      go({ kind: 'form' })
+      backToForm()
     }
   }
   return (
@@ -107,15 +97,23 @@ export function BotTeamShareDialog({
         }}
       >
         <div
-          key={step.kind}
+          key={shown}
           className={cn(
             'grid min-h-0',
-            step.kind === 'form' && 'grid-rows-[auto_auto_minmax(0,1fr)_auto]',
+            shown === 'form' && 'grid-rows-[auto_auto_minmax(0,1fr)_auto]',
             // Only a step change fades; the box's own open animation covers the first form.
             pinnedTop !== null && 'animate-in fade-in-0 duration-200'
           )}
         >
-          {step.kind === 'form' ? (
+          {list.giveAsk ? (
+            <GiveAccessStep
+              agent={bot.name}
+              names={list.giveAsk}
+              sharing={sharing}
+              onBack={() => list.answerGive(false)}
+              onGive={() => list.answerGive(true)}
+            />
+          ) : step.kind === 'form' ? (
             <ShareForm
               bot={bot}
               hostName={hostName}
@@ -124,15 +122,7 @@ export function BotTeamShareDialog({
               inputRef={inputRef}
               list={{ ...list, onRemove }}
               onDone={onClose}
-              onShare={() => go({ kind: 'give' })}
-            />
-          ) : step.kind === 'give' ? (
-            <GiveAccessStep
-              bot={bot}
-              names={list.staged.map(stagedName)}
-              sharing={sharing}
-              onBack={() => go({ kind: 'form' })}
-              onGive={() => void giveAccess()}
+              onShare={() => void share()}
             />
           ) : (
             <RemoveAccessStep
@@ -245,14 +235,7 @@ function StepFrame({
   return (
     <>
       <div className="flex items-center gap-3 px-6 pt-6 pr-12">
-        {tile ? (
-          <span
-            aria-hidden
-            className={cn('grid size-9 shrink-0 place-items-center rounded-[9px]', TONE.high.tile)}
-          >
-            <ShieldAlert className="size-5" />
-          </span>
-        ) : null}
+        {tile ? <GiveAccessTile /> : null}
         <div className="min-w-0">
           <DialogTitle>{title}</DialogTitle>
           {subtitle ? (
@@ -279,81 +262,31 @@ function StepFrame({
 }
 
 function GiveAccessStep({
-  bot,
+  agent,
   names,
   sharing,
   onBack,
   onGive
 }: {
-  bot: Bot
+  agent: string
   names: readonly string[]
   sharing: boolean
   onBack: () => void
   onGive: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const rows = [
-    {
-      Icon: Laptop,
-      text: t('bots.teamShare.give.files', 'Run commands and change any of your files')
-    },
-    {
-      Icon: KeyRound,
-      text: t('bots.teamShare.give.accounts', 'Use your accounts, like GitHub and Google')
-    },
-    {
-      Icon: MessageSquare,
-      text: t('bots.teamShare.give.chats', 'Read all of {{name}}’s chats, yours too', {
-        name: bot.name
-      })
-    }
-  ]
+  const { title, subtitle, confirmLabel } = giveAccessWords(t, agent, names)
   return (
     <StepFrame
       tile
-      title={
-        names.length === 1
-          ? t(
-              'bots.teamShare.give.titleOne',
-              'Give {{person}} access to {{name}} on your computer?',
-              {
-                person: names[0],
-                name: bot.name
-              }
-            )
-          : t(
-              'bots.teamShare.give.titleMany',
-              'Give {{count}} people access to {{name}} on your computer?',
-              { count: names.length, name: bot.name }
-            )
-      }
-      subtitle={names.length > 1 ? teamShareNamesLine(t, names) : undefined}
-      confirmLabel={t('bots.teamShare.give.confirm', 'Give access')}
+      title={title}
+      subtitle={subtitle}
+      confirmLabel={confirmLabel}
       busy={sharing}
       onBack={onBack}
       onConfirm={onGive}
     >
-      <DialogDescription asChild>
-        <p className="flex items-center gap-2">
-          <ShieldAlert className={cn('size-4 shrink-0', TONE.high.icon)} aria-hidden />
-          <span className={cn('min-w-0 text-sm leading-5 font-medium', TONE.high.ink)}>
-            {t(
-              'bots.teamShare.give.warning',
-              'They’ll have the same access you have on this computer.'
-            )}
-          </span>
-        </p>
-      </DialogDescription>
-      <ul className="mt-2.5 flex flex-col gap-2 text-sm leading-5">
-        {rows.map(({ Icon, text }) => (
-          <li key={text} className="flex min-w-0 items-center gap-2.5">
-            <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            <span className="min-w-0 truncate" title={text}>
-              {text}
-            </span>
-          </li>
-        ))}
-      </ul>
+      <GiveAccessFacts t={t} agent={agent} />
     </StepFrame>
   )
 }

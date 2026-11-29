@@ -31026,7 +31026,6 @@
     },
     "sharingPage": {
       "teammates": "Teammates",
-      "teammatesFoot": "Runs on {{host}} with your accounts. You can see their chats with it, and each teammate sees only their own.",
       "add": "Add",
       "copyLink": "Copy link",
       "createCopyLink": "Create copy link",

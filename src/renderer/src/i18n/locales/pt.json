@@ -28524,7 +28524,6 @@
     },
     "sharingPage": {
       "teammates": "Colegas",
-      "teammatesFoot": "Roda em {{host}} com suas contas. Você vê as conversas deles com ele, e cada colega vê só as próprias.",
       "add": "Adicionar",
       "copyLink": "Link de cópia",
       "createCopyLink": "Criar link de cópia",
