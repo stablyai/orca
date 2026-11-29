@@ -29,6 +29,7 @@ import {
 
 const DEFAULT_LIMIT = 30
 const MAX_LIMIT = 100
+const MAX_LABEL_PAGES = 10
 
 function clampLimit(limit: number | undefined): number {
   if (typeof limit !== 'number' || !Number.isFinite(limit)) {
@@ -151,16 +152,19 @@ export async function listGiteaLabels(target: GiteaRepoTarget): Promise<GiteaLab
   if (!repo) {
     return []
   }
-  const raw = await giteaRepoGet<RawGiteaLabel[]>(
-    repo,
-    `/repos/${encodedRepoPath(repo)}/labels`,
-    {
-      searchParams: { limit: 100, page: 1 }
-    },
-    true
-  )
-  if (!Array.isArray(raw)) {
-    return []
+  // Gitea caps each page (50 by default), so a single read drops labels on larger repos.
+  const raw: RawGiteaLabel[] = []
+  for (let page = 1; page <= MAX_LABEL_PAGES; page += 1) {
+    const entries = await giteaRepoGet<RawGiteaLabel[]>(
+      repo,
+      `/repos/${encodedRepoPath(repo)}/labels`,
+      { searchParams: { limit: 50, page } },
+      true
+    )
+    if (!Array.isArray(entries) || entries.length === 0) {
+      break
+    }
+    raw.push(...entries)
   }
   return raw
     .map((entry) => mapGiteaLabel(entry))
