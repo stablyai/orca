@@ -77,7 +77,11 @@ async function hostCliUntilOk(
           results.push(result)
           return result.ok
         },
-        { timeout: 120_000, intervals: [2_000], message: 'the host CLI never reached the desktop' }
+        {
+          timeout: 120_000,
+          intervals: [2_000],
+          message: 'the host CLI never reached the desktop'
+        }
       )
       .toBe(true)
   } catch (error) {

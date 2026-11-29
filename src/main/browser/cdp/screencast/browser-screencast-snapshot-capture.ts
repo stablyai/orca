@@ -1,3 +1,4 @@
+import { captureOffscreenPage } from '../../backends/offscreen-page-viewport-capture-gate'
 import { Buffer } from 'node:buffer'
 import type { Debugger, WebContents } from 'electron'
 import { readBrowserScreencastImageSize } from './browser-screencast-image-size'
@@ -110,12 +111,14 @@ export function createBrowserScreencastSnapshotCapture(
           const nativeImage = await withTimeout(
             waitForPromiseWithSignal(
               holdPaintUntilSettled(holdPaint, () =>
-                webContents.capturePage({
-                  x: 0,
-                  y: 0,
-                  width: viewportWidth,
-                  height: viewportHeight
-                })
+                captureOffscreenPage(webContents, () =>
+                  webContents.capturePage({
+                    x: 0,
+                    y: 0,
+                    width: viewportWidth,
+                    height: viewportHeight
+                  })
+                )
               ),
               stopSignal
             ),
@@ -158,7 +161,9 @@ export function createBrowserScreencastSnapshotCapture(
         // Not raced with stop: a clipped capture Chromium finishes late re-applies the phone metrics after the clear.
         const result = await runDebuggerCommandWithTimeout('Page.captureScreenshot', () =>
           holdPaintUntilCdpCaptureSettles(webContents, holdPaint, () =>
-            dbg.sendCommand('Page.captureScreenshot', screenshotParams)
+            captureOffscreenPage(webContents, () =>
+              dbg.sendCommand('Page.captureScreenshot', screenshotParams)
+            )
           )
         )
         if (isSnapshotStale(initialOnly, generation)) {

@@ -52,55 +52,65 @@ test('machines sharing one home each run their own managed server', async (// ox
   })
   let hostA: DockerSshHostTarget | null = null
   let hostB: DockerSshHostTarget | null = null
-  const session = createRestartSession(testInfo, {
-    ORCA_ORCAD_TEMPLATE_PATH: TEMPLATE_SOURCE!
-  })
-  let app: ElectronApplication | null = null
+  // Hosts and the volume go last, whatever the app teardown throws.
   try {
-    hostA = startDockerSshHostTarget(testInfo, { sharedHomeVolume: volume })
-    hostB = startDockerSshHostTarget(testInfo, { sharedHomeVolume: volume })
-    const launched = await session.launch()
-    app = launched.app
-    const { page } = launched
-    await waitForSessionReady(page)
+    const session = createRestartSession(testInfo, {
+      ORCA_ORCAD_TEMPLATE_PATH: TEMPLATE_SOURCE!
+    })
+    let app: ElectronApplication | null = null
+    try {
+      hostA = startDockerSshHostTarget(testInfo, { sharedHomeVolume: volume })
+      hostB = startDockerSshHostTarget(testInfo, { sharedHomeVolume: volume })
+      const launched = await session.launch()
+      app = launched.app
+      const { page } = launched
+      await waitForSessionReady(page)
 
-    const a = await connectManagedHost(page, hostA, 'A')
-    expect(runningPids(hostA, LOGIN_HOME_SLOTS)).toHaveLength(1)
-    const aRecorded = recordedPids(hostA, LOGIN_HOME_SLOTS)
+      const a = await connectManagedHost(page, hostA, 'A')
+      expect(runningPids(hostA, LOGIN_HOME_SLOTS)).toHaveLength(1)
+      const aRecorded = recordedPids(hostA, LOGIN_HOME_SLOTS)
 
-    const b = await connectManagedHost(page, hostB, 'B')
-    expect(b.environmentId).not.toBe(a.environmentId)
-    expect(runningPids(hostB, MACHINE_HOME_SLOTS)).toHaveLength(1)
-    // B never launched into A's slots, and A's server still runs on its own record.
-    expect(runningPids(hostB, LOGIN_HOME_SLOTS)).toEqual([])
-    expect(recordedPids(hostA, LOGIN_HOME_SLOTS)).toBe(aRecorded)
-    expect(runningPids(hostA, LOGIN_HOME_SLOTS)).toHaveLength(1)
+      const b = await connectManagedHost(page, hostB, 'B')
+      expect(b.environmentId).not.toBe(a.environmentId)
+      expect(runningPids(hostB, MACHINE_HOME_SLOTS)).toHaveLength(1)
+      // B never launched into A's slots, and A's server still runs on its own record.
+      expect(runningPids(hostB, LOGIN_HOME_SLOTS)).toEqual([])
+      expect(recordedPids(hostA, LOGIN_HOME_SLOTS)).toBe(aRecorded)
+      expect(runningPids(hostA, LOGIN_HOME_SLOTS)).toHaveLength(1)
 
-    for (const [host, slots] of [
-      [a, LOGIN_HOME_SLOTS],
-      [b, MACHINE_HOME_SLOTS]
-    ] as const) {
-      expect(JSON.parse(await reconnect(page, host.targetId))).toMatchObject({
-        kind: 'managed'
-      })
-      await expect
-        .poll(() => terminalListOk(page, host.environmentId), {
-          timeout: 60_000
+      for (const [host, slots] of [
+        [a, LOGIN_HOME_SLOTS],
+        [b, MACHINE_HOME_SLOTS]
+      ] as const) {
+        expect(JSON.parse(await reconnect(page, host.targetId))).toMatchObject({
+          kind: 'managed'
         })
-        .toBe(true)
-      expect(runningPids(host === a ? hostA : hostB, slots)).toHaveLength(1)
+        await expect
+          .poll(() => terminalListOk(page, host.environmentId), {
+            timeout: 60_000
+          })
+          .toBe(true)
+        expect(runningPids(host === a ? hostA : hostB, slots)).toHaveLength(1)
+      }
+    } finally {
+      if (app) {
+        await session.close(app)
+      }
+      await session.dispose()
     }
   } finally {
-    if (app) {
-      await session.close(app)
+    try {
+      cleanupDockerSshHostTarget(hostA)
+    } finally {
+      try {
+        cleanupDockerSshHostTarget(hostB)
+      } finally {
+        spawnSync('docker', ['volume', 'rm', '-f', volume], {
+          stdio: 'ignore',
+          timeout: 30_000
+        })
+      }
     }
-    await session.dispose()
-    cleanupDockerSshHostTarget(hostA)
-    cleanupDockerSshHostTarget(hostB)
-    spawnSync('docker', ['volume', 'rm', '-f', volume], {
-      stdio: 'ignore',
-      timeout: 30_000
-    })
   }
 })
 
