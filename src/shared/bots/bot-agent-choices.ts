@@ -78,13 +78,14 @@ export function botNewChatAgents(
   return enabled.length > 0 ? enabled : [botAgentOnHost(bot.agent, model)]
 }
 
-/** What a bot's home offers to start from its + menu, beside New Home Chat (every person's own). A
+/** What an agent's home offers to start from its + menu, beside New Home Chat (every person's own). A
  *  shared agent's chats run on its owner's computer, so it offers the agents its owner's menu does
- *  (`ownerAgents`, its own alone until that answers); a terminal or browser would open on this
- *  computer in an empty folder, so neither is offered. */
+ *  (`ownerAgents`, its own alone until that answers). Its terminal and browser open in this
+ *  person's own workspace on that computer, so those two are offered; the rest of the menu is
+ *  the owner's alone. */
 export type BotHomeOffers = {
   agents: BotNewChatAgent[]
-  workspaceTabs: boolean
+  workspaceTabs: 'all' | 'terminal-and-browser'
 }
 
 export function botHomeOffers(
@@ -93,12 +94,12 @@ export function botHomeOffers(
   shared: { ownerAgents: readonly BotNewChatAgent[] | null } | null
 ): BotHomeOffers {
   if (!shared) {
-    return { agents: botNewChatAgents(bot, model), workspaceTabs: true }
+    return { agents: botNewChatAgents(bot, model), workspaceTabs: 'all' }
   }
   const owner = ownAgentFirst(bot.agent, shared.ownerAgents ?? [])
   return {
     agents: owner.length > 0 ? owner : [{ agent: bot.agent }],
-    workspaceTabs: false
+    workspaceTabs: 'terminal-and-browser'
   }
 }
 

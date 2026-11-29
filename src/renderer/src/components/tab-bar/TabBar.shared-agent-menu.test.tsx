@@ -1,0 +1,190 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { DndContext } from '@dnd-kit/core'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '../ui/tooltip'
+import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
+import { useAppStore } from '@/store/index'
+import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
+import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import type { Bot } from '../../../../shared/bot-types'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import TabBar from './TabBar'
+
+const SHARED_ENVIRONMENT = 'shared-ivy'
+const GROUP_ID = 'home-group'
+let uninstall: (() => void) | null = null
+
+// The bar's other bridge reads never answer, and its listeners never hear anything.
+function bridge(): unknown {
+  const pending = new Promise<never>(() => {})
+  const call = (): Promise<unknown> => pending
+  type BridgeNamespace = Record<string, unknown>
+  const namespace = (fields: BridgeNamespace = {}): BridgeNamespace =>
+    new Proxy(fields, {
+      get: (target, key) =>
+        typeof key !== 'string'
+          ? undefined
+          : key in target
+            ? target[key]
+            : /^on[A-Z]/.test(key)
+              ? () => () => {}
+              : call
+    })
+  const namespaces: Record<string, BridgeNamespace> = {
+    sharedBotHosts: namespace({
+      list: () =>
+        Promise.resolve({
+          hosts: [
+            {
+              environmentId: SHARED_ENVIRONMENT,
+              shareId: 'share-ivy',
+              botId: 'ivy',
+              botName: 'Ivy',
+              ownerName: 'Owner',
+              link: 'live',
+              holds: true,
+              held: []
+            }
+          ],
+          sharing: true
+        }),
+      onChanged: () => () => {},
+      call
+    })
+  }
+  return new Proxy(namespaces, {
+    get: (target, key) => (typeof key === 'string' && key in target ? target[key] : namespace())
+  })
+}
+
+beforeEach(() => {
+  vi.stubGlobal('api', bridge())
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+  )
+})
+afterEach(() => {
+  cleanup()
+  uninstall?.()
+  uninstall = null
+  vi.unstubAllGlobals()
+})
+
+async function openMenu(hostId: ExecutionHostId) {
+  const bot: Bot = stampBotHost(hostId, {
+    id: 'ivy',
+    name: 'Ivy',
+    hostId: LOCAL_EXECUTION_HOST_ID,
+    folder: 'ivy',
+    folderWorkspaceId: 'fw-ivy',
+    agent: 'claude',
+    avatar: null,
+    paused: false,
+    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+    members: [],
+    slack: null,
+    linear: null,
+    github: null,
+    chatSessionId: 'chat-ivy',
+    createdAt: 1,
+    updatedAt: 1
+  })
+  const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
+  uninstall = installSharedBotHostCatalog()
+  await act(async () => {
+    await Promise.resolve()
+  })
+  setBotHostListing({ hosts: [{ hostId, state: 'live' }], updateNeeded: [] })
+  publishBots([bot], { threadReplies: false, webhooks: undefined }, hostId)
+  useAppStore.setState({
+    activeWorktreeId: worktreeId,
+    activeGroupIdByWorktree: { [worktreeId]: GROUP_ID },
+    folderWorkspaces: [
+      makeFolderWorkspace({
+        id: bot.folderWorkspaceId,
+        name: bot.name,
+        folderPath: '/home/me/ivy',
+        executionHostId: hostId
+      })
+    ]
+  })
+  const onNewTerminalTab = vi.fn()
+  const onNewBrowserTab = vi.fn()
+  const noop = (): void => {}
+  const view = render(
+    <TooltipProvider>
+      <ConfirmationDialogProvider>
+        <DndContext>
+          <TabBar
+            tabs={[]}
+            activeTabId={null}
+            activeTabType="terminal"
+            worktreeId={worktreeId}
+            groupId={GROUP_ID}
+            groupActiveTabId={null}
+            expandedPaneByTabId={{}}
+            showAgentLaunchItems
+            onActivate={noop}
+            onClose={noop}
+            onCloseOthers={noop}
+            onCloseToRight={noop}
+            onCloseToLeft={noop}
+            onNewTerminalTab={onNewTerminalTab}
+            onNewBrowserTab={onNewBrowserTab}
+            onNewFileTab={noop}
+            onOpenFileTab={noop}
+            onOpenEntry={async () => {}}
+            onSetCustomTitle={noop}
+            onSetTabColor={noop}
+            onTogglePaneExpand={noop}
+          />
+        </DndContext>
+      </ConfirmationDialogProvider>
+    </TooltipProvider>
+  )
+  const trigger = view.baseElement.querySelector('[data-contextual-tour-target="tab-create-menu"]')!
+  const open = async (): Promise<void> => {
+    await act(async () => {
+      fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false })
+      fireEvent.click(trigger)
+    })
+  }
+  await open()
+  const rowIds = [...view.baseElement.querySelectorAll('[data-create-row-item]')].map((node) =>
+    node.getAttribute('data-create-row-item')
+  )
+  // Running an item closes the menu, as in the app, so each click opens it again.
+  const click = async (id: string): Promise<void> => {
+    if (!view.baseElement.querySelector('[data-create-row-item]')) {
+      await open()
+    }
+    fireEvent.click(view.baseElement.querySelector(`[data-create-row-item="${id}"]`)!)
+  }
+  return { rowIds, click, onNewTerminalTab, onNewBrowserTab }
+}
+
+it('offers a teammate the owner’s terminal and browser, run as the owner’s are', async () => {
+  const menu = await openMenu(toRuntimeExecutionHostId(SHARED_ENVIRONMENT))
+  expect(menu.rowIds).toEqual(['terminal', 'browser'])
+  await menu.click('terminal')
+  expect(menu.onNewTerminalTab).toHaveBeenCalledTimes(1)
+  await menu.click('browser')
+  expect(menu.onNewBrowserTab).toHaveBeenCalledTimes(1)
+})
+
+it('keeps the owner’s create row as it was', async () => {
+  const menu = await openMenu(LOCAL_EXECUTION_HOST_ID)
+  expect(menu.rowIds).toEqual(['terminal', 'browser', 'markdown', 'open-markdown'])
+})
