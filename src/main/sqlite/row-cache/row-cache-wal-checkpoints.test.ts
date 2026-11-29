@@ -12,17 +12,35 @@ type Reply = { id: number; ok: boolean; catchUp?: boolean; unsupported?: boolean
 // The service's catch-up delay; fake timers fire it exactly instead of waiting it out.
 const CATCH_UP_IDLE_MS = 100
 
+// The worker declines older SQLite (see its source), and then connections checkpoint themselves.
+const workerSqliteSupported = (() => {
+  const probe = new SyncDatabase(':memory:')
+  try {
+    const version = String(probe.prepare('SELECT sqlite_version() AS v').get()?.v)
+    const [major, minor, patch] = version.split('.').map(Number)
+    return major > 3 || (major === 3 && (minor > 51 || (minor === 51 && patch >= 3)))
+  } finally {
+    probe.close()
+  }
+})()
+
 const cleanups: (() => Promise<void> | void)[] = []
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 })
 afterEach(async () => {
-  try {
-    for (const cleanup of cleanups.splice(0).toReversed()) {
+  // Every stage runs even when an earlier one fails, so no worker or file outlives the test.
+  const errors: unknown[] = []
+  for (const cleanup of cleanups.splice(0).toReversed()) {
+    try {
       await cleanup()
+    } catch (error) {
+      errors.push(error)
     }
-  } finally {
-    vi.useRealTimers()
+  }
+  vi.useRealTimers()
+  if (errors.length > 0) {
+    throw errors.length === 1 ? errors[0] : new AggregateError(errors, 'test cleanup failed')
   }
 })
 
@@ -54,11 +72,10 @@ function realWorker(path: string) {
     return worker
   })
   cleanups.push(async () => {
-    for (const worker of workers) {
-      // Resolves on the thread's exit event, after the service's own exit listener ran.
-      await worker.terminate()
-    }
-    expect(workers).toHaveLength(1)
+    // Resolves on each thread's exit event, after the service's own exit listener ran; the temp
+    // directory is removed only after this stage.
+    const exits = await Promise.allSettled(workers.map((worker) => worker.terminate()))
+    expect(exits.map(({ status }) => status)).toEqual(['fulfilled'])
     // The service saw the exit: it hands checkpoints back and no closing handle pins the file.
     expect(checkpoints.available(path)).toBe(false)
     expect(() => checkpoints.assertRemovable(path)).not.toThrow()
@@ -66,6 +83,13 @@ function realWorker(path: string) {
   return {
     checkpoints,
     replies,
+    /** The service sent this file's checkpoints to the real worker, which answered every one. */
+    expectAdmitted(): void {
+      expect(workers).toHaveLength(1)
+      expect(replies.length).toBeGreaterThan(0)
+      expect(replies.every((reply) => reply.ok && !reply.unsupported)).toBe(true)
+      expect(checkpoints.available(path)).toBe(true)
+    },
     /** Answers every posted checkpoint and fires each catch-up it schedules, until none is owed. */
     async settle(): Promise<void> {
       for (;;) {
@@ -100,13 +124,19 @@ const rowsOf = (count: number, step = 1) =>
     row(`k${i * step}`, `${i * step}:${'x'.repeat(1000)}`)
   )
 
-function inspect(path: string): { free: number; walFrames: number; walPending: number } {
+function inspect(path: string): {
+  autoVacuum: number
+  free: number
+  walFrames: number
+  walPending: number
+} {
   const db = new SyncDatabase(path)
   try {
+    const autoVacuum = Number(db.pragma('auto_vacuum', { simple: true }))
     const free = Number(db.pragma('freelist_count', { simple: true }))
     const wal = db.prepare('PRAGMA wal_checkpoint(NOOP)').get()
     const log = Number(wal?.log)
-    return { free, walFrames: log, walPending: log - Number(wal?.checkpointed) }
+    return { autoVacuum, free, walFrames: log, walPending: log - Number(wal?.checkpointed) }
   } finally {
     db.close()
   }
@@ -130,7 +160,7 @@ function storedValues(path: string): unknown[] {
 }
 
 // Seeding and checkpointing a few megabytes on a loaded CI host can outlast the default timeout.
-describe('row-cache checkpoint worker', { timeout: 60_000 }, () => {
+describe.runIf(workerSqliteSupported)('row-cache checkpoint worker', { timeout: 60_000 }, () => {
   it('leaves free pages alone, so the next patch keeps its keyed fast path', async () => {
     const path = tempPath()
     const worker = realWorker(path)
@@ -148,9 +178,11 @@ describe('row-cache checkpoint worker', { timeout: 60_000 }, () => {
 
     // A reclaim from the worker's connection would change data_version: a full main-thread rescan.
     expect(full).not.toHaveBeenCalled()
+    // Preconditions under which the pre-fix worker would have reclaimed pages.
+    expect(before.autoVacuum).toBe(2)
     expect(before.free).toBeGreaterThanOrEqual(64)
     expect(inspect(path).free).toBe(before.free)
-    expect(worker.replies.every((reply) => reply.ok)).toBe(true)
+    worker.expectAdmitted()
     expect(storedValues(path)).toEqual([
       'patched',
       ...kept.slice(1).map(({ json }) => JSON.parse(json))
@@ -189,10 +221,10 @@ describe('row-cache checkpoint worker', { timeout: 60_000 }, () => {
 
     // It checkpointed every committed frame and committed nothing itself.
     const after = inspect(path)
-    expect(after).toEqual({ free: before.free, walFrames: before.walFrames, walPending: 0 })
+    expect(after).toEqual({ ...before, walPending: 0 })
+    expect(before.autoVacuum).toBe(2)
     expect(before.free).toBeGreaterThanOrEqual(64)
-    expect(worker.replies.every((reply) => reply.ok)).toBe(true)
-    expect(worker.checkpoints.available(path)).toBe(true)
+    worker.expectAdmitted()
     writer.exec('COMMIT')
 
     // The external commits changed data_version, so the next patch reconciles every row.
@@ -227,7 +259,7 @@ describe('row-cache checkpoint worker', { timeout: 60_000 }, () => {
     reader.exec('ROLLBACK')
     cache.patch(new Map([['k0', JSON.stringify('after reader')]]), () => rows)
     await worker.settle()
-    expect(worker.replies.every((reply) => reply.ok)).toBe(true)
+    worker.expectAdmitted()
     expect(inspect(path).walPending).toBe(0)
     expect(storedValues(path)).toEqual([
       'after reader',
