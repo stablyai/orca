@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { withNativeChatReplyContext } from './native-chat-reply-quote'
 import {
   NATIVE_CHAT_REPLY_TARGETS_MAX,
@@ -21,6 +21,25 @@ beforeEach(() => {
   localStorage.clear()
   resetNativeChatReplyTargetsForTests()
 })
+afterEach(() => vi.unstubAllGlobals())
+
+const V1 = 'orca.nativeChat.replyTargets.v1'
+const V2 = 'orca.nativeChat.replyTargets.v2'
+
+/** Storage whose writes to the current key fail, as when the quota is full. */
+function failingCurrentWrites(): void {
+  const real = localStorage
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => real.getItem(key),
+    removeItem: (key: string) => real.removeItem(key),
+    setItem: (key: string, value: string) => {
+      if (key === V2) {
+        throw new DOMException('Quota exceeded', 'QuotaExceededError')
+      }
+      real.setItem(key, value)
+    }
+  })
+}
 
 it('a queued edit’s reply never pushes a chat’s reply out, in memory or in storage', () => {
   for (let index = 0; index < NATIVE_CHAT_REPLY_TARGETS_MAX; index += 1) {
@@ -125,4 +144,79 @@ it('replies saved by a build that linked restored replies load as quotes only, b
   resetNativeChatReplyTargetsForTests()
   expect(readNativeChatReplyTarget('agent-session:restored')?.messageId).toBe('')
   expect(readNativeChatReplyTarget('agent-session:live')?.messageId).toBe('m-live')
+})
+
+it('keeps old-format replies until the current format holds them, so a failed write loses none', () => {
+  localStorage.setItem(
+    V1,
+    JSON.stringify([
+      ['agent-session:old', { id: 'a', messageId: 'm-a', author: 'agent', excerpt: 'Done.' }]
+    ])
+  )
+  failingCurrentWrites()
+  expect(readNativeChatReplyTarget('agent-session:old')?.excerpt).toBe('Done.')
+  expect(localStorage.getItem(V1)).not.toBeNull()
+  // A cold reload with storage writable again migrates it then.
+  vi.unstubAllGlobals()
+  resetNativeChatReplyTargetsForTests()
+  expect(readNativeChatReplyTarget('agent-session:old')).toMatchObject({
+    messageId: '',
+    excerpt: 'Done.'
+  })
+  expect(localStorage.getItem(V1)).toBeNull()
+  resetNativeChatReplyTargetsForTests()
+  expect(readNativeChatReplyTarget('agent-session:old')).toMatchObject({
+    messageId: '',
+    excerpt: 'Done.'
+  })
+})
+
+it('a later successful save in the same session finishes the move', () => {
+  localStorage.setItem(
+    V1,
+    JSON.stringify([
+      ['agent-session:old', { id: 'a', messageId: 'm-a', author: 'agent', excerpt: 'Done.' }]
+    ])
+  )
+  failingCurrentWrites()
+  readNativeChatReplyTarget('agent-session:old')
+  vi.unstubAllGlobals()
+  setNativeChatReplyTarget('agent-session:new', reply('n'))
+  expect(localStorage.getItem(V1)).toBeNull()
+  resetNativeChatReplyTargetsForTests()
+  expect(readNativeChatReplyTarget('agent-session:old')?.excerpt).toBe('Done.')
+  expect(readNativeChatReplyTarget('agent-session:new')?.messageId).toBe('m-n')
+})
+
+it('an unreadable old-format record never keeps current replies from loading', () => {
+  localStorage.setItem(V1, '{not json')
+  localStorage.setItem(
+    V2,
+    JSON.stringify([
+      ['agent-session:live', { id: 'e', messageId: 'm-live', author: 'agent', excerpt: 'Done.' }]
+    ])
+  )
+  expect(readNativeChatReplyTarget('agent-session:live')?.messageId).toBe('m-live')
+})
+
+it('the current format wins for a chat saved in both', () => {
+  localStorage.setItem(
+    V1,
+    JSON.stringify([
+      ['agent-session:both', { id: 'old', messageId: 'm-old', author: 'agent', excerpt: 'Old.' }]
+    ])
+  )
+  localStorage.setItem(
+    V2,
+    JSON.stringify([
+      ['agent-session:both', { id: 'new', messageId: 'm-new', author: 'agent', excerpt: 'New.' }]
+    ])
+  )
+  expect(readNativeChatReplyTarget('agent-session:both')).toMatchObject({
+    id: 'new',
+    messageId: 'm-new',
+    excerpt: 'New.'
+  })
+  resetNativeChatReplyTargetsForTests()
+  expect(readNativeChatReplyTarget('agent-session:both')?.messageId).toBe('m-new')
 })

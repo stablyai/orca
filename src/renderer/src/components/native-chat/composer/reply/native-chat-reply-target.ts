@@ -3,11 +3,11 @@
 
 import { useSyncExternalStore } from 'react'
 import type { NativeChatComposerDraftOwner } from '../../drafts/native-chat-composer-draft-storage'
+import { nativeChatReplyExcerpt, nativeChatReplyQuoteOf } from './native-chat-reply-quote'
 import {
-  NATIVE_CHAT_REPLY_EXCERPT_MAX,
-  nativeChatReplyExcerpt,
-  nativeChatReplyQuoteOf
-} from './native-chat-reply-quote'
+  readStoredNativeChatReplyTargets,
+  writeStoredNativeChatReplyTargets
+} from './native-chat-reply-target-storage'
 import { resolveNativeChatComposerDraftOwner } from '../../drafts/native-chat-composer-draft-memory'
 
 export type NativeChatReplyTarget = {
@@ -27,13 +27,6 @@ export type NativeChatReplyTarget = {
 
 /** Scopes remembered at once; older targets are dropped first. */
 export const NATIVE_CHAT_REPLY_TARGETS_MAX = 30
-/** v2 names a message only for a Reply the user picked; a quote rebuilt from sent text names none. */
-const STORAGE_KEY = 'orca.nativeChat.replyTargets.v2'
-/** Builds that linked a restored reply saved it under v1 with the message it was matched to, or an
- *  ambiguity marker, indistinguishable from a picked Reply. Its replies load as quotes only. */
-const LEGACY_STORAGE_KEY = 'orca.nativeChat.replyTargets.v1'
-/** Records of which message each sent reply answered, from those same builds. */
-const RETIRED_STORAGE_KEYS = ['orca.nativeChat.replySources.v1', 'orca.nativeChat.replySources.v2']
 
 const targets = new Map<string, NativeChatReplyTarget>()
 const listeners = new Map<string, Set<() => void>>()
@@ -54,77 +47,36 @@ export function nativeChatReplyCustody(scopeKey: string): number {
   return custody.get(scopeKey) ?? 0
 }
 let loaded = false
+/** Old-format replies loaded but not yet confirmed written under the current key. */
+let legacyPending = false
 let sequence = 0
-
-function isTarget(value: unknown): value is NativeChatReplyTarget {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'id' in value &&
-    typeof value.id === 'string' &&
-    'messageId' in value &&
-    typeof value.messageId === 'string' &&
-    'author' in value &&
-    (value.author === 'agent' || value.author === 'user') &&
-    'excerpt' in value &&
-    typeof value.excerpt === 'string'
-  )
-}
 
 function load(): void {
   if (loaded) {
     return
   }
   loaded = true
-  try {
-    for (const key of RETIRED_STORAGE_KEYS) {
-      globalThis.localStorage?.removeItem(key)
-    }
-    // Older entries first, so the current format wins for a chat saved in both.
-    const legacy = globalThis.localStorage?.getItem(LEGACY_STORAGE_KEY)
-    loadEntries(legacy, true)
-    loadEntries(globalThis.localStorage?.getItem(STORAGE_KEY), false)
-    if (legacy !== null && legacy !== undefined) {
-      globalThis.localStorage?.removeItem(LEGACY_STORAGE_KEY)
-      save()
-    }
-  } catch {
-    // Unreadable or blocked storage only costs the remembered strip, never the draft.
-  }
-}
-
-/** `quoteOnly`: entries from a build whose saved ids can't be trusted keep their quote, no message. */
-function loadEntries(raw: string | null | undefined, quoteOnly: boolean): void {
-  const entries: unknown = raw ? JSON.parse(raw) : []
-  if (!Array.isArray(entries)) {
-    return
-  }
-  for (const entry of entries) {
-    if (!Array.isArray(entry) || typeof entry[0] !== 'string' || !isTarget(entry[1])) {
-      continue
-    }
-    const [scopeKey, target] = entry
-    targets.set(scopeKey, {
-      ...target,
-      ...(quoteOnly ? { messageId: '' } : {}),
-      // By characters, as excerpts are cut, so a reload never splits one.
-      excerpt: Array.from(target.excerpt).slice(0, NATIVE_CHAT_REPLY_EXCERPT_MAX).join('')
-    })
+  const stored = readStoredNativeChatReplyTargets()
+  for (const [scopeKey, target] of stored.entries) {
+    targets.set(scopeKey, target)
     // Tracked like a reply picked this session, so deleting its chat still fences a pending send.
     custody.set(scopeKey, custody.get(scopeKey) ?? 0)
     if (target.owner) {
       custodyOwners.set(scopeKey, target.owner)
     }
   }
+  if (stored.legacyFound) {
+    // The old key goes only once the current one holds its replies; until then a reload reads it again.
+    legacyPending = true
+    save()
+  }
 }
 
 function save(): void {
-  try {
-    const kept = [...targets].filter(([scopeKey]) => !ephemeral.has(scopeKey))
-    globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(kept))
-  } catch {
-    // Quota or blocked storage: the target still works for this session.
-  }
+  const kept = [...targets].filter(([scopeKey]) => !ephemeral.has(scopeKey))
+  // Quota or blocked storage: the targets still work for this session.
+  const done = writeStoredNativeChatReplyTargets(kept, legacyPending)
+  legacyPending = legacyPending && !done
 }
 
 /** Saves after a change to these scopes, unless they are all editor-only and so never stored. */
@@ -368,4 +320,5 @@ export function resetNativeChatReplyTargetsForTests(): void {
   cancelled.clear()
   listeners.clear()
   loaded = false
+  legacyPending = false
 }
