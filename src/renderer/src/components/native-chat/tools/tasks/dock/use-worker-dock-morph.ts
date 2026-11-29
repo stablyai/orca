@@ -160,13 +160,13 @@ function holdWidth(element: HTMLElement): void {
 }
 
 function widthMoving(element: HTMLElement): boolean {
+  // A CSS transition's property, read without its constructor (absent from test DOMs).
   return (
     typeof element.getAnimations === 'function' &&
     element
       .getAnimations()
       .some(
-        (animation) =>
-          animation instanceof CSSTransition && animation.transitionProperty === 'width'
+        (animation) => 'transitionProperty' in animation && animation.transitionProperty === 'width'
       )
   )
 }
