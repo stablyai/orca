@@ -7,8 +7,8 @@ import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-sess
 import type { WorkspaceSleepDeps, WorkspaceSleepQueue } from './workspace-sleep-execution'
 
 /** Queue each workspace separately; cancelled/refused/paused targets must release the batch VM wait.
- *  With a lifecycle queue, each target takes its place before this returns (a reserved sequence
- *  when its key is looked up), so a later wake or reopen of it stays later. */
+ *  With a lifecycle queue, each target takes its place before this returns, so a later wake or
+ *  reopen of it stays later; a key still being looked up holds its place for a bounded wait. */
 export async function sleepWorkspaces(
   deps: WorkspaceSleepDeps,
   queue: WorkspaceSleepQueue,
@@ -22,7 +22,8 @@ export async function sleepWorkspaces(
   const releases: (() => void)[] = []
   const settled = targets.map(() => new Promise<void>((resolve) => releases.push(resolve)))
   const batchChatsSettled = Promise.all(settled)
-  return Promise.all(
+  const load: { failure?: { error: unknown } } = {}
+  const outcomes = await Promise.all(
     targets.map(async (target, index) => {
       const chatsSettled = releases[index]
       // From the request, not the run: an open while this sleep waits its turn still keeps the VM up.
@@ -35,7 +36,12 @@ export async function sleepWorkspaces(
           kind: 'sleep',
           run: async () => {
             // Loaded on its turn, off startup; the queue already holds this sleep's place.
-            const { sleepWorkspace } = await import('./workspace-sleep-execution')
+            const { sleepWorkspace } = await import('./workspace-sleep-execution').catch(
+              (error: unknown) => {
+                load.failure ??= { error }
+                throw error
+              }
+            )
             return sleepWorkspace(
               deps,
               target,
@@ -63,4 +69,9 @@ export async function sleepWorkspaces(
       }
     })
   )
+  // Nothing ran, so no target can be read as not applicable: reject once every queue moved on.
+  if (load.failure) {
+    throw load.failure.error
+  }
+  return outcomes
 }

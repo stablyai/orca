@@ -127,7 +127,9 @@ describe('WorkspaceSleepCoordinator admission', () => {
   it.each(routes)(
     'a later wake of %s waits behind the earlier sleep, cold and warm',
     async (_route, worktreeId, stop, launch) => {
-      const { sleeps, log, resolveLookups } = await coordinator()
+      const { sleeps, log, lifecycle, resolveLookups } = await coordinator()
+      // A phone sleep answers on acceptance, so wait for its queue rather than its reply.
+      const drained = () => vi.waitFor(() => expect(lifecycle.hints()).toEqual({}))
       // Building the coordinator leaves the execution graph unloaded until a sleep runs.
       expect(loadsStarted).toBe(0)
       const sleep = () => launch(sleeps, worktreeId)
@@ -141,14 +143,14 @@ describe('WorkspaceSleepCoordinator admission', () => {
 
       load.resolve()
       await Promise.all([sleptCold, wokeCold, wokeOther])
-      await flush()
+      await drained()
       expect(log).toEqual([`wake ${B}`, `${stop} ${worktreeId}`, `wake ${worktreeId}`])
 
       // Loaded: a sleep and wake asked for in the same tick still keep that order, both ways.
       log.length = 0
       await Promise.all([sleep(), sleeps.wake(worktreeId)])
       await Promise.all([sleeps.wake(worktreeId), sleep()])
-      await flush()
+      await drained()
       expect(log).toEqual([
         `${stop} ${worktreeId}`,
         `wake ${worktreeId}`,
@@ -181,10 +183,13 @@ describe('WorkspaceSleepCoordinator admission', () => {
     await deleted
   })
 
-  it('fails each target and frees its queue when the sleep execution cannot load', async () => {
+  it('frees every queue, then rejects the sleep, when its execution cannot load', async () => {
     const { sleeps, log, lifecycle, holdQueue } = await coordinator()
     const releaseB = holdQueue(B)
-    const batch = sleeps.sleep({ targets: [target(A), target(B)] })
+    const batch = sleeps.sleep({ targets: [target(A), target(B)] }).then(
+      () => null,
+      (error: unknown) => error
+    )
     const wokeA = sleeps.wake(A)
     const wokeB = sleeps.wake(B)
     load.reject(new Error('chunk_load_failed'))
@@ -193,13 +198,11 @@ describe('WorkspaceSleepCoordinator admission', () => {
     expect(log).toEqual([`wake ${A}`])
 
     releaseB()
-    const outcomes = await batch
+    const rejection = await batch
     await wokeB
     expect(log).toEqual([`wake ${A}`, `wake ${B}`])
-    for (const outcome of outcomes) {
-      // Vitest reports a rejected mocked load under its own message.
-      expect(outcome.failure).toMatch(/mocking a module/)
-    }
+    // Vitest may report a rejected mocked load under its own message.
+    expect(String(rejection)).toMatch(/chunk_load_failed|mocking a module/)
     expect(lifecycle.hints()).toEqual({})
   })
 })
