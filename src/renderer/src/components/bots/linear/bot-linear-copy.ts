@@ -61,7 +61,7 @@ export function botLinearErrorMessage(code: string, hostName: string | null): st
 export function linearHowToAsk(bot: Bot): string {
   return translate(
     'bots.linear.howToAsk',
-    'Mention <code>@Orca {{handle}}</code> on an issue, or add the label <code>bot:{{handle}}</code>.',
+    'Mention <code>@Kairo {{handle}}</code> on an issue, or add the label <code>bot:{{handle}}</code>.',
     { handle: bot.folder, ...HOW_TO_ASK_ESCAPED }
   )
 }
@@ -79,15 +79,15 @@ export function linearWorkspaceLabel(name: string, urlKey: string | undefined): 
 /** Who Orca acts as in Linear, and from where. */
 export function linearActsAs(hostName: string | null): string {
   return hostName
-    ? translate('bots.linear.setup.actsOnHost', 'Orca acts as that Linear user from {{host}}.', {
+    ? translate('bots.linear.setup.actsOnHost', 'Kairo acts as that Linear user from {{host}}.', {
         host: hostName
       })
-    : translate('bots.linear.setup.actsAsYou', 'Orca acts as you in Linear from this computer.')
+    : translate('bots.linear.setup.actsAsYou', 'Kairo acts as you in Linear from this computer.')
 }
 
 /** What to type on a Linear issue to ask the bot. */
 export function linearMention(bot: Pick<Bot, 'folder'>): string {
-  return `@Orca ${bot.folder}`
+  return `@Kairo ${bot.folder}`
 }
 
 /** The label that asks the bot when added to a Linear issue. */

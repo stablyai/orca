@@ -148,7 +148,7 @@ export async function postSlackMirrorMessage(
     text,
     ...(staged.fileIds.length > 0 ? { files: staged.fileIds } : {}),
     author: {
-      orcaName: message.orcaName.slice(0, 80) || 'Orca',
+      orcaName: message.orcaName.slice(0, 80) || 'Kairo',
       ...slackMirrorTypist(message.body)
     }
   }

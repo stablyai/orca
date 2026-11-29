@@ -46,7 +46,7 @@ export async function initializeChild(
     { timeout }
   )
   if (!SUPPORTED_PROTOCOL_VERSIONS.includes(result.protocolVersion)) {
-    throw new Error(`the server speaks MCP ${result.protocolVersion}, which Orca doesn't`)
+    throw new Error(`the server speaks MCP ${result.protocolVersion}, which Kairo doesn't`)
   }
   await peer.notification({ method: 'notifications/initialized' })
   return result

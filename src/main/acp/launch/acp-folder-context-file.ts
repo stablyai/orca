@@ -18,7 +18,7 @@ import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import { realFolderUnderRoot } from '../../filesystem/real-folder-under-root'
 
 const header = (agentName: string) =>
-  `<!-- Orca writes this file for ${agentName} chats in this folder; edits are replaced. -->`
+  `<!-- Kairo writes this file for ${agentName} chats in this folder; edits are replaced. -->`
 
 const BLOCK_START = '<!-- orca:begin -->'
 const BLOCK_END = '<!-- orca:end -->'

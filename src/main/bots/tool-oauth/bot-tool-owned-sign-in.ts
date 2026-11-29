@@ -88,7 +88,7 @@ export function botToolSignInMessage(code: BotToolSignInFailure): string {
 }
 
 /** What an Orca from before `bots.tools.signIn.*` is told for a tool Orca signs in to: no CLI sign-in instead. */
-export const BOT_TOOL_SIGN_IN_NEEDS_UPDATE = 'Update Orca on this device to sign in to this app.'
+export const BOT_TOOL_SIGN_IN_NEEDS_UPDATE = 'Update Kairo on this device to sign in to this app.'
 
 /**
  * Connect for a tool Orca signs in to; null for any other tool. The browser opens on this computer,

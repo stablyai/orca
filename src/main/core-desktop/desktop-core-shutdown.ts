@@ -50,7 +50,6 @@ function stopPluginsAndSessions(
   structuredAgentSessionShutdown: Promise<unknown>
 } {
   // Final stats flush closes working sessions synchronously; quit supplies no terminating hook to preserve their duration.
-  core.starNag?.stop()
   core.automations?.stop()
   core.stopTeamPolicyRefresh?.()
   core.stopTeamPolicyRefresh = null

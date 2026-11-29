@@ -171,7 +171,7 @@ export function checkTidyUpOps(
     if (op.op === 'demote') {
       const topic = op.topic.trim()
       if (topic === TIDY_UP_ARCHIVE || !TIDY_UP_TOPIC_NAME.test(topic)) {
-        return 'names a topic Orca can\u2019t write'
+        return 'names a topic Kairo can\u2019t write'
       }
       let lines: MemorySnapshotLine[]
       if (op.range) {
@@ -245,7 +245,7 @@ export function checkTidyUpOps(
   }
   ops.forEach((raw, index) => {
     const parsed = OpSchema.safeParse(raw)
-    const why = parsed.success ? apply(parsed.data) : 'is not an op Orca knows'
+    const why = parsed.success ? apply(parsed.data) : 'is not an op Kairo knows'
     if (why) {
       const name = parsed.success ? parsed.data.op : 'op'
       skipped.push(`${name} ${index + 1}: ${why}`)

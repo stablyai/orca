@@ -27,7 +27,7 @@ export function showRuntimeDisconnectedToast(
       )
     : translate(
         'auto.store.slices.runtime.status.runtimeHostUnreachable',
-        "Can't reach Orca server"
+        "Can't reach Kairo server"
       )
   activeRuntimeDisconnectedToasts.set(toastId, activation)
   const clearActiveToast = (): void => {
@@ -41,7 +41,7 @@ export function showRuntimeDisconnectedToast(
       id: toastId,
       description: translate(
         'auto.store.slices.runtime.status.runtimeHostDisconnectedDescription',
-        'Check that Orca is running on this server and that your network connection is working, then try again.'
+        'Check that Kairo is running on this server and that your network connection is working, then try again.'
       ),
       duration,
       action: {

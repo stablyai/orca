@@ -44,7 +44,7 @@ export function ArtifactsSettingsPane({
             description: isWebClient
               ? t(
                   'auto.components.settings.artifacts.enableStepWebDescription',
-                  'Open Settings → Artifacts in the Orca desktop app on the host device and enable publishing.'
+                  'Open Settings → Artifacts in the Kairo desktop app on the host device and enable publishing.'
                 )
               : t(
                   'auto.components.settings.artifacts.enableStepDescription',
@@ -70,7 +70,7 @@ export function ArtifactsSettingsPane({
     },
     {
       key: 'manage',
-      title: t('auto.components.settings.artifacts.manageStepTitle', 'Manage it in Orca'),
+      title: t('auto.components.settings.artifacts.manageStepTitle', 'Manage it in Kairo'),
       description: t(
         'auto.components.settings.artifacts.manageStepDescription',
         'Open Artifacts from the sidebar to preview or remove links.'

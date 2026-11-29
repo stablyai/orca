@@ -48,7 +48,7 @@ async function failedTurn(chat: QueuedMessageTestRig): Promise<void> {
 }
 
 describe('resumeRefusal', () => {
-  it('lets a failed chat resume once, then refuses after Orca resumed it', async () => {
+  it('lets a failed chat resume once, then refuses after Kairo resumed it', async () => {
     rig = await createQueuedMessageTestRig(OWNED)
     expect(await resume(rig)).toMatchObject(NOT_FAILED)
     await failedTurn(rig)

@@ -30,7 +30,7 @@ export const publishHermesSessionToolEnv: PublishSharedToolProcessSessionEnv = a
   agentVersion
 }) => {
   if (!new RegExp(`^${HERMES_SESSION_ID_PATTERN}$`).test(providerSessionId)) {
-    throw new Error('Hermes named its session with characters Orca does not write to a file name')
+    throw new Error('Hermes named its session with characters Kairo does not write to a file name')
   }
   // The launch pins HERMES_HOME; a chat on the root follows its active profile, as Hermes does.
   const pinned = env.HERMES_HOME?.trim()
@@ -51,7 +51,7 @@ export const publishHermesSessionToolEnv: PublishSharedToolProcessSessionEnv = a
   const gateway = sessionEnvSupported ? await ensureHermesGatewayPluginCurrent(home) : 'stale'
   if (mustReach && gateway !== 'current') {
     throw new AgentSessionAcquisitionRefusal(
-      "Hermes' gateway runs an older Orca plugin and did not reload it.",
+      "Hermes' gateway runs an older Kairo plugin and did not reload it.",
       'botToolsGatewayOutdated'
     )
   }

@@ -30,12 +30,12 @@ export function emulatorOpeningMessage(
       return serverLabel
         ? t(
             'emulator.opening.firstUseOnServer',
-            'Choose your first device. Orca will remember successful selections on {{host}}.',
+            'Choose your first device. Kairo will remember successful selections on {{host}}.',
             { host: serverLabel }
           )
         : t(
             'emulator.opening.firstUse',
-            'Choose your first device. Orca will remember successful selections on this computer.'
+            'Choose your first device. Kairo will remember successful selections on this computer.'
           )
   }
 }

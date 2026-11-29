@@ -159,7 +159,7 @@ describe('a real failure keeps its error', () => {
     expect(saved(codexEnd('failed', NOW + 1_000))).toMatchObject({ outcome: 'failure' })
   })
 
-  it('when Orca, not a person, stopped it', () => {
+  it('when Kairo, not a person, stopped it', () => {
     stop('host-stop', NOW)
     expect(saved(codexEnd('failed', NOW + 1_000))).toMatchObject({ outcome: 'failure' })
   })

@@ -10,7 +10,7 @@ describe('masking attachment-store paths', () => {
     expect(mask(`Saved /Users/Alice Smith/.orca/${STORE}/shot.png ok`)).toBe('Saved [image] ok')
     expect(mask(`Saved /Users/a/.orca/${STORE}/shot.png`)).toBe('Saved [image]')
     expect(mask(`see ~/My Files/${STORE}/a.png`)).toBe('see [image]')
-    expect(mask(`(~/.orca/${STORE}/a.png)`)).toBe('[image]')
+    expect(mask(`(~/.kairo/${STORE}/a.png)`)).toBe('[image]')
     expect(
       mask(`see src/x and C:\\Users\\Al B\\AppData\\agent-session-attachments\\${ID}\\a.png done`)
     ).toBe('see src/x and [image] done')

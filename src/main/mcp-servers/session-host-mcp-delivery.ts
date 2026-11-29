@@ -51,7 +51,7 @@ export async function deliverHostMcpServers(
   const { tools: kept, skipped } = tools.beside(await ownNames())
   if (skipped.length > 0) {
     console.warn(
-      `[mcp-servers] ${agent}'s own settings already have ${skipped.join(', ')}; this session uses those instead of Orca's`
+      `[mcp-servers] ${agent}'s own settings already have ${skipped.join(', ')}; this session uses those instead of Kairo's`
     )
   }
   delivered.set(sessionId, kept.hostNames)
@@ -113,7 +113,7 @@ export function refuseRemovedOrcaReconnect(
   return changes.get(server) === 'removed' && delivered.peek(sessionId)?.has(server)
     ? {
         status: 'failed',
-        message: 'Orca removed this server. Your next message restarts the chat without it.'
+        message: 'Kairo removed this server. Your next message restarts the chat without it.'
       }
     : null
 }

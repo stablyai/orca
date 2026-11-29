@@ -215,7 +215,7 @@ export async function withTerminalMcpServers(
   ])
   if (skipped.length > 0) {
     console.warn(
-      `[mcp-servers] ${adapter.agent}'s own settings already have ${skipped.join(', ')}; this terminal uses those instead of Orca's`
+      `[mcp-servers] ${adapter.agent}'s own settings already have ${skipped.join(', ')}; this terminal uses those instead of Kairo's`
     )
   }
   if (tools.servers.length === 0) {

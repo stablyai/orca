@@ -53,9 +53,9 @@ export const DOWNGRADE_DETAIL: Record<AgentLaunchDowngradeReason, string> = {
   structured_unsupported_on_host: 'the execution host cannot create one here',
   agent_cli_too_old: 'the installed CLI is too old for chat — update it to the latest version',
   chat_runtime_not_installed:
-    "its chat runtime isn't installed on this host (install it from a new chat tab in Orca)",
+    "its chat runtime isn't installed on this host (install it from a new chat tab in Kairo)",
   chat_cannot_run_orca_commands:
-    "this agent's chats can't run Orca commands as themselves yet, so a chat worker couldn't report"
+    "this agent's chats can't run Kairo commands as themselves yet, so a chat worker couldn't report"
 }
 
 export function downgraded(

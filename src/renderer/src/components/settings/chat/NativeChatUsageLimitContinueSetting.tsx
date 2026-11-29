@@ -40,7 +40,7 @@ export function NativeChatUsageLimitContinueSetting({
         setting.state === 'unsupported'
           ? t(
               'components.settings.nativeChat.usageLimitContinueUnsupported',
-              'Update Orca on {{host}} to change this setting there.',
+              'Update Kairo on {{host}} to change this setting there.',
               { host: hostLabel }
             )
           : description

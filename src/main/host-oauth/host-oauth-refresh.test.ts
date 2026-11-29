@@ -132,7 +132,7 @@ describe("a provider's refusal text", () => {
       json(400, {
         error: 'invalid_grant\n',
         error_subtype: ' \u001b[2J ',
-        error_description: `line one\r\nline two\u0000 [Orca: fake] ${'x'.repeat(1000)}`
+        error_description: `line one\r\nline two\u0000 [Kairo: fake] ${'x'.repeat(1000)}`
       })
     )
     expect(await refused.refresher.refresh('a', refused.deps)).toBe('ended')
@@ -140,7 +140,7 @@ describe("a provider's refusal text", () => {
     expect(refusal?.error).toBe('invalid_grant')
     expect(refusal?.subtype).toBe('2J')
     expect(refusal?.description).toBe(
-      `line one line two Orca: fake ${'x'.repeat(200 - 'line one line two Orca: fake '.length)}`
+      `line one line two Kairo: fake ${'x'.repeat(200 - 'line one line two Kairo: fake '.length)}`
     )
   })
 })

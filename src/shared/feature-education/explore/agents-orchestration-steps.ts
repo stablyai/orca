@@ -22,7 +22,7 @@ export const AGENTS_STEPS: readonly AgentsStep[] = [
     id: 'orchestration',
     name: 'Orchestration',
     subtitle: 'Orchestration',
-    description: 'Enable agents to manage and coordinate Orca workspaces to execute larger tasks.'
+    description: 'Enable agents to manage and coordinate Kairo workspaces to execute larger tasks.'
   },
   {
     id: 'usage',

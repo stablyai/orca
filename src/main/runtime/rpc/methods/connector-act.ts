@@ -49,7 +49,7 @@ function searchedWorkspace(key: { source: string; externalId: string } | undefin
   if (!workspace) {
     throw new ConnectorActError(
       'connector_invalid_request',
-      'Name the Slack workspace to search: `orca slack find --search "<words>" --workspace <name>` (`orca bot connectors` lists them).'
+      'Name the Slack workspace to search: `kairo slack find --search "<words>" --workspace <name>` (`kairo bot connectors` lists them).'
     )
   }
   return `slack:${workspace}:workspace`
@@ -149,19 +149,19 @@ export async function actAsBot(
   if (!cloud || !features) {
     throw new ConnectorActError(
       'connector_not_connected',
-      "Orca isn't connected to Orca Cloud: sign in to Orca Cloud and connect a bot to Slack, Linear or GitHub, then try again."
+      "Kairo isn't connected to Orca Cloud: sign in to Orca Cloud and connect a bot to Slack, Linear or GitHub, then try again."
     )
   }
   if (!features.has('actions' satisfies ConnectorCloudFeature)) {
     throw new ConnectorActError(
       'cloud_lacks_actions',
-      "Orca Cloud doesn't take connector actions yet. Update Orca and try again later."
+      "Orca Cloud doesn't take connector actions yet. Update Kairo and try again later."
     )
   }
   if (verb === 'places' && !features.has('places' satisfies ConnectorCloudFeature)) {
     throw new ConnectorActError(
       'cloud_lacks_places',
-      "Orca Cloud can't list the bot's workspaces yet. Update Orca, and find Slack channels with `orca slack find <name|link>`."
+      "Orca Cloud can't list the bot's workspaces yet. Update Kairo, and find Slack channels with `kairo slack find <name|link>`."
     )
   }
   // A titled post is an issue; a canvas or a list is titled too, and needs only Slack's verbs.
@@ -180,7 +180,7 @@ export async function actAsBot(
   if (args.search && !features.has('find.search' satisfies ConnectorCloudFeature)) {
     throw new ConnectorActError(
       'cloud_lacks_search',
-      "Orca Cloud can't search yet. Find a channel by its name or link with `orca slack find`."
+      "Orca Cloud can't search yet. Find a channel by its name or link with `kairo slack find`."
     )
   }
   if (
@@ -218,7 +218,7 @@ export async function actAsBot(
   ) {
     throw new ConnectorActError(
       'cloud_lacks_direct_files',
-      "Orca Cloud can't take files from this version of Orca yet; nothing was sent. Try again after Orca Cloud updates."
+      "Orca Cloud can't take files from this version of Kairo yet; nothing was sent. Try again after Orca Cloud updates."
     )
   }
   const signal = context.signal ?? new AbortController().signal

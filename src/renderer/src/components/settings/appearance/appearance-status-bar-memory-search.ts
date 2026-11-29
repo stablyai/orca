@@ -11,7 +11,7 @@ export const getStatusBarMemoryEntry = createLocalizedCatalog((): SettingsSearch
   ),
   description: translate(
     'auto.components.settings.appearance.search.statusBarMemory.description',
-    'Show Orca’s app memory next to the Resource Manager icon. Updates every 30 seconds while the window is focused.'
+    'Show Kairo’s app memory next to the Resource Manager icon. Updates every 30 seconds while the window is focused.'
   ),
   keywords: [
     ...translateSearchKeyword(

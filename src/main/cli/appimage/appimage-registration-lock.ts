@@ -39,9 +39,9 @@ export async function withAppImageRegistrationLock<T>(
     })
   } catch (error) {
     throw new Error(
-      `Timed out waiting for another Orca process to finish CLI registration ` +
+      `Timed out waiting for another Kairo process to finish CLI registration ` +
         `(waited ${Math.round(Math.max(waitMs, 0) / 1000)}s). ` +
-        `If no other Orca is running, remove ${join(cacheRootPath, LOCK_TARGET_NAME)}.lock and retry.`,
+        `If no other Kairo is running, remove ${join(cacheRootPath, LOCK_TARGET_NAME)}.lock and retry.`,
       { cause: error }
     )
   }

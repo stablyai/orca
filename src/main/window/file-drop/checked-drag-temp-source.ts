@@ -112,7 +112,7 @@ export async function copyCheckedDragTempSource(
     await writeCheckedDragTempSource(source, destPath, signal)
     // Why: a caller that gave up mid-copy never hands this path out; don't retain it.
     signal?.throwIfAborted()
-    console.debug('[drop] copied a drag-temp file into Orca storage', { bytes: source.size })
+    console.debug('[drop] copied a drag-temp file into Kairo storage', { bytes: source.size })
     return {
       sourcePath: source.sourcePath,
       status: 'imported',

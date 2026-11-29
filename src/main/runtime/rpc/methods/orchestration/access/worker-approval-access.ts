@@ -43,7 +43,7 @@ export function workerApprovalAccess({
   ) {
     throw new OrchestrationError(
       'approval_requires_person',
-      `Only a person can allow ${params.prompt}, from Orca or the worker itself. You can deny it with a reason, or leave it for the person.`,
+      `Only a person can allow ${params.prompt}, from Kairo or the worker itself. You can deny it with a reason, or leave it for the person.`,
       { effectsApplied: false }
     )
   }

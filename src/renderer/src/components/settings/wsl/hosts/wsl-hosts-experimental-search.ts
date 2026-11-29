@@ -8,7 +8,7 @@ export const getWslHostsExperimentalSearchEntry = createLocalizedCatalog(
     title: translate('auto.components.settings.wslHostsExperimental.title', 'WSL distros as hosts'),
     description: translate(
       'auto.components.settings.wslHostsExperimental.description',
-      'Run Orca’s server inside a WSL 2 distro, so git, files and terminals run natively in Linux.'
+      'Run Kairo’s server inside a WSL 2 distro, so git, files and terminals run natively in Linux.'
     ),
     keywords: [
       ...translateSearchKeyword(

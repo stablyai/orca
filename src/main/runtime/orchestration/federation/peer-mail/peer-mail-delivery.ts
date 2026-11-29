@@ -106,7 +106,7 @@ export async function requirePeerMailServer(
   ) {
     throw new OrchestrationError(
       'server_mail_unsupported',
-      `Server ${server.name} runs an older Orca that cannot receive agent mail from another server. Update Orca on ${server.name}, then send again. Nothing was sent.`,
+      `Server ${server.name} runs an older Kairo that cannot receive agent mail from another server. Update Kairo on ${server.name}, then send again. Nothing was sent.`,
       { ...NOTHING_SENT, server: server.name }
     )
   }
@@ -116,7 +116,7 @@ export async function requirePeerMailServer(
   ) {
     throw new OrchestrationError(
       'server_mail_unsupported',
-      `Server ${server.name} runs an older Orca that cannot take questions or mail for its bots from another server. Update Orca on ${server.name}, then send again. Nothing was sent.`,
+      `Server ${server.name} runs an older Kairo that cannot take questions or mail for its bots from another server. Update Kairo on ${server.name}, then send again. Nothing was sent.`,
       { ...NOTHING_SENT, server: server.name }
     )
   }
@@ -132,7 +132,7 @@ export async function requirePeerMailServer(
   ) {
     throw new OrchestrationError(
       'server_mail_unsupported',
-      `Server ${server.name} runs an older Orca that cannot receive --type ${type} agent mail. Nothing was sent. Update Orca on ${server.name}, or send it again as --type status, which it accepts.`,
+      `Server ${server.name} runs an older Kairo that cannot receive --type ${type} agent mail. Nothing was sent. Update Kairo on ${server.name}, or send it again as --type status, which it accepts.`,
       { ...NOTHING_SENT, server: server.name }
     )
   }

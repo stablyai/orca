@@ -106,7 +106,7 @@ export function GeneralEditorSettingsSection({
           )}
           description={t(
             'auto.components.settings.GeneralEditorSettingsSection.1bec6d8318',
-            'How long Orca waits after your last edit before saving automatically.'
+            'How long Kairo waits after your last edit before saving automatically.'
           )}
           keywords={['autosave', 'delay', 'milliseconds']}
           className="flex items-center justify-between gap-4 py-3"
@@ -121,7 +121,7 @@ export function GeneralEditorSettingsSection({
             <p className="text-xs text-muted-foreground">
               {t(
                 'auto.components.settings.GeneralEditorSettingsSection.8112cd6dcf',
-                'How long Orca waits after your last edit before saving automatically. First launch defaults to'
+                'How long Kairo waits after your last edit before saving automatically. First launch defaults to'
               )}{' '}
               {DEFAULT_EDITOR_AUTO_SAVE_DELAY_MS}{' '}
               {t('auto.components.settings.GeneralEditorSettingsSection.fc5c5306ff', 'ms.')}

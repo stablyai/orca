@@ -15,7 +15,7 @@ export function formatTerminalSessionCount(count: number | null, t: Translate = 
 function appMemoryText(memory: string, t: Translate): string {
   return t(
     'auto.components.status.bar.resource.manager.terminal.copy.appMemory',
-    'Orca app memory: {{memory}}',
+    'Kairo app memory: {{memory}}',
     { memory }
   )
 }
@@ -96,7 +96,7 @@ export function getResourceManagerAriaLabel(
       ? formatTerminalSessionCount(args.sessionCount, t)
       : t(
           'auto.components.status.bar.resource.manager.terminal.copy.appMemoryAndSessions',
-          'Orca app memory {{memory}} (Orca’s own processes, not terminals or agent CLIs), {{sessions}}',
+          'Kairo app memory {{memory}} (Kairo’s own processes, not terminals or agent CLIs), {{sessions}}',
           {
             memory: args.appMemoryLabel,
             sessions: formatTerminalSessionCount(args.sessionCount, t)

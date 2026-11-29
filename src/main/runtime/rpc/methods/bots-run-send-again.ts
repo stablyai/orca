@@ -103,7 +103,7 @@ export const BOT_RUN_SEND_AGAIN_METHOD = defineMethod({
   handler: async ({ botId, sessionId, runId }, context) => {
     const { runtime } = context
     runtime.bots.assertEnabled()
-    ownerOnly(context, 'Only your owner sends a run again, in Orca.')
+    ownerOnly(context, 'Only your owner sends a run again, in Kairo.')
     const bot = runtime.bots.list().find((entry) => entry.id === botId)
     if (!bot) {
       throw new InvalidArgumentError('bot_not_found')

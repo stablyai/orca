@@ -8,7 +8,7 @@ export function botItemActorName(event: BotItemEvent, item: BotItem, t: Translat
     case 'owner':
       return t('bots.items.activity.you', 'You')
     case 'orca':
-      return 'Orca'
+      return 'Kairo'
     case 'bot':
       if (event.actor.botId === item.owner.botId) {
         return item.owner.name ?? ''

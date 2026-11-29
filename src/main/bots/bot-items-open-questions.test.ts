@@ -171,7 +171,7 @@ it('closes the questions an answer skips, so the set is finished and its mail na
   expect(view().replyingTo).toBeNull()
   const mail = botItemChangeMail([{ event: lastComment(), item: store.get(uid)! }])
   expect(mail?.body).toContain(
-    `[Orca: they skipped the rest of that set, so these questions are closed unanswered: "${GO}", "${MERGE}". If one still matters, ask it again in a new set.]`
+    `[Kairo: they skipped the rest of that set, so these questions are closed unanswered: "${GO}", "${MERGE}". If one still matters, ask it again in a new set.]`
   )
   // A later comment answers none of them.
   comment('Yes')
@@ -240,7 +240,7 @@ it('ends the open set when the item is moved by hand', () => {
   expect(view().replyingTo).toBeNull()
 })
 
-it('works out the waiting ask from the events when none is kept or an older Orca wrote after it', () => {
+it('works out the waiting ask from the events when none is kept or an older Kairo wrote after it', () => {
   const dir = mkdtempSync(join(tmpdir(), 'bot-items-'))
   try {
     const path = join(dir, 'items.sqlite')

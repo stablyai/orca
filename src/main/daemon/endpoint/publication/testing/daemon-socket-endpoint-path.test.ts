@@ -110,7 +110,7 @@ describe.skipIf(process.platform === 'win32')('relocated endpoint binds (#17840)
 })
 
 describe('daemon endpoint identity', () => {
-  it('keeps Kairo sockets out of Orca’s namespace and per-data-root', () => {
+  it('keeps Kairo sockets out of Kairo’s namespace and per-data-root', () => {
     expect(SHORT_DAEMON_SOCKET_DIR_PREFIX).toBe('/tmp/.kairo-daemon-')
     expect(SHORT_DAEMON_SOCKET_DIR_PREFIX).not.toContain('orca')
 

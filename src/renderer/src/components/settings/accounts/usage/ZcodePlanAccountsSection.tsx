@@ -146,7 +146,7 @@ export function ZcodePlanAccountsSection({
               <p className="text-xs text-muted-foreground">
                 {t(
                   'auto.components.settings.ZcodePlanAccountsSection.detailsUnavailable',
-                  'Plan credential details are only readable on the computer running Orca.'
+                  'Plan credential details are only readable on the computer running Kairo.'
                 )}
               </p>
             ) : apiKeyConfigured ? (
@@ -183,11 +183,11 @@ export function ZcodePlanAccountsSection({
                   {hostLabel === null
                     ? t(
                         'auto.components.settings.ZcodePlanAccountsSection.usingCliHelp',
-                        'Orca reads the selected Coding Plan from the ZCode CLI credential store on this computer. Save an API key below to link the plan here instead.'
+                        'Kairo reads the selected Coding Plan from the ZCode CLI credential store on this computer. Save an API key below to link the plan here instead.'
                       )
                     : t(
                         'auto.components.settings.ZcodePlanAccountsSection.usingCliOnHostHelp',
-                        'Orca reads the selected Coding Plan from the ZCode CLI credential store on {{host}}. Save an API key below to link the plan there instead.',
+                        'Kairo reads the selected Coding Plan from the ZCode CLI credential store on {{host}}. Save an API key below to link the plan there instead.',
                         { host: hostLabel }
                       )}
                 </p>
@@ -238,7 +238,7 @@ export function ZcodePlanAccountsSection({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.ZcodePlanAccountsSection.hostOnly',
-              'Change the plan site and API key in the desktop app on the computer running Orca.'
+              'Change the plan site and API key in the desktop app on the computer running Kairo.'
             )}
           </p>
         ) : null}

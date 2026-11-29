@@ -18,7 +18,7 @@ export const botRulesKey = (rules: { block: string; name: string }): string =>
   fingerprint(`${KEY_VERSION}\n${rulesText(rules)}`)
 
 const COPY =
-  '[Orca rules update: your name and the Tools and Rules below replace the earlier ones in your instructions; nothing else changes.]'
+  '[Kairo rules update: your name and the Tools and Rules below replace the earlier ones in your instructions; nothing else changes.]'
 
 /** What a launch knows of the block. */
 export type BotLaunchedRules = {

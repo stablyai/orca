@@ -117,7 +117,7 @@ export class ComposioBots extends ComposioKeyAccess {
     if (failed.length > 0) {
       const names = failed.map((botId) => this.deps.nameOf?.(botId) ?? botId).join(', ')
       throw new Error(
-        `Orca couldn’t take the Composio tool off ${names}, so the key is kept. Try again.`
+        `Kairo couldn’t take the Composio tool off ${names}, so the key is kept. Try again.`
       )
     }
     await this.deps.keys.clear()

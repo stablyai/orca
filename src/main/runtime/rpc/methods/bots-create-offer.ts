@@ -36,7 +36,7 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
     // Null for a session this host doesn't run.
     const destination = await host?.captureAgentStartDestination(callerSessionId)
     if (!host || !destination) {
-      throw new InvalidArgumentError('Run this from your chat in Orca.')
+      throw new InvalidArgumentError('Run this from your chat in Kairo.')
     }
     const mascot = parseBotAvatar(randomMascotAvatar(null))
     const offeredAt = Date.now()

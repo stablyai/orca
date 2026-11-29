@@ -161,7 +161,7 @@ describe("Orca's servers in Grok's, Cursor's and Droid's own MCP files", () => {
     )
   })
 
-  it('renames entries an earlier Orca wrote under the plain server name on the next sync', async () => {
+  it('renames entries an earlier Kairo wrote under the plain server name on the next sync', async () => {
     const { homeDir, folder, paths } = await setUp()
     const app = instance(folder, homeDir, join(homeDir, 'orca'))
     await setMcpAgentFileAllowed('cursor', true, folder)
@@ -195,7 +195,7 @@ describe("Orca's servers in Grok's, Cursor's and Droid's own MCP files", () => {
       '"mcpServers": {\n    // keep: my token lives in ~/.factory/env',
       '{\n  "mcpServers": {\n    // keep: my token lives in ~/.factory/env\n  }\n}\n'
     ]
-  ])('keeps a file Orca made once the user writes a comment after %s', async (at, noted, left) => {
+  ])('keeps a file Kairo made once the user writes a comment after %s', async (at, noted, left) => {
     const { homeDir, folder, paths } = await setUp()
     const app = instance(folder, homeDir, join(homeDir, 'orca'))
     await setMcpAgentFileAllowed('droid', true, folder)

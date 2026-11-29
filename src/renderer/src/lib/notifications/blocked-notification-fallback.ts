@@ -12,12 +12,12 @@ export function showBlockedNotificationFallbackToast(): void {
   toast.warning(
     translate(
       'auto.lib.blocked.notification.fallback.de50bef680',
-      'macOS is blocking Orca notifications'
+      'macOS is blocking Kairo notifications'
     ),
     {
       description: translate(
         'auto.components.onboarding.mac.notification.permission.card.721d2bedb6',
-        'Turn on Allow notifications for Orca in System Settings.'
+        'Turn on Allow notifications for Kairo in System Settings.'
       ),
       action: {
         label: translate(

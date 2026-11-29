@@ -2,7 +2,7 @@ import type { OrcadPeerDesktopsResult } from '../../../../../shared/remote-runti
 import { sanitizeDeviceLabel } from '../../../../../shared/remote-runtime/pairing/device-key-proof'
 import type { DeviceEntry, DeviceOrcaAccount } from './device-entry'
 
-const UNNAMED_DESKTOP = 'another Orca'
+const UNNAMED_DESKTOP = 'another Kairo'
 // Lost contact isn't proof an Orca left: a closed control socket still counts while it reconnects.
 export const DECLARED_CLIENT_RECONNECT_GRACE_MS = 60_000
 

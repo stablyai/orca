@@ -73,7 +73,7 @@ export async function applyBotPackage(
     await deps.bots.delete({ botId: bot.id, deleteFolder: true }).catch((cleanup: unknown) => {
       const why = (value: unknown) => (value instanceof Error ? value.message : String(value))
       throw new Error(
-        `${why(error)} Orca couldn't remove the partly made bot "${bot.name}" (${why(cleanup)}). Delete it from Bots to try again.`,
+        `${why(error)} Kairo couldn't remove the partly made bot "${bot.name}" (${why(cleanup)}). Delete it from Bots to try again.`,
         { cause: error }
       )
     })

@@ -50,11 +50,11 @@ export function LinkRoutingPreferenceDialogSurface({
             {openLinksInAppDefault
               ? t(
                   'components.link.routing.preference.dialog.keepInOrcaTitle',
-                  'Keep terminal links in Orca?'
+                  'Keep terminal links in Kairo?'
                 )
               : t(
                   'components.link.routing.preference.dialog.openInOrcaTitle',
-                  'Open terminal links in Orca?'
+                  'Open terminal links in Kairo?'
                 )}
           </DialogTitle>
           <DialogDescription>
@@ -74,8 +74,8 @@ export function LinkRoutingPreferenceDialogSurface({
           </Button>
           <Button size="sm" autoFocus onClick={() => settle(true)}>
             {openLinksInAppDefault
-              ? t('auto.components.link.routing.preference.dialog.keep.orca.button', 'Keep Orca')
-              : t('auto.components.link.routing.preference.dialog.orca.button', 'Open in Orca')}
+              ? t('auto.components.link.routing.preference.dialog.keep.orca.button', 'Keep Kairo')
+              : t('auto.components.link.routing.preference.dialog.orca.button', 'Open in Kairo')}
           </Button>
         </DialogFooter>
       </DialogContent>

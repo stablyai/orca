@@ -11,7 +11,7 @@ describe('Claude PreToolUse hook timeout', () => {
   afterEach(() => hostPlatform && Object.defineProperty(process, 'platform', hostPlatform))
 
   // Claude refuses the tool call when the entry times out, so it must outlast the script's wait for Orca.
-  it('makes a Kairo hook inert in an Orca session', () => {
+  it('makes a Kairo hook inert in a Kairo session', () => {
     expect(getManagedScript('posix')).toContain('[ "${KAIRO_AGENT_HOOK:-}" = 1 ]')
   })
 
@@ -28,7 +28,7 @@ describe('Claude PreToolUse hook timeout', () => {
     expect(hook.command).not.toContain('if defined KAIRO_AGENT_HOOK')
   })
 
-  it('leaves at least 10 s past the POSIX script wait for Orca to answer', () => {
+  it('leaves at least 10 s past the POSIX script wait for Kairo to answer', () => {
     const scriptPath = '/home/u/.kairo/agent-hooks/kairo-claude-hook.sh'
 
     expect(getManagedEventHook('PreToolUse', scriptPath).timeout).toBeGreaterThanOrEqual(

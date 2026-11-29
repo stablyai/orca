@@ -168,7 +168,7 @@ export class BotToolRelay {
       const auth = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')
       const grant = auth?.[1] ? this.grants.of(auth[1]) : undefined
       if (!grant) {
-        throw new RelayRefusal(401, 'This tool needs the bot’s Orca token.')
+        throw new RelayRefusal(401, 'This tool needs the bot’s Kairo token.')
       }
       const folder = grant.folders[match.scope]
       if (!folder) {
@@ -229,7 +229,7 @@ export class BotToolRelay {
         ? new RelayRefusal(404, SESSION_ENDED)
         : error instanceof RelayRefusal
           ? error
-          : new RelayRefusal(502, 'Orca couldn’t reach this tool’s server.')
+          : new RelayRefusal(502, 'Kairo couldn’t reach this tool’s server.')
     if (refusal.status >= 500 && label) {
       console.warn(`[bot-tool-relay] ${label} failed: ${refusal.message}`)
     }
@@ -321,7 +321,7 @@ export class BotToolRelay {
       await upstream.body?.cancel()
       throw new RelayRefusal(
         502,
-        'The tool’s server redirected; Orca won’t send its saved values elsewhere.'
+        'The tool’s server redirected; Kairo won’t send its saved values elsewhere.'
       )
     }
     if (upstream.status === 401 || upstream.status === 403) {

@@ -62,7 +62,7 @@ export function terminalUsageNotice(
   ) {
     return undefined
   }
-  return `${usage.terminalsInUse} of ${usage.maxTerminals} in use on this computer; release finished workers with \`orca orchestration worker-release --dispatch <dispatch_id>\` (list them with \`orca orchestration worker-list --terminal-state reclaimable\`)`
+  return `${usage.terminalsInUse} of ${usage.maxTerminals} in use on this computer; release finished workers with \`kairo orchestration worker-release --dispatch <dispatch_id>\` (list them with \`kairo orchestration worker-list --terminal-state reclaimable\`)`
 }
 
 /** Why a start failed at the cap and how to free terminals, for agents and the people they tell. */
@@ -74,5 +74,5 @@ export function describeTerminalHostCapRefusal(
     refusal.inUse !== undefined && refusal.limit !== undefined
       ? ` (${refusal.inUse} of ${refusal.limit} terminals in use)`
       : ''
-  return `Orca refused ${subject} ${DESCRIBED_CAP}${counts}. Free terminals, then try again: release finished workers (list them with your Orca CLI's \`orchestration worker-list --terminal-state reclaimable\`, release each with \`orchestration worker-release --dispatch <dispatch_id>\`), or close terminals you no longer need.`
+  return `Kairo refused ${subject} ${DESCRIBED_CAP}${counts}. Free terminals, then try again: release finished workers (list them with your Kairo CLI's \`orchestration worker-list --terminal-state reclaimable\`, release each with \`orchestration worker-release --dispatch <dispatch_id>\`), or close terminals you no longer need.`
 }

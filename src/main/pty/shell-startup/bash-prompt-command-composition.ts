@@ -1,5 +1,5 @@
 export const BASH_PROMPT_COMMAND_COMPOSITION_BLOCK = `# Finish bash-preexec's deferred install now; composing PROMPT_COMMAND would strand its install string.
-# Not under function tracing: there Orca's chained DEBUG trap fires preexec during prompt hooks, pairing the wrong command.
+# Not under function tracing: there Kairo's chained DEBUG trap fires preexec during prompt hooks, pairing the wrong command.
 # Not for a multi-element PROMPT_COMMAND before bash 5.1: the install rewrites only element 0, so preexec reports the later elements.
 if [[ -n "\${__bp_install_string:-}" && -z "\${__bp_enable_subshells:-}" && ! -o functrace && "\${PROMPT_COMMAND[*]:-}" == *"$__bp_install_string"* ]] &&
   ! shopt -q extdebug &&
@@ -115,7 +115,7 @@ __orca_run_prompt_command_array() {
   done
   if (( __orca_user_count > 0 )); then
     __orca_prompt_part="\${__orca_prompt_command_array[__orca_user_count - 1]}"
-    # Why: keep the final user hook and Orca suffixes in one status-preserving eval.
+    # Why: keep the final user hook and Kairo suffixes in one status-preserving eval.
     __orca_final_prompt_command='eval "$__orca_prompt_part"'
     for __orca_suffix_part in "\${__orca_prompt_command_suffix[@]+"\${__orca_prompt_command_suffix[@]}"}"; do
       __orca_final_prompt_command+=$'\\n'"$__orca_suffix_part"

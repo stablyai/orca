@@ -16,7 +16,6 @@ import type {
 import { useAppStore } from '../../store'
 import { ClaudeUsageDetails } from './ClaudeUsageDetails'
 import { ClaudeUsageLoadingState } from './ClaudeUsageLoadingState'
-import { ShareUsageButton } from './ShareUsageButton'
 import { StatCard } from './StatCard'
 import { UsageFilterRadioGroup, UsageTrackingPaneShell } from './UsageTrackingPaneShell'
 import { formatCost, formatTokens, formatUpdatedAt } from './usage-formatters'
@@ -29,7 +28,7 @@ const SCOPE_OPTIONS: { value: ClaudeUsageScope; label: string }[] = [
   {
     value: 'orca',
     get label() {
-      return translate('auto.components.stats.ClaudeUsagePane.4f8368c272', 'Orca worktrees only')
+      return translate('auto.components.stats.ClaudeUsagePane.4f8368c272', 'Kairo worktrees only')
     }
   },
   {
@@ -169,11 +168,6 @@ export function ClaudeUsagePane(): React.JSX.Element {
       )}
       onEnabledChange={handleSetEnabled}
       onRefresh={() => void refreshClaudeUsage()}
-      headerAction={
-        summary && daily.length > 0 ? (
-          <ShareUsageButton provider="claude" summary={summary} daily={daily} range={range} />
-        ) : undefined
-      }
     >
       <>
         <div className="grid gap-3 @md:grid-cols-2 @4xl:grid-cols-4">

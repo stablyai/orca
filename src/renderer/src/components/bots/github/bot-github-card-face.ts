@@ -94,7 +94,7 @@ function gitHubStateFace(
         { login: account.login }
       ),
       status: {
-        label: translate('settings.bots.githubStatus.notInstalled', 'Orca not installed'),
+        label: translate('settings.bots.githubStatus.notInstalled', 'Kairo not installed'),
         tone: 'attention'
       },
       ready: false

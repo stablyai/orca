@@ -187,7 +187,7 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
         ),
         description: translate(
           'auto.components.settings.experimental.search.agentHibernation.description',
-          'Stops idle background agent terminals after the configured idle window and resumes supported sessions when opened again. Agent sleep preserves launch options for agents started by Orca; manually started agents may resume with current Orca defaults.'
+          'Stops idle background agent terminals after the configured idle window and resumes supported sessions when opened again. Agent sleep preserves launch options for agents started by Kairo; manually started agents may resume with current Kairo defaults.'
         ),
         keywords: [
           ...translateSearchKeyword(

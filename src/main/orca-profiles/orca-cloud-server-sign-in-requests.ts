@@ -190,7 +190,7 @@ function canonicalLink(raw: string): string {
     url = null
   }
   if (!url || (url.protocol !== 'https:' && url.protocol !== 'http:')) {
-    throw new Error('Orca Cloud sent a sign-in link Orca cannot show. Start again.')
+    throw new Error('Orca Cloud sent a sign-in link Kairo cannot show. Start again.')
   }
   return url.href
 }

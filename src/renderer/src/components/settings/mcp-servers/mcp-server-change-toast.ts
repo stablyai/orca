@@ -75,15 +75,15 @@ function staleTerminalsRestartLine(count: number, restartable: number): string {
   if (restartable >= count) {
     return translate(
       'settings.mcpServers.toast.staleTerminalsRestart',
-      'Restart them to reconnect Orca’s MCP servers.',
-      { count, defaultValue_one: 'Restart it to reconnect Orca’s MCP servers.' }
+      'Restart them to reconnect Kairo’s MCP servers.',
+      { count, defaultValue_one: 'Restart it to reconnect Kairo’s MCP servers.' }
     )
   }
   if (restartable === 0) {
     return translate(
       'settings.mcpServers.toast.staleTerminalsRestartManual',
-      'Restart them yourself to reconnect Orca’s MCP servers.',
-      { count, defaultValue_one: 'Restart it yourself to reconnect Orca’s MCP servers.' }
+      'Restart them yourself to reconnect Kairo’s MCP servers.',
+      { count, defaultValue_one: 'Restart it yourself to reconnect Kairo’s MCP servers.' }
     )
   }
   return translate(

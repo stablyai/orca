@@ -83,7 +83,7 @@ export function SkillInstallManagementDialog({
       setError(
         translate(
           'auto.components.skills.install.inspectManagedFailed',
-          'Orca could not inspect managed installs on this machine.'
+          'Kairo could not inspect managed installs on this machine.'
         )
       )
     } finally {
@@ -248,7 +248,7 @@ export function SkillInstallManagementDialog({
       setError(
         t(
           'auto.components.skills.install.versionVerificationFailed',
-          'Orca could not verify the requested version.'
+          'Kairo could not verify the requested version.'
         )
       )
     } finally {
@@ -315,7 +315,10 @@ export function SkillInstallManagementDialog({
     } catch (cause) {
       console.warn('[skills] managed removal failed:', cause)
       setError(
-        t('auto.components.skills.install.removeFailed', 'Orca could not safely remove this skill.')
+        t(
+          'auto.components.skills.install.removeFailed',
+          'Kairo could not safely remove this skill.'
+        )
       )
     } finally {
       setBusy(false)

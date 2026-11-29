@@ -7,9 +7,9 @@ export type SkillDeletionEligibility =
 
 /** Renderer translates codes; CLI/logs use these defaults. */
 export const SKILL_DELETE_BLOCK_MESSAGES: Record<SkillDeleteBlockReason, string> = {
-  bundled: 'Bundled with Orca — it would be restored',
+  bundled: 'Bundled with Kairo — it would be restored',
   plugin: 'Installed by a plugin — remove the plugin instead',
-  unowned: 'This skill lives outside Orca’s skill folders — delete it where it is stored',
+  unowned: 'This skill lives outside Kairo’s skill folders — delete it where it is stored',
   missing: 'This skill is no longer on disk',
   stale: 'This skill changed since the list was loaded — refresh and try again'
 }

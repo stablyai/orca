@@ -97,7 +97,7 @@ export const keychainDenied = defineFixture({
   render: () =>
     rows(
       unread,
-      "Orca was denied access to agy's login in the keychain. Allow it when asked to show or switch accounts."
+      "Kairo was denied access to agy's login in the keychain. Allow it when asked to show or switch accounts."
     )
 })
 

@@ -17,7 +17,7 @@ export function HeroIntro({ onStart }: { onStart: () => void }): React.JSX.Eleme
       <p className="mp-lead">
         {t(
           'auto.components.mobile.MobileHero.b4ccce5cb7',
-          "Control Orca from your phone. Check on agents, review changes, and kick off tasks while you're away from your desk."
+          "Control Kairo from your phone. Check on agents, review changes, and kick off tasks while you're away from your desk."
         )}
       </p>
       <div

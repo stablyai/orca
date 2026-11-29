@@ -45,7 +45,7 @@ export function googleSetupAnswerLine(card: GoogleSetupCard, values: readonly st
 /** The line the bot reads when its owner starts a setup from Orca. */
 export function googleSetupStartLine(from: string, newApp?: true): string {
   const what = newApp ? 'Setup of a new Google app' : 'Google setup'
-  return `${what} started by your owner (from ${from}). Run \`orca bot google-setup show\` and carry on from there.`
+  return `${what} started by your owner (from ${from}). Run \`kairo bot google-setup show\` and carry on from there.`
 }
 
 /** The run's bot, named by its run's token, and who is asking. A bot reaches only its own; anything a
@@ -232,7 +232,7 @@ export const GOOGLE_SETUP_METHODS = [
     handler: async ({ botId, card, values }, context) => {
       // Card buttons run in the owner's Orca; an agent's CLI never answers for them.
       if (isAgentRpcCaller(context.caller)) {
-        throw new InvalidArgumentError('Only your owner answers setup cards, in Orca.')
+        throw new InvalidArgumentError('Only your owner answers setup cards, in Kairo.')
       }
       const { actor } = whose({ botId }, context)
       const run = await answerGoogleSetupCard(context.runtime, botId, actor, card, values)
@@ -247,7 +247,7 @@ export const GOOGLE_SETUP_METHODS = [
     handler: async ({ botId, from, newApp }, context) => {
       // Set up Google is a button in the owner's Orca; a bot starts its own run with the CLI.
       if (isAgentRpcCaller(context.caller)) {
-        throw new InvalidArgumentError('Only your owner starts Google setup from Orca.')
+        throw new InvalidArgumentError('Only your owner starts Google setup from Kairo.')
       }
       const { actor } = whose({ botId }, context)
       const current = googleSetupRuns().get(botId)

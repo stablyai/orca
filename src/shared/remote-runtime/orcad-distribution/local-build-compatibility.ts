@@ -78,7 +78,7 @@ export function getLocalBuildCompatibilityError(
   liveDaemonProtocols: readonly number[]
 ): string | null {
   if (!target.readableStateSchemaVersions.includes(currentStateSchemaVersion)) {
-    return `This build cannot read Orca workspace state schema ${currentStateSchemaVersion}. Your workspace was not changed.`
+    return `This build cannot read Kairo workspace state schema ${currentStateSchemaVersion}. Your workspace was not changed.`
   }
   const unsupportedProtocols = liveDaemonProtocols.filter(
     (protocol) => !target.attachableDaemonProtocolVersions.includes(protocol)

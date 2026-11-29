@@ -145,7 +145,7 @@ function BundledAgentSkillSetupPanel({
               : installedButton === 'replace'
                 ? t(
                     'auto.components.settings.AgentSkillSetupPanel.replaceWithOrcaCopy',
-                    'Replace with Orca’s'
+                    'Replace with Kairo’s'
                   )
                 : action.kind === 'run' && action.changes
                   ? bundledSkillSetupActionLabel(action.changes, t)
@@ -176,7 +176,7 @@ function BundledAgentSkillSetupPanel({
         <p className="basis-full text-[12px] leading-snug text-muted-foreground">
           {t(
             'auto.components.settings.AgentSkillSetupPanel.hostUnavailable',
-            "Orca can't install skills on this workspace's machine yet."
+            "Kairo can't install skills on this workspace's machine yet."
           )}
         </p>
       )}

@@ -140,5 +140,5 @@ export function automationAgentDidNotStartError(agent: string): string {
 
 /** A run sent before Orca could find its turn again: its chat has finished, but which reply was the run's is unknown. */
 export function automationRunResultNotRecorded(agent: string): string {
-  return `Orca restarted before this run's result was recorded. Open ${agent}'s chat to see how it ended.`
+  return `Kairo restarted before this run's result was recorded. Open ${agent}'s chat to see how it ended.`
 }

@@ -143,7 +143,7 @@ export function settleWslAutomountRoot(
     }
     if (!readSinceStart.has(key)) {
       throw new Error(
-        `Orca couldn't read where WSL distro ${distro} mounts Windows drives. Try again in a moment.`
+        `Kairo couldn't read where WSL distro ${distro} mounts Windows drives. Try again in a moment.`
       )
     }
   })()

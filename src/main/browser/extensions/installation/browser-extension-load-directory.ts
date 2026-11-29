@@ -205,7 +205,7 @@ export async function refuseOrcaFileCollisions(
   for (const path of [...ORCA_ROOT_FILES, ...workerFiles]) {
     const target = resolveInsideExtensionDirectory(directory, path)
     if (target && (await stat(target).catch(() => null))) {
-      throw new Error(`Orca can't load this extension: its file ${path} uses a name Orca reserves`)
+      throw new Error(`Kairo can't load this extension: its file ${path} uses a reserved name`)
     }
   }
 }

@@ -35,7 +35,7 @@ describe('CLAUDE_MANAGED_HOOK_COMMAND_PATTERN', () => {
     expect(detects('C:\\Users\\u\\.kairo\\agent-hooks\\kairo-claude-hook.cmd')).toBe(true)
   })
 
-  it('does not claim Orca hook commands', () => {
+  it('does not claim Kairo hook commands', () => {
     expect(detects('/home/u/.orca/agent-hooks/claude-hook.sh')).toBe(false)
     expect(detects('C:\\Users\\u\\.orca\\agent-hooks\\orca-agent-hook.exe')).toBe(false)
   })

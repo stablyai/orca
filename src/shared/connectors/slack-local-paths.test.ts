@@ -4,7 +4,7 @@ import { redactLocalPaths } from './slack-local-paths'
 describe('redactLocalPaths', () => {
   it('turns a local image embed into its words', () => {
     expect(
-      redactLocalPaths('Here:\n![side by side](~/.orca/reports/bot-share/side.png)\nDone.')
+      redactLocalPaths('Here:\n![side by side](~/.kairo/reports/bot-share/side.png)\nDone.')
     ).toBe('Here:\nside by side\nDone.')
   })
 

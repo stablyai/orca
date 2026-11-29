@@ -31,7 +31,7 @@ export function renderFloatingTerminalOrchestrationCard(
           <p className="text-xs leading-5 text-muted-foreground">
             {t(
               'auto.components.floating.terminal.FloatingTerminalPanel.8cf80db43b',
-              'Set up the Orca CLI and agent skill so agents can coordinate through Orca.'
+              'Set up the Kairo CLI and agent skill so agents can coordinate through Kairo.'
             )}
           </p>
         </div>

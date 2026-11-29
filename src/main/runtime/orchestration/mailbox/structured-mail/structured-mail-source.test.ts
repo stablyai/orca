@@ -64,12 +64,12 @@ describe('structured mail conversation routing', () => {
     }
   )
 
-  it('keeps mail from an Orca-started Dispatch in Orca', () => {
+  it('keeps mail from a Kairo-started Dispatch in Kairo', () => {
     expect(deliveredAfter('failed')).toBe(false)
   })
 })
 
-it("sends the owner's answer to an item question a thread asked back to that thread, and only Orca's item mail", () => {
+it("sends the owner's answer to an item question a thread asked back to that thread, and only Kairo's item mail", () => {
   const db = new OrchestrationDb(':memory:')
   const asker = 'orca_session_id:11111111-1111-4111-8111-111111111111'
   const other = 'orca_session_id:22222222-2222-4222-8222-222222222222'

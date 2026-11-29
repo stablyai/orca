@@ -58,7 +58,7 @@ describe('PluginFrameView tab-drag passthrough', () => {
     expect(frame.style.pointerEvents).toBe('')
   })
 
-  it('leaves native drags (Orca file paths) to the plugin frame', () => {
+  it('leaves native drags (Kairo file paths) to the plugin frame', () => {
     const frame = renderFrame(null)
 
     act(() => setWebviewsDragPassthrough(true))

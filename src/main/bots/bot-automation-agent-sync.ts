@@ -21,7 +21,7 @@ function withoutUnreadableSetup<A extends BotAutomationAgent>(automation: A): A 
     return automation
   }
   console.warn(
-    `[bots] automation ${automation.id} named an agent setup this Orca can't run; it runs on its bot's agent now`
+    `[bots] automation ${automation.id} named an agent setup this Kairo can't run; it runs on its bot's agent now`
   )
   const { agentSetup: _dropped, ...bot } = target
   return { ...automation, bot }

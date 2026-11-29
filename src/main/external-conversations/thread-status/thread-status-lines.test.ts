@@ -17,7 +17,7 @@ const ended = (extra: Record<string, unknown>) => ({
 })
 
 describe('threadLinesOf', () => {
-  it("tells Orca's own status replies from every other reply", () => {
+  it("tells Kairo's own status replies from every other reply", () => {
     const reply = (replyId: string) => ({ v: 1, replyId, conversation, turnId: 1, text: 'x' })
     expect(threadLinesOf('/v1/connector/replies', reply('status-abc'), OK).lines).toEqual([
       { conversation, kind: 'host', replyId: 'status-abc' }
@@ -41,7 +41,7 @@ describe('threadLinesOf', () => {
       { kind: 'reply', conversation, outcome: 'quiet' },
       ended({ stateOnly: true, lastAssistantMessage: 'x', origin: 'delivery' }),
       ended({ origin: 'delivery' }),
-      ended({ lastAssistantMessage: 'Typed in Orca.', origin: 'local' }),
+      ended({ lastAssistantMessage: 'Typed in Kairo.', origin: 'local' }),
       { kind: 'prompt', conversation, prompt: { promptId: 'p2', raisedBy: 'orca' } },
       { kind: 'prompt', conversation, prompt: { promptId: 'p3' }, answered: true },
       { kind: 'workers', conversation, paneKey: 'pane', running: true }

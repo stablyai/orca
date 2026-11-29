@@ -219,7 +219,7 @@ function requestTurn(record: BotRequestActsFor, steered: boolean, ownerOpened = 
 }
 
 // Hardcoded: whom a turn on a chat Dana started acts for, as Slack actions and owner writes read it.
-describe('a turn the owner typed in Orca', () => {
+describe('a turn the owner typed in Kairo', () => {
   it('acts for the owner though the chat acts for a teammate', () => {
     expect(chat([typed, OWNER_SEND])).toEqual({ owner: true, line: null })
   })
@@ -263,7 +263,7 @@ describe('a turn the owner typed in Orca', () => {
     expect(chat([{ ...typed, memorySource: 'Webhook deploys' }, { origin: 'host' }])).toEqual(dana)
   })
 
-  it('never acts for the owner when a device Orca can’t place as the owner typed in the turn', () => {
+  it('never acts for the owner when a device Kairo can’t place as the owner typed in the turn', () => {
     const notOwner = { owner: false, line: null }
     const otherAccount = {
       ...message,
@@ -334,11 +334,11 @@ describe('a turn the owner typed in Orca', () => {
     // The receiving bot reads who asked as someone Orca can't name, never its owner; a mixed turn
     // keeps the owner it knows.
     const turn = readChat(OWNER_ACTS_FOR, typed, [[unclaimed, OWNER_SEND]])
-    expect(turn.askedBy.map(botRequestAskerLabel)).toEqual(['someone Orca cannot name'])
+    expect(turn.askedBy.map(botRequestAskerLabel)).toEqual(['someone Kairo cannot name'])
     const mixed = readChat(OWNER_ACTS_FOR, typed, [[typed, OWNER_SEND, [unclaimed]]])
     expect(mixed.askedBy.map(botRequestAskerLabel)).toEqual([
       'your owner',
-      'someone Orca cannot name'
+      'someone Kairo cannot name'
     ])
     // The owner's own turn sends the owner's request, as before.
     expect(requestAskersOf(readChat(OWNER_ACTS_FOR, typed, [[typed, OWNER_SEND]]))).toEqual([
@@ -352,13 +352,13 @@ describe('a turn the owner typed in Orca', () => {
     expect(turnActsForOwner(asked)).toBe(false)
     expect(asked.askedBy.map(botRequestAskerLabel)).toEqual([
       'your owner',
-      'someone Orca cannot name'
+      'someone Kairo cannot name'
     ])
     // The owner's status asks for nothing: beside the device, only the device asked for work.
     const status = { askers: [...OWNER_ACTS_FOR], wantsNothing: true as const }
     const informed = requestTurn(status, true)
     expect(turnActsForOwner(informed)).toBe(false)
-    expect(informed.askedBy.map(botRequestAskerLabel)).toEqual(['someone Orca cannot name'])
+    expect(informed.askedBy.map(botRequestAskerLabel)).toEqual(['someone Kairo cannot name'])
     // So a question that turn sends tells the bot it asks that the device asked, never the owner.
     const view = botRequestView(
       {
@@ -375,7 +375,7 @@ describe('a turn the owner typed in Orca', () => {
       },
       'm1'
     )
-    expect(view.for).toBe('someone Orca cannot name')
+    expect(view.for).toBe('someone Kairo cannot name')
     // The status alone still reads as the owner's, and acts for them.
     const statusAlone = requestTurn(status, false)
     expect(statusAlone.askedBy.map(botRequestAskerLabel)).toEqual(['your owner'])
@@ -386,7 +386,7 @@ describe('a turn the owner typed in Orca', () => {
     expect(turnActsForOwner(ownerAndDevice)).toBe(false)
     expect(ownerAndDevice.askedBy.map(botRequestAskerLabel)).toEqual([
       'your owner',
-      'someone Orca cannot name'
+      'someone Kairo cannot name'
     ])
     // The owner's own message with the status, no device: the owner asked, and it acts for them.
     const ownerAlone = requestTurn(status, false, true)

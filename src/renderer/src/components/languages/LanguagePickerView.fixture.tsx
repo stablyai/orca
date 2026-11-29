@@ -102,9 +102,6 @@ const base: LanguagePickerViewProps = {
   error: null,
   switchBackTo: null,
   onSwitchBack: noop,
-  requesting: false,
-  onRequest: noop,
-  onRequestBack: noop,
   onManagePlugins: noop,
   onDone: noop
 }
@@ -240,13 +237,8 @@ export const onboarding = picker({
 export const webClient = picker({
   catalogSupported: false,
   community: [],
-  onRequest: undefined,
   onManagePlugins: undefined
 })
-
-export const requestForm = picker({ requesting: true })
-
-export const requestFormPrefilled = picker({ requesting: true, requestDraft: 'klingon' })
 
 export const narrow = picker(devicePinned({ ebbop: { needsInstall: true } }), { width: 452 })
 

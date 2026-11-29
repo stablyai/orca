@@ -28,7 +28,7 @@ export const pairedServerOpenText = {
   unpaired: (agent?: string) =>
     translate(
       'auto.lib.activateAiVaultStructuredSession.pairedServerUnpaired',
-      "{{agent}} runs on a computer this Orca is no longer paired with, so it can't open it.",
+      "{{agent}} runs on a computer this Kairo is no longer paired with, so it can't open it.",
       {
         agent:
           agent || translate('auto.lib.activateAiVaultStructuredSession.thisAgent', 'This agent')
@@ -37,7 +37,7 @@ export const pairedServerOpenText = {
   unreachable: (server: string, agent?: string) =>
     translate(
       'auto.lib.activateAiVaultStructuredSession.pairedServerUnreachable',
-      "Orca couldn't reach {{server}} to open {{agent}}.",
+      "Kairo couldn't reach {{server}} to open {{agent}}.",
       {
         server,
         agent: agent || translate('auto.lib.activateAiVaultStructuredSession.theAgent', 'the agent')
@@ -56,7 +56,7 @@ export const pairedServerOpenText = {
   elsewhere: (server: string, agent?: string) =>
     translate(
       'auto.lib.activateAiVaultStructuredSession.pairedServerElsewhere',
-      "{{agent}} runs on a computer paired with {{server}}, not with this one, so Orca can't open it here.",
+      "{{agent}} runs on a computer paired with {{server}}, not with this one, so Kairo can't open it here.",
       {
         server,
         agent:

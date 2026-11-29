@@ -25,7 +25,7 @@ export const BOT_ACCESS_METHODS = [
     permission: 'workspace',
     params: BotAccessDecide,
     handler: async (params, context) => {
-      ownerOnly(context, 'Only your owner answers access requests, in Orca.')
+      ownerOnly(context, 'Only your owner answers access requests, in Kairo.')
       const { runtime, pairedDeviceId } = context
       const result = await decideHostAccessRequest(
         accessHost(runtime),

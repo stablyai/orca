@@ -72,7 +72,7 @@ it.each([
   )
 })
 
-it("resumes chats Orca's retired server started on agy, where they are", () => {
+it("resumes chats Kairo's retired server started on agy, where they are", () => {
   const server = { variable: 'GEMINI_HOME', path: '/data/antigravity-chat' }
   expect(args(server)).toEqual([
     'acp',

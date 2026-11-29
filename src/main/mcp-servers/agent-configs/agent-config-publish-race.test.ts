@@ -100,7 +100,7 @@ it('leaves a config alone on a drive without hard links', async () => {
   expect(readdirSync(join(home, '.codex')).sort()).toEqual(['config.toml', 'config.toml.bak'])
 })
 
-it('puts back a config Orca held aside when it quit mid-publish', async () => {
+it('puts back a config Kairo held aside when it quit mid-publish', async () => {
   const config = join(home, 'mcp.json')
   writeFileSync(`${config}.orca-publishing`, '{ "mcpServers": { "mine": { "command": "m" } } }')
 

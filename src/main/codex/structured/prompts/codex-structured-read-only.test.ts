@@ -45,7 +45,7 @@ describe('a read-only Codex session', () => {
   it("refuses a tidy-up even a look's allowed read", () => {
     const { connection } = answer(
       CODEX_COMMAND_APPROVAL_METHOD,
-      { command: `/bin/zsh -lc 'orca slack read slack:T1:C1'` },
+      { command: `/bin/zsh -lc 'kairo slack read slack:T1:C1'` },
       'reply-only'
     )
     expect(connection.respond).toHaveBeenCalledWith(7, { decision: 'decline' })

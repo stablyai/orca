@@ -233,8 +233,8 @@ function withConversationNote(
   const note = !bound
     ? null
     : bound.answersThere
-      ? `[Orca: your final message and \`${cliCommand} bot reply\` (with any files) go to ${bound.place}.]`
-      : `[Orca: this mail did not come from ${bound.place}, so your final message stays in Orca.]`
+      ? `[Kairo: your final message and \`${cliCommand} bot reply\` (with any files) go to ${bound.place}.]`
+      : `[Kairo: this mail did not come from ${bound.place}, so your final message stays in Kairo.]`
   return [{ type: 'text', text: note ? `${text}\n\n${note}` : text }]
 }
 

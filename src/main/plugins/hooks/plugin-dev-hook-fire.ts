@@ -41,7 +41,7 @@ export async function firePluginDevHook(input: {
   const { service, event } = input
   assertPluginSystemEnabled(service)
   if (!isPluginHookName(event)) {
-    throw refuse(`${event} is not an Orca plugin hook.`, [
+    throw refuse(`${event} is not a Kairo plugin hook.`, [
       `Pass one of: ${PLUGIN_HOOK_NAMES.join(', ')}.`
     ])
   }
@@ -52,7 +52,7 @@ export async function firePluginDevHook(input: {
   )
   if (isInvalidDiscoveredPlugin(plugin) || !service.eventDelivery.isRuntimeApproved(plugin)) {
     throw refuse(`${plugin.pluginKey} is not a valid, approved and enabled plugin.`, [
-      'Run `orca plugin dev load <dir>` and approve it with `--approve`.'
+      'Run `kairo plugin dev load <dir>` and approve it with `--approve`.'
     ])
   }
   if (!plugin.manifest.main || !plugin.manifest.contributes.hooks.some((h) => h.event === event)) {

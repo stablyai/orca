@@ -249,15 +249,13 @@ function BotGitHubSetupFlow({
           <div className="space-y-4">
             <div className="space-y-2">
               <p className="text-sm">
-                {t(
-                  'bots.github.connect.pickRepositories',
-                  'Sign in and choose which repositories {{name}} can work in.',
-                  { name: bot.name }
-                )}
+                {t('bots.github.connect.pickRepositories', 'Choose repositories for {{name}}.', {
+                  name: bot.name
+                })}
               </p>
               <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Lock className="size-3.5 shrink-0" />
-                {t('bots.github.connect.readsOnly', 'Orca only reads your GitHub username and id.')}
+                {t('bots.github.connect.readsOnly', 'Kairo reads your GitHub username and id.')}
               </p>
             </div>
             {step.error ? (
@@ -288,11 +286,11 @@ function BotGitHubSetupFlow({
               {step.requested
                 ? t(
                     'bots.github.connect.requested',
-                    'An owner of the organization has been asked to approve the Orca app.'
+                    'An owner of the organization has been asked to approve the Kairo app.'
                   )
                 : t(
                     'bots.github.connect.notInstalled',
-                    'The Orca app is not on any of your repositories yet.'
+                    'The Kairo app is not on any of your repositories yet.'
                   )}
             </p>
             {trip.inSystemBrowser ? (

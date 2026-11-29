@@ -27,7 +27,7 @@ it('names the lost pairing without calling a server this desktop no longer pairs
   expect(open).not.toHaveBeenCalled()
   expect(result).toEqual({ kind: 'failed', failure: { reason: 'unknown', beforeEffects: true } })
   expect(toast.error).toHaveBeenCalledWith(
-    "Worker runs on a computer this Orca is no longer paired with, so it can't open it."
+    "Worker runs on a computer this Kairo is no longer paired with, so it can't open it."
   )
 })
 
@@ -48,7 +48,7 @@ it('settles a call to the server that throws, naming the server', async () => {
     expect.anything()
   )
   expect(result).toEqual({ kind: 'failed', failure: { reason: 'unknown', beforeEffects: true } })
-  expect(toast.error).toHaveBeenCalledWith("Orca couldn't reach windows 2 to open Worker.")
+  expect(toast.error).toHaveBeenCalledWith("Kairo couldn't reach windows 2 to open Worker.")
 })
 
 // The server answered that it has no such worker: say so naming it, not the generic "can't find" text.

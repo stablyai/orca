@@ -126,7 +126,7 @@ export function readEnvironmentStoreRecords(
 function invalidEnvironmentStoreError(path: string): RuntimeEnvironmentStoreError {
   return new RuntimeEnvironmentStoreError(
     'runtime_error',
-    `Could not read Orca environments at ${path}; the file is invalid.`
+    `Could not read Kairo environments at ${path}; the file is invalid.`
   )
 }
 

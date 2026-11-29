@@ -85,7 +85,7 @@ describe('the window a person’s Stop decides a failure in', () => {
     })
   })
 
-  it('never applies to Orca’s own stops', () => {
+  it('never applies to Kairo’s own stops', () => {
     for (const reason of ['host-stop', 'evict', 'context-clear'] as const) {
       expect(written(failedAt(NOW + 1_000), { reason })).toMatchObject({ outcome: 'failure' })
     }

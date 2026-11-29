@@ -55,15 +55,15 @@ export async function continueWorkerStartInBackground(
     ...(args.warning ? { warning: args.warning } : {}),
     residualResources: [],
     nextCommands: [
-      `orca orchestration worker-show --dispatch ${dispatchId} --json`,
-      `orca terminal read --terminal ${screenHandle} --screen`,
-      `orca orchestration worker-stop --dispatch ${dispatchId} --json`
+      `kairo orchestration worker-show --dispatch ${dispatchId} --json`,
+      `kairo terminal read --terminal ${screenHandle} --screen`,
+      `kairo orchestration worker-stop --dispatch ${dispatchId} --json`
     ],
     next: args.waitForStructuredSetup
-      ? `Worker ${terminalHandle} (Dispatch ${dispatchId}) is live, but its Setup is still running. Orca sends the task once Setup finishes, waiting up to ${durationText(SETUP_WAIT_GATE_MAX_MS)} for Setup and then up to ${agentStartCeilingText()} for its agent to start, and you're told when it reports; if Setup fails or runs past that, the start fails and you're told then. Carry on with other work or end your turn; starting this task again would run it twice.`
+      ? `Worker ${terminalHandle} (Dispatch ${dispatchId}) is live, but its Setup is still running. Kairo sends the task once Setup finishes, waiting up to ${durationText(SETUP_WAIT_GATE_MAX_MS)} for Setup and then up to ${agentStartCeilingText()} for its agent to start, and you're told when it reports; if Setup fails or runs past that, the start fails and you're told then. Carry on with other work or end your turn; starting this task again would run it twice.`
       : blockedReason
-        ? `Worker ${terminalHandle} (Dispatch ${dispatchId}) is live, but its agent is waiting on a screen only a person can answer (${blockedReason}); you'll get a separate message with that screen. Orca types the task in once the agent is ready, and fails the start if it isn't ready ${by}. Carry on with other work or end your turn; a new start would stop at the same screen.`
-        : `Worker ${terminalHandle} (Dispatch ${dispatchId}) is live, but its agent isn't ready yet. Orca types the task in once it is, and you're told when it reports; if it isn't ready ${by}, the start fails and you're told then. Carry on with other work or end your turn; starting this task again would run it twice. If you think this launch has hung, because its screen (\`orca terminal read --terminal ${terminalHandle} --screen\`) shows something a fresh start would fix, stop it with \`orca orchestration worker-stop --dispatch ${dispatchId}\` and retry it with \`orca orchestration worker-start --task ${args.taskId} --retry-of ${dispatchId}\`.`
+        ? `Worker ${terminalHandle} (Dispatch ${dispatchId}) is live, but its agent is waiting on a screen only a person can answer (${blockedReason}); you'll get a separate message with that screen. Kairo types the task in once the agent is ready, and fails the start if it isn't ready ${by}. Carry on with other work or end your turn; a new start would stop at the same screen.`
+        : `Worker ${terminalHandle} (Dispatch ${dispatchId}) is live, but its agent isn't ready yet. Kairo types the task in once it is, and you're told when it reports; if it isn't ready ${by}, the start fails and you're told then. Carry on with other work or end your turn; starting this task again would run it twice. If you think this launch has hung, because its screen (\`kairo terminal read --terminal ${terminalHandle} --screen\`) shows something a fresh start would fix, stop it with \`kairo orchestration worker-stop --dispatch ${dispatchId}\` and retry it with \`kairo orchestration worker-start --task ${args.taskId} --retry-of ${dispatchId}\`.`
   }
 }
 

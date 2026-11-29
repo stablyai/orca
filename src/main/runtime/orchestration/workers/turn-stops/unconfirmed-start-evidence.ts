@@ -42,7 +42,7 @@ export function describeWithheldContinue(
   hold: RuntimeTerminalPromptSubmitHold
 ): UnconfirmedStartEvidence {
   return {
-    lines: [`Orca held the Enter: ${describeHold(hold)}.`],
+    lines: [`Kairo held the Enter: ${describeHold(hold)}.`],
     withheld: true,
     continuePrompt: true
   }
@@ -54,7 +54,7 @@ export const SUBMIT_WITHHELD_STAGE = 'submit_withheld'
 /** A withheld start reported after a restart: its delivery record is gone, its stage is not. */
 export const WITHHELD_AFTER_RESTART_EVIDENCE: UnconfirmedStartEvidence = {
   lines: [
-    'Orca typed the brief but did not press Enter: a dialog showed on its screen, or someone typed into its terminal.'
+    'Kairo typed the brief but did not press Enter: a dialog showed on its screen, or someone typed into its terminal.'
   ],
   withheld: true
 }
@@ -68,7 +68,7 @@ export function describeUnconfirmedStartEvidence(
   if (!submit) {
     return undefined
   }
-  const typed = `Orca typed the brief ${seconds(submit.pastedAt - delivery.readyAt)} after the agent was ready`
+  const typed = `Kairo typed the brief ${seconds(submit.pastedAt - delivery.readyAt)} after the agent was ready`
   if ('withheldFor' in submit) {
     if (aftermath?.processReplaced) {
       // The dialog was the old process's; the new one's screen decides what Enter does now.
@@ -105,7 +105,7 @@ function describeAftermath(aftermath: AgentPromptAftermath, enteredAt: number): 
   const report = aftermath.lastReport
   const last = report
     ? `its last status report was ${REPORT_WORDS[report.status]}, ${seconds(Math.abs(report.at - enteredAt))} ${report.at < enteredAt ? 'before' : 'after'} the Enter`
-    : 'Orca has seen no status report from it'
+    : 'Kairo has seen no status report from it'
   return `Since the Enter, ${seen}; ${last}.`
 }
 

@@ -94,7 +94,7 @@ export function admitBackendPortRequest(
   const { sender, senderFrame } = event
   const role = senderFrame && senderFrame === sender.mainFrame && backendDocumentRole(sender)
   if (!senderFrame || !role) {
-    throw new Error('This document cannot connect to Orca.')
+    throw new Error('This document cannot connect to Kairo.')
   }
   return { sender, senderFrame, role, token, purpose }
 }
@@ -222,7 +222,7 @@ export async function handleBackendPortRequest(
     deps.onDocumentRetired
   )
   if (!deps.isDesiredRunning()) {
-    throw new Error('Orca is shutting down.')
+    throw new Error('Kairo is shutting down.')
   }
   const { ready, child } = deps.acquireReady(admitted.purpose)
   if (!ready) {
@@ -239,7 +239,7 @@ export async function handleBackendPortRequest(
     sender.isDestroyed() ||
     sender.mainFrame !== senderFrame
   ) {
-    throw new Error('The document was replaced before Orca connected.')
+    throw new Error('The document was replaced before Kairo connected.')
   }
   deliverBackendDocumentPort(child, document, incarnation)
   return document.token

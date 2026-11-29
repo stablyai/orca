@@ -55,7 +55,7 @@ export class CdpBridgeState {
     if (tabs.length === 0) {
       throw new BrowserError(
         'browser_no_tab',
-        'No browser tab is open. Use the Orca UI to open a browser tab first.'
+        'No browser tab is open. Use the Kairo UI to open a browser tab first.'
       )
     }
     if (tabs.length === 1) {

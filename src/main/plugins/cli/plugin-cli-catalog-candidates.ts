@@ -68,8 +68,8 @@ export function matchesCatalogSelector(
 
 function catalogNextSteps(): string[] {
   return [
-    '`orca plugin catalog list` shows the catalogs on this Orca host.',
-    'Install straight from the repository instead: `orca plugin install <owner>/<repo>`.'
+    '`kairo plugin catalog list` shows the catalogs on this Kairo host.',
+    'Install straight from the repository instead: `kairo plugin install <owner>/<repo>`.'
   ]
 }
 
@@ -85,11 +85,11 @@ async function findListing(
   if (selector && allowed.length === 0) {
     throw new PluginCliError(
       PLUGIN_NOT_FOUND_CODE,
-      `No catalog on this Orca host matches ${selector}.`,
+      `No catalog on this Kairo host matches ${selector}.`,
       {
         catalog: selector,
         nextSteps: [
-          '`orca plugin catalog list` shows the catalogs; `orca plugin catalog add <url>` adds one.'
+          '`kairo plugin catalog list` shows the catalogs; `kairo plugin catalog add <url>` adds one.'
         ]
       }
     )
@@ -127,7 +127,7 @@ async function findListing(
   if (!listing || !state) {
     throw new PluginCliError(
       PLUGIN_NOT_FOUND_CODE,
-      `No catalog on this Orca host lists ${pluginKey}.`,
+      `No catalog on this Kairo host lists ${pluginKey}.`,
       { pluginKey, nextSteps: catalogNextSteps() }
     )
   }
@@ -146,7 +146,7 @@ function candidateFromPreview(
       PLUGIN_BLOCKED_CODE,
       preview.blockedByKillList.team
         ? preview.blockedByKillList.reason
-        : `${preview.pluginKey} is blocked by Orca's safety list: ${preview.blockedByKillList.reason}`,
+        : `${preview.pluginKey} is blocked by Kairo's safety list: ${preview.blockedByKillList.reason}`,
       {
         pluginKey: preview.pluginKey,
         nextSteps: ['Do not try to install this plugin another way.']
@@ -224,11 +224,11 @@ export async function catalogUpdateCandidate(
     if (settleDropped) {
       return {
         status: 'pinned',
-        reason: 'Its catalog was removed from this Orca host, so it no longer updates.'
+        reason: 'Its catalog was removed from this Kairo host, so it no longer updates.'
       }
     }
     throw installFailed(
-      `${entry.pluginKey} was installed from a catalog that is no longer on this Orca host.`,
+      `${entry.pluginKey} was installed from a catalog that is no longer on this Kairo host.`,
       { pluginKey: entry.pluginKey }
     )
   }

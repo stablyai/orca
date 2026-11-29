@@ -150,7 +150,7 @@ export function BotTidyUpSection({
                   </>
                 ) : null}
                 <br />
-                {t('settings.bots.tidyUp.whileRunning', 'Orca must be running on this computer.')}
+                {t('settings.bots.tidyUp.whileRunning', 'Kairo must be running on this computer.')}
               </>
             }
             control={

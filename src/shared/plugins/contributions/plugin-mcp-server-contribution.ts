@@ -64,7 +64,7 @@ export const pluginMcpServerContributionSchema = z
   })
   .meta({
     id: 'McpServerContribution',
-    description: 'An MCP server Orca offers to the agents it launches, beside the user’s own.'
+    description: 'An MCP server Kairo offers to the agents it launches, beside the user’s own.'
   })
 
 export type PluginMcpServerContribution = z.infer<typeof pluginMcpServerContributionSchema>

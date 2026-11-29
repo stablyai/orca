@@ -47,7 +47,7 @@ export function getFishXdgDataDirsLaunchEnv(
 // Scope temporary variables to the function; only the restored env and hooks should survive.
 // Wait for fish_prompt so user-defined functions and PATH changes take precedence.
 export function getFishVendorConfSnippet(): string {
-  return `# Orca-generated. Loaded only because Orca put this directory on
+  return `# Kairo-generated. Loaded only because Kairo put this directory on
 # XDG_DATA_DIRS for one fish launch; the first thing it does is take it off.
 function __orca_fish_xdg_handoff
     set -q ${FISH_XDG_DATA_DIRS_PREFIX_ENV}; or return 0

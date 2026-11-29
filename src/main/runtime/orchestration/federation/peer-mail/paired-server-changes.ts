@@ -19,7 +19,7 @@ export function settleRemovedPairedServer(
   environmentId: string,
   serverName: string
 ): void {
-  const reason = `${serverName} was removed from this Orca's paired servers.`
+  const reason = `${serverName} was removed from this Kairo's paired servers.`
   closeRemoteRunLinksOfRemovedServer(db, environmentId, reason, (handle, type) =>
     runtime.notifyMessageArrived(handle, type)
   )

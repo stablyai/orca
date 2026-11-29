@@ -52,7 +52,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe("Orca's tool relay", () => {
+describe("Kairo's tool relay", () => {
   it("passes every other header both ways, the saved ones win, and the agent's token stays behind", async () => {
     const tool = await upstream((_seen, res) => {
       res.writeHead(200, {
@@ -161,7 +161,7 @@ describe("Orca's tool relay", () => {
     expect(tool.seen).toHaveLength(0)
   })
 
-  it('refuses a token from before Orca restarted', async () => {
+  it('refuses a token from before Kairo restarted', async () => {
     const tool = await upstream((_seen, res) => res.end('{}'))
     const bot = await botWith(tool.url)
     relay.close()

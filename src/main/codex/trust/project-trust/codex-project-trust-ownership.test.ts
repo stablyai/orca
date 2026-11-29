@@ -82,7 +82,7 @@ describe('Orca-created project trust lifecycle', () => {
     return JSON.parse(readFileSync(ledgerPath, 'utf-8')).created
   }
 
-  it('removes the tables Orca created for a removed worktree, per account, and keeps other paths', async () => {
+  it('removes the tables Kairo created for a removed worktree, per account, and keeps other paths', async () => {
     await markCodexProjectTrusted(PROJECT, [managedConfigPath, accountConfigPath])
     await markCodexProjectTrusted(OTHER, [managedConfigPath])
     expect(readFileSync(managedConfigPath, 'utf-8')).toContain(`[projects."${PROJECT}"]`)
@@ -98,7 +98,7 @@ describe('Orca-created project trust lifecycle', () => {
     expect(readFileSync(managedConfigPath, 'utf-8')).toContain(`[projects."${OTHER}"]`)
   })
 
-  it('keeps a table that existed at the path before Orca wrote it', async () => {
+  it('keeps a table that existed at the path before Kairo wrote it', async () => {
     const userTable = [`[projects."${PROJECT}"]`, 'trust_level = "untrusted"', ''].join('\n')
     writeFileSync(managedConfigPath, userTable)
     writeFileSync(accountConfigPath, userTable)
@@ -117,7 +117,7 @@ describe('Orca-created project trust lifecycle', () => {
     )
   })
 
-  it('does not delete a table the user replaced after Orca created the original', async () => {
+  it('does not delete a table the user replaced after Kairo created the original', async () => {
     await markCodexProjectTrusted(PROJECT, [managedConfigPath])
     const replacement = [
       `[projects."${PROJECT}"]`,

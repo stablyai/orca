@@ -204,7 +204,7 @@ export type BotMentionChat =
 const REFUSED: Record<BotMentionChatRefusal, string> = {
   ended: 'it was closed',
   'other-host': 'it runs on another computer',
-  unverifiable: "Orca can't confirm it can take messages",
+  unverifiable: "Kairo can't confirm it can take messages",
   'not-its-chat': "it isn't one of this bot's chats",
   self: 'it is this chat'
 }
@@ -249,7 +249,7 @@ export function botMentionContext(
         : `${BOT_ADDRESS_PREFIX}${id}`
     const about = purpose ? inert(purpose) : ''
     const where = server ? ` on their computer ${JSON.stringify(inert(server.name))}` : ''
-    const who = `${shown} is the user's Orca bot${where}${about ? ` (${JSON.stringify(about)})` : ''}.`
+    const who = `${shown} is the user's Kairo bot${where}${about ? ` (${JSON.stringify(about)})` : ''}.`
     if (!chat) {
       return `${who} To ask it, run \`kairo orchestration send ${botSendTarget(address, server)} --type question|handoff --subject … --body …\`; don't message it unless asked.`
     }

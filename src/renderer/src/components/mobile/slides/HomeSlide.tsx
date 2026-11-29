@@ -33,7 +33,7 @@ export function HomeSlide({ tapping }: { tapping: boolean }): React.JSX.Element 
         <div className="mp-app-brand">
           <OrcaLogo />
           <span className="mp-app-brand-name">
-            {t('auto.components.mobile.slides.HomeSlide.5d94e8ddcc', 'Orca')}
+            {t('auto.components.mobile.slides.HomeSlide.5d94e8ddcc', 'Kairo')}
           </span>
         </div>
         <button

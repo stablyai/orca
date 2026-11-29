@@ -123,7 +123,7 @@ function GitHubLoginRow({
         {installUrl ? (
           <p className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
             <span className={STATUS_DOT_CLASSES.attention} aria-hidden />
-            {t('settings.bots.githubStatus.notInstalled', 'Orca not installed')}
+            {t('settings.bots.githubStatus.notInstalled', 'Kairo not installed')}
           </p>
         ) : (
           <p className="truncate text-xs text-muted-foreground">
@@ -254,7 +254,7 @@ export function GitHubAccountSettings({
           {isPairedWebClientWindow()
             ? t(
                 'bots.github.account.linkFromApp',
-                'Link GitHub from Orca on a computer paired to {{host}}.',
+                'Link GitHub from Kairo on a computer paired to {{host}}.',
                 { host: hostName ?? '' }
               )
             : t(

@@ -1,12 +1,12 @@
 /** Hover-label placement that keeps clear of Orca's palette; pasted into the overlay script's scope. */
-export const GRAB_GUEST_LABEL_PLACEMENT_SCRIPT = `  // Where Orca's annotate palette covers the page, in the page frame's pixels (see setLabelAvoidArea).
+export const GRAB_GUEST_LABEL_PLACEMENT_SCRIPT = `  // Where Kairo's annotate palette covers the page, in the page frame's pixels (see setLabelAvoidArea).
   var labelAvoidArea = null;
   var LABEL_SPACE = 28;
 
   function labelAvoidRect() {
     var area = labelAvoidArea;
     if (!area) return null;
-    // Orca measures in its own pixels; the page's differ by its zoom (and any device emulation scale).
+    // Kairo measures in its own pixels; the page's differ by its zoom (and any device emulation scale).
     var sx = window.innerWidth / area.frameWidth;
     var sy = window.innerHeight / area.frameHeight;
     return {

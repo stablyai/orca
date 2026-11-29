@@ -47,7 +47,7 @@ async function assertServerStreamForwardable(environmentId: string): Promise<voi
     throw new Error(
       translate(
         'auto.lib.simulator.runtime.emulatorRuntimeAttach.updateServer',
-        "Couldn't show {{host}}'s simulator here. Update Orca on {{host}} and try again.",
+        "Couldn't show {{host}}'s simulator here. Update Kairo on {{host}} and try again.",
         { host: serverLabel(environmentId) }
       )
     )

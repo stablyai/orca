@@ -64,13 +64,13 @@ export function ShareSkillsSettingsPane(): React.JSX.Element {
         title={t('auto.components.settings.shareSkills.linkTitle', 'Unlisted skill links')}
         description={t(
           'auto.components.settings.shareSkills.linkDescription',
-          'Shared bundles are not searchable or listed in Orca. The link is the credential, so send it only to people you trust.'
+          'Shared bundles are not searchable or listed in Kairo. The link is the credential, so send it only to people you trust.'
         )}
       >
         <SettingsSwitchRow
           label={t(
             'auto.components.settings.shareSkills.allowAgentPublishing',
-            'Allow agents and the Orca CLI to publish skill links'
+            'Allow agents and the Kairo CLI to publish skill links'
           )}
           description={
             isWebClient
@@ -110,7 +110,7 @@ export function ShareSkillsSettingsPane(): React.JSX.Element {
                 {isWebClient
                   ? t(
                       'auto.components.settings.shareSkills.signInWebDescription',
-                      'Publishing and link management are available in the Orca desktop app.'
+                      'Publishing and link management are available in the Kairo desktop app.'
                     )
                   : t(
                       'auto.components.settings.shareSkills.signInDescription',

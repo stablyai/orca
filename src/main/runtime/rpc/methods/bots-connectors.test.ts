@@ -44,8 +44,8 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe('orca bot connectors', () => {
-  it('names the computer gh is signed out on, unless it is the one with Orca open', async () => {
+describe('kairo bot connectors', () => {
+  it('names the computer gh is signed out on, unless it is the one with Kairo open', async () => {
     expect(await gitHubLine(true)).toBe(
       'GitHub: `gh`, as your owner. gh is signed out on m4-air. Ask your owner to run `gh auth login` on m4-air.'
     )
@@ -63,7 +63,7 @@ describe('orca bot connectors', () => {
       stderr: ''
     })
     expect(await gitHubLine(false)).toBe(
-      "GitHub: `gh`, as your owner. Orca couldn't read gh's sign-in on this computer; `gh auth status` shows it."
+      "GitHub: `gh`, as your owner. Kairo couldn't read gh's sign-in on this computer; `gh auth status` shows it."
     )
   })
 })

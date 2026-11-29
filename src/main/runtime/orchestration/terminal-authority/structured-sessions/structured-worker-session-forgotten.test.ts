@@ -59,12 +59,12 @@ it.each([
   { name: 'open on the host', store: { open: true }, forgotten: false },
   { name: 'read from a newer build', store: { readOnly: true }, forgotten: false },
   {
-    name: 'gone while an older Orca journal may still add it',
+    name: 'gone while an older Kairo journal may still add it',
     store: { olderOrcaChats: 'unabsorbed' as const },
     forgotten: false
   },
   {
-    name: 'gone but the older Orca journal state is unreadable',
+    name: 'gone but the older Kairo journal state is unreadable',
     store: { olderOrcaChats: 'unreadable' as const },
     forgotten: false
   }

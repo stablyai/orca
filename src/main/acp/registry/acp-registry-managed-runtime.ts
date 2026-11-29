@@ -89,7 +89,7 @@ async function fetchRegistryPin(
     member !== managed.command(process.platform) ||
     !format
   ) {
-    console.warn(`[acp-registry] ${label} ${version} for ${key} is not one Orca can run`)
+    console.warn(`[acp-registry] ${label} ${version} for ${key} is not one Kairo can run`)
     return null
   }
   const [sha256, bytes] = await Promise.all([

@@ -91,7 +91,7 @@ it('sends a run prompt kept at restart once, straight from a cold start', async 
   expect(await chat.drafts()).toEqual([])
 })
 
-it('never sends a kept prompt once Orca is quitting', async () => {
+it('never sends a kept prompt once Kairo is quitting', async () => {
   const chat = await quitBeforeTheAgentGotIt()
   const quitting = new AbortController()
   quitting.abort()

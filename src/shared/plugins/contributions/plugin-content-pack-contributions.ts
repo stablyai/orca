@@ -50,7 +50,7 @@ export const pluginLanguagePackContributionSchema = lazyZodSchema(() =>
     .object({
       locale: pluginLocaleIdSchema.meta(
         pluginFieldDoc(
-          'BCP 47 locale the pack translates Orca into. Each locale appears once, ignoring case.',
+          'BCP 47 locale the pack translates Kairo into. Each locale appears once, ignoring case.',
           PLUGIN_SCHEMA_SINCE_V1,
           ['pt-BR']
         )
@@ -90,7 +90,7 @@ export const pluginKeybindingContributionSchema = lazyZodSchema(() =>
         .max(128)
         .meta(
           pluginFieldDoc(
-            'Key chord Orca recognizes, such as `Mod+Shift+K`. `Mod` is Cmd on macOS and Ctrl elsewhere. Each chord may be bound once on every platform.',
+            'Key chord Kairo recognizes, such as `Mod+Shift+K`. `Mod` is Cmd on macOS and Ctrl elsewhere. Each chord may be bound once on every platform.',
             PLUGIN_SCHEMA_SINCE_V1,
             ['Mod+Shift+K']
           )

@@ -51,7 +51,7 @@ async function updateBot(params: BotUpdateParams, context: RpcContext) {
   }
   const { members, addMembers: added, permissionMode } = params.updates
   if (members !== undefined || added !== undefined || permissionMode !== undefined) {
-    ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
+    ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Kairo.')
   }
   const bot = await context.runtime.bots.update(params.botId, params.updates)
   if (params.updates.skillProjects !== undefined) {

@@ -58,7 +58,7 @@ export async function sendPeerMail(args: {
   if (params.payload !== undefined) {
     throw new OrchestrationError(
       'invalid_argument',
-      '--on carries a subject and body; payload fields such as --task-id or --report-path name work on this Orca only. Nothing was sent.',
+      '--on carries a subject and body; payload fields such as --task-id or --report-path name work on this Kairo only. Nothing was sent.',
       NOTHING_SENT
     )
   }
@@ -86,7 +86,7 @@ export async function sendPeerMail(args: {
           {
             code: 'files_not_sent',
             recipient: to,
-            message: `${server.name}'s Orca needs an update to receive files, so the message went without them.`
+            message: `${server.name}'s Kairo needs an update to receive files, so the message went without them.`
           }
         ]
       : []

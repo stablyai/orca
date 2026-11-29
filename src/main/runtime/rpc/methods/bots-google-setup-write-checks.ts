@@ -83,7 +83,7 @@ export async function refuseClientDoneWithoutKey(
       applied(botId, 'owner', { action: 'key-missed' })
     }
     throw new InvalidArgumentError(
-      "Orca doesn't have this setup's key, so client isn't done. Your owner's card shows: Make a new key · Import a key file."
+      "Kairo doesn't have this setup's key, so client isn't done. Your owner's card shows: Make a new key · Import a key file."
     )
   }
 }
@@ -92,7 +92,7 @@ export async function refuseClientDoneWithoutKey(
 export function requireUnchangedRun(botId: string, checked: GoogleSetupRun | null): void {
   if (checked && googleSetupRuns().get(botId)?.id !== checked.id) {
     throw new InvalidArgumentError(
-      'This Google setup changed while Orca checked it. Run `orca bot google-setup show` and carry on from there.'
+      'This Google setup changed while Kairo checked it. Run `kairo bot google-setup show` and carry on from there.'
     )
   }
 }

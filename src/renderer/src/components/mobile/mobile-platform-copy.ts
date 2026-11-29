@@ -4,6 +4,7 @@ import type { Translate } from '@/i18n/use-translate'
 
 export type InstallCopy = { ctaLabel: string; url: string }
 
+// Orca Mobile is the upstream client that still speaks the pairing protocol until Orca mobile ships.
 export const ANDROID_INSTALL_GUIDE_URL = 'https://orca.dev/docs/android-apk'
 
 export function getInstallCopy(platform: Platform, t: Translate = translate): InstallCopy {

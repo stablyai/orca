@@ -40,7 +40,7 @@ function humanizePermission(permission: string): string {
     case 'keyboardLock':
       return 'permission to capture keyboard input'
     case 'openExternal':
-      return 'permission to open a link outside Orca'
+      return 'permission to open a link outside Kairo'
     case 'fileSystem':
       return 'access to your files or folders'
     case 'hid':
@@ -64,7 +64,7 @@ function humanizePermission(permission: string): string {
 
 export function formatPermissionNotice(event: BrowserPermissionDeniedEvent): string {
   const target = event.origin === 'unknown' ? 'this page' : event.origin
-  return `${target} asked for ${humanizePermission(event.permission)}, and Orca denied it.`
+  return `${target} asked for ${humanizePermission(event.permission)}, and Kairo denied it.`
 }
 
 export function formatPopupNotice(event: BrowserPopupEvent): string | null {
@@ -75,7 +75,7 @@ export function formatPopupNotice(event: BrowserPopupEvent): string | null {
   if (event.action === 'opened-external') {
     return `${target} opened a new window in your default browser.`
   }
-  return `${target} tried to open a popup Orca does not support here.`
+  return `${target} tried to open a popup Kairo does not support here.`
 }
 
 export function formatDownloadFinishedNotice(event: BrowserDownloadFinishedEvent): string {
@@ -148,13 +148,13 @@ export function formatLoadFailureDescription(
     if (reason === 'authority-invalid') {
       return t(
         'browser.loadFailure.certificateAuthorityInvalid',
-        "Orca doesn't trust the authority that issued the certificate for {{value0}}.",
+        "Kairo doesn't trust the authority that issued the certificate for {{value0}}.",
         { value0: host }
       )
     }
     return t(
       'browser.loadFailure.certificateVerificationFailed',
-      "Orca couldn't verify the certificate for {{value0}}.",
+      "Kairo couldn't verify the certificate for {{value0}}.",
       { value0: host }
     )
   }

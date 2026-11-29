@@ -65,7 +65,7 @@ async function openWindowsUninstaller(appPath: string | null): Promise<void> {
   const uninstaller =
     process.platform === 'win32' && appPath ? await findWindowsUninstaller(appPath) : null
   if (!appPath || !uninstaller) {
-    throw new Error('The Orca uninstaller was not found.')
+    throw new Error('The Kairo uninstaller was not found.')
   }
   const child = spawnDetachedWithoutInheritance({ program: uninstaller, args: [], cwd: appPath })
   child.unref()

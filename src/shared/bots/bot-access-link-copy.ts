@@ -8,5 +8,5 @@ export const BOT_ACCESS_LINK_COPY = {
   notHere:
     'This request is for a bot on another computer. Open the link on the computer that runs it.',
   // A phone's host without the routes: the owner's computer can still open it.
-  unsupportedFromPhone: 'Review this request in Orca on your computer.'
+  unsupportedFromPhone: 'Review this request in Kairo on your computer.'
 } as const

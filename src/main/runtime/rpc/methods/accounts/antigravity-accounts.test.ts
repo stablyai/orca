@@ -56,7 +56,7 @@ async function accounts() {
   return { ...native, a: id('a'), b: id('b') }
 }
 
-it("selecting another host account lists the host agy catalog again and leaves Orca's homes fresh", async () => {
+it("selecting another host account lists the host agy catalog again and leaves Kairo's homes fresh", async () => {
   const host = await accounts()
   agy.set('host', host.service)
   const [hostAgy] = antigravityHostCatalogFingerprints()

@@ -6,7 +6,7 @@ import type { AutomationRunUsage } from '../automations/history/automation-run'
 export const BACKEND_PORT_REQUEST = 'backend:connect'
 export const BACKEND_PORT_DELIVERY = 'backend:port'
 export const BACKEND_CONNECTION_CHANGED = 'backend:connectionChanged'
-export const BACKEND_UTILITY_PROCESS_NAME = 'Orca backend'
+export const BACKEND_UTILITY_PROCESS_NAME = 'Kairo backend'
 
 export type BackendConnectionPurpose = 'demand' | 'recovery'
 /** Main reports the renderer page a port serves; the document never names itself. */

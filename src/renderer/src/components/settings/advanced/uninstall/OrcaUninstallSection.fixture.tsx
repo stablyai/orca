@@ -52,7 +52,7 @@ function makeHost(kind: HostKind, state: OrcaUninstallEntryState): OrcaUninstall
 function makePlan(
   state: (part: string) => OrcaUninstallEntryState,
   installKind: OrcaUninstallInstallKind = 'mac-app',
-  otherOrcaBuildName: string | null = 'Orca RC',
+  otherOrcaBuildName: string | null = 'Kairo RC',
   hosts: readonly HostKind[] = ['connected']
 ): OrcaUninstallPlan {
   return {
@@ -76,7 +76,7 @@ function makePlan(
       detail: null
     },
     hookScripts: {
-      location: '~/.orca/agent-hooks',
+      location: '~/.kairo/agent-hooks',
       state: state('scripts'),
       detail: state('scripts') === 'kept-shared' ? 'Still used by codex.' : null
     },
@@ -151,7 +151,7 @@ export const expandedHostNotConnected = defineFixture({
   render: () => (
     <Frame
       value={model(
-        makePlan(() => 'present', 'mac-app', 'Orca RC', ['offline']),
+        makePlan(() => 'present', 'mac-app', 'Kairo RC', ['offline']),
         'idle'
       )}
     />

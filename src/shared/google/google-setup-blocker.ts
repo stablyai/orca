@@ -319,7 +319,7 @@ export function googleSetupBlockerLine(blocker: GoogleSetupBlocker): string {
     case 'needs-user':
       return blocker.note ?? `Your owner's turn: ${blocker.step}.`
     case 'no-key':
-      return "Orca needs the app's key first."
+      return "Kairo needs the app's key first."
     case 'key-gone':
       return "This app's key no longer works: it was removed in Google Cloud."
     case 'key-other-project':
@@ -335,6 +335,6 @@ export function googleSetupBlockerLine(blocker: GoogleSetupBlocker): string {
     case 'admin-blocked':
       return `The company's Google admin blocked ${googleSetupChoicesWords(blocker.services)}.`
     case 'check-failed':
-      return `Orca couldn't check ${googleSetupChoicesWords(blocker.services)}.`
+      return `Kairo couldn't check ${googleSetupChoicesWords(blocker.services)}.`
   }
 }

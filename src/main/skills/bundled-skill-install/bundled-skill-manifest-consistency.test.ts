@@ -68,7 +68,7 @@ describe('generated bundled skill metadata', () => {
     }
   })
 
-  it('does not retain an Orca-branded bundled skill name in metadata', async () => {
+  it('does not retain a Kairo-branded bundled skill name in metadata', async () => {
     const manifest = await readFile(CURRENT_MANIFEST, 'utf8')
     const ledger = await readFile(RELEASED_DIGESTS, 'utf8')
     for (const text of [manifest, ledger]) {

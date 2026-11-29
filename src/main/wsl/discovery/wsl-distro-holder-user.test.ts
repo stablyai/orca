@@ -16,7 +16,7 @@ const NEW_PID = 4200
 const commandLine = (user?: string): string =>
   `"C:\\Windows\\System32\\wsl.exe" ${buildWslDistroHolderArgs('Ubuntu', user).join(' ')} ${WSL_DISTRO_HOLDER_MARKER}`
 
-// #49180: the holder watches its account's ~/.orca, so it must run as the host's pinned account.
+// #49180: the holder watches its account's ~/.kairo, so it must run as the host's pinned account.
 describe('WSL distro holder account', () => {
   const dirs: string[] = []
   afterEach(async () => {

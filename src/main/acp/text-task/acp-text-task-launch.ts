@@ -124,7 +124,7 @@ export async function acpTextTaskLaunch(
   // A home made through a link would hold the login copy outside Orca's data folder.
   const root = await realHomesRoot(deps.dataDirectory, spec.agent)
   if (!root) {
-    throw new Error("The text task homes folder isn't a plain folder in Orca's data folder")
+    throw new Error("The text task homes folder isn't a plain folder in Kairo's data folder")
   }
   await sweepRoot(deps.dataDirectory, spec.agent)
   const home = join(root, `run-${randomUUID()}`)

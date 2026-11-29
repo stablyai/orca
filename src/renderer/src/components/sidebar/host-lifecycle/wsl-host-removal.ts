@@ -40,7 +40,7 @@ export function warnWslHostServerStop(serverStop: WslHostServerStop | undefined)
     toast.info(
       translate(
         'auto.components.sidebar.wslHostRemoval.keptForOthers',
-        'Removed from this Orca. The host keeps running for {{value0}}.',
+        'Removed from this Kairo. The host keeps running for {{value0}}.',
         { value0: names }
       )
     )
@@ -54,7 +54,7 @@ export function warnWslHostServerStop(serverStop: WslHostServerStop | undefined)
     toast.warning(
       translate(
         'auto.components.sidebar.wslHostRemoval.forgotten',
-        'Removed the host from Orca without stopping its server, which may still be running in the distro: {{value0}}',
+        'Removed the host from Kairo without stopping its server, which may still be running in the distro: {{value0}}',
         { value0: wslHostStopReasonMessage(serverStop) }
       ),
       { duration: Infinity }
@@ -66,7 +66,7 @@ export function warnWslHostServerStop(serverStop: WslHostServerStop | undefined)
     toast.warning(
       translate(
         'auto.components.sidebar.wslHostRemoval.pending',
-        'Orca didn’t remove the host yet: {{value0}} Remove it again to retry; if Orca still can’t stop its server, it removes the host anyway. Or connect it to keep it.',
+        'Kairo didn’t remove the host yet: {{value0}} Remove it again to retry; if Kairo still can’t stop its server, it removes the host anyway. Or connect it to keep it.',
         { value0: wslHostStopReasonMessage(serverStop) }
       ),
       { duration: Infinity }

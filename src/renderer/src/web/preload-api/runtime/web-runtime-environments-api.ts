@@ -48,7 +48,7 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
     addFromPairingCode: async ({ name, pairingCode }) => {
       const offer = parseWebPairingInput(pairingCode)
       if (!offer) {
-        throw new Error('Invalid Orca pairing code.')
+        throw new Error('Invalid Kairo pairing code.')
       }
       const previousEnvironment = webRuntimeState.activeEnvironment
       closeActiveRuntimeClients()
@@ -125,7 +125,7 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
           kind: 'host-unreachable',
           message: translate(
             'auto.web.webPreloadApi.remotePairingUnreachable',
-            'Cannot reach Orca at {{endpoint}}.',
+            'Cannot reach Kairo at {{endpoint}}.',
             { endpoint: parsed.value.displayEndpoint }
           )
         }
@@ -151,7 +151,7 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
           kind: 'environment-save-failed',
           message: translate(
             'auto.web.webPreloadApi.remotePairingSaveFailed',
-            'Orca verified the host but could not save it. Check browser storage and try again.'
+            'Kairo verified the host but could not save it. Check browser storage and try again.'
           )
         }
       }

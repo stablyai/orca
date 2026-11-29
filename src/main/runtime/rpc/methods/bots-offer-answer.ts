@@ -33,7 +33,7 @@ export const BOT_OFFER_ANSWER_METHOD = defineMethod({
   permission: 'workspace',
   params: BotOfferAnswerParams,
   handler: async ({ botId, sessionId, text }, context) => {
-    ownerOnly(context, 'Only your owner answers offer cards, in Orca.')
+    ownerOnly(context, 'Only your owner answers offer cards, in Kairo.')
     context.runtime.bots.assertEnabled()
     return tellBotCardAnswer(context.runtime, botId, sessionId, text)
   }

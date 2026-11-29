@@ -31,7 +31,7 @@ export abstract class UpdaterMacInstallPreflight extends UpdaterPackageRecovery 
         version: pendingVersion,
         retryAction: 'install',
         message:
-          'Could not check for other running Orca instances. Orca remains open. Try again. If the check keeps failing, close the other Orca instances and background orca serve servers, then quit Orca to let the update install on exit. Reopen Orca afterwards.'
+          'Could not check for other running Kairo instances. Kairo remains open. Try again. If the check keeps failing, close the other Kairo instances and background kairo serve servers, then quit Kairo to let the update install on exit. Reopen Kairo afterwards.'
       })
       recordUpdaterLifecycle('macos_running_instances_check_failed')
       return false

@@ -27,7 +27,7 @@ import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
 const QUICK_OPEN_REMOTE_UPDATE_REQUIRED_MESSAGE =
-  'Quick Open search requires a newer paired Orca host. Update the remote host and reconnect.'
+  'Quick Open search requires a newer paired Kairo host. Update the remote host and reconnect.'
 
 export async function searchRuntimeFiles(
   context: RuntimeFileOperationArgs,

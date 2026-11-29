@@ -56,7 +56,7 @@ export async function postConnectorOffer(
   // Null for a session this host doesn't run.
   const destination = await host?.captureAgentStartDestination(callerSessionId)
   if (!host || !destination) {
-    throw new InvalidArgumentError('Run this from your chat in Orca.')
+    throw new InvalidArgumentError('Run this from your chat in Kairo.')
   }
   return host.appendAgentStart(
     destination,
@@ -69,7 +69,7 @@ export async function postConnectorOffer(
 }
 
 export const CONNECTOR_OFFER_NOT_SHOWN =
-  'No card was shown: this chat changed while Orca was adding it. Run the same command again.'
+  'No card was shown: this chat changed while Kairo was adding it. Run the same command again.'
 
 /**
  * Posts the card and answers for it: when its chat answers a Slack, Linear or GitHub thread, the

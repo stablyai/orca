@@ -59,7 +59,7 @@ function callerWorkspace(
   }
   const byToken = botOfToken(runtime, caller.botToken, undefined)
   if (byToken.kind === 'ended') {
-    throw notForCaller('This bot run’s Orca token has ended.')
+    throw notForCaller('This bot run’s Kairo token has ended.')
   }
   // An agent that starts its MCP servers with a bare environment drops the token and session id;
   // its working folder still names the bot's home.

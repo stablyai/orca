@@ -67,7 +67,7 @@ const SHIM_URL = JSON.stringify(`/${BROWSER_EXTENSION_WORKER_SHIM_FILE}`)
 const MODULE_SHIM_IMPORT = `import ${SHIM_URL};`
 const LEGACY_WRAPPER_PATTERN = `/\\/${BROWSER_EXTENSION_LEGACY_WORKER_WRAPPER_FILE.replaceAll('.', '\\.')}$/`
 /** Starts every classic wrapper, and tells a later run it from the extension's script: never change it. */
-const WRAPPER_HEADER = '// Written by Orca:'
+const WRAPPER_HEADER = '// Written by Kairo:'
 
 /**
  * Returns null when there is no worker. Why the declared path: extensions read their worker's URL
@@ -80,7 +80,7 @@ export function buildBrowserExtensionWorkerShimInjection(
   manifest: Manifest
 ): BrowserExtensionWorkerShimInjection | null {
   if (manifest.manifest_version !== 3) {
-    throw new Error('Orca supports Manifest V3 extensions only')
+    throw new Error('Kairo supports Manifest V3 extensions only')
   }
   const background = asRecord(manifest.background)
   const worker = background?.service_worker

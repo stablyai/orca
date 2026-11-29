@@ -19,7 +19,7 @@ function entry(
   return {
     ...pluginListEntryFromListing({
       marketplaceSourceId: official ? 'official' : 'community',
-      marketplaceName: official ? 'Orca Official Plugins' : 'Orca Community Plugins',
+      marketplaceName: official ? 'Kairo Official Plugins' : 'Kairo Community Plugins',
       marketplaceOwner: 'stablyai',
       marketplaceCommit: 'c'.repeat(40),
       pluginKey,
@@ -41,25 +41,25 @@ const addedHoursAgo = (hours: number): string =>
 const entries = [
   entry(
     'stablyai.orca-ayu-theme',
-    'Ayu for Orca',
+    'Ayu for Kairo',
     'Simple, bright and elegant: Ayu Light, Mirage and Dark app themes with matching code and terminal colors.',
     ['themes']
   ),
   entry(
     'stablyai.orca-catppuccin-theme',
-    'Catppuccin for Orca',
-    'Soothing pastel app themes for Orca: Mocha for dark mode and Latte for light mode.',
+    'Catppuccin for Kairo',
+    'Soothing pastel app themes for Kairo: Mocha for dark mode and Latte for light mode.',
     ['themes']
   ),
   entry(
     'stablyai.orca-excalidraw',
     'Excalidraw',
-    'Draw and edit .excalidraw diagrams, and .excalidraw.svg and .excalidraw.png images, right in Orca.',
+    'Draw and edit .excalidraw diagrams, and .excalidraw.svg and .excalidraw.png images, right in Kairo.',
     ['editors']
   ),
   entry(
     'stablyai.orca-material-icons',
-    'Material Icon Theme for Orca',
+    'Material Icon Theme for Kairo',
     'Colorful Material file icons for about 470 file types and names, with a variant for light themes.',
     ['icons']
   ),
@@ -86,21 +86,21 @@ const entries = [
   entry(
     'hilbana.hilbana',
     'Hilbana',
-    'Your Hilbana issues inside Orca: list, filters, search, detail, state changes and comments.',
+    'Your Hilbana issues inside Kairo: list, filters, search, detail, state changes and comments.',
     ['panels'],
     { addedAt: addedHoursAgo(2.5) }
   ),
   entry(
     'ebbop.italiano',
     'Italiano',
-    'Traduzione italiana dell’interfaccia di Orca.',
+    'Traduzione italiana dell’interfaccia di Kairo.',
     ['language-packs'],
     { addedAt: addedHoursAgo(30) }
   ),
   entry(
     'gongxliang.claude-paper',
     'Claude Paper',
-    'Warm paper light and charcoal dark for Orca: chat, code, diffs and terminal.',
+    'Warm paper light and charcoal dark for Kairo: chat, code, diffs and terminal.',
     ['themes'],
     { addedAt: addedHoursAgo(80) }
   ),
@@ -128,7 +128,7 @@ const entries = [
   entry(
     'kodama.deutsch',
     'Deutsch',
-    'Deutsche Übersetzung der Orca-Oberfläche.',
+    'Deutsche Übersetzung der Kairo-Oberfläche.',
     ['language-packs'],
     { addedAt: addedHoursAgo(24 * 17) }
   ),
@@ -200,10 +200,10 @@ const fiveNew = (() => {
 /** Highlights over the catalog groups, as the plugins page lays them out. */
 function renderPage(pageEntries: readonly PluginListEntry[]): () => React.JSX.Element {
   const groups = [
-    { id: 'official', title: 'Orca Official Plugins', detail: 'verified · stablyai' },
+    { id: 'official', title: 'Kairo Official Plugins', detail: 'verified · stablyai' },
     {
       id: 'community',
-      title: 'Orca Community Plugins',
+      title: 'Kairo Community Plugins',
       // Why unverified with the URL: community sources are not official, so the app names the repo.
       detail: 'unverified · https://github.com/stablyai/orca-community-plugins.git'
     }

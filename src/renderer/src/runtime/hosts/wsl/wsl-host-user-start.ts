@@ -30,7 +30,7 @@ export function startWslHostAndReloadProjects(
   // probe's command line, so the toast names the distro and where its reason shows instead.
   const failure = translate(
     'components.native-chat.hostOutage.startFailed',
-    'Couldn’t start {{distro}}. Check it in Settings → Remote Orca Servers.',
+    'Couldn’t start {{distro}}. Check it in Settings → Remote Kairo Servers.',
     { distro: useAppStore.getState().wslHostStatuses[environmentId]?.distro ?? environmentId }
   )
   const start = (async () => {

@@ -64,7 +64,7 @@ describe('whom a bot turn acts for, by who asks', () => {
     reply.mockResolvedValue({ ok: true, value: {} })
   })
 
-  it('connector.reply reads the turn only for the chat Orca verified as the caller', async () => {
+  it('connector.reply reads the turn only for the chat Kairo verified as the caller', async () => {
     expect(await replySends(CHAT)).toBe('owner')
     expect(await replySends(OTHER_CHAT)).toBe('none')
     // No verified session: a paired client, or a request with no evidence, is no trusted host.

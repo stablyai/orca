@@ -21,7 +21,7 @@ const NO_LAN_ROUTE_GUIDANCE =
   'This server only listens on itself, so your phone can’t reach it on your network. Pair your phone with Orca Relay on your computer, or open this server to your network.'
 
 const NO_ROUTE_GUIDANCE =
-  'Sign this server in to Orca so your phone can reach it through Orca Relay while your computer sleeps.'
+  'Sign this server in to Kairo so your phone can reach it through Orca Relay while your computer sleeps.'
 
 export async function createDelegatedPhoneServerOffer(
   server: Pick<

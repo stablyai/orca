@@ -143,7 +143,7 @@ export class AcpKeptSession {
   earlierPrompt(): Promise<PromptResponse> {
     const id = this.kept.earlierPromptId
     if (id === null) {
-      return Promise.reject(new Error('The message did not reach the agent before Orca restarted'))
+      return Promise.reject(new Error('The message did not reach the agent before Kairo restarted'))
     }
     const settle = settleAcpSessionCall('session/prompt', PromptResponseSchema, undefined)
     return this.relayed.turns.track((onId) => {

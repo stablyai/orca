@@ -6,6 +6,6 @@ it('never splits an astral character at a page or truncation boundary', () => {
   expect(pageOfText(text).nextOffset).toBe(15_999)
   expect(pageOfText(text, 15_999)).toEqual({ text: '\u{1f600}z', total: 16_002 })
   expect(capToolOutput('ab\u{1f600}z', 'Read a smaller page.', 3)).toBe(
-    'ab\n[Orca: truncated at 2 of 5 characters. Read a smaller page.]'
+    'ab\n[Kairo: truncated at 2 of 5 characters. Read a smaller page.]'
   )
 })

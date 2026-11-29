@@ -51,7 +51,7 @@ export function wslMoveOrchestratorLine(
             kind: 'declined',
             text: t(
               'wslMove.orchestrator.stateLost',
-              "Orca lost your earlier choice for {{distro}}, so it won't move these projects on its own.",
+              "Kairo lost your earlier choice for {{distro}}, so it won't move these projects on its own.",
               { distro: record.distro }
             )
           }
@@ -80,7 +80,7 @@ export function wslMoveOrchestratorLine(
         kind: 'stuck',
         text: t(
           'wslMove.orchestrator.finishPending',
-          'An earlier move to the {{distro}} host is done there. Orca finishes it here when it restarts, or now with Check again.',
+          'An earlier move to the {{distro}} host is done there. Kairo finishes it here when it restarts, or now with Check again.',
           { distro: record.distro }
         )
       }

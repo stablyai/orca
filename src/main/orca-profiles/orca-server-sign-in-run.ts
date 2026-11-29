@@ -74,7 +74,7 @@ export async function runServerSignIn(
   const config = configState.config
   const storage = readOrcaAccountStorage()
   if (storage.kind === 'refused') {
-    throw new Error(`Orca can't save your sign-in on this server: ${storage.reason}`)
+    throw new Error(`Kairo can't save your sign-in on this server: ${storage.reason}`)
   }
   assertMayStart(deps, intentOf(provider))
   const clientId = deps.env?.ORCA_CLOUD_SERVER_CLIENT_ID?.trim() || DEFAULT_SERVER_CLIENT_ID

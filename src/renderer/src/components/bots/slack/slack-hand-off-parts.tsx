@@ -158,12 +158,12 @@ export function SlackHandOffConfirm({
       {isMac
         ? t(
             'bots.slack.handOff.confirmMac',
-            'Orca on this Mac creates the Slack app with {{email}}’s token. {{host}} gets only this bot’s app.',
+            'Kairo on this Mac creates the Slack app with {{email}}’s token. {{host}} gets only this bot’s app.',
             { email, host }
           )
         : t(
             'bots.slack.handOff.confirm',
-            'Orca on this computer creates the Slack app with {{email}}’s token. {{host}} gets only this bot’s app.',
+            'Kairo on this computer creates the Slack app with {{email}}’s token. {{host}} gets only this bot’s app.',
             { email, host }
           )}
     </p>

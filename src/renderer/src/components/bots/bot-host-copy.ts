@@ -46,7 +46,7 @@ export function hostSetupErrorMessage(
     case CONNECT_NOT_ROUTED:
       return translate(
         'bots.host.errors.notRouted',
-        '{{service}}’s page has to open in Orca’s browser for {{host}}. Reconnect {{host}}, then start again.',
+        '{{service}}’s page has to open in Kairo’s browser for {{host}}. Reconnect {{host}}, then start again.',
         { service, host: hostName ?? '' }
       )
     default:

@@ -57,7 +57,7 @@ export async function resolveRuntimeGitConflict(
       throw new Error(
         translate(
           'auto.runtime.runtimeGitWorkingTreeClient.resolveConflictNeedsNewerHost',
-          'Resolving conflicts needs a newer Orca on this host. Update Orca on that host.'
+          'Resolving conflicts needs a newer Kairo on this host. Update Kairo on that host.'
         )
       )
     }

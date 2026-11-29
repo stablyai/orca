@@ -241,7 +241,7 @@ export function getHostSetupUnavailableDetail(
   if (host.health === 'blocked') {
     return t(
       'auto.components.settings.RepositoryPane.hostSetupBlockedVersion',
-      'Orca server version is incompatible'
+      'Kairo server version is incompatible'
     )
   }
   if (host.kind !== 'runtime') {
@@ -259,7 +259,7 @@ export function getHostSetupUnavailableDetail(
   ) {
     return t(
       'auto.components.settings.RepositoryPane.hostSetupMissingCapability',
-      'Update Orca on this host to set up projects'
+      'Update Kairo on this host to set up projects'
     )
   }
   return null

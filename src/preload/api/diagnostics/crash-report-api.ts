@@ -7,10 +7,6 @@ import type {
   ReactErrorBoundaryReportArgs,
   ReactErrorBoundaryReportResult
 } from '../../../shared/crash-reporting/crash-reporting'
-import type {
-  FeedbackSubmitArgs,
-  FeedbackSubmitResult
-} from '../../../shared/feedback/feedback-submit-contract'
 import type { RendererHeapStatistics } from '../../../shared/crash-reporting/renderer-heap-statistics'
 import type { RendererProcessMemory } from '../../../shared/crash-reporting/renderer-process-memory'
 
@@ -28,8 +24,4 @@ export type CrashReportsApi = {
   ) => Promise<{ ok: true } | { ok: false; error: string }>
   readHeapStatistics: () => RendererHeapStatistics | null
   readProcessMemory?: () => Promise<RendererProcessMemory | null>
-}
-
-export type FeedbackApi = {
-  submit: (args: FeedbackSubmitArgs) => Promise<FeedbackSubmitResult>
 }

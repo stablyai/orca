@@ -5,7 +5,7 @@ export const AGENT_OUTPUT_FAILURE_COPY = {
   antigravityInvalidEvents: 'Antigravity returned invalid JSON events.',
   antigravityInvalidResult: 'Antigravity returned an invalid result.',
   antigravityNoFinalResult: 'Antigravity returned no final result.',
-  kimiUnreadableOutput: "Kimi returned output Orca couldn't read. Try again.",
+  kimiUnreadableOutput: "Kimi returned output Kairo couldn't read. Try again.",
   kimiSessionOccupied:
     "Kimi couldn't use this session because it is active in another client. Stop the session there or exit that client, then try again.",
   kimiInterrupted: 'Kimi was interrupted before it finished generating text. Try again.',

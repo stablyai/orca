@@ -47,8 +47,8 @@ export function dashboardHostTooltipLabel(
       : t('dashboardPopout.host.ssh', 'SSH host')
   }
   return label
-    ? t('dashboardPopout.host.remoteNamed', 'Remote Orca host · {{host}}', { host: label })
-    : t('dashboardPopout.host.remote', 'Remote Orca host')
+    ? t('dashboardPopout.host.remoteNamed', 'Remote Kairo host · {{host}}', { host: label })
+    : t('dashboardPopout.host.remote', 'Remote Kairo host')
 }
 
 export function DashboardHostBadge({

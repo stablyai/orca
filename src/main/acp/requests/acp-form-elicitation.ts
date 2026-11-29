@@ -14,7 +14,7 @@ export const ACP_FORM_ELICITATION_METHOD = 'elicitation/create'
 const OTHER_SUFFIXES = ['__other', '_custom', '_other'] as const
 // A choice field listing this value takes its text from `<key>_other` (Droid's AskUser).
 const OTHER_CHOICE = 'other'
-const NOT_SHOWN_ANSWER = `Not shown to the user: Orca shows at most ${MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS} questions at once. Ask again.`
+const NOT_SHOWN_ANSWER = `Not shown to the user: Kairo shows at most ${MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS} questions at once. Ask again.`
 
 const choiceSchema = lazyZodSchema(() =>
   z.looseObject({

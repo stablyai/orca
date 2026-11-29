@@ -82,7 +82,7 @@ afterEach(async () => {
 })
 
 describe('Kairo bundled skill ownership boundary', () => {
-  it('installs Kairo alongside a historical Orca release without touching it', async () => {
+  it('installs Kairo alongside a historical Kairo release without touching it', async () => {
     const { home, shared } = await makeHome()
     await writeSkill(shared, 'orca-cli', ORCA_CLI_RELEASE)
     expect(digest(ORCA_CLI_RELEASE.replace(/\r\n?/gu, '\n'))).toBe(ORCA_CLI_RELEASE_DIGEST)
@@ -101,9 +101,9 @@ describe('Kairo bundled skill ownership boundary', () => {
     expect((await readdir(shared)).sort()).toEqual(['kairo-cli', 'orca-cli'])
   })
 
-  it('leaves newer Orca skills untouched', async () => {
+  it('leaves newer Kairo skills untouched', async () => {
     const { home, shared } = await makeHome()
-    const newerOrca = `${ORCA_CLI_RELEASE}\nA newer Orca-only paragraph.\n`
+    const newerOrca = `${ORCA_CLI_RELEASE}\nA newer Kairo-only paragraph.\n`
     await writeSkill(shared, 'orca-cli', newerOrca)
 
     const request = input(home)

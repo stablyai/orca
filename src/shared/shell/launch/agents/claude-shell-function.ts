@@ -13,7 +13,7 @@ export function getPosixClaudeShellFunction(): string {
 # Why typeset -f: a user's own claude function wins; command -v prints its bare name, which -x tests against the cwd.
 if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && -x "\${__orca_claude_binary}" ]] &&
    [[ -n "\${ORCA_CLAUDE_PROFILE_POINTER:-}" || -n "\${${CLAUDE_HOOK_PLUGIN_DIR_ENV}:-}" || "\${${ORCA_IMAGE_PROTOCOL_ENV}:-}" == '${ORCA_IMAGE_PROTOCOL_VALUE}' ]]; then
-  # Why: a config folder Orca never hooked gets Orca's hooks from its plugin; one already carrying them would post twice.
+  # Why: a config folder Kairo never hooked gets Kairo's hooks from its plugin; one already carrying them would post twice.
   function __orca_claude_hook_plugin {
     local __orca_plugin="\${${CLAUDE_HOOK_PLUGIN_DIR_ENV}:-}" __orca_sep=':'
     __orca_claude_plugins=
@@ -45,7 +45,7 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
       command claude "$@"; return
     fi
     # Why exec: bash can keep the subshell leading Claude's foreground group; zsh exec runs functions, hence unset -f.
-    # Why: Orca's value replaced the user's own at spawn, so System default restores theirs.
+    # Why: Kairo's value replaced the user's own at spawn, so System default restores theirs.
     if [ -z "$__orca_claude_home" ] && [ -n "\${CLAUDE_CONFIG_DIR:-}" ] && [ -n "\${ORCA_CLAUDE_USER_CONFIG_DIR:-}" ]; then
       __orca_claude_hook_plugin "$ORCA_CLAUDE_USER_CONFIG_DIR"
       ( unset ORCA_CLAUDE_INJECTED_CONFIG_DIR; export CLAUDE_CONFIG_DIR="$ORCA_CLAUDE_USER_CONFIG_DIR"
@@ -55,7 +55,7 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
       ( unset CLAUDE_CONFIG_DIR ORCA_CLAUDE_INJECTED_CONFIG_DIR; unset -f claude; exec claude "$@" ); return
     fi
     case "$__orca_claude_home" in /*|[A-Za-z]:*) ;; *) return 1 ;; esac
-    # Why -m 700: matches the folder Orca's setup creates; a credentials folder stays private.
+    # Why -m 700: matches the folder Kairo's setup creates; a credentials folder stays private.
     [ -d "$__orca_claude_home" ] || mkdir -p -m 700 -- "$__orca_claude_home" 2>/dev/null
     ( export CLAUDE_CONFIG_DIR="$__orca_claude_home" ORCA_CLAUDE_INJECTED_CONFIG_DIR="$__orca_claude_home"; unset -f claude; exec claude "$@" )
   }
@@ -69,7 +69,7 @@ export function getFishClaudeShellFunction(): string {
   return `
 set -l __orca_claude_type (type -t claude 2>/dev/null)
 if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_POINTER"; or test -n "$${CLAUDE_HOOK_PLUGIN_DIR_ENV}"; or test "$${ORCA_IMAGE_PROTOCOL_ENV}" = '${ORCA_IMAGE_PROTOCOL_VALUE}'; end
-  # Why: a config folder Orca never hooked gets Orca's hooks from its plugin; one already carrying them would post twice.
+  # Why: a config folder Kairo never hooked gets Kairo's hooks from its plugin; one already carrying them would post twice.
   function __orca_claude_hook_plugin
     set -l plugin "$${CLAUDE_HOOK_PLUGIN_DIR_ENV}"
     test -n "$argv[1]"; and test "$argv[1]" != "$ORCA_CLAUDE_INJECTED_CONFIG_DIR"; and test -n "$plugin"; or return 0
@@ -155,7 +155,7 @@ function Global:claude {
             $env:CLAUDE_CONFIG_DIR = $orcaClaudeHome
             $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR = $orcaClaudeHome
         }
-        # Why: a config folder Orca never hooked gets Orca's hooks from its plugin; one already carrying them would post twice.
+        # Why: a config folder Kairo never hooked gets Kairo's hooks from its plugin; one already carrying them would post twice.
         $orcaPlugin = $env:${CLAUDE_HOOK_PLUGIN_DIR_ENV}
         $orcaConfig = $env:CLAUDE_CONFIG_DIR
         $sep = [IO.Path]::PathSeparator

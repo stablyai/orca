@@ -23,7 +23,7 @@ export function createOrcaSessionId(randomUuid: () => string): OrcaSessionId {
   const id = randomUuid()
   // Always true for a UUID; the check brands the id without a type assertion.
   if (!isOrcaSessionId(id)) {
-    throw new Error(`Not an Orca session id: ${id}`)
+    throw new Error(`Not a Kairo session id: ${id}`)
   }
   return id
 }
@@ -32,7 +32,7 @@ export function formatOrcaSessionAddress(orcaSessionId: OrcaSessionId): OrcaSess
   const address = `${ORCA_SESSION_ADDRESS_PREFIX}${orcaSessionId}`
   // Always true for a checked id; the check brands the address without a type assertion.
   if (!isOrcaSessionAddress(address)) {
-    throw new Error(`Not an Orca session id: ${orcaSessionId}`)
+    throw new Error(`Not a Kairo session id: ${orcaSessionId}`)
   }
   return address
 }

@@ -94,7 +94,7 @@ export function beginOrcaCloudPkceFlow(
           kind: 'reject',
           message: cancelled
             ? 'Orca sign-in was cancelled.'
-            : 'Orca sign-in failed. Return to Orca and try again.',
+            : 'Orca sign-in failed. Return to Kairo and try again.',
           error: new Error(cancelled ? 'orca_cloud_auth_denied' : 'orca_cloud_auth_callback_failed')
         }
       }

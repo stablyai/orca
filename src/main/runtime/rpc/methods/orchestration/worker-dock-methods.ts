@@ -31,7 +31,7 @@ function requireOwner({ ctx }: { ctx: RpcContext }): void {
   if (!isPersonCaller(ctx)) {
     throw new OrchestrationError(
       'owner_required',
-      'Use Orca to clear or stop workers in this dock.'
+      'Use Kairo to clear or stop workers in this dock.'
     )
   }
 }
