@@ -1,8 +1,8 @@
-import { defineMethod } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { TerminalAdoptOrphans } from '../../../../../shared/rpc-contract/terminal/terminal-orphan-params'
 
 export const TERMINAL_ORPHAN_METHODS = [
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'terminal.adoptOrphans',
     // Adopting before placement could adopt a PTY the host is about to place itself.
     requires: ['unshownPlacement'],

@@ -421,9 +421,6 @@ describe('main-owned layout commands', () => {
     expect(sliced.session).toEqual(whole.session)
     expect(sliced.effects).toEqual(whole.effects)
     expect(sliced.views).toEqual(whole.views)
-    process.stderr.write(
-      `CASE ${_case} ${JSON.stringify(whole.value).slice(0, 70)} null=${whole.session === null}\n`
-    )
   })
 })
 

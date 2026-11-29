@@ -5,6 +5,7 @@ import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-
 import { TERMINAL_WORKSPACE_STOP_METHODS } from './terminal-workspace-stop-methods'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { defineMethod } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   navigationTargetsHost,
   resolveRuntimeNavigationTarget
@@ -35,7 +36,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       })
     })
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'terminal.create',
     requires: terminalCreateFeatureRequirement,
     permission: 'workspace',
@@ -147,7 +148,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       return { terminal: publicTerminal }
     }
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'terminal.split',
     permission: 'workspace',
     params: TerminalSplit,
@@ -213,7 +214,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       }
     }
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'terminal.focus',
     permission: 'workspace',
     params: TerminalFocus,
@@ -225,7 +226,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       })
     })
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     // Keep reveal separate from host-side focus: only the desktop showing a remote pane can reveal it (#24688).
     name: 'terminal.reveal',
     permission: 'workspace',
@@ -248,7 +249,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       }
     }
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'terminal.close',
     permission: 'workspace',
     params: TerminalHandle,
@@ -262,7 +263,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       )
     })
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'terminal.closeTab',
     permission: 'workspace',
     params: TerminalHandle,
@@ -276,7 +277,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       )
     })
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'agentTeams.tmuxCompat',
     permission: 'workspace',
     params: AgentTeamsTmuxCompat,

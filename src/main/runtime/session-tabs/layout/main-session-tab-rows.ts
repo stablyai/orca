@@ -1,11 +1,12 @@
 // session.tabs rows for a workspace main owns: main's projection (its layout under the winning client
-// view), plus the live facts only main or the reporting window holds. No window row is merged in.
+// view), plus the live facts main holds (its pages) or the reporting window's view names.
 
 import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { WindowWorkspaceView } from '../../../../shared/workspace-layout/workspace-layout-reported-view'
 import { placeInMainGroups, withStrayIn } from './main-session-tab-group-placement'
+import type { BrowserTabLiveRowFields } from '../../../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
 
 /** Main's projection of the rows (projectSessionTabs): the snapshot minus the runtime's stamps. */
 export type MainSessionTabRows = Omit<
@@ -22,6 +23,10 @@ export type MainRowFacts = {
   held: RuntimeMobileSessionTabsSnapshot | undefined
   /** Whether a held browser row is a page the runtime runs (client-hosted or offscreen). */
   keepsRuntimePage: (row: BrowserRow) => boolean
+  /** Pages the runtime runs (client-hosted, offscreen, or saved and not started): held rows have their live state. */
+  runtimePageIds: () => ReadonlySet<string>
+  /** A browser tab's live fields from the guests main holds for its pages. */
+  livePage: (row: BrowserRow) => BrowserTabLiveRowFields
 }
 
 /** The sole pane of a tab: tab-wide title and launch facts are its own. */
@@ -47,11 +52,8 @@ function withTerminalFacts(row: TerminalRow, facts: MainRowFacts): TerminalRow {
 
 type BrowserRow = Extract<RuntimeMobileSessionSnapshotTab, { type: 'browser' }>
 
-/** A browser row's live page state over main's row; main keeps the tab's id, place, color and pin. */
-function withLivePage(row: BrowserRow, live: BrowserRow | undefined): BrowserRow {
-  if (!live) {
-    return row
-  }
+/** A runtime page's held row over main's row; main keeps the tab's id, place, color and pin. */
+function withRuntimePage(row: BrowserRow, live: BrowserRow): BrowserRow {
   const { color, isPinned, ...page } = live
   return {
     ...page,
@@ -67,41 +69,58 @@ function withLivePage(row: BrowserRow, live: BrowserRow | undefined): BrowserRow
   }
 }
 
-/** Main's rows with the live facts it adds. A browser row takes its page's live state from the
- *  window's report, else from the runtime's own row; a page the runtime runs (client-hosted or
- *  offscreen) that main's layout never lists keeps its row. */
+/** Main's row with its own page's live fields; only a page with no live guest keeps the saved icon. */
+function withOwnPage(row: BrowserRow, live: BrowserTabLiveRowFields): BrowserRow {
+  return {
+    ...row,
+    ...live,
+    faviconUrl: 'faviconUrl' in live ? live.faviconUrl : (row.faviconUrl ?? null)
+  }
+}
+
+/** A browser row's ids: a desktop-saved tab names its page apart from itself, a runtime row by the page. */
+function browserIds(row: BrowserRow): string[] {
+  return row.browserPageId ? [row.browserWorkspaceId, row.browserPageId] : [row.browserWorkspaceId]
+}
+
+/** Main's rows with the live facts it adds. A browser row the runtime runs (client-hosted or
+ *  offscreen) takes its held row's live state, any other its pages' live fields; a runtime page
+ *  main's layout never lists keeps its row. */
 export function withMainRowFacts(
   projected: MainSessionTabRows,
   facts: MainRowFacts
 ): MainSessionTabRows {
-  const windowPages = new Map(
-    // COMPAT(layout-owner): the window's live page state until main reads its own pages.
-    (facts.windowView?.browserRows ?? []).map((row) => [row.browserWorkspaceId, row])
-  )
   const heldPages = new Map(
     (facts.held?.tabs ?? []).flatMap((row) =>
-      row.type === 'browser' ? [[row.browserWorkspaceId, row] as const] : []
+      row.type === 'browser' ? browserIds(row).map((id) => [id, row] as const) : []
     )
   )
+  let runtimePages: ReadonlySet<string> | undefined
+  const runtimeRuns = (row: BrowserRow): boolean => {
+    runtimePages ??= facts.runtimePageIds()
+    return browserIds(row).some((id) => runtimePages!.has(id))
+  }
   const tabs = projected.tabs.map((row): RuntimeMobileSessionSnapshotTab => {
     if (row.type === 'terminal') {
       return withTerminalFacts(row, facts)
     }
-    return row.type === 'browser'
-      ? withLivePage(
-          row,
-          windowPages.get(row.browserWorkspaceId) ?? heldPages.get(row.browserWorkspaceId)
-        )
-      : row
+    if (row.type !== 'browser') {
+      return row
+    }
+    const held = browserIds(row)
+      .map((id) => heldPages.get(id))
+      .find((entry) => entry !== undefined)
+    return held && runtimeRuns(row)
+      ? withRuntimePage(row, held)
+      : withOwnPage(row, facts.livePage(row))
   })
   const listed = new Set(
-    tabs.flatMap((row) => (row.type === 'browser' ? [row.browserWorkspaceId, row.id] : [row.id]))
+    tabs.flatMap((row) => (row.type === 'browser' ? [row.id, ...browserIds(row)] : [row.id]))
   )
   const kept = (facts.held?.tabs ?? []).filter(
     (row): row is BrowserRow =>
       row.type === 'browser' &&
-      !listed.has(row.id) &&
-      !listed.has(row.browserWorkspaceId) &&
+      ![row.id, ...browserIds(row)].some((id) => listed.has(id)) &&
       facts.keepsRuntimePage(row)
   )
   const inventory = facts.windowView?.browserPageInventory

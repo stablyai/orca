@@ -17,8 +17,11 @@ export function createTabPinActions(
   set: TabsSliceSet,
   get: TabsSliceGet
 ): Pick<TabsSlice, 'pinTab' | 'unpinTab'> {
-  function pinTabHere(tabId: string): void {
-    const before = findTabAndWorktree(get().unifiedTabsByWorktree, tabId)?.tab
+  function drawTabPinnedInStore(
+    tabId: string,
+    isPinned: boolean,
+    options?: { endPreview?: boolean }
+  ): void {
     set((state) => {
       const found = findTabAndWorktree(state.unifiedTabsByWorktree, tabId)
       if (!found) {
@@ -26,12 +29,14 @@ export function createTabPinActions(
       }
       const { tab, worktreeId } = found
       // Switch point: main makes a pinned preview permanent; its frame clears the flag.
+      const shouldEndPreview =
+        isPinned && options?.endPreview !== false && endsPreviewHere(state, worktreeId)
       const tabs = (state.unifiedTabsByWorktree[worktreeId] ?? []).map((candidate) =>
         candidate.id !== tabId
           ? candidate
-          : endsPreviewHere(state, worktreeId)
-            ? withPreviewEnded({ ...candidate, isPinned: true })
-            : { ...candidate, isPinned: true }
+          : shouldEndPreview
+            ? withPreviewEnded({ ...candidate, isPinned })
+            : { ...candidate, isPinned }
       )
       const groups = state.groupsByWorktree[worktreeId] ?? []
       const group = groups.find((candidate) => candidate.id === tab.groupId)
@@ -48,12 +53,17 @@ export function createTabPinActions(
           [worktreeId, applyTabOrderSortValues(tabs, tabOrder)]
         ]),
         // Reconciliation derives pin from terminal rows; mirror it there or host echoes unpin during the round trip.
-        ...patchTerminalTabRow(state.tabsByWorktree, tabId, { isPinned: true }),
+        ...patchTerminalTabRow(state.tabsByWorktree, tabId, { isPinned }),
         groupsByWorktree: replaceRecordEntries(state.groupsByWorktree, [
           [worktreeId, updateGroup(groups, { ...group, tabOrder })]
         ])
       }
     })
+  }
+
+  function pinTabHere(tabId: string): void {
+    const before = findTabAndWorktree(get().unifiedTabsByWorktree, tabId)?.tab
+    drawTabPinnedInStore(tabId, true)
     mirrorTabPinnedToHost(get(), tabId, true)
     if (ORCA_LAYOUT_OWNER_IS_MAIN && before?.isPreview) {
       promotePreviewTabsThroughLayoutOwner(get(), set, [before])
@@ -61,35 +71,7 @@ export function createTabPinActions(
   }
 
   function unpinTabHere(tabId: string): void {
-    set((state) => {
-      const found = findTabAndWorktree(state.unifiedTabsByWorktree, tabId)
-      if (!found) {
-        return state
-      }
-      const { tab, worktreeId } = found
-      const tabs = (state.unifiedTabsByWorktree[worktreeId] ?? []).map((candidate) =>
-        candidate.id === tabId ? { ...candidate, isPinned: false } : candidate
-      )
-      const groups = state.groupsByWorktree[worktreeId] ?? []
-      const group = groups.find((candidate) => candidate.id === tab.groupId)
-      if (!group) {
-        return {
-          unifiedTabsByWorktree: replaceTabBuckets(state.unifiedTabsByWorktree, [
-            [worktreeId, tabs]
-          ])
-        }
-      }
-      const tabOrder = partitionPinnedTabOrder(group.tabOrder, tabs, tabId)
-      return {
-        unifiedTabsByWorktree: replaceTabBuckets(state.unifiedTabsByWorktree, [
-          [worktreeId, applyTabOrderSortValues(tabs, tabOrder)]
-        ]),
-        ...patchTerminalTabRow(state.tabsByWorktree, tabId, { isPinned: false }),
-        groupsByWorktree: replaceRecordEntries(state.groupsByWorktree, [
-          [worktreeId, updateGroup(groups, { ...group, tabOrder })]
-        ])
-      }
-    })
+    drawTabPinnedInStore(tabId, false)
     mirrorTabPinnedToHost(get(), tabId, false)
   }
 
@@ -104,6 +86,8 @@ export function createTabPinActions(
       () => (isPinned ? pinTabHere(tabId) : unpinTabHere(tabId)),
       // File opens stay with the window, so it ends a pinned preview itself.
       {
+        // setTabProps does not end a preview on local or server main; keep preview state until promotion/frame.
+        drawAhead: () => drawTabPinnedInStore(tabId, isPinned, { endPreview: false }),
         shown: () =>
           isPinned && tab?.isPreview && promotePreviewTabsThroughLayoutOwner(get(), set, [tab])
       }

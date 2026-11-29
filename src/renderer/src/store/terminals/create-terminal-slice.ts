@@ -1,6 +1,6 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
-import type { TerminalSlice, TerminalStoreGet } from './terminal-state'
+import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from './terminal-state'
 
 import { createTerminalEphemeralActions } from './terminal-ephemeral-state'
 import { createTerminalTabCreationActions } from './tabs/creation/terminal-tab-creation'
@@ -92,6 +92,7 @@ export const createTerminalSlice: (
         ...createTerminalTabPresentationActions(set, get),
         ...createTerminalTabAppearanceActions(set, get)
       },
+      set,
       get
     ),
     get
@@ -113,9 +114,9 @@ export const createTerminalSlice: (
 /** Switch point: a terminal tab's own changes go to main first, from every caller. */
 function withLayoutOwnerTerminalTabChanges<
   T extends Parameters<typeof routeTerminalTabChangesThroughLayoutOwner>[0]
->(actions: T, get: TerminalStoreGet): T {
+>(actions: T, set: TerminalStoreSet, get: TerminalStoreGet): T {
   return ORCA_LAYOUT_OWNER_IS_MAIN
-    ? { ...actions, ...routeTerminalTabChangesThroughLayoutOwner(actions, get) }
+    ? { ...actions, ...routeTerminalTabChangesThroughLayoutOwner(actions, set, get) }
     : actions
 }
 

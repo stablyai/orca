@@ -58,7 +58,12 @@ export function createBrowserAudioActions(
             .catch(rollBack)
           continue
         }
-        void window.api.browser.setPageAudioMuted({ browserPageId: page.id, muted })
+        void window.api.browser.setPageAudioMuted({
+          browserPageId: page.id,
+          muted,
+          browserTabId: tabId,
+          worktreeId: page.worktreeId
+        })
       }
     }
   }

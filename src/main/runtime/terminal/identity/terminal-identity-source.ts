@@ -3,7 +3,11 @@ import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
 } from '../records/runtime-terminal-state-records'
-import type { TerminalHandleRecord, PtyIncarnationHandleRecord } from './terminal-handle-records'
+import {
+  sameHandleRecord,
+  type TerminalHandleRecord,
+  type PtyIncarnationHandleRecord
+} from './terminal-handle-records'
 
 import { OrderedTerminalCandidates } from './ordered-terminal-candidates'
 import { TerminalIncarnationBindings } from './terminal-incarnation-bindings'
@@ -27,6 +31,8 @@ export class TerminalIdentitySource {
   // Weak ownership links preserve detached canonical records without retaining their lifetime.
   private readonly ownedPtys = new WeakMap<object, Mutable<RuntimePtyWorktreeRecord>>()
   private readonly ownedLeaves = new WeakMap<RuntimeLeafRecord, Mutable<RuntimeLeafRecord>>()
+  /** A graph's tab object → this source's copy: main republishes unchanged workspaces' tabs as the same objects. */
+  private readonly ownedTabs = new WeakMap<RuntimeSyncedTab, Readonly<RuntimeSyncedTab>>()
   private sequence = 0
   private epoch = 0
 
@@ -187,7 +193,13 @@ export class TerminalIdentitySource {
   }
 
   replaceTabs(inputs: readonly RuntimeSyncedTab[]): void {
-    this.tabRecords = new Map(inputs.map((tab) => [tab.tabId, structuredClone(tab)]))
+    this.tabRecords = new Map(
+      inputs.map((tab) => {
+        const owned = this.ownedTabs.get(tab) ?? structuredClone(tab)
+        this.ownedTabs.set(tab, owned)
+        return [tab.tabId, owned]
+      })
+    )
     this.changed()
   }
   removeTab(id: string): boolean {
@@ -201,18 +213,7 @@ export class TerminalIdentitySource {
     const previous = this.handleRecords.get(key)
     const owned = { ...input }
     this.handleRecords.set(key, owned)
-    if (
-      !previous ||
-      previous.handle !== owned.handle ||
-      previous.runtimeId !== owned.runtimeId ||
-      previous.rendererGraphEpoch !== owned.rendererGraphEpoch ||
-      previous.worktreeId !== owned.worktreeId ||
-      previous.tabId !== owned.tabId ||
-      previous.leafId !== owned.leafId ||
-      previous.ptyId !== owned.ptyId ||
-      previous.ptyGeneration !== owned.ptyGeneration ||
-      previous.issuedForPaneKey !== owned.issuedForPaneKey
-    ) {
+    if (!previous || !sameHandleRecord(previous, owned)) {
       this.changed()
       this.handleTouches.touch(key)
     }
