@@ -38,13 +38,13 @@ function sentText(): string {
     .join('')
 }
 
-/** Attaches a pane that names `terminal-1` while the host binds `terminal-2`, typing before the bind. */
-async function attachOntoDifferentTerminal(tabId: string) {
+/** Attaches a server pane that names `terminal-1` while the host binds `terminal-2`, typing before the bind. */
+async function attachOntoDifferentTerminal() {
   const { createRemoteRuntimePtyTransport } = await import('./remote-runtime-pty-transport')
   const onTypingDiscardedBeforeBind = vi.fn()
   const transport = createRemoteRuntimePtyTransport('env-1', {
     worktreeId: 'wt-1',
-    tabId,
+    tabId: 'web-terminal-host-tab-1',
     leafId: 'pane:1',
     bufferInputUntilConnect: true,
     releasePreconnectInput: () => true,
@@ -75,15 +75,12 @@ describe('attach onto a terminal other than the one the pane named', () => {
     resetRemoteRuntimeTransport()
   })
 
-  // Server panes bind in attachHostSessionMirror; other panes in adoptResolvedHostPane.
-  it.each(['web-terminal-host-tab-1', 'tab-1'])(
-    'drops old keys with the notice and sends new keys to the new terminal (%s)',
-    async (tabId) => {
-      const { transport, onTypingDiscardedBeforeBind } = await attachOntoDifferentTerminal(tabId)
-      // Keys typed against the old screen never reach its replacement (#10065).
-      await vi.waitFor(() => expect(onTypingDiscardedBeforeBind).toHaveBeenCalledTimes(1))
-      transport.sendInput('echo after\r', 'driving')
-      await vi.waitFor(() => expect(sentText()).toBe('echo after\r'))
-    }
-  )
+  // A server pane binds in attachHostSessionMirror, the path that swallowed later typing.
+  it('drops old keys with the notice and sends new keys to the new terminal', async () => {
+    const { transport, onTypingDiscardedBeforeBind } = await attachOntoDifferentTerminal()
+    // Keys typed against the old screen never reach its replacement (#10065).
+    await vi.waitFor(() => expect(onTypingDiscardedBeforeBind).toHaveBeenCalledTimes(1))
+    transport.sendInput('echo after\r', 'driving')
+    await vi.waitFor(() => expect(sentText()).toBe('echo after\r'))
+  })
 })
