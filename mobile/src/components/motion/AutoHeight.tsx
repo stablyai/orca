@@ -106,17 +106,21 @@ export function Presence({
     setPresent(true)
   }
   const opacity = useSharedValue(shown ? 1 : 0)
+  const fadeTarget = useRef(shown ? 1 : 0)
   useEffect(() => {
-    // Mounting shown, or settled after leaving: nothing to fade, so no frames run.
-    if (opacity.value === (shown ? 1 : 0) && present === shown) {
+    // Fade only when the target changes: a mount runs no frames, and a quick hide-and-show still
+    // replaces the fade-out (whose callback then reports unfinished) instead of skipping it.
+    const target = shown ? 1 : 0
+    if (target === fadeTarget.current) {
       return
     }
-    opacity.value = withTiming(shown ? 1 : 0, { duration: CONTENT_FADE_MS }, (finished) => {
+    fadeTarget.current = target
+    opacity.value = withTiming(target, { duration: CONTENT_FADE_MS }, (finished) => {
       if (finished && !shown) {
         runOnJS(setPresent)(false)
       }
     })
-  }, [opacity, shown, present])
+  }, [opacity, shown])
   // The page bundle has no worklet plugin, so web mappers read only the dependency list.
   const fadeStyle = useAnimatedStyle(() => ({ opacity: opacity.value }), [opacity])
   const content = <Animated.View style={fadeStyle}>{shown ? children : last}</Animated.View>
