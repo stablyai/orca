@@ -37,7 +37,7 @@ describe.skipIf(process.platform === 'win32')(
     mkdirSync(path.join(root, 'out', 'cli'), { recursive: true })
     writeFileSync(
       path.join(root, 'out', 'cli', 'index.js'),
-      'process.stdout.write(JSON.stringify({ argv: process.argv.slice(2), profile: process.env.ORCA_USER_DATA_PATH }))'
+      'process.stdout.write(JSON.stringify({ argv: process.argv.slice(2), profile: process.env.ORCA_USER_DATA_PATH, cliCommand: process.env.ORCA_CLI_COMMAND }))'
     )
     const sessionRan = path.join(root, 'session-cli-ran')
     const sessionCli = path.join(root, 'session-bin', 'orca')
@@ -64,7 +64,12 @@ describe.skipIf(process.platform === 'win32')(
           encoding: 'utf8'
         })
         expect(result.status).toBe(0)
-        expect(JSON.parse(result.stdout)).toEqual({ argv: ['repo', 'add', 'x'], profile })
+        // Recovery commands the CLI prints must replay through this launcher, not the session's CLI.
+        expect(JSON.parse(result.stdout)).toEqual({
+          argv: ['repo', 'add', 'x'],
+          profile,
+          cliCommand: launcher
+        })
         expect(result.stderr.trim().split('\n')).toHaveLength(1)
         expect(result.stderr).toContain(profile)
         expect(result.stderr).toContain(sessionCli)

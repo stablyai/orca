@@ -27,6 +27,11 @@ if (process.env.ORCA_CLI_COMMAND) {
   console.error(
     `orca-dev: running this checkout's dev build on profile ${process.env.ORCA_USER_DATA_PATH}, not this session's CLI (ORCA_CLI_COMMAND=${process.env.ORCA_CLI_COMMAND})`
   )
+  // Why: the CLI puts ORCA_CLI_COMMAND in recovery commands; replay them through this launcher,
+  // not the session's CLI. Windows never forwarded to it, and a .mjs path is not runnable there.
+  if (process.platform !== 'win32') {
+    process.env.ORCA_CLI_COMMAND = scriptPath
+  }
 }
 // Why: custom dev profiles do not necessarily contain "orca-dev" in their path; carry explicit provenance into the CLI.
 process.env.ORCA_DEV_CLI_INVOCATION = '1'
