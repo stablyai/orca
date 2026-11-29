@@ -3,6 +3,11 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layou
 import { isFrameDrawnServerWorkspace } from '../frame-drawn/frame-drawn-server-workspace-set'
 import { isWebRuntimeInitialTerminalBootstrapInFlight } from './web-runtime-initial-terminal-bootstrap'
 import { dispatchWebRuntimeInitialTerminalBootstrap } from './web-runtime-initial-terminal-bootstrap-dispatch'
+import {
+  seedEmptyServerWorkspaceSurface,
+  takeServerWorkspaceUserOpen,
+  userOpenAwaitsServerWorkspaceSurface
+} from './empty-server-workspace-default-surface'
 import { shouldApplyRecoveredWebSessionTabsSnapshot } from '../tracking/tracking'
 import { shouldBootstrapInitialWebRuntimeTerminal } from '../tracking/tracking-decisions'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -57,28 +62,38 @@ export function createInitialTerminalSeeder(
         isWebRuntimeInitialTerminalBootstrapInFlight(environmentId, worktreeId),
       snapshotIsFresh: true,
       localTerminalCount: (state.tabsByWorktree[worktreeId] ?? []).length,
-      hasPersistedTerminalState: Object.hasOwn(state.tabsByWorktree, worktreeId),
+      // Why: a user open reseeds a workspace they emptied, as the local path does.
+      hasPersistedTerminalState:
+        Object.hasOwn(state.tabsByWorktree, worktreeId) &&
+        !userOpenAwaitsServerWorkspaceSurface(worktreeId),
       firstHostAnswer
     })
   }
 
-  const seed = async (): Promise<void> => {
+  const stillEmpty = (): boolean => {
     const state = useAppStore.getState()
-    if (
+    return !(
       state.tabsByWorktree[worktreeId]?.length ||
       isEmptyWorkspaceDefaultSurfacePending(worktreeId) ||
       hasSplitLandingGroup(state, worktreeId) ||
       hasRecordIndependentRenderableTab(state, worktreeId) ||
       findPendingWorktreeCreationId(state.pendingWorktreeCreations, worktreeId) !== null ||
-      hasStructuredAgentLaunchInWorktree(worktreeId)
-    ) {
+      hasStructuredAgentLaunchInWorktree(worktreeId) ||
+      // A local surface can precede its publication in the host's empty snapshot.
+      state.reconcileWorktreeTabModel(worktreeId).renderableTabCount !== 0
+    )
+  }
+
+  const seed = async (): Promise<void> => {
+    if (!stillEmpty()) {
       return
     }
-    // A local surface can precede its publication in the host's empty snapshot.
-    if (state.reconcileWorktreeTabModel(worktreeId).renderableTabCount !== 0) {
-      return
-    }
-    if (await dispatchWebRuntimeInitialTerminalBootstrap(environmentId, worktreeId)) {
+    const requested = await seedEmptyServerWorkspaceSurface(worktreeId, {
+      userOpened: takeServerWorkspaceUserOpen(worktreeId),
+      stillEmpty,
+      seedShell: () => dispatchWebRuntimeInitialTerminalBootstrap(environmentId, worktreeId)
+    })
+    if (requested) {
       requestedInitialTerminal = true
     }
   }

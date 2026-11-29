@@ -12,6 +12,12 @@ import {
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { WorktreeStartupPayload } from '@/lib/workspace/creation/worktree-startup-payload'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/structured-agent-session-launch-status'
+import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
+import {
+  seedEmptyServerWorkspaceSurface,
+  takeServerWorkspaceUserOpen
+} from '@/runtime/web-session-tabs-sync/initial-terminal/empty-server-workspace-default-surface'
 import { toast } from 'sonner'
 import { shouldSeedDefaultSurface } from '@/lib/workspace/activation/initial-surface/automatic-default-surface'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
@@ -26,6 +32,8 @@ export function ensureWebRuntimeWorktreeTerminalAfterWake(
     activate?: boolean
     /** The caller knows an unlisted workspace is empty: it just created it, or the host never answers. */
     unknownHostCountIsEmpty?: boolean
+    /** A user-open activation: an empty workspace opens the default chat and an emptied one reseeds. */
+    seedUserDefaultSurface?: boolean
   }
 ): boolean {
   const state = useAppStore.getState()
@@ -56,7 +64,12 @@ export function ensureWebRuntimeWorktreeTerminalAfterWake(
 
   if (!launchAgent) {
     const hasLivePty = tabs.some((tab) => tabHasLivePty(state.ptyIdsByTabId, tab.id))
-    if (hasLivePty) {
+    // Why: a default-chat wait or launch already owns this workspace's first surface.
+    if (
+      hasLivePty ||
+      isEmptyWorkspaceDefaultSurfacePending(worktreeId) ||
+      hasStructuredAgentLaunchInWorktree(worktreeId)
+    ) {
       return false
     }
 
@@ -100,7 +113,7 @@ export function ensureWebRuntimeWorktreeTerminalAfterWake(
         !shouldSeedDefaultSurface(
           worktreeId,
           renderableTabCount,
-          Object.hasOwn(state.tabsByWorktree, worktreeId)
+          Object.hasOwn(state.tabsByWorktree, worktreeId) && !opts?.seedUserDefaultSurface
         )
       ) {
         return false
@@ -115,6 +128,22 @@ export function ensureWebRuntimeWorktreeTerminalAfterWake(
   }
 
   const startup = opts?.startup
+  if (!startup && !launchAgent) {
+    // Why: only a user open may swap the empty workspace's shell for the default chat.
+    const userOpened = !!opts?.seedUserDefaultSurface && takeServerWorkspaceUserOpen(worktreeId)
+    void seedEmptyServerWorkspaceSurface(worktreeId, {
+      userOpened,
+      stillEmpty: () => (useAppStore.getState().tabsByWorktree[worktreeId] ?? []).length === 0,
+      seedShell: () => createWakeShell(worktreeId, runtimeEnvironmentId, opts?.activate !== false)
+    })
+      .catch((error) => {
+        console.error('web runtime default surface failed', worktreeId, error)
+      })
+      .finally(() => {
+        endWebRuntimeWakeTerminalRespawn(worktreeId)
+      })
+    return true
+  }
   // Why: sleep keeps tab rows but terminal.stop clears host PTYs, while a failed create receipt leaves a selected agent with no host surface.
   const creation =
     startup?.freshAgentLaunch && launchAgent
@@ -162,5 +191,24 @@ export function ensureWebRuntimeWorktreeTerminalAfterWake(
     .finally(() => {
       endWebRuntimeWakeTerminalRespawn(worktreeId)
     })
+  return true
+}
+
+async function createWakeShell(
+  worktreeId: string,
+  environmentId: string,
+  activate: boolean
+): Promise<boolean> {
+  // This flow toasts every failure itself, including a disconnected host.
+  const outcome = await createWebRuntimeSessionTerminal(
+    { worktreeId, environmentId, activate, selectWorktree: false },
+    { notifyFailure: false }
+  )
+  if (outcome.status === 'failed') {
+    toast.error(outcome.message, {
+      id: `web-runtime-worktree-terminal:${environmentId}:${worktreeId}`
+    })
+    return false
+  }
   return true
 }
