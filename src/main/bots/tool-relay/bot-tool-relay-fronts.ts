@@ -70,7 +70,9 @@ export class ToolRelayFronts {
       kept: readonly ToolRelayFrontKeptRelay[]
     ) => void,
     /** A kept agent's relay ended on that start, so its grants went there. */
-    private readonly keptEnded: (client: DaemonClient, relayId: string) => void
+    private readonly keptEnded: (client: DaemonClient, relayId: string) => void,
+    /** A watched client disconnected: one the route dropped (a replaced service) may be gone. */
+    private readonly disconnected: () => void = () => {}
   ) {}
 
   /**
@@ -198,6 +200,7 @@ export class ToolRelayFronts {
       }
       void this.serveOnce(client).catch(() => {})
     })
+    const stopDisconnected = client.onDisconnected(() => this.disconnected())
     this.watched.set(client, {
       port: null,
       served: Promise.resolve(),
@@ -212,6 +215,7 @@ export class ToolRelayFronts {
       stop: () => {
         stopEvents()
         stopConnected()
+        stopDisconnected()
         const retry = this.watched.get(client)?.retry
         clearTimeout(retry ?? undefined)
       }

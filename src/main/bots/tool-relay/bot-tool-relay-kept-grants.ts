@@ -71,7 +71,8 @@ export class KeptRelayGrants {
         )
       },
       (client, kept) => this.adopt(client, kept),
-      (client, relayId) => this.keptEnded(client, relayId)
+      (client, relayId) => this.keptEnded(client, relayId),
+      () => void this.retireGone()
     )
   }
 
