@@ -214,11 +214,8 @@ function withEditorTabLabels(
   return { ...facts, tabLabels }
 }
 
-export function buildLayoutFrameSlices({
-  layouts,
-  facts,
-  view
-}: LayoutFrameSliceInput): LayoutFrameSlices {
+/** The frames' saved session, terminal rows and pane trees: all a terminal-rows-only build needs. */
+function terminalStage({ layouts, facts, view }: LayoutFrameSliceInput) {
   const liveTitles = liveTitlesByTabId(layouts, view)
   const saved = saveWorkspaceLayout({
     layout: workspaceLayoutModelFromPublished(LOCAL_EXECUTION_HOST_ID, layouts),
@@ -240,6 +237,20 @@ export function buildLayoutFrameSlices({
     tabById: buildByIdIndex(Object.values(rows.tabsByWorktree).flat()),
     validTabIds: rows.validTabIds
   })
+  return { session, workspaceKeys, rows, terminalLayoutsByTabId }
+}
+
+/** The frames' terminal rows and pane trees alone, for workspaces the window does not draw. */
+export function buildLayoutFrameTerminalSlices(
+  input: LayoutFrameSliceInput
+): Pick<LayoutFrameSlices, 'tabsByWorktree' | 'terminalLayoutsByTabId'> {
+  const { rows, terminalLayoutsByTabId } = terminalStage(input)
+  return { tabsByWorktree: rows.tabsByWorktree, terminalLayoutsByTabId }
+}
+
+export function buildLayoutFrameSlices(input: LayoutFrameSliceInput): LayoutFrameSlices {
+  const { layouts, view } = input
+  const { session, workspaceKeys, rows, terminalLayoutsByTabId } = terminalStage(input)
   const activeTabIdByWorktree = restoreActiveTabIdByWorktree({
     session,
     validWorktreeIds: workspaceKeys,

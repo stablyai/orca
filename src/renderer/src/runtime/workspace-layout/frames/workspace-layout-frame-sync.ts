@@ -20,13 +20,8 @@ import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace
 import { liveTitleUpdates } from './workspace-layout-frame-changes'
 import { terminalLayoutsWithFramePaneTrees } from './workspace-layout-frame-pane-trees'
 import { framePaneFactsShown, showFramePaneStarts } from './workspace-layout-frame-pane-starts'
-import {
-  layoutFrameFlushPatch,
-  type LayoutFrameBuildHolds,
-  type LayoutFrameBuildPatch
-} from './workspace-layout-frame-builds'
-import { hostedTabsHiddenBy } from './other-desktop-browser-tabs'
-import { eitherHeld } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
+import { layoutFrameFlushPatch, type LayoutFrameBuildPatch } from './workspace-layout-frame-builds'
+import { layoutFrameSourceHolds } from './layout-frame-source-holds'
 import { heldTabGroupFocus } from '../intents/held-tab-group-follow'
 import { shownContentRekeyPatch } from '../intents/layout-owner-content-rekeys'
 import { provideLayoutFrameWorkspaces } from './layout-frame-workspaces'
@@ -37,17 +32,14 @@ import {
   type PendingWorkspaceChanges
 } from './workspace-layout-frame-pending'
 import { layoutFrameApplyObserver } from '../testing/workspace-layout-frame-apply-observer'
+import { createListedWorkspaces } from './workspace-layout-frame-listed'
 import {
   provideLayoutFrameTerminalPanes,
   type LayoutFrameTerminalQueries
 } from './layout-frame-terminal-panes'
-import { isTabPaneTreeHeld, onTabPaneTreeRedraw } from '../intents/layout-owner-pane-tree-holds'
-import { takeTabRowFields, type MovedTabSelection } from '../intents/layout-owner-pane-intents'
-import {
-  isDrawnGroupLayoutHeld,
-  isDrawnTabHeld,
-  onDrawnTabsRedraw
-} from '../intents/layout-owner-drawn-tab-holds'
+import { onTabPaneTreeRedraw } from '../intents/layout-owner-pane-tree-holds'
+import type { MovedTabSelection } from '../intents/layout-owner-pane-intents'
+import { onDrawnTabsRedraw } from '../intents/layout-owner-drawn-tab-holds'
 import {
   LOCAL_LAYOUT_FRAMES,
   openLayoutFrameStream,
@@ -79,6 +71,8 @@ export function openWorkspaceLayoutFrameSync(
   const shown = new Set<string>()
   /** Workspaces present in `cache` that are not yet in `shown`, avoiding full-cache scans per flush. */
   const unshown = new Set<string>()
+  /** Workspaces the store shows as terminal rows only; drawing one takes the full build. */
+  const listed = createListedWorkspaces()
   /** Workspace key → what its records frames changed since the last flush. */
   const pending = new Map<string, PendingWorkspaceChanges>()
   let started = false
@@ -117,23 +111,15 @@ export function openWorkspaceLayoutFrameSync(
     }
     const state = store.getState()
     const drawn = source.draws(state)
+    const lists = source.lists?.workspaces(state)
+    const listedBefore = listed.keys.size
     const rowFieldsTaken = new Map<string, Partial<TerminalTab>>()
-    const holds: LayoutFrameBuildHolds = {
-      ...FRAME_BUILD_HOLDS,
-      held: eitherHeld(FRAME_BUILD_HOLDS.held, source.heldTabs),
-      hidesHosted: hostedTabsHiddenBy(source.target),
-      newRowFields: (tabId) => {
-        const fields = takeTabRowFields(tabId)
-        if (fields) {
-          rowFieldsTaken.set(tabId, fields)
-        }
-        return fields
-      }
-    }
+    const holds = layoutFrameSourceHolds(source, rowFieldsTaken)
     const changed: string[] = []
     const fullBuilt: string[] = []
     const workspaceBuilt: string[] = []
     const rebound = new Map<string, ReadonlySet<string>>()
+    const listedBuilt: string[] = []
     const titleUpdates: TerminalTabTitleUpdate[] = []
     const candidates = new Set<string>([...pending.keys(), ...unshown])
     for (const key of candidates) {
@@ -141,6 +127,7 @@ export function openWorkspaceLayoutFrameSync(
       if (!layout) {
         shown.delete(key)
         unshown.delete(key)
+        listed.forget(key)
         continue
       }
       const changes = pending.get(key)
@@ -150,8 +137,12 @@ export function openWorkspaceLayoutFrameSync(
           shown.delete(key)
           unshown.add(key)
         }
+        if (listed.undrawn(key, lists?.(key) === true, changes !== undefined)) {
+          listedBuilt.push(key)
+        }
         continue
       }
+      listed.forget(key)
       if (shown.has(key) && !changes) {
         unshown.delete(key)
         continue
@@ -175,14 +166,18 @@ export function openWorkspaceLayoutFrameSync(
       }
     }
     pending.clear()
+    listed.takeRemoved(cache, workspaceBuilt, listedBuilt)
     // One update: a move's or rename's content rekeys with the frame that shows it.
     const rekeyed = shownContentRekeyPatch(state, cache)
     const base: AppState = { ...state, ...rekeyed }
     const builtKeys = [...fullBuilt, ...workspaceBuilt]
-    const builds = { fullBuilt, workspaceBuilt, rebound }
+    const builds = { fullBuilt, workspaceBuilt, rebound, listed: listedBuilt }
     const patch = layoutFrameFlushPatch(base, cache, builds, holds)
     // The flush's builds mark their own records full resync; rekeys keep their writers' provenance.
     show({ ...rekeyed, ...patch }, builtKeys)
+    if (listedBuilt.length > 0 || listed.keys.size !== listedBefore) {
+      source.lists?.onChange(listed.keys)
+    }
     if (titleUpdates.length > 0) {
       store.getState().updateTabTitles(titleUpdates)
     }
@@ -190,6 +185,9 @@ export function openWorkspaceLayoutFrameSync(
     // Run after the apply check: the focus is the user's selection, not the frame's.
     const followHeldTabs = heldTabGroupFocus(base, store, builtKeys, holds.held)
     for (const key of builtKeys) {
+      if (!cache[key]) {
+        continue
+      }
       shown.add(key)
       unshown.delete(key)
       // Against the store, not the frame: a held tab's tree may lag the pane trees drawn since.
@@ -238,6 +236,7 @@ export function openWorkspaceLayoutFrameSync(
   const receive = (frame: WorkspaceLayoutChangeFrame): void => {
     const before = cache
     cache = applyLayoutFrame(cache, frame)
+    listed.noteFrame(before, cache, frame, shown)
     noteWorkspaceLayoutFrame(pending, shown, unshown, before, cache, frame, snapshotReceived)
     if (frame.type === 'snapshot') {
       snapshotReceived = true
@@ -287,6 +286,7 @@ export function openWorkspaceLayoutFrameSync(
       live = snapshotReceived
       // A re-run restore rebuilt the slices, so every workspace is shown again.
       shown.clear()
+      listed.clear()
       syncUnshownKeys(cache, shown, unshown)
       flush()
     },
@@ -319,11 +319,6 @@ export function openWorkspaceLayoutFrameSync(
         ? cache[worktreeId]?.tabs.find((tab) => tab.kind === 'terminal' && tab.entityId === tabId)
         : undefined
   }
-}
-
-const FRAME_BUILD_HOLDS: Omit<LayoutFrameBuildHolds, 'newRowFields' | 'hidesHosted'> = {
-  keepsTerminalLayout: isTabPaneTreeHeld,
-  held: { isTabHeld: isDrawnTabHeld, isGroupLayoutHeld: isDrawnGroupLayoutHeld }
 }
 
 let startupFrames: WorkspaceLayoutFrameSync | null = null

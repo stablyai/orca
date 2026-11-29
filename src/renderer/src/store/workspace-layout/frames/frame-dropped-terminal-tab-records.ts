@@ -1,43 +1,152 @@
+// The window's own per-tab terminal state, reconciled against main's frame by identity: a tab the
+// frame dropped, or a pane it closed or rebound, takes its bindings, scrollback and startup with it.
+
+import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { AppState } from '../../types'
-import { omitRecordKeys } from '../../slices/worktrees/teardown/record-key-omission'
 
 export type DroppedTabRecordsState = Pick<
   AppState,
-  'tabsByWorktree' | 'ptyIdsByTabId' | 'localOnlyScrollbackByTabId'
->
+  'tabsByWorktree' | 'terminalLayoutsByTabId' | 'ptyIdsByTabId' | 'localOnlyScrollbackByTabId'
+> &
+  Partial<
+    Pick<
+      AppState,
+      'pendingStartupByTabId' | 'activeTabId' | 'activeWorktreeId' | 'activeTabIdByWorktree'
+    >
+  >
 
-/** A tab main dropped takes its window-side binding and scrollback home with it, as a window close does. */
-export function droppedTerminalTabRecordsPatch(
-  state: DroppedTabRecordsState,
-  builtTabs: Record<string, readonly TerminalTab[]>,
-  keys: readonly string[]
-): Partial<DroppedTabRecordsState> {
-  const keySet = new Set(keys)
-  // Still shown anywhere: a tab moved to a workspace this build does not cover keeps its records.
-  const kept = new Set<string>()
-  for (const [key, tabs] of Object.entries(state.tabsByWorktree)) {
-    if (!keySet.has(key)) {
-      tabs.forEach((tab) => kept.add(tab.id))
+type Retired = { ptyIds: Set<string>; leafIds: Set<string> }
+
+/** What left a tab the frame still shows: closed panes, and terminals its panes no longer name. */
+function retiredOfShownTab(
+  before: DroppedTabRecordsState['terminalLayoutsByTabId'][string] | undefined,
+  after: DroppedTabRecordsState['terminalLayoutsByTabId'][string] | undefined
+): Retired | null {
+  if (!before || !after || before === after) {
+    return null
+  }
+  const shownLeafIds = new Set(collectLeafIds(after.root))
+  const retired: Retired = { ptyIds: new Set(), leafIds: new Set() }
+  for (const leafId of collectLeafIds(before.root)) {
+    const ptyId = before.ptyIdsByLeafId?.[leafId]
+    if (!shownLeafIds.has(leafId)) {
+      retired.leafIds.add(leafId)
+      if (ptyId) {
+        retired.ptyIds.add(ptyId)
+      }
+    } else if (ptyId && after.ptyIdsByLeafId?.[leafId] && after.ptyIdsByLeafId[leafId] !== ptyId) {
+      // The pane now runs another terminal; its scrollback is still the pane's.
+      retired.ptyIds.add(ptyId)
     }
   }
-  for (const key of keys) {
-    builtTabs[key]?.forEach((tab) => kept.add(tab.id))
+  return retired.ptyIds.size > 0 || retired.leafIds.size > 0 ? retired : null
+}
+
+function omitted<T>(record: Record<string, T>, drop: (key: string) => boolean): Record<string, T> {
+  let next: Record<string, T> | null = null
+  for (const key of Object.keys(record)) {
+    if (drop(key)) {
+      next ??= { ...record }
+      delete next[key]
+    }
   }
-  const dropped = keys.flatMap((key) =>
-    (state.tabsByWorktree[key] ?? []).flatMap((tab) => (kept.has(tab.id) ? [] : [tab.id]))
+  return next ?? record
+}
+
+/**
+ * `after` is `before` with the frame's rows and pane trees for `keys`. Returns the window-side
+ * records that no longer match, reconciled; empty when nothing left.
+ */
+export function droppedTerminalTabRecordsPatch(
+  before: DroppedTabRecordsState,
+  after: Pick<DroppedTabRecordsState, 'tabsByWorktree' | 'terminalLayoutsByTabId'> &
+    Partial<Pick<AppState, 'activeTabIdByWorktree'>>,
+  keys: readonly string[]
+): Partial<DroppedTabRecordsState> {
+  const shownIds = new Set(
+    keys.flatMap((key) => (after.tabsByWorktree[key] ?? []).map((tab) => tab.id))
   )
-  if (dropped.length === 0) {
+  let dropped = keys.flatMap((key) =>
+    (before.tabsByWorktree[key] ?? []).flatMap((tab) => (shownIds.has(tab.id) ? [] : [tab.id]))
+  )
+  if (dropped.length > 0) {
+    // Rare: a tab moved to a workspace this build does not cover keeps its records.
+    const keySet = new Set(keys)
+    const elsewhere = new Set(
+      Object.entries(before.tabsByWorktree).flatMap(([key, tabs]) =>
+        keySet.has(key) ? [] : tabs.map((tab) => tab.id)
+      )
+    )
+    dropped = dropped.filter((tabId) => !elsewhere.has(tabId))
+  }
+  const retiredByTab = new Map<string, Retired>()
+  for (const tabId of shownIds) {
+    const retired = retiredOfShownTab(
+      before.terminalLayoutsByTabId[tabId],
+      after.terminalLayoutsByTabId[tabId]
+    )
+    if (retired) {
+      retiredByTab.set(tabId, retired)
+    }
+  }
+  if (dropped.length === 0 && retiredByTab.size === 0) {
     return {}
   }
+  const droppedIds = new Set(dropped)
   const patch: Partial<DroppedTabRecordsState> = {}
-  const ptyIds = omitRecordKeys(state.ptyIdsByTabId, dropped)
-  if (ptyIds !== state.ptyIdsByTabId) {
+
+  let ptyIds = omitted(before.ptyIdsByTabId, (tabId) => droppedIds.has(tabId))
+  let scrollback = omitted(before.localOnlyScrollbackByTabId, (tabId) => droppedIds.has(tabId))
+  for (const [tabId, retired] of retiredByTab) {
+    const live = ptyIds[tabId]
+    if (live?.some((ptyId) => retired.ptyIds.has(ptyId))) {
+      ptyIds = ptyIds === before.ptyIdsByTabId ? { ...ptyIds } : ptyIds
+      ptyIds[tabId] = live.filter((ptyId) => !retired.ptyIds.has(ptyId))
+    }
+    const leaves = scrollback[tabId]
+    if (leaves && Object.keys(leaves).some((leafId) => retired.leafIds.has(leafId))) {
+      scrollback = scrollback === before.localOnlyScrollbackByTabId ? { ...scrollback } : scrollback
+      scrollback[tabId] = omitted(leaves, (leafId) => retired.leafIds.has(leafId))
+    }
+  }
+  if (ptyIds !== before.ptyIdsByTabId) {
     patch.ptyIdsByTabId = ptyIds
   }
-  const scrollback = omitRecordKeys(state.localOnlyScrollbackByTabId, dropped)
-  if (scrollback !== state.localOnlyScrollbackByTabId) {
+  if (scrollback !== before.localOnlyScrollbackByTabId) {
     patch.localOnlyScrollbackByTabId = scrollback
+  }
+
+  // A row naming a terminal its pane no longer runs shows no binding until one comes.
+  let tabsByWorktree: AppState['tabsByWorktree'] | null = null
+  for (const key of keys) {
+    const rows = (tabsByWorktree ?? after.tabsByWorktree)[key]
+    let nextRows: TerminalTab[] | null = null
+    rows?.forEach((row, index) => {
+      if (row.ptyId && retiredByTab.get(row.id)?.ptyIds.has(row.ptyId)) {
+        nextRows ??= [...rows]
+        nextRows[index] = { ...row, ptyId: null }
+      }
+    })
+    if (nextRows) {
+      tabsByWorktree ??= { ...after.tabsByWorktree }
+      tabsByWorktree[key] = nextRows
+    }
+  }
+  if (tabsByWorktree) {
+    patch.tabsByWorktree = tabsByWorktree
+  }
+
+  if (before.pendingStartupByTabId) {
+    const pending = omitted(before.pendingStartupByTabId, (tabId) => droppedIds.has(tabId))
+    if (pending !== before.pendingStartupByTabId) {
+      patch.pendingStartupByTabId = pending
+    }
+  }
+  if (before.activeTabId && droppedIds.has(before.activeTabId)) {
+    const worktreeId = before.activeWorktreeId
+    const fallback = worktreeId ? (after.activeTabIdByWorktree?.[worktreeId] ?? null) : null
+    patch.activeTabId = fallback && !droppedIds.has(fallback) ? fallback : null
   }
   return patch
 }

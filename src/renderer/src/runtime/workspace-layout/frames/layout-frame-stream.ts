@@ -18,6 +18,12 @@ import { framesDrawWorkspace } from './workspace-layout-frame-drawn-workspaces'
 export type LayoutFrameSource = {
   target: RuntimeClientTarget
   draws: (state: AppState) => (key: string) => boolean
+  /** Workspaces it does not draw whose terminal rows still show (a server's unopened ones), and
+   *  each time that set changes. */
+  lists?: {
+    workspaces: (state: AppState) => (key: string) => boolean
+    onChange: (keys: ReadonlySet<string>) => void
+  }
   /** Tabs this window draws that the source's frames never carry: every build keeps them as drawn. */
   heldTabs?: HeldDrawnTabs
   /** Frames under this window's ids; the local stream's already are. */

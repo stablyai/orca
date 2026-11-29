@@ -38,6 +38,7 @@ import {
   onMirroredTerminalHandlesChanged
 } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-handle-index'
 import { resyncMirroredServerWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspaces'
+import { createServerListedWorkspaces } from './server-listed-workspaces'
 
 type FramesStore = {
   getState: () => AppState
@@ -52,9 +53,13 @@ type ServerFrames = {
   gated: () => ReadonlySet<string>
 }
 
-/** Every workspace this window mirrors from this server, visited or not: its frames are the only source of its tabs. */
+/** Workspaces this server's stream draws: held or shown ones; the rest list rows only until opened. */
 function serverDraws(environmentId: string): (state: AppState) => (key: string) => boolean {
-  return (state) => (key) => mirroredRuntimeEnvironmentIdForWorkspace(state, key) === environmentId
+  return (state) => (key) =>
+    (key in state.groupsByWorktree ||
+      key in state.unifiedTabsByWorktree ||
+      key === state.activeWorktreeId) &&
+    mirroredRuntimeEnvironmentIdForWorkspace(state, key) === environmentId
 }
 
 function openServerFrames(
@@ -71,6 +76,7 @@ function openServerFrames(
   const owns = (key: string): boolean =>
     mirroredRuntimeEnvironmentIdForWorkspace(store.getState(), key) === environmentId
   let gated = inherited
+  const listed = createServerListedWorkspaces(environmentId)
   /** From the stream's snapshot until it stops: only then do its frames draw. */
   let live = false
   /** Gates `keys`; a workspace leaving the gate that is still this server's returns to the mirror. */
@@ -78,6 +84,7 @@ function openServerFrames(
     const returned = [...gated].filter((key) => !keys.has(key) && owns(key))
     gated = keys
     setFrameDrawnServerWorkspaces(environmentId, keys)
+    listed.gate(keys)
     for (const key of returned) {
       // The frame tree stays until the fresh snapshot replaces it: never an empty tree between.
       resyncMirroredServerWorkspace(environmentId, key).catch((error: unknown) => {
@@ -132,7 +139,7 @@ function openServerFrames(
   /** The server may hold none of this window's reports: a new stream or control socket. */
   const reportCurrent = (): void => {
     if (live) {
-      viewReport.update(store.getState(), gated)
+      viewReport.update(store.getState(), listed.reported(gated))
     }
   }
   const reportAgain = (): void => {
@@ -162,6 +169,11 @@ function openServerFrames(
     draws: (state) => {
       const ours = draws(state)
       return (key) => gated.has(key) && ours(key)
+    },
+    // Frames are their only source, so a CLI tab shows in the sidebar before the workspace opens.
+    lists: {
+      workspaces: () => (key) => gated.has(key) && owns(key),
+      onChange: listed.onChange
     },
     heldTabs: DESKTOP_CREATED_SERVER_TAB_HOLDS,
     translate: (frame) => {
@@ -204,7 +216,7 @@ function openServerFrames(
   let routing: unknown[] = []
   const stopRouting = subscribeStoreWithStatuses(store, (state, _previous, statuses) => {
     if (live) {
-      viewReport.update(state, gated, applyingFrames)
+      viewReport.update(state, listed.reported(gated), applyingFrames)
     }
     const next = routingInputs(state, statuses)
     if (sameValues(next, routing)) {

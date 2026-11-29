@@ -115,7 +115,7 @@
 3 src/renderer/src/store/terminals/tabs/presentation/terminal-tab-presentation.ts
 2 src/renderer/src/store/terminals/tabs/presentation/terminal-tab-title-batch.ts
 7 src/renderer/src/store/terminals/tabs/terminal-tab-navigation.ts
-1 src/renderer/src/store/workspace-layout/frames/frame-dropped-terminal-tab-records.ts
+3 src/renderer/src/store/workspace-layout/frames/frame-dropped-terminal-tab-records.ts
 7 src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-held-tabs.ts
 4 src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-slices.ts
-12 src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-store-patch.ts
+10 src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-store-patch.ts
