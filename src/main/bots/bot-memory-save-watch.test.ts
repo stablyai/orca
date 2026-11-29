@@ -123,7 +123,7 @@ describe('bot memory save watch', () => {
     expect(restarted.send).not.toHaveBeenCalled()
   })
 
-  it('keeps the window used when the send fails', async () => {
+  it('keeps the window used when the send fails, since it may have landed (ambiguous control)', async () => {
     const t = setup({
       send: vi.fn(async () => {
         throw new Error('refused')
@@ -334,6 +334,81 @@ describe('an older decision suspended in a wait while a newer turn ends', () => 
       expect(checks).toHaveLength(0)
     }
   )
+})
+
+describe('the save reservation written just before the send', () => {
+  /** A ledger whose save reservation (the disarming write) waits until `release`. */
+  function heldReservation(file: ReturnType<typeof memoryFile>) {
+    const ledger = createBotMemorySaveLedger(file)
+    let release!: () => void
+    let reached!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const writing = new Promise<void>((resolve) => (reached = resolve))
+    let holding = true
+    const write: typeof ledger.write = async (sessionId, state) => {
+      if (holding && !state.armed) {
+        holding = false
+        reached()
+        await held
+      }
+      return ledger.write(sessionId, state)
+    }
+    return { ledger: { read: ledger.read, write }, release: () => release(), writing }
+  }
+
+  it('sends nothing when a newer failed, Stopped or cut turn end lands during the write, and frees the window', async () => {
+    const file = memoryFile()
+    const reservation = heldReservation(file)
+    const t = setup({ ledger: reservation.ledger }, file)
+    t.setUsage(report(170_000))
+    const first = t.watch.turnEnded('home', true)
+    await reservation.writing
+    // The hook reports a failed turn, a Stop and a usage-limit cut alike: not a success.
+    const second = t.watch.turnEnded('home', false)
+    reservation.release()
+    await Promise.all([first, second])
+    expect(t.send).not.toHaveBeenCalled()
+    // The unused reservation is undone: the window is still open.
+    expect(JSON.parse(file.text!).home.armed).toBe(true)
+  })
+
+  it('leaves the save to a newer successful turn end that lands during the write, once', async () => {
+    const file = memoryFile()
+    const reservation = heldReservation(file)
+    const t = setup({ ledger: reservation.ledger }, file)
+    t.setUsage(report(170_000))
+    const first = t.watch.turnEnded('home', true)
+    await reservation.writing
+    t.setUsage(report(180_000))
+    const second = t.watch.turnEnded('home', true)
+    reservation.release()
+    await Promise.all([first, second])
+    expect(t.send).toHaveBeenCalledTimes(1)
+    expect(t.send).toHaveBeenCalledWith('bot-1', 'home', expect.objectContaining({ percent: 90 }))
+    expect(JSON.parse(file.text!).home.armed).toBe(false)
+  })
+
+  it('sends once for its own turn end when nothing newer lands during the write (control)', async () => {
+    const file = memoryFile()
+    const reservation = heldReservation(file)
+    const t = setup({ ledger: reservation.ledger }, file)
+    t.setUsage(report(170_000))
+    const first = t.watch.turnEnded('home', true)
+    await reservation.writing
+    reservation.release()
+    await first
+    expect(t.send).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(file.text!).home.armed).toBe(false)
+  })
+
+  it('frees the window after a refused send, which proves nothing was sent (control)', async () => {
+    const send = vi.fn(async () => 'refused' as const)
+    const t = setup({ send })
+    t.setUsage(report(170_000))
+    await t.watch.turnEnded('home', true)
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(t.file.text!).home.armed).toBe(true)
+  })
 })
 
 describe('which chats save memory', () => {

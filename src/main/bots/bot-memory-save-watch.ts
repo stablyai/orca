@@ -8,7 +8,8 @@ import type { AgentJournalMemorySave } from '../../shared/agent-session/journal/
 import {
   BOT_MEMORY_SAVE_ATTEMPTED,
   botMemorySaveReading,
-  botMemorySaveStep
+  botMemorySaveStep,
+  type BotMemorySaveWindowState
 } from '../../shared/bots/bot-memory-save-window'
 import type { BotMemorySaveLedger } from './bot-memory-save-ledger'
 
@@ -88,6 +89,8 @@ export function createBotMemorySaveWatch(deps: BotMemorySaveWatchDeps): BotMemor
   // A look's slot holds its own record: only that record's timer, or a newer turn end, removes it.
   const looks = new Map<string, { cancel: () => void }>()
   const current = (sessionId: string, end: number) => ends.get(sessionId)?.end === end
+  // The turn end whose decision wrote the chat's unsent save reservation, while that decision runs.
+  const reservations = new Map<string, number>()
   const arm = (sessionId: string, end: number, recheck: number, delay: number) => {
     looks.get(sessionId)?.cancel()
     const look = {
@@ -136,14 +139,40 @@ export function createBotMemorySaveWatch(deps: BotMemorySaveWatchDeps): BotMemor
       }
       return
     }
-    // The attempt uses this window whatever happens next, and is on disk before the send, so no
-    // failure, Stop or restart can start a second save until usage drops and fills up again.
+    // The attempt reserves this window on disk before the send, so no failure, Stop or restart can
+    // start a second save until usage drops and fills up again.
     await deps.ledger.write(sessionId, BOT_MEMORY_SAVE_ATTEMPTED)
-    // Never admitted (someone's message got in first): no attempt was made, so the window stays
-    // open for the next idle turn end. A throw keeps it used: the send may have landed.
-    if ((await deps.send(botId, sessionId, ringReading(usage))) === 'refused') {
-      await deps.ledger.write(sessionId, step.state)
+    reservations.set(sessionId, end)
+    try {
+      // The write is a wait too: a newer turn end (a failed one, a Stop or a usage-limit cut) may
+      // own the chat now. Nothing was sent, so the reservation is unused: undo it, never send.
+      if (!current(sessionId, end) || !ends.get(sessionId)?.succeeded) {
+        await undoReservation(sessionId, end, step.state)
+        return
+      }
+      // A refusal proves nothing was sent (someone's message got in first): undo the reservation,
+      // so the window stays open for the next idle turn end. An admitted send keeps it, and so does
+      // a throw: the send may have landed.
+      if ((await deps.send(botId, sessionId, ringReading(usage))) === 'refused') {
+        await undoReservation(sessionId, end, step.state)
+      }
+    } finally {
+      if (reservations.get(sessionId) === end) {
+        reservations.delete(sessionId)
+      }
     }
+  }
+  /** Restores the window only while this decision still owns the reservation it wrote. */
+  const undoReservation = async (
+    sessionId: string,
+    end: number,
+    state: BotMemorySaveWindowState
+  ) => {
+    if (reservations.get(sessionId) !== end) {
+      return
+    }
+    reservations.delete(sessionId)
+    await deps.ledger.write(sessionId, state)
   }
   const enqueue = (sessionId: string, run: () => Promise<void>): Promise<void> => {
     const previous = deciding.get(sessionId) ?? Promise.resolve()
