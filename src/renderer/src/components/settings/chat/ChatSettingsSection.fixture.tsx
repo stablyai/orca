@@ -175,7 +175,9 @@ async function focusLastScrolledControl(frame: HTMLElement): Promise<void> {
   const scroller = frame.querySelector<HTMLElement>('[data-settings-scroll-rows] > div')
   const controls = scroller?.querySelectorAll<HTMLElement>('button, [role="combobox"], input')
   const last = controls ? [...controls].at(-1) : undefined
-  last?.focus({ focusVisible: true } as FocusOptions)
+  // Why: focusVisible draws the keyboard ring for a scripted focus, as a real Tab would.
+  const keyboardFocus: FocusOptions & { focusVisible?: boolean } = { focusVisible: true }
+  last?.focus(keyboardFocus)
   await new Promise((resolve) => requestAnimationFrame(resolve))
 }
 
