@@ -32,7 +32,7 @@ import type { PageHostSnapshot } from '../host-gates/use-page-host-snapshot'
 import type { PageStorageForInit } from '../page-storage/page-storage-keys'
 import { createPageFramesWithoutHost } from './page-frames-without-host'
 import { recomputeOn } from '../../hooks/recompute-on'
-import { shellPlatformRouteGrants } from './shell-platform-grants'
+import { shellPlatformPageRouteGrants, shellPlatformRouteGrants } from './shell-platform-grants'
 
 class BridgeViewGoneError extends Error {
   constructor() {
@@ -171,7 +171,7 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
       colorScheme: latest.colorScheme,
       uiLocale: latest.uiLocale,
       pageRoutes: latest.pageRoutes,
-      pageRouteGrants: latest.pageRouteGrants,
+      pageRouteGrants: shellPlatformPageRouteGrants(latest.pageRouteGrants),
       routeGrants: shellPlatformRouteGrants(latest.routeGrants),
       ownsHostArea: latest.ownsHostArea === true,
       readHostStatus: () => argsRef.current.hostStatus ?? null,
