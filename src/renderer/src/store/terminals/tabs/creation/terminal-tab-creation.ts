@@ -277,10 +277,10 @@ export function createTerminalTabCreationActions(
               ? [[tab.id, normalizeTabStartupCommand(options.pendingStartup)] as const]
               : [])
           ]),
-          pendingInitialCwdByTabId: applyRecordOperations(
-            current.pendingInitialCwdByTabId,
-            options?.initialCwd ? [[tab.id, options.initialCwd]] : []
-          ),
+          pendingInitialCwdByTabId: applyRecordOperations(current.pendingInitialCwdByTabId, [
+            ...orphanDeletes,
+            ...(options?.initialCwd ? [[tab.id, options.initialCwd] as const] : [])
+          ]),
           automaticAgentResumeClaimsByTabId: options?.automaticResumeClaim
             ? {
                 ...orphanCleanupPatch.automaticAgentResumeClaimsByTabId,
