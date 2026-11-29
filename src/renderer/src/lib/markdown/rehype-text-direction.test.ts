@@ -85,7 +85,8 @@ describe('rehypeTextDirection', () => {
         }
       ]
     }
-    expect(toHtml(unified().use(rehypeTextDirection).runSync(rawBreak))).toMatch(/^<p dir="rtl">/)
+    unified().use(rehypeTextDirection).runSync(rawBreak)
+    expect(toHtml(rawBreak)).toMatch(/^<p dir="rtl">/)
     expect(html).toContain('<pre dir="ltr"><code class="language-ts">')
   })
 
