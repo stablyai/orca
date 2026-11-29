@@ -49,11 +49,15 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
   }
 
   /** Main-owned panes do not prove liveness or override certified exits; terminal records decide (L80). */
-  protected graphLeafConnected(ptyId: string | null, worktreeId: string): boolean {
+  protected graphLeafConnected(
+    ptyId: string | null,
+    worktreeId: string,
+    mainDecides = this.mainDecidesLiveness(worktreeId)
+  ): boolean {
     if (ptyId === null || this.getPtyLivenessVerdict(ptyId)?.status === 'exited') {
       return false
     }
-    return !this.mainDecidesLiveness(worktreeId) || this.ptysById.get(ptyId)?.connected === true
+    return !mainDecides || this.ptysById.get(ptyId)?.connected === true
   }
 
   /** What each client shows of main's workspaces: the window's graph reports and paired desktops'. */
@@ -64,6 +68,9 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
 
   /** Layout-owner builds: main, not a window frame, writes this workspace's rows. */
   protected abstract mainWritesSessionRows(worktreeId: string): boolean
+
+  /** mainWritesSessionRows (and mainDecidesLiveness) read once for a loop over many workspaces. */
+  protected abstract captureMainOwnership(): (worktreeId: string) => boolean
 
   protected hasHostWindow(): boolean {
     return (

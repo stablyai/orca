@@ -67,9 +67,20 @@ test('layout latency per action', async (// oxlint-disable-next-line no-empty-pa
           throw new Error(added.error)
         }
         await window.__store!.getState().fetchRepos({ runtimeEnvironmentId: null })
-        await window.__store!.getState().updateRepo(added.repo.id, {
+        // A newer repos-changed fetch can fence ours, so wait for the row before updating it.
+        for (
+          let i = 0;
+          i < 200 && !window.__store!.getState().repos.some((r) => r.id === added.repo.id);
+          i++
+        ) {
+          await new Promise((resolve) => setTimeout(resolve, 50))
+        }
+        const updated = await window.__store!.getState().updateRepo(added.repo.id, {
           externalWorktreeVisibility: 'show'
         })
+        if (!updated) {
+          throw new Error('fleet repo visibility update failed')
+        }
       }, FLEET_REPO)
     }
     await expect

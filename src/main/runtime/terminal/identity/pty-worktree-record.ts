@@ -277,7 +277,8 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
 
   /** Moves agent status keyed by a re-homed terminal's exported pane key to the pane it is in. */
   protected followExportedPaneKeys(): void {
-    followExportedPaneKeys(this.ptysById.values(), (pty) => this.paneOfPty(pty).paneKey)
+    const paneOf = this.captureTerminalPaneReader()
+    followExportedPaneKeys(this.ptysById.values(), (pty) => paneOf(pty).paneKey)
   }
 
   protected makeRuntimePaneKey(

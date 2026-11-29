@@ -1,4 +1,8 @@
-import { captureMainTerminalPaneLookup, findMainTerminalPane } from './pty-pane-query'
+import {
+  captureMainTerminalPaneLookup,
+  findMainPaneForPty,
+  mainLeavesBindingPty
+} from './pty-pane-query'
 // Publish main-owned workspace panes from Store layout changes, even without a window graph.
 
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
@@ -86,9 +90,7 @@ class MainSurfacePublisher {
 
   /** The pane main's layout binds a terminal to, read fresh; null when no pane main owns holds it. */
   findPaneForPty(ptyId: string): { worktreeId: string; tabId: string; leafId: string } | null {
-    const surfaces = this.index.surfaces()
-    const terminal = this.host.registered(ptyId)
-    return findMainTerminalPane(ptyId, surfaces.leaves, surfaces.paneFacts, terminal)
+    return findMainPaneForPty(this.index.surfaces(), ptyId, this.host.registered(ptyId))
   }
 
   capturePaneLookup(): (
@@ -187,9 +189,7 @@ class MainSurfacePublisher {
   /** The workspaces whose panes main's layout binds the terminal in. */
   workspacesBinding(ptyId: string): Set<string> {
     return new Set(
-      this.index
-        .surfaces()
-        .leaves.flatMap((leaf) => (leaf.ptyId === ptyId ? [leaf.worktreeId] : []))
+      mainLeavesBindingPty(this.index.surfaces(), ptyId).map((leaf) => leaf.worktreeId)
     )
   }
 
