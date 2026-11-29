@@ -37,7 +37,7 @@ afterEach(async () => {
 })
 
 /** A runtime on a real socket; `release` answers workerRelease, or returns undefined to never reply. */
-async function startRuntime(release: (request: Request) => unknown) {
+async function startRuntime(release: (request: Request) => Record<string, unknown> | undefined) {
   const profile = await mkdtemp(join(tmpdir(), 'orca-release-stuck-'))
   const windows = process.platform === 'win32'
   const endpoint = windows
@@ -81,7 +81,7 @@ async function startRuntime(release: (request: Request) => unknown) {
       } else if (request.method === 'orchestration.workerRelease') {
         const answer = release(request)
         if (answer !== undefined) {
-          reply(answer as Record<string, unknown>)
+          reply(answer)
         }
       } else {
         socket.destroy()
@@ -192,6 +192,7 @@ test('the CLI entry writes exactly one JSON document on success, failures and re
     delete process.env[name]
   }
   const written: string[] = []
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mock accepts the (chunk, callback) overload this command uses; write's other overloads are never called here.
   const write = vi.spyOn(process.stdout, 'write').mockImplementation(((
     chunk: string,
     done?: () => void
@@ -230,9 +231,8 @@ test('the CLI entry writes exactly one JSON document on success, failures and re
       process.exitCode = undefined
       await main(argv, process.cwd())
       const documents = written.join('').trim()
-      const document = JSON.parse(documents) as {
-        result: { stoppedBy: string | null; phase: string }
-      }
+      const document: { result: { stoppedBy: string | null; phase: string } } =
+        JSON.parse(documents)
       expect(document.result.stoppedBy).toBe(stoppedBy)
       expect(process.exitCode ?? 0).toBe(expectedExit)
     }

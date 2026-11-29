@@ -51,17 +51,16 @@ describe('stuck (release_unknown) worker rows', () => {
       db.db
         .prepare('UPDATE worker_terminal_resources SET host_scope = ? WHERE owner_dispatch_id = ?')
         .run(scope, dispatchId)
-      const listed = (await fixture!.call('orchestration.workerList', {
+      const listed = await fixture!.call('orchestration.workerList', {
         paginate: true,
         terminalState: 'release_unknown',
         limit: 100
-      })) as {
-        workers: { terminalState: string; resource: object; projection: { host: unknown } }[]
-      }
-      expect(listed.workers).toHaveLength(1)
-      expect(listed.workers[0].terminalState).toBe('release_unknown')
-      expect(listed.workers[0].projection.host).toEqual(host)
-      expect(listed.workers[0].resource).not.toHaveProperty('hostScope')
+      })
+      expect(listed).toHaveProperty('workers.length', 1)
+      expect(listed).toMatchObject({
+        workers: [{ terminalState: 'release_unknown', projection: { host } }]
+      })
+      expect(listed).not.toHaveProperty('workers.0.resource.hostScope')
     }
   })
 
@@ -75,11 +74,14 @@ describe('stuck (release_unknown) worker rows', () => {
       const first = fixture!.call('orchestration.workerRelease', { dispatch: dispatchId })
       const second = fixture!.call('orchestration.workerRelease', { dispatch: dispatchId })
       listing.resolve({ processes: [], inProcessOwner: false })
-      const states = (await Promise.all([first, second])).map(
-        (receipt) => (receipt as { state: string }).state
+      const receipts = await Promise.all([first, second])
+      expect(receipts).toHaveLength(2)
+      expect(receipts).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ state: 'released' }),
+          expect.objectContaining({ state: 'already_released' })
+        ])
       )
-
-      expect(states.sort()).toEqual(['already_released', 'released'])
       expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe('released')
       const topology = notices.mock.calls.filter(([facets]) => facets?.has('topology'))
       expect(topology).toHaveLength(1)

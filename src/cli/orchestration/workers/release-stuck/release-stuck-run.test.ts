@@ -46,7 +46,10 @@ type Handlers = {
 function scriptedClient(
   rows: Row[],
   handlers: Handlers = {},
-  route = { isRemote: false, environmentSelector: null as string | null }
+  route: { isRemote: boolean; environmentSelector: string | null } = {
+    isRemote: false,
+    environmentSelector: null
+  }
 ) {
   const calls: { method: string; params: Record<string, unknown>; requestId?: string }[] = []
   let inFlightReleases = 0
@@ -122,6 +125,13 @@ function signalSource() {
   return { source, press: () => [...listeners].forEach((l) => l()), count: () => listeners.size }
 }
 
+type ParsedReport = {
+  ok: boolean
+  // oxlint-disable-next-line typescript/no-explicit-any -- SAFETY: assertions below read the JSON report's nested fields directly.
+  result: Record<string, any>
+  error?: { code: string }
+}
+
 async function run(
   client: ReleaseStuckClient,
   flags: Record<string, string | boolean>,
@@ -163,14 +173,7 @@ async function run(
     },
     deps
   )
-  const parsed = json
-    ? (JSON.parse(stdout.join('')) as {
-        ok: boolean
-        // oxlint-disable-next-line typescript/no-explicit-any -- SAFETY: assertions below read the JSON report's nested fields directly.
-        result: Record<string, any>
-        error?: { code: string }
-      })
-    : null
+  const parsed: ParsedReport | null = json ? JSON.parse(stdout.join('')) : null
   return { stdout: stdout.join(''), stderr: stderr.join(''), exits, exitCode, cleaned, parsed }
 }
 
@@ -473,9 +476,12 @@ describe('worker-release-stuck interrupt', () => {
     const harness = scriptedClient([stuckRow('ctx_a'), stuckRow('ctx_b')], {
       release: (id) => {
         if (id === 'ctx_b') {
-          setTimeout(signals.press, 0)
+          // Ctrl-C lands first; the release answers right after, inside the grace.
           return new Promise((resolve) =>
-            setTimeout(() => resolve({ state: 'released', processAction: 'none' }), 10)
+            setTimeout(() => {
+              signals.press()
+              resolve({ state: 'released', processAction: 'none' })
+            }, 0)
           )
         }
         return { state: 'released', processAction: 'none' }
