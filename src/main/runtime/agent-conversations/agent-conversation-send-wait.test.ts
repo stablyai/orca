@@ -35,7 +35,6 @@ import type { RpcDispatchStreamingOptions } from '../rpc/dispatch/dispatcher-str
 import { AGENT_CONVERSATION_METHODS } from '../rpc/methods/agent-conversations/agent-conversation-methods'
 import { classifyRuntimeLongPoll } from '../rpc/server/runtime-rpc-long-poll'
 import { MUTATION_RECEIPT_MAX_ROWS } from '../orchestration/db/mutation-receipts/mutation-receipt-capacity'
-import { readAgentSendVerdict } from './agent-conversation-wait'
 
 const CHAT = testOrcaSessionId('6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f')
 const ADDRESS = `orca_session_id:${CHAT}`
@@ -356,6 +355,7 @@ it('after a restart the journal still proves the end, and a replaced context fen
 
   expect(await wait(REQUEST_A)).toMatchObject({ status: 'done', turn: 'own', outcome: 'success' })
   // The same records under a context the message never entered.
+  const { readAgentSendVerdict } = await import('./agent-conversation-wait')
   expect(
     await readAgentSendVerdict(current.host, { ...sent.chat, epoch: 'replaced-context' })
   ).toEqual({ status: 'fenced', reason: 'context_replaced' })
