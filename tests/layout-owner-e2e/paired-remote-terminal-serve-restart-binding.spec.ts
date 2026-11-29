@@ -35,7 +35,6 @@ import {
   setPairedTerminalProbePhase,
   type PairedTerminalSnapshotReceipt
 } from './helpers/paired-terminal-restart-renderer-probes'
-import { knownSwitchOnFailure } from './helpers/layout-owner-known-failure'
 import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
 
 const scratch = createRetentionFixtureDirectory()
@@ -485,7 +484,6 @@ async function waitForClientBinding(
 test('retains a verified mirrored PTY binding through a serve restart pending snapshot', async ({
   testRepoPath
 }, testInfo) => {
-  knownSwitchOnFailure('C4 (L307)')
   test.setTimeout(420_000)
   const host = await launchHeadlessPairedRuntimeHost({ pinnedServePort: true })
   let client: PairedElectronClient | null = null

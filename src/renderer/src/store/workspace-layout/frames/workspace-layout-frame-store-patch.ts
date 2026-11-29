@@ -17,6 +17,10 @@ import {
   type HeldDrawnTabs
 } from './workspace-layout-frame-held-tabs'
 import { markFullResync } from '../../record-transitions/keyed-record-transitions'
+import {
+  droppedTerminalTabRecordsPatch,
+  type DroppedTabRecordsState
+} from './frame-dropped-terminal-tab-records'
 
 /** Keep window spawn/recovery and live bindings; main publishes saved bindings until it owns live ones. */
 const WINDOW_TERMINAL_TAB_FIELDS = [
@@ -122,7 +126,7 @@ function setKey<T>(
  * Returns only the slices that changed.
  */
 export function buildLayoutFrameStorePatch(
-  state: LayoutFrameStoreState,
+  state: LayoutFrameStoreState & DroppedTabRecordsState,
   frameSlices: LayoutFrameSlices,
   keys: readonly string[],
   /** A tab whose pane layout stays as the store has it: the window's own pane command holds it. */
@@ -131,9 +135,9 @@ export function buildLayoutFrameStorePatch(
   newRowFields: (tabId: string) => Partial<TerminalTab> | null = () => null,
   /** Tabs the window drew, closed or moved before main answered: they stay as the store has them. */
   held: HeldDrawnTabs = NO_HELD_TABS
-): Partial<LayoutFrameStoreState> {
+): Partial<LayoutFrameStoreState & DroppedTabRecordsState> {
   const built = withHeldTabsAsDrawn(state, frameSlices, keys, held)
-  const patch: Partial<LayoutFrameStoreState> = {}
+  const patch: Partial<LayoutFrameStoreState & DroppedTabRecordsState> = {}
   const keyed = (slice: KeyedSlice, value: (key: string) => unknown): void => {
     let next: Record<string, unknown> = state[slice]
     for (const key of keys) {
@@ -203,6 +207,7 @@ export function buildLayoutFrameStorePatch(
       setKey(terminalLayouts, tabId, built.terminalLayoutsByTabId[tabId]) ?? terminalLayouts
   }
   Object.assign(patch, terminalLayoutsPatch(state, terminalLayouts))
+  Object.assign(patch, droppedTerminalTabRecordsPatch(state, built.tabsByWorktree, keys))
 
   const keySet = new Set(keys)
   // Keep window editor state. Frames carry edit-mode files; diff/preview/conflict records leave with their last tab, while unshown conflict-review selections stay.

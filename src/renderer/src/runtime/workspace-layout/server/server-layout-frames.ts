@@ -52,11 +52,9 @@ type ServerFrames = {
   gated: () => ReadonlySet<string>
 }
 
-/** Workspaces this server's stream draws: ones the window holds that it mirrors from this server. */
+/** Every workspace this window mirrors from this server, visited or not: its frames are the only source of its tabs. */
 function serverDraws(environmentId: string): (state: AppState) => (key: string) => boolean {
-  return (state) => (key) =>
-    (key in state.groupsByWorktree || key in state.unifiedTabsByWorktree) &&
-    mirroredRuntimeEnvironmentIdForWorkspace(state, key) === environmentId
+  return (state) => (key) => mirroredRuntimeEnvironmentIdForWorkspace(state, key) === environmentId
 }
 
 function openServerFrames(
