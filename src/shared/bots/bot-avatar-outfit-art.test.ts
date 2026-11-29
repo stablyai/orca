@@ -8,7 +8,22 @@ const OUTFITS = join(__dirname, '../bot-mascots/outfits')
 
 type OutfitSheetFile = {
   sheet?: number[]
-  layers?: Record<string, { rect?: number[]; at?: number[] }>
+  layers?: Record<string, { rect?: number[]; faceRect?: number[]; at?: number[] }>
+}
+
+// A picture draws one sprite by scaling the whole sheet down, which blends each sprite's edge with what
+// lies next to it; this much clear space keeps a neighbour out at the smallest tile each sheet is drawn on.
+const SHEET_GUTTER = { small: 8, large: 16 }
+// Older GPUs take no texture over 4096 px a side.
+const SHEET_MAX_SIDE = 4096
+
+/** Canvas size from a WebP's extended (VP8X) header, the form an image with alpha is written in. */
+function webpSize(file: string): number[] {
+  const bytes = readFileSync(join(OUTFITS, file))
+  if (bytes.toString('latin1', 12, 16) !== 'VP8X') {
+    return []
+  }
+  return [bytes.readUIntLE(24, 3) + 1, bytes.readUIntLE(27, 3) + 1]
 }
 
 function art(file: string): OutfitSheetFile {
@@ -40,5 +55,43 @@ describe('outfit art', () => {
       }
     }
     expect(missing).toEqual([])
+  })
+
+  it('keeps every sprite inside its sheet and clear of its neighbours', () => {
+    const wrong: string[] = []
+    for (const outfit of BOT_AVATAR_OUTFITS) {
+      for (const size of ['small', 'large'] as const) {
+        const file = art(size === 'small' ? `${outfit}.json` : `large/${outfit}.json`)
+        const [width = 0, height = 0] = file.sheet ?? []
+        if (webpSize(`${size}/${outfit}.webp`).join() !== [width, height].join()) {
+          wrong.push(`${size}/${outfit} sheet size differs from its image`)
+        }
+        if (width > SHEET_MAX_SIDE || height > SHEET_MAX_SIDE) {
+          wrong.push(`${size}/${outfit} sheet is over ${String(SHEET_MAX_SIDE)} px`)
+        }
+        const gutter = SHEET_GUTTER[size]
+        const sprites = Object.entries(file.layers ?? {}).flatMap(([id, layer]) =>
+          [layer.rect, layer.faceRect].flatMap((rect) => (rect ? [{ id, rect }] : []))
+        )
+        for (const [index, { id, rect }] of sprites.entries()) {
+          const [x, y, w, h] = rect
+          if (x < 0 || y < 0 || x + w > width || y + h > height) {
+            wrong.push(`${size}/${outfit}/${id} leaves the sheet`)
+          }
+          for (const other of sprites.slice(index + 1)) {
+            const [ox, oy, ow, oh] = other.rect
+            const apart =
+              x >= ox + ow + gutter ||
+              ox >= x + w + gutter ||
+              y >= oy + oh + gutter ||
+              oy >= y + h + gutter
+            if (!apart) {
+              wrong.push(`${size}/${outfit}/${id} is within ${String(gutter)} px of ${other.id}`)
+            }
+          }
+        }
+      }
+    }
+    expect(wrong).toEqual([])
   })
 })

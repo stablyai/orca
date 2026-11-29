@@ -179,9 +179,11 @@ export function getBotOutfitSheetUrl(
     : SMALL_SHEET_URLS[`../../../../shared/bot-mascots/outfits/small/${outfit}.webp`]
 }
 
+// `no-inline`: these files are small enough that the bundler would otherwise embed each as a data URL in
+// the code every page loads, for outfits a user may never pick.
 const layerFile = outfitFiles<BotOutfitLayers>(
   import.meta.glob<string>('../../../../shared/bot-mascots/outfits/*.json', {
-    query: '?url',
+    query: '?url&no-inline',
     import: 'default',
     eager: true
   }),
@@ -189,7 +191,7 @@ const layerFile = outfitFiles<BotOutfitLayers>(
 )
 const largeArtFile = outfitFiles<BotOutfitLargeArt>(
   import.meta.glob<string>('../../../../shared/bot-mascots/outfits/large/*.json', {
-    query: '?url',
+    query: '?url&no-inline',
     import: 'default',
     eager: true
   }),
