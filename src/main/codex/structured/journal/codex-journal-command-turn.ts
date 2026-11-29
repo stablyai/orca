@@ -10,6 +10,7 @@ import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog
 import type { JournalLifecycleIdentityMutationInput } from '../../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
 import type { StructuredAgentSessionCommandRun } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { structuredCompactionOutcome } from '../../../native-chat/agent-session-wire/operations/structured-conversation-command-outcome'
+import { STOP_DECIDES_FAILURE_MS } from '../../../native-chat/agent-session-journal/context-epochs/journal-stop-turn-end'
 import { readCodexJournalRecord } from './codex-structured-journal-translation-values'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
@@ -71,7 +72,10 @@ type CarriedCommand = {
   failureShown: boolean
 }
 
-// Settled commands whose provider turn Codex may still repeat a failed completion for.
+// Settled commands whose provider turn Codex may still repeat a failed completion for. A link goes
+// only once it is older than the Stop's window: a repeat after that is past the Stop's window too,
+// so it is a real failure with or without the link. Above this many links the older ones are
+// checked; more stay only while more commands than this settled inside one window.
 const MAX_SETTLED_COMMAND_TURNS = 8
 
 export class CodexJournalCommandTurn {
@@ -79,10 +83,16 @@ export class CodexJournalCommandTurn {
   private awaiting: StructuredAgentSessionCommandRun | null = null
   private readonly carried = new Map<string, CarriedCommand>()
   // Provider turn -> the settled command's journal turn, so a repeat meets the command's Stop.
-  private readonly settledTurns = new Map<string, string>()
+  private readonly settledTurns = new Map<string, { turnId: string; settledAt: number }>()
 
   begin(command: StructuredAgentSessionCommandRun): void {
     this.awaiting = command
+  }
+
+  /** A turn that starts under a provider turn id, Codex's own or a command's, is a new turn: a
+   *  settled command's link no longer speaks for that id. */
+  started(providerTurnId: string): void {
+    this.settledTurns.delete(providerTurnId)
   }
 
   forget(turnId: string): void {
@@ -119,7 +129,7 @@ export class CodexJournalCommandTurn {
   journalTurnId(providerTurnId: string): string {
     return (
       this.carried.get(providerTurnId)?.command.turnId ??
-      this.settledTurns.get(providerTurnId) ??
+      this.settledTurns.get(providerTurnId)?.turnId ??
       providerTurnId
     )
   }
@@ -220,18 +230,19 @@ export class CodexJournalCommandTurn {
     }
   }
 
-  settled(providerTurnId: string): void {
+  settled(providerTurnId: string, settledAt: number): void {
     const carried = this.carried.get(providerTurnId)
     if (!carried) {
       return
     }
     this.carried.delete(providerTurnId)
     this.settledTurns.delete(providerTurnId)
-    this.settledTurns.set(providerTurnId, carried.command.turnId)
+    this.settledTurns.set(providerTurnId, { turnId: carried.command.turnId, settledAt })
     if (this.settledTurns.size > MAX_SETTLED_COMMAND_TURNS) {
-      const oldest = this.settledTurns.keys().next().value
-      if (oldest !== undefined) {
-        this.settledTurns.delete(oldest)
+      for (const [id, link] of this.settledTurns) {
+        if (settledAt - link.settledAt > STOP_DECIDES_FAILURE_MS) {
+          this.settledTurns.delete(id)
+        }
       }
     }
   }

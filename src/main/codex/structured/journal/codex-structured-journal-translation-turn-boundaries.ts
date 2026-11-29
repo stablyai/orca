@@ -106,6 +106,7 @@ export class CodexJournalTurnBoundaries {
       this.deps.activeTurns.remember(event.threadId, turnId, this.receiptTime(event))
       return CODEX_JOURNAL_ADMITTED
     }
+    this.deps.commands.started(turnId)
     const startedAt = this.receiptTime(event)
     const command =
       event.threadId === this.deps.primaryThreadId() ? this.deps.commands.claim(turnId) : null
@@ -259,7 +260,7 @@ export class CodexJournalTurnBoundaries {
       }
       this.deps.items.ordinals.forgetTurn(event.threadId, turnId)
       this.deps.activeTurns.forget(event.threadId, turnId)
-      this.deps.commands.settled(turnId)
+      this.deps.commands.settled(turnId, completedAt)
       this.deps.resetActivity(event.threadId)
     }
     return admission
