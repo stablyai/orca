@@ -35,7 +35,7 @@ export function getLspNavigationModelContext(
 }
 
 export async function prepareLspNavigationModels(
-  monaco: typeof monacoTypes,
+  monaco: Pick<typeof monacoTypes, 'Range' | 'Uri' | 'editor'>,
   context: LspDocumentContext & { modelUri: string },
   locations: LspLocation[],
   isOwnerCurrent: () => boolean,

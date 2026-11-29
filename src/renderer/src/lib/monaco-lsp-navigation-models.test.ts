@@ -1,3 +1,5 @@
+// @vitest-environment happy-dom
+import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   clearLspNavigationModels,
@@ -18,65 +20,71 @@ const location = {
   uri: 'file:///repo/Caller.kt',
   range: { start: { line: 1, character: 4 }, end: { line: 1, character: 10 } }
 }
-const readFile = vi.fn(async () => ({ content: 'fun caller() {}', isBinary: false }))
-const dispose = vi.fn()
-const createModel = vi.fn(() => ({ dispose }))
-const parse = (value: string) => {
-  const url = new URL(value)
-  return {
-    scheme: url.protocol.slice(0, -1),
-    authority: url.host,
-    path: decodeURIComponent(url.pathname),
-    toString: () => value,
-    with: ({ query }: { query: string }) => ({ toString: () => `${value}?${query}` })
-  }
+
+function installFsApi(
+  readFile: (args: {
+    filePath: string
+    connectionId?: string
+  }) => Promise<{ content: string; isBinary: boolean }>
+): void {
+  Object.defineProperty(window, 'api', {
+    value: { fs: { readFile } },
+    configurable: true
+  })
 }
-class Range {
-  constructor(
-    readonly startLineNumber: number,
-    readonly startColumn: number,
-    readonly endLineNumber: number,
-    readonly endColumn: number
-  ) {}
-}
-const monaco = { Uri: { parse }, Range, editor: { createModel } }
+
 afterEach(() => {
   clearLspNavigationModels(context.modelUri)
-  vi.clearAllMocks()
-  vi.unstubAllGlobals()
+  for (const model of monaco.editor.getModels()) {
+    model.dispose()
+  }
+  vi.restoreAllMocks()
+  Reflect.deleteProperty(window, 'api')
 })
 
 describe('LSP navigation preview models', () => {
   it('reads each destination once on its SSH host and disposes owned previews', async () => {
-    vi.stubGlobal('window', { api: { fs: { readFile } } })
+    const readFile = vi.fn(async () => ({ content: 'fun caller() {}', isBinary: false }))
+    installFsApi(readFile)
+    const createModelSpy = vi.spyOn(monaco.editor, 'createModel')
+
     const result = await prepareLspNavigationModels(
-      monaco as never,
+      monaco,
       context,
       [location, location],
       () => true
     )
+
     expect(readFile).toHaveBeenCalledExactlyOnceWith({
       filePath: '/repo/Caller.kt',
       connectionId: 'ssh-1'
     })
-    expect(createModel).toHaveBeenCalledTimes(1)
-    expect(result[0].uri.toString()).toContain('orca-lsp=doc-1')
+    expect(createModelSpy).toHaveBeenCalledTimes(1)
+    expect(result[0].uri.query).toContain('orca-lsp=doc-1')
     expect(result[1].uri).toBe(result[0].uri)
+    const previewModel = createModelSpy.mock.results[0]?.value
+    expect(previewModel?.isDisposed()).toBe(false)
+
     clearLspNavigationModels(context.modelUri)
-    expect(dispose).toHaveBeenCalledTimes(1)
+    expect(previewModel?.isDisposed()).toBe(true)
   })
 
   it('uses the current unsaved buffer for an already-open destination', async () => {
-    vi.stubGlobal('window', { api: { fs: { readFile } } })
+    const readFile = vi.fn(async () => ({ content: 'fun caller() {}', isBinary: false }))
+    installFsApi(readFile)
+    const openModel = monaco.editor.createModel('unsaved edit', 'kotlin')
+    const createModelSpy = vi.spyOn(monaco.editor, 'createModel')
+
     await prepareLspNavigationModels(
-      monaco as never,
+      monaco,
       context,
       [location],
       () => true,
-      () => ({ getValue: () => 'unsaved edit' }) as never
+      () => openModel
     )
+
     expect(readFile).not.toHaveBeenCalled()
-    expect(createModel).toHaveBeenCalledWith('unsaved edit', 'kotlin', expect.anything())
+    expect(createModelSpy).toHaveBeenCalledWith('unsaved edit', 'kotlin', expect.anything())
   })
 
   it('discards a read that finishes after its source document closes', async () => {
@@ -84,22 +92,28 @@ describe('LSP navigation preview models', () => {
     const pending = new Promise<{ content: string; isBinary: boolean }>((resolve) => {
       finish = resolve
     })
-    vi.stubGlobal('window', { api: { fs: { readFile: () => pending } } })
-    const result = prepareLspNavigationModels(monaco as never, context, [location], () => true)
+    installFsApi(() => pending)
+    const createModelSpy = vi.spyOn(monaco.editor, 'createModel')
+
+    const result = prepareLspNavigationModels(monaco, context, [location], () => true)
     clearLspNavigationModels(context.modelUri)
     finish({ content: 'late', isBinary: false })
+
     expect(await result).toEqual([])
-    expect(createModel).not.toHaveBeenCalled()
+    expect(createModelSpy).not.toHaveBeenCalled()
   })
 
   it('keeps the original model URI for declaration-to-usages fallback', async () => {
+    const createModelSpy = vi.spyOn(monaco.editor, 'createModel')
+
     const result = await prepareLspNavigationModels(
-      monaco as never,
+      monaco,
       context,
       [{ ...location, uri: context.modelUri }],
       () => true
     )
+
     expect(result[0].uri.toString()).toBe(context.modelUri)
-    expect(createModel).not.toHaveBeenCalled()
+    expect(createModelSpy).not.toHaveBeenCalled()
   })
 })
