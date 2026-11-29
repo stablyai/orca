@@ -20,6 +20,10 @@ import { createFolderWorkspaceCatalogActions } from '../../folder-workspaces/fol
 import { selectDiffCommentView, type DiffCommentOwner } from './diff-comment-owner'
 import { makeProjectGroup } from '@/components/sidebar/workspace-creation/folder/folder-workspace-composer-submit-fixtures'
 
+vi.mock('sonner', () => ({
+  toast: { info: vi.fn(), success: vi.fn(), error: vi.fn(), dismiss: vi.fn() }
+}))
+
 export { createModelHost, type HostKind, type ModelHost } from './folder-note-test-model-host'
 
 export const WORKSPACE_KEY = folderWorkspaceKey('folder-1')

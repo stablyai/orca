@@ -240,11 +240,11 @@ describe('protected delivered cleanup', () => {
         host.nextMerges = ['drop-ack']
       }
       const cleared = clearDelivered([original])
-      if (mode === 'already absent') {
-        await vi.waitFor(() => expect(host.requests.at(-1)?.mode).toBe('clear-delivered'))
-      } else {
-        await vi.waitFor(() => expect(host.effects.merges).toBe(changes + 1))
-      }
+      await vi.waitFor(
+        mode === 'already absent'
+          ? () => expect(host.requests.at(-1)?.mode).toBe('clear-delivered')
+          : () => expect(host.effects.merges).toBe(changes + 1)
+      )
       const edited = edit(original.id, 'edited')
       if (mode === 'peer re-added') {
         host.peer(() => [{ ...original, body: 'peer', updatedAt: 11 }])

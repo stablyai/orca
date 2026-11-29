@@ -46,7 +46,7 @@ export function enqueueDeliveredDiffCommentCleanup(
           set,
           snapshots,
           delivered: delivery.snapshots,
-          floorGuard: () => captureDiffCommentQueueFloor(owner),
+          floorGuard: (displayed) => captureDiffCommentQueueFloor(owner, displayed),
           reconcileFloor: (reconcile, publish) => {
             reconcileDiffCommentQueueFloor(set, owner, reconcile, { get, publish })
           }

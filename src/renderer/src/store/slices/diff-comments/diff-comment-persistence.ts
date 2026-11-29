@@ -88,13 +88,22 @@ export function enqueueDiffCommentHostWrite(
   )
 }
 
-export function captureDiffCommentQueueFloor(owner: DiffCommentOwner): () => boolean {
+export function captureDiffCommentQueueFloor(
+  owner: DiffCommentOwner,
+  displayed: readonly DiffComment[] | undefined
+): () => boolean {
   const key = diffCommentOwnerKey(owner)
   const epoch = floorSeedEpochByQueue.get(key)
-  // A cleanup can start an empty queue before its first younger edit seeds the floor.
   return () => {
     const current = floorSeedEpochByQueue.get(key)
-    return current === epoch || (epoch === undefined && current === 1)
+    // A failed write or a recovery read can leave the old tail's pointer behind.
+    // Trust one reseed only when the younger edit used the exact list shown at handoff.
+    return (
+      current === epoch ||
+      (current === (epoch ?? 0) + 1 &&
+        lastPersistedByQueue.has(key) &&
+        lastPersistedByQueue.get(key) === displayed)
+    )
   }
 }
 

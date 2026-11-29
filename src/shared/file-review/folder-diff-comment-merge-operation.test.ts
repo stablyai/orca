@@ -8,7 +8,10 @@ import {
   FOLDER_DIFF_COMMENT_SNAPSHOT_MAX_BYTES,
   type FolderDiffCommentMergeRequest
 } from './folder-diff-comment-merge'
-import { mergeFolderDiffCommentsOnHost } from './folder-diff-comment-merge-operation'
+import {
+  mergeFolderDiffCommentsOnHost,
+  type FolderDiffCommentMergeHost
+} from './folder-diff-comment-merge-operation'
 
 function note(id: string, body: string): DiffComment {
   return {
@@ -60,10 +63,7 @@ function host(rows: FolderWorkspace[], options: { visible?: boolean; fenced?: bo
           throw new Error('fenced')
         }
       },
-      update: (
-        id: string,
-        updates: { diffComments: DiffComment[]; diffCommentsBase: DiffComment[] }
-      ) => {
+      update: (id, updates) => {
         const target = rows.findLast((entry) => entry.id === id)
         if (!target) {
           return null
@@ -76,7 +76,7 @@ function host(rows: FolderWorkspace[], options: { visible?: boolean; fenced?: bo
       notify: vi.fn(() => {
         effects.notifies += 1
       })
-    }
+    } satisfies FolderDiffCommentMergeHost
   }
 }
 

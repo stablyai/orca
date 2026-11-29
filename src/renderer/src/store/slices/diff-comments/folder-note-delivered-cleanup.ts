@@ -71,7 +71,7 @@ export function captureFolderDeliveredCleanup(args: {
   set: Set
   snapshots: readonly DiffCommentDeliverySnapshot[]
   delivered: readonly DiffCommentDeliverySnapshot[]
-  floorGuard: () => () => boolean
+  floorGuard: (displayed: readonly DiffComment[] | undefined) => () => boolean
   reconcileFloor: (
     reconcile: (notes: DiffComment[]) => DiffComment[] | null,
     publishCleanup: () => void
@@ -133,7 +133,7 @@ export function captureFolderDeliveredCleanup(args: {
         mode: 'clear-delivered' as const,
         deliveredDiffCommentSnapshots: [...snapshots]
       }
-      const sameFloor = args.floorGuard()
+      const sameFloor = args.floorGuard(copy.shown)
       const generation = copy.observationGeneration
       const markFailed = (uncertain: boolean): void => {
         if (isCurrentCopy(copy)) {

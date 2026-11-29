@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import type { DiffComment } from './diff-comment-types'
 import { DiffCommentDeliverySnapshotSchema, DiffCommentSchema } from './diff-comment-schema'
 import { sha256 } from '../hashing/sha256'
@@ -23,31 +24,33 @@ export function diffCommentVersion(note: DiffComment | undefined): string {
  * touched notes as they were before, `diffComments` as they are after; every other note is left as
  * stored. `read` asks for the row's notes without changing anything.
  */
-export const FolderDiffCommentMergeRequestSchema = z
-  .object({
-    requestId: z.string().min(1).max(128),
-    folderWorkspaceId: z.string().min(1),
-    // The row's incarnation when the action was made; a recreated row with the same id is refused.
-    expectedCreatedAt: z.number().finite(),
-    mode: z.enum(['merge', 'read', 'clear-delivered']),
-    deliveredDiffCommentSnapshots: z.array(DiffCommentDeliverySnapshotSchema).optional(),
-    diffCommentsBase: z.array(DiffCommentSchema),
-    diffComments: z.array(DiffCommentSchema)
-  })
-  .refine(
-    (request) => {
-      if (request.mode === 'merge') {
-        return request.deliveredDiffCommentSnapshots === undefined
-      }
-      if (request.diffCommentsBase.length || request.diffComments.length) {
-        return false
-      }
-      return request.mode === 'read'
-        ? request.deliveredDiffCommentSnapshots === undefined
-        : !!request.deliveredDiffCommentSnapshots?.length
-    },
-    { message: 'Invalid lists for folder note operation' }
-  )
+export const FolderDiffCommentMergeRequestSchema = lazyZodSchema(() =>
+  z
+    .object({
+      requestId: z.string().min(1).max(128),
+      folderWorkspaceId: z.string().min(1),
+      // The row's incarnation when the action was made; a recreated row with the same id is refused.
+      expectedCreatedAt: z.number().finite(),
+      mode: z.enum(['merge', 'read', 'clear-delivered']),
+      deliveredDiffCommentSnapshots: z.array(DiffCommentDeliverySnapshotSchema).optional(),
+      diffCommentsBase: z.array(DiffCommentSchema),
+      diffComments: z.array(DiffCommentSchema)
+    })
+    .refine(
+      (request) => {
+        if (request.mode === 'merge') {
+          return request.deliveredDiffCommentSnapshots === undefined
+        }
+        if (request.diffCommentsBase.length || request.diffComments.length) {
+          return false
+        }
+        return request.mode === 'read'
+          ? request.deliveredDiffCommentSnapshots === undefined
+          : !!request.deliveredDiffCommentSnapshots?.length
+      },
+      { message: 'Invalid lists for folder note operation' }
+    )
+)
 
 export type FolderDiffCommentMergeRequest = z.infer<typeof FolderDiffCommentMergeRequestSchema>
 
