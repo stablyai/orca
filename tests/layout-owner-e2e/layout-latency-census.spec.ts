@@ -277,7 +277,8 @@ test('layout latency per action', async (// oxlint-disable-next-line no-empty-pa
     const loopTo = Date.now()
     if (env.ORCA_LAYOUT_LATENCY_PROFILE) {
       const profile = await launched.app.evaluate(async () => {
-        const stop: unknown = Reflect.get(globalThis, '__layoutLatencyProfileStop')
+        const stop =
+          '__layoutLatencyProfileStop' in globalThis ? globalThis.__layoutLatencyProfileStop : null
         if (typeof stop !== 'function') {
           throw new Error('main profiler was not started')
         }
