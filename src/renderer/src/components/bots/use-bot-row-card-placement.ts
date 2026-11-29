@@ -105,14 +105,6 @@ export function useBotRowCardPlacement() {
     }
   }, [open])
   const side = place?.side ?? 'left'
-  // Below or above, the card lies over the next rows: the pointer goes through it to them, so moving
-  // down the list reaches the next row instead of this card.
-  useLayoutEffect(() => {
-    const wrapper = cardNode.current?.parentElement
-    if (open && wrapper?.hasAttribute('data-radix-popper-content-wrapper')) {
-      wrapper.style.pointerEvents = side === 'left' ? '' : 'none'
-    }
-  }, [open, side])
 
   const crossing = useRef<{ hold: () => boolean; stop: () => void } | null>(null)
   const settle = useCallback(() => {
@@ -206,6 +198,9 @@ export function useBotRowCardPlacement() {
       onPointerDownOutside: settle,
       onEscapeKeyDown: settle,
       style: { maxWidth: place?.maxWidth },
+      // Below or above, the card lies over the next rows: the pointer goes through it (and its popper
+      // wrapper, in main.css) to them, so moving down the list reaches the next row, not this card.
+      'data-bot-row-card-pass-through': side === 'left' ? undefined : '',
       side,
       align: 'start' as const,
       sideOffset: place?.sideOffset ?? PANEL_GAP,
