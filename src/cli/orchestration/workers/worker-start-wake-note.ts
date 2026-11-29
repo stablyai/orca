@@ -4,7 +4,8 @@ import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecy
 import type { RuntimeClient } from '../../runtime/client'
 import { orchestrationCliName } from '../agent-view'
 
-type WakeReplyPlace = { place: string | null }
+// `laterTurn`: the host checked this chat's agent starts that turn; a host without it never did.
+type WakeReplyPlace = { place: string | null; laterTurn?: boolean }
 
 const WAKE_NOTE_TIMEOUT_MS = 5_000
 
@@ -24,7 +25,7 @@ export async function readWorkerStartWakeNote(client: RuntimeClient): Promise<st
     )
     .catch(() => null)
   const found = answer?.result
-  return found?.place ? formatWorkerStartWakeNote(found.place) : null
+  return found?.place && found.laterTurn === true ? formatWorkerStartWakeNote(found.place) : null
 }
 
 export function formatWorkerStartWakeNote(place: string, cli = orchestrationCliName()): string {

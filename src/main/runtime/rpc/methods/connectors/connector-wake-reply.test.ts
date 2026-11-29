@@ -88,7 +88,7 @@ describe('a turn that started on its own can tell the thread its work came from'
 
   it('names the thread only when Orca proves the start came from it', async () => {
     target = chatOn(THREAD)
-    expect(await placeFor(CHAT)).toEqual({ place: `the thread ${THREAD}` })
+    expect(await placeFor(CHAT)).toEqual({ place: `the thread ${THREAD}`, laterTurn: true })
     // A turn that started on its own reads its opener as the last message's: no mark, no place.
     delivered = false
     expect(await placeFor(CHAT)).toEqual({ place: null })
@@ -113,7 +113,7 @@ describe('a turn that started on its own can tell the thread its work came from'
     origin.mockResolvedValue({ source: 'slack', placeId: 'D0X' })
     for (const dm of [DM, DM_THREAD]) {
       target = chatOn(dm)
-      expect(await placeFor(CHAT)).toEqual({ place: `the thread ${dm}` })
+      expect(await placeFor(CHAT)).toEqual({ place: `the thread ${dm}`, laterTurn: true })
       target = chatOn(dm, { kind: 'bot-chat' })
       expect(await placeFor(CHAT)).toEqual({ place: null })
       target = chatOn(dm, { answers: false })
@@ -137,6 +137,6 @@ describe('a turn that started on its own can tell the thread its work came from'
       expect(await placeFor(CHAT)).toEqual({ place: null })
     }
     sessionAgent.current = 'qwen-code'
-    expect(await placeFor(CHAT)).toEqual({ place: `the thread ${THREAD}` })
+    expect(await placeFor(CHAT)).toEqual({ place: `the thread ${THREAD}`, laterTurn: true })
   })
 })
