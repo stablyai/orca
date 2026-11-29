@@ -235,6 +235,21 @@ export function useWorkerDockJumpLift({
   /** The slot the chip draws in: moved to another, it measures again there. */
   placement: HTMLElement | null
 }): void {
+  // The transcript's end room and the pane's floor are the folded chip's and outlive the card's
+  // opening and folding: dropped and set again around a toggle, the transcript lost its end padding
+  // for the layout read in between, which moved a transcript pinned to its end.
+  useLayoutEffect(() => {
+    const scope = workerDockScope(root.current)
+    const pane = card.current?.closest<HTMLElement>('[data-native-chat-root]')
+    if (!shown || !scope || !pane) {
+      return
+    }
+    return () => {
+      scope.style.removeProperty(CHIP_ROOM)
+      scope.style.removeProperty(JUMP_LIFT)
+      pane.style.removeProperty(CHIP_FLOOR)
+    }
+  }, [root, card, shown, placement])
   useLayoutEffect(() => {
     const row = root.current
     const element = card.current
@@ -261,10 +276,13 @@ export function useWorkerDockJumpLift({
         0,
         row.getBoundingClientRect().top - element.getBoundingClientRect().bottom
       )
-      scope.style.setProperty(CHIP_ROOM, `${above + folded}px`)
+      // Measured on the folded chip only: the open card's geometry must not move the transcript.
+      if (!list || !scope.style.getPropertyValue(CHIP_ROOM)) {
+        writeWorkerDockVar(scope, CHIP_ROOM, `${above + folded}px`)
+        writeWorkerDockVar(pane, CHIP_FLOOR, `${above + folded}px`)
+      }
       // Jump keeps its 12px rest above the chip, and 8px above the open panel.
-      scope.style.setProperty(JUMP_LIFT, `${above + full + (list ? 8 : 12)}px`)
-      pane.style.setProperty(CHIP_FLOOR, `${above + folded}px`)
+      writeWorkerDockVar(scope, JUMP_LIFT, `${above + full + (list ? 8 : 12)}px`)
     }
     const observer = workerDockHeightObserver(place)
     observer.observe(header)
@@ -272,13 +290,15 @@ export function useWorkerDockJumpLift({
       observer.observe(list)
     }
     place()
-    return () => {
-      observer.disconnect()
-      scope.style.removeProperty(CHIP_ROOM)
-      scope.style.removeProperty(JUMP_LIFT)
-      pane.style.removeProperty(CHIP_FLOOR)
-    }
+    return () => observer.disconnect()
   }, [root, card, content, shown, open, placement])
+}
+
+/** Writes only a changed value, so an unchanged one restyles nothing. */
+function writeWorkerDockVar(element: HTMLElement, name: string, value: string): void {
+  if (element.style.getPropertyValue(name) !== value) {
+    element.style.setProperty(name, value)
+  }
 }
 
 /** A ResizeObserver that calls `onHeight` only when an observed element's height changes. */
