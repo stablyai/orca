@@ -209,7 +209,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'terminal'],
     notes: [
       'It asks an Orca window to show the terminal, which may not be the screen the user is looking at; agents should run it only when the user asked to switch, not to take someone to a terminal from a chat.',
-      "With --environment, Orca first asks that server's own window; only when the server does not confirm it (a headless `orca serve` has no window, or it may have been superseded by a newer request) does it ask the desktop app on this machine to reveal it."
+      "With --environment, Orca first asks that server's own window; only when the server does not confirm the request (a headless `orca serve` has no window, or the request may have been superseded by a newer one) does Orca ask the desktop app on this machine to reveal the terminal."
     ],
     examples: ['orca terminal switch --terminal term_abc123']
   },
