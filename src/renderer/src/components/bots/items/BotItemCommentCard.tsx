@@ -82,7 +82,7 @@ export function BotItemCommentCard({
   entry,
   onJump,
   liveAskId,
-  sending = false,
+  sendingSince = null,
   failed,
   quickReplies
 }: {
@@ -93,8 +93,8 @@ export function BotItemCommentCard({
   onJump?: (eventId: string) => void
   /** The ask the item waits on now, which a replaced ask leads to. */
   liveAskId?: string | null
-  /** A comment sent from the box, still on its way to the host. */
-  sending?: boolean
+  /** A comment sent from the box, still on its way to the host: when this attempt went. */
+  sendingSince?: number | null
   /** A comment sent from the box that the host refused. */
   failed?: { retry: () => void; discard: () => void }
   /** On the question the item waits on, until the owner replies. */
@@ -276,7 +276,7 @@ export function BotItemCommentCard({
               className={rows ? '' : undefined}
             />
           ) : null}
-          {sending ? <SendingNote sentAt={event.at} /> : null}
+          {sendingSince !== null ? <SendingNote key={sendingSince} sentAt={sendingSince} /> : null}
           {failed ? (
             <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
               <span>{t('bots.items.activity.notSent', 'Not sent.')}</span>

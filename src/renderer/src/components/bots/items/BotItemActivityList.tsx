@@ -40,7 +40,7 @@ import { ItemWaitEndedLine, ItemWaitSetLine } from './ItemWaitLines'
 import { itemWaitEnded, linkedWaitsOnly } from '../../../../../shared/automations/item-wait-events'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 import {
-  isBotItemPendingCommentSending,
+  botItemPendingCommentSendingSince,
   type BotItemPendingComments
 } from '../../../../../shared/bots/bot-item-pending-comments'
 import {
@@ -406,7 +406,7 @@ export function BotItemActivityList({
               bot={bot}
               item={item}
               entry={beside === null ? { event } : { event, beside }}
-              sending={isBotItemPendingCommentSending(sending)}
+              sendingSince={botItemPendingCommentSendingSince(sending)}
               failed={
                 failed
                   ? {
