@@ -16,6 +16,13 @@ type TabMoveShortcutContext = {
 // Repeats only follow their own first press, so the first press decides whether the held chord stays claimed.
 let movedSplitChordCode: string | null = null
 
+// Any release or blur ends the hold, so a later chord built from the same key cannot inherit the claim.
+function forgetMovedSplitChord(): void {
+  movedSplitChordCode = null
+  window.removeEventListener('keyup', forgetMovedSplitChord, true)
+  window.removeEventListener('blur', forgetMovedSplitChord)
+}
+
 /** Move into a split on a first press; claim its held repeats only when that press moved a tab. */
 export function dispatchTabMoveToSplitChord(
   event: KeyboardEvent,
@@ -30,7 +37,12 @@ export function dispatchTabMoveToSplitChord(
     direction,
     floatingPanelOwned
   })
-  movedSplitChordCode = moved ? event.code : null
+  forgetMovedSplitChord()
+  if (moved) {
+    movedSplitChordCode = event.code
+    window.addEventListener('keyup', forgetMovedSplitChord, true)
+    window.addEventListener('blur', forgetMovedSplitChord)
+  }
   return moved
 }
 

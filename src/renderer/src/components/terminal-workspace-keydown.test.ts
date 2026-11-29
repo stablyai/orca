@@ -285,6 +285,16 @@ describe('tab.moveToSplit*', () => {
     expect(dropUnifiedTab).toHaveBeenCalledTimes(1)
   })
 
+  it.each([
+    ['a key release', () => window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Meta' }))],
+    ['a window blur', () => window.dispatchEvent(new Event('blur'))]
+  ])('stops claiming repeats of the moved chord after %s', (_end, endHold) => {
+    seed(['a', 'b'])
+    press('down')
+    endHold()
+    expect(pressHeld('down').defaultPrevented).toBe(false)
+  })
+
   it('lets held repeats through when the first press could not move a tab', () => {
     seed(['a'])
     press('down')
