@@ -1,4 +1,4 @@
-import { getServerForHost, normalizeGiteaApiBaseUrl } from '../servers/gitea-server-store'
+import { getServerForRepo, normalizeGiteaApiBaseUrl } from '../servers/gitea-server-store'
 import type { GiteaRepoRef } from '../repository-ref'
 import { giteaApiBelongsToRepoHost, validateGiteaApiUrl } from './gitea-api-url'
 import { z } from 'zod'
@@ -57,7 +57,7 @@ export async function resolveGiteaAuth(repo: GiteaRepoRef): Promise<GiteaResolve
       return { apiBaseUrl: repo.apiBaseUrl, token: env.token }
     }
   }
-  const stored = await getServerForHost(repo.host)
+  const stored = await getServerForRepo(repo)
   if (stored) {
     return { apiBaseUrl: stored.server.apiBaseUrl, token: stored.token }
   }
