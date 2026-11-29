@@ -18,7 +18,11 @@ export function closeClientHostedBrowserPagesForWorktree(
 ): void {
   const openPages = getRuntimeBrowserPageRegistry(runtime)
     .everyPage()
-    .filter((page) => toWireWorkspaceId(page.workspaceId) === worktreeId)
+    // A workspace's own pages, and a Home's its teammates' own workspaces hold too.
+    .filter(
+      (page) =>
+        page.workspaceId === worktreeId || toWireWorkspaceId(page.workspaceId) === worktreeId
+    )
   if (openPages.length === 0) {
     return
   }

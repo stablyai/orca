@@ -6,6 +6,11 @@ import {
 import { structuredAgentSessionIdOfTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { teammateOfPty } from '../../terminal/records/runtime-terminal-state-records'
+import {
+  isPersonWorkspaceKey,
+  parsePersonWorkspaceKey
+} from '../../../../shared/workspace/identity/person-workspace-key'
+import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { isTeammatePty } from '../../terminal/records/pty-audience'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { OrcaRuntimeWithScheduleMobileSessionTabsChanged } from '../publication/session-tabs-change-publication'
@@ -144,6 +149,42 @@ export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeW
       return undefined
     }
     return ptyId ? teammateOfPty(this.ptysById.get(ptyId)) : undefined
+  }
+
+  /** A teammate's own workspace lives as long as their share of the agent: once the share or the
+   *  agent is gone, each of theirs ends as a removed workspace does. Its terminals stop, then the
+   *  workspace removal drops its pages, list and saved row. */
+  async endUnsharedTeammateWorkspaces(): Promise<void> {
+    const bots = this.store?.getBots?.() ?? []
+    const shared = (key: string) => {
+      const ref = parsePersonWorkspaceKey(key)
+      return bots.some(
+        (bot) =>
+          bot.id === ref?.botId &&
+          bot.shares?.some((share) => share.kind === 'account' && share.accountId === ref.accountId)
+      )
+    }
+    const saved = this.store?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
+    const ended = new Set(
+      [
+        ...[...this.mobileSessionTabsByWorktree].map(([worktreeId]) => worktreeId),
+        ...[...this.ptysById.values()].map((pty) => pty.worktreeId),
+        ...Object.keys(saved?.unifiedTabs ?? {}),
+        ...Object.keys(saved?.tabsByWorktree ?? {})
+      ].filter((key) => isPersonWorkspaceKey(key) && !shared(key))
+    )
+    for (const key of ended) {
+      const { home, holder } = holderOfTabList(key)
+      if (holder) {
+        await this.stopTerminalsForWorktree(`id:${home}`, {
+          list: holder,
+          resolvedWorktreeId: home
+        })
+      }
+      if (this.store) {
+        await this.removeWorktreeMetadataAndHistory(this.store, key)
+      }
+    }
   }
 
   /** A teammate opens a file in their agent's Home: an editor tab of their own workspace, opened the

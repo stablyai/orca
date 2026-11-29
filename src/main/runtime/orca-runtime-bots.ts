@@ -109,6 +109,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
       this.lookAround.forget(botId)
       void this.botWork.forgetBot(botId)
       this.bots.memory.removed(botId)
+      await this.endUnsharedTeammateWorkspaces()
       await revokeDeletedBotShareDevices(this.botShareDevices, botId)
       void this.bots.slackIcons.forget(botId).catch(() => undefined)
     }
@@ -307,6 +308,8 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   }
 
   protected abstract leaveBotGroups(botId: string): Promise<void>
+  /** Ends each teammate's own workspace whose share of the agent is gone (`teammate-workspace-frame`). */
+  abstract endUnsharedTeammateWorkspaces(): Promise<void>
 
   abstract listWorkspaceLineage(): Promise<Record<WorkspaceKey, WorkspaceLineage>>
 

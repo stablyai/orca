@@ -23,7 +23,7 @@ import { invalidateLocalWorktreeMetadataPruneInputs } from '../../../workspaces/
 import { isWslMoveWorkspaceSessionFrozen } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import {
   removeWorkspaceSessionOwner,
-  workspaceSessionPartitionIdsForHost
+  workspaceSessionPartitionIdsFor
 } from '../../restoring-sessions/session-owner-removal'
 
 import type { StoreRuntimeState } from '../store-runtime-state'
@@ -55,7 +55,6 @@ import {
   executionHostOfPartition,
   isExecutionHostPartition,
   normalizeWorkspaceSessionPartitionId,
-  personWorkspacePartition,
   savedSessionPartitionIds,
   type WorkspaceSessionPartitionId
 } from '../../../../shared/workspace-session/teammate-homes-session-partition'
@@ -157,8 +156,7 @@ export class SessionHostPartitionOperations {
     target: HostWorktreeTarget,
     options: { advanceTerminalTopologyRevision?: boolean } = {}
   ): void {
-    const person = personWorkspacePartition(target.id)
-    for (const resolved of person ? [person] : workspaceSessionPartitionIdsForHost(target.hostId)) {
+    for (const resolved of workspaceSessionPartitionIdsFor(target.id, target.hostId)) {
       removeWorkspaceSessionOwnerInPartition(this, target.id, resolved, options)
     }
   }
