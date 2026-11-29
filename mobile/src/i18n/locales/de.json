@@ -1513,7 +1513,6 @@
       "openInSession": "In Sitzung öffnen",
       "reviewNote": "Review-Notiz",
       "sendNotes": "Notizen senden",
-      "sendNotesLabel": "Notizen an den Agenten senden",
       "viewedFiles_one": "{{count}} Datei angesehen",
       "viewedFiles_other": "{{count}} Dateien angesehen",
       "notes_one": "{{count}} Notiz",
@@ -1543,7 +1542,6 @@
       "editFileNote": "Dateinotiz bearbeiten",
       "stale": "Veraltet",
       "untracked": "Nicht versioniert",
-      "notStaged": "Nicht vorgemerkt",
       "viewed": "Angesehen",
       "renamedFrom": "Umbenannt von {{oldPath}}",
       "threadsWhenInSync_one": "Der zugehörige GitHub-Kommentar erscheint hier, sobald dieser Branch dem Pull Request entspricht.",
@@ -1599,9 +1597,7 @@
       "dismissNotice": "Hinweis verwerfen"
     },
     "htmlPreview": {
-      "preview": "Vorschau",
       "previewRenderedHtml": "Gerendertes HTML in der Vorschau anzeigen",
-      "source": "Quelltext",
       "title": "HTML-Vorschau",
       "viewHtmlSource": "HTML-Quelltext anzeigen"
     },
@@ -1882,7 +1878,6 @@
       "title": "Dateien",
       "search": "Zu Datei wechseln",
       "noMatches": "Keine passenden Dateien",
-      "current": "aktuell",
       "viewedFile": "{{path}} angesehen"
     },
     "native-chat": {
@@ -2349,8 +2344,6 @@
       "unconfirmed": "Der Upload konnte nicht bestätigt werden. Prüfe den Ordner."
     },
     "fileMarkdownPreview": {
-      "copyLoadedSource": "Geladenen Markdown-Quelltext kopieren",
-      "copySource": "Markdown-Quelltext kopieren",
       "previewMode": "Vorschau",
       "sourceMode": "Quelltext",
       "viewPreview": "Gerenderte Markdown-Vorschau anzeigen",
@@ -2414,7 +2407,6 @@
       "title": "Vorschau"
     },
     "filePreviewSourceText": {
-      "previewLabel": "Dateivorschau",
       "truncatedNote": "Vorschau gekürzt. Dateigröße: {{size}}."
     },
     "markdownPreviewImage": {
@@ -3347,9 +3339,6 @@
       "branch": "Branch",
       "staged": "Vorgemerkt",
       "unstaged": "Nicht vorgemerkt",
-      "positionUncommitted": "{{position}} von {{count}} · nicht committet",
-      "positionInCommit": "{{position}} von {{count}} in diesem Commit",
-      "positionViewed": "{{position}} von {{count}} · {{viewedCount}} angesehen",
       "commitFiles_one": "{{count}} Datei",
       "commitFiles_other": "{{count}} Dateien",
       "uncommittedFiles_one": "{{count}} nicht committet",
