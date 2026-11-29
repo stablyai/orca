@@ -4,6 +4,7 @@ import {
   runtimeEnvironmentIdUnlessTwin
 } from '@/lib/workspace/ownership/resolve-owner'
 import { callLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-call'
+import { watchLayoutFrames } from '@/runtime/workspace-layout/frames/layout-frame-position'
 import { holdTabPaneTree } from '@/runtime/workspace-layout/intents/layout-owner-pane-tree-holds'
 import { holdDrawnTabs } from '@/runtime/workspace-layout/intents/layout-owner-drawn-tab-holds'
 import {
@@ -188,6 +189,9 @@ export type LayoutApplyHandlers = {
   replied?: () => void
   /** The window already drew the change: frames keep its tabs as drawn until the answer is in. */
   drawn?: true
+  /** Main's frame shows the change: `act` runs then, releasing holds, instead of after main's disk write.
+   *  Only for this window's own main; the reply still arrives after the write and must tolerate `act` having run. */
+  framed?: { shows: () => boolean; act: () => void }
 }
 
 /** Main applies first; apply shows its result after the matching frame. Only possible paired-server ownership permits asToday (#18202); other refusals/thrown calls log and retain main’s drawing because window saves no longer persist changes. Frame-drawn paired workspaces route SERVER_ROUTED_LAYOUT_COMMANDS to their own main; other cases return false for existing caller behavior. */
@@ -214,7 +218,20 @@ export function sendLayoutApply(
   const target: RuntimeClientTarget = server
     ? { kind: 'environment', environmentId: server.route.environmentId }
     : { kind: 'local' }
+  const { framed } = handlers
+  const stopWatching =
+    framed && !server
+      ? watchLayoutFrames(() => {
+          if (!framed.shows()) {
+            return false
+          }
+          release()
+          framed.act()
+          return true
+        })
+      : null
   const answer = (reply: LayoutApplyReply | null): void => {
+    stopWatching?.()
     try {
       if (server) {
         handleServerLayoutReply(server, command.type, reply, handlers)

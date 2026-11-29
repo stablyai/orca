@@ -112,11 +112,19 @@ export function recordCreatedTerminalTabInLayoutOwner(
       clearWindowTabMark(start.store, makePaneKey(command.tabId, command.leafId), mark)
     }
   }
+  let started = false
+  const startInMain = (): void => {
+    if (start && mark && !started) {
+      started = true
+      startWindowTabInMain(start.store, start.tab, command.leafId, mark)
+    }
+  }
   const sent = sendLayoutApply(state, workspace, rest, {
-    apply: () => {
-      if (start && mark) {
-        startWindowTabInMain(start.store, start.tab, command.leafId, mark)
-      }
+    apply: startInMain,
+    // Main holds the tab once its frame shows it: start the pane then, not after main's disk write.
+    framed: {
+      shows: () => layoutFrameTerminalTab(command.workspace, command.tabId) !== undefined,
+      act: startInMain
     },
     // A paired server may hold it: the pane starts its own terminal, as today.
     asToday: unmark,
