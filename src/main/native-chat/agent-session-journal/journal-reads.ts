@@ -37,6 +37,8 @@ import type {
 /** Which items a visit decodes; a database serves only the named kinds, in sequence order. */
 export type JournalItemFilter = {
   kinds: readonly AgentJournalItemBody['kind'][]
+  /** For visitors that read no output or patch text: a compressed one comes back as its preview. */
+  outputs?: 'preview'
 }
 
 export type JournalNamedTurn = {

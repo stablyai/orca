@@ -105,14 +105,12 @@ export function readOperationWindowItems(
           .prepare(`SELECT SUM(CASE WHEN item_id NOT IN (SELECT value FROM json_each(?))
           THEN octet_length(${projected}) END) AS bytes ${rows}`)
           .get(JSON.stringify([...largeIds]), ...scope.prefix, ...range)?.bytes ?? 0
-      ) +
-      sizes.reduce((sum, row) => sum + (largeIds.has(row.itemId) ? row.bytes : row.restored), 0)
+      ) + sizes.reduce((sum, row) => sum + (largeIds.has(row.itemId) ? row.bytes : row.restored), 0)
   }
   // A cut row may keep a large input; the window total, not a per-row bound, admits it.
   // Largest first, Diff calls last: their patch names the files they edited. Each cut is
   // counted at the size it actually comes back at, which is whole when nothing could be cut.
-  const cutSize = scope.db
-    .prepare(`SELECT octet_length(COALESCE(
+  const cutSize = scope.db.prepare(`SELECT octet_length(COALESCE(
       ${shortenedJsonSql(unstored(projected), JOURNAL_READER_REPLY_BYTE_LIMIT)},
       CASE WHEN octet_length(output_blob) IS NOT NULL THEN ${unstored(projected)} END)) AS bytes
     FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?`)

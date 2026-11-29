@@ -290,7 +290,8 @@ export function journalSqlReads(
           kind: 'items-by-kind',
           kinds: filter.kinds,
           afterOrdinal,
-          limit: VISIT_PAGE
+          limit: VISIT_PAGE,
+          ...(filter.outputs ? { outputs: filter.outputs } : {})
         })
         for (const entry of page.items) {
           visit(entry.itemId, entry.sequence, entry.body, entry, entry)

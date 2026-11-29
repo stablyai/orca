@@ -40,7 +40,10 @@ function exportWith(writes: boolean) {
     const stored = db
       .prepare('SELECT octet_length(output_blob) IS NOT NULL AS stored FROM journal_items')
       .get()!.stored
-    return { stored, read: readJournalDomainContinuation(db, target, { kind: 'continuation-context' }) }
+    return {
+      stored,
+      read: readJournalDomainContinuation(db, target, { kind: 'continuation-context' })
+    }
   } finally {
     db.close()
   }

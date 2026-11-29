@@ -245,7 +245,8 @@ function spillJournalDomainContinuation(
       CASE WHEN octet_length(output_blob) IS NOT NULL THEN payload_json END AS stored_json, output_blob
       FROM journal_items WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0 AND revision=?`)
     .get(`$.body.${spill.field}.head`, target.sessionId, target.epoch, spill.itemId, spill.revision)
-  const bytes = row?.output_blob instanceof Uint8Array ? storedSpillBytes(db, target, spill, row) : row?.bytes
+  const bytes =
+    row?.output_blob instanceof Uint8Array ? storedSpillBytes(db, target, spill, row) : row?.bytes
   if (!(bytes instanceof Uint8Array)) {
     return { kind: 'continuation-spill', bytes: null }
   }
