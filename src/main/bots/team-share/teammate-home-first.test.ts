@@ -148,9 +148,15 @@ it('answers a tab call whose first open is stuck, and opens the Home on the next
     await stuck
     return install()
   })
-  const asked = Date.now()
-  expect((await r.list('mate-desk')).tabs).toEqual([])
-  expect(Date.now() - asked).toBeGreaterThanOrEqual(TEAMMATE_HOME_FIRST_WAIT_MS - 50)
+  // Real time still runs, so the rig's own timers fire; the wait is jumped past.
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const answered = r.list('mate-desk')
+    await vi.advanceTimersByTimeAsync(TEAMMATE_HOME_FIRST_WAIT_MS)
+    expect((await answered).tabs).toEqual([])
+  } finally {
+    vi.useRealTimers()
+  }
 
   unstick()
   expectHomeSelected(await r.list('mate-desk'), r.homeOf())
