@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Check, ChevronRight, ChevronsUpDown, Loader2, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
@@ -6,17 +6,20 @@ import { useBoundedHostRows } from '../../../host-picker/use-bounded-host-rows'
 import { HostListOverflowNote } from '../../../host-picker/HostListOverflowNote'
 import { searchHostsLabel } from '../../../host-picker/host-picker-copy'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { cn } from '@/lib/utils'
-import type { SidebarHostOption } from '../../worktree-list/controls/sidebar-host-options'
+import { cn } from '@/lib/class-names'
+
 import {
+  type SidebarHostOption,
   getSidebarHostHealthLabel,
+  sidebarHostDisplayLabel,
   shouldShowHostScopeControls
 } from '../../worktree-list/controls/sidebar-host-options'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
-
-import { describeRuntimeCompatBlock } from '@/lib/runtime-host-copy'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { useTranslate } from '@/i18n/use-translate'
 import { canConnectAddRepoHost, canSelectAddRepoHost } from './add-repo-host-availability'
+import { getAddRepoHostStatusDetail } from './add-repo-host-status-detail'
+
+export { getAddRepoHostStatusDetail }
 
 type AddRepoHostSelectorProps = {
   hosts: SidebarHostOption[]
@@ -35,18 +38,6 @@ type AddRepoHostSelectorProps = {
   onOpenWslHostsSetting?: () => void
 }
 
-function getHostStatusDetail(host: SidebarHostOption, t?: Translate): string {
-  // A disabled WSL feature is not a disconnected-host failure.
-  if (host.wslUnavailable) {
-    return host.detail
-  }
-  if (host.compatibility?.kind === 'blocked') {
-    return describeRuntimeCompatBlock(host.compatibility, t)
-  }
-  const detail = host.failureReason ?? host.detail
-  return `${getSidebarHostHealthLabel(host.health, host.blockedReason, t)}${detail ? ` - ${detail}` : ''}`
-}
-
 export function AddRepoHostSelector({
   hosts,
   selectedHostId,
@@ -62,7 +53,11 @@ export function AddRepoHostSelector({
 }: AddRepoHostSelectorProps): React.JSX.Element | null {
   const t = useTranslate()
   const [addHostOpen, setAddHostOpen] = useState(false)
-  const rows = useBoundedHostRows(hosts, new Set(selectedHostId ? [selectedHostId] : []))
+  const searchableHosts = useMemo(
+    () => hosts.map((host) => ({ ...host, searchText: sidebarHostDisplayLabel(host, t) })),
+    [hosts, t]
+  )
+  const rows = useBoundedHostRows(searchableHosts, new Set(selectedHostId ? [selectedHostId] : []))
   const showHostSetupActions = Boolean(onAddSshHost || onAddRemoteServer || onAddWslHost)
   if (!shouldShowHostScopeControls(hosts) && !showHostSetupActions) {
     return null
@@ -86,13 +81,18 @@ export function AddRepoHostSelector({
             aria-expanded={open}
             className="h-7 min-w-0 max-w-[18rem] gap-1.5 rounded-md border border-border bg-muted/30 px-2 text-xs font-medium text-foreground hover:bg-accent hover:text-accent-foreground"
           >
-            <span className="min-w-0 truncate">{selectedHost.label}</span>
+            <span className="min-w-0 truncate">{sidebarHostDisplayLabel(selectedHost, t)}</span>
             {selectedHost.health !== 'local' ? (
               <span
-                title={getHostStatusDetail(selectedHost, t)}
+                title={getAddRepoHostStatusDetail(selectedHost, t)}
                 className="shrink-0 text-[11px] font-normal text-muted-foreground"
               >
-                {getSidebarHostHealthLabel(selectedHost.health, selectedHost.blockedReason, t)}
+                {getSidebarHostHealthLabel(
+                  selectedHost.health,
+                  selectedHost.blockedReason,
+                  t,
+                  selectedHost.vmState
+                )}
               </span>
             ) : null}
             <ChevronsUpDown className="size-3.5 shrink-0 opacity-50" />
@@ -166,7 +166,7 @@ export function AddRepoHostSelector({
                         <span className="mt-0.5 text-[11px] text-muted-foreground">
                           {t(
                             'auto.components.sidebar.AddRepoHostSelector.addSshHostDetail',
-                            'Use an existing machine over SSH.'
+                            'Connect to a machine over SSH.'
                           )}
                         </span>
                       </button>
@@ -190,7 +190,7 @@ export function AddRepoHostSelector({
                         <span className="mt-0.5 text-[11px] text-muted-foreground">
                           {t(
                             'auto.components.sidebar.AddRepoHostSelector.addRemoteServerDetail',
-                            'Pair with Orca running on another computer.'
+                            'Orca on another computer, no SSH needed.'
                           )}
                         </span>
                       </button>
@@ -238,7 +238,7 @@ export function AddRepoHostSelector({
                 return (
                   <CommandItem
                     key={host.id}
-                    value={`${host.label} ${host.detail}`}
+                    value={`${sidebarHostDisplayLabel(host, t)} ${host.detail}`}
                     disabled={disabled && !canConnect}
                     aria-disabled={disabled}
                     onSelect={() => {
@@ -261,11 +261,13 @@ export function AddRepoHostSelector({
                     />
                     <span className="min-w-0 flex-1">
                       <span className="flex min-w-0 items-center gap-2">
-                        <span className="truncate font-medium">{host.label}</span>
+                        <span className="truncate font-medium">
+                          {sidebarHostDisplayLabel(host, t)}
+                        </span>
                       </span>
                       <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
                         <span className="min-w-0 flex-1 truncate" title={host.failureReason}>
-                          {getHostStatusDetail(host, t)}
+                          {getAddRepoHostStatusDetail(host, t)}
                         </span>
                       </span>
                     </span>

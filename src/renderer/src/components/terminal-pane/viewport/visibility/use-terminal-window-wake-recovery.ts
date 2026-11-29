@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { recoverVisibleTerminalWindowWake } from './terminal-visibility-resume'
-import { repairPaneWebglCanvasDpr } from '@/lib/pane-manager/terminal-canvas-dpr-repair'
-import { presentPaneViewport } from '@/lib/pane-manager/pane-viewport-present'
+import { repairPaneWebglCanvasDpr } from '@/lib/pane-manager/terminal-rendering/terminal-canvas-dpr-repair'
+import { presentPaneViewport } from '@/lib/pane-manager/terminal-rendering/pane-viewport-present'
 import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
 import type { IDisposable } from '@xterm/xterm'
 import { activePaneIsCoveredByNativeChat } from '../../chat/native-chat-covered-pane'
@@ -70,7 +70,7 @@ export function useTerminalWindowWakeRecovery({
       // Focus and visibility often fire together; keep one immediate recovery and one settled RAF pass.
       if (wakeRecoveryFrameId !== null) {
         // A coalesced settled pass may only strengthen: later focus must not cancel a genuine wake’s atlas clear.
-        settledClearGlyphAtlases ||= clearGlyphAtlases
+        settledClearGlyphAtlases = settledClearGlyphAtlases || clearGlyphAtlases
         return
       }
       const manager = managerRef.current
@@ -127,7 +127,7 @@ export function useTerminalWindowWakeRecovery({
       let deferred = false
       for (const pane of manager.getPanes?.() ?? []) {
         const state = repairPaneWebglCanvasDpr(pane)
-        deferred ||= state === 'deferred'
+        deferred = deferred || state === 'deferred'
         if (state === 'repaired') {
           presentPaneViewport(pane)
         }

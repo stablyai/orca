@@ -1,7 +1,9 @@
 import { z } from 'zod'
-import { KEYBINDING_DEFINITIONS, keybindingMatchesAction } from '../../../../shared/keybindings'
+import { KEYBINDING_DEFINITIONS } from '../../../../shared/keybindings/definitions'
+import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
+import { isFloatingWorkspaceKeybindingActionId } from '../../../../shared/settings/floating-workspace-cohort'
 import { isAgentInjectingInput } from '../../cdp/input/agent-input-injection'
-import { browserManager } from '../../browser-manager'
+import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import {
   emitBrowserExtensionEvent,
   getBrowserExtensionProfileIdForSession
@@ -22,12 +24,15 @@ import {
   resolveBrowserExtensionTab
 } from '../tabs-and-windows/browser-extension-tab-model'
 import { runBrowserExtensionToolbarAction } from '../actions/browser-extension-toolbar'
-import { noteBrowserExtensionUserGesture } from './permissions'
+import { noteBrowserExtensionUserGesture } from '../permissions/browser-extension-user-gesture'
 
 function isOrcaShortcut(input: Electron.Input): boolean {
   const overrides = browserManager.getKeybindingOverrides()
-  return KEYBINDING_DEFINITIONS.some((definition) =>
-    keybindingMatchesAction(definition.id, input, process.platform, overrides)
+  const floatingActive = browserManager.getFloatingWorkspaceShortcutsActive()
+  return KEYBINDING_DEFINITIONS.some(
+    (definition) =>
+      (floatingActive || !isFloatingWorkspaceKeybindingActionId(definition.id)) &&
+      keybindingMatchesAction(definition.id, input, process.platform, overrides)
   )
 }
 

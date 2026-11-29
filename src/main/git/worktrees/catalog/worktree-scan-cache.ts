@@ -1,23 +1,25 @@
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import { readTranslatedWorktreeGraph } from './worktree-list-reader'
 import {
-  annotateSparseCheckoutStatus,
-  listWorktreeGraph as listWorktreeGraphUnshared,
-  listWorktreesStrict as listWorktreesStrictUnshared,
-  listWorktreesStrictAllowingTrueEmpty as listWorktreesStrictAllowingTrueEmptyUnshared
-} from './worktree-listing'
+  abortSignalReason,
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../../../shared/concurrency/abort-signal-reason'
+import { isWorktreeCreatePreparation } from '../../../../shared/worktree/creation/create-preparation'
+import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import { annotateSparseCheckoutStatus, isTrueEmptyWorktreeListing } from './worktree-listing'
+import { canonicalWorktreePath } from './worktree-path-comparison'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
 import { WORKTREE_LIST_TIMEOUT_MS } from '../worktree-operation-options'
-import { resolveGitAdmissionTier } from '../../command-runner/git-operation-executor'
+import { resolveGitAdmissionTier } from '../../command-runner/admission/git-operation-executor'
+import { withRepositoryGitCause } from '../../repository-git-cause'
 
-const inFlightWorktreeScans = new Map<string, Promise<GitWorktreeInfo[]>>()
-
-type WorktreeScanKind = 'graph' | 'lenient' | 'strict' | 'strict-true-empty'
-
+// Coalesce raw `git worktree list --porcelain` across all scan kinds and per-caller AbortSignals.
+const inFlightRawWorktreeGraphs = new Map<string, Promise<GitWorktreeInfo[]>>()
 const worktreeScanGenerations = new Map<string, number>()
 
-function hasInFlightWorktreeScanForRepo(repoPath: string): boolean {
-  const keyPrefix = `${repoPath}\0`
-  for (const key of inFlightWorktreeScans.keys()) {
+function hasInFlightWorktreeScanForRepo(canonicalRepoPath: string): boolean {
+  const keyPrefix = `${canonicalRepoPath}\0`
+  for (const key of inFlightRawWorktreeGraphs.keys()) {
     if (key.startsWith(keyPrefix)) {
       return true
     }
@@ -25,106 +27,158 @@ function hasInFlightWorktreeScanForRepo(repoPath: string): boolean {
   return false
 }
 
+const scanGenerationBumpListeners = new Set<(repoPath: string) => void>()
+
+/** Settled catalog owners outlive in-flight scans, so mutations must reach them too. */
+export function onWorktreeScanGenerationBump(listener: (repoPath: string) => void): void {
+  scanGenerationBumpListeners.add(listener)
+}
+
 export function bumpWorktreeScanGeneration(repoPath: string): void {
+  for (const listener of scanGenerationBumpListeners) {
+    listener(repoPath)
+  }
+  const canonicalRepo = canonicalWorktreePath(repoPath)
   // Retain generations only while a pre-mutation scan can still be joined.
-  if (!hasInFlightWorktreeScanForRepo(repoPath)) {
+  if (!hasInFlightWorktreeScanForRepo(canonicalRepo)) {
     return
   }
-  worktreeScanGenerations.set(repoPath, (worktreeScanGenerations.get(repoPath) ?? 0) + 1)
+  worktreeScanGenerations.set(canonicalRepo, (worktreeScanGenerations.get(canonicalRepo) ?? 0) + 1)
 }
 
-function pruneWorktreeScanGeneration(repoPath: string): void {
+function pruneWorktreeScanGeneration(canonicalRepo: string): void {
   // Avoid cross-generation scans on ordinary settlement.
-  if (!worktreeScanGenerations.has(repoPath)) {
+  if (!worktreeScanGenerations.has(canonicalRepo)) {
     return
   }
-  if (!hasInFlightWorktreeScanForRepo(repoPath)) {
-    worktreeScanGenerations.delete(repoPath)
-  }
-}
-
-export function _getWorktreeScanCacheSizesForTests(): { inFlight: number; generations: number } {
-  return {
-    inFlight: inFlightWorktreeScans.size,
-    generations: worktreeScanGenerations.size
+  if (!hasInFlightWorktreeScanForRepo(canonicalRepo)) {
+    worktreeScanGenerations.delete(canonicalRepo)
   }
 }
 
 export function _resetWorktreeScanCacheForTests(): void {
-  inFlightWorktreeScans.clear()
+  inFlightRawWorktreeGraphs.clear()
   worktreeScanGenerations.clear()
 }
 
-/** Explicit kinds preserve failure semantics and cache identity even when bundlers rename functions. */
-function shareWorktreeScan(
-  repoPath: string,
-  options: GitWorktreeExecOptions,
-  kind: WorktreeScanKind,
-  run: (repoPath: string, options: GitWorktreeExecOptions) => Promise<GitWorktreeInfo[]>
-): Promise<GitWorktreeInfo[]> {
-  if (options.signal) {
-    return run(repoPath, options)
-  }
-  const generation = worktreeScanGenerations.get(repoPath) ?? 0
-  const timeout = options.timeout ?? WORKTREE_LIST_TIMEOUT_MS
-  // Separate deadlines, failure contracts and admission tiers so joiners cannot inherit weaker scans.
-  const key = `${repoPath}\0${options.wslDistro ?? ''}\0${timeout}\0${options.includeCreatePreparations === true}\0${generation}\0${kind}\0${resolveGitAdmissionTier(options.admissionTier)}`
-  const inFlight = inFlightWorktreeScans.get(key)
-  if (inFlight) {
-    return inFlight
-  }
-  const scan = run(repoPath, options).finally(() => {
-    if (inFlightWorktreeScans.get(key) === scan) {
-      inFlightWorktreeScans.delete(key)
-    }
-    pruneWorktreeScanGeneration(repoPath)
-  })
-  inFlightWorktreeScans.set(key, scan)
-  return scan
-}
-
-/** Add sparse annotations to the shared lenient graph scan without spawning another Git subprocess. */
-async function runAnnotatedWorktreeScan(
+/**
+ * Coalesce the underlying raw `git worktree list --porcelain` subprocess across lenient, strict,
+ * graph, and catalog callers regardless of `includeCreatePreparations` or per-caller `AbortSignal`.
+ * Callers with different timeout budgets or admission tiers stay in separate flights so a shorter
+ * timeout never fails a longer-budget caller and interactive calls never wait behind background ones.
+ */
+function readSharedRawWorktreeGraph(
   repoPath: string,
   options: GitWorktreeExecOptions
 ): Promise<GitWorktreeInfo[]> {
+  if (options.signal?.aborted) {
+    return Promise.reject(abortSignalReason(options.signal))
+  }
+  const canonicalRepo = canonicalWorktreePath(repoPath)
+  const generation = worktreeScanGenerations.get(canonicalRepo) ?? 0
+  const admissionTier = resolveGitAdmissionTier(options.admissionTier)
+  const effectiveTimeout = options.timeout ?? WORKTREE_LIST_TIMEOUT_MS
+  // Strip per-caller signals so one caller aborting never cancels or splits the shared Git scan.
+  // Rows are translated against the creator's repoPath spelling (WSL UNC prefix), so spellings stay
+  // separate; the canonical prefix keeps generation fencing shared across them.
+  const key = `${canonicalRepo}\0${repoPath}\0${options.wslDistro ?? ''}\0${generation}\0${admissionTier}\0${effectiveTimeout}`
+  let scan = inFlightRawWorktreeGraphs.get(key)
+  if (!scan) {
+    const sharedOptions: GitWorktreeExecOptions = {
+      ...(options.wslDistro !== undefined ? { wslDistro: options.wslDistro } : {}),
+      ...(options.admissionTier !== undefined ? { admissionTier: options.admissionTier } : {}),
+      // Keep darwin removal flows' worker-thread spawn; it changes only where uv_spawn runs.
+      ...(options.spawnOnWorkerThread ? { spawnOnWorkerThread: true } : {}),
+      timeout: effectiveTimeout
+    }
+    const created = withRepositoryGitCause(
+      repoPath,
+      sharedOptions,
+      { family: 'catalog', reason: 'worktree-scan', cache: 'miss' },
+      () => readTranslatedWorktreeGraph(repoPath, sharedOptions)
+    ).finally(() => {
+      if (inFlightRawWorktreeGraphs.get(key) === created) {
+        inFlightRawWorktreeGraphs.delete(key)
+      }
+      pruneWorktreeScanGeneration(canonicalRepo)
+    })
+    inFlightRawWorktreeGraphs.set(key, created)
+    scan = created
+  }
+  return options.signal ? waitForPromiseWithSignal(scan, options.signal) : scan
+}
+
+function filterVisibleWorktrees(
+  worktrees: GitWorktreeInfo[],
+  options: GitWorktreeExecOptions
+): GitWorktreeInfo[] {
+  return options.includeCreatePreparations
+    ? worktrees
+    : worktrees.filter((worktree) => !isWorktreeCreatePreparation(worktree))
+}
+
+/** Git failures return []; matching callers coalesce, while different cancellation scopes stay isolated. */
+export async function listWorktrees(
+  repoPath: string,
+  options: GitWorktreeExecOptions = {}
+): Promise<GitWorktreeInfo[]> {
   const worktrees = await listWorktreeGraph(repoPath, options)
+  throwIfSignalAborted(options.signal)
   return annotateSparseCheckoutStatus(repoPath, worktrees, options)
 }
 
-/** Git failures return []; matching callers coalesce, while AbortSignal callers stay isolated. */
-export function listWorktrees(
+/** Skip sparse probes while retaining generation fencing and cancellation-scope isolation. */
+export async function listWorktreeGraph(
   repoPath: string,
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo[]> {
-  return shareWorktreeScan(repoPath, options, 'lenient', runAnnotatedWorktreeScan)
-}
-
-/** Skip sparse probes while retaining generation fencing and AbortSignal isolation. */
-export function listWorktreeGraph(
-  repoPath: string,
-  options: GitWorktreeExecOptions = {}
-): Promise<GitWorktreeInfo[]> {
-  return shareWorktreeScan(repoPath, options, 'graph', listWorktreeGraphUnshared)
+  try {
+    const worktrees = await readSharedRawWorktreeGraph(repoPath, options)
+    return filterVisibleWorktrees(worktrees, options)
+  } catch (err) {
+    if (options.signal?.aborted) {
+      throw err
+    }
+    if (await isTrueEmptyWorktreeListing(repoPath, err)) {
+      return []
+    }
+    console.warn(`[git/worktree] listWorktreeGraph failed for ${repoPath}:`, err)
+    return []
+  }
 }
 
 /** Coalesce strict reads separately so Git failures still reject. */
-export function listWorktreesSharedStrict(
+export async function listWorktreesSharedStrict(
   repoPath: string,
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo[]> {
-  return shareWorktreeScan(repoPath, options, 'strict', listWorktreesStrictUnshared)
+  const worktrees = await readSharedRawWorktreeGraph(repoPath, options)
+  throwIfSignalAborted(options.signal)
+  return annotateSparseCheckoutStatus(repoPath, filterVisibleWorktrees(worktrees, options), options)
 }
 
 /** Isolate scans that reject failures but return [] for confirmed missing/non-repos. */
-export function listWorktreesSharedStrictAllowingTrueEmpty(
+export async function listWorktreesSharedStrictAllowingTrueEmpty(
   repoPath: string,
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo[]> {
-  return shareWorktreeScan(
-    repoPath,
-    options,
-    'strict-true-empty',
-    listWorktreesStrictAllowingTrueEmptyUnshared
-  )
+  try {
+    return await listWorktreesSharedStrict(repoPath, options)
+  } catch (err) {
+    if (options.signal?.aborted) {
+      throw err
+    }
+    if (await isTrueEmptyWorktreeListing(repoPath, err)) {
+      return []
+    }
+    throw err
+  }
+}
+
+/** Strict authority includes every registration, without preparation filtering or sparse probes. */
+export function listWorktreeGraphSharedStrict(
+  repoPath: string,
+  options: GitWorktreeExecOptions = {}
+): Promise<GitWorktreeInfo[]> {
+  return readSharedRawWorktreeGraph(repoPath, options)
 }

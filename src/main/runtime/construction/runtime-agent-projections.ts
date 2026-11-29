@@ -1,3 +1,4 @@
+import { recordEnvironmentStoreRead } from '../../../shared/remote-runtime/host-store/runtime-environment-store-read-observation'
 import {
   RuntimeAgentSenderAssociations,
   type AgentSenderHandleReads
@@ -8,7 +9,7 @@ import {
   type RuntimeAgentOrchestrationDependencies
 } from '../orchestration/crew/runtime-agent-orchestration-projection'
 import type { RuntimeConstructionServices } from './runtime-construction-services'
-import { environmentStoreWriteCount } from '../../../shared/remote-runtime/host-store/runtime-environment-store-file'
+import { environmentStoreWriteCount } from '../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
 import type { AgentSenderPrincipal } from '../agent-senders/agent-sender-principals'
 
 type SenderHost = Pick<
@@ -22,6 +23,7 @@ export function createRuntimeAgentProjections(
 ) {
   let historyChecked = false
   let peerKey: () => string | null = () => null
+  let fingerprint: { key: string; value: string } | undefined
   // Pairings change only by registry writes; resolving reads several files, so not per Dispatch change.
   const principals = new Map<string, AgentSenderPrincipal | undefined>()
   let pairing = environmentStoreWriteCount()
@@ -41,19 +43,32 @@ export function createRuntimeAgentProjections(
         return null
       }
     },
+    // Every sender refresh reads it; hash only when the key changes.
     peerFingerprint: () => {
       const key = peerKey()
-      return key ? fingerprintOrchestrationPeer(key) : undefined
+      if (!key) {
+        return undefined
+      }
+      if (fingerprint?.key !== key) {
+        fingerprint = { key, value: fingerprintOrchestrationPeer(key) }
+      }
+      return fingerprint.value
     },
     pairingGeneration: environmentStoreWriteCount,
-    principal: (environmentId) => {
+    principal: async (environmentId) => {
       if (pairing !== environmentStoreWriteCount()) {
         pairing = environmentStoreWriteCount()
         principals.clear()
       }
       if (!principals.has(environmentId)) {
-        principals.set(environmentId, resolvePrincipal(host, environmentId))
+        const generation = pairing
+        const principal = await resolvePrincipal(host, environmentId)
+        if (environmentStoreWriteCount() !== generation || pairing !== generation) {
+          return principal
+        }
+        principals.set(environmentId, principal)
       }
+      recordEnvironmentStoreRead(pairing)
       return principals.get(environmentId)
     }
   })
@@ -67,13 +82,13 @@ export function createRuntimeAgentProjections(
   }
 }
 
-function resolvePrincipal(
+async function resolvePrincipal(
   host: SenderHost,
   environmentId: string
-): AgentSenderPrincipal | undefined {
+): Promise<AgentSenderPrincipal | undefined> {
   try {
     const { peerFingerprint, homePeerFingerprint } =
-      host.resolveOrchestrationWorkerServer(environmentId)
+      await host.resolveOrchestrationWorkerServer(environmentId)
     return homePeerFingerprint ? { peerFingerprint, homePeerFingerprint } : undefined
   } catch {
     return undefined

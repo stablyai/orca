@@ -42,9 +42,9 @@ async function applyAcpModelCommand(
   if (!command) {
     throw new Error(`${bound.agent} has no model command`)
   }
-  // The command is a prompt, so a steer still interrupts the running answer before it is sent.
+  // The model command needs the active prompt to end, not its own preparing steer to release.
   if (session.turns.running) {
-    await session.turns.whenIdle(bound.signal)
+    await session.turns.whenIdle(bound.signal, 'prompt')
   }
   throwIfWithdrawn()
   const { options } = session
@@ -74,7 +74,8 @@ async function applyAcpModelCommand(
   })
 }
 
-/** Option writes and the model command share one deadline, and an unanswered one retires the child. */
+/** Option writes and the model command share one deadline; only an unanswered command, a hidden
+ *  prompt Orca cannot cancel, retires the child. */
 export function acpOptionWriteBound(
   deps: Pick<AcpStructuredSessionAdapterDeps, 'optionWriteTimeoutMs'>,
   session: Pick<AcpStructuredSession, 'spec'>,
