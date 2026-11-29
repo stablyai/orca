@@ -39,22 +39,19 @@ import { memoryFitsOps, TIDY_UP_OPS_PILOT_FILE } from './bot-memory-ops-pilot'
 import { tidyUpFormat } from './bot-memory-tidy-up-format'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
 import { salvageCandidateTest } from './bot-memory-salvage'
-import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
+import { BotTidyUpSlots } from './bot-tidy-up-slots'
 
 type Failed = { error: string; alerted: boolean; asleep?: boolean }
 type Ended = Failed | { through: number }
 const TIDY_UP_ASLEEP: Failed = { error: TIDY_UP_FAILURES.asleep, alerted: false, asleep: true }
-/** Tidy-ups running at once across bots; the rest wait their turn before their time limit starts. */
-export const TIDY_UP_CONCURRENCY = 2
 
 export class BotTidyUpRunner {
   /** Bots with a tidy-up running in this process. */
   private readonly running = new Set<string>()
   /** Runs this process started; only a recorded run outside it was cut off by a restart. */
   private readonly ownSessions = new Set<string>()
-  private readonly slots = new PrioritySemaphore(TIDY_UP_CONCURRENCY)
-  /** Bots whose run waits for a slot; Tidy now moves a waiting run to the front. */
-  private readonly waiting = new Map<string, { now: boolean }>()
+  /** Taken after a run reads its chats, before its time limit starts. */
+  private readonly slots = new BotTidyUpSlots()
   private ticking = false
   private checkedAbandoned = false
 
@@ -76,19 +73,20 @@ export class BotTidyUpRunner {
   /** Settings' and the phone's Tidy now: a run now, on whatever chats are new, even none. */
   tidyNow(botId: string): { started: true } | { refused: TidyNowRefusal } {
     const bot = this.deps.bots().find((entry) => entry.id === botId)
+    const waiting = bot !== undefined && this.slots.waiting(bot.id)
     const refusal = tidyNowRefusal(bot, {
-      running: bot ? this.running.has(bot.id) : false,
+      running: bot ? this.running.has(bot.id) && !waiting : false,
       busy: bot ? this.deps.busy(bot) : false
     })
-    const waiting = bot && this.waiting.get(bot.id)
-    if (waiting) {
-      waiting.now = true
-      return { started: true }
-    }
     if (!bot || refusal) {
       return { refused: refusal ?? 'not_found' }
     }
-    void this.run(bot, 'now')
+    // A run waiting for a slot becomes this Tidy now, and goes next.
+    if (waiting) {
+      this.slots.promote(bot.id)
+    } else {
+      void this.run(bot, 'now')
+    }
     return { started: true }
   }
 
@@ -157,8 +155,11 @@ export class BotTidyUpRunner {
     let begun = false
     let before: BotTidyUpState | undefined
     let start: RunStart | undefined
+    const waiting = { now: by === 'now' }
     const gate = runGate(this.deps.power, {
-      scheduled: by === 'scheduled',
+      get scheduled() {
+        return !waiting.now
+      },
       // At its opening message and delivery, the bot as it is now still owes the run.
       mayStart: () =>
         this.deps
@@ -213,16 +214,15 @@ export class BotTidyUpRunner {
         return
       }
       // Tidy now goes ahead of scheduled runs still waiting; only the run itself holds a slot.
-      const waiting = { now: by === 'now' }
-      this.waiting.set(bot.id, waiting)
-      releaseSlot = await this.slots.acquire(() => (waiting.now ? 0 : 1))
-      this.waiting.delete(bot.id)
-      // Checked again after reading and the wait, as near the start as it can be: an owner turn
-      // may have begun, or the wait outlasted what made the run due.
+      releaseSlot = await this.slots.take(bot.id, waiting)
+      // The bot as it is after reading and the wait, as near the start as it can be: an owner
+      // turn may have begun, it may be paused or gone, or no longer owe a scheduled run.
+      const current = this.deps.bots().find((entry) => entry.id === bot.id)
       if (
-        !this.idle(bot) ||
-        (by === 'scheduled' &&
-          !this.scheduledMayStart(this.current(bot), this.deps.now(), sessionId))
+        !current ||
+        (waiting.now
+          ? !this.idle(current)
+          : !this.scheduledMayStart(current, this.deps.now(), sessionId))
       ) {
         return
       }

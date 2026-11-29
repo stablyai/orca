@@ -10,7 +10,6 @@ import type { AgentSessionFailureWordsContext } from '../../../../shared/agent-s
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
-import type { StructuredAgentSessionOutgrownReason } from '../recovery/structured-agent-session-outgrown-child'
 import type { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import type { JournalWorkReader } from '../../agent-session-journal/journal-work-read'
 import type { StructuredAgentSessionRanRecorder } from '../options/structured-agent-session-ran-options'
@@ -42,7 +41,7 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
     sessionId: string,
     continuingId?: string,
     next?: AgentJournalSubmission
-  ) => Promise<StructuredAgentSessionOutgrownReason | null>
+  ) => Promise<void>
   immediatePermission?: (sessionId: string) => AgentChatPermissionChoice | null
   stopPermissionTransitionChild?: (sessionId: string) => Promise<void>
   retainedWork?: (sessionId: string, continuingId: string) => Promise<boolean>

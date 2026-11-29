@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
-import { BotTidyUpRunner, TIDY_UP_CONCURRENCY } from './bot-memory-tidy-up-runner'
+import { BotTidyUpRunner } from './bot-memory-tidy-up-runner'
+import { TIDY_UP_CONCURRENCY } from './bot-tidy-up-slots'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
 import { tidyUpState } from './bot-memory-tidy-up'
 import type { BotTurnEnd } from './bot-run-turn-watch'

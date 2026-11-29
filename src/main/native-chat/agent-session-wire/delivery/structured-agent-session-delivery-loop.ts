@@ -22,7 +22,6 @@ import { waitsForCodexTurnOptions } from '../options/structured-agent-session-me
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import { DeliveryProgress } from './structured-agent-session-delivery-progress'
 import { selectableStructuredSubmission } from './structured-agent-session-input-selection'
-import { StructuredAgentSessionChildReplacements } from './structured-agent-session-child-replacements'
 
 type Prepared =
   | 'stop'
@@ -42,7 +41,6 @@ export class StructuredAgentSessionDeliveryLoop {
   private readonly running = new Map<string, DeliveryProgress>()
   private readonly runs = new Map<string, Promise<void>>()
   private disposed = false
-  private readonly replacements = new StructuredAgentSessionChildReplacements(() => this.deps)
 
   constructor(private readonly deps: StructuredAgentSessionDeliveryLoopDeps) {}
 
@@ -201,10 +199,7 @@ export class StructuredAgentSessionDeliveryLoop {
     if (failedStart) {
       return this.fail(sessionId, failedStart, oldest.clientMessageId)
     }
-    const spent = await this.replacements.retire(session, sessionId, oldest)
-    if (spent) {
-      return this.fail(sessionId, spent, oldest.clientMessageId)
-    }
+    await this.deps.retireOutgrownChild(sessionId, undefined, oldest)
     const child = this.deps.sessions.get(sessionId)?.child
     if (!child || child.close) {
       return { start: await progress.claim(sessionId, this.deps, oldest.clientMessageId) }
@@ -272,10 +267,7 @@ export class StructuredAgentSessionDeliveryLoop {
     }
     if (waited) {
       // Verify awaited-child identity before rechecking launch permissions.
-      const spent = await this.replacements.retire(session, sessionId, next)
-      if (spent) {
-        return this.fail(sessionId, spent, next.clientMessageId)
-      }
+      await this.deps.retireOutgrownChild(sessionId, undefined, next)
       if (session.child !== awaitedChild) {
         return 'continue'
       }

@@ -8,8 +8,7 @@ import type {
 } from '../host/structured-agent-session-host-types'
 import {
   retireOutgrownStructuredAgentSessionChild,
-  structuredAgentSessionChildOwesWork,
-  type StructuredAgentSessionOutgrownReason
+  structuredAgentSessionChildOwesWork
 } from '../recovery/structured-agent-session-outgrown-child'
 import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/journal-sql-work-answer'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
@@ -26,7 +25,7 @@ type StructuredAgentSessionOutgrownRetirement = (
   next: AgentJournalSubmission | undefined,
   /** An account switch, told of a selection while `committed()` holds. */
   committed?: () => boolean
-) => Promise<StructuredAgentSessionOutgrownReason | null>
+) => Promise<void>
 
 export function createStructuredAgentSessionOutgrownRetirement(input: {
   deps: StructuredAgentSessionHostDeps
@@ -41,7 +40,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
   return async (sessionId, continuingId, next, committed) => {
     // Defer retirement while personal Stop holds handover; its next step decides.
     const session = (await input.readStopping(sessionId)) ? undefined : sessions.get(sessionId)
-    return retireOutgrownStructuredAgentSessionChild(sessionId, session, {
+    await retireOutgrownStructuredAgentSessionChild(sessionId, session, {
       next,
       requiresModelTransitionRestart: (submission) =>
         session?.child?.phase === 'ready' &&
