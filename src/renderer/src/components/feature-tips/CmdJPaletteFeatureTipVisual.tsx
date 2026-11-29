@@ -1,5 +1,5 @@
 import { useEffect, useState, type JSX } from 'react'
-import { Plus, Search } from 'lucide-react'
+import { CircleCheck, Plus, Search } from 'lucide-react'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { useTranslate } from '@/i18n/use-translate'
 import { FeatureTipKeycaps, useFeatureTipShortcut } from './FeatureTipKeycaps'
@@ -149,7 +149,7 @@ export function CmdJPaletteFeatureTipVisual(): JSX.Element {
               >
                 <span className="flex w-4 shrink-0 items-center justify-center">
                   {result.status === 'done' ? (
-                    <span className="size-2.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                    <CircleCheck className="size-2.5 text-emerald-500" aria-hidden="true" />
                   ) : (
                     // Use the sidebar’s static working ring to avoid idle compositor work.
                     <span className="block size-2.5 rounded-full border-[1.5px] border-yellow-500 bg-yellow-500/15" />
