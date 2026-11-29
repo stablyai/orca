@@ -20578,10 +20578,7 @@
         "pasteNotSaved": "この貼り付けは保存されませんでした。もう一度貼り付けるか、削除してください。",
         "pastedTextTooLarge": "この貼り付けでメッセージが 1 件あたりの上限 256 KB を超えます。短くしてからもう一度貼り付けてください。",
         "draftNotSaved": "この下書きはまだ保存できていません。Orca は保存を再試行し続けます。",
-        "imageNotBroughtBack": "{{name}} をこの下書きと一緒に復元できませんでした。もう一度添付するか、削除してください。",
         "pastedImageNotBroughtBack": "この貼り付けた画像をこの下書きと一緒に復元できませんでした。削除して、必要であればもう一度貼り付けてください。",
-        "removeImageToSend": "復元できなかった画像があります。送信するには削除してください。",
-        "removeImagesToSend": "復元できなかった画像があります。送信するには削除してください。",
         "imageAttachAgainLabel": "もう一度添付",
         "pastedImageNotKeptLabel": "保持されていません",
         "imageNumber": "画像 #{{number}}",
@@ -20698,7 +20695,15 @@
         "loadingBotChats": "{{name}} のチャットを読み込み中…",
         "noMatchingChats": "一致するチャットがありません",
         "noOtherChats": "ほかのチャットはありません",
-        "retryChats": "再試行"
+        "retryChats": "再試行",
+        "imageUnavailableToSend": "画像を利用できません。削除するか、もう一度添付してください。",
+        "imagesUnavailableToSend": "一部の画像を利用できません。削除するか、もう一度添付してください。",
+        "imageUnavailableAttachAgain": "{{name}} を利用できません。削除するか、もう一度添付してください。",
+        "pastedImageNotKeptRemoveIt": "貼り付けた画像は保持されていません。削除してください。",
+        "pastedImagesNotKeptRemoveThem": "貼り付けた画像は保持されていません。削除してください。",
+        "removeFileAndAttachAgain": "{{file}} を削除して、もう一度添付してください。",
+        "removeFilesAndAttachAgain_other": "{{count}} 個のファイルを削除して、もう一度添付してください。",
+        "attachFailedImages_other": "{{count}} 枚の画像を添付できませんでした。"
       },
       "tool": {
         "result": "結果",

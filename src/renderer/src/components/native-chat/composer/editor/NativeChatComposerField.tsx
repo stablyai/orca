@@ -185,6 +185,11 @@ export function NativeChatComposerField({
 
   // Stable so the memoized option pickers keep their identity.
   const focusComposer = useCallback(() => textareaRef.current?.focus(), [textareaRef])
+  const focusComposerAtEnd = useCallback(() => {
+    const input = textareaRef.current
+    input?.setSelectionRange(input.value.length, input.value.length)
+    input?.focus()
+  }, [textareaRef])
   // A launch prompt sits in a popover, so it takes the app's surface instead of the chat's.
   const launch = launchPrompt !== undefined
   // A queued-message edit sits inside its queue row, so it skips the dock's strip, gutter and column.
@@ -351,6 +356,7 @@ export function NativeChatComposerField({
                 contextUsage={contextUsage}
                 sessionOptionsPickerRequest={sessionOptionsPickerRequest}
                 focusComposer={focusComposer}
+                focusComposerAtEnd={focusComposerAtEnd}
                 onExitGoalMode={goalMode?.active ? exitGoalMode : undefined}
                 launchPrompt={launch}
                 {...(agent ? { agent } : {})}

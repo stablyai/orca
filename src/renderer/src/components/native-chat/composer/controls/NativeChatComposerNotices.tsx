@@ -7,6 +7,8 @@ import { NativeChatActionButton } from './NativeChatActionButton'
 import { NativeChatSignInRow } from '../../host-access/NativeChatSignInRow'
 import { NativeChatDetailsDisclosure } from '../../messages/diagnostics/NativeChatProviderDetails'
 import type { NativeChatComposerNotice } from './native-chat-composer-notice'
+import { nativeChatNoticeFileName } from './native-chat-notice-file-names'
+import { NativeChatNoticeFileText } from './NativeChatNoticeFileText'
 
 /** Keep the live region mounted so screen readers announce the first notice; show errors first. */
 export function NativeChatComposerNotices({
@@ -102,6 +104,7 @@ function NoticeRow({ notice }: { notice: NativeChatComposerNotice }): React.JSX.
           ? AlertCircle
           : Paperclip
   const dismissLabel = t('components.native-chat.notices.dismiss', 'Dismiss')
+  const file = notice.content ? undefined : nativeChatNoticeFileName(notice.text)
   return (
     <li data-notice-kind={notice.kind} className={cn(isError && 'bg-destructive/5')}>
       <div className="flex items-start gap-2 px-2.5 py-1.5">
@@ -122,7 +125,8 @@ function NoticeRow({ notice }: { notice: NativeChatComposerNotice }): React.JSX.
             isHostWarning && 'text-destructive'
           )}
         >
-          {notice.content ?? notice.text}
+          {notice.content ??
+            (file ? <NativeChatNoticeFileText text={notice.text} file={file} /> : notice.text)}
         </p>
         {notice.action ? <NoticeAction {...notice.action} /> : null}
         {notice.onDismiss ? (

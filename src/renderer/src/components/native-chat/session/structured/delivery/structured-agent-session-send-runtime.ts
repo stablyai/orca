@@ -12,6 +12,8 @@ import { agentSessionWriteNoticeText } from '../../../messages/notices/agent-ses
 import { getStructuredAgentSessionReadOwner } from '../read/structured-agent-session-read-owner'
 import { nativeChatRewindReasonCopy } from '../../../messages/actions/native-chat-rewind-copy'
 import { handBackStructuredAgentSessionMessage } from './structured-agent-session-message-hand-back'
+import { browserAttachmentTokensInBody } from '@/lib/files/drop/browser-attachment-files'
+import { nativeChatUnreadableAttachmentsNotice } from '../../../attachments/intake/native-chat-attachment-notices'
 import {
   findStructuredAgentSessionPendingSend,
   publishStructuredAgentSessionSends,
@@ -51,7 +53,8 @@ export function finish(
 
 function returnToComposer(
   entry: StructuredAgentSessionPendingSend,
-  expiredUploadIds?: ReadonlySet<string>
+  expiredUploadIds?: ReadonlySet<string>,
+  unreadablePaths?: ReadonlySet<string>
 ): boolean {
   try {
     handBackStructuredAgentSessionMessage(
@@ -59,7 +62,8 @@ function returnToComposer(
       entry.clientMessageId,
       entry.body,
       entry.imageConnectionIds,
-      expiredUploadIds
+      expiredUploadIds,
+      unreadablePaths
     )
     return true
   } catch (error) {
@@ -92,6 +96,36 @@ export function handBack(
     // Bookkeeping never holds the chat: whatever the hand-back met, the send ends.
     finish(entry, 'returned')
   }
+}
+
+/** Browser attachments of `entry` this renderer can't read: never sent; given back marked, with one named notice. */
+export function handBackUnreadable(
+  entry: StructuredAgentSessionPendingSend,
+  tokens: ReadonlySet<string>
+): void {
+  try {
+    const inBody = browserAttachmentTokensInBody(entry.body)
+    const notice = nativeChatUnreadableAttachmentsNotice({
+      images: inBody.images.filter((token) => tokens.has(token)),
+      references: inBody.references.filter((token) => tokens.has(token))
+    })
+    const kept = entry.callerKeepsText || returnToComposer(entry, undefined, tokens)
+    publishStructuredAgentSessionSends(entry.sessionId, {
+      notice: kept ? notice : `${notice} ${agentSessionWriteNoticeText(['messageNotSaved'])}`
+    })
+  } finally {
+    finish(entry, 'returned')
+  }
+}
+
+/** The last stop before the host: a body still carrying a browser token is given back, never sent. */
+export function handBackIfBrowserTokens(entry: StructuredAgentSessionPendingSend): boolean {
+  const leaked = browserAttachmentTokensInBody(entry.body)
+  const tokens = new Set([...leaked.images, ...leaked.references])
+  if (tokens.size > 0) {
+    handBackUnreadable(entry, tokens)
+  }
+  return tokens.size > 0
 }
 
 export function retainUnconfirmed(entry: StructuredAgentSessionPendingSend): void {

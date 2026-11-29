@@ -95,12 +95,22 @@ export async function saveClipboardImageAsWebAgentSessionAttachment(
   return stored.path
 }
 
+/** The browser refused this File's bytes (changed, moved, deleted or locked since it was picked). */
+class BrowserAttachmentUnreadable extends Error {}
+
 // Reads one chunk at a time, so a large file is never held as base64 whole.
 async function* browserFileAppends(file: Blob): AsyncGenerator<AttachmentAppend> {
   let offset = 0
   do {
     const slice = file.slice(offset, offset + AGENT_SESSION_ATTACHMENT_CHUNK_BYTES)
-    yield { offset, contentBase64: encodeBase64Bytes(new Uint8Array(await slice.arrayBuffer())) }
+    let bytes: ArrayBuffer
+    try {
+      bytes = await slice.arrayBuffer()
+    } catch {
+      // Classified by where it failed, never by the browser's message, which varies by cause and browser.
+      throw new BrowserAttachmentUnreadable()
+    }
+    yield { offset, contentBase64: encodeBase64Bytes(new Uint8Array(bytes)) }
     offset += AGENT_SESSION_ATTACHMENT_CHUNK_BYTES
   } while (offset < file.size)
 }
@@ -116,7 +126,8 @@ export async function uploadBrowserFilesToWebAgentSessionAttachments(
   for (const sourcePath of paths) {
     const file = readBrowserAttachmentFile(sourcePath)
     if (!file) {
-      result.failed.push({ sourcePath, reason: 'Attach the file again.' })
+      // No bytes in this renderer: callers word it; never a raw sentence.
+      result.failed.push({ sourcePath, reason: '', kind: 'unreadable' })
       continue
     }
     if (file.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
@@ -134,10 +145,11 @@ export async function uploadBrowserFilesToWebAgentSessionAttachments(
       )
       result.uploaded.push({ sourcePath, path: stored.path })
     } catch (error) {
-      result.failed.push({
-        sourcePath,
-        reason: error instanceof Error ? error.message : String(error)
-      })
+      result.failed.push(
+        error instanceof BrowserAttachmentUnreadable
+          ? { sourcePath, reason: '', kind: 'unreadable' }
+          : { sourcePath, reason: error instanceof Error ? error.message : String(error) }
+      )
     }
   }
   return result

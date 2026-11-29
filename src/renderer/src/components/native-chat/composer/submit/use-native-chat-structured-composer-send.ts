@@ -27,6 +27,8 @@ import type { NativeChatComposerSendIntent } from './native-chat-composer-send-i
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
 import { nativeChatAttachImagesAgainReason } from '../../attachments/chips/native-chat-image-reattach'
+import { nativeChatUnreadableAttachmentsNotice } from '../../attachments/intake/native-chat-attachment-notices'
+import { browserAttachmentTokensIn } from '@/lib/files/drop/browser-attachment-files'
 import { nativeChatNoticeFromError } from '../controls/native-chat-composer-notice'
 import { agentSessionWriteNoticeText } from '../../messages/notices/agent-session-write-notice-text'
 import { translate } from '@/i18n/i18n'
@@ -117,6 +119,14 @@ export function useNativeChatStructuredComposerSend({
         )
         return false
       }
+      // Commands never pass the upload step, so one naming a browser file would send its token as text.
+      const commandTokens = hostCommand ? browserAttachmentTokensIn({ text }).references : []
+      if (commandTokens.length > 0) {
+        structuredTransport.onError(
+          nativeChatUnreadableAttachmentsNotice({ images: [], references: commandTokens })
+        )
+        return false
+      }
       // A conversation command reveals at the press, not after its round trip; options move nothing.
       if (hostCommand && structuredAgentSessionCommandChangesConversation(text, agent)) {
         structuredTransport.onSubmitted?.()
@@ -147,10 +157,15 @@ export function useNativeChatStructuredComposerSend({
           }
         }
       )
+      // A restored or adopted draft can hold tokens with nothing staged; those still go through prepare.
+      const carriesTokens = (): boolean => {
+        const tokens = browserAttachmentTokensIn({ text, attachments })
+        return tokens.images.length > 0 || tokens.references.length > 0
+      }
       const stagedInput =
         !hostCommand &&
         !structuredTransport.attachmentStagingScope &&
-        hasNativeChatStagedFiles(draftScopeKey)
+        (hasNativeChatStagedFiles(draftScopeKey) || carriesTokens())
           ? captureNativeChatStagedInput(draftScopeKey, { text, attachments })
           : undefined
       let transferred = false
@@ -201,7 +216,9 @@ export function useNativeChatStructuredComposerSend({
         )
       }
       const prepareAttachments: StructuredAgentSessionAttachmentPreparation | undefined =
-        stagedInput ? (input) => stagedInput.prepare(input, structuredTransport) : undefined
+        stagedInput
+          ? (input, active) => stagedInput.prepare(input, structuredTransport, active)
+          : undefined
       return dispatchNativeChatStructuredComposerText(
         structuredTransport,
         text,

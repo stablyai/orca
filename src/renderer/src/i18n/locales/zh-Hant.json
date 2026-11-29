@@ -21396,10 +21396,7 @@
         "pasteNotSaved": "貼上的內容未儲存。請重新貼上或移除。",
         "pastedTextTooLarge": "貼上這段內容會使訊息超過每則 256 KB 的上限。請縮短內容後再貼上。",
         "draftNotSaved": "此草稿尚未儲存成功。Orca 會繼續嘗試。",
-        "imageNotBroughtBack": "無法隨此草稿恢復 {{name}}。請重新附加或將其移除。",
         "pastedImageNotBroughtBack": "無法隨此草稿恢復這張貼上的圖片。請將其移除，如仍需要請重新貼上。",
-        "removeImageToSend": "有一張圖片無法恢復。請將其移除後再傳送。",
-        "removeImagesToSend": "有些圖片無法恢復。請將其移除後再傳送。",
         "imageAttachAgainLabel": "重新附加",
         "pastedImageNotKeptLabel": "未保留",
         "imageNumber": "圖片 #{{number}}",
@@ -21499,7 +21496,15 @@
         "loadingBotChats": "正在載入 {{name}} 的聊天…",
         "noMatchingChats": "沒有符合的聊天",
         "noOtherChats": "沒有其他聊天",
-        "retryChats": "重試"
+        "retryChats": "重試",
+        "imageUnavailableToSend": "有一張圖片無法使用。請移除或重新附加。",
+        "imagesUnavailableToSend": "部分圖片無法使用。請移除或重新附加。",
+        "imageUnavailableAttachAgain": "{{name}} 無法使用。請移除或重新附加。",
+        "pastedImageNotKeptRemoveIt": "貼上的圖片未保留。請將其移除。",
+        "pastedImagesNotKeptRemoveThem": "貼上的圖片未保留。請將其移除。",
+        "removeFileAndAttachAgain": "請移除 {{file}} 並重新附加。",
+        "removeFilesAndAttachAgain_other": "請移除 {{count}} 個檔案並重新附加。",
+        "attachFailedImages_other": "無法附加 {{count}} 張圖片。"
       },
       "tool": {
         "exitCode": "結束碼 {{value0}}",

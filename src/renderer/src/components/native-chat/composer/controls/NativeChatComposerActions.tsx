@@ -21,6 +21,7 @@ import { NativeChatSessionOptionPickers } from '../../session/options/controls/N
 import { NativeChatComposerPermissionPicker } from '../../session/options/controls/NativeChatPermissionModePicker'
 import { NativeChatComposerGoalChip } from './NativeChatComposerGoalChip'
 import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButton'
+import { useNativeChatSendFocusReturn } from './use-native-chat-send-focus-return'
 import { NativeChatAttachButton } from './NativeChatAttachButton'
 import { NativeChatDictationButton } from './NativeChatDictationButton'
 import { NativeChatContextUsageRing } from '../../usage/NativeChatContextUsageRing'
@@ -59,6 +60,8 @@ export type NativeChatComposerActionsProps = {
   sessionOptionsSnapshot: SessionOptionDescriptor[]
   sessionOptionsPickerRequest?: NativeChatOptionPickerRequest | null
   focusComposer?: () => void
+  /** Where focus goes when Send held it and comes back held: the draft, caret at the end. */
+  focusComposerAtEnd?: () => void
   /** Present while the composer is in goal mode; the chip calls it to leave. */
   onExitGoalMode?: () => void
   /** Absent until the session has reported or the transcript can estimate. */
@@ -97,6 +100,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   onExitGoalMode,
   contextUsage,
   focusComposer,
+  focusComposerAtEnd,
   agent,
   launchPrompt = false
 }: NativeChatComposerActionsProps): React.JSX.Element {
@@ -122,6 +126,11 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
     }
   }
   const sendReason = stops ? null : (sendBlockedReason ?? null)
+  const sendRef = useNativeChatSendFocusReturn(
+    sendDisabled,
+    sendDisabled && sendReason !== null,
+    focusComposerAtEnd
+  )
   const sendHint =
     sendReason ??
     (!stops && alternateSend
@@ -168,6 +177,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           : (sendReason ?? t('components.native-chat.composer.send', 'Send'))
       }
       disabled={sendDisabled || (stops && isStopping)}
+      ref={sendRef}
       onClick={handleCriticalAction}
       variant={stops ? 'secondary' : 'default'}
     >

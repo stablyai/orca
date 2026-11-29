@@ -29,7 +29,12 @@ export type StructuredLaunchPromptOptions = {
   onPromptDelivered?: () => void
   promptAttachments?: StructuredAgentSessionSendInput['attachments']
   promptSkills?: StructuredAgentSessionSendInput['skills']
-  preparePrompt?: (sessionId: string, target: RuntimeClientTarget) => Promise<LaunchMessage>
+  /** `active` turns false once the prompt is discarded or its send slot let go. */
+  preparePrompt?: (
+    sessionId: string,
+    target: RuntimeClientTarget,
+    active?: () => boolean
+  ) => Promise<LaunchMessage>
 }
 
 /** Share one staged-text send across launch callers; reserve the chat send slot at click so typed messages cannot overtake it before create. */
@@ -205,7 +210,11 @@ export function hasStagedStructuredLaunchPrompt(sessionId: string): boolean {
 }
 
 /** Return launch text to the composer unless the sender retains it. Report draft-write failure in chat without blocking the caller; true means adopted. */
-export function handBackStagedLaunchPrompt(prompt: StagedStructuredLaunchPrompt): boolean {
+export function handBackStagedLaunchPrompt(
+  prompt: StagedStructuredLaunchPrompt,
+  /** Browser attachments this renderer could not read: their chips come back marked. */
+  unreadablePaths?: ReadonlySet<string>
+): boolean {
   if (prompt.callerKeepsText) {
     return false
   }
@@ -213,7 +222,10 @@ export function handBackStagedLaunchPrompt(prompt: StagedStructuredLaunchPrompt)
     return handBackStructuredAgentSessionMessage(
       prompt.sessionId,
       `launch-${prompt.sessionId}`,
-      structuredAgentSessionSendBody(prompt.text, prompt.attachments ?? [], prompt.skills)
+      structuredAgentSessionSendBody(prompt.text, prompt.attachments ?? [], prompt.skills),
+      undefined,
+      undefined,
+      unreadablePaths
     )
   } catch (error) {
     console.error(

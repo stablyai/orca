@@ -1,9 +1,50 @@
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { nativeChatTextAttachmentParts } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 
 // Browser Files lack paths; use claim tokens ending in the filename so path-based chips still display basename correctly.
 const TOKEN_PREFIX = 'orca-browser-file:'
 
 const heldFiles = new Map<string, File>()
+
+/** A claim token stands only for bytes held in this renderer; it must never reach a host as text or a path. */
+export function isBrowserAttachmentToken(path: string): boolean {
+  return path.startsWith(TOKEN_PREFIX)
+}
+
+/** The file name a token was made for: the part after its id. */
+export function browserAttachmentTokenName(token: string): string {
+  return token.slice(token.indexOf('/', TOKEN_PREFIX.length) + 1)
+}
+
+/** Tokens a submission carries, by position: image chips from attachments, references from text (quoted or not). */
+export function browserAttachmentTokensIn(input: {
+  text: string
+  attachments?: readonly { path: string }[]
+}): { images: string[]; references: string[] } {
+  const images = (input.attachments ?? []).map(({ path }) => path).filter(isBrowserAttachmentToken)
+  const references = nativeChatTextAttachmentParts(
+    input.text,
+    true,
+    isBrowserAttachmentToken
+  ).flatMap((part) => (part.path ? [part.path] : []))
+  return { images: [...new Set(images)], references: [...new Set(references)] }
+}
+
+/** Tokens left in an outgoing body: image-ref paths and text references. Empty for every valid send. */
+export function browserAttachmentTokensInBody(body: {
+  blocks: readonly { type: string; text?: unknown; path?: unknown }[]
+}): { images: string[]; references: string[] } {
+  const text: string[] = []
+  const attachments: { path: string }[] = []
+  for (const block of body.blocks) {
+    if (block.type === 'text' && typeof block.text === 'string') {
+      text.push(block.text)
+    } else if (block.type === 'image-ref' && typeof block.path === 'string') {
+      attachments.push({ path: block.path })
+    }
+  }
+  return browserAttachmentTokensIn({ text: text.join('\n'), attachments })
+}
 
 export function holdBrowserAttachmentFiles(files: readonly File[]): string[] {
   return files.map((file) => {

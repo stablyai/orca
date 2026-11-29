@@ -20500,10 +20500,7 @@
         "modelsLoading": "正在加载模型…",
         "signInForModels": "登录以查看你可以使用的模型",
         "draftNotSaved": "此草稿尚未保存成功，Orca 会继续尝试",
-        "imageNotBroughtBack": "无法随此草稿恢复 {{name}}，请重新附加或将其移除",
         "pastedImageNotBroughtBack": "无法随此草稿恢复这张粘贴的图片，请将其移除，如仍需要请重新粘贴",
-        "removeImageToSend": "有一张图片无法恢复，请将其移除后再发送",
-        "removeImagesToSend": "有些图片无法恢复，请将其移除后再发送",
         "imageAttachAgainLabel": "重新附加",
         "pastedImageNotKeptLabel": "未保留",
         "imageNumber": "图片 #{{number}}",
@@ -20597,7 +20594,15 @@
         "sessionAttachmentsFailed": "{{agent}} 聊天无法打开，请在聊天中点击重试，然后重新附加文件",
         "sessionAttachmentsStarting": "{{agent}} 聊天仍在打开中，请等待其打开后再重新附加文件",
         "moreControls": "更多聊天控件",
-        "exitPlanMode": "退出计划模式"
+        "exitPlanMode": "退出计划模式",
+        "imageUnavailableToSend": "有一张图片无法使用，请移除或重新附加",
+        "imagesUnavailableToSend": "部分图片无法使用，请移除或重新附加",
+        "imageUnavailableAttachAgain": "{{name}} 无法使用，请移除或重新附加",
+        "pastedImageNotKeptRemoveIt": "粘贴的图片未保留，请将其移除",
+        "pastedImagesNotKeptRemoveThem": "粘贴的图片未保留，请将其移除",
+        "removeFileAndAttachAgain": "请移除 {{file}} 并重新附加",
+        "removeFilesAndAttachAgain_other": "请移除 {{count}} 个文件并重新附加",
+        "attachFailedImages_other": "无法附加 {{count}} 张图片"
       },
       "tool": {
         "result": "结果",

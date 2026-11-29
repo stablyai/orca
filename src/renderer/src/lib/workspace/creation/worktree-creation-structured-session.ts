@@ -122,9 +122,9 @@ export async function launchStructuredWorktreeSession(
     prompt: request.launchDraftPrompt ?? request.quickPrompt,
     promptAttachments,
     promptSkills: pending?.heldChatSkills,
-    ...(hasNativeChatStagedFiles(sourceScope)
+    ...(prepareInput.needsPrepare
       ? {
-          preparePrompt: async (sessionId, target) =>
+          preparePrompt: async (sessionId, target, active) =>
             prepareInput.prepare(
               {
                 text: request.launchDraftPrompt ?? request.quickPrompt,
@@ -134,7 +134,8 @@ export async function launchStructuredWorktreeSession(
               {
                 sessionId,
                 runtimeEnvironmentId: target.kind === 'environment' ? target.environmentId : null
-              }
+              },
+              active
             )
         }
       : {}),

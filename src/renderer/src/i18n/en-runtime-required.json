@@ -2781,11 +2781,15 @@
         "paused": "{{bot}} is paused."
       },
       "composer": {
+        "attachFailedImages_one": "Couldn't attach {{count}} image.",
+        "attachFailedImages_other": "Couldn't attach {{count}} images.",
         "botCount_one": "{{count}} bot",
         "botCount_other": "{{count}} bots",
         "fileCount_one": "{{count}} file",
         "fileCount_other": "{{count}} files",
-        "placeholder": "Ask anything, @ to mention files, / for commands"
+        "placeholder": "Ask anything, @ to mention files, / for commands",
+        "removeFilesAndAttachAgain_one": "Remove {{count}} file and attach again.",
+        "removeFilesAndAttachAgain_other": "Remove {{count}} files and attach again."
       },
       "composerErrors": {
         "commandTakesNoArguments": "Use /{{name}} without arguments.",
