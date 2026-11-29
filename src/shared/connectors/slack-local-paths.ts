@@ -3,19 +3,27 @@
 const SEGMENT = String.raw`[^\s\\/()<>\[\]{}\x60"'|*]+`
 // A root ends at a separator, the end, a non-word character, or a sentence's full stop.
 const END = String.raw`(?=[\\/]|$|[^\w.-]|\.(?![\w-]))`
-const HOME = String.raw`(?:~|\$HOME|\/root|\/(?:Users|home)\/${SEGMENT}|\/mnt\/[A-Za-z]\/Users\/${SEGMENT}|[A-Za-z]:[\\/]Users[\\/]${SEGMENT})`
+// Windows profile folders may hold spaces; only words that lead on to a separator join the name.
+const PROFILE_WORD = String.raw`[^\s\\/()<>\[\]{}\x60"'|*:~]+`
+const profile = (end: string): string =>
+  String.raw`(?:${SEGMENT}(?: ${PROFILE_WORD}){1,3}${end}|${SEGMENT})`
+const home = (end: string): string =>
+  String.raw`(?:~|\$HOME|\/root|\/(?:Users|home)\/${SEGMENT}|\/mnt\/[A-Za-z]\/Users\/${profile(end)}|[A-Za-z]:[\\/]Users[\\/]${profile(end)})`
+const HOME = home(String.raw`(?=[\\/])`)
 const FILE_SCHEME = String.raw`[fF][iI][lL][eE]:`
 const ROOT = String.raw`(?:${FILE_SCHEME}\/\/(?:\/(?=[A-Za-z]:))?)?(?:${HOME}|\/(?:Users|home|tmp|private|var\/folders|var\/tmp)|\/mnt\/[A-Za-z]\/Users|[A-Za-z]:[\\/]Users)${END}`
 const PATH_CHARS = String.raw`[^\s()<>\[\]{}\x60"'|*]{0,4096}`
 // CommonMark-style: one level of balanced brackets in a label, parentheses in a destination.
 const LABEL = String.raw`(?:[^[\]\n]|\[[^[\]\n]{0,1000}\]){0,1000}`
-const DESTINATION = String.raw`(?:[^()\n]|\([^()\n]{0,4096}\)){0,4096}`
+// A backslash and the character after it are one unit, so an escaped `)` never closes a target.
+const DESTINATION_CHAR = String.raw`(?:\\[^\n]|[^()\n\\])`
+const DESTINATION = String.raw`(?:${DESTINATION_CHAR}|\(${DESTINATION_CHAR}{0,4096}\)){0,4096}`
 // Whole references first; remote URL targets are skipped before looking for another reference.
 const REFERENCE = new RegExp(
   [
     String.raw`(?<markdown>!?\[(?<markdownLabel>${LABEL})\]\(\s{0,4096}(?<markdownScheme>(?!${FILE_SCHEME})[A-Za-z][A-Za-z0-9+.-]{0,31}:\/\/))`,
-    String.raw`!\[(?<alt>${LABEL})\]\((?<image>${DESTINATION})(?<!\\)\)`,
-    String.raw`\[(?<label>${LABEL})\]\((?<link>${DESTINATION})(?<!\\)\)`,
+    String.raw`!\[(?<alt>${LABEL})\]\((?<image>${DESTINATION})\)`,
+    String.raw`\[(?<label>${LABEL})\]\((?<link>${DESTINATION})\)`,
     String.raw`<(?<slack>[^<>|\n]{1,4096})(?:\|(?<slackLabel>[^<>\n]{0,1000}))?>`,
     String.raw`(?<remote>(?<![\w.+-])(?!${FILE_SCHEME})[A-Za-z][A-Za-z0-9+.-]{0,31}:\/\/)`,
     String.raw`(?<bare>(?<![\w./:~$%-])${ROOT}${PATH_CHARS})`
@@ -23,18 +31,21 @@ const REFERENCE = new RegExp(
   'g'
 )
 const STARTS_LOCAL = new RegExp(String.raw`^${ROOT}`)
-const HOME_PREFIX = new RegExp(String.raw`^${HOME}(?=[\\/]|$)`)
+const HOME_PREFIX = new RegExp(String.raw`^${home(String.raw`(?=[\\/]|$)`)}(?=[\\/]|$)`)
 const URL_STOP = /[\s<>"'\x60]/
 const MARKDOWN_URL_STOP = /\s/
 const TRAILING_PUNCTUATION = /[.,;:!?]+$/
 const MAX_MARKDOWN_TARGET_CHARS = 4096
 
-type MarkdownDelimiters = { ends: Int32Array; uriStops: Int32Array }
+// `labels[i]` is 1 where an unescaped `]` closes an unescaped `[` in the same paragraph.
+type MarkdownDelimiters = { ends: Int32Array; uriStops: Int32Array; labels: Uint8Array }
 type MarkdownValidation = { delimiters?: MarkdownDelimiters }
 type MarkdownReference = { end: number; titleStart?: number }
 
 function targetOf(raw: string): string {
-  const trimmed = raw.trim().replace(/\s+(?:"[^"]*"|'[^']*'|\([^()]*\))$/, '')
+  const trimmed = raw
+    .trim()
+    .replace(/\s+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\))$/, '')
   return trimmed.startsWith('<') && trimmed.endsWith('>') ? trimmed.slice(1, -1) : trimmed
 }
 
@@ -69,7 +80,9 @@ function isInvalidMarkdownUriChar(char: string): boolean {
 function indexMarkdownDelimiters(text: string): MarkdownDelimiters {
   const ends = new Int32Array(text.length)
   const uriStops = new Int32Array(text.length)
+  const labels = new Uint8Array(text.length)
   const openings = new Int32Array(Math.min(text.length, MAX_MARKDOWN_TARGET_CHARS))
+  let brackets: number[] = []
   let first = 0
   let count = 0
   let singleQuote = -1
@@ -82,8 +95,13 @@ function indexMarkdownDelimiters(text: string): MarkdownDelimiters {
     }
     if (MARKDOWN_URL_STOP.test(char)) {
       const start = index
+      let lines = 0
       while (index < text.length && MARKDOWN_URL_STOP.test(text[index])) {
+        lines += text[index] === '\n' ? 1 : 0
         uriStops[index++] = 1
+      }
+      if (lines > 1) {
+        brackets = []
       }
       for (let space = start; space < index; space++) {
         ends[space] = index + 1
@@ -93,6 +111,11 @@ function indexMarkdownDelimiters(text: string): MarkdownDelimiters {
     }
     if (isInvalidMarkdownUriChar(char)) {
       uriStops[index] = 1
+    }
+    if (char === '[') {
+      brackets.push(index)
+    } else if (char === ']' && brackets.pop() !== undefined) {
+      labels[index] = 1
     }
     if (char === '(') {
       if (count === openings.length) {
@@ -126,7 +149,7 @@ function indexMarkdownDelimiters(text: string): MarkdownDelimiters {
     }
     uriStops[index] = nextStop
   }
-  return { ends, uriStops }
+  return { ends, uriStops, labels }
 }
 
 function afterMarkdownSpace(text: string, index: number, delimiters: MarkdownDelimiters): number {
@@ -167,8 +190,15 @@ function markdownReferenceEnd(
   const limit = Math.min(text.length, targetStart + MAX_MARKDOWN_TARGET_CHARS)
   for (let index = start; index < limit; index++) {
     const char = text[index]
+    // A `](` (escaped or not) starts another reference; leave it to the scan, as in prose.
+    if (char === ']' && text[index + 1] === '(') {
+      return undefined
+    }
     if (char === '\\' && isMarkdownEscape(text, index)) {
       index++
+      if (text[index] === ']' && text[index + 1] === '(') {
+        return undefined
+      }
       continue
     }
     if (MARKDOWN_URL_STOP.test(char)) {
@@ -194,9 +224,10 @@ function markdownReferenceEnd(
   return undefined
 }
 
+// Prose URLs stop before `](` so a Markdown destination inside one is still read.
 function remoteUrlEnd(text: string, start: number): number {
   for (let index = start; index < text.length; index++) {
-    if (URL_STOP.test(text[index])) {
+    if (URL_STOP.test(text[index]) || (text[index] === ']' && text[index + 1] === '(')) {
       return index
     }
   }
@@ -211,12 +242,15 @@ function escapedAt(text: string, index: number): boolean {
   return backslashes % 2 !== 0
 }
 
-// A remote URL right after `](` is a destination even when its label is beyond LABEL's reach.
-function opensDestination(text: string, index: number): boolean {
+// A remote URL after a label's `](` is a destination even when the label is beyond LABEL's reach.
+function opensDestination(text: string, index: number, validation: MarkdownValidation): boolean {
   while (index > 0 && MARKDOWN_URL_STOP.test(text[index - 1])) {
     index--
   }
-  return text[index - 1] === '(' && text[index - 2] === ']' && !escapedAt(text, index - 2)
+  if (text[index - 1] !== '(' || text[index - 2] !== ']') {
+    return false
+  }
+  return (validation.delimiters ??= indexMarkdownDelimiters(text)).labels[index - 2] === 1
 }
 
 // Read a label as it sits before its `]`, so a trailing escape of that bracket survives.
@@ -243,7 +277,8 @@ function localReferenceText(whole: string, groups: Record<string, string | undef
     if (isLocal(target)) {
       return label?.trim() || nameOf(target)
     }
-    return label === undefined ? whole : `<${groups.slack}|${label}>`
+    const kept = redactLocalPaths(groups.slack)
+    return label === undefined ? `<${kept}>` : `<${kept}|${label}>`
   }
   if (groups.bare !== undefined) {
     const trailing = TRAILING_PUNCTUATION.exec(whole)?.[0] ?? ''
@@ -264,7 +299,9 @@ export function redactLocalPaths(text: string): string {
   for (let match = scan.exec(text); match; match = scan.exec(text)) {
     const groups = match.groups ?? {}
     const destination =
-      groups.remote !== undefined && opensDestination(text, match.index) ? match.index : undefined
+      groups.remote !== undefined && opensDestination(text, match.index, validation)
+        ? match.index
+        : undefined
     if (groups.markdown !== undefined || destination !== undefined) {
       let escaped = false
       if (groups.markdown !== undefined) {

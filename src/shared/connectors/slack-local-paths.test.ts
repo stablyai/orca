@@ -473,9 +473,48 @@ describe('redactLocalPaths', () => {
   it.each([
     ['[](/tmp/a.md (draft))', 'a.md'],
     ["[](/tmp/a.md 'draft')", 'a.md'],
-    ['![](/Users/ada/a.png (draft))', 'a.png']
+    ['![](/Users/ada/a.png (draft))', 'a.png'],
+    [String.raw`[](/tmp/a.md "x \" y")`, 'a.md'],
+    [String.raw`![](/tmp/a.png (draft \) one))`, 'a.png']
   ])("leaves any title out of an empty label's file name %#", (input, expected) => {
     expect(redactLocalPaths(input)).toBe(expected)
+  })
+
+  it.each([
+    // A `](` with no label before it is prose, so the URL runs on as written.
+    'a](https://e.dev/a)/Users/ada/c',
+    // Remote destinations and URLs keep their queries, even ones that look like local paths.
+    '[x](https://e.dev/a?p=/Users/ada/b.md)',
+    'https://e.dev/a?p=/Users/ada/b.md',
+    '<https://e.dev/x(/Users/ada)|r>'
+  ])('keeps remote URL text byte for byte %#', (input) => {
+    expect(redactLocalPaths(input)).toBe(input)
+  })
+
+  it.each([
+    [String.raw`x \](https://e.dev/a)[r](/tmp/b.md)`, String.raw`x \](https://e.dev/a)[r](b.md)`],
+    ['![](\nhttps://e.dev/x]![](~/h.md)', '![](\nhttps://e.dev/x]![](h.md)'],
+    ['[a](https://x.dev/p[b](/tmp/c.md))', '[a](https://x.dev/p[b](c.md))'],
+    ['https://e.dev/x[r](/tmp/a.md)', 'https://e.dev/x[r](a.md)'],
+    ['[a\n\nb](https://e.dev/a)[r](/tmp/b.md)', '[a\n\nb](https://e.dev/a)[r](b.md)'],
+    ['<x /tmp/q/g.md>', '<x g.md>']
+  ])(
+    'reads a local reference that starts inside a remote URL or Slack target %#',
+    (input, expected) => {
+      expect(redactLocalPaths(input)).toBe(expected)
+      expect(redactLocalPaths(expected)).toBe(expected)
+    }
+  )
+
+  it.each([
+    [String.raw`see C:\Users\Ada Lovelace\Desktop\r.md now`, 'see r.md now'],
+    ['in /mnt/c/Users/Ada Lovelace/x.md', 'in x.md'],
+    [String.raw`![](C:\Users\Ada Lovelace)`, '~'],
+    [String.raw`see C:\Users\ada today`, 'see ~ today'],
+    ['/Users/ada and C:/x', '~ and C:/x']
+  ])('keeps a Windows profile name with spaces out of the result %#', (input, expected) => {
+    expect(redactLocalPaths(input)).toBe(expected)
+    expect(redactLocalPaths(expected)).toBe(expected)
   })
 
   it('cuts a bare path at a space, leaving a fragment without the user or root', () => {
