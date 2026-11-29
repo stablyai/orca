@@ -130,7 +130,7 @@ export function useReopenDoneWorkspaceOnChatSend<
   const interruptedContinue = useMemo(
     () => ({
       ...continuation,
-      continueNow: () =>
+      continueNow: (): Promise<boolean> =>
         continuation.continueNow().then((accepted) => {
           if (accepted) {
             reopenAfterMessage()
