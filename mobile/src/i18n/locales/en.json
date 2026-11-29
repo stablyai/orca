@@ -3928,7 +3928,6 @@
       "incompleteReply": "Attachment changed or its reply was incomplete. Close it and try again.",
       "notText": "This file cannot be previewed as text. Save it to open it in another app.",
       "openFailed": "Unable to open attachment. Try again.",
-      "hostUpdate": "This host cannot open text attachments yet. Update Orca on that host, then retry.",
       "copyTooLarge": "This file is too large to copy. Save it instead.",
       "connectionChanged": "Connection changed. Retry to reopen the attachment.",
       "hostChanged": "The attachment host changed. Close it and reopen it.",
@@ -3939,7 +3938,8 @@
       "textAttachment": "Text attachment",
       "byteSize": "{{size}} bytes",
       "saveUpdate": "Save will be available in a phone update.",
-      "fullCopySaveUpdate": "Full Copy and Save for this attachment will be available in a phone update."
+      "fullCopySaveUpdate": "Full Copy and Save for this attachment will be available in a phone update.",
+      "hostUpdateFeature": "Text attachments need a newer version."
     },
     "agentMessage": {
       "open": "Open {{name}}",
