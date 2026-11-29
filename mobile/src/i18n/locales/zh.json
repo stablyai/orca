@@ -1652,7 +1652,8 @@
       "workspaceName": "工作区名称",
       "newWorkspace": "新建工作区",
       "create": "创建",
-      "branchChoiceNeedsNewerOrca": "选择分支需要更新的版本。"
+      "branchChoiceNeedsNewerOrca": "选择分支需要更新的版本。",
+      "noProjectsYet": "还没有项目"
     },
     "newWorktreeModal": {
       "remoteRepository": "远程仓库"
@@ -1660,7 +1661,8 @@
     "newWorktreeModalDrawers": {
       "agent": "智能体",
       "project": "项目",
-      "runOn": "运行于"
+      "runOn": "运行于",
+      "addProject": "添加项目…"
     },
     "newWorktreeProjectTargetFields": {
       "project": "项目",
@@ -7600,8 +7602,6 @@
       "leftMoved": "{{reason}}。{{name}} 现在位于 {{bot}} 下，可从其菜单中移回"
     },
     "import": {
-      "onHost": "位于 {{host}}",
-      "selectFolder": "选择文件夹",
       "oldBot": "旧 bot",
       "importedAs": "之前已导入为 {{bot}}",
       "defaultProfile": "默认配置文件",
@@ -7628,14 +7628,11 @@
       "keysStay": "密钥和登录信息不会迁移过来",
       "nudgeOne": "在 {{app}} 中发现了一个 bot",
       "nudgeMany": "在 {{app}} 中发现了 {{count}} 个 bot",
-      "chooseFolderTitle": "选择文件夹",
-      "loadingFolders": "正在加载文件夹…",
       "lookingOn": "正在 {{host}} 上查找…",
       "foundOn": "在 {{host}} 上找到 {{count}} 个",
       "copyAgain": "再次复制",
       "chooseAnother": "选择其他文件夹…",
       "chooseFolderRow": "选择文件夹…",
-      "noFolders": "没有文件夹",
       "more": "更多操作",
       "makeNew": "改为新建 bot",
       "needsNewerOrca": "导入机器人需要更新的版本。"
@@ -8755,5 +8752,41 @@
       "home": "托管智能体的主聊天无法删除",
       "workerOwed": "仍有编排在等待此聊天"
     }
+  },
+  "hostFolders": {
+    "chooseFolderTitle": "选择文件夹",
+    "onHost": "位于 {{host}}",
+    "loadingFolders": "正在加载文件夹…",
+    "noFolders": "没有文件夹",
+    "computer": "电脑",
+    "enclosingFolder": "上级文件夹",
+    "chooseADrive": "选择驱动器",
+    "selectFolder": "选择文件夹"
+  },
+  "projectAdmission": {
+    "openFolder": "打开文件夹",
+    "cloneFromUrl": "从 URL 克隆",
+    "newRepository": "新建仓库",
+    "addRepo": "添加“{{name}}”",
+    "addAsFolder": "将“{{name}}”添加为文件夹",
+    "addProject": "添加项目",
+    "computer": "电脑",
+    "cloningName": "正在克隆 {{name}}",
+    "cloneRepository": "克隆仓库",
+    "clone": "克隆",
+    "cloningElapsed": "正在克隆… {{elapsed}}",
+    "repositoryUrl": "仓库 URL",
+    "name": "名称",
+    "into": "位置",
+    "cloneTargetTaken": "{{path}} 已存在。请更改名称。",
+    "clonesTo": "克隆到 {{path}}",
+    "create": "创建",
+    "in": "位置",
+    "createsWithGit": "使用 Git 创建 {{path}}。",
+    "cloneLost": "与 {{host}} 的连接已断开",
+    "cloneLostMessage": "那里可能仍在克隆 {{name}}。完成后会显示在你的项目中。",
+    "hostUnavailable": "无法连接到那台电脑",
+    "cloneAccessFailed": "找不到此仓库，或它是私有的。请在 {{host}} 上登录 {{service}} 后重试。",
+    "cloneFailedLine": "无法克隆 {{name}}。"
   }
 }

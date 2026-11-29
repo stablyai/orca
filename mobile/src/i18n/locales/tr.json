@@ -1656,7 +1656,8 @@
       "loadingProjects": "Projeler yükleniyor…",
       "newWorkspace": "Yeni çalışma alanı",
       "create": "Oluştur",
-      "branchChoiceNeedsNewerOrca": "Dal seçmek daha yeni bir sürüm gerektirir."
+      "branchChoiceNeedsNewerOrca": "Dal seçmek daha yeni bir sürüm gerektirir.",
+      "noProjectsYet": "Henüz proje yok"
     },
     "newWorktreeModal": {
       "remoteRepository": "Uzak repository"
@@ -1664,7 +1665,8 @@
     "newWorktreeModalDrawers": {
       "agent": "Ajan",
       "project": "Proje",
-      "runOn": "Çalıştırma yeri"
+      "runOn": "Çalıştırma yeri",
+      "addProject": "Proje ekle…"
     },
     "newWorktreeProjectTargetFields": {
       "project": "Proje",
@@ -7983,8 +7985,6 @@
       "leftMoved": "{{reason}} {{name}} artık {{bot}} altında; menüsünden geri taşıyabilirsiniz."
     },
     "import": {
-      "onHost": "{{host}} üzerinde",
-      "selectFolder": "Klasör seç",
       "oldBot": "Eski bot",
       "importedAs": "daha önce {{bot}} olarak içe aktarıldı",
       "defaultProfile": "varsayılan profil",
@@ -8005,8 +8005,6 @@
       "newBot": "Yeni bot",
       "nameAnother": "Yeni bota ad verin",
       "keysStay": "Anahtarlar ve girişler geride kalır",
-      "chooseFolderTitle": "Klasör seçin",
-      "loadingFolders": "Klasörler yükleniyor…",
       "lookingOn": "{{host}} üzerinde aranıyor…",
       "foundOn": "{{host}} üzerinde {{count}} bulundu",
       "copyAgain": "Yeniden kopyala",
@@ -8016,7 +8014,6 @@
       "chooseFolderRow": "Klasör seç…",
       "nudgeOne": "{{app}} içinde bir bot bulduk.",
       "nudgeMany": "{{app}} içinde {{count}} bot bulduk.",
-      "noFolders": "Klasör yok",
       "more": "Diğer işlemler",
       "makeNew": "Bunun yerine yeni bir bot oluştur",
       "update": "{{bot}} botunu güncelle",
@@ -8758,5 +8755,41 @@
     "headerMissing": "Bu sunucuyu eklemek için {{header}} alanını doldurun.",
     "servers": "Sunucular",
     "unreadable": "Kayıtlı oturum açma bilgisi veya anahtar açılamıyor. Yeniden oturum açın."
+  },
+  "hostFolders": {
+    "chooseFolderTitle": "Klasör seçin",
+    "onHost": "{{host}} üzerinde",
+    "loadingFolders": "Klasörler yükleniyor…",
+    "noFolders": "Klasör yok",
+    "computer": "Bilgisayar",
+    "enclosingFolder": "Üst klasör",
+    "chooseADrive": "Bir sürücü seçin",
+    "selectFolder": "Klasör seç"
+  },
+  "projectAdmission": {
+    "openFolder": "Klasör aç",
+    "cloneFromUrl": "URL'den klonla",
+    "newRepository": "Yeni depo",
+    "addRepo": "“{{name}}” ekle",
+    "addAsFolder": "“{{name}}” klasör olarak ekle",
+    "addProject": "Proje ekle",
+    "computer": "Bilgisayar",
+    "cloningName": "{{name}} klonlanıyor",
+    "cloneRepository": "Depoyu klonla",
+    "clone": "Klonla",
+    "cloningElapsed": "Klonlanıyor… {{elapsed}}",
+    "repositoryUrl": "Depo URL'si",
+    "name": "Ad",
+    "into": "Konum",
+    "cloneTargetTaken": "{{path}} zaten var. Adı değiştirin.",
+    "clonesTo": "{{path}} konumuna klonlanır",
+    "create": "Oluştur",
+    "in": "Konum",
+    "createsWithGit": "{{path}} Git ile oluşturulur.",
+    "cloneLost": "{{host}} ile bağlantı kesildi",
+    "cloneLostMessage": "{{name}} orada hâlâ klonlanıyor olabilir. Bittiğinde projelerinizde görünür.",
+    "hostUnavailable": "Bu bilgisayara ulaşılamıyor",
+    "cloneAccessFailed": "Bu depo bulunamadı ya da özel. {{host}} üzerinde {{service}} hesabına giriş yapıp yeniden deneyin.",
+    "cloneFailedLine": "{{name}} klonlanamadı."
   }
 }

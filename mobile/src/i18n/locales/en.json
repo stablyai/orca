@@ -1537,7 +1537,8 @@
       "loadingProjects": "Loading projects…",
       "newWorkspace": "New workspace",
       "create": "Create",
-      "branchChoiceNeedsNewerOrca": "Choosing a branch needs a newer version."
+      "branchChoiceNeedsNewerOrca": "Choosing a branch needs a newer version.",
+      "noProjectsYet": "No projects yet"
     },
     "newWorktreeModal": {
       "remoteRepository": "Remote repository"
@@ -1545,7 +1546,8 @@
     "newWorktreeModalDrawers": {
       "project": "Project",
       "runOn": "Run on",
-      "agent": "Agent"
+      "agent": "Agent",
+      "addProject": "Add project…"
     },
     "newWorktreeProjectTargetFields": {
       "project": "Project",
@@ -7253,10 +7255,6 @@
       "leftMoved": "{{reason}} {{name}} is under {{bot}} now; move it back from its menu."
     },
     "import": {
-      "chooseFolderTitle": "Choose a folder",
-      "onHost": "On {{host}}",
-      "loadingFolders": "Loading folders…",
-      "selectFolder": "Select folder",
       "oldBot": "Old bot",
       "importedAs": "imported before as {{bot}}",
       "defaultProfile": "default profile",
@@ -7288,7 +7286,6 @@
       "keysStay": "Keys and logins stay behind",
       "nudgeOne": "We found a bot in {{app}}.",
       "nudgeMany": "We found {{count}} bots in {{app}}.",
-      "noFolders": "No folders",
       "more": "More actions",
       "makeNew": "Make a new bot instead",
       "needsNewerOrca": "Importing bots needs a newer version."
@@ -8767,5 +8764,41 @@
     "headerMissing": "Fill in {{header}} to add this server.",
     "servers": "Servers",
     "unreadable": "Saved sign-in or key can’t be opened. Sign in again."
+  },
+  "hostFolders": {
+    "chooseFolderTitle": "Choose a folder",
+    "onHost": "On {{host}}",
+    "loadingFolders": "Loading folders…",
+    "noFolders": "No folders",
+    "computer": "Computer",
+    "enclosingFolder": "Enclosing folder",
+    "chooseADrive": "Choose a drive",
+    "selectFolder": "Select folder"
+  },
+  "projectAdmission": {
+    "openFolder": "Open folder",
+    "cloneFromUrl": "Clone from URL",
+    "newRepository": "New repository",
+    "addRepo": "Add “{{name}}”",
+    "addAsFolder": "Add “{{name}}” as a folder",
+    "addProject": "Add project",
+    "computer": "Computer",
+    "cloningName": "Cloning {{name}}",
+    "cloneRepository": "Clone repository",
+    "clone": "Clone",
+    "cloningElapsed": "Cloning… {{elapsed}}",
+    "repositoryUrl": "Repository URL",
+    "name": "Name",
+    "into": "Into",
+    "cloneTargetTaken": "{{path}} already exists. Change the name.",
+    "clonesTo": "Clones to {{path}}",
+    "create": "Create",
+    "in": "In",
+    "createsWithGit": "Creates {{path}} with Git.",
+    "cloneLost": "Lost touch with {{host}}",
+    "cloneLostMessage": "It may still be cloning {{name}} there. It shows in your projects when it’s done.",
+    "hostUnavailable": "That computer isn’t reachable",
+    "cloneAccessFailed": "Couldn’t find this repository, or it’s private. Sign in to {{service}} on {{host}} and retry.",
+    "cloneFailedLine": "Couldn’t clone {{name}}."
   }
 }

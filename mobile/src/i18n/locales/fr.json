@@ -1707,7 +1707,8 @@
       "note": "Note",
       "notePlaceholder": "Écrire une note",
       "workspaceName": "Nom de l'espace de travail",
-      "branchChoiceNeedsNewerOrca": "Le choix d’une branche nécessite une version plus récente."
+      "branchChoiceNeedsNewerOrca": "Le choix d’une branche nécessite une version plus récente.",
+      "noProjectsYet": "Aucun projet pour l’instant"
     },
     "newWorktreeModal": {
       "remoteRepository": "Dépôt distant"
@@ -1715,7 +1716,8 @@
     "newWorktreeModalDrawers": {
       "agent": "Agent",
       "project": "Projet",
-      "runOn": "Exécuter sur"
+      "runOn": "Exécuter sur",
+      "addProject": "Ajouter un projet…"
     },
     "newWorktreeProjectTargetFields": {
       "project": "Projet",
@@ -7359,8 +7361,6 @@
       "leftMoved": "{{reason}} {{name}} est maintenant sous {{bot}} ; remettez-le en place depuis son menu."
     },
     "import": {
-      "onHost": "Sur {{host}}",
-      "selectFolder": "Sélectionner un dossier",
       "oldBot": "Ancien bot",
       "importedAs": "déjà importé sous le nom {{bot}}",
       "defaultProfile": "profil par défaut",
@@ -7383,8 +7383,6 @@
       "update": "Mettre à jour {{bot}}",
       "updateDraft": "Importe tout ce qui est nouveau de {{name}} dans {{app}}.",
       "keysStay": "Les clés et identifiants restent sur place",
-      "chooseFolderTitle": "Choisir un dossier",
-      "loadingFolders": "Chargement des dossiers…",
       "lookingOn": "Recherche sur {{host}}…",
       "foundOn": "Bots trouvés sur {{host}} : {{count}}",
       "copyAgain": "Copier à nouveau",
@@ -7394,7 +7392,6 @@
       "chooseFolderRow": "Choisir un dossier…",
       "nudgeOne": "Nous avons trouvé un bot dans {{app}}.",
       "nudgeMany": "Nous avons trouvé {{count}} bots dans {{app}}.",
-      "noFolders": "Aucun dossier",
       "more": "Plus d’actions",
       "makeNew": "Créer plutôt un nouveau bot",
       "folderItems_many": "{{count}} éléments",
@@ -8516,5 +8513,41 @@
     "headerMissing": "Renseignez {{header}} pour ajouter ce serveur.",
     "servers": "Serveurs",
     "unreadable": "La connexion ou la clé enregistrée ne peut pas être ouverte. Reconnectez-vous."
+  },
+  "hostFolders": {
+    "chooseFolderTitle": "Choisir un dossier",
+    "onHost": "Sur {{host}}",
+    "loadingFolders": "Chargement des dossiers…",
+    "noFolders": "Aucun dossier",
+    "computer": "Ordinateur",
+    "enclosingFolder": "Dossier parent",
+    "chooseADrive": "Choisissez un lecteur",
+    "selectFolder": "Sélectionner un dossier"
+  },
+  "projectAdmission": {
+    "openFolder": "Ouvrir un dossier",
+    "cloneFromUrl": "Cloner depuis une URL",
+    "newRepository": "Nouveau dépôt",
+    "addRepo": "Ajouter « {{name}} »",
+    "addAsFolder": "Ajouter « {{name}} » comme dossier",
+    "addProject": "Ajouter un projet",
+    "computer": "Ordinateur",
+    "cloningName": "Clonage de {{name}}",
+    "cloneRepository": "Cloner le dépôt",
+    "clone": "Cloner",
+    "cloningElapsed": "Clonage… {{elapsed}}",
+    "repositoryUrl": "URL du dépôt",
+    "name": "Nom",
+    "into": "Dans",
+    "cloneTargetTaken": "{{path}} existe déjà. Changez le nom.",
+    "clonesTo": "Clone dans {{path}}",
+    "create": "Créer",
+    "in": "Dans",
+    "createsWithGit": "Crée {{path}} avec Git.",
+    "cloneLost": "Connexion à {{host}} perdue",
+    "cloneLostMessage": "Il clone peut-être encore {{name}}. Il apparaîtra dans vos projets une fois terminé.",
+    "hostUnavailable": "Cet ordinateur est injoignable",
+    "cloneAccessFailed": "Dépôt introuvable ou privé. Connectez-vous à {{service}} sur {{host}} puis réessayez.",
+    "cloneFailedLine": "Impossible de cloner {{name}}."
   }
 }

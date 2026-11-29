@@ -1707,7 +1707,8 @@
       "note": "Nota",
       "notePlaceholder": "Escribe una nota",
       "workspaceName": "Nombre del espacio de trabajo",
-      "branchChoiceNeedsNewerOrca": "Elegir una rama requiere una versión más reciente."
+      "branchChoiceNeedsNewerOrca": "Elegir una rama requiere una versión más reciente.",
+      "noProjectsYet": "Aún no hay proyectos"
     },
     "newWorktreeModal": {
       "remoteRepository": "Repositorio remoto"
@@ -1715,7 +1716,8 @@
     "newWorktreeModalDrawers": {
       "agent": "Agente",
       "project": "Proyecto",
-      "runOn": "Ejecutar en"
+      "runOn": "Ejecutar en",
+      "addProject": "Añadir proyecto…"
     },
     "newWorktreeProjectTargetFields": {
       "project": "Proyecto",
@@ -7359,8 +7361,6 @@
       "leftMoved": "{{reason}} {{name}} ahora está bajo {{bot}}; devuélvelo desde su menú."
     },
     "import": {
-      "onHost": "En {{host}}",
-      "selectFolder": "Seleccionar carpeta",
       "oldBot": "Bot antiguo",
       "importedAs": "importado antes como {{bot}}",
       "defaultProfile": "perfil predeterminado",
@@ -7383,8 +7383,6 @@
       "update": "Actualizar {{bot}}",
       "updateDraft": "Trae todo lo nuevo de {{name}} en {{app}}.",
       "keysStay": "Las claves y los inicios de sesión se quedan atrás",
-      "chooseFolderTitle": "Elegir una carpeta",
-      "loadingFolders": "Cargando carpetas…",
       "lookingOn": "Buscando en {{host}}…",
       "foundOn": "Bots encontrados en {{host}}: {{count}}",
       "copyAgain": "Copiar de nuevo",
@@ -7394,7 +7392,6 @@
       "chooseFolderRow": "Elegir una carpeta…",
       "nudgeOne": "Encontramos un bot en {{app}}.",
       "nudgeMany": "Encontramos {{count}} bots en {{app}}.",
-      "noFolders": "No hay carpetas",
       "more": "Más acciones",
       "makeNew": "Crear un bot nuevo en su lugar",
       "folderItems_many": "{{count}} elementos",
@@ -8516,5 +8513,41 @@
     "headerMissing": "Rellena {{header}} para añadir este servidor.",
     "servers": "Servidores",
     "unreadable": "El inicio de sesión o la clave guardados no se pueden abrir. Vuelve a iniciar sesión."
+  },
+  "hostFolders": {
+    "chooseFolderTitle": "Elegir una carpeta",
+    "onHost": "En {{host}}",
+    "loadingFolders": "Cargando carpetas…",
+    "noFolders": "No hay carpetas",
+    "computer": "Equipo",
+    "enclosingFolder": "Carpeta superior",
+    "chooseADrive": "Elige una unidad",
+    "selectFolder": "Seleccionar carpeta"
+  },
+  "projectAdmission": {
+    "openFolder": "Abrir carpeta",
+    "cloneFromUrl": "Clonar desde URL",
+    "newRepository": "Nuevo repositorio",
+    "addRepo": "Añadir «{{name}}»",
+    "addAsFolder": "Añadir «{{name}}» como carpeta",
+    "addProject": "Añadir proyecto",
+    "computer": "Equipo",
+    "cloningName": "Clonando {{name}}",
+    "cloneRepository": "Clonar repositorio",
+    "clone": "Clonar",
+    "cloningElapsed": "Clonando… {{elapsed}}",
+    "repositoryUrl": "URL del repositorio",
+    "name": "Nombre",
+    "into": "En",
+    "cloneTargetTaken": "{{path}} ya existe. Cambia el nombre.",
+    "clonesTo": "Se clona en {{path}}",
+    "create": "Crear",
+    "in": "En",
+    "createsWithGit": "Crea {{path}} con Git.",
+    "cloneLost": "Se perdió la conexión con {{host}}",
+    "cloneLostMessage": "Puede que siga clonando {{name}} allí. Aparecerá en tus proyectos cuando termine.",
+    "hostUnavailable": "Ese equipo no está disponible",
+    "cloneAccessFailed": "No se encontró este repositorio o es privado. Inicia sesión en {{service}} en {{host}} y vuelve a intentarlo.",
+    "cloneFailedLine": "No se pudo clonar {{name}}."
   }
 }

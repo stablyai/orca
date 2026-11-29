@@ -1,3 +1,9 @@
+import type { AddProjectFlow } from '../../../project-admission/use-add-project-flow'
+import {
+  AddProjectView,
+  addProjectViewBusy,
+  addProjectViewFills
+} from '../../../project-admission/AddProjectView'
 import { Text, View } from 'react-native'
 import { FolderGit2 } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -26,6 +32,7 @@ import { useThemedStyles } from '../../../theme/themed-styles'
 import { HostUpdateNotice } from '../../../host-update-notice/HostUpdateNotice'
 import { branchChoiceNeedsNewerHost } from '../worktree-create-retry'
 import { parseExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
+import { AddProjectChoices, type AddProjectWay } from '../../../project-admission/AddProjectChoices'
 
 type Composer = ReturnType<typeof useMobileComposerSource>
 type Selection = { label: string; detail?: string }
@@ -37,6 +44,10 @@ export function NewWorktreeFormSheet(props: {
   hasRepos: boolean
   loadError: string | null
   onRetryLoad: () => void
+  /** Add project, shown in this drawer in place of the form (one drawer, never a sheet over it). */
+  addFlow: AddProjectFlow<undefined> | null
+  /** Set when this computer takes new projects from the phone: the empty state offers the ways. */
+  onAddProject: ((way: AddProjectWay) => void) | null
   project: Selection | null
   runTarget: (Selection & { hostId: string }) | null
   projectBadgeColor: string | null
@@ -72,6 +83,28 @@ export function NewWorktreeFormSheet(props: {
   onWaitForSetupChange: (wait: boolean) => void
   onCreate: () => void
 }) {
+  const fills = props.addFlow !== null && addProjectViewFills(props.addFlow.page)
+  return (
+    <BottomDrawer
+      visible={props.visible}
+      interactive={props.interactive}
+      onClose={props.onClose}
+      dismissible={!(props.addFlow && addProjectViewBusy(props.addFlow))}
+      // The folder browser fills the drawer, as bot import's does.
+      fillAvailable={fills}
+      contentScrollable={!fills}
+      dragContentToDismiss={!fills}
+    >
+      {props.addFlow ? (
+        <AddProjectView flow={props.addFlow} />
+      ) : (
+        <NewWorktreeFormContent {...props} />
+      )}
+    </BottomDrawer>
+  )
+}
+
+function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0]) {
   const styles = useThemedStyles(newWorktreeFormStylesSheet)
   const t = useMobileTranslation()
   const gated = props.sshGate.requiresConnection
@@ -81,7 +114,7 @@ export function NewWorktreeFormSheet(props: {
     ? t('components.newWorktreeFormSheet.connectTargetFirst', 'Connect target first')
     : props.selectedAgent.label
   return (
-    <BottomDrawer visible={props.visible} interactive={props.interactive} onClose={props.onClose}>
+    <>
       <View style={styles.header}>
         <SheetHeader
           title={title}
@@ -105,10 +138,19 @@ export function NewWorktreeFormSheet(props: {
           <MobileLoadErrorState error={props.loadError} onRetry={props.onRetryLoad} />
         </View>
       ) : !props.hasRepos ? (
-        <MobileStateView
-          icon={FolderGit2}
-          title={t('components.newWorktreeFormSheet.noProjectsFound', 'No projects found')}
-        />
+        props.onAddProject ? (
+          <MobileStateView
+            icon={FolderGit2}
+            title={t('components.newWorktreeFormSheet.noProjectsYet', 'No projects yet')}
+          >
+            <AddProjectChoices onPick={props.onAddProject} />
+          </MobileStateView>
+        ) : (
+          <MobileStateView
+            icon={FolderGit2}
+            title={t('components.newWorktreeFormSheet.noProjectsFound', 'No projects found')}
+          />
+        )
       ) : (
         <>
           <NewWorktreeProjectTargetFields
@@ -207,6 +249,6 @@ export function NewWorktreeFormSheet(props: {
           </View>
         </>
       )}
-    </BottomDrawer>
+    </>
   )
 }

@@ -1758,7 +1758,8 @@
       "loadingProjects": "Загрузка проектов…",
       "newWorkspace": "Новое рабочее пространство",
       "create": "Создать",
-      "branchChoiceNeedsNewerOrca": "Для выбора ветки нужна более новая версия."
+      "branchChoiceNeedsNewerOrca": "Для выбора ветки нужна более новая версия.",
+      "noProjectsYet": "Проектов пока нет"
     },
     "newWorktreeModal": {
       "remoteRepository": "Удалённый репозиторий"
@@ -1766,7 +1767,8 @@
     "newWorktreeModalDrawers": {
       "agent": "Агент",
       "project": "Проект",
-      "runOn": "Запустить на"
+      "runOn": "Запустить на",
+      "addProject": "Добавить проект…"
     },
     "newWorktreeProjectTargetFields": {
       "project": "Проект",
@@ -7731,8 +7733,6 @@
       "leftMoved": "{{reason}} {{name}} теперь под {{bot}}; верните его через его меню."
     },
     "import": {
-      "onHost": "На {{host}}",
-      "selectFolder": "Выбрать папку",
       "oldBot": "Старый бот",
       "importedAs": "уже импортирован как {{bot}}",
       "defaultProfile": "профиль по умолчанию",
@@ -7753,8 +7753,6 @@
       "newBot": "Новый бот",
       "nameAnother": "Назовите нового бота",
       "keysStay": "Ключи и логины остаются на месте",
-      "chooseFolderTitle": "Выбрать папку",
-      "loadingFolders": "Загрузка папок…",
       "lookingOn": "Поиск на {{host}}…",
       "foundOn": "На {{host}} найдено: {{count}}",
       "copyAgain": "Копировать снова",
@@ -7766,7 +7764,6 @@
       "chooseFolderRow": "Выбрать папку…",
       "nudgeOne": "В {{app}} найден бот.",
       "nudgeMany": "В {{app}} найдено ботов: {{count}}.",
-      "noFolders": "Нет папок",
       "more": "Другие действия",
       "update": "Обновить {{bot}}",
       "updateDraft": "Перенеси сюда всё новое из {{name}} ({{app}}).",
@@ -9106,5 +9103,41 @@
     "headerMissing": "Заполните заголовок {{header}}, чтобы добавить этот сервер.",
     "servers": "Серверы",
     "unreadable": "Сохранённый вход или ключ нельзя открыть. Войдите снова."
+  },
+  "hostFolders": {
+    "chooseFolderTitle": "Выбрать папку",
+    "onHost": "На {{host}}",
+    "loadingFolders": "Загрузка папок…",
+    "noFolders": "Нет папок",
+    "computer": "Компьютер",
+    "enclosingFolder": "Папка выше",
+    "chooseADrive": "Выберите диск",
+    "selectFolder": "Выбрать папку"
+  },
+  "projectAdmission": {
+    "openFolder": "Открыть папку",
+    "cloneFromUrl": "Клонировать по URL",
+    "newRepository": "Новый репозиторий",
+    "addRepo": "Добавить «{{name}}»",
+    "addAsFolder": "Добавить «{{name}}» как папку",
+    "addProject": "Добавить проект",
+    "computer": "Компьютер",
+    "cloningName": "Клонирование {{name}}",
+    "cloneRepository": "Клонировать репозиторий",
+    "clone": "Клонировать",
+    "cloningElapsed": "Клонирование… {{elapsed}}",
+    "repositoryUrl": "URL репозитория",
+    "name": "Имя",
+    "into": "Куда",
+    "cloneTargetTaken": "{{path}} уже существует. Измените имя.",
+    "clonesTo": "Будет клонирован в {{path}}",
+    "create": "Создать",
+    "in": "В",
+    "createsWithGit": "Создаёт {{path}} с Git.",
+    "cloneLost": "Связь с {{host}} потеряна",
+    "cloneLostMessage": "Возможно, {{name}} там всё ещё клонируется. Проект появится в списке, когда клонирование завершится.",
+    "hostUnavailable": "Этот компьютер недоступен",
+    "cloneAccessFailed": "Репозиторий не найден или он закрытый. Войдите в {{service}} на {{host}} и повторите попытку.",
+    "cloneFailedLine": "Не удалось клонировать {{name}}."
   }
 }

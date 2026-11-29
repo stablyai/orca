@@ -1656,7 +1656,8 @@
       "note": "Notiz",
       "notePlaceholder": "Notiz schreiben",
       "workspaceName": "Name des Arbeitsbereichs",
-      "branchChoiceNeedsNewerOrca": "Die Auswahl eines Branches erfordert eine neuere Version."
+      "branchChoiceNeedsNewerOrca": "Die Auswahl eines Branches erfordert eine neuere Version.",
+      "noProjectsYet": "Noch keine Projekte"
     },
     "newWorktreeModal": {
       "remoteRepository": "Entferntes Repository"
@@ -1664,7 +1665,8 @@
     "newWorktreeModalDrawers": {
       "agent": "Agent",
       "project": "Projekt",
-      "runOn": "Ausführen auf"
+      "runOn": "Ausführen auf",
+      "addProject": "Projekt hinzufügen…"
     },
     "newWorktreeProjectTargetFields": {
       "project": "Projekt",
@@ -7185,8 +7187,6 @@
       "leftMoved": "{{reason}} {{name}} ist jetzt unter {{bot}}; verschiebe es über sein Menü zurück."
     },
     "import": {
-      "onHost": "Auf {{host}}",
-      "selectFolder": "Ordner auswählen",
       "oldBot": "Alter Bot",
       "importedAs": "bereits importiert als {{bot}}",
       "defaultProfile": "Standardprofil",
@@ -7209,8 +7209,6 @@
       "update": "{{bot}} aktualisieren",
       "updateDraft": "Übernimm alles Neue von {{name}} aus {{app}}.",
       "keysStay": "Schlüssel und Logins bleiben zurück",
-      "chooseFolderTitle": "Ordner auswählen",
-      "loadingFolders": "Ordner werden geladen…",
       "lookingOn": "Suche auf {{host}}…",
       "foundOn": "{{count}} auf {{host}} gefunden",
       "copyAgain": "Erneut kopieren",
@@ -7220,7 +7218,6 @@
       "chooseFolderRow": "Ordner auswählen…",
       "nudgeOne": "Wir haben einen Bot in {{app}} gefunden.",
       "nudgeMany": "Wir haben {{count}} Bots in {{app}} gefunden.",
-      "noFolders": "Keine Ordner",
       "more": "Weitere Aktionen",
       "makeNew": "Stattdessen neuen Bot erstellen",
       "needsNewerOrca": "Das Importieren von Bots erfordert eine neuere Version."
@@ -8335,5 +8332,41 @@
     "headerMissing": "{{header}} ausfüllen, um diesen Server hinzuzufügen.",
     "servers": "Server",
     "unreadable": "Gespeicherte Anmeldung oder Schlüssel lässt sich nicht öffnen. Erneut anmelden."
+  },
+  "hostFolders": {
+    "chooseFolderTitle": "Ordner auswählen",
+    "onHost": "Auf {{host}}",
+    "loadingFolders": "Ordner werden geladen…",
+    "noFolders": "Keine Ordner",
+    "computer": "Computer",
+    "enclosingFolder": "Übergeordneter Ordner",
+    "chooseADrive": "Laufwerk wählen",
+    "selectFolder": "Ordner auswählen"
+  },
+  "projectAdmission": {
+    "openFolder": "Ordner öffnen",
+    "cloneFromUrl": "Von URL klonen",
+    "newRepository": "Neues Repository",
+    "addRepo": "„{{name}}“ hinzufügen",
+    "addAsFolder": "„{{name}}“ als Ordner hinzufügen",
+    "addProject": "Projekt hinzufügen",
+    "computer": "Computer",
+    "cloningName": "{{name}} wird geklont",
+    "cloneRepository": "Repository klonen",
+    "clone": "Klonen",
+    "cloningElapsed": "Wird geklont… {{elapsed}}",
+    "repositoryUrl": "Repository-URL",
+    "name": "Name",
+    "into": "Nach",
+    "cloneTargetTaken": "{{path}} existiert bereits. Ändere den Namen.",
+    "clonesTo": "Wird nach {{path}} geklont",
+    "create": "Erstellen",
+    "in": "In",
+    "createsWithGit": "Erstellt {{path}} mit Git.",
+    "cloneLost": "Verbindung zu {{host}} verloren",
+    "cloneLostMessage": "{{name}} wird dort eventuell noch geklont. Es erscheint in deinen Projekten, sobald es fertig ist.",
+    "hostUnavailable": "Dieser Computer ist nicht erreichbar",
+    "cloneAccessFailed": "Repository nicht gefunden oder privat. Melde dich auf {{host}} bei {{service}} an und versuche es erneut.",
+    "cloneFailedLine": "{{name}} konnte nicht geklont werden."
   }
 }

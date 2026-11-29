@@ -1652,7 +1652,8 @@
       "note": "備註",
       "notePlaceholder": "寫備註",
       "workspaceName": "工作區名稱",
-      "branchChoiceNeedsNewerOrca": "選擇分支需要更新的版本。"
+      "branchChoiceNeedsNewerOrca": "選擇分支需要更新的版本。",
+      "noProjectsYet": "尚無專案"
     },
     "newWorktreeModal": {
       "remoteRepository": "遠端存放庫"
@@ -1660,7 +1661,8 @@
     "newWorktreeModalDrawers": {
       "agent": "代理程式",
       "project": "專案",
-      "runOn": "執行於"
+      "runOn": "執行於",
+      "addProject": "新增專案…"
     },
     "newWorktreeProjectTargetFields": {
       "project": "專案",
@@ -7193,8 +7195,6 @@
       "leftMoved": "{{reason}} {{name}} 現在在 {{bot}} 下；可從其選單移回。"
     },
     "import": {
-      "onHost": "位於 {{host}}",
-      "selectFolder": "選擇資料夾",
       "oldBot": "舊機器人",
       "importedAs": "之前已匯入為 {{bot}}",
       "defaultProfile": "預設設定",
@@ -7217,8 +7217,6 @@
       "update": "更新 {{bot}}",
       "updateDraft": "把 {{name}} 在 {{app}} 中的新內容都遷移過來。",
       "keysStay": "金鑰和登入資訊不會帶過來",
-      "chooseFolderTitle": "選擇資料夾",
-      "loadingFolders": "正在載入資料夾…",
       "lookingOn": "正在 {{host}} 上查詢…",
       "foundOn": "在 {{host}} 上找到 {{count}} 個",
       "copyAgain": "再次複製",
@@ -7228,7 +7226,6 @@
       "chooseFolderRow": "選擇資料夾…",
       "nudgeOne": "我們在 {{app}} 中找到一個機器人。",
       "nudgeMany": "我們在 {{app}} 中找到 {{count}} 個機器人。",
-      "noFolders": "沒有資料夾",
       "more": "更多操作",
       "makeNew": "改為建立新的機器人",
       "needsNewerOrca": "匯入機器人需要更新的版本。"
@@ -8302,5 +8299,41 @@
     "headerMissing": "請填寫 {{header}} 才能新增此伺服器。",
     "servers": "伺服器",
     "unreadable": "無法開啟已儲存的登入或金鑰。請重新登入。"
+  },
+  "hostFolders": {
+    "chooseFolderTitle": "選擇資料夾",
+    "onHost": "位於 {{host}}",
+    "loadingFolders": "正在載入資料夾…",
+    "noFolders": "沒有資料夾",
+    "computer": "電腦",
+    "enclosingFolder": "上層資料夾",
+    "chooseADrive": "選擇磁碟機",
+    "selectFolder": "選擇資料夾"
+  },
+  "projectAdmission": {
+    "openFolder": "開啟資料夾",
+    "cloneFromUrl": "從 URL 複製",
+    "newRepository": "新增儲存庫",
+    "addRepo": "新增「{{name}}」",
+    "addAsFolder": "將「{{name}}」新增為資料夾",
+    "addProject": "新增專案",
+    "computer": "電腦",
+    "cloningName": "正在複製 {{name}}",
+    "cloneRepository": "複製儲存庫",
+    "clone": "複製",
+    "cloningElapsed": "正在複製… {{elapsed}}",
+    "repositoryUrl": "儲存庫 URL",
+    "name": "名稱",
+    "into": "位置",
+    "cloneTargetTaken": "{{path}} 已存在。請更改名稱。",
+    "clonesTo": "複製到 {{path}}",
+    "create": "建立",
+    "in": "位置",
+    "createsWithGit": "使用 Git 建立 {{path}}。",
+    "cloneLost": "與 {{host}} 的連線中斷",
+    "cloneLostMessage": "那裡可能仍在複製 {{name}}。完成後會顯示在你的專案中。",
+    "hostUnavailable": "無法連線到那台電腦",
+    "cloneAccessFailed": "找不到此儲存庫，或它是私人的。請在 {{host}} 上登入 {{service}} 後重試。",
+    "cloneFailedLine": "無法複製 {{name}}。"
   }
 }

@@ -1652,7 +1652,8 @@
       "note": "注記",
       "notePlaceholder": "メモを書く",
       "workspaceName": "ワークスペース名",
-      "branchChoiceNeedsNewerOrca": "ブランチを選ぶには新しいバージョンが必要です。"
+      "branchChoiceNeedsNewerOrca": "ブランチを選ぶには新しいバージョンが必要です。",
+      "noProjectsYet": "まだプロジェクトがありません"
     },
     "newWorktreeModal": {
       "remoteRepository": "リモートリポジトリ"
@@ -1660,7 +1661,8 @@
     "newWorktreeModalDrawers": {
       "agent": "Agent",
       "project": "プロジェクト",
-      "runOn": "実行先"
+      "runOn": "実行先",
+      "addProject": "プロジェクトを追加…"
     },
     "newWorktreeProjectTargetFields": {
       "project": "プロジェクト",
@@ -4309,7 +4311,7 @@
       "heading": "文字起こしの場所",
       "automatic": "自動",
       "phone": "この端末",
-      "computer": "コンピュータ",
+      "computer": "コンピューター",
       "phoneReady": "この端末で使用可能",
       "phoneNeedsDownload": "言語のダウンロードが必要",
       "phoneDownloading": "ダウンロード中… {{progress}}%",
@@ -6195,7 +6197,7 @@
       "agent": "Agent",
       "agentAndModel": "Agent とモデル",
       "chatDefault": "チャットのデフォルト",
-      "computer": "コンピュータ",
+      "computer": "コンピューター",
       "schedule": "スケジュール",
       "items": "アイテム",
       "access": "アクセス",
@@ -7158,8 +7160,6 @@
       "leftMoved": "{{reason}} {{name}} は現在 {{bot}} の下にあります。メニューから元に戻せます。"
     },
     "import": {
-      "onHost": "{{host}} 上",
-      "selectFolder": "フォルダーを選択",
       "oldBot": "古いボット",
       "importedAs": "以前 {{bot}} としてインポート済み",
       "defaultProfile": "デフォルトのプロファイル",
@@ -7182,8 +7182,6 @@
       "update": "{{bot}} を更新",
       "updateDraft": "{{app}} の {{name}} から、新たに追加されたものをすべて取り込んでください。",
       "keysStay": "キーとログイン情報は引き継がれません",
-      "chooseFolderTitle": "フォルダーを選択",
-      "loadingFolders": "フォルダーを読み込み中…",
       "lookingOn": "{{host}} を検索中…",
       "foundOn": "{{host}} で {{count}} 件見つかりました",
       "copyAgain": "もう一度コピー",
@@ -7193,7 +7191,6 @@
       "chooseFolderRow": "フォルダーを選択…",
       "nudgeOne": "{{app}} にボットが見つかりました。",
       "nudgeMany": "{{app}} に {{count}} 件のボットが見つかりました。",
-      "noFolders": "フォルダーがありません",
       "more": "その他の操作",
       "makeNew": "代わりに新規ボットを作成",
       "needsNewerOrca": "ボットをインポートするには新しいバージョンが必要です。"
@@ -7825,7 +7822,7 @@
         "expired": "Slack のサインインが完了しませんでした。",
         "expiredNext": "誰かが接続を承認する前に Slack のリンクの有効期限が切れました。",
         "code": "コード",
-        "computer": "コンピュータ",
+        "computer": "コンピューター",
         "workspace": "ワークスペース"
       },
       "reconnect": {
@@ -8302,5 +8299,41 @@
     "headerMissing": "このサーバーを追加するには、{{header}} を入力してください。",
     "servers": "サーバー",
     "unreadable": "保存されたサインインまたはキーを開けません。もう一度サインインしてください。"
+  },
+  "hostFolders": {
+    "chooseFolderTitle": "フォルダーを選択",
+    "onHost": "{{host}} 上",
+    "loadingFolders": "フォルダーを読み込み中…",
+    "noFolders": "フォルダーがありません",
+    "computer": "コンピュータ",
+    "enclosingFolder": "上のフォルダ",
+    "chooseADrive": "ドライブを選択",
+    "selectFolder": "フォルダーを選択"
+  },
+  "projectAdmission": {
+    "openFolder": "フォルダーを開く",
+    "cloneFromUrl": "URL からクローン",
+    "newRepository": "新しいリポジトリ",
+    "addRepo": "「{{name}}」を追加",
+    "addAsFolder": "「{{name}}」をフォルダーとして追加",
+    "addProject": "プロジェクトを追加",
+    "computer": "コンピューター",
+    "cloningName": "{{name}} をクローン中",
+    "cloneRepository": "リポジトリをクローン",
+    "clone": "クローン",
+    "cloningElapsed": "クローン中… {{elapsed}}",
+    "repositoryUrl": "リポジトリ URL",
+    "name": "名前",
+    "into": "保存先",
+    "cloneTargetTaken": "{{path}} は既に存在します。名前を変更してください。",
+    "clonesTo": "{{path}} にクローンします",
+    "create": "作成",
+    "in": "場所",
+    "createsWithGit": "{{path}} を Git 付きで作成します。",
+    "cloneLost": "{{host}} との接続が切れました",
+    "cloneLostMessage": "そちらでまだ {{name}} をクローン中の可能性があります。完了するとプロジェクトに表示されます。",
+    "hostUnavailable": "そのコンピューターに接続できません",
+    "cloneAccessFailed": "このリポジトリが見つからないか、非公開です。{{host}} で {{service}} にサインインしてから再試行してください。",
+    "cloneFailedLine": "{{name}} をクローンできませんでした。"
   }
 }

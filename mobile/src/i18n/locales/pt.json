@@ -1707,7 +1707,8 @@
       "loadingProjects": "Carregando projetos…",
       "newWorkspace": "Novo espaço de trabalho",
       "create": "Criar",
-      "branchChoiceNeedsNewerOrca": "Escolher um branch requer uma versão mais recente."
+      "branchChoiceNeedsNewerOrca": "Escolher um branch requer uma versão mais recente.",
+      "noProjectsYet": "Ainda não há projetos"
     },
     "newWorktreeModal": {
       "remoteRepository": "Repositório remoto"
@@ -1715,7 +1716,8 @@
     "newWorktreeModalDrawers": {
       "agent": "Agente",
       "project": "Projeto",
-      "runOn": "Executar em"
+      "runOn": "Executar em",
+      "addProject": "Adicionar projeto…"
     },
     "newWorktreeProjectTargetFields": {
       "project": "Projeto",
@@ -7359,8 +7361,6 @@
       "leftMoved": "{{reason}} {{name}} agora está em {{bot}}; mova de volta pelo menu dele."
     },
     "import": {
-      "onHost": "Em {{host}}",
-      "selectFolder": "Selecionar pasta",
       "oldBot": "Bot antigo",
       "importedAs": "importado antes como {{bot}}",
       "defaultProfile": "perfil padrão",
@@ -7385,8 +7385,6 @@
       "update": "Atualizar {{bot}}",
       "updateDraft": "Traga tudo o que houver de novo em {{name}} no {{app}}.",
       "keysStay": "Chaves e logins ficam para trás",
-      "chooseFolderTitle": "Escolher uma pasta",
-      "loadingFolders": "Carregando pastas…",
       "lookingOn": "Procurando em {{host}}…",
       "foundOn": "Encontramos {{count}} em {{host}}",
       "copyAgain": "Copiar novamente",
@@ -7394,7 +7392,6 @@
       "chooseFolderRow": "Escolher uma pasta…",
       "nudgeOne": "Encontramos um bot no {{app}}.",
       "nudgeMany": "Encontramos {{count}} bots no {{app}}.",
-      "noFolders": "Nenhuma pasta",
       "more": "Mais ações",
       "makeNew": "Criar um novo bot em vez disso",
       "folderItems_many": "{{count}} itens",
@@ -8516,5 +8513,41 @@
     "headerMissing": "Preencha {{header}} para adicionar este servidor.",
     "servers": "Servidores",
     "unreadable": "O login ou a chave salvos não podem ser abertos. Entre novamente."
+  },
+  "hostFolders": {
+    "chooseFolderTitle": "Escolher uma pasta",
+    "onHost": "Em {{host}}",
+    "loadingFolders": "Carregando pastas…",
+    "noFolders": "Nenhuma pasta",
+    "computer": "Computador",
+    "enclosingFolder": "Pasta acima",
+    "chooseADrive": "Escolha uma unidade",
+    "selectFolder": "Selecionar pasta"
+  },
+  "projectAdmission": {
+    "openFolder": "Abrir pasta",
+    "cloneFromUrl": "Clonar de URL",
+    "newRepository": "Novo repositório",
+    "addRepo": "Adicionar “{{name}}”",
+    "addAsFolder": "Adicionar “{{name}}” como pasta",
+    "addProject": "Adicionar projeto",
+    "computer": "Computador",
+    "cloningName": "Clonando {{name}}",
+    "cloneRepository": "Clonar repositório",
+    "clone": "Clonar",
+    "cloningElapsed": "Clonando… {{elapsed}}",
+    "repositoryUrl": "URL do repositório",
+    "name": "Nome",
+    "into": "Em",
+    "cloneTargetTaken": "{{path}} já existe. Altere o nome.",
+    "clonesTo": "Clona em {{path}}",
+    "create": "Criar",
+    "in": "Em",
+    "createsWithGit": "Cria {{path}} com Git.",
+    "cloneLost": "Conexão com {{host}} perdida",
+    "cloneLostMessage": "Talvez ainda esteja clonando {{name}} lá. Ele aparece nos seus projetos quando terminar.",
+    "hostUnavailable": "Esse computador não está acessível",
+    "cloneAccessFailed": "Não foi possível encontrar este repositório, ou ele é privado. Entre no {{service}} em {{host}} e tente novamente.",
+    "cloneFailedLine": "Não foi possível clonar {{name}}."
   }
 }
