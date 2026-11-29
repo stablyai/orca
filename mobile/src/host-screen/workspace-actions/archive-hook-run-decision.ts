@@ -1,7 +1,7 @@
 import type { PersistedTrustedOrcaHooks } from '../../../../src/shared/workspace-setup/orca-yaml-hook-types'
 import { projectGroupIdFromRepoId } from '../../../../src/shared/folder-workspaces/folder-workspace-worktree'
 import { projectGroupHookTrustKey } from '../../../../src/shared/workspace-setup/hooks/workspace-hook-owner'
-import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '../../../../src/shared/worktree/id'
+import { isFolderWorkspaceInstanceId } from '../../../../src/shared/worktree/id'
 import type { OrcaHookTrustPrompt } from '../../components/hook-trust/OrcaHookTrustDrawer'
 import { newWorkspaceUiStateRead } from '../../new-workspace/creation/runtime/new-workspace-operations'
 import {
@@ -60,7 +60,7 @@ export async function decideArchiveHookRun(
     const sharedFolderArchive =
       sharedFolder !== undefined ||
       groupId !== null ||
-      args.item.worktreeId.includes(FOLDER_WORKSPACE_INSTANCE_SEPARATOR)
+      isFolderWorkspaceInstanceId(args.item.worktreeId)
     if (
       archiveTrust.contentHash === args.approvedArchiveHash ||
       isOrcaHookTrusted(trust, args.repos, trustRepoId, 'archive', archiveTrust.contentHash, {
