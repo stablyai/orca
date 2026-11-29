@@ -9,6 +9,8 @@ export type ProviderRelayRoute = {
   appVersion: string
   /** The user's native-chat idle stop, read at each attach and detach. */
   idleStopMs: () => number | null
+  /** The daemon start is a newer Orca's that this app couldn't connect to (it only relays chats). */
+  heldByNewerOrca?: (daemonInstance: string) => boolean
 }
 
 let route: ProviderRelayRoute | null = null

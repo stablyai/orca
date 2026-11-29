@@ -10,7 +10,7 @@ import type { MessageRow } from '../orchestration-records'
 import type { OrchestrationWorkerServer } from '../../federation/environment-transport'
 import { importRemoteOwnedItem } from './remote-owned-import'
 import { recordRemoteStart, reserveRemotePlacement } from './remote-placements'
-import { markRemotePlacementNeverSent } from './remote-placement-hold'
+import { getRemotePlacement, markRemotePlacementNeverSent } from './remote-placement-hold'
 import { openRemoteRunLink, remoteServerPin } from './remote-run-links'
 import { getRemoteDispatch } from './remote-dispatch-records'
 import {
@@ -208,7 +208,7 @@ function pairedRun(coordinator?: DispatchCreator) {
       })
     },
     neverSent() {
-      markRemotePlacementNeverSent(home, TASK, KEY)
+      markRemotePlacementNeverSent(home, TASK, KEY, getRemotePlacement(home, TASK)!.send_attempt)
     },
     /** The server starts an attempt; nothing comes home yet. */
     start(retryOf?: string) {
@@ -408,7 +408,7 @@ describe('the asker a paired-server attempt reports for', () => {
   it('proves no one when another asker retries a start marked never sent', () => {
     const run = pairedRun()
     run.reserve(ORCA_TURN)
-    // An overlapping call failed before sending and marked the key never sent, though another's send arrived.
+    // A send this Orca marked never sent may still have reached the server (an overlapping call).
     run.neverSent()
     run.reserve(THREAD_TURN)
     const dispatchId = run.start()
