@@ -6,8 +6,10 @@ import {
   FOLLOW_UP_ADOPT_FALLBACK,
   FOLLOW_UP_ADOPT_POINTER
 } from '../../../../../../../shared/orchestration/workspace-pr-copy'
+import { floatingWorkspaceToWorktree } from '../../../../../../../shared/workspace/identity/floating-workspace-worktree'
+import type { ResolvedWorktree } from '../../../../../workspaces/catalog/runtime-worktree-path-identity'
 
-const sent = vi.hoisted(() => [] as string[])
+const sent = vi.hoisted((): string[] => [])
 vi.mock('../../../../../orchestration/turn-delivery/send-agent-turn', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   sendAgentTurn: vi.fn(async (args: { turn: { body: string } }) => {
@@ -17,6 +19,20 @@ vi.mock('../../../../../orchestration/turn-delivery/send-agent-turn', async (imp
 }))
 
 const WORKTREE = 'q::/w/q'
+// Only id, name, branch and path reach placement and the prompt; the rest is a complete, inert row.
+const BASE = floatingWorkspaceToWorktree('/w/q')
+const ROW: ResolvedWorktree = {
+  ...BASE,
+  id: WORKTREE,
+  repoId: 'q',
+  hostId: undefined,
+  displayName: 'q',
+  branch: 'q',
+  parentWorktreeId: null,
+  childWorktreeIds: [],
+  lineage: null,
+  git: { path: '/w/q', head: '', branch: 'q', isBare: false, isMainWorktree: false }
+}
 const SELECTOR = "'id:q::/w/q'"
 const RECEIPT =
   'Its completion receipt: At report time, Orca found no workspace for org/q under your workspace (cited: #17).'
@@ -70,19 +86,17 @@ describe('a fresh follow-up whose final workspace read fails', () => {
     runtime: ReturnType<typeof earlierWorker>['runtime'],
     final: 'ok' | 'fail'
   ) {
-    const row = { id: WORKTREE, displayName: 'q', branch: 'q', path: '/w/q' }
-    const show = vi
-      .spyOn(runtime, 'showManagedTerminalWorkspace')
-      .mockResolvedValueOnce(row as never)
+    const show = vi.spyOn(runtime, 'showManagedTerminalWorkspace').mockResolvedValueOnce(ROW)
     if (final === 'ok') {
-      show.mockResolvedValueOnce(row as never)
+      show.mockResolvedValueOnce(ROW)
     } else {
       show.mockRejectedValueOnce(new Error('workspace lookup failed'))
     }
     // The new terminal's own launcher and shell; the earlier worker's never reach this prompt.
     vi.spyOn(runtime, 'getTerminalOrchestrationCliTarget').mockReturnValue({
-      cliCommand: 'orca-ide'
-    } as never)
+      cliCommand: 'orca-ide',
+      runsOnNativeWindows: false
+    })
     vi.spyOn(runtime, 'getOrchestrationWorkspaceSelectorArgument').mockReturnValue(SELECTOR)
     return show
   }

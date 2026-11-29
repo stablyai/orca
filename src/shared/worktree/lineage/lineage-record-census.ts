@@ -61,9 +61,11 @@ export function setLineageRecordKey<R extends object, K extends keyof R & string
   record[key] = value
 }
 
-export function deleteLineageRecordKey<R extends object>(
-  record: R | undefined,
-  key: keyof R & string
+/** `key` is any string: a key the record's type does not name (e.g. a corrupt saved one) is still
+ *  removed and counted. */
+export function deleteLineageRecordKey(
+  record: Record<string, unknown> | undefined,
+  key: string
 ): void {
   if (!record || !Object.hasOwn(record, key)) {
     return
@@ -76,7 +78,7 @@ export function deleteLineageRecordKey<R extends object>(
 }
 
 /** The record's own-key count, read without enumerating a tracked record. */
-export function lineageRecordSize(record: object): number {
+export function lineageRecordSize(record: Readonly<Record<string, unknown>>): number {
   const known = counts.get(record)
   if (known !== undefined) {
     return known

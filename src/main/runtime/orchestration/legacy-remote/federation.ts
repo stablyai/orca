@@ -2,6 +2,7 @@ import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/
 import { waitForWorkerAgentReady } from '../../terminal/wait/launched-agent-composer-readiness'
 import { agentStartupBlockedMessage } from '../../terminal/wait/agent-startup-blocked-message'
 import { buildDispatchPreamble } from '../workers/launch/worker-dispatch-preamble'
+import { preambleWorkspaceFromRow } from '../workers/launch/worker-preamble-workspace'
 import { sendAgentTurn } from '../turn-delivery/send-agent-turn'
 import { createWorkerBriefWriteGuard } from '../../terminal/wait/launched-agent-write-guard'
 import { OrchestrationError } from '../orchestration-error'
@@ -250,15 +251,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
             purpose: 'dispatch-preamble',
             operationId: orchestrationMutation.requestId,
             body: buildDispatchPreamble({
-              workspace: {
-                id: worktree.id,
-                name: worktree.displayName || worktree.branch,
-                path: worktree.path,
-                parentArgument: runtime.getOrchestrationWorkspaceSelectorArgument(
-                  terminalHandle,
-                  worktree.id
-                )
-              },
+              workspace: preambleWorkspaceFromRow(runtime, worktree, terminalHandle),
               taskId: params.taskId,
               dispatchId: params.dispatchId,
               taskSpec: params.taskSpec,

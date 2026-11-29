@@ -119,6 +119,37 @@ describe('a negative completion check enumerates no lineage record it does not n
     expect(enumerations()).toBe(0)
   })
 
+  // FOW-C4-1: a JS budget stops a loop only after for…in has prepared every key, so the census, not
+  // the loop, must refuse a record past the budget.
+  it('builds an overflowing index far past the budget without enumerating any record', () => {
+    const { records, enumerations } = snapshot(LINEAGE_SCAN_ROW_LIMIT * 3)
+    const index = buildLineageChildIndex(records, LINEAGE_SCAN_ROW_LIMIT)
+    expect(index).toMatchObject({ overflow: true, size: LINEAGE_SCAN_ROW_LIMIT * 3 })
+    expect(enumerations()).toBe(0)
+  })
+
+  it("stays unknown over another host's marker map past the budget without enumerating it", () => {
+    const { input, records, enumerations } = snapshot(10)
+    const markers: Record<string, true> = {}
+    for (let i = 0; i <= LINEAGE_SCAN_ROW_LIMIT; i++) {
+      markers[JSON.stringify(['ssh:other', `worktree:q::/elsewhere/${i}`])] = true
+    }
+    const uncertainty = countedRecord(markers)
+    registerLineageRecord(uncertainty.record)
+    uncertainty.counter.enumerations = 0
+    const result = checkWorkspacePullRequests(
+      {
+        ...input,
+        uncertainty: uncertainty.record,
+        childIndex: (limit) => buildLineageChildIndex(records, limit)
+      },
+      report
+    )
+    expect(result).toEqual({ version: 1, state: 'partial', outside: [] })
+    expect(uncertainty.counter.enumerations).toBe(0)
+    expect(enumerations()).toBe(0)
+  })
+
   it('still warns through a fresh, complete index (control)', () => {
     const { input, records, enumerations } = snapshot(10)
     const result = checkWorkspacePullRequests(

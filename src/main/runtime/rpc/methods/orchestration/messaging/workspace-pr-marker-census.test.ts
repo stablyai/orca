@@ -48,13 +48,11 @@ const stateOf = (store: Store) => (store as unknown as StoreState).state
  *  way it does when it loads a state. Only enumeration from then on is counted. */
 function instrument(store: Store) {
   const state = stateOf(store)
-  const enumerations: Record<string, number> = {}
+  const enumerations: Record<string, number> = Object.fromEntries(RECORDS.map((f) => [f, 0]))
   let counting = false
-  for (const field of RECORDS) {
-    const record = (state[field] ?? {}) as object
-    enumerations[field] = 0
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a Proxy over the record has the record's type.
-    ;(state as Record<string, unknown>)[field] = new Proxy(record, {
+  /** The same record behind a Proxy that counts native key preparation for `field`. */
+  const counted = <T extends object>(field: (typeof RECORDS)[number], record: T): T =>
+    new Proxy(record, {
       ownKeys(target) {
         if (counting) {
           enumerations[field]!++
@@ -62,7 +60,17 @@ function instrument(store: Store) {
         return Reflect.ownKeys(target)
       }
     })
-  }
+  state.worktreeLineageById = counted('worktreeLineageById', state.worktreeLineageById)
+  state.workspaceLineageByChildKey = counted(
+    'workspaceLineageByChildKey',
+    state.workspaceLineageByChildKey
+  )
+  state.crossStoreLineageByChildKey = counted<
+    NonNullable<PersistedState['crossStoreLineageByChildKey']>
+  >('crossStoreLineageByChildKey', state.crossStoreLineageByChildKey ?? {})
+  state.workspaceLineageUncertaintyByChild = counted<
+    NonNullable<PersistedState['workspaceLineageUncertaintyByChild']>
+  >('workspaceLineageUncertaintyByChild', state.workspaceLineageUncertaintyByChild ?? {})
   registerStateLineageRecords(state)
   counting = true
   return enumerations

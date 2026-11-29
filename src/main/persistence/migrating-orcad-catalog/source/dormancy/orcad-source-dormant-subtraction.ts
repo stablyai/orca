@@ -1,7 +1,6 @@
 import { deleteLineageRecordKey } from '../../../../../shared/worktree/lineage/lineage-record-census'
 import type { OrcadMigrationManifest } from '../../../../../shared/orcad-migration/orcad-migration-manifest'
 import type { PersistedState } from '../../../../../shared/orca-profiles/persisted-state-types'
-import type { WorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { subtractOrcadSourceWorktreeMetadata } from '../worktrees/orcad-source-worktree-metadata'
 import { subtractOrcadMigrationSourceAutomationState } from '../automations/orcad-source-automation-subtraction'
 import { subtractOrcadMigrationSourceWorkspaceSession } from '../sessions/orcad-source-workspace-session-subtraction'
@@ -23,7 +22,7 @@ export function subtractOrcadMigrationSourceDormantState(
     deleteLineageRecordKey(state.worktreeLineageById, entry.sourceKey)
   )
   dormant.workspaceLineage.forEach((entry) =>
-    deleteLineageRecordKey(state.workspaceLineageByChildKey, entry.sourceKey as WorkspaceKey)
+    deleteLineageRecordKey(state.workspaceLineageByChildKey, entry.sourceKey)
   )
   for (const preset of dormant.sparsePresets) {
     const remaining = (state.sparsePresetsByRepo[preset.repoId] ?? []).filter(

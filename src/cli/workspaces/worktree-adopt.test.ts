@@ -7,7 +7,9 @@ import { WorktreeAdopt } from '../../shared/rpc-contract/workspaces/worktree-ado
 import { workspacePrCopy } from '../../shared/orchestration/workspace-pr-copy'
 
 function run() {
-  const call = vi.fn(async () => ({ result: { message: 'Adopted.' } }))
+  const call = vi.fn(async (_method: string, _params: unknown) => ({
+    result: { message: 'Adopted.' }
+  }))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these fields.
   const ctx = {
     flags: new Map<string, string>([
@@ -79,9 +81,7 @@ describe('orca worktree adopt', () => {
     devWrapperEnv()
     const { done, call } = run()
     await done
-    const sent = WorktreeAdopt.parse(
-      (call.mock.calls[0] as unknown as [string, Record<string, unknown>])[1]
-    )
+    const sent = WorktreeAdopt.parse(call.mock.calls[0]?.[1])
     expect(sent).toEqual({ path: '/w/q', parentWorktree: 'id:p::/w/p', cliCommand: 'orca-dev' })
     expect(workspacePrCopy.main_checkout('/w/q', sent.cliCommand)).toContain(
       'For new changes, use orca-dev worktree create;'
