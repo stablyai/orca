@@ -4,6 +4,10 @@ import {
   type AgentProcessPresence
 } from '../../../shared/agent-status/process/agent-process-presence'
 import {
+  readAgentProcess,
+  type AgentProcessObservation
+} from '../../../shared/agent-status/process/agent-process-presence-probe'
+import {
   isWindowsProcessStartTimeAvailable,
   readWindowsProcessCreationTime
 } from '../../windows/windows-process-table'
@@ -61,4 +65,26 @@ export function fromSavedAgentPresence(value: unknown): unknown {
   const { windowsProcess, ...kept } = value
   const process = readAgentProcessIdentity(windowsProcess)
   return process?.platform === 'win32' ? { ...kept, process } : kept
+}
+
+/** This host's process read for an agent identity; Windows needs the main-process addon. */
+export async function readHostAgentProcess(pid: number): Promise<AgentProcessObservation> {
+  return process.platform === 'win32' ? readWindowsAgentProcess(pid) : readAgentProcess(pid)
+}
+
+/** The hook exe's startTime: creation time in Unix ms, which the process-tree addon reads alike. */
+function readWindowsAgentProcess(pid: number): AgentProcessObservation {
+  // Signal 0 checks the exit code, so an exited agent whose handle is still held reads as gone.
+  try {
+    process.kill(pid, 0)
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ESRCH') {
+      return { verdict: 'exited' }
+    }
+  }
+  // Read after the liveness check: a PID reused in between carries a later creation time.
+  const created = isWindowsProcessStartTimeAvailable() ? readWindowsProcessCreationTime(pid) : null
+  return created === null
+    ? { verdict: 'unverifiable' }
+    : { verdict: 'live', startTime: String(created), zombie: false }
 }

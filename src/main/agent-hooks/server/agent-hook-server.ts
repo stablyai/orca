@@ -17,6 +17,7 @@ import {
   type AgentProcessVerdict
 } from '../../../shared/agent-status/process/agent-process-presence'
 import { probeAgentProcessPresence } from '../../../shared/agent-status/process/agent-process-presence-probe'
+import { readHostAgentProcess } from './windows-hook-agent-process'
 import { AgentHookServerLifecycle } from './server-lifecycle'
 
 export class AgentHookServer extends AgentHookServerLifecycle {
@@ -97,7 +98,7 @@ export class AgentHookServer extends AgentHookServerLifecycle {
         presence?.ended
           ? Promise.resolve('exited')
           : presence?.process
-            ? probeAgentProcessPresence(presence.process)
+            ? probeAgentProcessPresence(presence.process, readHostAgentProcess)
             : Promise.resolve(null),
       topology: cliWriterTopology(row)
     }
@@ -194,9 +195,14 @@ export class AgentHookServer extends AgentHookServerLifecycle {
     }
     const presence = row.agentPresence
     let suspended: boolean | undefined
-    const check = probeAgentProcessPresence(presence.process, undefined, undefined, (observed) => {
-      suspended = observed
-    })
+    const check = probeAgentProcessPresence(
+      presence.process,
+      readHostAgentProcess,
+      undefined,
+      (observed) => {
+        suspended = observed
+      }
+    )
       .then((verdict) => {
         if (
           !this.statusHooksEnabled ||

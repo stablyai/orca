@@ -1,10 +1,11 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { probeAgentProcessPresence } from './agent-process-presence-probe'
+import { probeAgentProcessPresence } from '../../../shared/agent-status/process/agent-process-presence-probe'
+import { readHostAgentProcess } from './windows-hook-agent-process'
 
 const addon = vi.hoisted(() => ({ available: true, creationTimes: new Map<number, number>() }))
-vi.mock('../../../main/windows/windows-process-table', () => ({
+vi.mock('../../windows/windows-process-table', () => ({
   isWindowsProcessStartTimeAvailable: () => addon.available,
   readWindowsProcessCreationTime: (pid: number) => addon.creationTimes.get(pid) ?? null
 }))
@@ -31,21 +32,24 @@ describe('probeAgentProcessPresence on Windows', () => {
     addon.creationTimes.set(pid, 1_704_067_200_123)
     const identity = { pid, platform: 'win32' as const, startTime: '1704067200123' }
     try {
-      expect(await probeAgentProcessPresence(identity)).toBe('live')
+      expect(await probeAgentProcessPresence(identity, readHostAgentProcess)).toBe('live')
       // Another process now holds the PID: its creation time differs from the hook's.
-      expect(await probeAgentProcessPresence({ ...identity, startTime: '1704067100000' })).toBe(
-        'exited'
-      )
+      expect(
+        await probeAgentProcessPresence(
+          { ...identity, startTime: '1704067100000' },
+          readHostAgentProcess
+        )
+      ).toBe('exited')
       addon.available = false
-      expect(await probeAgentProcessPresence(identity)).toBe('unverifiable')
+      expect(await probeAgentProcessPresence(identity, readHostAgentProcess)).toBe('unverifiable')
       addon.available = true
     } finally {
       child.kill()
       await once(child, 'exit')
     }
-    expect(await probeAgentProcessPresence(identity)).toBe('exited')
+    expect(await probeAgentProcessPresence(identity, readHostAgentProcess)).toBe('exited')
     // A gone PID needs no creation time to prove the exit.
     addon.available = false
-    expect(await probeAgentProcessPresence(identity)).toBe('exited')
+    expect(await probeAgentProcessPresence(identity, readHostAgentProcess)).toBe('exited')
   })
 })
