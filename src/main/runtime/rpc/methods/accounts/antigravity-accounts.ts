@@ -210,21 +210,22 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       // when Google won't name it; a failed save refuses the sign-in rather than lose that login.
       if (intent === 'changeAccount') {
         const accounts = await getAntigravityAccountService({ runtime: 'host' })
-        let replacing: string | null = null
-        const current = (await accounts.listAccounts()).currentAccount
+        let held = await accounts.listAccounts()
+        const current = held.currentAccount
         // One Google won't name that expired with nothing to renew it can't sign in again: kept, it
-        // would only be a row that never works.
+        // would only be a row that never works. Already saved, it is still the one replaced.
         const dead =
           current &&
           !current.identityKnown &&
           current.cannotRefresh &&
           current.expiredAt !== undefined
         if (current && !dead) {
-          const held = await accounts.addCurrentAccount({ keepUnidentified: true })
-          if (held.activeAccountId && held.activeAccountId === held.selectedAccountId) {
-            replacing = held.activeAccountId
-          }
+          held = await accounts.addCurrentAccount({ keepUnidentified: true })
         }
+        const replacing =
+          current && held.activeAccountId && held.activeAccountId === held.selectedAccountId
+            ? held.activeAccountId
+            : null
         const started = startAntigravityChatSignIn(agySignInHost(ctx.runtime), owner, intent)
         // A refused request throws above, and one that rejoins the running flow keeps its record.
         if (selectionSignedInOver?.flowId !== started.flowId) {

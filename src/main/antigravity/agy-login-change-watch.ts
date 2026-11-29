@@ -130,12 +130,12 @@ async function publishChanges(): Promise<void> {
       moved = true
     }
     seen.set(store.dir, next)
-    if (next.uncertain && !last?.uncertain) {
+    if (next.uncertain) {
       unsettled.push(store)
     }
   }
-  // The read after an unsettled one is taken once agy's write settles, once, not left to the next
-  // write by any app, which would count as a change hours later.
+  // The read after an unsettled one is taken once agy's write settles, not left to the next write
+  // by any app, which would count as a change hours later.
   for (const store of unsettled) {
     changed(store)
   }
