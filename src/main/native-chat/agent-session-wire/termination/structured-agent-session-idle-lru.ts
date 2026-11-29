@@ -117,18 +117,22 @@ export async function evictIdleChildLruCandidate(
   deps: IdleChildLruDeps,
   sessionId: string,
   canEvict: () => boolean,
-  owesWork: OwesWorkFn
+  owesWork: OwesWorkFn,
+  syncBusy?: (sessionId: string) => boolean
 ): Promise<void> {
   const unconfirmed: RunningChild | null = await deps.serialize(sessionId, async () => {
     if (!canEvict()) {
       return null
     }
     const session = deps.sessions.get(sessionId)
-    if (!session || !isEligibleIdleCandidateSync(sessionId, session, deps.viewed)) {
+    if (!session || !isEligibleIdleCandidateSync(sessionId, session, deps.viewed, syncBusy)) {
       return null
     }
     if (await owesWork(sessionId, session)) {
       deps.sessions.touch(sessionId)
+      return null
+    }
+    if (!canEvict() || !isEligibleIdleCandidateSync(sessionId, session, deps.viewed, syncBusy)) {
       return null
     }
     return session.child
@@ -154,12 +158,20 @@ export async function evictIdleChildLruCandidate(
     if (
       !session ||
       session.child !== unconfirmed ||
-      !isEligibleIdleCandidateSync(sessionId, session, deps.viewed)
+      !isEligibleIdleCandidateSync(sessionId, session, deps.viewed, syncBusy)
     ) {
       return
     }
     if (await owesWork(sessionId, session)) {
       deps.sessions.touch(sessionId)
+      return
+    }
+    if (
+      !canEvict() ||
+      deps.sessions.get(sessionId) !== session ||
+      session.child !== unconfirmed ||
+      !isEligibleIdleCandidateSync(sessionId, session, deps.viewed, syncBusy)
+    ) {
       return
     }
     await deps.stopAgent(sessionId)
@@ -189,12 +201,13 @@ export async function enforceIdleChildLruCap(
   }
   await Promise.allSettled(
     overflow.map((sessionId) =>
-      evictIdleChildLruCandidate(deps, sessionId, canEvict, owesWork).catch((error: unknown) =>
-        deps.logger.warn('an idle LRU eviction step failed', {
-          scope: 'idle-sweep',
-          sessionId,
-          error
-        })
+      evictIdleChildLruCandidate(deps, sessionId, canEvict, owesWork, syncBusy).catch(
+        (error: unknown) =>
+          deps.logger.warn('an idle LRU eviction step failed', {
+            scope: 'idle-sweep',
+            sessionId,
+            error
+          })
       )
     )
   )
