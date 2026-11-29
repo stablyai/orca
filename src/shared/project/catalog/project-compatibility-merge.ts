@@ -191,16 +191,18 @@ export function projectWithLocalHostRepoDisplayName(
     : { ...project, displayName }
 }
 
-// Why: a host's setup response carries that host's name; this machine's checkout name still owns the shown project name.
+// Why: a host's setup response carries only that host's name and repos; keep the local checkout's name and other hosts' ownership.
 export function upsertProjectKeepingLocalName(
   projects: readonly Project[],
   project: Project,
   repos: readonly Repo[]
 ): Project[] {
   const existing = projects.find((entry) => entry.id === project.id)
-  const sourceRepoIds = [...(existing?.sourceRepoIds ?? []), ...project.sourceRepoIds]
-  const localName = getLocalHostRepoDisplayName({ ...project, sourceRepoIds }, getReposById(repos))
-  const next = localName === null ? project : { ...project, displayName: localName }
+  const sourceRepoIds = [...new Set([...(existing?.sourceRepoIds ?? []), ...project.sourceRepoIds])]
+  const next = projectWithLocalHostRepoDisplayName(
+    { ...project, sourceRepoIds },
+    getReposById(repos)
+  )
   return existing
     ? projects.map((entry) => (entry.id === project.id ? next : entry))
     : [...projects, next]
