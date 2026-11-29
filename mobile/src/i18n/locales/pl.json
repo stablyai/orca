@@ -412,9 +412,9 @@
       "lineSpacingNormal": "Normalna",
       "lineSpacingRoomy": "Przestronne",
       "weight": "Grubość",
-      "weightLight": "Jasny",
+      "weightLight": "Cienka",
       "weightRegular": "Zwykła",
-      "weightMedium": "Średni",
+      "weightMedium": "Średnia",
       "fontPickerTitle": "Czcionka terminala",
       "fontsOnDevice": "Na tym urządzeniu",
       "fontsIncluded": "Dołączone do Orca",
@@ -2438,7 +2438,7 @@
       "searching": "Wyszukiwanie…",
       "searchPlaceholder": "Szukaj w plikach",
       "inFiles": "W plikach",
-      "newEntry": "Nowość",
+      "newEntry": "Utwórz",
       "add": "Dodaj"
     },
     "fileMarkdownPreview": {
