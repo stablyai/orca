@@ -16,7 +16,7 @@ function marksAt(clock: { now: number }, file: { text: string | null } = { text:
 describe('BotChatAutoCloseMarks', () => {
   it('keeps every live keep however many chats are kept, and drops only marks a month untouched', async () => {
     const clock = { now: 1_000 }
-    const file = { text: null as string | null }
+    const file: { text: string | null } = { text: null }
     const marks = marksAt(clock, file)
     await marks.ready()
     for (let chat = 0; chat < 600; chat++) {

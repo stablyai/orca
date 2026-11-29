@@ -228,6 +228,7 @@ describe('splitOlderBotSidebarChats', () => {
 describe('a chat Orca closed', () => {
   it('folds a day after Orca closed it, not a day after its last activity', () => {
     const closedAt = NOW - HOUR
+    const workspaces: Line[] = []
     const times = botSidebarChatFoldTimes(
       [chat('closed-by-orca', { closed: true, closedAt, autoClosedAt: closedAt })],
       {
@@ -235,7 +236,7 @@ describe('a chat Orca closed', () => {
         heldSessionIds: new Set(),
         heldLineIds: new Set(),
         readChats: [],
-        workspaces: [] as Line[],
+        workspaces,
         workspaceChats: {},
         childrenOf: () => [],
         identityOf: (line) => `${line.host}:${line.id}`
