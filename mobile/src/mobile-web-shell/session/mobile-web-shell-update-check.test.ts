@@ -739,6 +739,36 @@ describe('failed deferred commit incident', () => {
     expect(driver.effects.some((effect) => effect.kind === 'ack-commit-incident')).toBe(false)
   })
 
+  it('UI-4: a same-build check during cache activation settles the held incident, so the activation raises no banner', () => {
+    const driver = readyWithCheck()
+    const check = driver.checkId()
+    driver.session = {
+      ...driver.session,
+      state: { kind: 'activating', source: 'cache' },
+      cached: cachedGeneration(),
+      commitIncident: incident,
+      notice: null
+    }
+    driver.effects.length = 0
+    driver.send({ type: 'manifest-read', check, manifest: manifestFacts(BUILD_A) })
+    expect(driver.session.commitIncident).toBeNull()
+    expect(driver.effects).toContainEqual({ kind: 'ack-commit-incident', id: 4 })
+    activateCache(driver)
+    expect(driver.session.state.kind).toBe('ready')
+    expect(driver.session.notice).toBeNull()
+  })
+
+  it('UI-4: a same-build check for another saved build leaves the incident held', () => {
+    const driver = readyWithCheck()
+    driver.session = { ...driver.session, commitIncident: { ...incident, cachedBuildId: BUILD_C } }
+    driver.send({
+      type: 'manifest-read',
+      check: driver.checkId(),
+      manifest: manifestFacts(BUILD_A)
+    })
+    expect(driver.session.commitIncident).not.toBeNull()
+  })
+
   it('a downloaded activation clears the notice and acknowledges a held incident', () => {
     const driver = drive()
     driver.send({ type: 'gates-changed', gates: OPEN })

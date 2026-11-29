@@ -160,10 +160,10 @@ describe('commit-failed diagnostics', () => {
     expect(line({ savedVersion: 'none', cachedBuildId: null })).toContain(
       'no saved version is left'
     )
-    expect(line({ savedVersion: 'unknown', cachedBuildId: null })).toContain("wasn't checked")
+    expect(line({ savedVersion: 'unknown', cachedBuildId: null })).toContain('was not checked')
     expect(line({ cachedBuildId: null })).toContain('kept the saved version.')
     const malformed = line({ savedVersion: undefined })
-    expect(malformed).toContain("wasn't checked")
+    expect(malformed).toContain('was not checked')
     expect(malformed).not.toContain('no saved version')
   })
 

@@ -193,22 +193,22 @@ function commitFailedCopy(failure: MobileWebShellUpdateFailure): string {
     return failure.cachedBuildId === null
       ? translate(
           'diagnostics.webShellUpdateFailureCopy.commitFailedKept',
-          "Couldn't save the update; kept the saved version."
+          'Could not save the update; kept the saved version.'
         )
       : translate(
           'diagnostics.webShellUpdateFailureCopy.commitFailedKeptGeneration',
-          "Couldn't save the update; kept the saved version (generation {{generation}}).",
+          'Could not save the update; kept the saved version (generation {{generation}}).',
           { generation: generation(failure.cachedBuildId) }
         )
   }
   return failure.savedVersion === 'none'
     ? translate(
         'diagnostics.webShellUpdateFailureCopy.commitFailedNone',
-        "Couldn't save the update; no saved version is left."
+        'Could not save the update; no saved version is left.'
       )
     : translate(
         'diagnostics.webShellUpdateFailureCopy.commitFailedUnknown',
-        "Couldn't save the update; the saved version wasn't checked."
+        'Could not save the update; the saved version was not checked.'
       )
 }
 

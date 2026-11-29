@@ -2,17 +2,20 @@ import { createElement } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MobileWebShellSessionState } from '../session/mobile-web-shell-session-contract'
-import { shellNoticeSlot } from './shell-notice-slot'
+import { shellNoticeSlot, useShellNoticeBanner } from './shell-notice-slot'
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() }
 }))
+const announce = vi.hoisted(() => vi.fn())
+const platform = vi.hoisted(() => ({ OS: 'ios' }))
 vi.mock('react-native', () => ({
+  AccessibilityInfo: { announceForAccessibility: announce },
   Pressable: 'Pressable',
   Text: 'Text',
   View: 'View',
   StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Platform: { OS: 'ios', select: (options: Record<string, unknown>) => options.ios },
+  Platform: platform,
   Appearance: { getColorScheme: () => 'light', addChangeListener: () => ({ remove: () => {} }) }
 }))
 vi.mock('lucide-react-native', () => ({ X: 'X' }))
@@ -149,7 +152,12 @@ describe('dismiss hit target', () => {
   it('T-N4 (frame): the shell’s minimum target is a real 44 × 44 frame without hit slop', () => {
     const control = dismissControl('minimum')
     expect(control.props.hitSlop).toBeUndefined()
-    expect(Object.assign({}, ...styleOf(control))).toMatchObject({ minWidth: 44, minHeight: 44 })
+    expect(Object.assign({}, ...styleOf(control))).toMatchObject({
+      minWidth: 44,
+      minHeight: 44,
+      // UI-3: the X sits on the compact banners' column.
+      marginEnd: -10
+    })
     expect(control.props.accessibilityRole).toBe('button')
   })
 
@@ -182,5 +190,81 @@ describe('T-F8: localized copy', () => {
         expect(line).toBe("Couldn't update. Using the last working version.")
       }
     }
+  })
+})
+
+describe('UI-1 / UI-2: announcement and reveal', () => {
+  type Banner = ReturnType<typeof useShellNoticeBanner>
+  const seen: Banner[] = []
+  function Probe(props: {
+    noticeView: { epoch: number; notice: { id: number; dismissed: boolean } | null }
+    routeNotice?: string
+    dismissNotice?: (epoch: number, id: number) => void
+  }) {
+    seen.push(
+      useShellNoticeBanner({
+        state: READY,
+        noticeView: props.noticeView,
+        routeNotice: props.routeNotice,
+        dismissNotice: props.dismissNotice ?? (() => {})
+      })
+    )
+    return null
+  }
+  let renderer: ReactTestRenderer | null = null
+  afterEach(() => {
+    act(() => renderer?.unmount())
+    renderer = null
+    seen.length = 0
+    announce.mockClear()
+    platform.OS = 'ios'
+  })
+
+  it('announces once per appearance on iOS, again for a new episode and on the route reveal', () => {
+    const shown = view({ id: 1, dismissed: false })
+    act(() => {
+      renderer = create(
+        createElement(Probe, { noticeView: shown, routeNotice: 'Update Orca on Desk' })
+      )
+    })
+    expect(announce).toHaveBeenCalledTimes(1)
+    expect(announce).toHaveBeenLastCalledWith("Couldn't update. Using the last working version.")
+    // An unrelated render (a new callback identity) says nothing.
+    act(() => {
+      renderer?.update(
+        createElement(Probe, {
+          noticeView: shown,
+          routeNotice: 'Update Orca on Desk',
+          dismissNotice: () => {}
+        })
+      )
+    })
+    expect(announce).toHaveBeenCalledTimes(1)
+    expect(seen.at(-1)?.kind).toBe('update')
+    // Dismissing reveals the route notice: a new kind, announced once.
+    act(() => {
+      renderer?.update(
+        createElement(Probe, {
+          noticeView: view({ id: 1, dismissed: true }),
+          routeNotice: 'Update Orca on Desk'
+        })
+      )
+    })
+    expect(seen.at(-1)?.kind).toBe('route')
+    expect(announce).toHaveBeenCalledTimes(2)
+    expect(announce).toHaveBeenLastCalledWith('Update Orca on Desk')
+    // A later episode of the same line is a new appearance.
+    act(() => {
+      renderer?.update(createElement(Probe, { noticeView: view({ id: 2, dismissed: false }) }))
+    })
+    expect(announce).toHaveBeenCalledTimes(3)
+  })
+
+  it('leaves Android to its live region', () => {
+    platform.OS = 'android'
+    act(() => {
+      renderer = create(createElement(Probe, { noticeView: view({ id: 1, dismissed: false }) }))
+    })
+    expect(announce).not.toHaveBeenCalled()
   })
 })

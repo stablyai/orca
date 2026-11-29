@@ -373,6 +373,7 @@ export function MobileWebShellScreen({
       {/* Keep the notice above the working page so dismissal leaves its document intact. */}
       {banner !== null && (
         <HostRouteNoticeBanner
+          key={banner.kind}
           message={banner.message}
           tone={banner.tone}
           dismissHitTarget="minimum"

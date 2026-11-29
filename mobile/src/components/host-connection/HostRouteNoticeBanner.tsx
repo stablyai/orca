@@ -90,6 +90,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    marginVertical: -spacing.sm
+    marginVertical: -spacing.sm,
+    // Keep the X on the compact banners' column; the frame still ends inside the banner.
+    marginEnd: -10
   }
 }))

@@ -115,7 +115,14 @@ export function onCheckManifest(
     return finishCheck(session, { transport: false })
   }
   if (manifest.buildId === shown) {
-    return finishCheck(session, { transport: false }, { notice: null })
+    // The host confirms the shown build: no fallback remains, including a held failed commit whose saved
+    // page is this build, so its later cache activation cannot raise the banner again.
+    const incident = session.commitIncident
+    return incident !== null && incident.cachedBuildId === manifest.buildId
+      ? finishCheck(session, { transport: false }, { notice: null, commitIncident: null }, [
+          { kind: 'ack-commit-incident', id: incident.id }
+        ])
+      : finishCheck(session, { transport: false }, { notice: null })
   }
   return step(
     session,

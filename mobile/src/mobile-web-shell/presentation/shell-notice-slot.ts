@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { AccessibilityInfo, Platform } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { MobileWebShellSessionState } from '../session/mobile-web-shell-session-contract'
 import type { MobileWebShellNoticeView } from '../session/use-shell-check-custody'
@@ -37,26 +38,49 @@ export function useShellNoticeBanner(args: {
   readonly noticeView: MobileWebShellNoticeView
   readonly routeNotice: string | undefined
   readonly dismissNotice: (epoch: number, id: number) => void
-}): { message: string; tone: 'failure' | 'notice'; dismiss: () => void } | null {
+}): ShellNoticeBanner | null {
   const t = useMobileTranslation()
   const [routeNoticeDismissedFor, setRouteNoticeDismissedFor] = useState<string | null>(null)
   const slot = shellNoticeSlot({ ...args, routeNoticeDismissedFor })
-  if (slot === null) {
-    return null
-  }
-  return slot.kind === 'update'
-    ? {
-        // Do not promise a retry: the shell schedules no second update attempt; causes stay in Troubleshoot.
-        message: t(
-          'mobileWebShell.updateNotice.failed',
-          "Couldn't update. Using the last working version."
-        ),
-        tone: 'failure',
-        dismiss: () => args.dismissNotice(slot.epoch, slot.id)
-      }
-    : {
-        message: slot.message,
-        tone: 'notice',
-        dismiss: () => setRouteNoticeDismissedFor(slot.sessionId)
-      }
+  const banner: ShellNoticeBanner | null =
+    slot === null
+      ? null
+      : slot.kind === 'update'
+        ? {
+            kind: 'update',
+            // Do not promise a retry: the shell schedules no second update attempt; causes stay in Troubleshoot.
+            message: t(
+              'mobileWebShell.updateNotice.failed',
+              "Couldn't update. Using the last working version."
+            ),
+            tone: 'failure',
+            dismiss: () => args.dismissNotice(slot.epoch, slot.id)
+          }
+        : {
+            kind: 'route',
+            message: slot.message,
+            tone: 'notice',
+            dismiss: () => setRouteNoticeDismissedFor(slot.sessionId)
+          }
+  // iOS posts nothing for an inserted alert view; Android's live region already speaks, so announce on
+  // iOS only, once per appearance (kind, episode and line), never on an unrelated render.
+  const appearance =
+    slot === null || banner === null
+      ? null
+      : `${slot.kind}\u0000${slot.kind === 'update' ? slot.id : ''}\u0000${banner.message}`
+  const message = banner?.message
+  useEffect(() => {
+    if (appearance !== null && message !== undefined && Platform.OS === 'ios') {
+      AccessibilityInfo.announceForAccessibility(message)
+    }
+  }, [appearance, message])
+  return banner
+}
+
+export type ShellNoticeBanner = {
+  // Key the rendered banner by kind so a reveal is a new element, not new text under held focus.
+  readonly kind: 'update' | 'route'
+  readonly message: string
+  readonly tone: 'failure' | 'notice'
+  readonly dismiss: () => void
 }

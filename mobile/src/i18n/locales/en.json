@@ -745,10 +745,10 @@
       "routeUnavailable": "Showed that the screen is not available.",
       "failed": "Showed the failure screen.",
       "waiting": "Waited for the host.",
-      "commitFailedKept": "Couldn't save the update; kept the saved version.",
-      "commitFailedKeptGeneration": "Couldn't save the update; kept the saved version (generation {{generation}}).",
-      "commitFailedNone": "Couldn't save the update; no saved version is left.",
-      "commitFailedUnknown": "Couldn't save the update; the saved version wasn't checked.",
+      "commitFailedKept": "Could not save the update; kept the saved version.",
+      "commitFailedKeptGeneration": "Could not save the update; kept the saved version (generation {{generation}}).",
+      "commitFailedNone": "Could not save the update; no saved version is left.",
+      "commitFailedUnknown": "Could not save the update; the saved version was not checked.",
       "offeredGeneration": " (generation {{generation}})"
     }
   },
