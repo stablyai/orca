@@ -75,6 +75,22 @@ function startTurn(frame) {
   const prompt = JSON.stringify(frame.message ?? '')
   const slow = prompt.includes('slow')
   const pluginUi = prompt.includes('plugin-ui')
+  // A prompt containing "approval-probe" asks the host to approve an inert command and waits; the
+  // stub never runs it, whatever the answer, and keeps the turn open until interrupted.
+  if (prompt.includes('approval-probe')) {
+    write({
+      type: 'control_request',
+      request_id: `probe-${randomUUID()}`,
+      request: {
+        subtype: 'can_use_tool',
+        tool_name: 'Bash',
+        input: { command: 'echo approval-probe', description: 'Inert probe; never runs' },
+        tool_use_id: `toolu_${randomUUID().replaceAll('-', '')}`
+      }
+    })
+    turnTimer = setTimeout(() => {}, SLOW_TURN_MS)
+    return
+  }
   if (prompt.includes('plugin-focus')) {
     write({
       type: 'system',
