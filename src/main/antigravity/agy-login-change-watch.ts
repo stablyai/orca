@@ -135,6 +135,14 @@ async function attach(store: AgyLoginStore, home: string): Promise<void> {
         const watcher = watchFolder(store, home, target, folder.ino)
         if (watcher) {
           watchers.set(dir, watcher)
+          if (target !== dir) {
+            // The next folder down may have appeared after the read above, before this watch.
+            const next = relative(target, dir).split(sep)[0]
+            void stat(join(target, next)).then(
+              () => rewatch(store, home, watcher),
+              () => {}
+            )
+          }
           return
         }
       }
@@ -150,6 +158,18 @@ async function attach(store: AgyLoginStore, home: string): Promise<void> {
   }
 }
 
+/** Watches again from the nearest folder that exists, and reads once in case agy wrote its login
+ *  meanwhile; nothing when `watcher` no longer watches the store. */
+function rewatch(store: AgyLoginStore, home: string, watcher: FSWatcher): void {
+  if (watchers.get(store.dir) !== watcher) {
+    return
+  }
+  watcher.close()
+  watchers.delete(store.dir)
+  void attach(store, home)
+  changed(store)
+}
+
 function watchFolder(
   store: AgyLoginStore,
   home: string,
@@ -162,15 +182,7 @@ function watchFolder(
   let watcher: FSWatcher
   // A folder on the way to the store appeared, or the watched folder was removed or replaced: watch
   // from the nearest folder that exists, and read once in case agy wrote its login meanwhile.
-  const moveOn = () => {
-    if (watchers.get(dir) !== watcher) {
-      return
-    }
-    watcher.close()
-    watchers.delete(dir)
-    void attach(store, home)
-    changed(store)
-  }
+  const moveOn = () => rewatch(store, home, watcher)
   try {
     watcher = watch(target, { persistent: false }, (event, name) => {
       const toStore = !name || name.toString() === next

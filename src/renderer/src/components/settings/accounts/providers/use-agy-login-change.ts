@@ -139,22 +139,29 @@ export function useAgyLoginChange(
   }, [login])
   useOnLaterChange(loginKey(state), loginChanged)
   const deadline = expiryDeadline(state)
-  // Each read of a login still before its deadline sets the timer again: a capped wait, or a clock
-  // ahead of the host's, reads early. Past the deadline here, it reads at most once a minute.
-  const [checks, setChecks] = useState(0)
+  const shownLogin = state?.currentAccount ?? null
+  // Each read that answers sets the timer again, since a capped wait or a clock ahead of the host's
+  // reads early; past the deadline it checks once more, a minute on, then waits for another read
+  // trigger. A read that fails leaves the rows as they were and sets nothing.
+  const checkedLate = useRef<number | null>(null)
   useEffect(() => {
-    if (deadline === null || !visible) {
+    if (deadline === null || !visible || shownLogin === null) {
       return
     }
     const left = deadline - Date.now()
+    if (left <= 0 && checkedLate.current === deadline) {
+      return
+    }
     const timer = setTimeout(
       () => {
+        if (left <= 0) {
+          checkedLate.current = deadline
+        }
         latestReread.current()
-        setChecks((count) => count + 1)
       },
       left > 0 ? Math.min(left + 1000, LONGEST_TIMEOUT_MS) : OVERDUE_RECHECK_MS
     )
     return () => clearTimeout(timer)
-  }, [deadline, visible, checks])
+  }, [deadline, visible, shownLogin])
   return visible
 }
