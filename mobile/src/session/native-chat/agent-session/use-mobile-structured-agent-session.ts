@@ -64,7 +64,8 @@ export function useMobileStructuredAgentSession(
     enabled,
     onSendError,
     hostSupport,
-    onCommandsChanged
+    onCommandsChanged,
+    showsPromptSuggestions
   } = args
   // Gate queueing by capability while accepting published cards from every host.
   const queueCapable = hostSupport?.queuedMessages === true
@@ -72,8 +73,8 @@ export function useMobileStructuredAgentSession(
   const sessionKey = structuredChatTranscriptIdentity(sourceIdentity, agent, sessionId)
   const commandPendingRef = useRef(false)
   const stateArgs = { client, sessionId, sessionKey, enabled, connected, onCommandsChanged }
-  const { state, stateRef, queuedMessages, queuePause, olderPages, loadEarlier, savedAt } =
-    useMobileStructuredAgentState(stateArgs)
+  const read = useMobileStructuredAgentState({ ...stateArgs, showsPromptSuggestions })
+  const { state, stateRef, queuedMessages, queuePause, olderPages, loadEarlier, savedAt } = read
 
   const mutate = useMobileStructuredAgentMutate({
     client,
@@ -303,6 +304,7 @@ export function useMobileStructuredAgentSession(
     accountUsage: useMobileStructuredAccountUsage(args, accountUsageReported),
     rewind,
     usageLimit,
-    unresolvedFailureRows
+    unresolvedFailureRows,
+    promptSuggestion: read.promptSuggestion
   }
 }
