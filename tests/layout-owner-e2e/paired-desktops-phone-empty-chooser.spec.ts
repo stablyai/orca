@@ -1,9 +1,7 @@
 /**
  * Two switch-on desktops paired to a switch-on `orca serve`, plus a paired phone:
- * - Only the creator desktop sees its empty chooser; the other desktop and phone never see it until
- *   its first tab lands.
- * - Moving a tab or emptying the chooser's anchor group from the other desktop must never leak the
- *   creator's empty chooser to that desktop.
+ * - Both desktops draw the empty chooser one of them made; phones list it once its first tab lands.
+ * - The other desktop splitting a tab off the chooser's anchor group keeps the chooser on both.
  */
 import path from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
@@ -58,7 +56,7 @@ function nextFrame(host: HeadlessPairedRuntimeHost, worktreeId: string, title: s
 test.describe('paired desktops and phone with an empty chooser', () => {
   test.skip(!LAYOUT_OWNER_SWITCH_ON, 'Needs the layout-owner path (ORCA_LAYOUT_OWNER=main)')
 
-  test('only the creator sees the chooser, phone and second desktop hide it until first tab, and other-desktop split/move never leaks it', async ({
+  test('both desktops draw the chooser, phones list it after its first tab, and the other desktop splitting beside it keeps it', async ({
     testRepoPath
   }, testInfo) => {
     test.setTimeout(360_000)
@@ -98,7 +96,7 @@ test.describe('paired desktops and phone with an empty chooser', () => {
       await a.page.waitForTimeout(2_000)
 
       expect((await groupsOf(a.page, worktreeId)).map((g) => g.id)).toContain(landing)
-      expect((await groupsOf(b.page, worktreeId)).map((g) => g.id)).not.toContain(landing)
+      expect((await groupsOf(b.page, worktreeId)).map((g) => g.id)).toContain(landing)
       const serverPhoneBefore = await host.client.call<RuntimeMobileSessionTabsResult>(
         'session.tabs.list',
         { worktree }
@@ -106,7 +104,7 @@ test.describe('paired desktops and phone with an empty chooser', () => {
       expect(serverPhoneBefore.result.tabGroups?.map((g) => g.id)).toEqual([source!.id])
       expect(serverPhoneBefore.result.activeGroupId).toBe(source!.id)
 
-      // Desktop B splits one of the source group's tabs into a new group: A's chooser must NOT leak to B!
+      // Desktop B splits one of the source group's tabs into a new group: the chooser stays on both.
       const bTabToSplit = await b.page.evaluate(
         ([wt, from]) =>
           window.__store!.getState().groupsByWorktree[wt]!.find((g) => g.id === from)!.tabOrder[0]!,
@@ -119,10 +117,12 @@ test.describe('paired desktops and phone with an empty chooser', () => {
       await b.page.getByRole('menuitem', { name: 'Down', exact: true }).click()
       await b.page.waitForTimeout(2_000)
 
-      expect(
-        (await groupsOf(b.page, worktreeId)).map((g) => g.id),
-        'Desktop B saw Desktop A empty chooser after B split a tab'
-      ).not.toContain(landing)
+      for (const page of [a.page, b.page]) {
+        expect(
+          await groupsOf(page, worktreeId),
+          'The chooser left a desktop after B split a tab'
+        ).toContainEqual({ id: landing, tabs: 0 })
+      }
 
       // Desktop A opens its first tab into the chooser: A, B, and phone all see it.
       await a.page.evaluate(

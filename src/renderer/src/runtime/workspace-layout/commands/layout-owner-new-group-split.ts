@@ -2,9 +2,8 @@ import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/
 import type { NewGroupSplit } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { TabsSlice } from '@/store/slices/tabs/tabs-slice-contract'
 import { removeGroupLayoutLeaf } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
-import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
-import { serverLayoutApplyRoute } from '../server/server-layout-apply-routes'
+import { mainHoldsEmptyGroups } from '../server/empty-group-holders'
 
 /** Describe the sole tab’s new group beside its sibling. None for the workspace’s only group. state may predate tab creation, as editor opens do. */
 export function newGroupSplitOf(
@@ -30,14 +29,6 @@ export function newGroupSplitOf(
     }
   }
   return held ? splitBeside(held, groupId) : null
-}
-
-/** Local main holds them; a server's only with LAYOUT_EMPTY_GROUPS_CAPABILITY. */
-function mainHoldsEmptyGroups(state: WorktreeOperationRouteState, worktreeId: string): boolean {
-  const environmentId = runtimeEnvironmentIdUnlessTwin(state, worktreeId)
-  return (
-    !environmentId || serverLayoutApplyRoute(environmentId, worktreeId)?.holdsEmptyGroups === true
-  )
 }
 
 function splitBeside(node: TabGroupLayoutNode, groupId: string): { split: NewGroupSplit } | null {

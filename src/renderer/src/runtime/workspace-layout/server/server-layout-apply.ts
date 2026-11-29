@@ -97,11 +97,9 @@ export function serverLayoutApplyFor(
   if (!route) {
     return null
   }
-  if (
-    (command.type === 'createEmptyGroup' || command.type === 'closeEmptyGroup') &&
-    !route.holdsEmptyGroups
-  ) {
-    // An older server refuses them, and its refusal would redraw the pane away: keep today's pane.
+  if (!route.holdsEmptyGroups && namesWindowEmptyGroup(command, drawn, worktreeId)) {
+    // An older server holds none of the window's empty groups and would refuse, redrawing the pane
+    // away: they stay the window's, as today.
     return null
   }
   if (
@@ -143,6 +141,28 @@ export function serverLayoutApplyFor(
         command: { ...command, tabId, windowDetach: { ...command.windowDetach, ptyId: null } }
       }
     : { route, command: { ...command, tabId } }
+}
+
+function namesWindowEmptyGroup(
+  command: WindowLayoutCommand,
+  drawn: ServerMoveDrawnTabs,
+  worktreeId: string
+): boolean {
+  if (command.type === 'createEmptyGroup' || command.type === 'closeEmptyGroup') {
+    return true
+  }
+  const groupId =
+    command.type === 'moveTab'
+      ? command.toGroupId
+      : command.type === 'splitGroup'
+        ? command.besideGroupId
+        : undefined
+  return (
+    groupId !== undefined &&
+    (drawn.groupsByWorktree?.[worktreeId] ?? []).some(
+      (group) => group.id === groupId && group.tabOrder.length === 0
+    )
+  )
 }
 
 type EditorOpen = Extract<WindowLayoutCommand, { type: 'openEditorTab' }>

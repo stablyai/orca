@@ -27,6 +27,7 @@ import type {
 import { loadWorkspaceLayoutWithoutReport } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { nameBasedLoadContext } from '../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import { withPendingTabFacts } from '../intents/layout-owner-pending-tab-facts'
+import { heldWithLocalEmptyGroups } from '../server/empty-group-holders'
 
 /** What the window's own commands hold as drawn; see buildLayoutFrameStorePatch. */
 export type LayoutFrameBuildHolds = {
@@ -66,7 +67,7 @@ function patchFromSlices(
     keys,
     holds.keepsTerminalLayout,
     holds.newRowFields,
-    holds.held
+    heldWithLocalEmptyGroups(state, keys, holds.held)
   )
 }
 

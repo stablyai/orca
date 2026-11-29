@@ -323,7 +323,7 @@ test('splitting a chooser again and closing the source tab keeps both choosers',
   ])
 })
 
-test('window reload drops a chooser, and a reloaded window can still open a file after a lone chooser', async (// oxlint-disable-next-line no-empty-pattern -- owns its restart session
+test('a chooser outlives a window reload (main holds it), and a reloaded window opens a file into a lone chooser', async (// oxlint-disable-next-line no-empty-pattern -- owns its restart session
 {}, testInfo) => {
   test.skip(!LAYOUT_OWNER_SWITCH_ON, 'layout-owner path only')
   const repoPath = readFileSync(TEST_REPO_PATH_FILE, 'utf8').trim()
@@ -341,7 +341,7 @@ test('window reload drops a chooser, and a reloaded window can still open a file
     await waitForActiveTerminalManager(page, 30_000)
     const source = (await windowGroups(page, worktreeId)).groups[0]!.id
 
-    // Window reload with a chooser beside source: chooser is gone after reload.
+    // Window reload with a chooser beside source: main still holds it, so the reloaded window draws it.
     const chooser = await splitEmptyChooser(page, worktreeId, source)
     await expect
       .poll(async () => (await windowGroups(page, worktreeId)).groups.map((g) => g.id), {
@@ -351,6 +351,15 @@ test('window reload drops a chooser, and a reloaded window can still open a file
     await page.reload()
     await page.waitForFunction(() => Boolean(window.__store), null, { timeout: 30_000 })
     await waitForSessionReady(page)
+    await expect
+      .poll(async () => (await windowGroups(page, worktreeId)).groups.map((g) => g.id), {
+        timeout: 30_000
+      })
+      .toEqual([source, chooser])
+    await page.evaluate(([id, group]) => window.__store!.getState().closeEmptyGroup(id, group), [
+      worktreeId,
+      chooser
+    ] as const)
     await expect
       .poll(async () => (await windowGroups(page, worktreeId)).groups.map((g) => g.id), {
         timeout: 30_000
@@ -405,7 +414,7 @@ test('window reload drops a chooser, and a reloaded window can still open a file
           ),
         {
           timeout: 15_000,
-          message: 'Reloaded window could not open a file while a dead window lone chooser was held'
+          message: 'A reloaded window could not open a file while a lone chooser was held'
         }
       )
       .toBe(true)
@@ -449,7 +458,6 @@ test('app relaunch drops choosers, disk profile stays clean, and switch-off down
       }
     }
     expect(JSON.stringify(saved)).not.toContain(chooser)
-    expect(JSON.stringify(saved)).not.toContain('landingFor')
     const savedGroups = Object.values(saved.workspaceSession?.tabGroups ?? {}).flat()
     expect(savedGroups.length).toBeGreaterThan(0)
     expect(savedGroups.filter((group) => group.tabOrder.length === 0)).toEqual([])

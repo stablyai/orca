@@ -1,4 +1,4 @@
-// Empty split group contracts across multi-chooser splits, multi-window visibility, anchor moves,
+// Empty split group contracts across multi-chooser splits, shared visibility on every screen, anchor moves,
 // window reloads, workspace sleep/wake, workspace deletion, and downgrade persistence.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -6,7 +6,6 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { clientLayoutVisibility } from '../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import {
   asLoaded,
   build,
@@ -30,7 +29,6 @@ import {
   heldLayoutLoadContext,
   type PartitionHeldLayout
 } from '../../loading-store/workspace-sessions/held-layouts'
-import { projectLandingGroups } from '../../../runtime/rpc/workspace-client-views/landing-group-layout-projection'
 import { WorkspaceLayoutProjection } from '../../../runtime/terminal/surface/workspace-layout-projection'
 import {
   closeTrackedTopologyStores,
@@ -89,17 +87,16 @@ function sessionWithTerminals(count: number): {
   }
 }
 
-function visibleGroupsFor(
+/** The groups main's frames draw: every window and paired desktop draws the same ones. */
+function framedGroups(
   session: WorkspaceSessionState,
-  held: PartitionHeldLayout | undefined,
-  viewer: string | undefined
+  held: PartitionHeldLayout | undefined
 ): string[] {
   const workspace = load(session, held).layout.workspaces[WS]
   if (!workspace) {
     return []
   }
-  const published = publishWorkspaceLayout(workspace, LOCAL_EXECUTION_HOST_ID)
-  return projectLandingGroups(published, viewer).groups.map((group) => group.id)
+  return publishWorkspaceLayout(workspace, LOCAL_EXECUTION_HOST_ID).groups.map((group) => group.id)
 }
 
 describe('splitting a chooser again and closing the source tab', () => {
@@ -112,8 +109,7 @@ describe('splitting a chooser again and closing the source tab', () => {
         type: 'createEmptyGroup',
         workspace: WS,
         groupId: 'empty-1',
-        split: { besideGroupId: groupId, direction: 'right' },
-        landingFor: 'view-a'
+        split: { besideGroupId: groupId, direction: 'right' }
       },
       {}
     )
@@ -126,8 +122,7 @@ describe('splitting a chooser again and closing the source tab', () => {
         type: 'createEmptyGroup',
         workspace: WS,
         groupId: 'empty-2',
-        split: { besideGroupId: 'empty-1', direction: 'right' },
-        landingFor: 'view-a'
+        split: { besideGroupId: 'empty-1', direction: 'right' }
       },
       first.views
     )
@@ -166,8 +161,7 @@ describe('splitting a chooser again and closing the source tab', () => {
         type: 'createEmptyGroup',
         workspace: WS,
         groupId: 'empty-1',
-        split: { besideGroupId: sourceGroup, direction: 'right' },
-        landingFor: 'view-a'
+        split: { besideGroupId: sourceGroup, direction: 'right' }
       },
       {}
     )
@@ -187,8 +181,7 @@ describe('splitting a chooser again and closing the source tab', () => {
         type: 'createEmptyGroup',
         workspace: WS,
         groupId: 'empty-2',
-        split: { besideGroupId: 'empty-1', direction: 'right' },
-        landingFor: 'view-a'
+        split: { besideGroupId: 'empty-1', direction: 'right' }
       },
       closed.views
     )
@@ -200,8 +193,8 @@ describe('splitting a chooser again and closing the source tab', () => {
   })
 })
 
-describe('multi-window and phone visibility', () => {
-  it('shows a chooser only to its creator until its first tab lands, then to both windows and phone', () => {
+describe('every window draws the chooser; phones list it once it has a tab', () => {
+  it('frames carry the chooser for every window, and phones list it once its first tab lands', () => {
     const { session, groupId } = sessionWithTerminals(1)
     const created = applyCommandToSession(
       LOCAL_EXECUTION_HOST_ID,
@@ -210,17 +203,14 @@ describe('multi-window and phone visibility', () => {
         type: 'createEmptyGroup',
         workspace: WS,
         groupId: 'empty-1',
-        split: { besideGroupId: groupId, direction: 'right' },
-        landingFor: 'view-a'
+        split: { besideGroupId: groupId, direction: 'right' }
       },
-      {},
-      { visibility: clientLayoutVisibility(true, 'view-a') }
+      {}
     )
     expect(created.value.ok).toBe(true)
     const afterCreate = created.session ?? session
 
-    expect(visibleGroupsFor(afterCreate, created.views, 'view-a')).toEqual([groupId, 'empty-1'])
-    expect(visibleGroupsFor(afterCreate, created.views, 'view-b')).toEqual([groupId])
+    expect(framedGroups(afterCreate, created.views)).toEqual([groupId, 'empty-1'])
 
     const loadedBefore = load(afterCreate, created.views)
     const phoneBefore = projectSessionTabs(
@@ -233,7 +223,7 @@ describe('multi-window and phone visibility', () => {
     expect(phoneBefore.tabGroups?.map((group) => group.id)).toEqual([groupId])
     expect(phoneBefore.activeGroupId).toBe(groupId)
 
-    // First tab lands in the chooser: both windows and phone now see the group.
+    // First tab lands in the chooser: phones now list the group too.
     const opened = applyCommandToSession(
       LOCAL_EXECUTION_HOST_ID,
       afterCreate,
@@ -246,14 +236,12 @@ describe('multi-window and phone visibility', () => {
         groupId: 'empty-1',
         file: { filePath: '/workspace/README.md', relativePath: 'README.md', language: 'markdown' }
       },
-      created.views,
-      { visibility: clientLayoutVisibility(true, 'view-a') }
+      created.views
     )
     expect(opened.value.ok).toBe(true)
     const afterOpen = opened.session!
 
-    expect(visibleGroupsFor(afterOpen, opened.views, 'view-a')).toEqual([groupId, 'empty-1'])
-    expect(visibleGroupsFor(afterOpen, opened.views, 'view-b')).toEqual([groupId, 'empty-1'])
+    expect(framedGroups(afterOpen, opened.views)).toEqual([groupId, 'empty-1'])
 
     const loadedAfter = load(afterOpen, opened.views)
     const phoneAfter = projectSessionTabs(
@@ -266,7 +254,7 @@ describe('multi-window and phone visibility', () => {
     expect(phoneAfter.tabGroups?.map((group) => group.id)).toEqual([groupId, 'empty-1'])
   })
 
-  it('keeps a held chooser hidden from another window after moveTab moves an unrelated tab', () => {
+  it('keeps a held chooser through another window moving an unrelated tab', () => {
     const { session, groupId } = sessionWithTerminals(3)
     const splitG2 = applyCommandToSession(
       LOCAL_EXECUTION_HOST_ID,
@@ -291,11 +279,9 @@ describe('multi-window and phone visibility', () => {
         type: 'createEmptyGroup',
         workspace: WS,
         groupId: 'empty-1',
-        split: { besideGroupId: groupId, direction: 'right' },
-        landingFor: 'view-a'
+        split: { besideGroupId: groupId, direction: 'right' }
       },
-      splitG2.views,
-      { visibility: clientLayoutVisibility(true, 'view-a') }
+      splitG2.views
     )
     expect(created.value.ok).toBe(true)
 
@@ -303,20 +289,14 @@ describe('multi-window and phone visibility', () => {
       LOCAL_EXECUTION_HOST_ID,
       created.session ?? afterG2,
       { type: 'moveTab', workspace: WS, tabId: 'tab-1', toGroupId: group2, index: 0 },
-      created.views,
-      { visibility: clientLayoutVisibility(true, 'view-b') }
+      created.views
     )
     expect(moved.value.ok).toBe(true)
 
-    expect(visibleGroupsFor(moved.session!, moved.views, 'view-a')).toEqual([
-      groupId,
-      group2,
-      'empty-1'
-    ])
-    expect(visibleGroupsFor(moved.session!, moved.views, 'view-b')).toEqual([groupId, group2])
+    expect(framedGroups(moved.session!, moved.views)).toEqual([groupId, group2, 'empty-1'])
   })
 
-  it('keeps a held chooser hidden from another window after splitGroup splits another tab', () => {
+  it('keeps a held chooser through another window splitting another tab', () => {
     const { session, groupId } = sessionWithTerminals(2)
     const created = applyCommandToSession(
       LOCAL_EXECUTION_HOST_ID,
@@ -325,11 +305,9 @@ describe('multi-window and phone visibility', () => {
         type: 'createEmptyGroup',
         workspace: WS,
         groupId: 'empty-1',
-        split: { besideGroupId: groupId, direction: 'right' },
-        landingFor: 'view-a'
+        split: { besideGroupId: groupId, direction: 'right' }
       },
-      {},
-      { visibility: clientLayoutVisibility(true, 'view-a') }
+      {}
     )
     expect(created.value.ok).toBe(true)
 
@@ -343,22 +321,19 @@ describe('multi-window and phone visibility', () => {
         besideGroupId: groupId,
         direction: 'down'
       },
-      created.views,
-      { visibility: clientLayoutVisibility(true, 'view-b') }
+      created.views
     )
     expect(splitOther.value.ok).toBe(true)
     const group2 = splitOther.value.ok ? splitOther.value.result.groupId! : ''
 
-    expect(visibleGroupsFor(splitOther.session!, splitOther.views, 'view-a')).toContain('empty-1')
-    expect(visibleGroupsFor(splitOther.session!, splitOther.views, 'view-b')).toEqual([
-      groupId,
-      group2
-    ])
+    expect(framedGroups(splitOther.session!, splitOther.views).toSorted()).toEqual(
+      [groupId, group2, 'empty-1'].toSorted()
+    )
   })
 })
 
 describe('another client closing, moving, or resizing around the anchor group', () => {
-  it('does not leak the chooser to another client when that client empties the anchor group by moving its sole tab', () => {
+  it('keeps the chooser beside what is left, with a valid tree, when another client empties its anchor group', () => {
     const { session, groupId } = sessionWithTerminals(2)
     const splitG2 = applyCommandToSession(
       LOCAL_EXECUTION_HOST_ID,
@@ -383,11 +358,9 @@ describe('another client closing, moving, or resizing around the anchor group', 
         type: 'createEmptyGroup',
         workspace: WS,
         groupId: 'empty-1',
-        split: { besideGroupId: groupId, direction: 'right' },
-        landingFor: 'view-a'
+        split: { besideGroupId: groupId, direction: 'right' }
       },
-      splitG2.views,
-      { visibility: clientLayoutVisibility(true, 'view-a') }
+      splitG2.views
     )
     expect(created.value.ok).toBe(true)
 
@@ -396,15 +369,14 @@ describe('another client closing, moving, or resizing around the anchor group', 
       LOCAL_EXECUTION_HOST_ID,
       created.session ?? afterG2,
       { type: 'moveTab', workspace: WS, tabId: 'tab-0', toGroupId: group2, index: 0 },
-      created.views,
-      { visibility: clientLayoutVisibility(true, 'view-b') }
+      created.views
     )
     expect(moved.value.ok).toBe(true)
     expect(checkWorkspaceLayoutModelRules([load(moved.session!, moved.views).layout])).toEqual([])
-    expect(visibleGroupsFor(moved.session!, moved.views, 'view-b')).toEqual([group2])
+    expect(framedGroups(moved.session!, moved.views)).toEqual([group2, 'empty-1'])
   })
 
-  it('keeps the tree valid and hides the chooser from another client when that client moves the anchor group', () => {
+  it('keeps the tree valid and the chooser when another client moves its anchor group', () => {
     const { session, groupId } = sessionWithTerminals(2)
     const splitG2 = applyCommandToSession(
       LOCAL_EXECUTION_HOST_ID,
@@ -428,11 +400,9 @@ describe('another client closing, moving, or resizing around the anchor group', 
         type: 'createEmptyGroup',
         workspace: WS,
         groupId: 'empty-1',
-        split: { besideGroupId: groupId, direction: 'right' },
-        landingFor: 'view-a'
+        split: { besideGroupId: groupId, direction: 'right' }
       },
-      splitG2.views,
-      { visibility: clientLayoutVisibility(true, 'view-a') }
+      splitG2.views
     )
 
     // Client B moves G1 (sole tab) to the right of G2 via splitGroup.
@@ -446,21 +416,16 @@ describe('another client closing, moving, or resizing around the anchor group', 
         besideGroupId: group2,
         direction: 'right'
       },
-      created.views,
-      { visibility: clientLayoutVisibility(true, 'view-b') }
+      created.views
     )
     expect(movedGroup.value.ok).toBe(true)
     expect(
       checkWorkspaceLayoutModelRules([load(movedGroup.session!, movedGroup.views).layout])
     ).toEqual([])
-    expect(visibleGroupsFor(movedGroup.session!, movedGroup.views, 'view-b')).toEqual([
-      groupId,
-      group2
-    ])
-    expect(visibleGroupsFor(movedGroup.session!, movedGroup.views, 'view-a')).toContain('empty-1')
+    expect(framedGroups(movedGroup.session!, movedGroup.views)).toContain('empty-1')
   })
 
-  it('accepts another client resizing the saved split while a chooser sits on the left of the first group', () => {
+  it('takes another client dragging the divider of a tree that holds the chooser', () => {
     const { session, groupId } = sessionWithTerminals(2)
     const splitG2 = applyCommandToSession(
       LOCAL_EXECUTION_HOST_ID,
@@ -485,15 +450,13 @@ describe('another client closing, moving, or resizing around the anchor group', 
         type: 'createEmptyGroup',
         workspace: WS,
         groupId: 'empty-1',
-        split: { besideGroupId: groupId, direction: 'left' },
-        landingFor: 'view-a'
+        split: { besideGroupId: groupId, direction: 'left' }
       },
-      splitG2.views,
-      { visibility: clientLayoutVisibility(true, 'view-a') }
+      splitG2.views
     )
     expect(created.value.ok).toBe(true)
 
-    // Client B sees only split(G1, G2) and drags its divider.
+    // Client B draws the same tree and drags its root divider.
     const resized = applyCommandToSession(
       LOCAL_EXECUTION_HOST_ID,
       created.session ?? afterG2,
@@ -504,19 +467,21 @@ describe('another client closing, moving, or resizing around the anchor group', 
           {
             path: '',
             ratio: 0.3,
-            split: { direction: 'horizontal', first: groupId, second: group2 }
+            split: { direction: 'horizontal', first: 'empty-1', second: group2 }
           }
         ]
       },
-      created.views,
-      { visibility: clientLayoutVisibility(true, 'view-b') }
+      created.views
     )
     expect(resized.value).toEqual({ ok: true, result: {} })
+    const tree = load(resized.session!, resized.views).layout.workspaces[WS]!.groupLayout
+    expect(tree).toMatchObject({ type: 'split', ratio: 0.3 })
+    expect(framedGroups(resized.session!, resized.views)).toContain('empty-1')
   })
 })
 
-describe('reloaded window or second window opening into a workspace with a hidden lone chooser', () => {
-  function workspaceWithHiddenLoneChooser() {
+describe('a reloaded or second window opening into a workspace whose only pane is a chooser', () => {
+  function workspaceWithLoneChooser() {
     const { model } = build(testContext(), [
       {
         type: 'openAgentSessionTab',
@@ -535,27 +500,24 @@ describe('reloaded window or second window opening into a workspace with a hidde
         type: 'createEmptyGroup',
         workspace: WS,
         groupId: 'empty-a',
-        split: { besideGroupId: sourceGroup, direction: 'right' },
-        landingFor: 'view-a'
+        split: { besideGroupId: sourceGroup, direction: 'right' }
       },
-      {},
-      { visibility: clientLayoutVisibility(true, 'view-a') }
+      {}
     )
     const closed = applyCommandToSession(
       LOCAL_EXECUTION_HOST_ID,
       created.session ?? session,
       { type: 'closeTabs', workspace: WS, tabIds: ['chat-1'] },
-      created.views,
-      { visibility: clientLayoutVisibility(true, 'view-a') }
+      created.views
     )
     expect(closed.value.ok).toBe(true)
     return { session: closed.session!, views: closed.views }
   }
 
-  it('lets a reloaded or second window open an editor file in its own root group', () => {
-    const { session, views } = workspaceWithHiddenLoneChooser()
-    // view-b sees no groups (empty-a is hidden) and opens a file into its own root group.
-    expect(visibleGroupsFor(session, views, 'view-b')).toEqual([])
+  it('lets a reloaded or second window open an editor file into the chooser it draws', () => {
+    const { session, views } = workspaceWithLoneChooser()
+    // The other window draws the chooser as the workspace's only pane and opens a file into it.
+    expect(framedGroups(session, views)).toEqual(['empty-a'])
 
     const opened = applyCommandToSession(
       LOCAL_EXECUTION_HOST_ID,
@@ -566,19 +528,19 @@ describe('reloaded window or second window opening into a workspace with a hidde
         tabId: 'ed-b',
         fileId: '/workspace/README.md',
         contentType: 'editor',
-        groupId: 'root-b',
+        groupId: 'empty-a',
         file: { filePath: '/workspace/README.md', relativePath: 'README.md', language: 'markdown' }
       },
-      views,
-      { visibility: clientLayoutVisibility(true, 'view-b') }
+      views
     )
     expect(opened.value.ok).toBe(true)
-    expect(visibleGroupsFor(opened.session!, opened.views, 'view-b')).toEqual(['root-b'])
+    expect(framedGroups(opened.session!, opened.views)).toEqual(['empty-a'])
+    expect(opened.views?.[WS]?.emptyGroups).toBeUndefined()
   })
 
-  it('places a reloaded or second window terminal tab in its own root group instead of hijacking the hidden chooser', () => {
-    const { session, views } = workspaceWithHiddenLoneChooser()
-    expect(visibleGroupsFor(session, views, 'view-b')).toEqual([])
+  it('places a reloaded or second window terminal tab in the chooser it draws', () => {
+    const { session, views } = workspaceWithLoneChooser()
+    expect(framedGroups(session, views)).toEqual(['empty-a'])
 
     const created = applyCommandToSession(
       LOCAL_EXECUTION_HOST_ID,
@@ -588,13 +550,12 @@ describe('reloaded window or second window opening into a workspace with a hidde
         workspace: WS,
         tabId: 'term-b',
         leafId: leafId(9),
-        groupId: 'root-b'
+        groupId: 'empty-a'
       },
-      views,
-      { visibility: clientLayoutVisibility(true, 'view-b') }
+      views
     )
     expect(created.value.ok).toBe(true)
-    expect(visibleGroupsFor(created.session!, created.views, 'view-b')).toEqual(['root-b'])
+    expect(framedGroups(created.session!, created.views)).toEqual(['empty-a'])
   })
 })
 
@@ -609,8 +570,7 @@ describe('workspace sleep/wake and workspace delete with a chooser held', () => 
         type: 'createEmptyGroup',
         workspace: WS,
         groupId: 'empty-1',
-        split: { besideGroupId: groupId, direction: 'right' },
-        landingFor: 'view-a'
+        split: { besideGroupId: groupId, direction: 'right' }
       },
       {}
     )
@@ -651,7 +611,7 @@ describe('workspace sleep/wake and workspace delete with a chooser held', () => 
     expect(afterSleep.sleepingAgentSessionsByPaneKey?.[paneKey]?.providerSession.id).toBe(
       'agent-session-1'
     )
-    expect(visibleGroupsFor(afterSleep, slept.views, 'view-a')).toEqual([groupId, 'empty-1'])
+    expect(framedGroups(afterSleep, slept.views)).toEqual([groupId, 'empty-1'])
 
     const woke = applyCommandToSession(
       LOCAL_EXECUTION_HOST_ID,
@@ -662,7 +622,7 @@ describe('workspace sleep/wake and workspace delete with a chooser held', () => 
     expect(woke.value.ok).toBe(true)
     const afterWake = woke.session!
     expect(afterWake.sleepingAgentSessionsByPaneKey?.[paneKey]).toBeUndefined()
-    expect(visibleGroupsFor(afterWake, woke.views, 'view-a')).toEqual([groupId, 'empty-1'])
+    expect(framedGroups(afterWake, woke.views)).toEqual([groupId, 'empty-1'])
   })
 
   it('invalidates layout projection when deleting a workspace that holds only a lone chooser', async () => {
@@ -695,8 +655,7 @@ describe('workspace sleep/wake and workspace delete with a chooser held', () => 
         type: 'createEmptyGroup',
         workspace: FIXTURE_GIT_WORKTREE_ID,
         groupId: 'lone-chooser',
-        split: { besideGroupId: sourceGroup, direction: 'right' },
-        landingFor: 'view-a'
+        split: { besideGroupId: sourceGroup, direction: 'right' }
       },
       [LOCAL_EXECUTION_HOST_ID]
     )
@@ -755,8 +714,7 @@ describe('workspace sleep/wake and workspace delete with a chooser held', () => 
           type: 'createEmptyGroup',
           workspace: WS,
           groupId: 'empty-1',
-          split: { besideGroupId: sourceGroup, direction: 'right' },
-          landingFor: 'view-a'
+          split: { besideGroupId: sourceGroup, direction: 'right' }
         }
       ],
       model
@@ -791,8 +749,7 @@ describe('relaunch and downgrade profile persistence', () => {
         type: 'createEmptyGroup',
         workspace: ws,
         groupId: 'empty-kept',
-        split: { besideGroupId: sourceGroup!, direction: 'right' },
-        landingFor: 'view-a'
+        split: { besideGroupId: sourceGroup!, direction: 'right' }
       },
       [LOCAL_EXECUTION_HOST_ID]
     )
@@ -803,8 +760,7 @@ describe('relaunch and downgrade profile persistence', () => {
         type: 'createEmptyGroup',
         workspace: ws,
         groupId: 'filled-group',
-        split: { besideGroupId: sourceGroup!, direction: 'down' },
-        landingFor: 'view-a'
+        split: { besideGroupId: sourceGroup!, direction: 'down' }
       },
       [LOCAL_EXECUTION_HOST_ID]
     )
