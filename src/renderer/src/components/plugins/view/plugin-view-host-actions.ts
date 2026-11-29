@@ -11,6 +11,7 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
 
 /** A plugin worker's `editor.open` and `commands.run`, run in this window. */
@@ -93,22 +94,27 @@ export function openRuntimeWorktree(
   const { requestId, worktreeId, executionHostId } = request
   const state = useAppStore.getState()
   const scope = parseWorkspaceKey(worktreeId)
+  // Why: a paired server's own SSH worktree keeps its `ssh:` hostId here and names the server in
+  // `runtimeOwnerEnvironmentId`; the shared owner lookup accepts that owner and refuses a twin.
+  const worktree =
+    scope?.type === 'folder'
+      ? null
+      : findIndexedWorktreeOwnerForHost(selectWorktreesByRepo(state), worktreeId, executionHostId)
   const listed =
     scope?.type === 'folder'
       ? selectFolderWorkspaces(state)?.some(
           (folder) =>
             folder.id === scope.folderWorkspaceId && folder.executionHostId === executionHostId
         )
-      : Object.values(selectWorktreesByRepo(state)).some((worktrees) =>
-          worktrees.some(
-            (worktree) => worktree.id === worktreeId && worktree.hostId === executionHostId
-          )
-        )
+      : worktree !== null
   if (!listed) {
     return fail(requestId, 'workspace_not_found', 'no workspace has this id')
   }
   // Navigation is synchronous; the rest only wakes a suspended VM, which reports its own failure.
-  void activateWorktreeFromSidebar(worktreeId, executionHostId).catch(() => undefined)
+  // The sidebar activates a row by its own host, so an SSH-owned row passes its `ssh:` host.
+  void activateWorktreeFromSidebar(worktreeId, worktree?.hostId ?? executionHostId).catch(
+    () => undefined
+  )
   return { requestId, ok: true }
 }
 
