@@ -15,12 +15,8 @@ import { sendToServerMain, type WindowLayoutCommand } from '../commands/layout-a
 import { serverEditorOpen } from './server-layout-apply'
 import { closeWebRuntimeSessionTab } from '../../web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { isClientLocalReadOnlyTab } from '@/lib/files/access/local-file-access'
-import { hasOpenFileExecutionHostEvidence } from '@/lib/workspace/ownership/unified-tab-host-ownership'
-import {
-  findRuntimeWorkspaceFileRoute,
-  type RuntimeWorkspaceFileRoute
-} from '@/lib/files/access/runtime-workspace-file-route'
+import type { RuntimeWorkspaceFileRoute } from '@/lib/files/access/runtime-workspace-file-route'
+import { restoredEditorReowns } from './server-layout-restored-editors'
 import { migrateRestoredEditorFileOwner } from '@/components/editor/file-ownership/migrate-restored-editor-file-owner'
 
 type EditorOpen = Extract<WindowLayoutCommand, { type: 'openEditorTab' }>
@@ -80,6 +76,8 @@ function desktopOnlyHandovers(
 export type ServerEditorHandover = {
   /** Whether a workspace not yet gated may gate now; if not, hands its desktop-only tabs over. */
   admits: (key: string) => boolean
+  /** A workspace waits on a restored file with no route yet: closing or moving it may free the gate. */
+  waitsOnFiles: () => boolean
   /** The stream is gone: answers still to come change nothing. */
   close: () => void
 }
@@ -123,29 +121,6 @@ function desktopOnlyEditorOpens(
   })
 }
 
-/** A window file of the workspace with no owner yet; `route` is null until the server's worktree route is known. */
-type RestoredReown = { file: OpenFile; route: RuntimeWorkspaceFileRoute | null }
-
-/** The workspace's edit-mode files the window names by no owner, as restored from before the server; the editor would re-own them on load. */
-function restoredEditorReowns(
-  state: AppState,
-  key: string,
-  environmentId: string
-): RestoredReown[] {
-  return state.openFiles.flatMap((file) => {
-    if (
-      file.worktreeId !== key ||
-      file.mode !== 'edit' ||
-      isClientLocalReadOnlyTab(file) ||
-      hasOpenFileExecutionHostEvidence(file)
-    ) {
-      return []
-    }
-    const route = findRuntimeWorkspaceFileRoute(state, environmentId, file.filePath)
-    return [{ file, route: route?.worktreeId === key ? route : null }]
-  })
-}
-
 /** Whether the window still shows the tab with this desktop's own file, not a mirror's copy. */
 function showsDesktopTab(
   state: AppState,
@@ -169,6 +144,8 @@ export function createServerEditorHandover(options: {
   const handedOver = new Map<string, Map<string, HandedOver>>()
   const waiting = new Map<string, number>()
   const notGateable = new Set<string>()
+  /** Workspaces held by a restored file whose route is not known yet. */
+  const awaitingRoute = new Set<string>()
   let closed = false
 
   const answered = (key: string): void => {
@@ -249,6 +226,11 @@ export function createServerEditorHandover(options: {
       // Recomputed on each ask: a tab opened meanwhile goes too, and a tab closed meanwhile does not.
       const state = options.getState()
       const reowns = restoredEditorReowns(state, key, options.environmentId)
+      if (reowns.some(({ route }) => !route)) {
+        awaitingRoute.add(key)
+      } else {
+        awaitingRoute.delete(key)
+      }
       if (reowns.length > 0) {
         // Hand-overs wait: a re-owned file's tab is then named as the server names it. A file whose
         // route is not known yet holds the gate until a routing change asks again.
@@ -282,6 +264,7 @@ export function createServerEditorHandover(options: {
       }
       return false
     },
+    waitsOnFiles: () => awaitingRoute.size > 0,
     close: () => {
       closed = true
     }
