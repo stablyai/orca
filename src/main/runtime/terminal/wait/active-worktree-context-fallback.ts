@@ -56,6 +56,8 @@ export type PairedWorkspaceContextSource = {
     hostId: ExecutionHostId,
     worktreeId: string
   ): Promise<ActiveWorkspaceContext | null>
+  /** The raw worktree id of a row carrying this instance id; null until rows are read. */
+  pairedWorktreeId?(hostId: ExecutionHostId, instanceId: string): string | null
 }
 
 /**

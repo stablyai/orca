@@ -15,6 +15,8 @@ import { coarsenRelayedWorktreePsRows } from '../rpc/workspace-client-views/work
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { getWorkspaceSessionTabActivityIds } from '../../../shared/workspace-session/workspace-session-tab-activity'
 import { worktreeIdentityKey } from '../../../shared/worktree/id'
+import { canonicalWorktreeIdentity } from '../../../shared/worktree/identity'
+import { PairedWorktreeIndex } from './paired-worktree-index'
 import { SERVER_FETCH_TIMEOUT_MS } from './server-worktree-fetch'
 import { normalizePairedServerRow } from '../../../shared/sidebar-list/feed-facts/paired-server-rows'
 import type {
@@ -62,6 +64,8 @@ export type ServerWorktreeRows = {
 /** A paired server's workspace as the plugin host's active-workspace context needs it. */
 export type PairedWorkspaceContext = {
   worktreeId: string
+  /** Path-free host-qualified identity, present when the row carries an instance id. */
+  identityKey?: string
   path: string
   branch: string
   displayName: string
@@ -91,6 +95,19 @@ export class MobileRelayHostCatalog {
   ) {}
 
   private readonly contextMissFetchedAt = new Map<string, number>()
+  /** Rows the plugin git relay forwards to, keyed by the instance id their identity was built from. */
+  private readonly worktreeIndex = new PairedWorktreeIndex()
+
+  /**
+   * The raw worktree id a paired server knows a workspace by, from the rows last read under the
+   * current pairing; null until such a read, and for a host this catalog does not serve.
+   */
+  pairedWorktreeId(hostId: ExecutionHostId, instanceId: string): string | null {
+    const parsed = parseExecutionHostId(hostId)
+    return parsed?.kind === 'runtime'
+      ? this.worktreeIndex.find(parsed.environmentId, instanceId)
+      : null
+  }
 
   /**
    * The focused workspace on a paired server, from the rows the desktop already holds. Only a
@@ -153,6 +170,7 @@ export class MobileRelayHostCatalog {
     if (!rows) {
       return undefined
     }
+    this.worktreeIndex.note(environmentId, rows)
     const key = worktreeIdentityKey(worktreeId)
     const pending = this.options.pendingVmCheckouts?.()
     for (const raw of rows) {
@@ -164,6 +182,16 @@ export class MobileRelayHostCatalog {
         const displayName = [row.displayName, row.path].find((label) => label.trim().length > 0)
         return {
           worktreeId: row.worktreeId,
+          // The server names its own host `local`; the client-side identity names this pairing.
+          ...(row.instanceId
+            ? {
+                identityKey: canonicalWorktreeIdentity({
+                  worktreeId: row.worktreeId,
+                  executionHostId: hostId,
+                  instanceId: row.instanceId
+                })
+              }
+            : {}),
           path: row.path,
           branch: row.branch,
           displayName: displayName?.trim() ?? ''
