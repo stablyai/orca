@@ -91,6 +91,18 @@ export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeW
     return includeAgentSenders ? this.withMobileSessionTabSenders(frame) : frame
   }
 
+  /** Whether a teammate's own list has held a tab: this run (any tab write moves it past the version a
+   *  read mints it empty at), or saved by an earlier one. Until it has, `teammateHomeFirst` opens their
+   *  Home into it before any tab-list call of theirs. */
+  teammateListHeldTabs(list: string): boolean {
+    const live = this.mobileSessionTabsByWorktree.get(list)
+    if (live && (live.tabs.length > 0 || live.snapshotVersion > 0)) {
+      return true
+    }
+    const saved = this.store?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
+    return saved?.unifiedTabs?.[list] !== undefined || saved?.tabsByWorktree?.[list] !== undefined
+  }
+
   /** The stamp a caller's terminal in `worktreeSelector` takes: theirs in their agent's Home. */
   async tabListHolderOf(
     worktreeSelector: string | undefined,

@@ -21,7 +21,9 @@ import {
   B,
   C,
   O,
+  OTHER,
   rig,
+  sessions,
   settleTeammateRig,
   stubUserData,
   TEAMMATE,
@@ -93,7 +95,7 @@ it("opens a teammate's terminal in their own workspace, shown to their devices a
       worktreeId: K
     })
     expect(tabIds(await r.list('owner-desk', `id:${r.home}`))).toEqual([ownersTerminal.id])
-    expect(tabIds(await r.list('other-desk', `id:${r.home}`))).toEqual([])
+    expect(sessions(await r.list('other-desk', `id:${r.home}`))).toEqual([r.homeOf(OTHER)])
     expect(probe.relays).toEqual([])
     expect(await probe.ownerState()).toBe(before)
   } finally {

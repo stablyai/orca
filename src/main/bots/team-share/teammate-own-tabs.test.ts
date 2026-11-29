@@ -399,8 +399,8 @@ describe('a teammate’s devices, once their reads come from their own workspace
     expect(sessions(phone)).toEqual([B, C])
     expect(desk.activeTabId).toBe(`agent-session:${C}`)
     expect(phone.activeTabId).toBe(`agent-session:${B}`)
-    // Another teammate of the same agent has their own list, empty.
-    expect(sessions(await r.list('other-desk'))).toEqual([])
+    // Another teammate of the same agent has their own list: their Home alone.
+    expect(sessions(await r.list('other-desk'))).toEqual([r.homeOf(OTHER)])
   })
 
   it('lists a teammate’s Home in listAll and subscribeAll with no host tab there (#50219 round 1, 1)', async () => {

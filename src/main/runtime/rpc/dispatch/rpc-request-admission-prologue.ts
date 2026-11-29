@@ -33,6 +33,7 @@ import { teammateBrowserBucket } from '../../../bots/team-share/teammate-browser
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { admitTeammateCall } from '../../../bots/team-share/teammate-call-admission'
 import { rpcCallContext } from '../rpc-call-context'
+import { teammateHomeFirst } from '../../../bots/team-share/teammate-home-first'
 
 const HOST_WINDOW_REFUSAL =
   "A teammate's pages and navigation stay on their own computer, never on the host's window."
@@ -147,7 +148,10 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
     }
     const bucket = teammateBrowserBucket(method.name)
     if (bucket === undefined) {
-      return admitTeammate(undefined, false)
+      // Their Home is in their own list before any tab-list call of theirs reads or writes it.
+      return method.name.startsWith('session.tabs.')
+        ? teammateHomeFirst(runtime, callerScope).then(() => admitTeammate(undefined, false))
+        : admitTeammate(undefined, false)
     }
     if (bucket === 'refused') {
       reportAgentShareFailure({ stage: 'admission_refused', reason: 'host_window' })
