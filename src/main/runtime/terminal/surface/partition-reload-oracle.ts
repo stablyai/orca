@@ -1,6 +1,7 @@
 // Compares partial partition reloads and incremental layout stream frames against full recomputes.
 
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getDecorativeTitleGateKey } from '../../../../shared/agent-status/title/agent-decorative-title-signature'
 import {
   diffJsonValues,
   diffStringOrder,
@@ -91,6 +92,36 @@ export function verifyPartialPartitionReload(args: {
   }
 }
 
+/** Fold decorative braille spinner ticks: terminal-title-tracker intentionally skips stream notifications on spinner-only ticks. */
+function normalizeDecorativeLiveTitles(
+  layout: PublishedWorkspaceLayout | undefined
+): PublishedWorkspaceLayout | undefined {
+  if (!layout) {
+    return layout
+  }
+  return {
+    ...layout,
+    tabs: layout.tabs.map((tab) =>
+      tab.terminal
+        ? {
+            ...tab,
+            terminal: {
+              ...tab.terminal,
+              panes: tab.terminal.panes.map((pane) =>
+                pane.liveTitle
+                  ? {
+                      ...pane,
+                      liveTitle: getDecorativeTitleGateKey(pane.liveTitle, pane.liveTitle)
+                    }
+                  : pane
+              )
+            }
+          }
+        : tab
+    )
+  }
+}
+
 export function captureShownForOracle<T>(shown: ReadonlyMap<string, T>): Map<string, T> | null {
   return isMainLayoutCacheOracleEnabled() ? new Map(shown) : null
 }
@@ -140,8 +171,8 @@ export function verifyLayoutStreamState(
       diffs.push(
         ...diffJsonValues(
           `frame[${frame.seq}][${JSON.stringify(key)}]`,
-          applied.get(key),
-          expected.get(key)
+          normalizeDecorativeLiveTitles(applied.get(key)),
+          normalizeDecorativeLiveTitles(expected.get(key))
         )
       )
     }
@@ -155,7 +186,11 @@ export function verifyLayoutStreamState(
       break
     }
     diffs.push(
-      ...diffJsonValues(`shown[${JSON.stringify(key)}]`, shown.get(key), expected.get(key))
+      ...diffJsonValues(
+        `shown[${JSON.stringify(key)}]`,
+        normalizeDecorativeLiveTitles(shown.get(key)),
+        normalizeDecorativeLiveTitles(expected.get(key))
+      )
     )
   }
   if (diffs.length > 0) {

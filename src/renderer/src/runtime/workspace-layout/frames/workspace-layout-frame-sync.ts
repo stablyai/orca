@@ -100,7 +100,7 @@ export function openWorkspaceLayoutFrameSync(
   }
 
   // Pane trees show at once; only a tab the window's own pane command holds waits.
-  const showPaneTrees = (state: AppState): void => {
+  const showPaneTrees = (state: AppState): Partial<AppState> => {
     const shownTrees = terminalLayoutsWithFramePaneTrees(
       state.terminalLayoutsByTabId,
       cache,
@@ -108,7 +108,9 @@ export function openWorkspaceLayoutFrameSync(
       source.draws(state)
     )
     paneTreeKeys = shownTrees.waiting
-    show(terminalLayoutsPatch(state, shownTrees.layouts))
+    const treePatch = terminalLayoutsPatch(state, shownTrees.layouts)
+    show(treePatch)
+    return treePatch
   }
 
   const flush = (): void => {
@@ -198,12 +200,15 @@ export function openWorkspaceLayoutFrameSync(
       followHeldTabs()
       return
     }
-    if (paneTreeKeys.size > 0) {
-      showPaneTrees(store.getState())
-    }
+    const treePatch = paneTreeKeys.size > 0 ? showPaneTrees(store.getState()) : {}
+    const selectTakenMovedTabs = (nextState: AppState) =>
+      withMovedTabsSelected(nextState, selectionsTaken)
     notifyLayoutFrameApplied({
       before: base,
       after: store.getState(),
+      ...(titleUpdates.length === 0
+        ? { applied: selectTakenMovedTabs({ ...base, ...patch, ...treePatch }) }
+        : {}),
       cache,
       changed,
       fullBuilt,
@@ -211,8 +216,7 @@ export function openWorkspaceLayoutFrameSync(
       rowFieldsTaken,
       held: holds.held,
       hidesHosted: holds.hidesHosted,
-      selectTakenMovedTabs: (nextState: AppState) =>
-        withMovedTabsSelected(nextState, selectionsTaken)
+      selectTakenMovedTabs
     })
     followHeldTabs()
   }

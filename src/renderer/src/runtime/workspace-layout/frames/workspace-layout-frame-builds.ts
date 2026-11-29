@@ -88,8 +88,12 @@ export function fullLayoutFrameBuildPatch(
     own,
     nameBasedLoadContext()
   )
-  // As the workspace build: the saved focus drops an empty split group main still holds.
-  const view = { ...desktopView, activeGroupIdByWorktree: state.activeGroupIdByWorktree }
+  // As the workspace build: the saved view drops empty split groups and staged browser tabs the window holds.
+  const view = {
+    ...desktopView,
+    activeGroupIdByWorktree: state.activeGroupIdByWorktree,
+    activeBrowserTabIdByWorktree: state.activeBrowserTabIdByWorktree
+  }
   return patchFromSlices(state, cache, keys, { view, facts }, holds)
 }
 

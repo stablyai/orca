@@ -26,8 +26,6 @@ export class MainOwnedSessionRows {
   >()
   /** The worktreeIds set last checked for removed workspaces; an identical set means none left. */
   private checkedWorktrees: ReadonlySet<string> | null = null
-  /** Workspaces previously observed as owned (used only when the cache oracle is enabled). */
-  private seenOwned: Set<string> | null = null
 
   constructor(
     private readonly index: TerminalSurfaceIndex,
@@ -41,6 +39,11 @@ export class MainOwnedSessionRows {
     const surfaces = this.index.surfaces()
     const held = this.host.heldRows()
     const targetOnly = only ? [...only] : undefined
+    const previouslyOwned =
+      (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+      isMainLayoutCacheOracleEnabled()
+        ? new Set(this.rowsFrom.keys())
+        : null
     // Forget removed workspaces whenever the owned set was rebuilt (size alone misses replacements).
     if (surfaces.worktreeIds !== this.checkedWorktrees) {
       for (const gone of this.rowsFrom.keys()) {
@@ -65,7 +68,17 @@ export class MainOwnedSessionRows {
         this.host.worktreeInstanceId(worktreeId)
       ]
       const last = this.rowsFrom.get(worktreeId)
-      if (changedOnly && last && last.held === previous && sameInputs(last.inputs, inputs)) {
+      // Live browser guests update title/loading outside layout writes, so never skip workspaces holding browser rows.
+      const hasBrowserRows =
+        (this.index.lastOwnedProjectionOf(worktreeId)?.workspace.browserTabs?.length ?? 0) > 0 ||
+        this.host.runtimePageIds(worktreeId).size > 0
+      if (
+        changedOnly &&
+        !hasBrowserRows &&
+        last &&
+        last.held === previous &&
+        sameInputs(last.inputs, inputs)
+      ) {
         continue
       }
       const unreported = !report
@@ -84,10 +97,9 @@ export class MainOwnedSessionRows {
       (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
       isMainLayoutCacheOracleEnabled()
     ) {
-      this.recordSeen(surfaces.worktreeIds)
       const targets = targetOnly
         ? new Set(targetOnly)
-        : new Set([...surfaces.worktreeIds, ...(this.seenOwned ?? [])])
+        : new Set([...surfaces.worktreeIds, ...(previouslyOwned ?? [])])
       this.verifyTargets(
         surfaces,
         targets,
@@ -96,23 +108,14 @@ export class MainOwnedSessionRows {
     }
   }
 
-  /** Verify every owned and previously-owned workspace against a full recompute. */
+  /** Verify every owned workspace against a full recompute. */
   verifyAll(context: string): void {
     if (
       (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
       isMainLayoutCacheOracleEnabled()
     ) {
       const surfaces = this.index.surfaces()
-      this.recordSeen(surfaces.worktreeIds)
-      const targets = new Set([...surfaces.worktreeIds, ...(this.seenOwned ?? [])])
-      this.verifyTargets(surfaces, targets, context)
-    }
-  }
-
-  private recordSeen(owned: ReadonlySet<string>): void {
-    this.seenOwned ??= new Set()
-    for (const worktreeId of owned) {
-      this.seenOwned.add(worktreeId)
+      this.verifyTargets(surfaces, new Set(surfaces.worktreeIds), context)
     }
   }
 

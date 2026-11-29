@@ -9,6 +9,8 @@ import { verifyRendererFrameApply } from './renderer-layout-cache-oracle-harness
 export type LayoutFrameApplyObservation = {
   before: AppState
   after: AppState
+  /** Pure flush output before synchronous store subscribers run, when no live title updates ran. */
+  applied?: AppState
   cache: WorkspaceLayoutCache
   changed: readonly string[]
   /** Of those, the ones built in full and the ones built from the store's view. */

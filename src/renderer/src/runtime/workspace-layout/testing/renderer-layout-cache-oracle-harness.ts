@@ -1,24 +1,21 @@
-// Renderer-side cache oracle: checks lazy unshown tracking, lazy unframed editor scans, and full frame builds.
+// Renderer-side cache oracle: checks lazy unshown tracking and incremental frame builds against full builds.
 
-import { e2eConfig } from '@/app-shell/startup/e2e-config'
 import type { AppState } from '@/store/types'
 import type { LayoutFrameSlices } from '@/store/workspace-layout/frames/workspace-layout-frame-slices'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   diffJsonValues,
   diffStringSets,
-  formatOracleMismatch,
-  LAYOUT_CACHE_ORACLE_ENV,
-  LayoutCacheOracleError,
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
 } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
-import type { LayoutFrameStoreState } from '@/store/workspace-layout/frames/workspace-layout-frame-store-patch'
 import { isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
 import { fullLayoutFrameBuildPatch } from '../frames/workspace-layout-frame-builds'
 import type { PendingWorkspaceChanges } from '../frames/workspace-layout-frame-pending'
 import type { LayoutFrameApplyObservation } from './workspace-layout-frame-apply-observer'
+import {
+  failRendererLayoutCacheOracle,
+  isRendererLayoutCacheOracleEnabled
+} from './renderer-open-files-oracle-harness'
 
 const FRAME_SLICES: readonly (keyof LayoutFrameSlices)[] = [
   'tabsByWorktree',
@@ -38,31 +35,6 @@ const FRAME_SLICES: readonly (keyof LayoutFrameSlices)[] = [
   'activeBrowserTabIdByWorktree',
   'activeTabTypeByWorktree'
 ]
-
-/** Active only when explicitly enabled on the main-owned path. Call sites also gate on e2e/test mode. */
-export function isRendererLayoutCacheOracleEnabled(): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return false
-  }
-  if (e2eConfig.layoutCacheOracle) {
-    return true
-  }
-  return typeof process !== 'undefined' && process.env?.[LAYOUT_CACHE_ORACLE_ENV] === '1'
-}
-
-export function failRendererLayoutCacheOracle(
-  check: string,
-  context: string,
-  diffs: readonly string[]
-): never {
-  const message = formatOracleMismatch(check, context, diffs)
-  console.error(message)
-  if (typeof window !== 'undefined') {
-    window.__orcaLayoutCacheOracleErrors ??= []
-    window.__orcaLayoutCacheOracleErrors.push(message)
-  }
-  throw new LayoutCacheOracleError(message)
-}
 
 /** Verify lazy `unshown` tracking equals `{ key in cache | !shown.has(key) }` and `shown` has no stray keys. */
 export function verifyRendererUnshownTracking(
@@ -103,39 +75,73 @@ export function verifyRendererUnshownTracking(
   }
 }
 
+type SharedChildIds = {
+  tabIds: ReadonlySet<string>
+  fileIds: ReadonlySet<string>
+  browserTabIds: ReadonlySet<string>
+  pageIds: ReadonlySet<string>
+}
+
+/** Collect child IDs across before, actual, and built so leftover records dropped from tabs still get compared. */
+function collectSharedChildIds(
+  states: readonly AppState[],
+  keys: readonly string[]
+): SharedChildIds {
+  const keySet = new Set(keys)
+  const tabIds = new Set<string>()
+  const fileIds = new Set<string>()
+  const browserTabIds = new Set<string>()
+  const pageIds = new Set<string>()
+  for (const state of states) {
+    for (const key of keys) {
+      for (const tab of state.tabsByWorktree[key] ?? []) {
+        tabIds.add(tab.id)
+      }
+      for (const tab of state.browserTabsByWorktree[key] ?? []) {
+        browserTabIds.add(tab.id)
+      }
+    }
+    for (const file of state.openFiles) {
+      if (keySet.has(file.worktreeId)) {
+        fileIds.add(file.id)
+      }
+    }
+  }
+  for (const state of states) {
+    for (const id of browserTabIds) {
+      for (const page of state.browserPagesByWorkspace[id] ?? []) {
+        pageIds.add(page.id)
+      }
+    }
+  }
+  return { tabIds, fileIds, browserTabIds, pageIds }
+}
+
 function recordsOf(
   state: AppState,
-  keys: readonly string[]
+  keys: readonly string[],
+  ids: SharedChildIds
 ): ReadonlyMap<keyof LayoutFrameSlices, unknown> {
   const keySet = new Set(keys)
   const byKey = <T>(map: Record<string, T>): Record<string, T> =>
     Object.fromEntries(Object.entries(map).filter(([key]) => keySet.has(key)))
-  const tabIds = new Set(keys.flatMap((key) => (state.tabsByWorktree[key] ?? []).map((t) => t.id)))
-  const files = state.openFiles.filter((file) => keySet.has(file.worktreeId))
-  const fileIds = new Set(files.map((file) => file.id))
-  const browserTabIds = new Set(
-    keys.flatMap((key) => (state.browserTabsByWorktree[key] ?? []).map((tab) => tab.id))
-  )
-  const pageIds = new Set(
-    [...browserTabIds].flatMap((id) => (state.browserPagesByWorkspace[id] ?? []).map((p) => p.id))
-  )
-  const only = <T>(map: Record<string, T>, ids: ReadonlySet<string>): Record<string, T> =>
-    Object.fromEntries(Object.entries(map).filter(([id]) => ids.has(id)))
+  const only = <T>(map: Record<string, T>, allowed: ReadonlySet<string>): Record<string, T> =>
+    Object.fromEntries(Object.entries(map).filter(([id]) => allowed.has(id)))
   return new Map<keyof LayoutFrameSlices, unknown>([
     ['tabsByWorktree', byKey(state.tabsByWorktree)],
-    ['terminalLayoutsByTabId', only(state.terminalLayoutsByTabId, tabIds)],
+    ['terminalLayoutsByTabId', only(state.terminalLayoutsByTabId, ids.tabIds)],
     ['activeTabIdByWorktree', byKey(state.activeTabIdByWorktree)],
     ['unifiedTabsByWorktree', byKey(state.unifiedTabsByWorktree)],
     ['groupsByWorktree', byKey(state.groupsByWorktree)],
     ['activeGroupIdByWorktree', byKey(state.activeGroupIdByWorktree)],
     ['layoutByWorktree', byKey(state.layoutByWorktree)],
-    ['openFiles', files],
-    ['editorDrafts', only(state.editorDrafts, fileIds)],
-    ['markdownFrontmatterVisible', only(state.markdownFrontmatterVisible, fileIds)],
+    ['openFiles', state.openFiles.filter((file) => keySet.has(file.worktreeId))],
+    ['editorDrafts', only(state.editorDrafts, ids.fileIds)],
+    ['markdownFrontmatterVisible', only(state.markdownFrontmatterVisible, ids.fileIds)],
     ['activeFileIdByWorktree', byKey(state.activeFileIdByWorktree)],
     ['browserTabsByWorktree', byKey(state.browserTabsByWorktree)],
-    ['browserPagesByWorkspace', only(state.browserPagesByWorkspace, browserTabIds)],
-    ['remoteBrowserPageHandlesByPageId', only(state.remoteBrowserPageHandlesByPageId, pageIds)],
+    ['browserPagesByWorkspace', only(state.browserPagesByWorkspace, ids.browserTabIds)],
+    ['remoteBrowserPageHandlesByPageId', only(state.remoteBrowserPageHandlesByPageId, ids.pageIds)],
     ['activeBrowserTabIdByWorktree', byKey(state.activeBrowserTabIdByWorktree)],
     ['activeTabTypeByWorktree', byKey(state.activeTabTypeByWorktree)]
   ])
@@ -149,6 +155,7 @@ export function verifyRendererFrameApply(observation: LayoutFrameApplyObservatio
   const {
     before,
     after,
+    applied,
     cache,
     changed,
     fullBuilt,
@@ -171,15 +178,18 @@ export function verifyRendererFrameApply(observation: LayoutFrameApplyObservatio
     held
   })
   const built = selectTakenMovedTabs(Object.assign({}, before, builtPatch))
+  // Compare pure flush output when available so synchronous store subscribers don't pollute the diff.
+  const actual = applied ?? after
   const whole = fullBuilt.length === 0
-  const expected = whole ? null : recordsOf(built, keys)
-  const shown = whole ? null : recordsOf(after, keys)
+  const sharedIds = whole ? null : collectSharedChildIds([before, actual, built], keys)
+  const expected = sharedIds ? recordsOf(built, keys, sharedIds) : null
+  const shown = sharedIds ? recordsOf(actual, keys, sharedIds) : null
   const diffs: string[] = []
   for (const slice of FRAME_SLICES) {
     diffs.push(
       ...diffJsonValues(
         slice,
-        shown ? shown.get(slice) : after[slice],
+        shown ? shown.get(slice) : actual[slice],
         expected ? expected.get(slice) : built[slice]
       )
     )
@@ -189,67 +199,5 @@ export function verifyRendererFrameApply(observation: LayoutFrameApplyObservatio
   }
   if (diffs.length > 0) {
     failRendererLayoutCacheOracle('renderer-frame-apply', `keys=[${keys.join(',')}]`, diffs)
-  }
-}
-
-/** Verify lazy unframed editor-entity tracking matches an eager full-store scan. */
-export function verifyOpenFilesLazyScan(
-  state: LayoutFrameStoreState,
-  built: LayoutFrameSlices,
-  keys: readonly string[],
-  actualFiles: readonly AppState['openFiles'][number][],
-  pendingEntities: ReadonlySet<string>
-): void {
-  if (
-    !isRendererLayoutCacheOracleEnabled() ||
-    Object.keys(state.unifiedTabsByWorktree).length > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
-  ) {
-    return
-  }
-  const keySet = new Set(keys)
-  const builtFileIds = new Set(built.openFiles.map((file) => file.id))
-  const heldFileIds = new Set(state.openFiles.map((file) => file.id))
-  const editorEntities = (tabs: AppState['unifiedTabsByWorktree']): Set<string> =>
-    new Set(
-      keys.flatMap((key) =>
-        (tabs[key] ?? []).flatMap((tab) =>
-          isEditorTabContentType(tab.contentType) ? [tab.entityId] : []
-        )
-      )
-    )
-  const shown = editorEntities(state.unifiedTabsByWorktree)
-  const stillShown = editorEntities(built.unifiedTabsByWorktree)
-  const eagerUnframed = new Set<string>()
-  for (const [key, tabs] of Object.entries(state.unifiedTabsByWorktree)) {
-    if (!keySet.has(key)) {
-      for (const tab of tabs) {
-        if (isEditorTabContentType(tab.contentType)) {
-          eagerUnframed.add(tab.entityId)
-        }
-      }
-    }
-  }
-  const expectedFiles = [
-    ...state.openFiles.filter(
-      (file) =>
-        builtFileIds.has(file.id) ||
-        stillShown.has(file.id) ||
-        !shown.has(file.id) ||
-        pendingEntities.has(file.id) ||
-        eagerUnframed.has(file.id)
-    ),
-    ...built.openFiles.filter((file) => !heldFileIds.has(file.id))
-  ]
-  const diffs = diffJsonValues(
-    'openFiles',
-    actualFiles.map((file) => file.id),
-    expectedFiles.map((file) => file.id)
-  )
-  if (diffs.length > 0) {
-    failRendererLayoutCacheOracle(
-      'renderer-open-files-lazy-scan',
-      `keys=[${keys.join(',')}]`,
-      diffs
-    )
   }
 }

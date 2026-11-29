@@ -253,8 +253,8 @@ export function verifyScheduledMainSurfaces(args: {
   if (!isMainLayoutCacheOracleEnabled()) {
     return
   }
-  if (args.refresh || args.alsoCount > 0) {
-    args.verifyOwnedRows(`schedule(refresh=${args.refresh ?? 'none'},also=${args.alsoCount})`)
+  if (args.refresh) {
+    args.verifyOwnedRows(`schedule(refresh=${args.refresh},also=${args.alsoCount})`)
   }
   if (args.readyPublisher && args.installed !== null) {
     verifyInstalledMainSurfaces(

@@ -17,7 +17,7 @@ import {
   type HeldDrawnTabs
 } from './workspace-layout-frame-held-tabs'
 import { markFullResync } from '../../record-transitions/keyed-record-transitions'
-import { verifyOpenFilesLazyScan } from '@/runtime/workspace-layout/testing/renderer-layout-cache-oracle-harness'
+import { verifyOpenFilesLazyScan } from '@/runtime/workspace-layout/testing/renderer-open-files-oracle-harness'
 
 /** Keep window spawn/recovery and live bindings; main publishes saved bindings until it owns live ones. */
 const WINDOW_TERMINAL_TAB_FIELDS = [

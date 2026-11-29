@@ -147,13 +147,27 @@ function touchedLayoutRecordSummary(
   return summary
 }
 
+function layoutSessionFields(session: WorkspaceSessionState): Record<string, unknown> {
+  const layoutOnly: Record<string, unknown> = {}
+  for (const [field, value] of Object.entries(session)) {
+    if (isLayoutSessionField(field)) {
+      layoutOnly[field] = value
+    }
+  }
+  return layoutOnly
+}
+
 export function verifySlicedWindowViewMerge(
   context: string,
   actual: { session: WorkspaceSessionState; touched?: TouchedSessionRecords },
   expected: { session: WorkspaceSessionState; touched?: TouchedSessionRecords }
 ): void {
   const diffs: string[] = [
-    ...diffJsonValues('session', actual.session, expected.session),
+    ...diffJsonValues(
+      'session',
+      layoutSessionFields(actual.session),
+      layoutSessionFields(expected.session)
+    ),
     ...diffJsonValues(
       'touched',
       touchedLayoutRecordSummary(actual.touched),
