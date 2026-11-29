@@ -95,6 +95,8 @@ async function scanManagedEntries(
 }
 
 export class CursorHookService {
+  private removalGeneration = 0
+
   async refreshManagedScripts(): Promise<void> {
     await refreshManagedScriptIfPresent(getManagedScriptPath(), getManagedScript())
     await refreshWindowsCursorWrapperScripts(getManagedScriptPath())
@@ -161,6 +163,7 @@ export class CursorHookService {
   ): Promise<AgentHookInstallStatus> {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
+    const generation = this.removalGeneration
     const canPrepare =
       process.platform !== 'win32' ||
       (await readFile(configPath, 'utf8').then(
@@ -169,6 +172,9 @@ export class CursorHookService {
       ))
     if (canPrepare && process.platform === 'win32') {
       await writeWindowsCursorWrapperScripts()
+    }
+    if (generation !== this.removalGeneration) {
+      return this.getStatus()
     }
     // Read the current config after asynchronous publication so unrelated edits survive.
     const config = canPrepare ? readHooksJson(configPath) : null
@@ -293,6 +299,7 @@ export class CursorHookService {
   }
 
   remove(): AgentHookInstallStatus {
+    this.removalGeneration += 1
     const configPath = getConfigPath()
     const config = readHooksJson(configPath)
     if (!config) {
