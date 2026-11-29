@@ -3507,7 +3507,9 @@
           "commenter": "コメント投稿者",
           "participant": "参加者",
           "teamMember": "チームメンバー"
-        }
+        },
+        "eb722a5a8c": "すべて展開",
+        "dd94111c18": "すべて折りたたむ"
       },
       "QuickOpen": {
         "1dbd3f59ff": "移動",

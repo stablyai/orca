@@ -3521,7 +3521,9 @@
           "commenter": "댓글 작성자",
           "participant": "참여자",
           "teamMember": "팀원"
-        }
+        },
+        "eb722a5a8c": "모두 확장",
+        "dd94111c18": "모두 축소"
       },
       "QuickOpen": {
         "1dbd3f59ff": "이동",

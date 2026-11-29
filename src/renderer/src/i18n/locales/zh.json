@@ -3509,7 +3509,9 @@
           "commenter": "评论者",
           "participant": "参与者",
           "teamMember": "团队成员"
-        }
+        },
+        "eb722a5a8c": "全部展开",
+        "dd94111c18": "全部折叠"
       },
       "QuickOpen": {
         "1dbd3f59ff": "移动",

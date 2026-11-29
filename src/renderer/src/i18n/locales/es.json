@@ -3563,7 +3563,9 @@
           "commenter": "Comentarista",
           "participant": "Participante",
           "teamMember": "Miembro del equipo"
-        }
+        },
+        "eb722a5a8c": "Expandir todo",
+        "dd94111c18": "Contraer todo"
       },
       "QuickOpen": {
         "1dbd3f59ff": "Mover",

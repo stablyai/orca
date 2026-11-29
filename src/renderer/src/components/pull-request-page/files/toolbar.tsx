@@ -153,8 +153,8 @@ export function PRFilesDiffToolbar({
           </DropdownMenuCheckboxItem>
           <DropdownMenuItem onSelect={onToggleAllCollapsed}>
             {allSectionsCollapsed
-              ? t('auto.components.PullRequestPage.expandAll', 'Expand all')
-              : t('auto.components.PullRequestPage.collapseAll', 'Collapse all')}
+              ? t('auto.components.PullRequestPage.eb722a5a8c', 'Expand all')
+              : t('auto.components.PullRequestPage.dd94111c18', 'Collapse all')}
           </DropdownMenuItem>
           {/* Why: the menu is portaled outside the page's container query, so it always carries the layout the toolbar hides when narrow. */}
           <DropdownMenuSeparator />

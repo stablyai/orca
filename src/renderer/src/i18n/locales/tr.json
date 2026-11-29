@@ -4271,7 +4271,9 @@
           "commenter": "Yorum yapan",
           "participant": "Katılımcı",
           "teamMember": "Ekip üyesi"
-        }
+        },
+        "eb722a5a8c": "Tümünü Genişlet",
+        "dd94111c18": "Tümünü Daralt"
       },
       "QuickOpen": {
         "1dbd3f59ff": "Taşı",

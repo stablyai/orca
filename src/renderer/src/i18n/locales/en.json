@@ -4292,8 +4292,8 @@
         "filesViewedShort": "{{viewed}}/{{count}} viewed",
         "diffOptions": "Diff options",
         "wrapLines": "Wrap lines",
-        "expandAll": "Expand all",
-        "collapseAll": "Collapse all"
+        "eb722a5a8c": "Expand all",
+        "dd94111c18": "Collapse all"
       },
       "QuickOpen": {
         "1dbd3f59ff": "Move",
