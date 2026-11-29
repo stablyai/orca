@@ -12,7 +12,8 @@ import {
   CLAUDE_PROFILE_SETUP_FAILED_MESSAGE,
   CLAUDE_USER_CONFIG_DIR_ENV
 } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
-import { claudeProfileLoginMismatch, claudeProfileMissing } from './claude-profile-launch-errors'
+import { claudeProfileMissing } from './claude-profile-launch-errors'
+import { claudeAccountLoginMismatch, claudePointerHome } from './claude-profile-routed-home'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
@@ -138,10 +139,9 @@ export class ClaudeProfileRouter {
       if (!isDirectory(home)) {
         throw claudeProfileMissing()
       }
-      const login = this.accountLogin(profile.accountId)
-      const saved = this.savedAccount(profile.accountId)
-      if (login && saved && !isSameClaudeLogin(saved, login)) {
-        throw claudeProfileLoginMismatch()
+      const mismatch = claudeAccountLoginMismatch(this, profile.accountId)
+      if (mismatch) {
+        throw mismatch
       }
     }
     return home
@@ -164,7 +164,7 @@ export class ClaudeProfileRouter {
       rmSync(this.pointerPath, { force: true })
       return false
     }
-    const home = this.routedProfile()?.home ?? ''
+    const home = claudePointerHome(this, this.routedProfile())
     // Avoid rewriting the pointer on every launch.
     if (!existsSync(this.pointerPath) || readFileSync(this.pointerPath, 'utf8') !== home) {
       mkdirSync(dirname(this.pointerPath), { recursive: true, mode: 0o700 })

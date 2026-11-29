@@ -5,7 +5,22 @@ import {
   isSameClaudeLogin,
   readClaudeFolderLoginAsync
 } from '../../sign-in/claude-account-folder'
-import { claudeProfileLoginMismatch, claudeProfileMissing } from './claude-profile-launch-errors'
+import { claudeLoginMismatch, claudeProfileMissing } from './claude-profile-launch-errors'
+import { CLAUDE_PROFILE_POINTER_LOGIN_MISMATCH } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+import type { ClaudeProfileDescriptor } from '../claude-profile-paths'
+
+type LoginReader = Pick<ClaudeProfileRouter, 'savedAccount' | 'accountLogin'>
+
+export function claudeAccountLoginMismatch(router: LoginReader, accountId: string) {
+  return claudeLoginMismatch(router.savedAccount(accountId), router.accountLogin(accountId))
+}
+
+/** The pointer file's content for the routed profile; '' is System default. */
+export function claudePointerHome(router: LoginReader, profile: ClaudeProfileDescriptor | null) {
+  return profile && claudeAccountLoginMismatch(router, profile.accountId)
+    ? CLAUDE_PROFILE_POINTER_LOGIN_MISMATCH
+    : (profile?.home ?? '')
+}
 
 /** `routedHome` without blocking main: chat reads run once per options read and send. */
 export async function claudeRoutedHomeAsync(
@@ -23,13 +38,9 @@ export async function claudeRoutedHomeAsync(
     claudeStateFileAsync(configDir, router.userHome).then(readClaudeFolderLoginAsync)
   const saved = router.savedAccount(profile.accountId)
   const folderLogin = await login(profile.home)
-  if (
-    availability === 'checked' &&
-    folderLogin &&
-    saved &&
-    !isSameClaudeLogin(saved, folderLogin)
-  ) {
-    throw claudeProfileLoginMismatch()
+  const mismatch = availability === 'checked' ? claudeLoginMismatch(saved, folderLogin) : null
+  if (mismatch) {
+    throw mismatch
   }
   if (!folderLogin) {
     // Reuse a matching System default login until the account signs in separately.
