@@ -31,6 +31,7 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
     | { started: ReturnType<typeof deferred<void>>; finish: ReturnType<typeof deferred<void>> }
     | undefined
   readonly captures: ProfileStateDomainReplacement[][] = []
+  readonly patchCaptures: ProfileStateDomainPatch[][] = []
   private failNext = false
   readonly close = vi.fn(async () => {
     this.inner.close()
@@ -67,6 +68,7 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
     const captured = structuredClone(replacements)
     const capturedPatches = patches && structuredClone(patches)
     this.captures.push([...captured])
+    this.patchCaptures.push([...(capturedPatches ?? [])])
     await this.dispatch(
       () =>
         this.inner.writeSerializedDomains(captured, {
@@ -83,6 +85,7 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
     const captured = structuredClone(replacements)
     const capturedPatches = patches && structuredClone(patches)
     this.captures.push([...captured])
+    this.patchCaptures.push([...(capturedPatches ?? [])])
     await this.dispatch(
       () =>
         this.inner.writeCompleteSerializedDomains(captured, {
@@ -98,8 +101,13 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
   ) {
     const captured = structuredClone(replacements)
     const capturedRuns = structuredClone(runs)
+    // As the writer worker runs `write-automation`, so patched domains refresh its committed copy.
     await this.dispatch(
-      () => this.inner.writeSerializedAutomationRuns(captured, capturedRuns),
+      () =>
+        this.inner.writeSerializedDomains(captured, {
+          automationRunsAfter: capturedRuns,
+          patching: profileStateWriterPatching
+        }),
       true
     )
   }
