@@ -35,7 +35,11 @@ describe('PushBadgeSync', () => {
         }
       },
       registry: { listDevices: () => devices, setPushRegistration: () => true },
-      runtime: { countUnreadWorkspaces: () => 3, onUnreadStateWritten: () => () => {} }
+      runtime: {
+        botItems: {
+          needsYouCounts: async (now) => ({ counts: { 'bot-1': 3 }, othersLast: {}, at: now })
+        }
+      }
     })
 
     sync.start()
