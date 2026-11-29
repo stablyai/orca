@@ -2,6 +2,7 @@ import { BotLinkOpenTargetSchema } from '../../bots/bot-link-open-target'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { SessionTabListPerson } from './session-tab-list-person-params'
+import { TerminalPaneLayoutNodeSchema } from './terminal-pane-layout-node-params'
 import { RUNTIME_NAVIGATION_TARGETS } from '../../remote-runtime/session-graph/runtime-navigation'
 import { TAB_ACTIVATION_INTENTS } from '../../workspace-layout/tab-groups/tab-activation-intent'
 import { OptionalBoolean } from '../rpc-param-primitives'
@@ -61,7 +62,10 @@ export const CloseTab = lazyZodSchema(() =>
     // Confirmed pinned-tab close; gate on SESSION_TAB_CLOSE_FORCE_RUNTIME_CAPABILITY because old hosts strip and refuse.
     force: z.literal(true).optional(),
     // Closes the tab in the list a viewer watches (another person's); absent, the caller's own.
-    person: SessionTabListPerson.optional()
+    person: SessionTabListPerson.optional(),
+    // The terminal handle the client saw; a pane now running another terminal refuses. Gate on
+    // SESSION_TABS_CONTINUE_TERMINAL_IN_CHAT_RUNTIME_CAPABILITY because old hosts strip it.
+    terminal: z.string().min(1).max(256).optional()
   })
 )
 
@@ -71,71 +75,6 @@ export const CloseLifecycleTab = lazyZodSchema(() =>
     publicationEpoch: z.string().min(1).max(128),
     terminal: z.string().min(1).max(256)
   })
-)
-
-export type TerminalPaneLayoutNodeInput =
-  | { type: 'leaf'; leafId: string }
-  | {
-      type: 'split'
-      direction: 'horizontal' | 'vertical'
-      first: TerminalPaneLayoutNodeInput
-      second: TerminalPaneLayoutNodeInput
-      ratio?: number
-    }
-
-// Cap depth/node count iteratively before building: recursive parsing of untrusted layout trees can overflow main’s stack.
-export const MAX_PANE_LAYOUT_DEPTH = 64
-
-export const MAX_PANE_LAYOUT_NODES = 1024
-
-export function parseTerminalPaneLayoutNode(value: unknown): TerminalPaneLayoutNodeInput | null {
-  let nodeCount = 0
-  const stack: { raw: unknown; depth: number }[] = [{ raw: value, depth: 0 }]
-  while (stack.length > 0) {
-    const { raw, depth } = stack.pop()!
-    if (depth > MAX_PANE_LAYOUT_DEPTH || ++nodeCount > MAX_PANE_LAYOUT_NODES) {
-      return null
-    }
-    if (typeof raw !== 'object' || raw === null) {
-      return null
-    }
-    const node = raw as Record<string, unknown>
-    if (node.type === 'leaf') {
-      if (typeof node.leafId !== 'string' || node.leafId.length < 1 || node.leafId.length > 128) {
-        return null
-      }
-      continue
-    }
-    if (node.type === 'split') {
-      if (node.direction !== 'horizontal' && node.direction !== 'vertical') {
-        return null
-      }
-      if (
-        node.ratio !== undefined &&
-        (typeof node.ratio !== 'number' ||
-          !Number.isFinite(node.ratio) ||
-          node.ratio < 0 ||
-          node.ratio > 1)
-      ) {
-        return null
-      }
-      stack.push({ raw: node.first, depth: depth + 1 }, { raw: node.second, depth: depth + 1 })
-      continue
-    }
-    return null
-  }
-  return value as TerminalPaneLayoutNodeInput
-}
-
-export const TerminalPaneLayoutNodeSchema = lazyZodSchema(() =>
-  z
-    .unknown()
-    .transform((value) => parseTerminalPaneLayoutNode(value))
-    .pipe(
-      z.custom<TerminalPaneLayoutNodeInput>((value) => value !== null, {
-        message: 'Invalid or too-deep pane layout tree'
-      })
-    )
 )
 
 export const UpdatePaneLayout = lazyZodSchema(() =>

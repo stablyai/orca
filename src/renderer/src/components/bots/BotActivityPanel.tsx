@@ -16,6 +16,7 @@ import { useBotNeedsYouCount, useBotNow } from './use-bot-now'
 import { updateBotReporting } from './bot-update-reporting'
 import { useBotPictureSetting } from '../settings/bots/use-bot-picture-setting'
 import { BotPanelHeader } from './BotPanelHeader'
+import { BOT_PANEL_STICKY_HEADER_CLEARANCE, BotPanelStickyHeader } from './BotPanelStickyHeader'
 import {
   botAutomationCardRows,
   botNextRun,
@@ -50,10 +51,10 @@ import { useBotItemsPeople } from './BotPersonPickItems'
 import { BotItemsSection } from './items/BotItemsSection'
 import { BotItemsReadFailed } from './items/BotItemsReadFailed'
 import { BotItemPane } from './items/BotItemPane'
-import { useBotItemOpenRequest } from './items/bot-item-open'
+import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from './items/bot-item-open'
 import { botItemWalkReturnRow } from '../../../../shared/bots/bot-item-walk'
 import { useBotItems } from './items/use-bot-items'
-import { useBotItemsSeenAtOpen } from './items/use-bot-items-seen-mark'
+import { useBotItemsSeenMark, useMarkBotItemsOpened } from './items/use-bot-items-seen-mark'
 import { useBotItemWalk } from './items/use-bot-item-walk'
 import { useBotItemBackFocus } from './items/use-bot-item-back-focus'
 import {
@@ -178,7 +179,7 @@ function BotActivityTab({
   // failures and filter controls.
   const shown = useBotItemsShownRead(bot, read, filter, botItemsWhoseOfPick(pick, bot))
   const shownRead = botItemsShownReadState(shown, items)
-  const seenAtOpen = useBotItemsSeenAtOpen(bot, shown.read, shownRead.landed)
+  const seenAtOpen = useBotItemsSeenMark(bot, shown.read, shownRead.landed)
   const list = useBotItemsShownGroups(bot, shown, filter, clock, seenAtOpen ?? '')
   const ownerFallback = t('bots.items.filter.owner', 'Owner')
   const personMark = useMemo(
@@ -189,6 +190,12 @@ function BotActivityTab({
     [entries, pick.kind, bot.shareViewer, ownerFallback]
   )
   const walk = useBotItemWalk(list, botRefKey(bot))
+  useMarkBotItemsOpened(
+    bot,
+    read,
+    items.landed,
+    walk.uid === null && !hasPendingBotItemOpenRequest(bot)
+  )
   const openItem = (uid: string): void => {
     setReturnTo(null)
     walk.open(uid)
@@ -261,30 +268,33 @@ function BotActivityTab({
       // The bot row's hover card moves focus here when it opens the bot's Home.
       data-bot-home-panel=""
       // The wider left padding is the sidebar's resize grab area, 4 px clear of every row.
-      className="@container scrollbar-sleek flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pl-3.5 pr-2 py-3 outline-none"
+      // `relative`: the pinned header's sentinel sits at the scroller's top.
+      className="@container scrollbar-sleek relative flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pl-3.5 pr-2 py-3 outline-none"
       {...gutterResize}
     >
       {/* Outside the fieldset, so its settings open offline too and say what's unavailable. */}
-      <BotPanelHeader
-        bot={bot}
-        now={{ needsYou, working: now.working }}
-        quiet={quiet}
-        picture={picture}
-        offline={offline}
-        readOnly={readOnly}
-        filter={
-          list.read && (list.read.items.length > 0 || personPick) ? (
-            <BotItemsFilterButton
-              items={list.items}
-              filter={filter}
-              onFilter={setFilter}
-              people={personPick}
-            />
-          ) : null
-        }
-      />
+      <BotPanelStickyHeader>
+        <BotPanelHeader
+          bot={bot}
+          now={{ needsYou, working: now.working }}
+          quiet={quiet}
+          picture={picture}
+          offline={offline}
+          readOnly={readOnly}
+          filter={
+            list.read && (list.read.items.length > 0 || personPick) ? (
+              <BotItemsFilterButton
+                items={list.items}
+                filter={filter}
+                onFilter={setFilter}
+                people={personPick}
+              />
+            ) : null
+          }
+        />
+      </BotPanelStickyHeader>
       {/* Items act for a teammate as for the owner; only the agent's settings stay the owner's. */}
-      <fieldset disabled={offline} className="contents">
+      <fieldset disabled={offline} className={`contents ${BOT_PANEL_STICKY_HEADER_CLEARANCE}`}>
         {list.read ? (
           <BotItemsFilterChips filter={filter} onFilter={setFilter} people={personPick} />
         ) : null}

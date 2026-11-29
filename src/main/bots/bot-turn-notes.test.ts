@@ -113,7 +113,10 @@ async function turnText(
       ),
     activeWork: (botId, scope) => readBotActiveWork(runtime(), botId, scope),
     endedTurns: async () => 0,
-    bot: () => ({ shares: [KIM_SHARE] })
+    bot: () => ({ shares: [KIM_SHARE] }),
+    // Every idle item's chat is this turn's.
+    idleItemRoute: (_botId, sessionId) => () => sessionId,
+    isLookOpening: () => false
   })
   const context = createBotTurnContext(
     localBotHomeFilesystem,

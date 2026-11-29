@@ -4,38 +4,24 @@ import {
   leaveLines,
   type LeaveLinesCloud
 } from './external-conversation-leave-lines'
-import { setConnectorClaimSource } from '../native-chat/agent-session-wire/recovery/structured-agent-session-connector-claims'
 import type { AgentTransitionDetector } from '../agent-hooks/observations/agent-transition-detector'
 import type { RuntimeWorktreeLifecycleEvent } from '../runtime/workspaces/lifecycle/worktree-lifecycle-event'
 import { isRefOf } from '../../shared/connector-place-names'
 import type { ConnectorRefResolver } from '../connector-cloud/connector-ref-resolution'
 import type { Bot } from '../../shared/bot-types'
-import {
-  getStructuredAgentSessionHost,
-  onStructuredAgentSessionHostChanged
-} from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { SlackMirror } from './slack-mirror'
+import { startThreadStatus } from './thread-status/thread-status-start'
 import { connectorAskerImages } from './connector-asker-images'
 import { postConnectorAction } from '../connector-cloud/connector-actions'
 import { cloudConversation } from '../../shared/connectors/connector-cloud-contract'
 import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import type { SlackMirrorCloud } from './slack-mirror-cloud'
 import { DeliveryReceipts, type DeliveryReceiptDb } from './external-conversation-delivery-receipts'
-import {
-  findLinkForSession,
-  findLinksForSession,
-  type ExternalConversationLinkStore
-} from './external-conversation-links'
+import type { ExternalConversationLinkStore } from './external-conversation-links'
 import { markThreadSeen } from './external-conversation-link-writes'
 import { ExternalConversationSeam } from './external-conversation-seam'
-import {
-  conversationReplyFill,
-  journalAskedByOwner,
-  type ConversationReplyFill
-} from './external-conversation-reply-fill'
-import { usageLimitReplyPause } from './external-conversation-reply-pause'
-import { liveEmptyTurnRetry } from './external-conversation-reply-empty-retry'
-import { ConnectorReplyRecovery } from './external-conversation-reply-recovery'
+import { connectorReplyOutbox } from './external-conversation-reply-outbox'
 import { endRestartCutTurns, heldTurnEnds } from './external-conversation-restart-cuts'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -114,7 +100,7 @@ export function installExternalConversations(
         signal
       })
     let replyOutbox: ReturnType<typeof connectorReplyOutbox> | null = null
-    const lines = leaveLines({
+    const lineDeps: Parameters<typeof leaveLines>[0] = {
       store,
       cloud: () => runtime.getConnectorCloud?.() ?? null,
       ...(store.flushPendingOrThrowAsync
@@ -129,8 +115,9 @@ export function installExternalConversations(
               ?.deps.store.connectorReplies()
               ?.unsentAnswer(link.sessionId, link, turnId)) === true
         )
-    })
-    installLeaveLines(lines)
+    }
+    const lines = installLeaveLines(leaveLines(lineDeps))
+    startThreadStatus({ ...lineDeps, store }, () => seam)
     const restartCuts = heldTurnEnds(() => seam)
     seam = new ExternalConversationSeam({
       slackMirror: () => mirror,
@@ -225,93 +212,5 @@ export function installExternalConversations(
         runtime.onConversationLinked?.()
       }
     }
-  }
-}
-
-/** The reply outbox's fill, boot recovery and watch (design item 125), for one enabled seam. */
-function connectorReplyOutbox(
-  store: ExternalConversationLinkStore,
-  runtime: {
-    getConnectorCloud?: () => { repliesFilled(): void } | null
-    structuredAgentSessionLaunchContinuation?: { continued: Promise<unknown> }
-  },
-  signal: AbortSignal
-): { fill: ConversationReplyFill; admitted: (sessionId: string) => void } {
-  const journal = () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null
-  const filled = () => runtime.getConnectorCloud?.()?.repliesFilled()
-  const usageLimitDisposition = async (sessionId: string, turnItemId: string) =>
-    getStructuredAgentSessionHost()?.usageLimitContinue.disposition(sessionId, turnItemId)
-  const { retry, settleWith } = liveEmptyTurnRetry(journal, getStructuredAgentSessionHost, signal)
-  const fill = conversationReplyFill(
-    journal,
-    filled,
-    usageLimitReplyPause(journal, usageLimitDisposition, async (sessionId) => {
-      const shown = await getStructuredAgentSessionHost()?.readUsageLimitContinue(sessionId)
-      return shown?.state === 'scheduled' ? (shown.continueAt ?? shown.resetsAt) : undefined
-    }),
-    journalAskedByOwner(async (sessionId) =>
-      getStructuredAgentSessionHost()?.journalReads(sessionId)
-    ),
-    retry
-  )
-  const recovery = new ConnectorReplyRecovery({
-    journal,
-    chat: getStructuredAgentSessionHost,
-    hasSession: (sessionId) =>
-      getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId) != null,
-    isBot: (sessionId) =>
-      findLinksForSession(store, sessionId).some(({ link }) => Boolean(link.bot)),
-    agentOf: (sessionId) => findLinkForSession(store, sessionId)?.link.agent ?? '',
-    fillTurn: fill,
-    filled,
-    usageLimitDisposition,
-    retrySending: retry.sending,
-    // This start's own continuations of restart cuts claim first; whatever they left closes then.
-    ...(runtime.structuredAgentSessionLaunchContinuation
-      ? { continuationsSettled: runtime.structuredAgentSessionLaunchContinuation.continued }
-      : {})
-  })
-  settleWith(recovery)
-  setConnectorClaimSource((sessionId, cut) => recovery.claimFor(sessionId, cut))
-  let unwatchStatus: (() => void) | undefined
-  let unwatchPauses: (() => void) | undefined
-  const boot = () => {
-    recovery.dispose()
-    unwatchStatus?.()
-    unwatchPauses?.()
-    const host = getStructuredAgentSessionHost()
-    // A setting change or a never-loaded chat's close publishes no status: its scheduler says so.
-    unwatchPauses = host?.usageLimitContinue.onDispositionChange((id) => recovery.statusChanged(id))
-    // Every end of a usage-limit pause publishes the chat's status (its continue's state).
-    unwatchStatus = host?.subscribeStatus({
-      id: 'connector-reply-pauses',
-      emit: (event) => {
-        if (event.type === 'status') {
-          recovery.statusChanged(event.session.sessionId)
-        } else if (event.type === 'snapshot') {
-          event.sessions.forEach((session) => recovery.statusChanged(session.sessionId))
-        }
-      }
-    })
-    if (host) {
-      void recovery.boot()
-    }
-  }
-  const stop = onStructuredAgentSessionHostChanged(boot)
-  signal.addEventListener('abort', () => {
-    stop()
-    unwatchStatus?.()
-    unwatchPauses?.()
-    setConnectorClaimSource(null)
-    recovery.dispose()
-  })
-  boot()
-  return {
-    fill: async (turn) => {
-      const filledTurn = await fill(turn)
-      recovery.turnEnded(turn.sessionId)
-      return filledTurn
-    },
-    admitted: (sessionId) => recovery.admitted(sessionId)
   }
 }

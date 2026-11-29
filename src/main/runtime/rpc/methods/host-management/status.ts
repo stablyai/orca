@@ -18,14 +18,14 @@ export const STATUS_METHODS = [
       const { runtime, pairedDeviceId } = context
       // Why: a liveness probe needs only an answer; the full status is ~12 KB on every idle probe.
       if (params.probe === true) {
-        return { runtimeId: runtime.getRuntimeId() }
+        return { runtimeId: runtime.getRuntimeId(), graphStatus: runtime.getGraphStatus() }
       }
       // A workspace teammate reads the host as a paired client does, all but the update offer
       // (updates are the owner's); any other teammate, only what their Orca checks.
       const teammate = workspaceTeammateOf(context)
       const share = teammate ? undefined : botShareScopedView(context)?.['status.get']
       if (share) {
-        const { appVersion } = getRemoteServerUpdaterSnapshot(runtime.getRuntimeId())
+        const { appVersion } = await getRemoteServerUpdaterSnapshot(runtime.getRuntimeId())
         return share({ ...runtime.getStatus(), appVersion })
       }
       // Bound friendly-name waiting below the CLI status timeout; slow lookup falls back to hostname, never host-down.
@@ -34,7 +34,7 @@ export const STATUS_METHODS = [
         runtime.machineNameReady(),
         readHostMachineWithin(MACHINE_NAME_PUBLISH_WAIT_MS)
       ])
-      const snapshot = getRemoteServerUpdaterSnapshot(runtime.getRuntimeId())
+      const snapshot = await getRemoteServerUpdaterSnapshot(runtime.getRuntimeId())
       const hostDescriptor = getPublishedHostDescriptor(runtime.getRuntimeId())
       return {
         ...runtime.getStatus(),

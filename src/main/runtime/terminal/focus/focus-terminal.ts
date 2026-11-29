@@ -98,7 +98,8 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
             ...(recorded.tabId !== null ? { tabId: recorded.tabId } : {}),
             ...(parsedPaneKey ? { leafId: parsedPaneKey.leafId } : {})
           })
-          if (!ctx.isCurrent() || this.notifier !== notifier) {
+          // A notifier that answers nothing is not a confirmed reveal, as with focusTerminal.
+          if (!revealed || !ctx.isCurrent() || this.notifier !== notifier) {
             return {
               handle,
               tabId: revealed?.tabId ?? this.paneOfPty(live.pty).tabId ?? live.record.tabId,
@@ -108,7 +109,7 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
           }
           return {
             handle,
-            tabId: revealed?.tabId ?? this.paneOfPty(live.pty).tabId ?? live.record.tabId,
+            tabId: revealed.tabId,
             worktreeId: live.pty.worktreeId,
             navigated: true
           }
@@ -157,8 +158,10 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
             navigated: false
           }
         }
-        notifier.focusTerminal(liveLeaf.tabId, liveLeaf.worktreeId, liveLeaf.leafId)
-        if (!ctx.isCurrent() || this.notifier !== notifier) {
+        // Only a send the window took counts; a refused one, or a notifier that reports nothing,
+        // is not a navigation, as with activateWorktree.
+        const sent = notifier.focusTerminal(liveLeaf.tabId, liveLeaf.worktreeId, liveLeaf.leafId)
+        if (sent !== true || !ctx.isCurrent() || this.notifier !== notifier) {
           return {
             handle,
             tabId: liveLeaf.tabId,

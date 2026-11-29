@@ -29,7 +29,7 @@ describe('runtime browser page registry', () => {
       })
     ).toBe(true)
     expect(pages.getPage('page-a')?.title).toBe('https://kagi.com/search?q=one')
-    expect(pages.listPages('folder-b')).toEqual([])
+    expect(pages.pagesOf('folder-b')).toEqual([])
   })
 
   // Replacement page revisions restart at zero; carrying old high-water rejects its first N publishes.

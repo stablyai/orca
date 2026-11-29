@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import type { WebSocket } from 'ws'
 import type { DeviceScope } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RpcCallerScope } from '../callers/rpc-caller-scope'
-import type { RpcRequest, RpcResponse } from '../core'
+import type { RpcContext, RpcRequest, RpcResponse } from '../core'
 import type { RpcDispatchStreamingOptions } from '../dispatch/dispatcher-stream-options'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 import type { RpcBinarySender } from '../transports/rpc-binary-sender'
@@ -47,6 +47,7 @@ type PairedDeviceContext = Pick<
   | 'mobileRelayHosts'
   | 'peerDesktops'
   | 'delegatedMobileDevices'
+  | 'delegatedPhoneServerOffers'
   | 'pairingDirectEndpoints'
 >
 
@@ -104,15 +105,22 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcMobileDevices {
       delegatedMobileDevices:
         device.scope === 'runtime'
           ? {
-              sync: (phones) =>
-                this.syncDelegatedMobileDevices(
-                  device.deviceId,
-                  phones,
-                  ws ? this.mobileSocketWiring?.getConnectionId(ws) : undefined
-                )
+              sync: (phones, clientInstanceId) =>
+                this.syncDelegatedMobileDevices(device.deviceId, phones, {
+                  connectionId: ws ? this.mobileSocketWiring?.getConnectionId(ws) : undefined,
+                  clientInstanceId
+                })
             }
-          : undefined
+          : undefined,
+      delegatedPhoneServerOffers: this.delegatedPhoneServerOffers(device)
     }
+  }
+
+  // Pairing lives above this class in the server chain; RuntimeRpcMobilePairing provides it.
+  protected delegatedPhoneServerOffers(
+    _device: DeviceEntry
+  ): RpcContext['delegatedPhoneServerOffers'] {
+    return undefined
   }
 
   /** One authenticated device's call: long-poll budget, reply bounds, its own connection's Relay
@@ -137,6 +145,7 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcMobileDevices {
       | 'mobileRelayHosts'
       | 'peerDesktops'
       | 'delegatedMobileDevices'
+      | 'delegatedPhoneServerOffers'
     > = {}
   ): Promise<void> {
     const { principal, callerScope } = device

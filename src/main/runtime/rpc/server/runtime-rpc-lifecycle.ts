@@ -114,6 +114,8 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
       this.deviceRegistry?.flushPendingLastSeen()
       const pairingIdentity = this.loadPairingIdentity()
       if (pairingIdentity.ok) {
+        // Servers that came into contact before the phone list was readable are checked now.
+        this.queueRelayPhonesChanged()
         // A connector that said hello before this (orca serve) says it again, now with hostKey.
         this.runtime.notifyBotShareHostKeyReady()
         // Phone credential removals a quit left queued go to Orca Cloud again.

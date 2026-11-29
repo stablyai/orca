@@ -10,7 +10,7 @@ import {
   assertProjectedSessionTabVisible,
   translateProjectedSessionTabMove
 } from './session-tab-browser-placement-projection'
-import { projectSessionTabsForClient } from './session-tabs-inventory'
+import { projectSessionTabsForClient } from './session-tabs-client-projection'
 import {
   BotLinkActivateTab,
   MovePaneToNewTab,

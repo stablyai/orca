@@ -5,7 +5,7 @@ import {
   writeCommittedPartsTree,
   type CommittedPartsTree
 } from '../document-parts/profile-state-parts-tree-storage'
-import { isWorkspaceSessionDomain } from '../../workspace-session-domains'
+import { isPatchedSaveDomain } from '../../profile-save-domains'
 import type { PreparedProfileStateDomainPatch } from './profile-state-domain-patches'
 import type { PreparedProfileStateMutation } from './profile-state-domain-write-validation'
 
@@ -30,13 +30,18 @@ export type ProfileStateDomainPatching = {
     patch: PreparedPartsPatch,
     revision: number
   ) => CommittedPartsTree
-  /** The tree for a session domain just written whole, so the next patch needs no read. */
+  /** The tree for a patched domain just written whole, so the next patch needs no read. */
   keepWritten: (
     domain: string,
     written: StoredProfileStateDomainParts,
     stored: { contentHash: string; revision: number; legacyRevision: number }
   ) => CommittedPartsTree | undefined
-  remember: (db: Database.Database, trees: ReadonlyMap<string, CommittedPartsTree>) => void
+  /** `rewritten` domains with no tree in `trees` lose any copy kept before this write. */
+  remember: (
+    db: Database.Database,
+    trees: ReadonlyMap<string, CommittedPartsTree>,
+    rewritten: ReadonlySet<string>
+  ) => void
 }
 
 export function writePartsPatch(
@@ -53,15 +58,15 @@ export function writePartsPatch(
   })
 }
 
-export function keepWrittenSessionParts(
+export function keepWrittenPatchedParts(
   domain: string,
   written: StoredProfileStateDomainParts,
   stored: { contentHash: string; revision: number; legacyRevision: number }
 ): CommittedPartsTree | undefined {
-  if (!isWorkspaceSessionDomain(domain)) {
+  if (!isPatchedSaveDomain(domain)) {
     return undefined
   }
-  // Only an object session takes patches; anything else is stored as a lone root part.
+  // Only an object domain takes patches; anything else is stored as a lone root part.
   const [first] = written.parts
   return first?.key === '[]' && first.payload !== '{}'
     ? undefined

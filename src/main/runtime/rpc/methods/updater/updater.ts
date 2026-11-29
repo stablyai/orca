@@ -6,6 +6,7 @@ import {
   installRemoteServerUpdater
 } from '../../../hosts/management/remote-server-updater'
 import { UpdaterCheckParams } from '../../../../../shared/rpc-contract/updater/updater-params'
+import { readUpdateRestartImpact } from '../../../hosts/management/update-restart-impact'
 
 export const UPDATER_METHODS = [
   defineMethod({
@@ -35,5 +36,13 @@ export const UPDATER_METHODS = [
     share: 'not-shared',
     params: null,
     handler: (_params, { runtime }) => installRemoteServerUpdater(runtime.getRuntimeId())
+  }),
+  // A remote client's restart confirm names exactly what the update would stop.
+  defineMethod({
+    name: 'updater.restartImpact',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: null,
+    handler: () => readUpdateRestartImpact()
   })
 ]

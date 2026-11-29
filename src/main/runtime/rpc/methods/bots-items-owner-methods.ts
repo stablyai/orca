@@ -224,8 +224,14 @@ const OPENED = defineMethod({
   handler: async (params, context) => {
     ownerActor(context)
     const { runtime } = context
+    const requested =
+      params.seenEventId !== undefined ? parseBotItemEventId(params.seenEventId) : null
+    if (params.seenEventId !== undefined && requested === null) {
+      throw new BotItemError('invalid_argument', 'seenEventId takes an event id such as e41.')
+    }
     const latest = await runtime.botItems.store().latestEventId(params.botId)
-    return { seenEventId: await markItemsSeen(context, params.botId, latest) }
+    const target = requested !== null ? Math.min(requested, latest) : latest
+    return { seenEventId: await markItemsSeen(context, params.botId, target) }
   }
 })
 

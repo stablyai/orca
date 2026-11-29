@@ -47,7 +47,7 @@ export type AutomationRunMessage = {
   home?: string
 }
 
-const finite = z.number().finite()
+const finite = lazyZodSchema(() => z.number().finite())
 const optionalText = lazyZodSchema(() => z.string().optional())
 
 const WaitEndingSchema = lazyZodSchema(() =>

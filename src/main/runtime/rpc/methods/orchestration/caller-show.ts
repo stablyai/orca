@@ -113,7 +113,8 @@ export const ORCHESTRATION_CALLER_METHODS = [
   }),
   defineOrchestrationMethod({
     name: 'orchestration.partyLocation',
-    access: { kind: 'reads', targets: { address: 'party', messageIds: 'message' } },
+    // Answered from this Orca's records, as partyOpen is: a paired server's answer is in its own terms.
+    access: { kind: 'localOnly', targets: { address: 'party', messageIds: 'message' } },
     permission: 'workspace',
     share: 'not-shared',
     params: PartyLocationParams,

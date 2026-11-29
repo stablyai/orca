@@ -205,9 +205,11 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/orca-profiles/profile-index-store.test.ts',
   'src/shared/secure-storage/secure-path-windows-acl.win32.test.ts',
   'src/main/runtime/rpc/server/pairing/unreadable-secret-store-preservation.win32.test.ts',
+  'src/main/runtime/rpc/server/pairing/network/windows-default-route-interfaces.test.ts',
   'src/main/browser/network/tunnels/remote-browser-socks-client-owner.test.ts',
   'src/main/runtime/files/watch/windows-file-watch.win32.test.ts',
-  'src/shared/agent-launch/startup/setup-agent-sequencing.windows.test.ts'
+  'src/shared/agent-launch/startup/setup-agent-sequencing.windows.test.ts',
+  'src/main/external-editors/external-editor-launch.win32.test.ts'
 ]
 
 const WINDOWS_BOUNDARY_PREFIXES = [
@@ -217,6 +219,7 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'config/vitest.config.',
   'config/scripts/vitest-',
   'config/scripts/test-runtime/environment/vitest-',
+  'config/scripts/test-runtime/environment/inherited-git-env-setup.ts',
   'config/scripts/test-runtime/execution-policy/vitest-',
   'config/scripts/test-runtime/dom/vitest-',
   'config/scripts/test-runtime/module-cache/vitest-',
@@ -240,6 +243,7 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/main/browser/network/tunnels/remote-browser-socks-client-owner',
   'src/main/cli/wsl/',
   'src/main/codex/hooks/',
+  'src/main/external-editors/external-editor-launch',
   'src/main/orca-profiles/',
   'src/main/persistence/profile-state/',
   'src/main/runtime/files/watch/windows-file-watch',

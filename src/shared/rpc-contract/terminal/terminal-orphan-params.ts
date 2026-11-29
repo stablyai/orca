@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { TabGroupLayoutNode } from '../../workspace-layout/tab-groups/tab-types'
 import { OptionalString, requiredString } from '../rpc-param-primitives'
-import { TerminalPaneLayoutNodeSchema } from '../session-tabs/session-tabs-schemas-params'
+import { TerminalPaneLayoutNodeSchema } from '../session-tabs/terminal-pane-layout-node-params'
 import {
   isPtyIncarnationId,
   type PtyIncarnationId

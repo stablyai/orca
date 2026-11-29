@@ -10,11 +10,8 @@ import {
 } from './client-session-tab-closed-selection'
 import type { StoredClientSessionTabSelection } from './client-session-tab-closed-selection'
 import { normalizePersistedMobileClientTabSelections } from './client-session-tab-selection-persistence'
-import {
-  isTeammateTabList,
-  type TabOwner,
-  type TeammateTabListKey
-} from '../../../bots/team-share/teammate-rules'
+import type { TabOwner } from '../../../bots/team-share/teammate-rules'
+import { sessionTabListName, type SessionTabListName } from './session-tab-list-name'
 import {
   deriveClientSessionTabSelection,
   emptyClientSessionTabSelection,
@@ -24,12 +21,7 @@ import {
   type ClientSessionTabSelection
 } from './client-session-tab-selection-projection'
 
-/** A workspace's tab list: the host's (everyone's but teammates' in their own Home), or one teammate's. */
-export type SessionTabListName = 'host' | TeammateTabListKey
-
-export function sessionTabListName(owner: TabOwner): SessionTabListName {
-  return isTeammateTabList(owner) ? owner : 'host'
-}
+export { sessionTabListName, type SessionTabListName }
 
 export class ClientSessionTabSelectionStore {
   private statesByClient = new Map<string, Map<string, StoredClientSessionTabSelection>>()
@@ -163,6 +155,18 @@ export class ClientSessionTabSelectionStore {
       publicationEpoch: `${snapshot.publicationEpoch}${CLIENT_NAVIGATION_PUBLICATION_EPOCH_SUFFIX}`,
       snapshotVersion: snapshot.snapshotVersion + state.revision
     }
+  }
+
+  /** The top-level tab this client shows in the snapshot's workspace, read without changing its selection. */
+  shownTopLevelTabId(
+    snapshot: RuntimeMobileSessionTabsResult,
+    clientNavigationId: string
+  ): string | null {
+    const state = this.statesByClient.get(clientNavigationId)?.get(snapshot.worktree)
+    // A device that never picked a tab follows the host's selection.
+    const activeTabId = state?.shouldPersist ? state.selection.activeTabId : snapshot.activeTabId
+    const tab = snapshot.tabs.find((candidate) => candidate.id === activeTabId)
+    return tab ? topLevelTabId(tab) : null
   }
 
   activate(

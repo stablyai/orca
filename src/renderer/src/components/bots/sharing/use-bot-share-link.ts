@@ -1,6 +1,7 @@
 // The bot's one live link as the Share dialog reads it: from the caller, or read from Orca Cloud.
 import { useCallback, useEffect, useState } from 'react'
 import { translate } from '@/i18n/i18n'
+import type { BotRef } from '@/lib/bot-hosts'
 import {
   botShareStatusOf,
   type BotOwnedShare,
@@ -52,7 +53,7 @@ export type LinkRead =
 
 /** The bot's live link, read from Orca Cloud when the caller doesn't know it. */
 export function useBotShareLink(
-  botId: string,
+  bot: BotRef,
   known: BotShareLink | null | undefined,
   signedOut: boolean,
   shareId?: string
@@ -63,6 +64,7 @@ export function useBotShareLink(
   /** The owner has live links for other bots too (as of the last read). */
   otherLinks: boolean
 } {
+  const { hostId, id: botId } = bot
   const [read, setRead] = useState<LinkRead>(
     signedOut || known === undefined ? { kind: 'loading' } : { kind: 'read', link: known }
   )
@@ -75,7 +77,7 @@ export function useBotShareLink(
     }
     let live = true
     setRead({ kind: 'loading' })
-    listBotShares(botId).then(
+    listBotShares({ hostId, id: botId }).then(
       (shares) => {
         if (!live) {
           return
@@ -114,7 +116,7 @@ export function useBotShareLink(
     return () => {
       live = false
     }
-  }, [botId, selectedShareId, version, signedOut])
+  }, [hostId, botId, selectedShareId, version, signedOut])
   return {
     read: signedOut ? { kind: 'signIn' } : read,
     otherLinks,

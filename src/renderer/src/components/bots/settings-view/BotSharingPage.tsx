@@ -53,7 +53,7 @@ export function BotSharingGroup({
   open: (page: BotSettingsPage) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { read } = useBotShareLink(bot.id, undefined, useOrcaCloudSignedOut())
+  const { read } = useBotShareLink(bot, undefined, useOrcaCloudSignedOut())
   const state = botSharingState(bot.shares, read.kind === 'read' ? read.link : undefined)
   return (
     <SettingsInsetGroup>
@@ -72,7 +72,7 @@ export function BotSharingGroup({
 }
 
 export function BotSharingPage({ bot }: { bot: Bot }): React.JSX.Element {
-  const linkState = useBotShareLink(bot.id, undefined, useOrcaCloudSignedOut())
+  const linkState = useBotShareLink(bot, undefined, useOrcaCloudSignedOut())
   const [open, setOpen] = useState<'dialog' | 'stop' | null>(null)
   // The link was just updated in place, so its caption says just now.
   const [updatedHere, setUpdatedHere] = useState(false)
@@ -128,7 +128,7 @@ export function BotSharingPage({ bot }: { bot: Bot }): React.JSX.Element {
         <BotShareStopDialog
           name={bot.name}
           shareId={link.shareId}
-          botId={bot.id}
+          bot={bot}
           onStopped={() => {
             setOpen(null)
             setUpdatedHere(false)

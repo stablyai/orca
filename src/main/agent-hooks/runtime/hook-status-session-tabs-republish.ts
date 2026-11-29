@@ -5,8 +5,8 @@ type StatusRowIdentity = { paneKey: string; worktreeId?: string; terminalHandle?
 
 type SessionTabsRepublisher = {
   getStatusTabList(identity: StatusRowIdentity): TabListRef | null
-  scheduleSessionTabListAgentStatusHeartbeat(list: TabListRef): void
-  touchSessionTabList(list: TabListRef): void
+  scheduleSessionTabListAgentStatusHeartbeat(list: TabListRef, paneKey: string): void
+  touchSessionTabList(list: TabListRef, options: { statusPaneKeys: readonly string[] }): void
 }
 
 type StatusStore = Pick<AgentHookServer, 'subscribeStatusFreshness' | 'subscribeStatusRowMutations'>
@@ -22,22 +22,25 @@ export function installHookStatusSessionTabsRepublish(
     if (!runtime) {
       return
     }
-    const lists = new Map<string, TabListRef>()
+    const lists = new Map<string, { list: TabListRef; statusPaneKeys: string[] }>()
     for (const identity of [mutation.before, mutation.after]) {
       const list = identity ? runtime.getStatusTabList(identity) : null
-      if (list) {
-        lists.set(`${list.holder ?? 'host'}\0${list.workspaceId}`, list)
+      if (identity && list) {
+        const key = `${list.holder ?? 'host'}\0${list.workspaceId}`
+        const entry = lists.get(key) ?? { list, statusPaneKeys: [] }
+        entry.statusPaneKeys.push(identity.paneKey)
+        lists.set(key, entry)
       }
     }
-    for (const list of lists.values()) {
-      runtime.touchSessionTabList(list)
+    for (const { list, statusPaneKeys } of lists.values()) {
+      runtime.touchSessionTabList(list, { statusPaneKeys })
     }
   })
   const unsubscribeFreshness = statusStore.subscribeStatusFreshness((status) => {
     const runtime = getRuntime()
     const list = runtime?.getStatusTabList(status)
     if (runtime && list) {
-      runtime.scheduleSessionTabListAgentStatusHeartbeat(list)
+      runtime.scheduleSessionTabListAgentStatusHeartbeat(list, status.paneKey)
     }
   })
   return () => {

@@ -4,13 +4,11 @@ import { getExplicitWorktreeIdSelector } from '../../../workspaces/catalog/runti
 import { worktreeIdentityKey, worktreeIdsEqual } from '../../../../../shared/worktree/id'
 import { defineMethod, defineStreamingMethod } from '../../core'
 import { SessionTabListRead } from '../../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
+import { SessionTabsSubscribeAllParams } from '../../../../../shared/rpc-contract/session-tabs/session-tabs-params'
 import { unreadVerdictClient } from '../../../../bots/team-share/teammate-rules'
 import { SESSION_TAB_CLOSE_METHODS } from './session-tab-close-methods'
-import {
-  listSessionTabsInventory,
-  projectSessionTabsForClient,
-  subscribeSessionTabsInventory
-} from './session-tabs-inventory'
+import { listSessionTabsInventory, subscribeSessionTabsInventory } from './session-tabs-inventory'
+import { projectSessionTabsForClient } from './session-tabs-client-projection'
 import { SESSION_TAB_MARKDOWN_METHODS } from './session-tab-markdown-methods'
 import { SESSION_TAB_MUTATION_METHODS } from './session-tab-mutation-methods'
 import { SESSION_TAB_SHELL_CHOICE_METHODS } from './session-tab-shell-choice-methods'
@@ -303,8 +301,8 @@ export const SESSION_TAB_METHODS = [
     name: 'session.tabs.subscribeAll',
     permission: 'workspace',
     share: 'not-shared',
-    params: null,
-    handler: (_params, context, emit) => subscribeSessionTabsInventory(context, emit)
+    params: SessionTabsSubscribeAllParams,
+    handler: (params, context, emit) => subscribeSessionTabsInventory(context, emit, params?.scope)
   }),
   SESSION_TABS_UNSUBSCRIBE_ALL_METHOD,
   ...SESSION_TAB_MARKDOWN_METHODS

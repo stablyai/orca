@@ -1,5 +1,4 @@
 import { projectSessionTabsForInventoryStream } from './session-tabs-client-projection'
-export { projectSessionTabsForClient } from './session-tabs-client-projection'
 import {
   collectSessionTabsInventory,
   clientUnderstandsAuthoritativeInventory
@@ -9,6 +8,7 @@ import { isDeepStrictEqual } from 'node:util'
 import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RpcContext } from '../../core'
+import type { MobileSessionTabSubscription } from '../../../construction/runtime-identity-state'
 import { createSessionTabsStreamDelta } from './session-tabs-sender-delta'
 import { prepareStructuredTabsIfSupported } from './structured-session-tab-restore'
 import { openTeammateTabStream } from '../../../../bots/team-share/teammate-workspace-view'
@@ -21,7 +21,8 @@ const MAX_CENSUS_COLLECTION_ATTEMPTS = 3
 
 export async function subscribeSessionTabsInventory(
   context: RpcContext,
-  emit: (result: unknown) => void
+  emit: (result: unknown) => void,
+  scope?: MobileSessionTabSubscription['scope']
 ): Promise<void> {
   const { runtime, connectionId, requestId, pairedDeviceId } = context
   if (context.signal?.aborted) {
@@ -189,7 +190,7 @@ export async function subscribeSessionTabsInventory(
     },
     pairedDeviceId,
     context.clientKind,
-    { observation: 'caller', acceptsWorktree: () => !closed }
+    { observation: 'caller', acceptsWorktree: () => !closed, scope }
   )
   const stopCapabilities = context.capabilitySource?.observe(() => {
     if (!initialized || closed) {

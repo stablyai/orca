@@ -21,6 +21,7 @@ import {
   type BotItemsListCall
 } from '../../../../../shared/bots/bot-items-list-load'
 import type { BotChangeKind } from '../../../../../shared/bots/bot-change-scope'
+export { botItemsByBot } from './bot-items-by-bot'
 import { botItemsNoticeParts } from '../../../../../shared/bots/bot-items-notice-parts'
 import { BotReadMoreFailed } from '../../../../../shared/bots/bot-read-more-failed'
 import { addBotReadAsk, botReadLoadAsk, type BotReadAsk } from '../bot-host-read-asks'
@@ -90,7 +91,10 @@ export function readMoreBotItems(bot: BotRef): Promise<BotItemsRead | null> {
   return itemsRead.requestMore(bot)
 }
 
-export function useBotItems(bot: Bot | null): {
+export function useBotItems(
+  bot: Bot | null,
+  kinds?: readonly BotChangeKind[]
+): {
   read: BotItemsRead | null
   state: BotHostReadState
   /** The latest re-read failed; `read` is the last good one. */
@@ -99,8 +103,13 @@ export function useBotItems(bot: Bot | null): {
   landed: boolean
   retry: () => void
 } {
-  const read = useBotHostRead(itemsRead, bot)
+  const read = useBotHostRead(itemsRead, bot, undefined, kinds)
   return { read, ...useBotHostReadState(itemsRead, bot) }
+}
+
+/** The bot's items as an Items tab (or Activity) last read them, without subscribing; null until one has. */
+export function botItemsLastRead(bot: BotRef): readonly BotItem[] | null {
+  return itemsRead.snapshot(botRefKey(bot))?.items ?? null
 }
 
 /** The item as an Items tab last read it, without subscribing; null until one has. */
@@ -310,23 +319,6 @@ export function commentOnBotItem(
     ...(skills.length > 0 ? { skills } : {}),
     ...(skipped.length > 0 ? { skipped } : {})
   })
-}
-
-/** Items by the bot that holds them, for one write per bot: a host takes only its bot's items. `bot`
- *  is their one bot, or each item's own in a group's merged list. */
-export function botItemsByBot<I extends Pick<BotItem, 'uid'>>(
-  items: readonly I[],
-  bot: BotRef | ((item: I) => BotRef)
-): [BotRef, I[]][] {
-  const groups = new Map<string, [BotRef, I[]]>()
-  for (const item of items) {
-    const ref = typeof bot === 'function' ? bot(item) : bot
-    const key = botRefKey(ref)
-    const group = groups.get(key) ?? [ref, []]
-    group[1].push(item)
-    groups.set(key, group)
-  }
-  return [...groups.values()]
 }
 
 /** One status for any number of items: one mail per chat, so one turn for the bot. `note`: Cancel's

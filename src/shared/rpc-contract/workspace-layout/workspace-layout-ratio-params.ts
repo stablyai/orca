@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { TerminalPaneLayoutNodeSchema } from '../session-tabs/session-tabs-schemas-params'
+import { TerminalPaneLayoutNodeSchema } from '../session-tabs/terminal-pane-layout-node-params'
 import { TerminalOrphanGroupLayout } from '../terminal/terminal-orphan-params'
 
 /** Divider ratios, each the split it moved by path from the root ("first.second"; "" the root). */

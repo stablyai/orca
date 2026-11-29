@@ -18,10 +18,11 @@ import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 import { noteListedBots } from './bot-avatar-uploads'
 import { publishHostBots } from './host-bot-store'
 import { botsListRead, type PhoneBot } from './host-bots-operations'
-import { mobileBotRefusalText } from './mobile-bot-refusal-text'
+import { mobileAgentSessionRefusalText } from '../session/native-chat/agent-session/mobile-agent-session-refusal-text'
 import { readAgentSessionErrorRefusal } from '../../../src/shared/agent-session/failures/agent-session-write-failure'
 import type { BotSidebarView } from '../../../src/shared/bots/bot-sidebar-view'
 import type { BotListWaits } from '../../../src/shared/bots/bot-list-waits'
+import { translate } from '../i18n/mobile-i18n'
 
 /** What a link or count needs of a bot; every reader gets the full `PhoneBot`. */
 export type HostBot = Pick<PhoneBot, 'id' | 'name' | 'folderWorkspaceId'>
@@ -150,7 +151,7 @@ export async function openBotHomeChat(
   } catch (error) {
     const refusal = readAgentSessionErrorRefusal(error)
     if (refusal) {
-      return { refusal: mobileBotRefusalText(refusal) }
+      return { refusal: mobileAgentSessionRefusalText(refusal, translate) }
     }
     throw error
   }

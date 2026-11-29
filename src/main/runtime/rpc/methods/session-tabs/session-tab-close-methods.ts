@@ -12,7 +12,7 @@ import {
 } from '../../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
 import { assertProjectedSessionTabVisible } from './session-tab-browser-placement-projection'
 import { assertAgentSessionTabDestructiveMutationSupported } from './session-tab-agent-status-projection'
-import { projectSessionTabsForClient } from './session-tabs-inventory'
+import { projectSessionTabsForClient } from './session-tabs-client-projection'
 
 /** The list a close names, the one resolver of its person: a watched list's (`params.person`, another
  *  person's, which moves no device of the closer's), else the caller's own on their device. Read once. */
@@ -92,6 +92,7 @@ export const SESSION_TAB_CLOSE_METHODS = [
               reason: 'user',
               // Only explicit reasons prove confirmation; legacy reasonless closes do not.
               ...(params.force && params.reason !== undefined ? { force: true } : {}),
+              ...(params.terminal ? { expectedTerminalHandle: params.terminal } : {}),
               ...(closeTarget.clientNavigationId
                 ? { clientNavigationId: closeTarget.clientNavigationId }
                 : {})
