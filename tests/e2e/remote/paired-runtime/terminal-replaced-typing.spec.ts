@@ -49,7 +49,9 @@ async function startServe(env: NodeJS.ProcessEnv, port: number): Promise<ServeHo
       '--serve-pairing-address',
       '127.0.0.1'
     ],
-    env
+    env: Object.fromEntries(
+      Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined)
+    )
   })
   try {
     const stdout = app.process().stdout
