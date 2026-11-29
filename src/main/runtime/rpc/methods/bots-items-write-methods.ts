@@ -32,6 +32,7 @@ import { commentAsMaker } from './bots-items-maker-comment'
 import { runtimeChatHost } from '../../../external-conversations/external-conversation-chat'
 import { closingChatActsFor } from './bots-items-close-acts-for'
 import { parseItemLink, resolveItem, writeResult, writerOf } from './bots-items-write-support'
+import { withdrawItemAsk } from './bots-items-withdraw-ask'
 
 const ADD = defineMethod({
   name: 'bots.items.add',
@@ -200,7 +201,7 @@ const WITHDRAW_ASK = defineMethod({
         `--ask takes the question's ask id, like e41, from \`orca bot item show ${item.number}\`.`
       )
     }
-    const outcome = await store.withdrawAsk(item.uid, ask, params.reason, writer.actor)
+    const outcome = await withdrawItemAsk(context.runtime, store, item, ask, params.reason, writer)
     return writeResult(context, outcome, writer)
   }
 })
