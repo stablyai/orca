@@ -1,4 +1,5 @@
 import { homedir } from 'node:os'
+import { NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from '../../../../shared/settings/default-experimental-settings'
@@ -77,7 +78,8 @@ export function seedTelemetryOnlyProfileJson(rawJson: string): string {
   }
   return JSON.stringify({
     settings: { telemetry, ...TELEMETRY_ONLY_PROFILE_COHORT_SEEDS },
-    ui: NEW_OFFLINE_PROFILE_NOTICES
+    ui: NEW_OFFLINE_PROFILE_NOTICES,
+    chatUiLaunchTipAudience: NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE
   })
 }
 

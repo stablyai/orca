@@ -202,20 +202,26 @@ describe('floating workspace default cohort', () => {
 
   it('rejects an offline write that raced the first save, and its retry keeps the new cohort', async () => {
     openProfileStateDatabase(profileStateDatabaseFile(testState.dir), 'persistence-test').db.close()
+    const winningAudience = { version: 1, membership: 'eligible', basis: 'chat-ui-on' }
     // The startup's first save commits through its own connection after the writer saw revision 0.
     race.afterOfflineRead = () =>
       writePersistedStateJson(
         dataFile(),
         JSON.stringify({
           ...newProfileSeededState(),
+          chatUiLaunchTipAudience: winningAudience,
           settings: { ...newProfileSeededState().settings, theme: 'light' }
         })
       )
     expect(() => updateAgentHookSettingsFromProfileState(offlineLocation(), true)).toThrow(
       ProfileStateRevisionConflictError
     )
+    expect(readPersistedState().chatUiLaunchTipAudience).toEqual(winningAudience)
     updateAgentHookSettingsFromProfileState(offlineLocation(), true)
-    const settings = createStore().getSettings()
+    expect(readPersistedState().chatUiLaunchTipAudience).toEqual(winningAudience)
+    const store = createStore()
+    expect(store.getChatUiLaunchTipVariant()).toBe('chat-ui-on')
+    const settings = store.getSettings()
     expect(settings.floatingWorkspaceInSettings).toBe(false)
     expect(settings.floatingTerminalEnabled).toBe(false)
     expect(settings.theme).toBe('light')

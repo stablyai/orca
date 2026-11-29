@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
+import { NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
 import { normalizeDisabledTuiAgents } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
@@ -90,7 +91,10 @@ export function updateAgentHookSettingsFromProfileState(
       expectedLegacyJson: rawJson,
       serializedState:
         rawJson === undefined
-          ? JSON.stringify(newProfileSeededState())
+          ? JSON.stringify({
+              ...newProfileSeededState(),
+              chatUiLaunchTipAudience: NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE
+            })
           : seedTelemetryOnlyProfileJson(rawJson)
     })
     migrated.authority.close()
@@ -162,7 +166,13 @@ function writeAgentHookSettingsToSqlite(
     }
     const replacements = [{ domain: 'settings', payload: JSON.stringify(settings) }]
     if (freshProfile) {
-      replacements.push({ domain: 'ui', payload: JSON.stringify(NEW_OFFLINE_PROFILE_NOTICES) })
+      replacements.push(
+        { domain: 'ui', payload: JSON.stringify(NEW_OFFLINE_PROFILE_NOTICES) },
+        {
+          domain: 'chatUiLaunchTipAudience',
+          payload: JSON.stringify(NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE)
+        }
+      )
     }
     writeProfileStateDomains(opened.db, { expectedRevision: revision, replacements })
     return {

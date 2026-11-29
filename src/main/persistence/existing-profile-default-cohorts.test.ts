@@ -196,6 +196,7 @@ describe('existing-profile default cohorts', () => {
       telemetry: { optedIn: true, existedBeforeTelemetryRelease: false, installId: 'install-1' }
     }
   }
+  const excludedNewProfileAudience = { version: 1, membership: 'excluded', basis: 'new-profile' }
   const noCardNotices = { worktreeCardsIntroNoticeSeen: true, worktreeCardsUpdateNoticeSeen: true }
   const noFreshProfileNotices = {
     ...noCardNotices,
@@ -212,7 +213,8 @@ describe('existing-profile default cohorts', () => {
     open: () => Store,
     newCards: boolean,
     notices: Record<string, boolean>,
-    hooksEnabled?: boolean
+    hooksEnabled?: boolean,
+    chatUiTip?: ReturnType<Store['getChatUiLaunchTipVariant']>
   ): Promise<void> {
     for (let run = 0; run < 2; run++) {
       const store = open()
@@ -221,6 +223,9 @@ describe('existing-profile default cohorts', () => {
       if (hooksEnabled !== undefined) {
         expect(store.getSettings().agentStatusHooksEnabled).toBe(hooksEnabled)
       }
+      if (chatUiTip !== undefined) {
+        expect(store.getChatUiLaunchTipVariant()).toBe(chatUiTip)
+      }
       await store.flushAsync()
       await closeTestStores()
     }
@@ -228,8 +233,12 @@ describe('existing-profile default cohorts', () => {
 
   it.each([
     [
-      'inherited consent',
+      'inherited opt-in',
       { optedIn: true, installId: 'inherited', existedBeforeTelemetryRelease: true }
+    ],
+    [
+      'inherited opt-out',
+      { optedIn: false, installId: 'inherited', existedBeforeTelemetryRelease: true }
     ],
     ['no consent', undefined]
   ] as const)(
@@ -238,17 +247,23 @@ describe('existing-profile default cohorts', () => {
       installFakeAppEnvironment({ getPath: () => testState.dir })
       initializeNewOrcaProfileState('persistence-test', telemetry, testState.dir)
       const createdFile = getOrcaProfileDataFile('persistence-test', testState.dir)
+      expect(readPersistedState(createdFile).chatUiLaunchTipAudience).toEqual(
+        excludedNewProfileAudience
+      )
       await expectCardsAcrossRestart(
         () => createSqliteTestStore(Store, { dataFile: createdFile }),
         true,
-        noCardNotices
+        noCardNotices,
+        undefined,
+        'none'
       )
     }
   )
 
   // Preservation controls: these pass with or without the fix.
   it('starts a new profile on the new cards without notices and keeps a later Classic choice', async () => {
-    await expectCardsAcrossRestart(createStore, true, noCardNotices)
+    await expectCardsAcrossRestart(createStore, true, noCardNotices, undefined, 'none')
+    expect(readPersistedState().chatUiLaunchTipAudience).toEqual(excludedNewProfileAudience)
     const store = createStore()
     store.updateSettings({ experimentalNewWorktreeCardStyle: false })
     await store.flushAsync()
@@ -272,10 +287,23 @@ describe('existing-profile default cohorts', () => {
     }
   )
 
+  it('excludes raw telemetry-only startup from the Chat UI upgrade across restart', async () => {
+    writeDataFile(telemetryOnlyProfile)
+    await expectCardsAcrossRestart(createStore, true, noCardNotices, undefined, 'none')
+    expect(readPersistedState().chatUiLaunchTipAudience).toEqual(excludedNewProfileAudience)
+  })
+
   const offlineFreshProfiles = [
     ['an absent profile', undefined],
     ['telemetry-only JSON', telemetryOnlyProfile]
   ] as const
+
+  async function expectOfflineFreshProfile(): Promise<void> {
+    const persisted = readPersistedState()
+    expect(persisted.chatUiLaunchTipAudience).toEqual(excludedNewProfileAudience)
+    expect(persisted.settings.agentStatusHooksEnabled).toBe(false)
+    await expectCardsAcrossRestart(createStore, true, noFreshProfileNotices, false, 'none')
+  }
 
   it.each(offlineFreshProfiles)(
     'starts %s on the new cards without notices after an offline hooks change',
@@ -284,7 +312,7 @@ describe('existing-profile default cohorts', () => {
         writeDataFile(saved)
       }
       updateAgentHookSettingsFromProfileState(offlineLocation(), false)
-      await expectCardsAcrossRestart(createStore, true, noFreshProfileNotices, false)
+      await expectOfflineFreshProfile()
     }
   )
 
@@ -299,6 +327,9 @@ describe('existing-profile default cohorts', () => {
       const location = offlineLocation()
       expect(() => updateAgentHookSettingsFromProfileState(location, false)).toThrow(exportFailure)
       expect(existsSync(location.databaseFile)).toBe(true)
+      const published = readPersistedState()
+      expect(published.chatUiLaunchTipAudience).toEqual(excludedNewProfileAudience)
+      expect(published.settings.agentStatusHooksEnabled).not.toBe(false)
     } finally {
       writeExport.mockRestore()
     }
@@ -311,7 +342,7 @@ describe('existing-profile default cohorts', () => {
         writeDataFile(saved)
       }
       interruptOfflineHooksAfterPublishing()
-      await expectCardsAcrossRestart(createStore, true, noFreshProfileNotices)
+      await expectCardsAcrossRestart(createStore, true, noFreshProfileNotices, undefined, 'none')
     }
   )
 
@@ -323,21 +354,21 @@ describe('existing-profile default cohorts', () => {
       }
       interruptOfflineHooksAfterPublishing()
       updateAgentHookSettingsFromProfileState(offlineLocation(), false)
-      await expectCardsAcrossRestart(createStore, true, noFreshProfileNotices, false)
+      await expectOfflineFreshProfile()
     }
   )
 
   it('seeds fresh notices on an already imported telemetry-only SQLite profile', async () => {
     writePersistedStateJson(dataFile(), JSON.stringify(telemetryOnlyProfile))
     updateAgentHookSettingsFromProfileState(offlineLocation(), false)
-    await expectCardsAcrossRestart(createStore, true, noFreshProfileNotices, false)
+    await expectOfflineFreshProfile()
   })
 
   it('seeds fresh notices on an empty revision-zero SQLite profile', async () => {
     const { databaseFile, profileId } = offlineLocation()
     openProfileStateDatabase(databaseFile, profileId).db.close()
     updateAgentHookSettingsFromProfileState(offlineLocation(), false)
-    await expectCardsAcrossRestart(createStore, true, noFreshProfileNotices, false)
+    await expectOfflineFreshProfile()
   })
 
   it.each([
@@ -360,6 +391,74 @@ describe('existing-profile default cohorts', () => {
       await expectCardsAcrossRestart(createStore, newCards, notices, false)
     }
   )
+
+  it.each([
+    [
+      'eligible',
+      { version: 1, membership: 'eligible', basis: 'chat-ui-off' },
+      { version: 1, membership: 'eligible', basis: 'chat-ui-off' },
+      'chat-ui-off'
+    ],
+    [
+      'excluded',
+      { version: 1, membership: 'excluded', basis: 'new-profile' },
+      { version: 1, membership: 'excluded', basis: 'new-profile' },
+      'none'
+    ],
+    [
+      'malformed',
+      { version: 0, membership: 'eligible', basis: 'chat-ui-off' },
+      { version: 1, membership: 'excluded', basis: 'unreadable-record' },
+      'none'
+    ]
+  ] as const)(
+    'preserves a saved %s Chat UI audience through the offline write before interpreting it on load',
+    async (_, saved, loaded, variant) => {
+      writePersistedStateJson(
+        dataFile(),
+        JSON.stringify({ ...telemetryOnlyProfile, chatUiLaunchTipAudience: saved })
+      )
+      updateAgentHookSettingsFromProfileState(offlineLocation(), false)
+      expect(readPersistedState().chatUiLaunchTipAudience).toEqual(saved)
+      for (let run = 0; run < 2; run++) {
+        const store = createStore()
+        expect(store.getChatUiLaunchTipVariant()).toBe(variant)
+        await store.flushAsync()
+        await closeTestStores()
+        expect(readPersistedState().chatUiLaunchTipAudience).toEqual(loaded)
+      }
+    }
+  )
+
+  it('keeps a telemetry settings row with existing UI state eligible for the Chat UI upgrade', async () => {
+    writePersistedStateJson(
+      dataFile(),
+      JSON.stringify({ ...telemetryOnlyProfile, ui: { sidebarWidth: 300 } })
+    )
+    updateAgentHookSettingsFromProfileState(offlineLocation(), false)
+    expect(readPersistedState().chatUiLaunchTipAudience).toBeUndefined()
+    const store = createStore()
+    expect(store.getChatUiLaunchTipVariant()).toBe('chat-ui-off')
+    await store.flushAsync()
+    expect(readPersistedState().chatUiLaunchTipAudience).toEqual({
+      version: 1,
+      membership: 'eligible',
+      basis: 'chat-ui-off'
+    })
+  })
+
+  it('keeps an existing Chat UI opt-in eligible when recording its audience', async () => {
+    writeDataFile(legacyProfile({ experimentalNativeChat: true }))
+    const store = createStore()
+    expect(store.getChatUiLaunchTipVariant()).toBe('chat-ui-on')
+    expect(store.getSettings().agentDefaultSurface).toBe('chat')
+    await store.flushAsync()
+    expect(readPersistedState().chatUiLaunchTipAudience).toEqual({
+      version: 1,
+      membership: 'eligible',
+      basis: 'chat-ui-on'
+    })
+  })
 
   it('marks new chat messages only for existing profiles without a choice', async () => {
     const fresh = createStore()
