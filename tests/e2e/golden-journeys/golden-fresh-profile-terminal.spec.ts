@@ -91,6 +91,61 @@ async function assertHydrationGuard(page: Page): Promise<void> {
   ).toBeVisible()
 }
 
+async function assertBoundaryRetryGuard(page: Page): Promise<void> {
+  const before = await page.evaluate(() => window.api.onboarding.get())
+  await expect
+    .poll(() => page.evaluate(() => Boolean(window.__store!.getState().activeOrcaProfileId)))
+    .toBe(true)
+  const profileId = await page.evaluate(() => window.__store!.getState().activeOrcaProfileId)
+  await expect
+    .poll(() => page.evaluate(() => Boolean(window.__store!.getState().preflightStatus)))
+    .toBe(true)
+  await page.evaluate(() => {
+    const store = window.__store!
+    store.setState(({ preflightStatus }) => ({
+      preflightStatus: {
+        ...preflightStatus!,
+        get gh() {
+          // Other surfaces read the same status. Inject the failure only inside the lazy onboarding chunk.
+          if (new Error('Locate the onboarding renderer').stack?.includes('OnboardingFlow')) {
+            throw new Error('Isolated onboarding render failure')
+          }
+          return preflightStatus!.gh
+        }
+      }
+    }))
+  })
+  const boundary = page
+    .getByRole('alert', { includeHidden: true })
+    .filter({ hasText: 'Onboarding hit an error.' })
+  await expect(boundary).toBeVisible()
+  await page.getByRole('button', { name: 'Don’t send', exact: true }).click()
+  await page.evaluate(() => window.__store!.setState({ settings: null, preflightStatus: null }))
+  await boundary.getByRole('button', { name: 'Retry', exact: true }).click()
+
+  const settingsError = page.getByText('Could not load your settings.', { exact: true })
+  const progress = page.getByRole('button', { name: /^Go to onboarding step/ })
+  await expect(settingsError).toBeVisible()
+  await expect(progress).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Set up later', exact: true })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Enter' : 'Control+Enter')
+  await expect(page.getByRole('button', { name: 'Skip', exact: true })).toHaveCount(0)
+  expect(await page.evaluate(() => window.api.onboarding.get())).toEqual(before)
+
+  await page.evaluate(() => window.__store!.setState({ activeOrcaProfileId: 'other-test-profile' }))
+  await expect(page.getByText('Pick where new agents open.', { exact: true })).toBeVisible()
+  await page.evaluate(
+    (activeOrcaProfileId) => window.__store!.setState({ activeOrcaProfileId }),
+    profileId
+  )
+  await expect(settingsError).toBeVisible()
+  await page.getByRole('button', { name: 'Retry', exact: true }).click()
+  await expect(
+    page.locator('[data-onboarding-modal]').getByRole('button', { name: /^Chat\b/ })
+  ).toHaveAttribute('aria-pressed', 'true')
+}
+
 async function assertPreferenceWriteFailure(page: Page): Promise<void> {
   const onboarding = await page.evaluate(() => window.api.onboarding.get())
   await page.evaluate(() => {
@@ -194,6 +249,7 @@ for (const arm of ['control', 'treatment'] as const) {
       )
       if (arm === 'treatment') {
         await assertHydrationGuard(orcaPage)
+        await assertBoundaryRetryGuard(orcaPage)
         await chat.focus()
         await orcaPage.keyboard.press('Tab')
         await expect(modal.getByRole('button', { name: /^Terminal\b/ })).toBeFocused()

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useLayoutEffect } from 'react'
 import { useAppStore } from '@/store/index'
 import {
   isTelemetryInstallId,
@@ -51,21 +51,37 @@ export function resolveOnboardingSettingsHydration({
   return update
 }
 
+// A profile switch relaunches the renderer. Keep committed identity through flow remounts,
+// and bind it to the first active profile ID if settings arrived before profile metadata.
+let rendererProfileCohort: { profileId: string | null; isTreatment: boolean } | undefined
+
+function matchesRendererProfile(profileId: string | null): boolean {
+  return rendererProfileCohort?.profileId == null || rendererProfileCohort.profileId === profileId
+}
+
 export function useOnboardingSettingsGate(settings: GlobalSettings | null) {
+  const profileId = useAppStore((state) => state.activeOrcaProfileId)
+  const settingsAvailable = settings !== null
   const telemetry = settings?.telemetry
   const hydratedTreatment =
     isTelemetryInstallId(telemetry?.installId) &&
     parseOnboardingAgentSurfaceCohort(telemetry?.onboardingAgentSurfaceCohort) === 'treatment'
-  const [lastHydratedTreatment, setLastHydratedTreatment] = useState(hydratedTreatment)
-  if (settings && lastHydratedTreatment !== hydratedTreatment) {
-    setLastHydratedTreatment(hydratedTreatment)
-  }
-  const isTreatment = settings ? hydratedTreatment : lastHydratedTreatment
-  const waitingForSettings = isTreatment && !settings
+  const isTreatment =
+    matchesRendererProfile(profileId) &&
+    (settingsAvailable ? hydratedTreatment : rendererProfileCohort?.isTreatment === true)
+  useLayoutEffect(() => {
+    if (matchesRendererProfile(profileId) && (settingsAvailable || rendererProfileCohort)) {
+      rendererProfileCohort = { profileId, isTreatment }
+    }
+  }, [isTreatment, profileId, settingsAvailable])
+
   // Check the store at action time in case the previous confirmation is still mounted.
-  const canNavigate = useCallback(
-    () => !isTreatment || useAppStore.getState().settings != null,
-    [isTreatment]
-  )
-  return { isTreatment, waitingForSettings, canNavigate }
+  const canNavigate = useCallback(() => {
+    const current = useAppStore.getState()
+    return (
+      !isTreatment ||
+      (current.settings !== null && matchesRendererProfile(current.activeOrcaProfileId))
+    )
+  }, [isTreatment])
+  return { isTreatment, waitingForSettings: isTreatment && !settingsAvailable, canNavigate }
 }
