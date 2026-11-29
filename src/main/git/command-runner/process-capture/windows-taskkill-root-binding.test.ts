@@ -31,6 +31,7 @@ import {
   WorkerThreadChildProcess
 } from '../../../worker-thread-child-process/worker-thread-child-process'
 import { runWindowsTaskkill } from './spawned-command-tree-kill'
+import { terminateCodexProbeChild } from '../../../codex-cli/codex-probe-termination'
 
 let requests: WorkerThreadChildRequest['type'][]
 let killers: WorkerThreadChildProcess[]
@@ -120,5 +121,22 @@ describe('Windows taskkill on the process worker', () => {
       ['/pid', '1111', '/t', '/f'],
       ['/pid', '2222', '/t', '/f']
     ])
+  })
+})
+
+describe('a Codex probe bound to its child', () => {
+  it('starts its tree kill on the worker, not on main', async () => {
+    const child = Object.assign(liveRoot(), { pid: 4242, kill: () => true, stdin: null })
+    const done = terminateCodexProbeChild(child, {
+      platform: 'win32',
+      drainMs: 0,
+      hardKillWaitMs: 0,
+      treeKillRoot: child
+    })
+
+    await vi.waitFor(() => expect(workerSpawn).toHaveBeenCalledOnce())
+    expect(nativeSpawn).not.toHaveBeenCalled()
+    killers[0].receive({ type: 'close', id: 1, code: 0, signal: null })
+    await done
   })
 })

@@ -4,7 +4,10 @@ import {
 } from '../../git/command-runner/process-capture/spawned-command-tree-kill'
 import { admitSelfInitiatedTreeKill } from './own-chromium-tree-kill-guard'
 
-export type WindowsTreeKiller = (rootPid: number, deps?: { site?: string }) => Promise<void>
+export type WindowsTreeKiller = (
+  rootPid: number,
+  deps?: { site?: string; root?: TaskkillRoot }
+) => Promise<void>
 
 /** Bound hung taskkill so killRoot still runs in killWithDescendantSweep. */
 export const WINDOWS_PROCESS_TREE_KILL_TIMEOUT_MS = 5_000
