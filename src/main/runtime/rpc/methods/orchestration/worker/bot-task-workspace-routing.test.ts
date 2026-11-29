@@ -8,6 +8,11 @@ import type { WorkspaceLineage } from '../../../../../../shared/worktree/lineage
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { makeTestBot } from '../../../../../bots/bot.test-fixture'
 import { BotItemsStore } from '../../../../../bots/bot-items-store'
+import {
+  botTaskReference,
+  repoMatchesBotTaskProject,
+  selectBotTaskReference
+} from '../../../../../bots/bot-task-workspace-reference'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { resolveWorkerWorktreeCreationTarget } from './start/placement/worker-worktree-creation'
 import type { WorkerStartInput } from './start/worker-start-input'
@@ -126,7 +131,7 @@ function fixture(folders = [folder], children: Child[] = []) {
   )
   const row = (selector: string) => {
     const id = selector.replace(/^id:/, '')
-    const match = children.find((entry) => entry.id === id)
+    const match = children.find((entry) => entry.id === id || selector === `path:${entry.path}`)
     if (!match) {
       throw new Error('selector_not_found')
     }
@@ -203,6 +208,30 @@ const request = (
 })
 
 describe('bot task-workspace routing', () => {
+  it('accepts an explicitly linked PR and recognizes the canonical GitHub SSH alias', () => {
+    const review = 'https://github.com/owner/delivery/pull/25'
+    const links = [
+      { kind: 'url', ref: ISSUE },
+      { kind: 'pr', ref: review }
+    ]
+    expect(selectBotTaskReference(undefined, links)?.url).toBe(ISSUE)
+    expect(selectBotTaskReference(review, links)?.url).toBe(review)
+    expect(
+      repoMatchesBotTaskProject(
+        {
+          ...repo('delivery'),
+          upstream: null,
+          gitRemoteIdentity: {
+            canonicalKey: 'ssh.github.com/owner/delivery',
+            remoteName: 'origin',
+            remoteUrl: 'ssh://git@ssh.github.com:443/owner/delivery.git'
+          }
+        },
+        botTaskReference(ISSUE).project!
+      )
+    ).toBe(true)
+  })
+
   it('leaves old bot records off and delegates legacy worker placement without routing', async () => {
     expect(BotSchema.parse(makeTestBot()).routeWorkersByTaskWorkspace).toBeUndefined()
     const { context } = fixture()
@@ -268,7 +297,10 @@ describe('bot task-workspace routing', () => {
   })
 
   it('reuses the live repo child and rejects a worktree with unrelated lineage', async () => {
-    const { context } = fixture([folder], [child('right'), child('wrong', 'delivery', 'elsewhere')])
+    const { context, start } = fixture(
+      [folder],
+      [child('right'), child('wrong', 'delivery', 'elsewhere')]
+    )
     await expect(
       previewBotTaskWorkspace(request('repo'), context('automation'))
     ).resolves.toMatchObject({
@@ -280,6 +312,16 @@ describe('bot task-workspace routing', () => {
         context('home')
       )
     ).rejects.toThrow(/must be a live child/)
+    await dispatchBotTaskWorkspace(request('repo'), context('home'), start)
+    await expect(
+      previewBotTaskWorkspace(
+        { ...request('repo'), worktree: 'path:/worktrees/right' },
+        context('automation')
+      )
+    ).resolves.toMatchObject({
+      action: 'continue',
+      workspace: { selector: 'id:delivery::/worktrees/right' }
+    })
   })
 
   it('refuses competing Folder candidates and reports a missing Folder with its Group', async () => {

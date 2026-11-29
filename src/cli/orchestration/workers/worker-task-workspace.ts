@@ -40,7 +40,8 @@ export function formatTaskWorkspacePlan(plan: TaskWorkspacePlan): string {
       ? `Execution workspace: New ${workspace.repoName} worktree (id:${workspace.repoId}) under ${workspace.parent}`
       : `Execution workspace: ${workspace.name} (${workspace.selector})`,
     plan.action === 'continue'
-      ? `Worker: Continue dispatch:${plan.dispatchId} (${plan.state})`
-      : 'Worker: Start'
+      ? `Worker: ${['ready', 'starting', 'succeeded'].includes(plan.state) ? 'Continue ' : ''}dispatch:${plan.dispatchId} (${plan.state})`
+      : 'Worker: Start',
+    ...(plan.action === 'continue' && plan.lastError ? [`Worker error: ${plan.lastError}`] : [])
   ].join('\n')
 }

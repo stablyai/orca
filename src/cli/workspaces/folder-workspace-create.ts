@@ -1,15 +1,20 @@
 import type { FolderWorkspaceCreateResult } from '../../shared/folder-workspaces/folder-workspace-create'
 import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../shared/execution-host/execution-host'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { resolveRepoPathArgument } from '../projects/repo-path-arguments'
 
-export const createFolderWorkspace: CommandHandler = async ({ flags, client, json }) => {
+export const createFolderWorkspace: CommandHandler = async ({ flags, client, cwd, json }) => {
   const group = getRequiredStringFlag(flags, 'group')
   const name = getRequiredStringFlag(flags, 'name')
-  const folderPath = getOptionalStringFlag(flags, 'path')
+  const path = getOptionalStringFlag(flags, 'path')
   const {
     result: { groups }
   } = await client.call<{ groups: ProjectGroup[] }>('projectGroup.list')
@@ -24,8 +29,13 @@ export const createFolderWorkspace: CommandHandler = async ({ flags, client, jso
       }.`
     )
   }
+  const target = matches[0]!
+  const remote =
+    (client.isRemote && client.environmentSelector !== 'local') ||
+    getRepoExecutionHostId(target) !== LOCAL_EXECUTION_HOST_ID
+  const folderPath = path && resolveRepoPathArgument(path, cwd, remote, 'Remote Folder Workspace')
   const response = await client.call<FolderWorkspaceCreateResult>('folderWorkspace.create', {
-    projectGroupId: matches[0]!.id,
+    projectGroupId: target.id,
     name,
     ...(folderPath ? { folderPath } : {})
   })

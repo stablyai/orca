@@ -87,7 +87,8 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'group', 'name', 'path'],
     notes: [
       '--group accepts an exact Group ID or a unique Group name on the selected Orca.',
-      'The workspace uses the Group folder unless --path selects a different existing directory. The result includes the folder:<id> selector for use with --worktree or --parent-worktree.'
+      'The workspace uses the Group folder unless --path selects a different existing directory. Relative local paths use the caller’s directory. Remote paths must be absolute on the selected host.',
+      'The result includes the folder:<id> selector for use with --worktree or --parent-worktree.'
     ],
     examples: ['orca worktree create-folder --group MyGroup --name Delivery --json']
   },

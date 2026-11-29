@@ -121,23 +121,39 @@ async function resolvePlan(
     (workspace.kind === 'new-child' ||
       params.worktree.replace(/^id:/, '') !== workspace.selector.replace(/^id:/, ''))
   ) {
-    refuse(
-      `This delivery already uses ${workspace.kind === 'new-child' ? workspace.parent : workspace.selector}.`
-    )
+    const resolved =
+      workspace.kind === 'worktree'
+        ? await ctx.runtime
+            .showManagedTerminalWorkspace(params.worktree, placement.group.hostId)
+            .catch(() => null)
+        : null
+    if (
+      workspace.kind !== 'worktree' ||
+      !resolved ||
+      `id:${resolved.id}` !== workspace.selector ||
+      resolved.hostId !== placement.group.hostId
+    ) {
+      refuse(
+        `This delivery already uses ${workspace.kind === 'new-child' ? workspace.parent : workspace.selector}.`
+      )
+    }
   }
   const latest = resolveWorkerLineage(db, delivery.row.dispatch_id)?.latest
   const continuation = latest && db.getWorkerDispatch(latest.id)
+  const origin =
+    task.origin ?? db.getDispatchContextById(delivery.row.dispatch_id)?.origin_ref ?? null
   const worker =
     continuation &&
     continuation.worktree_id === delivery.row.worktree_id &&
-    (!task.origin || latest.origin_ref === task.origin)
+    latest.origin_ref === origin
       ? continuation
       : delivery.row
   return {
     ...placement,
     action: 'continue',
     dispatchId: worker.dispatch_id,
-    state: worker.state
+    state: worker.state,
+    ...(worker.last_error ? { lastError: worker.last_error } : {})
   }
 }
 

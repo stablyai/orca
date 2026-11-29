@@ -46,4 +46,7 @@ export const TaskWorkspacePlacementSchema = lazyZodSchema(() => {
 export type TaskWorkspacePlacement = z.infer<typeof TaskWorkspacePlacementSchema>
 
 export type TaskWorkspacePlan = TaskWorkspacePlacement &
-  ({ action: 'start' } | { action: 'continue'; dispatchId: string; state: string })
+  (
+    | { action: 'start' }
+    | { action: 'continue'; dispatchId: string; state: string; lastError?: string }
+  )

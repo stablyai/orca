@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { join } from 'node:path'
 import { dispatch, type HandlerContext } from '../dispatch/dispatch'
 
 function fixture(group: string) {
@@ -30,19 +31,21 @@ function fixture(group: string) {
       ['name', 'Delivery']
     ]),
     json: true,
-    cwd: '.'
+    cwd: join(process.cwd(), 'caller')
   }
   return { call, context }
 }
 
 it('creates a Folder in the selected Group and prints its reusable selector', async () => {
   const { context, call } = fixture('remote-projects')
+  context.flags.set('path', './delivery')
   const log = vi.spyOn(console, 'log').mockImplementation(() => {})
   try {
     await dispatch(['worktree', 'create-folder'], context)
     expect(call).toHaveBeenCalledWith('folderWorkspace.create', {
       projectGroupId: 'remote-projects',
-      name: 'Delivery'
+      name: 'Delivery',
+      folderPath: join(context.cwd, 'delivery')
     })
     expect(JSON.parse(log.mock.calls[0]![0])).toMatchObject({
       result: {

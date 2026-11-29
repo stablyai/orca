@@ -140,12 +140,44 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       })
     const plan = result.result.taskWorkspacePlan
     if (plan?.action === 'continue') {
+      const running = plan.state === 'ready' || plan.state === 'starting'
+      const canFollowUp = plan.state === 'ready' || plan.state === 'succeeded'
+      const keepOpenState =
+        flags.has('keep-open') && running
+          ? await keepWorkerOpen(client, plan.dispatchId)
+          : undefined
+      if (!running && !canFollowUp) {
+        process.exitCode = 1
+      }
+      const recoveryCommand = canFollowUp
+        ? undefined
+        : renderOrchestrationArgv([
+            'orchestration',
+            'worker-show',
+            '--dispatch',
+            plan.dispatchId,
+            '--json'
+          ])
       printResult(
-        result,
+        {
+          ...result,
+          result: {
+            ...result.result,
+            ...(keepOpenState === 'retained' ? { keptOpen: true as const } : {}),
+            ...(recoveryCommand ? { recoveryCommand } : {})
+          }
+        },
         json,
         () =>
-          `${formatTaskWorkspacePlan(plan)}\nThis delivery already has a worker. Use orchestration send to give it further work.`
+          [
+            formatTaskWorkspacePlan(plan),
+            ...(keepOpenState === 'retained' ? ['Kept open after it finishes'] : []),
+            recoveryCommand
+              ? `Inspect this delivery with ${recoveryCommand}.`
+              : 'Use orchestration send to give this worker further work.'
+          ].join('\n')
       )
+      reportExplicitKeepOpenFailure(flags.has('keep-open'), keepOpenState, plan.dispatchId)
       return
     }
     if (result.result.state !== 'ready') {
@@ -174,22 +206,28 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     } else {
       printOrchestrationResult(renderedResult, json, WORKER_START_VIEW)
     }
-    // Only an explicit --keep-open fails the start; a new workspace's default is best effort.
-    if (flags.has('keep-open') && keepOpenState && keepOpenState !== 'retained') {
-      const dispatchId = result.result.dispatchId
-      // The worker runs either way, so the next step never starts it again.
-      const verb =
-        keepOpenState === 'already_released'
-          ? 'worker-read'
-          : keepOpenState.startsWith('release_') || keepOpenState === 'no_owned_resource'
-            ? 'worker-show'
-            : 'worker-keep-open'
-      reportOrchestrationFailure({
-        code: 'not_kept_open',
-        message: `${dispatchId} started but was not kept open (${keepOpenState}). Run ${renderOrchestrationArgv(['orchestration', verb, '--dispatch', dispatchId])}.`
-      })
-    }
+    reportExplicitKeepOpenFailure(flags.has('keep-open'), keepOpenState, result.result.dispatchId)
   }
+}
+
+function reportExplicitKeepOpenFailure(
+  explicit: boolean,
+  state: string | undefined,
+  dispatchId: string
+): void {
+  if (!explicit || !state || state === 'retained') {
+    return
+  }
+  const verb =
+    state === 'already_released'
+      ? 'worker-read'
+      : state.startsWith('release_') || state === 'no_owned_resource'
+        ? 'worker-show'
+        : 'worker-keep-open'
+  reportOrchestrationFailure({
+    code: 'not_kept_open',
+    message: `${dispatchId} could not be kept open (${state}). Run ${renderOrchestrationArgv(['orchestration', verb, '--dispatch', dispatchId])}.`
+  })
 }
 
 // Hosts that predate keepOpenByDefault keep every new-workspace worker open, its chat.

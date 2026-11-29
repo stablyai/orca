@@ -1,5 +1,8 @@
 import { getWorkspaceAttachments } from '../../shared/workspace-attachments/workspace-attachments'
-import { normalizeGitRemoteUrl } from '../../shared/git/remotes/git-remote-identity'
+import {
+  normalizeGitRemoteUrl,
+  splitGitRemoteKey
+} from '../../shared/git/remotes/git-remote-identity'
 import { normalizeGitHubRemoteHost } from '../../shared/git/remotes/git-remote-host-alias'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { WorkspaceAttachment } from '../../shared/worktree/types'
@@ -65,11 +68,12 @@ export function selectBotTaskReference(
   if (selected && !linked.has(JSON.stringify(selected.query)) && linked.size) {
     throw new Error('The task URL does not match any task reference on this Item.')
   }
-  const issues = [...linked.values()].filter((ref) => ref.issue)
-  if (selected?.issue) {
+  if (selected) {
     return selected
   }
-  const candidates = issues.length ? issues : selected ? [selected] : [...linked.values()]
+  const references = [...linked.values()]
+  const issues = references.filter((ref) => ref.issue)
+  const candidates = issues.length ? issues : references
   if (candidates.length > 1) {
     throw new Error(
       'This Item has competing task references. Select the task with --task-reference.'
@@ -104,7 +108,8 @@ export function repoMatchesBotTaskProject(
         target
     )
   }
-  return normalizeGitRemoteUrl(remoteUrl)?.toLowerCase() === target
+  const sshRemote = splitGitRemoteKey(normalizeGitRemoteUrl(remoteUrl), normalizeGitHubRemoteHost)
+  return !!sshRemote && `${sshRemote.host}/${sshRemote.tail}` === target
 }
 
 export function workspaceMatchesBotTask(
