@@ -6,11 +6,10 @@ import type {
 } from '../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import {
   readBrowserMemorySaverPolicy,
-  type BrowserMemorySaverGlobalSettings,
   type BrowserMemorySaverPolicy
 } from '../../../shared/browser/guest-lifecycle/browser-memory-saver'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { getSystemAwakeClock } from '../../power/awake-clock'
+import { isSystemMemoryCritical } from '../../memory/system-memory-pressure'
 import {
   getSystemPowerState,
   subscribeSystemPowerLifecycle
@@ -26,14 +25,22 @@ type Episode = {
   /** Awake-clock time the page went hidden; the deadline follows the live Memory Saver hours. */
   hiddenAt: number | null
   consumed: boolean
+  /** Sent because system memory ran critically low, before its Memory Saver hours were up. */
+  urgent: boolean
   send: (request: BrowserGuestIdleDiscardRequest) => void
 }
+
+// Chromium's urgent discarding: under critical memory pressure, free the least recently seen
+// page hidden at least 10 minutes, one at a time, re-checking every 5 seconds.
+const URGENT_HIDDEN_MS = 10 * 60_000
+const URGENT_POLL_MS = 5_000
 
 /** Clock injection keeps policy tests independent of wall time and shared clock heuristics. */
 export function createBrowserPageIdleDiscard(sources: {
   now: () => number
   awake: () => boolean
   subscribe: (changed: () => void) => () => void
+  memoryCritical: () => boolean
 }) {
   const pages = new Map<string, Episode>()
   // Keyed by hiddenAt: one shared idle offset keeps the order, so changing the hours re-keys nothing.
@@ -41,6 +48,7 @@ export function createBrowserPageIdleDiscard(sources: {
   const pending = new Map<number, { episode: Episode | undefined; retired: boolean }>()
   let policy = readBrowserMemorySaverPolicy(null)
   let timer: ReturnType<typeof setTimeout> | undefined
+  let urgentTimer: ReturnType<typeof setTimeout> | undefined
   const index = (pageId: string, episode: Episode): void => {
     if (
       episode.visibilityKnown &&
@@ -57,12 +65,41 @@ export function createBrowserPageIdleDiscard(sources: {
   const schedule = (): void => {
     clearTimeout(timer)
     timer = undefined
+    clearTimeout(urgentTimer)
+    urgentTimer = undefined
     const next = deadlines.peek()
-    if (!next || !policy.enabled || !sources.awake() || pending.size >= 4) {
+    if (!next || !policy.enabled || !sources.awake()) {
       return
     }
-    timer = setTimeout(pump, Math.max(0, next.key + policy.idleMs - sources.now()))
-    timer.unref?.()
+    const now = sources.now()
+    if (pending.size === 0) {
+      // Waits until the oldest hidden page could be freed urgently, so pages seen recently cost no polling.
+      urgentTimer = setTimeout(
+        urgentPump,
+        Math.max(URGENT_POLL_MS, next.key + URGENT_HIDDEN_MS - now)
+      )
+      urgentTimer.unref?.()
+    }
+    if (pending.size < 4) {
+      timer = setTimeout(pump, Math.max(0, next.key + policy.idleMs - now))
+      timer.unref?.()
+    }
+  }
+  const dispatch = (pageId: string, episode: Episode, urgent: boolean): void => {
+    episode.consumed = true
+    episode.urgent = urgent
+    pending.set(episode.guestId, { episode, retired: false })
+    try {
+      episode.send({
+        browserPageId: pageId,
+        webContentsId: episode.guestId,
+        generation: episode.generation,
+        visible: false,
+        policyToken: { rendererId: episode.rendererId, generation: episode.generation }
+      })
+    } catch {
+      pending.delete(episode.guestId)
+    }
   }
   const pump = (): void => {
     timer = undefined
@@ -74,21 +111,24 @@ export function createBrowserPageIdleDiscard(sources: {
           break
         }
         deadlines.pop()
-        const episode = next.entry
-        episode.consumed = true
-        pending.set(episode.guestId, { episode, retired: false })
-        try {
-          episode.send({
-            browserPageId: next.pageId,
-            webContentsId: episode.guestId,
-            generation: episode.generation,
-            visible: false,
-            policyToken: { rendererId: episode.rendererId, generation: episode.generation }
-          })
-        } catch {
-          pending.delete(episode.guestId)
-        }
+        dispatch(next.pageId, next.entry, false)
       }
+    }
+    schedule()
+  }
+  const urgentPump = (): void => {
+    urgentTimer = undefined
+    const next = deadlines.peek()
+    if (
+      next &&
+      pending.size === 0 &&
+      policy.enabled &&
+      sources.awake() &&
+      next.key + URGENT_HIDDEN_MS <= sources.now() &&
+      sources.memoryCritical()
+    ) {
+      deadlines.pop()
+      dispatch(next.pageId, next.entry, true)
     }
     schedule()
   }
@@ -157,6 +197,7 @@ export function createBrowserPageIdleDiscard(sources: {
             ? sources.now()
             : null,
         consumed: sameVisibility && previous?.consumed === true,
+        urgent: false,
         send
       }
       pages.set(report.browserPageId, episode)
@@ -175,9 +216,11 @@ export function createBrowserPageIdleDiscard(sources: {
       ) {
         return false
       }
-      if (!policy.enabled || !sources.awake() || sources.now() < episode.hiddenAt + policy.idleMs) {
+      const waitMs = episode.urgent ? URGENT_HIDDEN_MS : policy.idleMs
+      if (!policy.enabled || !sources.awake() || sources.now() < episode.hiddenAt + waitMs) {
         removeRequest(episode)
         episode.consumed = false
+        episode.urgent = false
         index(pageId, episode)
         schedule()
         return false
@@ -246,6 +289,7 @@ export function createBrowserPageIdleDiscard(sources: {
     dispose(): void {
       unsubscribe()
       clearTimeout(timer)
+      clearTimeout(urgentTimer)
       pages.clear()
       deadlines.clear()
       pending.clear()
@@ -261,25 +305,7 @@ export function getBrowserPageIdleDiscard(): ReturnType<typeof createBrowserPage
     subscribe: (changed) => {
       getSystemAwakeClock()
       return subscribeSystemPowerLifecycle({ onSuspend: changed, onResume: changed })
-    }
+    },
+    memoryCritical: () => isSystemMemoryCritical()
   }))
-}
-
-export type BrowserMemorySaverSettingsSource = {
-  getSettings: () => BrowserMemorySaverGlobalSettings | undefined
-  onSettingsChanged?: (listener: (updates: Partial<GlobalSettings>) => void) => () => void
-}
-
-let stopMemorySaverSync: (() => void) | undefined
-/** Applies Settings > Browser > Memory Saver now and on every change, without a restart. */
-export function syncBrowserMemorySaverPolicy(store: BrowserMemorySaverSettingsSource): void {
-  stopMemorySaverSync?.()
-  const apply = (): void =>
-    getBrowserPageIdleDiscard().configure(readBrowserMemorySaverPolicy(store.getSettings()))
-  apply()
-  stopMemorySaverSync = store.onSettingsChanged?.((updates) => {
-    if ('browserGuestWorktreeRetentionBudget' in updates || 'browserMemorySaverHours' in updates) {
-      apply()
-    }
-  })
 }
