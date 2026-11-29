@@ -54,6 +54,8 @@ export function createNativeChatRestartStore(target: RuntimeClientTarget) {
       starter?: ResumeRunStarter,
       took?: Parameters<typeof occurrence.continueNativeChatRestartOffer>[2]
     ) => occurrence.continueNativeChatRestartOffer(ids, starter, took),
+    startNativeChatRestartContinue: (ids: readonly string[]) =>
+      !disposed && occurrence.startNativeChatRestartContinue(ids),
     dismissNativeChatRestartOffer: (ids?: readonly string[]) =>
       occurrence.dismissNativeChatRestartOffer(ids),
     readNativeChatRestartOffer: () => occurrence.readNativeChatRestartOffer(),
