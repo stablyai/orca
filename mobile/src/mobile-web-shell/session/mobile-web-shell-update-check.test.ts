@@ -463,6 +463,27 @@ describe('one emission point for follow-up and re-arm', () => {
     driver.send({ type: 'gates-changed', gates: { ...OPEN, hostCapabilities: [] } })
     expect(driver.session.state.kind).toBe('wall')
     expect(driver.session.resumeCheckDue).toBe(false)
+    // Recovery: the host is fixed and Try again re-enters; the replacement reads exactly once.
+    driver.send({ type: 'gates-changed', gates: OPEN })
+    driver.send({ type: 'retry-pressed' })
+    driver.send({
+      type: 'cache-read',
+      flow: driver.session.flow,
+      generation: cachedGeneration(),
+      resolution: 'resolved',
+      incident: null
+    })
+    const reads = driver.reads()
+    activateCache(driver, BUILD_A, 'page-2')
+    expect(driver.session.state.kind).toBe('ready')
+    expect(driver.reads()).toBe(reads + 1)
+    expect(driver.session.resumeCheckDue).toBe(false)
+    driver.send({
+      type: 'manifest-read',
+      check: driver.checkId(),
+      manifest: manifestFacts(BUILD_A)
+    })
+    expect(driver.reads()).toBe(reads + 1)
   })
 
   it('T-D33b: a replacement whose gates never open reads nothing until they do', () => {

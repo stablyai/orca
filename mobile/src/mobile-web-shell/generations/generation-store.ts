@@ -14,17 +14,16 @@ import {
 } from './generation-active-read'
 import { createGenerationCommit } from './generation-commit'
 import { createOrphanStages } from './generation-orphan-stages'
+import { sweepStagingRoots } from './generation-sweep'
 import { adoptLegacyRoot } from './generation-legacy-root'
 import { MANIFEST_FILE_NAME } from './generation-asset-path'
-import { readWaitingStage } from './generation-manifest-read'
 import { keepingAssets } from './generation-kept-assets'
 import { reusableAssetsOf, reusableAssetsOfHosts } from './generation-reuse'
 import { stagingAssetsOf } from './generation-staging-assets'
 import type { GenerationFileSystem } from './generation-store-file-system'
 import {
   GENERATIONS_DIRECTORY_NAME,
-  listActivatedGenerationHosts,
-  listGenerationHostDirectories
+  listActivatedGenerationHosts
 } from './generation-host-directories'
 import { deriveHostCacheKey, isHostCacheKey } from './host-cache-key'
 import type { MobileWebShellUpdateFailure } from '../update-recovery/mobile-web-shell-update-failure'
@@ -74,7 +73,8 @@ export type GenerationStore = {
   ): Promise<StagedGeneration>
   commitGeneration(staged: StagedGeneration): Promise<ActiveGeneration>
   // Commit later: the next readActiveGeneration for this host with no readers commits it, because commit deletes the old build.
-  deferCommit(staged: StagedGeneration): void
+  // Resolves once the stage waits, so a claim released after it sees the stage.
+  deferCommit(staged: StagedGeneration): Promise<void>
   // A mounted page reading this host's active build; release when it stops reading it.
   holdGeneration: ReturnType<typeof createDeferredCommits>['hold']
   // May this page fetch the build for a deferred commit, after any page already fetching it.
@@ -119,9 +119,18 @@ export function createGenerationStore(options: {
 
   async function dropHostTree(hostKey: string): Promise<void> {
     activeMemo.delete(hostKey)
-    deferred.drop(hostKey)
-    await options.beforeHostFilesDeleted?.(hostKey)
-    await fs.delete(hostRoot(hostKey))
+    const waiting = deferred.drop(hostKey)
+    try {
+      await options.beforeHostFilesDeleted?.(hostKey)
+      await fs.delete(hostRoot(hostKey))
+    } catch (error) {
+      // Custody outlives a failed delete: the waiting stage and whatever tmp still holds stay guarded.
+      if (waiting !== null) {
+        orphans.note(hostKey, waiting.directory)
+      }
+      orphans.noteUnknownRoot(hostKey, stagingRoot(hostKey))
+      throw error
+    }
     // Every stage under the host went with it.
     orphans.forget(hostKey)
   }
@@ -258,23 +267,11 @@ export function createGenerationStore(options: {
     if (swept) {
       return
     }
-    // Interrupted downloads may belong to a host this launch never opens, so visit every host's tmp tree.
-    for (const host of await listGenerationHostDirectories(fs)) {
-      // Unreadable (undefined) is not corrupt: leave that tree for a later launch rather than fail every read.
-      const waiting = await readWaitingStage(fs, host.name, stagingRoot(host.name)).catch(
-        () => undefined
-      )
-      if (waiting === null) {
-        // A root left behind could hold a stage a later launch adopts; remember its stages instead of failing the read.
-        await fs
-          .delete(stagingRoot(host.name))
-          .catch(() => orphans.noteRoot(host.name, stagingRoot(host.name)))
-      } else if (waiting !== undefined) {
-        // Deferred commits live in memory and a page is often open when the app dies, so the next open commits the stage instead.
-        issuedHandles.add(waiting)
-        deferred.defer(waiting)
-      }
-    }
+    await sweepStagingRoots(fs, stagingRoot, orphans, (waiting) => {
+      // Deferred commits live in memory and a page is often open when the app dies, so the next open commits the stage instead.
+      issuedHandles.add(waiting)
+      deferred.defer(waiting)
+    })
     swept = true
   }
 
@@ -314,12 +311,14 @@ export function createGenerationStore(options: {
     stageGeneration: (hostKey, result, signal, reusable) =>
       serialize(() => stage(hostKey, result, signal, reusable)),
     commitGeneration: (staged) => serialize(() => commitOrClean(staged)),
-    deferCommit: (staged) => {
-      const replaced = deferred.defer(requireIssuedHandle(staged))
-      if (replaced !== null) {
-        void serialize(() => orphans.retire(replaced.hostKey, replaced.directory))
-      }
-    },
+    // Queued like a commit, so a waiting stage never changes while a commit holds its activation interval.
+    deferCommit: (staged) =>
+      serialize(async () => {
+        const replaced = deferred.defer(requireIssuedHandle(staged))
+        if (replaced !== null) {
+          await orphans.retire(replaced.hostKey, replaced.directory)
+        }
+      }),
     holdGeneration: deferred.hold,
     claimUpdate: deferred.claim,
     abortStagedGeneration: (staged) =>

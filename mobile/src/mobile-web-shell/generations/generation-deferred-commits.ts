@@ -56,6 +56,8 @@ export type DeferredCommits = {
   claim(hostKey: string, buildId: string): Promise<UpdateClaim>
   // Forgets the stage waiting for this host, and returns it.
   drop(hostKey: string): StagedGeneration | null
+  // The stage waiting for this host, left in place.
+  waitingFor(hostKey: string): StagedGeneration | null
   // At most one per host; a newer failure replaces the older one. Stage cleanup never retires one.
   noteIncident(hostKey: string, failedBuildId: string): CommitIncident
   incident(hostKey: string): CommitIncident | null
@@ -181,6 +183,7 @@ export function createDeferredCommits(): DeferredCommits {
       }
     },
     drop,
+    waitingFor: (hostKey) => waiting.get(hostKey) ?? null,
     noteIncident: (hostKey, failedBuildId) => {
       const noted = { id: ++incidentSeq, failedBuildId }
       incidents.set(hostKey, noted)

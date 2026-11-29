@@ -62,7 +62,7 @@ export function createGenerationCommit(deps: CommitDeps) {
       return active
     }
     // Leave a legitimate waiting stage in place while an earlier orphan already refuses this build.
-    await orphans.requireNone(staged)
+    await orphans.requireNone(staged, deferred.waitingFor(hostKey)?.directory ?? null)
     // Any other stage waiting for this host is older than the build committed now.
     const waiting = deferred.drop(hostKey)
     if (waiting !== null && waiting.directory !== staged.directory) {
@@ -105,15 +105,18 @@ export function createGenerationCommit(deps: CommitDeps) {
   }
 
   // A failed reuse cleanup counts as committed; any other failure keeps the old build.
+  // A refused or failed foreground stage is retired before the original error surfaces: left whole in
+  // tmp, a later launch would adopt it, possibly over a build committed in between.
   async function commitOrClean(staged: StagedGeneration): Promise<ActiveGeneration> {
+    deps.requireIssuedHandle(staged)
     try {
       return await commit(staged)
     } catch (error) {
-      if (!(error instanceof StageCleanupAfterActivationError)) {
-        throw error
-      }
       await orphans.retire(staged.hostKey, staged.directory)
-      return error.active
+      if (error instanceof StageCleanupAfterActivationError) {
+        return error.active
+      }
+      throw error
     }
   }
 

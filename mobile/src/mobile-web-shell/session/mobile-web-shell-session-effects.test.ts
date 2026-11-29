@@ -50,7 +50,7 @@ const staged: StagedGeneration = {
 }
 
 function fakeStore(claim: () => Promise<UpdateClaim>) {
-  const deferCommit = vi.fn()
+  const deferCommit = vi.fn(async () => {})
   const store = {
     claimUpdate: vi.fn(claim),
     openReusableAssets: vi.fn(async () => undefined),

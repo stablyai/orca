@@ -10,18 +10,30 @@ export type OrphanStages = {
   // Delete a stage whose role ended: one attempt, and a failure is remembered rather than retried.
   retire(hostKey: string, directory: string): Promise<boolean>
   note(hostKey: string, directory: string): void
-  // Read-only: one existence check per remembered orphan, none when there are none.
-  requireNone(staged: StagedGeneration): Promise<void>
+  // Read-only: one existence check per remembered orphan, none when there are none. A host whose
+  // staging root could not be enumerated lists it first; a listing that still fails refuses.
+  // `waiting` names the legitimate waiting stage, which the commit retires itself.
+  requireNone(staged: StagedGeneration, waiting?: string | null): Promise<void>
   // A staging root that could not be deleted leaves each of its stages behind.
   noteRoot(hostKey: string, root: string): Promise<void>
-  // The directory, or the host's whole tree, was deleted.
+  // A staging root whose contents are unknown: never inferred empty.
+  noteUnknownRoot(hostKey: string, root: string): void
+  // The directory, or the host's whole tree, was verifiably deleted.
   forget(hostKey: string, directory?: string): void
 }
 
 export function createOrphanStages(fs: GenerationFileSystem): OrphanStages {
   const orphans = new Map<string, Set<string>>()
+  const unknownRoots = new Map<string, string>()
   const note = (hostKey: string, directory: string): void => {
     orphans.set(hostKey, (orphans.get(hostKey) ?? new Set<string>()).add(directory))
+  }
+  const enumerate = async (hostKey: string, root: string): Promise<void> => {
+    for (const entry of await fs.list(root)) {
+      if (entry.isDirectory) {
+        note(hostKey, joinUri(root, entry.name))
+      }
+    }
   }
   return {
     note,
@@ -34,11 +46,18 @@ export function createOrphanStages(fs: GenerationFileSystem): OrphanStages {
         return false
       }
     },
-    requireNone: async (staged) => {
+    requireNone: async (staged, waiting = null) => {
+      const unknownRoot = unknownRoots.get(staged.hostKey)
+      if (unknownRoot !== undefined) {
+        // Only an enumeration that succeeds resolves the host; its stages become orphans to check.
+        await enumerate(staged.hostKey, unknownRoot)
+        unknownRoots.delete(staged.hostKey)
+      }
       const remaining = orphans.get(staged.hostKey)
       if (remaining === undefined) {
         return
       }
+      let blocking = 0
       for (const directory of Array.from(remaining)) {
         // The stage being committed moves out of tmp, so it cannot be adopted later.
         if (
@@ -46,10 +65,14 @@ export function createOrphanStages(fs: GenerationFileSystem): OrphanStages {
           !(await fs.fileExists(joinUri(directory, MANIFEST_FILE_NAME)))
         ) {
           remaining.delete(directory)
+        } else if (directory !== waiting) {
+          blocking += 1
         }
       }
       if (remaining.size === 0) {
         orphans.delete(staged.hostKey)
+      }
+      if (blocking === 0) {
         return
       }
       throw new Error(
@@ -57,15 +80,15 @@ export function createOrphanStages(fs: GenerationFileSystem): OrphanStages {
       )
     },
     noteRoot: async (hostKey, root) => {
-      for (const entry of await fs.list(root).catch(() => [])) {
-        if (entry.isDirectory) {
-          note(hostKey, joinUri(root, entry.name))
-        }
-      }
+      await enumerate(hostKey, root).catch(() => unknownRoots.set(hostKey, root))
+    },
+    noteUnknownRoot: (hostKey, root) => {
+      unknownRoots.set(hostKey, root)
     },
     forget: (hostKey, directory) => {
       if (directory === undefined) {
         orphans.delete(hostKey)
+        unknownRoots.delete(hostKey)
       } else {
         orphans.get(hostKey)?.delete(directory)
       }

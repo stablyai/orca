@@ -97,7 +97,7 @@ async function commitActive(store: GenerationStore, label: string) {
 
 async function deferStage(store: GenerationStore, label: string) {
   const staged = await store.stageGeneration(KEY, build(label))
-  store.deferCommit(staged)
+  await store.deferCommit(staged)
   return staged
 }
 
@@ -188,6 +188,19 @@ describe('a failed deferred commit', () => {
       incident: { failedBuildId: idOf('B') }
     })
     expect((await failures(store))[0]).toMatchObject({ savedVersion: 'unknown' })
+  })
+
+  it('T-D42d: an actual failed deferred commit still reads the active tree once', async () => {
+    const disk = createFakeGenerationFileSystem()
+    const first = setup(disk)
+    await commitActive(first.store, 'A')
+    await first.store.stageGeneration(KEY, build('B'))
+    const { harness, store } = setup(disk)
+    harness.hide(at(`tmp/${idOf('B')}/manifest.json`))
+    const read = await store.readShellGeneration(HOST)
+    expect(read).toMatchObject({ incident: { failedBuildId: idOf('B') } })
+    expect(harness.count('readText', activeManifest('A'))).toBe(1)
+    expect(await failures(store)).toHaveLength(1)
   })
 
   it('T-D42d: one active read per open', async () => {
@@ -425,11 +438,17 @@ describe('no replayable stage (C1–C3)', () => {
     await expect(store.commitGeneration(staged)).rejects.toThrow(/could not be removed/)
     expect(disk.paths()).toContain(`${KEY}/generations/${idOf('X')}/manifest.json`)
     hold.release()
-    // A restart finds two stages, adopts neither, and X stays.
+    // B's refused stage was retired, so A is the sole stage a restart can adopt.
+    const stages = disk
+      .paths()
+      .filter((path) => path.startsWith(`${KEY}/tmp/`) && path.endsWith('manifest.json'))
+    expect(stages).toEqual([`${KEY}/tmp/${idOf('A')}/manifest.json`])
+    // A was legitimately waiting before B was attempted and B never activated, so adopting A replays nothing.
     const restarted = setup(disk)
     expect(await restarted.store.readShellGeneration(HOST)).toMatchObject({
-      active: { buildId: idOf('X') }
+      active: { buildId: idOf('A') }
     })
+    expect(disk.paths().some((path) => path.includes(idOf('B')))).toBe(false)
   })
 
   it('C3: a sweep root that cannot be deleted is swallowed and remembered; the guard checks each orphan once per new commit', async () => {
@@ -477,5 +496,206 @@ describe('no replayable stage (C1–C3)', () => {
     expect(await store.claimUpdate(KEY, idOf('W'))).toEqual({ kind: 'already-staged' })
     expect(harness.count('delete', stageDir('W')) - deletesBefore).toBe(0)
     hold.release()
+  })
+})
+
+describe('C1 custody findings', () => {
+  const tmpStages = (disk: FakeGenerationFileSystem) =>
+    disk
+      .paths()
+      .filter((path) => path.startsWith(`${KEY}/tmp/`) && path.endsWith('manifest.json'))
+      .sort()
+
+  it('C1-1: a staging root the sweep could not list refuses new builds until listed, and A alone replays only over its own predecessor', async () => {
+    const disk = createFakeGenerationFileSystem()
+    const first = setup(disk)
+    await commitActive(first.store, 'X')
+    await first.store.stageGeneration(KEY, build('A'))
+    const { harness, store } = setup(disk)
+    harness.fail('list', (uri) => uri === at('tmp'))
+    // The read itself still answers; the unreadable root is not inferred empty.
+    expect(await store.readShellGeneration(HOST)).toMatchObject({ active: { buildId: idOf('X') } })
+    let staged = await store.stageGeneration(KEY, build('B'))
+    await expect(store.commitGeneration(staged)).rejects.toThrow('simulated list failure')
+    harness.fail('list', null)
+    staged = await store.stageGeneration(KEY, build('B'))
+    await expect(store.commitGeneration(staged)).rejects.toThrow(/could not be removed/)
+    expect(tmpStages(disk)).toEqual([`${KEY}/tmp/${idOf('A')}/manifest.json`])
+    const restarted = setup(disk)
+    expect(await restarted.store.readShellGeneration(HOST)).toMatchObject({
+      active: { buildId: idOf('A') }
+    })
+  })
+
+  it('C1-1 / C1-4: a root delete that fails and a listing that then fails keep the host unresolved', async () => {
+    const disk = createFakeGenerationFileSystem()
+    const first = setup(disk)
+    await commitActive(first.store, 'X')
+    await first.store.stageGeneration(KEY, build('A'))
+    await first.store.stageGeneration(KEY, build('B'))
+    const { harness, store } = setup(disk)
+    harness.fail('delete', (uri) => uri === at('tmp'))
+    let lists = 0
+    // The sweep's own listing passes (two stages, so none is adopted); the listing after the failed delete fails.
+    harness.fail('list', (uri) => uri === at('tmp') && ++lists === 2)
+    expect(await store.readShellGeneration(HOST)).toMatchObject({ active: { buildId: idOf('X') } })
+    harness.fail('delete', null)
+    await expect(commitActive(store, 'C')).rejects.toThrow(/could not be removed/)
+    await disk.delete(at(`tmp/${idOf('A')}`))
+    await disk.delete(at(`tmp/${idOf('B')}`))
+    expect((await commitActive(store, 'D')).buildId).toBe(idOf('D'))
+  })
+
+  it('C1-2: a failed foreground commit retires its stage and rethrows the original error; nothing replays later', async () => {
+    const disk = createFakeGenerationFileSystem()
+    const { harness, store } = setup(disk)
+    await commitActive(store, 'A')
+    harness.fail('moveDirectory', () => true)
+    const failing = await store.stageGeneration(KEY, build('B'))
+    await expect(store.commitGeneration(failing)).rejects.toThrow('simulated moveDirectory failure')
+    harness.fail('moveDirectory', null)
+    expect(tmpStages(disk)).toEqual([])
+    expect((await commitActive(store, 'C')).buildId).toBe(idOf('C'))
+    const restarted = setup(disk)
+    expect(await restarted.store.readShellGeneration(HOST)).toMatchObject({
+      active: { buildId: idOf('C') },
+      incident: null
+    })
+    expect(await failures(restarted.store)).toEqual([])
+  })
+
+  it('C1-2: a moved source whose target lost its manifest still surfaces the original error', async () => {
+    const { disk, store } = setup()
+    await commitActive(store, 'A')
+    disk.loseContentsOnMove()
+    const staged = await store.stageGeneration(KEY, build('B'))
+    await expect(store.commitGeneration(staged)).rejects.toThrow(/did not carry its manifest/)
+    expect(tmpStages(disk)).toEqual([])
+  })
+
+  it('C1-2: a guard refusal retires the refused stage, and a failed retirement is remembered', async () => {
+    const { harness, store, disk } = setup()
+    await commitActive(store, 'X')
+    const aborted = await store.stageGeneration(KEY, build('O'))
+    harness.fail('delete', (uri) => uri === stageDir('O'))
+    await expect(store.abortStagedGeneration(aborted)).rejects.toThrow()
+    harness.fail('delete', null)
+    const refused = await store.stageGeneration(KEY, build('B'))
+    harness.fail('delete', (uri) => uri === stageDir('O') || uri === stageDir('B'))
+    await expect(store.commitGeneration(refused)).rejects.toThrow(/could not be removed/)
+    harness.fail('delete', null)
+    await disk.delete(stageDir('O'))
+    // B's failed retirement is itself an orphan, so C still waits for it.
+    await expect(commitActive(store, 'C')).rejects.toThrow(/could not be removed/)
+  })
+
+  it('C1-4: a foreground same-build reuse whose stage delete rejects returns the active build, one retry, no record', async () => {
+    const { harness, store } = setup()
+    await commitActive(store, 'A')
+    const again = await store.stageGeneration(KEY, build('A'))
+    harness.fail('delete', (uri) => uri === stageDir('A'))
+    const before = harness.count('delete', stageDir('A'))
+    expect((await store.commitGeneration(again)).buildId).toBe(idOf('A'))
+    expect(harness.count('delete', stageDir('A')) - before).toBe(2)
+    expect(await failures(store)).toEqual([])
+    harness.fail('delete', null)
+    // The leftover A refuses a new build while it is on disk.
+    await expect(commitActive(store, 'B')).rejects.toThrow(/could not be removed/)
+  })
+
+  it('C1-3: a stage deferred while a commit holds its activation waits for it and is not dropped by it', async () => {
+    const disk = createFakeGenerationFileSystem()
+    const harness = faulty(disk)
+    let gated = false
+    let reached: () => void = () => {}
+    let release: () => void = () => {}
+    const atGate = new Promise<void>((resolve) => (reached = resolve))
+    const opened = new Promise<void>((resolve) => (release = resolve))
+    // Block the commit before it drops the waiting stage: the window a replacement used to race into.
+    const fs: GenerationFileSystem = {
+      ...harness.fs,
+      list: async (uri) => {
+        if (gated && uri === at('generations')) {
+          gated = false
+          reached()
+          await opened
+        }
+        return harness.fs.list(uri)
+      }
+    }
+    const store = createGenerationStore({ fileSystem: fs })
+    await commitActive(store, 'A')
+    // The launch's one sweep runs at the first read, before anything stages, as in the app.
+    await store.readShellGeneration(HOST)
+    const hold = store.holdGeneration(KEY, {
+      swap: () => {},
+      askAgain: () => 0,
+      latestRound: () => 0
+    })
+    await deferStage(store, 'B')
+    const later = await store.stageGeneration(KEY, build('C'))
+    hold.release()
+    gated = true
+    const reading = store.readShellGeneration(HOST)
+    await atGate
+    const deferring = store.deferCommit(later)
+    release()
+    expect(await reading).toMatchObject({ active: { buildId: idOf('B') } })
+    await deferring
+    expect(await store.claimUpdate(KEY, idOf('C'))).toEqual({ kind: 'already-staged' })
+    expect(tmpStages(disk)).toEqual([`${KEY}/tmp/${idOf('C')}/manifest.json`])
+  })
+
+  it('C1-3: a replacement queued before a foreground commit retires the old stage before the commit activates', async () => {
+    const { disk, store } = setup()
+    await commitActive(store, 'X')
+    const hold = store.holdGeneration(KEY, {
+      swap: () => {},
+      askAgain: () => 0,
+      latestRound: () => 0
+    })
+    await deferStage(store, 'W')
+    const replacement = await store.stageGeneration(KEY, build('R'))
+    const foreground = await store.stageGeneration(KEY, build('F'))
+    const replaced = store.deferCommit(replacement)
+    const committed = store.commitGeneration(foreground)
+    await replaced
+    expect((await committed).buildId).toBe(idOf('F'))
+    // W went with the replacement, and R was dropped as older than F: no stage is left to adopt.
+    expect(tmpStages(disk)).toEqual([])
+    hold.release()
+  })
+
+  it('C1-3: a host-root delete that fails keeps the waiting stage in custody', async () => {
+    for (const failure of ['root', 'before'] as const) {
+      const disk = createFakeGenerationFileSystem()
+      const harness = faulty(disk)
+      const store = createGenerationStore({
+        fileSystem: harness.fs,
+        beforeHostFilesDeleted: async () => {
+          if (failure === 'before') {
+            throw new Error('spare drop failed')
+          }
+        }
+      })
+      await commitActive(store, 'X').catch(() => undefined)
+      const hold = store.holdGeneration(KEY, {
+        swap: () => {},
+        askAgain: () => 0,
+        latestRound: () => 0
+      })
+      await deferStage(store, 'W')
+      if (failure === 'root') {
+        harness.fail('delete', (uri) => uri === `${FAKE_GENERATION_ROOT}/${KEY}`)
+      }
+      await expect(store.deleteHostCache(KEY)).rejects.toThrow()
+      harness.fail('delete', null)
+      hold.release()
+      expect(tmpStages(disk)).toEqual([`${KEY}/tmp/${idOf('W')}/manifest.json`])
+      // The stage is no longer waiting, but it still refuses a new build while it is on disk.
+      expect(await store.claimUpdate(KEY, idOf('W'))).toMatchObject({ kind: 'claimed' })
+      const staged = await store.stageGeneration(KEY, build('N'))
+      await expect(store.commitGeneration(staged)).rejects.toThrow(/could not be removed/)
+    }
   })
 })

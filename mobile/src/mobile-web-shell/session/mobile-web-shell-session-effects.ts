@@ -156,7 +156,8 @@ export async function stageUpdate(
   const buildId = opened.manifest.buildId
   try {
     await fetchAndStage({ ...args, client, tag: { check } }, false, async (staged) => {
-      store.deferCommit(staged)
+      // Waiting before the claim is released, so a page waiting on this claim reads already-staged.
+      await store.deferCommit(staged)
       send({ type: 'update-staged', check, buildId })
     })
   } finally {
