@@ -97,9 +97,6 @@ const {
   verifyAppImageNodeRuntimeServesPty
 } = require('./scripts/desktop-distribution/linux/appimage-node-runtime.cjs')
 const {
-  signWindowsUninstallerViaSignPath
-} = require('./scripts/desktop-distribution/windows/windows-uninstaller-signing.cjs')
-const {
   buildMacShipItScheduling
 } = require('./scripts/desktop-distribution/macos/macos-shipit-scheduling.cjs')
 const {
@@ -652,13 +649,8 @@ module.exports = {
   },
   win: {
     executableName: desktopIdentity.productName,
-    // SignPath signs Windows installers after packaging, so set release publisherName explicitly.
-    // Unsigned dev channels omit it or updater signature checks reject dev updates and return to stable.
-    // Sign hook signs nothing: it relays transient NSIS uninstaller files to CI SignPath; unset relay env leaves local/dev builds inert.
-    signtoolOptions: {
-      sign: signWindowsUninstallerViaSignPath,
-      ...(isWinDevChannel ? {} : { publisherName: 'SignPath Foundation' })
-    },
+    // Kairo-owned identity; installation is unsigned until Studio Saelix authorizes signing.
+    signtoolOptions: isWinDevChannel ? {} : { publisherName: desktopIdentity.publisher },
     ...(isWinDevChannel ? { verifyUpdateCodeSignature: false } : {}),
     extraResources: [
       ...commonExtraResources,
@@ -675,9 +667,8 @@ module.exports = {
         from: `native/windows-cli-launcher/.build/${cliCommandName}-administrator-restart.exe`,
         to: `bin/${cliCommandName}-administrator-restart.exe`
       },
-      // Why resources/bin: SignPath signs every unsigned PE under win-unpacked, and the hook
-      // installer copies this signed file into ~/.kairo/agent-hooks (#20913). The packaged artifact
-      // keeps its upstream filename so already-installed hook registrations stay valid.
+      // Why resources/bin: the hook installer copies this file into ~/.kairo/agent-hooks (#20913).
+      // The packaged artifact keeps its upstream filename so installed hook registrations stay valid.
       {
         from: 'native/windows-agent-hook/.build/orca-agent-hook.exe',
         to: 'bin/orca-agent-hook.exe'

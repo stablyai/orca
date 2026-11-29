@@ -197,7 +197,7 @@ export class CodexManagedHomePath {
     }
     const markerPath = join(candidatePath, '.kairo-managed-home')
     if (!existsSync(markerPath)) {
-      throw new Error('Managed Codex home is missing Orca ownership marker.')
+      throw new Error('Managed Codex home is missing Kairo ownership marker.')
     }
     if (
       expectedAccountId !== undefined &&

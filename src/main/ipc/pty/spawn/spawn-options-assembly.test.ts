@@ -40,7 +40,7 @@ describe.skipIf(process.platform === 'win32')('root-host Claude spawn', () => {
     vi.spyOn(process, 'getuid').mockReturnValue(0)
     const root = await assemble()
     expect(root.spawnOptions.command).toBe('claude')
-    expect(root.spawnOptions.startupNotice).toContain('[orca]')
+    expect(root.spawnOptions.startupNotice).toContain('[kairo]')
     vi.spyOn(process, 'getuid').mockReturnValue(1000)
     const user = await assemble()
     expect(user.spawnOptions.command).toBe('claude --dangerously-skip-permissions')

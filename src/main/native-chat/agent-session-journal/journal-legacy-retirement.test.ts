@@ -276,7 +276,7 @@ it('keeps the original version of what both sides changed, then retires, with no
   await queued.launch('1.0.2').run()
   expect(companions(queued.filename)).toEqual([])
   expect(JSON.stringify(originals(queued.db, 'unopened').map((kept) => kept.queued))).toMatch(
-    /queued in the older Orca.*queued in a restored original|queued in a restored original.*queued in the older Orca/
+    /queued in the older Kairo.*queued in a restored original|queued in a restored original.*queued in the older Kairo/
   )
 
   // Where both sides already agree, nothing extra is kept.

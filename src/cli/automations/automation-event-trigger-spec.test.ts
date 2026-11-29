@@ -266,14 +266,14 @@ describe('--on trigger specs', () => {
       "This computer isn't signed in to Orca Cloud, and Slack, GitHub, Linear and webhook events reach Scout through Orca Cloud"
     )
     expect(older).toContain(
-      'On a server with no Orca window, `kairo auth login` on it signs it in.'
+      'On a server with no Kairo window, `kairo auth login` on it signs it in.'
     )
     const server = formatAutomationTriggerOptions(undefined, {
       name: 'Scout',
       cloudSignedOut: true,
       signInServer: 'box1'
     })
-    expect(server).toContain("This Orca server (box1) isn't signed in to Orca Cloud")
+    expect(server).toContain("This Kairo server (box1) isn't signed in to Orca Cloud")
     expect(server).toContain('`kairo auth login` in a terminal on box1')
   })
 })

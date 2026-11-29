@@ -15,7 +15,6 @@
     "timings": {
       "config/scripts/diagnostics/terminal-transcripts/pty-transcript-secret-scan.test.mjs": 188,
       "config/scripts/worktree-storage/reclaim-worktree-generated-files.test.mjs": 3376,
-      "config/scripts/release/javascript-artifacts/release-javascript-parity.test.mjs": 88,
       "config/scripts/artifact-storage/atomic-publication/shared-tree-publish.test.mjs": 63,
       "src/main/acp/transport/acp-json-rpc-peer.test.ts": 195,
       "src/main/agent-hooks/installation/testing/installer-contract.test.ts": 264,

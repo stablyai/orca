@@ -28,7 +28,7 @@ describe('capAnswer closing an open code block', () => {
   })
 
   it('opens no block for a line of inline code that starts with backticks', () => {
-    const capped = capAnswer(`\`\`\`code\`\`\` text\n${'word '.repeat(400)}`, 600)
+    const capped = capAnswer(`\`\`\`code\`\`\` text\n${'word '.repeat(400)}`, 601)
     expect(capped.endsWith(`word\n\n${NOTE}`)).toBe(true)
   })
 
@@ -53,7 +53,7 @@ describe('answerFor', () => {
     const cut = answerFor(reply, new Set())
     expect(cut).toMatchObject({ kind: 'reply', answerDeliveryId: 'd1' })
     expect(cut.kind === 'reply' && cut.prose).toBe(
-      `${'a'.repeat(8_137)}\n\n_… cut short here. The full answer is in Kairo._`
+      `${'a'.repeat(8_136)}\n\n_… cut short here. The full answer is in Kairo._`
     )
   })
 })

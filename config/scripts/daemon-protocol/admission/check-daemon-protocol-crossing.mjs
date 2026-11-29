@@ -10,7 +10,10 @@ import {
   crossingRequirements,
   parseDaemonProtocolFacts
 } from '../schema-facts/daemon-protocol-facts.mjs'
-import { selectLatestStableReleaseTag } from '../../release/versioning/stable-release-tags.mjs'
+import {
+  KAIRO_INITIAL_COMPATIBILITY_BASELINE,
+  selectLatestStableReleaseTag
+} from '../../release/versioning/stable-release-tags.mjs'
 import { readDaemonProtocolRevisionFacts } from '../schema-facts/daemon-protocol-revision-facts.mjs'
 
 // Same override the cross-version-wire harness honors, so both pair against one ref.
@@ -31,15 +34,9 @@ export function resolveReleaseRef(repoRoot, explicitRef, env = process.env) {
     return override
   }
   const tags = git(repoRoot, ['tag', '--list', 'v[0-9]*']).split('\n').filter(Boolean)
-  const latest = selectLatestStableReleaseTag(tags)
-  if (!latest) {
-    // Why: a shallow clone has no tags; passing here would silently skip the gate.
-    throw new Error(
-      `no stable release tags matching vX.Y.Z (saw ${tags.length} tag(s)). ` +
-        `Check out with fetch-depth: 0, or pass --release-ref / ${RELEASE_REF_ENV}.`
-    )
-  }
-  return latest
+  // Why: Kairo has no stable tags until its first release; the inherited last release commit keeps
+  // the upgrade gate real instead of skipping it. A shallow clone still fails below by missing the ref.
+  return selectLatestStableReleaseTag(tags) ?? KAIRO_INITIAL_COMPATIBILITY_BASELINE
 }
 
 /**

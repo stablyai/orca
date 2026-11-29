@@ -8,4 +8,4 @@ const ORCA_ENCODED_HOOK_LEAD =
   'JABQAHIAbwBnAHIAZQBzAHMAUAByAGUAZgBlAHIAZQBuAGMAZQA9ACcAUwBpAGwAZQBuAHQAbAB5AEMAbwBuAHQAaQBuAHUAZQAnADsA'
 
 /** Matches any Kairo-managed hook command in a settings file: script paths with either separator (JSON-escaped), the native .exe, encoded PowerShell. */
-export const CLAUDE_MANAGED_HOOK_COMMAND_PATTERN = String.raw`\.kairo.{1,2}agent-hooks|[\\/](?:Kairo|kairo)[\\/][^"'\r\n]*kairo-agent-hook\.exe|-EncodedCommand ${ORCA_ENCODED_HOOK_LEAD}`
+export const CLAUDE_MANAGED_HOOK_COMMAND_PATTERN = String.raw`\.kairo.{1,2}agent-hooks|[\\/](?:Kairo|kairo)[\\/][^"\r\n]*kairo-agent-hook\.exe|-EncodedCommand ${ORCA_ENCODED_HOOK_LEAD}`

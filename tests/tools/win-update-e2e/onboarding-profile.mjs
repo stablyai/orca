@@ -13,7 +13,7 @@ export function createSeededRepo(dir) {
   mkdirSync(dir, { recursive: true })
   const git = (...args) => execFileSync('git', args, { cwd: dir, stdio: 'ignore' })
   git('init', '-b', 'main')
-  git('config', 'user.email', 'win-update-e2e@orca.test')
+  git('config', 'user.email', 'win-update-e2e@kairo.test')
   git('config', 'user.name', 'win-update-e2e')
   writeFileSync(path.join(dir, 'README.md'), '# win-update-e2e fixture repo\n')
   git('add', '-A')

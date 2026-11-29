@@ -1,11 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { KAIRO_INITIAL_COMPATIBILITY_BASELINE } from '../../../../config/scripts/release/versioning/stable-release-tags.mjs'
 import {
   importReleaseCheckoutModule,
   materializeReleaseCheckout
 } from '../release-checkouts/release-checkout'
 
 // Pin the pre-change reader: renamed session rows written by a new build must survive rollback and further renames.
-const PRE_STACK_REF = 'v1.4.199'
+// Kairo keeps no v1.4.199 tag; the inherited v1.4.214 release commit is the immutable pre-Kairo reader.
+const PRE_STACK_REF = KAIRO_INITIAL_COMPATIBILITY_BASELINE
 const SUITE_TIMEOUT_MS = 180_000
 
 const OLD_ID = 'repo::/worktrees/before'
@@ -105,7 +107,7 @@ beforeAll(async () => {
 }, SUITE_TIMEOUT_MS)
 
 describe('cross-version worktree identity downgrade', () => {
-  it('DOWNGRADE: the old build reads new-build state without loss or throw', () => {
+  it('DOWNGRADE: the last release reads new-build state without loss or throw', () => {
     const state = persistedStateAfterRename()
     stackMigrate(state, OLD_ID, NEW_ID)
     // The rolled-back build must preserve rows it does not understand.
@@ -113,22 +115,21 @@ describe('cross-version worktree identity downgrade', () => {
     expect(rowsById(state)).toEqual({
       sleepingAgentSessionsByPaneKey: THIRD_ID,
       terminalSurfaceTombstonesByPaneKey: THIRD_ID,
-      // Old readers retain these new-build ids without repointing; downgrade must preserve them (#19955).
-      closedTerminalTabTombstonesByTabId: NEW_ID,
-      clientHostedBrowserCloseIntentsByEnvironment: NEW_ID
+      // v1.4.214 already migrated these row families, so the rollback repoints them too.
+      closedTerminalTabTombstonesByTabId: THIRD_ID,
+      clientHostedBrowserCloseIntentsByEnvironment: THIRD_ID
     })
   })
 
-  it('UPGRADE: the stack inherits, and does not resurrect, rows an old build stranded', () => {
+  it('UPGRADE: the stack carries rows the last release wrote to the new id', () => {
     const state = persistedStateAfterRename()
     preStackMigrate(state, OLD_ID, NEW_ID)
     stackMigrate(state, NEW_ID, THIRD_ID)
     expect(rowsById(state)).toEqual({
       sleepingAgentSessionsByPaneKey: THIRD_ID,
       terminalSurfaceTombstonesByPaneKey: THIRD_ID,
-      // These rows never reached the renamed id; new renames cannot repair ids already stranded on disk.
-      closedTerminalTabTombstonesByTabId: OLD_ID,
-      clientHostedBrowserCloseIntentsByEnvironment: OLD_ID
+      closedTerminalTabTombstonesByTabId: THIRD_ID,
+      clientHostedBrowserCloseIntentsByEnvironment: THIRD_ID
     })
   })
 

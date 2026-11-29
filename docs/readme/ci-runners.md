@@ -32,22 +32,18 @@ recently used entries first. Seed shared caches from `main`; avoid per-PR saves
 of large or single-use artifacts, and prefer the lookup-only and restore-only
 patterns in `.github/actions`.
 
-## Production signing
+## Release and signing are inactive
 
-SignPath requires every job in the signing workflow to use GitHub-hosted runners,
-including jobs inside reusable workflows. `release-cut.yml` runs template
-qualification, dependency security, and shared JavaScript compilation on
-GitHub-hosted runners.
+Kairo has no authorized publication or signing pipeline yet. The inherited Orca release,
+channel, Homebrew, R2 mirror, store-release, and SignPath workflows were removed rather
+than left able to publish to Orca-owned infrastructure. Do not add release credentials to
+CI until Studio Saelix explicitly authorizes a Kairo-owned release process.
 
-The production Mac build runs on Blacksmith in the separately dispatched
-`release-mac-build.yml`. Keep its exact-run identity checks and publication gates.
-Moving more production work to Blacksmith requires another isolated workflow;
-changing a runner label inside `release-cut.yml` breaks signing provenance.
+Linux packaging and operational smoke gates stay active on GitHub-hosted runners.
 
 ## Platform exceptions
 
-- Windows signing and its rehearsal stay on GitHub-hosted runners for SignPath provenance.
+- Windows source and package checks stay on GitHub-hosted runners; signing is not configured.
 - Linux libc qualification keeps its pinned manylinux and Alpine containers.
 
-Runner availability: <https://docs.blacksmith.sh/blacksmith-runners/overview>.
-Signing requirements: <https://docs.signpath.io/trusted-build-systems/github>.
+Runner availability: <https://docs.github.com/actions/using-github-hosted-runners>.

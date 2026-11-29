@@ -1,18 +1,19 @@
-// Identify run-as-node daemons by daemon-entry.js/--socket/--token, never Orca.exe image name.
+// Identify run-as-node daemons by daemon-entry.js/--socket/--token, never Kairo.exe image name.
 // Versioned PID files carry startedAtMs/entryPath/appVersion for cold-restore versus same-process survival evidence.
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { assertWin32 } from './platform-guard.mjs'
 import { runCommandSync } from './powershell-runner.mjs'
+import { PRODUCT_NAME } from './product-identity.mjs'
 
 const DAEMON_ENTRY_MARKER = 'daemon-entry.js'
 
-/** Default packaged userData root on Windows: %APPDATA%\Orca. */
+/** Default packaged userData root on Windows: %APPDATA%\Kairo. */
 export function defaultUserDataDir() {
   const appData =
     process.env.APPDATA ?? path.join(process.env.USERPROFILE ?? '', 'AppData', 'Roaming')
-  return path.join(appData, 'Orca')
+  return path.join(appData, PRODUCT_NAME)
 }
 
 // Scan command-line daemon markers; scope to this harness’s userData/token/socket substring to exclude unrelated profiles.

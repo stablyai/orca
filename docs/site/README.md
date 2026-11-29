@@ -104,43 +104,9 @@ deployment needs `basePath`, first move the route tree to an unprefixed
 
 ## Deploy (Vercel)
 
-1. Create a Vercel project with **Root Directory** unset (`.`). The workflow
-   invokes Vercel from `docs/site`, so that directory is already the deployment
-   root; setting it again would resolve `docs/site/docs/site`. Leave automatic
-   Git deployments disabled so this workflow remains the only deployment path.
-2. Framework preset: Next.js. This package's `engines.node` selects Node.js 24 for
-   Vercel builds and functions. `vercel.json` pins install (`pnpm install --frozen-lockfile`) and build (`pnpm build`) over the dashboard settings; this package has its own lockfile beside the root workspace.
-3. Set GitHub Actions secrets (required by the production deploy job):
-   - `VERCEL_TOKEN`
-   - `VERCEL_ORG_ID`
-   - `VERCEL_PROJECT_ID` (docs project, not the marketing site)
-4. Protect the `docs-production` GitHub environment with required reviewers and
-   custom deployment branch policies for `main` and `v*` tags. The release-cut
-   dispatch runs from `main`; the direct published-release fallback runs from a
-   stable tag, while the workflow still authorizes only exact stable tags.
-5. Prepare the three rewrites above in the `orca.dev` marketing project,
-   but leave them disabled until the docs deployment is verified. A Vercel
-   custom domain cannot delegate only `/docs` by itself; the default zone must
-   proxy both page/API/media requests and `/docs-static` assets. Keep the
-   marketing project's old docs routes available for rollback during the
-   transition; putting the proxy rules in `beforeFiles` ensures they win once
-   enabled.
-6. Deploy a stable desktop tag that contains `docs/site`, verify the docs
-   origin, then enable the marketing rewrites. Tags cut before this package was
-   added cannot bootstrap the docs project because production intentionally
-   checks out the tag's exact commit. Remove the old marketing docs routes in a
-   follow-up after the proxy is stable.
-
-`.github/workflows/docs.yml` runs credential-free checks for every pull request.
-It intentionally does not deploy PR previews: a PR-controlled build must not
-receive Vercel credentials. A maintainer can add a separate trusted preview
-workflow later. Production deploys only from an authorized stable desktop release: an exact
-`vX.Y.Z` tag, a published non-prerelease release, and the
-`github-actions[bot]` release author. Manual dispatch must run from the default
-branch and name an existing release that meets the same checks. Mobile,
-prerelease, draft, and human-authored releases are skipped. Fork pull requests
-remain build-only because GitHub does not expose deployment secrets to fork
-jobs.
+Kairo does not deploy docs to an Orca-owned Vercel project. The docs workflow only
+lints, typechecks, and builds the site. Do not add `VERCEL_TOKEN`, `VERCEL_ORG_ID`, or
+`VERCEL_PROJECT_ID`; a Kairo-owned deployment target needs explicit authorization first.
 
 ## Versioning
 

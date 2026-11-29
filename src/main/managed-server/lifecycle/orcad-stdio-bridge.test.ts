@@ -15,6 +15,8 @@ import { OrcadStdioBridgeBase64Encoder, OrcadStdioBridgeDecoder } from './orcad-
 import { spawnLocalBridgeChannel, startEchoServer } from './orcad-stdio-bridge-test-channel'
 import { ORCAD_WINDOWS_HOST_SCRIPT } from '../host-state/orcad-windows-host-script'
 
+import { RELAY_REMOTE_DIR } from '../install/remote-install-root'
+
 import type { RemoteCommandChannel } from '../install/remote-install-transport'
 
 const POSIX = process.platform !== 'win32'
@@ -63,7 +65,7 @@ async function roundTrip(
 function posixHome(withRuntime: boolean): string {
   const home = mkdtempSync(join(scratch, 'home-'))
   if (withRuntime) {
-    const bin = join(home, '.orca-remote', 'runtimes', 'node-abc', 'bin')
+    const bin = join(home, RELAY_REMOTE_DIR, 'runtimes', 'node-abc', 'bin')
     mkdirSync(bin, { recursive: true })
     symlinkSync(process.execPath, join(bin, 'node'))
   }
@@ -87,12 +89,12 @@ describe.runIf(POSIX)('the POSIX stdio bridge command', () => {
   it('runs on a machine home’s Node, skipping a store runtime that cannot start here', async () => {
     const home = posixHome(false)
     // Another machine's runtime on the shared home, e.g. built for another architecture.
-    const foreign = join(home, '.orca-remote', 'runtimes', 'node-abc', 'bin')
+    const foreign = join(home, RELAY_REMOTE_DIR, 'runtimes', 'node-abc', 'bin')
     mkdirSync(foreign, { recursive: true })
     writeFileSync(join(foreign, 'node'), '#!/bin/sh\nexit 126\n', {
       mode: 0o755
     })
-    const own = join(home, '.orca-remote', 'hosts', '0123456789abcdef', '.orca-remote')
+    const own = join(home, RELAY_REMOTE_DIR, 'hosts', '0123456789abcdef', RELAY_REMOTE_DIR)
     const bin = join(own, 'runtimes', 'node-def', 'bin')
     mkdirSync(bin, { recursive: true })
     symlinkSync(process.execPath, join(bin, 'node'))
