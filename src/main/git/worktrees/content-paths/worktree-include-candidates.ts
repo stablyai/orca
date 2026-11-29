@@ -96,15 +96,42 @@ async function walkDirectory(
     if (isDirectory) {
       await walkDirectory(context, childSegments, childIncluded, depth + 1, scope)
     } else if (childIncluded) {
+      if (child.isSymbolicLink() && (await isLinkWithExclusionsInside(context, childSegments))) {
+        continue
+      }
       scope.paths.push(childSegments.join('/'))
     }
   }
 }
 
+/** The copier follows a linked directory whole, so a link with exclusions beneath it cannot be honored. */
+async function isLinkWithExclusionsInside(
+  context: WalkContext,
+  segments: string[]
+): Promise<boolean> {
+  if (!mayNegateInside(context.rules, segments)) {
+    return false
+  }
+  try {
+    const stats = await lstat(join(context.repoPath, ...segments))
+    if (!stats.isSymbolicLink()) {
+      return false
+    }
+  } catch {
+    return false
+  }
+  console.warn(
+    `[worktree-include] Skipping symlink "${segments.join('/')}": exclusions inside a linked path cannot be applied`
+  )
+  return true
+}
+
 async function collectSeed(context: WalkContext, seed: Seed): Promise<string[]> {
   const included = isPathIncluded(context.rules, seed.segments, seed.isDirectory)
   if (!seed.isDirectory) {
-    return included ? [seed.segments.join('/')] : []
+    return included && !(await isLinkWithExclusionsInside(context, seed.segments))
+      ? [seed.segments.join('/')]
+      : []
   }
   const scope: WalkScope = { paths: [], incomplete: false }
   await walkDirectory(context, seed.segments, included, 0, scope)
