@@ -108,4 +108,14 @@ describe('mobile Cancel while the host has not answered its marker', () => {
     expect(await cancel(state('awaiting', []), true, request)).toBe(false)
     expect(request).not.toHaveBeenCalled()
   })
+
+  it("refuses while awaiting when the state it reads is another session's", async () => {
+    const request = vi.fn()
+    const foreign = {
+      ...state('awaiting'),
+      requestMarker: { ...marker, sessionId: 'session-other' }
+    }
+    expect(await cancel(foreign, true, request)).toBe(false)
+    expect(request).not.toHaveBeenCalled()
+  })
 })

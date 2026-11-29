@@ -37,6 +37,14 @@ function page(
       nextCursor: { epoch, sequence: items[0]?.sequence ?? 0 }
     },
     liveCursor: { epoch, sequence: newest },
+    // A current host lists what is still actionable; without it no retention could ever qualify.
+    actionablePromptIds: items
+      .filter(
+        (item) =>
+          (item.body.kind === 'approval' || item.body.kind === 'question') &&
+          item.body.resolution.state === 'pending'
+      )
+      .map((item) => item.itemId),
     hasOlder: false,
     hasNewer: false
   }
@@ -45,7 +53,7 @@ function page(
 function batch(
   sequence: number,
   currentRequests?: AgentSessionCurrentRequestsMarker,
-  extra: { fence?: number; items?: AgentJournalRenderItem[]; epoch?: string } = {}
+  extra: { fence?: number | null; items?: AgentJournalRenderItem[]; epoch?: string } = {}
 ): AgentSessionSubscribeEvent {
   return {
     type: 'batch',
@@ -56,7 +64,8 @@ function batch(
       removedItemIds: [],
       submissions: []
     },
-    ...(extra.fence !== undefined ? { fence: extra.fence } : {}),
+    // Current hosts state the fence on every frame; a test omits it explicitly with null.
+    ...(extra.fence === null ? {} : { fence: extra.fence ?? 1 }),
     ...(currentRequests ? { currentRequests } : {})
   }
 }

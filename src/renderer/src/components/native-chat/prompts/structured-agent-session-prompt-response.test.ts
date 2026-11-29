@@ -47,7 +47,7 @@ const marker = {
   version: 'v1'
 }
 /** History stands in: a marker the host has not answered, and the card still listed. */
-const awaiting = { items: [card], actionablePromptIds: ['a1'], requestMarker: marker }
+const awaiting = { epoch: 'e', items: [card], actionablePromptIds: ['a1'], requestMarker: marker }
 /** The host answered, still holding the card. */
 const answered = { ...awaiting, requestAuthority: marker, currentRequests: [card] }
 const read = (state: object) => () => state as typeof awaiting
@@ -122,6 +122,47 @@ describe('Cancel on a pending card', () => {
     support.promptCancel = async () => {
       state = { ...awaiting, items: [{ ...card, revision: 2 }] }
       return true
+    }
+    const { value, mutate } = action()
+    expect(
+      await cancelStructuredAgentSessionPrompt(
+        value,
+        'turn-1',
+        prompt,
+        () => state as typeof awaiting
+      )
+    ).toBeNull()
+    expect(mutate).not.toHaveBeenCalled()
+  })
+
+  it('a probe that resolves after switching to another chat with the same card id sends nothing', async () => {
+    let state: object = awaiting
+    support.promptCancel = async () => {
+      // Navigated: the reader now shows another session whose card has the same id and revision.
+      state = {
+        ...awaiting,
+        epoch: 'e-other',
+        requestMarker: { ...marker, sessionId: 'other', epoch: 'e-other', version: 'w1' }
+      }
+      return true
+    }
+    const { value, mutate } = action()
+    expect(
+      await cancelStructuredAgentSessionPrompt(
+        value,
+        'turn-1',
+        prompt,
+        () => state as typeof awaiting
+      )
+    ).toBeNull()
+    expect(mutate).not.toHaveBeenCalled()
+  })
+
+  it('a probe that fails after the reader started awaiting a marker sends nothing', async () => {
+    let state: object = answered
+    support.promptCancel = async () => {
+      state = { ...awaiting, requestMarker: { ...marker, version: 'v2', revision: 2 } }
+      throw new Error('probe unavailable')
     }
     const { value, mutate } = action()
     expect(

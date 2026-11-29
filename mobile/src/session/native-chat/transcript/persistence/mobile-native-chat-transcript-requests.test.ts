@@ -151,4 +151,46 @@ describe('a transcript restored from disk, opened on the phone', () => {
     expect(reopened.currentRequests).toBeUndefined()
     expect(cards(reopened)).toEqual(['a1'])
   })
+
+  it('a markerless first frame with ids keeps the disk mark: a later marker still keeps no row', () => {
+    const markerless: StructuredAgentSessionAction = {
+      type: 'event',
+      opensSubscription: true,
+      event: {
+        type: 'batch',
+        sessionId: S,
+        batch: {
+          cursor: { epoch: 'epoch-a', sequence: 2 },
+          items: [],
+          removedItemIds: [],
+          submissions: []
+        },
+        fence: 1,
+        actionablePromptIds: ['a1']
+      }
+    }
+    const later: StructuredAgentSessionAction = {
+      type: 'event',
+      event: {
+        type: 'batch',
+        sessionId: S,
+        batch: {
+          cursor: { epoch: 'epoch-a', sequence: 3 },
+          items: [],
+          removedItemIds: [],
+          submissions: []
+        },
+        fence: 1,
+        currentRequests: marker
+      }
+    }
+    const opened = reduce(restored(), markerless)
+    expect(opened.actionablePromptIds).toEqual(['a1'])
+    const marked = reduce(opened, later)
+    expect(marked.currentRequests).toEqual([])
+    expect(cards(marked)).toEqual([])
+    // The matching answer replaces the disk rows; from then on the state is the host's own.
+    const answered = reduce(marked, { type: 'requests-complete', marker, items: [card] })
+    expect(cards(answered)).toEqual(['a1'])
+  })
 })
