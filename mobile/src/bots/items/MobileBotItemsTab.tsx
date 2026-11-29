@@ -310,13 +310,16 @@ export function ItemGroup({
         accessibilityLabel={`${botItemGroupName(id, t)} ${total}`}
         expanded={!folded}
         onToggle={() => setFolded(!folded)}
-        trailing={
+        action={
           onCancelAll && !folded ? (
             <MobileBotTextButton
               label={t('bots.items.stale.cancelAll', 'Cancel all')}
               onPress={onCancelAll}
             />
-          ) : fresh.length > 0 && folded ? (
+          ) : undefined
+        }
+        trailing={
+          fresh.length > 0 && folded ? (
             <View style={styles.fresh}>
               <View style={styles.unseen} />
               <Text style={styles.freshText}>
