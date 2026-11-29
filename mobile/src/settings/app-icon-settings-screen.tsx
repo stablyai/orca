@@ -12,6 +12,7 @@ import {
   APP_ICON_OPTIONS,
   type BuiltInAppIconId
 } from '../../../src/shared/app-lifecycle/identity/app-icon'
+import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
@@ -23,6 +24,17 @@ const NATIVE_ICON_NAMES: Readonly<Record<BuiltInAppIconId, string | null>> = {
   classic: null,
   watercolor: 'Watercolor',
   blue: 'Blue'
+}
+
+function appIconLabel(t: Translate, id: BuiltInAppIconId): string {
+  switch (id) {
+    case 'classic':
+      return t('settings.appIconScreen.classic', 'Classic Orca')
+    case 'watercolor':
+      return t('settings.appIconScreen.watercolor', 'Watercolor Orca')
+    case 'blue':
+      return t('settings.appIconScreen.blue', 'Blue Orca')
+  }
 }
 
 function appIconIdOfNativeName(name: string | null): BuiltInAppIconId {
@@ -106,12 +118,12 @@ export default function AppIconSettingsScreen({
                 accessibilityRole="radio"
                 accessibilityState={{ checked: option.id === selected, disabled: changing }}
                 disabled={changing}
-                accessibilityLabel={option.label}
+                accessibilityLabel={appIconLabel(t, option.id)}
                 style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
                 onPress={() => select(option.id)}
               >
                 <Image source={APP_ICON_PREVIEWS[option.id]} style={styles.preview} />
-                <Text style={styles.rowLabel}>{option.label}</Text>
+                <Text style={styles.rowLabel}>{appIconLabel(t, option.id)}</Text>
                 {option.id === selected && <Check size={18} color={colors.accentBlue} />}
               </Pressable>
             ))}
