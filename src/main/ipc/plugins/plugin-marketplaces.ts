@@ -97,13 +97,11 @@ export function registerPluginMarketplaceHandlers(
     })
   })
   const refreshStaleCatalogs = createStaleMarketplaceRefresh(services.marketplace)
-  // Startup defers the official seed; a marketplace view must not wait for that timer.
-  const ensureOfficialSeed = async (waitForRefresh: boolean): Promise<void> => {
+  // Why no seed: Orca catalogs are opt-in sources. Only sources the user added are refreshed.
+  const refreshConfiguredCatalogs = async (waitForRefresh: boolean): Promise<void> => {
     if (getSettings().pluginSystemEnabled !== true) {
       return
     }
-    void services.marketplace.seedOfficialSource().catch(() => undefined)
-    void services.marketplace.seedCommunitySource().catch(() => undefined)
     // Why: browsing a catalog is what keeps it current when nothing is installed from one.
     const refresh = refreshStaleCatalogs(PLUGIN_AUTO_UPDATE_INTERVAL_MS).catch(() => undefined)
     // Why: theme and language reads must not wait on a refresh of some other stale source.
@@ -124,7 +122,7 @@ export function registerPluginMarketplaceHandlers(
     clearTimeout(timer)
   }
   ipc.handle('plugins:listMarketplaces', async (_event, args: unknown) => {
-    await ensureOfficialSeed(listMarketplaceSchema.parse(args).waitForRefresh === true)
+    await refreshConfiguredCatalogs(listMarketplaceSchema.parse(args).waitForRefresh === true)
     return services.marketplace.listSources()
   })
   ipc.handle('plugins:addMarketplace', async (_event, args: unknown) => {
@@ -143,7 +141,7 @@ export function registerPluginMarketplaceHandlers(
       : services.marketplace.refreshAll()
   })
   ipc.handle('plugins:listMarketplacePlugins', async (_event, args: unknown) => {
-    await ensureOfficialSeed(listMarketplaceSchema.parse(args).waitForRefresh === true)
+    await refreshConfiguredCatalogs(listMarketplaceSchema.parse(args).waitForRefresh === true)
     return services.marketplace.listPlugins()
   })
   ipc.handle('plugins:previewMarketplacePlugin', async (_event, args: unknown) => {

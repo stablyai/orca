@@ -2087,16 +2087,6 @@
       "info": "Über automatische Updates",
       "saveFailed": "Die Einstellung für automatische Updates konnte nicht gespeichert werden."
     },
-    "cloudConsole": {
-      "manageInBrowser": "Im Browser verwalten",
-      "openFailed": "Der Browser konnte nicht geöffnet werden. Erneut versuchen.",
-      "teamAdmin": {
-        "title": "Team & Admins",
-        "description": "Das Team im Browser verwalten."
-      },
-      "signInFailed": "Anmeldung an der Konsole fehlgeschlagen",
-      "signInFailedDetail": "Der Browser hat sie trotzdem geöffnet. Dort anmelden, um fortzufahren."
-    },
     "mobile": {
       "teamDisabledRelay": "Orca Relay ist vom Team ausgeschaltet. LAN verwenden."
     },
@@ -14012,39 +14002,6 @@
           "09f41ce46c": "Artefakte-Schaltfläche anzeigen",
           "7b2b114099": "Artefakte öffnen"
         },
-        "orcaAccount": {
-          "connected": "Verbunden",
-          "reconnectRequired": "Die Sitzung ist abgelaufen. Erneut anmelden, um Cloud-Funktionen zu nutzen.",
-          "unavailable": "Die Orca-Anmeldung ist in diesem Build nicht verfügbar.",
-          "signedOut": "Anmelden, um Orca um Cloud-Funktionen wie Artefakte und Orca Relay zu erweitern.",
-          "checking": "Kontostatus wird geprüft…",
-          "account": "Orca-Konto",
-          "signOut": "Abmelden",
-          "signInAgain": "Erneut anmelden",
-          "signIn": "Bei Orca anmelden",
-          "title": "Orca-Konto",
-          "description": "Arbeit sofort teilen und von überall über Orca Mobile auf den Desktop zugreifen.",
-          "searchDescription": "Beim Konto für Artefakte und Orca Relay anmelden oder abmelden.",
-          "managed": "Das Team verwaltet einige Orca-Einstellungen.",
-          "deviceReportNamedViewers": "Inhaber und Administratoren von {{teams}} können Berichte dieses Geräts einsehen.",
-          "deviceReportViewers": "Team-Inhaber und -Administratoren können Berichte dieses Geräts einsehen.",
-          "reportingDetails": "Details zur Gerätemeldung",
-          "reportingDisclosure": "Die Geräteansicht zeigt Orca-Version, Update-Kanal, Gerätename, Plattform, Update-Status, erforderliche Plugins, die Orca nicht installieren konnte, und den Zeitpunkt der letzten Meldung des Geräts.",
-          "benefitsTitle": "Im Konto enthalten",
-          "artifactsTitle": "Teilen von Artefakten",
-          "artifactsDescription": "HTML- und Markdown-Dateien veröffentlichen und alle geteilten Links in Orca verwalten.",
-          "relayTitle": "Orca Relay",
-          "relayDescription": "Orca Mobile über Mobilfunk oder ein beliebiges WLAN mit diesem Desktop verbinden.",
-          "skillsTitle": "Teilen von Skills",
-          "skillsDescription": "Einen Skill oder eine ganze Sammlung über einen nicht gelisteten Link teilen und auf allen verwendeten Computern installieren.",
-          "keywordAccount": "Konto",
-          "keywordLogin": "Anmeldung",
-          "keywordLogout": "Abmeldung",
-          "keywordSignIn": "anmelden",
-          "keywordSignOut": "abmelden",
-          "keywordRelay": "Relay",
-          "keywordCloud": "Cloud"
-        },
         "automations": {
           "showButtonDescription": "Die Verknüpfung zu Automatisierungen in der Seitenleiste anzeigen.",
           "howItWorksTitle": "So funktionieren Automatisierungen",
@@ -20410,18 +20367,6 @@
           "copy": "Kopieren"
         }
       },
-      "orca": {
-        "profiles": {
-          "signout": {
-            "confirm": {
-              "title": "Von Orca abmelden?",
-              "description": "Artefakte und Orca Relay sind bis zur erneuten Anmeldung nicht verfügbar. Lokale Projekte und Worktrees sind davon nicht betroffen.",
-              "cancel": "Abbrechen",
-              "action": "Abmelden"
-            }
-          }
-        }
-      },
       "linear-issue-attribute-filter-dropdowns": {
         "removeFilter": "Filter für {{value0}} entfernen",
         "teamRequired": "Ein Team auswählen, um Status, Zuständige und Labels für diesen Arbeitsbereich zu laden.",
@@ -20572,7 +20517,6 @@
           "reconnectCopy": "Erneut anmelden, um die über das Konto geteilten Artefakte anzuzeigen und zu verwalten.",
           "signInAgainAction": "Erneut anmelden",
           "unconfiguredCopy": "Die Anmeldung mit einem Orca-Konto ist auf diesem Computer noch nicht eingerichtet.",
-          "openAccountSettings": "Kontoeinstellungen öffnen",
           "deleteManyDescription_one": "{{count}} Artefakt wird unter seinem öffentlichen Link nicht mehr verfügbar sein.",
           "deleteManyDescription_other": "{{count}} Artefakte werden unter ihren öffentlichen Links nicht mehr verfügbar sein.",
           "deleteNamedFailed": "„{{name}}“ konnte nicht gelöscht werden.",
@@ -24263,13 +24207,6 @@
           "sectionDescription": "Hinweise, die {{host}} für seine Agenten und Terminals sendet.",
           "loadFailed": "Die Benachrichtigungen von {{host}} konnten nicht geladen werden.",
           "retry": "Erneut versuchen"
-        }
-      },
-      "orcaAccount": {
-        "server": {
-          "sectionDescription": "Das Orca-Konto, unter dem {{host}} läuft, für Slack, GitHub, Linear und Webhooks seiner Bots.",
-          "unread": "Das Orca-Konto von {{host}} kann nicht gelesen werden. Aktualisiere {{host}} oder verbinde dich erneut.",
-          "signInThere": "Führe `orca auth login` auf {{host}} aus, um es anzumelden."
         }
       },
       "hostScope": {
@@ -29108,7 +29045,6 @@
         "update": "In Slack aktualisieren",
         "installedBy": "installiert von {{installer}}",
         "removeFromTitle": "{{name}} aus {{place}} entfernen?",
-        "signIn": "Anmelden",
         "updatePermissions": "Slack-Berechtigungen aktualisieren…"
       },
       "token": {
@@ -31059,8 +30995,6 @@
     "more": "Mehr",
     "customize": "Anpassen",
     "pageRegion": "Seite",
-    "account": "Konto",
-    "signIn": "Anmelden",
     "activity": "Aktivität",
     "activityNew": "Neue Aktivität"
   },

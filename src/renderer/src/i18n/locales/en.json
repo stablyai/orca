@@ -1605,7 +1605,14 @@
         "sendFailed": "Could not send diagnostics",
         "discardFailed": "Could not discard review file",
         "deleteFailed": "Could not delete sent diagnostics"
-      }
+      },
+      "remoteUnavailable": "Sending diagnostics to support is not configured for this build. You can still create and open a local review file.",
+      "reviewFileLocalOnly": "Your review file is ready ({{value0}}). Open it to review or export it; remote sending is not configured for this build.",
+      "localOnlyDescription": "Collects recent app activity and errors into a redacted local file you can review or export. Remote sending is not configured for this build.",
+      "localTitle": "App diagnostics"
+    },
+    "privacy": {
+      "telemetryUnavailable": "Usage data sharing is not available in this build."
     },
     "repository": {
       "iconPickErrors": {
@@ -2106,16 +2113,6 @@
       "title": "Automatic updates",
       "description": "On supported desktop installs, Orca downloads eligible updates on its regular check schedule and restarts to install them automatically.",
       "info": "About automatic updates"
-    },
-    "cloudConsole": {
-      "manageInBrowser": "Manage in browser",
-      "openFailed": "Couldn’t open the browser. Try again.",
-      "teamAdmin": {
-        "title": "Team & admin",
-        "description": "Manage your team in your browser."
-      },
-      "signInFailed": "Couldn’t sign you in to the console",
-      "signInFailedDetail": "Your browser opened it anyway. Sign in there to continue."
     },
     "mobile": {
       "teamDisabledRelay": "Orca Relay is turned off by your team. Use LAN."
@@ -14035,39 +14032,6 @@
           "09f41ce46c": "Show artifacts button",
           "7b2b114099": "Open artifacts"
         },
-        "orcaAccount": {
-          "connected": "Connected",
-          "reconnectRequired": "Your session expired. Sign in again to use cloud features.",
-          "unavailable": "Orca sign-in is unavailable in this build.",
-          "signedOut": "Sign in to extend Orca with cloud features, including Artifacts and Orca Relay.",
-          "checking": "Checking account status…",
-          "account": "Orca account",
-          "signOut": "Sign out",
-          "signInAgain": "Sign in again",
-          "signIn": "Sign in to Orca",
-          "title": "Orca Account",
-          "description": "Share work instantly and reach your desktop from Orca Mobile wherever you are.",
-          "searchDescription": "Sign in or out of the account used by Artifacts and Orca Relay.",
-          "managed": "Your team manages some Orca settings.",
-          "deviceReportNamedViewers": "Owners and admins at {{teams}} can view reports from this device.",
-          "deviceReportViewers": "Team owners and admins can view reports from this device.",
-          "reportingDetails": "Device reporting details",
-          "reportingDisclosure": "The Devices view shows your Orca version, release channel, device name, platform, update status, required plugins Orca couldn’t install, and when the device last reported.",
-          "benefitsTitle": "Included with your account",
-          "artifactsTitle": "Artifact sharing",
-          "artifactsDescription": "Publish HTML and Markdown files, then manage every shared link from Orca.",
-          "relayTitle": "Orca Relay",
-          "relayDescription": "Connect Orca Mobile to this desktop across cellular or any Wi-Fi.",
-          "skillsTitle": "Skill sharing",
-          "skillsDescription": "Share one skill or a whole set behind an unlisted link, and install them on any machine you use.",
-          "keywordAccount": "account",
-          "keywordLogin": "login",
-          "keywordLogout": "logout",
-          "keywordSignIn": "sign in",
-          "keywordSignOut": "sign out",
-          "keywordRelay": "relay",
-          "keywordCloud": "cloud"
-        },
         "automations": {
           "showButtonDescription": "Show the Automations shortcut in the sidebar.",
           "howItWorksTitle": "How Automations work",
@@ -20433,18 +20397,6 @@
           "copy": "Copy"
         }
       },
-      "orca": {
-        "profiles": {
-          "signout": {
-            "confirm": {
-              "title": "Sign out of Orca?",
-              "description": "Artifacts and Orca Relay will be unavailable until you sign in again. Your local projects and worktrees won't be affected.",
-              "cancel": "Cancel",
-              "action": "Sign out"
-            }
-          }
-        }
-      },
       "linear-issue-attribute-filter-dropdowns": {
         "removeFilter": "Remove {{value0}} filter",
         "teamRequired": "Select a team to load status, assignees, and labels for this workspace.",
@@ -20595,7 +20547,6 @@
           "reconnectCopy": "Sign in again to view and manage the artifacts shared through your account.",
           "signInAgainAction": "Sign in again",
           "unconfiguredCopy": "Orca account sign-in is not configured on this machine yet.",
-          "openAccountSettings": "Open account settings",
           "deleteManyDescription_one": "{{count}} artifact will no longer be available at its public link.",
           "deleteManyDescription_other": "{{count}} artifacts will no longer be available at their public links.",
           "deleteNamedFailed": "Could not delete “{{name}}”.",
@@ -24288,13 +24239,6 @@
           "retry": "Try again"
         }
       },
-      "orcaAccount": {
-        "server": {
-          "sectionDescription": "The Orca account {{host}} runs as, for its bots’ Slack, GitHub, Linear and webhooks.",
-          "unread": "Can’t read {{host}}’s Orca account. Update or reconnect {{host}}.",
-          "signInThere": "Run `orca auth login` on {{host}} to sign it in."
-        }
-      },
       "hostScope": {
         "updateHostToChange": "Update Orca on {{host}} to change this setting there.",
         "updateFailed": "Couldn't update the setting on {{host}}."
@@ -26325,6 +26269,7 @@
       "macStagingTimeout": "macOS is still preparing the update. If this persists, quit and reopen Orca.",
       "automaticInstallCheckpointFailed": "Orca could not save the current window before restarting. Try installing the update again.",
       "releaseNotReady": "A newer release isn't available for this device yet. Check again later.",
+      "applicationUpdatesDisabled": "Application updates are not configured for this build.",
       "updateServerUnreachable": "Couldn't reach the update server. Try again in a few minutes.",
       "channelUnsupportedPlatform": "{{channel}} builds are produced only for macOS and Windows.",
       "unsignedDevChannel": "{{channel}} builds are unsigned, and this signed build only installs updates signed by Orca's publisher. Download the installer from the release page and run it once — updates work normally from there, including back to Stable.",
@@ -28119,7 +28064,6 @@
         "update": "Update in Slack",
         "installedBy": "installed by {{installer}}",
         "removeFromTitle": "Remove {{name}} from {{place}}?",
-        "signIn": "Sign in",
         "updatePermissions": "Update Slack permissions…"
       },
       "token": {
@@ -31343,7 +31287,8 @@
     "copyDetails": "Copy details",
     "dontSend": "Don’t send",
     "sending": "Sending…",
-    "sendReport": "Send report"
+    "sendReport": "Send report",
+    "uploadsUnavailable": "Sending crash reports is not configured for this build. You can still copy the report and recent logs locally."
   },
   "tabBar": {
     "createRow": {
@@ -31529,8 +31474,6 @@
     "more": "More",
     "customize": "Customize",
     "pageRegion": "Page",
-    "account": "Account",
-    "signIn": "Sign in",
     "activity": "Activity",
     "activityNew": "New activity"
   },

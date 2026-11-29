@@ -1609,16 +1609,6 @@
       "info": "À propos des mises à jour automatiques",
       "saveFailed": "Impossible d’enregistrer le réglage des mises à jour automatiques."
     },
-    "cloudConsole": {
-      "manageInBrowser": "Gérer dans le navigateur",
-      "openFailed": "Impossible d’ouvrir le navigateur. Réessayez.",
-      "teamAdmin": {
-        "title": "Équipe et administration",
-        "description": "Gérez votre équipe dans votre navigateur."
-      },
-      "signInFailed": "Impossible de vous connecter à la console",
-      "signInFailedDetail": "Votre navigateur l’a ouverte malgré tout. Connectez-vous-y pour continuer."
-    },
     "mobile": {
       "teamDisabledRelay": "Orca Relay est désactivé par votre équipe. Utilisez le LAN."
     },
@@ -13844,39 +13834,6 @@
           "09f41ce46c": "Afficher le bouton Artifacts",
           "7b2b114099": "Ouvrir Artifacts"
         },
-        "orcaAccount": {
-          "connected": "Connecté",
-          "reconnectRequired": "Votre session a expiré. Reconnectez-vous pour utiliser les fonctions cloud.",
-          "unavailable": "La connexion Orca n'est pas disponible dans ce build.",
-          "signedOut": "Connectez-vous pour étendre Orca avec des fonctions cloud, dont Artifacts et Orca Relay.",
-          "checking": "Vérification de l'état du compte…",
-          "account": "Compte Orca",
-          "signOut": "Se déconnecter",
-          "signInAgain": "Se reconnecter",
-          "signIn": "Se connecter à Orca",
-          "title": "Compte Orca",
-          "description": "Partagez instantanément votre travail et accédez à votre poste depuis Orca Mobile, où que vous soyez.",
-          "searchDescription": "Connectez-vous ou déconnectez-vous du compte utilisé par Artifacts et Orca Relay.",
-          "managed": "Votre équipe gère certains paramètres d’Orca.",
-          "deviceReportNamedViewers": "Les propriétaires et administrateurs de {{teams}} peuvent consulter les rapports de cet appareil.",
-          "deviceReportViewers": "Les propriétaires et administrateurs de l’équipe peuvent consulter les rapports de cet appareil.",
-          "reportingDetails": "Détails des rapports de l’appareil",
-          "reportingDisclosure": "La vue Appareils affiche la version d’Orca, le canal de publication, le nom de l’appareil, la plateforme, l’état de la mise à jour, les plugins requis qu’Orca n’a pas pu installer et la date du dernier rapport de l’appareil.",
-          "benefitsTitle": "Inclus avec votre compte",
-          "artifactsTitle": "Partage d'artifacts",
-          "artifactsDescription": "Publiez des fichiers HTML et Markdown, puis gérez chaque lien partagé depuis Orca.",
-          "relayTitle": "Orca Relay",
-          "relayDescription": "Connectez Orca Mobile à ce poste via réseau mobile ou n'importe quel Wi-Fi.",
-          "skillsTitle": "Partage de skills",
-          "skillsDescription": "Partagez une skill ou tout un ensemble derrière un lien non répertorié, et installez-les sur toutes les machines que vous utilisez.",
-          "keywordAccount": "compte",
-          "keywordLogin": "se connecter",
-          "keywordLogout": "déconnexion",
-          "keywordSignIn": "se connecter",
-          "keywordSignOut": "se déconnecter",
-          "keywordRelay": "relais",
-          "keywordCloud": "nuage"
-        },
         "automations": {
           "showButtonDescription": "Afficher le raccourci Automations dans la barre latérale.",
           "howItWorksTitle": "Fonctionnement des Automations",
@@ -20301,18 +20258,6 @@
           "copy": "Copier"
         }
       },
-      "orca": {
-        "profiles": {
-          "signout": {
-            "confirm": {
-              "title": "Se déconnecter d'Orca ?",
-              "description": "Les artifacts et Orca Relay seront indisponibles jusqu'à votre reconnexion. Vos projets et worktrees locaux ne seront pas affectés.",
-              "cancel": "Annuler",
-              "action": "Se déconnecter"
-            }
-          }
-        }
-      },
       "linear-issue-attribute-filter-dropdowns": {
         "removeFilter": "Retirer le filtre {{value0}}",
         "teamRequired": "Sélectionnez une équipe pour charger les statuts, responsables et étiquettes de cet espace de travail.",
@@ -20457,7 +20402,6 @@
           "reconnectCopy": "Reconnectez-vous pour voir et gérer les artifacts partagés via votre compte.",
           "signInAgainAction": "Se reconnecter",
           "unconfiguredCopy": "La connexion au compte Orca n'est pas encore configurée sur cette machine.",
-          "openAccountSettings": "Ouvrir les paramètres du compte",
           "deleteManyDescription_one": "{{count}} artefact ne sera plus disponible via son lien public.",
           "deleteManyDescription_other": "{{count}} artefacts ne seront plus disponibles via leurs liens publics.",
           "deleteNamedFailed": "Impossible de supprimer « {{name}} ».",
@@ -24259,13 +24203,6 @@
           "sectionDescription": "Alertes que {{host}} envoie pour ses agents et ses terminaux.",
           "loadFailed": "Impossible de charger les notifications de {{host}}.",
           "retry": "Réessayer"
-        }
-      },
-      "orcaAccount": {
-        "server": {
-          "sectionDescription": "Le compte Orca sous lequel {{host}} s'exécute, pour Slack, GitHub, Linear et les webhooks de ses bots.",
-          "unread": "Impossible de lire le compte Orca de {{host}}. Mettez à jour ou reconnectez {{host}}.",
-          "signInThere": "Exécutez `orca auth login` sur {{host}} pour le connecter."
         }
       },
       "hostScope": {
@@ -30965,7 +30902,6 @@
         "update": "Mettre à jour dans Slack",
         "installedBy": "installée par {{installer}}",
         "removeFromTitle": "Retirer {{name}} de {{place}} ?",
-        "signIn": "Se connecter",
         "updatePermissions": "Mettre à jour les autorisations Slack…"
       },
       "token": {
@@ -31561,8 +31497,6 @@
     "more": "Plus",
     "customize": "Personnaliser",
     "pageRegion": "Page",
-    "account": "Compte",
-    "signIn": "Se connecter",
     "activity": "Activité",
     "activityNew": "Nouvelle activité"
   },

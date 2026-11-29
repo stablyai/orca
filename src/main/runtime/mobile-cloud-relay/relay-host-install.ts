@@ -7,6 +7,7 @@ import { RELAY_HOST_CLOSE_REASON } from '../../../shared/remote-runtime/relay/re
 import type { MobileRelayStatusPublisher } from '../../../shared/remote-runtime/relay/mobile-relay-status'
 import type { DesktopRelayService } from './desktop-relay-service'
 import { createDesktopRelayServiceInstaller } from './desktop-relay-service-installer'
+import { ORCA_HOSTED_CLOUD_CONFIGURED } from '../../../shared/orca-cloud-policy'
 
 export type RelayHostOptions = {
   runtimeRpc: OrcaRuntimeRpcServer
@@ -35,6 +36,15 @@ export type RelayHost = {
 
 /** Starts once RPC has its pairing identity; installs lazily again on pairing demand or sign-in. */
 export function installRelayHost(options: RelayHostOptions): RelayHost {
+  if (!ORCA_HOSTED_CLOUD_CONFIGURED) {
+    return {
+      accountChanged: () => {},
+      signOutStarted: () => {},
+      fence: () => {},
+      ensureLive: () => {},
+      stop: () => {}
+    }
+  }
   let service: DesktopRelayService | null = null
   let signingOut = false
   const installer = createDesktopRelayServiceInstaller({

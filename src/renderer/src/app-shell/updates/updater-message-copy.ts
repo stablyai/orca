@@ -40,6 +40,11 @@ const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => stri
     ),
   releaseNotReady: () =>
     translate('updates.failure.releaseNotReady', UPDATER_FAILURE_COPY.releaseNotReady),
+  applicationUpdatesDisabled: () =>
+    translate(
+      'updates.failure.applicationUpdatesDisabled',
+      UPDATER_FAILURE_COPY.applicationUpdatesDisabled
+    ),
   updateServerUnreachable: () =>
     translate(
       'updates.failure.updateServerUnreachable',

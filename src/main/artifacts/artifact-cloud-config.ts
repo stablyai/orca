@@ -1,4 +1,5 @@
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { ORCA_HOSTED_CLOUD_CONFIGURED } from '../../shared/orca-cloud-policy'
 
 const PRODUCTION_ARTIFACTS_API_URL = 'https://share.onorca.dev'
 
@@ -37,5 +38,5 @@ export function allowsArtifactCloudAuthOverride(
   env: NodeJS.ProcessEnv = process.env,
   packaged = isPackaged()
 ): boolean {
-  return env.NODE_ENV !== 'production' && !packaged
+  return ORCA_HOSTED_CLOUD_CONFIGURED && env.NODE_ENV !== 'production' && !packaged
 }

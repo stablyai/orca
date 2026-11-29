@@ -6,6 +6,10 @@ import {
 import { OrcaCloudRequestError } from '../orca-profiles/cloud-auth/profile-cloud-client'
 import { readArtifactRateLimitResponse } from './artifact-cloud-rate-limit'
 import type { ArtifactRateLimitReplay } from './artifact-cloud-auth-context'
+import {
+  ORCA_HOSTED_CLOUD_CONFIGURED,
+  ORCA_HOSTED_CLOUD_UNAVAILABLE_MESSAGE
+} from '../../shared/orca-cloud-policy'
 
 export type ArtifactWriteBody = {
   content: string
@@ -38,6 +42,9 @@ function sendArtifactRequest(
   path: string,
   options: ArtifactRequestOptions
 ): Promise<Response> {
+  if (!ORCA_HOSTED_CLOUD_CONFIGURED) {
+    return Promise.reject(new Error(ORCA_HOSTED_CLOUD_UNAVAILABLE_MESSAGE))
+  }
   return fetch(`${apiUrl}/v1/artifacts${path}`, {
     method: options.method ?? 'GET',
     headers: {

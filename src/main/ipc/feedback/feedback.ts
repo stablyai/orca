@@ -17,6 +17,8 @@ import {
   type FeedbackSubmissionType,
   type FeedbackSubmitBody
 } from './feedback-request'
+import { CRASH_REPORT_UPLOADS_CONFIGURED } from '../../../shared/observability/application-observability-policy'
+import { APPLICATION_FEEDBACK_CONFIGURED } from '../../../shared/application-external-services-policy'
 
 const FEEDBACK_ATTACHMENT_REQUEST_TIMEOUT_MS = 60_000
 // Content-shaped rejections may still accept small JSON after dropping attachments (corporate filters/body caps).
@@ -174,6 +176,21 @@ async function submitFeedbackWithDiagnosticBundle(
 export async function submitFeedback(
   args: InternalFeedbackSubmitArgs
 ): Promise<FeedbackSubmitResult> {
+  if (!APPLICATION_FEEDBACK_CONFIGURED) {
+    return {
+      ok: false,
+      status: null,
+      error: 'Feedback submission is not configured for this build.'
+    }
+  }
+  // Crash reports carry diagnostic bundles and must never reach an unauthorized support endpoint.
+  if (args.submissionType === 'crash' && !CRASH_REPORT_UPLOADS_CONFIGURED) {
+    return {
+      ok: false,
+      status: null,
+      error: 'Crash report uploads are not configured for this build.'
+    }
+  }
   // Ignore discarded crash-lane images instead of rejecting over unused attachments.
   if (args.submissionType !== 'crash' && args.images !== undefined) {
     const imageError = validateFeedbackImages(args.images)

@@ -13,6 +13,7 @@ import {
 import { DialogCancel, DialogDisclosure } from '@/components/ui/dialog-parts'
 import { Label } from '@/components/ui/label'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { CRASH_REPORT_UPLOADS_CONFIGURED } from '../../../../shared/observability/application-observability-policy'
 import {
   formatCrashReportText,
   MAX_USER_NOTES_LENGTH,
@@ -216,6 +217,14 @@ export function CrashReportDialogSurface({
                 )}
           </p>
         )}
+        {CRASH_REPORT_UPLOADS_CONFIGURED ? null : (
+          <p className="text-[13px] text-muted-foreground">
+            {t(
+              'crashReport.uploadsUnavailable',
+              'Sending crash reports is not configured for this build. You can still copy the report and recent logs locally.'
+            )}
+          </p>
+        )}
         <div className="grid gap-1">
           <textarea
             value={notes}
@@ -288,7 +297,12 @@ export function CrashReportDialogSurface({
           }
         >
           <DialogCancel>{t('crashReport.dontSend', 'Don’t send')}</DialogCancel>
-          <Button type="button" size="sm" onClick={handleSubmit} disabled={loading || submitting}>
+          <Button
+            type="button"
+            size="sm"
+            onClick={handleSubmit}
+            disabled={loading || submitting || !CRASH_REPORT_UPLOADS_CONFIGURED}
+          >
             {submitting
               ? t('crashReport.sending', 'Sending…')
               : t('crashReport.sendReport', 'Send report')}

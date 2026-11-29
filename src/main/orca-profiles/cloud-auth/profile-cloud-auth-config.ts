@@ -4,6 +4,10 @@ import {
 } from '../../../shared/network/cloud-service-url'
 import { resolvePushGatewayOrigin } from '../../runtime/push/push-gateway-origin'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import {
+  ORCA_HOSTED_CLOUD_CONFIGURED,
+  ORCA_HOSTED_CLOUD_UNAVAILABLE_MESSAGE
+} from '../../../shared/orca-cloud-policy'
 
 export type OrcaCloudAuthConfig = {
   apiBaseUrl: string
@@ -40,6 +44,9 @@ export function getOrcaCloudAuthConfig(
   env: NodeJS.ProcessEnv = process.env,
   packaged: boolean = isPackagedOrcaBuild()
 ): { configured: true; config: OrcaCloudAuthConfig } | { configured: false; setupMessage: string } {
+  if (!ORCA_HOSTED_CLOUD_CONFIGURED) {
+    return { configured: false, setupMessage: ORCA_HOSTED_CLOUD_UNAVAILABLE_MESSAGE }
+  }
   // Plain HTTP token endpoints are development-only.
   const allowLoopbackHttp = !packaged
   const cleanEndpointUrl = (value: string | undefined): string | null =>
@@ -102,8 +109,8 @@ export function getOrcaCloudAuthConfig(
 export function getOrcaPushGatewayUrl(
   env: NodeJS.ProcessEnv = process.env,
   packaged: boolean = isPackagedOrcaBuild()
-): string {
-  return resolvePushGatewayOrigin(env, packaged)
+): string | null {
+  return ORCA_HOSTED_CLOUD_CONFIGURED ? resolvePushGatewayOrigin(env, packaged) : null
 }
 
 export function allowsPlaintextOrcaCloudSession(
@@ -111,7 +118,10 @@ export function allowsPlaintextOrcaCloudSession(
   packaged: boolean = isPackagedOrcaBuild()
 ): boolean {
   return (
-    env.ORCA_CLOUD_ALLOW_PLAINTEXT_SESSION === '1' && env.NODE_ENV !== 'production' && !packaged
+    ORCA_HOSTED_CLOUD_CONFIGURED &&
+    env.ORCA_CLOUD_ALLOW_PLAINTEXT_SESSION === '1' &&
+    env.NODE_ENV !== 'production' &&
+    !packaged
   )
 }
 
@@ -119,5 +129,10 @@ export function isOrcaCloudDevAuthEnabled(
   env: NodeJS.ProcessEnv = process.env,
   packaged: boolean = isPackagedOrcaBuild()
 ): boolean {
-  return env.ORCA_CLOUD_DEV_AUTH === '1' && env.NODE_ENV !== 'production' && !packaged
+  return (
+    ORCA_HOSTED_CLOUD_CONFIGURED &&
+    env.ORCA_CLOUD_DEV_AUTH === '1' &&
+    env.NODE_ENV !== 'production' &&
+    !packaged
+  )
 }

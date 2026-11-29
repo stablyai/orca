@@ -28,6 +28,7 @@ export function createWebDiagnosticsApi(): Partial<PreloadApi> {
         Promise.resolve({
           localFileEnabled: false,
           bundleEnabled: false,
+          uploadEnabled: false,
           traceFilePath: '',
           traceFamilySize: 0
         }),

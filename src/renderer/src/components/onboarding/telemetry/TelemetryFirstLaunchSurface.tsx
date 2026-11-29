@@ -1,6 +1,7 @@
 import { Suspense, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '../../../store/index'
+import { APPLICATION_TELEMETRY_CONFIGURED } from '../../../../../shared/observability/application-observability-policy'
 
 const LazyFirstLaunchBanner = lazyWithRetry(
   () => import('./FirstLaunchBanner').then((module) => ({ default: module.FirstLaunchBanner })),
@@ -13,7 +14,7 @@ export function TelemetryFirstLaunchSurface(): React.JSX.Element | null {
   const fetchSettings = useAppStore((s) => s.fetchSettings)
   const [dismissedThisSession, setDismissedThisSession] = useState(false)
 
-  if (!settings || dismissedThisSession) {
+  if (!APPLICATION_TELEMETRY_CONFIGURED || !settings || dismissedThisSession) {
     return null
   }
 

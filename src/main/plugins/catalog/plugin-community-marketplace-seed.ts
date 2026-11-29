@@ -9,8 +9,9 @@ import type { PluginMarketplaceStore } from './plugin-marketplace-store'
 const COMMUNITY_SEED_RETRY_MS = 10 * 60 * 1000
 
 /**
- * Adds the community catalog once, so Orca shows it by default. It stays non-official, so its
- * plugins keep the publisher notice and install review; a user who removes it keeps it removed.
+ * Adds the community catalog on demand when required team plugin installation needs catalog
+ * listings; startup never seeds it. It stays non-official, so its plugins keep the publisher notice
+ * and install review; a user who removes it keeps it removed.
  */
 export class CommunityMarketplaceSeed {
   private inFlight: Promise<void> | null = null

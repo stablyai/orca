@@ -18,7 +18,7 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 
 export type EnvBlockedReason = 'do_not_track' | 'orca_disabled' | 'ci'
-export type BlockedReason = { kind: 'env'; reason: EnvBlockedReason }
+export type BlockedReason = { kind: 'env'; reason: EnvBlockedReason } | { kind: 'application' }
 
 type PrivacyPaneProps = {
   settings: GlobalSettings
@@ -49,6 +49,9 @@ export function envVarNameForReason(reason: EnvBlockedReason): string {
 }
 
 export function computeBlockedReason(consent: TelemetryConsentState | null): BlockedReason | null {
+  if (consent?.effective === 'disabled' && consent.reason === 'application_disabled') {
+    return { kind: 'application' }
+  }
   if (isEnvBlocked(consent)) {
     return { kind: 'env', reason: consent.reason }
   }
@@ -75,7 +78,8 @@ export function PrivacyPane({ settings }: PrivacyPaneProps): React.JSX.Element {
   }, [settings.telemetry?.optedIn])
 
   const blocked = computeBlockedReason(consent)
-  const toggleChecked = settings.telemetry?.optedIn === true
+  const toggleChecked =
+    blocked?.kind === 'application' ? false : settings.telemetry?.optedIn === true
 
   const handleToggle = async (): Promise<void> => {
     if (blocked || inFlight) {
@@ -140,6 +144,18 @@ export function PrivacyPane({ settings }: PrivacyPaneProps): React.JSX.Element {
 
 function BlockedHelper({ blocked, id }: { blocked: BlockedReason; id: string }): React.JSX.Element {
   const t = useTranslate()
+  if (blocked.kind === 'application') {
+    return (
+      <div id={id} className="pb-2 text-xs text-muted-foreground">
+        <p>
+          {t(
+            'settings.privacy.telemetryUnavailable',
+            'Usage data sharing is not available in this build.'
+          )}
+        </p>
+      </div>
+    )
+  }
   return (
     <div id={id} className="pb-2 text-xs text-muted-foreground">
       {blocked.reason === 'ci' ? (

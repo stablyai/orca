@@ -35,10 +35,6 @@ import {
 } from '../../orca-profiles/storage/profile-persistence-deadline'
 import { normalizeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { OrcaAccountService } from '../../orca-profiles/orca-account-service'
-import {
-  isOrcaCloudConsoleSection,
-  type OrcaCloudConsoleOpenResult
-} from '../../../shared/orca-cloud-console'
 import { cancelOrcaCloudSignIn } from '../../orca-profiles/cloud-auth/profile-cloud-sign-in-progress'
 import { profileIdFromArgs } from './orca-profile-id-arg'
 import { transferProjectArgsFromUnknown } from './orca-profile-project-transfer-args'
@@ -249,19 +245,5 @@ export function registerOrcaProfileActionHandlers(
     'orcaProfiles:selectOrg',
     async (_event, rawArgs: SelectOrcaProfileOrgArgs): Promise<SelectOrcaProfileOrgResult> =>
       orcaAccount.selectOrg(orgIdFromUnknown(rawArgs))
-  )
-
-  ipc.handle(
-    'orcaProfiles:openCloudConsole',
-    async (_event, rawArgs: unknown): Promise<OrcaCloudConsoleOpenResult> => {
-      const section =
-        typeof rawArgs === 'object' && rawArgs !== null && 'section' in rawArgs
-          ? rawArgs.section
-          : undefined
-      if (!isOrcaCloudConsoleSection(section)) {
-        return { status: 'failed', error: 'invalid_orca_cloud_console_section' }
-      }
-      return orcaAccount.openConsole(section)
-    }
   )
 }

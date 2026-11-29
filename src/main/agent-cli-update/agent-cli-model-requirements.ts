@@ -8,6 +8,7 @@ import type {
   AgentCliModelRequirement,
   AgentCliUpdateAgent
 } from '../../shared/agent-launch/installation/agent-cli-update'
+import { AGENT_CLI_REMOTE_REQUIREMENTS_CONFIGURED } from '../../shared/application-external-services-policy'
 import bundled from './agent-cli-model-requirements.json'
 
 // Every released app reads this path, so the file must stay where it is.
@@ -49,6 +50,9 @@ async function fetchList(): Promise<AgentCliModelRequirementList> {
 
 /** The published list, else the one this build shipped with. */
 async function currentList(): Promise<AgentCliModelRequirementList> {
+  if (!AGENT_CLI_REMOTE_REQUIREMENTS_CONFIGURED) {
+    return BUNDLED_LIST
+  }
   if (!fetched || Date.now() - fetched.at >= REFRESH_MS) {
     lookup ??= fetchList()
       .then((list) => {

@@ -25,6 +25,7 @@ import {
 import { setActiveSink, startSpan } from './tracer'
 import { setSecurePathHardeningReporter } from '../../shared/secure-storage/secure-path-hardening-report'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { REMOTE_DIAGNOSTICS_CONFIGURED } from '../../shared/observability/application-observability-policy'
 
 const CI_ENV_VARS = [
   'CI',
@@ -40,6 +41,7 @@ const CI_ENV_VARS = [
 export type ObservabilityConsent = {
   readonly localFileEnabled: boolean
   readonly bundleEnabled: boolean
+  readonly uploadEnabled: boolean
   readonly disabledReason?:
     | 'do_not_track'
     | 'orca_telemetry_disabled'
@@ -70,6 +72,7 @@ export function resolveObservabilityConsent(): ObservabilityConsent {
     return {
       localFileEnabled: false,
       bundleEnabled: false,
+      uploadEnabled: false,
       disabledReason: 'ci'
     }
   }
@@ -77,6 +80,7 @@ export function resolveObservabilityConsent(): ObservabilityConsent {
     return {
       localFileEnabled: false,
       bundleEnabled: false,
+      uploadEnabled: false,
       disabledReason: 'orca_diagnostics_disabled'
     }
   }
@@ -85,13 +89,15 @@ export function resolveObservabilityConsent(): ObservabilityConsent {
     return {
       localFileEnabled: true,
       bundleEnabled: false,
+      uploadEnabled: false,
       disabledReason: dnt ? 'do_not_track' : 'orca_telemetry_disabled'
     }
   }
 
   return {
     localFileEnabled: true,
-    bundleEnabled: true
+    bundleEnabled: true,
+    uploadEnabled: REMOTE_DIAGNOSTICS_CONFIGURED
   }
 }
 
@@ -163,6 +169,7 @@ export async function shutdownObservability(): Promise<void> {
 export type DiagnosticsStatus = {
   readonly localFileEnabled: boolean
   readonly bundleEnabled: boolean
+  readonly uploadEnabled: boolean
   readonly traceFilePath: string
   readonly traceFamilySize: number
   readonly disabledReason?: ObservabilityConsent['disabledReason']
@@ -175,6 +182,7 @@ export function getDiagnosticsStatus(): DiagnosticsStatus {
   return {
     localFileEnabled: c.localFileEnabled,
     bundleEnabled: c.bundleEnabled,
+    uploadEnabled: c.uploadEnabled,
     traceFilePath,
     traceFamilySize,
     ...(c.disabledReason ? { disabledReason: c.disabledReason } : {})
@@ -221,9 +229,15 @@ export async function collectDiagnosticBundle(
 export async function uploadDiagnosticBundle(
   opts: UploadBundleOptions
 ): Promise<UploadBundleResult> {
+  if (!REMOTE_DIAGNOSTICS_CONFIGURED) {
+    throw new Error('diagnostic upload endpoint is not configured for this build')
+  }
   return _uploadBundle(opts)
 }
 
 export async function deleteDiagnosticBundle(opts: DeleteBundleOptions): Promise<void> {
+  if (!REMOTE_DIAGNOSTICS_CONFIGURED) {
+    throw new Error('diagnostic upload endpoint is not configured for this build')
+  }
   return _deleteBundle(opts)
 }

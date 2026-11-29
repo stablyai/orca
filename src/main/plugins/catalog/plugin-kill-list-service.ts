@@ -8,6 +8,8 @@ import {
 import { PluginKillListStore } from './plugin-kill-list-store'
 import { fetchBoundedJson } from './plugin-bounded-json-fetch'
 
+// Security source: revocation must keep reaching long-lived sessions. Unlike promotional or
+// telemetry feeds, this is kept and enforced from the local cache when offline.
 export const PLUGIN_KILL_LIST_URL = 'https://orca.dev/plugins/kill-list.json'
 const PLUGIN_KILL_LIST_DOWNLOAD_LIMIT = 4 * 1024 * 1024
 // Why: revocations must reach sessions that stay open for days, not only fresh launches.

@@ -3,7 +3,7 @@ import { PluginImageCache } from '../../plugins/media/plugin-image-cache'
 import { PLUGIN_IMAGE_SCHEME } from '../../../shared/plugins/images/plugin-image-url'
 import { getPluginDesktopFrameServices } from '../../plugins/panels/desktop-actions/plugin-frame-desktop-services'
 import { pluginHostVersion } from '../../../shared/plugins/installation/plugin-host-version'
-import { app, BrowserWindow, net, protocol } from 'electron'
+import { app, BrowserWindow, protocol } from 'electron'
 import { performance } from 'node:perf_hooks'
 import { PluginService } from '../../plugins/plugin-service'
 import { PluginKillListService } from '../../plugins/catalog/plugin-kill-list-service'
@@ -41,14 +41,15 @@ import { bindDesktopPluginNotices } from './desktop-plugin-notices'
 import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import { watchTeamPluginPolicy } from './team-plugin-policy-reconciliation'
+import { PLUGIN_INSTALL_STATS_CONFIGURED } from '../../../shared/application-external-services-policy'
 import {
   findTeamPluginBlock,
   getRequiredTeamPlugins
 } from '../../plugins/installation/plugin-team-install-policy'
 
 const PLUGIN_AUTO_UPDATE_STARTUP_DELAY_MS = 60_000
-// Why: the official catalog fetch must not compete with first paint; opening the marketplace seeds sooner.
-const PLUGIN_MARKETPLACE_SEED_STARTUP_DELAY_MS = 15_000
+// Why: a team-policy reconcile must not compete with first paint.
+const PLUGIN_TEAM_POLICY_STARTUP_DELAY_MS = 15_000
 
 export async function initializeMainProcessPlugins(core: DesktopCore, store: Store): Promise<void> {
   const { keybindings, runtime } = core
@@ -65,6 +66,7 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     pluginsDataDir,
     // Why packaged only (like the safety list): dev and e2e runs must not reach the network unasked.
     isFetchAllowed: () =>
+      PLUGIN_INSTALL_STATS_CONFIGURED &&
       store.getSettings().pluginSystemEnabled === true &&
       (app.isPackaged || process.env.ORCA_PLUGIN_INSTALL_STATS === '1')
   })
@@ -81,42 +83,15 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     store,
     pluginsDataDir,
     userDataPath: app.getPath('userData'),
-    hostVersion: pluginHostVersion(app.getVersion()),
+    hostVersion: pluginHostVersion(),
     imageCache: pluginImageCache,
     getPluginBlock
   })
   core.ensurePluginMarketplaceServices = ensureMarketplaceServices
-  const requestOfficialMarketplaceSeed = (): void => {
-    if (
-      store.getSettings().pluginSystemEnabled !== true ||
-      core.ensurePluginMarketplaceServices !== ensureMarketplaceServices
-    ) {
-      return
-    }
-    void ensureMarketplaceServices()
-      .then(({ marketplace }) => {
-        if (core.ensurePluginMarketplaceServices !== ensureMarketplaceServices) {
-          return
-        }
-        void marketplace
-          .seedOfficialSource()
-          .catch((error) =>
-            console.warn('[plugins] failed to configure the official marketplace:', error)
-          )
-        void marketplace
-          .seedCommunitySource()
-          .catch((error) =>
-            console.warn('[plugins] failed to add the community marketplace:', error)
-          )
-      })
-      .catch((error) =>
-        console.warn('[plugins] failed to load plugin marketplace services:', error)
-      )
-  }
   const bundledPluginRoot = bundledPluginRootForApp(app)
   core.pluginService = new PluginService({
     userDataPath: app.getPath('userData'),
-    hostVersion: pluginHostVersion(app.getVersion()),
+    hostVersion: pluginHostVersion(),
     // Feature flag: with the setting off, discovery returns nothing and no
     // plugin code path runs at all.
     isPluginSystemEnabled: () =>
@@ -144,7 +119,7 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
   core.stopTeamPluginPolicy = watchTeamPluginPolicy(
     pluginService,
     ensureMarketplaceServices,
-    PLUGIN_MARKETPLACE_SEED_STARTUP_DELAY_MS,
+    PLUGIN_TEAM_POLICY_STARTUP_DELAY_MS,
     store
   )
   const pluginAutoUpdater = new LazyPluginAutoUpdater({
@@ -196,7 +171,6 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
   store.onSettingsChanged((updates) => {
     if (updates.pluginSystemEnabled === true) {
       requestBundledPluginBootstrap()
-      requestOfficialMarketplaceSeed()
     }
     if (app.isPackaged && updates.pluginSystemEnabled === true) {
       void core.pluginKillListService
@@ -244,11 +218,6 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
   }
   bindDesktopPluginNotices(pluginService, store)
   requestBundledPluginBootstrap()
-  setTimeout(() => {
-    if (net.isOnline()) {
-      requestOfficialMarketplaceSeed()
-    }
-  }, PLUGIN_MARKETPLACE_SEED_STARTUP_DELAY_MS).unref?.()
   // Filter hook/worktree events server-side by each plugin subscription.
   const forwardAgentStatus = createPluginAgentStatusForwarder(pluginDelegate, pluginService)
   agentHookServer.subscribeEnrichedStatus((enriched) => {

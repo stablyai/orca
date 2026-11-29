@@ -10,6 +10,10 @@ export function startDesktopPushService(runtimeRpc: OrcaRuntimeRpcServer): void 
     console.warn('[push] Background push startup skipped: runtime not started')
     return
   }
+  const gatewayUrl = getOrcaPushGatewayUrl()
+  if (!gatewayUrl) {
+    return
+  }
   void Promise.all([
     import('../../runtime/push/desktop-push-service'),
     import('../../notifications/execution-host-push-coverage')
@@ -21,7 +25,7 @@ export function startDesktopPushService(runtimeRpc: OrcaRuntimeRpcServer): void 
       const pushService = DesktopPushService.create({
         runtime,
         runtimeRpc,
-        gatewayUrl: getOrcaPushGatewayUrl(),
+        gatewayUrl,
         coverage: executionHostPushCoverage
       })
       pushService?.start()
