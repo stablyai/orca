@@ -1,4 +1,4 @@
-import { triggerError } from '../../platform/haptics/haptics'
+import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
 import {
   createdWorkspaceWarning,
   hostNewWorktreeSessionRoute,
@@ -280,6 +280,7 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
           timeoutMs: WORKTREE_CREATE_TIMEOUT_MS
         })
         const result = worktreeCreateRun.interpret(createReply)
+        triggerSuccess()
         setActionItem(null)
         setWorkspaceCreateDraft(null)
         setSetupPrompt(null)
