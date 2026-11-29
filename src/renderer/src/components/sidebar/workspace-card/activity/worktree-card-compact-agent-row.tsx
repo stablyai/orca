@@ -257,6 +257,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
             tooltipSide="right"
             progress={presentation.progress}
             unread={isUnvisited}
+            approval={agent.entry.waitKind === 'approval'}
           />
           {!hideIcon && (
             <span className="inline-flex shrink-0" title={formatAgentTypeLabel(agent.agentType)}>

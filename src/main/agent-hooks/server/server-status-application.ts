@@ -14,6 +14,7 @@ import type {
 } from '../../../shared/agent-status/contracts/agent-status-observation'
 import { AGENT_STATUS_2A_CURRENT_PRODUCER_MODE } from '../../../shared/agent-status/transport/agent-status-legacy-adapter'
 import { mainAgentState } from '../../../shared/agent-status/lifecycle/main-agent-status'
+import { carryWaitKind } from '../../../shared/agent-status/lifecycle/agent-wait-kind'
 import { previousCodexTurnContext } from '../../../shared/agent-hook-listener/providers/codex/codex-session-start'
 import { admitLegacyAgentStatus } from '../../../shared/agent-hook-listener/listener-state'
 import type { EnrichedAgentHookEventPayload } from './server-types'
@@ -184,9 +185,15 @@ export abstract class AgentHookServerStatusApplication extends AgentHookServerSt
       replyCandidate: _replyCandidate,
       ...event
     } = payload
+    // A refresh event re-publishes the wait without its kind; keep the one the wait started with.
+    const waitKind =
+      previousTurn && this.sameTerminalOwner(previousTurn, payload)
+        ? carryWaitKind(payload.payload, previousTurn.payload)
+        : undefined
     return withAcceptedReply(
       {
         ...event,
+        payload: waitKind ? { ...event.payload, waitKind } : event.payload,
         receivedAt: now,
         evidenceObservedAt: observedAt ?? this.resolveEvidenceObservedAt(payload, previous, now),
         stateStartedAt,

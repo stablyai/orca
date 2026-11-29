@@ -198,12 +198,17 @@ function threadCurrentState(
 
 export function threadAgentStateLabel(thread: AgentPaneThread, t: Translate = translate): string {
   const statusId = activityThreadStatusId(thread)
-  if (
+  const approval =
     thread.currentAgentEntry?.waitKind === 'approval' &&
     (statusId === 'permission' || statusId === 'waiting' || statusId === 'blocked')
-  ) {
-    return agentApprovalLabel(t)
-  }
+  return approval ? agentApprovalLabel(t) : activityStatusLabel(statusId, t)
+}
+
+/** The state's own label, independent of any one thread's approval kind (group headers). */
+export function activityStatusLabel(
+  statusId: ReturnType<typeof activityThreadStatusId>,
+  t: Translate = translate
+): string {
   // Literal translation keys/fallbacks register catalog references and avoid bundling every state string at boot.
   switch (statusId) {
     case 'working':

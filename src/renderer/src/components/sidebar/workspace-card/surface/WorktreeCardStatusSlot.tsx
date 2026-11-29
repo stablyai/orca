@@ -11,6 +11,7 @@ import type { WorktreeStatus } from '../../../../../../shared/worktree/row-displ
 import '../activity/worktree-card-empty-inputs'
 import { FilledBellIcon } from '../identity/worktree-card-glyphs'
 import { checksLabel } from '../review/workspace-review-check-label'
+import { agentApprovalLabel } from '@/components/agent/status/AgentStateDot'
 import StatusIndicator from './StatusIndicator'
 import { selectWorktreeAgentActivitySummary } from '../activity/worktree-agent-activity-summary'
 import { useWorktreeActivityStatus } from '../activity/use-worktree-activity-status'
@@ -154,12 +155,10 @@ export function WorktreeCardStatusSlot({
   const isReviewStale = reviewStale || Boolean(collectionChecks?.stale)
   const liveStatus = laneStatusWithLineage(useWorktreeActivityStatus(worktreeId), lineageStatus)
   const status = statusOverride ?? liveStatus
-  const hasApproval = useAppStore(
-    (state) => selectWorktreeAgentActivitySummary(state, worktreeId).hasApproval
-  )
   // One subscription per card: rows mount by the hundreds, and every listener runs on each store write.
-  const { isSleeping, vmRuntime, vmWaking } = useAppStore(
+  const { isSleeping, vmRuntime, vmWaking, hasApproval } = useAppStore(
     useShallow((state) => ({
+      hasApproval: selectWorktreeAgentActivitySummary(state, worktreeId).hasApproval,
       isSleeping: selectIsSleepingWorktree(state, worktreeId),
       vmRuntime: selectEphemeralVmWorkspaceRuntime(state, worktreeId),
       vmWaking: selectEphemeralVmWorkspaceWaking(state, worktreeId)
@@ -167,7 +166,10 @@ export function WorktreeCardStatusSlot({
   )
   const vmState = vmRuntime ? getEphemeralVmHostState(vmRuntime.status, vmWaking) : null
   const vmFailure = vmRuntime?.failure ?? null
-  const statusLabel = getWorktreeStatusLabel(status) || status
+  const statusLabel =
+    status === 'permission' && hasApproval
+      ? agentApprovalLabel(t)
+      : getWorktreeStatusLabel(status) || status
   // Sleeping remains distinct from quiet done/branch/review states; attention keeps its own glyph.
   const canShowSleepingStatus =
     newCardStyle && showStatus && isSleeping && QUIET_REVIEW_REPLACEABLE_STATUSES.has(status)
