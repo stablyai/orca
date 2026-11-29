@@ -197,7 +197,6 @@ export function useMobileBotItemAskSlot({
   /** Folds the card to its strip, as Not now does. */
   fold: () => void
 } {
-  const t = useMobileTranslation()
   const [folded, setFolded] = useState<string | null>(null)
   // As chat's card, it waits while dictation runs or lands in the box.
   const mic = useContext(BotItemCommentMicContext)
@@ -279,11 +278,6 @@ export function useMobileBotItemAskSlot({
           send(text, { askId: ask.askId, skipped })
           return true
         }}
-        onCancel={async () => {
-          fold()
-          return true
-        }}
-        cancelLabel={t('bots.items.ask.notNow', 'Not now')}
         onCollapse={fold}
         autoFocus={askShown}
         answerLines={ANSWER_LINES}

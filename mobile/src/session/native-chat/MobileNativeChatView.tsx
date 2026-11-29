@@ -179,6 +179,8 @@ export function MobileNativeChatView({
   )
   // Lock only terminal-backed Send (shown or deferred): it can answer an agent prompt, while drafting is harmless and structured sends queue.
   const expandedPromptOwnsSend = !structuredActivityUi && (promptShown || promptDeferred)
+  // The card shows a question (an approval comes first), so the question's pending line can step aside.
+  const asksNow = promptShown && (ask != null || permission == null)
   const offlineQueue = useMobileNativeChatOfflineQueue({
     scope: draftKey,
     inputLockReason: inputLockReason ?? null,
@@ -388,12 +390,12 @@ export function MobileNativeChatView({
                           layoutKey
                         }}
                         {...{ header, hasHeader: hasMore === true, onNearTop: loadEarlierNearTop }}
-                        itemJump={itemJump}
                         rows={turns.listMessages}
                         runs={turns.presentation.workRuns.heads}
                         roots={disclosures.roots}
                         contentContainerStyle={styles.listContent}
-                        pinchGesture={pinchGesture}
+                        {...{ itemJump, pinchGesture }}
+                        promptCardState={asksNow ? 'shown' : collapsed ? 'folded' : null}
                       />
                     </MobileWorkerApprovalReceiptsContext>
                   </MobileNativeChatScrollRootsBoundary>
