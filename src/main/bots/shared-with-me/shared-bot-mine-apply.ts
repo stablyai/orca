@@ -75,3 +75,12 @@ export function applySharedBotMine(
   }
   return gone
 }
+
+/** The entry as a view names it: the cloud's card and purpose for its picture, while it lists them. */
+export function sharedBotCard(entry: SharedBotHostEntry, share: MineShare | undefined) {
+  return {
+    ...entry,
+    ...(share?.agentCard ? { agentCard: share.agentCard } : {}),
+    ...(share?.botPurpose ? { botPurpose: share.botPurpose } : {})
+  }
+}

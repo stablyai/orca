@@ -54,6 +54,8 @@ import {
   refreshBots
 } from './bot-host-refresh'
 import { botHostTarget, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
+import { isSharedBotPlaceholder } from './shared-bot-placeholder'
+import { rememberSharedBotOpen, type BotHomeOpenOptions } from './shared-bot-pending-open'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   getRuntimeTargetHostId,
@@ -94,14 +96,14 @@ export function useBots(enabled = true): readonly Bot[] {
 /** The bots' and groups' homes: the store's, and each away server's kept homes. Other folder
  * workspaces' writes (activity, unread) keep this identity. */
 export function useBotHomeWorkspaces(
-  bots: readonly BotHomeOwner[],
+  bots: readonly Bot[],
   groups: readonly BotHomeOwner[]
 ): readonly FolderWorkspace[] {
   const selectHomes = useMemo(() => createBotHomesSelector([...bots, ...groups]), [bots, groups])
   const homes = useAppStore(useShallow(selectHomes))
   // The listed hosts change when a server is first listed from its kept read.
   const hostIds = useSyncExternalStore(subscribe, readBotHostIds, readBotHostIds)
-  return useMemo(() => withKeptBotHomes(homes, hostIds), [homes, hostIds])
+  return useMemo(() => withKeptBotHomes(homes, hostIds, bots), [homes, hostIds, bots])
 }
 
 const NO_FOLDERS: readonly FolderWorkspace[] = []
@@ -330,7 +332,13 @@ export function openBotHome(bot: Bot): boolean {
  * The bot's page on its Home tab, whatever tab was last open there. False when its home can't open yet.
  * `draft` is added to Home's unsent message, never sent, and its composer takes focus.
  */
-export async function openBotHomeTab(bot: Bot, options?: { draft?: string }): Promise<boolean> {
+export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Promise<boolean> {
+  // A shared agent its host hasn't listed yet has no home to open: it opens once listed.
+  if (isSharedBotPlaceholder(bot)) {
+    return rememberSharedBotOpen(bot, (listed, current) =>
+      openBotHomeTab(listed, { ...options, current })
+    )
+  }
   cancelPendingBotThreadOpen()
   // Home exists before the page opens, so the page lands on it rather than on a new terminal. The
   // host decides whose: a shared agent's opens this account's own Home there.
@@ -342,7 +350,7 @@ export async function openBotHomeTab(bot: Bot, options?: { draft?: string }): Pr
   await useAppStore.getState().fetchFolderWorkspaces({
     runtimeEnvironmentId: runtimeTargetEnvironmentId(botHostTarget(bot.hostId))
   })
-  if (!openBotHome(bot)) {
+  if (options?.current?.() === false || !openBotHome(bot)) {
     return false
   }
   if (chatSessionId) {

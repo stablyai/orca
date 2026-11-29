@@ -233,8 +233,8 @@ function sameEntryFacts(a: readonly unknown[], b: readonly unknown[]): boolean {
 }
 
 export type BotHostListing = {
-  /** Listed hosts in sidebar order, each live or offline. */
-  hosts: readonly { hostId: ExecutionHostId; state: BotHostState }[]
+  /** Listed hosts in sidebar order, each live or offline; a shared agent's with its share's row. */
+  hosts: readonly { hostId: ExecutionHostId; state: BotHostState; placeholder?: Bot }[]
   updateNeeded: readonly ExecutionHostId[]
 }
 
@@ -252,7 +252,7 @@ export function setBotHostListing(next: BotHostListing): ExecutionHostId[] {
     next.updateNeeded.some((id, index) => id !== updateNeeded[index])
   const becameLive: ExecutionHostId[] = []
   const nextHosts = new Map<ExecutionHostId, BotHostEntry>()
-  for (const { hostId, state } of next.hosts) {
+  for (const { hostId, state, placeholder } of next.hosts) {
     const previous = hosts.get(hostId)
     if (previous?.state !== state) {
       changed = true
@@ -261,6 +261,10 @@ export function setBotHostListing(next: BotHostListing): ExecutionHostId[] {
       }
     }
     const entry = previous ?? startingEntry(hostId, state)
+    // A shared agent nothing was read or kept for yet shows its share's own row until its host answers.
+    const fill = entry.listed === 'pending' && entry.bots.length === 0 ? placeholder : undefined
+    entry.bots = fill ? stamp(hostId, [fill]) : entry.bots
+    changed ||= fill !== undefined
     entry.state = state
     nextHosts.set(hostId, entry)
   }
@@ -287,6 +291,10 @@ export function markBotsListFailed(hostId: ExecutionHostId): void {
     listeners.forEach((listener) => listener())
   }
 }
+
+/** Whether `hostId`'s first bot list read failed this session. */
+export const readBotHostListFailed = (hostId: ExecutionHostId): boolean =>
+  entryOf(hostId)?.listed === 'failed'
 
 /** Whether `hostId` answered its bot list, so a bot missing from it is gone. */
 export function readBotHostListed(hostId: ExecutionHostId): boolean {

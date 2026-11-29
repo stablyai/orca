@@ -1,4 +1,5 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useSharedBotPendingBot } from '@/lib/shared-bot-pending-open'
 import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
 import { useAppStore } from '@/store/index'
 import { useShallow } from 'zustand/react/shallow'
@@ -55,6 +56,10 @@ import { useBotPanelMemory } from '../bots/use-bot-panel-memory'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 
+const PendingBotChats = lazy(() =>
+  import('../bots/BotChatsPanel').then((module) => ({ default: module.BotChatsTab }))
+)
+
 function RightSidebarInner(): React.JSX.Element {
   const t = useTranslate()
   const contextPlugin = useActivityBarContextPlugin()
@@ -80,6 +85,7 @@ function RightSidebarInner(): React.JSX.Element {
   const toggleRightSidebar = useAppStore((s) => s.toggleRightSidebar)
   // Creation keeps the prior worktree active until handoff, so its panels would show that worktree.
   const creatingWorktree = useAppStore(selectWorktreeCreationSurfaceShown)
+  const pendingBot = useSharedBotPendingBot()
   const checksStatus = useAppStore((s) =>
     s.rightSidebarOpen && !creatingWorktree ? getActiveChecksStatus(s) : null
   )
@@ -203,7 +209,12 @@ function RightSidebarInner(): React.JSX.Element {
 
   const panelContent = rightSidebarOpen ? (
     <div className="flex flex-col flex-1 min-h-0 overflow-hidden scrollbar-sleek-parent">
-      {creatingWorktree ? (
+      {pendingBot ? (
+        // A shared agent clicked before its host listed it: its chats load once it opens.
+        <Suspense fallback={null}>
+          <PendingBotChats key={pendingBot.id} bot={pendingBot} />
+        </Suspense>
+      ) : creatingWorktree ? (
         <div className="flex flex-1 items-center justify-center px-4 text-center text-[11px] text-muted-foreground">
           {t(
             'auto.components.right.sidebar.index.creatingWorkspace',

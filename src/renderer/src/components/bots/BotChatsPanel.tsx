@@ -4,7 +4,7 @@ import { Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotHostOffline } from '@/lib/bot-host-views'
+import { useBotHostDown, useBotHostOffline } from '@/lib/bot-host-views'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
@@ -73,11 +73,12 @@ export default function BotChatsPanel(): React.JSX.Element | null {
   return bot ? <BotChatsTab key={bot.id} bot={bot} /> : null
 }
 
-function BotChatsTab({ bot }: { bot: Bot }): React.JSX.Element {
+export function BotChatsTab({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
   const tree = useBotOwnChatTree(bot)
   // Its server is down: the last read shows with its actions off until it's back.
   const offline = useBotHostOffline(bot.hostId)
+  const connecting = useBotHostDown(bot.hostId) === 'connecting'
   const people = useMemo(() => botChatPeople(bot), [bot])
   const [pickState, setPick] = useState<BotChatPersonPick>(EVERYONE)
   // A teammate no longer shared with drops the pick back to everyone.
@@ -185,7 +186,8 @@ function BotChatsTab({ bot }: { bot: Bot }): React.JSX.Element {
         </div>
         <fieldset disabled={offline} className="contents">
           {chats.length === 0 && tree.state !== 'ready' ? (
-            tree.state === 'loading' ? (
+            // A host still connecting has nothing to say yet: its chats are loading, not unreadable.
+            tree.state === 'loading' || connecting ? (
               <BotChatsSkeleton />
             ) : (
               <ChatsReadNote retry={tree.retry} />

@@ -38,6 +38,13 @@ export type SharedBotHostView = {
   /** Accepted here and not live yet, while its one share-list read that waits for the host's offer,
    *  and that offer's dial, are out: it reads as connecting rather than away. Absent from an older main. */
   accepting?: boolean
+  /** When Accept on this computer placed its row: it sorts as a bot made then. Absent: accepted
+   *  before, or elsewhere, and it keeps its old place. */
+  placedAt?: number
+  /** Its mascot and one-line purpose as the cloud lists the share, for its row before the host's
+   *  own list is read. */
+  agentCard?: AgentCard
+  botPurpose?: string
   /** Whether a message can be held for the host while it is away (it published its key). */
   holds: boolean
   /** This device's held messages the cloud still reports, oldest first. */
@@ -49,11 +56,20 @@ export type SharedBotHostView = {
 export function sharedBotHostView(
   share: Pick<
     SharedBotHostView,
-    'environmentId' | 'shareId' | 'botId' | 'botName' | 'ownerName' | 'accountId'
+    | 'environmentId'
+    | 'shareId'
+    | 'botId'
+    | 'botName'
+    | 'ownerName'
+    | 'accountId'
+    | 'placedAt'
+    | 'agentCard'
+    | 'botPurpose'
   >,
   reach: Pick<SharedBotHostView, 'link' | 'accepting' | 'holds' | 'held'>
 ): SharedBotHostView {
   const { environmentId, shareId, botId, botName, ownerName, accountId } = share
+  const { placedAt, agentCard, botPurpose } = share
   const holds = SHARED_HOSTS_HOLD_WHILE_AWAY && reach.holds
   return {
     environmentId,
@@ -62,6 +78,9 @@ export function sharedBotHostView(
     botName,
     ownerName,
     ...(accountId ? { accountId } : {}),
+    ...(placedAt !== undefined ? { placedAt } : {}),
+    ...(agentCard ? { agentCard } : {}),
+    ...(botPurpose ? { botPurpose } : {}),
     ...reach,
     holds,
     held: holds ? reach.held : []

@@ -18,7 +18,12 @@ import {
   SharedBotHostStore,
   type SharedBotHostEntry
 } from './shared-bot-host-store'
-import { applySharedBotMine, sharedBotRequests, usableHere } from './shared-bot-mine-apply'
+import {
+  applySharedBotMine,
+  sharedBotCard,
+  sharedBotRequests,
+  usableHere
+} from './shared-bot-mine-apply'
 import { SharedBotHeldSends } from './shared-bot-held-sends'
 import { sharedBotUnshared } from './shared-bot-host-answers'
 import { callHoldingHost } from './shared-bot-held-call'
@@ -142,7 +147,7 @@ export class SharedBotHosts {
 
   views(): SharedBotHostsState['hosts'] {
     return this.listed().map((entry) =>
-      sharedBotHostView(entry, {
+      sharedBotHostView(sharedBotCard(entry, this.shares?.get(entry.shareId)), {
         link: this.linkFor(entry).current(),
         accepting: this.offerWaits.connecting(entry.shareId, this.linkFor(entry).current()),
         holds: entry.hostKey !== undefined,
@@ -274,7 +279,9 @@ export class SharedBotHosts {
     if (!share || !usableHere(this.store, shareId)) {
       return false
     }
-    this.store.put(this.store.get(shareId) ?? newSharedBotHostEntry(share))
+    this.store.put(
+      this.store.get(shareId) ?? { ...newSharedBotHostEntry(share), placedAt: this.now() }
+    )
     await this.refresh()
     return true
   }

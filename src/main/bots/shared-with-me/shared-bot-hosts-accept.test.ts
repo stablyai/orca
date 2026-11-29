@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ConnectorSharesMineSchema } from '../../../shared/connector-share-contract'
+import type { SharedBotHostsState } from '../../../shared/bots/shared-bot-hosts'
 import { agentCardAvatar } from '../../../shared/bots/shared-agent-card'
 import { SharedBotHosts } from './shared-bot-hosts'
 import { newSharedBotHostEntry, SharedBotHostStore } from './shared-bot-host-store'
@@ -176,6 +177,8 @@ describe('a share offered to this account', () => {
       // The cloud as it answered in production: Accept 202, the host's offer on the share 0.4 s later,
       // and a read naming the share held until then.
       const requests: string[] = []
+      const carded = { ...offered, agentCard: { mascot: 'H1' } }
+      const published: SharedBotHostsState[] = []
       let offerLanded = false
       let landOffer = () => {}
       const fetchImpl: typeof fetch = async (input, init) => {
@@ -191,7 +194,7 @@ describe('a share offered to this account', () => {
         if (url.searchParams.has('waitShare') && !offerLanded) {
           await new Promise<void>((resolve) => (landOffer = resolve))
         }
-        return new Response(JSON.stringify({ v: 1, shares: [offered] }), { status: 200 })
+        return new Response(JSON.stringify({ v: 1, shares: [carded] }), { status: 200 })
       }
       const call: ConnectorCloud['call'] = async (path, body, schema, options) =>
         requestConnector(
@@ -218,16 +221,29 @@ describe('a share offered to this account', () => {
         userDataPath: dir,
         account: () => 'ada',
         cloud: () => cloud,
-        publish: () => {},
+        publish: (state) => published.push(state),
         now: () => Date.now()
       })
       await service.refresh()
+      const acceptedAt = Date.now()
       await service.accept('share-1')
       await vi.advanceTimersByTimeAsync(0)
       const device = encodeURIComponent(service.store.get('share-1')?.deviceKey.publicKeyB64 ?? '')
       expect(service.store.get('share-1')?.acceptedAt).toBeDefined()
       expect(requests.at(-1)).toBe(`GET /v1/shares/mine?waitShare=share-1&device=${device}`)
       expect(service.views()[0]?.accepting).toBe(true)
+      // The publish that takes the invite away lists the agent in its place, connecting, with the share's
+      // own name and picture, placed at Accept: the window draws its row from this alone.
+      const swap = published.find((state) => state.requests?.length === 0)
+      expect(swap?.hosts).toEqual([
+        expect.objectContaining({
+          botId: 'bot-1',
+          botName: 'Ivy',
+          accepting: true,
+          placedAt: acceptedAt,
+          agentCard: { mascot: 'H1' }
+        })
+      ])
       await vi.advanceTimersByTimeAsync(400)
       service.stop()
       expect(service.views()[0]?.accepting).toBe(false)
@@ -267,6 +283,20 @@ describe('a share offered to this account', () => {
     await service.refresh()
     service.stop()
     expect(service.views().map((view) => view.shareId)).toEqual(['share-1'])
+    // No place from Accept: it keeps the order it had.
+    expect(service.views()[0]?.placedAt).toBeUndefined()
     expect(service.state().requests).toEqual([])
+  })
+
+  it('keeps the place Accept gave it after a restart', async () => {
+    const { service, dir } = hosts(undefined, { now: () => 7_000 })
+    await service.refresh()
+    await service.accept('share-1')
+    service.stop()
+    await service.flushed()
+    const again = hosts(dir, { now: () => 9_000 })
+    await again.service.refresh()
+    again.service.stop()
+    expect(again.service.views()[0]?.placedAt).toBe(7_000)
   })
 })
