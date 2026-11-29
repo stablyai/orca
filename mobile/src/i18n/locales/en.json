@@ -5490,7 +5490,12 @@
       "updatedSortDescription": "Newest activity first",
       "repository": "Repository",
       "repositorySortDescription": "Group by repository, then newest activity",
-      "pullRequestsKind": "Pull requests"
+      "pullRequestsKind": "Pull requests",
+      "giteaOpenDescription": "Open issues and pull requests",
+      "giteaAssignedDescription": "Open issues and pull requests assigned to you",
+      "giteaCreatedDescription": "Open issues and pull requests you created",
+      "giteaClosedDescription": "Closed issues and pull requests",
+      "giteaDescription": "Issues and pull requests"
     },
     "projectComments": {
       "comments_one": "{{count}} comment",
@@ -5809,6 +5814,9 @@
     "trackerAccount": {
       "destinationChanged": "The computer saving this account changed. Reopen setup to confirm the new destination.",
       "destinationUnconfirmed": "Couldn't confirm which computer saves this account. Reconnect, then try again."
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "Failed to load Gitea tasks"
     }
   },
   "terminal": {

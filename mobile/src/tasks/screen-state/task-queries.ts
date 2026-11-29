@@ -182,6 +182,8 @@ export function readTaskList(
 type TaskListInput = Pick<
   ProviderLoadActionsModel,
   | 'appliedQuery'
+  | 'giteaFilter'
+  | 'giteaView'
   | 'githubKind'
   | 'githubMode'
   | 'gitlabFilter'
@@ -209,9 +211,9 @@ export function taskListParams(input: TaskListInput, repoKey: string): HostQuery
         : null
     case 'gitlab':
       return { provider, view: input.gitlabView, filter: input.gitlabFilter, query, repos: repoKey }
-    // Gitea has no phone list yet; mobileTaskProviders keeps it out of the source switch.
+    // Gitea lists have no search on desktop either.
     case 'gitea':
-      return null
+      return { provider, view: input.giteaView, filter: input.giteaFilter, repos: repoKey }
     case 'jira':
       return input.jiraConnection.connected
         ? {

@@ -5185,7 +5185,12 @@
       "status": "状态",
       "team": "团队",
       "updated": "已更新",
-      "updatedSortDescription": "最新活动优先"
+      "updatedSortDescription": "最新活动优先",
+      "giteaOpenDescription": "开放的议题和 PR",
+      "giteaAssignedDescription": "分配给你的开放议题和 PR",
+      "giteaCreatedDescription": "你创建的开放议题和 PR",
+      "giteaClosedDescription": "已关闭的议题和 PR",
+      "giteaDescription": "议题和 PR"
     },
     "pagination": {
       "pageUnreachable": "第 {{page}} 页超出了 GitHub 搜索可返回的范围",
@@ -5419,7 +5424,8 @@
       "noGitLabTasks": "暂无 GitLab 任务",
       "noJiraTasks": "暂无 Jira 任务",
       "noLinearTasks": "暂无 Linear 任务",
-      "reportedSubtitle": "你报告的未解决议题"
+      "reportedSubtitle": "你报告的未解决议题",
+      "noGiteaTasks": "暂无 Gitea 任务"
     },
     "tasksCreateDrawers": {
       "connect": "连接",
@@ -5523,6 +5529,9 @@
     "trackerAccount": {
       "destinationChanged": "保存此账户的计算机已更改。请重新打开设置以确认新目标。",
       "destinationUnconfirmed": "无法确认由哪台电脑保存此账户。请重新连接后再试。"
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "加载 Gitea 任务失败"
     }
   },
   "terminal": {

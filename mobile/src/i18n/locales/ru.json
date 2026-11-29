@@ -5516,7 +5516,12 @@
       "status": "Статус",
       "team": "Команда",
       "updated": "Обновлено",
-      "updatedSortDescription": "Сначала недавно обновлённые"
+      "updatedSortDescription": "Сначала недавно обновлённые",
+      "giteaOpenDescription": "Открытые задачи и пул-реквесты",
+      "giteaAssignedDescription": "Открытые задачи и пул-реквесты, назначенные вам",
+      "giteaCreatedDescription": "Открытые задачи и пул-реквесты, созданные вами",
+      "giteaClosedDescription": "Закрытые задачи и пул-реквесты",
+      "giteaDescription": "Задачи и пул-реквесты"
     },
     "pickerProjection": {
       "allRepos": "Все репозитории",
@@ -5690,7 +5695,8 @@
       "noGitLabTasks": "Нет задач в GitLab",
       "noJiraTasks": "Нет задач в Jira",
       "noLinearTasks": "Нет задач в Linear",
-      "reportedSubtitle": "Нерешённые задачи, созданные вами"
+      "reportedSubtitle": "Нерешённые задачи, созданные вами",
+      "noGiteaTasks": "Нет задач в Gitea"
     },
     "tasksCreateDrawers": {
       "connect": "Подключить",
@@ -5860,6 +5866,9 @@
     "trackerAccount": {
       "destinationChanged": "Компьютер для сохранения этого аккаунта изменился. Откройте настройку заново, чтобы подтвердить новое назначение.",
       "destinationUnconfirmed": "Не удалось подтвердить, какой компьютер сохранит этот аккаунт. Переподключитесь и попробуйте снова."
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "Не удалось загрузить задачи Gitea"
     }
   },
   "terminal": {
