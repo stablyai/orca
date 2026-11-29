@@ -190,11 +190,9 @@ export function buildMobileWorkspacePlan(
             !isRepoHidden(repo) &&
             (listedFilterIds.length === 0 || listedFilterIds.includes(repo.id))
         )
-        const placeholderRepoIds = (
-          query
-            ? filterByNameSearch(placeholderRepos, query, (repo) => [repo.displayName])
-            : placeholderRepos
-        ).map((repo) => repo.id)
+        const placeholderRepoIds = filterByNameSearch(placeholderRepos, query, (repo) => [
+          repo.displayName
+        ]).map((repo) => repo.id)
         const projectSections = buildProjectSections({
           items: folderLane.projectRows,
           repoIdOf: (w) => w.repoId,

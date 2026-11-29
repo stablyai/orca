@@ -103,12 +103,15 @@ export function withNameSearchTypos(query: NameSearchQuery): NameSearchQuery | n
     : null
 }
 
-/** Items whose fields match, retrying with typos only when none matched exactly. */
+/** Items whose fields match, retrying with typos only when none matched exactly; all for a blank query. */
 export function filterByNameSearch<T>(
   items: readonly T[],
-  query: NameSearchQuery,
+  query: NameSearchQuery | null,
   fieldsOf: (item: T) => readonly (string | null | undefined)[]
 ): T[] {
+  if (!query) {
+    return [...items]
+  }
   const exact = items.filter((item) => nameSearchMatches(query, fieldsOf(item)))
   const typoQuery = exact.length === 0 ? withNameSearchTypos(query) : null
   return typoQuery ? items.filter((item) => nameSearchMatches(typoQuery, fieldsOf(item))) : exact
