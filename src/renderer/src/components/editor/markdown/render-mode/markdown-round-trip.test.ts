@@ -101,7 +101,7 @@ describe('rich markdown round trip', () => {
   })
 
   it('preserves a malformed definition line and uses the next valid destination', () => {
-    const source = '[guide]\n\n[guide]:./broken(\n[GUIDE]:./first.md\n'
+    const source = '[guide]\n\n[guide]:./broken(\n\n[GUIDE]:./first.md\n'
 
     expect(roundTripMarkdown(source)).toBe('[guide](./first.md)\n\n\\[guide\\]:./broken(')
   })
