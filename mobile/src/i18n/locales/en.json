@@ -2145,6 +2145,8 @@
       "severityTrivial": "Trivial",
       "thread": "Thread",
       "comment": "Comment",
+      "previewSuggestion": "Suggested change",
+      "previewNoText": "Code or images only",
       "backToComments": "Back to comments",
       "threadGone": "This thread is no longer on the pull request.",
       "threadSubtitle_one": "{{author}} · {{count}} message",
