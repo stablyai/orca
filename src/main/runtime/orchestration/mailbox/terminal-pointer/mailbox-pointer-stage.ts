@@ -147,6 +147,7 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
         text: pointer,
         ptyId,
         processIncarnation: expectedTarget.processIncarnation,
+        terminalHandle: expectedTarget.terminal.handle,
         mailboxHandle: args.mailboxHandle,
         newestSequence: args.newestSequence,
         flight,

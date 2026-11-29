@@ -23,6 +23,8 @@ export function submitPointerThroughChannel(args: {
   text: string
   ptyId: string
   processIncarnation: string
+  /** The terminal the prompt goes to, which takes its questions as the typed path records. */
+  terminalHandle: string
   mailboxHandle: string
   newestSequence: number
   flight: OrchestrationMailboxDeliveryFlight
@@ -42,7 +44,10 @@ export function submitPointerThroughChannel(args: {
       const db = args.getDb()
       if (outcome === 'submitted') {
         db?.markMailboxPointerEnterAttempted(ids, target)
-        db?.settleMailboxPointerEnter(ids, target, [MAILBOX_POINTER_ENTER_ATTEMPTED])
+        db?.settleMailboxPointerEnter(ids, target, [MAILBOX_POINTER_ENTER_ATTEMPTED], {
+          kind: 'terminal',
+          handle: args.terminalHandle
+        })
         if (state.clearWatermark(mailboxHandle, newestSequence, ptyId)) {
           args.redrive(mailboxHandle)
         }
