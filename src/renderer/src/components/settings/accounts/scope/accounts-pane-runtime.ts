@@ -1,36 +1,50 @@
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState,
   CodexSystemDefaultIdentity
-} from '../../../../../../shared/managed-account-types'
-import { resolveLocalAccountRuntimeTarget } from '../../../../../../shared/local-account-runtime'
-import { getRendererAppPlatform } from '../../../../lib/renderer-app-platform'
+} from '../../../../../../shared/agent-accounts/managed-account-types'
+import { resolveLocalAccountRuntimeTarget } from '../../../../../../shared/agent-accounts/local-account-runtime'
+import { getRendererAppPlatform } from '../../../../app-shell/platform/renderer-app-platform'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { LocalAccountRuntime } from '../accounts-pane-types'
+import {
+  type LocalAccountRuntime,
+  getHostRuntimeLabel
+} from '../../../../lib/provider-accounts/account-runtime-label'
 
 export const EMPTY_WSL_DISTROS: string[] = []
-
-export function getHostRuntimeLabel(t: Translate = translate): string {
-  return navigator.userAgent.includes('Windows')
-    ? 'Windows'
-    : t('auto.components.settings.AccountsPane.9baf45d071', 'This device')
-}
 
 // System default has no saved identity; show live host login or custom-provider detail, falling back when signed out.
 export function getCodexSystemDefaultSubtitle(
   identity: CodexSystemDefaultIdentity | undefined,
   runtimeSentenceLabel: string,
-  t: Translate = translate
+  t: Translate = translate,
+  includesWsl = false
 ): string {
+  // Keep the identity and note that the click also resets the remote WSL lanes it clears.
+  const withWsl = (subtitle: string): string =>
+    includesWsl
+      ? t('accounts.selection.systemDefaultIncludingWsl', '{{value0}} · including WSL', {
+          value0: subtitle
+        })
+      : subtitle
   if (identity?.authKind === 'oauth' && identity.email) {
-    return identity.email
+    return withWsl(identity.email)
   }
   if (identity?.authKind === 'api-key') {
+    return withWsl(
+      t(
+        'auto.components.settings.AccountsPane.codexSystemDefaultCustomProvider',
+        'Custom provider — no usage tracked.'
+      )
+    )
+  }
+  if (includesWsl) {
     return t(
-      'auto.components.settings.AccountsPane.codexSystemDefaultCustomProvider',
-      'Custom provider — no usage tracked.'
+      'accounts.selection.codexSystemDefaultIncludingWsl',
+      'Use your current {{value0}} Codex login, including WSL.',
+      { value0: runtimeSentenceLabel }
     )
   }
   return t(
@@ -98,13 +112,6 @@ export function getSelectedAccountRuntime(
   return { runtime: 'host', label: getHostRuntimeLabel(t) }
 }
 
-// Standalone runtime labels need sentence casing when interpolated into prose.
-export function getRuntimeSentenceLabel(runtime: LocalAccountRuntime): string {
-  return runtime.runtime === 'host' && !navigator.userAgent.includes('Windows')
-    ? `${runtime.label.charAt(0).toLocaleLowerCase()}${runtime.label.slice(1)}`
-    : runtime.label
-}
-
 export function formatAccountTimestamp(
   timestamp: number,
   intlLocale: string = getIntlLocale()
@@ -115,4 +122,9 @@ export function formatAccountTimestamp(
     hour: 'numeric',
     minute: '2-digit'
   })
+}
+
+/** One secondary line from whichever account details are known. */
+export function joinAccountDetails(parts: readonly (string | null | undefined)[]): string {
+  return parts.filter(Boolean).join(' · ')
 }

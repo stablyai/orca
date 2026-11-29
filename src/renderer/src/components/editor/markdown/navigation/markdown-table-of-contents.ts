@@ -4,6 +4,9 @@ import remarkGfm from 'remark-gfm'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { default as MarkdownHeadingSlugger } from 'github-slugger'
+import { normalizeMarkdownTocTitle, stripInlineMarkdownForToc } from './markdown-toc-text'
+
+export { normalizeMarkdownTocTitle, stripInlineMarkdownForToc }
 
 export type MarkdownTocLevel = 1 | 2 | 3 | 4 | 5
 
@@ -14,83 +17,8 @@ export type MarkdownTocItem = {
   title: string
 }
 
-const htmlEntitiesForToc = new Map([
-  ['amp', '&'],
-  ['apos', "'"],
-  ['gt', '>'],
-  ['lt', '<'],
-  ['nbsp', ' '],
-  ['quot', '"']
-])
-
 function isMarkdownTocLevel(value: number): value is MarkdownTocLevel {
   return value >= 1 && value <= 5
-}
-
-// Use the needed entities@6.0.1 behavior locally: TOC labels need common/numeric decoding without the full entity database.
-function decodeTocHtmlEntities(text: string): string {
-  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]+);/gi, (match, entity: string) => {
-    const normalized = entity.toLowerCase()
-    if (normalized.startsWith('#x')) {
-      const codePoint = Number.parseInt(normalized.slice(2), 16)
-      return Number.isInteger(codePoint) && codePoint >= 0 && codePoint <= 0x10ffff
-        ? String.fromCodePoint(codePoint)
-        : match
-    }
-    if (normalized.startsWith('#')) {
-      const codePoint = Number.parseInt(normalized.slice(1), 10)
-      return Number.isInteger(codePoint) && codePoint >= 0 && codePoint <= 0x10ffff
-        ? String.fromCodePoint(codePoint)
-        : match
-    }
-    return htmlEntitiesForToc.get(normalized) ?? match
-  })
-}
-
-export function stripInlineMarkdownForToc(text: string): string {
-  const stripped = decodeTocHtmlEntities(text)
-    .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-    .replace(/\[\[[^|\]]+\|([^\]]+)\]\]/g, '$1')
-    .replace(/\[\[([^\]]+)\]\]/g, '$1')
-    .replace(/<[^>]+>/g, '')
-    .replace(/[*_`~]/g, '')
-  return normalizeMarkdownTocTitle(stripped)
-}
-
-// Collapse display whitespace without another full-string regex pass over large pasted headings.
-export function normalizeMarkdownTocTitle(value: string): string {
-  let normalized = ''
-  let pendingWhitespace = false
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index)
-    if (isMarkdownTocWhitespace(code)) {
-      pendingWhitespace = normalized.length > 0
-      continue
-    }
-    if (pendingWhitespace) {
-      normalized += ' '
-      pendingWhitespace = false
-    }
-    normalized += value.charAt(index)
-  }
-  return normalized
-}
-
-function isMarkdownTocWhitespace(code: number): boolean {
-  return (
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
 }
 
 function nearestParent(stack: MarkdownTocItem[], level: MarkdownTocLevel): MarkdownTocItem {
@@ -117,10 +45,11 @@ type MarkdownAstNode = {
   value?: string
 }
 
-// Keep the heading-only mdast-util-to-string@4.0.0 behavior locally to avoid the broader dependency.
+// Why: mirror the heading text rehype-slug sees: mdast-util-to-string@4.0.0, except inline-code
+// line breaks become spaces as mdast-util-to-hast renders them. Kept local to avoid the dependency.
 function markdownAstNodeToText(node: MarkdownAstNode): string {
   if (typeof node.value === 'string') {
-    return node.value
+    return node.type === 'inlineCode' ? node.value.replace(/\r?\n|\r/g, ' ') : node.value
   }
   if (typeof node.alt === 'string') {
     return node.alt
@@ -142,19 +71,13 @@ export function buildMarkdownTableOfContents(markdown: string): MarkdownTocItem[
     .parse(markdown)
 
   function visit(node: MarkdownAstNode): void {
-    if (
-      node.type === 'heading' &&
-      typeof node.depth === 'number' &&
-      isMarkdownTocLevel(node.depth)
-    ) {
-      const title = normalizeMarkdownTocTitle(markdownAstNodeToText(node))
-      if (title) {
-        appendTocItem(stack, {
-          children: [],
-          id: slugger.slug(title),
-          level: node.depth,
-          title
-        })
+    if (node.type === 'heading' && typeof node.depth === 'number') {
+      // Why: rehype-slug slugs the raw text of every heading, h6 and empty ones included.
+      const text = markdownAstNodeToText(node)
+      const id = slugger.slug(text)
+      const title = normalizeMarkdownTocTitle(text)
+      if (title && isMarkdownTocLevel(node.depth)) {
+        appendTocItem(stack, { children: [], id, level: node.depth, title })
       }
     }
     for (const child of node.children ?? []) {

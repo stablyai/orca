@@ -14,20 +14,23 @@ import { dirname, join, resolve } from 'node:path'
 import {
   ORCAD_NODE_PTY_DIR,
   ORCAD_NODE_RUNTIME_MARKER_FILENAME,
+  ORCAD_PROVIDER_EXEC_FILENAME,
+  ORCAD_PROVIDER_EXEC_SLOT_FILE,
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_TEMPLATE_MANIFEST_FILENAME,
   ORCAD_TEMPLATE_TARGETS_DIR,
+  isOrcadExecutableArtifact,
   orcadNodePtySlotFiles,
   orcadTemplateCommonFilenames,
   orcadTemplateTargetFilenames
-} from '../../../../src/shared/orcad-artifacts.ts'
-import { orcadAgentBrowserNativeName } from '../../../../src/shared/orcad-agent-browser-name.ts'
+} from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
+import { orcadAgentBrowserNativeName } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-agent-browser-name.ts'
 import {
   COMPAT_SERVER_TARGET_BASES,
   COMPAT_SERVER_TARGETS,
   ORCAD_TEMPLATE_TARGETS,
   pinnedNodeRuntimeAsset
-} from '../../../../src/shared/node-runtime-pin.ts'
+} from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
 import { ORCAD_PREBUILDS_DIR } from '../prebuilds/build-orcad-prebuilds.mjs'
 import {
   COMPAT_SLOT_ADDONS,
@@ -35,7 +38,7 @@ import {
   findSlotProblems,
   readManifest
 } from '../prebuilds/orcad-prebuild-slot-contents.mjs'
-import { runProcessSync } from '@orca/process-host'
+import { runProcess } from '@orca/process-host'
 import { verifyPackagedOrcadTemplate } from './verify-packaged-orcad-template.cjs'
 import { readOrcadMobileWebAssetFilenames } from '../server-bundle/orcad-mobile-web-bundle.mjs'
 import { assertNotDarkBuild, darkBuildMarkers } from '../../../dark-build-switches.cjs'
@@ -43,10 +46,6 @@ import { assertNotDarkBuild, darkBuildMarkers } from '../../../dark-build-switch
 const root = resolve(import.meta.dirname, '../../../..')
 const outputDir = join(root, 'out', 'orcad-template')
 const buildDir = join(root, 'out', '.orcad-template-build')
-
-function isExecutable(filename) {
-  return /(?:^|\/)(?:rg|spawn-helper)$/.test(filename)
-}
 
 function copy(source, destination, executable = false) {
   mkdirSync(dirname(destination), { recursive: true })
@@ -61,11 +60,12 @@ function sha256(path) {
 }
 
 /** One full package per target; each needs that target's node-pty slot in out/orcad-prebuilds. */
-function buildTargetPackage(target) {
+async function buildTargetPackage(target) {
   const packageDir = join(buildDir, target, 'orcad')
-  const result = runProcessSync({
+  const result = await runProcess({
     program: process.execPath,
     args: [
+      '--disable-warning=MODULE_TYPELESS_PACKAGE_JSON',
       join(root, 'config/scripts/orcad-distribution/prebuilds/build-orcad-node.mjs'),
       '--target',
       target,
@@ -85,12 +85,34 @@ function buildTargetPackage(target) {
   return packageDir
 }
 
+async function buildTargetPackagesInParallel(targets, concurrency = 4) {
+  const packages = {}
+  const queue = [...targets]
+  let failure = null
+  const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
+    // Why no early throw: exiting while siblings still write buildDir would orphan them into a retry.
+    while (queue.length > 0 && !failure) {
+      const target = queue.shift()
+      try {
+        packages[target] = await buildTargetPackage(target)
+      } catch (error) {
+        failure ??= error
+      }
+    }
+  })
+  await Promise.all(workers)
+  if (failure) {
+    throw failure
+  }
+  return packages
+}
+
 function stageTarget(target, packageDir) {
   const destination = join(outputDir, ORCAD_TEMPLATE_TARGETS_DIR, target)
   const files = {}
   for (const filename of orcadTemplateTargetFilenames(target)) {
     const staged = join(destination, ...filename.split('/'))
-    copy(join(packageDir, ...filename.split('/')), staged, isExecutable(filename))
+    copy(join(packageDir, ...filename.split('/')), staged, isOrcadExecutableArtifact(filename))
     files[filename] = sha256(staged)
   }
   const browserName = orcadAgentBrowserNativeName(
@@ -143,7 +165,11 @@ function stageCompatTarget(compat, basePackageDir) {
     ...Object.entries(COMPAT_SLOT_ADDONS).map(([file, shipped]) => [
       shipped,
       join(ORCAD_PREBUILDS_DIR, compat, ...file.split('/'))
-    ])
+    ]),
+    [
+      ORCAD_PROVIDER_EXEC_FILENAME,
+      join(ORCAD_PREBUILDS_DIR, compat, ...ORCAD_PROVIDER_EXEC_SLOT_FILE.split('/'))
+    ]
   ])
   // Why fatal: the base binary would pass every check here and fail only on a compat host.
   const gaps = findCompatAddonGaps(orcadTemplateTargetFilenames(compat), slotFiles)
@@ -161,7 +187,7 @@ function stageCompatTarget(compat, basePackageDir) {
       writeFileSync(staged, `${pinnedNodeRuntimeAsset(compat).executableSha256}\n`)
     } else {
       const source = slotFiles.get(filename) ?? join(basePackageDir, ...filename.split('/'))
-      copy(source, staged, isExecutable(filename))
+      copy(source, staged, isOrcadExecutableArtifact(filename))
     }
     files[filename] = sha256(staged)
   }
@@ -187,9 +213,7 @@ async function main() {
   assertTemplateBuildAllowed()
   const templateTargets = requestedTemplateTargets()
   rmSync(buildDir, { recursive: true, force: true })
-  const packages = Object.fromEntries(
-    templateTargets.map((target) => [target, buildTargetPackage(target)])
-  )
+  const packages = await buildTargetPackagesInParallel(templateTargets)
   rmSync(outputDir, { recursive: true, force: true })
   mkdirSync(outputDir, { recursive: true })
   const [firstTarget] = templateTargets
@@ -205,7 +229,7 @@ async function main() {
         throw new Error(`${filename} differs between ${firstTarget} and ${target} packages`)
       }
     }
-    copy(source, join(outputDir, ...filename.split('/')), isExecutable(filename))
+    copy(source, join(outputDir, ...filename.split('/')), isOrcadExecutableArtifact(filename))
   }
   const targets = Object.fromEntries(
     templateTargets.map((target) => [target, stageTarget(target, packages[target])])

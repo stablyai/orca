@@ -1,3 +1,5 @@
+import type { AgentBackgroundWait } from '../../agent-status/lifecycle/agent-background-wait'
+import type { FleetWorkerOutcome } from './orchestration-fleet-outcome-resolution'
 import type { FleetAgentStatusEvidence } from './orchestration-fleet-agent-status-evidence'
 import { createFleetStatusIndex, statusForFleetWorker } from './orchestration-fleet-status-index'
 import {
@@ -32,7 +34,7 @@ export type FleetDurableWorker = {
   pendingInput?: boolean
   pendingApproval?: boolean
   terminationReason?: 'operator_close' | 'signaled' | 'exited' | 'unknown' | null
-  outcome?: 'in_progress' | 'succeeded' | 'failed' | 'outcome_unknown' | 'finished_unverified'
+  outcome?: FleetWorkerOutcome
   resource: {
     id: string
     ownerDispatchId: string
@@ -47,6 +49,11 @@ export type FleetDurableWorker = {
     /** A scheduled automatic release; the coordinator owes no release of its own. */
     autoReleaseAt?: string | null
     updatedAt: string
+  } | null
+  /** Its terminal went to this follow-up, with the shared row it last held when one names it. */
+  handedOn?: {
+    toDispatchId: string
+    resource: { id: string; ownerDispatchId: string; releaseState: string } | null
   } | null
 }
 
@@ -70,9 +77,20 @@ export type FleetLiveness =
         | 'peer_changed'
         /** The Dispatch settled with no worker row, so no process was ever supervised. */
         | 'unsupervised_settled'
+        /** Settled, and its terminal now runs a follow-up that has not released it. */
+        | 'handed_on'
       observedAt?: number
+      /** What the host could not verify, when it said. */
+      detail?: string
     }
   | { verdict: 'exited'; source: 'resource_release' | 'worker_stop' | 'execution_host' }
+
+/** The structured host's verdict on a chat-mode worker, which has no terminal hook stream. */
+export type FleetSessionObservation =
+  /** `activity` is the session's own status row: its turn state and when it last changed. */
+  | { status: 'live'; activity?: FleetAgentStatusEvidence }
+  | { status: 'exited'; canResume?: true }
+  | { status: 'unverifiable'; detail: string }
 
 export type FleetResourceProjection =
   | {
@@ -85,7 +103,7 @@ export type FleetResourceProjection =
   | { state: 'absent'; reason: 'unsupervised' | 'not_materialized' }
 
 export type FleetNextAction = {
-  /** `recover` = proven exit with no worker outcome; read the transcript, then stop or abandon. */
+  /** `recover` = proven exit with no worker outcome; resume an addressable chat or inspect the transcript. */
   kind: 'inspect' | 'release' | 'recover' | 'none'
   argv: string[]
 }
@@ -105,8 +123,11 @@ export type OrchestrationFleetWorker = {
     dispatch: string
     detail: string | null
     activity: 'working' | 'blocked' | 'waiting' | 'done' | 'unknown'
+    /** Its turn ended while its own background tasks still run, as its last status row says. Absent
+     *  otherwise, and from older hosts. */
+    backgroundWait?: AgentBackgroundWait
   }
-  outcome: 'in_progress' | 'succeeded' | 'failed' | 'outcome_unknown' | 'finished_unverified'
+  outcome: FleetWorkerOutcome
   liveness: FleetLiveness
   evidence: {
     durable: true
@@ -148,6 +169,8 @@ export function refreshOrchestrationFleetLivenessAttention(worker: Orchestration
 export function projectOrchestrationFleet(args: {
   workers: readonly FleetDurableWorker[]
   statuses: readonly FleetAgentStatusEvidence[]
+  /** Chat-mode workers' host verdicts; undefined selects the terminal path. */
+  observeSession?: (worker: FleetDurableWorker) => FleetSessionObservation | undefined
   now?: number
   cursor?: string
   limit?: number
@@ -164,7 +187,12 @@ export function projectOrchestrationFleet(args: {
   const statusIndex = createFleetStatusIndex(args.statuses, rows)
   const now = args.now ?? Date.now()
   const workers = rows.map((worker) =>
-    projectOrchestrationFleetWorker(worker, statusForFleetWorker(worker, statusIndex), now)
+    projectOrchestrationFleetWorker(
+      worker,
+      statusForFleetWorker(worker, statusIndex),
+      now,
+      args.observeSession?.(worker)
+    )
   )
   const hasMore = start + workers.length < args.workers.length
   return {

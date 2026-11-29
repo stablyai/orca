@@ -1,11 +1,16 @@
 import { mainI18n, translateMain } from '../i18n/main-i18n'
 import { app, BrowserWindow, nativeTheme, type WebContents } from 'electron'
 import { join } from 'node:path'
-import { isBackgroundLaunch, showWindowWithoutStealingFocus } from './foreground-activation-policy'
-import { installPrivilegedWindowNavigationPolicy } from './privileged-window-navigation'
+import {
+  isBackgroundLaunch,
+  showWindowWithoutStealingFocus
+} from './activation/foreground-activation-policy'
+import { installPrivilegedWindowNavigationPolicy } from './security/privileged-window-navigation'
 import { sendToTrustedUIRenderer } from '../ipc/ui'
-import type { Store } from '../persistence/loading-store/store'
-import { stepUIZoomLevel, type UIZoomDirection } from '../../shared/ui-zoom-level'
+import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
+import type { UIZoomDirection } from '../../shared/app-lifecycle/windows/ui-zoom-level'
+import type { KeybindingOverrides } from '../../shared/keybindings/types'
+import { installCompanionWindowZoom, zoomCompanionWindow } from './companion-window-zoom'
 import { wslHostsWindowArguments } from '../wsl/host-lifecycle/wsl-host-gate'
 
 let spaceWindow: BrowserWindow | null = null
@@ -25,12 +30,14 @@ export function zoomWorkspaceSpaceWindowIfFocused(direction: UIZoomDirection): b
   if (!window || !window.isFocused()) {
     return false
   }
-  const contents = window.webContents
-  contents.setZoomLevel(stepUIZoomLevel(contents.getZoomLevel(), direction))
+  zoomCompanionWindow(window, direction)
   return true
 }
 
-export function createOrFocusWorkspaceSpaceWindow(store: Store): BrowserWindow {
+export function createOrFocusWorkspaceSpaceWindow(
+  nativeSettings: NativeSettingsProjection,
+  getKeybindings?: () => KeybindingOverrides | undefined
+): BrowserWindow {
   const existing = getWorkspaceSpaceWindow()
   if (existing) {
     if (existing.webContents.isCrashed()) {
@@ -70,13 +77,14 @@ export function createOrFocusWorkspaceSpaceWindow(store: Store): BrowserWindow {
     callback(false)
   )
   window.webContents.session.setPermissionCheckHandler(() => false)
+  installCompanionWindowZoom(window, getKeybindings)
   window.webContents.on('dom-ready', () => {
     if (!window.isDestroyed()) {
-      window.webContents.setZoomLevel(store.getUI().uiZoomLevel ?? 0)
+      window.webContents.setZoomLevel(nativeSettings.getUI().uiZoomLevel ?? 0)
     }
   })
-  let lastFollowedZoomLevel = store.getUI().uiZoomLevel ?? 0
-  const offUIChanged = store.onUIChanged((ui) => {
+  let lastFollowedZoomLevel = nativeSettings.getUI().uiZoomLevel ?? 0
+  const offUIChanged = nativeSettings.onUIChanged((ui) => {
     const level = ui.uiZoomLevel ?? 0
     if (level !== lastFollowedZoomLevel && !window.isDestroyed()) {
       lastFollowedZoomLevel = level
