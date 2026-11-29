@@ -51,6 +51,7 @@ import {
   getDevBundlePlistPatches,
   getDevHelperPlistPatches
 } from '../electron-bundle-cache/dev-electron-bundle-identity.mjs'
+import desktopIdentity from '../../../../src/shared/app-lifecycle/identity/product-identity.json' with { type: 'json' }
 
 // Clear inherited ELECTRON_RUN_AS_NODE from Electron-hosted terminals or child boots plain Node and returns npm electron stub.
 delete process.env.ELECTRON_RUN_AS_NODE
@@ -118,7 +119,7 @@ function formatDevInstanceLabel(branch, worktreeName) {
 }
 
 function createDockTitle(branch, label) {
-  return `Orca: ${branch || label || 'dev'}`
+  return `${desktopIdentity.productName}: ${branch || label || 'dev'}`
 }
 
 function seedDevInstanceIdentityEnv() {
@@ -159,7 +160,7 @@ function sanitizeMacAppBundleName(value) {
       .join('')
       .replace(/\s+/g, ' ')
       .trim()
-      .slice(0, 120) || 'Orca'
+      .slice(0, 120) || desktopIdentity.productName
   )
 }
 
@@ -201,7 +202,7 @@ function prepareMacDevElectronApp() {
     electronVersion = JSON.parse(readFileSync(electronPackagePath, 'utf8')).version ?? null
   } catch {}
 
-  const title = process.env.ORCA_DEV_DOCK_TITLE || 'Orca: dev'
+  const title = process.env.ORCA_DEV_DOCK_TITLE || `${desktopIdentity.productName}: dev`
   const identityKey = process.env.ORCA_DEV_INSTANCE_KEY || repoRoot
   // v11 stabilizes Info.plist/cdhash; ignored stale marker fields permit schema narrowing without another bump.
   const bundleLayoutVersion = 'stable-cdhash-dock-name-from-bundle-dir-v11'
@@ -424,6 +425,12 @@ async function prepareDevProfile({ kind, userDataPath }) {
     seedProfileRequest === '' || seedProfileRequest === '1'
       ? getDefaultSeedSource()
       : path.resolve(seedProfileRequest)
+  if (!sourceDir) {
+    console.error(
+      '[orca-dev] No shared Kairo dev profile to seed from; starting from an empty profile.'
+    )
+    return
+  }
   try {
     await seedDevProfile({ sourceDir, targetDir: userDataPath })
   } catch (error) {
@@ -455,7 +462,7 @@ const devProfile = resolveDevProfile({
   instanceKey: process.env.ORCA_DEV_INSTANCE_KEY,
   mode: requestedProfileMode
 })
-// Why: Electron main reads this; without it main falls back to the shared orca-dev profile.
+// Why: Electron main reads this; without it main falls back to the shared Kairo dev profile.
 process.env.ORCA_DEV_USER_DATA_PATH = devProfile.userDataPath
 if (!isHelpOrVersion) {
   await prepareDevProfile(devProfile)

@@ -1,5 +1,6 @@
 import { basename } from 'node:path'
 import { RuntimeClientError } from '../../runtime/connection/types'
+import { isDevProfileUserDataPath } from '../../../shared/app-lifecycle/identity/product-identity'
 
 export function resolveCompatibilityCliCommand(): 'orca' | 'orca-ide' | 'orca-dev' {
   const configured = process.env.ORCA_CLI_COMMAND
@@ -38,7 +39,7 @@ export async function flushOrchestrationStdout(): Promise<void> {
 export function isDevCliInvocation(): boolean {
   return (
     process.env.ORCA_DEV_CLI_INVOCATION === '1' ||
-    (process.env.ORCA_USER_DATA_PATH?.includes('orca-dev') ?? false)
+    isDevProfileUserDataPath(process.env.ORCA_USER_DATA_PATH)
   )
 }
 

@@ -81,6 +81,7 @@ const {
   verifySkillsCliRuntime
 } = require('./scripts/runtime-verification/skills-cli/verify-skills-cli-runtime.cjs')
 const { assertNotDarkBuild } = require('./dark-build-switches.cjs')
+const desktopIdentity = require('../src/shared/app-lifecycle/identity/product-identity.json')
 const {
   applyWindowsInstallerArchiveFilter,
   getWindowsInstallerArtifactName
@@ -132,7 +133,8 @@ const devChannelBuildVersion = isHourlyChannel
     : isAdhocChannel
       ? process.env.ORCA_ADHOC_BUILD_VERSION
       : undefined
-const appId = 'com.stablyai.orca'
+// Runtime userData, Keychain, and bundle identity all derive from this contract.
+const appId = desktopIdentity.applicationId
 const featureWallResources = {
   from: 'resources/onboarding/feature-wall',
   to: 'onboarding/feature-wall'
@@ -270,8 +272,8 @@ const ORCA_MAC_TEAM_ID = '6CX3WHS9HZ'
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
   appId,
-  productName: 'Orca',
-  protocols: [{ name: 'Orca', schemes: ['orca'] }],
+  productName: desktopIdentity.productName,
+  protocols: [{ name: desktopIdentity.productName, schemes: ['orca'] }],
   toolsets: { appimage: '1.0.3' },
   ...(devChannelBuildVersion
     ? { extraMetadata: { version: devChannelBuildVersion } }
@@ -821,7 +823,7 @@ module.exports = {
     ],
     // Keep local artifacts aligned with the release pipeline.
     target: ['AppImage', 'deb', 'rpm'],
-    maintainer: 'stablyai',
+    maintainer: desktopIdentity.publisher,
     category: 'Development;IDE'
   },
   appImage: {

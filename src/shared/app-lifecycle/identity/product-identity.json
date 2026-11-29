@@ -1,0 +1,12 @@
+{
+  "productName": "Kairo",
+  "publisher": "Studio Saelix",
+  "applicationId": "io.saelix.kairo",
+  "repository": "Studio-Saelix/kairo",
+  "development": {
+    "applicationName": "Kairo Dev",
+    "applicationId": "io.saelix.kairo.dev",
+    "sharedProfileDirectoryName": "kairo-dev",
+    "worktreeProfilesDirectoryName": "kairo-dev-wt"
+  }
+}
