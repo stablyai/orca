@@ -26,15 +26,33 @@ import {
 } from './runtime-environment-used-throttle'
 
 const dispatchedRequests: EnvironmentStoreRequest[] = []
+let failNextMarkUsed = false
 
 class FakeEnvironmentStoreWorker extends EventEmitter {
   private readonly baseWrites = environmentStoreWriteCount()
+  private lastWrites = 0
 
   postMessage(request: EnvironmentStoreRequest): void {
     dispatchedRequests.push(request)
     queueMicrotask(() => {
+      if (
+        failNextMarkUsed &&
+        request.commands.some((command) => command.operation === 'markEnvironmentUsed')
+      ) {
+        failNextMarkUsed = false
+        this.emit('message', {
+          id: request.id,
+          writes: this.lastWrites,
+          results: request.commands.map(() => ({
+            ok: false,
+            error: { code: 'runtime_error', message: 'Simulated markEnvironmentUsed failure' }
+          }))
+        })
+        return
+      }
       const response = structuredClone(runEnvironmentStoreBatch(request))
       response.writes -= this.baseWrites
+      this.lastWrites = response.writes
       this.emit('message', response)
     })
   }
@@ -78,6 +96,7 @@ describe('markEnvironmentUsed main-thread throttle performance contract', () => 
 
   beforeEach(() => {
     dispatchedRequests.length = 0
+    failNextMarkUsed = false
     clearEnvironmentListCache()
     clearMarkEnvironmentUsedThrottle()
     userDataPath = mkdtempSync(join(tmpdir(), 'orca-env-used-throttle-'))
@@ -276,5 +295,63 @@ describe('markEnvironmentUsed main-thread throttle performance contract', () => 
     dispatchedRequests.length = 0
     await markEnvironmentUsed(userDataPath, recreated.name)
     expect(countDispatchedCommands('markEnvironmentUsed')).toBe(1)
+  })
+
+  it('invalidates conflicting runtimeId coverage between untokenized and tokenized updates', async () => {
+    const env = await addEnvironmentFromPairingCode(userDataPath, {
+      name: 'RuntimeSwap',
+      pairingCode: createPairingCode('runtime-swap')
+    })
+    dispatchedRequests.length = 0
+
+    // Untokenized A -> tokenized B -> untokenized A -> tokenized B must never drop an update.
+    await markEnvironmentUsed(userDataPath, env.id, { runtimeId: 'rt-A' })
+    await markEnvironmentUsed(userDataPath, env.id, {
+      runtimeId: 'rt-B',
+      pairingDeviceToken: PAIRING_DEVICE_TOKEN
+    })
+    expect((await listEnvironments(userDataPath))[0]?.runtimeId).toBe('rt-B')
+
+    await markEnvironmentUsed(userDataPath, env.id, { runtimeId: 'rt-A' })
+    expect((await listEnvironments(userDataPath))[0]?.runtimeId).toBe('rt-A')
+
+    await markEnvironmentUsed(userDataPath, env.id, {
+      runtimeId: 'rt-B',
+      pairingDeviceToken: PAIRING_DEVICE_TOKEN
+    })
+    expect((await listEnvironments(userDataPath))[0]?.runtimeId).toBe('rt-B')
+    expect(countDispatchedCommands('markEnvironmentUsed')).toBe(4)
+  })
+
+  it('never leaks unconfirmed pair coverage from a failed command onto an overlapping plain mark', async () => {
+    const env = await addEnvironmentFromPairingCode(userDataPath, {
+      name: 'PairRetry',
+      pairingCode: createPairingCode('pair-retry')
+    })
+    dispatchedRequests.length = 0
+
+    // 1. Tokenized status command A with pairedDeviceId fails in flight.
+    // 2. Overlapping plain RPC command B with a different runtimeId succeeds.
+    failNextMarkUsed = true
+    const failedPair = markEnvironmentUsed(userDataPath, env.id, {
+      runtimeId: 'rt-X',
+      pairedDeviceId: 'device-retry',
+      pairingDeviceToken: PAIRING_DEVICE_TOKEN
+    })
+    const plainRpc = markEnvironmentUsed(userDataPath, env.id, { runtimeId: 'rt-Y' })
+    await expect(failedPair).rejects.toThrow('Simulated markEnvironmentUsed failure')
+    await plainRpc
+
+    expect((await listEnvironments(userDataPath))[0]?.pairedDeviceId).toBeUndefined()
+
+    // 3. Retry of A (or with rt-Y) must still dispatch and persist pairedDeviceId.
+    await markEnvironmentUsed(userDataPath, env.id, {
+      runtimeId: 'rt-Y',
+      pairedDeviceId: 'device-retry',
+      pairingDeviceToken: PAIRING_DEVICE_TOKEN
+    })
+    const [stored] = await listEnvironments(userDataPath)
+    expect(stored?.pairedDeviceId).toBe('device-retry')
+    expect(countDispatchedCommands('markEnvironmentUsed')).toBe(3)
   })
 })

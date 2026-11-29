@@ -15,7 +15,7 @@ type MarkEnvironmentUsedCommand = Extract<
 
 type MarkEnvironmentUsedArgs = MarkEnvironmentUsedCommand['args'][2]
 
-type ThrottleEntry = {
+type ThrottleSnapshot = {
   lastMarkedAt: number
   /** Recorded without a pairingDeviceToken, where the worker always treats runtimeId as authoritative. */
   runtimeId: string | null
@@ -25,94 +25,170 @@ type ThrottleEntry = {
   pairingDeviceToken: string | undefined
 }
 
-export type MarkEnvironmentUsedReservation = {
-  key: string
-  entry: ThrottleEntry
+type NormalizedArgs = {
+  now: number
+  runtimeId: string | null
+  hasToken: boolean
+  pairedDeviceId: string | undefined
+  pairingDeviceToken: string | undefined
+}
+
+type PendingDispatch = {
+  args: NormalizedArgs
+  promise: Promise<EnvironmentStoreSuccess>
+}
+
+type ThrottleEntry = {
+  confirmed: ThrottleSnapshot | null
+  pending: PendingDispatch[]
+}
+
+const MARK_USED_SUCCESS: EnvironmentStoreSuccess = {
+  operation: 'markEnvironmentUsed',
+  value: undefined
 }
 
 const throttleEntries = new Map<string, ThrottleEntry>()
+let throttleGeneration = 0
 
-export function reserveMarkEnvironmentUsedDispatch(
-  userDataPath: string,
-  selector: string,
-  args: MarkEnvironmentUsedArgs = {}
-): { throttled: true } | { throttled: false; reservation: MarkEnvironmentUsedReservation | null } {
+function normalizeArgs(args: MarkEnvironmentUsedArgs = {}): NormalizedArgs | null {
   const now = args.now ?? Date.now()
   if (!Number.isFinite(now)) {
-    return { throttled: false, reservation: null }
+    return null
   }
-  const key = `${userDataPath}\0${selector}`
-  const existing = throttleEntries.get(key)
-  const incomingRuntimeId = args.runtimeId ?? null
-  const hasToken = args.pairingDeviceToken !== undefined
-  const hasPairedDeviceUpdate = hasToken && args.pairedDeviceId != null
-
-  if (
-    existing !== undefined &&
-    now >= existing.lastMarkedAt &&
-    now - existing.lastMarkedAt < LAST_USED_PERSIST_INTERVAL_MS
-  ) {
-    const runtimeIdCovered =
-      incomingRuntimeId === null ||
-      incomingRuntimeId === existing.runtimeId ||
-      (hasToken &&
-        args.pairingDeviceToken === existing.pairingDeviceToken &&
-        incomingRuntimeId === existing.tokenizedRuntimeId)
-    const pairedDeviceCovered =
-      !hasPairedDeviceUpdate ||
-      (args.pairedDeviceId === existing.pairedDeviceId &&
-        args.pairingDeviceToken === existing.pairingDeviceToken)
-    if (runtimeIdCovered && pairedDeviceCovered) {
-      return { throttled: true }
-    }
+  return {
+    now,
+    runtimeId: args.runtimeId ?? null,
+    hasToken: args.pairingDeviceToken !== undefined,
+    pairedDeviceId: args.pairedDeviceId,
+    pairingDeviceToken: args.pairingDeviceToken
   }
-
-  const carryForward = existing !== undefined && now >= existing.lastMarkedAt
-  const sameToken =
-    carryForward && (!hasToken || args.pairingDeviceToken === existing.pairingDeviceToken)
-  const nextEntry: ThrottleEntry = {
-    lastMarkedAt: now,
-    runtimeId: !hasToken
-      ? (incomingRuntimeId ?? (carryForward ? existing.runtimeId : null))
-      : carryForward
-        ? existing.runtimeId
-        : null,
-    tokenizedRuntimeId: hasToken
-      ? (incomingRuntimeId ?? (sameToken ? existing.tokenizedRuntimeId : null))
-      : carryForward
-        ? existing.tokenizedRuntimeId
-        : null,
-    pairedDeviceId: hasPairedDeviceUpdate
-      ? args.pairedDeviceId
-      : sameToken
-        ? existing.pairedDeviceId
-        : undefined,
-    pairingDeviceToken: hasToken
-      ? args.pairingDeviceToken
-      : carryForward
-        ? existing.pairingDeviceToken
-        : undefined
-  }
-
-  if (throttleEntries.size >= MAX_THROTTLE_ENTRIES && !throttleEntries.has(key)) {
-    const oldest = throttleEntries.keys().next().value
-    if (oldest !== undefined) {
-      throttleEntries.delete(oldest)
-    }
-  }
-  throttleEntries.set(key, nextEntry)
-  return { throttled: false, reservation: { key, entry: nextEntry } }
 }
 
-export function releaseMarkEnvironmentUsedReservation(
-  reservation: MarkEnvironmentUsedReservation | null
-): void {
-  if (reservation && throttleEntries.get(reservation.key) === reservation.entry) {
-    throttleEntries.delete(reservation.key)
+function applyUpdate(base: ThrottleSnapshot | null, incoming: NormalizedArgs): ThrottleSnapshot {
+  const carryForward = base !== null && incoming.now >= base.lastMarkedAt
+  const sameToken =
+    carryForward && (!incoming.hasToken || incoming.pairingDeviceToken === base.pairingDeviceToken)
+  const hasPairedDeviceUpdate = incoming.hasToken && incoming.pairedDeviceId != null
+
+  let runtimeId: string | null
+  let tokenizedRuntimeId: string | null
+  if (incoming.runtimeId !== null) {
+    if (!incoming.hasToken) {
+      runtimeId = incoming.runtimeId
+      tokenizedRuntimeId =
+        carryForward && base.tokenizedRuntimeId === incoming.runtimeId
+          ? base.tokenizedRuntimeId
+          : null
+    } else {
+      tokenizedRuntimeId = incoming.runtimeId
+      runtimeId = carryForward && base.runtimeId === incoming.runtimeId ? base.runtimeId : null
+    }
+  } else {
+    runtimeId = carryForward ? base.runtimeId : null
+    tokenizedRuntimeId = sameToken ? base.tokenizedRuntimeId : null
   }
+
+  return {
+    lastMarkedAt: incoming.now,
+    runtimeId,
+    tokenizedRuntimeId,
+    pairedDeviceId: hasPairedDeviceUpdate
+      ? incoming.pairedDeviceId
+      : sameToken
+        ? base.pairedDeviceId
+        : undefined,
+    pairingDeviceToken: incoming.hasToken
+      ? incoming.pairingDeviceToken
+      : carryForward
+        ? base.pairingDeviceToken
+        : undefined
+  }
+}
+
+function isSnapshotCovering(snapshot: ThrottleSnapshot | null, incoming: NormalizedArgs): boolean {
+  if (
+    snapshot === null ||
+    incoming.now < snapshot.lastMarkedAt ||
+    incoming.now - snapshot.lastMarkedAt >= LAST_USED_PERSIST_INTERVAL_MS
+  ) {
+    return false
+  }
+  const runtimeIdCovered =
+    incoming.runtimeId === null ||
+    incoming.runtimeId === snapshot.runtimeId ||
+    (incoming.hasToken &&
+      incoming.pairingDeviceToken === snapshot.pairingDeviceToken &&
+      incoming.runtimeId === snapshot.tokenizedRuntimeId)
+  const hasPairedDeviceUpdate = incoming.hasToken && incoming.pairedDeviceId != null
+  const pairedDeviceCovered =
+    !hasPairedDeviceUpdate ||
+    (incoming.pairedDeviceId === snapshot.pairedDeviceId &&
+      incoming.pairingDeviceToken === snapshot.pairingDeviceToken)
+  return runtimeIdCovered && pairedDeviceCovered
+}
+
+function foldUpdates(
+  base: ThrottleSnapshot | null,
+  dispatches: readonly PendingDispatch[]
+): ThrottleSnapshot | null {
+  let current = base
+  for (const dispatch of dispatches) {
+    current = applyUpdate(current, dispatch.args)
+  }
+  return current
+}
+
+function findCoalescedResult(
+  entry: ThrottleEntry,
+  incoming: NormalizedArgs
+): Promise<EnvironmentStoreSuccess> | null {
+  if (
+    isSnapshotCovering(entry.confirmed, incoming) &&
+    isSnapshotCovering(foldUpdates(entry.confirmed, entry.pending), incoming)
+  ) {
+    return Promise.resolve(MARK_USED_SUCCESS)
+  }
+  // Only an individual in-flight command (plus confirmed state) may cover an overlapping call;
+  // never merge unconfirmed fields from separate pending commands.
+  for (let i = entry.pending.length - 1; i >= 0; i -= 1) {
+    const candidate = entry.pending[i]!
+    const withCandidate = applyUpdate(entry.confirmed, candidate.args)
+    if (
+      isSnapshotCovering(withCandidate, incoming) &&
+      isSnapshotCovering(foldUpdates(withCandidate, entry.pending.slice(i + 1)), incoming)
+    ) {
+      return candidate.promise.then(() => MARK_USED_SUCCESS)
+    }
+  }
+  return null
+}
+
+function ensureThrottleEntry(key: string): ThrottleEntry {
+  const existing = throttleEntries.get(key)
+  if (existing) {
+    return existing
+  }
+  if (throttleEntries.size >= MAX_THROTTLE_ENTRIES) {
+    let evictKey: string | undefined
+    for (const [candidateKey, candidateEntry] of throttleEntries) {
+      if (candidateEntry.pending.length === 0) {
+        evictKey = candidateKey
+        break
+      }
+      evictKey ??= candidateKey
+    }
+    if (evictKey !== undefined) {
+      throttleEntries.delete(evictKey)
+    }
+  }
+  const created: ThrottleEntry = { confirmed: null, pending: [] }
+  throttleEntries.set(key, created)
+  return created
 }
 
 export function clearMarkEnvironmentUsedThrottle(): void {
+  throttleGeneration += 1
   throttleEntries.clear()
 }
 
@@ -126,12 +202,49 @@ export function submitEnvironmentStoreMutation(
     clearMarkEnvironmentUsedThrottle()
     return enqueue()
   }
-  const reserved = reserveMarkEnvironmentUsedDispatch(...command.args)
-  if (reserved.throttled) {
-    return Promise.resolve({ operation: 'markEnvironmentUsed', value: undefined })
+  const [userDataPath, selector, rawArgs] = command.args
+  const incoming = normalizeArgs(rawArgs)
+  if (!incoming) {
+    return enqueue()
   }
-  return enqueue().catch((error: unknown) => {
-    releaseMarkEnvironmentUsedReservation(reserved.reservation)
-    throw error
-  })
+  const key = `${userDataPath}\0${selector}`
+  const existing = throttleEntries.get(key)
+  if (existing) {
+    const coalesced = findCoalescedResult(existing, incoming)
+    if (coalesced) {
+      return coalesced
+    }
+  }
+
+  const generation = throttleGeneration
+  const entry = ensureThrottleEntry(key)
+  const dispatched = enqueue()
+  const pending: PendingDispatch = { args: incoming, promise: dispatched }
+  entry.pending.push(pending)
+
+  return dispatched.then(
+    (result) => {
+      if (generation !== throttleGeneration) {
+        return result
+      }
+      const index = entry.pending.indexOf(pending)
+      if (index !== -1) {
+        entry.pending.splice(index, 1)
+      }
+      entry.confirmed = applyUpdate(entry.confirmed, incoming)
+      return result
+    },
+    (error: unknown) => {
+      if (generation === throttleGeneration) {
+        const index = entry.pending.indexOf(pending)
+        if (index !== -1) {
+          entry.pending.splice(index, 1)
+        }
+        if (entry.confirmed === null && entry.pending.length === 0) {
+          throttleEntries.delete(key)
+        }
+      }
+      throw error
+    }
+  )
 }
