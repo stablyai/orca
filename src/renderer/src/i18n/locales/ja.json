@@ -18007,7 +18007,8 @@
           "timeAgo": "{{duration}}前",
           "dispatchedAgents_other": "{{agentType}} - {{count}} 件の Agent を割り当て済み",
           "startedAgo": "{{time}}に開始",
-          "doneAgo": "{{time}}に完了"
+          "doneAgo": "{{time}}に完了",
+          "noUpdateIn": "更新がないまま {{duration}} 経過"
         },
         "DashboardAgentRowMessage": {
           "0a01046763": "中断された",

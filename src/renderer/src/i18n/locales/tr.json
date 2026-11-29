@@ -18951,7 +18951,8 @@
           "dispatchedAgents_other": "{{agentType}} - {{count}} ajan görevlendirildi",
           "dispatchedAgents_one": "{{agentType}} - {{count}} ajan görevlendirildi",
           "startedAgo": "{{time}} başladı",
-          "doneAgo": "{{time}} tamamlandı"
+          "doneAgo": "{{time}} tamamlandı",
+          "noUpdateIn": "{{duration}} süredir güncelleme yok"
         },
         "DashboardAgentRowMessage": {
           "0a01046763": "kesildi",

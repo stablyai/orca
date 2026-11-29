@@ -18743,7 +18743,8 @@
           "timeAgo": "{{duration}} 前",
           "dispatchedAgents_other": "{{agentType}} - 已指派 {{count}} 個代理程式",
           "startedAgo": "開始於 {{time}}",
-          "doneAgo": "完成於 {{time}}"
+          "doneAgo": "完成於 {{time}}",
+          "noUpdateIn": "已 {{duration}} 未更新"
         },
         "DashboardAgentRowMessage": {
           "0a01046763": "被打斷",

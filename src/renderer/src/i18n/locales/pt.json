@@ -21494,7 +21494,8 @@
           "dispatchedAgents_other": "{{agentType}} - {{count}} agentes enviados",
           "dispatchedAgents_many": "{{agentType}} - {{count}} agentes enviados",
           "startedAgo": "iniciado {{time}}",
-          "doneAgo": "concluído {{time}}"
+          "doneAgo": "concluído {{time}}",
+          "noUpdateIn": "Sem atualizações há {{duration}}"
         },
         "DashboardAgentRowMessage": {
           "0a01046763": "interrompido",

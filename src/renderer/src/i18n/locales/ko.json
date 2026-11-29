@@ -18186,7 +18186,8 @@
           "dispatchedAgents_one": "{{agentType}} - 에이전트 {{count}}개 보냄",
           "dispatchedAgents_other": "{{agentType}} - 에이전트 {{count}}개 배정됨",
           "startedAgo": "{{time}} 시작",
-          "doneAgo": "{{time}} 완료"
+          "doneAgo": "{{time}} 완료",
+          "noUpdateIn": "{{duration}} 동안 업데이트 없음"
         },
         "DashboardAgentRowMessage": {
           "0a01046763": "중단됨",

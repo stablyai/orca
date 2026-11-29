@@ -19483,7 +19483,8 @@
           "dispatchedAgents_many": "{{agentType}} - отправлено {{count}} агентов",
           "dispatchedAgents_other": "{{agentType}} - отправлено {{count}} агента",
           "startedAgo": "запущен {{time}}",
-          "doneAgo": "завершён {{time}}"
+          "doneAgo": "завершён {{time}}",
+          "noUpdateIn": "Нет обновлений уже {{duration}}"
         },
         "DashboardAgentRowMessage": {
           "0a01046763": "прервано",
