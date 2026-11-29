@@ -21,9 +21,11 @@ on:
 permissions:
   contents: read
 
+# Why queue max: the default single pending slot lets a third request cancel a waiting publish.
 concurrency:
   group: mobile-android-release-${{ github.ref }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   android-build:

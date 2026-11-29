@@ -97,6 +97,8 @@ jobs:
       - name: Resolve electron-builder download versions
         if: steps.cache-installer.outputs.cache-hit != 'true'
         id: eb-versions
+        # Why bash: PowerShell reads "$GITHUB_OUTPUT" as an unset variable and the redirect fails.
+        shell: bash
         run: node -p "const d = require('./package.json').devDependencies; 'versions=electron' + d.electron + '-builder' + d['electron-builder']" >> "$GITHUB_OUTPUT"
 
       # Why: production edits miss the installer cache by design, but Electron

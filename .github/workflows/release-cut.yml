@@ -2687,7 +2687,8 @@ jobs:
       needs.cut.outputs.should_release == 'true' &&
       needs.build-mac.result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 95
+    # Outlast the 110m dispatch deadline so the script, not the runner, reports a late build.
+    timeout-minutes: 120
     permissions:
       actions: read
       contents: read
