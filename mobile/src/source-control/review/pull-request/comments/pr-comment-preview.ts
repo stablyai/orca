@@ -16,7 +16,14 @@ function blockText(node: Nodes): string {
   if (!('children' in node)) {
     return ''
   }
-  return (node.children as Nodes[]).map(blockText).filter(Boolean).join(' ')
+  const parts: string[] = []
+  for (const child of node.children) {
+    const text = blockText(child)
+    if (text) {
+      parts.push(text)
+    }
+  }
+  return parts.join(' ')
 }
 
 /** A comment's words as one run of prose for a clamped row: no markup, code, folded sections or severity head. */
