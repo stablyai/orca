@@ -27,6 +27,10 @@ import { MobileNativeChatPermission } from './MobileNativeChatPermission'
 import type { MobileChatPermission } from './mobile-native-chat-permission'
 import { MobileNativeChatQuestion } from './MobileNativeChatQuestion'
 import type { MobileNativeChatCollapsedPrompt } from './MobileNativeChatPromptStrip'
+import {
+  MobileNativeChatPromptCardHeaderContext,
+  type MobileNativeChatPromptCardHeader
+} from './MobileNativeChatPromptCardTitle'
 import { mobileChatQuestionKey, type MobileChatQuestion } from './mobile-native-chat-question'
 import {
   useMobileNativeChatLowerGeometry,
@@ -53,7 +57,9 @@ export function MobileNativeChatPromptCard({
   onRespondPermission,
   question,
   onAnswerQuestion,
-  notice
+  notice,
+  asker,
+  queue
 }: {
   ask?: AskPrompt | null
   askSendSource?: NativeChatAnswerSource
@@ -80,7 +86,7 @@ export function MobileNativeChatPromptCard({
   onAnswerQuestion?: (text: string, prompt?: MobileChatQuestion['prompt']) => Promise<boolean>
   /** Why the last answer didn't go, shown on the card that sent it. */
   notice?: string | null
-}): React.JSX.Element | null {
+} & MobileNativeChatPromptCardHeader): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const card =
@@ -123,7 +129,8 @@ export function MobileNativeChatPromptCard({
           }
           return accepted
         }}
-        onCollapse={onCollapseAsk}
+        // The agent isn't waiting on an async question, so Not now skips it rather than folding.
+        onCollapse={ask.replyAsMessage ? undefined : onCollapseAsk}
         notice={notice}
       />
     ) : permission ? (
@@ -156,7 +163,11 @@ export function MobileNativeChatPromptCard({
       arriving={arrival.arriving}
       onLayout={arrival.onLayout}
     >
-      <Animated.View style={[styles.arrivalLayer, arrival.style]}>{card}</Animated.View>
+      <Animated.View style={[styles.arrivalLayer, arrival.style]}>
+        <MobileNativeChatPromptCardHeaderContext value={asker || queue ? { asker, queue } : null}>
+          {card}
+        </MobileNativeChatPromptCardHeaderContext>
+      </Animated.View>
     </PromptCardSlot>
   )
 }

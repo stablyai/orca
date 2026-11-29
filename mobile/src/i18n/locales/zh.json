@@ -3530,9 +3530,6 @@
       "skills": "技能",
       "workspaceFile": "工作区文件"
     },
-    "nativeChatCardHeaderAction": {
-      "collapse": "收起"
-    },
     "nativeChatCliFork": {
       "continueInTerminal": "在终端中继续"
     },
@@ -7061,7 +7058,6 @@
         "replaced": "智能体提出了新问题。请先阅读，再回复",
         "replacedByNewer": "已由较新的问题取代",
         "skipped": "已跳过",
-        "notNow": "暂不",
         "heldImagesLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 张照片。请移除一些后重试",
         "heldSkillsLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 个技能。请移除一些后重试"
       },

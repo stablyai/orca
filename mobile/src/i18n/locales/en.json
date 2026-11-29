@@ -2510,9 +2510,6 @@
       "copyLoaded": "Copy loaded",
       "loading": "Loading document…"
     },
-    "nativeChatCardHeaderAction": {
-      "collapse": "Collapse"
-    },
     "nativeChatFloatingControls": {
       "scrollToLatest": "Scroll to latest"
     },
@@ -3525,7 +3522,10 @@
     },
     "promptCard": {
       "terminalExplanation": "Answer this OMP question in the terminal.",
-      "answerInTerminal": "Answer in terminal"
+      "answerInTerminal": "Answer in terminal",
+      "asks": "{{name}} asks",
+      "queue": "{{position}} of {{total}}",
+      "queueLabel": "{{position}} of {{total}} waiting"
     },
     "promptStrip": {
       "expand": "Expand"
@@ -3734,7 +3734,8 @@
       "awaiting": "Awaiting user input:",
       "awaitingUnnamed": "Awaiting user input",
       "asked": "Asked:",
-      "questionCount": "{{value0}} questions"
+      "questionCount": "{{value0}} questions",
+      "waitingForYou": "Waiting for your answer"
     },
     "hostStatus": {
       "historyRepaired": "Part of this chat's history couldn't be loaded.",
@@ -6732,7 +6733,6 @@
         "replaced": "The agent asked a new question. Read it, then reply.",
         "replacedByNewer": "Replaced by a newer question",
         "skipped": "Skipped",
-        "notNow": "Not now",
         "heldImagesLimit": "Your answers go as one comment, which takes up to {{max}} photos. Remove some and try again.",
         "heldSkillsLimit": "Your answers go as one comment, which takes up to {{max}} skills. Remove some and try again."
       },

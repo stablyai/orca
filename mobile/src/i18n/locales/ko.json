@@ -3531,9 +3531,6 @@
       "skills": "스킬",
       "workspaceFile": "워크스페이스 파일"
     },
-    "nativeChatCardHeaderAction": {
-      "collapse": "접기"
-    },
     "nativeChatCliFork": {
       "continueInTerminal": "터미널에서 계속"
     },
@@ -7559,7 +7556,6 @@
         "replaced": "에이전트가 새 질문을 했습니다. 읽은 다음 답장하세요.",
         "replacedByNewer": "새 질문으로 대체됨",
         "skipped": "건너뜀",
-        "notNow": "나중에",
         "heldImagesLimit": "답변은 댓글 하나로 보내지며, 사진은 최대 {{max}}장까지 담을 수 있어요. 일부를 빼고 다시 시도해 주세요.",
         "heldSkillsLimit": "답변은 댓글 하나로 보내지며, 스킬은 최대 {{max}}개까지 담을 수 있어요. 일부를 빼고 다시 시도해 주세요."
       }

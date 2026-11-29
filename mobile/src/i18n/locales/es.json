@@ -3648,9 +3648,6 @@
       "skills": "Habilidades",
       "workspaceFile": "Archivo del espacio de trabajo"
     },
-    "nativeChatCardHeaderAction": {
-      "collapse": "Contraer"
-    },
     "nativeChatCliFork": {
       "continueInTerminal": "Continuar en terminal"
     },
@@ -6848,7 +6845,6 @@
         "replaced": "El agente ha hecho una nueva pregunta. Léela y luego responde.",
         "replacedByNewer": "Sustituida por una pregunta más reciente",
         "skipped": "Omitidas",
-        "notNow": "Ahora no",
         "heldImagesLimit": "Tus respuestas van en un solo comentario, que admite hasta {{max}} fotos. Quita algunas e inténtalo de nuevo.",
         "heldSkillsLimit": "Tus respuestas van en un solo comentario, que admite hasta {{max}} habilidades. Quita algunas e inténtalo de nuevo."
       },
