@@ -1,32 +1,41 @@
 // @vitest-environment happy-dom
-// Reply is offered from a user row's hover bar and its right-click menu alike, and only once the row
-// is delivered: a sending or not-sent row's id goes away when it settles.
+// Reply is offered from a user row's hover bar and its right-click menu alike, and only on the
+// transcript's own message: a pending send's or launch prompt's id goes away when it settles, with or
+// without a delivery notice, and so does a sending or not-sent row's.
 import { cleanup, render } from '@testing-library/react'
 import { createRef } from 'react'
 import { afterEach, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import {
+  pendingSendsAsMessages,
+  type NativeChatPendingSend
+} from '../../../../../../shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import { readNativeChatContextMenuTarget } from '../../pane/actions/native-chat-context-menu-target'
+import { launchPromptAsMessage } from '../../session/terminal/delivery/native-chat-pending'
 import type { NativeChatDeliveryNotice } from './NativeChatMessageRow'
 import { NativeChatUserMessageRow } from './NativeChatUserMessageRow'
 
 afterEach(() => cleanup())
 
-const message = (id: string): NativeChatMessage => ({
+const WORDS = 'Why that order?'
+
+/** The transcript's own row for the words, once the agent has them. */
+const delivered = (id: string): NativeChatMessage => ({
   id,
   role: 'user',
-  blocks: [{ type: 'text', text: 'Why that order?' }],
-  timestamp: 1,
+  blocks: [{ type: 'text', text: WORDS }],
+  timestamp: 2,
   source: 'transcript'
 })
 
-function row(id: string, deliveryNotice?: NativeChatDeliveryNotice) {
-  const content = deriveNativeChatRowContent(message(id).blocks)
+function row(message: NativeChatMessage, deliveryNotice?: NativeChatDeliveryNotice) {
+  const content = deriveNativeChatRowContent(message.blocks)
   return (
     <NativeChatUserMessageRow
-      message={message(id)}
-      markdown="Why that order?"
+      message={message}
+      markdown={content.markdown}
       prose={content.prose}
       rowRef={createRef()}
       onRefolded={() => {}}
@@ -35,45 +44,71 @@ function row(id: string, deliveryNotice?: NativeChatDeliveryNotice) {
   )
 }
 
-/** Whether the hover bar shows Reply, and whether the right-click menu on the row offers it. */
+/** Whether the hover bar shows Reply, and which message the right-click menu would reply to. */
 function offers(container: HTMLElement) {
   const words = container.querySelector('[data-native-chat-message-id]') ?? container
   const menu = readNativeChatContextMenuTarget(words, {
     root: null,
     composer: null,
-    messageList: { messageCopyText: () => 'Why that order?' },
+    messageList: { messageCopyText: () => WORDS },
     linkContext: null
   })
   return {
     hover: container.querySelector('[data-native-chat-reply-action]') !== null,
-    menu: menu.replyTo !== null
+    menu: menu.replyTo?.source.messageId ?? null
   }
 }
 
-it('a pending terminal row offers no Reply anywhere, and both offer it once it settles as delivered', () => {
-  const view = render(row('pending:1', { sending: true }), { wrapper: TooltipProvider })
-  expect(offers(view.container)).toEqual({ hover: false, menu: false })
-  // Settled: the transcript's own message, with its own id.
-  view.rerender(row('m-1'))
-  expect(offers(view.container)).toEqual({ hover: true, menu: true })
-  expect(
-    readNativeChatContextMenuTarget(view.container.querySelector('[data-native-chat-message-id]'), {
-      root: null,
-      composer: null,
-      messageList: { messageCopyText: () => 'Why that order?' },
-      linkContext: null
-    }).replyTo?.source.messageId
-  ).toBe('m-1')
+const pendingSend = (patch: Partial<NativeChatPendingSend> = {}): NativeChatPendingSend => ({
+  id: 'send-1',
+  text: WORDS,
+  sentAt: 1,
+  ...patch
+})
+
+/** The pending terminal row the transcript shows for a send, as the real producer builds it. */
+function pendingRow(send: NativeChatPendingSend, transcript: NativeChatMessage[] = []) {
+  return pendingSendsAsMessages([send], transcript)[0] ?? null
+}
+
+it('a pending terminal send without a delivery notice offers no Reply, and its delivered row does', () => {
+  const pending = pendingRow(pendingSend())!
+  const view = render(row(pending), { wrapper: TooltipProvider })
+  expect(offers(view.container)).toEqual({ hover: false, menu: null })
+  // Settled: the transcript's row replaces it, under its own id.
+  expect(pendingRow(pendingSend(), [delivered('m-1')])).toBeNull()
+  view.rerender(row(delivered('m-1')))
+  expect(offers(view.container)).toEqual({ hover: true, menu: 'm-1' })
+})
+
+it('an unconfirmed terminal send offers no Reply, with or without its notice', () => {
+  const pending = pendingRow(pendingSend({ delivery: 'unconfirmed', writeUnconfirmedAt: 1 }))!
+  const bare = render(row(pending), { wrapper: TooltipProvider })
+  expect(offers(bare.container)).toEqual({ hover: false, menu: null })
+  bare.unmount()
+  const sending = render(row(pending, { sending: true }), { wrapper: TooltipProvider })
+  expect(offers(sending.container)).toEqual({ hover: false, menu: null })
+})
+
+it('a launch prompt still starting offers no Reply, and its delivered row does', () => {
+  const prompt = { tabId: 'tab-1', agent: 'claude' as const, text: WORDS, createdAt: 1 }
+  const launching = launchPromptAsMessage(prompt)!
+  expect(launching.pendingSend).toBeUndefined()
+  const view = render(row(launching), { wrapper: TooltipProvider })
+  expect(offers(view.container)).toEqual({ hover: false, menu: null })
+  expect(launchPromptAsMessage(prompt, [delivered('m-2')])).toBeNull()
+  view.rerender(row(delivered('m-2')))
+  expect(offers(view.container)).toEqual({ hover: true, menu: 'm-2' })
 })
 
 it('a row shown as not sent offers no Reply anywhere', () => {
-  const view = render(row('pending:2', { text: 'Message not sent', onEdit: () => {} }), {
+  const view = render(row(delivered('m-3'), { text: 'Message not sent', onEdit: () => {} }), {
     wrapper: TooltipProvider
   })
-  expect(offers(view.container)).toEqual({ hover: false, menu: false })
+  expect(offers(view.container)).toEqual({ hover: false, menu: null })
 })
 
-it('a delivered row offers Reply from both', () => {
-  const view = render(row('m-3'), { wrapper: TooltipProvider })
-  expect(offers(view.container)).toEqual({ hover: true, menu: true })
+it('a delivered row offers Reply from both, naming its own message', () => {
+  const view = render(row(delivered('m-4')), { wrapper: TooltipProvider })
+  expect(offers(view.container)).toEqual({ hover: true, menu: 'm-4' })
 })

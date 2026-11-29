@@ -7,6 +7,7 @@ import { cn } from '@/lib/class-names'
 import { AUTOMATION_RESULT_NOTE_COPY } from '../../../../../../shared/bots/bot-automation-result-note'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import { isNativeChatTemporaryUserMessage } from '../../../../../../shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatDeliveryNotice } from './NativeChatMessageRow'
 import { NativeChatRewindAction } from '../actions/NativeChatRewindAction'
@@ -107,7 +108,9 @@ export function NativeChatUserMessageRow({
   // Agent-authored input belongs to the turn but uses a left-aligned sender row instead of the person’s bubble.
   const from = message.from
   const sending = deliveryNotice?.sending === true
-  const replyable = deliveryNotice === undefined
+  // Only the transcript's own message keeps its id: a pending send or launch prompt loses it on
+  // settling, with or without a delivery notice, and so does a sending or not-sent row.
+  const replyable = deliveryNotice === undefined && !isNativeChatTemporaryUserMessage(message)
   const slackPost = useNativeChatSlackMirrorPost(message.id)
   // A bot request's answer shows on its card, not as a mailbox pointer.
   const folded = useFoldedIntoBotRequest(from)
