@@ -42,9 +42,16 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
     }
     const timeoutMs = clampOrchestrationAskTimeoutMs(parsedTimeoutMs)
     const from = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
-    const question = await readTextOrFileFlag(flags, cwd, 'question', false)
+    const hasQuestion = flags.has('question') || flags.has('question-file')
+    if (hasQuestion === flags.has('resume')) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Choose exactly one of --question, --question-file, or --resume.'
+      )
+    }
     const resume = getOptionalStringFlag(flags, 'resume')
-    if ((question ? 1 : 0) + (resume ? 1 : 0) !== 1) {
+    const question = await readTextOrFileFlag(flags, cwd, 'question', false)
+    if (!question && !resume) {
       throw new RuntimeClientError(
         'invalid_argument',
         'Choose exactly one of --question, --question-file, or --resume.'

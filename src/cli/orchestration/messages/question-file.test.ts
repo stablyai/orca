@@ -113,4 +113,43 @@ describe('orchestration ask question input', () => {
       message: 'Choose exactly one of --question, --question-file, or --resume.'
     })
   })
+
+  it('rejects stdin combined with resume without accessing stdin', async () => {
+    Object.defineProperty(process, 'stdin', {
+      configurable: true,
+      get() {
+        throw new Error('stdin must not be accessed')
+      }
+    })
+    await expect(
+      ask([
+        ['question-file', '-'],
+        ['resume', 'msg_original']
+      ])
+    ).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: 'Choose exactly one of --question, --question-file, or --resume.'
+    })
+  })
+
+  it('rejects an empty file combined with resume', async () => {
+    await writeFile(join(cwd, 'empty.md'), '')
+    await expect(
+      ask([
+        ['question-file', 'empty.md'],
+        ['resume', 'msg_original']
+      ])
+    ).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: 'Choose exactly one of --question, --question-file, or --resume.'
+    })
+  })
+
+  it('rejects an empty question file without resume', async () => {
+    await writeFile(join(cwd, 'empty.md'), '')
+    await expect(ask([['question-file', 'empty.md']])).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: 'Choose exactly one of --question, --question-file, or --resume.'
+    })
+  })
 })
