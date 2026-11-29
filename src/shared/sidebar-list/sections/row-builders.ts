@@ -136,11 +136,12 @@ export function appendWorktreeRows(
       )
       continue
     }
-    const hostContextLabel =
-      (hasWorktreeHostLabels
-        ? hostContextLabelByWorktreeIdentity!.get(hostIdentity!)
-        : undefined) ??
-      (hasRepoHostLabels ? hostContextLabelByRepoId!.get(worktree.repoId) : undefined)
+    // Row labels omit majority-host rows on purpose; a repo fallback would re-add their pill.
+    const hostContextLabel = hasWorktreeHostLabels
+      ? hostContextLabelByWorktreeIdentity!.get(hostIdentity!)
+      : hasRepoHostLabels
+        ? hostContextLabelByRepoId!.get(worktree.repoId)
+        : undefined
     const lineageGroupKey = hasChildren ? getWorktreeLineageGroupKey(worktree) : undefined
     if (lineageGroupKey) {
       result.push({
