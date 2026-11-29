@@ -126,7 +126,7 @@ function fencingRemovedPanes<V>(
   const tabIds = changedTabIds(beforeLayouts, afterLayouts)
   const before = paneKeysIn(beforeLayouts, tabIds)
   const after = paneKeysIn(afterLayouts, tabIds)
-  if (wholeBefore) {
+  if ((import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') && wholeBefore) {
     verifyChangedPaneKeys(
       { before, after },
       { before: wholeBefore, after: paneKeysIn(afterLayouts, null) }
