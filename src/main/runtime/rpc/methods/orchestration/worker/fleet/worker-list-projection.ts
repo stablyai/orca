@@ -18,6 +18,7 @@ import {
   applyFederatedFleetObservations,
   readFederatedFleetSnapshots
 } from '../../../../../orchestration/legacy-remote-home/federated-fleet-snapshot'
+import { readWorkerModelWaitStall } from '../../../../../orchestration/workers/turn-stops/worker-model-wait-stalls'
 import { ensureSessionWorkerRecords } from '../observation/session-worker-observation'
 
 export type WorkerListPageParams = {
@@ -77,6 +78,7 @@ export function projectWorkerFleet(args: {
         workers,
         statuses: args.statuses,
         observeSession: args.observeSession,
+        modelWaitFor: readWorkerModelWaitStall,
         limit: args.limit,
         now: args.now
       }),
@@ -92,6 +94,7 @@ export function projectWorkerFleet(args: {
         workers: workers.slice(offset, offset + ORCHESTRATION_FLEET_PAGE_MAX),
         statuses: args.statuses,
         observeSession: args.observeSession,
+        modelWaitFor: readWorkerModelWaitStall,
         limit: ORCHESTRATION_FLEET_PAGE_MAX,
         now: args.now
       }).workers

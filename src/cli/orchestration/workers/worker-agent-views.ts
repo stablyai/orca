@@ -230,11 +230,17 @@ function knownActivity(projection: WorkerProjection | null | undefined): string 
   if (projection?.liveness.verdict !== 'live' || projection.stage.activity === 'unknown') {
     return undefined
   }
+  const modelWait = projection.stage.modelWait
+  if (modelWait) {
+    const after = modelWait.toolReturnedAt === undefined ? '' : ' after its last tool call returned'
+    return `working, but no model output${sinceIso(modelWait.since)}${after} (likely stuck waiting on the model provider)`
+  }
   return projection.stage.activity === 'done' ? 'idle' : projection.stage.activity
 }
 
 function lastActivity(projection: WorkerProjection | null | undefined): string | undefined {
-  const at = projection?.evidence?.lastObservedAt
+  // A stalled worker's last activity is the start of its silence, not its last status change.
+  const at = projection?.stage.modelWait?.since ?? projection?.evidence?.lastObservedAt
   return knownActivity(projection) && typeof at === 'number'
     ? formatPrCommentRelativeTime(new Date(at).toISOString(), Date.now())
     : undefined

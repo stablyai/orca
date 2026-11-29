@@ -65,7 +65,8 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
           kind: 'waiting',
           stretchKey: `${wait.turnKey}:${wait.since}`,
           waitedMs: Date.now() - wait.since,
-          ...(toolReturnedAt !== null ? { toolReturnedAt } : {})
+          ...(toolReturnedAt !== null ? { toolReturnedAt } : {}),
+          stillWaiting: wait.stillWaiting
         },
         this.workerTurnStopReportDeps
       )
