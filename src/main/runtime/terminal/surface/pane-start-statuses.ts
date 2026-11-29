@@ -2,6 +2,7 @@
 
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../shared/terminal/daemon/newer-daemon-hold'
 import type {
+  PaneLaunchStatus,
   PaneResumeOutcome,
   PaneStartStatus,
   PublishedWorkspaceLayout
@@ -18,24 +19,35 @@ export class PaneStartStatuses extends PaneLiveFacts<PaneStartFact> {}
 /** Whether main's resume of a pane's agent came back, set with the terminal that start made. */
 export class PaneResumeOutcomes extends PaneLiveFacts<PaneResumeOutcome> {}
 
+/** The working status a window tab's agent launch starts with, set with the terminal it started. */
+export class PaneLaunchStatuses extends PaneLiveFacts<PaneLaunchStatus> {}
+
 /** A pane's resume outcome (layout-owner build), given the pane's current binding (`bindingOf`). */
 export type PaneResumeOutcomeOf = (paneKey: string, binding: string) => PaneResumeOutcome | null
 
 /** A pane's live start facts as laid over its published copy: its start status, resume outcome or both. */
-export type PaneLaidFact = Partial<PaneStartFact> & { resumeOutcome?: PaneResumeOutcome }
+export type PaneLaidFact = Partial<PaneStartFact> & {
+  resumeOutcome?: PaneResumeOutcome
+  launchStatus?: PaneLaunchStatus
+}
 
 /** Where a pane's live start facts come from (layout-owner build). */
 export type PaneFactSources = {
   paneStartFact?: PaneStartFactOf
   paneResumeOutcome?: PaneResumeOutcomeOf
+  paneLaunchStatus?: (paneKey: string, binding: string) => PaneLaunchStatus | null
 }
 
 /** Each pane's start status and resume outcome, in tab and pane order; null for a pane with neither. */
 export function paneStartFactsOf(
   layout: PublishedWorkspaceLayout,
-  { paneStartFact: statusOf, paneResumeOutcome: outcomeOf }: PaneFactSources
+  {
+    paneStartFact: statusOf,
+    paneResumeOutcome: outcomeOf,
+    paneLaunchStatus: launchStatusOf
+  }: PaneFactSources
 ): (PaneLaidFact | null)[] {
-  if (!statusOf && !outcomeOf) {
+  if (!statusOf && !outcomeOf && !launchStatusOf) {
     return []
   }
   return layout.tabs.flatMap((tab) =>
@@ -44,7 +56,14 @@ export function paneStartFactsOf(
       const binding = bindingOf(pane)
       const start = statusOf?.(paneKey, binding) ?? null
       const resumeOutcome = outcomeOf?.(paneKey, binding) ?? null
-      return resumeOutcome ? { ...start, resumeOutcome } : start
+      const launchStatus = launchStatusOf?.(paneKey, binding) ?? null
+      return resumeOutcome || launchStatus
+        ? {
+            ...start,
+            ...(resumeOutcome ? { resumeOutcome } : {}),
+            ...(launchStatus ? { launchStatus } : {})
+          }
+        : start
     })
   )
 }
@@ -73,7 +92,8 @@ export function withPaneStartFacts(
                       ...pane,
                       ...(fact.status ? { status: fact.status } : {}),
                       ...(fact.reason ? { statusReason: fact.reason } : {}),
-                      ...(fact.resumeOutcome ? { resumeOutcome: fact.resumeOutcome } : {})
+                      ...(fact.resumeOutcome ? { resumeOutcome: fact.resumeOutcome } : {}),
+                      ...(fact.launchStatus ? { launchStatus: fact.launchStatus } : {})
                     }
                   : pane
               })

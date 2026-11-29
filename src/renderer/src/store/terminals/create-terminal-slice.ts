@@ -31,7 +31,7 @@ export const createTerminalSlice: (
     ...Parameters<StateCreator<AppState, [], [], TerminalSlice>>,
     isClaudeAgent?: Parameters<typeof createTerminalEphemeralActions>[2]
   ]
-) => TerminalSlice = (set, get, api, isClaudeAgent = undefined) => ({
+) => TerminalSlice = (set, get, _api, isClaudeAgent = undefined) => ({
   tabsByWorktree: {},
   activeTabId: null,
   activeTabIdByWorktree: {},
@@ -46,6 +46,7 @@ export const createTerminalSlice: (
   terminalLayoutsByTabId: {},
   terminalPaneStartsByPaneKey: {},
   terminalPaneResumeOutcomesByPaneKey: {},
+  terminalPaneLaunchStatusesByPaneKey: {},
   localOnlyScrollbackByTabId: {},
   pendingStartupByTabId: {},
   pendingInitialCwdByTabId: {},
@@ -80,7 +81,7 @@ export const createTerminalSlice: (
   lastTerminalInputAtByPaneKey: {},
   recentQuickCommandIdByGroup: {},
   ...createTerminalEphemeralActions(set, get, isClaudeAgent),
-  ...createTerminalTabCreationActions(set, get, api.subscribe),
+  ...createTerminalTabCreationActions(set, get),
   ...createTerminalTabAgentLaunchPaneActions(set),
   ...createActiveWorkspaceTerminalActions(set, get),
   ...createTerminalTabCloseActions(set, get),

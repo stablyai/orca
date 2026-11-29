@@ -203,6 +203,12 @@ const COMMANDS: { [T in CommandType]?: { type: T } & Record<string, unknown> } =
     recordOnly: true
   },
   startPane: { type: 'startPane', workspace: WS, tabId: TAB_ID, paneKey: `${TAB_ID}:${LEAF_A}` },
+  restartPane: {
+    type: 'restartPane',
+    workspace: WS,
+    tabId: TAB_ID,
+    paneKey: `${TAB_ID}:${LEAF_A}`
+  },
   setDefaultTabsApplied: { type: 'setDefaultTabsApplied', workspace: WS },
   applyDefaultTabs: { type: 'applyDefaultTabs', workspace: WS, tabs: [] }
 }

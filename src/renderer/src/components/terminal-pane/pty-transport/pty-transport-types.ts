@@ -1,4 +1,5 @@
 import type { TerminalOutputCadence } from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
+import type { PaneAttachReply } from '../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import type { FreshWorkspaceAgentLaunch } from '@/lib/workspace/creation/worktree-startup-payload'
 import type { TerminalAttachmentLaunchResult } from '../../../../../shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
 import type { AgentIdleEdgeMeta } from '../../../../../shared/terminal/output/terminal-output-side-effects'
@@ -186,6 +187,8 @@ export type PtyTransport = {
     initiallyHidden?: boolean
     /** Layout-owner build: attach to `sessionId` or start nothing; main starts the pane. */
     attachOnlyView?: true
+    /** Layout-owner build: attach to whatever main holds for this pane, sending no start input. */
+    attachPane?: { onReply: (reply: PaneAttachReply<unknown>) => void }
     /** Sent only when this connect resumes an agent, and only to hosts that accept it. */
     resumeSpawnIntent?: RestoreSpawnIntent
     /** A restore no user act asked for: main holds a stopped WSL distro's pane instead of starting it. */

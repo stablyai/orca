@@ -82,6 +82,8 @@ export type TerminalActions = {
       initialLeafId?: string
       /** Published atomically with the tab so its first mount cannot spawn a bare shell. */
       pendingStartup?: TerminalState['pendingStartupByTabId'][string]
+      /** The first terminal's cwd only, published with the tab so whoever starts it reads it. */
+      initialCwd?: string
       /** Published atomically with pendingStartup for automatic resume ownership. */
       automaticResumeClaim?: AutomaticAgentResumeClaim
       activate?: boolean

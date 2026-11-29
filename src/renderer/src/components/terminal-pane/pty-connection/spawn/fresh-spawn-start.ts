@@ -21,18 +21,9 @@ import type {
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { findTerminalTabForPane } from '../terminal-tab-id'
+import { releaseDeferredCwdFence } from './deferred-spawn-release'
+import { mainRunsPaneStart } from './main-starts-pane'
 import { isClosedPaneRefusal } from '../../../../../../shared/workspace-layout/closed-pane-spawn-refusal'
-
-export function releaseDeferredCwdFence(session: ConnectPanePtySession): void {
-  if (!session.transport.getPtyId()) {
-    session.transport.abandonPreconnectInput?.()
-    try {
-      session.deps.onDeferredCwdSpawnFailed?.()
-    } catch {
-      // Cleanup must not turn a settled spawn into an unhandled rejection.
-    }
-  }
-}
 
 export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
   const startFreshSpawn = (
@@ -40,6 +31,11 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
     options: FreshSpawnOptions = {}
   ): Promise<string | null> => {
     const effectiveStartup = startupOverride === undefined ? session.paneStartup : startupOverride
+    if (mainRunsPaneStart(session.cacheKey)) {
+      // Unreachable: a pane main starts only attaches. A start here would run its startup twice.
+      console.error('[terminal] refused a window start of a pane main starts', session.cacheKey)
+      return Promise.resolve(null)
+    }
     if (
       effectiveStartup?.resumeSource?.cancelled ||
       hasWorktreeTeardownStarted(

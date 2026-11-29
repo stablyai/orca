@@ -71,6 +71,7 @@ export function drawnTabHolds(worktreeId: string, command: WindowLayoutCommand):
     case 'sleep':
     case 'wake':
     case 'startPane':
+    case 'restartPane':
     case 'setDefaultTabsApplied':
       return []
   }

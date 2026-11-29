@@ -65,7 +65,7 @@ export type PaneLayoutChange<T> = {
 /** Runtime facts unavailable from stored layout. */
 export type LayoutLiveContext = Pick<
   LayoutContext,
-  'isBindingLive' | 'retiresBinding' | 'visibility'
+  'isBindingLive' | 'retiresBinding' | 'visibility' | 'isStartConsumed'
 >
 
 export function admitPaneToSession(

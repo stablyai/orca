@@ -172,6 +172,8 @@ export type WindowLayoutCommand =
     }
   /** Main starts the pane if its terminal is not live; the window then attaches. */
   | { type: 'startPane'; tabId: string; paneKey: string }
+  /** Main stops the pane's terminal and starts it again; the window then attaches. */
+  | { type: 'restartPane'; tabId: string; paneKey: string }
   | { type: 'wake'; tabId: string; paneKeys: [string] }
   /** Drops the panes' resume records without starting them. */
   | { type: 'wake'; tabId: string; paneKeys: string[]; recordOnly: true }
@@ -189,6 +191,8 @@ export type LayoutApplyHandlers = {
   replied?: () => void
   /** The window already drew the change: frames keep its tabs as drawn until the answer is in. */
   drawn?: true
+  /** The local call that applies it, when not `layout.apply` (a new tab main also starts). */
+  call?: () => Promise<LayoutApplyReply>
   /** Main's frame shows the change: `act` runs then, releasing holds, instead of after main's disk write.
    *  Only for this window's own main; the reply still arrives after the write and must tolerate `act` having run. */
   framed?: { shows: () => boolean; act: () => void }
@@ -250,7 +254,14 @@ export function sendLayoutApply(
         handlers.replied?.()
       }
     : replied
-  callLayoutApply(target, worktreeId, server?.command ?? command, answer, onReplied)
+  callLayoutApply(
+    target,
+    worktreeId,
+    server?.command ?? command,
+    answer,
+    onReplied,
+    server ? undefined : handlers.call
+  )
   return true
 }
 

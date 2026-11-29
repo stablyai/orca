@@ -19,3 +19,11 @@ export function storedPaneBindingIn(
   // Why: a tab saved with no layout is one pane, the one the projection lists for it.
   return layout ? layout.ptyIdsByLeafId?.[leafId] : (row.ptyId ?? undefined)
 }
+
+/** The pane keeps a sleep or resume record: it resumes from that, whatever its last terminal did. */
+export function storedPaneResumeRecordIn(
+  session: WorkspaceSessionState | null | undefined,
+  { tabId, leafId }: RestoredPane
+): boolean {
+  return session?.sleepingAgentSessionsByPaneKey?.[`${tabId}:${leafId}`] !== undefined
+}

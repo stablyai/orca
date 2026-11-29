@@ -16,6 +16,7 @@ import {
   releaseAgentStartupDeliveryAttempt
 } from '@/lib/agent-session/launch/startup/agent-startup-delayed-delivery'
 
+import { mainRunsPaneStart } from '../spawn/main-starts-pane'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 import { installCommandInferredPaneAgent } from '../agent-identity/command-inferred-pane-agent'
@@ -99,7 +100,12 @@ export function installSleepingRecordAccess(session: ConnectPanePtySession): voi
   session.startupDraftDeliveryClaimed = false
   session.startupDraftPasteAttempted = false
   session.claimStartupDraftPasteDelivery = (): boolean => {
-    if (!session.startupDraftPromptNeedsPaste || session.launchToken === undefined) {
+    // Main pastes the draft of a pane it starts, or is asked to, though the pane captured it too.
+    if (
+      !session.startupDraftPromptNeedsPaste ||
+      session.launchToken === undefined ||
+      mainRunsPaneStart(session.cacheKey)
+    ) {
       return false
     }
     if (session.startupDraftDeliveryClaimed) {

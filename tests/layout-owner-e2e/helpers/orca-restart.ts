@@ -1,5 +1,4 @@
 // Retain one isolated user-data directory across launches; the ordinary per-test fixture deletes it on close.
-
 import {
   _electron as electron,
   expect,
@@ -8,7 +7,6 @@ import {
   type TestInfo
 } from '@stablyai/playwright-test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { runProcess } from '@orca/process-host'
@@ -23,7 +21,9 @@ import {
   type PageOracleWatcher
 } from './layout-cache-oracle-e2e'
 import { forwardElectronProcessLogs } from './orca-app'
+import { closeHoldingMainStartedPanes } from './main-started-pane-spawn-oracle'
 import { isValidGitRepo } from './seeded-test-repo'
+import { reserveRestartRuntimeWsPort } from './restart-runtime-ws-port'
 import { retryTransientMainEvaluate } from './electron-main-evaluate-retry'
 import { cleanupE2EDaemons, closeElectronAppForE2E } from './electron-process-shutdown'
 import {
@@ -53,22 +53,6 @@ async function delay(ms: number): Promise<void> {
   return new Promise((resolve) => {
     const timeout = setTimeout<[]>(resolve, ms)
     timeout.unref?.()
-  })
-}
-
-async function reserveRestartRuntimeWsPort(): Promise<number> {
-  const server = createServer()
-  return new Promise<number>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address()
-      if (!address || typeof address === 'string') {
-        server.close()
-        reject(new Error('Restart fixture could not reserve a runtime WebSocket port'))
-        return
-      }
-      server.close((error) => (error ? reject(error) : resolve(address.port)))
-    })
   })
 }
 
@@ -197,7 +181,7 @@ export function createRestartSession(
   }
 
   const close = async (app: ElectronApplication): Promise<void> =>
-    runWithOracleCleanCheck(takeOracleWatcher(app), () => closeElectronAppForE2E(app))
+    runWithOracleCleanCheck(takeOracleWatcher(app), () => closeHoldingMainStartedPanes(app))
 
   // Startup refusals exit before a renderer exists; capture their output from process creation.
   const launchUntilExit = async (executablePath: string): Promise<ProcessResult> => {
@@ -220,7 +204,7 @@ export function createRestartSession(
   const dispose = async (app?: ElectronApplication): Promise<void> =>
     runWithOracleCleanCheck(takeOracleWatcher(app), async () => {
       await (app
-        ? closeElectronAppForE2E(app, { cleanupDaemonsForUserDataDir: userDataDir })
+        ? closeHoldingMainStartedPanes(app, { cleanupDaemonsForUserDataDir: userDataDir })
         : cleanupE2EDaemons(userDataDir))
       if (process.env.ORCA_E2E_PRESERVE_RESTART_PROFILE === '1') {
         console.log(`[e2e] Preserved restart profile at ${userDataDir}`)

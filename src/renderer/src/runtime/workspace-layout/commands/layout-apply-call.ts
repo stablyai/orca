@@ -14,11 +14,15 @@ export function callLayoutApply(
   worktreeId: string,
   command: WindowLayoutCommand,
   answer: (reply: LayoutApplyReply | null) => void,
-  replied?: () => void
+  replied?: () => void,
+  call?: () => Promise<LayoutApplyReply>
 ): void {
-  void callRuntimeRpc<LayoutApplyReply>(target, 'layout.apply', {
-    command: { ...command, workspace: worktreeId }
-  })
+  void (
+    call?.() ??
+    callRuntimeRpc<LayoutApplyReply>(target, 'layout.apply', {
+      command: { ...command, workspace: worktreeId }
+    })
+  )
     .then(
       (reply) => {
         replied?.()

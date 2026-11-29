@@ -19,6 +19,36 @@ async function withholdSavesAndTerminalStarts(app: ElectronApplication): Promise
     }
     ipcMain.removeHandler('pty:spawn')
     ipcMain.handle('pty:spawn', () => new Promise(() => {}))
+    // Main writes a window tab and starts its first terminal in one `terminal.create`: the tab is
+    // written, as main's first step, and the start never runs.
+    type Handler = (event: unknown, args: unknown) => unknown
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron keeps invoke handlers in this private map; the test wraps the registered one.
+    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })
+      ._invokeHandlers
+    const call = handlers.get('runtime:call')!
+    ipcMain.removeHandler('runtime:call')
+    ipcMain.handle('runtime:call', async (event, args: unknown) => {
+      if (
+        args &&
+        typeof args === 'object' &&
+        'method' in args &&
+        args.method === 'terminal.create' &&
+        'params' in args &&
+        args.params &&
+        typeof args.params === 'object' &&
+        'windowTab' in args.params
+      ) {
+        if ('windowTabCreate' in args.params) {
+          await call(event, {
+            ...args,
+            method: 'layout.apply',
+            params: { command: args.params.windowTabCreate }
+          })
+        }
+        return new Promise(() => {})
+      }
+      return call(event, args)
+    })
   })
 }
 
