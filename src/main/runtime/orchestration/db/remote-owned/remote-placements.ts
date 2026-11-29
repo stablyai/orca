@@ -23,19 +23,10 @@ import {
 } from './remote-dispatch-records'
 import { getOpenRemoteRunLink, type RemoteRunLinkRow } from './remote-run-links'
 import { getLiveRemotePlacement, type RemotePlacementRow } from './remote-placement-hold'
+import { getRemotePlacement } from './remote-placement-query'
 import { writtenRow } from './written-row'
 import { ensureRemoteDispatchRecord, type RemoteDispatchIdentity } from './remote-dispatch-identity'
 import { recordedCreatorIdentity, type DispatchCreator } from '../dispatch-depth'
-
-export function getRemotePlacement(
-  db: OrchestrationDb,
-  taskId: string
-): RemotePlacementRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
-  return db.db.prepare('SELECT * FROM remote_placements WHERE task_id = ?').get(taskId) as
-    | RemotePlacementRow
-    | undefined
-}
 
 type TaskCreation = Omit<Parameters<OrchestrationDb['createTask']>[0], 'id' | 'runId'>
 
