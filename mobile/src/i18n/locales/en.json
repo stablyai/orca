@@ -1410,7 +1410,7 @@
       "terminal": "Terminal",
       "newAgentSession": "New Agent Session",
       "statusUnreadable": "Could not read this host's status. Retrying…",
-      "copyNotes": "Copy Notes",
+      "copyNotes": "Copy notes",
       "sendUnsentNotes": "Send Unsent Notes",
       "clearSentNotes": "Clear Sent Notes",
       "openInSession": "Open in Session",
@@ -1430,7 +1430,7 @@
       "unstageFile": "Unstage",
       "addFileNote": "Add File Note",
       "pullRequest": "Pull Request",
-      "discardChanges": "Discard Changes",
+      "discardChanges": "Discard changes",
       "rangeLine": "Line {{line}}",
       "rangeLines": "Lines {{startLine}}–{{line}}",
       "rangePlaceholder": "What should change here?",
@@ -2308,7 +2308,7 @@
       "certificateDateInvalid": "The certificate for {{value0}} isn't valid at the current date and time.",
       "certificateAuthorityInvalid": "Orca doesn't trust the authority that issued the certificate for {{value0}}.",
       "certificateVerificationFailed": "Orca couldn't verify the certificate for {{value0}}.",
-      "proceedUnsafe": "Proceed Anyway (Unsafe)",
+      "proceedUnsafe": "Proceed anyway (unsafe)",
       "connecting": "Connecting…",
       "certificateChallengeExpired": "This certificate approval expired. Retry the page to request a new one.",
       "certificateChallengeChanged": "The certificate request changed. Retry the page and review the new warning.",
@@ -2521,7 +2521,7 @@
       "changedSince": "Changed on desktop since your edits from {{time}}",
       "discard": "Discard",
       "restore": "Restore",
-      "copyMyEdits": "Copy My Edits"
+      "copyMyEdits": "Copy my edits"
     }
   },
   "session": {
@@ -2641,7 +2641,7 @@
       "textSize": "Text size"
     },
     "headerMoreActionsSheet": {
-      "agentHistory": "Agent History",
+      "agentHistory": "Agent history",
       "agentHistoryHint": "Browse and resume agent sessions",
       "checks": "Checks"
     },
@@ -2653,9 +2653,9 @@
       "terminal": "Terminal",
       "browser": "Browser",
       "markdownNote": "Markdown note",
-      "sendReviewNotes": "Send Review Notes",
+      "sendReviewNotes": "Send review notes",
       "notesHint": "Choose an agent session for the current notes.",
-      "copyNotes": "Copy Notes",
+      "copyNotes": "Copy notes",
       "notesCopied": "Notes copied",
       "copyNotesFailed": "Couldn't copy notes",
       "markdown": "Markdown",
@@ -2669,7 +2669,7 @@
       "editsOnPhone": "Your edits are only on this phone.",
       "saveAll": "Save all",
       "dontSave": "Don’t save",
-      "discardChanges": "Discard Changes",
+      "discardChanges": "Discard changes",
       "discardMessage": "Replace the phone draft with the latest desktop file?",
       "discard": "Discard",
       "shortcut": "Shortcut",
@@ -2677,7 +2677,7 @@
       "renameTerminal": "Rename terminal",
       "renameTerminalFailed": "Couldn't rename the terminal. {{reason}}",
       "terminalName": "Terminal name",
-      "allowAutoClose": "Allow Auto-Close",
+      "allowAutoClose": "Allow auto-close",
       "agents": "Agents",
       "shellPowerShell": "PowerShell",
       "shellCmd": "CMD Prompt",
@@ -3696,6 +3696,7 @@
       "moreActions": "More actions"
     },
     "messageActionsSheet": {
+      "title": "Message",
       "copyMessage": "Copy message",
       "copyFailed": "Copy failed",
       "clipboardRejected": "The clipboard rejected the text.",
@@ -4500,7 +4501,8 @@
       }
     },
     "messageTime": {
-      "yesterday": "Yesterday {{time}}"
+      "yesterday": "Yesterday {{time}}",
+      "today": "Today {{time}}"
     },
     "pairedServerAsk": {
       "title": "{{from}} wants to message {{to}} on this computer",

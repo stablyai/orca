@@ -168,7 +168,7 @@ function useSendActions(
       },
       {
         id: 'copyNotes',
-        label: t('components.diffReviewDrawers.copyNotes', 'Copy Notes'),
+        label: t('components.diffReviewDrawers.copyNotes', 'Copy notes'),
         icon: Copy,
         // A sheet for one new note copies that note, not every note in the workspace.
         disabled: only
