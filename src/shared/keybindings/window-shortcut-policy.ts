@@ -1,4 +1,3 @@
-import type { UIZoomDirection, UIZoomRegion } from '../app-lifecycle/windows/ui-zoom-level'
 import { getKeybindingDefinition } from './definitions'
 import { isKeybindingAllowedInTerminal, isKeybindingPotentialTerminalConflict } from './effective'
 import { keybindingMatchesAction, matchKeybindingDigitIndex } from './matching'
@@ -8,6 +7,7 @@ import type {
   KeybindingOverrides,
   PhysicalModifierToken
 } from './types'
+import { resolveZoomShortcut, zoomShortcutId, type ZoomShortcutAction } from './zoom-shortcut-policy'
 
 export type WindowShortcutInput = {
   type?: string
@@ -149,40 +149,18 @@ export function nativeZoomCommandMatchesKeybindings(
   )
 }
 
-export type ZoomShortcutAction = { type: 'zoom'; direction: UIZoomDirection; region?: UIZoomRegion }
-
-const ZOOM_ACTIONS: readonly ZoomShortcutAction[] = (['in', 'out', 'reset'] as const).flatMap(
-  (direction): ZoomShortcutAction[] => [
-    { type: 'zoom', direction },
-    { type: 'zoom', region: 'sidebar', direction },
-    { type: 'zoom', region: 'panel', direction }
-  ]
-)
-
-function zoomShortcutId({ region, direction }: ZoomShortcutAction): KeybindingActionId {
-  return region ? `zoom.${region}.${direction}` : `zoom.${direction}`
-}
-
-export function resolveZoomShortcut(
-  input: WindowShortcutInput,
-  platform: NodeJS.Platform,
-  keybindings?: KeybindingOverrides,
-  options: KeybindingMatchOptions = {}
-): ZoomShortcutAction | null {
-  for (const action of ZOOM_ACTIONS) {
-    if (keybindingMatchesAction(zoomShortcutId(action), input, platform, keybindings, options)) {
-      return action
-    }
-  }
-  return null
+export type WindowShortcutResolveOptions = KeybindingMatchOptions & {
+  /** Absent = inactive: the chord then resolves to whatever else owns it, or passes through. */
+  floatingWorkspaceShortcutsActive?: boolean
 }
 
 export function resolveWindowShortcutAction(
   input: WindowShortcutInput,
   platform: NodeJS.Platform,
   keybindings?: KeybindingOverrides,
-  options: KeybindingMatchOptions = {}
+  resolveOptions: WindowShortcutResolveOptions = {}
 ): WindowShortcutAction | null {
+  const { floatingWorkspaceShortcutsActive, ...options } = resolveOptions
   if (keybindingMatchesAction('worktree.history.back', input, platform, keybindings, options)) {
     return {
       type: 'worktreeHistoryNavigate',
@@ -197,7 +175,10 @@ export function resolveWindowShortcutAction(
     }
   }
 
-  if (keybindingMatchesAction('floatingTerminal.toggle', input, platform, keybindings, options)) {
+  if (
+    floatingWorkspaceShortcutsActive === true &&
+    keybindingMatchesAction('floatingTerminal.toggle', input, platform, keybindings, options)
+  ) {
     return { type: 'toggleFloatingTerminal' }
   }
 

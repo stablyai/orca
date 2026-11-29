@@ -9,10 +9,8 @@ import {
 } from '../../shared/keybindings/modifier-double-tap-detector'
 import { textInputOwnsComposition } from '../../shared/keybindings/text-input-shortcut-policy'
 import type { KeybindingOverrides } from '../../shared/keybindings/types'
-import {
-  nativeZoomCommandMatchesKeybindings,
-  resolveZoomShortcut
-} from '../../shared/keybindings/window-shortcut-policy'
+import { nativeZoomCommandMatchesKeybindings } from '../../shared/keybindings/window-shortcut-policy'
+import { resolveZoomShortcut } from '../../shared/keybindings/zoom-shortcut-policy'
 
 export function zoomCompanionWindow(window: BrowserWindow, direction: UIZoomDirection): void {
   const contents = window.webContents

@@ -1,4 +1,4 @@
-import { resolveZoomShortcut } from '../../../../shared/keybindings/window-shortcut-policy'
+import { resolveZoomShortcut } from '../../../../shared/keybindings/zoom-shortcut-policy'
 import { changeRegionZoom } from '@/app-shell/chrome/region-zoom'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { publishWebContextualZoom } from '@/web/preload-api/preferences/web-contextual-zoom'
