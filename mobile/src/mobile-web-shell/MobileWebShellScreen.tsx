@@ -28,12 +28,12 @@ import { processDeviceStore } from '../device-store/device-store'
 import { serveDeviceStoreVerb } from './native-capabilities/device-store-verb-server'
 import { keepPairConfirmServerName } from '../pairing/pair-confirm-server-name'
 import { BRIDGE_STORE_VERB } from './bridge/native-capabilities/bridge-store-verb'
-import { useShellPageBack, useShellSideRelease } from './routing/use-shell-page-back'
+import { useShellPageBack } from './routing/use-shell-page-back'
 import { useShellStackPop } from './routing/use-shell-stack-pop'
 import { usePageLocationOnFold } from './page-geometry/page-location-on-fold'
 import { usePageOpenTarget } from './routing/page-open-target'
 import { useMobileWebShellSession } from './session/use-mobile-web-shell-session'
-import { useShellPageStorageRefresh } from './page-storage/use-shell-page-storage-refresh'
+import { useShellPageStorageAndSideRelease } from './page-storage/use-shell-page-storage-refresh'
 import { usePageHostSnapshot } from './host-gates/use-page-host-snapshot'
 import { useReportedHostAreaServing } from './host-gates/host-area-serving'
 import { isHostRouteOf } from './routing/page-route-policy'
@@ -320,8 +320,7 @@ export function MobileWebShellScreen({
   })
 
   // paneKey changes keep the session mounted; the host deduplicates routes and preserves in-flight frames.
-  useShellPageStorageRefresh(refreshStorage, bridge.publishStorage)
-  useShellSideRelease(overlay, routeGrants, bridge.publishStorage)
+  useShellPageStorageAndSideRelease(refreshStorage, bridge.publishStorage, overlay, routeGrants)
   useEffect(() => bridge.publishRoute(pageRoute), [bridge.publishRoute, pageRoute])
 
   usePublishedSafeAreaInsets(bridge.publishSafeAreaInsets, pageInsets)
