@@ -28210,7 +28210,8 @@
       "updateNeeded": "Update Orca on {{hosts}} to open this bot here."
     },
     "chatOpen": {
-      "homeDidNotLoad": "Bot's Home didn't load."
+      "homeDidNotLoad": "Bot's Home didn't load.",
+      "starting": "Starting chat…"
     },
     "activity": {
       "title": "Activity",

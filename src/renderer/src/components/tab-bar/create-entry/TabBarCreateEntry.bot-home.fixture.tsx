@@ -5,6 +5,7 @@ import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import type { Bot } from '../../../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { Toaster } from '../../ui/sonner'
 import TabBar from '../TabBar'
 
 // A bot's home: the + menu searches the bot's chats where other workspaces search agents.
@@ -51,6 +52,26 @@ function recordBotRpcs(): void {
   })
 }
 
+// A slow host: the side chat's start waits until `releaseStart`, so the pending state can be seen.
+let releaseStart = (): void => {}
+function holdChatStarts(): void {
+  recordBotRpcs()
+  // stubBots just put its own bridge here; this wraps its answers.
+  const runtime = window.api.runtime as unknown as {
+    call: (args: { method: string }) => Promise<unknown>
+  }
+  const answer = runtime.call
+  Reflect.set(window.api, 'runtime', {
+    ...runtime,
+    call: (args: { method: string }) =>
+      args.method === 'bots.session.start'
+        ? new Promise((resolve) => {
+            releaseStart = () => resolve(answer(args))
+          })
+        : answer(args)
+  })
+}
+
 // Put back the bridge's own property as it was, so cases never stack stubs on each other.
 function restoreRuntime(): void {
   if (runtimeBeforeCase) {
@@ -88,7 +109,11 @@ async function openMenuAndSearch(frame: HTMLElement, query: string): Promise<voi
   await settle()
 }
 
-function searchCase(query: string, check: (frame: HTMLElement) => void | Promise<void>) {
+function searchCase(
+  query: string,
+  check: (frame: HTMLElement) => void | Promise<void>,
+  setup: () => void = recordBotRpcs
+) {
   return defineFixture({
     width: 420,
     store: {
@@ -109,7 +134,7 @@ function searchCase(query: string, check: (frame: HTMLElement) => void | Promise
       },
       ensureDetectedAgents: async () => [...AGENTS]
     },
-    setup: recordBotRpcs,
+    setup,
     render: () => (
       <ConfirmationDialogProvider>
         <DndContext>
@@ -139,6 +164,7 @@ function searchCase(query: string, check: (frame: HTMLElement) => void | Promise
             </div>
           </div>
         </DndContext>
+        <Toaster />
       </ConfirmationDialogProvider>
     ),
     interact: async (frame) => {
@@ -205,3 +231,43 @@ export const home = searchCase('home', () => {
 export const noChatMatch = searchCase('readme', () => {
   expect(!resultLabels().some((label) => label.endsWith(' Chat')), 'No chat matches "readme"')
 })
+
+/** Picks a side chat while the host holds its start: the menu closes with focus back on +, and
+ *  after a moment a "Starting chat…" notice shows. */
+async function pickSlowSideChat(frame: HTMLElement): Promise<void> {
+  const trigger = frame.querySelector('[data-contextual-tour-target="tab-create-menu"]')
+  const sideChat = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
+    item.textContent?.includes('New Codex Chat')
+  )
+  sideChat?.focus()
+  sideChat?.click()
+  await settle()
+  expect(!document.querySelector('[role="menu"]'), 'The menu closes at the pick')
+  expect(document.activeElement === trigger, 'Focus goes back to + while the host starts it')
+  await settle()
+  await settle()
+  expect(startingNoticeShown(), 'A slow start says the chat is starting')
+  expect(document.activeElement === trigger, 'The notice leaves focus on +')
+}
+
+function startingNoticeShown(): boolean {
+  return [...document.querySelectorAll('[data-sonner-toast]')].some((toast) =>
+    toast.textContent?.includes('Starting chat…')
+  )
+}
+
+/** A slow host, still starting the side chat: focus on +, the notice showing. */
+export const slowStart = searchCase('', pickSlowSideChat, holdChatStarts)
+
+/** The same slow start once the host answers: the notice clears. */
+export const slowStartSettles = searchCase(
+  '',
+  async (frame) => {
+    await pickSlowSideChat(frame)
+    releaseStart()
+    await settle()
+    await settle()
+    expect(!startingNoticeShown(), 'The notice clears once the start settles')
+  },
+  holdChatStarts
+)

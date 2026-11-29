@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useRef } from 'react'
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { ProjectedAgentMenuItems } from '../../agent/launch-menu/AgentMenuItems'
 import { OpenAgentSettingsMenuItem } from '../../agent/launch-menu/OpenAgentSettingsMenuItem'
@@ -68,6 +68,11 @@ export function TabBarNewTabMenuContent({
     queueFocusAfterNewTabMenuClose,
     showStaticCreateMenuItems
   } = createMenu
+  // A bot chat its host is still starting has no tab to take focus yet, so "+" keeps it.
+  const restoreTriggerFocusRef = useRef(false)
+  const restoreTriggerFocus = (): void => {
+    restoreTriggerFocusRef.current = true
+  }
 
   return (
     <NewTabMenuContent
@@ -76,7 +81,11 @@ export function TabBarNewTabMenuContent({
       className="w-72 max-w-[calc(100vw-1rem)] rounded-[11px] border-border/80 p-1 shadow-[0_16px_36px_rgba(0,0,0,0.24)]"
       onCloseAutoFocus={(event) => {
         // Why: Radix restores focus to the "+" trigger on close, stealing it from the freshly-mounted terminal.
-        event.preventDefault()
+        // A pick with nothing to focus yet keeps that restore, so focus never drops to the page.
+        if (!restoreTriggerFocusRef.current) {
+          event.preventDefault()
+        }
+        restoreTriggerFocusRef.current = false
         runPendingNewTabMenuFocusAfterClose()
         advanceAgentSessionsTourPastNewTab()
       }}
@@ -96,7 +105,9 @@ export function TabBarNewTabMenuContent({
             // A group's home offers its agents only through its thread, below; a bot's
             // home searches its own chats in their place.
             hideAgents={botGroup !== null}
-            botHome={bot && !terminalOnly ? { bot, agentMenu } : null}
+            botHome={
+              bot && !terminalOnly ? { bot, agentMenu, onStartChat: restoreTriggerFocus } : null
+            }
             onLaunchAgentOption={launchAgentFromNewTabEntry}
             onOpenDefaultTerminal={() => {
               queueNewActiveTerminalFocusAfterNewTabMenuClose()
@@ -113,7 +124,7 @@ export function TabBarNewTabMenuContent({
       ) : null}
       {/* While a query is typed, the bot's chats are search results above instead. */}
       {bot && !terminalOnly && showStaticCreateMenuItems ? (
-        <BotNewChatMenuItems bot={bot} model={agentMenu} />
+        <BotNewChatMenuItems bot={bot} model={agentMenu} onStartChat={restoreTriggerFocus} />
       ) : null}
       {botGroup && !terminalOnly ? (
         <>

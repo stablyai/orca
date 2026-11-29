@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { targetBotChatLatest } from '@/lib/agent-session/open/bot-link-item-target'
@@ -103,18 +104,32 @@ export async function openBotChatTab(
   )
 }
 
+/** A quick start shows nothing, so the notice never flashes; a slower one says it is coming. */
+const STARTING_NOTICE_DELAY_MS = 500
+
 /** Starts a bot chat on its host from the user's click, then opens it here. A move to another
- *  workspace while the host starts it keeps the window where the user put it. */
+ *  workspace while the host starts it keeps the window where the user put it. A host that takes
+ *  a moment gets a "Starting chat…" notice, announced to screen readers, until the open settles. */
 export function startAndOpenBotChat(
   bot: BotHome,
   start: () => Promise<string>,
   onError: (error: unknown) => void
 ): void {
   const intent = clickBotOpen()
+  let notice: string | number | null = null
+  const noticeTimer = setTimeout(() => {
+    notice = toast.loading(translate('bots.chatOpen.starting', 'Starting chat…'))
+  }, STARTING_NOTICE_DELAY_MS)
   void start()
     .then((sessionId) => openBotChatTab(bot, sessionId, intent))
     .catch(onError)
-    .finally(intent.stop)
+    .finally(() => {
+      clearTimeout(noticeTimer)
+      if (notice !== null) {
+        toast.dismiss(notice)
+      }
+      intent.stop()
+    })
 }
 
 /** Opening a chat without a tab reveals it, which marks its thread seen; activating its open tab here

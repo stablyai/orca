@@ -18,10 +18,13 @@ import { botNewChatAgents } from '../../../../shared/bots/bot-agent-choices'
  *  it holds a query the same chats are search results instead (`buildBotNewChatSearchOptions`). */
 export function BotNewChatMenuItems({
   bot,
-  model
+  model,
+  onStartChat
 }: {
   bot: Bot
   model: NewTabAgentMenuModel
+  /** At the pick, before the menu closes: the chat has no tab yet, so focus goes back to "+". */
+  onStartChat: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { startSideChat, newHomeChat } = useBotNewChatLaunch(bot)
@@ -29,7 +32,13 @@ export function BotNewChatMenuItems({
   const entries = botNewChatAgents(bot, model)
   return (
     <>
-      <DropdownMenuItem variant="create" onSelect={() => void newHomeChat()}>
+      <DropdownMenuItem
+        variant="create"
+        onSelect={() => {
+          onStartChat()
+          void newHomeChat()
+        }}
+      >
         <BotAgentAvatar bot={bot} agent={bot.agent} />
         <span className="min-w-0 flex-1 truncate">
           {t('bots.newHomeChat.action', 'New Home Chat')}
@@ -69,7 +78,10 @@ export function BotNewChatMenuItems({
           <DropdownMenuItem
             key={agent}
             variant="create"
-            onSelect={() => startSideChat(agent)}
+            onSelect={() => {
+              onStartChat()
+              startSideChat(agent)
+            }}
             onKeyDown={sendTypingToSearch}
             aria-label={fullLabel}
             title={fullLabel}

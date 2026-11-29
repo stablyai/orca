@@ -30,7 +30,7 @@ export function TabBarAgentPickerEntry({
   ...props
 }: PickerEntryProps & {
   /** In a bot's home its chats take the agents' place: typing an agent's name finds its side chat. */
-  botHome?: { bot: Bot; agentMenu: NewTabAgentMenuModel } | null
+  botHome?: { bot: Bot; agentMenu: NewTabAgentMenuModel; onStartChat: () => void } | null
 }): React.JSX.Element {
   const entries = useAgentPickerInventoryEntries(inventory)
   const commandOverrides = useAppStore((state) => state.settings?.agentCmdOverrides)
@@ -51,12 +51,14 @@ export function TabBarAgentPickerEntry({
 function BotChatPickerEntry({
   bot,
   agentMenu,
+  onStartChat,
   overrides,
   onLaunchAgentOption,
   ...props
 }: Omit<PickerEntryProps, 'inventory' | 'hideAgents'> & {
   bot: Bot
   agentMenu: NewTabAgentMenuModel
+  onStartChat: () => void
   overrides: Partial<Record<TabAgentLaunchOption['agent'], string>> | undefined
 }): React.JSX.Element {
   const t = useTranslate()
@@ -79,6 +81,7 @@ function BotChatPickerEntry({
     if (!option.botChat) {
       return onLaunchAgentOption?.(option)
     }
+    onStartChat()
     if (option.botChat.home) {
       void newHomeChat()
     } else {

@@ -83,7 +83,7 @@ function menuCase(width: number) {
           <DropdownMenu defaultOpen modal={false}>
             <DropdownMenuTrigger>New</DropdownMenuTrigger>
             <DropdownMenuContent align="start" style={{ width }}>
-              <BotNewChatMenuItems bot={bot} model={model} />
+              <BotNewChatMenuItems bot={bot} model={model} onStartChat={() => {}} />
               <DropdownMenuSeparator />
               <OpenAgentSettingsMenuItem variant="create" />
             </DropdownMenuContent>
