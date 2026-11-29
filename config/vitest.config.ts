@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 import { availableParallelism } from 'node:os'
 import { resolve } from 'node:path'
 import { normalizePath, transformWithOxc, type Plugin } from 'vite'
-import { configDefaults, defaultExclude, defineConfig } from 'vitest/config'
+import { configDefaults, defaultExclude, defineConfig, type ViteUserConfig } from 'vitest/config'
 import {
   UNIT_INCLUDE,
   UNIT_EXCLUDE,
@@ -170,16 +170,14 @@ const bunProject = {
     sequence: { groupOrder: 1 }
   }
 }
-export const vitestBaseConfig = {
+// Why annotated: the inferred type names Rolldown's private SourceMap binding, which a composite project cannot emit.
+export const vitestBaseConfig: ViteUserConfig = {
   ...transforms,
   test: {
     ...testOptions,
     // A finished file's background log can lose the race with worker teardown; only that log line is lost.
-    onUnhandledError: (error: { name?: string; message?: string }) =>
-      !(
-        error.name === 'EnvironmentTeardownError' &&
-        (error.message ?? '').includes('"onUserConsoleLog"')
-      ),
+    onUnhandledError: (error) =>
+      !(error.name === 'EnvironmentTeardownError' && error.message.includes('"onUserConsoleLog"')),
     // Each worker holds a large module graph; uncapped local runs exhausted laptop memory.
     ...(process.platform === 'win32'
       ? { maxWorkers: 4 }

@@ -41,9 +41,7 @@
         "**/config/**",
         "**/tests/**",
         "**/native/**",
-        "**/examples/**",
-        "**/docs/**",
-        "**/resources/**"
+        "**/docs/**"
       ],
       "rules": {
         "react-doctor/effect-needs-cleanup": "off",
