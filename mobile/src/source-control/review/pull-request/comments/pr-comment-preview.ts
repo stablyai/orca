@@ -47,17 +47,20 @@ function blockText(node: Nodes): string {
   return parts.join(' ')
 }
 
-const SUGGESTION_FENCE = /^\s*(?:```|~~~)\s*suggestion\b/m
-
-/** GitHub's suggested-change block, looked for in the comment's head as the preview is. */
-export function prCommentIsSuggestion(body: string): boolean {
-  return SUGGESTION_FENCE.test(body.slice(0, PREVIEW_SOURCE_CHARS))
-}
+/** `wordless`: the comment has no words to show, only a suggested change or other code, images or folds. */
+export type PrCommentPreview = { text: string; wordless: 'suggestion' | 'other' | null }
 
 /** A comment's words as one run of prose for a clamped row: no markup, code or folded sections.
  *  `severityShown`: the row draws the bot's severity, so its opening severity line is left out. */
-export function prCommentPreview(body: string, severityShown = false): string {
+export function prCommentPreview(body: string, severityShown = false): PrCommentPreview {
   const head = body.slice(0, PREVIEW_SOURCE_CHARS)
   const root = parseMobileMarkdownTree(severityShown ? withoutSeverityLine(head) : head, false)
-  return blockText(root).replace(/\s+/g, ' ').trim()
+  const text = blockText(root).replace(/\s+/g, ' ').trim()
+  if (text || root.children.length === 0) {
+    return { text, wordless: null }
+  }
+  const suggestion = root.children.some(
+    (node) => node.type === 'code' && node.lang?.toLowerCase() === 'suggestion'
+  )
+  return { text, wordless: suggestion ? 'suggestion' : 'other' }
 }
