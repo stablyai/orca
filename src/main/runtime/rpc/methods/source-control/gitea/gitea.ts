@@ -1,5 +1,6 @@
 import { defineMethod } from '../../../core'
 import { _resetPreflightCache } from '../../../../../preflight/agent-detection'
+import { isConnectedGiteaUrl } from '../../../../../gitea/references/gitea-reference-host'
 import {
   connect,
   disconnect,
@@ -15,6 +16,7 @@ import {
   GiteaMergePullRequest,
   GiteaPullRequestChecks,
   GiteaPullRequestFileContents,
+  GiteaReferenceUrlParams,
   GiteaRepoSelector,
   GiteaServerIdParams,
   GiteaUpdateIssue,
@@ -144,5 +146,12 @@ export const GITEA_METHODS = [
     permission: 'workspace',
     params: GiteaAddPullRequestReviewComment,
     handler: async (params, { runtime }) => runtime.addGiteaRepoPullRequestReviewComment(params)
+  }),
+  defineMethod({
+    name: 'gitea.matchReferenceUrl',
+    permission: 'workspace',
+    params: GiteaReferenceUrlParams,
+    // Answers only whether the URL is on a known server; no token or server detail leaves the host.
+    handler: async (params) => ({ gitea: await isConnectedGiteaUrl(params.url) })
   })
 ]
