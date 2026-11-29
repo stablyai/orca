@@ -1,6 +1,8 @@
 // One batched fingerprint of the rows a finished worker's read rests on, so a kept read is checked in
 // one query instead of walked again.
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { batchReadTaskResults } from '../runtime/orchestration/db/dispatch-context/batch-worker-lineage'
+import type { LinkedWorkerState } from './bot-items-linked-worker-states'
 import {
   DISPATCH_CONTEXT_COLUMNS,
   TASK_COLUMNS,
@@ -119,4 +121,81 @@ export function dataVersion(db: OrchestrationDb): number | null {
   } catch {
     return null
   }
+}
+
+/** Bound per-dispatch write sequence tracking; older sequences conservatively reject stale admission. */
+const MAX_TRACKED_WRITE_SEQS = 4_096
+
+/** Monotonic per-dispatch write log covering the full read -> deferred keep -> keepLater window. */
+export class DispatchWriteSequenceTracker {
+  private seq = 0
+  private evictedSeq = 0
+  private readonly lastSeqByDispatchId = new Map<string, number>()
+
+  current(): number {
+    return this.seq
+  }
+
+  record(dispatchId: string): void {
+    this.seq += 1
+    this.lastSeqByDispatchId.delete(dispatchId)
+    this.lastSeqByDispatchId.set(dispatchId, this.seq)
+    if (this.lastSeqByDispatchId.size > MAX_TRACKED_WRITE_SEQS) {
+      const oldest = this.lastSeqByDispatchId.entries().next()
+      if (!oldest.done) {
+        this.lastSeqByDispatchId.delete(oldest.value[0])
+        this.evictedSeq = Math.max(this.evictedSeq, oldest.value[1])
+      }
+    }
+  }
+
+  hasWriteSince(ids: readonly string[], sinceSeq: number): boolean {
+    if (this.seq === sinceSeq) {
+      return false
+    }
+    if (sinceSeq < this.evictedSeq) {
+      return true
+    }
+    for (const id of ids) {
+      const seq = this.lastSeqByDispatchId.get(id)
+      if (seq !== undefined && seq > sinceSeq) {
+        return true
+      }
+    }
+    return false
+  }
+}
+
+/** Batch-read task reports for a set of tasks in one query; unreadable DB leaves entries undefined. */
+export function batchTaskReports(
+  db: OrchestrationDb,
+  taskIds: readonly string[]
+): Map<string, LinkedWorkerState['report']> {
+  const out = new Map<string, LinkedWorkerState['report']>()
+  try {
+    const results = batchReadTaskResults(db, taskIds)
+    for (const id of taskIds) {
+      out.set(id, taskReport(results.get(id) ?? null))
+    }
+  } catch {
+    // Unreadable tasks stay absent so finishedOf does not cache incomplete reads.
+  }
+  return out
+}
+
+/** A Task's result: a worker's `{ subject, body }` report, or plain text. */
+export function taskReport(result: string | null): LinkedWorkerState['report'] {
+  if (!result?.trim()) {
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(result)
+    if (parsed && typeof parsed === 'object' && 'subject' in parsed) {
+      const body = 'body' in parsed && typeof parsed.body === 'string' ? parsed.body : null
+      return { subject: String(parsed.subject ?? ''), body }
+    }
+  } catch {
+    // Plain text is its own report.
+  }
+  return { subject: result.trim(), body: null }
 }

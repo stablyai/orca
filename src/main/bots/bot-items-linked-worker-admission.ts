@@ -1,7 +1,6 @@
 // Which finished workers a linked-worker read may keep: a lineage that a fingerprint of its newest
 // Dispatch can stand for. Anything else (a terminal handed to another Dispatch, a long chain) reads live.
 import type { WorkerLineage } from '../runtime/orchestration/db/dispatch-context/worker-follow-up-lineage'
-import { batchReadTaskResults } from '../runtime/orchestration/db/dispatch-context/batch-worker-lineage'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { parseWorkerTerminalPriorOwnerIds } from '../runtime/orchestration/db/pane-key-match'
 import type { BotWorkWorker } from './bot-work-types'
@@ -140,50 +139,70 @@ export function reportLength(report: LinkedWorkerState['report'] | undefined): n
   return report ? report.subject.length + (report.body?.length ?? 0) : 0
 }
 
-export function isItemTouched(item: Finished, writtenIds: ReadonlySet<string>): boolean {
-  return (
-    writtenIds.has(item.ref) ||
-    writtenIds.has(item.latestId) ||
-    writtenIds.has(item.worker.dispatchId) ||
-    Boolean(item.resource?.owners.some((owner) => writtenIds.has(owner)))
-  )
+/** A finished worker queued for deferred caching together with the write sequence when its read began. */
+export type PendingFinished = {
+  item: Finished
+  readStartSeq: number
 }
 
-/** Batch-read task reports for a set of tasks in one query; unreadable DB leaves entries undefined. */
-export function batchTaskReports(
-  db: OrchestrationDb,
-  taskIds: readonly string[]
-): Map<string, LinkedWorkerState['report']> {
-  const out = new Map<string, LinkedWorkerState['report']>()
-  try {
-    const results = batchReadTaskResults(db, taskIds)
-    for (const id of taskIds) {
-      out.set(id, taskReport(results.get(id) ?? null))
-    }
-  } catch {
-    // Unreadable tasks stay absent so finishedOf does not cache incomplete reads.
-  }
-  return out
+export function finishedDispatchIds(item: Finished): string[] {
+  return [
+    item.ref,
+    item.latestId,
+    item.worker.dispatchId,
+    ...(item.resource ? item.resource.owners : [])
+  ]
 }
 
-/** Partition hits into untouched entries vs refs whose lineage changed and must be re-read. */
-export function partitionChangedHits<TKept extends { dispatchId: string }>(
+/** Partition hits into untouched entries vs refs whose lineage changed and must be re-read,
+ *  also pulling in any uncached refs in `workers` that share a changed worker so all links agree. */
+export function partitionChangedHits<
+  TKept extends { dispatchId: string; notedBy: readonly string[] }
+>(
   hits: readonly (readonly [string, TKept])[],
-  changedRefs: ReadonlySet<string>
+  changedRefs: ReadonlySet<string>,
+  workers: Map<string, BotWorkWorker | null>,
+  lineageOf: ReadonlyMap<string, WorkerLineage>
 ): { used: [string, TKept][]; rereadRefs: string[] } {
-  const changedLatest = new Set(
-    hits.flatMap(([ref, kept]) => (changedRefs.has(ref) ? [kept.dispatchId] : []))
-  )
-  const rereadRefs: string[] = []
+  const affectedIds = new Set<string>()
+  const record = (ref: string, kept: TKept): void => {
+    affectedIds.add(ref)
+    affectedIds.add(kept.dispatchId)
+    for (const id of kept.notedBy) {
+      affectedIds.add(id)
+    }
+  }
+  for (const [ref, kept] of hits) {
+    if (changedRefs.has(ref)) {
+      record(ref, kept)
+    }
+  }
+  const rereadSet = new Set<string>()
   const used: [string, TKept][] = []
   for (const [ref, kept] of hits) {
-    if (changedRefs.has(ref) || changedLatest.has(kept.dispatchId)) {
-      rereadRefs.push(ref)
+    if (
+      changedRefs.has(ref) ||
+      affectedIds.has(kept.dispatchId) ||
+      kept.notedBy.some((id) => affectedIds.has(id))
+    ) {
+      rereadSet.add(ref)
+      record(ref, kept)
     } else {
       used.push([ref, kept])
     }
   }
-  return { used, rereadRefs }
+  for (const [ref, worker] of workers) {
+    const latestId = lineageOf.get(ref)?.latest.id
+    if (
+      affectedIds.has(ref) ||
+      (worker !== null && affectedIds.has(worker.dispatchId)) ||
+      (latestId !== undefined && affectedIds.has(latestId))
+    ) {
+      workers.delete(ref)
+      rereadSet.add(ref)
+    }
+  }
+  return { used, rereadRefs: [...rereadSet] }
 }
 
 /** Assemble projected states and collect cache-eligible finished workers from a batch read. */
@@ -232,32 +251,45 @@ export function collectReadStatesAndFinished(args: {
   return { states, finished }
 }
 
+export function buildKeptWorkerEntry(
+  item: Finished,
+  chain: readonly string[],
+  cloned: { worker: BotWorkWorker; report: LinkedWorkerState['report'] | undefined },
+  chars: number
+): KeptWorkerEntry {
+  return {
+    ...cloned,
+    dispatchId: item.latestId,
+    resourceId: item.resource?.id ?? null,
+    notedBy: [...new Set([...chain, item.worker.dispatchId])],
+    print: 0,
+    reason: item.reason,
+    checkedAt: '',
+    chars
+  }
+}
+
 /** Prepare a bounded slice of untouched finished workers for deferred caching in `keepLater`. */
-export function prepareKeepSlice<TKept>(
+export function prepareKeepSlice(
   db: OrchestrationDb,
-  pendingItems: Map<string, Finished>,
-  writtenIds: ReadonlySet<string>,
+  pendingItems: Map<string, PendingFinished>,
+  hasWriteSince: (ids: readonly string[], sinceSeq: number) => boolean,
   alreadyKept: ReadonlySet<string>,
   keptChars: number,
-  limits: { sliceSize: number; maxWorkerChars: number; maxReportChars: number },
-  buildKept: (
-    item: Finished,
-    chain: readonly string[],
-    cloned: { worker: BotWorkWorker; report: LinkedWorkerState['report'] | undefined },
-    chars: number
-  ) => TKept
-): [string, TKept][] {
-  const slice: [string, TKept][] = []
+  limits: { sliceSize: number; maxWorkerChars: number; maxReportChars: number }
+): [string, KeptWorkerEntry, number][] {
+  const slice: [string, KeptWorkerEntry, number][] = []
   let sliceChars = 0
-  for (const item of firstOf(pendingItems.values(), limits.sliceSize)) {
+  for (const entry of firstOf(pendingItems.values(), limits.sliceSize)) {
+    const { item, readStartSeq } = entry
     pendingItems.delete(item.ref)
-    if (isItemTouched(item, writtenIds)) {
+    if (hasWriteSince(finishedDispatchIds(item), readStartSeq)) {
       continue
     }
     const chain = alreadyKept.has(item.ref) ? null : plainChain(db, item)
     if (
       !chain ||
-      chain.some((id) => writtenIds.has(id)) ||
+      hasWriteSince(chain, readStartSeq) ||
       JSON.stringify(item.worker).length > limits.maxWorkerChars
     ) {
       continue
@@ -267,30 +299,14 @@ export function prepareKeepSlice<TKept>(
     sliceChars += chars
     slice.push([
       item.ref,
-      buildKept(
+      buildKeptWorkerEntry(
         item,
         chain,
         structuredClone({ worker: item.worker, report: fits ? item.report : undefined }),
         chars
-      )
+      ),
+      readStartSeq
     ])
   }
   return slice
-}
-
-/** A Task's result: a worker's `{ subject, body }` report, or plain text. */
-export function taskReport(result: string | null): LinkedWorkerState['report'] {
-  if (!result?.trim()) {
-    return null
-  }
-  try {
-    const parsed: unknown = JSON.parse(result)
-    if (parsed && typeof parsed === 'object' && 'subject' in parsed) {
-      const body = 'body' in parsed && typeof parsed.body === 'string' ? parsed.body : null
-      return { subject: String(parsed.subject ?? ''), body }
-    }
-  } catch {
-    // Plain text is its own report.
-  }
-  return { subject: result.trim(), body: null }
 }

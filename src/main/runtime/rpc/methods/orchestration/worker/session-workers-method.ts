@@ -112,7 +112,6 @@ export async function readDispatchWorkers(
   }
   const now = Date.now()
   const rowIds = rows.map((row) => row.dispatchId)
-  const batch = options.prefetched ?? batchReadDispatchWorkerRows(db, rowIds)
   const chatSessionIds = rows.flatMap((row) => chatAssigneeSessionId(row.agentTerminalHandle) ?? [])
   const parties = chatSessionIds.length > 0 ? readSessionParties(db, chatSessionIds) : undefined
   const { fleet, chatStatusRows } = await projectDispatchFleet(
@@ -121,10 +120,15 @@ export async function readDispatchWorkers(
     db.getWorkerAttentionFactsForDispatches(rowIds, now),
     now,
     {
-      federatedRows: [...batch.federatedDispatches.values()],
+      ...(options.prefetched
+        ? { federatedRows: [...options.prefetched.federatedDispatches.values()] }
+        : {}),
       ...(parties ? { parties } : {})
     }
   )
+  // Read dispatch metadata after async fleet observation when not prefetched so writes that landed
+  // while waiting on a host (e.g. note/state transitions) are reflected in the projection.
+  const batch = options.prefetched ?? batchReadDispatchWorkerRows(db, rowIds)
   const uncachedHandles = rows.flatMap((row) => {
     const h =
       batch.workerDispatches.get(row.dispatchId)?.agent_terminal_handle ??

@@ -7,15 +7,22 @@ import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotWorkWorker } from './bot-work-types'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { readWorkers } from './bot-work-workers-read'
-import { dataVersion, dockRevision, printKey, readPrints } from './bot-items-linked-worker-prints'
 import {
   batchTaskReports,
+  dataVersion,
+  DispatchWriteSequenceTracker,
+  dockRevision,
+  printKey,
+  readPrints
+} from './bot-items-linked-worker-prints'
+import {
   collectReadStatesAndFinished,
-  isItemTouched,
+  finishedDispatchIds,
   partitionChangedHits,
   prepareKeepSlice,
   type Finished,
-  type KeptWorkerEntry as Kept
+  type KeptWorkerEntry as Kept,
+  type PendingFinished
 } from './bot-items-linked-worker-admission'
 
 export type LinkedWorkerState = {
@@ -45,13 +52,12 @@ export class LinkedWorkerStates {
   private writes = 0
   /** Counts deletions or unscoped notices; attributed writes to unrelated dispatches never abort caching. */
   private unscopedWrites = 0
-  private readonly activeReadWrites = new Set<Set<string>>()
+  private readonly dispatchWrites = new DispatchWriteSequenceTracker()
   /** Finished workers reads found, kept a slice per turn once their callers replied. */
   private pending: {
     db: OrchestrationDb
     barrier: string
-    items: Map<string, Finished>
-    writtenIds: Set<string>
+    items: Map<string, PendingFinished>
   } | null = null
   private draining = false
 
@@ -73,10 +79,7 @@ export class LinkedWorkerStates {
       for (const ref of this.refsOf.get(dispatchId) ?? []) {
         this.forget(ref)
       }
-      for (const active of this.activeReadWrites) {
-        active.add(dispatchId)
-      }
-      this.pending?.writtenIds.add(dispatchId)
+      this.dispatchWrites.record(dispatchId)
     }
   }
 
@@ -94,87 +97,82 @@ export class LinkedWorkerStates {
     }
     const stamp = this.syncStamp(db)
     const barrier = this.barrierOf(db)
-    const writtenIds = new Set<string>()
-    this.activeReadWrites.add(writtenIds)
-    try {
-      const candidates = unique.flatMap((ref) => {
-        const kept = this.kept.get(ref)
-        return kept ? [[ref, kept] as const] : []
-      })
-      const prints = readPrints(
-        db,
-        candidates.flatMap(([, kept]) => (kept.checkedAt === stamp ? [] : [kept]))
-      )
-      const missing = unique.filter((ref) => !this.kept.has(ref))
-      const hits: [string, Kept][] = []
-      for (const [ref, kept] of candidates) {
-        if (kept.checkedAt !== stamp) {
-          const now = prints.get(printKey(kept))
-          if (stamp === null || now?.print !== kept.print) {
-            this.forget(ref)
-            missing.push(ref)
-            continue
-          }
-          kept.reason = now.reason
-          kept.checkedAt = stamp
+    const readStartSeq = this.dispatchWrites.current()
+    const candidates = unique.flatMap((ref) => {
+      const kept = this.kept.get(ref)
+      return kept ? [[ref, kept] as const] : []
+    })
+    const prints = readPrints(
+      db,
+      candidates.flatMap(([, kept]) => (kept.checkedAt === stamp ? [] : [kept]))
+    )
+    const missing = unique.filter((ref) => !this.kept.has(ref))
+    const hits: [string, Kept][] = []
+    for (const [ref, kept] of candidates) {
+      if (kept.checkedAt !== stamp) {
+        const now = prints.get(printKey(kept))
+        if (stamp === null || now?.print !== kept.print) {
+          this.forget(ref)
+          missing.push(ref)
+          continue
         }
-        // Most recently used last, so the oldest falls out first.
-        this.kept.delete(ref)
-        this.kept.set(ref, kept)
-        hits.push([ref, kept])
+        kept.reason = now.reason
+        kept.checkedAt = stamp
       }
-      const lineageOf = new Map<string, WorkerLineage>()
-      const workers =
-        missing.length > 0 ? await readWorkers(this.workRuntime, missing, lineageOf) : new Map()
-      let used = hits
-      const [changedRefs, checked] = this.changedSince(db, stamp, hits)
-      if (changedRefs.size > 0) {
-        const partitioned = partitionChangedHits(hits, changedRefs)
-        used = partitioned.used
-        for (const [ref, worker] of await readWorkers(
-          this.workRuntime,
-          partitioned.rereadRefs,
-          lineageOf
-        )) {
-          workers.set(ref, worker)
-        }
+      // Most recently used last, so the oldest falls out first.
+      this.kept.delete(ref)
+      this.kept.set(ref, kept)
+      hits.push([ref, kept])
+    }
+    const lineageOf = new Map<string, WorkerLineage>()
+    const workers =
+      missing.length > 0 ? await readWorkers(this.workRuntime, missing, lineageOf) : new Map()
+    let used = hits
+    const [changedRefs, checked] = this.changedSince(db, stamp, hits)
+    if (changedRefs.size > 0) {
+      const partitioned = partitionChangedHits(hits, changedRefs, workers, lineageOf)
+      used = partitioned.used
+      for (const [ref, worker] of await readWorkers(
+        this.workRuntime,
+        partitioned.rereadRefs,
+        lineageOf
+      )) {
+        workers.set(ref, worker)
       }
-      // Batch-fetch Task results once for all workers and uncached-report hits instead of per-worker getTask.
-      const neededTaskIds = [
-        ...used.flatMap(([, kept]) => (kept.report === undefined ? [kept.worker.taskId] : [])),
-        ...[...workers.values()].flatMap((w) => (w?.host === 'local' ? [w.taskId] : []))
-      ]
-      const taskResults = batchTaskReports(db, neededTaskIds)
-      const reasons = readWorkerDockReasons(
-        db,
-        [...workers.values()].flatMap((worker) => worker?.dispatchId ?? [])
-      )
-      const { states, finished } = collectReadStatesAndFinished({
-        used,
-        workers,
-        taskResults,
-        reasons,
-        lineageOf,
-        keptChars: this.keptChars,
-        maxReportChars: KEPT_REPORT_MAX_CHARS
-      })
-      const snapshotWritten = new Set(writtenIds)
-      const readBarrier = this.barrierOf(db)
-      return {
-        states,
-        // Keep untouched finished workers even when unrelated dispatches wrote during the read.
-        keep: () => {
-          if (barrier !== null && readBarrier === barrier && finished.length > 0) {
-            const untouched = finished.filter((item) => !isItemTouched(item, snapshotWritten))
-            if (untouched.length > 0) {
-              this.queue(db, barrier, untouched)
-            }
+    }
+    // Batch-fetch Task results once for all workers and uncached-report hits instead of per-worker getTask.
+    const neededTaskIds = [
+      ...used.flatMap(([, kept]) => (kept.report === undefined ? [kept.worker.taskId] : [])),
+      ...[...workers.values()].flatMap((w) => (w?.host === 'local' ? [w.taskId] : []))
+    ]
+    const taskResults = batchTaskReports(db, neededTaskIds)
+    const reasons = readWorkerDockReasons(
+      db,
+      [...workers.values()].flatMap((worker) => worker?.dispatchId ?? [])
+    )
+    const { states, finished } = collectReadStatesAndFinished({
+      used,
+      workers,
+      taskResults,
+      reasons,
+      lineageOf,
+      keptChars: this.keptChars,
+      maxReportChars: KEPT_REPORT_MAX_CHARS
+    })
+    return {
+      states,
+      // Keep untouched finished workers even when unrelated dispatches wrote before or after return.
+      keep: () => {
+        if (barrier !== null && this.barrierOf(db) === barrier && finished.length > 0) {
+          const untouched = finished.filter(
+            (item) => !this.dispatchWrites.hasWriteSince(finishedDispatchIds(item), readStartSeq)
+          )
+          if (untouched.length > 0) {
+            this.queue(db, barrier, untouched, readStartSeq)
           }
-        },
-        stale: () => this.changedSince(db, checked, used)[0].size > 0
-      }
-    } finally {
-      this.activeReadWrites.delete(writtenIds)
+        }
+      },
+      stale: () => this.changedSince(db, checked, used)[0].size > 0
     }
   }
 
@@ -196,7 +194,9 @@ export class LinkedWorkerStates {
     for (const [ref, kept] of hits) {
       const print = prints.get(printKey(kept))
       if (this.kept.get(ref) !== kept || now === null || print?.print !== kept.print) {
-        this.forget(ref)
+        if (this.kept.get(ref) === kept) {
+          this.forget(ref)
+        }
         changed.add(ref)
         continue
       }
@@ -206,12 +206,17 @@ export class LinkedWorkerStates {
     return [changed, now]
   }
 
-  private queue(db: OrchestrationDb, barrier: string, finished: readonly Finished[]): void {
+  private queue(
+    db: OrchestrationDb,
+    barrier: string,
+    finished: readonly Finished[],
+    readStartSeq: number
+  ): void {
     if (this.pending?.db !== db || this.pending.barrier !== barrier) {
-      this.pending = { db, barrier, items: new Map(), writtenIds: new Set() }
+      this.pending = { db, barrier, items: new Map() }
     }
     for (const item of finished) {
-      this.pending.items.set(item.ref, item)
+      this.pending.items.set(item.ref, { item, readStartSeq })
     }
     if (!this.draining) {
       this.draining = true
@@ -231,24 +236,14 @@ export class LinkedWorkerStates {
     const slice = prepareKeepSlice(
       db,
       pending.items,
-      pending.writtenIds,
+      (ids, sinceSeq) => this.dispatchWrites.hasWriteSince(ids, sinceSeq),
       new Set(this.kept.keys()),
       this.keptChars,
       {
         sliceSize: KEEP_SLICE,
         maxWorkerChars: KEPT_WORKER_MAX_CHARS,
         maxReportChars: KEPT_REPORT_MAX_CHARS
-      },
-      (item, chain, cloned, chars): Kept => ({
-        ...cloned,
-        dispatchId: item.latestId,
-        resourceId: item.resource?.id ?? null,
-        notedBy: [...new Set([...chain, item.worker.dispatchId])],
-        print: 0,
-        reason: item.reason,
-        checkedAt: '',
-        chars
-      })
+      }
     )
     const prints = readPrints(
       db,
@@ -256,8 +251,8 @@ export class LinkedWorkerStates {
     )
     const nowStamp = this.stampOf(db)
     if (nowStamp !== null && this.barrierOf(db) === pending.barrier) {
-      for (const [ref, kept] of slice) {
-        if (kept.notedBy.some((id) => pending.writtenIds.has(id))) {
+      for (const [ref, kept, readStartSeq] of slice) {
+        if (this.dispatchWrites.hasWriteSince(kept.notedBy, readStartSeq)) {
           continue
         }
         const entry = prints.get(printKey(kept))
