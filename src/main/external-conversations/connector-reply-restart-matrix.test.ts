@@ -150,7 +150,7 @@ describe('a restart cut, continued at launch', () => {
     })
   })
 
-  it('answers through a second continuation after the first one’s turn was cut too', async () => {
+  it('answers through a second continuation after the first one’s turn, steered into, was cut too', async () => {
     const p = start({ continuationsSettled: Promise.resolve() })
     admit(p.db, 'm1', asked('d1'))
     p.show([p.message('m1'), ...p.turn('item:t1', 'm1', 'interrupted')])
@@ -164,12 +164,16 @@ describe('a restart cut, continued at launch', () => {
       blocks: [{ type: 'text', text: 'Continue.' }],
       connectorClaim: first!
     })
-    p.show([...p.items(), p.message('c1'), ...p.turn('item:t2', 'c1', 'interrupted')])
+    admit(p.db, 'm2', asked('d2'))
+    p.show(
+      [...p.items(), p.message('c1'), p.message('m2'), ...p.turn('item:t2', 'c1', 'interrupted')],
+      [submissionOf('m2', { answeredInTurn: { via: 'steer', turnItemId: 'item:t2' } })]
+    )
     const second = await p.recovery.claimFor('chat-1', {
       turnId: 'provider-item:t2',
       kind: 'restart'
     })
-    expect(second?.origin.map((stamp) => stamp.deliveryId)).toEqual(['d1'])
+    expect(second?.origin.map((stamp) => stamp.deliveryId)).toEqual(['d1', 'd2'])
     admit(p.db, 'c2', {
       kind: 'message',
       role: 'user',
@@ -178,7 +182,8 @@ describe('a restart cut, continued at launch', () => {
     })
     p.show([...p.items(), p.message('c2'), ...p.turn('item:t3', 'c2', 'completed', 'Finally.')])
     await p.recovery.boot()
-    expect(p.outcomes()).toEqual({ d1: { outcome: 'answered', prose: 'Finally.', head: 'd1' } })
+    const answered = { outcome: 'answered', prose: 'Finally.', head: 'd1' }
+    expect(p.outcomes()).toEqual({ d1: answered, d2: answered })
   })
 
   it('answers through a second continuation when a restart cut the first before its turn opened', async () => {

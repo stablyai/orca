@@ -223,20 +223,20 @@ export async function claimCut(
   if (owed.length === 0) {
     return undefined
   }
-  // A cut continuation's own claim already names its deliveries in their order.
+  // A cut continuation's own claim already names its deliveries in their order, so it leads
+  // unchanged; a row the cut owes that it does not name (a steer into its turn) follows, oldest first.
   const chained = view.cutOpener(cut.turnId)
-  const origin =
-    chained?.body.kind === 'message' && chained.body.connectorClaim
-      ? chained.body.connectorClaim.origin
-      : owed
-          .map((row) => ({ row, at: view.messageOf(row)?.sequence ?? Number.MAX_SAFE_INTEGER }))
-          .sort((a, b) => a.at - b.at)
-          .map(({ row }) => ({
-            account: row.account,
-            conversation: row.conversation,
-            deliveryId: row.deliveryId
-          }))
-  return { cutTurnId: cut.turnId, cutKind: cut.kind, origin }
+  const kept = chained?.body.kind === 'message' ? (chained.body.connectorClaim?.origin ?? []) : []
+  const added = owed
+    .filter((row) => !names(kept)(row))
+    .map((row) => ({ row, at: view.messageOf(row)?.sequence ?? Number.MAX_SAFE_INTEGER }))
+    .sort((a, b) => a.at - b.at)
+    .map(({ row }) => ({
+      account: row.account,
+      conversation: row.conversation,
+      deliveryId: row.deliveryId
+    }))
+  return { cutTurnId: cut.turnId, cutKind: cut.kind, origin: [...kept, ...added] }
 }
 
 const names = (stamps: readonly AgentJournalConnectorDelivery[]) => (row: Unfilled) =>
