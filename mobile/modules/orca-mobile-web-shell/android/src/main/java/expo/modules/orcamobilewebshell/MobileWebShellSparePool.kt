@@ -61,6 +61,8 @@ internal class MobileWebShellSpare(
 
   // A parked page has no screen to have been tapped on.
   override fun documentExternalNavigation(url: String) = Unit
+  override fun documentDocPreviewExternalLink(url: String) = Unit
+  override fun documentDocPreviewRequest(payload: Map<String, Any>) = Unit
 
   /** The adopting view sees what a fresh document would have reported, ready last. */
   fun handOver(sink: MobileWebShellDocumentSink) {

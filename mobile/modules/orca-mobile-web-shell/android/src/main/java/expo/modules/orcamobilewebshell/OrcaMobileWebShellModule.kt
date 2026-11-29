@@ -119,8 +119,12 @@ class OrcaMobileWebShellModule : Module() {
       saveImageToGallery(context, Uri.parse(uri), mime)
     }
 
+    Function("supportsDocPreview") {
+      WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+    }
+
     View(OrcaMobileWebShellView::class) {
-      Events("onLoadState", "onBridgeMessage", "onExternalNavigation")
+      Events("onLoadState", "onBridgeMessage", "onExternalNavigation", "onDocPreviewRequest")
 
       Prop("generationDirectory") { view: OrcaMobileWebShellView, value: String ->
         view.setGenerationDirectory(value)
@@ -136,6 +140,19 @@ class OrcaMobileWebShellModule : Module() {
 
       AsyncFunction("postBridgeMessage") { view: OrcaMobileWebShellView, json: String ->
         view.postBridgeMessage(json)
+      }
+
+      AsyncFunction("openDocPreview") { view: OrcaMobileWebShellView, grantId: String, entry: String ->
+        view.openDocPreview(grantId, entry)
+      }
+
+      AsyncFunction("closeDocPreview") { view: OrcaMobileWebShellView, grantId: String ->
+        view.closeDocPreview(grantId)
+      }
+
+      AsyncFunction("replyDocPreview") {
+        view: OrcaMobileWebShellView, id: String, status: Int, type: String, count: Double, range: String?, body: String ->
+        view.replyDocPreview(id, status, type, count, range, body)
       }
 
       OnViewDidUpdateProps { view: OrcaMobileWebShellView ->

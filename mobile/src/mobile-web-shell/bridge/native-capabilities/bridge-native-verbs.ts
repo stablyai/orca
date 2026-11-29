@@ -1,3 +1,8 @@
+import {
+  BRIDGE_DOC_PREVIEW_VERB,
+  docPreviewParamsSchema,
+  docPreviewResultSchema
+} from './bridge-doc-preview-verb'
 import * as z from 'zod'
 import {
   audioReadParamsSchema,
@@ -45,6 +50,7 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   'native.audio.stop',
   'native.storage.read',
   'native.pdf.view',
+  BRIDGE_DOC_PREVIEW_VERB,
   'native.file.share',
   'native.image.act',
   BRIDGE_SPEECH_VERB,
@@ -172,6 +178,11 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
     params: storageReadParamsSchema,
     result: storageReadResultSchema
   },
+  [BRIDGE_DOC_PREVIEW_VERB]: {
+    params: docPreviewParamsSchema,
+    result: docPreviewResultSchema,
+    desktop: true
+  },
   'native.pdf.view': {
     params: pdfViewParamsSchema,
     result: pdfViewResultSchema,
@@ -217,7 +228,11 @@ export function readBridgeNativeVerb(method: string): BridgeNativeVerb | null {
 }
 
 // Unknown native methods count as desktop-bound so they wait like any request until refused.
-export function isPhoneOnlyNativeVerb(method: string): boolean {
+export function isPhoneOnlyNativeVerb(method: string, params?: unknown): boolean {
+  if (method === BRIDGE_DOC_PREVIEW_VERB) {
+    const parsed = docPreviewParamsSchema.safeParse(params)
+    return parsed.success && parsed.data.action === 'close'
+  }
   const verb = readBridgeNativeVerb(method)
   return verb !== null && BRIDGE_NATIVE_VERBS[verb].desktop !== true
 }

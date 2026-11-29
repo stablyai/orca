@@ -15,6 +15,7 @@ internal class OrcaMobileWebShellView(
   private val onLoadState by EventDispatcher<Map<String, Any>>()
   private val onBridgeMessage by EventDispatcher<Map<String, Any>>()
   private val onExternalNavigation by EventDispatcher<Map<String, Any>>()
+  private val onDocPreviewRequest by EventDispatcher<Map<String, Any>>()
 
   private var generationDirectory = ""
   private var sessionId = ""
@@ -51,6 +52,21 @@ internal class OrcaMobileWebShellView(
     val current = document ?: throw MobileWebShellBridgeUnavailableException()
     current.postBridgeMessage(json)
   }
+
+  fun openDocPreview(grantId: String, entry: String): String? = document?.docPreview?.open(grantId, entry)
+
+  fun closeDocPreview(grantId: String) {
+    document?.docPreview?.close(grantId)
+  }
+
+  fun replyDocPreview(id: String, status: Int, type: String, count: Double, range: String?, body: String) {
+    document?.docPreview?.reply(id, status, type, count, range, body)
+  }
+
+  override fun documentDocPreviewExternalLink(url: String) =
+    onExternalNavigation(mapOf("url" to url, "confirm" to true))
+
+  override fun documentDocPreviewRequest(payload: Map<String, Any>) = onDocPreviewRequest(payload)
 
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()

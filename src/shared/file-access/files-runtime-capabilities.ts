@@ -19,6 +19,7 @@ export const FILE_MUTATION_OWNERSHIP_UPDATE_REQUIRED_MESSAGE =
 export const FILE_READ_DIR_PAGED_RUNTIME_CAPABILITY = 'files.readDir.paged.v1' as const
 
 export const FILE_DOC_PREVIEW_RUNTIME_CAPABILITY = 'files.readDocPreview' as const
+export const FILE_MOBILE_DOC_PREVIEW_RUNTIME_CAPABILITY = 'files.mobile-doc-preview.v1' as const
 
 // Why: older hosts read a granted file only whole and as text, so a download needs this method.
 export const TERMINAL_ARTIFACT_CHUNK_RUNTIME_CAPABILITY =
@@ -34,6 +35,7 @@ export const FILES_RUNTIME_CAPABILITIES = [
   'files.resolve-terminal-path.absolute-files.v1',
   'files.resolve-terminal-path.in-place-files.v1',
   FILE_DOC_PREVIEW_RUNTIME_CAPABILITY,
+  FILE_MOBILE_DOC_PREVIEW_RUNTIME_CAPABILITY,
   FILE_READ_DIR_PAGED_RUNTIME_CAPABILITY,
   FILE_WRITE_DISK_PRECONDITION_RUNTIME_CAPABILITY,
   FILE_WRITE_IDENTICAL_RUNTIME_CAPABILITY,

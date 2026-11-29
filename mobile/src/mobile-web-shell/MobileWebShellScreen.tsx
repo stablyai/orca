@@ -1,3 +1,4 @@
+import { nativeDocPreviewSupported } from './native-capabilities/shell-doc-preview'
 import { useEffect, useState } from 'react'
 import { Alert, Linking, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -16,7 +17,7 @@ import type { BridgeClearableRouteParam } from './bridge/page-lifecycle/bridge-r
 import type { MobileWebShellUpdateNotice } from './session/mobile-web-shell-session-contract'
 import { useMobileWebShellDroppedFrames } from './diagnostics/mobile-web-shell-dev-facts'
 import { ShellDevFacts } from './presentation/ShellDevFacts'
-import { cancelledShellNavigationTarget } from './routing/cancelled-navigation-target'
+import { openCancelledShellNavigation } from './routing/open-cancelled-shell-navigation'
 import { playPageHaptic } from './native-capabilities/page-haptics'
 import { useMobileWebShellBridge } from './page-document/use-mobile-web-shell-bridge'
 import type { MobileWebShellRuntime } from './session/mobile-web-shell-runtime'
@@ -403,15 +404,13 @@ export function MobileWebShellScreen({
         sessionId={state.sessionId}
         bridgeEnabled={bridge.bridgeEnabled}
         onBridgeMessage={bridge.onBridgeMessage}
+        {...(nativeDocPreviewSupported ? { onDocPreviewRequest: bridge.onDocPreviewRequest } : {})}
         backEdgeSwipe={backClaimed}
         onBackEdgeSwipe={bridge.sendBack}
         onExternalNavigation={(event) => {
-          const target = cancelledShellNavigationTarget(event.nativeEvent.url)
-          if (target === null) {
-            // Drop schemes outside the three allowed ones; shell-document URLs are already refused before this callback.
-            return
+          if (navigation.isFocused()) {
+            openCancelledShellNavigation(event.nativeEvent, t, openUrlForPage)
           }
-          openUrlForPage(target)
         }}
         onLoadState={(event) => {
           const parsed = parseMobileWebShellLoadState(event.nativeEvent)

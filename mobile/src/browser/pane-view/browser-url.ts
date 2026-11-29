@@ -1,3 +1,11 @@
+import { htmlFilePathFromUrl } from '../../../../src/shared/file-links/html-file-url'
+import { fileUriToFilesystemPath } from '../../../../src/shared/file-links/file-uri-path'
+import {
+  isRuntimePathAbsolute,
+  isWindowsAbsolutePathLike,
+  relativePathInsideRoot
+} from '../../../../src/shared/file-access/cross-platform-path'
+import { isMobileHtmlPath } from '../../mobile-web-shell/bridge/native-capabilities/bridge-doc-preview-verb'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../src/shared/browser/browser-blank-page'
 import {
   DEFAULT_SEARCH_ENGINE,
@@ -66,4 +74,37 @@ export function mobileBrowserAddressLabel(
     // Not a URL the phone can parse; show it as the host sent it.
   }
   return { text: value, secure: false, file: false }
+}
+
+/** Map only absolute local files under the active execution host's workspace. */
+export function mobileBrowserDocumentPath(
+  url: string,
+  worktreePath: string | null | undefined
+): string | null {
+  const pathUrl = url.split(/[?#]/, 1)[0]
+  if (
+    !worktreePath ||
+    !isRuntimePathAbsolute(worktreePath) ||
+    !pathUrl ||
+    pathUrl !== pathUrl.trimEnd() ||
+    !/^file:\/\//i.test(pathUrl) ||
+    /[\\\p{Cc}]|%2f|%5c|\/(?:\.|%2e){1,2}(?:\/|$)/iu.test(pathUrl)
+  ) {
+    return null
+  }
+  const windows = isWindowsAbsolutePathLike(worktreePath)
+  let path = htmlFilePathFromUrl(pathUrl)
+  if (!path && /^(?:\\\\|\/\/)/.test(worktreePath)) {
+    try {
+      const url = new URL(pathUrl)
+      path = url.hostname && !url.pathname.startsWith('//') ? fileUriToFilesystemPath(url) : null
+    } catch {
+      return null
+    }
+  }
+  if (!path || windows !== isWindowsAbsolutePathLike(path)) {
+    return null
+  }
+  const relative = relativePathInsideRoot(worktreePath, path, { normalizeUnicode: false })
+  return relative && isMobileHtmlPath(relative) ? relative : null
 }

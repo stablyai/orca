@@ -65,7 +65,7 @@ export function createBridgeVerdictHold(
         !isDesktopBound(message) ||
         passes() ||
         message.method === 'status.get' ||
-        isPhoneOnlyNativeVerb(message.method)
+        isPhoneOnlyNativeVerb(message.method, message.params)
       ) {
         return true
       }

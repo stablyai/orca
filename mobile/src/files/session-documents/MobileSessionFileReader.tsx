@@ -44,6 +44,8 @@ type FileReaderProps = {
   title: string
   relativePath: string
   documentId?: string
+  worktreeId?: string
+  onOpenSharedDesktop?: () => void
   language?: string
   diffCommentActions?: DiffCommentActions
   // Where an unsaved note waits through leaving the file and the app being killed.
@@ -61,6 +63,8 @@ function FileReaderDocument({
   client = null,
   title,
   relativePath,
+  worktreeId,
+  onOpenSharedDesktop,
   language,
   diffCommentActions,
   noteDraftKey
@@ -317,7 +321,13 @@ function FileReaderDocument({
   if (doc.kind === 'html') {
     return (
       <View style={styles.markdownEditor}>
-        <MobileHtmlPreview html={doc.content} renderSource={() => renderSourceText(doc.content)} />
+        <MobileHtmlPreview
+          html={doc.content}
+          worktreeId={worktreeId}
+          entryRelativePath={relativePath}
+          onOpenSharedDesktop={onOpenSharedDesktop}
+          renderSource={() => renderSourceText(doc.content)}
+        />
       </View>
     )
   }

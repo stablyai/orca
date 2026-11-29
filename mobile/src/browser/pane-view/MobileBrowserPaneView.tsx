@@ -41,6 +41,7 @@ type MobileBrowserPaneViewProps = {
   bare?: boolean
   /** Drawn over the page's foot, e.g. a sheet's own toast where the screen's would sit under it. */
   pageOverlay?: ReactNode
+  documentToolbar?: ReactNode
   addressFocused: boolean
   addressValue: string
   bottomInset: number
@@ -93,6 +94,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
   const {
     bare = false,
     pageOverlay,
+    documentToolbar,
     addressFocused,
     addressValue,
     bottomInset,
@@ -156,6 +158,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
   })
   return (
     <View ref={setRootViewRef} style={styles.root}>
+      {documentToolbar}
       <View
         ref={typing.focused ? keepsKeyboard : undefined}
         style={styles.viewport}

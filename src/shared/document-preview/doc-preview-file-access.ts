@@ -1,8 +1,7 @@
 import { constants, type Stats } from 'node:fs'
 import { open, realpath, stat, type FileHandle } from 'node:fs/promises'
-import { extname } from 'node:path'
+import { extname, sep } from 'node:path'
 import { isBinaryBuffer } from '../file-preview/binary-buffer'
-import { isPathInsideOrEqual } from '../file-access/cross-platform-path'
 import { IMAGE_FILE_MIME_TYPES } from '../file-preview/image-mime-types'
 import { FONT_FILE_MIME_TYPES } from '../file-preview/font-file-extensions'
 import { MEDIA_FILE_MIME_TYPES } from '../file-preview/media-mime-types'
@@ -61,6 +60,11 @@ const OPEN_NOFOLLOW = typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOF
 // Nonblocking open prevents writer-less FIFOs pinning a threadpool slot before regular-file checks; regular reads are unaffected.
 const OPEN_NONBLOCK = typeof constants.O_NONBLOCK === 'number' ? constants.O_NONBLOCK : 0
 
+function isInsideCanonicalRoot(root: string, target: string): boolean {
+  // Realpath returns filesystem paths; case and Unicode folding can merge distinct directories.
+  return root === target || target.startsWith(root.endsWith(sep) ? root : root + sep)
+}
+
 function authorizationError(): Error {
   return new Error(DOC_PREVIEW_PATH_AUTHORIZATION_ERROR)
 }
@@ -95,18 +99,18 @@ export async function openAuthorizedDocPreviewTarget(
   )
 
   const entryAuthorized =
-    isPathInsideOrEqual(canonicalBoundary, canonicalEntry) && canonicalTarget === canonicalEntry
+    isInsideCanonicalRoot(canonicalBoundary, canonicalEntry) && canonicalTarget === canonicalEntry
   const implicitRootAuthorized =
     canonicalImplicitRoot !== null &&
     canonicalImplicitRoot !== canonicalBoundary &&
-    isPathInsideOrEqual(canonicalBoundary, canonicalImplicitRoot) &&
-    isPathInsideOrEqual(canonicalImplicitRoot, canonicalTarget)
+    isInsideCanonicalRoot(canonicalBoundary, canonicalImplicitRoot) &&
+    isInsideCanonicalRoot(canonicalImplicitRoot, canonicalTarget)
   const explicitRootAuthorized = canonicalAuthorizedRoots.some(
     (root) =>
-      isPathInsideOrEqual(canonicalBoundary, root) && isPathInsideOrEqual(root, canonicalTarget)
+      isInsideCanonicalRoot(canonicalBoundary, root) && isInsideCanonicalRoot(root, canonicalTarget)
   )
   if (
-    !isPathInsideOrEqual(canonicalBoundary, canonicalTarget) ||
+    !isInsideCanonicalRoot(canonicalBoundary, canonicalTarget) ||
     (!entryAuthorized && !implicitRootAuthorized && !explicitRootAuthorized)
   ) {
     throw authorizationError()

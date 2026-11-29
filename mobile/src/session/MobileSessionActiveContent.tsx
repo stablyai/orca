@@ -1,3 +1,4 @@
+import { useSessionFilePreview } from '../files/session-documents/use-session-file-preview'
 import { MobileSessionBotIdentity } from './native-chat/MobileSessionBotIdentity'
 import { MobileBotCardHostProvider } from './native-chat/transcript/bot-cards/MobileBotCardHostProvider'
 import { nativeChatTerminalRunner } from './native-chat/native-chat-terminal-runner'
@@ -37,7 +38,6 @@ import { MobileSessionContentState } from './MobileSessionContentState'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { MarkdownReader } from '../files/session-documents/MobileSessionMarkdownReader'
 import { markdownTabDraftKey } from '../drafts/document-edit-draft-rows'
-import { workspaceDraftRowKey } from '../drafts/durable-draft-rows'
 import { loadMarkdownPreviewImage } from '../files/markdown/mobile-markdown-image-source'
 
 export function MobileSessionActiveContent({
@@ -48,6 +48,10 @@ export function MobileSessionActiveContent({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const executionHost = useWorkspaceExecutionHost()
+  const { notes, onOpenSharedDesktop, startInSharedDesktop } = useSessionFilePreview(
+    controller,
+    executionHost
+  )
   const [paneFrame, setPaneFrame] = useState({ width: 0, height: 0 })
   const windowWidth = useWindowDimensions().width
   const paneDirection = terminalPaneDirection(
@@ -67,8 +71,6 @@ export function MobileSessionActiveContent({
     terminalSplitActive,
     visibleTerminalHandles,
     notifyTerminalPaneFrame,
-    diffComments,
-    diffCommentBusy,
     createError,
     dictationMode,
     dictationEnabled,
@@ -86,11 +88,6 @@ export function MobileSessionActiveContent({
     handleDictationPressIn,
     handleDictationPressOut,
     readMarkdownTab,
-    addDiffCommentForFile,
-    deleteDiffCommentForFile,
-    copyDiffCommentsToClipboard,
-    sendDiffCommentsToAgent,
-    sendingDiffCommentIds,
     updateMarkdownLocalContent,
     copyMarkdownText,
     discardMarkdownLocalContent,
@@ -159,9 +156,6 @@ export function MobileSessionActiveContent({
     controller
   )
   const { presentedConnState, showOfflineState, forceReconnectHost } = controller
-  // Review notes are for working-tree diffs only.
-  const fileTabTakesNotes =
-    activeFileTab?.diffSource === 'staged' || activeFileTab?.diffSource === 'unstaged'
   const toast = renderAnimatedToast(toastMessage, toastAnimatedStyle)
   const content =
     showLoadingState || showEmptyState || showOfflineState ? (
@@ -202,32 +196,13 @@ export function MobileSessionActiveContent({
         <FileReader
           documentId={JSON.stringify([hostId, executionHost, worktreeId, activeFileTab.id])}
           client={client}
+          worktreeId={worktreeId}
+          onOpenSharedDesktop={onOpenSharedDesktop}
           doc={controller.fileDocs.get(activeFileTab.id)}
           title={activeFileTab.title || t('session.activeContent.fileTitle', 'File')}
           relativePath={activeFileTab.relativePath}
           language={activeFileTab.language}
-          noteDraftKey={
-            fileTabTakesNotes
-              ? workspaceDraftRowKey(
-                  'fileNote',
-                  { hostId, executionHost, worktreeId },
-                  activeFileTab.relativePath
-                )
-              : undefined
-          }
-          diffCommentActions={
-            fileTabTakesNotes
-              ? {
-                  comments: diffComments,
-                  sendingCommentIds: sendingDiffCommentIds,
-                  busy: diffCommentBusy,
-                  onAdd: addDiffCommentForFile,
-                  onDelete: deleteDiffCommentForFile,
-                  onCopyAll: copyDiffCommentsToClipboard,
-                  onSendAll: sendDiffCommentsToAgent
-                }
-              : undefined
-          }
+          {...notes}
         />
         {toast}
       </View>
@@ -238,6 +213,8 @@ export function MobileSessionActiveContent({
           key={activeBrowserTab.browserPageId ?? activeBrowserTab.id}
           client={client}
           worktreeId={worktreeId}
+          worktreePath={controller.worktreePath}
+          startInSharedDesktop={startInSharedDesktop}
           tab={activeBrowserTab}
           screencastSupported={browserScreencastSupported}
           hostSupport={controller.browserHostSupport}

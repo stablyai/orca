@@ -45,22 +45,31 @@ private enum NetworkBlockRuleList {
 private let networkApiBlocker = """
   (function(){
   var deny=function(){throw new TypeError('Network access is disabled')};
-  try{Object.defineProperty(globalThis,'WebSocket',{value:deny,configurable:false,writable:false})}catch(_){}
+  for(var name of ['WebSocket','WebTransport','RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel']){
+    try{Object.defineProperty(globalThis,name,{value:deny,configurable:false,writable:false})}catch(_){}
+  }
   try{Object.defineProperty(Navigator.prototype,'serviceWorker',{get:function(){return undefined},configurable:false})}catch(_){}
   try{Object.defineProperty(navigator,'serviceWorker',{value:undefined,configurable:false,writable:false})}catch(_){}
   })();
   """
 
-/// Inject the same orcaBridge surface as Android before scripts, alongside the network blocker.
-/// Capture the sink so deleting window.webkit cannot break it; freeze properties against replacement.
+private let bridgeWorld = WKContentWorld.world(name: "OrcaWebShellBridge")
+
+private let bridgeRelay = """
+  addEventListener('orca-shell-bridge-outbound',function(event){
+    if(typeof event.detail==='string')window.webkit.messageHandlers.orcaBridge.postMessage(event.detail);
+  });
+  """
+
+/// The public bridge lives in the main frame; its native handler lives in a separate world.
 private let bridgeInstaller = """
   (function(){
-  var sink=window.webkit.messageHandlers.orcaBridge;
   var handler=null;
   var bridge={};
   Object.defineProperty(bridge,'postMessage',{value:function(json){
   if(typeof json!=='string'){throw new TypeError('orcaBridge.postMessage expects a string')}
-  sink.postMessage(json)},configurable:false,writable:false,enumerable:true});
+  dispatchEvent(new CustomEvent('orca-shell-bridge-outbound',{detail:json}))},
+  configurable:false,writable:false,enumerable:true});
   Object.defineProperty(bridge,'onmessage',{get:function(){return handler},
   set:function(value){handler=typeof value==='function'?value:null},configurable:false,enumerable:true});
   Object.defineProperty(bridge,'__deliver',{value:function(json){if(handler){handler({data:json})}},
@@ -179,7 +188,11 @@ private final class MobileWebShellBridgeReceiver: NSObject, WKScriptMessageHandl
     _ controller: WKUserContentController,
     didReceive message: WKScriptMessage
   ) {
-    document?.receiveBridgeMessage(message)
+    if message.name == docPreviewLinkHandler {
+      document?.receiveDocPreviewLink(message)
+    } else {
+      document?.receiveBridgeMessage(message)
+    }
   }
 }
 
@@ -211,11 +224,16 @@ protocol MobileWebShellDocumentSink: AnyObject {
   func documentLoadState(_ payload: [String: Any])
   func documentBridgeMessage(_ json: String)
   func documentExternalNavigation(_ url: String)
+  func documentDocPreviewExternalLink(_ url: String)
+  func documentDocPreviewRequest(_ payload: [String: Any])
 }
 
 /// One WKWebView and every fence on it, apart from React. The view hosts it and lays it out.
 final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate {
-  weak var sink: MobileWebShellDocumentSink?
+  weak var sink: MobileWebShellDocumentSink? {
+    didSet { docPreview.sink = sink }
+  }
+  let docPreview = MobileWebShellDocPreview()
   let webView: WKWebView
 
   private let schemeHandler = MobileWebShellSchemeHandler()
@@ -242,10 +260,14 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
     configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
     // Disabling text interaction suppresses text after keydown; page user-select handles long-press selection.
     configuration.setURLSchemeHandler(schemeHandler, forURLScheme: MobileWebShellOrigin.scheme)
+    configuration.setURLSchemeHandler(docPreview, forURLScheme: MobileWebShellDocPreviewPolicy.scheme)
     configuration.userContentController.addUserScript(Self.makeBlockerScript())
+    configuration.userContentController.addUserScript(makeDocPreviewScript())
     webView = WKWebView(frame: .zero, configuration: configuration)
     super.init()
     bridgeReceiver.document = self
+    configuration.userContentController.add(bridgeReceiver, contentWorld: docPreviewLinkWorld, name: docPreviewLinkHandler)
+    configuration.userContentController.addUserScript(makeDocPreviewLinkScript())
     webView.navigationDelegate = self
     webView.uiDelegate = self
     webView.allowsBackForwardNavigationGestures = false
@@ -283,6 +305,7 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
   /// The spare pool's teardown; the content process goes with the last reference.
   func destroy() {
     destroyed = true
+    docPreview.reset()
     sink = nil
     clearBridgeTarget()
     pendingDocumentUrl = nil
@@ -300,6 +323,7 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
     )
     guard applied?.matches(next) != true else { return }
     applied = next
+    docPreview.reset()
     clearBridgeTarget()
     loadState.reset()
     pendingDocumentUrl = nil
@@ -320,6 +344,7 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
       failPropUpdate(.generationUnreadable)
       return
     }
+    docPreview.reset(shellOrigin: "\(MobileWebShellOrigin.scheme)://\(sessionId)")
     schemeHandler.sessionId = sessionId
     schemeHandler.generation = generation
     applyBridgeInstallation(bridgeEnabled)
@@ -357,21 +382,34 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
     clearBridgeTarget()
     let controller = webView.configuration.userContentController
     if bridgeEnabled {
-      controller.add(bridgeReceiver, name: MobileWebShellBridge.handlerName)
+      controller.add(bridgeReceiver, contentWorld: bridgeWorld, name: MobileWebShellBridge.handlerName)
+      controller.addUserScript(WKUserScript(
+        source: bridgeRelay, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: bridgeWorld
+      ))
       controller.addUserScript(
         WKUserScript(
           source: bridgeInstaller,
           injectionTime: .atDocumentStart,
-          // Main-frame injection is convenience; accepts must still refuse subframes that reach the handler.
           forMainFrameOnly: true
         )
       )
     } else {
-      controller.removeScriptMessageHandler(forName: MobileWebShellBridge.handlerName)
+      controller.removeScriptMessageHandler(forName: MobileWebShellBridge.handlerName, contentWorld: bridgeWorld)
       controller.removeAllUserScripts()
       controller.addUserScript(Self.makeBlockerScript())
+      controller.addUserScript(makeDocPreviewScript())
+      controller.addUserScript(makeDocPreviewLinkScript())
     }
     bridgeInstalled = bridgeEnabled
+  }
+
+  fileprivate func receiveDocPreviewLink(_ message: WKScriptMessage) {
+    guard message.webView === webView, !message.frameInfo.isMainFrame,
+      docPreview.grant(for: message.frameInfo.request.url) != nil, let raw = message.body as? String,
+      let scheme = URL(string: raw)?.scheme, ["http", "https", "mailto"].contains(scheme),
+      let url = MobileWebShellNavigationPolicy.offerableUrl(raw)
+    else { return }
+    sink?.documentDocPreviewExternalLink(url)
   }
 
   /// Use the loaded session, not latest props; the replaced same-origin document survives until commit.
@@ -506,6 +544,7 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
   }
 
   private func reportDocumentFailure() {
+    docPreview.reset()
     clearBridgeTarget()
     emit(loadState.failed(.documentLoadFailed))
   }
@@ -542,6 +581,34 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
       isDownload = navigationAction.shouldPerformDownload
     }
     let isMainFrame = navigationAction.targetFrame?.isMainFrame == true
+    let source = navigationAction.sourceFrame
+    let sourceGrant = docPreview.grant(for: source.request.url)
+    let sourceOrigin = source.securityOrigin
+    let sourceIsShell = MobileWebShellBridge.accepts(
+      MobileWebShellBridgeSource(
+        isOurWebView: webView === self.webView,
+        isMainFrame: source.isMainFrame,
+        hasCommittedDocument: loadState.hasCommittedDocument,
+        originProtocol: sourceOrigin.`protocol`,
+        originHost: sourceOrigin.host
+      ),
+      sessionId: appliedSessionId ?? ""
+    )
+    if let targetGrant = docPreview.grant(for: navigationAction.request.url) {
+      let allowed = !isDownload && MobileWebShellDocPreviewPolicy.navigationAllowed(
+        targetGrant: targetGrant,
+        sourceGrant: sourceGrant,
+        sourceIsShell: sourceIsShell,
+        targetsSubframe: navigationAction.targetFrame?.isMainFrame == false
+      )
+      decisionHandler(allowed ? .allow : .cancel)
+      return
+    }
+    if source.request.url?.scheme == MobileWebShellDocPreviewPolicy.scheme ||
+      navigationAction.request.url?.scheme == MobileWebShellDocPreviewPolicy.scheme {
+      decisionHandler(.cancel)
+      return
+    }
     // linkActivated gates only opener offers; gesture-free subframe top navigation must never authorize a load.
     let verdict = MobileWebShellNavigationPolicy.verdict(
       url: navigationAction.request.url?.absoluteString,
@@ -571,7 +638,7 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
     guard navigationResponse.isForMainFrame else {
       let url = navigationResponse.response.url
       let allowed = url?.absoluteString == MobileWebShellNavigationPolicy.inlineDocumentUrl ||
-        isChatVisualFrameUrl(url)
+        isChatVisualFrameUrl(url) || docPreview.grant(for: url) != nil
       decisionHandler(allowed ? .allow : .cancel)
       return
     }
@@ -584,6 +651,7 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
   }
 
   func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+    docPreview.revokeAll()
     // Clear replies and acceptance when the document is replaced; its successor must commit and send ready.
     clearBridgeTarget()
     loadState.documentEnded()
@@ -621,6 +689,7 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
 
   /// Report renderer death; memory pressure/provider updates look alike, so the caller owns retry policy.
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    docPreview.reset()
     MobileWebShellWarmUp.release()
     clearBridgeTarget()
     // Jetsam takes WebContent while Orca is backgrounded; the report can arrive as the app resumes, before it is active.
