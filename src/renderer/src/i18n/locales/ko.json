@@ -3963,7 +3963,16 @@
           "linearViewRestoreFailed": "저장된 Linear 보기를 복원하지 못했습니다."
         },
         "shownCount_one": "{{count}}개 표시됨",
-        "giteaSourceLabel": "Gitea"
+        "giteaSourceLabel": "Gitea",
+        "giteaEmptyNoProjects": "선택된 프로젝트 없음",
+        "giteaEmptyTitle": "Gitea 항목 없음",
+        "giteaEmptyNoProjectsDescription": "Gitea에서 호스팅되는 프로젝트를 선택하면 이슈와 풀 리퀘스트가 표시됩니다.",
+        "giteaEmptyDescription": "선택한 프로젝트에 이 필터와 일치하는 항목이 없습니다.",
+        "giteaTypePr": "PR",
+        "startWorkspaceFromPr": "PR {{number}}에서 워크스페이스 시작",
+        "openInGitea": "Gitea에서 열기",
+        "giteaLoadFailed": "Gitea 작업 항목을 불러오지 못했습니다. 새로고침한 뒤 다시 시도하세요.",
+        "giteaCreateIssueFailed": "이슈를 생성하지 못했습니다."
       },
       "Terminal": {
         "73768427cf": "닫기",
@@ -14497,7 +14506,8 @@
               "d0b31b4845": "{{value0}} 연결 끊기",
               "f47924e554": "서버마다 토큰 하나를 로컬에 저장하며 런타임 저장소가 지원하면 암호화합니다."
             }
-          }
+          },
+          "disconnectFailed": "이 서버의 연결을 끊지 못했습니다."
         }
       },
       "right": {
@@ -20287,7 +20297,8 @@
         "c29b657be3": "URL 복사",
         "ca242eaf5d": "설명이 제공되지 않았습니다.",
         "0fee3f06ff": "댓글 추가…",
-        "d3e0033e0f": "댓글"
+        "d3e0033e0f": "댓글",
+        "commentRefreshFailed": "댓글이 추가되었습니다. 새로고침하면 표시됩니다."
       },
       "GiteaPullRequestWorkspace": {
         "f5cf34ed40": "댓글을 추가하지 못했습니다.",
@@ -20304,7 +20315,8 @@
         "9813b44d73": "Gitea에서 열기",
         "ddc99ed766": "댓글 추가…",
         "d646ddef48": "댓글",
-        "c2d3e4f5a6": "PR 검사를 불러오지 못했습니다."
+        "c2d3e4f5a6": "PR 검사를 불러오지 못했습니다.",
+        "commentRefreshFailed": "댓글이 추가되었습니다. 새로고침하면 표시됩니다."
       },
       "gitea": {
         "issue": {
@@ -20327,7 +20339,8 @@
         "pr": {
           "checks": {
             "bed82a55cd": "이 PR에 보고된 상태 검사가 없습니다.",
-            "448c6113a4": "검사 세부 정보 열기"
+            "448c6113a4": "검사 세부 정보 열기",
+            "loading": "상태 검사를 불러오는 중…"
           },
           "file": {
             "diff": {
@@ -20358,7 +20371,8 @@
               "1fe3a05742": "설명이 제공되지 않았습니다.",
               "413feaa83a": "인라인",
               "5372c28376": "나란히",
-              "53ab0c5a49": "변경된 파일이 없습니다."
+              "53ab0c5a49": "변경된 파일이 없습니다.",
+              "truncatedFiles": "변경된 파일 {{total}}개 중 {{shown}}개를 표시합니다. 나머지는 Gitea에서 풀 리퀘스트를 열어 확인하세요."
             }
           }
         },

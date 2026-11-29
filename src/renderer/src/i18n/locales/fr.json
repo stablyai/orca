@@ -4410,7 +4410,16 @@
           "linearViewNotFound": "La vue Linear enregistrée est introuvable.",
           "linearViewRestoreFailed": "Impossible de restaurer la vue Linear enregistrée."
         },
-        "giteaSourceLabel": "Gitea"
+        "giteaSourceLabel": "Gitea",
+        "giteaEmptyNoProjects": "Aucun projet sélectionné",
+        "giteaEmptyTitle": "Aucun élément Gitea",
+        "giteaEmptyNoProjectsDescription": "Sélectionnez un projet hébergé sur Gitea pour voir ses tickets et pull requests.",
+        "giteaEmptyDescription": "Aucun élément ne correspond à ce filtre dans les projets sélectionnés.",
+        "giteaTypePr": "PR",
+        "startWorkspaceFromPr": "Démarrer un espace de travail depuis la PR {{number}}",
+        "openInGitea": "Ouvrir dans Gitea",
+        "giteaLoadFailed": "Impossible de charger les éléments de travail Gitea. Actualisez pour réessayer.",
+        "giteaCreateIssueFailed": "Impossible de créer le ticket."
       },
       "Terminal": {
         "73768427cf": "Fermer",
@@ -15066,7 +15075,8 @@
               "d0b31b4845": "Déconnecter {{value0}}",
               "f47924e554": "Chaque serveur conserve un jeton localement, chiffré si le stockage le permet."
             }
-          }
+          },
+          "disconnectFailed": "Impossible de déconnecter ce serveur."
         }
       },
       "right": {
@@ -20954,7 +20964,8 @@
         "c29b657be3": "Copier l'URL",
         "ca242eaf5d": "Aucune description fournie.",
         "0fee3f06ff": "Ajouter un commentaire…",
-        "d3e0033e0f": "Commentaire"
+        "d3e0033e0f": "Commentaire",
+        "commentRefreshFailed": "Commentaire ajouté. Actualisez pour l’afficher."
       },
       "GiteaPullRequestWorkspace": {
         "f5cf34ed40": "Échec de l'ajout du commentaire.",
@@ -20971,7 +20982,8 @@
         "9813b44d73": "Ouvrir dans Gitea",
         "ddc99ed766": "Ajouter un commentaire…",
         "d646ddef48": "Commentaire",
-        "c2d3e4f5a6": "Impossible de charger les vérifications de la PR."
+        "c2d3e4f5a6": "Impossible de charger les vérifications de la PR.",
+        "commentRefreshFailed": "Commentaire ajouté. Actualisez pour l’afficher."
       },
       "gitea": {
         "issue": {
@@ -20994,7 +21006,8 @@
         "pr": {
           "checks": {
             "bed82a55cd": "Aucune vérification d’état signalée pour cette PR.",
-            "448c6113a4": "Ouvrir les détails de la vérification"
+            "448c6113a4": "Ouvrir les détails de la vérification",
+            "loading": "Chargement des vérifications d’état…"
           },
           "file": {
             "diff": {
@@ -21025,7 +21038,8 @@
               "1fe3a05742": "Aucune description fournie.",
               "413feaa83a": "En ligne",
               "5372c28376": "Côte à côte",
-              "53ab0c5a49": "Aucun fichier modifié."
+              "53ab0c5a49": "Aucun fichier modifié.",
+              "truncatedFiles": "Affichage de {{shown}} fichiers modifiés sur {{total}}. Ouvrez la pull request dans Gitea pour voir le reste."
             }
           }
         },
