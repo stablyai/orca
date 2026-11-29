@@ -42,6 +42,7 @@ export function useNewWorkspaceAddProject(args: {
   serverClients: ReadonlyMap<ExecutionHostId, RpcClient>
   hostLabelById: ReadonlyMap<ExecutionHostId, string>
   admitRepo: (repo: MobileWorkspaceRepo, executionHost?: ExecutionHostId) => unknown
+  relist: (executionHost?: ExecutionHostId) => void
   /** The form drawer's settled view (formContentView): during a transition, the one it is leaving. */
   drawerView: NewWorktreeDrawerView
   transitionDrawer: (view: Exclude<NewWorktreeDrawerView, 'transition'>) => void
@@ -73,13 +74,15 @@ export function useNewWorkspaceAddProject(args: {
   })
   // Back from the first sheet returns to where Add project was opened: the picker or the form.
   const origin = useRef<'project' | 'form'>('form')
-  const { drawerView, transitionDrawer, admitRepo, hostId } = args
+  const { drawerView, transitionDrawer, admitRepo, relist, hostId } = args
   const flow = useAddProjectFlow({
     hosts,
     onAdded: (repo, host, _tag, current) => {
-      // A clone that lands after another add opened doesn't take the pick from what the user chose since.
+      // A clone that lands after another add opened is listed, but doesn't take the pick from what the user chose since.
       if (current) {
         admitRepo(repo, host.executionHost)
+      } else {
+        relist(host.executionHost)
       }
       // The host list's projects; a relayed server's list has no change signal to reread it.
       if (hostId) {

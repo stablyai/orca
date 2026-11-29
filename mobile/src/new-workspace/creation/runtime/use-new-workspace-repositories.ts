@@ -42,6 +42,8 @@ export function useNewWorkspaceRepositories(args: {
   retryLoad: () => void
   /** A project just added on its host: listed and picked now, and its host's list read again. */
   admitRepo: (repo: MobileWorkspaceRepo, executionHost?: ExecutionHostId) => MobileWorkspaceRepo
+  /** Reads a host's list again, for a project added there that isn't to be picked. */
+  relist: (executionHost?: ExecutionHostId) => void
 } {
   const { client, serverClients = NO_SERVER_CLIENTS, hostId, visible, initialRepo } = args
   const queryClient = useQueryClient()
@@ -170,6 +172,14 @@ export function useNewWorkspaceRepositories(args: {
     }
   }, [visible, client, hostId, loadAttempt])
 
+  function relist(executionHost?: ExecutionHostId): void {
+    if (executionHost) {
+      setServerGeneration((generation) => generation + 1)
+    } else {
+      setLoadAttempt((attempt) => attempt + 1)
+    }
+  }
+
   return {
     repos,
     allRepos,
@@ -184,12 +194,9 @@ export function useNewWorkspaceRepositories(args: {
       setAdmitted(stamped)
       setAdmittedId(stamped.id)
       setSelectedRepo(stamped)
-      if (executionHost) {
-        setServerGeneration((generation) => generation + 1)
-      } else {
-        setLoadAttempt((attempt) => attempt + 1)
-      }
+      relist(executionHost)
       return stamped
-    }
+    },
+    relist
   }
 }

@@ -97,7 +97,8 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     loading,
     loadError,
     retryLoad,
-    admitRepo
+    admitRepo,
+    relist
   } = useNewWorkspaceRepositories({
     client: desktopClient,
     serverClients,
@@ -123,6 +124,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     hostLabelById: hostLabelById ?? NO_HOST_LABELS,
     // An added project is picked as a picker pick is, dropping a source from another repo.
     admitRepo: (repo, executionHost) => selectRepo(admitRepo(repo, executionHost), true),
+    relist,
     drawerView: navigation.formContentView,
     transitionDrawer: navigation.transitionDrawer
   })

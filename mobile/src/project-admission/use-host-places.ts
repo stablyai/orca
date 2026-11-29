@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react'
-import { readHostPlaces, type HostPlaces } from './project-admission-operations'
+import {
+  admissionErrorMessage,
+  readHostPlaces,
+  type HostPlaces
+} from './project-admission-operations'
 import type { ProjectAdmissionHost } from './use-project-admission-hosts'
 
 /**
@@ -21,9 +25,7 @@ export function useHostPlaces(
     setFailure(null)
     readHostPlaces(host).then(
       (read) => live && setPlaces((known) => new Map(known).set(host.key, read)),
-      (error: unknown) =>
-        live &&
-        setFailure({ key: host.key, error: error instanceof Error ? error.message : String(error) })
+      (error: unknown) => live && setFailure({ key: host.key, error: admissionErrorMessage(error) })
     )
     return () => {
       live = false

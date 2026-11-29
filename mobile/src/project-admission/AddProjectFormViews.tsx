@@ -219,10 +219,11 @@ export function NewRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; subti
       <SheetHeader
         title={t('projectAdmission.newRepository', 'New repository')}
         subtitle={props.subtitle}
+        // A create on its way can't be left half-told; the drawer can't be swiped away then either.
         onBack={{
           label: t('common.back', 'Back'),
-          // A create on its way can't be left half-told; the drawer can't be swiped away then either.
-          onPress: () => !form.creating && flow.back('create')
+          onPress: () => flow.back('create'),
+          disabled: form.creating
         }}
         trailing={{
           label: t('projectAdmission.create', 'Create'),
