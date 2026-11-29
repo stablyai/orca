@@ -17,6 +17,10 @@ export function registerLspHandlers(): void {
     return lspService.getStatus(args)
   })
 
+  ipcMain.handle('lsp:retryServer', (_event, args: LspDocumentIdentity): Promise<void> => {
+    return lspService.retryServer(args)
+  })
+
   ipcMain.handle(
     'lsp:openDocument',
     (_event, args: LspDocumentContext): Promise<LspServerStatus> => {

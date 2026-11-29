@@ -240,6 +240,10 @@ export class LspProcessSession {
     return this.transport.isDisposed() || this.initializeFailed
   }
 
+  initialize(): Promise<void> {
+    return this.ensureInitialized()
+  }
+
   dispose(): Promise<void> {
     return this.transport.dispose()
   }

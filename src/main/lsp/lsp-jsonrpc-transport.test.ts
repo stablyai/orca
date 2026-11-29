@@ -25,6 +25,7 @@ vi.mock('@orca/process-host', () => ({
 }))
 
 import { LspJsonRpcTransport, lspSpawnEnv } from './lsp-jsonrpc-transport'
+import { LspTransportExitError } from './lsp-startup-failure'
 
 describe('lspSpawnEnv', () => {
   it('sets NoDefaultCurrentDirectoryInExePath=1 only on win32 without mutating baseEnv', () => {
@@ -181,6 +182,49 @@ describe('LspJsonRpcTransport', () => {
     await disposing
 
     expect(stdinEnded).toBe(true)
+    expect(transport.isDisposed()).toBe(true)
+  })
+
+  it('captures non-protocol stdout over JVM stderr noise and preserves multibyte UTF-8 on startup exit', async () => {
+    const child = createFakeChild()
+    mocks.spawnProcess.mockReturnValue(child)
+
+    const transport = new LspJsonRpcTransport({
+      command: '/usr/local/bin/jdtls',
+      args: [],
+      cwd: '/repo',
+      label: 'java',
+      onRequest: () => {},
+      onNotification: () => {}
+    })
+    transport.start()
+
+    const init = transport.request('initialize', {}, 5_000)
+    const stdoutBytes = Buffer.from(
+      'An error has occurred. See the log file\n/tmp/espaço/configuration/1795949246709.log.\n',
+      'utf-8'
+    )
+    // Split right inside the two-byte UTF-8 sequence for "ç" to verify StringDecoder handling.
+    const splitAt = stdoutBytes.indexOf(0xc3) + 1
+    child.stderr.write(
+      'WARNING: Using incubator modules: jdk.incubator.vector\nPicked up JAVA_TOOL_OPTIONS: -Xmx1g\n'
+    )
+    child.stderr.end()
+    child.stdout.write(stdoutBytes.subarray(0, splitAt))
+    child.stdout.write(stdoutBytes.subarray(splitAt))
+    child.stdout.end()
+    child.exitCode = 13
+    child.emit('exit', 13, null)
+
+    const error = await init.catch((err: unknown) => err)
+    expect(error).toBeInstanceOf(LspTransportExitError)
+    if (error instanceof LspTransportExitError) {
+      expect(error.exitCode).toBe(13)
+      expect(error.lastStderrLine).toBeNull()
+      expect(error.stdoutOutput).toBe(
+        'An error has occurred. See the log file\n/tmp/espaço/configuration/1795949246709.log.'
+      )
+    }
     expect(transport.isDisposed()).toBe(true)
   })
 })

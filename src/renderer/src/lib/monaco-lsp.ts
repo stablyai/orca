@@ -12,12 +12,14 @@ import {
   type Monaco
 } from './monaco-lsp-conversions'
 import { registerLspDiagnostics } from './monaco-lsp-diagnostics'
+import { registerLspStartupNotice } from './monaco-lsp-startup-notice'
 import {
   documentIdentityPayload,
   ensureLatestLspDocumentContent,
   findLspModelContext,
   findOpenLspNavigationModel,
   markLspContextUnavailable,
+  markLspServerStarted,
   registerLspDocumentEntry,
   SUPPORTED_LSP_LANGUAGES,
   updateMonacoLspDocumentContent
@@ -34,6 +36,7 @@ export { updateMonacoLspDocumentContent }
 
 export function ensureMonacoLspProviders(monaco: Monaco): void {
   registerLspDiagnostics(monaco)
+  registerLspStartupNotice()
   if (providersRegistered) {
     return
   }
@@ -56,6 +59,7 @@ export function ensureMonacoLspProviders(monaco: Monaco): void {
             ...documentIdentityPayload(context),
             position: lspPosition(position)
           })
+          markLspServerStarted(context)
           const range = model.getWordUntilPosition(position)
           const replaceRange = new monaco.Range(
             position.lineNumber,
@@ -100,6 +104,7 @@ export function ensureMonacoLspProviders(monaco: Monaco): void {
             ...documentIdentityPayload(context),
             position: lspPosition(position)
           })
+          markLspServerStarted(context)
           const contents = hoverContents(hover)
           return contents.length === 0
             ? null
@@ -131,6 +136,7 @@ export function ensureMonacoLspProviders(monaco: Monaco): void {
           position: lspPosition(position),
           includeDeclaration: referenceContext.includeDeclaration
         })
+        markLspServerStarted(context)
         return token.isCancellationRequested
           ? []
           : prepareLspNavigationModels(
@@ -154,6 +160,7 @@ export function ensureMonacoLspProviders(monaco: Monaco): void {
             ...documentIdentityPayload(context),
             position: lspPosition(position)
           })
+          markLspServerStarted(context)
           return await prepareLspNavigationModels(
             monaco,
             context,

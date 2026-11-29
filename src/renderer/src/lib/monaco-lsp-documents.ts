@@ -1,6 +1,8 @@
 import type * as monacoTypes from 'monaco-editor'
+import { toast } from 'sonner'
 import type { LspDocumentContext, LspServerStatus } from '../../../shared/lsp-types'
 import type { Monaco } from './monaco-lsp-conversions'
+import { lspStartupNoticeDeduplicator } from './lsp-startup-notice-deduplicator'
 import { clearLspNavigationModels } from './monaco-lsp-navigation-models'
 import { editorBufferPathKey } from '@/store/slices/editor/buffers/editor-buffer-identity'
 
@@ -70,16 +72,7 @@ export function listLspModelContexts(): Iterable<LspModelContext> {
 }
 
 function documentPayload(context: LspModelContext, content = context.content): LspDocumentContext {
-  return {
-    worktreeId: context.worktreeId,
-    worktreePath: context.worktreePath,
-    filePath: context.filePath,
-    languageId: context.languageId,
-    content,
-    connectionId: context.connectionId,
-    runtimeEnvironmentId: context.runtimeEnvironmentId,
-    documentId: context.documentId
-  }
+  return { ...documentIdentityPayload(context), content }
 }
 
 export function documentIdentityPayload(
@@ -108,6 +101,16 @@ function sameDocumentIdentity(context: LspModelContext, args: LspDocumentContext
   )
 }
 
+/** Call after any server answer: the scope's startup-failure notice is no longer true. */
+export function markLspServerStarted(context: LspModelContext): void {
+  lspStartupNoticeDeduplicator.clear(context)
+  const staleToastId = lspStartupNoticeDeduplicator.takeToastId(context)
+  // toast.dismiss() without an id would close every toast.
+  if (staleToastId) {
+    toast.dismiss(staleToastId)
+  }
+}
+
 function queueDocumentChange(context: LspModelContext, content: string): Promise<void> {
   const previous = context.changePromise?.catch(() => undefined) ?? Promise.resolve()
   const run = previous.then(async () => {
@@ -115,6 +118,7 @@ function queueDocumentChange(context: LspModelContext, content: string): Promise
       return
     }
     await window.api.lsp.changeDocument(documentPayload(context, content))
+    markLspServerStarted(context)
     if (context.content === content) {
       context.lastSyncedContent = content
     }
@@ -143,6 +147,7 @@ async function openContext(context: LspModelContext): Promise<void> {
     }
     const openedContent = context.content
     await window.api.lsp.openDocument(documentPayload(context, openedContent))
+    markLspServerStarted(context)
     context.opened = true
     context.nextOpenRetryAt = 0
     context.lastSyncedContent = openedContent
@@ -215,9 +220,11 @@ export function markLspContextUnavailable(context: LspModelContext): void {
   context.nextOpenRetryAt = Date.now() + OPEN_RETRY_DELAY_MS
 }
 
-function startOpening(entry: LspModelEntry): void {
-  const context = entry.context
-  context.openPromise = openContext(context).catch(() => undefined)
+export function retryLspContext(context: LspModelContext): Promise<boolean> {
+  context.opened = false
+  context.status = null
+  context.nextOpenRetryAt = 0
+  return ensureContextOpen(context)
 }
 
 function releaseEntry(monaco: Monaco, modelUri: string, entry: LspModelEntry): void {
@@ -303,7 +310,7 @@ export function registerLspDocumentEntry(
     disposed: false
   }
   entriesByModelUri.set(args.modelUri, entry)
-  startOpening(entry)
+  context.openPromise = openContext(context).catch(() => undefined)
 
   let released = false
   return () => {

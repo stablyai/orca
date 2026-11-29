@@ -39,10 +39,38 @@ export class LspService {
     if (!resolved.ok) {
       return { state: 'unavailable', languageId: args.languageId, reason: resolved.reason }
     }
+    const command = [resolved.command.command, ...resolved.command.args].join(' ')
+    const startupFailure = this.sessions.getStartupFailure(
+      resolved.command.command,
+      args.worktreePath
+    )
+    if (startupFailure) {
+      return {
+        state: 'unavailable',
+        languageId: args.languageId,
+        command,
+        reason: startupFailure.reason
+      }
+    }
     return {
       state: 'available',
       languageId: args.languageId,
-      command: [resolved.command.command, ...resolved.command.args].join(' ')
+      command
+    }
+  }
+
+  async retryServer(args: {
+    worktreePath: string
+    languageId: string
+    connectionId?: string
+    runtimeEnvironmentId?: string
+  }): Promise<void> {
+    if (unsupportedHostReason(args)) {
+      return
+    }
+    const resolved = await resolveLanguageServerCommand(args.languageId)
+    if (resolved.ok) {
+      this.sessions.clearStartupFailure(resolved.command.command, args.worktreePath)
     }
   }
 

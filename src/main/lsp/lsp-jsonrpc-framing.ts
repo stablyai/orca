@@ -1,3 +1,4 @@
+import { StringDecoder } from 'node:string_decoder'
 import { isRecord } from './lsp-protocol-payloads'
 
 export type JsonRpcId = number | string
@@ -87,8 +88,11 @@ export function encodeJsonRpcMessage(message: JsonRpcMessage): Buffer {
   return Buffer.concat([header, body])
 }
 
+const MAX_NON_PROTOCOL_BYTES = 4_096
+
 export class JsonRpcFrameDecoder {
   private buffer = Buffer.alloc(0)
+  private discardedOutput = ''
 
   push(chunk: Buffer, onMessage: (message: JsonRpcMessage) => void): void {
     this.buffer = Buffer.concat([this.buffer, chunk])
@@ -100,6 +104,9 @@ export class JsonRpcFrameDecoder {
       const header = this.buffer.subarray(0, headerEnd).toString('utf-8')
       const contentLength = parseContentLength(header)
       if (contentLength === null) {
+        if (this.discardedOutput.length < MAX_NON_PROTOCOL_BYTES) {
+          this.discardedOutput += `${header}\n`
+        }
         this.buffer = this.buffer.subarray(headerEnd + 4)
         continue
       }
@@ -119,5 +126,13 @@ export class JsonRpcFrameDecoder {
         console.warn('[lsp] failed to parse server message', error)
       }
     }
+  }
+
+  getNonProtocolOutput(): string | null {
+    const decoder = new StringDecoder('utf8')
+    const tail = (decoder.write(this.buffer) + decoder.end()).trim()
+    const tailText = /^Content-Length:/i.test(tail) ? '' : tail
+    const combined = [this.discardedOutput.trim(), tailText].filter(Boolean).join('\n').trim()
+    return combined || null
   }
 }

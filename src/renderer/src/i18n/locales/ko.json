@@ -31633,5 +31633,9 @@
     "toDo": "할 일",
     "rowCount_one": "항목 {{count}}개",
     "rowCount_other": "항목 {{count}}개"
+  },
+  "lsp": {
+    "startupFailed": "{{language}} 언어 서버를 시작하지 못했습니다",
+    "tryAgain": "다시 시도"
   }
 }

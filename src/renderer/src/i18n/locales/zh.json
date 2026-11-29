@@ -31490,5 +31490,9 @@
     "accessContextExpires": "访问请求 · {{source}} · {{left}} 后过期",
     "toDo": "待办",
     "rowCount_other": "{{count}} 项"
+  },
+  "lsp": {
+    "startupFailed": "{{language}} 语言服务器启动失败",
+    "tryAgain": "重试"
   }
 }

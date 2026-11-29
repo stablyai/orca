@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   LspDocumentContext,
@@ -5,9 +8,11 @@ import type {
   LspLocation,
   LspRequestContext
 } from '../../shared/lsp-types'
+import { diagnoseJdtlsStartupFailure, extractJdtlsLogPath } from './lsp-jdtls-startup-diagnosis'
 
 const mocks = vi.hoisted(() => {
   const instances: MockLspProcessSession[] = []
+  let onCreateSession: ((session: MockLspProcessSession) => void) | null = null
   const resolveLanguageServerCommandMock = vi.fn()
   type MockBrowserWindow = {
     isDestroyed: () => boolean
@@ -16,8 +21,10 @@ const mocks = vi.hoisted(() => {
   const getAllWindowsMock = vi.fn<() => MockBrowserWindow[]>(() => [])
 
   class MockLspProcessSession {
+    readonly options: Record<string, unknown>
     readonly documents = new Set<string>()
     disposed = false
+    readonly initialize = vi.fn(async () => undefined)
     readonly openDocument = vi.fn(async (filePath: string) => {
       this.documents.add(filePath)
     })
@@ -44,13 +51,18 @@ const mocks = vi.hoisted(() => {
       openDocumentCount: this.documents.size
     }))
 
-    constructor() {
+    constructor(options: Record<string, unknown> = {}) {
+      this.options = options
       instances.push(this)
+      onCreateSession?.(this)
     }
   }
 
   return {
     instances,
+    setOnCreateSession: (handler: ((session: MockLspProcessSession) => void) | null) => {
+      onCreateSession = handler
+    },
     MockLspProcessSession,
     getAllWindowsMock,
     resolveLanguageServerCommandMock
@@ -72,6 +84,11 @@ vi.mock('./lsp-process-session', () => ({
 }))
 
 import { LspService } from './lsp-service'
+import {
+  LspStartupFailureTracker,
+  LspTransportExitError,
+  STARTUP_FAILURE_COOLDOWN_MS
+} from './lsp-startup-failure'
 
 function deferred<T>(): {
   promise: Promise<T>
@@ -108,6 +125,7 @@ describe('LspService', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     mocks.instances.length = 0
+    mocks.setOnCreateSession(null)
     mocks.getAllWindowsMock.mockReset()
     mocks.getAllWindowsMock.mockReturnValue([])
     mocks.resolveLanguageServerCommandMock.mockReset()
@@ -300,8 +318,14 @@ describe('LspService', () => {
 
     const open = service.openDocument(documentArgs())
     await Promise.resolve()
-    await service.disposeAll()
+    let shutdownSettled = false
+    const shutdown = service.disposeAll().then(() => {
+      shutdownSettled = true
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(shutdownSettled).toBe(false)
     discovery.resolve({ ok: true, command: { command: '/usr/bin/clangd', args: [] } })
+    await shutdown
 
     await expect(open).rejects.toThrow('LSP service is shutting down')
     expect(mocks.instances).toHaveLength(0)
@@ -332,6 +356,283 @@ describe('LspService', () => {
     expect(settled).toBe(true)
     expect(second.disposed).toBe(true)
     expect(service.getStats().activeSessions).toBe(0)
+  })
+
+  it('diagnoses jdtls Java version mismatch from configuration log, suppresses respawn during cooldown, and recovers on retryServer', async () => {
+    vi.setSystemTime(10_000)
+    const tempDir = mkdtempSync(join(tmpdir(), 'orca-jdtls-log-'))
+    try {
+      const configDir = join(tempDir, 'configuration')
+      mkdirSync(configDir, { recursive: true })
+      const logPath = join(configDir, '1795949246709.log')
+      writeFileSync(
+        logPath,
+        [
+          '!SESSION 2026-11-29 07:47:26.578 -----------------------------------------------',
+          'eclipse.buildId=unknown',
+          'java.version=21.0.12.1',
+          '  Unresolved requirement: Require-Capability: osgi.ee; filter:="(&(osgi.ee=JavaSE)(version=25))"'
+        ].join('\n'),
+        'utf-8'
+      )
+
+      const publishedFailures: unknown[] = []
+      mocks.getAllWindowsMock.mockReturnValue([
+        {
+          isDestroyed: () => false,
+          webContents: {
+            send: vi.fn((channel: string, payload: unknown) => {
+              if (channel === 'lsp:startupFailure') {
+                publishedFailures.push(payload)
+              }
+            })
+          }
+        }
+      ])
+      mocks.resolveLanguageServerCommandMock.mockResolvedValue({
+        ok: true,
+        command: {
+          command: '/usr/local/bin/jdtls',
+          args: [],
+          diagnoseStartupFailure: diagnoseJdtlsStartupFailure
+        }
+      })
+
+      let failNext = true
+      mocks.setOnCreateSession((session) => {
+        if (!failNext) {
+          return
+        }
+        failNext = false
+        session.initialize.mockImplementationOnce(async () => {
+          session.disposed = true
+          throw new LspTransportExitError({
+            command: '/usr/local/bin/jdtls',
+            exitCode: 13,
+            signal: null,
+            stdoutOutput: `An error has occurred. See the log file\n${logPath}.`,
+            lastStderrLine: null
+          })
+        })
+      })
+
+      const service = new LspService()
+      const expectedReason =
+        'jdtls requires Java 25+, but is running on Java 21.0.12.1 (set JAVA_HOME)'
+
+      await expect(
+        service.openDocument(documentArgs({ languageId: 'java', filePath: '/repo/Main.java' }))
+      ).rejects.toThrow(expectedReason)
+
+      await expect(
+        service.getStatus({ worktreePath: '/repo', languageId: 'java' })
+      ).resolves.toEqual({
+        state: 'unavailable',
+        languageId: 'java',
+        command: '/usr/local/bin/jdtls',
+        reason: expectedReason
+      })
+      expect(publishedFailures).toEqual([
+        {
+          worktreePath: '/repo',
+          languageId: 'java',
+          reason: expectedReason,
+          failedAt: 10_000,
+          connectionId: undefined,
+          runtimeEnvironmentId: undefined
+        }
+      ])
+
+      // Repeated requests during cooldown must not respawn the server or re-publish the failure.
+      await expect(
+        service.hover(requestArgs({ languageId: 'java', filePath: '/repo/Main.java' }))
+      ).rejects.toThrow(expectedReason)
+      expect(mocks.instances).toHaveLength(1)
+      expect(publishedFailures).toHaveLength(1)
+
+      // Another worktree stays independent.
+      await expect(
+        service.getStatus({ worktreePath: '/other-repo', languageId: 'java' })
+      ).resolves.toMatchObject({ state: 'available', languageId: 'java' })
+
+      // Explicit retry clears the failure before cooldown expiry.
+      await service.retryServer({ worktreePath: '/repo', languageId: 'java' })
+      await expect(
+        service.openDocument(documentArgs({ languageId: 'java', filePath: '/repo/Main.java' }))
+      ).resolves.toEqual({ state: 'available', languageId: 'java' })
+      expect(mocks.instances).toHaveLength(2)
+
+      // Cooldown expiry also clears a startup failure automatically.
+      await service.closeDocument(documentArgs({ languageId: 'java', filePath: '/repo/Main.java' }))
+      await vi.advanceTimersByTimeAsync(60_000)
+      failNext = true
+      vi.setSystemTime(100_000)
+      await expect(
+        service.openDocument(documentArgs({ languageId: 'java', filePath: '/repo/Main.java' }))
+      ).rejects.toThrow(expectedReason)
+      vi.setSystemTime(100_000 + STARTUP_FAILURE_COOLDOWN_MS)
+      await expect(
+        service.getStatus({ worktreePath: '/repo', languageId: 'java' })
+      ).resolves.toMatchObject({ state: 'available', languageId: 'java' })
+
+      await service.disposeAll()
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true })
+    }
+  })
+
+  it('diagnoses Windows jdtls.bat exit code 0 with pause noise, strips pause in fallbacks, and uses the registry server name', async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), 'orca-jdtls-win-'))
+    try {
+      const configDir = join(tempDir, 'jdtls 1.63.0', 'configuration')
+      mkdirSync(configDir, { recursive: true })
+      const logPath = join(configDir, '1795971976595.log')
+      writeFileSync(
+        logPath,
+        [
+          '!SESSION 2026-11-29 09:00:00.000 -----------------------------------------------',
+          'eclipse.buildId=unknown',
+          'java.version=21.0.13.1',
+          '  Unresolved requirement: Require-Capability: osgi.ee; filter:="(&(osgi.ee=JavaSE)(version=25))"'
+        ].join('\r\n'),
+        'utf-8'
+      )
+
+      // Extract Windows backslash paths (with and without spaces) from exact jdtls.bat output.
+      expect(
+        extractJdtlsLogPath(
+          'An error has occurred. See the log file\r\nC:\\orca-test\\tools\\jdtls-1.63.0\\configuration\\1795971976595.log.\r\nPress any key to continue . . . '
+        )
+      ).toBe('C:\\orca-test\\tools\\jdtls-1.63.0\\configuration\\1795971976595.log')
+      expect(
+        extractJdtlsLogPath(
+          'An error has occurred. See the log file\r\nC:\\Program Files\\jdtls 1.63.0\\configuration\\1795971976595.log.\r\nPress any key to continue . . . '
+        )
+      ).toBe('C:\\Program Files\\jdtls 1.63.0\\configuration\\1795971976595.log')
+
+      // Exit code 0 (masked by Windows jdtls.bat `pause`) still diagnoses the Java version mismatch.
+      await expect(
+        diagnoseJdtlsStartupFailure({
+          command: 'C:\\orca-test\\tools\\jdtls-1.63.0\\bin\\jdtls.BAT',
+          exitCode: 0,
+          signal: null,
+          stdoutOutput: `An error has occurred. See the log file\r\n${logPath}.\r\nPress any key to continue . . . `,
+          lastStderrLine: null
+        })
+      ).resolves.toBe('jdtls requires Java 25+, but is running on Java 21.0.13.1 (set JAVA_HOME)')
+
+      // When no log file can be read, fallback uses the registry server name and strips Windows pause noise.
+      const tracker = new LspStartupFailureTracker()
+      const missingWinOutput =
+        'An error has occurred. See the log file\r\nC:\\orca-test\\tools\\jdtls-1.63.0\\configuration\\1795971976595.log.\r\nPress any key to continue . . . '
+      const fallback = await tracker.recordFromError(
+        {
+          name: 'jdtls',
+          command: 'C:\\orca-test\\tools\\jdtls-1.63.0\\bin\\jdtls.BAT',
+          diagnoseStartupFailure: diagnoseJdtlsStartupFailure
+        },
+        '/repo',
+        new LspTransportExitError({
+          command: 'C:\\orca-test\\tools\\jdtls-1.63.0\\bin\\jdtls.BAT',
+          exitCode: 0,
+          signal: null,
+          stdoutOutput: missingWinOutput,
+          lastStderrLine: null
+        }),
+        10_000
+      )
+      expect(fallback.reason).toBe(
+        'jdtls exited during startup (code 0): An error has occurred. See the log file C:\\orca-test\\tools\\jdtls-1.63.0\\configuration\\1795971976595.log.'
+      )
+
+      // If stdout contains only Windows pause noise, fall back to stderr.
+      const stderrFallback = await tracker.recordFromError(
+        {
+          name: 'jdtls',
+          command: 'C:\\orca-test\\tools\\jdtls-1.63.0\\bin\\jdtls.BAT'
+        },
+        '/repo-stderr',
+        new LspTransportExitError({
+          command: 'C:\\orca-test\\tools\\jdtls-1.63.0\\bin\\jdtls.BAT',
+          exitCode: 0,
+          signal: null,
+          stdoutOutput: 'Press any key to continue . . . ',
+          lastStderrLine: 'Error: Unable to access jarfile org.eclipse.equinox.launcher.jar'
+        }),
+        10_000
+      )
+      expect(stderrFallback.reason).toBe(
+        'jdtls exited during startup (code 0): Error: Unable to access jarfile org.eclipse.equinox.launcher.jar'
+      )
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true })
+    }
+  })
+
+  it('waits for an in-flight idle disposal before spawning a replacement session', async () => {
+    const service = new LspService()
+    await service.openDocument(documentArgs())
+    const first = mocks.instances[0]
+    const disposeDeferred = deferred<void>()
+    first.dispose.mockImplementationOnce(async () => {
+      await disposeDeferred.promise
+      first.disposed = true
+    })
+
+    await service.closeDocument(documentArgs())
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    const reopen = service.openDocument(documentArgs())
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(mocks.instances).toHaveLength(1)
+
+    disposeDeferred.resolve(undefined)
+    await expect(reopen).resolves.toEqual({ state: 'available', languageId: 'c' })
+    expect(mocks.instances).toHaveLength(2)
+    await service.disposeAll()
+  })
+
+  it('disposeAll interrupts initializing sessions and waits for in-flight idle disposals', async () => {
+    const service = new LspService()
+    await service.openDocument(documentArgs())
+    const idleSession = mocks.instances[0]
+    const idleDisposal = deferred<void>()
+    idleSession.dispose.mockImplementationOnce(async () => {
+      await idleDisposal.promise
+      idleSession.disposed = true
+    })
+    await service.closeDocument(documentArgs())
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    // This initialize only ends if disposal interrupts it, like a server stuck during startup.
+    const initialize = deferred<void>()
+    mocks.setOnCreateSession((session) => {
+      session.initialize.mockImplementationOnce(async () => {
+        await initialize.promise
+      })
+      session.dispose.mockImplementationOnce(async () => {
+        session.disposed = true
+        initialize.resolve(undefined)
+      })
+    })
+    const pendingOpen = service
+      .openDocument(documentArgs({ worktreePath: '/other-repo', filePath: '/other-repo/main.c' }))
+      .catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(0)
+
+    let shutdownSettled = false
+    const shutdown = service.disposeAll().then(() => {
+      shutdownSettled = true
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.instances[1]?.disposed).toBe(true)
+    expect(shutdownSettled).toBe(false)
+
+    idleDisposal.resolve(undefined)
+    await shutdown
+    expect(idleSession.disposed).toBe(true)
+    await expect(pendingOpen).resolves.toBeInstanceOf(Error)
   })
 
   it('never spawns a language server for SSH or runtime-environment documents', async () => {

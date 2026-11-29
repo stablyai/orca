@@ -31699,5 +31699,9 @@
     "toDo": "Yapılacak",
     "rowCount_one": "{{count}} öğe",
     "rowCount_other": "{{count}} öğe"
+  },
+  "lsp": {
+    "startupFailed": "{{language}} dil sunucusu başlatılamadı",
+    "tryAgain": "Tekrar dene"
   }
 }

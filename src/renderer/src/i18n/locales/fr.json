@@ -31766,5 +31766,9 @@
     "rowCount_one": "{{count}} élément",
     "rowCount_many": "{{count}} éléments",
     "rowCount_other": "{{count}} éléments"
+  },
+  "lsp": {
+    "startupFailed": "Échec du démarrage du serveur de langage {{language}}",
+    "tryAgain": "Réessayer"
   }
 }

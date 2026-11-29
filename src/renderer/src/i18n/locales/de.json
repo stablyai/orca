@@ -31267,5 +31267,9 @@
     "toDo": "Offen",
     "rowCount_one": "{{count}} Eintrag",
     "rowCount_other": "{{count}} Einträge"
+  },
+  "lsp": {
+    "startupFailed": "Sprachserver für {{language}} konnte nicht gestartet werden",
+    "tryAgain": "Erneut versuchen"
   }
 }

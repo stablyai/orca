@@ -3,9 +3,15 @@ import {
   resolveCommandOnLocalPath,
   type ResolveCommandOptions
 } from '../ipc/command-path/command-path-resolver'
+import {
+  diagnoseJdtlsStartupFailure,
+  type StartupFailureDiagnosisContext
+} from './lsp-jdtls-startup-diagnosis'
 import { lspSpawnEnv } from './lsp-jsonrpc-transport'
 
 export type LanguageServerCommand = {
+  /** Canonical server name from the registry (e.g. 'jdtls') for user-facing messages. */
+  name?: string
   command: string
   args: string[]
   /** Flag that receives a per-workspace index directory owned by Orca, outside the repository. */
@@ -13,6 +19,8 @@ export type LanguageServerCommand = {
   /** Servers that import a build before answering need longer than the default request timeout. */
   requestTimeoutMs?: number
   initializationOptions?: Record<string, unknown>
+  /** Optional server-specific hook to turn a startup exit into a user-actionable reason. */
+  diagnoseStartupFailure?: (context: StartupFailureDiagnosisContext) => Promise<string | null>
 }
 
 type LanguageServerDiscoveryResult =
@@ -41,6 +49,7 @@ const LANGUAGE_SERVER_CANDIDATES: Record<string, LanguageServerCandidate[]> = {
       requiredHelpText: '-data',
       workspaceDataFlag: '-data',
       requestTimeoutMs: 60_000,
+      diagnoseStartupFailure: diagnoseJdtlsStartupFailure,
       // Keep .project/.classpath/.settings in the -data index and skip builds into target/: navigation needs neither.
       initializationOptions: {
         settings: {
@@ -182,11 +191,13 @@ async function discoverLanguageServerCommand(
       continue
     }
     const command: LanguageServerCommand = {
+      name: candidate.command,
       command: commandPath,
       args: candidate.args,
       workspaceDataFlag: candidate.workspaceDataFlag,
       requestTimeoutMs: candidate.requestTimeoutMs,
-      initializationOptions: candidate.initializationOptions
+      initializationOptions: candidate.initializationOptions,
+      diagnoseStartupFailure: candidate.diagnoseStartupFailure
     }
     discoveryCache.set(cacheKey, { expiresAt: Date.now() + COMMAND_DISCOVERY_TTL_MS, command })
     return { ok: true, command }
