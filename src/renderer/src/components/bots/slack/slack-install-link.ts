@@ -3,10 +3,9 @@ import { useEffect, useState } from 'react'
 import type { ConnectorBotSlackAppResponse } from '../../../../../shared/connector-bot-slack-contract'
 
 /** `expiresAt` (ms) from a cloud that says when the link stops working; null from an older one. */
-export type SlackInstallLink = { appId: string; authorizeUrl: string; expiresAt: number | null }
+export type SlackInstallLink = { authorizeUrl: string; expiresAt: number | null }
 
 export const slackInstallLink = (app: ConnectorBotSlackAppResponse): SlackInstallLink => ({
-  appId: app.appId,
   authorizeUrl: app.authorizeUrl,
   expiresAt: app.expiresAt ?? null
 })

@@ -1,7 +1,11 @@
 // Each step of one run of "Add <bot> to Slack", as the setup hook tracks it and the dialog draws it.
 import type { SlackInstallLink } from './slack-install-link'
 
-export type SlackSetupLink = SlackInstallLink & { since: number; account: string | null }
+export type SlackSetupLink = SlackInstallLink & {
+  appId: string
+  since: number
+  account: string | null
+}
 
 export type BotSlackSetupStep =
   | { kind: 'checking' }

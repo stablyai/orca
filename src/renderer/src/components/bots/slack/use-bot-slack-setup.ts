@@ -127,9 +127,14 @@ export function useBotSlackSetup(
       if (!isCurrent(mount)) {
         return
       }
-      // Only reads issued after this link can report its approval or refusal.
+      // The new link clears any earlier refusal. Wait for status read after it was issued.
       const fresh = requestBotSlack(bot)
-      const link = { ...slackInstallLink(app), account: fresh.account, since: fresh.request }
+      const link = {
+        ...slackInstallLink(app),
+        appId: app.appId,
+        account: fresh.account,
+        since: fresh.request
+      }
       if (bot.hostId === LOCAL_EXECUTION_HOST_ID) {
         openOnHost(teamId, link)
         return
