@@ -1,7 +1,7 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, ScrollView, Text, View, type HostInstance } from 'react-native'
-import { Bot, ListFilter } from 'lucide-react-native'
-import { pressedStyle, spacing, typography } from '../../../../theme/mobile-theme'
+import { Bot, ListFilter, MessageCircle } from 'lucide-react-native'
+import { pressedStyle, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
@@ -21,7 +21,7 @@ import { useKeyboardOcclusion } from '../../../../platform/keyboard/keyboard-occ
 import { useBackClaim } from '../../../../navigation/use-back-claim'
 import { NavBarButton } from '../../../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../../../components/nav-bar/PullDownMenu'
-import { MobileSegmentedControl } from '../../../../components/controls/MobileSegmentedControl'
+import { OptionPager, useOptionPager } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SectionHeader } from '../../../../components/list/ListGroup'
 import {
   MobileLoadErrorState,
@@ -55,19 +55,26 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   const filterRef = useRef<HostInstance>(null)
   const [showResolved, setShowResolved] = useState(false)
   const [resolvedLimit, setResolvedLimit] = useState(COMMENT_PAGE)
+  // The thread pushes over the list like every drill-in; it keeps its id while it slides away.
+  const threadPager = useOptionPager<'thread'>()
   const [openThreadId, setOpenThreadId] = useState<string | null>(null)
   const [focusReply, setFocusReply] = useState(false)
   const keyboardHeight = useKeyboardOcclusion()
   const [limit, setLimit] = useState(COMMENT_PAGE)
-  // A failed refresh leaves no details: close the thread so the list's error and Retry show, and it cannot pop back later.
-  if (openThreadId !== null && details === null) {
-    setOpenThreadId(null)
-  }
-  const threadShown = openThreadId !== null && details !== null
+  const threadShown = threadPager.page !== null && openThreadId !== null
+  // A failed refresh leaves no details: drop the thread so the list's error and Retry show.
+  const { forget } = threadPager
+  useEffect(() => {
+    if (details === null) {
+      forget()
+      setOpenThreadId(null)
+    }
+  }, [details, forget])
+  const closeThread = () => threadPager.closeThen(() => setOpenThreadId(null))
   useBackClaim(
     threadShown
       ? () => {
-          setOpenThreadId(null)
+          closeThread()
           return true
         }
       : null
@@ -96,9 +103,11 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
     enabled: hasBotFindings
   })
   const askNotice = tab.triage.noticeFor('resolve-comments')
+  // A host too old to start agents offers no Ask; the footnote at the end says why.
+  const canAsk = tab.triage.availability !== 'update-required'
   // One bot finding per launch, through desktop's own Resolve comments prompt.
   const askToFix = (group: PRCommentGroup): PrAskToFix | undefined =>
-    data
+    data && canAsk
       ? {
           label: askAgent
             ? t('pullRequest.screens.askToFix', 'Ask {{agent}} to fix', { agent: askAgent })
@@ -137,162 +146,183 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
           ? (focus) => {
               setFocusReply(focus)
               setOpenThreadId(group.threadId)
+              threadPager.open('thread')
             }
           : undefined
       }
       askToFix={askToFix(group)}
     />
   )
+  const pickFilter = (value: CommentsFilter) => {
+    setLimit(COMMENT_PAGE)
+    setFilter(value)
+  }
+  const subtitle = data
+    ? filter === 'unresolved'
+      ? t('pullRequest.screens.commentsSubtitleUnresolved', '#{{number}} · {{count}} unresolved', {
+          number: data.pr.number,
+          count: unresolved.length
+        })
+      : t('pullRequest.screens.commentsSubtitleAll', '#{{number}} · {{count}} in all', {
+          number: data.pr.number,
+          count: groups.length
+        })
+    : undefined
+
+  const list = (
+    <ScreenFrame
+      title={t('pullRequest.commentsSection.title', 'Comments')}
+      subtitle={details ? subtitle : data ? `#${data.pr.number}` : undefined}
+      onBack={onBack}
+      trailing={
+        <NavBarButton
+          ref={filterRef}
+          icon={ListFilter}
+          active={hideBots}
+          onPress={() => setFilterMenuOpen(true)}
+          accessibilityLabel={t('pullRequest.screens.filterComments', 'Filter comments')}
+        />
+      }
+      footer={
+        canComment && data ? (
+          // The box sits outside the scroll view, so it lifts itself over the keyboard.
+          <View
+            style={[
+              styles.composerBar,
+              keyboardHeight > 0
+                ? { marginBottom: keyboardHeight, paddingBottom: spacing.sm }
+                : { paddingBottom: Math.max(bottomInset, spacing.md) }
+            ]}
+          >
+            <PRCommentComposer
+              placeholder={t('pullRequest.screens.commentOnPr', 'Comment on #{{number}}…', {
+                number: data.pr.number
+              })}
+              submitLabel={t('pullRequest.commentsSection.comment', 'Comment')}
+              submitting={commentActions.isRootBusy}
+              draftKey={commentActions.draftKey(null)}
+              onSubmit={commentActions.addRootComment}
+              inline
+            />
+          </View>
+        ) : null
+      }
+    >
+      {!data ? (
+        <NotReady tab={tab} />
+      ) : data.details === null ? (
+        <MobileStateView
+          loading
+          title={t('components.prSidebar.loading', 'Loading pull request…')}
+        />
+      ) : !details ? (
+        <MobileLoadErrorState
+          error={t(
+            'pullRequest.commentsSection.commentsLoadFailedRetry',
+            'Could not load comments.'
+          )}
+          onRetry={() => tab.refetch({ includeDetails: true })}
+        />
+      ) : shown.length === 0 && resolved.length === 0 ? (
+        <MobileStateView
+          icon={MessageCircle}
+          title={
+            filter === 'unresolved'
+              ? t('pullRequest.screens.noUnresolved', 'No unresolved threads.')
+              : t('pullRequest.commentsSection.noComments', 'No comments yet.')
+          }
+        />
+      ) : (
+        <ScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+        >
+          {shown.map(row)}
+          {open.length > shown.length ? (
+            <ShowMore
+              count={Math.min(open.length - shown.length, COMMENT_PAGE)}
+              onPress={() => setLimit((value) => value + COMMENT_PAGE)}
+            />
+          ) : null}
+          {resolved.length > 0 ? (
+            <View>
+              <SectionHeader
+                title={t('pullRequest.screens.resolved', 'Resolved')}
+                count={resolved.length}
+                expanded={showResolved}
+                onToggle={() => setShowResolved((value) => !value)}
+              />
+              {showResolved ? resolved.slice(0, resolvedLimit).map(row) : null}
+              {showResolved && resolved.length > resolvedLimit ? (
+                <ShowMore
+                  count={Math.min(resolved.length - resolvedLimit, COMMENT_PAGE)}
+                  onPress={() => setResolvedLimit((value) => value + COMMENT_PAGE)}
+                />
+              ) : null}
+            </View>
+          ) : null}
+          {hasBotFindings ? (
+            <View style={styles.notice}>
+              <AgentLaunchNotice
+                availability={tab.triage.availability}
+                success={askNotice.success}
+                error={askNotice.error}
+                warning={askNotice.warning}
+                undeliveredPrompt={askNotice.undeliveredPrompt}
+                opens={askNotice.opens}
+                errorStyle={canAsk ? styles.error : styles.footnote}
+              />
+            </View>
+          ) : null}
+          {commentActions.error ? (
+            <Text style={[styles.error, styles.inset]}>{commentActions.error}</Text>
+          ) : null}
+        </ScrollView>
+      )}
+    </ScreenFrame>
+  )
 
   return (
     <View style={styles.layer}>
-      {/* Covered by the thread, the list leaves the accessibility tree so VoiceOver reads only the thread. */}
-      <View
-        style={styles.layer}
-        aria-hidden={threadShown}
-        importantForAccessibility={threadShown ? 'no-hide-descendants' : 'auto'}
-      >
-        <ScreenFrame
-          title={t('pullRequest.commentsSection.title', 'Comments')}
-          subtitle={data ? `#${data.pr.number}` : undefined}
-          onBack={onBack}
-          trailing={
-            <NavBarButton
-              ref={filterRef}
-              icon={ListFilter}
-              active={hideBots}
-              onPress={() => setFilterMenuOpen(true)}
-              accessibilityLabel={t('pullRequest.screens.filterComments', 'Filter comments')}
+      <OptionPager
+        fill
+        pager={threadPager}
+        main={list}
+        page={
+          threadShown ? (
+            <PrThreadScreen
+              thread={openThread}
+              actions={rowActions}
+              error={commentActions.error}
+              focusReply={focusReply}
+              onOpenFile={onOpenFile}
+              now={now}
+              onBack={closeThread}
+              bottomInset={bottomInset}
             />
-          }
-          footer={
-            canComment && data ? (
-              // The box sits outside the scroll view, so it lifts itself over the keyboard.
-              <View
-                style={[
-                  styles.composerBar,
-                  keyboardHeight > 0
-                    ? { marginBottom: keyboardHeight, paddingBottom: spacing.sm }
-                    : { paddingBottom: Math.max(bottomInset, spacing.md) }
-                ]}
-              >
-                <PRCommentComposer
-                  placeholder={t('pullRequest.screens.commentOnPr', 'Comment on #{{number}}…', {
-                    number: data.pr.number
-                  })}
-                  submitLabel={t('pullRequest.commentsSection.comment', 'Comment')}
-                  submitting={commentActions.isRootBusy}
-                  draftKey={commentActions.draftKey(null)}
-                  onSubmit={commentActions.addRootComment}
-                  inline
-                />
-              </View>
-            ) : null
-          }
-        >
-          {!data ? (
-            <NotReady tab={tab} />
-          ) : data.details === null ? (
-            <MobileStateView
-              loading
-              title={t('components.prSidebar.loading', 'Loading pull request…')}
-            />
-          ) : !details ? (
-            <MobileLoadErrorState
-              error={t(
-                'pullRequest.commentsSection.commentsLoadFailedRetry',
-                'Could not load comments.'
-              )}
-              onRetry={() => tab.refetch({ includeDetails: true })}
-            />
-          ) : (
-            <ScrollView
-              contentContainerStyle={styles.content}
-              keyboardShouldPersistTaps="handled"
-              automaticallyAdjustKeyboardInsets
-            >
-              <MobileSegmentedControl
-                tabs
-                fill
-                style={styles.segments}
-                segments={[
-                  {
-                    value: 'unresolved',
-                    label: t('pullRequest.screens.unresolvedCount', 'Unresolved {{count}}', {
-                      count: unresolved.length
-                    })
-                  },
-                  {
-                    value: 'all',
-                    label: t('pullRequest.screens.allCount', 'All {{count}}', {
-                      count: groups.length
-                    })
-                  }
-                ]}
-                selected={filter}
-                onSelect={(value) => {
-                  setLimit(COMMENT_PAGE)
-                  setFilter(value)
-                }}
-              />
-              {shown.length === 0 && resolved.length === 0 ? (
-                <Text style={styles.muted}>
-                  {filter === 'unresolved'
-                    ? t('pullRequest.screens.noUnresolved', 'No unresolved threads.')
-                    : t('pullRequest.commentsSection.noComments', 'No comments yet.')}
-                </Text>
-              ) : null}
-              {shown.map(row)}
-              {open.length > shown.length ? (
-                <ShowMore
-                  count={Math.min(open.length - shown.length, COMMENT_PAGE)}
-                  onPress={() => setLimit((value) => value + COMMENT_PAGE)}
-                />
-              ) : null}
-              {resolved.length > 0 ? (
-                <View>
-                  <SectionHeader
-                    title={t('pullRequest.screens.resolvedCount', 'Resolved {{count}}', {
-                      count: resolved.length
-                    })}
-                    expanded={showResolved}
-                    onToggle={() => setShowResolved((value) => !value)}
-                  />
-                  {showResolved ? resolved.slice(0, resolvedLimit).map(row) : null}
-                  {showResolved && resolved.length > resolvedLimit ? (
-                    <ShowMore
-                      count={Math.min(resolved.length - resolvedLimit, COMMENT_PAGE)}
-                      onPress={() => setResolvedLimit((value) => value + COMMENT_PAGE)}
-                    />
-                  ) : null}
-                </View>
-              ) : null}
-              {hasBotFindings ? (
-                <View style={styles.notice}>
-                  <AgentLaunchNotice
-                    availability={tab.triage.availability}
-                    success={askNotice.success}
-                    error={askNotice.error}
-                    hostUpdate={askNotice.hostUpdate}
-                    warning={askNotice.warning}
-                    undeliveredPrompt={askNotice.undeliveredPrompt}
-                    opens={askNotice.opens}
-                    errorStyle={styles.noticeError}
-                  />
-                </View>
-              ) : null}
-              {commentActions.error ? (
-                <Text style={styles.error}>{commentActions.error}</Text>
-              ) : null}
-            </ScrollView>
-          )}
-        </ScreenFrame>
-      </View>
+          ) : null
+        }
+      />
       <PullDownMenu
         visible={filterMenuOpen}
         anchorRef={filterRef}
         onClose={() => setFilterMenuOpen(false)}
         groups={[
+          [
+            {
+              label: t('pullRequest.screens.unresolved', 'Unresolved'),
+              status: String(unresolved.length),
+              checked: filter === 'unresolved',
+              onPress: () => pickFilter('unresolved')
+            },
+            {
+              label: t('pullRequest.screens.all', 'All'),
+              status: String(groups.length),
+              checked: filter === 'all',
+              onPress: () => pickFilter('all')
+            }
+          ],
           [
             {
               label: t('pullRequest.screens.hideBots', 'Hide bots'),
@@ -303,20 +333,6 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
           ]
         ]}
       />
-      {threadShown ? (
-        <View style={styles.threadLayer}>
-          <PrThreadScreen
-            thread={openThread}
-            actions={rowActions}
-            error={commentActions.error}
-            focusReply={focusReply}
-            onOpenFile={onOpenFile}
-            now={now}
-            onBack={() => setOpenThreadId(null)}
-            bottomInset={bottomInset}
-          />
-        </View>
-      ) : null}
     </View>
   )
 }
@@ -347,20 +363,14 @@ function isResolvedGroup(group: PRCommentGroup): boolean {
 
 const stylesSheet = themedStyleSheet((colors) => ({
   layer: { flex: 1 },
-  threadLayer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
-  content: { paddingTop: spacing.sm },
-  segments: { marginHorizontal: spacing.lg, marginBottom: spacing.xs },
-  muted: {
-    color: colors.textSecondary,
-    fontSize: typography.bodySize,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md
-  },
-  error: { color: colors.statusRed, fontSize: 13, paddingHorizontal: spacing.lg },
-  showMoreButton: { paddingVertical: spacing.md },
+  content: { paddingBottom: spacing.lg },
+  inset: { paddingHorizontal: spacing.lg },
+  error: { ...type.footnote, color: colors.statusRed },
+  // A host that can't start agents: a quiet fact at the list's end, not an error.
+  footnote: { ...type.footnote, color: colors.textMuted },
+  showMoreButton: { minHeight: 44, justifyContent: 'center' },
   notice: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
-  noticeError: { color: colors.statusRed, fontSize: 13 },
-  showMore: { color: colors.textPrimary, fontSize: 13, fontWeight: '600', textAlign: 'center' },
+  showMore: { ...type.buttonCompact, color: colors.textPrimary, textAlign: 'center' },
   composerBar: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
