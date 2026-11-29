@@ -42,6 +42,21 @@ describe('crash-fuse cooldown resync while hidden', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it('drops the show listener when the last root stops while parked', () => {
+    vi.useFakeTimers()
+    vi.stubEnv('ORCA_BACKGROUND_LAUNCH', '')
+    win.visible = false
+    let resyncs = 0
+    const stop = startCrashFuseResync('/repo', () => resyncs++)
+    vi.advanceTimersByTime(10_000)
+    stop()
+    win.visible = true
+    notifyMainWindowBecameVisible()
+    vi.advanceTimersByTime(30_000)
+    expect(resyncs).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('keeps resyncing a windowless launch, which never shows', () => {
     vi.useFakeTimers()
     vi.stubEnv('ORCA_BACKGROUND_LAUNCH', '1')
