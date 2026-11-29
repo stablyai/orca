@@ -47,6 +47,22 @@ const structuredChatWorktreeIds = new WeakMap<
   readonly StructuredTab[],
   WeakMap<StructuredChatSleptAtByPaneKey, ReadonlySet<string>>
 >()
+let lastStructuredChatWorktreeIds: ReadonlySet<string> = EMPTY_STRUCTURED_CHAT_WORKTREE_IDS
+
+function sameStringSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  if (a === b) {
+    return true
+  }
+  if (a.size !== b.size) {
+    return false
+  }
+  for (const value of a) {
+    if (!b.has(value)) {
+      return false
+    }
+  }
+  return true
+}
 
 /** Only explicit Sleep marks rest a structured chat; idle child teardown or restart must not hide its workspace. */
 export function getWorktreeIdsWithStructuredChat(
@@ -62,11 +78,19 @@ export function getWorktreeIdsWithStructuredChat(
   if (cached) {
     return cached
   }
-  const worktreeIds = new Set(
-    chats
-      .filter((tab) => structuredChatSleptAtByPaneKey[structuredTabPaneKey(tab)] === null)
-      .map((tab) => tab.worktreeId)
-  )
+  const computed = new Set<string>()
+  for (const tab of chats) {
+    if (structuredChatSleptAtByPaneKey[structuredTabPaneKey(tab)] === null) {
+      computed.add(tab.worktreeId)
+    }
+  }
+  const worktreeIds =
+    computed.size === 0
+      ? EMPTY_STRUCTURED_CHAT_WORKTREE_IDS
+      : sameStringSet(lastStructuredChatWorktreeIds, computed)
+        ? lastStructuredChatWorktreeIds
+        : computed
+  lastStructuredChatWorktreeIds = worktreeIds
   const bySleptAt = structuredChatWorktreeIds.get(chats) ?? new WeakMap()
   bySleptAt.set(structuredChatSleptAtByPaneKey, worktreeIds)
   structuredChatWorktreeIds.set(chats, bySleptAt)
