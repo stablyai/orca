@@ -89,10 +89,10 @@ export function prepareSelectiveProfileStateWrite(
   const serializableDomains = useAutomationDelta
     ? new Set([...dirtyDomains].filter((domain) => domain !== 'automationRuns'))
     : dirtyDomains
-  // Run-row deltas travel in their own command, which carries no patches.
+  // Run-row deltas and split-domain patches travel together in one atomic worker command.
   const built = serialization.buildStateDomainsToSave(
     serializableDomains,
-    patchSessions ? (useAutomationDelta ? 'whole' : 'patch') : undefined
+    patchSessions ? 'patch' : undefined
   )
   if (built === undefined) {
     return undefined

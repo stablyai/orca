@@ -116,9 +116,10 @@ export async function listDetectedGitWorktrees(
     ? undefined
     : createLocalAdminFingerprintVerifier(repo)
   const known = peekWorktreeCatalog(repo, runtimeKey)
+  // Preserve last known observation metrics across invalidations so giant repos keep their adaptive TTL.
   const maxAgeMs = adaptiveWorktreeScanTtlMs(
     DETECTED_WORKTREE_SCAN_CACHE_TTL_MS,
-    known?.current ? known.observation : undefined,
+    known?.observation,
     MAX_ADAPTIVE_DESKTOP_SCAN_TTL_MS
   )
   const { observation, superseded } = await readWorktreeCatalog(

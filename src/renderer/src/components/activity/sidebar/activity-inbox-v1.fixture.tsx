@@ -10,7 +10,11 @@ import type { AppState } from '@/store/types'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { AppRail } from '../../app-rail/AppRail'
 import { SidebarSectionHeader } from '../../sidebar/SidebarSectionHeader'
-import { SidebarActivityBadge } from './sidebar-activity-badge'
+import {
+  SidebarActivityBadge,
+  useSidebarActivitySummary,
+  type SidebarActivityCounts
+} from './sidebar-activity-badge'
 import { INBOX_ENTRIES, THREADS, now } from './activity-inbox-v1-data-fixture'
 import { ActivityInboxEmpty } from '../inbox/ActivityInboxEmpty'
 import { ActivityInboxEntryRow } from '../inbox/activity-inbox-entries'
@@ -51,11 +55,9 @@ function ProjectsHeader({ todayBadge }: { todayBadge?: React.ReactNode }) {
         actions={
           <>
             {todayBadge ? (
-              <Button type="button" variant="ghost-muted" size="icon-xs" className="w-8">
-                <span className="relative h-5 w-6 shrink-0">
-                  <Bell className="absolute left-0 top-1 size-3" />
-                  {todayBadge}
-                </span>
+              <Button type="button" variant="ghost-muted" size="icon-xs" className="relative">
+                <Bell className="size-3.5" />
+                <span className="pointer-events-none absolute inset-0">{todayBadge}</span>
               </Button>
             ) : null}
             <HeaderIcon>
@@ -109,6 +111,10 @@ function InboxPreview() {
       ))}
     </ul>
   )
+}
+
+function TodayBadge({ counts }: { counts: SidebarActivityCounts }) {
+  return <SidebarActivityBadge summary={useSidebarActivitySummary(counts)} />
 }
 
 function SidebarFrame({ children }: { children: React.ReactNode }) {
@@ -226,14 +232,32 @@ export const quiet = defineFixture({
   )
 })
 
-/** Today, and still with the rail off: the bell sits in the Projects header and reads 40 when 40 agents work. */
+/** Today, and still with the rail off: the bell sits in the Projects header and carries a dot while agents work. */
 export const bellToday = defineFixture({
   width: 300,
   render: () => (
     <SidebarFrame>
-      <ProjectsHeader
-        todayBadge={<SidebarActivityBadge counts={{ attention: 0, working: 40 }} />}
-      />
+      <ProjectsHeader todayBadge={<TodayBadge counts={{ attention: 0, working: 40 }} />} />
+    </SidebarFrame>
+  )
+})
+
+/** Today, with agents waiting on you. */
+export const bellNeedsYou = defineFixture({
+  width: 300,
+  render: () => (
+    <SidebarFrame>
+      <ProjectsHeader todayBadge={<TodayBadge counts={{ attention: 12, working: 3 }} />} />
+    </SidebarFrame>
+  )
+})
+
+/** Today, with nothing working or waiting. */
+export const bellIdle = defineFixture({
+  width: 300,
+  render: () => (
+    <SidebarFrame>
+      <ProjectsHeader todayBadge={<TodayBadge counts={{ attention: 0, working: 0 }} />} />
     </SidebarFrame>
   )
 })
