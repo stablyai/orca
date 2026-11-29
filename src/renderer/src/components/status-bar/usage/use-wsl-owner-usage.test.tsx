@@ -10,7 +10,14 @@ const mocks = vi.hoisted(() => {
     settings: unknown
     focused: boolean
     readUsageForRuntimeTarget: Mock
-  } = { distro: null, settings: null, focused: true, readUsageForRuntimeTarget: vi.fn() }
+    refresh: Mock
+  } = {
+    distro: null,
+    settings: null,
+    focused: true,
+    readUsageForRuntimeTarget: vi.fn(),
+    refresh: vi.fn()
+  }
   return state
 })
 
@@ -50,8 +57,14 @@ describe('WSL host owner usage', () => {
     mocks.settings = null
     mocks.focused = true
     mocks.readUsageForRuntimeTarget.mockReset().mockReturnValue(new Promise(() => {}))
+    mocks.refresh.mockReset().mockResolvedValue(createEmptyRateLimitState())
     Object.assign(window, {
-      api: { rateLimits: { readUsageForRuntimeTarget: mocks.readUsageForRuntimeTarget } }
+      api: {
+        rateLimits: {
+          readUsageForRuntimeTarget: mocks.readUsageForRuntimeTarget,
+          refresh: mocks.refresh
+        }
+      }
     })
   })
   afterEach(() => {
@@ -149,6 +162,31 @@ describe('WSL host owner usage', () => {
     )
     expect(result.current.rateLimits.claude?.session?.usedPercent).toBe(33)
     expect(result.current.rateLimits.codex?.status).toBe('fetching')
+  })
+
+  it('forwards and refreshes Antigravity when its live target owns the WSL workspace', async () => {
+    mocks.distro = 'Ubuntu'
+    mocks.readUsageForRuntimeTarget.mockResolvedValue({})
+    const reading = provider('antigravity', 55)
+    const account = {
+      accountId: 'agy-account',
+      email: 'agy@example.invalid',
+      active: true,
+      rateLimits: reading
+    }
+    const liveLocal = createEmptyRateLimitState({
+      antigravity: reading,
+      antigravityTarget: { runtime: 'wsl', wslDistro: 'ubuntu' },
+      antigravityAccounts: [account]
+    })
+    const { result } = renderHook(() => useOwnerUsageRateLimits(liveLocal))
+
+    expect(result.current.rateLimits.antigravity?.session?.usedPercent).toBe(55)
+    expect(result.current.rateLimits.antigravityAccounts).toEqual([account])
+    await act(async () => {
+      await result.current.refreshRemote?.()
+    })
+    expect(mocks.refresh).toHaveBeenCalledOnce()
   })
 
   it('backs off re-reads of a provider main keeps failing to attribute', async () => {

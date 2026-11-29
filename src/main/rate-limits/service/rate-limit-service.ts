@@ -1,8 +1,13 @@
+import {
+  localAccountRuntimeTargetKey,
+  type LocalAccountRuntimeTarget
+} from '../../../shared/agent-accounts/local-account-runtime'
 import type { BrowserWindow } from 'electron'
 import { hasMiniMaxSessionCookie } from '../../minimax/minimax-cookie-store'
 import { hasMiniMaxApiKey } from '../../minimax/minimax-api-key-store'
 import { hasZcodePlanApiKey } from '../../zcode/zcode-plan-api-key-store'
 import { RateLimitServiceTargetUsageRead } from './service-target-usage-read'
+import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 import {
   type CodexAccountSelectionTarget,
   normalizeCodexAccountSelectionTarget
@@ -14,6 +19,7 @@ import {
   type ClaudeAuthPreparationResolver,
   type OpenCodeGoRateLimitConfig,
   type MiniMaxRateLimitConfig,
+  type AntigravityUsageEnabledResolver,
   type ClaudeOAuthUsageEnabledResolver,
   type MuseUsageEnabledResolver,
   type ZcodePlanRateLimitConfig,
@@ -100,6 +106,28 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     if (!this.lastClaudeAuthSnapshot) {
       void this.fetchClaudeOnly({ force: true })
     }
+  }
+
+  setAntigravityUsageEnabledResolver(resolver: AntigravityUsageEnabledResolver): void {
+    this.antigravityUsageEnabledResolver = resolver
+  }
+
+  setAntigravityFetchTarget(target: LocalAccountRuntimeTarget): void {
+    if (
+      localAccountRuntimeTargetKey(target) ===
+      localAccountRuntimeTargetKey(this.antigravityFetchTarget)
+    ) {
+      return
+    }
+    this.antigravityFetchTarget = { ...target }
+    this.antigravityFetchGeneration += 1
+    this.antigravityAccounts = []
+    this.activeFailureStreakByProvider.antigravity = 0
+    this.updateState({ ...this.state, antigravity: null })
+  }
+
+  setAntigravityAccountUsageRecorder(recorder: AntigravityAccountUsageRecorder): void {
+    this.antigravityAccountUsageRecorder = recorder
   }
 
   setMuseUsageEnabledResolver(resolver: MuseUsageEnabledResolver): void {
@@ -192,6 +220,17 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.mainWindow = null
   }
 
+  // Publish the concrete distro the fetcher resolved for a "WSL default" selection.
+  private resolvedAntigravityTarget(): LocalAccountRuntimeTarget {
+    const target = this.antigravityFetchTarget
+    if (target.runtime !== 'wsl' || target.wslDistro) {
+      return target
+    }
+    const provenance = this.state.antigravity?.usageMetadata?.authProvenance
+    const distro = provenance?.startsWith('wsl:') ? provenance.slice(4) : ''
+    return distro ? { ...target, wslDistro: distro } : target
+  }
+
   async getState(): Promise<RateLimitState> {
     const [minimaxCookieConfigured, minimaxApiKeyConfigured, zcodePlanApiKeyConfigured] =
       await Promise.all([hasMiniMaxSessionCookie(), hasMiniMaxApiKey(), hasZcodePlanApiKey()])
@@ -208,6 +247,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
       cursorAuthConfigured: this.cursorAuthConfigured,
       claudeTarget: this.claudeFetchTarget,
       codexTarget: this.codexFetchTarget,
+      antigravityTarget: this.resolvedAntigravityTarget(),
       inactiveClaudeAccounts: this.buildInactiveArray(
         this.inactiveClaudeCache,
         this.inactiveClaudeFetching
@@ -216,7 +256,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
         this.inactiveCodexCache,
         this.inactiveCodexFetching
       ),
-      antigravityAccounts: []
+      antigravityAccounts: this.antigravityAccounts
     }
   }
 }

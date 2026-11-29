@@ -18,7 +18,11 @@ export type WslProviderState =
   | { kind: 'pending' }
   | { kind: 'failed'; reason: OwnerUsageFailureReason }
 
-/** A WSL distro's usage: Claude and Codex per provider; other slots fail closed, never showing this device's numbers. */
+function isDistroTarget(target: RateLimitState['antigravityTarget'], distro: string): boolean {
+  return target?.runtime === 'wsl' && target.wslDistro?.toLowerCase() === distro.toLowerCase()
+}
+
+/** A WSL distro's usage: account-specific providers plus live Antigravity from the matching target. */
 export function wslOwnerRateLimits(
   local: RateLimitState,
   distro: string,
@@ -38,13 +42,18 @@ export function wslOwnerRateLimits(
         })
   }
   const target = { runtime: 'wsl', wslDistro: distro } as const
+  const antigravityLive = isDistroTarget(local.antigravityTarget, distro)
+  const unavailableProviders = mapProviders((key) =>
+    local[key] ? ownerPlaceholderSnapshot(key, copy.notShown, { unverifiableOwner: true }) : null
+  )
   return createEmptyRateLimitState({
-    ...mapProviders((key) =>
-      local[key] ? ownerPlaceholderSnapshot(key, copy.notShown, { unverifiableOwner: true }) : null
-    ),
+    ...unavailableProviders,
     claude: resolve('claude'),
     codex: resolve('codex'),
+    antigravity: antigravityLive ? local.antigravity : unavailableProviders.antigravity,
     claudeTarget: target,
-    codexTarget: target
+    codexTarget: target,
+    antigravityTarget: target,
+    antigravityAccounts: antigravityLive ? local.antigravityAccounts : []
   })
 }

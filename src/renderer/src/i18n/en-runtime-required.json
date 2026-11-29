@@ -805,6 +805,11 @@
           "syncedServerPlural": "Synced {{count}} servers",
           "syncedServerSingular": "Synced {{count}} server"
         },
+        "StatusBarUsageFormatSetting": {
+          "placeholder": {
+            "namedUsagePools": "named usage pools, e.g. Cursor plan pools"
+          }
+        },
         "WarpThemeImportModal": {
           "found_theme": "Found {{value0}} themes",
           "found_theme_one": "Found {{value0}} theme",

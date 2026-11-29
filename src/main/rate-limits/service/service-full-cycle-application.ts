@@ -8,16 +8,25 @@ import { disabledUsageSnapshot } from './disabled-usage-snapshot'
 import { prepareMuseUsageFetch } from './service-muse-usage-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
-function hasKnownProvenanceChange(
+function hasKnownUsageIdentityChange(
   previous: ProviderRateLimits | null,
   fresh: ProviderRateLimits
 ): boolean {
   const previousProvenance = previous?.usageMetadata?.authProvenance
   const freshProvenance = fresh.usageMetadata?.authProvenance
-  return (
+  if (
     previousProvenance !== undefined &&
     freshProvenance !== undefined &&
     previousProvenance !== freshProvenance
+  ) {
+    return true
+  }
+  const previousAccount = previous?.usageMetadata?.account
+  const freshAccount = fresh.usageMetadata?.account
+  return Boolean(
+    previousAccount &&
+    freshAccount &&
+    (previousAccount.id !== freshAccount.id || previousAccount.email !== freshAccount.email)
   )
 }
 
@@ -49,11 +58,13 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       miniMaxGeneration,
       zcodeConfigChanged,
       zcodeGeneration,
+      antigravityGeneration,
       claudeFetchGated,
       results: [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult],
       grokResultPromise,
       cursorResultPromise,
-      zcodeResultPromise
+      zcodeResultPromise,
+      antigravityResultPromise
     } = prepared
     if (signal.aborted) {
       return
@@ -218,7 +229,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
         }
     const shouldApplyZcode = zcodeGeneration === this.zcodeFetchGeneration
     // Discard Cursor stale usage only for a known account change; unidentified transient failures retain their last reading.
-    const cursorAccountChanged = hasKnownProvenanceChange(previousState.cursor, cursor)
+    const cursorAccountChanged = hasKnownUsageIdentityChange(previousState.cursor, cursor)
     const previousZcodeAccount = previousState.zcode?.usageMetadata?.authProvenance
     const zcodeAccount = zcode.usageMetadata?.authProvenance
     const sameZcodeAccount =
@@ -243,15 +254,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
             : this.applyStalePolicy(zcode, previousState.zcode)
     })
 
-    // Published separately so a slow Muse CLI never delays the sibling batch above.
-    const museSettled = await museResultPromise
-    if (signal.aborted) {
-      return
-    }
-    const muse = settleSiblingProviderResult('muse', museSettled)
-    if (museEnabled) {
-      this.trackActiveFailureStreak('muse', muse)
-    }
     this.lastCodexFullGate = latestCodexHome.skip
       ? {
           at: Date.now(),
@@ -260,10 +262,36 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
           reading: codexReading
         }
       : null
-    this.updateState({
-      ...this.state,
-      muse: this.applyStalePolicy(muse, museBeforeFetch)
-    })
+
+    const publishAntigravity = async () => {
+      const settled = await antigravityResultPromise
+      if (signal.aborted || antigravityGeneration !== this.antigravityFetchGeneration) {
+        return
+      }
+      const antigravity = settleSiblingProviderResult('antigravity', settled)
+      this.trackActiveFailureStreak('antigravity', antigravity)
+      this.updateState({
+        ...this.state,
+        antigravity: hasKnownUsageIdentityChange(previousState.antigravity, antigravity)
+          ? antigravity
+          : this.applyStalePolicy(antigravity, previousState.antigravity)
+      })
+    }
+    const publishMuse = async () => {
+      const settled = await museResultPromise
+      if (signal.aborted) {
+        return
+      }
+      const muse = settleSiblingProviderResult('muse', settled)
+      if (museEnabled) {
+        this.trackActiveFailureStreak('muse', muse)
+      }
+      this.updateState({
+        ...this.state,
+        muse: this.applyStalePolicy(muse, museBeforeFetch)
+      })
+    }
+    await Promise.all([publishAntigravity(), publishMuse()])
   }
 
   // Started before the shared preparation awaits; hidden meters skip the CLI spawn entirely.

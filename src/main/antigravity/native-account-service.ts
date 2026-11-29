@@ -39,14 +39,14 @@ export class AntigravityAccountService {
   private mutation: Promise<unknown> = Promise.resolve()
   // Queued or running operations that may wait on a keychain dialog.
   private prompting = 0
-  private readonly logins: AntigravityLoginReader
+  protected readonly logins: AntigravityLoginReader
   private readonly rewrittenLogins = new AntigravityRewrittenLoginIdentity(
     () => this.lookupIdentity
   )
 
   constructor(
-    private readonly store: AntigravityAccountStore,
-    private readonly backend: AntigravityCredentialBackend,
+    protected readonly store: AntigravityAccountStore,
+    protected readonly backend: AntigravityCredentialBackend,
     private readonly now: () => number = Date.now,
     private readonly lookupIdentity = fetchGoogleIdentity,
     // Only the host's service restores at launch; absent, launches still refuse a moved login.
@@ -285,7 +285,7 @@ export class AntigravityAccountService {
     return { readback, switching }
   }
 
-  private matches(
+  protected matches(
     account: StoredAntigravityAccount,
     current: AntigravityNativeCredential
   ): boolean {
@@ -293,7 +293,7 @@ export class AntigravityAccountService {
   }
 
   /** `quiet`: what the caller already read without a prompt, so it isn't read twice. */
-  private async reconcile(selectedId?: string, quiet?: AntigravityQuietRead) {
+  protected async reconcile(selectedId?: string, quiet?: AntigravityQuietRead) {
     const native = await this.logins.read(quiet)
     const current = await this.rewrittenLogins.identify(
       native.current,
@@ -332,7 +332,7 @@ export class AntigravityAccountService {
     return antigravityAccountState(vault, login, Boolean(this.launchRestore))
   }
 
-  private serialize<T>(operation: () => Promise<T>, mayPrompt = true): Promise<T> {
+  protected serialize<T>(operation: () => Promise<T>, mayPrompt = true): Promise<T> {
     const prompts = Number(mayPrompt)
     this.prompting += prompts
     const next = this.mutation.then(operation, operation).finally(() => (this.prompting -= prompts))

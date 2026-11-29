@@ -7,7 +7,10 @@ import {
   getSecretStore,
   setSecretStore
 } from '../../shared/secure-storage/secret-store'
-import { createEncryptedAntigravityAccountStore } from './native-account-store'
+import {
+  createEncryptedAntigravityAccountStore,
+  isStoredAntigravityUsage
+} from './native-account-store'
 import { AntigravityAccountService } from './native-account-service'
 import type { AntigravityCredentialIdentity } from './native-credential-codec'
 import { credential, harness, refreshedWithoutIdToken } from './native-account-test-fixtures'
@@ -443,4 +446,45 @@ it("reports a switch as soon as agy's login is written, even when the check afte
   const switched = vi.fn()
   await expect(h.service.selectAccount(b, switched)).rejects.toThrow()
   expect(switched).toHaveBeenCalledTimes(1)
+})
+
+const validStoredUsage = {
+  target: { runtime: 'host', wslDistro: null },
+  rateLimits: {
+    provider: 'antigravity',
+    status: 'ok',
+    error: null,
+    session: null,
+    weekly: null,
+    buckets: [
+      {
+        name: 'Gemini Models',
+        group: 'Gemini Models',
+        usedPercent: 25,
+        windowMinutes: 10_080,
+        resetsAt: 1_800_000_000_000,
+        resetDescription: null
+      }
+    ],
+    updatedAt: 1_700_000_000_000
+  }
+}
+
+it('accepts only complete successful Antigravity usage snapshots from the account vault', () => {
+  expect(isStoredAntigravityUsage(validStoredUsage)).toBe(true)
+  expect(
+    isStoredAntigravityUsage({
+      ...validStoredUsage,
+      rateLimits: { ...validStoredUsage.rateLimits, buckets: [] }
+    })
+  ).toBe(false)
+  expect(
+    isStoredAntigravityUsage({
+      ...validStoredUsage,
+      rateLimits: {
+        ...validStoredUsage.rateLimits,
+        buckets: [{ ...validStoredUsage.rateLimits.buckets[0], usedPercent: 101 }]
+      }
+    })
+  ).toBe(false)
 })

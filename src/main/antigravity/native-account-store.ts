@@ -4,11 +4,21 @@ import { dirname } from 'node:path'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { writeCredentialFileAtomic } from '../credentials/integration-credential-file'
 import type { AntigravityAccountSummary } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
+import type {
+  ProviderRateLimits,
+  RateLimitRuntimeTarget
+} from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
 import { readPrivateWindowsCredentialFile } from '../../shared/secure-storage/windows-credential-file-io'
 
-export type StoredAntigravityAccount = AntigravityAccountSummary & {
+export type StoredAntigravityUsage = {
+  target: RateLimitRuntimeTarget
+  rateLimits: ProviderRateLimits
+}
+export type StoredAntigravityAccount = Omit<AntigravityAccountSummary, 'usage'> & {
   credentials: string
+  /** Last verified reading per runtime this account was read on. */
+  usage?: StoredAntigravityUsage[]
 }
 /** agy's login as Orca last read it, keyed by the fingerprint its keychain item had then, so a
  *  later listing can name it without reading the secret, which may raise a keychain dialog. */
@@ -60,6 +70,53 @@ function isVerifiedLogin(value: unknown): value is VerifiedAntigravityLogin {
     nullableString(value.subject) &&
     typeof value.authMethod === 'string' &&
     nullableString(value.accountId)
+  )
+}
+
+function isRateLimitWindow(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    typeof value.usedPercent === 'number' &&
+    Number.isFinite(value.usedPercent) &&
+    value.usedPercent >= 0 &&
+    value.usedPercent <= 100 &&
+    typeof value.windowMinutes === 'number' &&
+    Number.isFinite(value.windowMinutes) &&
+    value.windowMinutes >= 0 &&
+    (value.resetsAt === null ||
+      (typeof value.resetsAt === 'number' && Number.isFinite(value.resetsAt))) &&
+    (value.resetDescription === null || typeof value.resetDescription === 'string')
+  )
+}
+
+function isRateLimitBucket(value: unknown): boolean {
+  return (
+    isRateLimitWindow(value) &&
+    isRecord(value) &&
+    typeof value.name === 'string' &&
+    value.name.length > 0 &&
+    (value.group === undefined || typeof value.group === 'string') &&
+    (value.windowName === undefined || typeof value.windowName === 'string')
+  )
+}
+
+export function isStoredAntigravityUsage(value: unknown): value is StoredAntigravityUsage {
+  return (
+    isRecord(value) &&
+    isRecord(value.target) &&
+    (value.target.runtime === 'host' || value.target.runtime === 'wsl') &&
+    (value.target.wslDistro === null || typeof value.target.wslDistro === 'string') &&
+    isRecord(value.rateLimits) &&
+    value.rateLimits.provider === 'antigravity' &&
+    value.rateLimits.status === 'ok' &&
+    value.rateLimits.error === null &&
+    (value.rateLimits.session === null || isRateLimitWindow(value.rateLimits.session)) &&
+    (value.rateLimits.weekly === null || isRateLimitWindow(value.rateLimits.weekly)) &&
+    Array.isArray(value.rateLimits.buckets) &&
+    value.rateLimits.buckets.length > 0 &&
+    value.rateLimits.buckets.every(isRateLimitBucket) &&
+    typeof value.rateLimits.updatedAt === 'number' &&
+    Number.isFinite(value.rateLimits.updatedAt)
   )
 }
 
@@ -125,12 +182,16 @@ export function createEncryptedAntigravityAccountStore(
               throw new Error('inconsistent identity')
             }
           }
+          for (const account of value.accounts) {
+            // A malformed reading is only a lost cache entry, never a reason to reject the vault.
+            if (account.usage !== undefined) {
+              account.usage = Array.isArray(account.usage)
+                ? account.usage.filter(isStoredAntigravityUsage)
+                : []
+            }
+          }
           return {
-            // Older builds cached quota readings in `usage`; drop them so the next write removes them.
-            accounts: value.accounts.map(
-              ({ usage: _usage, ...account }: StoredAntigravityAccount & { usage?: unknown }) =>
-                account
-            ),
+            accounts: value.accounts,
             selectedAccountId: value.selectedAccountId,
             // A malformed cache only costs a read on request, so it never fails the vault.
             ...(isVerifiedLogin(value.verifiedLogin)

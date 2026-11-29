@@ -93,6 +93,7 @@ export function createProviderAccountServices(
   rateLimits.setKimiHomeResolver(() =>
     resolveKimiHome(resolveLocalAccountUsageTarget(store.getSettings()))
   )
+  rateLimits.setAntigravityFetchTarget(resolveLocalAccountUsageTarget(store.getSettings()))
   rateLimits.setClaudeFetchTarget(getInitialClaudeRateLimitTarget(store.getSettings()))
   const syncAccountRuntimeTargets = createAccountRuntimeTargetSettingsSync(
     rateLimits,
@@ -193,8 +194,27 @@ export function createProviderAccountServices(
     }
   })
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
+  // Reuse the meter switch so hidden Antigravity usage does not spawn agy.
+  rateLimits.setAntigravityUsageEnabledResolver(() => store.isStatusBarItemEnabled('antigravity'))
   // Hidden Muse meters must not spawn the Muse CLI.
   rateLimits.setMuseUsageEnabledResolver(() => store.isStatusBarItemEnabled('muse'))
+  const antigravityAccountHost = import('../../antigravity/native-account-host')
+  void antigravityAccountHost.then(({ setAntigravityNativeCredentialChangeListener }) =>
+    setAntigravityNativeCredentialChangeListener(() =>
+      rateLimits.invalidateAntigravityCredentialState()
+    )
+  )
+  // agy has one shared login: attribute readings to saved accounts instead of switching to read others.
+  rateLimits.setAntigravityAccountUsageRecorder({
+    begin: async (target) =>
+      (await (await antigravityAccountHost).getAntigravityAccountService(target)).beginUsageRead(),
+    finish: async (target, login, limits, isCurrent) =>
+      (await (await antigravityAccountHost).getAntigravityAccountService(target)).finishUsageRead(
+        login,
+        limits,
+        isCurrent
+      )
+  })
   rateLimits.setNetworkProxySettingsResolver(() => store.getSettings())
   rateLimits.setInactiveClaudeAccountsResolver(() => {
     const settings = store.getSettings()

@@ -195,6 +195,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'contextualToursAutoEligible',
   'osc52ClipboardDefaultOnNoticePending',
   '_antigravityStatusBarDefaultAdded',
+  '_antigravityStatusBarUsageRestored',
   '_cursorStatusBarDefaultAdded',
   '_expandedWorktreeCardPropertiesDefaulted',
   '_explorerDisplayRootMigrated',

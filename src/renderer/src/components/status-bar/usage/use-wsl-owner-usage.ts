@@ -26,8 +26,8 @@ import { wslOwnerRateLimits, type WslProviderState } from './wsl-owner-rate-limi
 // Why: a timer firing a hair early must still find the reading due.
 const EXPIRY_SLACK_MS = 50
 
-function isDistroTarget(target: RateLimitRuntimeTarget, distro: string): boolean {
-  return target.runtime === 'wsl' && target.wslDistro?.toLowerCase() === distro.toLowerCase()
+function isDistroTarget(target: RateLimitRuntimeTarget | undefined, distro: string): boolean {
+  return target?.runtime === 'wsl' && target.wslDistro?.toLowerCase() === distro.toLowerCase()
 }
 
 function selectedAccount(
@@ -96,6 +96,7 @@ export function useWslOwnerUsage(
   // Why: a provider the desktop already fetches for this distro uses its live state, not a copy.
   const claudeLive = distro !== null && isDistroTarget(local.claudeTarget, distro)
   const codexLive = distro !== null && isDistroTarget(local.codexTarget, distro)
+  const antigravityLive = distro !== null && isDistroTarget(local.antigravityTarget, distro)
   const claudeKey =
     distro && !claudeLive ? wslProviderUsageKey(distro, 'claude', claudeAccount) : null
   const codexKey = distro && !codexLive ? wslProviderUsageKey(distro, 'codex', codexAccount) : null
@@ -182,9 +183,10 @@ export function useWslOwnerUsage(
     await Promise.all([
       requestWslOwnerUsage(distro, selection, true),
       claudeLive ? window.api.rateLimits.refreshClaudeForTarget(claudeTarget) : null,
-      codexLive ? window.api.rateLimits.refreshCodexForTarget(codexTarget) : null
+      codexLive ? window.api.rateLimits.refreshCodexForTarget(codexTarget) : null,
+      antigravityLive ? window.api.rateLimits.refresh() : null
     ])
-  }, [distro, selection, claudeLive, codexLive, claudeTarget, codexTarget])
+  }, [distro, selection, claudeLive, codexLive, antigravityLive, claudeTarget, codexTarget])
 
   return { state, refresh }
 }

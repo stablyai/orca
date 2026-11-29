@@ -18,6 +18,7 @@ import { getUsageRosterRowState } from './usage-roster-row-state'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
 import { formatUiNarrowDuration } from '@/i18n/relative-time-format'
+import { formatPoolCardLabel } from './usage-pool-label'
 
 const RESET_UNIT_FORMATS: Record<'minute' | 'hour' | 'day', Intl.NumberFormatOptions> = {
   minute: { style: 'unit', unit: 'minute', unitDisplay: 'short' },
@@ -25,7 +26,13 @@ const RESET_UNIT_FORMATS: Record<'minute' | 'hour' | 'day', Intl.NumberFormatOpt
   day: { style: 'unit', unit: 'day', unitDisplay: 'short' }
 }
 
-type InlineUsageWindow = { key: string; used: number; label: string; resetsAt: number | null }
+type InlineUsageWindow = {
+  key: string
+  used: number
+  label: string
+  resetsAt: number | null
+  bucket: boolean
+}
 
 export function InlineUsageBars({
   limits,
@@ -44,15 +51,17 @@ export function InlineUsageBars({
     limits.session?.resetsAt,
     limits.weekly?.resetsAt,
     limits.fableWeekly?.resetsAt,
-    limits.monthly?.resetsAt
+    limits.monthly?.resetsAt,
+    ...(limits.buckets?.map((bucket) => bucket.resetsAt) ?? [])
   ])
-  const usageWindows = [
+  const scalarWindows = [
     limits.session
       ? {
           key: 'session',
           used: clampUsedPercent(limits.session.usedPercent),
           label: formatWindowLabel(limits.session.windowMinutes),
-          resetsAt: limits.session.resetsAt
+          resetsAt: limits.session.resetsAt,
+          bucket: false
         }
       : null,
     limits.weekly
@@ -60,7 +69,8 @@ export function InlineUsageBars({
           key: 'weekly',
           used: clampUsedPercent(limits.weekly.usedPercent),
           label: t('auto.components.status.bar.StatusBar.5c938d39ac', 'wk'),
-          resetsAt: limits.weekly.resetsAt
+          resetsAt: limits.weekly.resetsAt,
+          bucket: false
         }
       : null,
     limits.fableWeekly
@@ -68,7 +78,8 @@ export function InlineUsageBars({
           key: 'fableWeekly',
           used: clampUsedPercent(limits.fableWeekly.usedPercent),
           label: t('auto.components.status.bar.StatusBar.54e8d6bb2d', 'Fable'),
-          resetsAt: limits.fableWeekly.resetsAt
+          resetsAt: limits.fableWeekly.resetsAt,
+          bucket: false
         }
       : null,
     // Why: matches the status bar chip; monthly is the only limit when there is no 5h/7d window.
@@ -77,10 +88,24 @@ export function InlineUsageBars({
           key: 'monthly',
           used: clampUsedPercent(limits.monthly.usedPercent),
           label: formatWindowLabel(limits.monthly.windowMinutes),
-          resetsAt: limits.monthly.resetsAt
+          resetsAt: limits.monthly.resetsAt,
+          bucket: false
         }
       : null
   ].filter((window): window is InlineUsageWindow => window !== null)
+  const buckets = limits.buckets ?? []
+  const usageWindows =
+    buckets.length > 0
+      ? buckets.map((bucket, index) => ({
+          key: `bucket:${index}`,
+          used: clampUsedPercent(bucket.usedPercent),
+          label: bucket.group
+            ? formatPoolCardLabel({ ...bucket, group: bucket.group }, buckets, t)
+            : bucket.name,
+          resetsAt: bucket.resetsAt,
+          bucket: true
+        }))
+      : scalarWindows
   // Why: a lapsed token or failed refresh is not a sign-out; ask for a sign-in only when one is confirmed.
   const emptyState =
     usageWindows.length === 0 && limits.status === 'error'
@@ -119,7 +144,12 @@ export function InlineUsageBars({
                   : `, ${t('auto.components.status.bar.InlineUsageBars.resetsIn', 'resets in {{duration}}', { duration: resetDuration })}`
             }`}
           >
-            <span className="w-8 shrink-0 truncate">{window.label}</span>
+            <span
+              className={`${window.bucket ? 'w-28' : 'w-8'} shrink-0 truncate`}
+              title={window.label}
+            >
+              {window.label}
+            </span>
             <div className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
               <div
                 className={`h-full rounded-full ${usageBarClass(window.used)}`}

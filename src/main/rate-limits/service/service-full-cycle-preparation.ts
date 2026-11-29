@@ -1,10 +1,11 @@
+import { antigravityUsageDisabledSnapshot } from '../providers/antigravity/antigravity-usage-snapshot'
 import { ZCODE_PLAN_SITE_BASE_URLS } from '../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import { createHash } from 'node:crypto'
-import { RateLimitServiceFetchPolicy } from './service-fetch-policy'
+import { RateLimitServiceAntigravityAccounts } from './service-antigravity-accounts'
 import type { FetchAllCyclePrepared } from './full-cycle-prepared'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
-export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServiceFetchPolicy {
+export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServiceAntigravityAccounts {
   protected async prepareFetchAllCycle(
     signal: AbortSignal,
     options?: { force?: boolean }
@@ -12,11 +13,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     if (signal.aborted) {
       return null
     }
-    const credentialGenerations = [
-      this.opencodeFetchGeneration,
-      this.minimaxFetchGeneration,
-      this.zcodeFetchGeneration
-    ]
+    const credentialGenerations = this.captureCredentialGenerations()
     // Capture identities before awaits so a switch cannot reattribute the old credentials.
     const claudeTarget = this.claudeFetchTarget
     const claudeGeneration = this.claudeFetchGeneration
@@ -30,6 +27,34 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const codexGeneration = this.codexFetchGeneration
     // Gate only Codex, never siblings, when its runtime is skipped (#STA-4422).
     const codexHome = await this.resolveCodexHome(codexTarget)
+    const antigravityFetchAllowed =
+      (this.antigravityUsageEnabledResolver?.() ?? true) &&
+      (options?.force || !this.shouldSkipAutomatedFetch('antigravity', this.state.antigravity))
+    const antigravityGeneration = this.antigravityFetchGeneration
+    const antigravityTarget = this.antigravityFetchTarget
+    const recorder = antigravityFetchAllowed ? this.antigravityAccountUsageRecorder : null
+    const antigravityReadPromise = recorder
+      ? this.beginAntigravityAccountRead(recorder)
+      : Promise.resolve(null)
+    const antigravityFetchPromise = antigravityFetchAllowed
+      ? Promise.all([
+          antigravityReadPromise,
+          import('../providers/antigravity/antigravity-usage-fetcher')
+        ])
+          .then(([antigravityRead, { fetchAntigravityRateLimits }]) =>
+            fetchAntigravityRateLimits({
+              signal,
+              target: antigravityTarget,
+              networkProxySettings: this.networkProxySettingsResolver?.()
+            }).then((limits) =>
+              this.attributeAntigravityReading(antigravityRead, antigravityGeneration, limits)
+            )
+          )
+          .then(
+            (value) => ({ status: 'fulfilled', value }) as const,
+            (reason) => ({ status: 'rejected', reason }) as const
+          )
+      : null
     const codexFetchGated = codexHome.skip
     const codexHomePath = codexHome.homePath
     const codexProvenance = codexFetchGated
@@ -55,13 +80,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     if (
       claudeGeneration !== this.claudeFetchGeneration ||
       codexGeneration !== this.codexFetchGeneration ||
-      credentialGenerations.some(
-        (generation, index) =>
-          generation !==
-          [this.opencodeFetchGeneration, this.minimaxFetchGeneration, this.zcodeFetchGeneration][
-            index
-          ]
-      )
+      !this.credentialGenerationsMatch(credentialGenerations)
     ) {
       // Retry through the existing queue with current account homes and credentials.
       this.fullFetchQueued ??= { force: options?.force ?? false }
@@ -71,7 +90,6 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const previousState = this.state
     const codexStateBeforeFetch =
       previousState.codex?.status === 'fetching' ? null : previousState.codex
-    // Probe auth during fetch, not hot renderer/mobile getState calls.
     const grokAuthReadResult = readGrokAuthSession()
     this.grokAuthConfigured = grokAuthReadResult.status === 'ok'
     // Config changes discard old-account usage; hash credentials because only identity changes matter.
@@ -120,6 +138,9 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
         ? this.withFetchingStatus(null, 'opencode-go')
         : this.withFetchingStatus(previousState.opencodeGo, 'opencode-go'),
       kimi: this.withFetchingStatus(previousState.kimi, 'kimi'),
+      antigravity: antigravityFetchAllowed
+        ? this.withFetchingStatus(previousState.antigravity, 'antigravity')
+        : (previousState.antigravity ?? antigravityUsageDisabledSnapshot()),
       minimax: miniMaxConfigChanged
         ? this.withFetchingStatus(null, 'minimax')
         : this.withFetchingStatus(previousState.minimax, 'minimax'),
@@ -129,7 +150,6 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
         ? this.withFetchingStatus(null, 'zcode')
         : this.withFetchingStatus(previousState.zcode, 'zcode')
     })
-    // Async Keychain/worker DB reads must not delay other providers.
     const cursorResultPromise = Promise.all([
       import('../providers/cursor/cursor-auth'),
       import('../providers/cursor/cursor-fetcher')
@@ -155,6 +175,12 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       (value) => ({ status: 'fulfilled', value }) as const,
       (reason) => ({ status: 'rejected', reason }) as const
     )
+    const antigravityResultPromise =
+      antigravityFetchPromise ??
+      Promise.resolve({
+        status: 'fulfilled',
+        value: previousState.antigravity ?? antigravityUsageDisabledSnapshot()
+      } as const)
     const missingWslCodexHome =
       codexFetchGated || codexHomePath ? null : this.getMissingWslCodexHomeResult(codexTarget)
     const grokResultPromise = import('../providers/grok/grok-fetcher')
@@ -275,11 +301,13 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       miniMaxGeneration,
       zcodeConfigChanged,
       zcodeGeneration,
+      antigravityGeneration,
       claudeFetchGated,
       results: [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult],
       grokResultPromise,
       cursorResultPromise,
-      zcodeResultPromise
+      zcodeResultPromise,
+      antigravityResultPromise
     }
   }
 }

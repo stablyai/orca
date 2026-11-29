@@ -8,6 +8,10 @@ import type {
 import { fetchActiveClaudeRateLimits } from '../providers/claude/claude-active-usage-fetch'
 import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
 import { fetchKimiRateLimits } from '../providers/kimi/kimi-fetcher'
+import type {
+  AntigravityAccountUsageRecorder,
+  AntigravityUsageReadStart
+} from '../providers/antigravity/antigravity-account-usage'
 import { RateLimitService } from './rate-limit-service'
 
 const { unavailable } = vi.hoisted(() => ({
@@ -48,6 +52,9 @@ vi.mock('../providers/cursor/cursor-auth', () => ({
 vi.mock('../providers/zcode/zcode-usage-fetcher', () => ({
   fetchZcodeRateLimits: unavailable('zcode')
 }))
+vi.mock('../providers/antigravity/antigravity-usage-fetcher', () => ({
+  fetchAntigravityRateLimits: unavailable('antigravity')
+}))
 vi.mock('../providers/muse/muse-usage-fetcher', () => ({
   fetchMuseRateLimits: unavailable('muse')
 }))
@@ -58,6 +65,14 @@ vi.mock('../../minimax/minimax-api-key-store', () => ({ hasMiniMaxApiKey: async 
 vi.mock('../../zcode/zcode-plan-api-key-store', () => ({ hasZcodePlanApiKey: async () => false }))
 
 const start = Date.parse('2026-11-22T12:00:00Z')
+
+class TestRateLimitService extends RateLimitService {
+  readAntigravityAccounts(
+    recorder: AntigravityAccountUsageRecorder
+  ): Promise<AntigravityUsageReadStart | null> {
+    return this.beginAntigravityAccountRead(recorder)
+  }
+}
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -144,6 +159,77 @@ it('publishes local usage without a window activation and limits repeated owner 
   } finally {
     service.stop()
   }
+})
+
+it('does not restore an account snapshot invalidated while its background read was pending', async () => {
+  const service = new TestRateLimitService()
+  const entered = Promise.withResolvers<void>()
+  const pending = Promise.withResolvers<AntigravityUsageReadStart>()
+  const recorder: AntigravityAccountUsageRecorder = {
+    begin: () => {
+      entered.resolve()
+      return pending.promise
+    },
+    finish: async () => ({ switched: true })
+  }
+
+  const reading = service.readAntigravityAccounts(recorder)
+  await entered.promise
+  service.invalidateAntigravityCredentialState()
+  pending.resolve({
+    login: null,
+    accounts: [
+      { accountId: 'stale-account', email: 'stale@example.invalid', active: true, rateLimits: null }
+    ]
+  })
+  await reading
+
+  expect((await service.getState()).antigravityAccounts).toEqual([])
+})
+
+it('retries account attribution after discarding a reading that crossed a login change', async () => {
+  const service = new RateLimitService()
+  let begins = 0
+  let finishes = 0
+  service.setAntigravityAccountUsageRecorder({
+    begin: async () => {
+      begins += 1
+      return {
+        login: { key: 'current-login', accountId: 'current-account', email: 'agy@example.invalid' },
+        accounts: []
+      }
+    },
+    finish: async () => {
+      finishes += 1
+      return finishes === 1
+        ? { switched: true }
+        : {
+            switched: false,
+            account: { id: 'current-account', email: 'agy@example.invalid' },
+            accounts: [
+              {
+                accountId: 'current-account',
+                email: 'agy@example.invalid',
+                active: true,
+                rateLimits: null
+              }
+            ]
+          }
+    }
+  })
+
+  await service.refresh()
+
+  expect(begins).toBe(2)
+  expect(finishes).toBe(2)
+  expect((await service.getState()).antigravityAccounts).toEqual([
+    {
+      accountId: 'current-account',
+      email: 'agy@example.invalid',
+      active: true,
+      rateLimits: null
+    }
+  ])
 })
 
 it('preserves a Codex reading when its home becomes gated during a full read', async () => {
