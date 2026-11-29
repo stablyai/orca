@@ -46,7 +46,6 @@ function prActionsIdentity(cfg: PrActionsEngineConfig): string {
   return `${cfg.prNumber}:${repo}`
 }
 
-// Every write ticks as it starts and buzzes an error when it fails; only a merge buzzes success.
 export class PrActionsEngine {
   private cfg: PrActionsEngineConfig
   private identity: string
@@ -127,7 +126,7 @@ export class PrActionsEngine {
     }
   }
 
-  // A write starts: it owns the busy state, clears the last error and ticks.
+  // A write starts: it owns the busy state, clears the last error and ticks (a reviewer pick ticks in its row, so it skips this); failures buzz in settle.
   private begin(key: PrActionBusyKey): void {
     this.setBusy(key)
     this.setError(null)
@@ -270,11 +269,11 @@ export class PrActionsEngine {
   }
 
   async requestReviewer(login: string): Promise<void> {
-    const cfg = this.cfg
-    const identity = this.identity
+    const { cfg, identity } = this
     const field = this.reviewerField(login)
     const seq = field.begin(true)
-    this.begin({ kind: 'reviewer', login })
+    this.setBusy({ kind: 'reviewer', login })
+    this.setError(null)
     try {
       const outcome = await cfg.mutations.requestReviewers({
         prNumber: cfg.prNumber,

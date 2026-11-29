@@ -51,12 +51,14 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
   )
   const cancelled = checks.filter((check) => checkOutcome(check) === 'cancelled')
   const { hostCapabilities } = useHostProtocolGates()
+  // A host too old to start agents gets no Fix buttons (nor their agent lookup); one quiet line at the end says why.
+  const canFix = tab.triage.availability !== 'update-required'
   const fixAgent = useMobileLaunchAgentLabel({
     client: tab.client,
     worktreeId: tab.worktreeId,
     hostCapabilities,
     actionId: 'fixChecks',
-    enabled: failing.length + cancelled.length > 0
+    enabled: canFix && failing.length + cancelled.length > 0
   })
   const fixLabel = fixAgent
     ? t('pullRequest.screens.fixWith', 'Fix with {{agent}}', { agent: fixAgent })
@@ -90,8 +92,6 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
     }
   }
   const notice = tab.triage.noticeFor('fix-checks')
-  // A host too old to start agents gets no Fix buttons; one quiet line at the end says why.
-  const canFix = tab.triage.availability !== 'update-required'
   // The host reruns every failed check at once, so that is one action for the screen, not one per row.
   const rerunnable = [...failing, ...cancelled].some(isBrokenCheck)
 

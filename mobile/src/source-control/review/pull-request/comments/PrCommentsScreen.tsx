@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, ScrollView, Text, View, type HostInstance } from 'react-native'
 import { Bot, ListFilter, MessageCircle } from 'lucide-react-native'
 import { pressedStyle, spacing, type } from '../../../../theme/mobile-theme'
@@ -55,16 +55,16 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   const filterRef = useRef<HostInstance>(null)
   const [showResolved, setShowResolved] = useState(false)
   const [resolvedLimit, setResolvedLimit] = useState(COMMENT_PAGE)
-  // The thread pushes over the list like every drill-in; it keeps its id while it slides away.
+  // A thread or comment pushes over the list like every drill-in; it keeps its id while it slides away.
   const threadPager = useOptionPager<'thread'>()
   const [openThreadId, setOpenThreadId] = useState<string | null>(null)
   const [focusReply, setFocusReply] = useState(false)
   const keyboardHeight = useKeyboardOcclusion()
   const [limit, setLimit] = useState(COMMENT_PAGE)
   const threadShown = threadPager.page !== null && openThreadId !== null
-  // A failed refresh leaves no details: drop the thread so the list's error and Retry show.
+  // A failed refresh leaves no details: drop the thread before paint so the list's error and Retry show.
   const { forget } = threadPager
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (details === null) {
       forget()
       setOpenThreadId(null)
@@ -95,16 +95,16 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   const hasBotFindings = unresolved.some((group) =>
     isBotPRComment(getPRCommentGroupRoot(group), tab.botAuthorOverrides)
   )
+  // A host too old to start agents offers no Ask; the footnote at the end says why.
+  const canAsk = tab.triage.availability !== 'update-required'
   const askAgent = useMobileLaunchAgentLabel({
     client: tab.client,
     worktreeId: tab.worktreeId,
     hostCapabilities,
     actionId: 'resolveComments',
-    enabled: hasBotFindings
+    enabled: hasBotFindings && canAsk
   })
   const askNotice = tab.triage.noticeFor('resolve-comments')
-  // A host too old to start agents offers no Ask; the footnote at the end says why.
-  const canAsk = tab.triage.availability !== 'update-required'
   // One bot finding per launch, through desktop's own Resolve comments prompt.
   const askToFix = (group: PRCommentGroup): PrAskToFix | undefined =>
     data && canAsk
@@ -129,10 +129,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   const openThread =
     openThreadId === null
       ? null
-      : (groups.find(
-          (group): group is Extract<PRCommentGroup, { kind: 'thread' }> =>
-            group.kind === 'thread' && group.threadId === openThreadId
-        ) ?? null)
+      : (groups.find((group) => getPRCommentGroupId(group) === openThreadId) ?? null)
   const row = (group: PRCommentGroup) => (
     <PrThreadRow
       key={getPRCommentGroupId(group)}
@@ -141,15 +138,11 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
       botAuthorOverrides={tab.botAuthorOverrides}
       now={now}
       onOpenFile={onOpenFile}
-      onOpenThread={
-        group.kind === 'thread'
-          ? (focus) => {
-              setFocusReply(focus)
-              setOpenThreadId(group.threadId)
-              threadPager.open('thread')
-            }
-          : undefined
-      }
+      onOpenThread={(focus) => {
+        setFocusReply(focus)
+        setOpenThreadId(getPRCommentGroupId(group))
+        threadPager.open('thread')
+      }}
       askToFix={askToFix(group)}
     />
   )
@@ -184,8 +177,8 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
         />
       }
       footer={
-        canComment && data ? (
-          // The box sits outside the scroll view, so it lifts itself over the keyboard.
+        (canComment && data) || commentActions.error ? (
+          // Outside the scroll view, so it lifts over the keyboard and a failed write shows even on an empty list.
           <View
             style={[
               styles.composerBar,
@@ -194,16 +187,19 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
                 : { paddingBottom: Math.max(bottomInset, spacing.md) }
             ]}
           >
-            <PRCommentComposer
-              placeholder={t('pullRequest.screens.commentOnPr', 'Comment on #{{number}}…', {
-                number: data.pr.number
-              })}
-              submitLabel={t('pullRequest.commentsSection.comment', 'Comment')}
-              submitting={commentActions.isRootBusy}
-              draftKey={commentActions.draftKey(null)}
-              onSubmit={commentActions.addRootComment}
-              inline
-            />
+            {commentActions.error ? <Text style={styles.error}>{commentActions.error}</Text> : null}
+            {canComment && data ? (
+              <PRCommentComposer
+                placeholder={t('pullRequest.screens.commentOnPr', 'Comment on #{{number}}…', {
+                  number: data.pr.number
+                })}
+                submitLabel={t('pullRequest.commentsSection.comment', 'Comment')}
+                submitting={commentActions.isRootBusy}
+                draftKey={commentActions.draftKey(null)}
+                onSubmit={commentActions.addRootComment}
+                inline
+              />
+            ) : null}
           </View>
         ) : null
       }
@@ -274,9 +270,6 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
                 errorStyle={canAsk ? styles.error : styles.footnote}
               />
             </View>
-          ) : null}
-          {commentActions.error ? (
-            <Text style={[styles.error, styles.inset]}>{commentActions.error}</Text>
           ) : null}
         </ScrollView>
       )}
@@ -364,7 +357,6 @@ function isResolvedGroup(group: PRCommentGroup): boolean {
 const stylesSheet = themedStyleSheet((colors) => ({
   layer: { flex: 1 },
   content: { paddingBottom: spacing.lg },
-  inset: { paddingHorizontal: spacing.lg },
   error: { ...type.footnote, color: colors.statusRed },
   // A host that can't start agents: a quiet fact at the list's end, not an error.
   footnote: { ...type.footnote, color: colors.textMuted },
@@ -372,6 +364,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   notice: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
   showMore: { ...type.buttonCompact, color: colors.textPrimary, textAlign: 'center' },
   composerBar: {
+    gap: spacing.sm,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
     backgroundColor: colors.bgBase

@@ -1,5 +1,8 @@
 import { ScrollView, Text, View } from 'react-native'
-import type { PRCommentGroup } from '../../../../../../src/shared/source-control/review-comments/pr-comment-groups'
+import {
+  getPRCommentGroupRoot,
+  type PRCommentGroup
+} from '../../../../../../src/shared/source-control/review-comments/pr-comment-groups'
 import { threadDiffLines } from '../../../../../../src/shared/github/comments/pr-comment-diff-hunk'
 import { spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -36,7 +39,8 @@ export function PrThreadScreen({
   backLabel,
   bottomInset
 }: {
-  thread: Extract<PRCommentGroup, { kind: 'thread' }> | null
+  /** A review thread, or a conversation comment read in full (no replies, no reply box). */
+  thread: PRCommentGroup | null
   actions?: PrThreadActions
   /** The last reply/resolve failure; the list that also shows it sits under this screen. */
   error: string | null
@@ -68,14 +72,19 @@ export function PrThreadScreen({
       </ScreenFrame>
     )
   }
-  const { root, replies } = thread
+  const root = getPRCommentGroupRoot(thread)
+  const replies = thread.kind === 'thread' ? thread.replies : []
   const messages = [root, ...replies]
   const location = prCommentLocation(root)
   const filePath = root.path
   const canResolve = actions !== undefined && isResolvableComment(root)
   return (
     <ScreenFrame
-      title={t('pullRequest.screens.thread', 'Thread')}
+      title={
+        thread.kind === 'thread'
+          ? t('pullRequest.screens.thread', 'Thread')
+          : t('pullRequest.screens.comment', 'Comment')
+      }
       subtitle={
         messages.length === 1
           ? t('pullRequest.screens.threadSubtitle_one', '{{author}} · {{count}} message', {
@@ -103,7 +112,7 @@ export function PrThreadScreen({
         ) : undefined
       }
       footer={
-        actions ? (
+        actions && thread.kind === 'thread' ? (
           <View
             style={[
               styles.composerBar,
