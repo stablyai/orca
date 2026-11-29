@@ -94,14 +94,14 @@ export function useBots(enabled = true): readonly Bot[] {
 /** The bots' and groups' homes: the store's, and each away server's kept homes. Other folder
  * workspaces' writes (activity, unread) keep this identity. */
 export function useBotHomeWorkspaces(
-  bots: readonly BotHomeOwner[],
+  bots: readonly Bot[],
   groups: readonly BotHomeOwner[]
 ): readonly FolderWorkspace[] {
   const selectHomes = useMemo(() => createBotHomesSelector([...bots, ...groups]), [bots, groups])
   const homes = useAppStore(useShallow(selectHomes))
   // The listed hosts change when a server is first listed from its kept read.
   const hostIds = useSyncExternalStore(subscribe, readBotHostIds, readBotHostIds)
-  return useMemo(() => withKeptBotHomes(homes, hostIds), [homes, hostIds])
+  return useMemo(() => withKeptBotHomes(homes, hostIds, bots), [homes, hostIds, bots])
 }
 
 const NO_FOLDERS: readonly FolderWorkspace[] = []

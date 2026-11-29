@@ -34,6 +34,7 @@ import { retainListedBotGroupHosts } from './bot-group-catalog-snapshot'
 import { emitBotsChangedWindowEvent } from './bots-changed-window-event'
 import { noteBotHostCameBack } from './bot-host-link-read'
 import type { SharedBotHostView } from '../../../shared/bots/shared-bot-hosts'
+import { sharedBotPlaceholder } from './shared-bot-placeholder'
 import {
   readSharedBotHosts,
   sharedBotHostsHydrated,
@@ -93,7 +94,8 @@ export function computeBotHostListing(
   for (const shared of input.sharedBotHosts) {
     hosts.push({
       hostId: toRuntimeExecutionHostId(shared.environmentId),
-      state: shared.link === 'live' ? 'live' : shared.accepting ? 'connecting' : 'offline'
+      state: shared.link === 'live' ? 'live' : shared.accepting ? 'connecting' : 'offline',
+      placeholder: sharedBotPlaceholder(shared)
     })
   }
   return { hosts, updateNeeded }

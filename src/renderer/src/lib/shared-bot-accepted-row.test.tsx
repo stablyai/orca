@@ -1,0 +1,244 @@
+// @vitest-environment happy-dom
+// A shared agent's row from the moment Accept lands, through the window's real wiring: main's published
+// state → the shared host catalog → the bot host listing → the Bots section's entries.
+import { act, cleanup, render } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Bot } from '../../../shared/bot-types'
+import type { SharedBotHostsState, SharedBotHostView } from '../../../shared/bots/shared-bot-hosts'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
+import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { getHostKeyedBotSidebarEntries } from '@/components/bots/bot-sidebar-entry-keys'
+import { SharedBotPendingPage } from '@/components/bots/SharedBotPendingPage'
+import {
+  publishBots,
+  readBotHostIds,
+  readBots,
+  readHostBots,
+  setBotHostListing
+} from './bot-catalog-snapshot'
+import { readBotHostDown } from './bot-host-views'
+import { withKeptBotHomes } from './bot-host-kept-homes'
+import { installBotHostListing } from './bot-host-listing'
+import { endSharedBotPendingOpen, rememberSharedBotOpen } from './shared-bot-pending-open'
+
+const HOST = toRuntimeExecutionHostId('shared-env')
+const ACCEPTED_AT = 10_000
+
+// What main publishes once the cloud took Accept (202 queued; shared-bot-hosts-accept.test.ts): the
+// invite is gone, and the agent is listed in its place, connecting.
+const accepted: SharedBotHostView = {
+  environmentId: 'shared-env',
+  shareId: 'share-1',
+  botId: 'bot-1',
+  botName: 'Ivy',
+  ownerName: 'Jinwoo Hong',
+  link: 'unpaired',
+  accepting: true,
+  placedAt: ACCEPTED_AT,
+  agentCard: { mascot: 'H1' },
+  holds: false,
+  held: []
+}
+
+function bot(id: string, overrides: Partial<Bot> = {}): Bot {
+  return {
+    id,
+    name: id,
+    hostId: LOCAL_EXECUTION_HOST_ID,
+    folder: id,
+    folderWorkspaceId: `fw-${id}`,
+    agent: 'claude',
+    avatar: null,
+    paused: false,
+    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+    members: [],
+    slack: null,
+    linear: null,
+    github: null,
+    chatSessionId: null,
+    createdAt: 1,
+    updatedAt: 1,
+    ...overrides
+  }
+}
+
+// The teammate's own agents, made before the Accept.
+const own = [bot('mine-a', { createdAt: 5_000 }), bot('mine-b', { createdAt: 6_000 })]
+const ownHomes: FolderWorkspace[] = own.map((entry) => ({
+  id: entry.folderWorkspaceId,
+  name: entry.name,
+  folderPath: `/bots/${entry.folder}`,
+  executionHostId: LOCAL_EXECUTION_HOST_ID,
+  projectGroupId: 'bots',
+  sortOrder: 0,
+  linkedTask: null,
+  comment: '',
+  isArchived: false,
+  isUnread: false,
+  isPinned: false,
+  lastActivityAt: 0,
+  createdAt: 0,
+  updatedAt: 0
+}))
+// The host's own listing of the agent: its real home, made long before the share.
+const hostIvy = bot('bot-1', { name: 'Ivy', folderWorkspaceId: 'fw-host-ivy', createdAt: 1 })
+const ANSWER = { threadReplies: false, webhooks: undefined }
+
+const store = {
+  getState: () => ({
+    runtimeEnvironments: [],
+    runtimeEnvironmentCatalogHydrated: true,
+    folderWorkspaces: ownHomes,
+    runtimeStatusByEnvironmentId: new Map()
+  }),
+  subscribe: () => () => {}
+}
+
+let publish: (state: SharedBotHostsState) => void = () => {}
+const stops: (() => void)[] = []
+
+/** The Bots section's rows as the sidebar lists them: key, name and home. */
+function rows(): { key: string; name: string; home: string }[] {
+  const bots = readBots()
+  return getHostKeyedBotSidebarEntries(
+    bots,
+    [],
+    withKeptBotHomes(ownHomes, readBotHostIds(), bots)
+  ).flatMap((entry) =>
+    entry.kind === 'bot' ? [{ key: entry.id, name: entry.bot.name, home: entry.home.id }] : []
+  )
+}
+
+async function mainPublishes(state: SharedBotHostsState): Promise<void> {
+  await act(async () => publish(state))
+}
+
+beforeEach(async () => {
+  const saved = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    get length() {
+      return saved.size
+    },
+    key: (index: number) => [...saved.keys()][index] ?? null,
+    getItem: (key: string) => saved.get(key) ?? null,
+    setItem: (key: string, value: string) => saved.set(key, value),
+    removeItem: (key: string) => saved.delete(key)
+  })
+  Reflect.set(window, 'api', {
+    sharedBotHosts: {
+      list: async () => ({ hosts: [], sharing: true, requests: [] }),
+      onChanged: (listener: typeof publish) => {
+        publish = listener
+        return () => {}
+      }
+    }
+  })
+  await act(async () => {
+    stops.push(installSharedBotHostCatalog())
+  })
+  stops.push(installBotHostListing(store, false))
+  publishBots(own, ANSWER)
+})
+
+afterEach(() => {
+  cleanup()
+  endSharedBotPendingOpen()
+  stops.splice(0).forEach((stop) => stop())
+  setBotHostListing({
+    hosts: [{ hostId: LOCAL_EXECUTION_HOST_ID, state: 'live' }],
+    updateNeeded: []
+  })
+  publishBots([], ANSWER)
+  Reflect.deleteProperty(window, 'api')
+  vi.unstubAllGlobals()
+})
+
+describe('a shared agent right after Accept', () => {
+  it('is listed at once from the share, connecting, in the invite’s place above the own agents', async () => {
+    await mainPublishes({ hosts: [accepted], sharing: true, requests: [] })
+    expect(readBotHostDown(HOST)).toBe('connecting')
+    expect(rows().map((row) => row.key)).toEqual([`${HOST}/bot-1`, 'local/mine-b', 'local/mine-a'])
+    expect(readHostBots(HOST)).toEqual([
+      expect.objectContaining({ id: 'bot-1', name: 'Ivy', hostId: HOST, avatar: 'mascot:H1' })
+    ])
+  })
+
+  it('is replaced in place by the host’s own row: one row, same key, same slot', async () => {
+    await mainPublishes({ hosts: [accepted], sharing: true, requests: [] })
+    const before = rows()
+    await mainPublishes({
+      hosts: [{ ...accepted, link: 'live', accepting: false }],
+      sharing: true,
+      requests: []
+    })
+    publishBots([hostIvy], ANSWER, HOST)
+    const after = rows()
+    expect(after.map((row) => row.key)).toEqual(before.map((row) => row.key))
+    expect(after.filter((row) => row.key === `${HOST}/bot-1`)).toEqual([
+      // Its home is the host's, listed before the host's workspace list loads.
+      { key: `${HOST}/bot-1`, name: 'Ivy', home: 'fw-host-ivy' }
+    ])
+  })
+
+  it('keeps no place it was never given: a share accepted before sorts as its bot was made', async () => {
+    await mainPublishes({
+      hosts: [{ ...accepted, placedAt: undefined, link: 'live', accepting: false }],
+      sharing: true,
+      requests: []
+    })
+    publishBots([hostIvy], ANSWER, HOST)
+    expect(rows().map((row) => row.key)).toEqual(['local/mine-b', 'local/mine-a', `${HOST}/bot-1`])
+  })
+
+  it('shows as offline when the host can’t be reached', async () => {
+    await mainPublishes({
+      hosts: [{ ...accepted, link: 'offline', accepting: false }],
+      sharing: true,
+      requests: []
+    })
+    expect(readBotHostDown(HOST)).toBe('offline')
+    expect(rows()[0]).toEqual(expect.objectContaining({ key: `${HOST}/bot-1`, name: 'Ivy' }))
+  })
+
+  it('leaves the owner’s own agents exactly as they were', async () => {
+    const ownRows = rows()
+    const ownList = readHostBots(LOCAL_EXECUTION_HOST_ID)
+    await mainPublishes({ hosts: [accepted], sharing: true, requests: [] })
+    expect(readHostBots(LOCAL_EXECUTION_HOST_ID)).toBe(ownList)
+    expect(rows().filter((row) => row.key.startsWith('local/'))).toEqual(ownRows)
+    expect(JSON.stringify(rows().slice(1))).toBe(JSON.stringify(ownRows))
+  })
+})
+
+describe('a click on it while it connects', () => {
+  it('shows the chat’s loading cue, then opens the host’s own listing once it lands', async () => {
+    await mainPublishes({ hosts: [accepted], sharing: true, requests: [] })
+    const opened: Bot[] = []
+    const open = vi.fn(async (listed: Bot) => {
+      opened.push(listed)
+      return true
+    })
+    const { container } = render(<SharedBotPendingPage />)
+    act(() => {
+      expect(rememberSharedBotOpen(readHostBots(HOST)[0], open)).toBe(true)
+    })
+    expect(container.querySelector('[data-native-chat-loading-cue]')).not.toBeNull()
+    expect(open).not.toHaveBeenCalled()
+    await mainPublishes({
+      hosts: [{ ...accepted, link: 'live', accepting: false }],
+      sharing: true,
+      requests: []
+    })
+    await act(async () => publishBots([hostIvy], ANSWER, HOST))
+    expect(opened.map((entry) => entry.folderWorkspaceId)).toEqual(['fw-host-ivy'])
+    expect(container.querySelector('[data-shared-bot-pending-page]')).toBeNull()
+  })
+
+  it('never waits on the owner’s own agents: they open as they always did', () => {
+    expect(rememberSharedBotOpen(own[0], vi.fn())).toBe(false)
+  })
+})

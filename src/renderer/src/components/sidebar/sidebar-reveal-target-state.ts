@@ -77,7 +77,7 @@ function ownerEntries(
       : getHostKeyedBotSidebarEntries(
           bots,
           groups,
-          withKeptBotHomes(folderWorkspaces, hostIds)
+          withKeptBotHomes(folderWorkspaces, hostIds, bots)
         ).map((entry) => ({
           kind: entry.kind,
           entryKey: entry.id,

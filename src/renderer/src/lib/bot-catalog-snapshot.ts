@@ -233,8 +233,8 @@ function sameEntryFacts(a: readonly unknown[], b: readonly unknown[]): boolean {
 }
 
 export type BotHostListing = {
-  /** Listed hosts in sidebar order, each live or offline. */
-  hosts: readonly { hostId: ExecutionHostId; state: BotHostState }[]
+  /** Listed hosts in sidebar order, each live or offline; a shared agent's with its share's row. */
+  hosts: readonly { hostId: ExecutionHostId; state: BotHostState; placeholder?: Bot }[]
   updateNeeded: readonly ExecutionHostId[]
 }
 
@@ -252,7 +252,7 @@ export function setBotHostListing(next: BotHostListing): ExecutionHostId[] {
     next.updateNeeded.some((id, index) => id !== updateNeeded[index])
   const becameLive: ExecutionHostId[] = []
   const nextHosts = new Map<ExecutionHostId, BotHostEntry>()
-  for (const { hostId, state } of next.hosts) {
+  for (const { hostId, state, placeholder } of next.hosts) {
     const previous = hosts.get(hostId)
     if (previous?.state !== state) {
       changed = true
@@ -261,6 +261,11 @@ export function setBotHostListing(next: BotHostListing): ExecutionHostId[] {
       }
     }
     const entry = previous ?? startingEntry(hostId, state)
+    // A shared agent nothing was read or kept for yet shows its share's own row until its host answers.
+    if (placeholder && entry.listed === 'pending' && entry.bots.length === 0) {
+      entry.bots = stamp(hostId, [placeholder])
+      changed = true
+    }
     entry.state = state
     nextHosts.set(hostId, entry)
   }

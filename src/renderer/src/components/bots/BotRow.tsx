@@ -5,7 +5,12 @@ import { toast } from 'sonner'
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useTranslate } from '@/i18n/use-translate'
-import { openBotHome, updateBot } from '@/lib/bot-catalog'
+import { openBotHome, openBotHomeTab, updateBot } from '@/lib/bot-catalog'
+import {
+  endSharedBotPendingOpen,
+  rememberSharedBotOpen,
+  useSharedBotPendingOpen
+} from '@/lib/shared-bot-pending-open'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
 import { cn } from '@/lib/class-names'
@@ -67,6 +72,8 @@ export function BotRow({
   const upNextNew = useBotUpNextUnseen(bot)
   const age = offline ? null : botRowLineAge(line, now)
   const shareLine = useBotShareLine(bot)
+  const pendingOpen = useSharedBotPendingOpen()
+  const opening = pendingOpen?.hostId === bot.hostId && pendingOpen.botId === bot.id
   // A teammate's agent: its owner's computer runs it, named by the share mark, and only the owner manages it.
   const shared = useSharedBotHostOf(bot.hostId) !== null
   const hostPill = hostLabel && !shared ? <BotRowHostIcon label={hostLabel} /> : null
@@ -99,7 +106,7 @@ export function BotRow({
         status={offline ? null : status}
         stopTip={!offline && limit ? usageLimitStopTip(t, limit.stop) : null}
         isUnread={isUnread}
-        isActive={isActive}
+        isActive={isActive || opening}
         expanded={fold ? !fold.folded : undefined}
         dimmed={bot.paused || offline}
         actionsDisabled={offline || shared}
@@ -209,7 +216,9 @@ export function BotRow({
 
 /** Opens the bot's home as clicking its sidebar row does; false when its home can't open yet. */
 export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
-  if (!openBotHome(bot)) {
+  endSharedBotPendingOpen()
+  // A shared agent its host hasn't listed has no home to open yet: it opens once listed.
+  if (!openBotHome(bot) && !rememberSharedBotOpen(bot, (listed) => openBotHomeTab(listed))) {
     return false
   }
   onOpened()

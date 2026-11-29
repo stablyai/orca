@@ -87,6 +87,9 @@ const SharedBotHostEntry = lazyZodSchema(() =>
     pendingResume: z.object({ token: Text, hash: Text, reqId: Text }).optional(),
     resume: ResumeCredential.optional(),
     acceptedAt: z.number().int().nonnegative().optional(),
+    // When Accept on this computer put its row in the sidebar: it sorts there as a bot made then.
+    // Absent on a share accepted before, or on another device, which keeps its old order.
+    placedAt: z.number().int().nonnegative().optional(),
     // The home an older build kept on this computer; removed at startup (shared-bot-home-cleanup.ts).
     homeWorkspaceId: Text.optional(),
     status: KeptStatus.optional(),
