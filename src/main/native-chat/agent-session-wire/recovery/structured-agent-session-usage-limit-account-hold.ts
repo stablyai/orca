@@ -20,6 +20,10 @@ import {
 } from './structured-agent-session-usage-limit-relaunch'
 import { isAccountHoldSchedulable } from './structured-agent-session-usage-limit-account-schedule'
 import {
+  cutOnHitAccount,
+  UsageLimitHitAccounts
+} from './structured-agent-session-usage-limit-hit-account'
+import {
   UsageLimitSavedAccountResets,
   type UsageLimitSavedAccountMove
 } from './structured-agent-session-usage-limit-saved-accounts'
@@ -28,6 +32,7 @@ import {
   accountSwitchRoom
 } from './structured-agent-session-usage-limit-account-cache'
 import {
+  accountHoldReady,
   accountHoldVerdict,
   type UsageLimitAccountHold
 } from './structured-agent-session-usage-limit-account-verdict'
@@ -53,15 +58,14 @@ type MovedSince = {
   label?: string
 } & Partial<UsageLimitSavedAccountMove>
 
-const GRACE_MS = 15_000
-const UNKNOWN_RESET_ASK_MS = 10 * 60_000
-
 export class UsageLimitAccountHolds {
   private readonly holds = new Map<string, UsageLimitAccountHold>()
   private readonly scopes = new Map<string, UsageLimitAccountScope | undefined>()
   private readonly bindings = new Map<string, UsageLimitAttributionBinding>()
   private readonly providers = new Map<string, string>()
   private readonly movedSince = new Map<string, MovedSince>()
+  /** See UsageLimitHitAccounts; read by a thread naming the chat's limit. */
+  readonly hitAccounts = new UsageLimitHitAccounts()
   private readonly savedAccounts = new UsageLimitSavedAccountResets()
   private readonly relaunched = new UsageLimitRelaunchedCuts()
   private launchHomes = new Map<string, Promise<AgentSessionAccountHome | null>>()
@@ -96,6 +100,11 @@ export class UsageLimitAccountHolds {
     let movedTo: AgentSessionAccountHome | null = null
     let savedMove: UsageLimitSavedAccountMove | null = null
     let relaunchedOn: AgentSessionAccountHome | null = null
+    // A failed resolution proves nothing; WSL resolves no launch home here.
+    let onHit =
+      !!record &&
+      record.location.wslDistro !== null &&
+      cutOnHitAccount({ hit, movedTo, ownHome: record.accountHome, selectedAccountId: undefined })
     if (record) {
       this.savedAccounts.note(record.provider, hit.accountId, limited.resetsAt)
     }
@@ -123,6 +132,14 @@ export class UsageLimitAccountHolds {
             : null
         movedTo = savedMove ? home : movedTo
         relaunchedOn = hit?.relaunched ? home : null
+        const selectedAccountId = host.usageLimitAutoContinue?.launchAccountId?.(record)
+        onHit = cutOnHitAccount({
+          hit,
+          movedTo,
+          home,
+          ownHome: record.accountHome,
+          selectedAccountId
+        })
         const path = agentSessionAccountHomePath(home)
         if (read && home && path) {
           const key = JSON.stringify([binding.witness, record.provider, path])
@@ -136,6 +153,7 @@ export class UsageLimitAccountHolds {
         }
       }
     } catch {
+      onHit = false
       // No attributable account this pass: the cut's own reset and any hold already seen decide.
     }
     if (record && !this.bindingHolds(id, host, binding)) {
@@ -146,6 +164,7 @@ export class UsageLimitAccountHolds {
     if (record) {
       this.providers.set(id, record.provider)
     }
+    this.hitAccounts.note(id, onHit ? hit.cut : null, binding)
     const since = this.movedSince.get(id)
     if (!movedTo) {
       this.movedSince.delete(id)
@@ -192,6 +211,7 @@ export class UsageLimitAccountHolds {
     if (!holds) {
       this.scopes.delete(id)
       this.bindings.delete(id)
+      this.hitAccounts.forget(id)
       this.relaunched.forget(id)
     }
     return holds
@@ -206,6 +226,7 @@ export class UsageLimitAccountHolds {
       }
     }
     this.relaunched.retain(shown)
+    this.hitAccounts.retain(shown)
   }
 
   clear(): void {
@@ -214,6 +235,7 @@ export class UsageLimitAccountHolds {
     this.bindings.clear()
     this.providers.clear()
     this.movedSince.clear()
+    this.hitAccounts.clear()
     this.savedAccounts.clear()
     this.relaunched.clear()
     this.beginPass()
@@ -294,25 +316,7 @@ export class UsageLimitAccountHolds {
     now: number,
     notBefore = 0
   ): boolean {
-    const hold = this.verdict(id, cut, now)
-    const [record, scope] = [this.holds.get(id), this.scopes.get(id)]
-    if (hold.awaitingRoom) {
-      return false
-    }
-    if (hold.unknownReset) {
-      // The poller may be idle (unfocused, no viewer), and only a reading with room ends this.
-      scope?.account?.refresh(UNKNOWN_RESET_ASK_MS)
-      return false
-    }
-    if (now < Math.max(hold.resetsAt + (hold.releasedByRoom ? 0 : GRACE_MS), notBefore)) {
-      return false
-    }
-    const refresh = scope?.account?.refresh ?? scope?.bootstrap
-    if (hold.awaitingReading && record && refresh && record.refreshedFor !== hold.resetsAt) {
-      if (refresh()) {
-        record.refreshedFor = hold.resetsAt
-      }
-    }
-    return !hold.awaitingReading
+    const verdict = this.verdict(id, cut, now)
+    return accountHoldReady(verdict, this.holds.get(id), this.scopes.get(id), now, notBefore)
   }
 }

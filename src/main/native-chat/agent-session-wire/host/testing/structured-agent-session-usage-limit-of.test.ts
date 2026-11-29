@@ -35,7 +35,13 @@ it("reads a tabless chat's usage limit after an idle close, once the sweep reads
   await appendUsageLimitedTurn(journal, { fence, resetsAt: RESET })
   host.collaboratorsForTests().clientDelivery.publishStatus(SESSION)
   const agent = store.getRecord(SESSION)!.provider
-  await eventually(() => expect(usageLimitOf(host, SESSION)).toEqual({ agent, resetsAt: RESET }))
+  await eventually(() =>
+    expect(host.readStatusSummary(SESSION)?.usageLimitContinue?.resetsAt).toBe(RESET)
+  )
+  // Published, but not yet attributed to the account it hit: nothing is said.
+  expect(usageLimitOf(host, SESSION)).toBeNull()
+  await host.usageLimitContinue.tick()
+  expect(usageLimitOf(host, SESSION)).toEqual({ agent, resetsAt: RESET })
 
   await host.releaseIdleSession(SESSION, true)
   expect(host.hasSession(SESSION)).toBe(false)

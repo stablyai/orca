@@ -56,27 +56,46 @@ export function published(
  *  itself out of quota. */
 export type ChatUsageLimit = { agent: string; resetsAt: number; limitedAccount?: string }
 
-/** A chat's usage limit, with no I/O: an unloaded chat's as the sweep last read its journal (its
- *  published summary is gone once an idle close drops a tabless chat), else as published. */
+/**
+ * A chat's usage limit while it still holds where the chat would run now, with no I/O: a loaded
+ * chat's as published, an unloaded one's as the sweep last read its journal (its published summary
+ * is gone once an idle close drops a tabless chat, and stale for one with a tab). Only a cut the
+ * sweep has attributed to the account it hit counts, so nothing is said before that, after a move to
+ * another account or a relaunch, or while the account selection changed since; nor once Orca would
+ * continue before the reported reset.
+ */
 export function usageLimitOf(
   host: Pick<StructuredAgentSessionHost, 'deps' | 'hasSession' | 'readStatusSummary'> & {
-    usageLimitContinue?: Pick<StructuredAgentSessionUsageLimitContinue, 'readState' | 'peekCold'>
+    usageLimitContinue?: Pick<
+      StructuredAgentSessionUsageLimitContinue,
+      'readState' | 'peekCold' | 'heldWhereHit'
+    >
   },
   id: string
 ): ChatUsageLimit | null {
-  const cold = host.hasSession(id) ? null : (host.usageLimitContinue?.peekCold(id) ?? null)
-  if (cold) {
-    const agent = host.deps.store.getRecord(id)?.provider
-    const cut = agent ? published(host, id, cold) : undefined
-    return agent && cut ? limitOf(agent, cut) : null
+  const scheduler = host.usageLimitContinue
+  if (!scheduler) {
+    return null
   }
-  const summary = host.readStatusSummary(id)
-  return summary?.usageLimitContinue ? limitOf(summary.agent, summary.usageLimitContinue) : null
-}
-
-function limitOf(
-  agent: string,
-  { resetsAt, limitedAccount }: NonNullable<AgentSessionStatusSummary['usageLimitContinue']>
-): ChatUsageLimit {
+  let agent: string | undefined
+  let cut: AgentSessionStatusSummary['usageLimitContinue']
+  if (host.hasSession(id)) {
+    const summary = host.readStatusSummary(id)
+    agent = summary?.agent
+    cut = summary?.usageLimitContinue
+  } else {
+    const cold = scheduler.peekCold(id)
+    agent = cold ? host.deps.store.getRecord(id)?.provider : undefined
+    cut = agent ? published(host, id, cold) : undefined
+  }
+  if (
+    !agent ||
+    !cut ||
+    (cut.continueAt !== undefined && cut.continueAt < cut.resetsAt) ||
+    !scheduler.heldWhereHit(id, cut)
+  ) {
+    return null
+  }
+  const { resetsAt, limitedAccount } = cut
   return limitedAccount === undefined ? { agent, resetsAt } : { agent, resetsAt, limitedAccount }
 }

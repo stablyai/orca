@@ -12,7 +12,7 @@ import type {
   ConversationWorkersWatcher,
   ConversationWorkerView
 } from '../external-conversation-worker-view'
-import { decideThreadStatus, mayArm } from './thread-status-decide'
+import { mayArm } from './thread-status-decide'
 import {
   armedFact,
   armedLinks,
@@ -34,6 +34,7 @@ import { ThreadStatusWaits } from './thread-status-waits'
 import {
   idOf,
   threadStatusEligible,
+  decideThreadStatusNow,
   threadStatusLimitNow,
   ThreadStatusTicks,
   type ThreadStatusDeps
@@ -200,9 +201,8 @@ export class ThreadStatus implements ConversationWorkersWatcher {
       const eligible = !!current && threadStatusEligible(this.deps, current.link)
       const pendingMayHavePosted = this.waits.mayHavePosted(id, current?.fact.pending?.replyId)
       const input = { now: this.now(), fact: current?.fact, view, eligible, pendingMayHavePosted }
-      const limit = current ? threadStatusLimitNow(this.deps, current.link, view, input.now) : null
-      const decided = decideThreadStatus({ ...input, limit, held: !!current && held(current.link) })
-      return { current, decided }
+      const given = { ...input, held: !!current && held(current.link) }
+      return { current, decided: decideThreadStatusNow(this.deps, current?.link, given) }
     }
     // A saved line goes again only as a new one would: unheld, still due and still the same line.
     const unheld = decide(() => false)

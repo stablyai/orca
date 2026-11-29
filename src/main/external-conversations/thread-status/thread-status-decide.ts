@@ -36,31 +36,42 @@ export type ThreadStatusCut = { agent: string; resetsAt: number; limitedAccount?
 /** The usage limit a line names, and the time zone its reset is told in. */
 export type ThreadStatusLimit = { agent: string; resetsAt: number; timeZone: string }
 
+/** Only idle workers with nothing under them can be waiting on a usage limit. */
+export function threadStatusLimitMayHold(view: ThreadStatusView): boolean {
+  return view.activity === 'idle' && !view.helpersRunning
+}
+
+/** A reset still ahead and on the account that hit it: a switch's stand-in for an unknown reset is
+ *  past or on a moved account. */
+export function threadStatusCutUsable(
+  cut: ThreadStatusCut | null,
+  now: number
+): cut is ThreadStatusCut {
+  return !!cut && cut.resetsAt > now && cut.limitedAccount === undefined
+}
+
 /**
  * The usage limit idle workers wait on, if any: the thread's own chat's, else the soonest of its
- * running workers' when every one of them reported one. Only a reset still ahead and on the account
- * that hit it counts: a switch's stand-in for an unknown reset is past or on a moved account.
+ * running workers' when every one of them reported one.
  */
 export function threadStatusLimit(
   view: ThreadStatusView,
   bot: ThreadStatusCut | null,
   workers: readonly (ThreadStatusCut | null)[],
-  now: number,
-  timeZone: string
-): ThreadStatusLimit | null {
-  if (view.activity !== 'idle' || view.helpersRunning) {
+  now: number
+): ThreadStatusCut | null {
+  if (!threadStatusLimitMayHold(view)) {
     return null
   }
   const usable = (cut: ThreadStatusCut | null): cut is ThreadStatusCut =>
-    !!cut && cut.resetsAt > now && cut.limitedAccount === undefined
-  const chosen = usable(bot)
+    threadStatusCutUsable(cut, now)
+  return usable(bot)
     ? bot
     : workers.length > 0 && workers.every(usable)
       ? workers.reduce((a, b) =>
           b.resetsAt < a.resetsAt || (b.resetsAt === a.resetsAt && b.agent < a.agent) ? b : a
         )
       : null
-  return chosen && { agent: chosen.agent, resetsAt: chosen.resetsAt, timeZone }
 }
 
 /** `Claude reported a usage limit that resets Dec 5, 2:00 AM PST.` */

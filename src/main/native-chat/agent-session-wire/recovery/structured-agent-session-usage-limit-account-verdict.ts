@@ -23,6 +23,36 @@ export type UsageLimitAccountHold = {
 
 const GRACE_MS = 15_000
 const READING_WAIT_MS = 120_000
+const UNKNOWN_RESET_ASK_MS = 10 * 60_000
+
+/** Whether a cut is due now by its verdict: past its reset and grace, and not awaiting a reading
+ *  (asked for here, once per reset) or room. */
+export function accountHoldReady(
+  verdict: UsageLimitAccountVerdict,
+  hold: UsageLimitAccountHold | undefined,
+  scope: UsageLimitAccountScope | undefined,
+  now: number,
+  notBefore: number
+): boolean {
+  if (verdict.awaitingRoom) {
+    return false
+  }
+  if (verdict.unknownReset) {
+    // The poller may be idle (unfocused, no viewer), and only a reading with room ends this.
+    scope?.account?.refresh(UNKNOWN_RESET_ASK_MS)
+    return false
+  }
+  if (now < Math.max(verdict.resetsAt + (verdict.releasedByRoom ? 0 : GRACE_MS), notBefore)) {
+    return false
+  }
+  const refresh = scope?.account?.refresh ?? scope?.bootstrap
+  if (verdict.awaitingReading && hold && refresh && hold.refreshedFor !== verdict.resetsAt) {
+    if (refresh()) {
+      hold.refreshedFor = verdict.resetsAt
+    }
+  }
+  return !verdict.awaitingReading
+}
 
 export function accountHoldVerdict({
   cut,

@@ -6,8 +6,8 @@ import { installConversationWorkersWatcher } from '../external-conversation-work
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { usageLimitOf } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-host-background'
 import {
-  createCanonicalSessionResolver,
-  readAgentSessionRecordStore
+  conversationRecordReader,
+  createCanonicalSessionResolver
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { ThreadStatus } from './thread-status'
 import type { ThreadStatusDeps } from './thread-status-deps'
@@ -18,6 +18,9 @@ export function startThreadStatus(
   },
   seam: () => { replyTarget: (paneKey: string) => { turnId: number | null } | null } | null
 ): ThreadStatus {
+  // Kept while the store's lineage revision holds: it moves on every commit that removes a record or
+  // changes one's `/clear` pointer, so each `/clear` is walked once, not on every read.
+  let canonical: { revision: object; resolve: (sessionId: string) => string } | null = null
   const status = new ThreadStatus({
     ...deps,
     runningTurn: (paneKey) => seam()?.replyTarget(paneKey)?.turnId ?? null,
@@ -27,10 +30,17 @@ export function startThreadStatus(
       return bots !== undefined && (!bot || bot.paused)
     },
     usageLimitOf: (sessionId) => {
-      // Built afresh for each read, so a `/clear` since the last one is followed.
       const host = getStructuredAgentSessionHost()
-      const resolve = createCanonicalSessionResolver(readAgentSessionRecordStore())
-      return host ? usageLimitOf(host, resolve(sessionId)) : null
+      if (!host) {
+        return null
+      }
+      const revision = host.deps.store.lineageRevision?.()
+      if (!revision || canonical?.revision !== revision) {
+        const resolve = createCanonicalSessionResolver(conversationRecordReader(host.deps.store))
+        canonical = revision ? { revision, resolve } : null
+        return usageLimitOf(host, resolve(sessionId))
+      }
+      return usageLimitOf(host, canonical.resolve(sessionId))
     }
   })
   installSentConnectorCalls((path, body, result) => status.observed(path, body, result))

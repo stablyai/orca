@@ -5,8 +5,13 @@ import type { LeaveLinesCloud } from '../external-conversation-leave-lines'
 import type { ExternalConversationLinkStore } from '../external-conversation-links'
 import type { ConversationWorkerView } from '../external-conversation-worker-view'
 import {
+  decideThreadStatus,
+  threadStatusCutUsable,
   threadStatusLimit,
+  threadStatusLimitMayHold,
   type ThreadStatusCut,
+  type ThreadStatusDecision,
+  type ThreadStatusInput,
   type ThreadStatusLimit
 } from './thread-status-decide'
 
@@ -67,7 +72,9 @@ export function threadStatusEligible(
   )
 }
 
-/** The usage limit the thread's idle workers wait on now, read afresh for every decision. */
+/** The usage limit the thread's idle workers wait on now, read afresh for every decision: nothing
+ *  is read unless the workers are idle with nothing under them, and no worker once the thread's own
+ *  chat names one or a worker can't. */
 export function threadStatusLimitNow(
   deps: Pick<ThreadStatusDeps, 'usageLimitOf' | 'timeZone'>,
   link: Pick<ExternalConversationLink, 'sessionId'>,
@@ -75,12 +82,41 @@ export function threadStatusLimitNow(
   now: number
 ): ThreadStatusLimit | null {
   const read = deps.usageLimitOf
-  if (!view || !read) {
+  if (!view || !read || !threadStatusLimitMayHold(view)) {
     return null
   }
-  const workers = view.liveSessions.map((id) => (id === null ? null : read(id)))
-  const timeZone = deps.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
-  return threadStatusLimit(view, read(link.sessionId), workers, now, timeZone)
+  const bot = read(link.sessionId)
+  const workers: (ThreadStatusCut | null)[] = []
+  if (!threadStatusCutUsable(bot, now)) {
+    for (const id of view.liveSessions) {
+      const cut = id === null ? null : read(id)
+      workers.push(cut)
+      if (!threadStatusCutUsable(cut, now)) {
+        break
+      }
+    }
+  }
+  const chosen = threadStatusLimit(view, bot, workers, now)
+  return (
+    chosen && {
+      agent: chosen.agent,
+      resetsAt: chosen.resetsAt,
+      timeZone: deps.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+    }
+  )
+}
+
+/** The decision for a thread now; its usage limit, which only words a line, is read only for a
+ *  line that is due. */
+export function decideThreadStatusNow(
+  deps: Pick<ThreadStatusDeps, 'usageLimitOf' | 'timeZone'>,
+  link: Pick<ExternalConversationLink, 'sessionId'> | undefined,
+  input: Omit<ThreadStatusInput, 'limit' | 'view'> & { view: ConversationWorkerView | undefined }
+): ThreadStatusDecision {
+  const plain = decideThreadStatus(input)
+  const limit =
+    link && plain.kind === 'post' ? threadStatusLimitNow(deps, link, input.view, input.now) : null
+  return limit ? decideThreadStatus({ ...input, limit }) : plain
 }
 
 const TICK_MS = 60_000

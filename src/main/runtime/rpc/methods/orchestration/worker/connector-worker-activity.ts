@@ -2,6 +2,7 @@
 // run, read off the runtime's thread, then projected with the runtime's liveness evidence.
 import {
   sessionWorkerIsRunning,
+  sessionWorkerIsWorking,
   type OrchestrationSessionWorker
 } from '../../../../../../shared/orchestration-session-workers'
 import { prefetchedSessionParties } from '../../../../orchestration/addressing/session-party-reader'
@@ -34,8 +35,18 @@ export type SessionWorkerActivityFacts = Pick<
 > & {
   /** Workers it started are still open: an idle lead waiting on them still has work running. */
   helpersRunning: boolean
-  /** A running local chat worker's session; null for a terminal or remote worker. */
+  /** A running local chat worker's session, read only where every running worker of its chat is
+   *  idle with nothing under it (the only state a usage limit is named in); null otherwise, and for
+   *  a terminal or remote worker. */
   chatSessionId: string | null
+}
+
+/** A worker's facts and what its chat identity, if one is needed, is read from. */
+export type ConnectorWorkerRead = {
+  facts: SessionWorkerActivityFacts
+  local: boolean
+  dispatchId: string
+  durable: FleetDurableWorker
 }
 
 /**
@@ -92,6 +103,7 @@ export async function readConnectorWorkerActivity(
       )
     )
   }
+  const reads = new Map<SessionWorkerActivityFacts[], ConnectorWorkerRead[]>()
   for (const { fleet, chatStatusRows } of projections) {
     for (const projected of fleet.workers) {
       const durable = fleet.durable.get(projected.dispatchId)
@@ -101,30 +113,67 @@ export async function readConnectorWorkerActivity(
       }
       const worker = await withStructuredLiveness(runtime, db, projected, durable)
       const state = sessionWorkerState(worker, durable)
-      const chatSessionId = sessionWorkerIsRunning({ state })
-        ? workerChatSessionId(db, worker.dispatchId, durable)
-        : null
-      facts.push({
-        state,
-        // Only a live worker's activity is read, and only its chat's row needs the structured identity.
-        activity:
-          state === 'working'
-            ? sessionWorkerActivity(
-                worker,
-                worker.liveness.verdict === 'live' && worker.stage.activity === 'unknown'
-                  ? chatSessionId
-                  : null,
-                chatStatusRows
-              )
-            : 'unknown',
-        pendingQuestion: hasPendingQuestion(worker),
-        helpersRunning: helpersOf.has(projected.dispatchId),
+      // Only a live worker's activity is read, and only its chat's row needs the structured identity.
+      const known =
+        state === 'working' &&
+        worker.liveness.verdict === 'live' &&
+        worker.stage.activity === 'unknown'
+          ? workerChatSessionId(db, worker.dispatchId, durable)
+          : null
+      const read: ConnectorWorkerRead = {
+        facts: {
+          state,
+          activity:
+            state === 'working' ? sessionWorkerActivity(worker, known, chatStatusRows) : 'unknown',
+          pendingQuestion: hasPendingQuestion(worker),
+          helpersRunning: helpersOf.has(projected.dispatchId),
+          chatSessionId: known
+        },
         // A paired server's chat publishes its usage limit there, not here.
-        chatSessionId: worker.host.kind === 'remote' ? null : chatSessionId
-      })
+        local: worker.host.kind !== 'remote',
+        dispatchId: worker.dispatchId,
+        durable
+      }
+      facts.push(read.facts)
+      reads.set(facts, [...(reads.get(facts) ?? []), read])
     }
   }
+  for (const group of reads.values()) {
+    withChatSessions(db, group)
+  }
   return bySession
+}
+
+/**
+ * Each running worker's chat session, read only where a usage limit could be named for its chat:
+ * every running worker idle with nothing under it and none remote. One with none here (a terminal
+ * worker) leaves nothing to name, so the workers after it are not read.
+ */
+export function withChatSessions(db: OrchestrationDb, group: readonly ConnectorWorkerRead[]): void {
+  const running = group.filter(({ facts }) => sessionWorkerIsRunning(facts))
+  const idle =
+    running.length > 0 &&
+    running.every(
+      ({ facts, local }) =>
+        local &&
+        facts.state === 'working' &&
+        !sessionWorkerIsWorking(facts) &&
+        !facts.helpersRunning
+    )
+  for (const read of group) {
+    if (!idle || !sessionWorkerIsRunning(read.facts)) {
+      read.facts.chatSessionId = null
+    }
+  }
+  if (!idle) {
+    return
+  }
+  for (const { facts, dispatchId, durable } of running) {
+    facts.chatSessionId ??= workerChatSessionId(db, dispatchId, durable)
+    if (facts.chatSessionId === null) {
+      return
+    }
+  }
 }
 
 function workerChatSessionId(
