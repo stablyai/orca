@@ -92,7 +92,8 @@ function openCodeLaunchSpec(
     // 1.x cannot answer ACP questions; 2.x ignores this guard and negotiates form support.
     env: { OPENCODE_CLIENT: 'acp', OPENCODE_ENABLE_QUESTION_TOOL: 'false' },
     scrubEnvironment: (env, inherited) => scrubOpenCodeAcpEnvironment(env, inherited),
-    dialect: OPENCODE_ACP_DIALECT,
+    // OpenCode keeps forwarding a session's frames while a background shell or child can wake it.
+    dialect: { ...OPENCODE_ACP_DIALECT, reactiveWakeups: true },
     historyCatchUp: 'user-message-id',
     loginCommand: agentSessionSetupFor(row.agent)?.loginCommand ?? [],
     account: openCodeAcpAccountBinding(),
