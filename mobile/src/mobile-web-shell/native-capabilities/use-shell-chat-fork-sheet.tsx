@@ -194,7 +194,7 @@ function wireTarget(
 /** A shell page's device verbs, with the app's Fork sheet serving its own. */
 export function useShellDeviceVerbs(hostId: string, sessionId: string | null) {
   const chatFork = useShellChatForkSheet(hostId, sessionId)
-  const serveDevice = useNativeDeviceVerbs(sessionId)
+  const serveDevice = useNativeDeviceVerbs(sessionId, hostId)
   const serve = (verb: NativeDeviceVerb | typeof BRIDGE_CHAT_FORK_VERB, params: unknown) =>
     verb === BRIDGE_CHAT_FORK_VERB ? chatFork.serve(params) : serveDevice(verb, params)
   return { serve, sheet: chatFork.sheet }
