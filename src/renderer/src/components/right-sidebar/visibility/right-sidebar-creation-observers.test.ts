@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
+import { makePendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { makeRepo } from '../../worktree-jump/worktree-jump-palette-test-fixtures'
 import { selectEditorExternalWatchTargets } from '../../editor/external-changes/watching/editor-external-watch-targets'
@@ -11,11 +12,9 @@ const PRIOR = 'repo-1::/repos/repo-1/feature'
 const PLUGIN_TAB = 'plugin:test/panel'
 
 function pending(
-  patch: Record<string, unknown> = {}
+  patch: Partial<AppState['pendingWorktreeCreations'][string]> = {}
 ): AppState['pendingWorktreeCreations'] {
-  return {
-    c1: { creationId: 'c1', status: 'creating', loaderVisible: true, ...patch }
-  } as unknown as AppState['pendingWorktreeCreations']
+  return { c1: makePendingWorktreeCreation(patch) }
 }
 
 beforeEach(() => {
@@ -35,7 +34,7 @@ beforeEach(() => {
   })
 })
 
-function startCreation(patch?: Record<string, unknown>): void {
+function startCreation(patch?: Parameters<typeof pending>[0]): void {
   useAppStore.setState({ activePendingCreationId: 'c1', pendingWorktreeCreations: pending(patch) })
 }
 
@@ -57,7 +56,7 @@ describe('the prior workspace behind the creation placeholder', () => {
   it('keeps the watch snapshot across creation progress ticks', () => {
     startCreation()
     const first = selectEditorExternalWatchTargets(useAppStore.getState())
-    useAppStore.setState({ pendingWorktreeCreations: pending({ phase: 'checking-out' }) })
+    useAppStore.setState({ pendingWorktreeCreations: pending({ phase: 'fetching' }) })
     expect(selectEditorExternalWatchTargets(useAppStore.getState())).toBe(first)
   })
 

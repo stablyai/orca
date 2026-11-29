@@ -1,0 +1,359 @@
+// @vitest-environment happy-dom
+import { setImmediate } from 'node:timers/promises'
+import { Terminal } from '@xterm/headless'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
+import { useAppStore } from '@/store'
+import { showFileLinkOpenFailureToast } from '@/lib/files/open/file-link-open-failure-toast'
+import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
+import { makePendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation.test-fixture'
+import { selectRightSidebarOwnerId } from '@/lib/workspace/creation/worktree-creation-surface-state'
+import { defaultFileSearchState } from '@/store/slices/editor/search/file-search-state'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { beginPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import { worktreeWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import {
+  makeGroup,
+  makeRepo,
+  makeTerminalTab,
+  makeUnifiedTab
+} from '../../../worktree-jump/worktree-jump-palette-test-fixtures'
+import { openDetectedFilePath } from './terminal-file-open-routing'
+import { openFilePathLinkAtBufferPosition } from './terminal-file-link-hit-testing'
+
+const PRIOR = 'repo-1::/repos/repo-1/prior'
+const SOURCE = 'repo-1::/repos/repo-1/source'
+const SOURCE_ROOT = '/repos/repo-1/source'
+const FILE = `${SOURCE_ROOT}/source.md`
+const HTML = `${SOURCE_ROOT}/preview.html`
+const TERMINAL_TAB = 'source-terminal'
+
+function startCreation(creationId = 'c1'): void {
+  useAppStore.setState((state) => ({
+    activePendingCreationId: creationId,
+    pendingWorktreeCreations: {
+      ...state.pendingWorktreeCreations,
+      [creationId]: makePendingWorktreeCreation({ creationId })
+    }
+  }))
+}
+
+function linkUiState() {
+  const s = useAppStore.getState()
+  return {
+    activeView: s.activeView,
+    worktree: s.activeWorktreeId,
+    workspace: s.activeWorkspaceKey,
+    host: s.activeWorkspaceExecutionHostId,
+    creation: s.activePendingCreationId,
+    entries: s.pendingWorktreeCreations,
+    files: s.openFiles,
+    editorFocus: s.pendingEditorFocusRequest,
+    editorReveal: s.pendingEditorReveal,
+    browsers: s.browserTabsByWorktree,
+    groups: s.groupsByWorktree,
+    tabs: s.unifiedTabsByWorktree,
+    reveal: s.pendingExplorerReveal,
+    sidebarOpen: s.rightSidebarOpen,
+    sidebarRoute: s.rightSidebarRouteRequestId,
+    explorerViews: s.rightSidebarExplorerViewByWorktree,
+    searches: s.fileSearchStateByWorktree
+  }
+}
+
+function prepareLocalOpen() {
+  const statStarted = Promise.withResolvers<void>()
+  const stat = Promise.withResolvers<{ size: number; isDirectory: boolean; mtime: number }>()
+  const osStarted = Promise.withResolvers<void>()
+  const os = Promise.withResolvers<boolean>()
+  vi.stubGlobal('api', {
+    fs: {
+      stat: () => {
+        statStarted.resolve()
+        return stat.promise
+      }
+    },
+    shell: {
+      openFilePath: () => {
+        osStarted.resolve()
+        return os.promise
+      }
+    }
+  })
+  return { statStarted: statStarted.promise, stat, osStarted: osStarted.promise, os }
+}
+
+function openLink(path: string, options?: Partial<Parameters<typeof openDetectedFilePath>[3]>): void {
+  openDetectedFilePath(path, null, null, {
+    worktreeId: SOURCE,
+    worktreePath: SOURCE_ROOT,
+    runtimeEnvironmentId: null,
+    onOpenFailure: (failure) => showFileLinkOpenFailureToast(path, failure),
+    ...options
+  })
+}
+
+function seedSourceTerminal(): void {
+  const group = makeGroup(SOURCE, [TERMINAL_TAB])
+  useAppStore.setState({
+    groupsByWorktree: { [SOURCE]: [group] },
+    activeGroupIdByWorktree: { [SOURCE]: group.id },
+    tabsByWorktree: { [SOURCE]: [makeTerminalTab(TERMINAL_TAB, SOURCE, 'Terminal')] },
+    unifiedTabsByWorktree: {
+      [SOURCE]: [makeUnifiedTab(TERMINAL_TAB, SOURCE, TERMINAL_TAB, 'Terminal')]
+    }
+  })
+}
+
+beforeEach(() => {
+  useAppStore.setState(useAppStore.getInitialState(), true)
+  const repo = makeRepo()
+  useAppStore.setState({
+    activeView: 'terminal',
+    activeRepoId: repo.id,
+    activeWorktreeId: PRIOR,
+    activeWorkspaceKey: worktreeWorkspaceKey(PRIOR),
+    activeWorkspaceExecutionHostId: 'local',
+    repos: [repo],
+    worktreesByRepo: {
+      [repo.id]: [
+        makeWorktree({ id: PRIOR, repoId: repo.id, path: '/repos/repo-1/prior', hostId: 'local' }),
+        makeWorktree({ id: SOURCE, repoId: repo.id, path: SOURCE_ROOT, hostId: 'local' })
+      ]
+    },
+    rightSidebarExplorerViewByWorktree: { [PRIOR]: 'search' },
+    fileSearchStateByWorktree: { [PRIOR]: { ...defaultFileSearchState(), query: 'saved query' } }
+  })
+  vi.spyOn(toast, 'error').mockReturnValue(1)
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+describe('terminal file completions across visible worktree creation', () => {
+  it.each([
+    'creation entered',
+    'creation cancelled',
+    'creation replaced',
+    'newer link request',
+    'intentional click'
+  ])(
+    'finishes a deferred editor open under the correct owner: %s',
+    async (transition) => {
+      const io = prepareLocalOpen()
+      if (transition !== 'creation entered' && transition !== 'creation cancelled') {
+        startCreation()
+      }
+      openLink(FILE)
+      await io.statStarted
+      if (transition === 'creation entered') {
+        startCreation()
+      } else if (transition === 'creation cancelled') {
+        startCreation()
+        useAppStore.getState().removePendingWorktreeCreation('c1')
+      } else if (transition === 'creation replaced') {
+        startCreation('c2')
+      } else if (transition === 'newer link request') {
+        beginLinkOpenRequest()
+      }
+      const before = linkUiState()
+
+      io.stat.resolve({ size: 1, isDirectory: false, mtime: 0 })
+      await setImmediate()
+      if (transition === 'intentional click') {
+        expect(linkUiState()).toMatchObject({ worktree: SOURCE, creation: null })
+        expect(useAppStore.getState().pendingWorktreeCreations.c1).toBeDefined()
+        expect(useAppStore.getState().openFiles).toEqual(
+          expect.arrayContaining([expect.objectContaining({ filePath: FILE, worktreeId: SOURCE })])
+        )
+      } else {
+        expect(linkUiState()).toEqual(before)
+      }
+      expect(toast.error).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([true, false])('rechecks an HTML OS fallback (creation entered: %s)', async (entered) => {
+    const io = prepareLocalOpen()
+    openLink(HTML, { browserDestination: 'system' })
+    io.stat.resolve({ size: 1, isDirectory: false, mtime: 0 })
+    await io.osStarted
+    if (entered) {
+      startCreation()
+    }
+    const before = linkUiState()
+
+    io.os.resolve(false)
+    await setImmediate()
+    if (entered) {
+      expect(linkUiState()).toEqual(before)
+    } else {
+      expect(useAppStore.getState().activeWorktreeId).toBe(SOURCE)
+      expect(useAppStore.getState().browserTabsByWorktree[SOURCE]).toHaveLength(1)
+    }
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['path lookup', 'pending'],
+    ['path lookup', 'cancelled'],
+    ['path lookup', 'outside'],
+    ['OS file open', 'pending'],
+    ['OS folder open', 'pending'],
+    ['OS folder open', 'outside']
+  ] as const)('reports only current %s failures (creation: %s)', async (stage, creation) => {
+    const io = prepareLocalOpen()
+    const folder = stage === 'OS folder open'
+    const usesOs = stage !== 'path lookup'
+    openLink(folder ? `${SOURCE_ROOT}/src` : FILE, { openWithSystemDefault: usesOs })
+    await io.statStarted
+    if (usesOs) {
+      io.stat.resolve({ size: 0, isDirectory: folder, mtime: 0 })
+      await io.osStarted
+    }
+    if (creation !== 'outside') {
+      startCreation()
+      if (creation === 'cancelled') {
+        useAppStore.getState().removePendingWorktreeCreation('c1')
+      }
+    }
+    const before = linkUiState()
+
+    const error = new Error('The requested path could not be opened')
+    if (usesOs) {
+      io.os.reject(error)
+    } else {
+      io.stat.reject(error)
+    }
+    await setImmediate()
+    expect(linkUiState()).toEqual(before)
+    expect(toast.error).toHaveBeenCalledTimes(creation === 'outside' ? 1 : 0)
+  })
+
+  it.each([true, false])('keeps only the current explicit-group refusal (overtaken: %s)', async (overtaken) => {
+    seedSourceTerminal()
+    const io = prepareLocalOpen()
+    openLink(HTML, { sourceTabId: TERMINAL_TAB, openInSourceGroup: true })
+    await io.statStarted
+    if (overtaken) {
+      startCreation()
+      useAppStore.getState().removePendingWorktreeCreation('c1')
+    }
+    const before = linkUiState()
+    io.stat.resolve({ size: 1, isDirectory: false, mtime: 0 })
+    await setImmediate()
+    expect(linkUiState()).toEqual(before)
+    expect(toast.error).toHaveBeenCalledTimes(overtaken ? 0 : 1)
+  })
+
+  it('cleans up only its own HTML tab when creation overtakes a pending browser reveal', async () => {
+    seedSourceTerminal()
+    const io = prepareLocalOpen()
+    const store = useAppStore.getState()
+    const existing = store.createBrowserTab(SOURCE, 'https://example.invalid/', { activate: false })
+    const answering = Promise.withResolvers<{ tabId: string; settle: (id: string) => void }>()
+    useAppStore.setState({
+      createBrowserTab: (worktreeId, url, options) => {
+        const tab = store.createBrowserTab(worktreeId, url, options)
+        const unified = useAppStore.getState().unifiedTabsByWorktree[worktreeId]?.find(
+          (candidate) => candidate.entityId === tab.id
+        )
+        if (!unified) {
+          throw new Error('The test browser tab did not draw')
+        }
+        answering.resolve({
+          tabId: unified.id,
+          settle: beginPendingTab(unified.id, worktreeId, tab.id, { kind: 'open' })
+        })
+        return tab
+      }
+    })
+    openLink(HTML, { sourceTabId: TERMINAL_TAB, browserDestination: 'orca' })
+    io.stat.resolve({ size: 1, isDirectory: false, mtime: 0 })
+    const { tabId, settle } = await answering.promise
+    startCreation()
+    settle(tabId)
+    await setImmediate()
+
+    expect(linkUiState()).toMatchObject({ worktree: PRIOR, creation: 'c1' })
+    expect(useAppStore.getState().browserTabsByWorktree[SOURCE]?.map((tab) => tab.id)).toEqual([
+      existing.id
+    ])
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it.each(['pending', 'cancelled', 'current'])(
+    'keeps wrapped-probe fallback to a local root scoped to the physical click: %s',
+    async (transition) => {
+      const requested = Promise.withResolvers<string[]>()
+      const reply = Promise.withResolvers<boolean[]>()
+      vi.stubGlobal('api', {
+        shell: {
+          pathsExist: (paths: string[]) => {
+            requested.resolve(paths)
+            return reply.promise
+          }
+        }
+      })
+      const terminal = new Terminal({ cols: SOURCE_ROOT.length + 3, rows: 4 })
+      try {
+        await new Promise<void>((resolve) => terminal.write(`${SOURCE_ROOT} extra.txt`, resolve))
+        if (transition === 'current') {
+          startCreation()
+        }
+        expect(
+          openFilePathLinkAtBufferPosition(terminal.buffer.active, { x: 2, y: 1 }, terminal.cols, {
+            startupCwd: SOURCE_ROOT,
+            worktreeId: SOURCE,
+            worktreePath: SOURCE_ROOT,
+            runtimeEnvironmentId: null,
+            onOpenFailure: showFileLinkOpenFailureToast
+          })
+        ).toBe(true)
+        const paths = await requested.promise
+        expect(paths).toContain(`${SOURCE_ROOT} extra.txt`)
+        if (transition !== 'current') {
+          startCreation()
+          if (transition === 'cancelled') {
+            useAppStore.getState().removePendingWorktreeCreation('c1')
+          }
+        }
+        const before = linkUiState()
+        reply.resolve(paths.map(() => false))
+        await setImmediate()
+
+        if (transition === 'current') {
+          expect(linkUiState()).toMatchObject({ worktree: SOURCE, creation: null })
+          expect(selectRightSidebarOwnerId(useAppStore.getState())).toBe(SOURCE)
+          expect(useAppStore.getState().pendingWorktreeCreations).toBe(before.entries)
+          expect(linkUiState().explorerViews).toBe(before.explorerViews)
+          expect(linkUiState().searches).toBe(before.searches)
+        } else {
+          expect(linkUiState()).toEqual(before)
+          if (transition === 'pending') {
+            useAppStore.getState().removePendingWorktreeCreation('c1')
+            await setImmediate()
+            expect(linkUiState()).toEqual({ ...before, creation: null, entries: {} })
+          }
+        }
+        expect(toast.error).not.toHaveBeenCalled()
+      } finally {
+        terminal.dispose()
+      }
+    }
+  )
+
+  it('switches to a deliberate catalog-known local root while leaving the creation in the background', async () => {
+    prepareLocalOpen()
+    startCreation()
+    const entry = useAppStore.getState().pendingWorktreeCreations.c1
+    openLink(SOURCE_ROOT)
+    await setImmediate()
+
+    expect(linkUiState()).toMatchObject({ worktree: SOURCE, host: 'local', creation: null })
+    expect(useAppStore.getState().pendingWorktreeCreations.c1).toBe(entry)
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+})

@@ -232,14 +232,12 @@ export function selectEditorExternalWatchTargets(
       state.sshConnectionStates.get(activeRepo.connectionId)?.status === 'connected')
   // Why: the stored tab can be hidden for this workspace (Source Control on a folder) while Explorer renders as the fallback.
   const shownRightSidebarTab = state.rightSidebarEffectiveTab ?? state.rightSidebarTab
-  // Creation shows a placeholder for a workspace that does not exist yet, never the prior one's tree.
   const activeWorktreeNeedsSidebarWatch =
     activeWorktreeId !== null &&
-    !creationSurfaceShown &&
     state.rightSidebarOpen &&
     ((shownRightSidebarTab === 'explorer' && state.rightSidebarExplorerView === 'files') ||
       (shownRightSidebarTab === 'source-control' && sourceControlCanConsumeWatch))
-  if (activeWorktreeNeedsSidebarWatch) {
+  if (activeWorktreeNeedsSidebarWatch && !creationSurfaceShown) {
     // Why: this app-level watcher owns Explorer/Source-Control subscriptions so downstream consumers don't fight over watch/unwatch IPC.
     addWatchConsumer(
       consumersByWorktreeId,

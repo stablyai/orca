@@ -1,6 +1,6 @@
 import type { AppState } from '@/store/types'
 import type { PendingCreationRef } from '../../../../../../shared/sidebar-list/row-types'
-import { pendingWorktreeCreationIsVisible } from '@/lib/workspace/creation/pending-worktree-creation'
+import { pendingWorktreeCreationIsVisible } from '@/lib/workspace/creation/worktree-creation-surface-state'
 
 // Why frozen: the sidebar row model is always mounted and this list is empty
 // almost always, so one shared identity serves every read.

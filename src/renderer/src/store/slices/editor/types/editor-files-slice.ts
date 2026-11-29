@@ -91,7 +91,8 @@ export type EditorFilesSlice = {
     file: Omit<OpenFile, 'id' | 'isDirty'>,
     options: Omit<OpenFileOptions, 'targetGroupId' | 'focusEditor' | 'selection'> | undefined,
     intent: EditorOpenLinkIntent | null,
-    onShown?: (result: EditorOpenResult | null) => void
+    onShown?: (result: EditorOpenResult | null) => void,
+    isCurrentRequest?: () => boolean
   ) => EditorOpenResult | null
   openNewMarkdownInActiveWorkspace: (groupId: string) => Promise<void>
   acquireEditorFileOperationProvenance: (

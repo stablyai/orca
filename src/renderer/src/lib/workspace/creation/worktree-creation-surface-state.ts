@@ -1,7 +1,14 @@
 // Pure creation-surface reads, light enough for store slices to import.
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
 import type { AppState } from '@/store/types'
-import { pendingWorktreeCreationIsVisible } from '@/lib/workspace/creation/pending-worktree-creation'
+import type { PendingWorktreeCreation } from './pending-worktree-creation'
+
+/** A creation shows its panel while loading, and keeps it to report an error. */
+export function pendingWorktreeCreationIsVisible(
+  entry: PendingWorktreeCreation | undefined
+): boolean {
+  return entry !== undefined && (entry.loaderVisible || entry.status === 'error')
+}
 
 export type WorktreeCreationSurfaceInput = {
   activeView: UISlice['activeView']

@@ -5,14 +5,38 @@ import type {
   RightSidebarExplorerView
 } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { defaultFileSearchState } from '../editor/search/file-search-state'
-import { selectRightSidebarOwnerId } from '@/lib/workspace/creation/worktree-creation-surface-state'
+import {
+  selectRightSidebarOwnerId,
+  selectWorktreeCreationSurfaceShown,
+  type WorktreeCreationSurfaceState
+} from '@/lib/workspace/creation/worktree-creation-surface-state'
+
+type SidebarRequestState = WorktreeCreationSurfaceState & { rightSidebarRouteRequestId: number }
+
+export function nextRightSidebarRoute(state: SidebarRequestState) {
+  return {
+    rightSidebarRouteRequestId: state.rightSidebarRouteRequestId + 1,
+    rightSidebarRouteDuringCreation: selectWorktreeCreationSurfaceShown(state)
+  }
+}
+
+export function requestRightSidebarOpen(state: WorktreeCreationSurfaceState, open: boolean) {
+  return {
+    rightSidebarOpen: open,
+    rightSidebarOpenRequest: { open, duringCreation: selectWorktreeCreationSurfaceShown(state) }
+  }
+}
 
 export type RightSidebarState = {
   rightSidebarOpen: boolean
+  /** Explicit requests carry their origin through a batched creation cancel. */
+  rightSidebarOpenRequest: { open: boolean; duringCreation: boolean } | null
   rightSidebarWidth: number
   rightSidebarTab: ActiveRightSidebarTab
   rightSidebarExplorerView: RightSidebarExplorerView
   rightSidebarRouteRequestId: number
+  rightSidebarRouteDuringCreation: boolean
+  rightSidebarHandledRouteRequestId: number
   /** Whether the latest route asked Agents to focus its search box (keyboard activation of its tab). */
   rightSidebarRouteFocusesVaultSearch: boolean
   /** Set to ask the Agent Session Search panel to widen to all computers and focus its box. */
@@ -41,17 +65,23 @@ export type RightSidebarState = {
   }) => void
   showAiVaultSearch: () => void
   clearAiVaultSearchFocusRequest: () => void
-  setRightSidebarEffectiveTab: (tab: ActiveRightSidebarTab | null) => void
+  setRightSidebarEffectiveTab: (
+    tab: ActiveRightSidebarTab | null,
+    route?: { requestId: number; folderWorkspaceId: string | null }
+  ) => void
   setActivityBarPosition: (position: ActivityBarPosition) => void
 }
 
 export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightSidebarState {
   return {
     rightSidebarOpen: false,
+    rightSidebarOpenRequest: null,
     rightSidebarWidth: 280,
     rightSidebarTab: 'explorer',
     rightSidebarExplorerView: 'files',
     rightSidebarRouteRequestId: 0,
+    rightSidebarRouteDuringCreation: false,
+    rightSidebarHandledRouteRequestId: 0,
     rightSidebarRouteFocusesVaultSearch: false,
     aiVaultSearchFocusRequested: false,
     rightSidebarTabByWorktree: {},
@@ -64,13 +94,13 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
     setActivityBarOrder: (activityBarOrder) => set({ activityBarOrder }),
     setActivityBarBotOrder: (activityBarBotOrder) => set({ activityBarBotOrder }),
     setActivityBarHidden: (activityBarHidden) => set({ activityBarHidden }),
-    toggleRightSidebar: () => set((s) => ({ rightSidebarOpen: !s.rightSidebarOpen })),
-    setRightSidebarOpen: (open) => set({ rightSidebarOpen: open }),
+    toggleRightSidebar: () => set((s) => requestRightSidebarOpen(s, !s.rightSidebarOpen)),
+    setRightSidebarOpen: (open) => set((s) => requestRightSidebarOpen(s, open)),
     setRightSidebarWidth: (width) => set({ rightSidebarWidth: width }),
     setRightSidebarTab: (tab, options) =>
       set((s) => ({
         rightSidebarTab: tab,
-        rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+        ...nextRightSidebarRoute(s),
         rightSidebarRouteFocusesVaultSearch: tab === 'vault' && options?.focusVaultSearch === true,
         ...(tab === 'explorer' ? { rightSidebarExplorerView: 'files' as const } : {})
       })),
@@ -81,7 +111,7 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
         const ownerId = selectRightSidebarOwnerId(s)
         return {
           rightSidebarExplorerView: view,
-          rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+          ...nextRightSidebarRoute(s),
           ...(ownerId
             ? {
                 rightSidebarExplorerViewByWorktree: {
@@ -96,10 +126,10 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
       set((s) => {
         const ownerId = selectRightSidebarOwnerId(s)
         return {
-          rightSidebarOpen: true,
+          ...requestRightSidebarOpen(s, true),
           rightSidebarTab: 'explorer',
           rightSidebarExplorerView: 'files',
-          rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+          ...nextRightSidebarRoute(s),
           ...(ownerId
             ? {
                 rightSidebarExplorerViewByWorktree: {
@@ -114,10 +144,10 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
       set((s) => {
         const ownerId = selectRightSidebarOwnerId(s)
         const next = {
-          rightSidebarOpen: true,
+          ...requestRightSidebarOpen(s, true),
           rightSidebarTab: 'explorer' as const,
           rightSidebarExplorerView: 'search' as const,
-          rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+          ...nextRightSidebarRoute(s),
           ...(ownerId
             ? {
                 rightSidebarExplorerViewByWorktree: {
@@ -163,14 +193,43 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
     // Settings sends the user here; the panel owns scope, so this asks rather than writes.
     showAiVaultSearch: () =>
       set((s) => ({
-        rightSidebarOpen: true,
+        ...requestRightSidebarOpen(s, true),
         rightSidebarTab: 'vault' as const,
-        rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+        ...nextRightSidebarRoute(s),
         aiVaultSearchFocusRequested: true
       })),
     clearAiVaultSearchFocusRequest: () => set({ aiVaultSearchFocusRequested: false }),
-    setRightSidebarEffectiveTab: (tab) =>
-      set((s) => (s.rightSidebarEffectiveTab === tab ? {} : { rightSidebarEffectiveTab: tab })),
+    setRightSidebarEffectiveTab: (tab, route) =>
+      set((s) => {
+        if (!route) {
+          return s.rightSidebarEffectiveTab === tab ? s : { rightSidebarEffectiveTab: tab }
+        }
+        if (route.requestId !== s.rightSidebarRouteRequestId) {
+          return s
+        }
+        const id = route.folderWorkspaceId
+        // Cancel can display a workspace fallback while the stored route still belongs to creation.
+        const remember =
+          tab &&
+          id &&
+          !s.rightSidebarRouteDuringCreation &&
+          selectRightSidebarOwnerId(s) === id &&
+          s.rightSidebarTabByWorktree[id] !== tab
+        if (
+          !remember &&
+          s.rightSidebarEffectiveTab === tab &&
+          s.rightSidebarHandledRouteRequestId === route.requestId
+        ) {
+          return s
+        }
+        return {
+          rightSidebarEffectiveTab: tab,
+          rightSidebarHandledRouteRequestId: route.requestId,
+          ...(remember
+            ? { rightSidebarTabByWorktree: { ...s.rightSidebarTabByWorktree, [id]: tab } }
+            : {})
+        }
+      }),
     setActivityBarPosition: (position) => set({ activityBarPosition: position })
   }
 }

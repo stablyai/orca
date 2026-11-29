@@ -1,15 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { AppState } from '@/store/types'
+import { makePendingWorktreeCreation as entry } from './pending-worktree-creation.test-fixture'
 import {
   selectRightSidebarOwnerId,
   selectWorktreeCreationSurfaceShown
 } from './worktree-creation-surface-state'
-
-type Entry = AppState['pendingWorktreeCreations'][string]
-
-function entry(patch: Partial<Entry>): Entry {
-  return { creationId: 'c1', status: 'creating', loaderVisible: true, ...patch } as Entry
-}
 
 function state(
   patch: Partial<
@@ -20,7 +15,7 @@ function state(
   > = {}
 ) {
   return {
-    activeView: 'terminal' as AppState['activeView'],
+    activeView: 'terminal' as const,
     activePendingCreationId: 'c1',
     pendingWorktreeCreations: { c1: entry({}) },
     activeWorktreeId: 'folder:bot-home',

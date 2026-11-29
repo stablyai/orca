@@ -1,21 +1,32 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { StrictMode } from 'react'
+import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import type { Bot } from '../../../../shared/bot-types'
+import { mascotAvatar } from '../../../../shared/bot-avatar'
+import type * as botWorkspace from '@/components/bots/bot-workspace'
+import { makePendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation.test-fixture'
+import { defaultFileSearchState } from '@/store/slices/editor/search/file-search-state'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 
-// The panel bodies are lazy and own their data; this test is about the gate, tabs, toggle and memory.
-vi.mock('./right-sidebar-panel-content', () => ({
-  RightSidebarPanelContent: ({ effectiveTab }: { effectiveTab: string }) => (
-    <div data-testid="panel" data-tab={effectiveTab} />
-  )
-}))
+// Keep Explorer real for the Search case. Stub the remaining lazy panel bodies and their data.
+vi.mock('./right-sidebar-panel-content', async () => {
+  const { default: FileExplorer } = await import('./file-explorer/panel/FileExplorer')
+  return {
+    RightSidebarPanelContent: ({ effectiveTab }: { effectiveTab: string }) => (
+      <div data-testid="panel" data-tab={effectiveTab}>
+        {effectiveTab === 'explorer' && <FileExplorer />}
+      </div>
+    )
+  }
+})
 
-const bots = vi.hoisted(() => new Map<string, unknown>())
+const bots = vi.hoisted(() => new Map<string, Bot>())
 vi.mock('@/components/bots/bot-workspace', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/components/bots/bot-workspace')>()),
+  ...(await importOriginal<typeof botWorkspace>()),
   useBotForWorkspace: (workspaceId: string | null) =>
     (workspaceId && bots.get(workspaceId)) || null,
   useBotGroupForWorkspace: () => null
@@ -32,7 +43,18 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: rpc }))
 import RightSidebar from './RightSidebar'
 import { RightSidebarToggle } from '@/app-shell/chrome/RightSidebarToggle'
 import { resetBotPanelMemoryForTests } from '../bots/use-bot-panel-memory'
-import { noteOrchestrationSessionWorkersChanged } from '@/lib/orchestration-session-workers'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import {
+  makeGroup,
+  makeRepo,
+  makeUnifiedTab
+} from '../worktree-jump/worktree-jump-palette-test-fixtures'
+import {
+  noteOrchestrationSessionWorkersChanged,
+  rereadOrchestrationSessionWorkersOnNewRow,
+  useOrchestrationSessionsWorkers
+} from '@/lib/orchestration-session-workers'
+import { useVisibleReviewRefreshReporting } from '@/store/slices/hosted-review/refresh/use-visible-review-refresh-reporting'
 
 const NORMAL = 'repo-1::/repos/repo-1/main'
 const NEW = 'repo-1::/repos/repo-1/new'
@@ -43,22 +65,34 @@ const BOT_TABS = ['bot-activity', 'bot-connectors', 'bot-chats']
 const GENERIC_TABS = ['explorer', 'vault', 'source-control', 'checks']
 
 function bot(id: string, home: string): Bot {
+  const folderWorkspaceId = home.slice('folder:'.length)
   return {
     id,
     name: id,
     hostId: 'local',
-    folderWorkspaceId: home.slice('folder:'.length),
-    chatSessionId: null
-  } as unknown as Bot
+    folder: folderWorkspaceId,
+    folderWorkspaceId,
+    agent: 'codex',
+    avatar: mascotAvatar('G1'),
+    paused: false,
+    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+    members: [],
+    slack: null,
+    linear: null,
+    github: null,
+    chatSessionId: null,
+    createdAt: 0,
+    updatedAt: 0
+  }
 }
 
-function pending(patch: Record<string, unknown> = {}): AppState['pendingWorktreeCreations'] {
-  return {
-    c1: { creationId: 'c1', status: 'creating', loaderVisible: true, ...patch }
-  } as unknown as AppState['pendingWorktreeCreations']
+function pending(
+  patch?: Parameters<typeof makePendingWorktreeCreation>[0]
+): AppState['pendingWorktreeCreations'] {
+  return { c1: makePendingWorktreeCreation(patch) }
 }
 
-const startCreation = (patch?: Record<string, unknown>): void =>
+const startCreation = (patch?: Parameters<typeof pending>[0]): void =>
   useAppStore.setState({ activePendingCreationId: 'c1', pendingWorktreeCreations: pending(patch) })
 // What removePendingWorktreeCreation leaves for the selected creation.
 const cancelCreation = (): void =>
@@ -70,17 +104,25 @@ const finishCreation = (): void =>
     activePendingCreationId: null,
     pendingWorktreeCreations: {}
   })
-const visit = (worktreeId: string): void => useAppStore.setState({ activeWorktreeId: worktreeId })
+const visit = (worktreeId: string): void => {
+  useAppStore.getState().setActiveWorktree(worktreeId)
+}
 
 function Shell(): React.JSX.Element {
   return (
-    <TooltipProvider>
-      <div data-testid="toggle">
-        <RightSidebarToggle />
-      </div>
-      <RightSidebar />
-    </TooltipProvider>
+    <ConfirmationDialogProvider>
+      <TooltipProvider>
+        <div data-testid="toggle">
+          <RightSidebarToggle />
+        </div>
+        <WorkspaceSidebar />
+      </TooltipProvider>
+    </ConfirmationDialogProvider>
   )
+}
+
+function WorkspaceSidebar(): React.JSX.Element | null {
+  return useAppStore((s) => s.activeView) === 'settings' ? null : <RightSidebar />
 }
 
 function view(container: HTMLElement) {
@@ -95,11 +137,17 @@ function view(container: HTMLElement) {
   }
 }
 
+function clickTab(container: HTMLElement, id: string): void {
+  const tab = container.querySelector(`[data-activity-item-id="${id}"]`)
+  if (!tab) {
+    throw new Error(`Missing sidebar tab ${id}`)
+  }
+  fireEvent.click(tab)
+}
+
 /** Committed state after the update's microtasks, before any macrotask: an ordering proxy for first paint. */
 async function afterMicrotasks(update: () => void): Promise<void> {
-  const flag = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
-  const previous = flag.IS_REACT_ACT_ENVIRONMENT
-  flag.IS_REACT_ACT_ENVIRONMENT = false
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false)
   let macrotaskRan = false
   const timer = setTimeout(() => (macrotaskRan = true), 0)
   try {
@@ -110,7 +158,7 @@ async function afterMicrotasks(update: () => void): Promise<void> {
     expect(macrotaskRan).toBe(false)
   } finally {
     clearTimeout(timer)
-    flag.IS_REACT_ACT_ENVIRONMENT = previous
+    vi.unstubAllGlobals()
   }
 }
 
@@ -140,6 +188,7 @@ beforeEach(() => {
 afterEach(() => {
   stops.splice(0).forEach((stop) => stop())
   cleanup()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
@@ -252,12 +301,72 @@ describe('right sidebar while a worktree is created from a bot page', () => {
     const container = renderOnBotPage()
     step(() => {
       startCreation()
-      useAppStore.getState().toggleRightSidebar() // bot open -> closed, the owner's own choice
+      useAppStore.getState().toggleRightSidebar() // The creation surface owns this request.
     })
     expect(view(container).open).toBe(false)
     expect(closedWrites()).toBe(0)
     step(cancelCreation)
     expect(view(container).open).toBe(true)
+  })
+
+  it.each([false, true])(
+    'keeps a batched creation toggle generic with the bot open = %s',
+    (open) => {
+      useAppStore.setState({ rightSidebarOpen: open })
+      if (!open) {
+        window.localStorage.setItem(CLOSED_KEY, JSON.stringify(['bot-1']))
+      }
+      const { container } = render(<Shell />)
+      step(() => visit(BOT_HOME))
+      setItem.mockClear()
+      step(startCreation)
+
+      step(() => {
+        fireEvent.click(within(within(container).getByTestId('toggle')).getByRole('button'))
+        cancelCreation()
+      })
+      expect(view(container)).toMatchObject({ open, placeholder: false })
+      expect(closedWrites()).toBe(0)
+
+      step(() => useAppStore.setState({ activeView: 'settings' }))
+      step(() => visit(NORMAL))
+      step(() => useAppStore.setState({ activeView: 'terminal' }))
+      expect(view(container).open).toBe(!open)
+      step(() => visit(BOT_HOME))
+      expect(view(container).open).toBe(open)
+    }
+  )
+
+  it('preserves the generic choice when a creation route and cancel share a commit', () => {
+    const container = renderOnBotPage()
+    step(() => {
+      startCreation()
+      useAppStore.getState().showRightSidebarFiles()
+      cancelCreation()
+    })
+    expect(view(container)).toMatchObject({ open: true, panelTab: 'bot-activity' })
+    step(() => visit(NORMAL))
+    expect(view(container).open).toBe(true)
+    expect(closedWrites()).toBe(0)
+  })
+
+  it('remembers a deliberate Bot toggle after cancel even when a creation route shares the commit', () => {
+    const container = renderOnBotPage()
+    step(() => {
+      startCreation()
+      useAppStore.getState().setRightSidebarTab('vault')
+      cancelCreation()
+      useAppStore.getState().toggleRightSidebar()
+    })
+    expect(view(container).open).toBe(false)
+    expect(window.localStorage.getItem(CLOSED_KEY)).toBe('["bot-1"]')
+
+    step(() => useAppStore.getState().showRightSidebarFiles())
+    expect(view(container).open).toBe(true)
+    expect(window.localStorage.getItem(CLOSED_KEY)).toBe('["bot-1"]')
+    step(() => visit(NORMAL))
+    step(() => visit(BOT_HOME))
+    expect(view(container).open).toBe(false)
   })
 
   it('keeps the generic panel through a selected error and retry, and the bot one after error-and-back', () => {
@@ -281,12 +390,21 @@ describe('right sidebar while a worktree is created from a bot page', () => {
 
   it('returns to the bot remembered tab after cancel, despite a generic pick during creation', () => {
     const container = renderOnBotPage()
-    step(() => useAppStore.getState().setRightSidebarTab('bot-chats'))
+    clickTab(container, 'bot-chats')
     expect(view(container).panelTab).toBe('bot-chats')
     step(startCreation)
     step(() => useAppStore.getState().toggleRightSidebar())
-    step(() => useAppStore.getState().showRightSidebarFiles())
-    step(cancelCreation)
+    const rememberedTabs = useAppStore.getState().rightSidebarTabByWorktree
+    step(() => {
+      clickTab(container, 'explorer')
+      cancelCreation()
+    })
+    expect(view(container)).toMatchObject({ open: true, placeholder: false, panelTab: 'bot-chats' })
+    expect(useAppStore.getState().rightSidebarTabByWorktree).toBe(rememberedTabs)
+
+    step(() => useAppStore.setState({ activeView: 'settings' }))
+    expect(view(container).panelTab).toBeNull()
+    step(() => useAppStore.setState({ activeView: 'terminal' }))
     expect(view(container)).toMatchObject({ open: true, placeholder: false, panelTab: 'bot-chats' })
 
     // No click after cancel: the bot's tab memory is unchanged across a visit away and back.
@@ -295,21 +413,36 @@ describe('right sidebar while a worktree is created from a bot page', () => {
     expect(view(container)).toMatchObject({ open: true, panelTab: 'bot-chats' })
 
     // A Files click after cancel opens the bot's own files and is remembered as usual.
-    const files = container.querySelector<HTMLElement>('[data-activity-item-id="explorer"]')
-    expect(files).not.toBeNull()
-    step(() => {
-      fireEvent.click(files as HTMLElement)
-    })
+    clickTab(container, 'explorer')
     expect(view(container).panelTab).toBe('explorer')
+    expect(useAppStore.getState().rightSidebarTabByWorktree[BOT_HOME]).toBe('explorer')
     expect(useAppStore.getState().activeWorktreeId).toBe(BOT_HOME)
     step(() => visit(NORMAL))
     step(() => visit(BOT_HOME))
     expect(view(container).panelTab).toBe('explorer')
+    step(() => visit(OTHER_BOT_HOME))
+    expect(view(container).panelTab).toBe('bot-activity')
+    step(() => visit(BOT_HOME))
+    expect(view(container).panelTab).toBe('explorer')
+  })
+
+  it('does not save the Bot fallback tab when cancelling with a creation route', () => {
+    visit(BOT_HOME)
+    startCreation()
+    const { container } = render(<Shell />)
+    step(() => {
+      useAppStore.getState().showRightSidebarFiles()
+      cancelCreation()
+    })
+    expect(view(container)).toMatchObject({ open: true, panelTab: 'bot-activity' })
+    expect(useAppStore.getState().rightSidebarTabByWorktree[BOT_HOME]).toBeUndefined()
+    clickTab(container, 'bot-chats')
+    expect(useAppStore.getState().rightSidebarTabByWorktree[BOT_HOME]).toBe('bot-chats')
   })
 
   it('returns to the bot remembered tab after retry then cancel, and after error then back', () => {
     const container = renderOnBotPage()
-    step(() => useAppStore.getState().setRightSidebarTab('bot-chats'))
+    clickTab(container, 'bot-chats')
     step(startCreation)
     step(() => useAppStore.getState().toggleRightSidebar())
     step(() => startCreation({ status: 'error', loaderVisible: false }))
@@ -330,6 +463,18 @@ describe('right sidebar while a worktree is created from a bot page', () => {
 })
 
 describe('right sidebar memory across its unmount (Settings and other full pages)', () => {
+  it('does not persist an open-state correction when StrictMode replays the mount', () => {
+    visit(BOT_HOME)
+    const { container } = render(
+      <StrictMode>
+        <Shell />
+      </StrictMode>
+    )
+    expect(view(container)).toMatchObject({ open: true, panelTab: 'bot-activity' })
+    expect(closedWrites()).toBe(0)
+    expect(window.localStorage.getItem(CLOSED_KEY)).toBeNull()
+  })
+
   it('puts back the panel from before bots after Settings, then a normal workspace', () => {
     const first = render(<Shell />)
     step(() => visit(BOT_HOME))
@@ -378,18 +523,57 @@ describe('right sidebar outside bots', () => {
     expect(closedWrites()).toBe(0)
   })
 
-  it('shows a Search pick made during creation on the ordinary workspace after cancel', () => {
+  it.each([false, true])('keeps Search through cancel (saved view: %s)', async (saved) => {
+    vi.stubGlobal('api', { fs: { onFsChanged: () => () => {} }, gh: {} })
+    useAppStore.setState({
+      repos: [makeRepo()],
+      worktreesByRepo: {
+        'repo-1': [makeWorktree({ id: NORMAL, repoId: 'repo-1', path: '/repos/repo-1/main' })]
+      }
+    })
+    if (saved) {
+      useAppStore.setState({
+        rightSidebarExplorerView: 'search',
+        rightSidebarExplorerViewByWorktree: { [NORMAL]: 'search' },
+        fileSearchStateByWorktree: {
+          [NORMAL]: { ...defaultFileSearchState(), query: 'saved search' }
+        }
+      })
+    }
     const { container } = render(<Shell />)
     step(() => useAppStore.getState().toggleRightSidebar())
+    const root = within(container)
+    const savedQuery = saved ? 'saved search' : ''
+    const searchInput = () => root.getByRole<HTMLInputElement>('textbox', { name: 'Search files' })
+    if (saved) {
+      expect(searchInput().value).toBe('saved search')
+    }
+    const ready = Promise.withResolvers<void>()
+    const reveal = ready.promise.then(() =>
+      useAppStore.getState().revealInExplorer(NORMAL, '/repos/repo-1/main/src')
+    )
     step(startCreation)
-    step(() => useAppStore.getState().showRightSidebarSearch())
+    step(() => useAppStore.getState().showRightSidebarSearch({ query: 'creation only' }))
     expect(view(container).placeholder).toBe(true)
+    await act(async () => {
+      ready.resolve()
+      await reveal
+    })
     step(cancelCreation)
     const s = useAppStore.getState()
     expect(view(container)).toMatchObject({ placeholder: false, panelTab: 'explorer' })
     expect(s.activeWorktreeId).toBe(NORMAL)
     expect(s.rightSidebarExplorerView).toBe('search')
-    expect(s.rightSidebarExplorerViewByWorktree[NORMAL]).toBeUndefined()
+    expect(s.rightSidebarExplorerViewByWorktree[NORMAL]).toBe(saved ? 'search' : undefined)
+    expect(s.pendingExplorerReveal).toBeNull()
+    expect(searchInput().value).toBe(savedQuery)
+    step(() => visit(NORMAL))
+    if (saved) {
+      expect(searchInput().value).toBe('saved search')
+    } else {
+      expect(root.queryByRole('textbox', { name: 'Search files' })).toBeNull()
+    }
+    expect(useAppStore.getState().rightSidebarExplorerView).toBe(saved ? 'search' : 'files')
   })
 
   it('keeps instant folder creation, which shows no creation surface, on the active workspace', () => {
@@ -399,26 +583,26 @@ describe('right sidebar outside bots', () => {
   })
 
   it('drops the prior chat Activity tab and its worker reads while creating', async () => {
+    const group = makeGroup(NORMAL, ['tab-1'])
     useAppStore.setState({
-      groupsByWorktree: { [NORMAL]: [{ id: 'g1', activeTabId: 'tab-1' }] },
-      activeGroupIdByWorktree: { [NORMAL]: 'g1' },
+      groupsByWorktree: { [NORMAL]: [group] },
+      activeGroupIdByWorktree: { [NORMAL]: group.id },
       unifiedTabsByWorktree: {
         [NORMAL]: [
           {
-            id: 'tab-1',
-            worktreeId: NORMAL,
-            entityId: 'session-ordinary',
+            ...makeUnifiedTab('tab-1', NORMAL, 'session-ordinary', 'Chat'),
             contentType: 'agent-session',
             agentSessionAgent: 'claude',
             label: 'Chat'
           }
         ]
       }
-    } as never)
-    rpc.mockResolvedValue({
+    })
+    const result = {
       workers: [{ dispatchId: 'd1', title: 'Worker', state: 'done', liveness: 'exited' }],
       workerNotices: true
-    })
+    }
+    rpc.mockResolvedValue(result)
     const { container } = render(<Shell />)
     step(() => useAppStore.getState().toggleRightSidebar())
     await act(async () => {
@@ -427,16 +611,62 @@ describe('right sidebar outside bots', () => {
     })
     expect(view(container).tabs).toContain('bot-activity')
 
+    const inFlight = Promise.withResolvers<typeof result>()
+    rpc.mockClear().mockReturnValueOnce(inFlight.promise)
+    noteOrchestrationSessionWorkersChanged(null, 'session-ordinary')
+    noteOrchestrationSessionWorkersChanged(null, 'session-ordinary')
     step(startCreation)
     expect(view(container).tabs).toEqual(GENERIC_TABS)
-    rpc.mockClear()
     noteOrchestrationSessionWorkersChanged(null, 'session-ordinary')
     await act(async () => {
-      await Promise.resolve()
+      inFlight.resolve(result)
     })
-    expect(rpc).not.toHaveBeenCalled()
+    expect(rpc).toHaveBeenCalledTimes(1)
 
     step(cancelCreation)
     expect(view(container).tabs).toContain('bot-activity')
+    expect(rpc).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the independently subscribed chat transcript reread', async () => {
+    const target = { kind: 'local' } as const
+    const ids = ['session-transcript']
+    function ChatViewer(): null {
+      useOrchestrationSessionsWorkers(target, ids, { visible: false })
+      return null
+    }
+    const inFlight = Promise.withResolvers<{ workers: [] }>()
+    rpc.mockReturnValueOnce(inFlight.promise).mockResolvedValue({ workers: [] })
+    render(<ChatViewer />)
+    step(startCreation)
+    rereadOrchestrationSessionWorkersOnNewRow(target, ids[0])
+    rereadOrchestrationSessionWorkersOnNewRow(target, ids[0])
+    await act(async () => {
+      inFlight.resolve({ workers: [] })
+    })
+    expect(rpc).toHaveBeenCalledTimes(2)
+  })
+
+  it('reports Checks visibility on creation and cancel, with no report for progress', () => {
+    function Reporter(): null {
+      useVisibleReviewRefreshReporting()
+      return null
+    }
+    const report = vi.fn<AppState['reportVisibleGitHubPRRefreshCandidates']>(async () => {})
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    useAppStore.setState({
+      repos: [makeRepo()],
+      worktreesByRepo: {
+        'repo-1': [makeWorktree({ id: NORMAL, repoId: 'repo-1', path: '/repos/repo-1/main' })]
+      },
+      rightSidebarOpen: true,
+      rightSidebarTab: 'checks',
+      reportVisibleGitHubPRRefreshCandidates: report
+    })
+    render(<Reporter />)
+    step(startCreation)
+    step(() => startCreation({ phase: 'fetching' }))
+    step(cancelCreation)
+    expect(report.mock.calls.map((call) => call[0])).toEqual([[NORMAL], [], [NORMAL]])
   })
 })

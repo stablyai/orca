@@ -8,7 +8,7 @@ import { terminalLogicalLinkHasOscLink } from '../../../../../../shared/terminal
 import { openDetectedFilePath } from './terminal-file-open-routing'
 import { getTerminalFileContext } from '../../host-files/terminal-file-path-mapping'
 import type { TerminalFileContext } from '../../host-files/terminal-file-path-mapping'
-import { beginLinkOpenRequest as reserveDetectedFilePathOpenTurn } from '@/lib/links/link-open-request'
+import { beginTerminalFileOpenRequest } from './terminal-file-open-request'
 import {
   fileLinkTargetExists,
   mayCheckFileLinkTargetUnprompted,
@@ -103,6 +103,7 @@ export function openFilePathLinkAtBufferPosition(
   if (!links.some((link) => !link.guess || link.cachedExists === true)) {
     return false
   }
+  const isCurrentRequest = beginTerminalFileOpenRequest()
   // Why: a failure names the path the user sees, never a guess.
   const shown = shortestPath(links.filter((link) => !link.guess))
   const open = (link: ClickedFileLink, verified = link.cachedExists === true): void => {
@@ -114,6 +115,7 @@ export function openFilePathLinkAtBufferPosition(
       verified || link.isKnownWorktreeRoot || !shown ? link.absolutePath : shown.absolutePath
     openDetectedFilePath(link.absolutePath, link.line, link.column, {
       ...deps,
+      isCurrentRequest,
       openWithSystemDefault: deps.openWithSystemDefault === true,
       onOpenFailure: reportsFailure ? (failure) => onOpenFailure(reportedPath, failure) : undefined
     })
@@ -145,14 +147,16 @@ export function openFilePathLinkAtBufferPosition(
   }
 
   // Probe before choosing a longer hard-wrap or spaced reading; otherwise a bad join can hide the real path.
-  const isLatestOpen = reserveDetectedFilePathOpenTurn()
   const clickedHost = fileHostFingerprint(toProbe[0].fileContext)
   void probeClickedFileLinks(toProbe, deps).then((existing) => {
+    if (gesture !== latestClickGesture || !isCurrentRequest()) {
+      return
+    }
     // A changed host/pairing cannot authorize opening a same-named file on the new host.
     const currentHost = fileHostFingerprint(
       getTerminalFileContext(deps.worktreeId, deps.worktreePath, deps.runtimeEnvironmentId)
     )
-    if (gesture !== latestClickGesture || !isLatestOpen() || currentHost !== clickedHost) {
+    if (currentHost !== clickedHost) {
       return
     }
     const found = longestPath(existing)
