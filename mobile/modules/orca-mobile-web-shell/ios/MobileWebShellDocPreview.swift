@@ -154,18 +154,28 @@ func makeDocPreviewLinkScript() -> WKUserScript {
         addEventListener('click', (event) => {
           if (!event.isTrusted || event.defaultPrevented) return;
           const link = event.composedPath().find((item) => item instanceof Element && item.matches('a[href],area[href]'));
-          if (!link || link.hasAttribute('download')) return;
-          const url = new URL(link.getAttribute('href'), document.baseURI);
-          if (['http:', 'https:', 'mailto:'].includes(url.protocol)) {
-            // Native navigation policy blocks the load while the page finishes handling the click.
-            setTimeout(() => {
-              if (!event.defaultPrevented) {
+          if (!link) return;
+          const initialHref = link.getAttribute('href');
+          if (initialHref !== null && !link.hasAttribute('download')) {
+            try {
+              const initialUrl = new URL(initialHref, document.baseURI);
+              if (initialUrl.protocol === location.protocol && initialUrl.host === location.host) {
+                link.setAttribute('target', '_self');
+              }
+            } catch {}
+          }
+          // Native navigation policy blocks the load while the page finishes handling the click.
+          setTimeout(() => {
+            if (event.defaultPrevented || link.hasAttribute('download')) return;
+            const href = link.getAttribute('href');
+            if (href === null) return;
+            try {
+              const url = new URL(href, document.baseURI);
+              if (['http:', 'https:', 'mailto:'].includes(url.protocol)) {
                 window.webkit.messageHandlers.\(docPreviewLinkHandler).postMessage(url.href);
               }
-            }, 0);
-          } else if (url.protocol === location.protocol && url.host === location.host) {
-            link.setAttribute('target', '_self');
-          }
+            } catch {}
+          }, 0);
         }, true);
       }
       """,
