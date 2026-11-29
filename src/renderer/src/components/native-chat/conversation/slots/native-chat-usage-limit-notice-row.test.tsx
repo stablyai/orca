@@ -129,22 +129,20 @@ function transcript(
         ]
       : []
   )
-  const { result } = renderHook(
-    () =>
-      useNativeChatTranscriptSlots({
-        messages,
-        turnKeys: messages.map(() => undefined),
-        liveTurnKey: undefined,
-        receipts: new Map(),
-        turnStatuses: { active: null, completedByTurn: {} },
-        turnDiffs: new Map(),
-        expandedTurnKeys: new Set(),
-        isWorking: false,
-        lifecycleWorking: false,
-        line: { tailRow: null, thinking: false }
-      }),
-    { wrapper }
-  )
+  // One input for every render, as a mounted transcript passes it.
+  const input = {
+    transcriptKey: 'usage-limit-notice',
+    messages,
+    turnKeys: messages.map(() => undefined),
+    liveTurnKey: undefined,
+    receipts: new Map(),
+    turnStatuses: { active: null, completedByTurn: {} },
+    turnDiffs: new Map(),
+    isWorking: false,
+    lifecycleWorking: false,
+    line: { tailRow: null, thinking: false } as const
+  }
+  const { result } = renderHook(() => useNativeChatTranscriptSlots(input), { wrapper })
   const { slots } = result.current
   const rows = slots.flatMap((slot) => {
     const block =
@@ -295,23 +293,21 @@ describe('pure usage-limit notice rows in the main transcript', () => {
             ]
           : []
       )
-      const { result } = renderHook(
-        () =>
-          useNativeChatTranscriptSlots({
-            agentName: 'Antigravity',
-            messages,
-            turnKeys: messages.map(() => undefined),
-            liveTurnKey: undefined,
-            receipts: new Map(),
-            turnStatuses: { active: null, completedByTurn: {} },
-            turnDiffs: new Map(),
-            expandedTurnKeys: new Set(),
-            isWorking: false,
-            lifecycleWorking: false,
-            line: { tailRow: null, thinking: false }
-          }),
-        { wrapper }
-      )
+      // One input for every render, as a mounted transcript passes it.
+      const input = {
+        transcriptKey: 'antigravity-recovery',
+        agentName: 'Antigravity',
+        messages,
+        turnKeys: messages.map(() => undefined),
+        liveTurnKey: undefined,
+        receipts: new Map(),
+        turnStatuses: { active: null, completedByTurn: {} },
+        turnDiffs: new Map(),
+        isWorking: false,
+        lifecycleWorking: false,
+        line: { tailRow: null, thinking: false } as const
+      }
+      const { result } = renderHook(() => useNativeChatTranscriptSlots(input), { wrapper })
       return result.current.slots.filter((slot) => slot.kind === 'message' && slot.drawsMessage)
         .length
     }

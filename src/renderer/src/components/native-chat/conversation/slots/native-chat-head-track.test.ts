@@ -1,165 +1,161 @@
+// The head track as a state machine: each step is a commit's rows, turn keys and drawn slots,
+// written out as data, so every admission case is one that would hold a turn if admitted.
 import { expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { openNativeChatExpandedKeys } from '../../messages/disclosure/native-chat-expanded-keys'
 import {
   NO_HEAD_TRACK,
   nativeChatHeadTrackStep,
   type NativeChatHeadTrack
 } from './native-chat-head-track'
 import { NO_TURNS } from './native-chat-held-open-turns'
-import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
-import { buildNativeChatTranscript } from './native-chat-transcript-slots'
+import type { NativeChatMessageSlot } from './native-chat-transcript-slots'
 
-const text = (id: string, role: 'user' | 'assistant', words: string): NativeChatMessage => ({
+const row = (id: string, role: NativeChatMessage['role'] = 'assistant'): NativeChatMessage => ({
   id,
   role,
   source: 'transcript',
   timestamp: null,
-  blocks: [{ type: 'text', text: words }]
+  blocks: [{ type: 'text', text: id }]
 })
 
-/** One row holding consecutive shell calls, as a read projects them. */
-const calls = (id: string, from: number, to: number): NativeChatMessage => ({
-  id,
-  role: 'assistant',
-  source: 'transcript',
-  timestamp: null,
-  blocks: Array.from({ length: to - from + 1 }, (_, offset): NativeChatMessage['blocks'] => [
-    {
-      type: 'tool-call',
-      name: 'shell',
-      callId: `c${from + offset}`,
-      input: { command: `echo ${from + offset}` },
-      state: 'completed'
-    },
-    { type: 'tool-result', callId: `c${from + offset}`, output: `out ${from + offset}` }
-  ]).flat()
-})
+type Drawn = 'open' | 'folded'
 
-function input(
-  messages: NativeChatMessage[],
-  turnKeys: (string | undefined)[],
-  settled: readonly string[],
-  expandedTurnKeys: ReadonlySet<string>
-): NativeChatTranscriptSlotsInput {
+/** A slot of `rows` in `turnKey`, drawn open or folded, in a turn that folds or not. */
+function slot(
+  rows: readonly NativeChatMessage[],
+  turnKey: string | undefined,
+  drawn: Drawn,
+  options: { turnFolds?: boolean; notes?: boolean } = {}
+): NativeChatMessageSlot {
+  const members = rows.length > 1 ? (options.notes ? { itemNotes: rows } : { workRun: rows }) : {}
   return {
-    messages,
-    turnKeys,
-    liveTurnKey: undefined,
-    receipts: new Map(),
-    turnStatuses: {
-      active: null,
-      completedByTurn: Object.fromEntries(
-        settled.map((key) => [key, { startedAt: 0, thinking: false, workedSeconds: 8 }])
-      )
-    },
-    turnDiffs: new Map(),
-    expandedTurnKeys,
-    isWorking: false,
-    lifecycleWorking: false
+    kind: 'message',
+    message: rows[0]!,
+    turnKey,
+    activeTurnIsWorking: false,
+    trailingRun: false,
+    receipt: undefined,
+    status: undefined,
+    folded: drawn === 'folded',
+    drawsMessage: drawn === 'open',
+    turnFolds: options.turnFolds ?? false,
+    turnDiff: undefined,
+    estimatedHeight: 24,
+    ...members
   }
 }
 
-/** One commit as the slots hook makes it: draw with the held turns, step the track, and step
- *  again until it settles, as a render-phase update re-renders. */
-function commit(
-  head: NativeChatHeadTrack,
-  rows: NativeChatMessage[],
-  pages: number,
-  options: {
-    turnKeys?: (string | undefined)[]
-    settled?: readonly string[]
-    expanded?: ReadonlySet<string>
-    generation?: number
-  } = {}
-): NativeChatHeadTrack {
-  const next = input(
+type Commit = {
+  rows: NativeChatMessage[]
+  turnKeys: (string | undefined)[]
+  slots: NativeChatMessageSlot[]
+  pages: number
+  expanded?: ReadonlySet<string>
+  generation?: number
+}
+
+/** One commit; a fresh build input each time, as a structural change makes. */
+function step(head: NativeChatHeadTrack, commit: Commit): NativeChatHeadTrack {
+  return nativeChatHeadTrackStep(head, {
+    transcript: 'claude:s',
+    generation: commit.generation ?? 0,
+    pages: commit.pages,
+    build: {},
+    messages: commit.rows,
+    structure: commit.rows,
+    turnKeys: commit.turnKeys,
+    expanded: commit.expanded ?? NO_TURNS,
+    slots: commit.slots
+  })
+}
+
+const prompt = row('prompt', 'user')
+const work = [row('c0'), row('c1')]
+const answer = row('answer')
+const older = row('older')
+
+/** The first window: the run's rows open at its head, in a turn whose prompt is not loaded. */
+const windowOpen = (turnKey: string | undefined): Commit => ({
+  rows: [...work, answer],
+  turnKeys: [turnKey, turnKey, turnKey],
+  slots: [slot(work, turnKey, 'open'), slot([answer], turnKey, 'open')],
+  pages: 0
+})
+
+/** The page that brings the prompt: the turn settles and folds the run. */
+const pagedFolding = (pages = 1, rows = [older, prompt, ...work, answer]): Commit => ({
+  rows,
+  turnKeys: rows.map((message) => (message === older ? 'o' : 'p')),
+  slots: [
+    slot([older], 'o', 'open'),
+    slot([prompt], 'p', 'open', { turnFolds: true }),
+    slot(work, 'p', 'folded', { turnFolds: true }),
+    slot([answer], 'p', 'open', { turnFolds: true })
+  ],
+  pages
+})
+
+it('holds the turn whose drawn work a page folds, judged by what was drawn, until the reader has it', () => {
+  // Rows before the first prompt have no turn key; rows already keyed to the turn count alike.
+  for (const key of [undefined, 'p']) {
+    const held = step(step(NO_HEAD_TRACK, windowOpen(key)), pagedFolding())
+    expect([...held.held]).toEqual(['p'])
+    const taken = step(held, { ...pagedFolding(), expanded: new Set(['p']) })
+    expect(taken.held.size).toBe(0)
+  }
+  // A turn the reader saw folded is never opened, whatever the page settles.
+  const seenFolded: Commit = {
+    ...windowOpen('p'),
+    slots: [slot(work, 'p', 'folded', { turnFolds: true }), slot([answer], 'p', 'open')]
+  }
+  expect(step(step(NO_HEAD_TRACK, seenFolded), pagedFolding()).held.size).toBe(0)
+})
+
+it('admits only an applied page that continues the window by row id', () => {
+  const head = step(NO_HEAD_TRACK, windowOpen(undefined))
+  // The same rows arriving with no applied page (a first load in steps).
+  expect(step(head, pagedFolding(0)).held.size).toBe(0)
+  // A page that merged the window's first row into an earlier row.
+  const merged = [older, prompt, row('c-early'), work[1]!, answer]
+  expect(step(head, pagedFolding(1, merged)).held.size).toBe(0)
+  // A page whose rows reorder the window.
+  const reordered = [older, prompt, work[1]!, work[0]!, answer]
+  expect(step(head, pagedFolding(1, reordered)).held.size).toBe(0)
+  // A trim or reset in the same commit.
+  expect(step(head, { ...pagedFolding(), generation: 1 }).held.size).toBe(0)
+})
+
+it('releases held turns the reader took over before judging a page in the same commit', () => {
+  const held = step(step(NO_HEAD_TRACK, windowOpen(undefined)), pagedFolding())
+  // The reader's turns change (here: they folded it again) as another page lands.
+  const rows = [row('oldest'), older, prompt, ...work, answer]
+  const next = step(held, {
+    ...pagedFolding(2, rows),
+    slots: [slot([rows[0]!], 'x', 'open'), ...pagedFolding().slots],
+    expanded: new Set(['other'])
+  })
+  expect(next.held.size).toBe(0)
+})
+
+it('counts every note of a cluster as drawn, so a note still on screen holds nothing', () => {
+  const notes = [row('n1'), row('n2')]
+  const head = step(NO_HEAD_TRACK, {
+    rows: notes,
+    turnKeys: [undefined, undefined],
+    slots: [slot(notes, undefined, 'open', { notes: true })],
+    pages: 0
+  })
+  // The page brings the turn's prompt and an earlier note; the cluster now starts at it and
+  // stays drawn while the turn folds its other work.
+  const rows = [prompt, row('n0'), ...notes]
+  const next = step(head, {
     rows,
-    options.turnKeys ?? rows.map(() => undefined),
-    options.settled ?? [],
-    options.expanded ?? NO_TURNS
-  )
-  let current = head
-  for (let pass = 0; pass < 4; pass += 1) {
-    const drawn = {
-      ...next,
-      expandedTurnKeys: openNativeChatExpandedKeys(next.expandedTurnKeys, current.held)
-    }
-    const stepped = nativeChatHeadTrackStep(current, {
-      transcript: 'claude:s',
-      generation: options.generation ?? 0,
-      pages,
-      input: { ...drawn, expandedTurnKeys: next.expandedTurnKeys },
-      structure: next.messages,
-      slots: buildNativeChatTranscript(drawn).slots
-    })
-    if (stepped === current) {
-      return current
-    }
-    current = stepped
-  }
-  throw new Error('The head track did not settle')
-}
-
-const prompt = text('prompt', 'user', 'Do it')
-const answer = text('answer', 'assistant', 'Done.')
-const run = calls('run', 0, 7)
-const thought: NativeChatMessage = { ...text('thought', 'assistant', 'Hmm.'), role: 'reasoning' }
-
-it('holds open the turn an applied page settles while its work is drawn, until the reader has it', () => {
-  // The first window starts at the run's head, inside a turn that has not yet seen its prompt.
-  const head = commit(NO_HEAD_TRACK, [run, answer], 0)
-  const rows = [prompt, run, answer]
-  const turnKeys = ['p', 'p', 'p']
-  const paged = commit(head, rows, 1, { turnKeys, settled: ['p'] })
-  expect([...paged.held]).toEqual(['p'])
-  // The reader's expanded turns take the held turn over; their status row folds it as usual.
-  const opened = commit(paged, rows, 1, { turnKeys, settled: ['p'], expanded: new Set(['p']) })
-  expect(opened.held.size).toBe(0)
-  // A trim or reset starts over.
-  expect(commit(paged, rows, 1, { turnKeys, settled: ['p'], generation: 1 }).held.size).toBe(0)
-})
-
-it('holds nothing for a change that is not an applied page continuing the window by row id', () => {
-  let head = commit(NO_HEAD_TRACK, [thought, run, answer], 0)
-  // A reorder while a page is in flight, then that page completing empty.
-  const reordered = [run, thought, answer]
-  head = commit(head, reordered, 0)
-  head = commit(head, reordered, 1)
-  // A reorder in the same commit as a page's count moving is not that page continuing the window.
-  head = commit(head, [thought, run, answer], 2)
-  expect(head.held.size).toBe(0)
-  // Older rows arriving with no applied page (a first load in steps) hold nothing.
-  const stepped = [prompt, run, thought, answer]
-  head = commit(head, stepped, 2, { turnKeys: ['p', 'p', 'p', 'p'], settled: ['p'] })
-  expect(head.held.size).toBe(0)
-  expect(head.window?.messages).toBe(stepped)
-  // A page that merges the window's first row into an earlier row (its earlier calls) keeps no
-  // row id the reader saw, so it folds as it always has.
-  const window = commit(NO_HEAD_TRACK, [calls('late', 6, 7), answer], 0)
-  const merged = [prompt, calls('early', 0, 7), answer]
-  expect(commit(window, merged, 1, { turnKeys: ['p', 'p', 'p'], settled: ['p'] }).held.size).toBe(0)
-})
-
-it('compares a page with the latest window, after appends and turn-only changes', () => {
-  let head = commit(NO_HEAD_TRACK, [run], 0)
-  const appended = [run, answer]
-  head = commit(head, appended, 0)
-  expect(head.window?.messages).toBe(appended)
-  const turns = ['q', 'q']
-  head = commit(head, appended, 0, { turnKeys: turns })
-  expect(head.window?.turnKeys).toBe(turns)
-  head = commit(head, [prompt, run, answer], 1, { turnKeys: ['p', 'p', 'p'], settled: ['p'] })
-  expect([...head.held]).toEqual(['p'])
-})
-
-it('leaves a turn the reader folded folded when an older page lands', () => {
-  const turn = [text('q', 'user', 'Look'), calls('x', 0, 0), text('qa', 'assistant', 'Seen.')]
-  const turnKeys = ['q', 'q', 'q']
-  // The reader had the turn open when the window was recorded, then folded it again.
-  let head = commit(NO_HEAD_TRACK, turn, 0, { turnKeys, settled: ['q'], expanded: new Set(['q']) })
-  head = commit(head, turn, 0, { turnKeys, settled: ['q'] })
-  const paged = [text('z', 'user', 'Before'), text('za', 'assistant', 'Earlier.'), ...turn]
-  head = commit(head, paged, 1, { turnKeys: ['z', 'z', ...turnKeys], settled: ['z', 'q'] })
-  expect(head.held.size).toBe(0)
+    turnKeys: ['p', 'p', 'p', 'p'],
+    slots: [
+      slot([prompt], 'p', 'open', { turnFolds: true }),
+      slot(rows.slice(1), 'p', 'open', { turnFolds: true, notes: true })
+    ],
+    pages: 1
+  })
+  expect(next.held.size).toBe(0)
 })
