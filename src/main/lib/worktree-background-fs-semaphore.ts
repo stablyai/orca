@@ -24,16 +24,13 @@ export const BACKGROUND_WORKTREE_FS_PRIORITY = {
 } as const
 
 /**
- * Normalize repository paths, `.git` common dirs, and `.git/worktrees` admin dirs to one
- * canonical scope key per repository so a stall recorded by any producer quarantines all four.
+ * Normalize repository paths and `.git` common dirs to one canonical scope key per repository so
+ * a stall recorded by any producer quarantines all four without colliding with repo folder names.
  */
 export function normalizeWorktreeFsScopeKey(rawScopeKey: string): string {
   let normalized = canonicalWorktreePath(rawScopeKey).replaceAll('\\', '/')
   while (normalized.length > 1 && normalized.endsWith('/')) {
     normalized = normalized.slice(0, -1)
-  }
-  if (normalized.endsWith('/worktrees')) {
-    normalized = normalized.slice(0, -'/worktrees'.length)
   }
   if (normalized.endsWith('/.git')) {
     normalized = normalized.slice(0, -'/.git'.length)

@@ -7,6 +7,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   BACKGROUND_WORKTREE_FS_PRIORITY,
+  normalizeWorktreeFsScopeKey,
   withBackgroundWorktreeFsSlot
 } from './worktree-background-fs-semaphore'
 import { readRepoWorktreeAdminFingerprint } from '../runtime/workspaces/catalog/repo-worktree-admin-fingerprint'
@@ -100,7 +101,14 @@ describe('worktree background FS libuv-bound contract', () => {
     expect(started.indexOf('interactive')).toBeLessThan(started.indexOf('bg-2'))
   })
 
-  it('isolates stalled mount probes across all repo scope forms so healthy repos keep scanning', async () => {
+  it('isolates stalled mount probes across repo/.git scope forms without colliding with repos named worktrees', async () => {
+    expect(normalizeWorktreeFsScopeKey('/projects/app/worktrees')).not.toBe(
+      normalizeWorktreeFsScopeKey('/projects/app')
+    )
+    expect(normalizeWorktreeFsScopeKey('/projects/app/.git')).toBe(
+      normalizeWorktreeFsScopeKey('/projects/app')
+    )
+
     vi.useFakeTimers()
     const hung1 = deferred<void>()
     const hung2 = deferred<void>()
@@ -111,7 +119,7 @@ describe('worktree background FS libuv-bound contract', () => {
       stallReleaseMs: 50
     })
     const pBad2 = withBackgroundWorktreeFsSlot(() => hung2.promise, {
-      scopeKey: '/mnt/stalled-repo/.git/worktrees',
+      scopeKey: '/mnt/stalled-repo/.git',
       stallReleaseMs: 50
     })
     const pBad3 = withBackgroundWorktreeFsSlot(
@@ -121,13 +129,13 @@ describe('worktree background FS libuv-bound contract', () => {
       },
       { scopeKey: '/mnt/stalled-repo', stallReleaseMs: 50 }
     )
-    const pHealthy = withBackgroundWorktreeFsSlot(async () => 'healthy-ok', {
-      scopeKey: '/Users/dev/healthy-repo',
+    const pNestedWorktreesRepo = withBackgroundWorktreeFsSlot(async () => 'nested-ok', {
+      scopeKey: '/mnt/stalled-repo/worktrees',
       stallReleaseMs: 50
     })
 
     await vi.advanceTimersByTimeAsync(60)
-    await expect(pHealthy).resolves.toBe('healthy-ok')
+    await expect(pNestedWorktreesRepo).resolves.toBe('nested-ok')
     expect(badQueuedStarted).toBe(false)
 
     hung1.resolve()

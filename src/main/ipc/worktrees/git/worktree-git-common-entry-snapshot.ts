@@ -126,7 +126,8 @@ export function snapshotGitCommonEntry(
         statInPlaceLeaves,
         onDirGateMiss
       ),
-    { scopeKey: dirname(entryPath) }
+    // entryPath is `<commonDir>/worktrees/<entryName>`; scope to `<commonDir>` to match all other producers.
+    { scopeKey: dirname(dirname(entryPath)) }
   )
 }
 
