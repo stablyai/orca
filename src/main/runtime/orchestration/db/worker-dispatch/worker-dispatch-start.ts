@@ -18,6 +18,11 @@ import {
   type RetainedWorkerAuthority
 } from '../worker-terminal/worker-terminal-transfer'
 import { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from './restart-cut-worker-start'
+import {
+  assertBotWorkerConcurrencyLimit,
+  resolveInheritedBotId,
+  type BotWorkerConcurrencyPolicy
+} from './bot-worker-concurrency'
 
 export function createStartingWorkerDispatch(
   this: OrchestrationDb,
@@ -68,6 +73,8 @@ export function createStartingWorkerDispatch(
     forMessageId?: string
     /** Its worker, and the workers under it, start as chats; a retry or follow-up keeps its earlier start's. */
     chatLineage?: boolean
+    /** Optional per-Bot concurrent worker policy stamped and enforced atomically in this transaction. */
+    botConcurrency?: BotWorkerConcurrencyPolicy
   }
 ): { dispatch: DispatchContextRow; worker: WorkerDispatchRow; task: TaskRow } {
   this.db.exec('BEGIN IMMEDIATE')
@@ -94,6 +101,9 @@ export function createStartingWorkerDispatch(
           `Mutation ${receipt.requestId} already has a durable acceptance record.`
         )
       }
+      assertBotWorkerConcurrencyLimit(this, params.botConcurrency, {
+        excludeDispatchId: retained?.authority.ownerDispatchId
+      })
       ensureMutationReceiptCapacity(this.db)
       this.db
         .prepare(
@@ -102,6 +112,10 @@ export function createStartingWorkerDispatch(
            ) VALUES (?, ?, ?, ?, 'pending')`
         )
         .run(receipt.callerFingerprint, receipt.requestId, receipt.method, receipt.payloadHash)
+    } else {
+      assertBotWorkerConcurrencyLimit(this, params.botConcurrency, {
+        excludeDispatchId: retained?.authority.ownerDispatchId
+      })
     }
     const adopted = params.adoptTaskId ? this.getTask(params.adoptTaskId) : undefined
     if (adopted && !params.retryOf) {
@@ -174,6 +188,9 @@ export function createStartingWorkerDispatch(
           accepting.requestId
         )
     }
+    const inherited = [params.retryOf, params.followUpOf].map((earlier) =>
+      earlier ? this.getDispatchContextById(earlier) : undefined
+    )
     insertStartingDispatchContextRow(this.db, {
       id,
       runId: task.run_id,
@@ -185,23 +202,15 @@ export function createStartingWorkerDispatch(
       priorFailures,
       creatorDispatchId,
       followUpOfDispatchId: params.followUpOf ?? null,
-      originRef:
-        params.originRef ??
-        [params.retryOf, params.followUpOf]
-          .map((earlier) => (earlier ? this.getDispatchContextById(earlier)?.origin_ref : null))
-          .find((ref) => ref) ??
-        null,
+      originRef: params.originRef ?? inherited.find((row) => row?.origin_ref)?.origin_ref ?? null,
       forMessageId:
-        params.forMessageId ??
-        [params.retryOf, params.followUpOf]
-          .map((earlier) => (earlier ? this.getDispatchContextById(earlier)?.for_message_id : null))
-          .find((ref) => ref) ??
-        null,
-      chatLineage:
-        params.chatLineage === true ||
-        [params.retryOf, params.followUpOf].some(
-          (earlier) => earlier && this.getDispatchContextById(earlier)?.chat_lineage === 1
-        ),
+        params.forMessageId ?? inherited.find((row) => row?.for_message_id)?.for_message_id ?? null,
+      chatLineage: params.chatLineage === true || inherited.some((row) => row?.chat_lineage === 1),
+      botId: resolveInheritedBotId(this, params.botConcurrency?.botId, [
+        creatorDispatchId,
+        params.retryOf,
+        params.followUpOf
+      ]),
       ...recordedCreatorIdentity(params.creator)
     })
     if (params.takesMailOf) {

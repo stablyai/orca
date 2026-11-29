@@ -2,10 +2,6 @@ import type { FederatedWorkerStartRequest } from './federated-worker-start-reque
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-  ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION,
-  ORCHESTRATION_FEDERATION_CONTROL_MAIL_RUNTIME_CAPABILITY,
-  ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION,
-  ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_RUNTIME_CAPABILITY,
   ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_TURN_STOP_REPORTS_RUNTIME_CAPABILITY
 } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
@@ -20,7 +16,7 @@ import {
 import { callRemoteStartWithRetryLaunchFallback } from '../../rpc/methods/orchestration/worker/start/worker-retry-launch-defaults'
 import { validateFederatedWorkerStartPlacement } from '../../rpc/methods/orchestration/worker/start/launch/worker-start-validation'
 import { resolveFederatedWorkerStartBudgets } from '../../rpc/methods/orchestration/worker/start/launch/worker-start-budgets'
-import { resolveDispatchCreator } from '../../rpc/methods/orchestration/runs/dispatch-creator'
+import { resolveStartBotAttribution } from '../../../bots/bot-worker-limit'
 import {
   isReadyRemoteFederatedWorkerStartReceipt,
   parseRemoteFederatedWorkerStartReceipt
@@ -29,7 +25,8 @@ import { isWorkerStartTimeoutWithinTimerLimit } from '../../../../shared/orchest
 import {
   federatedFailedReceipt,
   federatedUnknownReceipt,
-  isKnownRemoteStartFailure
+  isKnownRemoteStartFailure,
+  resolveFederationProtocolVersion
 } from './federated-worker-start-receipts'
 import { releaseRetriedWorkerTerminal } from '../../rpc/methods/orchestration/worker/release/retried-worker-terminal-release'
 import { withWorkerStartNext } from '../../rpc/methods/orchestration/receipt-next'
@@ -109,22 +106,16 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
         serverName: server.name
       })
     : undefined
-  const supportsControlMail = status.capabilities?.includes(
-    ORCHESTRATION_FEDERATION_CONTROL_MAIL_RUNTIME_CAPABILITY
-  )
-  const federationProtocolVersion =
-    supportsControlMail &&
-    status.capabilities?.includes(ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_RUNTIME_CAPABILITY)
-      ? ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION
-      : supportsControlMail
-        ? ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION
-        : 1
-
-  const setupDecision = createsWorktree ? (params.setup ?? 'inherit') : 'not_applicable'
+  const federationProtocolVersion = resolveFederationProtocolVersion(status.capabilities)
   const creationSetupSource = params.setup ? 'explicit_request' : 'orchestration_default'
   const runId = args.bindRunId()
   const started = db.createStartingWorkerDispatch({
-    creator: resolveDispatchCreator(runtime, params.from, args.callerSession),
+    ...resolveStartBotAttribution(runtime, db, {
+      from: params.from,
+      callerSession: args.callerSession,
+      retryOf: params.retryOf,
+      runId
+    }),
     maxDepth: runtime.getNestedWorkerMaxDepth(),
     taskId: task?.id,
     taskSpec: params.spec,
@@ -144,7 +135,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
       agent: params.agent ?? null,
       launch: requestedLaunch,
       timeoutMs: budgets.readinessTimeoutMs,
-      setup: setupDecision,
+      setup: createsWorktree ? (params.setup ?? 'inherit') : 'not_applicable',
       setupSource: createsWorktree ? creationSetupSource : 'existing_worktree'
     },
     runtimeEpoch: runtime.getRuntimeId(),

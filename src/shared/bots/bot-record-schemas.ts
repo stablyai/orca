@@ -140,6 +140,10 @@ export const BotItemsStaleSchema = lazyZodSchema(() =>
 )
 export type BotItemsStale = z.infer<typeof BotItemsStaleSchema>
 
+/** Optional concurrent orchestration worker limit for one Bot; positive integer when set. */
+export const BotMaxConcurrentWorkersSchema = lazyZodSchema(() => z.number().int().min(1))
+export type BotMaxConcurrentWorkers = z.infer<typeof BotMaxConcurrentWorkersSchema>
+
 export const BotSchema = lazyZodSchema(() =>
   z.object({
     id: z.string().min(1),
@@ -167,6 +171,8 @@ export const BotSchema = lazyZodSchema(() =>
     paused: z.boolean(),
     /** An owner's override; absent, the bot's chats start like any native chat. */
     permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
+    /** Optional per-Bot limit on concurrent orchestration workers; absent means unlimited. Older hosts drop it. */
+    maxConcurrentWorkers: BotMaxConcurrentWorkersSchema.optional().catch(undefined),
     /** The owner's model and options for `agent`; absent on older bots and dropped by older hosts. */
     // A malformed value reads as unset rather than losing the whole bot.
     launch: BotLaunchSchema.optional().catch(undefined),

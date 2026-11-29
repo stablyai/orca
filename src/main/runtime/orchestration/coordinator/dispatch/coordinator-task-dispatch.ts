@@ -9,6 +9,7 @@ import {
 } from './coordinator-stale-base-flag'
 import { isAgentPromptStalledError } from '../../../terminal/input/agent-prompt-submission-verification'
 import { takesNewWork } from '../../db/worker-terminal/worker-terminal-transfer'
+import { resolveBotWorkerConcurrencyPolicy } from '../../../../bots/bot-worker-limit'
 
 /** `dispatched-unobserved`: the preamble landed but the worker's turn start was never observed. */
 export type TaskDispatchResult = 'dispatched' | 'dispatched-unobserved' | 'stale-base-refused'
@@ -91,7 +92,12 @@ export async function dispatchTaskToWorker(params: {
     ...assigneeAuthority(runtime, targetHandle),
     // This authenticated host-local loop is a system root, independent of CLI callers.
     creator: { kind: 'system' },
-    maxDepth: params.nestedWorkerMaxDepth
+    maxDepth: params.nestedWorkerMaxDepth,
+    botConcurrency: resolveBotWorkerConcurrencyPolicy(runtime, db, {
+      creator: { kind: 'system' },
+      coordinator: { terminalHandle: params.coordinatorHandle },
+      runId: task.run_id
+    })
   })
 
   // Dev workers need orca-dev to reach the dev socket.

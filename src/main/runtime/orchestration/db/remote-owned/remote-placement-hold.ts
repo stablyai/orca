@@ -1,6 +1,12 @@
 import { OrchestrationError } from '../../orchestration-error'
 import type { TaskStatus } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
+import { getActiveDispatchForTask } from '../dispatch-context/task-dispatch-reconciliation'
+import {
+  getRemoteDispatch,
+  isRemoteDispatchTerminal,
+  type RemoteDispatchRow
+} from './remote-dispatch-records'
 
 export type RemotePlacementRow = {
   task_id: string
@@ -16,6 +22,7 @@ export type RemotePlacementRow = {
   send_attempt: number
   creator_orca_session_id: string | null
   creator_pane_key: string | null
+  bot_id: string | null
 }
 
 /**
@@ -99,4 +106,48 @@ export function refuseTaskOfClosedPairing(
       { taskId, effectsApplied: false }
     )
   }
+}
+
+/**
+ * The attempt whose result the Task takes: the Dispatch its placement holds, unless the Task has
+ * since been started here, where a local Dispatch speaks for it.
+ */
+export function currentRemoteAttempt(
+  db: OrchestrationDb,
+  taskId: string
+): RemoteDispatchRow | undefined {
+  const placement = getLiveRemotePlacement(db, taskId)
+  if (
+    placement?.state !== 'accepted' ||
+    !placement.dispatch_id ||
+    getActiveDispatchForTask(db, taskId)
+  ) {
+    return undefined
+  }
+  return getRemoteDispatch(db, placement.dispatch_id)
+}
+
+/**
+ * How a Task's placement on a server holds it, for the guards a local Dispatch would trip: a
+ * reservation holds it as a starting worker; an accepted attempt as its Dispatch and worker do.
+ */
+export function remoteHoldOnTask(
+  db: OrchestrationDb,
+  taskId: string
+): { dispatchId: string | null; active: boolean; liveWorker: boolean } | undefined {
+  const placement = getLiveRemotePlacement(db, taskId)
+  if (!placement) {
+    return undefined
+  }
+  if (placement.state === 'reserved') {
+    return { dispatchId: placement.dispatch_id, active: true, liveWorker: true }
+  }
+  const attempt = currentRemoteAttempt(db, taskId)
+  if (!attempt || attempt.task_settled_here) {
+    return undefined
+  }
+  // The server owns the Task until its result has come home: a finished worker whose Task here is
+  // still dispatched holds it just as a running one does.
+  const held = !isRemoteDispatchTerminal(attempt) || db.getTask(taskId)?.status === 'dispatched'
+  return held ? { dispatchId: attempt.dispatch_id, active: true, liveWorker: true } : undefined
 }

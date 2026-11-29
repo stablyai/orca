@@ -12,6 +12,7 @@ import { refuseClaimedWorkerTerminal } from '../../../../../orchestration/db/wor
 import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
 import { prepareRetainedWorkerChat } from '../follow-up/worker-follow-up-placement'
 import { assertWorkerFollowUpUnclaimed } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
+import { resolveBotWorkerConcurrencyPolicy } from '../../../../../../bots/bot-worker-limit'
 import type { WorkerEffect } from './placement/worker-placement-topology'
 
 export function createLocalWorkerStartDispatch(
@@ -109,10 +110,21 @@ export function createLocalWorkerStartDispatch(
         : 'orchestration_default'
       : 'existing_worktree'
   }
+  const creator = resolveDispatchCreator(runtime, params.from, callerSession)
   const started = db.createStartingWorkerDispatch({
-    creator: resolveDispatchCreator(runtime, params.from, callerSession),
+    creator,
     maxDepth: runtime.getNestedWorkerMaxDepth(),
     requiredCreatorDispatchId: helperCreator?.id,
+    botConcurrency: resolveBotWorkerConcurrencyPolicy(runtime, db, {
+      creator,
+      callerSession,
+      coordinator,
+      creatorDispatchId: helperCreator?.id,
+      followUpOf: followUp?.of,
+      retryOf: params.retryOf,
+      runId: run.id,
+      reuseTerminalHandle: retained ? undefined : params.terminal
+    }),
     taskId: existingTask?.id,
     taskSpec: params.spec,
     adoptTaskId: params.adoptTaskId,

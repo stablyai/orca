@@ -45,9 +45,11 @@ export function createTables(this: OrchestrationDb): void {
   for (const [table, column] of [
     ['remote_placements', 'creator_orca_session_id'],
     ['remote_placements', 'creator_pane_key'],
+    ['remote_placements', 'bot_id'],
     ['remote_dispatches', 'creator_orca_session_id'],
     ['remote_dispatches', 'creator_pane_key'],
-    ['remote_dispatches', 'worktree_id']
+    ['remote_dispatches', 'worktree_id'],
+    ['remote_dispatches', 'bot_id']
   ] as const) {
     if (!this.hasColumn(table, column)) {
       this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`)
@@ -59,7 +61,17 @@ export function createTables(this: OrchestrationDb): void {
       ON remote_dispatches(creator_orca_session_id);
     CREATE INDEX IF NOT EXISTS idx_remote_dispatches_creator_pane
       ON remote_dispatches(creator_pane_key);
+    CREATE INDEX IF NOT EXISTS idx_remote_placements_bot_id
+      ON remote_placements(bot_id) WHERE bot_id IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_remote_dispatches_bot_id
+      ON remote_dispatches(bot_id) WHERE bot_id IS NOT NULL;
   `)
+  if (this.hasColumn('dispatch_contexts', 'bot_id')) {
+    this.db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_dispatch_bot_id
+        ON dispatch_contexts(bot_id) WHERE bot_id IS NOT NULL;
+    `)
+  }
   this.createMailboxDeliveryIndexesIfPossible()
   this.db.exec(DERIVED_DELIVERY_SCHEMA_SQL)
 }

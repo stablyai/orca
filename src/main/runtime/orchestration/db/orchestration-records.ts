@@ -331,6 +331,8 @@ export type DispatchContextRow = {
   for_message_id: string | null
   /** 1 when this worker, and every worker it starts, starts as a chat wherever one can run. */
   chat_lineage: 1 | null
+  /** Stable Bot id when started for a Bot; null for non-Bot or pre-v53 rows. */
+  bot_id: string | null
 }
 
 export type DecisionGateRow = {

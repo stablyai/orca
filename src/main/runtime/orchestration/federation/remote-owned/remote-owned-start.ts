@@ -1,6 +1,7 @@
 import { coordinatorKeepOpenByDefault } from '../../../rpc/methods/orchestration/worker/start/worker-keep-open-default'
 import { botOfSession } from '../../../../bots/bot-session-tabs'
-import { createHash, randomUUID } from 'node:crypto'
+import { resolveStartBotAttribution } from '../../../../bots/bot-worker-limit'
+import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import {
@@ -40,8 +41,7 @@ import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
 import { callRemoteOwnedServer } from './remote-owned-calls'
 import { resolveCrossMachineChildParent } from '../cross-machine-child-parent'
-import { remoteForwardKey } from './remote-forward-caller'
-import { resolveDispatchCreator } from '../../../rpc/methods/orchestration/runs/dispatch-creator'
+import { adoptedTaskId, remoteForwardKey } from './remote-forward-caller'
 import {
   answeredWorktreeId,
   errorData,
@@ -120,11 +120,6 @@ export function serverStartOptions(params: WorkerStartInput) {
   return options
 }
 
-/** One ID for the Task here and the start there, from the start's retry key, so a retry finds both. */
-function adoptedTaskId(key: string): string {
-  return `task_${createHash('sha256').update(`task\n${key}`).digest('hex').slice(0, 12)}`
-}
-
 const StartedOnServer = lazyZodSchema(() =>
   z.object({
     dispatchId: z.string().min(1),
@@ -183,7 +178,14 @@ export async function startRemoteOwnedWorker(
     requestKey: forward.key,
     retryOf: params.retryOf,
     retriesAttemptHere: attemptHere !== undefined,
-    creator: resolveDispatchCreator(runtime, params.from, ctx.orchestrationCaller),
+    ...resolveStartBotAttribution(runtime, db, {
+      from: params.from,
+      callerSession: ctx.orchestrationCaller,
+      coordinator,
+      creatorDispatchId: helperCreator?.id,
+      retryOf: params.retryOf,
+      runId: run.id
+    }),
     create: existingTask
       ? undefined
       : {

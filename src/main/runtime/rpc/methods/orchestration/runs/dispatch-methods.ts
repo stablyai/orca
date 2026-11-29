@@ -24,6 +24,7 @@ import {
 } from '../chat-assignee-admission'
 import { sendChatTask } from '../chat-task-delivery'
 import { dispatchTaskSource } from '../../../../orchestration/coordinator/dispatch/dispatch-task-source'
+import { resolveBotWorkerConcurrencyPolicy } from '../../../../../bots/bot-worker-limit'
 
 export const ORCHESTRATION_DISPATCH_METHODS = [
   defineOrchestrationMethod({
@@ -135,6 +136,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
       }
 
       revalidateLegacyCoordinator?.()
+      const creator = resolveDispatchCreator(runtime, params.from, orchestrationCaller)
       const ctx = db.createDispatchContext({
         taskId: params.task,
         assigneeHandle: to,
@@ -144,8 +146,13 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         hostScope: dispatchAuthority?.hostScope
           ? JSON.stringify(dispatchAuthority.hostScope)
           : null,
-        creator: resolveDispatchCreator(runtime, params.from, orchestrationCaller),
-        maxDepth: runtime.getNestedWorkerMaxDepth()
+        creator,
+        maxDepth: runtime.getNestedWorkerMaxDepth(),
+        botConcurrency: resolveBotWorkerConcurrencyPolicy(runtime, db, {
+          creator,
+          callerSession: orchestrationCaller,
+          runId: task.run_id
+        })
       })
 
       // Build after ctx so worker_done carries this Dispatch's real id.

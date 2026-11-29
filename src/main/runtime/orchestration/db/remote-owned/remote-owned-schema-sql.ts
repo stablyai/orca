@@ -47,10 +47,13 @@ CREATE TABLE IF NOT EXISTS remote_placements (
   send_attempt       INTEGER NOT NULL DEFAULT 1,
   -- Who placed it, as a local Dispatch records its creator; each Dispatch adopted for it takes these.
   creator_orca_session_id TEXT,
-  creator_pane_key   TEXT
+  creator_pane_key   TEXT,
+  -- Stable Bot id (Bot.id) when started for a Bot, for cross-chat/cross-Run concurrency limits.
+  bot_id             TEXT
 );
 -- Closing a link visits only its own rows here and in remote_dispatches.
 CREATE INDEX IF NOT EXISTS idx_remote_placements_conversation ON remote_placements(conversation_id);
+CREATE INDEX IF NOT EXISTS idx_remote_placements_bot_id ON remote_placements(bot_id) WHERE bot_id IS NOT NULL;
 
 -- What the server last said about one of its Dispatches here, and any stop this Orca owes it.
 CREATE TABLE IF NOT EXISTS remote_dispatches (
@@ -82,11 +85,14 @@ CREATE TABLE IF NOT EXISTS remote_dispatches (
   creator_orca_session_id TEXT,
   creator_pane_key   TEXT,
   -- The server's workspace the start created, when its answer named one.
-  worktree_id        TEXT
+  worktree_id        TEXT,
+  -- Stable Bot id (Bot.id) copied from its placement or earlier Dispatch.
+  bot_id             TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_remote_dispatches_run ON remote_dispatches(run_id);
 CREATE INDEX IF NOT EXISTS idx_remote_dispatches_task ON remote_dispatches(task_id);
 CREATE INDEX IF NOT EXISTS idx_remote_dispatches_conversation ON remote_dispatches(conversation_id);
+CREATE INDEX IF NOT EXISTS idx_remote_dispatches_bot_id ON remote_dispatches(bot_id) WHERE bot_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_remote_dispatches_stop_owed
   ON remote_dispatches(environment_id) WHERE stop_owed = 1;
 

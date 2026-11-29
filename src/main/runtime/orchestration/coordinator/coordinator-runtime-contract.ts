@@ -1,3 +1,4 @@
+import type { Bot } from '../../../../shared/bot-types'
 import type { WorkerTerminalHostScope } from '../../../../shared/orchestration/workers/worker-terminal-host-scope'
 import type { DispatchPreambleSendOptions } from '../workers/launch/worker-dispatch-preamble'
 import type { OrchestrationCliTarget } from '../workers/launch/orchestration-cli-command'
@@ -41,7 +42,9 @@ export type CoordinatorRuntime = {
     processIncarnation: string | null
     launchTokenHash: string | null
     hostScope?: WorkerTerminalHostScope
+    worktreeId?: string | null
   } | null
+  bots?: { list(): Bot[] }
   // The worker's native/WSL pane determines its packaged CLI name.
   getTerminalOrchestrationCliTarget?(handle: string): OrchestrationCliTarget
 }

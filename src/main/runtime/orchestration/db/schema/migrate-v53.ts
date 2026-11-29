@@ -1,0 +1,14 @@
+import type { OrchestrationDb } from '../orchestration-db'
+
+/** Stable Bot id recorded on Dispatches started for a Bot, for cross-chat/cross-Run concurrency limits. */
+export function migrateV53(this: OrchestrationDb, current: number): void {
+  if (current >= 53) {
+    return
+  }
+  if (!this.hasColumn('dispatch_contexts', 'bot_id')) {
+    this.db.exec('ALTER TABLE dispatch_contexts ADD COLUMN bot_id TEXT')
+  }
+  this.db.exec(
+    'CREATE INDEX IF NOT EXISTS idx_dispatch_bot_id ON dispatch_contexts(bot_id) WHERE bot_id IS NOT NULL'
+  )
+}

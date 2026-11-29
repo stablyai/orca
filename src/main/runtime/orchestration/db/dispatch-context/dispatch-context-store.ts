@@ -9,6 +9,11 @@ import { recordedCreatorIdentity, type DispatchCreator } from '../dispatch-depth
 import type { OrchestrationDb } from '../orchestration-db'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import {
+  assertBotWorkerConcurrencyLimit,
+  resolveInheritedBotId,
+  type BotWorkerConcurrencyPolicy
+} from '../worker-dispatch/bot-worker-concurrency'
+import {
   taskNotFoundError,
   taskNotStartableError
 } from '../../coordinator/dispatch/task-dispatch-refusal'
@@ -39,6 +44,8 @@ export function createDispatchContext(
     /** Who is dispatching, for nesting depth. Required so a new caller must decide. */
     creator: DispatchCreator
     maxDepth: number
+    /** Optional per-Bot concurrent worker policy stamped and enforced atomically in this transaction. */
+    botConcurrency?: BotWorkerConcurrencyPolicy
   }
 ): DispatchContextRow {
   const { taskId, assigneeHandle, assigneePaneKey, launchTokenHash, processIncarnation } = params
@@ -67,8 +74,10 @@ export function createDispatchContext(
     assigneePaneKey && parsePaneKey(assigneePaneKey) ? paneKeyMatchSuffix(assigneePaneKey) : null
   const id = generateId('ctx')
   const creatorDispatchId = this.resolveCreatorDispatchId(params.creator)
-  this.db.exec('SAVEPOINT create_dispatch_context')
+  const startedImmediate = !this.db.isTransaction
+  this.db.exec(startedImmediate ? 'BEGIN IMMEDIATE' : 'SAVEPOINT create_dispatch_context')
   try {
+    assertBotWorkerConcurrencyLimit(this, params.botConcurrency)
     const inserted = claimDispatchContextRow(this.db, {
       id,
       contractVersion: CURRENT_CONTRACT_VERSION,
@@ -82,6 +91,7 @@ export function createDispatchContext(
       processIncarnation: processIncarnation ?? null,
       creatorDispatchId,
       ...recordedCreatorIdentity(params.creator),
+      botId: resolveInheritedBotId(this, params.botConcurrency?.botId, [creatorDispatchId]),
       priorFailures,
       depth,
       taskId,
@@ -114,14 +124,18 @@ export function createDispatchContext(
       .get(id)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation; the row was just claimed in this savepoint.
     const dispatch = row as DispatchContextRow
-    this.db.exec('RELEASE create_dispatch_context')
+    this.db.exec(startedImmediate ? 'COMMIT' : 'RELEASE create_dispatch_context')
     this.hasAnyDispatchContextsCache = true
     this.workerDockSources?.rememberDispatch(dispatch)
     this.workerDockSources?.changedDispatch(dispatch.id)
     return dispatch
   } catch (error) {
-    this.db.exec('ROLLBACK TO create_dispatch_context')
-    this.db.exec('RELEASE create_dispatch_context')
+    if (startedImmediate) {
+      this.db.exec('ROLLBACK')
+    } else {
+      this.db.exec('ROLLBACK TO create_dispatch_context')
+      this.db.exec('RELEASE create_dispatch_context')
+    }
     throw error
   }
 }

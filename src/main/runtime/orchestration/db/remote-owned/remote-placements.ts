@@ -8,24 +8,29 @@ import {
   rollbackLifecycleWriteTransaction,
   transitionLifecycleWithDb
 } from '../lifecycle-transition'
-import {
-  getActiveDispatchForTask,
-  reconcileTaskAfterDispatchInterruption
-} from '../dispatch-context/task-dispatch-reconciliation'
+import { reconcileTaskAfterDispatchInterruption } from '../dispatch-context/task-dispatch-reconciliation'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import { claimTaskForStart } from '../tasks/task-start-claim'
 import {
   ABANDONED_HERE,
   getRemoteDispatch,
   isRemoteDispatchActive,
-  isRemoteDispatchTerminal,
   type RemoteDispatchRow
 } from './remote-dispatch-records'
 import { getOpenRemoteRunLink, type RemoteRunLinkRow } from './remote-run-links'
-import { getLiveRemotePlacement, type RemotePlacementRow } from './remote-placement-hold'
+import {
+  currentRemoteAttempt,
+  remoteHoldOnTask,
+  type RemotePlacementRow
+} from './remote-placement-hold'
+export { currentRemoteAttempt, remoteHoldOnTask }
 import { writtenRow } from './written-row'
 import { ensureRemoteDispatchRecord, type RemoteDispatchIdentity } from './remote-dispatch-identity'
 import { recordedCreatorIdentity, type DispatchCreator } from '../dispatch-depth'
+import {
+  assertBotWorkerConcurrencyLimit,
+  type BotWorkerConcurrencyPolicy
+} from '../worker-dispatch/bot-worker-concurrency'
 
 export function getRemotePlacement(
   db: OrchestrationDb,
@@ -57,6 +62,8 @@ export function reserveRemotePlacement(
     retriesAttemptHere?: boolean
     /** Who is starting it, recorded as a local start records its Dispatch's creator. */
     creator: DispatchCreator
+    /** Optional per-Bot concurrent worker policy stamped and enforced atomically in this transaction. */
+    botConcurrency?: BotWorkerConcurrencyPolicy
   }
 ): { placement: RemotePlacementRow; task: TaskRow; nothingSent: boolean; sendAttempt: number } {
   const transaction = beginLifecycleWriteTransaction(db.db, 'reserve_remote_placement')
@@ -89,6 +96,7 @@ export function reserveRemotePlacement(
         sendAttempt
       }
     }
+    assertBotWorkerConcurrencyLimit(db, params.botConcurrency)
     const task =
       db.getTask(params.taskId) ??
       (params.create
@@ -107,15 +115,16 @@ export function reserveRemotePlacement(
       .prepare(
         `INSERT INTO remote_placements (
            task_id, run_id, environment_id, conversation_id, state, request_key, prior_task_status,
-           dispatch_id, send_attempt, creator_orca_session_id, creator_pane_key
-         ) VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, 1, ?, ?)
+           dispatch_id, send_attempt, creator_orca_session_id, creator_pane_key, bot_id
+         ) VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, 1, ?, ?, ?)
          ON CONFLICT(task_id) DO UPDATE SET
            run_id = excluded.run_id, environment_id = excluded.environment_id,
            conversation_id = excluded.conversation_id, state = 'reserved',
            request_key = excluded.request_key, prior_task_status = excluded.prior_task_status,
            dispatch_id = excluded.dispatch_id, never_sent_at = NULL, send_attempt = 1,
            creator_orca_session_id = excluded.creator_orca_session_id,
-           creator_pane_key = excluded.creator_pane_key`
+           creator_pane_key = excluded.creator_pane_key,
+           bot_id = excluded.bot_id`
       )
       .run(
         task.id,
@@ -127,7 +136,8 @@ export function reserveRemotePlacement(
         // An attempt that ran here is not the server's, so a refusal there leaves no placement.
         retriesAttemptHere ? null : (retryOf ?? null),
         creator.creatorOrcaSessionId,
-        creator.creatorPaneKey
+        creator.creatorPaneKey,
+        params.botConcurrency?.botId ?? null
       )
     transitionLifecycleWithDb(db.db, {
       entity: 'task',
@@ -277,50 +287,6 @@ export function noteRemoteRunLinkPeerRun(
       `UPDATE remote_run_links SET peer_run_id = ? WHERE conversation_id = ? AND peer_run_id IS NULL`
     )
     .run(peerRunId, conversationId)
-}
-
-/**
- * The attempt whose result the Task takes: the Dispatch its placement holds, unless the Task has
- * since been started here, where a local Dispatch speaks for it.
- */
-export function currentRemoteAttempt(
-  db: OrchestrationDb,
-  taskId: string
-): RemoteDispatchRow | undefined {
-  const placement = getLiveRemotePlacement(db, taskId)
-  if (
-    placement?.state !== 'accepted' ||
-    !placement.dispatch_id ||
-    getActiveDispatchForTask(db, taskId)
-  ) {
-    return undefined
-  }
-  return getRemoteDispatch(db, placement.dispatch_id)
-}
-
-/**
- * How a Task's placement on a server holds it, for the guards a local Dispatch would trip: a
- * reservation holds it as a starting worker; an accepted attempt as its Dispatch and worker do.
- */
-export function remoteHoldOnTask(
-  db: OrchestrationDb,
-  taskId: string
-): { dispatchId: string | null; active: boolean; liveWorker: boolean } | undefined {
-  const placement = getLiveRemotePlacement(db, taskId)
-  if (!placement) {
-    return undefined
-  }
-  if (placement.state === 'reserved') {
-    return { dispatchId: placement.dispatch_id, active: true, liveWorker: true }
-  }
-  const attempt = currentRemoteAttempt(db, taskId)
-  if (!attempt || attempt.task_settled_here) {
-    return undefined
-  }
-  // The server owns the Task until its result has come home: a finished worker whose Task here is
-  // still dispatched holds it just as a running one does.
-  const held = !isRemoteDispatchTerminal(attempt) || db.getTask(taskId)?.status === 'dispatched'
-  return held ? { dispatchId: attempt.dispatch_id, active: true, liveWorker: true } : undefined
 }
 
 /**
