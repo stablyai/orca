@@ -1,6 +1,7 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { persistMirrored } from '../storage/mirrored-storage-keys'
+import { useShellStorage } from '../platform/shell-storage/shell-storage'
+import { persistMirrored, subscribeMirroredKey } from '../storage/mirrored-storage-keys'
 import type { ComposerUsageWindowChoice } from './agent-usage-provider'
 
 export const COMPOSER_USAGE_WINDOW_KEY = 'orca:composerUsageWindow'
@@ -57,7 +58,23 @@ function subscribe(listener: () => void): () => void {
 
 const read = (): ComposerUsageWindowChoice => current
 
+subscribeMirroredKey(COMPOSER_USAGE_WINDOW_KEY, (raw, source) => {
+  if (source !== 'page') {
+    return
+  }
+  revision += 1
+  publish(raw === 'weekly' ? 'weekly' : DEFAULT_CHOICE)
+})
+
 /** Which window the composer meter shows on this device: the 5-hour session (default) or weekly. */
 export function useComposerUsageWindow(): ComposerUsageWindowChoice {
-  return useSyncExternalStore(subscribe, read, read)
+  const shellStorage = useShellStorage()
+  const saved = useSyncExternalStore(subscribe, read, read)
+  const shellRaw = shellStorage?.[COMPOSER_USAGE_WINDOW_KEY]
+  useEffect(() => {
+    if (shellStorage !== null) {
+      void reload()
+    }
+  }, [shellRaw])
+  return saved
 }

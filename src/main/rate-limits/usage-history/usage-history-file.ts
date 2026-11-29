@@ -85,6 +85,7 @@ export function usageReadingAccountKey(limits: ProviderRateLimits): string {
     return saved
   }
   // Grok names its login as "email (tier)"; a plan change is the same account.
-  const provenance = metadata?.authProvenance?.replace(/\s*\(.*\)$/, '')
-  return provenance?.includes('@') ? provenance : ''
+  // Cursor's identity is a hash with no "@". Dropping it merged every Cursor account into one graph.
+  const provenance = metadata?.authProvenance?.replace(/\s*\(.*\)$/, '').trim()
+  return provenance ?? ''
 }

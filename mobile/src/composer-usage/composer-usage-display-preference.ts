@@ -1,10 +1,11 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import {
   normalizeUsagePercentageDisplay,
   type UsagePercentageDisplay
 } from '../../../src/shared/agent-usage/display/usage-percentage-display'
-import { persistMirrored } from '../storage/mirrored-storage-keys'
+import { useShellStorage } from '../platform/shell-storage/shell-storage'
+import { persistMirrored, subscribeMirroredKey } from '../storage/mirrored-storage-keys'
 
 export const COMPOSER_USAGE_DISPLAY_KEY = 'orca:composerUsageDisplay'
 
@@ -59,7 +60,23 @@ function subscribe(listener: () => void): () => void {
 
 const read = (): UsagePercentageDisplay => current
 
+subscribeMirroredKey(COMPOSER_USAGE_DISPLAY_KEY, (raw, source) => {
+  if (source !== 'page') {
+    return
+  }
+  revision += 1
+  publish(normalizeUsagePercentageDisplay(raw))
+})
+
 /** Whether every composer meter on this device shows used (default) or remaining. */
 export function useComposerUsageDisplay(): UsagePercentageDisplay {
-  return useSyncExternalStore(subscribe, read, read)
+  const shellStorage = useShellStorage()
+  const saved = useSyncExternalStore(subscribe, read, read)
+  const shellRaw = shellStorage?.[COMPOSER_USAGE_DISPLAY_KEY]
+  useEffect(() => {
+    if (shellStorage !== null) {
+      void reload()
+    }
+  }, [shellRaw])
+  return saved
 }
