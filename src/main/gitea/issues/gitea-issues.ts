@@ -11,7 +11,12 @@ import type {
   GiteaWorkItemFilter
 } from '../../../shared/gitea/gitea-types'
 import type { GiteaRepoRef } from '../repository-ref'
-import { encodedRepoPath, giteaRepoGet, giteaRepoWrite } from '../requests/gitea-request'
+import {
+  encodedRepoPath,
+  giteaRepoGet,
+  giteaRepoGetAllPages,
+  giteaRepoWrite
+} from '../requests/gitea-request'
 import { getServerForRepo } from '../servers/gitea-server-store'
 import {
   isGiteaPullRequest,
@@ -152,20 +157,11 @@ export async function listGiteaLabels(target: GiteaRepoTarget): Promise<GiteaLab
   if (!repo) {
     return []
   }
-  // Gitea caps each page (50 by default), so a single read drops labels on larger repos.
-  const raw: RawGiteaLabel[] = []
-  for (let page = 1; page <= MAX_LABEL_PAGES; page += 1) {
-    const entries = await giteaRepoGet<RawGiteaLabel[]>(
-      repo,
-      `/repos/${encodedRepoPath(repo)}/labels`,
-      { searchParams: { limit: 50, page } },
-      true
-    )
-    if (!Array.isArray(entries) || entries.length === 0) {
-      break
-    }
-    raw.push(...entries)
-  }
+  const raw = await giteaRepoGetAllPages<RawGiteaLabel>(
+    repo,
+    `/repos/${encodedRepoPath(repo)}/labels`,
+    MAX_LABEL_PAGES
+  )
   return raw
     .map((entry) => mapGiteaLabel(entry))
     .filter((label): label is GiteaLabel => label !== null)
