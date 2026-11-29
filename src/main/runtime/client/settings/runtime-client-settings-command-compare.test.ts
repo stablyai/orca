@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { agentCommandFingerprint } from '../../../native-chat/agent-launch/agent-command-fingerprint'
+import {
+  agentCommandFingerprint,
+  loadAgentCommandFingerprintKey
+} from '../../../native-chat/agent-launch/agent-command-fingerprint'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { withDurableRuntimeStore } from '../../construction/test-context/runtime-durable-store-fixture'
 import { RuntimeClientSettingsController } from './runtime-client-settings'
@@ -31,6 +34,7 @@ function hostWith(agentCmdOverrides: GlobalSettings['agentCmdOverrides']) {
 
 describe("a host clearing a chat's failed Command", () => {
   it('clears it only while its fingerprint is still the one that failed', async () => {
+    await loadAgentCommandFingerprintKey()
     const failed = agentCommandFingerprint('cc --profile work')
     expect(failed).toBe(agentCommandFingerprint('  cc --profile work  '))
     expect(failed).not.toBe(agentCommandFingerprint('cc --profile home'))
