@@ -314,8 +314,16 @@ const SUPPORTED_PROVIDER_RELAY_REQUIREMENTS: ReadonlySet<string> = new Set([
   TOOL_RELAY_FRONT_REQUIREMENT
 ])
 
-export function providerRelayRequirementsMet(info: Pick<ProviderRelayInfo, 'requires'>): boolean {
-  return (info.requires ?? []).every((entry) => SUPPORTED_PROVIDER_RELAY_REQUIREMENTS.has(entry))
+/** `servesFront`: false through a newer daemon's client, which relays chats only, never a front. */
+export function providerRelayRequirementsMet(
+  info: Pick<ProviderRelayInfo, 'requires'>,
+  servesFront = true
+): boolean {
+  return (info.requires ?? []).every(
+    (entry) =>
+      SUPPORTED_PROVIDER_RELAY_REQUIREMENTS.has(entry) &&
+      (servesFront || entry !== TOOL_RELAY_FRONT_REQUIREMENT)
+  )
 }
 
 /** `daemonInstance`: as in `ProviderRelaySpawnResult`, the instance this listing speaks for. */
