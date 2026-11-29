@@ -249,8 +249,8 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   )
   const hostLabelFor = useCallback(
     (repo: MobileWorkspaceRepo) =>
-      getNewWorkspaceRunTarget(repo, hostPlatform, hostLabelById).label,
-    [hostLabelById, hostPlatform]
+      getNewWorkspaceRunTarget(repo, t, hostPlatform, hostLabelById).label,
+    [hostLabelById, hostPlatform, t]
   )
   const selectedRunTarget = selectedRepo
     ? getNewWorkspaceRunTarget(selectedRepo, t, hostPlatform, hostLabelById)
