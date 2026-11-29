@@ -245,10 +245,14 @@ export function queuedMessageCardSendNowAction(
   agentWorking: boolean,
   steerInterrupts: boolean
 ): 'steer' | 'interrupt' | 'send' {
-  if (!agentWorking || !queuedMessageCardSteers(card)) {
+  // Commands never reach a running turn; held cards still do, since Send overrides their hold.
+  if (!agentWorking || card.command) {
     return 'send'
   }
-  return steerInterrupts ? 'interrupt' : 'steer'
+  if (steerInterrupts) {
+    return 'interrupt'
+  }
+  return queuedMessageCardSteers(card) ? 'steer' : 'send'
 }
 
 /** The card Cmd/Ctrl+Shift+Enter steers: the head only, never one behind it. */

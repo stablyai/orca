@@ -102,11 +102,11 @@ function QueuedMessageCardContents({
   const t = useMobileTranslation()
   const narrow = useWindowDimensions().width < QUEUED_ROW_NARROW_WIDTH
   const returned = card.state === 'returned'
-  // A card that needs attention offers its retry, Send, which is what its caption names.
+  // A card that needs attention offers its retry, Send, unless that would cancel the running turn.
   const busy = busyControl !== undefined
   const sendNow = queuedMessageCardSendNowAction(
     card,
-    agentWorking && !card.needsAttention,
+    agentWorking && (steerInterrupts || !card.needsAttention),
     steerInterrupts
   )
   const sendNowCopy = mobileQueuedSendNowCopy(sendNow, t)
@@ -189,7 +189,7 @@ function QueuedMessageCardContents({
           <MobilePendingButton
             label={sendNowCopy.label}
             accessibilityLabel={
-              returned
+              returned && sendNow !== 'interrupt'
                 ? t('session.queuedMessageCardRow.sendAgainHint', 'Send this message again')
                 : sendNowCopy.hint
             }

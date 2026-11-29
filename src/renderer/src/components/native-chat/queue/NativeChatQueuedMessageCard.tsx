@@ -135,6 +135,8 @@ export function NativeChatQueuedMessageCard({
   const attention = queuedMessageCardNeedsAttention(card)
   const failed = attention && caption !== null
   const sendNow = queuedMessageCardSendNow(card, agentWorking, steerInterrupts, t)
+  // A retry that would cancel the running turn says so instead of reading Retry.
+  const retries = failed && sendNow.action !== 'interrupt'
   const busy = pending !== null
   const isMac = isMacPlatform()
   // Allow inspecting clipped text before acting; another agent may have authored the card.
@@ -245,7 +247,7 @@ export function NativeChatQueuedMessageCard({
               className={cn(
                 'truncate text-xs',
                 returned ? 'text-destructive' : 'text-muted-foreground',
-                failed && !card.waitsForAgent && 'can-hover:pointer-fine:@max-[400px]:sr-only'
+                retries && !card.waitsForAgent && 'can-hover:pointer-fine:@max-[400px]:sr-only'
               )}
             >
               {attention && drag?.grip ? (
@@ -321,20 +323,20 @@ export function NativeChatQueuedMessageCard({
                   disabled={steerHeld || busy}
                 >
                   <NativeChatPendingIcon pending={pending === 'send'} className={STEER_GLYPH}>
-                    {failed && drag?.grip ? (
+                    {retries && drag?.grip ? (
                       <AlertCircle className={cn(STEER_GLYPH, 'text-destructive')} />
                     ) : (
                       <QueuedMessageSendNowIcon action={sendNow.action} className={STEER_GLYPH} />
                     )}
                   </NativeChatPendingIcon>
-                  {failed
+                  {retries
                     ? t('components.native-chat.queuedMessages.retry', 'Retry')
                     : sendNow.label}
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="top" sideOffset={4}>
                 <span className="flex items-center gap-2">
-                  <span>{failed ? caption : sendNow.hint}</span>
+                  <span>{retries ? caption : sendNow.hint}</span>
                   {showsSteerShortcut ? (
                     <ShortcutKeyCombo keys={isMac ? ['⌘', '⇧', '⏎'] : ['Ctrl', 'Shift', 'Enter']} />
                   ) : null}
