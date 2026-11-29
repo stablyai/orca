@@ -27331,7 +27331,8 @@
         "jira_task_url": "Задача Jira (URL)",
         "bitbucket_pr": "Bitbucket PR",
         "azure_devops_pr": "Azure DevOps PR",
-        "gitea_pr": "Gitea PR"
+        "gitea_pr": "Gitea PR",
+        "gitea_issue": "Задача Gitea"
       },
       "mrReference": "MR !{{number}}",
       "prReference": "PR #{{number}}",

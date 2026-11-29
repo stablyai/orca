@@ -19,8 +19,8 @@ import { printResult } from '../output/command-result-output'
 import {
   assertReferenceWritesSupported,
   parseReferenceInputs,
-  parseReferenceUrls,
-  resolveReferenceInputs
+  resolveReferenceInputs,
+  resolveReferenceUrls
 } from './reference-input'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -98,7 +98,7 @@ async function mutateReferences(context: HandlerContext, operation: 'add' | 'rem
   const input =
     operation === 'add'
       ? await resolveReferenceInputs(context, parseReferenceInputs(values))
-      : parseReferenceUrls(values)
+      : await resolveReferenceUrls(context, values)
   const keys = operation === 'remove' ? getRepeatedStringFlag(flags, 'key') : []
   if (input.length === 0 && keys.length === 0) {
     throw new RuntimeClientError(

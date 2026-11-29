@@ -26883,7 +26883,8 @@
         "jira_task_url": "Tarefa do Jira (URL)",
         "bitbucket_pr": "PR do Bitbucket",
         "azure_devops_pr": "PR do Azure DevOps",
-        "gitea_pr": "PR do Gitea"
+        "gitea_pr": "PR do Gitea",
+        "gitea_issue": "Issue do Gitea"
       },
       "mrReference": "MR !{{number}}",
       "prReference": "PR #{{number}}",
