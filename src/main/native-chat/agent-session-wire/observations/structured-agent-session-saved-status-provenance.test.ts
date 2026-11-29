@@ -49,6 +49,7 @@ function savedTurnStore() {
 }
 
 function summary(fields: Partial<AgentSessionStatusSummary>): AgentSessionStatusSummary {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the observer and equality read only these fields.
   return {
     sessionId: SESSION,
     workspaceId: 'folder:home',
@@ -77,12 +78,15 @@ describe('saved kickoff provenance', () => {
     await observer.drain()
     expect(read(SESSION)?.promptOrigin).toBe('bot-created')
     expect(replacedHomePreview(read(SESSION))).toBe('')
-    const reloaded = savedStructuredAgentSessionStatus({
-      sessionId: SESSION,
-      location: { workspaceId: 'folder:home' },
-      provider: 'claude',
-      lastTurn: read(SESSION)
-    } as unknown as AgentSessionConversationView)
+    const reloaded = savedStructuredAgentSessionStatus(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the summary reads only these record fields, the rest optionally.
+      {
+        sessionId: SESSION,
+        location: { workspaceId: 'folder:home' },
+        provider: 'claude',
+        lastTurn: read(SESSION)
+      } as unknown as AgentSessionConversationView
+    )
     expect(reloaded.latestPromptOrigin).toBe('bot-created')
   })
 

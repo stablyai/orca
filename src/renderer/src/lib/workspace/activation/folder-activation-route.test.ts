@@ -11,14 +11,16 @@ import { folderActivationRouteHostId } from './folder-activation-route'
 import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
-const bots = vi.hoisted(() => ({ list: [] as unknown[] }))
+const bots = vi.hoisted(() => ({
+  list: new Array<{ name: string; folderWorkspaceId: string; hostId: string }>()
+}))
 vi.mock('@/lib/bot-catalog-snapshot', () => ({ readBots: () => bots.list }))
 
 const initialState = useAppStore.getInitialState()
 const FOLDER_ID = 'fw-shared'
 
 function folder(executionHostId: ExecutionHostId, groupId: string): FolderWorkspace {
-  return {
+  const workspace: FolderWorkspace = {
     id: FOLDER_ID,
     projectGroupId: groupId,
     executionHostId,
@@ -33,11 +35,12 @@ function folder(executionHostId: ExecutionHostId, groupId: string): FolderWorksp
     lastActivityAt: 0,
     createdAt: 1,
     updatedAt: 1
-  } as FolderWorkspace
+  }
+  return workspace
 }
 
 function group(id: string, executionHostId: ExecutionHostId): ProjectGroup {
-  return {
+  const projectGroup: ProjectGroup = {
     id,
     executionHostId,
     name: id,
@@ -49,7 +52,22 @@ function group(id: string, executionHostId: ExecutionHostId): ProjectGroup {
     color: null,
     createdAt: 1,
     updatedAt: 1
-  } as ProjectGroup
+  }
+  return projectGroup
+}
+
+/** Sets the store fields activation reads; the fixtures carry only those. */
+function setStore(fields: Record<string, unknown>): void {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests set only fields activation reads, in the shapes it reads them.
+  useAppStore.setState(fields as Partial<AppState>)
+}
+
+function setPairedWebClient(on: boolean): void {
+  if (on) {
+    Reflect.set(globalThis, '__ORCA_WEB_CLIENT__', true)
+  } else {
+    Reflect.deleteProperty(globalThis, '__ORCA_WEB_CLIENT__')
+  }
 }
 
 // The same folder id on this computer and on a paired runtime, with the local copy selected and
@@ -59,7 +77,7 @@ let openTransports = new Set<string | null>()
 beforeEach(() => {
   pathChecks.length = 0
   openTransports = new Set()
-  useAppStore.setState({
+  setStore({
     folderWorkspaces: [folder('local', 'group-local'), folder('runtime:env-a', 'group-runtime')],
     projectGroups: [group('group-local', 'local'), group('group-runtime', 'runtime:env-a')],
     repos: [],
@@ -76,11 +94,11 @@ beforeEach(() => {
         ? { exists: true, path: '/srv/example' }
         : { exists: false, reason: 'missing', path: '/srv/example' }
     }
-  } as unknown as Partial<AppState>)
+  })
 })
 
 afterEach(() => {
-  delete (globalThis as { __ORCA_WEB_CLIENT__?: boolean }).__ORCA_WEB_CLIENT__
+  setPairedWebClient(false)
   useAppStore.setState(initialState, true)
   bots.list = []
   vi.mocked(toast.error).mockReset()
@@ -88,7 +106,7 @@ afterEach(() => {
 
 function lastNotice(): { title: unknown; id: unknown } {
   const [title, options] = vi.mocked(toast.error).mock.calls.at(-1) ?? []
-  return { title, id: (options as { id?: unknown } | undefined)?.id }
+  return { title, id: options?.id }
 }
 
 describe('folder activation route', () => {
@@ -128,9 +146,7 @@ describe('folder activation route', () => {
 
   it('treats a Home as a plain folder with bots off', () => {
     bots.list = [{ name: 'Scout', folderWorkspaceId: FOLDER_ID, hostId: 'local' }]
-    useAppStore.setState((state) => ({
-      settings: { ...state.settings, botsEnabled: false } as AppState['settings']
-    }))
+    setStore({ settings: { ...useAppStore.getState().settings, botsEnabled: false } })
     activateAndRevealFolderWorkspaceWithOutcome(FOLDER_ID, { executionHostId: 'local' })
     expect(lastNotice().title).toBe('Folder not found')
   })
@@ -166,11 +182,11 @@ describe('folder activation route', () => {
   })
 
   it('keeps a desktop SSH folder on no runtime', () => {
-    useAppStore.setState({
+    setStore({
       folderWorkspaces: [{ ...folder('ssh:box', 'group-ssh'), connectionId: 'box' }],
       projectGroups: [{ ...group('group-ssh', 'ssh:box'), connectionId: 'box' }],
       activeWorkspaceExecutionHostId: null
-    } as unknown as Partial<AppState>)
+    })
     const state = useAppStore.getState()
     expect(getFolderWorkspaceHostId(state.folderWorkspaces![0], state.projectGroups)).toBe(
       'ssh:box'
@@ -191,11 +207,11 @@ describe('folder activation route', () => {
       pathChecks.length = 0
       const setActive = vi.fn(useAppStore.getState().setActiveFolderWorkspace)
       const recordVisit = vi.fn()
-      useAppStore.setState({
+      setStore({
         activeWorkspaceExecutionHostId: selected,
         setActiveFolderWorkspace: setActive,
         recordWorktreeVisit: recordVisit
-      } as unknown as Partial<AppState>)
+      })
       const outcome = activateAndRevealFolderWorkspaceWithOutcome(FOLDER_ID, {
         revealInSidebar: false,
         providesInitialSurface: true
@@ -210,18 +226,18 @@ describe('folder activation route', () => {
   })
 
   it("checks a paired web client's local and SSH folders through its server, even when told none", () => {
-    ;(globalThis as { __ORCA_WEB_CLIENT__?: boolean }).__ORCA_WEB_CLIENT__ = true
-    useAppStore.setState({
+    setPairedWebClient(true)
+    setStore({
       runtimeEnvironments: [{ id: 'env-web', name: 'Server' }],
       folderWorkspaces: [folder('local', 'group-local')],
       projectGroups: [group('group-local', 'local')],
       activeWorkspaceExecutionHostId: null
-    } as unknown as Partial<AppState>)
+    })
     activateAndRevealFolderWorkspaceWithOutcome(FOLDER_ID, { runtimeEnvironmentId: null })
-    useAppStore.setState({
+    setStore({
       folderWorkspaces: [{ ...folder('ssh:box', 'group-ssh'), connectionId: 'box' }],
       projectGroups: [{ ...group('group-ssh', 'ssh:box'), connectionId: 'box' }]
-    } as unknown as Partial<AppState>)
+    })
     activateAndRevealFolderWorkspaceWithOutcome(FOLDER_ID, { runtimeEnvironmentId: null })
     expect(pathChecks).toEqual(['env-web', 'env-web'])
   })

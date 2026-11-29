@@ -8,7 +8,7 @@ import { botChatRowPreview } from './bot-chat-preview-text'
 const label = BOT_CREATED_STATUS_LABEL
 
 function userTurn(origin?: 'bot-created'): AgentJournalRenderItem {
-  return {
+  const item: AgentJournalRenderItem = {
     itemId: 'u1',
     revision: 1,
     sequence: 1,
@@ -19,7 +19,8 @@ function userTurn(origin?: 'bot-created'): AgentJournalRenderItem {
       blocks: [{ type: 'text', text: origin ? 'Orca: you were just created.' : label }],
       ...(origin ? { origin } : {})
     }
-  } as AgentJournalRenderItem
+  }
+  return item
 }
 
 describe('botChatRowPreview', () => {
