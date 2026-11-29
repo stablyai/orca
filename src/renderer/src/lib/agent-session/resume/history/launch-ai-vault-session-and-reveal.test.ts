@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   launchAiVaultSessionAndReveal,
-  retireAiVaultSessionLaunch
+  retireAiVaultSessionDestination
 } from './launch-ai-vault-session-and-reveal'
 
 const launchMock = vi.fn()
@@ -109,9 +109,9 @@ describe('launchAiVaultSessionAndReveal', () => {
   })
 })
 
-describe('retireAiVaultSessionLaunch', () => {
+describe('retireAiVaultSessionDestination', () => {
   it('retires a remote destination by host id before its mirror arrives', async () => {
-    await retireAiVaultSessionLaunch(
+    await retireAiVaultSessionDestination(
       {
         kind: 'remote',
         tabId: 'remote-tab',
@@ -132,7 +132,7 @@ describe('retireAiVaultSessionLaunch', () => {
 
   it('falls back to the mirrored tab when the host close fails', async () => {
     closeRemoteTab.mockResolvedValue('failed')
-    await retireAiVaultSessionLaunch(
+    await retireAiVaultSessionDestination(
       { kind: 'remote', tabId: 'remote-tab', hostTabId: 'host-tab' },
       'worktree'
     )
@@ -143,7 +143,7 @@ describe('retireAiVaultSessionLaunch', () => {
   })
 
   it('retires a local destination through its tab', async () => {
-    await retireAiVaultSessionLaunch({ kind: 'local', tabId: 'local-tab' }, 'worktree')
+    await retireAiVaultSessionDestination({ kind: 'local', tabId: 'local-tab' }, 'worktree')
     expect(closeUnifiedTab).toHaveBeenCalledWith('local-tab', {
       recordInteraction: false,
       preserveWorktreeSelection: true
