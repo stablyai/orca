@@ -170,6 +170,7 @@ export function terminalTabIds(page: Page, worktreeId: string): Promise<string[]
 
 export async function openTerminalTab(page: Page, worktreeId: string): Promise<string> {
   const before = new Set(await terminalTabIds(page, worktreeId))
+  await recordFirstPaneMount(page, worktreeId, [...before])
   await page.evaluate(async (worktreeId) => {
     const state = window.__store!.getState()
     const groupId = state.activeGroupIdByWorktree[worktreeId]
@@ -240,6 +241,35 @@ export async function expectPaneText(
   }
 }
 
+/** Records the new tab's pane state on the first frame it is mounted, for readPaneBindingEvidence. */
+function recordFirstPaneMount(page: Page, worktreeId: string, known: string[]): Promise<void> {
+  return page.evaluate(
+    ({ worktreeId, known }) => {
+      const knownIds = new Set(known)
+      const deadline = performance.now() + 60_000
+      const tick = (): void => {
+        const state = window.__store?.getState()
+        const fresh = (state?.tabsByWorktree[worktreeId] ?? []).find((tab) => !knownIds.has(tab.id))
+        const pane = fresh ? window.__paneManagers?.get(fresh.id)?.getPanes?.()[0] : undefined
+        if (fresh && pane && state) {
+          document.body.dataset.firstPaneMount = JSON.stringify({
+            tabId: fresh.id,
+            ptyId: pane.container.dataset.ptyId ?? null,
+            start: state.terminalPaneStartsByPaneKey[`${fresh.id}:${pane.leafId}`] ?? null,
+            layoutPtys: state.terminalLayoutsByTabId[fresh.id]?.ptyIdsByLeafId ?? null
+          })
+          return
+        }
+        if (performance.now() < deadline) {
+          requestAnimationFrame(tick)
+        }
+      }
+      requestAnimationFrame(tick)
+    },
+    { worktreeId, known }
+  )
+}
+
 /** Why a pane may not answer: its connect verdicts, start status and bindings. */
 async function readPaneBindingEvidence(page: Page, tabId: string): Promise<unknown> {
   const worktreeId = await page.evaluate(() => window.__store?.getState().activeWorktreeId ?? '')
@@ -258,7 +288,8 @@ async function readPaneBindingEvidence(page: Page, tabId: string): Promise<unkno
       starts,
       layoutPtys: s?.terminalLayoutsByTabId[id]?.ptyIdsByLeafId ?? null,
       panes: panes ?? null,
-      focused: document.activeElement?.className ?? null
+      focused: document.activeElement?.className ?? null,
+      firstMount: document.body.dataset.firstPaneMount ?? null
     }
   }, tabId)
   return { connects, ...state }
