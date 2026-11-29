@@ -21,6 +21,7 @@ import { readOpenCodeTranscriptSignalViaWorker } from '../../../ai-vault/scanner
 import { samePiDirectory } from '../../../pi/rpc/launch/rpc-launch-resolution'
 import { admitTranscriptPath } from '../../transcript-discovery/transcript-path-admission'
 import { adoptedDirectoryProbes } from './adopted-directory-probe'
+import { readAdoptedJcodeFolder } from './adopted-jcode-snapshot'
 import {
   encodeClaudeProjectPaths,
   isClaudeProjectOwnBucketName
@@ -230,8 +231,8 @@ const ADOPTED_FOLDER_HEAD_BYTES = 16 * 1024 * 1024
 const ADOPTED_SUMMARY_BYTES = 1024 * 1024
 
 function folderCheckedTranscriptAgent(agent: AgentType) {
-  // Droid and Kimi load a session only in the folder it was saved in.
-  if (agent === 'droid' || agent === 'kimi') {
+  // Droid, Kimi and Jcode keep the folder their session was saved in.
+  if (agent === 'droid' || agent === 'kimi' || agent === 'jcode') {
     return agent
   }
   const transcriptAgent = agent === 'pi' ? 'omp' : resolveNativeChatTranscriptAgent(agent)
@@ -272,6 +273,8 @@ export async function resolveAdoptedTranscriptFolder(
     let actual: { cwd: string | null } | null = null
     if (input.agent === 'hermes') {
       actual = await readAdoptedHermesIdentity(input.filePath, source)
+    } else if (input.agent === 'jcode') {
+      actual = { cwd: await readAdoptedJcodeFolder(input.filePath, input.signal) }
     } else if (input.agent === 'kimi') {
       actual = { cwd: await readKimiWireSessionWorkDir(input.filePath) }
     } else if (transcriptAgent === 'opencode') {

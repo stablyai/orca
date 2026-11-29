@@ -1,4 +1,4 @@
-import { mkdtemp, rm, truncate, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, truncate, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -391,17 +391,42 @@ describe('jcode transcript import', () => {
   })
 
   it('refuses a snapshot saved for another workspace', async () => {
-    await writeSnapshot({ id, working_dir: join(dir, 'elsewhere'), messages: [] })
+    const outside = await mkdtemp(join(tmpdir(), 'jcode-other-'))
+    try {
+      await writeSnapshot({ id, working_dir: outside, messages: [] })
+      const imported = await prepareJcodeImport(
+        id,
+        {
+          filePath: join(dir, `${id}.json`),
+          source: { providerSessionId: id, workspaceCwd: dir }
+        },
+        LEGACY_IMPORT_BLOCK_LIMITS,
+        MAX_LEGACY_IMPORT_RETAINED_BYTES
+      )
+      expect(imported.ok).toBe(false)
+    } finally {
+      await rm(outside, { recursive: true, force: true })
+    }
+  })
+
+  it('imports a snapshot saved in a workspace subfolder once adoption resolves that folder', async () => {
+    const subfolder = join(dir, 'packages', 'app')
+    await mkdir(subfolder, { recursive: true })
+    await writeSnapshot({
+      id,
+      working_dir: subfolder,
+      messages: [{ id: 'prompt', role: 'user', content: 'hello' }]
+    })
     const imported = await prepareJcodeImport(
       id,
       {
         filePath: join(dir, `${id}.json`),
-        source: { providerSessionId: id, workspaceCwd: dir }
+        source: { providerSessionId: id, workspaceCwd: subfolder }
       },
       LEGACY_IMPORT_BLOCK_LIMITS,
       MAX_LEGACY_IMPORT_RETAINED_BYTES
     )
-    expect(imported.ok).toBe(false)
+    expect(imported.ok).toBe(true)
   })
 
   it('refuses a snapshot larger than the retained-history budget before reading it', async () => {
