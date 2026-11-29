@@ -9,7 +9,7 @@ import type { RpcFailure, RpcResponse } from './rpc-wire-types'
 import type { SendRequestOptions, UnvalidatedRpcRequestPort } from './unvalidated-rpc-request-port'
 
 // Why: the phone holds the joined reply and its parse at once; a larger one is refused, not risked.
-const MOBILE_STAGED_REPLY_MAX_CHARS = 32 * 1024 * 1024
+export const MOBILE_STAGED_REPLY_MAX_CHARS = 32 * 1024 * 1024
 
 /**
  * Swaps a `reply_staged` answer for the reply it names, read in parts on the session that answered:
@@ -32,10 +32,14 @@ async function readStagedParts(
   session: UnvalidatedRpcRequestPort,
   options: SendRequestOptions | undefined
 ): Promise<RpcResponse> {
-  const partOptions: SendRequestOptions = {
+  // The parts share one budget, so a many-part reply can't outlast the caller's timeout per part.
+  const deadline = options?.timeoutMs === undefined ? undefined : Date.now() + options.timeoutMs
+  const partOptions = (): SendRequestOptions => ({
     ...(options?.signal ? { signal: options.signal } : {}),
-    ...(options?.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs })
-  }
+    ...(deadline === undefined
+      ? {}
+      : { timeoutMs: Math.max(1, deadline - Date.now()), budgetSpansConnect: true })
+  })
   const read = await readRuntimeRpcStagedReply<unknown>(
     response,
     async (params) =>
@@ -43,7 +47,7 @@ async function readStagedParts(
       (await session.sendRequest(
         RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
         params,
-        partOptions
+        partOptions()
       )) as RuntimeRpcResponse<RuntimeRpcStagedReplyPart>,
     // One-frame replies parse without a structure budget too; the length cap bounds this one.
     { parse: (text) => JSON.parse(text), maxLength: MOBILE_STAGED_REPLY_MAX_CHARS }

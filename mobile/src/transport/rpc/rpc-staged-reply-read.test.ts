@@ -10,6 +10,7 @@ import { createStableLogicalRpcClient } from '../connection/stable-logical-rpc-c
 import { MOBILE_RUNTIME_CLIENT_CAPABILITIES } from '../connection/mobile-runtime-client-capabilities'
 import { readWorktreeCatalogSnapshot } from '../../worktree/catalog/worktree-catalog-snapshot-client'
 import type { RpcClient } from './rpc-client-contract'
+import { MOBILE_STAGED_REPLY_MAX_CHARS, readMobileStagedReply } from './rpc-staged-reply-read'
 import type { RpcResponse } from './rpc-wire-types'
 
 const meta = { runtimeId: 'desktop' }
@@ -96,5 +97,29 @@ describe('staged replies', () => {
     expect(catalog.worktrees[3999]).toEqual(worktrees[3999])
     expect(catalog.snapshotId).toBe('snap-1')
     expect(desktop.partReads()).toBeGreaterThan(1)
+  })
+
+  it('refuses a staged reply over the phone cap without reading its parts', async () => {
+    let sent = 0
+    const session = {
+      sendRequest: async (): Promise<RpcResponse> => {
+        sent += 1
+        return { id: 'part', ok: true, result: { text: '{}' } }
+      }
+    }
+    const staged: RpcResponse = {
+      id: 'r1',
+      ok: false,
+      error: {
+        code: 'reply_staged',
+        message: 'staged',
+        data: { replyId: 'big', length: MOBILE_STAGED_REPLY_MAX_CHARS + 1 }
+      }
+    }
+
+    const read = await readMobileStagedReply(staged, session, undefined)
+
+    expect(read).toMatchObject({ id: 'r1', ok: false, error: { code: 'reply_too_large' } })
+    expect(sent).toBe(0)
   })
 })
