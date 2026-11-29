@@ -277,6 +277,10 @@ export function createTerminalTabCreationActions(
               ? [[tab.id, normalizeTabStartupCommand(options.pendingStartup)] as const]
               : [])
           ]),
+          pendingInitialCwdByTabId: applyRecordOperations(
+            current.pendingInitialCwdByTabId,
+            options?.initialCwd ? [[tab.id, options.initialCwd]] : []
+          ),
           automaticAgentResumeClaimsByTabId: options?.automaticResumeClaim
             ? {
                 ...orphanCleanupPatch.automaticAgentResumeClaimsByTabId,

@@ -1,4 +1,5 @@
 // Main-owned starts retain a failed pane with its reason, even when failure preceded layout persistence.
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { isHibernationDoneRecord } from '../../../../shared/agent-session/lifecycle/resume/hibernation-done-record'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
@@ -34,6 +35,7 @@ import {
   type WindowTabStartInputs
 } from './window-tab-start-inputs'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 
 export type FailedStartPane = { tabId: string; leafId: string }
@@ -91,7 +93,12 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
           (this.ptysById.get(ptyId)?.connected === true ||
             this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status === 'unverifiable') &&
           !this.paneStartStatuses?.peek(paneKey),
-        isStartConsumed: (paneKey: string) => this.isPaneStartConsumed(paneKey),
+        isStartConsumed: (paneKey: string, ptyId: string | undefined) => {
+          const pane = parsePaneKey(paneKey)
+          return (
+            pane !== null && this.paneStarter().isSpent({ worktreeId: workspace, ...pane }, ptyId)
+          )
+        },
         // Why local only: a remote or SSH terminal may hold output this host never saw.
         retiresBinding: (paneKey: string, ptyId: string) => {
           const pty = this.ptysById.get(ptyId)
@@ -127,6 +134,11 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
           this.ensureRestoredPaneStarted(pane, { byLayoutCommand: true })
         )
     }
+  }
+
+  protected override notePtyEndedOnItsOwn(pty: RuntimePtyWorktreeRecord): void {
+    super.notePtyEndedOnItsOwn(pty)
+    this.paneStarter().noteEndedOnItsOwn(pty.ptyId)
   }
 
   /** The live start facts main lays over each published pane. */

@@ -203,7 +203,7 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
             const pane = { worktreeId, tabId: tab.parentTabId, leafId: tab.leafId }
             const started = await this.ensureRestoredPaneStarted(pane, trigger)
             // An exited window-tab start stays exited: the phone opens the tab, nothing runs again.
-            if (started === null && !this.isRestoredPaneStartConsumed(pane)) {
+            if (started === null && !this.paneStarter().isSpent(pane)) {
               throw new Error('tab_not_found')
             }
             startupCwdFallback = started?.startupCwdFallback
