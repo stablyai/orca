@@ -177,8 +177,7 @@ export class BotGroupRuntime {
   delete = (groupId: string) => deleteBotGroup(this, groupId)
   removeBot = (botId: string) => removeBotFromGroups(this, botId)
   /** Rebuilds this bot's room member chats after its agent changed, so none keeps the old agent. */
-  refreshMemberAgent = (bot: Bot, previousAgent: Bot['agent']) =>
-    rebuildGroupMembersForAgent(this, bot, previousAgent)
+  refreshMemberAgent = (bot: Bot) => rebuildGroupMembersForAgent(this, bot)
   send = (input: z.infer<typeof BotGroupSend>, options?: SendBotGroupMessageOptions) =>
     sendBotGroupMessage(this, input, options)
   newThread = (groupId: string) =>

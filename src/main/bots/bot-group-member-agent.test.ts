@@ -53,7 +53,7 @@ const GROUP: BotGroup = {
   folderWorkspaceId: 'folder:release',
   createdAt: 0,
   members: [
-    { botId: 'bot-0', sessionId: 'bot-group-member-old' },
+    { botId: 'bot-0', sessionId: 'bot-group-member-old', stoppedThroughSequence: 8 },
     { botId: 'bot-1', sessionId: 'bot-group-member-peer' }
   ],
   threads: [
@@ -74,7 +74,13 @@ const rooms = (agent: () => Bot['agent'] = () => 'codex') => {
   store.put(GROUP)
   const runtime = { bots: { list: () => [{ ...UPDATED_BOT, agent: agent() }] } }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these fields are the ones read by the replacement path.
-  return { store, runtime, queues: new Map(), changed() {} } as unknown as BotGroupRuntime
+  return {
+    store,
+    runtime,
+    queues: new Map(),
+    changed() {},
+    named: (group: BotGroup) => group
+  } as unknown as BotGroupRuntime
 }
 
 describe("moving a bot's agent through its rooms", () => {
@@ -85,7 +91,12 @@ describe("moving a bot's agent through its rooms", () => {
     })
     expect(next.revision).toBe(4)
     expect(next.members).toEqual([
-      { botId: 'bot-0', sessionId: 'bot-group-member-new' },
+      {
+        botId: 'bot-0',
+        sessionId: 'bot-group-member-new',
+        stoppedThroughSequence: 8,
+        automationSessionIds: ['bot-group-member-old']
+      },
       { botId: 'bot-1', sessionId: 'bot-group-member-peer' }
     ])
     // The room still opens the chat that left it.
@@ -124,25 +135,46 @@ describe("moving a bot's agent through its rooms", () => {
     expect(roomsNeedingAgent(rooms(), 'bot-absent')).toEqual([])
   })
 
-  it('retains a committed room session after another room journal fails', async () => {
+  it('resolves a saved automation across successive swaps only while its bot remains a member', () => {
+    const { store } = rooms()
+    const replaced = withSwappedBotGroupMember(GROUP, 'thread-1', 'bot-0', {
+      botId: 'bot-0',
+      sessionId: 'next'
+    })
+    const latest = withSwappedBotGroupMember(replaced, 'thread-1', 'bot-0', {
+      botId: 'bot-0',
+      sessionId: 'latest'
+    })
+    store.put(latest)
+    const saved = 'bot-group-member-old-thread'
+    expect(store.automationMemberOf('bot-0', saved)?.member.sessionId).toBe('latest')
+    expect(store.automationMemberOf('bot-1', saved)).toBeNull()
+    expect(store.memberOf(saved)).toBeNull()
+    store.put({
+      ...latest,
+      threads: [{ ...latest.threads![0], members: [{ botId: 'bot-0', sessionId: 'rejoined' }] }]
+    })
+    expect(store.automationMemberOf('bot-0', saved)).toBeNull()
+  })
+
+  it('continues replacing independent rooms after a journal fails', async () => {
     closeChat.mockReset().mockResolvedValue(undefined)
     readJournal.mockReset().mockImplementation(async (sessionId: string) => {
-      if (sessionId === 'bot-group-member-old-thread') {
+      if (sessionId === 'bot-group-member-old') {
         throw new Error('Journal unavailable')
       }
       return { snapshot: { items: [], submissions: [] } }
     })
     const groups = rooms()
-    await expect(rebuildGroupMembersForAgent(groups, UPDATED_BOT, 'claude')).rejects.toThrow(
-      'Journal unavailable'
-    )
+    await expect(rebuildGroupMembersForAgent(groups, UPDATED_BOT)).rejects.toThrow(AggregateError)
     const current = groups.store.get(GROUP.id)
-    expect(current.members[0].sessionId).not.toBe('bot-group-member-old')
-    expect(current.threads?.[0].members[0].sessionId).toBe('bot-group-member-old-thread')
+    expect(current.members[0].sessionId).toBe('bot-group-member-old')
+    expect(current.threads?.[0].members[0].sessionId).not.toBe('bot-group-member-old-thread')
     const closed = closeChat.mock.calls.map(([, member]) => member.sessionId)
     expect(closed).toHaveLength(2)
-    expect(closed).toContain('bot-group-member-old')
+    expect(closed).toContain('bot-group-member-old-thread')
     expect(closed).not.toContain(current.members[0].sessionId)
+    expect(closed).not.toContain(current.threads?.[0].members[0].sessionId)
   })
 
   it('discards a candidate if the saved agent changes while its journal is read', async () => {
@@ -153,7 +185,7 @@ describe("moving a bot's agent through its rooms", () => {
       return { snapshot: { items: [], submissions: [] } }
     })
     const groups = rooms(() => currentAgent)
-    await rebuildGroupMembersForAgent(groups, UPDATED_BOT, 'claude')
+    await rebuildGroupMembersForAgent(groups, UPDATED_BOT)
     expect(groups.store.get(GROUP.id)).toEqual(GROUP)
     expect(closeChat).toHaveBeenCalledOnce()
     expect(closeChat.mock.calls[0][1].sessionId).not.toBe('bot-group-member-old')

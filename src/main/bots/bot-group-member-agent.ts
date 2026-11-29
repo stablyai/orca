@@ -2,7 +2,7 @@
 // bot's agent leaves that chat on the old agent, and the old agent keeps sending the old provider's
 // model, so a room post comes back "Unknown model ID". Rebuild each room's member on the bot's agent.
 import { randomUUID } from 'node:crypto'
-import type { Bot, BotAgent } from '../../shared/bot-types'
+import type { Bot } from '../../shared/bot-types'
 import type { BotGroup, BotGroupMember } from '../../shared/bots/bot-group'
 import { botGroupRoom, indexBotGroupJournal } from '../../shared/bots/bot-group'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
@@ -21,18 +21,22 @@ type Room = { groupId: string; threadId: string | undefined }
  */
 export async function rebuildGroupMembersForAgent(
   groups: BotGroupRuntime,
-  bot: Bot,
-  previousAgent: BotAgent
+  bot: Bot
 ): Promise<void> {
-  if (previousAgent === bot.agent) {
-    return
-  }
   const isCurrentAgent = (): boolean =>
     groups.runtime.bots.list().find(({ id }) => id === bot.id)?.agent === bot.agent
+  const failures: Error[] = []
   for (const { groupId, threadId } of roomsNeedingAgent(groups, bot.id)) {
-    await runKeyedSerializedOperation(groups.queues, groupId, () =>
-      replaceRoomMember(groups, groupId, threadId, bot, isCurrentAgent)
-    )
+    try {
+      await runKeyedSerializedOperation(groups.queues, groupId, () =>
+        replaceRoomMember(groups, groupId, threadId, bot, isCurrentAgent)
+      )
+    } catch (cause) {
+      failures.push(new Error(`Could not replace member in room ${threadId ?? groupId}`, { cause }))
+    }
+  }
+  if (failures.length > 0) {
+    throw new AggregateError(failures, 'Could not replace the bot in every room')
   }
 }
 
@@ -65,7 +69,13 @@ export function withSwappedBotGroupMember(
     return {
       ...room,
       members: room.members.map((entry) =>
-        entry.sessionId === replaced.sessionId ? member : entry
+        entry.sessionId === replaced.sessionId
+          ? {
+              ...entry,
+              ...member,
+              automationSessionIds: [...(entry.automationSessionIds ?? []), entry.sessionId]
+            }
+          : entry
       ),
       formerSessionIds: [...(room.formerSessionIds ?? []), replaced.sessionId]
     }
@@ -147,6 +157,7 @@ async function replaceRoomMember(
       }
     })
     installed = true
+    groups.named(next)
     await closeMemberChat(groups.runtime, replaced).catch(() => undefined)
     groups.changed(groupId)
   } finally {

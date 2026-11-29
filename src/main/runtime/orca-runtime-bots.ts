@@ -87,12 +87,16 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
       deleteAutomationsOfBot(this.store?.listAutomations?.() ?? [], botId, (id) =>
         this.deleteAutomation(id)
       ),
-    botAgentChanged: (bot) =>
+    botAgentChanged: (bot) => {
+      void this.refreshBotGroupMembers(bot).catch((error: unknown) => {
+        console.warn('[bots] could not move its room chats to its new agent', error)
+      })
       void syncBotAutomationAgents(this.store?.listAutomations?.() ?? [], bot, (id, agentId) =>
         this.updateAutomation(id, { agentId })
       ).catch((error: unknown) => {
         console.warn("[bots] could not move the bot's automations to its new agent", error)
-      }),
+      })
+    },
     leaveBotGroups: (botId) => this.leaveBotGroups(botId),
     botsRoot: () => botsRootFolder(),
     slackIconsRoot: () => join(getProfileUserDataPath(), 'bot-slack-icons'),
@@ -304,6 +308,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
     return backfillInstalledBotBackgroundChats(() => this.wiredBots())
   }
 
+  protected abstract refreshBotGroupMembers(bot: Bot): Promise<void>
   protected abstract leaveBotGroups(botId: string): Promise<void>
 
   abstract listWorkspaceLineage(): Promise<Record<WorkspaceKey, WorkspaceLineage>>
