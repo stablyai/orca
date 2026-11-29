@@ -72,7 +72,8 @@ export function PullRequestPageHeader({
   const workspaceActionLabel = hasAttachedWorkspace
     ? t('auto.components.PullRequestPage.a459866967', 'Resume workspace attached to PR')
     : t('auto.components.PullRequestPage.25690a3855', 'Start workspace from PR')
-  const canReview = localState === 'open' || localState === 'draft'
+  const canReview =
+    (localState === 'open' || localState === 'draft') && /^https?:\/\//i.test(workItem.url)
   const reviewUrl = `${workItem.url.replace(/\/$/, '')}/files`
   const reviewOnGitHubLabel = t(
     'auto.components.PullRequestPage.reviewOnGitHub',

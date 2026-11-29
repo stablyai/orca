@@ -29,9 +29,14 @@ export function useUserFileTreeToggle(
   fileTreeCollapsed: boolean,
   setFileTreeCollapsed: (collapsed: boolean) => void
 ): {
-  toggle: (collapsed: boolean) => void
+  toggle: (collapsed: boolean, control?: Element | null) => void
   userInitiatedRef: React.RefObject<boolean>
 } {
+  const t = useTranslate()
+  const collapseTreeLabel = t(
+    'auto.components.editor.CombinedDiffFileTree.21783df79f',
+    'Collapse file tree'
+  )
   const userInitiatedRef = useRef(false)
   // Why: any deliberate focus or pointer move after the press releases the handoff.
   useEffect(() => {
@@ -46,15 +51,19 @@ export function useUserFileTreeToggle(
     }
   }, [])
   const toggle = useCallback(
-    (collapsed: boolean) => {
+    (collapsed: boolean, control?: Element | null) => {
       if (collapsed === fileTreeCollapsed) {
         return
       }
+      // Why: only the activating control owns focus; the shared tree's collapse button is matched by its label.
       const active = document.activeElement
-      userInitiatedRef.current = active instanceof HTMLButtonElement
+      userInitiatedRef.current = control
+        ? active === control
+        : active instanceof HTMLButtonElement &&
+          active.getAttribute('aria-label') === collapseTreeLabel
       setFileTreeCollapsed(collapsed)
     },
-    [fileTreeCollapsed, setFileTreeCollapsed]
+    [collapseTreeLabel, fileTreeCollapsed, setFileTreeCollapsed]
   )
   return { toggle, userInitiatedRef }
 }
@@ -73,7 +82,7 @@ export function PRFilesDiffToolbar({
   fileTreeCollapsed: boolean
   allSectionsCollapsed: boolean
   sideBySide: boolean
-  onFileTreeCollapsedChange: (collapsed: boolean) => void
+  onFileTreeCollapsedChange: (collapsed: boolean, control?: Element | null) => void
   treeToggleUserInitiatedRef: React.RefObject<boolean>
   onToggleAllCollapsed: () => void
   onSideBySideChange: (sideBySide: boolean) => void
@@ -138,7 +147,7 @@ export function PRFilesDiffToolbar({
               size="icon-toolbar"
               className="-ml-1.5 @max-2xl:hidden"
               aria-label={fileTreeLabel}
-              onClick={() => onFileTreeCollapsedChange(false)}
+              onClick={(event) => onFileTreeCollapsedChange(false, event.currentTarget)}
             >
               <PanelLeft className="size-4" />
             </Button>
