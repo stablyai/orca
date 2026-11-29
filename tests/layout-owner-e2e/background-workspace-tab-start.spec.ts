@@ -22,13 +22,19 @@ async function createWorktree(page: Page, name: string): Promise<string> {
 
 /** The workspace's terminals main runs, by tab. */
 async function liveTerminalTabs(page: Page, worktreeId: string): Promise<string[]> {
-  const reply = await page.evaluate(
-    (id) => window.api.runtime.call({ method: 'terminal.list', params: { worktree: `id:${id}` } }),
-    worktreeId
-  )
-  const result = (reply as { result?: { terminals?: { tabId: string; connected: boolean }[] } })
-    .result
-  return (result?.terminals ?? []).filter((t) => t.connected).map((t) => t.tabId)
+  // Read in the page, so the reply's shape is checked where it is plain data.
+  return page.evaluate(async (id) => {
+    const reply: unknown = await window.api.runtime.call({
+      method: 'terminal.list',
+      params: { worktree: `id:${id}` }
+    })
+    const result = reply && typeof reply === 'object' && 'result' in reply ? reply.result : null
+    const terminals =
+      result && typeof result === 'object' && 'terminals' in result ? result.terminals : null
+    return (Array.isArray(terminals) ? terminals : [])
+      .filter((t) => t?.connected === true && typeof t.tabId === 'string')
+      .map((t) => String(t.tabId))
+  }, worktreeId)
 }
 
 async function storedTabIds(page: Page, worktreeId: string): Promise<string[]> {
