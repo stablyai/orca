@@ -76,12 +76,20 @@ async function carryPluginApprovalAcrossUpdate(input: {
   if (input.isDisabled(next.pluginKey)) {
     return false
   }
+  return recordPluginUpdateApproval(next.pluginKey, next.consentFingerprint, input.approve)
+}
+
+async function recordPluginUpdateApproval(
+  pluginKey: string,
+  fingerprint: string,
+  approve: (pluginKey: string, reviewedFingerprint: string) => Promise<void>
+): Promise<boolean> {
   try {
-    await input.approve(next.pluginKey, next.consentFingerprint)
+    await approve(pluginKey, fingerprint)
     return true
   } catch (error) {
     // Why not thrown: the update installed; it simply waits for review like a first install.
-    console.warn(`[plugins] kept ${next.pluginKey} for review after update:`, error)
+    console.warn(`[plugins] kept ${pluginKey} for review after update:`, error)
     return false
   }
 }
@@ -101,6 +109,8 @@ export async function installCatalogReleaseWithApproval(input: {
   pluginService: InstallingPluginService
   install: () => Promise<PluginMarketplaceInstallResult>
   approve: (pluginKey: string, reviewedFingerprint: string) => Promise<void>
+  /** Fingerprint the user approved in a trusted review before publication. */
+  reviewedFingerprint?: string
   /** One-click consent for a content-only plugin; the preview's fingerprint when known. */
   enableIfData?: { expectedFingerprint?: string }
 }): Promise<PluginCatalogInstallOutcome> {
@@ -135,6 +145,16 @@ export async function installCatalogReleaseWithApproval(input: {
     })
   ) {
     return { ...result, needsReview: false }
+  }
+  if (input.reviewedFingerprint === result.consentFingerprint) {
+    return {
+      ...result,
+      needsReview: !(await recordPluginUpdateApproval(
+        input.pluginKey,
+        result.consentFingerprint,
+        input.approve
+      ))
+    }
   }
   if (!input.enableIfData) {
     return predecessor ? { ...result, needsReview: true } : result

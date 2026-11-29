@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -6,6 +6,7 @@ import type { PluginGitUpdateReview } from '../../../shared/plugins/installation
 import { PluginService } from '../plugin-service'
 import { executePluginHostCall } from '../workers/host-api/plugin-host-methods'
 import { installStagedPluginTree } from './plugin-install-staging'
+import type { PluginLockEntry } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import { readPluginLockfile } from './plugin-install-lockfile-store'
 import { PluginGitSelfUpdater } from './plugin-git-self-update'
 import { matchesGitUpdateSource } from './plugin-git-update-source'
@@ -86,7 +87,10 @@ it('leaves the newer predecessor installed when publishing a stale Git update', 
     const pluginsDir = join(root, 'plugins')
     const stagingDir = join(root, 'candidate')
     await mkdir(stagingDir)
-    const install = async (version: string, expectedPreviousHash?: string) => {
+    const install = async (
+      version: string,
+      canReplace?: (previous: PluginLockEntry | undefined) => boolean
+    ) => {
       await writePluginVersion(stagingDir, version)
       return installStagedPluginTree({
         pluginsDir,
@@ -95,18 +99,40 @@ it('leaves the newer predecessor installed when publishing a stale Git update', 
         source: GIT_SOURCE,
         resolvedCommit: '1'.repeat(40),
         identity: { publisher: 'samples' },
-        canReplace: expectedPreviousHash
-          ? (previous) => previous?.contentHash === expectedPreviousHash
-          : undefined
+        canReplace
       })
     }
     const first = await install('1.0.0')
     if (!first.ok) {
       throw new Error(first.error)
     }
-    expect((await install('3.0.0')).ok).toBe(true)
-    expect((await install('2.0.0', first.contentHash)).ok).toBe(false)
+    const newer = await install('3.0.0')
+    if (!newer.ok) {
+      throw new Error(newer.error)
+    }
+    expect(
+      (await install('2.0.0', (previous) => previous?.contentHash === first.contentHash)).ok
+    ).toBe(false)
+    let eligible = true
+    expect(
+      (
+        await install('2.0.0', () => {
+          const wasEligible = eligible
+          eligible = false
+          return wasEligible
+        })
+      ).ok
+    ).toBe(false)
     expect((await readPluginLockfile(pluginsDir)).plugins['samples.demo']?.version).toBe('3.0.0')
+    const pluginDir = join(pluginsDir, 'samples.demo')
+    const versions = (await readdir(pluginDir, { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+      .map((entry) => entry.name)
+      .sort()
+    expect(versions).toEqual([first.contentHash, newer.contentHash].sort())
+    expect((await readdir(join(pluginDir, '.install-provenance'))).sort()).toEqual(
+      [first.contentHash, newer.contentHash].map((hash) => `${hash}.json`).sort()
+    )
   } finally {
     await rm(root, { recursive: true, force: true })
   }
@@ -141,11 +167,12 @@ it('binds a Git update to its owner and reviewed commit while access grows', asy
       getDevPluginPaths: () => []
     }))
     await plugins.refresh()
+    let approvalAvailable = true
     const updater = new PluginGitSelfUpdater({
       service: plugins,
       isCurrentWindow: (id) => id === 1,
       approve: async (_key, fingerprint, stillApplies) => {
-        if (!stillApplies()) {
+        if (!approvalAvailable || !stillApplies()) {
           throw new Error('approval no longer applies')
         }
         consents['samples.demo'] = fingerprint
@@ -166,8 +193,9 @@ it('binds a Git update to its owner and reviewed commit while access grows', asy
         commit: head
       }
     })
+    let growsAccess = true
     vi.mocked(checkoutPluginGitSource).mockImplementation(async ({ ref, destination }) => {
-      await writePluginVersion(destination, version, true)
+      await writePluginVersion(destination, version, growsAccess)
       return ref
     })
 
@@ -243,6 +271,7 @@ it('binds a Git update to its owner and reviewed commit while access grows', asy
 
     head = '4'.repeat(40)
     version = '3.1.0'
+    growsAccess = false
     const checking = updater.check('samples.demo', 1)
     expect(await updater.check('samples.demo', 1)).toEqual({ status: 'busy' })
     const sameAccess = await checking
@@ -255,6 +284,29 @@ it('binds a Git update to its owner and reviewed commit while access grows', asy
     })
     expect(reviews).toHaveLength(3)
     expect(plugins.findApprovedPlugin('samples.demo')?.manifest.version).toBe('3.1.0')
+
+    head = '5'.repeat(40)
+    version = '3.2.0'
+    growsAccess = true
+    approvalAvailable = false
+    const reviewable = await updater.check('samples.demo', 1)
+    if (reviewable.status !== 'available') {
+      throw new Error(`expected another update, got ${reviewable.status}`)
+    }
+    expect(await updater.request('samples.demo', 1, reviewable.candidateId, review)).toEqual({
+      status: 'review-required'
+    })
+    const reviewId = reviews.at(-1)!.reviewId
+    const checkingReview = updater.check('samples.demo', 1)
+    expect(await updater.decide(1, reviewId, true)).toEqual({ status: 'busy' })
+    expect((await checkingReview).status).toBe('review-required')
+    expect(await updater.decide(1, reviewId, true)).toEqual({
+      status: 'updated',
+      version: '3.2.0',
+      needsReview: true
+    })
+    expect((await readPluginLockfile(pluginsDir)).plugins['samples.demo']?.version).toBe('3.2.0')
+    expect(plugins.findApprovedPlugin('samples.demo')).toBeNull()
   } finally {
     await service?.dispose()
     vi.restoreAllMocks()

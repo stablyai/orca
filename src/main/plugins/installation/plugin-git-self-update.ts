@@ -265,7 +265,8 @@ export class PluginGitSelfUpdater {
               sameInstall(current, previous) &&
               this.activeInstall(previous, owner) !== null
           ),
-        approve: approveCandidate
+        approve: approveCandidate,
+        reviewedFingerprint: openReview ? undefined : candidate.consentFingerprint
       })
       if (!outcome.ok) {
         if (outcome.error === PLUGIN_INSTALL_CANDIDATE_CHANGED) {
@@ -273,10 +274,11 @@ export class PluginGitSelfUpdater {
         }
         throw new Error(outcome.error)
       }
-      if (!openReview && outcome.needsReview !== false) {
-        await approveCandidate(pluginKey, candidate.consentFingerprint)
+      return {
+        status: 'updated',
+        version: outcome.version,
+        ...(outcome.needsReview === false ? {} : { needsReview: true })
       }
-      return { status: 'updated', version: outcome.version }
     } finally {
       await candidate.dispose()
     }
