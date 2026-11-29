@@ -100,6 +100,7 @@ export const STATIC_RIGHT_SIDEBAR_TABS = [
   'checks',
   'ports',
   'bot-activity',
+  'bot-outputs',
   'bot-automations',
   'bot-connectors',
   'bot-chats'

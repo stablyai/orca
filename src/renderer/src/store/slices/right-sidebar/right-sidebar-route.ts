@@ -43,6 +43,7 @@ export function normalizeRightSidebarRoute(
     tab === 'checks' ||
     tab === 'ports' ||
     tab === 'bot-activity' ||
+    tab === 'bot-outputs' ||
     tab === 'bot-automations' ||
     tab === 'bot-connectors' ||
     tab === 'bot-chats'

@@ -7,11 +7,31 @@ import { nativeChatRowCopyText } from '../native-chat/messages/actions/native-ch
 export class BotGroupTranscriptRows {
   private readonly byOwner = new Map<string, readonly NativeChatMessage[]>()
 
+  private readonly listeners = new Set<() => void>()
+  private snapshot: readonly [string, readonly NativeChatMessage[]][] | null = null
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  read = (): readonly [string, readonly NativeChatMessage[]][] =>
+    (this.snapshot ??= [...this.byOwner])
+
+  private publish(): void {
+    this.snapshot = null
+    for (const listener of this.listeners) {
+      listener()
+    }
+  }
+
   set(owner: string, messages: readonly NativeChatMessage[]): () => void {
     this.byOwner.set(owner, messages)
+    this.publish()
     return () => {
       if (this.byOwner.get(owner) === messages) {
         this.byOwner.delete(owner)
+        this.publish()
       }
     }
   }

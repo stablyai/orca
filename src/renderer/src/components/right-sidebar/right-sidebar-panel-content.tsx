@@ -20,6 +20,7 @@ const FolderWorkspacePrChecksPanel = lazy(
   () => import('./hosted-review/folder-checks/FolderWorkspacePrChecksPanel')
 )
 const PluginPanel = lazy(() => import('./plugin-panels/PluginPanel'))
+const BotGroupOutputsPanel = lazy(() => import('../bots/BotGroupOutputsPanel'))
 const BotActivityPanel = lazy(() => import('../bots/BotActivityPanel'))
 const BotConnectorsPanel = lazy(() => import('../bots/BotConnectorsPanel'))
 const BotChatsPanel = lazy(() => import('../bots/BotChatsPanel'))
@@ -74,6 +75,7 @@ export function RightSidebarPanelContent({
           />
         )}
         {effectiveTab === 'bot-activity' && <BotActivityPanel />}
+        {effectiveTab === 'bot-outputs' && rightSidebarOpen && <BotGroupOutputsPanel />}
         {effectiveTab === 'bot-connectors' && <BotConnectorsPanel />}
         {effectiveTab === 'bot-chats' && <BotChatsPanel />}
         {/* Remount on plugin changes so an old iframe cannot post through the next plugin's rebound bridge. */}

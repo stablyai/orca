@@ -45,6 +45,8 @@ import {
 } from '../native-chat/drafts/native-chat-draft-views'
 import type { NativeChatComposerHandle } from '../native-chat/composer/native-chat-composer-types'
 
+import { useBotGroupOutputRoom } from './bot-group-output-room'
+
 const EMPTY_MESSAGES: BotGroupMessage[] = []
 
 export function BotGroupChat({
@@ -179,6 +181,14 @@ export function BotGroupChat({
     ),
     isWorking: working,
     isVisible
+  })
+  useBotGroupOutputRoom(isVisible && isFocusedGroup ? place?.group : undefined, {
+    rows,
+    messages,
+    fileContexts,
+    tabId,
+    transcript: follow.scrollRef,
+    loadEarlier: data?.hasEarlier ? loadEarlier : null
   })
   const roomLinkContext = roomContext?.fileLinkContext ?? null
   const linkContextFor = useBotGroupLinkContextFor(fileContexts, roomLinkContext)
