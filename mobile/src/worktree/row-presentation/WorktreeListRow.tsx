@@ -266,11 +266,11 @@ function WorktreeListRowComponent({
             )}
           </View>
 
-          <View
-            style={styles.worktreeMain}
-            {...workspaceCardActivation(isReadOnly, sessionPress.press)}
-          >
-            <View style={styles.worktreeNameRow}>
+          <View style={styles.worktreeMain}>
+            <View
+              style={styles.worktreeNameRow}
+              {...workspaceCardActivation(isReadOnly, sessionPress.press)}
+            >
               {showHostGlyph && (
                 <View
                   accessibilityLabel={

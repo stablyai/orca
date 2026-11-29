@@ -1,9 +1,6 @@
 import { useRef } from 'react'
 import type { AccessibilityActionEvent } from 'react-native'
-import {
-  setSelectedSidebarSession,
-  useSelectedSidebarSession
-} from '../host-screen/selected-sidebar-session'
+import { useSelectedSidebarSession } from '../host-screen/selected-sidebar-session'
 
 type SessionRowTarget = {
   worktreeId: string
@@ -84,7 +81,6 @@ export function useWorktreeRowSession<T extends SessionRowTarget>(
 } {
   const selected = useSelectedSidebarSession()
   const sessionPress = useWorktreeSessionPress(() => {
-    setSelectedSidebarSession(null)
     onPress(item)
   })
   let highlightedPane: string | null = null
@@ -93,13 +89,12 @@ export function useWorktreeRowSession<T extends SessionRowTarget>(
   }
   const openAgent = onAgentPress
     ? (paneKey: string) => {
-        setSelectedSidebarSession({ worktreeId: item.worktreeId, paneKey })
         onAgentPress(item, paneKey)
       }
     : undefined
   // The session row claims the touch, so the card's press handler would drop this tap.
+  // Selection changes when navigation accepts, not before a refused leave.
   const openWorkspace = () => {
-    setSelectedSidebarSession(null)
     onPress(item)
   }
   return {
@@ -116,7 +111,7 @@ export function useWorktreeRowSession<T extends SessionRowTarget>(
       selectedPaneKey: highlightedPane,
       onPressIn: sessionPress.claim,
       onPressOut: sessionPress.release,
-      onWorkspacePress: openWorkspace,
+      onWorkspacePress: guardPress(openWorkspace),
       onAgentPress: openAgent
         ? (paneKey: string) => guardPress(() => openAgent(paneKey))()
         : undefined,

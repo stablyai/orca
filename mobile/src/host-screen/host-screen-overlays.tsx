@@ -19,7 +19,6 @@ import { WorkspaceDeleteConfirmSheet } from './workspace-actions/workspace-delet
 import { useWorkspaceRowMenuActions } from './workspace-actions/use-workspace-row-menu-actions'
 import { useWorkspaceHandToBot } from './workspace-actions/use-workspace-hand-to-bot'
 import { useBottomDrawerFollowUp } from '../components/bottom-drawer/use-bottom-drawer-follow-up'
-import { setSelectedSidebarSession } from './selected-sidebar-session'
 import { SidebarSessionActionSheet } from './SidebarSessionActionSheet'
 import { closeHostSidebarSession } from './sidebar-session-close'
 import { clearClosedSidebarSession } from './sidebar-session-action'
@@ -191,7 +190,6 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
                     agents={actionTarget.agents}
                     now={now}
                     onJump={(paneKey) => {
-                      setSelectedSidebarSession({ worktreeId: actionTarget.worktreeId, paneKey })
                       actions.openWorktreeSession(actionTarget, paneKey)
                       state.setActionTarget(null)
                     }}
@@ -241,10 +239,6 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
         session={state.sessionAction ?? null}
         onDismiss={() => state.setSessionAction(null)}
         onOpen={(session) => {
-          setSelectedSidebarSession({
-            worktreeId: session.worktree.worktreeId,
-            paneKey: session.paneKey
-          })
           actions.openWorktreeSession(session.worktree, session.paneKey)
           state.setSessionAction(null)
         }}

@@ -41,8 +41,10 @@ describe('useWorktreeRowSession', () => {
     setSelectedSidebarSession(null)
   })
 
-  it('highlights only the session a tap opens, and a workspace tap clears it', () => {
-    const onPress = vi.fn()
+  it('highlights a session only after the open is accepted, and a workspace open clears it', () => {
+    const onPress = vi.fn(() => {
+      setSelectedSidebarSession(null)
+    })
     const onAgentPress = vi.fn()
     const item = { worktreeId: 'wt-1', isActive: true }
     const hold: { current?: ReturnType<typeof useWorktreeRowSession> } = {}
@@ -60,6 +62,8 @@ describe('useWorktreeRowSession', () => {
     expect(session.highlightedPane).toBeNull()
     act(() => session.openAgent?.('pane-a'))
     expect(onAgentPress).toHaveBeenCalledWith(item, 'pane-a')
+    expect(hold.current?.highlightedPane).toBeNull()
+    act(() => setSelectedSidebarSession({ worktreeId: item.worktreeId, paneKey: 'pane-a' }))
     expect(hold.current?.highlightedPane).toBe('pane-a')
     act(() => hold.current?.claim())
     act(() => hold.current?.press())
@@ -71,8 +75,12 @@ describe('useWorktreeRowSession', () => {
   })
 
   it('opens the workspace after the session row claimed the touch', () => {
-    const onPress = vi.fn()
-    const onAgentPress = vi.fn()
+    const onPress = vi.fn(() => {
+      setSelectedSidebarSession(null)
+    })
+    const onAgentPress = vi.fn((_item: { worktreeId: string }, paneKey: string) => {
+      setSelectedSidebarSession({ worktreeId: 'wt-1', paneKey })
+    })
     const item = { worktreeId: 'wt-1', isActive: true }
     const hold: { current?: ReturnType<typeof useWorktreeRowSession> } = {}
     function Probe(): null {
@@ -83,8 +91,13 @@ describe('useWorktreeRowSession', () => {
       create(createElement(Probe))
     })
     act(() => hold.current?.openAgent?.('pane-a'))
+    expect(hold.current?.highlightedPane).toBe('pane-a')
+    const guard = vi.fn((press: () => void) => press)
     act(() => hold.current?.claim())
-    act(() => hold.current?.openWorkspace())
+    act(() =>
+      hold.current?.agentListProps(false, undefined, () => undefined, guard).onWorkspacePress?.()
+    )
+    expect(guard).toHaveBeenCalled()
     expect(onPress).toHaveBeenCalledWith(item)
     expect(onAgentPress).toHaveBeenCalledTimes(1)
     expect(hold.current?.highlightedPane).toBeNull()
