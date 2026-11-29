@@ -36,11 +36,18 @@ import {
   WT
 } from './testing/server-layout-frames.test-fixture'
 
-const mocks = vi.hoisted(() => ({
-  streams: null as ReturnType<typeof createFakeLayoutStreams> | null,
-  owners: new Map<string, string>(),
-  rpcCalls: [] as { method: string; params: unknown }[],
-  resyncCalls: [] as { environmentId: string; worktreeId: string }[]
+type LifecycleMocks = {
+  streams: ReturnType<typeof createFakeLayoutStreams> | null
+  owners: Map<string, string>
+  rpcCalls: { method: string; params: unknown }[]
+  resyncCalls: { environmentId: string; worktreeId: string }[]
+}
+
+const mocks = vi.hoisted((): LifecycleMocks => ({
+  streams: null,
+  owners: new Map(),
+  rpcCalls: [],
+  resyncCalls: []
 }))
 
 vi.mock('../frames/runtime-layout-client', () => ({
