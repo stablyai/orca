@@ -81,4 +81,46 @@ describe('a reattach during a legacy daemon retirement decision', () => {
     expect(router.getLegacyAdapters()).toEqual([])
     router.dispose()
   })
+
+  it('holds in a router built by a restart, for an attach-only reattach too', async () => {
+    const decision = Promise.withResolvers<DaemonIdleRetirementResult>()
+    let deciding = false
+    let retired = false
+    const closing = async (): Promise<never> => {
+      throw new Error('Terminal daemon is decommissioning')
+    }
+    const current = fakeAdapter(PROTOCOL_VERSION)
+    const legacy = fakeAdapter(CLEAN_DISCONNECT_PROTOCOL_VERSION, {
+      hasRetiredForIdle: vi.fn(() => retired),
+      requestIdleRetirement: vi.fn(() => {
+        deciding = true
+        return decision.promise
+      }),
+      pendingIdleRetirement: vi.fn(() => (deciding && !retired ? decision.promise : null)),
+      probePtyLiveness: vi.fn((): Promise<boolean> =>
+        deciding ? closing() : Promise.resolve(false)
+      ),
+      listProcesses: vi.fn((): Promise<never[]> => (deciding ? closing() : Promise.resolve([])))
+    })
+    const before = new DaemonPtyRouter({ current, legacy: [legacy] })
+    await before.discoverLegacySessions()
+    await vi.waitFor(() => expect(legacy.requestIdleRetirement).toHaveBeenCalledTimes(1))
+    // A restart builds a new router on the same adapters while the decision is still in flight.
+    const after = new DaemonPtyRouter({ current, legacy: [legacy] })
+    before.disposeRouterOnly()
+
+    const reattach = after.spawn({
+      sessionId: 'restored',
+      attachOnly: true,
+      cwd: '/tmp',
+      cols: 80,
+      rows: 24
+    })
+    retired = true
+    decision.resolve({ state: 'retiring' })
+    await expect(reattach).resolves.toMatchObject({ id: 'restored' })
+    expect(current.spawn).toHaveBeenCalledTimes(1)
+    expect(after.getLegacyAdapters()).toEqual([])
+    after.dispose()
+  })
 })

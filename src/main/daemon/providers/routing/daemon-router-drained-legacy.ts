@@ -68,6 +68,8 @@ export class DaemonDrainedLegacyRetirement {
       })
       await Promise.race([Promise.allSettled(pending), bound])
       clearTimeout(timer)
+      // Detached here too, so this router's resolver (attach-only) skips it, even after a restart handoff.
+      this.dropAlreadyRetired()
     }
     return this.legacy.filter((adapter) => adapter.hasRetiredForIdle?.() !== true)
   }
