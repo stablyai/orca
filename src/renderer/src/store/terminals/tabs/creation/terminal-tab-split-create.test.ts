@@ -266,6 +266,89 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('split-with-new-terminal main-first', 
     expect(paneStartOwner(paneKey)).toBe('main')
   })
 
+  it('does not steal focus when the user selects another tab before main’s split frame arrives', async () => {
+    const TAB_2 = 'tab-2'
+    const LEAF_2 = '22222222-2222-4222-8222-222222222222'
+    store.setState({
+      activeWorktreeId: WT,
+      groupsByWorktree: { [WT]: [] }
+    })
+    sync = openWorkspaceLayoutFrameSync(store)
+    provideLayoutFrameTerminalPanes(sync)
+    sync.start()
+    sendFrame({
+      type: 'snapshot',
+      epoch: 'epoch-1',
+      seq: 1,
+      workspaces: [
+        {
+          key: WT,
+          layout: {
+            worktreeId: WT,
+            groups: [{ id: GROUP_1, tabIds: [TAB_1, TAB_2] }],
+            groupLayout: { type: 'leaf', groupId: GROUP_1 },
+            tabs: [
+              publishedTerminalTab(TAB_1, LEAF_1, 'pty-1'),
+              publishedTerminalTab(TAB_2, LEAF_2, 'pty-2')
+            ],
+            editorFiles: [],
+            browserTabs: []
+          }
+        }
+      ]
+    })
+    await flush()
+    store.getState().setActiveTab(TAB_1)
+
+    const created = store.getState().createTab(WT, undefined, undefined, {
+      split: { sourceGroupId: GROUP_1, splitDirection: 'right' }
+    })
+    const params = readWindowTabCreateParams(mocks.rpcs[0]!.params)
+
+    // User switches to TAB_2 before main's split frame arrives.
+    store.getState().setActiveTab(TAB_2)
+
+    sendFrame({
+      type: 'snapshot',
+      epoch: 'epoch-1',
+      seq: 2,
+      workspaces: [
+        {
+          key: WT,
+          layout: {
+            worktreeId: WT,
+            groups: [
+              { id: GROUP_1, tabIds: [TAB_1, TAB_2] },
+              { id: params.groupId, tabIds: [created.id] }
+            ],
+            groupLayout: {
+              type: 'split',
+              direction: 'horizontal',
+              ratio: 0.5,
+              first: { type: 'leaf', groupId: GROUP_1 },
+              second: { type: 'leaf', groupId: params.groupId }
+            },
+            tabs: [
+              publishedTerminalTab(TAB_1, LEAF_1, 'pty-1'),
+              publishedTerminalTab(TAB_2, LEAF_2, 'pty-2'),
+              publishedTerminalTab(created.id, params.leafId, 'pty-3')
+            ],
+            editorFiles: [],
+            browserTabs: []
+          }
+        }
+      ]
+    })
+    await flush()
+
+    expect(store.getState().groupsByWorktree[WT]?.map((g) => g.id)).toEqual([
+      GROUP_1,
+      params.groupId
+    ])
+    expect(store.getState().activeGroupIdByWorktree[WT]).toBe(GROUP_1)
+    expect(store.getState().activeTabId).toBe(TAB_2)
+  })
+
   it('leaves the store unchanged and clears the pane start latch on refusal', async () => {
     await bootWorkspace()
 

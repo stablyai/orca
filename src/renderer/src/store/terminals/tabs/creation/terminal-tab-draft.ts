@@ -8,7 +8,7 @@ import { isTerminalLeafId } from '../../../../../../shared/workspace-layout/stab
 import { getOrphanTerminalIds } from '../../retirement/terminal-orphan-cleanup'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
-import { newGroupSplitOf } from '@/runtime/workspace-layout/commands/layout-owner-new-group-split'
+import { newGroupSplitIn } from '@/runtime/workspace-layout/commands/layout-owner-new-group-split'
 import { emptySplitGroup, splitGroupEntries } from '../../../slices/tabs/tabs-group-actions'
 import type { TabSplitTarget } from '../../../slices/tabs/tabs-slice-contract'
 import {
@@ -124,6 +124,25 @@ export function buildUnifiedTerminalTab(
   }
 }
 
+/** The active workspace, active group, and that group's active tab: unchanged when main only adds a new split group. */
+export function focusedSelectionKey(state: AppState, worktreeId: string): string {
+  const activeGroupId = state.activeGroupIdByWorktree[worktreeId] ?? ''
+  const activeTabId =
+    state.groupsByWorktree[worktreeId]?.find((group) => group.id === activeGroupId)?.activeTabId ??
+    ''
+  return `${state.activeWorktreeId ?? ''}|${activeGroupId}|${activeTabId}`
+}
+
+/** True when a split-with-new-terminal create carries no window-only startup queues and can go main-first. */
+export function canCreateSplitTabMainFirst(options: CreateTabOptions): boolean {
+  return (
+    !options?.initialPtyId &&
+    !options?.pendingStartup &&
+    !options?.initialCwd &&
+    !options?.automaticResumeClaim
+  )
+}
+
 /** Build main's `createTerminalTab` split command without mutating the store; null if the split target is absent. */
 export function buildSplitTerminalTabCreateCommand(
   state: AppState,
@@ -139,13 +158,11 @@ export function buildSplitTerminalTabCreateCommand(
     split,
     emptySplitGroup(worktreeId, splitGroupId)
   )
-  const groupSplit = newGroupSplitOf(
-    {
-      ...state,
-      groupsByWorktree: { ...state.groupsByWorktree, [worktreeId]: splitEntries.groups },
-      layoutByWorktree: { ...state.layoutByWorktree, [worktreeId]: splitEntries.layout }
-    },
+  const groupSplit = newGroupSplitIn(
+    state,
     worktreeId,
+    splitEntries.groups,
+    splitEntries.layout,
     splitGroupId,
     draft.tab.id
   )

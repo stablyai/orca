@@ -29,6 +29,8 @@ import {
   buildSplitTerminalTabCreateCommand,
   buildTerminalTabDraft,
   buildUnifiedTerminalTab,
+  canCreateSplitTabMainFirst,
+  focusedSelectionKey,
   type ReservedTerminalTabIds
 } from './terminal-tab-draft'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
@@ -264,10 +266,7 @@ export function createTerminalTabCreationActions(
         ORCA_LAYOUT_OWNER_IS_MAIN &&
         split &&
         splitGroupId &&
-        !options?.initialPtyId &&
-        !options?.pendingStartup &&
-        !options?.initialCwd &&
-        !options?.automaticResumeClaim
+        canCreateSplitTabMainFirst(options)
       ) {
         const state = get()
         const draft = buildTerminalTabDraft(state, worktreeId, shellOverride, options)
@@ -284,12 +283,13 @@ export function createTerminalTabCreationActions(
             void warnIfZCodeCannotOpenSession()
           }
           const reserved = { id: draft.tab.id, initialLeafId: draft.initialLeafId }
+          const selectionAtSend = focusedSelectionKey(state, worktreeId)
           if (
             createSplitTerminalTabInLayoutOwner(state, command, {
               tab: draft.tab,
               store: { getState: get },
               onShown: () => {
-                if (shouldActivate) {
+                if (shouldActivate && focusedSelectionKey(get(), worktreeId) === selectionAtSend) {
                   get().setActiveTab(draft.tab.id)
                   focusIfActive(draft.tab.id)
                 }
