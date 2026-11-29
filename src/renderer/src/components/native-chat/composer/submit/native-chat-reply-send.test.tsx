@@ -104,7 +104,9 @@ describe('replying to a message from a structured chat', () => {
     })
     expect(transport.send).toHaveBeenCalledWith(
       '> Replying to the earlier message from Codex:\n> Updated the three cards.\n> The Continue button is blue now.\n\nWhy blue?',
-      []
+      [],
+      // Read if the message comes back, so its reply returns only while nothing changed it.
+      expect.objectContaining({ replyCustody: expect.any(Function) })
     )
     expect(readNativeChatReplyTarget(scope)).toBeNull()
   })
