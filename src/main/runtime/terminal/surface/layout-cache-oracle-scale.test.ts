@@ -428,7 +428,7 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
       title: 'Right Split'
     })
 
-    // 5. Move tab (split into a new group, then move tab across groups) and move pane
+    // 5. Move tab (split into a new group, then move tab back across groups) and move pane
     await runCommand('split-group', {
       type: 'splitGroup',
       workspace: key(10),
@@ -436,14 +436,23 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
       besideGroupId: 'grp-10-1',
       direction: 'right'
     })
+    const groupAfterSplit = clientCache
+      .get(key(10))
+      ?.groups.find((group) => group.tabIds.includes('tab-10-b'))?.id
+    expect(groupAfterSplit).toBeDefined()
+    expect(groupAfterSplit).not.toBe('grp-10-1')
     await runCommand('move-tab', {
       type: 'moveTab',
       workspace: key(10),
-      tabId: 'tab-10-a',
+      tabId: 'tab-10-b',
       toGroupId: 'grp-10-1',
       index: 0,
       isPinned: true
     })
+    const groupAfterMove = clientCache
+      .get(key(10))
+      ?.groups.find((group) => group.tabIds.includes('tab-10-b'))?.id
+    expect(groupAfterMove).toBe('grp-10-1')
     await runCommand('move-pane', {
       type: 'movePane',
       workspace: key(12),
