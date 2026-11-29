@@ -153,7 +153,11 @@ export function nativeChatTurnSegments({
     }
     const running = status.workedSeconds === null
     const barIndex = turnBars.get(turnKey)!.index
-    const times = at.map((index) => messages[index]!.timestamp!)
+    const turnEnd = running ? null : status.startedAt + status.workedSeconds! * 1000
+    // A settled turn's recorded time bounds its stretches: none runs past the turn's end.
+    const times = at.map((index) =>
+      Math.min(messages[index]!.timestamp!, turnEnd ?? Number.POSITIVE_INFINITY)
+    )
     // While running, the turn's own bar times its first stretch; settled, it keeps the whole turn.
     const ownBar: NativeChatTurnStatus = running
       ? {
@@ -167,7 +171,6 @@ export function nativeChatTurnSegments({
     } else if (running) {
       segments.bars.set(barIndex, ownBar)
     }
-    const turnEnd = running ? null : status.startedAt + status.workedSeconds! * 1000
     // Clocks of different machines can disagree; a stretch never runs backwards.
     let startedAt = Math.max(status.startedAt, times[0]!)
     const keys: string[] = []

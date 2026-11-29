@@ -164,6 +164,7 @@ export function ResourceUsageStatusSegment(): React.JSX.Element {
                 {renderResourceUsageSummary(
                   {
                     ownerSplit,
+                    hostTotalMemory: resourceSnapshot?.host.totalMemory,
                     commitBadgeLabel,
                     commitToneClass,
                     orphanCount

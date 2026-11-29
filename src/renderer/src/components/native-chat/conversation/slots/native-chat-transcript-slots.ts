@@ -42,6 +42,7 @@ import {
   type NativeChatSideChatForkPoint
 } from '../../messages/actions/native-chat-side-chat-fork-point'
 import { markNativeChatResponseActionsHang } from './native-chat-response-actions-hang'
+import { markNativeChatBarsOverCompaction } from './native-chat-bar-over-compaction'
 import { nativeChatBotIntroTurn, nativeChatShownRows } from './native-chat-quiet-turn-rows'
 import {
   nativeChatTranscriptTurnBars,
@@ -81,6 +82,8 @@ export type NativeChatMessageSlot = {
   leadStatus?: NativeChatTurnStatus
   /** The fold `status` opens when it is a stretch's, not the whole turn's. */
   foldKey?: string
+  /** The bar sits right above a compaction row, whose own rules replace the bar's. */
+  barMeetsCompaction?: boolean
   /** In a quiet turn that just settled, what fades out and then goes: the row, or only its bar. */
   leaving?: 'row' | 'bar'
   /** Fold prose/tools behind turn status while retaining work that outlives the turn. */
@@ -334,6 +337,7 @@ export function buildNativeChatTranscript(
   }
   markNativeChatResponseActionsHang(drawn, typography)
   markNativeChatActivityJoins(drawn, typography)
+  markNativeChatBarsOverCompaction(drawn, typography)
   return {
     slots: drawn,
     quietTurnKeys: leaving.turns.size ? new Set([...quiet.turns, ...leaving.turns]) : quiet.turns,

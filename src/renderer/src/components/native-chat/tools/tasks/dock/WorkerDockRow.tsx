@@ -27,8 +27,7 @@ export type WorkerDockRowView = WorkerDockEntry & {
   question?: string
 }
 
-/** What a row and the pill call the worker: its question while it waits on you, else its title
- *  once (the ticket name stays in the tooltip, so it is never repeated in front of the title). */
+/** What a row and the pill call the worker: its question while it waits on you, else its title. */
 export function workerDockRowTitle(row: WorkerDockRowView): string {
   return (row.state === 'needs-you' && row.question) || row.title || row.name
 }
@@ -68,8 +67,8 @@ function Age({ at, visible }: { at: number | null; visible: boolean }) {
   )
 }
 
-/** One panel row on one line: status mark, title and age (model and progress in the tooltip); on hover or
- *  focus Stop or Clear cover the row's end.
+/** One panel row on one line: status mark, title and age; on hover or focus Stop or Clear cover
+ *  the row's end.
  *  The open button stretches over the whole row, so a press anywhere but the action opens it. A row
  *  whose details have not arrived yet keeps the same button, so focus on it survives their arrival. */
 export const WorkerDockRow = memo(function WorkerDockRow({
@@ -123,23 +122,18 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   ]
     .filter(Boolean)
     .join(' · ')
-  const tooltip = row
-    ? [row.name, row.model, title === row.title ? '' : row.title, title, state, progress, remote]
-        .filter(Boolean)
-        .join(' · ')
-    : undefined
   return (
     <div
       data-worker-dock-row={rowId}
       data-worker-dock-state={row?.state ?? 'loading'}
-      className="group/worker relative flex min-w-0 rounded-md pr-2 text-foreground hover:bg-accent has-focus-visible:bg-accent"
+      // `isolate` keeps the status mark's z-index (below) inside this row.
+      className="group/worker relative isolate flex min-w-0 rounded-md pr-2 text-foreground hover:bg-accent has-focus-visible:bg-accent"
     >
       <button
         type="button"
         data-worker-dock-open={rowId}
         aria-label={label}
         aria-disabled={row ? undefined : true}
-        title={tooltip}
         className="flex h-8 min-w-0 flex-1 items-center gap-2 pl-2 text-left text-sm whitespace-nowrap after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring aria-disabled:text-muted-foreground"
         onClick={(event) => {
           if (row) {
@@ -147,7 +141,12 @@ export const WorkerDockRow = memo(function WorkerDockRow({
           }
         }}
       >
-        <span className="flex h-5 w-3 shrink-0 items-center justify-center">
+        {/* Painted last in the row (above the action's z-10): the running spinner is its own
+            compositor layer, and whatever the row paints after it moves into a separate layer.
+            Before this, the stretched hit area and the end cover sat in that layer while the
+            row's hover fill stayed in the list's, so the fill could show in two halves.
+            Decorative, so a press on it reaches the row's hit area. */}
+        <span className="pointer-events-none relative z-20 flex h-5 w-3 shrink-0 items-center justify-center">
           {row?.kind === 'worker' ? (
             <NativeChatEventIcon
               badge={workerDockBadge(row)}
@@ -159,7 +158,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
             <WorkerDockGlyph glyph={row ? workerDockGlyph(row) : 'queued'} />
           )}
         </span>
-        {/* A command reads as mono; the tooltip carries the whole of it. */}
+        {/* A command reads as mono. */}
         <span
           className={cn('min-w-0 flex-1 truncate', row?.kind === 'command' && 'font-mono text-xs')}
         >

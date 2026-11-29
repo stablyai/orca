@@ -260,6 +260,27 @@ describe('turn bars once a turn the person wrote into settles', () => {
     ])
   })
 
+  it('never times a stretch past the turn’s recorded end', () => {
+    // Message times from another clock run past the 60s the host recorded for the turn.
+    const skewed = [
+      row('ask', 'user', 0, [text('Scan the release.')]),
+      row('follow-up', 'user', 10, [text('Debug deeply.')]),
+      row('read-2', 'assistant', 11, [call]),
+      row('again', 'user', 120, [text('Also check the logs.')]),
+      row('read-3', 'assistant', 121, [call])
+    ]
+    const slots = build({
+      messages: skewed,
+      running: false,
+      settled: settledFor({ workedSeconds: 60 })
+    })
+    expect(bars(slots).map(({ under, workedSeconds }) => [under, workedSeconds])).toEqual([
+      ['ask', 60],
+      ['follow-up', 50],
+      ['again', 0]
+    ])
+  })
+
   it('keeps the stopped or failed wording on the turn’s own bar only', () => {
     const stopped = build({
       messages: settledTurn,

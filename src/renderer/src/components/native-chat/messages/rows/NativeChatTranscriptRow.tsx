@@ -158,6 +158,12 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   ) : null
   // A settling quiet turn's bar fades alone, or with its whole row when nothing else draws in it.
   const leavesWhole = nativeChatSlotLeavesWhole(slot)
+  // Under its row, the bar meets the compaction row only when no timed row or "New" line comes between.
+  const compactionBelow =
+    slot.barMeetsCompaction === true &&
+    (slot.statusAbove === true ||
+      (!newRowsMarkerBelow &&
+        !(itemNotes ?? [message]).some((member) => context.timedRows?.get(member.id)?.length)))
   const bar = status ? (
     <NativeChatWorkingStatus
       bot={context.turnBot}
@@ -165,6 +171,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       workedSeconds={status.workedSeconds}
       verdict={status.verdict}
       continued={status.continued === true}
+      compactionBelow={compactionBelow}
       expanded={expanded === true}
       onToggleExpanded={
         slot.turnFolds && foldKey ? () => context.onToggleExpandedTurn(foldKey) : undefined
