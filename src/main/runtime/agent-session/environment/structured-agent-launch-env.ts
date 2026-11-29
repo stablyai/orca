@@ -26,20 +26,24 @@ function configuredProxyEnvUnder(
 }
 
 /** The settings overlay with the host's account overlay for `agent` on top: the configured proxy, as
- * terminals get it, under the agent's own env and account. */
+ * terminals get it, under the agent's own env and account. `profileDefaultEnv` sits under all of
+ * that (lowest priority) — a sensible zero-config default (e.g. an Orca-profile-derived CLI profile
+ * name) that the agent's own built-in env or the user's explicit `agentDefaultEnv` override wins over. */
 export function structuredAgentLaunchEnv(
   agent: string,
   settings: Partial<StructuredAgentLaunchEnvSettings>,
   accountEnv: Readonly<Record<string, string>>,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  profileDefaultEnv: Readonly<Record<string, string>> = {}
 ): Record<string, string> {
   const agentEnv = isTuiAgent(agent) ? resolveTuiAgentLaunchEnv(agent, settings) : {}
+  const base = overlayEnvironmentVariables(
+    configuredProxyEnvUnder(settings, [agentEnv, accountEnv]),
+    profileDefaultEnv,
+    platform
+  )
   return overlayEnvironmentVariables(
-    overlayEnvironmentVariables(
-      configuredProxyEnvUnder(settings, [agentEnv, accountEnv]),
-      agentEnv,
-      platform
-    ),
+    overlayEnvironmentVariables(base, agentEnv, platform),
     accountEnv,
     platform
   )
