@@ -188,11 +188,18 @@ export class SessionSearchIndexWriter {
               db.exec('ROLLBACK')
               return false
             }
-            if (outcome && !decoded) {
-              // Advance the cursor even without a decoded session to avoid rereading the same empty content.
+            // A sessionless cursor never indexed its prefix (a rejected text task run may grow into a chat).
+            const unindexedPrefix = append && opened?.session_row_id === null && decoded !== null
+            if (outcome && (!decoded || unindexedPrefix)) {
               delta -= this.dropSession(session)
               session = null
-              this.records.upsertFile(candidate, outcome.byteOffset, null, outcome.prefixHash)
+              if (unindexedPrefix) {
+                // A partial cursor forces the whole read that indexes the prefix.
+                this.records.upsertFile(candidate, PARTIAL_FILE_CURSOR, null)
+              } else {
+                // Advance the cursor even without a decoded session to avoid rereading the same empty content.
+                this.records.upsertFile(candidate, outcome.byteOffset, null, outcome.prefixHash)
+              }
             } else {
               if (replaced) {
                 session ??= this.records.createSessionRow(candidate)
