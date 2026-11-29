@@ -30,6 +30,8 @@ import { insertCommandReceiptIfAbsent } from './writing/command-receipt-table'
 import { CommandReceiptExistsError } from './writing/command-receipt-transaction'
 import type { JournalRow } from './durable-rows/journal-row-schema'
 import type { AgentSessionPromptResult } from '../../../shared/agent-session/agent-session-wire'
+import type { JournalOpenMemberChanges, JournalOpenMemberDelta } from './journal-sql-open-members'
+import { assertJournalSqlOpenMember } from './journal-sql-open-members'
 
 export type JournalWriterCoordinate = {
   kind: JournalRow['kind']
@@ -41,6 +43,7 @@ export type JournalWriterCoordinate = {
 
 export type JournalWriterEffect =
   | { kind: 'pr-watch'; operation: PRWatchEffect }
+  | { kind: 'assert-open-member'; id: string; member: number }
   | {
       kind: 'store'
       mutation: {
@@ -89,6 +92,8 @@ export type JournalWriterStoreResult = {
   disposition: 'applied' | 'noop'
   writes: AgentSessionStoreRowWrites
   value?: unknown
+  membership?: JournalOpenMemberChanges
+  openMembers?: JournalOpenMemberDelta[]
 }
 
 /** Host-computed values still recheck uniqueness and sweep authority on the sole connection. */
@@ -99,6 +104,9 @@ export function applyJournalWriterEffect(
   rows: readonly (JournalRow | JournalWriterCoordinate)[] = []
 ): JournalWriterEffectResult {
   switch (effect.kind) {
+    case 'assert-open-member':
+      assertJournalSqlOpenMember(db, effect.id, effect.member)
+      return null
     case 'pr-watch':
       return { prWatch: applyPRWatchStorage(db, effect.operation) }
     case 'store':

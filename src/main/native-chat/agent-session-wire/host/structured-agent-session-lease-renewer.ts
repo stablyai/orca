@@ -15,6 +15,7 @@ const HELD_CHILD: AgentSessionOwnerProbe = {
 
 export class StructuredAgentSessionLeaseRenewer {
   private timer: ReturnType<typeof setInterval> | null = null
+  private unsubscribe: (() => void) | null = null
   private running = false
   /** Never rejects: timer failures are logged and must not also fail teardown. */
   private inFlight: Promise<void> = Promise.resolve()
@@ -34,20 +35,40 @@ export class StructuredAgentSessionLeaseRenewer {
   ) {}
 
   start(): void {
-    if (this.timer) {
+    if (this.unsubscribe) {
       return
     }
-    this.timer = setInterval(() => void this.renewNow(), this.input.intervalMs ?? RENEW_INTERVAL_MS)
-    this.timer.unref?.()
+    this.unsubscribe = this.input.store.onRenewableLeasesChanged(this.schedule)
+    try {
+      this.schedule()
+    } catch (error) {
+      void this.stop()
+      throw error
+    }
+  }
+
+  private schedule = (): void => {
+    if (!this.input.store.hasRenewableLeases()) {
+      this.clearTimer()
+    } else if (!this.timer) {
+      this.timer = setInterval(() => void this.renewNow(), this.input.intervalMs ?? RENEW_INTERVAL_MS)
+      this.timer.unref?.()
+    }
   }
 
   /** Join in-flight commits; clearing the timer alone lets writes outlive host teardown. */
   stop(): Promise<void> {
+    this.unsubscribe?.()
+    this.unsubscribe = null
+    this.clearTimer()
+    return this.inFlight
+  }
+
+  private clearTimer(): void {
     if (this.timer) {
       clearInterval(this.timer)
       this.timer = null
     }
-    return this.inFlight
   }
 
   renewNow(): Promise<void> {
@@ -66,14 +87,7 @@ export class StructuredAgentSessionLeaseRenewer {
   }
 
   private async renewOnce(): Promise<void> {
-    const records = this.input.store.listLeaseHolders().filter(
-      (record) =>
-        !record.lease.unreconciled &&
-        record.lease.claimStatus === 'live' &&
-        record.lease.ownerProcess !== null &&
-        // Recovery has no owned transport; renewing would make an orphan PID appear healthy.
-        record.lease.handoffStage !== 'recovering'
-    )
+    const records = this.input.store.listRenewableLeases()
     if (records.length === 0) {
       return
     }
@@ -118,6 +132,9 @@ export class StructuredAgentSessionLeaseRenewer {
       const renewed = await this.input.store.renewLeases(renewals)
       results = renewed.map((record) => ({ status: 'fulfilled', value: record }) as const)
     } catch {
+      if (!this.unsubscribe) {
+        return
+      }
       results = await Promise.allSettled(
         renewals.map((renewal) => this.input.store.renewLease(renewal))
       )

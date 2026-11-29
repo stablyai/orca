@@ -71,6 +71,8 @@ export type AttachFlowInput = {
   recordPhase?: AgentSessionCreatePhaseRecorder
   /** Stop/close cancellation must not wait behind acquisition. */
   acquireSignal?: AbortSignal
+  member?: number
+  assertOpenMember?: () => Promise<void>
   /** Absent means the caller already holds serialization. */
   lock?: StructuredAgentSessionAttachLock
   /** Transient catalog used to validate new-chat choices. */
@@ -171,7 +173,7 @@ export async function performAttach(
               fingerprint,
               now: input.now(),
               models: input.models
-            })
+            }), undefined, input.member
           )
         )
       )
@@ -286,7 +288,7 @@ export async function performAttach(
           callerKey: input.callerKey,
           operationId: params.envelope.clientOperationId,
           outcome: { status: 'succeeded', sessionId }
-        })
+        }, input.member === undefined ? undefined : { id: sessionId, member: input.member })
       await lock.commit(() =>
         input.onPublish ? input.onPublish(attached, recordOutcome) : recordOutcome()
       )

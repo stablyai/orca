@@ -33,6 +33,8 @@ import {
   type AgentSessionStoreRowWrites
 } from '../../../native-chat/agent-session-journal/journal-writer-store-row-changes'
 import type { AgentSessionStoreMutation } from './agent-session-store-mutation'
+import type { JournalOpenMemberDelta } from '../../../native-chat/agent-session-journal/journal-sql-open-members'
+import { JournalIndeterminateWriteError } from '../../../native-chat/agent-session-journal/journal-sql-owner'
 import type {
   AgentSessionRecordCommand,
   AgentSessionRecordCommandResult
@@ -53,6 +55,8 @@ export class AgentSessionStoreTransactions {
   readonly deathEvidenceListeners = new Set<(sessionId: string) => void>()
   readonly heldChangeListeners = new Set<() => void>()
   readonly recordsChanged = new AgentSessionRecordsChanged()
+  readonly openMembers: Map<string, number>
+  readonly openMemberListeners = new Set<(changes: readonly JournalOpenMemberDelta[]) => void>()
   private published: AgentSessionStoreState
   /** Moves only when a commit changes what chat sender identity reads. */
   senderIdentityRevision = 0
@@ -72,8 +76,10 @@ export class AgentSessionStoreTransactions {
     hostId: string,
     readonly legacySessionTabIds: readonly string[]
   ) {
+    const { openMembers, ...records } = loaded
+    this.openMembers = new Map(openMembers)
     this.published = {
-      ...loaded,
+      ...records,
       runtimeEnds: readAgentSessionRuntimeEnds(journalDatabase.stateDirectory)
     }
     this.leaseHolders = new AgentSessionLeaseHolderIndex(this.published)
@@ -190,7 +196,7 @@ export class AgentSessionStoreTransactions {
             group.failed = true
             const error = new Error('the writer returned missing store results')
             this.journalDatabase.fault(error)
-            throw error
+            throw new JournalIndeterminateWriteError('could not adopt a committed store receipt', { cause: error })
           } else {
             group.results[index] = results
           }
@@ -251,10 +257,27 @@ export class AgentSessionStoreTransactions {
       this.publish(patch.next, patch.before, patch.writes, () => {
         adoptAgentSessionStoreCachePatch(this.published, patch.next, patch.writes!)
       })
+      const changed = stores.flatMap((result) => result.openMembers ?? [])
+      for (const [id, member] of changed) {
+        if (member === null) {
+          this.openMembers.delete(id)
+        } else {
+          this.openMembers.set(id, member)
+        }
+      }
+      if (changed.length > 0) {
+        for (const listener of this.openMemberListeners) {
+          try {
+            listener(changed)
+          } catch (error) {
+            console.warn('[agent-session] open chat listener failed', error)
+          }
+        }
+      }
       return stores
     } catch (error) {
       this.journalDatabase.fault(error instanceof Error ? error : new Error(String(error)))
-      throw error
+      throw new JournalIndeterminateWriteError('could not adopt a committed store result', { cause: error })
     }
   }
 
@@ -293,13 +316,16 @@ export class AgentSessionStoreTransactions {
       } else {
         this.published = draft
       }
-      this.leaseHolders.applyCommitted(this.published, writes.records)
+      const renewableChanged = this.leaseHolders.applyCommitted(this.published, writes.records)
       this.keyIndexes.applyCommitted(
         published,
         this.published,
         writes.records,
         published.unreadableRecords !== draft.unreadableRecords
       )
+      if (renewableChanged) {
+        this.leaseHolders.notifyRenewableChange()
+      }
       notifyAgentSessionStoreCacheChanges(published, draft, writes)
       for (const id of changes.deaths) {
         this.deathEvidenceListeners.forEach((listener) => listener(id))

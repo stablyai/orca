@@ -56,6 +56,7 @@ export type AgentSessionStoreCommand =
       leaseTtlMs: number
       legacyTabIds: readonly string[]
       refuseReplay?: boolean
+      member?: number
     }
   | { kind: 'failed-acquisition'; args: AgentSessionFailedAcquisitionSettlement; attached: boolean }
   | { kind: 'renew'; renewals: readonly AgentSessionLeaseRenewal[]; leaseTtlMs: number }

@@ -53,7 +53,8 @@ export class JournalSqlBatch {
     commands: readonly Command[],
     apply: (command: Command) => Value | Promise<Value>,
     durability: 'normal' | 'full' | 'retirement' = 'normal',
-    urgent = false
+    urgent = false,
+    stage?: (value: Value, command: Command) => void
   ): Promise<JournalSqlBatchResult<Value>> {
     if (this.failure) {
       throw new JournalSqlBatchError('not-dispatched', this.failure)
@@ -98,6 +99,10 @@ export class JournalSqlBatch {
           // Failure here escapes to the outer rollback; no earlier success is then acknowledged.
           this.db.exec('ROLLBACK TO journal_command; RELEASE journal_command')
           outcomes.push({ committed: false, error })
+        }
+        const outcome = outcomes.at(-1)!
+        if (outcome.committed) {
+          stage?.(outcome.value, command)
         }
       }
       committing = true

@@ -124,9 +124,9 @@ export function sendStructuredAgentSessionTurn(
           }
         }
       },
-      sendPreparation(context, params.envelope, arrival, selection)
+      sendPreparation(context, params.envelope, arrival, selection, params.expectedContinuationLaunch?.member)
     )
-  )
+  , params.expectedContinuationLaunch?.member)
 }
 
 export function cancelStructuredAgentSessionTurn(

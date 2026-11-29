@@ -90,7 +90,7 @@ export async function openTestAgentSessionRecordStore(
     journalDatabase,
     records: await (options.mode === 'observe'
       ? journalDatabase.loadRecords()
-      : journalDatabase.installRecords()),
+      : journalDatabase.installRecords(options.legacySessionTabIds)),
     hostId: options.hostId ?? TEST_HOST_ID,
     legacySessionTabIds: options.legacySessionTabIds ?? [],
     deletedChats: await readDeletedChats(journalDatabase)

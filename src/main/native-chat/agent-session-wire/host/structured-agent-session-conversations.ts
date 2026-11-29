@@ -48,6 +48,7 @@ export class StructuredAgentSessionConversations extends Map<
       logger: StructuredAgentSessionLogger
       /** Opening makes waiting state re-derive. */
       onOpened?: (sessionId: string) => void
+      onHandleChanged?: (sessionId: string) => void
       workChanged?: (sessionId: string) => void
       now: () => number
     }
@@ -63,11 +64,15 @@ export class StructuredAgentSessionConversations extends Map<
   override set(sessionId: string, session: StructuredAgentSessionHostSession): this {
     session.workChanged = () => this.delivery.workChanged?.(sessionId)
     const { journal } = session
-    if (this.get(sessionId)?.journal === journal) {
+    const previous = this.get(sessionId)
+    if (previous?.journal === journal) {
       this.touch(sessionId)
       this.delivery.observe?.(sessionId, journal)
-      this.delivery.onOpened?.(sessionId)
       super.set(sessionId, session)
+      if (previous !== session) {
+        this.delivery.onHandleChanged?.(sessionId)
+      }
+      this.delivery.onOpened?.(sessionId)
       session.workChanged()
       return this
     }
@@ -150,6 +155,7 @@ export class StructuredAgentSessionConversations extends Map<
     this.attachments.set(sessionId, source)
     this.activity.set(sessionId, this.delivery.now())
     const adopted = super.set(sessionId, session)
+    this.delivery.onHandleChanged?.(sessionId)
     session.workChanged()
     this.publish(sessionId, 'reset')
     this.delivery.observe?.(sessionId, journal)
@@ -267,6 +273,7 @@ export class StructuredAgentSessionConversations extends Map<
     const removed = super.delete(sessionId)
     this.delivery.workChanged?.(sessionId)
     if (removed) {
+      this.delivery.onHandleChanged?.(sessionId)
       this.publish(sessionId, 'detach')
     }
     return removed

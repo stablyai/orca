@@ -73,6 +73,7 @@ export async function publishAttachedChild(
     attemptSink: DeferredStructuredAgentSessionEventSink
     fenceBefore: number | null
     startedFor: string | undefined
+    member?: number
     recordOutcome: () => Promise<void>
   }
 ): Promise<boolean> {
@@ -98,6 +99,7 @@ export async function publishAttachedChild(
           heldSends: () => context.deps.adapter.heldSends?.(sessionId),
           exitObservation: eventSink.exitObservation,
           ...(startedFor === undefined ? {} : { startedFor }),
+          ...(input.member === undefined ? {} : { openMember: input.member }),
           ...(permissionMode === undefined ? {} : { permissionMode }),
           ...(accountHome === undefined ? {} : { accountHome }),
           ...(accountKey === undefined ? {} : { accountKey })

@@ -247,6 +247,14 @@ export class JournalSqlReaderPool {
     return response.state
   }
 
+  async savedCut(sessionId: string) {
+    const response = await this.slot().request({ kind: 'saved-cut', sessionId })
+    if (response.type !== 'saved-cut') {
+      throw new Error('journal reader returned no saved cut result')
+    }
+    return response.result
+  }
+
   async conversionStorage(sessionId?: string, sizedAt?: string) {
     const reader = await this.conversionReader()
     const response = await reader.request({ kind: 'conversion-storage', sessionId, sizedAt })

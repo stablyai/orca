@@ -1,122 +1,135 @@
 import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
+import type { JournalSqlSavedCut } from '../../agent-session-journal/journal-sql-saved-cut'
 import type { StructuredAgentSessionHostDeps as HostDeps } from '../host/structured-agent-session-host-types'
 
 export type UsageLimitCutReads = {
   sessions: ReadonlyMap<string, unknown>
-  /** Reads an unopened chat's saved cut; history-sized, so the sweep budgets it. */
-  readSavedCut: (id: string) => Promise<HostUsageLimitCut | null>
+  readSavedCut: (id: string) => Promise<JournalSqlSavedCut>
   readLoadedCut: (id: string) => Promise<HostUsageLimitCut | null>
 }
 
-type Deps = UsageLimitCutReads & {
-  logger: HostDeps['logger']
-  /** The cut with a switch standing in for its unknown reset (UsageLimitAccountHolds). */
-  switchReset: (id: string, cut: HostUsageLimitCut) => HostUsageLimitCut
-}
+type CutRead = HostUsageLimitCut | null | 'unavailable'
+type Discovery = { member: number; cut?: HostUsageLimitCut | null; read?: Promise<CutRead> }
 
-/** The cuts of chats that aren't loaded, read from history a few per pass. */
+/** New or invalidated members precede retries. Only outstanding work is visited each pass. */
 export class UsageLimitColdCuts {
-  private readonly cuts = new Map<string, HostUsageLimitCut | null>()
-  /** Pass of each chat's last failed history read; failed reads wait behind unread chats. */
-  private readonly failures = new Map<string, number>()
-  /** Chats whose sweep read threw, so each failure is logged once rather than every pass. */
-  private readonly sweepFailures = new Set<string>()
-  private passes = 0
+  private readonly members = new Map<string, Discovery>()
+  private readonly fresh = new Set<string>()
+  private readonly retries = new Set<string>()
+  private readonly reported = new Set<string>()
+  readonly cuts = new Map<string, HostUsageLimitCut>()
 
-  constructor(private readonly deps: Deps) {}
+  constructor(private readonly deps: UsageLimitCutReads & { logger: HostDeps['logger'] }) {}
 
-  get size(): number {
-    return this.cuts.size + this.failures.size
+  get owing(): boolean {
+    return this.fresh.size > 0 || this.retries.size > 0 || this.cuts.size > 0
   }
 
-  has(id: string): boolean {
-    return this.cuts.has(id)
-  }
-
-  /** The cut as the journal stands now, with a switch standing in for an unknown reset. */
-  async read(id: string, cold = false): Promise<HostUsageLimitCut | null> {
-    const cut = await this.readJournal(id, cold)
-    return cut && this.deps.switchReset(id, cut)
-  }
-
-  /** The sweep reads the journal's own cut: it attributes the chat before a switch can stand in. */
-  private async readJournal(id: string, cold = false): Promise<HostUsageLimitCut | null> {
-    if (this.deps.sessions.has(id)) {
-      this.cuts.delete(id)
-      return this.deps.readLoadedCut(id)
-    }
-    if (!this.cuts.has(id) && cold) {
-      this.cuts.set(id, await this.deps.readSavedCut(id))
-    }
-    return this.cuts.get(id) ?? null
-  }
-
-  /** One chat that can't be read (a corrupt journal) is skipped this pass instead of failing it. */
-  async readForSweep(id: string): Promise<HostUsageLimitCut | null | 'unreadable'> {
-    try {
-      const cut = await this.readJournal(id)
-      this.sweepFailures.delete(id)
-      return cut
-    } catch (error) {
-      if (!this.sweepFailures.has(id)) {
-        this.sweepFailures.add(id)
-        this.deps.logger.warn('usage-limit continue could not read a chat', {
-          scope: 'usage-limit-continue',
-          sessionId: id,
-          error
-        })
-      }
-      return 'unreadable'
-    }
-  }
-
-  /** At most three history reads per pass; a read that throws stays retryable without starving others. */
-  async readUnread(visible: readonly string[]): Promise<void> {
-    const pass = ++this.passes
-    const unread = visible.filter((id) => !this.deps.sessions.has(id) && !this.cuts.has(id))
-    unread.sort((a, b) => (this.failures.get(a) ?? 0) - (this.failures.get(b) ?? 0))
-    for (const id of unread.slice(0, 3)) {
-      try {
-        await this.readJournal(id, true)
-        this.failures.delete(id)
-      } catch (error) {
-        if (!this.failures.has(id)) {
-          this.deps.logger.warn('usage-limit continue could not read a chat', {
-            scope: 'usage-limit-continue',
-            sessionId: id,
-            error
-          })
-        }
-        this.failures.set(id, pass)
-      }
-    }
-  }
-
-  retain(shown: ReadonlySet<string>): void {
-    for (const cache of [this.cuts, this.failures]) {
-      for (const id of cache.keys()) {
-        if (!shown.has(id)) {
-          cache.delete(id)
-        }
-      }
-    }
-    // Loaded chats are still swept while hidden; logging their failure once must survive that.
-    for (const id of this.sweepFailures) {
-      if (!shown.has(id) && !this.deps.sessions.has(id)) {
-        this.sweepFailures.delete(id)
-      }
-    }
-  }
-
-  forget(id: string): void {
+  change(id: string, member: number | null): void {
     this.cuts.delete(id)
-    this.failures.delete(id)
-    this.sweepFailures.delete(id)
+    this.fresh.delete(id)
+    this.retries.delete(id)
+    this.reported.delete(id)
+    if (member === null) {
+      this.members.delete(id)
+    } else {
+      this.members.set(id, { member })
+      this.fresh.add(id)
+    }
+  }
+
+  invalidate = (id: string): void => {
+    const current = this.members.get(id)
+    if (current) {
+      this.change(id, current.member)
+    }
+  }
+
+  member(id: string): number | undefined {
+    return this.members.get(id)?.member
+  }
+
+  async read(id: string): Promise<HostUsageLimitCut | null> {
+    const entry = this.members.get(id)
+    const answer = entry ? await this.discover(id, entry) : await this.readCut(id)
+    return answer === 'unavailable' || this.members.get(id) !== entry ? null : answer
+  }
+
+  async readUnread(): Promise<void> {
+    const selected: string[] = []
+    for (const queue of [this.fresh, this.retries]) {
+      for (const id of queue) {
+        selected.push(id)
+        if (selected.length === 3) {
+          break
+        }
+      }
+      if (selected.length === 3) {
+        break
+      }
+    }
+    for (const id of selected) {
+      const entry = this.members.get(id)
+      if (entry) {
+        await this.discover(id, entry)
+      }
+    }
   }
 
   clear(): void {
+    this.members.clear()
     this.cuts.clear()
-    this.failures.clear()
-    this.sweepFailures.clear()
+    this.fresh.clear()
+    this.retries.clear()
+    this.reported.clear()
+  }
+
+  private discover(id: string, entry: Discovery): Promise<CutRead> {
+    if (entry.cut !== undefined) {
+      return Promise.resolve(entry.cut)
+    }
+    entry.read ??= this.readCut(id)
+      .catch((error: unknown): CutRead => {
+        if (this.members.get(id) === entry && !this.reported.has(id)) {
+          this.reported.add(id)
+          this.deps.logger.warn('usage-limit continue could not read a chat', {
+            scope: 'usage-limit-continue', sessionId: id, error
+          })
+        }
+        return 'unavailable'
+      })
+      .then((cut) => {
+        if (this.members.get(id) !== entry) {
+          return 'unavailable'
+        }
+        entry.read = undefined
+        this.fresh.delete(id)
+        this.retries.delete(id)
+        if (cut === 'unavailable') {
+          this.retries.add(id)
+        } else {
+          this.reported.delete(id)
+          entry.cut = cut
+          if (cut) {
+            this.cuts.set(id, cut)
+          }
+        }
+        return cut
+      })
+    return entry.read
+  }
+
+  private async readCut(id: string): Promise<CutRead> {
+    const handle = this.deps.sessions.get(id)
+    const answer = handle ? await this.deps.readLoadedCut(id) : await this.readSavedCut(id)
+    if (this.deps.sessions.get(id) !== handle) {
+      return 'unavailable'
+    }
+    return answer
+  }
+
+  private async readSavedCut(id: string): Promise<CutRead> {
+    const saved = await this.deps.readSavedCut(id)
+    return saved.kind === 'cut' ? saved.cut : saved.kind === 'empty' ? null : 'unavailable'
   }
 }

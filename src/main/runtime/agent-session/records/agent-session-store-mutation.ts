@@ -53,6 +53,7 @@ export type AgentSessionStoreMutation =
   | {
       kind: 'operation'
       operation: AgentSessionOperationMutation
+      openMember?: { id: string; member: number }
       record?: { sessionId: string; action: AgentSessionRecordAcceptance }
       wakeSessionId?: string
     }

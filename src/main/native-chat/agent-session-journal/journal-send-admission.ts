@@ -3,7 +3,13 @@ import type { AgentMessageSource } from '../../../shared/agent-session/journal/a
 import type { AgentSessionWireRefusal } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { JournalSubmissionInput } from './journal-store-contracts'
 
-export type JournalContinuationLaunch = { runtimeFence: number; launchFence: number | undefined }
+export type JournalContinuationLaunch = {
+  runtimeFence: number
+  launchFence: number | undefined
+  member: number
+  executionHostId: string
+  cutResetAt?: number
+}
 
 export type JournalSendAdmission = {
   input: JournalSubmissionInput

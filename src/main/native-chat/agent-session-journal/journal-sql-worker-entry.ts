@@ -32,6 +32,7 @@ import { JournalSqlQueueClock, journalSqlTimedGate } from './journal-sql-writer-
 import { JournalSqlWriterQueue } from './journal-sql-writer-queue'
 import { JournalSqlWalParking } from './journal-sql-wal-parking'
 import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
+import { JournalSqlOpenMembers } from './journal-sql-open-members'
 
 installWorkerSendLedger('orca-journal-sql-writer')
 
@@ -54,6 +55,7 @@ if (
 const port = parentPort
 const stateDirectory: string = workerData.stateDirectory
 let db: Database.Database | undefined
+let members: JournalSqlOpenMembers | undefined
 let batch: JournalSqlBatch | undefined
 let commands: JournalSqlCommand | undefined
 let forks: JournalForkStages | undefined
@@ -78,6 +80,7 @@ async function open(): Promise<void> {
     }
     const opened = openJournalDomainDatabase(workerData.filename)
     db = opened.db
+    members = new JournalSqlOpenMembers(db)
     try {
       destinationMain = legacyDestinationMain(workerData.filename)
     } catch {
@@ -257,8 +260,15 @@ async function runWrites(
       list,
       (request) => applyJournalSqlWriteRequest(context, request),
       journalSqlWriteDurability(list),
-      urgent
+      urgent,
+      (response, request) => members!.stage(
+        response,
+        request.command.type === 'maintenance' && request.command.operation.kind === 'records-install'
+          ? request.command.operation.legacyTabIds
+          : undefined
+      )
     )
+    members!.commit()
     forks!.acknowledge()
     // All acknowledged commits precede a fault notice; it never retracts a successful COMMIT.
     return {
@@ -275,6 +285,7 @@ async function runWrites(
       )
     }
   } catch (error) {
+    members?.rollback()
     forks?.rollback()
     const outcome = error instanceof JournalSqlBatchError ? error.outcome : 'not-dispatched'
     fault ??= writer.fault

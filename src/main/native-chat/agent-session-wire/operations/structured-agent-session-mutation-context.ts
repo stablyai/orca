@@ -50,7 +50,8 @@ export type StructuredAgentSessionMutationContext = {
   /** Claim inside serialization; await the result outside. */
   claimAgent: (
     sessionId: string,
-    telemetryCallerKey?: string
+    telemetryCallerKey?: string,
+    member?: number
   ) => Promise<StructuredAgentSessionStartClaim>
   startFlights: Pick<StructuredAgentSessionStartFlights, 'get'>
   startupAttempts: Pick<StructuredAgentSessionStartupAttempts, 'readiness'>

@@ -29,6 +29,8 @@ export async function openStructuredAgentSessionSqlJournalDatabase(
     stateDirectory: string
     logger: StructuredAgentSessionLogger
     closeFailedOpen?: (database: JournalSqlDatabase) => Promise<void>
+    onOpened?: (database: JournalSqlDatabase) => void
+    legacySessionTabIds?: readonly string[]
   } & Pick<
     Parameters<typeof JournalSqlDatabase.open>[1],
     'writerPath' | 'readerPath' | 'onMaintenanceTick'
@@ -47,7 +49,9 @@ export async function openStructuredAgentSessionSqlJournalDatabase(
           error
         })
     })
-    const records = await journalDatabase.installRecords()
+    args.onOpened?.(journalDatabase)
+    const records = await journalDatabase.installRecords(args.legacySessionTabIds)
+    journalDatabase.assertAvailable()
     recordStructuredAgentSessionHostInstallRefusal(null)
     lastLoggedOpenFailure = null
     return { journalDatabase, records }

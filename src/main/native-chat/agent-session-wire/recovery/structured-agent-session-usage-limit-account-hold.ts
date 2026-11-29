@@ -81,7 +81,8 @@ export class UsageLimitAccountHolds {
     host: AttributionHost,
     limited: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt' | 'turnEndedAt' | 'fence'> &
       SwitchReset,
-    now = Date.now()
+    now = Date.now(),
+    current: () => boolean = () => true
   ): Promise<void> {
     const record = host.store.getRecord(id)
     const cutLaunch = usageLimitCutLaunch(record?.launchedAccount, limited.fence)
@@ -138,7 +139,7 @@ export class UsageLimitAccountHolds {
     } catch {
       // No attributable account this pass: the cut's own reset and any hold already seen decide.
     }
-    if (record && !this.bindingHolds(id, host, binding)) {
+    if (!current() || (record && !this.bindingHolds(id, host, binding))) {
       return
     }
     this.scopes.set(id, scope)
@@ -206,6 +207,15 @@ export class UsageLimitAccountHolds {
       }
     }
     this.relaunched.retain(shown)
+  }
+
+  forget(id: string): void {
+    this.holds.delete(id)
+    this.scopes.delete(id)
+    this.bindings.delete(id)
+    this.providers.delete(id)
+    this.movedSince.delete(id)
+    this.relaunched.forget(id)
   }
 
   clear(): void {

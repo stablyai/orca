@@ -126,6 +126,10 @@ function settleReady(
         return refusedStart()
       }
       signal?.throwIfAborted()
+      if (current.child.openMember !== undefined) {
+        await context.deps.journalDatabase.assertOpenMember(event.sessionId, current.child.openMember)
+        signal?.throwIfAborted()
+      }
       // The writes succeeded; a death meanwhile is still this start's outcome.
       const endedWhileWriting = ended()
       if (endedWhileWriting) {

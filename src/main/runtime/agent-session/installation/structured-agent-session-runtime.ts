@@ -58,7 +58,10 @@ export function ensureStructuredAgentSessionHost(
     })
     installing = pending
   }
-  return installing.then((installed) => installed.host)
+  return installing.then((installed) => {
+    installed.journalDatabase.assertAvailable()
+    return installed.host
+  })
 }
 
 /** Wait until observed exits publish and host reconciliation settles; callbacks alone cannot tell callers when lease updates land. */

@@ -296,10 +296,10 @@ export class StructuredAgentSessionClientDelivery {
 
   async closeAll(): Promise<void> {
     this.publications?.endPublications()
+    this.stopAtRestCommandUpdates()
     await this.drainChildWork()
     await this.drainStatusWrites()
     this.requestFailures.clear()
-    this.stopAtRestCommandUpdates()
     this.sendSettlement.closeAll()
     this.journalObservers.clear()
   }

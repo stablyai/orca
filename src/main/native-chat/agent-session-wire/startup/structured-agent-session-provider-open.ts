@@ -99,6 +99,10 @@ async function openAndSettle(
   if (acquisitionGeneration === null) {
     throw new Error('An unopened provider child has no acquisition generation')
   }
+  if (child.openMember !== undefined) {
+    await context.deps.journalDatabase.assertOpenMember(sessionId, child.openMember)
+    signal.throwIfAborted()
+  }
   const result = await waitForPromiseWithSignal(
     context.deps.adapter.open({
       sessionId,

@@ -72,10 +72,18 @@ export function structuredAgentSessionChildHasOpenWork(
 export class StructuredAgentSessionIdleSweep {
   private timer: ReturnType<typeof setInterval> | null = null
   private running = false
+  private stopped = false
 
   constructor(private readonly deps: StructuredAgentSessionIdleSweepDeps) {}
 
-  start(): void {
+  handlesChanged(): void {
+    if (this.stopped || this.deps.sessions.size === 0) {
+      this.clearTimer()
+      return
+    }
+    if (this.timer) {
+      return
+    }
     this.timer = setInterval(
       () => void this.tick(),
       this.deps.intervalMs ?? STRUCTURED_AGENT_SESSION_IDLE_SWEEP_INTERVAL_MS
@@ -84,6 +92,11 @@ export class StructuredAgentSessionIdleSweep {
   }
 
   dispose(): void {
+    this.stopped = true
+    this.clearTimer()
+  }
+
+  private clearTimer(): void {
     if (this.timer) {
       clearInterval(this.timer)
       this.timer = null
@@ -92,7 +105,7 @@ export class StructuredAgentSessionIdleSweep {
 
   /** Run sessions concurrently; skip overlapping ticks so one locked start cannot delay others. */
   async tick(): Promise<void> {
-    if (this.running || this.deps.isDisposed()) {
+    if (this.running || this.stopped || this.deps.isDisposed()) {
       return
     }
     this.running = true
@@ -118,7 +131,7 @@ export class StructuredAgentSessionIdleSweep {
    *  it. `anyway` also stops a viewed or Never chat's idle agent, e.g. after an account switch. */
   async release(sessionId: string, anyway = false): Promise<void> {
     const window = (): 0 | null => (anyway ? 0 : this.releaseWindow(sessionId))
-    if (!this.deps.isDisposed() && window() === 0) {
+    if (!this.stopped && !this.deps.isDisposed() && window() === 0) {
       await this.sweepSession(sessionId, 0, window)
     }
   }
@@ -140,7 +153,7 @@ export class StructuredAgentSessionIdleSweep {
     const unconfirmed = await this.deps.serialize(sessionId, () =>
       this.tickUnderSerialize(sessionId, release ? release() : agentIdleMs, null, !!release)
     )
-    if (!unconfirmed) {
+    if (!unconfirmed || this.stopped) {
       return
     }
     const answer = (await this.deps.confirmIdle(sessionId)) ?? 'idle'
@@ -170,7 +183,7 @@ export class StructuredAgentSessionIdleSweep {
     releasing = false
   ): Promise<RunningChild | null> {
     const session = this.deps.sessions.get(sessionId)
-    if (!session || this.deps.isDisposed()) {
+    if (!session || this.stopped || this.deps.isDisposed()) {
       return null
     }
     // Wall-clock idle counts sleep, so it never ends a start its own deadline still times.
@@ -184,6 +197,9 @@ export class StructuredAgentSessionIdleSweep {
       (await this.owesWork(sessionId, session))
     ) {
       this.deps.sessions.touch(sessionId)
+      return null
+    }
+    if (this.stopped || this.deps.sessions.get(sessionId) !== session) {
       return null
     }
     // Never only keeps agents running; a handle with no agent still retires on the default window.
@@ -209,7 +225,9 @@ export class StructuredAgentSessionIdleSweep {
       }
       await this.deps.stopAgent(sessionId)
     }
-    await this.deps.closeConversation(sessionId)
+    if (!this.stopped && this.deps.sessions.get(sessionId) === session) {
+      await this.deps.closeConversation(sessionId)
+    }
     return null
   }
 

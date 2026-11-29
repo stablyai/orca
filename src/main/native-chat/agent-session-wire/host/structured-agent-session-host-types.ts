@@ -88,6 +88,7 @@ export type StructuredAgentSessionReveal = {
 }
 
 export type StructuredAgentSessionProviderChildIdentity = {
+  openMember?: number
   readonly generation: string | null
   readonly fence: number
 }

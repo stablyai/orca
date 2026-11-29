@@ -49,10 +49,12 @@ export async function runAfterRewindStart<T>(
   callerKey: string,
   envelope: AgentSessionMutationEnvelope,
   plan: ReadyOperationPlan<T>,
-  run: (selection: ReadyOperationSelection) => Promise<AgentSessionMutationResult<T>>
+  run: (selection: ReadyOperationSelection) => Promise<AgentSessionMutationResult<T>>,
+  member?: number
 ): Promise<AgentSessionMutationResult<T>> {
   return runWithReadyStructuredAgentSessionOperation(context, callerKey, envelope, plan, run, {
-    needsAgent: rewindInDoubt
+    needsAgent: rewindInDoubt,
+    member
   })
 }
 
@@ -71,6 +73,7 @@ export async function runWithReadyStructuredAgentSessionOperation<T>(
       | null
       | Promise<AgentSessionMutationSessionPreparation | null>
     goal?: boolean
+    member?: number
     needsAgent?: (record: AgentSessionRecord | null) => boolean
   } = {}
 ): Promise<AgentSessionMutationResult<T>> {
@@ -186,6 +189,9 @@ export async function runWithReadyStructuredAgentSessionOperation<T>(
         throw error
       }
       const select = async () => {
+        if (options.member !== undefined) {
+          await context.deps.journalDatabase.assertOpenMember(envelope.sessionId, options.member)
+        }
         const opened = await openForWrite(context, envelope)()
         if (!opened.ok) {
           return opened
@@ -230,7 +236,7 @@ export async function runWithReadyStructuredAgentSessionOperation<T>(
       )
       const place = context.deliveryOrder.reserve(envelope.sessionId)
       return {
-        start: child.child ? null : await context.claimAgent(envelope.sessionId, callerKey),
+        start: child.child ? null : await context.claimAgent(envelope.sessionId, callerKey, options.member),
         child: child.child,
         readiness: child.readiness,
         place

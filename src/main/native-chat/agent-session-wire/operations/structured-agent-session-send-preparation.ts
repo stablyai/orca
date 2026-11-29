@@ -129,11 +129,17 @@ export function sendPreparation(
   >,
   envelope: AgentSessionMutationEnvelope,
   arrival: { clearInFlight?: boolean; refusesInRun?: boolean } = {},
-  selection?: ReadyOperationSelection
+  selection?: ReadyOperationSelection,
+  member?: number
 ): (ledger: 'admit' | 'replay') => Promise<AgentSessionMutationSessionPreparation> {
   return async (ledger) => {
     if (ledger === 'admit' && arrival.clearInFlight) {
       return { ok: false, refusal: conversationCommandInFlight() }
+    }
+    if (ledger === 'admit' && member !== undefined &&
+        (context.deps.journalDatabase.terminalFailure ||
+         context.deps.store.openMember(envelope.sessionId) !== member)) {
+      return operationDidNotRun()
     }
     const opened = await openConversationForWrite(
       context.openConversation,

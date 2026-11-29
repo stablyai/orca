@@ -64,6 +64,7 @@ export type AgentSessionRecordCommand =
       kind: 'prove'
       args: Parameters<ReturnType<typeof createAgentSessionOwnerProof>>[0]
       leaseTtlMs: number
+      member?: number
     }
   | { kind: 'evict'; args: WithoutRecord<typeof evictAgentSessionOwner> }
   | { kind: 'release-unproven'; args: WithoutRecord<typeof releaseUnprovenAgentSessionOwner> }

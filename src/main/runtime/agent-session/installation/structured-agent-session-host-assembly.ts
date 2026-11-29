@@ -15,7 +15,7 @@ import { scheduleNativeChatVisualsSweep } from '../../../native-chat/conversatio
 import type { InstalledRuntime } from './structured-agent-session-runtime-teardown'
 import { AgentSessionRecoveryCapsule } from '../records/agent-session-recovery-capsule'
 import type { OpenedAgentSessionRecordStore } from '../records/agent-session-record-store-slot'
-import { installAgentSessionAttachments } from './structured-agent-session-attachment-wiring'
+import { installAgentSessionAttachments, stopAgentSessionAttachments } from './structured-agent-session-attachment-wiring'
 import {
   createStructuredAgentSessionOwnerProbe,
   createStructuredAgentSessionOwnerProbes
@@ -55,7 +55,7 @@ export async function installOnJournal(
     environment: envResolvers,
     deliverLifecycle: lifecycle.deliver,
     followUps: createStructuredAgentSessionDispatchFollowUps({
-      host: () => host,
+      host: () => journalDatabase.terminalFailure ? null : host,
       logger: deps.logger
     }),
     host: () => host
@@ -118,47 +118,9 @@ export async function installOnJournal(
   })
   // Relayed output is acked once the writes covering it landed; streamed text is flushed only on
   // ask. A forced ack (the daemon's ask, a hand-off) saves all streamed text, deferrable included.
-  installProviderRelayDurability((sessionId, force) =>
+  const detachRelay = installProviderRelayDurability((sessionId, force) =>
     force ? host.flushStreamedEvents(sessionId) : host.flushStreamedEvents(sessionId, true)
   )
-  if (deps.attentionDelivery) {
-    const installed = host
-    const delivery = deps.attentionDelivery
-    installed.subscribeTurnCompletions({
-      id: 'host-attention-delivery',
-      includePrompts: true,
-      emit: (event) => {
-        if (event.type === 'end') {
-          return
-        }
-        const sessionId =
-          event.type === 'prompt' ? event.prompt.sessionId : event.completion.sessionId
-        delivery.deliver(event, installed.readStatusSummary(sessionId))
-      },
-      onState: delivery.reconcile
-    })
-  }
-  const turnEnded = deps.turnContext?.turnEnded
-  if (turnEnded) {
-    const installed = host
-    installed.subscribeTurnCompletions({
-      id: 'host-turn-context',
-      emit: (event) => {
-        if (event.type === 'completion') {
-          const { sessionId, turnId, outcome } = event.completion
-          turnEnded(
-            sessionId,
-            turnId,
-            async (since) =>
-              readTurnEndedItems(await installed.journalReads(sessionId), turnId, since),
-            (clientMessageId, body) =>
-              writeStructuredAgentSessionOrcaNote(installed, sessionId, clientMessageId, body),
-            { outcome }
-          )
-        }
-      }
-    })
-  }
   let turnAttention:
     | ReturnType<NonNullable<StructuredAgentSessionRuntimeDeps['createTurnAttention']>>
     | undefined
@@ -166,7 +128,47 @@ export async function installOnJournal(
   let stopVisualsSweep: (() => void) | undefined
   let stopCommands: (() => void) | undefined
   let detachCatalog: (() => void) | undefined
+  let attachmentsStarted = false
+  const stopSubscriptions: (() => void)[] = []
   try {
+    if (deps.attentionDelivery) {
+      const installed = host
+      const delivery = deps.attentionDelivery
+      stopSubscriptions.push(installed.subscribeTurnCompletions({
+        id: 'host-attention-delivery',
+        includePrompts: true,
+        emit: (event) => {
+          if (event.type === 'end') {
+            return
+          }
+          const sessionId =
+            event.type === 'prompt' ? event.prompt.sessionId : event.completion.sessionId
+          delivery.deliver(event, installed.readStatusSummary(sessionId))
+        },
+        onState: delivery.reconcile
+      }))
+    }
+    const turnEnded = deps.turnContext?.turnEnded
+    if (turnEnded) {
+      const installed = host
+      stopSubscriptions.push(installed.subscribeTurnCompletions({
+        id: 'host-turn-context',
+        emit: (event) => {
+          if (event.type === 'completion') {
+            const { sessionId, turnId, outcome } = event.completion
+            turnEnded(
+              sessionId,
+              turnId,
+              async (since) =>
+                readTurnEndedItems(await installed.journalReads(sessionId), turnId, since),
+              (clientMessageId, body) =>
+                writeStructuredAgentSessionOrcaNote(installed, sessionId, clientMessageId, body),
+              { outcome }
+            )
+          }
+        }
+      }))
+    }
     turnAttention = deps.createTurnAttention?.()
     if (turnAttention) {
       const installed = host
@@ -177,6 +179,7 @@ export async function installOnJournal(
         emit: (event) => onTurnAttention(event, installed.readStatusSummary)
       })
     }
+    attachmentsStarted = true
     installAgentSessionAttachments({
       stateDirectory: deps.stateDirectory,
       store,
@@ -198,15 +201,32 @@ export async function installOnJournal(
     )
     detachCatalog = catalogOwner.attach({ store, host })
     void host.deps.modelCatalog?.prewarm()
-    setStructuredAgentSessionHost(host)
     turnAttention?.start()
+    journalDatabase.assertAvailable()
+    setStructuredAgentSessionHost(host)
   } catch (error) {
-    turnAttention?.stop()
-    stopTurnAttention?.()
-    detachCatalog?.()
-    stopCommands?.()
-    stopVisualsSweep?.()
-    await providerNaming.stop()
+    const installed = host
+    const cleanup = [
+      () => installed.disposeActivation(),
+      () => turnAttention?.stop(),
+      stopTurnAttention,
+      detachCatalog,
+      stopCommands,
+      stopVisualsSweep,
+      ...stopSubscriptions,
+      detachRelay,
+      attachmentsStarted ? stopAgentSessionAttachments : undefined,
+      () => providerNaming.stop()
+    ]
+    const failures = await Promise.allSettled(cleanup.map(async (stop) => stop?.()))
+    for (const failure of failures) {
+      if (failure.status === 'rejected') {
+        deps.logger.warn('cleaning up a failed chat host install failed', {
+          scope: 'chat-host-activation',
+          error: failure.reason
+        })
+      }
+    }
     throw error
   }
   return {

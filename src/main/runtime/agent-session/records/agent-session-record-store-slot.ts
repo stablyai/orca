@@ -13,6 +13,8 @@ import type { JournalSqlDatabase } from '../../../native-chat/agent-session-jour
 import { openStructuredAgentSessionSqlJournalDatabase } from '../installation/structured-agent-session-journal-open'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { setAgentProcessChatReader } from '../../../memory/agent-process-registry'
+import { journalOpenRefusalError } from '../../../native-chat/agent-session-journal/replay/journal-open-failure'
+import { recordStructuredAgentSessionHostInstallRefusal } from '../installation/structured-agent-session-host-refusal'
 
 export type AgentSessionRecordStoreLocation = {
   stateDirectory: string
@@ -69,12 +71,23 @@ export function openAgentSessionRecordStoreOnce(
     if (opening.stateDirectory !== location.stateDirectory) {
       return Promise.reject(new Error('agent_session_record_store_location_changed'))
     }
-    return opening.opened
+    const slot = opening
+    return slot.opened.then((opened) => {
+      opened.journalDatabase.assertAvailable()
+      return opened
+    })
   }
   const slot: RecordStoreSlot = {
     stateDirectory: location.stateDirectory,
-    opened: openRecordStore(location).then(
+    opened: openRecordStore(location, (database) => {
+      slot.database = database
+      database.observeFault((error) => {
+        slot.store = undefined
+        recordStructuredAgentSessionHostInstallRefusal(journalOpenRefusalError(error))
+      })
+    }).then(
       (opened) => {
+        opened.journalDatabase.assertAvailable()
         if (opened.journalDatabase.readOnly) {
           location.logger.warn(
             'old chat journal: not checked (store uses a newer schema; opened read-only)',
@@ -102,7 +115,7 @@ export function openAgentSessionRecordStoreOnce(
       },
       (error: unknown) => {
         // Failed opens must leave the next caller able to retry.
-        if (opening === slot && !slot.retire) {
+        if (opening === slot && !slot.retire && !slot.database?.terminalFailure) {
           opening = null
         }
         throw error
@@ -130,14 +143,25 @@ setAgentProcessChatReader((agentSessionId) => {
 })
 
 async function openRecordStore(
-  location: AgentSessionRecordStoreLocation
+  location: AgentSessionRecordStoreLocation,
+  onOpened: (database: JournalSqlDatabase) => void
 ): Promise<OpenedAgentSessionRecordStore> {
   await closeAgentSessionRecordStoreDatabase()
   const { journalDatabase, records } = await openStructuredAgentSessionSqlJournalDatabase({
     ...location,
-    closeFailedOpen: closeAgentSessionRecordStoreDatabase
+    onOpened,
+    closeFailedOpen: (database) => {
+      if (database.terminalFailure) {
+        // Failed initialization still owns this writer until normal retirement.
+        pendingDatabaseClose.add(database)
+        return Promise.resolve()
+      }
+      return closeAgentSessionRecordStoreDatabase(database)
+    }
   })
   try {
+    const deletedChats = await readDeletedChats(journalDatabase)
+    journalDatabase.assertAvailable()
     return {
       journalDatabase,
       store: AgentSessionRecordStore.open({
@@ -145,11 +169,15 @@ async function openRecordStore(
         records,
         hostId: location.hostId,
         legacySessionTabIds: location.legacySessionTabIds,
-        deletedChats: await readDeletedChats(journalDatabase)
+        deletedChats
       })
     }
   } catch (error) {
-    await closeAgentSessionRecordStoreDatabase(journalDatabase)
+    if (journalDatabase.terminalFailure) {
+      pendingDatabaseClose.add(journalDatabase)
+    } else {
+      await closeAgentSessionRecordStoreDatabase(journalDatabase)
+    }
     throw error
   }
 }
