@@ -117,6 +117,28 @@ describe('an owner lookup refused by a legacy daemon deciding retirement', () =>
     after.dispose()
   })
 
+  it('does not spawn when the router is disposed during the second probe', async () => {
+    const secondProbe = Promise.withResolvers<boolean>()
+    const current = fakeAdapter(PROTOCOL_VERSION)
+    current.probePtyLiveness
+      .mockImplementationOnce(async () => false)
+      .mockImplementationOnce(() => secondProbe.promise)
+    const { adapter: legacy, retire } = decidingLegacy()
+    const router = new DaemonPtyRouter({ current, legacy: [legacy] })
+    await router.discoverLegacySessions()
+    await vi.waitFor(() => expect(legacy.requestIdleRetirement).toHaveBeenCalledTimes(1))
+
+    const reattach = router.spawn({ sessionId: 'restored', cwd: '/tmp', cols: 80, rows: 24 })
+    await vi.waitFor(() => expect(legacy.probePtyLiveness).toHaveBeenCalledWith('restored'))
+    retire()
+    await vi.waitFor(() => expect(current.probePtyLiveness).toHaveBeenCalledTimes(2))
+    // A restart replaces this router while its second probe is outstanding.
+    router.disposeRouterOnly()
+    secondProbe.resolve(false)
+    await expect(reattach).rejects.toBeInstanceOf(TerminalSessionOwnerUnverifiedError)
+    expect(current.spawn).not.toHaveBeenCalled()
+  })
+
   it('skips a daemon that already retired for an attach-only reattach in a router built by a restart', async () => {
     const current = fakeAdapter(PROTOCOL_VERSION)
     const { adapter: legacy, retire } = decidingLegacy()

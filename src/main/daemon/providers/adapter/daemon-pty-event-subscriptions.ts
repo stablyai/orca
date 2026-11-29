@@ -111,7 +111,16 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     this.idleRetirementAdmissionClosed = true
     this.respawnAdoptionClosed = true
     this.idleRetirementState = 'checking'
-    const request = this.finishIdleRetirementRequest().finally(() => {
+    const decision = Promise.withResolvers<void>()
+    const decided = (): void => {
+      if (this.idleRetirementDecision === decision.promise) {
+        this.idleRetirementDecision = null
+      }
+      decision.resolve()
+    }
+    this.idleRetirementDecision = decision.promise
+    const request = this.finishIdleRetirementRequest(decided).finally(() => {
+      decided()
       if (this.idleRetirementPromise === request) {
         this.idleRetirementPromise = null
       }
@@ -120,16 +129,21 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     return request
   }
 
-  private async finishIdleRetirementRequest(): Promise<DaemonIdleRetirementResult> {
+  private async finishIdleRetirementRequest(
+    decided: () => void
+  ): Promise<DaemonIdleRetirementResult> {
     try {
       await this.client.ensureConnected()
     } catch {
+      decided()
       // No retirement RPC was sent; reopen this adapter's admission.
       this.reopenAfterRefusedIdleRetirement()
       return { state: 'unverifiable' }
     }
     try {
-      const result = await this.client.request<ShutdownIfIdleResult>('shutdownIfIdle', undefined)
+      const result = await this.client
+        .request<ShutdownIfIdleResult>('shutdownIfIdle', undefined)
+        .finally(decided)
       if (result.retiring) {
         this.idleRetirementState = 'retiring'
         return { state: 'retiring' }
@@ -154,9 +168,9 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     }
   }
 
-  /** The retirement decision in flight, if any; every router holding this adapter sees it. */
-  pendingIdleRetirement(): Promise<DaemonIdleRetirementResult> | null {
-    return this.idleRetirementPromise
+  /** The daemon's retirement answer still awaited, if any (not the inventory read after a refusal). */
+  pendingIdleRetirement(): Promise<void> | null {
+    return this.idleRetirementDecision
   }
 
   /** True once this daemon accepted idle retirement: it is leaving and never serves again. */

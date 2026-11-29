@@ -1,9 +1,9 @@
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
-import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-runtime-state'
 import type { LegacyDaemonExitProof } from './daemon-legacy-exit-proof'
 import { findLegacySessionOwner } from './daemon-router-legacy-owner'
+import { TerminalSessionOwnerUnverifiedError } from '../../protocol/daemon-errors'
 import type { DaemonPtyAdapterSubscriptionFanout } from './daemon-pty-adapter-subscription-fanout'
 import type { DaemonRouterRetirement } from './daemon-router-retirement'
 import type { DaemonSessionOwnerResolver } from './daemon-session-owner-resolution'
@@ -50,13 +50,23 @@ export class DaemonDrainedLegacyRetirement {
   }
 
   /** The legacy owner of an unrouted reattach; see awaitRetiringOwners for daemons deciding retirement. */
-  findLegacyOwner(
+  async findLegacyOwner(
     opts: Pick<PtySpawnOptions, 'sessionId' | 'isNewSession' | 'attachOnly'>,
     exitProof: LegacyDaemonExitProof
   ): Promise<DaemonPtyAdapter | undefined> {
-    return findLegacySessionOwner(opts, this.current, this.legacy, exitProof, (unverified) =>
-      this.awaitRetiringOwners(unverified)
+    let probedAgain = false
+    const owner = await findLegacySessionOwner(
+      opts,
+      this.current,
+      this.legacy,
+      exitProof,
+      async (unverified) => (probedAgain = await this.awaitRetiringOwners(unverified))
     )
+    // A restart or quit during the second probe must not let this router spawn.
+    if (probedAgain && (this.disposed || this.retirement.admissionClosed)) {
+      throw new TerminalSessionOwnerUnverifiedError(opts.sessionId ?? '')
+    }
+    return owner
   }
 
   /**
@@ -67,7 +77,7 @@ export class DaemonDrainedLegacyRetirement {
    */
   private async awaitRetiringOwners(unverified: readonly DaemonPtyAdapter[]): Promise<boolean> {
     const closing = (): boolean => this.disposed || this.retirement.admissionClosed
-    const pending: Promise<DaemonIdleRetirementResult>[] = []
+    const pending: Promise<void>[] = []
     for (const adapter of unverified) {
       const decision = adapter.pendingIdleRetirement?.()
       if (decision) {
