@@ -65,7 +65,7 @@ function toolResultOutput(value: unknown): string {
 /** Tool output is history, not a title: keep its full length and line breaks. */
 function toolResultText(value: unknown): string | null {
   if (typeof value === 'string') {
-    return value.trim() || null
+    return value
   }
   if (!Array.isArray(value)) {
     return null
@@ -73,15 +73,19 @@ function toolResultText(value: unknown): string | null {
   const parts: string[] = []
   for (const item of value) {
     if (typeof item === 'string') {
-      const text = item.trim()
-      if (text) {
-        parts.push(text)
+      if (item.length > 0) {
+        parts.push(item)
       }
       continue
     }
     const record = asRecord(item)
-    const text = extractString(record?.text) ?? extractString(record?.content)
-    if (text) {
+    const text =
+      typeof record?.text === 'string'
+        ? record.text
+        : typeof record?.content === 'string'
+          ? record.content
+          : null
+    if (text !== null && text.length > 0) {
       parts.push(text)
     }
   }
