@@ -1,3 +1,4 @@
+import { useThemedStyles } from '../theme/themed-styles'
 import { useCommanderDetailBack } from './commander-detail-back'
 import { PhoneMemoryAttribution } from './PhoneMemoryAttribution'
 import { humanRecurringAnswer } from '../../../src/shared/commander/recurring-answer'
@@ -18,10 +19,9 @@ import { PhoneHandoffSearch } from './PhoneHandoffSearch'
 import { PhoneMemoryList } from './PhoneMemoryList'
 import { PhoneRecurringAnswerSwitch } from './PhoneRecurringAnswerSwitch'
 import { PhoneRecurringAnswer } from './PhoneRecurringAnswer'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { runRpcOperation } from '../transport/rpc/rpc-operation'
-import { MemoryButton, s } from './phone-memory-controls'
+import { MemoryButton, memoryStylesSheet } from './phone-memory-controls'
 import {
   applyRecentConversation,
   draftWrite,
@@ -60,7 +60,7 @@ export function PhoneMemoryLibrary({
   onAccessError: () => void
   setEditing: (editing: boolean) => void
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(memoryStylesSheet)
   const t = useMobileTranslation()
   const searchable = handoffs && handoffSearch
   const [queryText, setQueryText] = useState('')
@@ -173,7 +173,7 @@ export function PhoneMemoryLibrary({
   }
   const allProjects = t('commander.memoryGlobal', 'All projects')
   const problem = error ? (
-    <Text accessibilityRole="alert" selectable style={s.meta}>
+    <Text accessibilityRole="alert" selectable style={styles.meta}>
       {error}
     </Text>
   ) : null
@@ -220,8 +220,8 @@ export function PhoneMemoryLibrary({
     const page = past ?? detail.page
     const rule = humanRecurringAnswer(page)
     return (
-      <ScrollView contentContainerStyle={s.stack}>
-        <View style={s.row}>
+      <ScrollView contentContainerStyle={styles.stack}>
+        <View style={styles.row}>
           <MemoryButton label={t('common.back', 'Back')} disabled={busy} onPress={backFromPage} />
           {!past && !page.deleted && !page.recurringAnswerReceipt && (
             <MemoryButton
@@ -242,15 +242,15 @@ export function PhoneMemoryLibrary({
             />
           )}
         </View>
-        <Text style={s.meta}>
+        <Text style={styles.meta}>
           {labels[page.kind]} · {page.projectId ?? allProjects}
         </Text>
-        <Text accessibilityRole="header" selectable style={s.heading}>
+        <Text accessibilityRole="header" selectable style={styles.heading}>
           {rule ? t('commander.ruleTitle', 'Recurring answer') : page.title}
         </Text>
         <PhoneMemoryAttribution page={page} />
         {page.deleted ? (
-          <Text style={s.meta}>{t('commander.memoryDeleted', 'Deleted')}</Text>
+          <Text style={styles.meta}>{t('commander.memoryDeleted', 'Deleted')}</Text>
         ) : rule ? (
           <PhoneRecurringAnswer
             key={page.pageId + '-' + page.version}
@@ -283,13 +283,13 @@ export function PhoneMemoryLibrary({
         {problem}
         {!past && (
           <>
-            <Text accessibilityRole="header" style={s.title}>
+            <Text accessibilityRole="header" style={styles.title}>
               {t('commander.memoryHistory', 'Revision history')}
             </Text>
             {detail.history.map((rev) => (
               <Pressable
                 key={rev.version}
-                style={s.item}
+                style={styles.item}
                 accessibilityRole="button"
                 disabled={busy}
                 onPress={() => {
@@ -307,7 +307,7 @@ export function PhoneMemoryLibrary({
                   })
                 }}
               >
-                <Text style={s.title}>{rev.title}</Text>
+                <Text style={styles.title}>{rev.title}</Text>
                 <PhoneMemoryAttribution page={rev} />
               </Pressable>
             ))}

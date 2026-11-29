@@ -1,3 +1,4 @@
+import { useThemedStyles } from '../theme/themed-styles'
 import { useRef, useState } from 'react'
 import { Text, TextInput, View } from 'react-native'
 import { createNonSecureContextUuid } from '../../../src/shared/identifiers/non-secure-context-uuid'
@@ -7,7 +8,7 @@ import {
 } from '../../../src/shared/commander/recurring-answer'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { MemoryButton, s } from './phone-memory-controls'
+import { MemoryButton, memoryStylesSheet } from './phone-memory-controls'
 
 type Fields = { question: string; answer: string }
 
@@ -20,10 +21,11 @@ export function PhoneRecurringAnswerFields({
   busy: boolean
   onChange: (next: Fields) => void
 }) {
+  const styles = useThemedStyles(memoryStylesSheet)
   const t = useMobileTranslation()
   return (
     <>
-      <Text style={s.meta}>
+      <Text style={styles.meta}>
         {t(
           'commander.ruleHint',
           'Commander may use this answer when an Orca question matches exactly in this project.'
@@ -36,11 +38,11 @@ export function PhoneRecurringAnswerFields({
             : t('commander.ruleAnswer', 'Answer')
         return (
           <View key={key}>
-            <Text style={s.meta}>{label}</Text>
+            <Text style={styles.meta}>{label}</Text>
             <TextInput
               accessibilityLabel={label}
               multiline
-              style={s.field}
+              style={styles.field}
               editable={!busy}
               maxLength={key === 'question' ? recurringQuestionLimit : recurringAnswerLimit}
               value={fields[key]}
@@ -62,17 +64,18 @@ export function PhoneRecurringAnswer({
   busy: boolean
   remove?: (requestId: string) => void
 }) {
+  const styles = useThemedStyles(memoryStylesSheet)
   const t = useMobileTranslation()
   const [confirm, setConfirm] = useState(false)
   const request = useRef<string | null>(null)
   return (
     <>
-      <Text style={s.meta}>{t('commander.ruleQuestion', 'Exact question')}</Text>
-      <Text selectable style={s.title}>
+      <Text style={styles.meta}>{t('commander.ruleQuestion', 'Exact question')}</Text>
+      <Text selectable style={styles.title}>
         {fields.question}
       </Text>
-      <Text style={s.meta}>{t('commander.ruleAnswer', 'Answer')}</Text>
-      <Text selectable style={s.body}>
+      <Text style={styles.meta}>{t('commander.ruleAnswer', 'Answer')}</Text>
+      <Text selectable style={styles.body}>
         {fields.answer}
       </Text>
       {remove && (

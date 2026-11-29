@@ -1,0 +1,47 @@
+import { prefixRpcMethodGroup, type LazyRpcMethodGroup } from '../lazy-rpc-method-group'
+
+export const LAZY_HOST_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
+  prefixRpcMethodGroup(['commanderChat.'], async () => {
+    const [{ COMMANDER_CHAT_OPEN, COMMANDER_CHAT_RECENT }, { COMMANDER_CHAT_ASK_PREFERENCE }] =
+      await Promise.all([import('./commander-chat'), import('./commander-chat-preference')])
+    return [COMMANDER_CHAT_OPEN, COMMANDER_CHAT_ASK_PREFERENCE, COMMANDER_CHAT_RECENT]
+  }),
+  prefixRpcMethodGroup(
+    ['commanderPhone.'],
+    async () => (await import('./commander-phone')).COMMANDER_PHONE_METHODS
+  ),
+  prefixRpcMethodGroup(
+    [],
+    async () => (await import('./host-management/desktop-window')).DESKTOP_WINDOW_METHODS,
+    { exactNames: ['desktop.openWindowInBackground'] }
+  ),
+  prefixRpcMethodGroup(
+    ['agentHooks.'],
+    async () => (await import('./agent-hooks/agent-hooks')).AGENT_HOOK_METHODS
+  ),
+  prefixRpcMethodGroup(
+    [],
+    async () => (await import('./host-management/host-capabilities')).HOST_CAPABILITY_METHODS,
+    {
+      exactNames: [
+        'host.platform',
+        'host.wsl.isAvailable',
+        'host.wsl.listDistros',
+        'host.pwsh.isAvailable',
+        'host.gitBash.isAvailable'
+      ]
+    }
+  ),
+  prefixRpcMethodGroup(
+    [],
+    async () =>
+      (await import('./client-events/runtime-client-capabilities'))
+        .RUNTIME_CLIENT_CAPABILITY_METHODS,
+    { exactNames: ['runtime.clientCapabilities.update'] }
+  ),
+  prefixRpcMethodGroup(
+    [],
+    async () => (await import('./sidebar-inputs/sidebar-repo-icons')).SIDEBAR_REPO_ICON_METHODS,
+    { exactNames: ['sidebarInputs.repoIcons'] }
+  )
+]

@@ -1,9 +1,10 @@
+import { useThemedStyles } from '../theme/themed-styles'
 import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native'
 import type { ReactNode } from 'react'
-import { colors } from '../theme/mobile-theme'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { getUiIntlLocale } from '../i18n/ui-intl-locale'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { MemoryButton, s } from './phone-memory-controls'
+import { MemoryButton, memoryStylesSheet } from './phone-memory-controls'
 import type { PhonePages, PhonePageSummary } from './phone-memory-rpc'
 
 export function PhoneMemoryList({
@@ -41,18 +42,20 @@ export function PhoneMemoryList({
   more: () => void
   open: (id: string) => void
 }) {
+  const styles = useThemedStyles(memoryStylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   return (
     <FlatList
       data={collection?.pages ?? []}
-      contentContainerStyle={s.stack}
+      contentContainerStyle={styles.stack}
       keyExtractor={(p) => p.pageId}
       keyboardShouldPersistTaps="handled"
       ListHeaderComponent={
         <>
           {search}
           {setting}
-          <View style={s.row}>
+          <View style={styles.row}>
             <MemoryButton
               label={
                 handoffs
@@ -84,7 +87,7 @@ export function PhoneMemoryList({
               />
             )}
             {!handoffs && collection?.projects.length === 0 && (
-              <Text style={s.meta}>
+              <Text style={styles.meta}>
                 {t(
                   'commander.ruleNoProjects',
                   'Add a project on the paired desktop to create a recurring answer.'
@@ -98,7 +101,7 @@ export function PhoneMemoryList({
         busy ? (
           <ActivityIndicator color={colors.textSecondary} />
         ) : collection && !problem ? (
-          <Text style={s.meta}>
+          <Text style={styles.meta}>
             {filtered
               ? t('commander.handoffNoMatches', 'No matching handoffs.')
               : handoffs
@@ -113,12 +116,12 @@ export function PhoneMemoryList({
       renderItem={({ item }) => (
         <Pressable
           accessibilityRole="button"
-          style={s.item}
+          style={styles.item}
           disabled={busy}
           onPress={() => open(item.pageId)}
         >
-          <Text style={s.title}>{item.recurringQuestion ?? item.title}</Text>
-          <Text style={s.meta}>
+          <Text style={styles.title}>{item.recurringQuestion ?? item.title}</Text>
+          <Text style={styles.meta}>
             {item.deleted ? t('commander.memoryDeleted', 'Deleted') + ' · ' : ''}
             {item.recurringQuestion
               ? t('commander.ruleTitle', 'Recurring answer')

@@ -9,7 +9,6 @@ import {
 } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { orchestrationMigrationData } from '../../../../shared/orchestration/orchestration-rpc-contract'
 import { OrchestrationError } from '../orchestration-error'
-import { assertWorkerLaunchPreferencesRuntimeSupported } from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
 import type { WorkerStartInput } from '../../rpc/methods/orchestration/worker/start/worker-start-input'
 
 export function federatedWorkerStartProtocol(
@@ -39,12 +38,6 @@ export function federatedWorkerStartProtocol(
       'The remote Orca host does not support Commander project validation.'
     )
   }
-  assertWorkerLaunchPreferencesRuntimeSupported({
-    model: params.model,
-    effort: params.effort,
-    capabilities,
-    serverName
-  })
   const supportsControlMail = capabilities?.includes(
     ORCHESTRATION_FEDERATION_CONTROL_MAIL_RUNTIME_CAPABILITY
   )

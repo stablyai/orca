@@ -11,7 +11,8 @@ import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import { homeWorktreeCountsQuery } from '../worktree/catalog/home-host-worktree-fetch'
 import { homeWorktreeInfo } from '../worktree/catalog/home-worktree-info'
 import { HOST_LIST_TARGET, NO_HOST_LIST_INPUT } from './catalog/host-list-queries'
-import { hostScreenStyles as styles } from './host-screen-styles'
+import { useThemedStyles } from '../theme/themed-styles'
+import { hostScreenStylesSheet as stylesSheet } from './host-screen-styles'
 import type { HostScreenController } from './use-host-screen-controller'
 
 // A host-served document can talk to exactly one paired computer. Its Commander uses only
@@ -33,6 +34,7 @@ export default function HostCommanderScreen({
   active: boolean
   onClose: () => void
 }) {
+  const styles = useThemedStyles(stylesSheet)
   const [focused, setFocused] = useState(false)
   useFocusEffect(
     useCallback(() => {

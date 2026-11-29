@@ -1,10 +1,11 @@
+import { useThemedStyles } from '../theme/themed-styles'
 import { useState } from 'react'
 import { View } from 'react-native'
 import { MobileSearchField } from '../components/controls/MobileSearchField'
 import { PickerModal } from '../components/sheets/PickerModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useCommanderDetailBack } from './commander-detail-back'
-import { MemoryButton, s } from './phone-memory-controls'
+import { MemoryButton, memoryStylesSheet } from './phone-memory-controls'
 
 export type HandoffFilter = { q?: string; projectId?: string }
 
@@ -27,6 +28,7 @@ export function PhoneHandoffSearch({
   setQueryText: (text: string) => void
   apply: (filter: HandoffFilter) => void
 }) {
+  const styles = useThemedStyles(memoryStylesSheet)
   const t = useMobileTranslation()
   const [picking, setPicking] = useState(false)
   const projectLabel = t('commander.memoryProject', 'Project')
@@ -51,7 +53,7 @@ export function PhoneHandoffSearch({
           submit('', projectId)
         }}
       />
-      <View style={s.row}>
+      <View style={styles.row}>
         <MemoryButton
           label={searchLabel}
           disabled={busy}

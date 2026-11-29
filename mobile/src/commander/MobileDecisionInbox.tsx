@@ -2,15 +2,14 @@ import { useMemo, useState } from 'react'
 import { FlatList, Pressable, Text } from 'react-native'
 import { groupPendingDecisions } from '../../../src/shared/commander/decision-inbox'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { colors, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { spacing } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { CommanderOverviewProps } from './commander-mobile-data'
 import { useCommanderDetailBack } from './commander-detail-back'
 import { useCommanderProjects } from './use-commander-projects'
 
 export function MobileDecisionInbox({ data, handlers, active }: CommanderOverviewProps) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const projects = useCommanderProjects(data, active)
@@ -109,7 +108,7 @@ export function MobileDecisionInbox({ data, handlers, active }: CommanderOvervie
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   list: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   row: {
     minHeight: 48,

@@ -1,14 +1,15 @@
-import { ChevronLeft } from 'lucide-react-native'
+import { ChevronLeft, CircleAlert } from 'lucide-react-native'
 import { lazy, Suspense, useCallback, useState } from 'react'
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { MobileStateView } from '../components/feedback/MobileStateView'
 import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { PageTitle, useCollapsingTitle } from '../components/nav-bar/PageTitle'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useBackClaim } from '../navigation/use-back-claim'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
-import { hostScreenStyles as styles } from './host-screen-styles'
+import { useThemedStyles } from '../theme/themed-styles'
+import { hostScreenStylesSheet as stylesSheet } from './host-screen-styles'
 import { HostBottomBar } from './host-bottom-bar'
 import { HostConnectionStatus, HostScreenHeader } from './host-screen-header'
 import { HostScreenOverlays } from './host-screen-overlays'
@@ -18,6 +19,7 @@ import type { HostScreenController } from './use-host-screen-controller'
 const HostCommanderScreen = lazy(() => import('./host-commander-screen'))
 
 function CommanderLoading({ title, onBack }: { title: string; onBack: () => void }) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   useBackClaim(() => {
     onBack()
@@ -35,13 +37,14 @@ function CommanderLoading({ title, onBack }: { title: string; onBack: () => void
           />
         }
       />
-      <ActivityIndicator style={styles.centered} />
+      <MobileStateView loading title={t('commander.memoryLoading', 'Loading…')} />
     </SafeAreaView>
   )
 }
 
 export function HostScreenView({ controller }: { controller: HostScreenController }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
   const [commanderHost, setCommanderHost] = useState<string | null>(null)
   const [commanderOpen, setCommanderOpen] = useState(false)
   const closeCommander = useCallback(() => setCommanderOpen(false), [])
@@ -81,9 +84,11 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
       )}
       {!showingCommander &&
         (controller.state.error ? (
-          <View style={styles.centered}>
-            <Text style={styles.errorText}>{controller.state.error}</Text>
-          </View>
+          <MobileStateView
+            icon={CircleAlert}
+            title={controller.state.error}
+            action={{ label: t('common.back', 'Back'), onPress: controller.actions.leaveHost }}
+          />
         ) : (
           <>
             <SafeAreaView style={styles.topChromeSafeArea} edges={['top']}>
@@ -100,7 +105,7 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
                 element: (
                   <PageTitle
                     title={controller.hostDisplay.title}
-                    subtitle={<HostConnectionStatus controller={controller} />}
+                    subtitle={<HostConnectionStatus controller={controller} withReconnect />}
                     onLayout={collapsingTitle.onTitleLayout}
                   />
                 ),

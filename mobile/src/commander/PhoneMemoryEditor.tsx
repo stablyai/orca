@@ -1,3 +1,4 @@
+import { useThemedStyles } from '../theme/themed-styles'
 import type { CommanderMemoryRevision } from '../../../src/shared/commander/memory-contract'
 import { humanRecurringAnswer } from '../../../src/shared/commander/recurring-answer'
 import { PhoneRecurringAnswer, PhoneRecurringAnswerFields } from './PhoneRecurringAnswer'
@@ -13,7 +14,7 @@ import { Text, TextInput, View, ScrollView } from 'react-native'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { PickerModal } from '../components/sheets/PickerModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { MemoryButton, s } from './phone-memory-controls'
+import { MemoryButton, memoryStylesSheet } from './phone-memory-controls'
 import {
   draftHandoffFields,
   memoryDraft,
@@ -21,7 +22,6 @@ import {
   validRecurringDraft,
   type MemoryDraft
 } from './phone-memory-draft'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 export function PhoneMemoryEditor({
   capture,
@@ -56,7 +56,7 @@ export function PhoneMemoryEditor({
   save: () => void
   resetEditor: () => void
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(memoryStylesSheet)
   const t = useMobileTranslation()
   const [discard, setDiscard] = useState(false)
   const [picker, setPicker] = useState(false)
@@ -97,9 +97,9 @@ export function PhoneMemoryEditor({
     <ScrollView
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
-      contentContainerStyle={s.stack}
+      contentContainerStyle={styles.stack}
     >
-      <Text accessibilityRole="header" style={s.heading}>
+      <Text accessibilityRole="header" style={styles.heading}>
         {draft.recurring
           ? t('commander.ruleTitle', 'Recurring answer')
           : draft.expectedVersion
@@ -111,7 +111,7 @@ export function PhoneMemoryEditor({
               : t('commander.memoryNew', 'New page')}
       </Text>
       {!fields && !draft.recurring && (
-        <View style={s.row}>
+        <View style={styles.row}>
           {(['note', 'guideline', 'decision'] as const).map((kind) => (
             <MemoryButton
               key={kind}
@@ -160,9 +160,9 @@ export function PhoneMemoryEditor({
         />
       ) : (
         <>
-          <Text style={s.meta}>{title}</Text>
+          <Text style={styles.meta}>{title}</Text>
           <TextInput
-            style={s.field}
+            style={styles.field}
             accessibilityLabel={title}
             value={draft.title}
             editable={!busy}
@@ -177,11 +177,11 @@ export function PhoneMemoryEditor({
                   : t('commander.handoffNext', 'Next step')
               return (
                 <View key={key}>
-                  <Text style={s.meta}>{label}</Text>
+                  <Text style={styles.meta}>{label}</Text>
                   <TextInput
                     accessibilityLabel={label}
                     multiline
-                    style={[s.field, s.editor]}
+                    style={[styles.field, styles.editor]}
                     value={fields[key]}
                     editable={!busy}
                     maxLength={HANDOFF_SECTION_LIMIT}
@@ -194,10 +194,10 @@ export function PhoneMemoryEditor({
             })
           ) : (
             <>
-              <Text style={s.meta}>{body}</Text>
+              <Text style={styles.meta}>{body}</Text>
               <TextInput
                 multiline
-                style={[s.field, s.editor]}
+                style={[styles.field, styles.editor]}
                 accessibilityLabel={body}
                 value={draft.body}
                 editable={!busy}
@@ -213,7 +213,7 @@ export function PhoneMemoryEditor({
         (review ? (
           savedRule ? (
             <>
-              <Text accessibilityRole="header" style={s.title}>
+              <Text accessibilityRole="header" style={styles.title}>
                 {t('commander.ruleLatestSaved', 'Latest saved rule · v{{version}}', {
                   version: review.version
                 })}
@@ -229,7 +229,7 @@ export function PhoneMemoryEditor({
               />
             </>
           ) : (
-            <Text accessibilityRole="alert" style={s.meta}>
+            <Text accessibilityRole="alert" style={styles.meta}>
               {t(
                 'commander.ruleNoLongerActive',
                 'This recurring answer is no longer active in this project.'
@@ -258,7 +258,7 @@ export function PhoneMemoryEditor({
           }}
         />
       )}
-      <View style={s.row}>
+      <View style={styles.row}>
         <MemoryButton
           primary
           label={t('common.save', 'Save')}

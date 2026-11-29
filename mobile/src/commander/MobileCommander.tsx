@@ -8,9 +8,9 @@ import { agentStatusGroup, rowNeedsYou } from '../agents/agent-list-rows'
 import { MobileSearchField } from '../components/controls/MobileSearchField'
 import { MobileHomeTabHeader } from '../home/tabs/MobileHomeTabHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { colors, radii, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { radii, spacing } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { agentStateLabel } from '../worktree/agent-lineage/agent-row-display'
 import type { CommanderOverviewProps } from './commander-mobile-data'
 import { useCommanderProjects } from './use-commander-projects'
@@ -27,7 +27,7 @@ export function MobileCommander({
   hostScoped,
   onExit
 }: CommanderOverviewProps & { onExit: () => void }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [panel, setPanel] = useState<'overview' | 'decisions' | 'memory' | 'handoffs'>('overview')
   const [visitedMemory, setVisitedMemory] = useState(false)
@@ -105,7 +105,8 @@ export function MobileCommander({
 }
 
 export function CommanderOverview({ data, handlers, hostScoped, active }: CommanderOverviewProps) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [attention, setAttention] = useState(false)
@@ -126,8 +127,8 @@ export function CommanderOverview({ data, handlers, hostScoped, active }: Comman
     'needs-you': t('agents.sections.needsYou', 'Needs you'),
     working: t('agents.sections.working', 'Working'),
     done: t('agents.sections.done', 'Done'),
-    idle: agentStateLabel('idle'),
-    interrupted: agentStateLabel('interrupted'),
+    idle: agentStateLabel('idle', t),
+    interrupted: agentStateLabel('interrupted', t),
     'last-seen': t('commander.lastSeen', 'Last known')
   }
   const tones: Record<ProjectStage, string> = {
@@ -189,7 +190,7 @@ export function CommanderOverview({ data, handlers, hostScoped, active }: Comman
           </Text>
         }
         renderItem={({ item }) => {
-          const label = item.stale ? stages['last-seen'] : agentStateLabel(item.dotState)
+          const label = item.stale ? stages['last-seen'] : agentStateLabel(item.dotState, t)
           const preview = agentListPreview(
             item.entry.agent,
             item.stale ? null : agentStatusGroup(item.dotState),
@@ -323,7 +324,7 @@ export function CommanderOverview({ data, handlers, hostScoped, active }: Comman
                 {description ||
                   (item.live
                     ? t('commander.emptyAgents', 'No listed agents in this project.')
-                    : agentStateLabel('unverifiable'))}
+                    : agentStateLabel('unverifiable', t))}
               </Text>
             </View>
             <ChevronRight color={colors.textMuted} size={18} />
@@ -334,7 +335,7 @@ export function CommanderOverview({ data, handlers, hostScoped, active }: Comman
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   fill: { flex: 1, minHeight: 0, backgroundColor: colors.bgBase },
   hidden: { display: 'none' },
   segments: {

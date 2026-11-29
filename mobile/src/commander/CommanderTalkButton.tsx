@@ -7,9 +7,9 @@ import { hostStackRouteHref } from '../navigation/host-stack-navigation'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { mobileSessionRouteTarget } from '../session/mobile-session-route'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
-import { colors, radii, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { radii, spacing } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { isMobileMethodUnavailableError } from '../transport/rpc/mobile-method-unavailable'
 import type { CommanderMobileData } from './commander-mobile-data'
 import { openCommanderConversation } from './open-commander-conversation'
@@ -21,7 +21,8 @@ export function CommanderTalkButton({
   data: CommanderMobileData
   hostScoped?: boolean
 }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const openSession = useOpenMobileSession()
   const handoff = useRouteHandoff()
@@ -144,7 +145,7 @@ export function CommanderTalkButton({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   container: { marginHorizontal: spacing.lg, marginTop: spacing.xs, gap: spacing.xs },
   button: {
     minHeight: 44,

@@ -1,3 +1,4 @@
+import { useThemedStyles } from '../theme/themed-styles'
 import { useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import type { CommanderAccount } from '../../../src/shared/commander/memory-contract'
@@ -6,7 +7,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { isMobileMethodUnavailableError } from '../transport/rpc/mobile-method-unavailable'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { runRpcOperation } from '../transport/rpc/rpc-operation'
-import { MemoryButton, s } from './phone-memory-controls'
+import { MemoryButton, memoryStylesSheet } from './phone-memory-controls'
 import { phoneRecurringAnswers, type PhoneRecurringAnswerSetting } from './phone-memory-rpc'
 
 export function PhoneRecurringAnswerSwitch({
@@ -18,6 +19,7 @@ export function PhoneRecurringAnswerSwitch({
   client: RpcClient
   onAccessError: () => void
 }) {
+  const styles = useThemedStyles(memoryStylesSheet)
   const t = useMobileTranslation()
   const label = t('commander.ruleUse', 'Use recurring answers')
   const [setting, setSetting] = useState<PhoneRecurringAnswerSetting | null>(null)
@@ -108,7 +110,7 @@ export function PhoneRecurringAnswerSwitch({
           )}
         />
         {unconfirmed && (
-          <Text accessibilityRole="alert" style={s.meta}>
+          <Text accessibilityRole="alert" style={styles.meta}>
             {t(
               'commander.ruleUseUnconfirmed',
               'Your change could not be confirmed. Check the current setting before trying again.'
@@ -122,15 +124,15 @@ export function PhoneRecurringAnswerSwitch({
     isMobileMethodUnavailableError(readError.split(':', 1)[0], readError) ||
     /unknown method/i.test(readError)
   return (
-    <View style={s.item}>
-      <Text style={s.title}>{label}</Text>
+    <View style={styles.item}>
+      <Text style={styles.title}>{label}</Text>
       {unavailable ? (
-        <Text style={s.meta}>
+        <Text style={styles.meta}>
           {t('commander.ruleUseUpdate', 'Update the paired desktop to change this setting.')}
         </Text>
       ) : readError ? (
         <>
-          <Text accessibilityRole="alert" style={s.meta}>
+          <Text accessibilityRole="alert" style={styles.meta}>
             {readError}
           </Text>
           <MemoryButton
@@ -139,7 +141,7 @@ export function PhoneRecurringAnswerSwitch({
           />
         </>
       ) : (
-        <Text style={s.meta}>{t('commander.memoryLoading', 'Loading…')}</Text>
+        <Text style={styles.meta}>{t('commander.memoryLoading', 'Loading…')}</Text>
       )}
     </View>
   )

@@ -1,7 +1,6 @@
 import { Pressable, Text } from 'react-native'
-import { colors, radii, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { radii, spacing } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 
 export function MemoryButton({
   label,
@@ -16,7 +15,7 @@ export function MemoryButton({
   primary?: boolean
   selected?: boolean
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(memoryStylesSheet)
   return (
     <Pressable
       accessibilityRole="button"
@@ -24,18 +23,18 @@ export function MemoryButton({
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
-        s.button,
-        primary && s.primary,
-        selected && s.selected,
-        (pressed || disabled) && s.dim
+        styles.button,
+        primary && styles.primary,
+        selected && styles.selected,
+        (pressed || disabled) && styles.dim
       ]}
     >
-      <Text style={[s.buttonText, primary && s.primaryText]}>{label}</Text>
+      <Text style={[styles.buttonText, primary && styles.primaryText]}>{label}</Text>
     </Pressable>
   )
 }
 
-export const s = themedStyleSheet(() => ({
+export const memoryStylesSheet = themedStyleSheet((colors) => ({
   fill: { flex: 1 },
   hidden: { display: 'none' },
   stack: { gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },

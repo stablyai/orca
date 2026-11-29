@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { structuredAgentSessionPaneKey } from '../../../src/shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 import { CommanderChatOpenResult } from '../../../src/shared/rpc-contract/commander-chat'
 import { botHomeWorktreeId } from '../bots/host-bots-read'
 import { openMobileStructuredSession } from '../session/native-chat/agent-session/open-mobile-structured-session'
@@ -62,7 +62,7 @@ export async function openCommanderConversation(client: RpcClient, signal: Abort
   }
   return {
     worktreeId: opened.target.worktreeId,
-    paneKey: structuredAgentSessionPaneKey(opened.tab.id, sessionId),
+    paneKey: chatPaneKey(opened.target.sessionId),
     sessionId,
     name: bot.name
   }

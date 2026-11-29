@@ -78,8 +78,13 @@ test('a fresh checkout recovers published progress and refuses divergent handoff
   const snapshot = JSON.parse(handoff(second, 'restore', 'snapshot', 'origin'))
   assert.equal(snapshot.hasTrackedEdits, true)
   assert.equal(readFileSync(join(second, 'code.txt'), 'utf8'), 'committed')
+  const subdir = join(second, 'subdir')
+  mkdirSync(subdir)
+  git(second, 'config', 'diff.relative', 'true')
   writeFileSync(join(second, 'code.txt'), 'local work')
-  assert.throws(() => handoff(second, 'apply', 'snapshot'), /Commit or stash/)
+  assert.throws(() => handoff(subdir, 'apply', 'snapshot'), /Commit or stash/)
+  git(second, 'add', 'code.txt')
+  assert.throws(() => handoff(subdir, 'apply', 'snapshot'), /Commit or stash/)
   assert.equal(readFileSync(join(second, 'code.txt'), 'utf8'), 'local work')
   git(second, 'commit', '-am', 'local work')
   assert.throws(() => handoff(second, 'apply', 'snapshot'), /Check out the handoff base/)
@@ -279,13 +284,16 @@ test(
 
 test('a failed index publication identifies affected paths and preserves unrelated changes', async (t) => {
   const { first, second, git, env } = createHandoffFixture(t)
+  for (const checkout of [first, second]) {
+    writeFileSync(join(checkout, 'other-tracked.txt'), 'original')
+    git(checkout, 'add', 'other-tracked.txt')
+    git(checkout, 'commit', '-m', 'track an unrelated file')
+  }
   writeFileSync(join(first, 'new.txt'), 'new file')
-  git(first, 'add', 'new.txt')
-  writeFileSync(join(first, 'code.txt'), 'modified')
-  const patch = Buffer.from(`${git(first, 'diff', '--binary', 'HEAD')}\n`)
-  writeFileSync(join(second, 'other-tracked.txt'), 'original')
-  git(second, 'add', 'other-tracked.txt')
-  git(second, 'commit', '-m', 'track an unrelated file')
+  copyFileSync(join(first, 'other-tracked.txt'), join(first, 'copied.txt'))
+  git(first, 'add', 'new.txt', 'copied.txt')
+  git(first, 'mv', 'code.txt', 'renamed code.txt')
+  const patch = Buffer.from(`${git(first, 'diff', '--find-copies-harder', '--binary', 'HEAD')}\n`)
   const target = {
     cwd: second,
     index: join(second, '.git', 'index'),
@@ -310,6 +318,8 @@ test('a failed index publication identifies affected paths and preserves unrelat
       assert.match(error.message, /restore --worktree/)
       assert.match(error.message, /"code.txt"/)
       assert.match(error.message, /New paths[^]*"new.txt"/)
+      assert.match(error.message, /New paths[^]*"renamed code.txt"/)
+      assert.match(error.message, /New paths[^]*"copied.txt"/)
       assert.doesNotMatch(error.message, /unrelated.tmp|other-tracked.txt/)
       return true
     }

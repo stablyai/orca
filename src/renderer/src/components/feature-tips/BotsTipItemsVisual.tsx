@@ -110,7 +110,7 @@ function ItemRow({
   return (
     <div ref={rowRef} className={closed ? 'bt-item bt-closed' : 'bt-item'} data-state={state}>
       <span className="bt-item-glyph">
-        <BotItemStatusIcon status={status} live={status === 'working'} />
+        <BotItemStatusIcon status={status} />
       </span>
       <span className="bt-item-number">#{item.number}</span>
       <span className="bt-item-text">

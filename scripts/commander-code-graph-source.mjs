@@ -88,9 +88,17 @@ export async function createGraphSourceReader(root, indexed) {
     sourceMode: workingTree ? 'working-tree' : 'index',
     readBatch,
     async *sources(paths) {
-      const batchSize = workingTree ? 1 : 16
-      for (let start = 0; start < paths.length && bytesLeft > 0; start += batchSize) {
+      // Batch staged sources only when every potential package manifest could still fit.
+      const manifestCount = workingTree
+        ? 0
+        : [...indexed.keys()].filter(
+            (path) => path === 'package.json' || path.endsWith('/package.json')
+          ).length
+      for (let start = 0; start < paths.length && bytesLeft > 0;) {
+        const slots = Math.floor(bytesLeft / maxGraphFileBytes) - manifestCount
+        const batchSize = workingTree ? 1 : Math.max(1, Math.min(16, slots))
         const batch = paths.slice(start, start + batchSize)
+        start += batch.length
         const files = await readBatch(batch)
         for (const path of batch) {
           yield [path, files.get(path)]

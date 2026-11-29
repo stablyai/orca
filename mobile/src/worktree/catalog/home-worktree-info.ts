@@ -69,10 +69,7 @@ export type HostWorktreeInfo = {
 }
 
 export function homeAgentEntries(
-  worktrees: readonly Pick<
-    HomeWorktreeSummary,
-    'worktreeId' | 'displayName' | 'repo' | 'branch' | 'agents' | 'hostId'
-  >[],
+  worktrees: readonly HomeWorktreeSummary[],
   botByHomeId: ReadonlyMap<string, HomeAgentBot> = new Map()
 ): HomeAgentEntry[] {
   return worktrees.flatMap((worktree) => {

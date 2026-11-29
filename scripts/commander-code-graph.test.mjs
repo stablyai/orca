@@ -91,6 +91,17 @@ test('deep expression trees retain their import sites and a parser overflow skip
   assert.equal(graph.coverage.scanned, 4)
 })
 
+function useStagedSources(t) {
+  const readlink = t.mock.method(fsPromises, 'readlink', async () => {
+    throw new Error('Descriptor paths unavailable')
+  })
+  syncBuiltinESMExports()
+  t.after(() => {
+    readlink.mock.restore()
+    syncBuiltinESMExports()
+  })
+}
+
 test('without opened-path verification the entire graph uses staged source and package manifests', async (t) => {
   const { cwd, git } = await fixture(t)
   const source = join(cwd, 'src', 'main.mts')
@@ -98,18 +109,29 @@ test('without opened-path verification the entire graph uses staged source and p
   await git('add', 'src/main.mts')
   await writeFile(source, "import './inner'\n")
   await writeFile(join(cwd, 'src', 'library', 'package.json'), '{}')
-  const readlink = t.mock.method(fsPromises, 'readlink', async () => {
-    throw new Error('Descriptor paths unavailable')
-  })
-  syncBuiltinESMExports()
-  try {
-    const graph = await collectCommanderCodeGraph({ cwd, scope: 'src/main.mts' })
-    assert.equal(graph.sourceMode, 'index')
-    assert.deepEqual(graph.edges, [{ from: 'src/main.mts', to: 'src/library/entry.js', line: 1 }])
-  } finally {
-    readlink.mock.restore()
-    syncBuiltinESMExports()
+  useStagedSources(t)
+  const graph = await collectCommanderCodeGraph({ cwd, scope: 'src/main.mts' })
+  assert.equal(graph.sourceMode, 'index')
+  assert.deepEqual(graph.edges, [{ from: 'src/main.mts', to: 'src/library/entry.js', line: 1 }])
+})
+
+test('a staged source can read its package manifest before later sources spend the remaining bytes', async (t) => {
+  const { cwd, git } = await fixture(t)
+  const directory = join(cwd, 'src', 'batch')
+  await mkdir(directory)
+  for (let i = 1; i <= 64; i++) {
+    const contents = i === 49 ? "import '../library'\n" : 'export {}\n'
+    await writeFile(
+      join(directory, `${String(i).padStart(2, '0')}.ts`),
+      contents.padEnd(128 * 1024)
+    )
   }
+  await git('add', 'src/batch')
+  useStagedSources(t)
+  const graph = await collectCommanderCodeGraph({ cwd, scope: 'src/batch' })
+  assert.deepEqual(graph.edges, [{ from: 'src/batch/49.ts', to: 'src/library/entry.js', line: 1 }])
+  assert.equal(graph.coverage.scanned, 63)
+  assert.equal(graph.coverage.skipped, 1)
 })
 
 test('a file cap reports how much is unscanned and an escaped scope is rejected', async (t) => {

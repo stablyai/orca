@@ -1,12 +1,3 @@
-import {
-  Bot,
-  CalendarClock,
-  Gauge,
-  LayoutList,
-  Workflow,
-  SquareTerminal,
-  type LucideIcon
-} from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import Animated, {
@@ -17,19 +8,11 @@ import Animated, {
 } from 'react-native-reanimated'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
-import { colors, radii, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { radii, spacing } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { HOME_TAB_ICONS, type HomeTabIconProps } from './home-tab-icons'
 import { HOME_EASE_OUT, type HomeTabId } from './home-tabs'
-
-const TAB_ICONS: Record<HomeTabId, LucideIcon> = {
-  feed: LayoutList,
-  commander: Workflow,
-  bots: Bot,
-  agents: SquareTerminal,
-  usage: Gauge,
-  automations: CalendarClock
-}
 
 export const HOME_TAB_BAR_HEIGHT = 52
 
@@ -44,7 +27,7 @@ export function MobileHomeTabBar(props: {
   onSelect: (tab: HomeTabId) => void
 }) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const labels: Record<HomeTabId, string> = {
     commander: t('commander.tab', 'Command'),
     feed: t('home.tabs.feed', 'Feed'),
@@ -67,7 +50,7 @@ export function MobileHomeTabBar(props: {
       {props.tabs.map((tab) => (
         <TabButton
           key={tab}
-          icon={TAB_ICONS[tab]}
+          icon={HOME_TAB_ICONS[tab]}
           label={labels[tab]}
           accessibilityLabel={
             tab === 'commander' ? t('commander.title', 'Commander Center') : labels[tab]
@@ -82,14 +65,15 @@ export function MobileHomeTabBar(props: {
 }
 
 function TabButton(props: {
-  icon: LucideIcon
+  icon: (props: HomeTabIconProps) => React.JSX.Element
   label: string
   accessibilityLabel: string
   selected: boolean
   badge: number
   onPress: () => void
 }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const [pressed, setPressed] = useState(false)
   const Icon = props.icon
   const tint = props.selected ? colors.textPrimary : colors.textMuted
@@ -117,7 +101,7 @@ function TabButton(props: {
           }
         ]}
       >
-        <Icon size={25} strokeWidth={props.selected ? 2.2 : 1.8} color={tint} />
+        <Icon size={24} color={tint} active={props.selected} />
         {props.badge > 0 ? <TabBadge count={props.badge} /> : null}
       </Animated.View>
       <Text style={[styles.label, { color: tint }]} numberOfLines={1}>
@@ -129,7 +113,7 @@ function TabButton(props: {
 
 /** Pops in when it first appears, and nudges when the count changes so a new ask is noticed. */
 function TabBadge({ count }: { count: number }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const reducedMotion = useReducedMotionEnabled() === true
   const scale = useSharedValue(reducedMotion ? 1 : 0.6)
   const opacity = useSharedValue(reducedMotion ? 1 : 0)
@@ -156,7 +140,7 @@ function TabBadge({ count }: { count: number }) {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   bar: {
     flexDirection: 'row',
     paddingTop: 6,

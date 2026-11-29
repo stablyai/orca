@@ -166,7 +166,8 @@ async function saveHandoff({
 }) {
   const target = checkoutTarget(head)
   const capture = async (signal) => {
-    const dirty = await handoffIsDirty(target)
+    const dirty = await handoffIsDirty(target, signal)
+    signal?.throwIfAborted()
     const patch = includeTrackedEdits ? captureTrackedPatch(target.cwd, head) : undefined
     const data = {
       version: 1,
@@ -308,7 +309,10 @@ async function main([action, task, arg, ...extra]) {
         ['diff', '--cached', '--quiet', head],
         ['diff', '--quiet']
       ]) {
-        if (runGit([...args, '--', ':/'], undefined, { absentCode: 1 }).code === 1) {
+        if (
+          runGit(['-c', 'diff.relative=false', ...args, '--', ':/'], undefined, { absentCode: 1 })
+            .code === 1
+        ) {
           throw new Error('Commit or stash tracked changes before applying')
         }
       }

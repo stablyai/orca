@@ -1,3 +1,4 @@
+import { useThemedStyles } from '../theme/themed-styles'
 import { useCommanderHandoffRoute } from './use-commander-handoff-route'
 import { useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
@@ -12,7 +13,7 @@ import { mobileSessionRouteTarget } from '../session/mobile-session-route'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { openCommanderConversation } from './open-commander-conversation'
-import { MemoryButton, s } from './phone-memory-controls'
+import { MemoryButton, memoryStylesSheet } from './phone-memory-controls'
 
 export function ResumeHandoffButton({
   client,
@@ -28,6 +29,7 @@ export function ResumeHandoffButton({
   hostScoped?: boolean
 }) {
   const supportsRoute = useCommanderHandoffRoute()
+  const styles = useThemedStyles(memoryStylesSheet)
   const t = useMobileTranslation()
   const handoff = useRouteHandoff()
   const openSession = useOpenMobileSession()
@@ -75,7 +77,7 @@ export function ResumeHandoffButton({
   }
   if (!supportsRoute) {
     return (
-      <Text selectable style={s.meta}>
+      <Text selectable style={styles.meta}>
         {t(
           'commander.handoffUpdatePhone',
           'Update the Orca app on your phone to resume this handoff in chat.'
@@ -84,7 +86,7 @@ export function ResumeHandoffButton({
     )
   }
   return (
-    <View style={s.stack}>
+    <View style={styles.stack}>
       <MemoryButton
         primary
         disabled={busy}
@@ -95,11 +97,11 @@ export function ResumeHandoffButton({
         }
         onPress={() => void resume()}
       />
-      <Text style={s.meta}>
+      <Text style={styles.meta}>
         {t('commander.handoffHint', 'Review the draft in Commander chat before sending.')}
       </Text>
       {error ? (
-        <Text accessibilityRole="alert" style={s.meta}>
+        <Text accessibilityRole="alert" style={styles.meta}>
           {error}
         </Text>
       ) : null}

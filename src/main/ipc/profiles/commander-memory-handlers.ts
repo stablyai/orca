@@ -13,6 +13,7 @@ import {
   recurringAnswersSetting,
   mintCommanderAgentGrant
 } from '../../commander/commander-memory-service'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { isTrustedUIRenderer } from '../ui'
 
 function requirePrimaryWindow(event: IpcMainInvokeEvent): void {
@@ -25,23 +26,23 @@ function requirePrimaryWindow(event: IpcMainInvokeEvent): void {
   }
 }
 
-export function registerCommanderMemoryHandlers(): void {
-  ipcMain.handle('commanderMemory:recurringAnswers', (event, account, change) => {
+export function registerCommanderMemoryHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+  ipc.handle('commanderMemory:recurringAnswers', (event, account, change) => {
     requirePrimaryWindow(event)
     return recurringAnswersSetting(account, change)
   })
-  ipcMain.handle('commanderMemory:agentRecovery', (event, account, enabled) => {
+  ipc.handle('commanderMemory:agentRecovery', (event, account, enabled) => {
     requirePrimaryWindow(event)
     if (enabled !== undefined && typeof enabled !== 'boolean') {
       throw new Error('Expected a boolean recovery preference.')
     }
     return agentRecovery(commanderAccount.parse(account), enabled)
   })
-  ipcMain.handle('commanderMemory:phoneSharing', (event, account, enabled) => {
+  ipc.handle('commanderMemory:phoneSharing', (event, account, enabled) => {
     requirePrimaryWindow(event)
     return desktopPhoneSharing(account, enabled)
   })
-  ipcMain.handle('commanderMemory:exportAgentGrant', async (event, account, raw) => {
+  ipc.handle('commanderMemory:exportAgentGrant', async (event, account, raw) => {
     requirePrimaryWindow(event)
     const grant = commanderAgentGrantRequest.parse(raw)
     const window = BrowserWindow.fromWebContents(event.sender)
@@ -85,27 +86,27 @@ export function registerCommanderMemoryHandlers(): void {
     }
     return { saved: true, expiresAt: credential.expiresAt }
   })
-  ipcMain.handle('commanderMemory:list', (event, account) => {
+  ipc.handle('commanderMemory:list', (event, account) => {
     requirePrimaryWindow(event)
     return commanderMemoryService.list(account)
   })
-  ipcMain.handle('commanderMemory:index', (event, account, query) => {
+  ipc.handle('commanderMemory:index', (event, account, query) => {
     requirePrimaryWindow(event)
     return commanderMemoryService.index(account, query)
   })
-  ipcMain.handle('commanderMemory:workerGuidance', (event, account, projectId) => {
+  ipc.handle('commanderMemory:workerGuidance', (event, account, projectId) => {
     requirePrimaryWindow(event)
     return commanderMemoryService.workerGuidance(account, projectId)
   })
-  ipcMain.handle('commanderMemory:get', (event, account, pageId, beforeVersion) => {
+  ipc.handle('commanderMemory:get', (event, account, pageId, beforeVersion) => {
     requirePrimaryWindow(event)
     return commanderMemoryService.get(account, pageId, beforeVersion)
   })
-  ipcMain.handle('commanderMemory:save', (event, account, write) => {
+  ipc.handle('commanderMemory:save', (event, account, write) => {
     requirePrimaryWindow(event)
     return commanderMemoryService.save(account, write)
   })
-  ipcMain.handle('commanderMemory:checkpoint', (event, account, write) => {
+  ipc.handle('commanderMemory:checkpoint', (event, account, write) => {
     requirePrimaryWindow(event)
     return commanderMemoryService.checkpoint(account, write)
   })

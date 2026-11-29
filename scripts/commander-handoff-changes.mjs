@@ -2,16 +2,18 @@ import { lstatSync } from 'node:fs'
 import { join } from 'node:path'
 import { runProcess, runProcessSync } from '@orca/process-host'
 
-export async function handoffIsDirty({ cwd, index }) {
+export async function handoffIsDirty({ cwd, index }, signal) {
   const result = await runProcess({
     program: 'git',
     cwd,
     env: { ...process.env, GIT_INDEX_FILE: index },
     args: ['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--untracked-files=normal'],
+    signal,
     maxOutputBytes: 4096,
     timeoutMs: 60_000
   })
   if (result.code !== 0 || result.timedOut) {
+    signal?.throwIfAborted()
     throw new Error(result.stderr.trim() || 'Cannot read Git status')
   }
   return result.stdout.length > 0
@@ -31,9 +33,9 @@ function gitPathRows(options) {
   return result.stdoutBytes.toString('latin1').split('\0').filter(Boolean)
 }
 
-function patchPaths(cwd, patch) {
-  return gitPathRows({ cwd, args: ['apply', '--numstat', '-z', '-'], input: patch }).map((row) =>
-    row.replace(/^[^\t]+\t[^\t]+\t/, '')
+function patchPaths(cwd, patch, ...flags) {
+  return gitPathRows({ cwd, args: ['apply', ...flags, '--numstat', '-z', '-'], input: patch }).map(
+    (row) => row.replace(/^[^\t]+\t[^\t]+\t/, '')
   )
 }
 
@@ -83,6 +85,17 @@ export function handoffWriteRecovery({ cwd, index }, patch) {
   return (failure) => {
     const message = [failure.message]
     try {
+      // Reverse numstat recovers rename sources. A copy's source was never changed.
+      if (patch.includes('\nrename ')) {
+        const renames = patch
+          .toString('latin1')
+          .split(/(?=^diff --git )/m)
+          .filter((diff) => /^rename (?:from|to|old|new) /m.test(diff))
+          .join('')
+        for (const file of patchPaths(cwd, Buffer.from(renames, 'latin1'), '--reverse')) {
+          paths.add(file)
+        }
+      }
       const changed = gitPathRows({
         cwd,
         env: { ...process.env, GIT_INDEX_FILE: index },

@@ -1,6 +1,6 @@
 import { Pressable, Text } from 'react-native'
-import { colors, radii, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
+import { radii, spacing } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 
 export function CommanderSegment({
   label,
@@ -11,6 +11,7 @@ export function CommanderSegment({
   selected: boolean
   onPress: () => void
 }) {
+  const styles = useThemedStyles(stylesSheet)
   return (
     <Pressable
       accessibilityRole="tab"
@@ -24,7 +25,7 @@ export function CommanderSegment({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   segment: {
     flex: 1,
     minHeight: 44,

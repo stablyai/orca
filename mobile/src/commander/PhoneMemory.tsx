@@ -1,3 +1,4 @@
+import { useThemedStyles } from '../theme/themed-styles'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, AppState, Text, View } from 'react-native'
 import { PickerModal } from '../components/sheets/PickerModal'
@@ -5,8 +6,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { CommanderMobileData } from './commander-mobile-data'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { runRpcOperation } from '../transport/rpc/rpc-operation'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
-import { MemoryButton, s } from './phone-memory-controls'
+import { MemoryButton, memoryStylesSheet } from './phone-memory-controls'
 import { phoneStatusRead, type PhoneStatus } from './phone-memory-rpc'
 import { PhoneMemoryLibrary } from './PhoneMemoryLibrary'
 
@@ -21,7 +21,7 @@ export function PhoneMemory({
   hostScoped?: boolean
   handoffs?: boolean
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(memoryStylesSheet)
   const t = useMobileTranslation()
   const [selectedHost, setPicked] = useState<string | null>(() =>
     data.sortedHosts.length === 1 ? data.sortedHosts[0].id : null
@@ -37,9 +37,9 @@ export function PhoneMemory({
       : null
   const selectLabel = t('commander.memoryDesktop', 'Choose desktop')
   return (
-    <View style={s.fill}>
+    <View style={styles.fill}>
       {!(hostScoped && sortedHosts.length === 1) && (
-        <View style={s.stack}>
+        <View style={styles.stack}>
           <MemoryButton
             label={host?.name ?? selectLabel}
             onPress={() => setSelecting(true)}
@@ -66,8 +66,8 @@ export function PhoneMemory({
           setEditing={setEditing}
         />
       ) : (
-        <View style={s.stack}>
-          <Text style={s.meta}>
+        <View style={styles.stack}>
+          <Text style={styles.meta}>
             {host
               ? t('commander.memoryOffline', 'Reconnect this desktop to open its account memory.')
               : t(
@@ -104,6 +104,7 @@ function PairedMemory({
   active: boolean
   setEditing: (value: boolean) => void
 }) {
+  const styles = useThemedStyles(memoryStylesSheet)
   const t = useMobileTranslation()
   const [{ status, attempt }, setAccess] = useState<{
     status: PhoneStatus | null
@@ -168,11 +169,11 @@ function PairedMemory({
   const accountKey = memoryAccountKey(status)
   const show = verified && allowed && active && foreground
   return (
-    <View style={s.fill}>
+    <View style={styles.fill}>
       {allowed && (
-        <View style={show ? s.fill : s.hidden}>
+        <View style={show ? styles.fill : styles.hidden}>
           {handoffs && !status.handoffs ? (
-            <Text style={s.meta}>
+            <Text style={styles.meta}>
               {t(
                 'commander.handoffUpdateHost',
                 'Update Orca on this desktop to use account handoffs.'
@@ -202,10 +203,10 @@ function PairedMemory({
         </View>
       )}
       {(!verified || !allowed) && active && foreground && (
-        <View style={s.stack}>
+        <View style={styles.stack}>
           {error ? (
             <>
-              <Text accessibilityRole="alert" style={s.meta}>
+              <Text accessibilityRole="alert" style={styles.meta}>
                 {/method.not.found|unknown method/i.test(error)
                   ? t(
                       'commander.memoryUpdate',
@@ -223,7 +224,7 @@ function PairedMemory({
           ) : !verified || !status ? (
             <ActivityIndicator accessibilityLabel={t('commander.memoryLoading', 'Loading…')} />
           ) : (
-            <Text style={s.meta}>
+            <Text style={styles.meta}>
               {status?.state === 'disabled'
                 ? t(
                     'commander.memorySharing',
