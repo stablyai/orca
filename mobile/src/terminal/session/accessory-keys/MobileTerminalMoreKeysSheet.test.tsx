@@ -17,6 +17,9 @@ vi.mock('../pane-layout/terminal-phone-display-mode', () => ({
 vi.mock('./TerminalMoreKeysSheet', () => ({ TerminalMoreKeysSheet: 'Sheet' }))
 vi.mock('./MobileSessionAccessoryKeys', () => ({ MobileSessionAccessoryKeys: 'KeyRow' }))
 
+// The mocks render hosts by name, which the renderer's element type doesn't model.
+const isHost = (node: { type: unknown }, name: string): boolean => node.type === name
+
 let tree: ReactTestRenderer | null = null
 afterEach(() => {
   act(() => tree?.unmount())
@@ -83,7 +86,7 @@ function sheetProps(besideRail: boolean, phoneBar: boolean) {
       })
     )
   })
-  return tree!.root.find((node) => node.type === 'Sheet').props
+  return tree!.root.find((node) => isHost(node, 'Sheet')).props
 }
 
 it('keeps the sheet as it was for tablets', () => {

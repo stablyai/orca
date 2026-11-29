@@ -124,6 +124,9 @@ const fields: DockFields = {
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `fields` is annotated with, so type-checked against, every controller member MobileSessionCommandDock reads while rendering (its destructure, dockBottomInset and sessionCommandDockShown's four); every other member only reaches the mocked children, the mocked keyboard-lift and live-capture hooks, or event handlers this test never fires.
 const controller = fields as MobileSessionController
 
+// The mocks render hosts by name, which the renderer's element type doesn't model.
+const isHost = (node: { type: unknown }, name: string): boolean => node.type === name
+
 let tree: ReactTestRenderer | null = null
 afterEach(() => {
   act(() => tree?.unmount())
@@ -137,8 +140,8 @@ function renderDock(inApp: boolean) {
   act(() => {
     tree = create(inApp ? <RpcClientProvider client={client}>{dock}</RpcClientProvider> : dock)
   })
-  const keys = tree!.root.findAll((node) => node.type === 'Keys')
-  const sheet = tree!.root.find((node) => node.type === 'Sheet')
+  const keys = tree!.root.findAll((node) => isHost(node, 'Keys'))
+  const sheet = tree!.root.find((node) => isHost(node, 'Sheet'))
   return {
     variant: keys[0]?.props.variant,
     keyRows: keys.length,
