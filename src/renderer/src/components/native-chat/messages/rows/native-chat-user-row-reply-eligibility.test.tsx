@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Reply is offered from a user row's hover bar and its right-click menu alike, and only on the
-// transcript's own message: a pending send's or launch prompt's id goes away when it settles, with or
-// without a delivery notice, and so does a sending or not-sent row's.
+// transcript's own message: a pending send's, launch prompt's or held first message's id goes away
+// when it settles, with or without a delivery notice, and so does a sending or not-sent row's.
 import { cleanup, render } from '@testing-library/react'
 import { createRef } from 'react'
 import { afterEach, expect, it } from 'vitest'
@@ -14,6 +14,7 @@ import {
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import { readNativeChatContextMenuTarget } from '../../pane/actions/native-chat-context-menu-target'
 import { launchPromptAsMessage } from '../../session/terminal/delivery/native-chat-pending'
+import { pendingNativeChatHeldMessage } from '../../../worktree-creation/pending-native-chat-held-message'
 import type { NativeChatDeliveryNotice } from './NativeChatMessageRow'
 import { NativeChatUserMessageRow } from './NativeChatUserMessageRow'
 
@@ -99,6 +100,15 @@ it('a launch prompt still starting offers no Reply, and its delivered row does',
   expect(launchPromptAsMessage(prompt, [delivered('m-2')])).toBeNull()
   view.rerender(row(delivered('m-2')))
   expect(offers(view.container)).toEqual({ hover: true, menu: 'm-2' })
+})
+
+it('the first message held while its workspace is created offers no Reply, and the started chat’s row does', () => {
+  const held = pendingNativeChatHeldMessage('creation-1', WORDS)
+  const view = render(row(held), { wrapper: TooltipProvider })
+  expect(offers(view.container)).toEqual({ hover: false, menu: null })
+  // The chat starts: its transcript's row has an id of its own.
+  view.rerender(row(delivered('m-5')))
+  expect(offers(view.container)).toEqual({ hover: true, menu: 'm-5' })
 })
 
 it('a row shown as not sent offers no Reply anywhere', () => {

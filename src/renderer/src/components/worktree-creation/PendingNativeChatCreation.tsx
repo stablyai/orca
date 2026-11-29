@@ -25,7 +25,6 @@ import {
   nativeChatTranscriptOuterClass
 } from '@/components/native-chat/appearance/native-chat-appearance-style'
 import { useNativeChatStoreAppearanceStyle } from '@/components/native-chat/appearance/use-native-chat-store-appearance-style'
-import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { deriveNativeChatRowContent } from '../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import WorktreeCreationTabStrip from './WorktreeCreationTabStrip'
 import { WorktreeSetupSteps } from './WorktreeSetupSteps'
@@ -34,6 +33,7 @@ import { useWorktreeCreationClock } from './worktree-creation-clock'
 import { pendingChatAccountOwner } from '@/lib/workspace/ownership/visible-account-surface'
 import type { NativeChatComposerDraftImage } from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
 import { usePendingNativeChatOptions } from './use-pending-native-chat-options'
+import { pendingNativeChatHeldMessage } from './pending-native-chat-held-message'
 
 const NO_COMMAND_CAUSES = {
   working: false,
@@ -254,16 +254,7 @@ function HeldMessageRow({
 }): React.JSX.Element {
   const rowRef = React.useRef<HTMLDivElement | null>(null)
   const message = React.useMemo(
-    (): NativeChatMessage => ({
-      id: `${pendingCreationChatDraftScopeKey(creationId)}:first-message`,
-      role: 'user',
-      blocks: [
-        { type: 'text', text },
-        ...(images ?? []).map(({ path }) => ({ type: 'image-ref' as const, path }))
-      ],
-      timestamp: null,
-      source: 'transcript'
-    }),
+    () => pendingNativeChatHeldMessage(creationId, text, images),
     [creationId, images, text]
   )
   const { markdown, prose } = deriveNativeChatRowContent(message.blocks)
