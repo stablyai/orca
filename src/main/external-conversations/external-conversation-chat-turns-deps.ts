@@ -15,8 +15,12 @@ export type ChatTurnsDeps = ConversationWorkersDeps &
   ChatTurnReplies & {
     readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
     pendingPrompt: (link: ExternalConversationLink) => PendingPrompt | null
-    /** Read once per ended turn. */
-    chatTurnOrigin: (sessionId: string, turnAt: number | null) => ConnectorTurnOrigin
+    /** Read once per ended turn; `owed` for one told with a send owed behind it (ChatDeliveries). */
+    chatTurnOrigin: (
+      sessionId: string,
+      turnAt: number | null,
+      owed?: { answered: boolean }
+    ) => ConnectorTurnOrigin
     /** Whether a delivery was sent to the chat and its turn hasn't ended. */
     chatTurnDelivered: (sessionId: string) => boolean
     /** The delivery a chat turn that began at `turnAt` answers; taken once. */

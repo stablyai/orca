@@ -23,6 +23,10 @@ export type AgentSessionTurnCompletion = {
   failure?: AgentSessionFailureFact
   /** The turn's last words were a bot's quiet marker: it finished with nothing to tell anyone. */
   quiet?: true
+  /** Told as it ended, with a send already handed over behind it: the chat's pending connector
+   *  delivery may be that send's, so whom this end answers is read from its own rows. Sent only to
+   *  in-process subscribers that hear held ends. */
+  owedSendBehind?: true
 }
 
 /** Emit one host-commit edge per newly pending prompt, usually mid-turn; pending revisions retain identity and emit nothing. */

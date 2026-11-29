@@ -1,0 +1,125 @@
+// How a chat turn's end reaches its conversation, once whom it answers is known.
+import type { ConnectorTurnOrigin } from '../../shared/connectors/connector-cloud-contract'
+import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { ChatNews } from './external-conversation-chat'
+import type { ChatTurnsDeps } from './external-conversation-chat-turns-deps'
+import type { EndedChatTurn } from './external-conversation-ended-turn'
+import type { LinkedConversation } from './external-conversation-links'
+import { promptRaisedBy } from './external-conversation-prompt-audience'
+import { turnLeave } from './external-conversation-thread-leaves'
+import type { ToldWorkLinks } from './external-conversation-told-work-links'
+import { isConversationReport } from './external-conversation-turn-opener'
+import { chatTurnFor } from './external-conversation-turn-state'
+import type { ConversationWorkers } from './external-conversation-workers'
+import {
+  endAdoptedTurn,
+  endMirroredTurn,
+  endRepliedTurn,
+  legacyTurnWords,
+  readOnce,
+  turnFailure,
+  turnReply,
+  type ChatTurnEnd,
+  type SlackMirrorTurn
+} from './external-conversation-turn-ends'
+
+/** Whether a turn's own rows answered the conversation: a delivery stamp naming it, or a message
+ *  the connector sent that names it or none (a chat links one conversation at a time). */
+export function answersConversation(turn: EndedChatTurn, link: ExternalConversationLink): boolean {
+  const named = (conversation: { source: string; externalId: string }) =>
+    conversation.source === link.source && conversation.externalId === link.externalId
+  return Boolean(
+    turn.stamps?.some((stamp) => named(stamp.conversation)) ||
+    turn.connectorMessages?.some((message) => !message.conversation || named(message.conversation))
+  )
+}
+
+/** The ended turn as ChatTurns closed it: its pane, link, end event, and whether it is still current. */
+export type TurnEndFacts = {
+  paneKey: string
+  linked: LinkedConversation
+  ended: ChatTurnEnd['ended']
+  adopted: boolean
+  mirrored: SlackMirrorTurn | null | undefined
+  live: () => boolean
+}
+
+/** `heard`: the conversation heard of this turn, so its end tells it what the turn said. */
+export function endChatTurn(
+  {
+    deps,
+    workers,
+    toldLinks
+  }: {
+    deps: ChatTurnsDeps
+    workers: ConversationWorkers
+    toldLinks: ToldWorkLinks
+  },
+  news: Extract<ChatNews, { kind: 'turn-ended' }>,
+  turnEnd: TurnEndFacts,
+  origin: ConnectorTurnOrigin,
+  heard: boolean
+): void {
+  const { paneKey, linked, ended, adopted, mirrored, live } = turnEnd
+  const shared = linked.link.bot?.kind === 'bot-chat'
+  const end: ChatTurnEnd = {
+    ended,
+    news,
+    agent: linked.link.agent,
+    emit: deps.emit,
+    turnFor: chatTurnFor(origin, deps.actsForOf?.(news.sessionId)),
+    workersChecked: () => workers.check(paneKey, 'turn-ended', ended.turnId),
+    current: live,
+    leave: turnLeave(linked.link, ended.turnId, deps.leaveLines, live)
+  }
+  // A synced Orca-typed turn the thread didn't hear posts its reply too.
+  if (mirrored && !heard) {
+    return endMirroredTurn(end, mirrored)
+  }
+  // Someone in the thread spoke during it: the thread mirrors the chat, so it gets the answer
+  // whatever opened the turn.
+  if (adopted && !heard) {
+    end.leave.settle()
+    return endAdoptedTurn(end, deps.promptsAudience)
+  }
+  // A turn begun in Orca never reached the conversation, so its end doesn't either.
+  if (shared && !heard) {
+    return end.leave.settle()
+  }
+  void news.readTurn().then(async (turn) => {
+    const reply = turnReply(linked.link, turn)
+    const links = readOnce(() => toldLinks.next(paneKey, linked.link))
+    const fill = deps.replyFill?.()
+    const replied = await endRepliedTurn(end, turn, linked.link, links, fill)
+    if (replied === 'told') {
+      return
+    }
+    const words = legacyTurnWords(turn, linked.link, replied, reply)
+    // Mail finishing what its conversation asked (its workers' reports, another bot's answer to its
+    // request) woke the chat, so the answer goes back there; other mail is answered in Orca.
+    const opener = turn.opener ?? turn.latestOpener
+    const reported =
+      origin === 'local' && !shared && Boolean(opener && isConversationReport(opener.body))
+    if (!heard && !reported) {
+      // No one in the thread asked: a bot's turn Orca raised tells how it went, never what it said.
+      if (linked.link.bot && promptRaisedBy(linked.link, turn.opener ?? null) === 'orca') {
+        endAdoptedTurn(end, deps.promptsAudience, turn)
+      }
+      return end.leave.settle()
+    }
+    const [workLinks] = await Promise.all([links(), end.workersChecked()])
+    if (!live()) {
+      return
+    }
+    // Owner words steered in and posted to the thread go before the answer.
+    ;(mirrored ? mirrored.release : deps.emit)({
+      ...ended,
+      ...end.turnFor(turn),
+      origin: reported ? 'delivery' : origin,
+      ...(words ? { lastAssistantMessage: words } : {}),
+      ...turnFailure(end, turn),
+      ...(workLinks.length > 0 ? { links: workLinks } : {})
+    })
+    end.leave.settle(mirrored ? 'held' : 'end')
+  })
+}

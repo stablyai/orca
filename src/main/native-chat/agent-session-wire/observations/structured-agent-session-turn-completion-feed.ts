@@ -268,8 +268,9 @@ export class StructuredAgentSessionTurnCompletionFeed {
         return null
       }
       baseline.held = { kind: request.kind, id: request.id, heard: new Set() }
+      const completion = this.completionOf(sessionId, session, state, request.id, 'success')
       return {
-        completion: this.completionOf(sessionId, session, state, request.id, 'success'),
+        completion: hold === 'owed' ? { ...completion, owedSendBehind: true } : completion,
         held: baseline.held.heard
       }
     }

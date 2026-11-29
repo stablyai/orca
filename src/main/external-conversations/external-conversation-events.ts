@@ -118,8 +118,8 @@ export type ConversationEventsDeps = {
   /** Native chats' prompts and turn ends; returns the release. */
   onChatNews: (listener: (news: ChatNews) => void) => () => void
   onWatchDisposed?: () => void
-  /** Read once per ended chat turn. */
-  chatTurnOrigin: (sessionId: string, turnAt: number | null) => ConnectorTurnOrigin
+  /** Read once per ended chat turn; `owed` for one told with a send owed behind it. */
+  chatTurnOrigin: ConstructorParameters<typeof ChatTurns>[0]['chatTurnOrigin']
   /** Whether a delivery was sent to the chat (or its running turn claims some) and it hasn't ended. */
   chatTurnDelivered: (sessionId: string) => boolean
   /** The delivery a chat turn that began at `turnAt` answers; taken once. */

@@ -39,8 +39,9 @@ export function linkedChat(worktreeId: string, link: ExternalConversationLink): 
 }
 
 export class ChatDeliveries {
-  // Chats sent a delivery since their last turn ended; that turn is the delivery's, not Orca-typed.
-  private readonly delivered = new Set<string>()
+  // Chats sent a delivery since their last turn ended, and how many: that turn is the delivery's,
+  // not Orca-typed. One end told with a send owed behind it takes only the one it answered.
+  private readonly delivered = new Map<string, number>()
   // Chats a delivery is being sent to; their turn may start before the send returns.
   private readonly sending = new Map<string, Set<object>>()
   private readonly generations = new Map<string, object>()
@@ -121,10 +122,18 @@ export class ChatDeliveries {
     return this.sending.has(sessionId) || this.delivered.has(sessionId)
   }
 
-  /** Read once per ended turn; `turnAt` is its start, null when it was never told. */
-  origin(sessionId: string, turnAt: number | null): ConnectorTurnOrigin {
-    // One that came during the turn joined it or waits behind it; which, no one can tell.
-    this.unstarted.delete(sessionId)
+  /** Read once per ended turn; `turnAt` is its start, null when it was never told. `owed`: the end
+   *  was told with a send owed behind it, and `answered` says whether its own rows answered this
+   *  conversation; the rest of the marks stay with the owed send's turn. */
+  origin(
+    sessionId: string,
+    turnAt: number | null,
+    owed?: { answered: boolean }
+  ): ConnectorTurnOrigin {
+    if (!owed) {
+      // One that came during the turn joined it or waits behind it; which, no one can tell.
+      this.unstarted.delete(sessionId)
+    }
     // A chat's turns run one at a time: this end closes its own start and any before it, or, its
     // start unknown, the oldest one open.
     const told = this.openTurns.get(sessionId) ?? []
@@ -133,6 +142,15 @@ export class ChatDeliveries {
       this.openTurns.set(sessionId, open)
     } else {
       this.openTurns.delete(sessionId)
+    }
+    if (owed) {
+      const marks = this.delivered.get(sessionId) ?? 0
+      if (owed.answered && marks > 1) {
+        this.delivered.set(sessionId, marks - 1)
+      } else if (owed.answered) {
+        this.delivered.delete(sessionId)
+      }
+      return owed.answered ? 'delivery' : 'local'
     }
     return this.delivered.delete(sessionId) ? 'delivery' : 'local'
   }
@@ -163,14 +181,23 @@ export class ChatDeliveries {
     return sent.length === 1 ? sent[0]?.deliveryId : undefined
   }
 
+  private mark(sessionId: string, by: 1 | -1): void {
+    const marks = (this.delivered.get(sessionId) ?? 0) + by
+    if (marks > 0) {
+      this.delivered.set(sessionId, marks)
+    } else {
+      this.delivered.delete(sessionId)
+    }
+  }
+
   /** A chat that already took its message elsewhere (an automation run): its turn is the conversation's. */
   adopt(key: ConversationKey, chat: LinkableChat, text: string): void {
     // Marked first, so the running turn the link joins is the conversation's.
-    this.delivered.add(chat.sessionId)
+    this.mark(chat.sessionId, 1)
     try {
       this.link(key, chat, text)
     } catch (error) {
-      this.delivered.delete(chat.sessionId)
+      this.mark(chat.sessionId, -1)
       throw error
     }
   }
@@ -227,7 +254,7 @@ export class ChatDeliveries {
       }
     } else {
       // Marked first, so a turn the link joins is the delivery's.
-      this.delivered.add(chat.sessionId)
+      this.mark(chat.sessionId, 1)
       this.link(key, chat, delivery.asker?.text ?? delivery.text, delivery.asker)
     }
     return outcome

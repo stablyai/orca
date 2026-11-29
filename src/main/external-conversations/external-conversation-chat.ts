@@ -82,6 +82,9 @@ export type ChatNews =
        *  took), read by index. */
       readAttribution?: () => Promise<Pick<EndedChatTurn, 'opener' | 'stamps' | 'typedByAnother'>>
       at: number
+      /** Told with a send owed behind it: the chat's delivery mark may be that send's, so whom it
+       *  answers is read from its own rows, and its words are its own turn's. */
+      owedSendBehind?: true
     }
 
 /** Turn news skips chats on purpose; their host's feed is the source, followed across reinstalls. */
@@ -102,13 +105,19 @@ export function watchChatNews(
         if (event.type === 'prompt') {
           listener({ kind: 'prompt', sessionId: event.prompt.sessionId })
         } else if (event.type === 'completion') {
-          const { sessionId, outcome, completedAt } = event.completion
+          const { sessionId, outcome, completedAt, owedSendBehind } = event.completion
           listener({
             kind: 'turn-ended',
             sessionId,
             outcome,
             readTurn: () =>
-              endedTurn(chat, sessionId, event.completion.turnId, event.completion.journalCursor),
+              endedTurn(
+                chat,
+                sessionId,
+                event.completion.turnId,
+                event.completion.journalCursor,
+                owedSendBehind ? { ownWords: true } : undefined
+              ),
             readAttribution: () =>
               endedTurnAttribution(
                 chat,
@@ -116,7 +125,8 @@ export function watchChatNews(
                 event.completion.turnId,
                 event.completion.journalCursor
               ),
-            at: completedAt
+            at: completedAt,
+            ...(owedSendBehind ? { owedSendBehind } : {})
           })
         }
       }

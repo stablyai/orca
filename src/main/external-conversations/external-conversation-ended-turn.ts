@@ -10,7 +10,8 @@ import {
 import type { AgentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
 import {
   latestStructuredAgentSessionAssistantMessage,
-  latestStructuredAgentSessionFailure
+  latestStructuredAgentSessionFailure,
+  structuredAgentSessionTurnAssistantMessage
 } from '../../shared/agent-session/requests/structured-agent-session-latest-request'
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
 import type { ConversationChat } from './external-conversation-chat'
@@ -44,13 +45,18 @@ export type EndedChatTurn = {
   /** A paired device Orca can't place as the owner typed a message the turn answered (its opener,
    *  or a steer the provider took into it): the turn is never the owner's. */
   typedByAnother?: true
+  /** The connector's messages the turn answered (its opener, or a steer the provider took into
+   *  it), each with the conversation it names, when it names one. */
+  connectorMessages?: { conversation?: { source: string; externalId: string } }[]
 }
 
 export async function endedTurn(
   chat: ConversationChat,
   sessionId: string,
   turnId: string,
-  cursor?: AgentJournalCursor
+  cursor?: AgentJournalCursor,
+  // Its words are only those written inside the turn: a send owed behind it has rows of its own.
+  options?: { ownWords?: boolean }
 ): Promise<EndedChatTurn> {
   // The ended turn (or its refused send's row) through the head, with the sends that place it: a
   // tail page can end before the message, and the whole journal can be hundreds of MB.
@@ -78,7 +84,12 @@ export async function endedTurn(
   }
   const items = journal.items.filter((item) => item.sequence <= cursor.sequence)
   const opener = await readEndedChatTurnOpener(() => chat.journalReads(sessionId), items, turnId)
-  const lastAssistantMessage = latestStructuredAgentSessionAssistantMessage(items)
+  const turnRow = options?.ownWords ? endedChatTurnRow(items, turnId) : undefined
+  const lastAssistantMessage = options?.ownWords
+    ? turnRow
+      ? structuredAgentSessionTurnAssistantMessage(items, turnRow.itemId)
+      : ''
+    : latestStructuredAgentSessionAssistantMessage(items)
   const failure = latestStructuredAgentSessionFailure(items, journal.submissions)
   return {
     ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
@@ -134,6 +145,7 @@ function outboxTurn(
   | 'turnToolsRan'
   | 'turnAnsweredOthers'
   | 'typedByAnother'
+  | 'connectorMessages'
 > {
   const turnItemId = endedChatTurnRow(items, turnId)?.itemId
   if (!turnItemId) {
@@ -141,8 +153,16 @@ function outboxTurn(
   }
   const { prose, botProse, toolsRan } = structuredAgentSessionTurnReply(items, turnItemId)
   const answered = journalTurnAnsweredMessages({ items, submissions }, opener, turnItemId)
+  const connectorMessages = answered.flatMap((item) => {
+    const body = item.body.kind === 'message' ? item.body : null
+    const conversation = body?.connectorConversation ?? body?.connectorDelivery?.conversation
+    return body && (body.origin === 'connector' || body.connectorDelivery || body.connectorClaim)
+      ? [conversation ? { conversation } : {}]
+      : []
+  })
   return {
     turnItemId,
+    ...(connectorMessages.length ? { connectorMessages } : {}),
     stamps: connectorReplyStampsOf(opener, answered),
     turnProse: prose,
     turnBotProse: botProse,
