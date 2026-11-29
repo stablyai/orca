@@ -88,8 +88,12 @@ export function createComposerUsageChoiceStore<T extends string>(
           heldLocal = null
         }
       }, [shellRaw, shellStorage])
-      if (shellStorage === null || heldLocal !== null) {
-        return heldLocal ?? saved
+      // Native storage has no shell echo, so a failed write must be able to fall back to the reloaded snapshot.
+      if (shellStorage === null) {
+        return saved
+      }
+      if (heldLocal !== null) {
+        return heldLocal
       }
       return normalize(shellRaw)
     }
