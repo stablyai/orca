@@ -124,6 +124,8 @@ jobs:
       artifact_suffix: -layout-owner-servers
       layout_owner: main
       build_orcad: true
+      # The windowed server is a desktop; orcad and Electron serve are the headless servers.
+      layout_owner_processes: desktop,electron-server,orcad
       # Bump with the wire-sample check's release tag above.
       old_release: 1.4.280
       old_release_sha512: vtJMfRfHdrmUYmODBajBAV4YNwdiuHkC85RRWmhMVOxMYD1dPnWN+cRIyQt5eqqB7lLkuYmKBrZJYnf+6DkGtQ==

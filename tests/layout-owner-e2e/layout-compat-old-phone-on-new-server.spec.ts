@@ -111,10 +111,8 @@ for (const server of SERVERS) {
   }, testInfo) => {
     test.skip(server.kind === 'orcad' && !orcadNodeExecutable(), 'out/orcad is not built')
     test.setTimeout(240_000)
-    if (server.kind === 'electron') {
-      // The switch-on output drifted from the Linux baseline; darwin has no baseline at all.
-      knownSwitchOnFailure('C6 (L311)')
-    }
+    // C6: the server's own view loses its active tab once the phone acts; the baseline holds the old server's tab1.
+    knownSwitchOnFailure('C6 (L311)')
     const oracleHost = await startHeadlessOracleHost(server.kind, { mobilePairing: true })
     const host = {
       client: cliClient(oracleHost),

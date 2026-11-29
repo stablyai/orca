@@ -119,7 +119,7 @@ async function startOrcadHost(
     throw new Error(`orcad serve is not usable: ${serve.ready.daemon}\n${serve.stderr()}`)
   }
   const client = new RuntimeClient(profile.userDataDir, 30_000, null, null)
-  await expectRuntimeTookLayoutOwner(client, env)
+  await expectRuntimeTookLayoutOwner(client, env, 'orcad')
   return {
     kind: 'orcad',
     userDataDir: profile.userDataDir,
@@ -134,7 +134,7 @@ async function startOrcadHost(
       }
       await whileStopped?.()
       serve = await launch()
-      await expectRuntimeTookLayoutOwner(client, env)
+      await expectRuntimeTookLayoutOwner(client, env, 'orcad')
     },
     dispose: async () => {
       await serve?.stop()

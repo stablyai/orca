@@ -38,6 +38,11 @@ on:
         required: false
         type: boolean
         default: false
+      layout_owner_processes:
+        description: Comma list of process kinds (desktop, electron-server, orcad, cli-server) that must each report the main-owned path
+        required: false
+        type: string
+        default: ''
       old_release:
         description: Released version (no leading v) whose Linux .deb the specs run as an old client
         required: false
@@ -316,6 +321,10 @@ jobs:
             # Desktop and servers each read their own startup setting; the app fixtures fail a spec whose app did not take it.
             E2E_ENV+=(ORCA_LAYOUT_OWNER="$LAYOUT_OWNER" ORCA_SERVER_LAYOUT_OWNER="$LAYOUT_OWNER")
             echo "ORCA_LAYOUT_OWNER=$LAYOUT_OWNER ORCA_SERVER_LAYOUT_OWNER=$LAYOUT_OWNER"
+            # Each launch helper appends the path its process reported; the next step checks it.
+            E2E_ENV+=(ORCA_E2E_LAYOUT_OWNER_LOG="$PWD/layout-owner-processes.jsonl")
+            # Every compat observation, passing or expected-fail, lands in the uploaded report to record baselines from.
+            E2E_ENV+=(ORCA_LAYOUT_COMPAT_REPORT_DIR="$PWD/layout-divergence/compat")
             mkdir -p layout-divergence
             E2E_ENV+=(ORCA_LAYOUT_SAVE_DIVERGENCE_LOG="$PWD/layout-divergence/window-specs.jsonl")
             E2E_ENV+=(PLAYWRIGHT_JSON_OUTPUT_FILE="$PWD/layout-divergence/window-specs-results.json")
@@ -331,6 +340,12 @@ jobs:
           fi
           xvfb-run --auto-servernum bash .github/scripts/e2e-with-window-manager.sh env "${E2E_ENV[@]}" \
             "${E2E_RUN[@]}" "${TEST_FILES[@]}" --workers=1 "${E2E_PROJECT_ARGS[@]}"
+
+      - name: Check each server process took the layout owner setting
+        if: always() && inputs.layout_owner_processes != ''
+        env:
+          LAYOUT_OWNER_PROCESSES: ${{ inputs.layout_owner_processes }}
+        run: node config/scripts/ci/layout-owner/check-layout-owner-processes.mjs layout-owner-processes.jsonl "$LAYOUT_OWNER_PROCESSES"
 
       - name: Summarize layout save divergence
         if: always() && inputs.layout_owner == 'main'
