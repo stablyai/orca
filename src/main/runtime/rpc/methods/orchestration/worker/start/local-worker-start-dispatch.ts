@@ -123,6 +123,14 @@ export function createLocalWorkerStartDispatch(
       followUpOf: followUp?.of,
       retryOf: params.retryOf,
       runId: run.id,
+      reuseTerminal: retained
+        ? {
+            terminalHandle: retained.authority.handle,
+            paneKey: retained.authority.paneKey,
+            processIncarnation: retained.authority.processIncarnation,
+            hostScope: retained.authority.hostScope
+          }
+        : undefined,
       reuseTerminalHandle: retained ? undefined : params.terminal
     }),
     taskId: existingTask?.id,

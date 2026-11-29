@@ -7,6 +7,7 @@ import type { DispatchCreator } from '../runtime/orchestration/db/dispatch-depth
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import {
   countOccupiedBotWorkerSlots,
+  countOccupiedBotWorkerSlotsByBot,
   type BotWorkerConcurrencyPolicy,
   type LegacyBotDispatchCandidate
 } from '../runtime/orchestration/db/worker-dispatch/bot-worker-concurrency'
@@ -185,6 +186,7 @@ export function resolveBotWorkerConcurrencyPolicy(
     followUpOf?: string | null
     retryOf?: string | null
     runId?: string | null
+    reuseTerminal?: BotWorkerConcurrencyPolicy['reuseTerminal']
     reuseTerminalHandle?: string
   }
 ): BotWorkerConcurrencyPolicy | undefined {
@@ -240,7 +242,8 @@ export function resolveBotWorkerConcurrencyPolicy(
     botLabel: bot.name || bot.folder || bot.id,
     limit: bot.maxConcurrentWorkers,
     resolveLegacyBotId: (candidate) => resolveLegacyCandidateBotId(db, lookup, candidate),
-    reuseTerminal: resolveReuseTerminalAuthority(runtime, args.reuseTerminalHandle)
+    reuseTerminal:
+      args.reuseTerminal ?? resolveReuseTerminalAuthority(runtime, args.reuseTerminalHandle)
   }
 }
 
@@ -292,14 +295,10 @@ export function countActiveWorkersByBot(runtime: BotActiveCountRuntime): Record<
     return {}
   }
   const lookup = createBotLookup(runtime)
-  const counts: Record<string, number> = {}
-  for (const bot of bots) {
-    counts[bot.id] = countOccupiedBotWorkerSlots(db, {
-      botId: bot.id,
-      resolveLegacyBotId: lookup
-        ? (candidate) => resolveLegacyCandidateBotId(db, lookup, candidate)
-        : undefined
-    })
-  }
-  return counts
+  return countOccupiedBotWorkerSlotsByBot(db, {
+    botIds: bots.map((bot) => bot.id),
+    resolveLegacyBotId: lookup
+      ? (candidate) => resolveLegacyCandidateBotId(db, lookup, candidate)
+      : undefined
+  })
 }

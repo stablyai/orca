@@ -85,6 +85,33 @@ type RemoteOccupyingRow = {
 }
 
 const LOCAL_OCCUPYING_DISPATCHES_SQL = `
+  WITH occupying_ids(id) AS (
+    SELECT w.dispatch_id AS id
+    FROM worker_dispatches w
+    WHERE w.state IN ('starting', 'ready', 'start_unknown', 'stopping', 'stop_unknown')
+      AND NOT EXISTS (
+        SELECT 1 FROM worker_terminal_resources r
+        WHERE r.owner_dispatch_id = w.dispatch_id
+          AND r.release_state = 'released'
+      )
+    UNION
+    SELECT d.id
+    FROM dispatch_contexts d
+    WHERE d.status IN ('pending', 'dispatched')
+      AND NOT EXISTS (
+        SELECT 1 FROM worker_dispatches w WHERE w.dispatch_id = d.id
+      )
+    UNION
+    SELECT r.owner_dispatch_id AS id
+    FROM worker_terminal_resources r
+    WHERE r.release_state IN ('not_requested', 'retained', 'requested', 'releasing', 'unknown')
+      AND r.ownership_state = 'owned'
+    UNION
+    SELECT f.dispatch_id AS id
+    FROM federated_dispatches f
+    WHERE f.home_auto_release_at IS NOT NULL
+      AND f.home_auto_release_state = 'armed'
+  )
   SELECT
     d.id,
     d.bot_id,
@@ -94,31 +121,8 @@ const LOCAL_OCCUPYING_DISPATCHES_SQL = `
     d.creator_orca_session_id,
     d.follow_up_of_dispatch_id,
     d.retry_of_dispatch_id
-  FROM dispatch_contexts d
-  LEFT JOIN worker_dispatches w ON w.dispatch_id = d.id
-  WHERE (
-    (
-      w.dispatch_id IS NOT NULL
-      AND w.state NOT IN ('succeeded', 'failed', 'stopped', 'abandoned')
-      AND NOT EXISTS (
-        SELECT 1 FROM worker_terminal_resources r
-        WHERE r.owner_dispatch_id = d.id
-          AND r.release_state = 'released'
-      )
-    )
-    OR (w.dispatch_id IS NULL AND d.status IN ('pending', 'dispatched'))
-    OR EXISTS (
-      SELECT 1 FROM worker_terminal_resources r
-      WHERE r.owner_dispatch_id = d.id
-        AND r.ownership_state = 'owned'
-        AND r.release_state <> 'released'
-    )
-    OR EXISTS (
-      SELECT 1 FROM federated_dispatches f
-      WHERE f.dispatch_id = d.id
-        AND f.home_auto_release_state = 'armed'
-    )
-  )
+  FROM occupying_ids occ
+  JOIN dispatch_contexts d ON d.id = occ.id
 `
 
 const REMOTE_RESERVED_PLACEMENTS_SQL = `
@@ -152,16 +156,82 @@ const REMOTE_ACTIVE_DISPATCHES_SQL = `
     )
 `
 
-function matchesBot(
-  botId: string,
+function resolveRowBotId(
   storedBotId: string | null,
   candidate: LegacyBotDispatchCandidate,
   resolveLegacyBotId?: (candidate: LegacyBotDispatchCandidate) => string | null
-): boolean {
+): string | null {
   if (storedBotId !== null) {
-    return storedBotId === botId
+    return storedBotId
   }
-  return resolveLegacyBotId ? resolveLegacyBotId(candidate) === botId : false
+  return resolveLegacyBotId ? resolveLegacyBotId(candidate) : null
+}
+
+/**
+ * Counts currently occupied orchestration worker slots per Bot in a single indexed pass across
+ * local dispatches, held terminals, federated auto-release holds, and active remote placements/dispatches.
+ */
+export function countOccupiedBotWorkerSlotsByBot(
+  db: OrchestrationDb,
+  args: {
+    botIds: readonly string[]
+    excludeDispatchId?: string
+    resolveLegacyBotId?: (candidate: LegacyBotDispatchCandidate) => string | null
+  }
+): Record<string, number> {
+  const counts: Record<string, number> = {}
+  const allowed = new Set(args.botIds)
+  for (const botId of args.botIds) {
+    counts[botId] = 0
+  }
+  if (allowed.size === 0) {
+    return counts
+  }
+
+  const record = (storedBotId: string | null, candidate: LegacyBotDispatchCandidate) => {
+    const resolved = resolveRowBotId(storedBotId, candidate, args.resolveLegacyBotId)
+    if (resolved && allowed.has(resolved)) {
+      counts[resolved] = (counts[resolved] ?? 0) + 1
+    }
+  }
+
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SQL projection matches LocalOccupyingRow columns.
+  const localRows = db.db.prepare(LOCAL_OCCUPYING_DISPATCHES_SQL).all() as LocalOccupyingRow[]
+  for (const row of localRows) {
+    if (args.excludeDispatchId && row.id === args.excludeDispatchId) {
+      continue
+    }
+    record(row.bot_id, {
+      runId: row.run_id,
+      creatorDispatchId: row.creator_dispatch_id,
+      creatorHandle: row.creator_handle,
+      creatorOrcaSessionId: row.creator_orca_session_id,
+      followUpOfDispatchId: row.follow_up_of_dispatch_id,
+      retryOfDispatchId: row.retry_of_dispatch_id
+    })
+  }
+
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SQL projection matches RemoteOccupyingRow columns.
+  const remotePlacements = db.db
+    .prepare(REMOTE_RESERVED_PLACEMENTS_SQL)
+    .all() as RemoteOccupyingRow[]
+  for (const row of remotePlacements) {
+    record(row.bot_id, {
+      runId: row.run_id,
+      creatorOrcaSessionId: row.creator_orca_session_id
+    })
+  }
+
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SQL projection matches RemoteOccupyingRow columns.
+  const remoteDispatches = db.db.prepare(REMOTE_ACTIVE_DISPATCHES_SQL).all() as RemoteOccupyingRow[]
+  for (const row of remoteDispatches) {
+    record(row.bot_id, {
+      runId: row.run_id,
+      creatorOrcaSessionId: row.creator_orca_session_id
+    })
+  }
+
+  return counts
 }
 
 /**
@@ -177,72 +247,13 @@ export function countOccupiedBotWorkerSlots(
     resolveLegacyBotId?: (candidate: LegacyBotDispatchCandidate) => string | null
   }
 ): number {
-  let occupied = 0
-
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SQL projection matches LocalOccupyingRow columns.
-  const localRows = db.db.prepare(LOCAL_OCCUPYING_DISPATCHES_SQL).all() as LocalOccupyingRow[]
-  for (const row of localRows) {
-    if (args.excludeDispatchId && row.id === args.excludeDispatchId) {
-      continue
-    }
-    if (
-      matchesBot(
-        args.botId,
-        row.bot_id,
-        {
-          runId: row.run_id,
-          creatorDispatchId: row.creator_dispatch_id,
-          creatorHandle: row.creator_handle,
-          creatorOrcaSessionId: row.creator_orca_session_id,
-          followUpOfDispatchId: row.follow_up_of_dispatch_id,
-          retryOfDispatchId: row.retry_of_dispatch_id
-        },
-        args.resolveLegacyBotId
-      )
-    ) {
-      occupied += 1
-    }
-  }
-
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SQL projection matches RemoteOccupyingRow columns.
-  const remotePlacements = db.db
-    .prepare(REMOTE_RESERVED_PLACEMENTS_SQL)
-    .all() as RemoteOccupyingRow[]
-  for (const row of remotePlacements) {
-    if (
-      matchesBot(
-        args.botId,
-        row.bot_id,
-        {
-          runId: row.run_id,
-          creatorOrcaSessionId: row.creator_orca_session_id
-        },
-        args.resolveLegacyBotId
-      )
-    ) {
-      occupied += 1
-    }
-  }
-
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SQL projection matches RemoteOccupyingRow columns.
-  const remoteDispatches = db.db.prepare(REMOTE_ACTIVE_DISPATCHES_SQL).all() as RemoteOccupyingRow[]
-  for (const row of remoteDispatches) {
-    if (
-      matchesBot(
-        args.botId,
-        row.bot_id,
-        {
-          runId: row.run_id,
-          creatorOrcaSessionId: row.creator_orca_session_id
-        },
-        args.resolveLegacyBotId
-      )
-    ) {
-      occupied += 1
-    }
-  }
-
-  return occupied
+  return (
+    countOccupiedBotWorkerSlotsByBot(db, {
+      botIds: [args.botId],
+      excludeDispatchId: args.excludeDispatchId,
+      resolveLegacyBotId: args.resolveLegacyBotId
+    })[args.botId] ?? 0
+  )
 }
 
 /**

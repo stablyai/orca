@@ -9,7 +9,11 @@ import { formatBotWorkList } from '../../shared/bots/bot-work-list'
 import { applyBotUpdates } from '../../shared/rpc-contract/bots-params'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { newBotRecord } from './bot-new-record'
-import { countActiveBotWorkers, resolveBotWorkerConcurrencyPolicy } from './bot-worker-limit'
+import {
+  countActiveBotWorkers,
+  countActiveWorkersByBot,
+  resolveBotWorkerConcurrencyPolicy
+} from './bot-worker-limit'
 
 const tempDirs: string[] = []
 const openDbs: OrchestrationDb[] = []
@@ -185,5 +189,53 @@ describe('Bot maxConcurrentWorkers persistence and attribution', () => {
     ).toBe('Workers: 1 active (unlimited)\nNo work started by this bot.')
 
     expect(formatBotWorkList({ items: [] }, 1_700_000_000_000)).toBe('No work started by this bot.')
+  })
+
+  it('preserves explicit retained terminal authority for in-place follow-ups and counts all bots in one pass', () => {
+    const db = createDb()
+    const botAChat = testOrcaSessionId('00000000-0000-4000-8000-000000000010')
+    const botA = makeBot({
+      id: 'bot-a',
+      name: 'Bot A',
+      chatSessionId: botAChat,
+      maxConcurrentWorkers: 1
+    })
+    const botB = makeBot({ id: 'bot-b', name: 'Bot B', maxConcurrentWorkers: 2 })
+    const runtime = {
+      bots: { list: () => [botA, botB] },
+      getOrchestrationDb: () => db
+    }
+    const run = db.createRun({
+      objective: 'retained-policy-run',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: botAChat
+    })
+    const retainedAuthority = {
+      terminalHandle: 'chat-worker-1',
+      paneKey: 'structured:chat-worker-1',
+      processIncarnation: 'inc-1',
+      hostScope: 'local'
+    }
+    const policy = resolveBotWorkerConcurrencyPolicy(runtime, db, {
+      creator: { kind: 'session', orcaSessionId: botAChat },
+      runId: run.id,
+      reuseTerminal: retainedAuthority
+    })
+    expect(policy?.botId).toBe(botA.id)
+    expect(policy?.reuseTerminal).toEqual(retainedAuthority)
+
+    db.createStartingWorkerDispatch({
+      creator: { kind: 'session', orcaSessionId: botAChat },
+      maxDepth: 2,
+      taskRunId: run.id,
+      taskSpec: 'bot a active worker',
+      startOptions: { mode: 'test' },
+      botConcurrency: policy
+    })
+    expect(countActiveWorkersByBot(runtime)).toEqual({
+      'bot-a': 1,
+      'bot-b': 0
+    })
   })
 })

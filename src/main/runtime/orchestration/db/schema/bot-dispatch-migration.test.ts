@@ -69,10 +69,16 @@ describe('v47-v48 bot dispatch migrations', () => {
   function expectCurrentSchema(path: string, seededTaskId?: string): void {
     const db = new OrchestrationDb(path)
     try {
-      expect(db.db.pragma('user_version', { simple: true })).toBe(52)
+      expect(db.db.pragma('user_version', { simple: true })).toBe(53)
       expect(db.hasColumn('dispatch_contexts', 'chat_lineage')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'progress_note')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'progress_updated_at')).toBe(true)
+      expect(db.hasColumn('dispatch_contexts', 'bot_id')).toBe(true)
+      expect(db.hasColumn('remote_placements', 'bot_id')).toBe(true)
+      expect(db.hasColumn('remote_dispatches', 'bot_id')).toBe(true)
+      expect(hasIndex(db, 'idx_dispatch_bot_id')).toBe(true)
+      expect(hasIndex(db, 'idx_remote_placements_bot_id')).toBe(true)
+      expect(hasIndex(db, 'idx_remote_dispatches_bot_id')).toBe(true)
       expect(TAKE_COLUMNS.filter(([table, column]) => !db.hasColumn(table, column))).toEqual([])
       expect(db.hasColumn('dispatch_contexts', 'creator_turn_source')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'origin_ref')).toBe(true)
@@ -117,6 +123,26 @@ describe('v47-v48 bot dispatch migrations', () => {
     }
     raw.exec('DROP TABLE peer_questions_out')
     raw.pragma('user_version = 49')
+    raw.close()
+
+    expectCurrentSchema(path, taskId)
+  })
+
+  it('adds bot_id columns and indexes when reopening a v52 database and preserves seeded rows', () => {
+    const path = dbPath()
+    const taskId = seedWithDispatch(path)
+    const raw = new Database(path)
+    for (const index of [
+      'idx_dispatch_bot_id',
+      'idx_remote_placements_bot_id',
+      'idx_remote_dispatches_bot_id'
+    ]) {
+      raw.exec(`DROP INDEX IF EXISTS ${index}`)
+    }
+    for (const table of ['dispatch_contexts', 'remote_placements', 'remote_dispatches'] as const) {
+      raw.exec(`ALTER TABLE ${table} DROP COLUMN bot_id`)
+    }
+    raw.pragma('user_version = 52')
     raw.close()
 
     expectCurrentSchema(path, taskId)

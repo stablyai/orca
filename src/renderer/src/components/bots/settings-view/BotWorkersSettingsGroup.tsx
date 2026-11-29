@@ -22,6 +22,17 @@ function parseLimitDraft(raw: string): number | null | 'invalid' {
   return Number.isSafeInteger(value) && value >= 1 ? value : 'invalid'
 }
 
+async function saveMaxConcurrentWorkers(
+  update: (updates: BotUpdateParams['updates']) => Promise<Bot | null>,
+  maxConcurrentWorkers: number | null
+): Promise<void> {
+  try {
+    await update({ maxConcurrentWorkers })
+  } catch {
+    // Callers surface RPC save errors through the shared Bot settings update handler.
+  }
+}
+
 export function BotWorkersSettingsGroup({
   bot,
   update
@@ -74,12 +85,9 @@ export function BotWorkersSettingsGroup({
       return
     }
     setBusy(true)
-    try {
-      await update({ maxConcurrentWorkers: parsed })
-    } finally {
-      setBusy(false)
-      setDraftState(null)
-    }
+    await saveMaxConcurrentWorkers(update, parsed)
+    setBusy(false)
+    setDraftState(null)
   }
 
   const detail =

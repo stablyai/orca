@@ -13,6 +13,7 @@ import { recordRemoteStart, reserveRemotePlacement } from '../remote-owned/remot
 import {
   BOT_WORKER_LIMIT_REACHED_CODE,
   countOccupiedBotWorkerSlots,
+  countOccupiedBotWorkerSlotsByBot,
   type BotWorkerConcurrencyPolicy
 } from './bot-worker-concurrency'
 
@@ -513,19 +514,165 @@ describe('Per-Bot concurrent worker limit enforcement', () => {
     expect(countRows(first.db, 'worker_dispatches')).toBe(1)
   })
 
-  it('migrates a v52 database to v53 with dispatch_contexts.bot_id preserving existing rows', () => {
+  it('allows in-place follow-up reuse of a kept-open retained structured worker at limit = 1', () => {
+    const { db } = openDb()
+    const run = createTestRun(db, 'run-retained-chat')
+    const basePolicy: BotWorkerConcurrencyPolicy = { botId: 'bot-keep-open', limit: 1 }
+
+    const first = startWorker(db, {
+      runId: run.id,
+      spec: 'kept-open structured worker',
+      botConcurrency: basePolicy
+    })
+    const incarnation = 'epoch-1:99999999-9999-4999-8999-999999999999'
+    attachAndSettleWorker(db, first.dispatch.id, first.task.id, {
+      handle: 'chat-worker-1',
+      paneKey: 'structured:chat-worker-1',
+      processIncarnation: incarnation,
+      releaseState: 'retained'
+    })
+    const resource = db.getWorkerTerminalResourceByOwner(first.dispatch.id)
+    expect(resource).toBeDefined()
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-keep-open' })).toBe(1)
+
+    // Starting a brand-new second worker is rejected at limit = 1.
+    expect(() =>
+      startWorker(db, {
+        runId: run.id,
+        spec: 'competing worker while kept-open worker holds slot',
+        botConcurrency: basePolicy
+      })
+    ).toThrow(OrchestrationError)
+
+    // Following up in-place on the retained structured chat transfers custody and stays within limit = 1.
+    const authority = {
+      resourceId: resource!.id,
+      ownerDispatchId: first.dispatch.id,
+      handle: 'chat-worker-1',
+      paneKey: 'structured:chat-worker-1',
+      processIncarnation: incarnation,
+      hostScope: TEST_HOST_SCOPE
+    }
+    const followUp = startWorker(db, {
+      runId: run.id,
+      spec: 'follow-up on kept-open structured worker',
+      followUpOf: first.dispatch.id,
+      retainedChat: {
+        authority,
+        worktreeId: 'wt-1',
+        effects: []
+      },
+      botConcurrency: {
+        ...basePolicy,
+        reuseTerminal: {
+          terminalHandle: authority.handle,
+          paneKey: authority.paneKey,
+          processIncarnation: authority.processIncarnation,
+          hostScope: authority.hostScope
+        }
+      }
+    })
+    expect(followUp.dispatch.bot_id).toBe('bot-keep-open')
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-keep-open' })).toBe(1)
+  })
+
+  it('computes per-bot counts in one pass without scanning all dispatch_contexts rows', () => {
+    const { db } = openDb()
+    const run = createTestRun(db, 'run-batch-counts')
+    startWorker(db, {
+      runId: run.id,
+      spec: 'bot a worker 1',
+      botConcurrency: { botId: 'bot-a', limit: 3 }
+    })
+    startWorker(db, {
+      runId: run.id,
+      spec: 'bot a worker 2',
+      botConcurrency: { botId: 'bot-a', limit: 3 }
+    })
+    startWorker(db, {
+      runId: run.id,
+      spec: 'bot b worker 1',
+      botConcurrency: { botId: 'bot-b', limit: 3 }
+    })
+
+    expect(
+      countOccupiedBotWorkerSlotsByBot(db, { botIds: ['bot-a', 'bot-b', 'bot-idle'] })
+    ).toEqual({
+      'bot-a': 2,
+      'bot-b': 1,
+      'bot-idle': 0
+    })
+
+    const planRows = db.db
+      .prepare(
+        `EXPLAIN QUERY PLAN
+         WITH occupying_ids(id) AS (
+           SELECT w.dispatch_id AS id
+           FROM worker_dispatches w
+           WHERE w.state IN ('starting', 'ready', 'start_unknown', 'stopping', 'stop_unknown')
+             AND NOT EXISTS (
+               SELECT 1 FROM worker_terminal_resources r
+               WHERE r.owner_dispatch_id = w.dispatch_id
+                 AND r.release_state = 'released'
+             )
+           UNION
+           SELECT d.id
+           FROM dispatch_contexts d
+           WHERE d.status IN ('pending', 'dispatched')
+             AND NOT EXISTS (
+               SELECT 1 FROM worker_dispatches w WHERE w.dispatch_id = d.id
+             )
+           UNION
+           SELECT r.owner_dispatch_id AS id
+           FROM worker_terminal_resources r
+           WHERE r.release_state IN ('not_requested', 'retained', 'requested', 'releasing', 'unknown')
+             AND r.ownership_state = 'owned'
+           UNION
+           SELECT f.dispatch_id AS id
+           FROM federated_dispatches f
+           WHERE f.home_auto_release_at IS NOT NULL
+             AND f.home_auto_release_state = 'armed'
+         )
+         SELECT d.id FROM occupying_ids occ JOIN dispatch_contexts d ON d.id = occ.id`
+      )
+      .all()
+    const planDetails = planRows.flatMap((row) =>
+      row && typeof row === 'object' && 'detail' in row && typeof row.detail === 'string'
+        ? [row.detail]
+        : []
+    )
+    // Every base table access (d, w, r, f) must use an index or partial index (no unindexed full table SCAN).
+    const unindexedTableScan = planDetails.filter(
+      (detail) => /\bSCAN (d|w|r|f)\b/.test(detail) && !/\bUSING (COVERING )?INDEX\b/.test(detail)
+    )
+    expect(unindexedTableScan).toEqual([])
+    expect(planDetails.some((detail) => /\bSCAN d\b/.test(detail))).toBe(false)
+  })
+
+  it('migrates a v52 database to v53 across dispatch_contexts, remote_placements, and remote_dispatches', () => {
     const { db, path } = openDb()
     expect(SCHEMA_VERSION).toBe(53)
     const run = createTestRun(db, 'pre-v53-run')
     const started = startWorker(db, { runId: run.id, spec: 'pre-upgrade worker' })
 
-    // Simulate a v52 database by dropping the v53 column and index and resetting user_version to 52.
-    db.db.exec('DROP INDEX IF EXISTS idx_dispatch_bot_id')
-    db.db.exec('ALTER TABLE dispatch_contexts DROP COLUMN bot_id')
+    // Simulate a real v52 database where none of the three tables have bot_id columns or indexes.
+    for (const index of [
+      'idx_dispatch_bot_id',
+      'idx_remote_placements_bot_id',
+      'idx_remote_dispatches_bot_id'
+    ]) {
+      db.db.exec(`DROP INDEX IF EXISTS ${index}`)
+    }
+    for (const table of ['dispatch_contexts', 'remote_placements', 'remote_dispatches'] as const) {
+      db.db.exec(`ALTER TABLE ${table} DROP COLUMN bot_id`)
+    }
     db.db.exec('PRAGMA user_version = 52')
     db.close()
 
     const reopened = openDb(path)
+    expect(reopened.db.hasColumn('dispatch_contexts', 'bot_id')).toBe(true)
+    expect(reopened.db.hasColumn('remote_placements', 'bot_id')).toBe(true)
+    expect(reopened.db.hasColumn('remote_dispatches', 'bot_id')).toBe(true)
     const row = reopened.db.getDispatchContextById(started.dispatch.id)
     expect(row).toBeDefined()
     expect(row?.bot_id).toBeNull()
