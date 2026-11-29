@@ -28,6 +28,7 @@ const ROOT_SCAN_DEADLINE_MS = ROOT_SCAN_TIMEOUT_MS + 1_000
 const MAX_REMOTE_PROBES = 60
 const REMOTE_PROBE_CONCURRENCY = 6
 const REMOTE_PROBE_TIMEOUT_MS = 3_000
+const PRIMARY_CHECK_DEADLINE_MS = 3_000
 
 /** Orca's default clone parent sits beside its `workspaces` folder. */
 function checkoutRootsFor(
@@ -100,6 +101,24 @@ async function isPrimaryCheckout(path: string): Promise<boolean> {
   }
 }
 
+/** The primary checkouts among `repos`; a check still pending at the deadline (a hung mount) counts as none. */
+async function primaryCheckouts(
+  repos: readonly NestedRepoCandidate[]
+): Promise<NestedRepoCandidate[]> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const expired = new Promise<false>((resolveExpired) => {
+    timer = setTimeout(() => resolveExpired(false), PRIMARY_CHECK_DEADLINE_MS)
+  })
+  try {
+    const checked = await mapWithConcurrency(repos, REMOTE_PROBE_CONCURRENCY, async (repo) =>
+      (await Promise.race([isPrimaryCheckout(repo.path), expired])) ? repo : null
+    )
+    return checked.filter((repo): repo is NestedRepoCandidate => repo !== null)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 async function readRemoteUrls(path: string): Promise<string[]> {
   try {
     const result = await runGitProbeOnHost(['remote', '-v'], path, LOCAL_EXECUTION_HOST_ID, {
@@ -145,11 +164,7 @@ export async function findExistingCheckouts(
   const deduped = [...new Map(found.map((repo) => [repo.path, repo])).values()]
   const unique =
     args.kind === 'git'
-      ? (
-          await mapWithConcurrency(deduped, REMOTE_PROBE_CONCURRENCY, async (repo) =>
-            (await isPrimaryCheckout(repo.path)) ? repo : null
-          )
-        ).filter((repo): repo is NestedRepoCandidate => repo !== null)
+      ? await primaryCheckouts(deduped)
       : deduped.filter((repo) => isNamed(repo.path))
   const probeRemotes = args.kind === 'git' && Boolean(args.remoteUrl)
   // Same-named checkouts are the likeliest remote matches, so they are probed first.
