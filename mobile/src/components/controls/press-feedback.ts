@@ -1,9 +1,9 @@
-import { cubicBezier } from 'react-native-reanimated'
+import { cssTransition } from '../motion/css-transition'
 import { EASE_OUT } from '../motion/sheet-motion-values'
 import { feedback } from '../../theme/mobile-theme'
 
-// The three press looks. Each is a style for a Reanimated `Animated.View` (its CSS transitions
-// run natively and as real CSS transitions on pages), shown on press-in in the same frame.
+// The three press looks. Each is a style for a `MotionView` (its CSS transitions run natively,
+// and as real CSS transitions on pages), shown on press-in in the same frame.
 // Tab-bar icons take `button`, never a scale.
 //   row:     a list row or cell; colors.translucentFill under it, fading out 150 ms on release.
 //   button:  icon and text buttons, chips, switches, segments; opacity 0.7 while held.
@@ -16,8 +16,6 @@ export const PRESS_FEEDBACK = {
   surface: { scale: 0.97, inMs: 100, outMs: 160 }
 } as const
 
-const EASING = cubicBezier(...EASE_OUT)
-
 export function pressFeedbackStyle(
   role: PressRole,
   pressed: boolean,
@@ -29,18 +27,14 @@ export function pressFeedbackStyle(
   if (role === 'row') {
     return {
       backgroundColor: pressed ? options.fill : transparentOf(options.fill),
-      transitionProperty: 'backgroundColor',
-      transitionDuration: pressed ? 0 : PRESS_FEEDBACK.row.releaseMs,
-      transitionTimingFunction: EASING
-    } as const
+      ...cssTransition(['backgroundColor'], pressed ? 0 : PRESS_FEEDBACK.row.releaseMs, EASE_OUT)
+    }
   }
   const { scale, inMs, outMs } = PRESS_FEEDBACK.surface
   return {
     transform: [{ scale: pressed && !options.reduceMotion ? scale : 1 }],
-    transitionProperty: 'transform',
-    transitionDuration: pressed ? inMs : outMs,
-    transitionTimingFunction: EASING
-  } as const
+    ...cssTransition(['transform'], pressed ? inMs : outMs, EASE_OUT)
+  }
 }
 
 // Fading to plain `transparent` (black at zero) greys the fill on its way out.

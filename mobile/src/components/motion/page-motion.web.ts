@@ -1,4 +1,4 @@
-import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion.web'
 import { springLinearEasing } from './spring-linear-easing'
 import {
@@ -99,26 +99,41 @@ export function useMotionState(
   spec: MotionSpec
 ): { ref: (node: unknown) => void; style: MotionStyle } {
   const reduceMotion = useReduceMotion()
-  const [node, setNode] = useState<HTMLElement | null>(null)
-  const ref = useCallback((next: unknown) => setNode(next instanceof HTMLElement ? next : null), [])
-  const drawn = useRef(state)
-  const currentSpec = useEffectEvent(() => spec)
+  // A ref, not state: the commit that mounts the element must see it, or a state that changes as
+  // the element mounts (a menu shown once placed) would land without its motion.
+  const nodeRef = useRef<HTMLElement | null>(null)
+  const ref = useCallback((next: unknown) => {
+    nodeRef.current = next instanceof HTMLElement ? next : null
+  }, [])
+  // What the element shows (its inline style, or where its motion is heading), and which element.
+  const drawn = useRef<{ node: HTMLElement | null; state: MotionState }>({ node: null, state })
+  const running = useRef<(() => void) | null>(null)
   const { opacity = 1, translateX = 0, translateY = 0, scale = 1 } = state
+  const next = { opacity, translateX, translateY, scale }
+  // Every commit: an element that just mounted is drawn at rest by its inline style.
   useLayoutEffect(() => {
+    const node = nodeRef.current
     const previous = drawn.current
-    const next = { opacity, translateX, translateY, scale }
-    drawn.current = next
-    if (node === null || sameState(previous, next)) {
-      return undefined
+    drawn.current = { node, state: next }
+    if (node === null || node !== previous.node || sameState(previous.state, next)) {
+      return
     }
     const fadeMs = opacity === 0 ? REDUCED_MOTION_DISMISS_FADE_MS : REDUCED_MOTION_FADE_MS
-    const { stop } = runPageMotion(node, {
-      from: frameOf(previous, reduceMotion),
+    // Hidden before and after: nothing to watch, so the next entrance starts from the new state.
+    const hidden = (previous.state.opacity ?? 1) === 0 && opacity === 0
+    const motion = runPageMotion(node, {
+      from: frameOf(previous.state, reduceMotion),
       to: frameOf(next, reduceMotion),
-      timing: pageMotionTiming(reduceMotion ? { duration: fadeMs, curve: EASE_OUT } : currentSpec())
+      timing: hidden
+        ? { duration: 0, easing: 'linear' }
+        : pageMotionTiming(reduceMotion ? { duration: fadeMs, curve: EASE_OUT } : spec),
+      // The inline style already holds the end state, so a finished motion lets go of its layer
+      // (a transcript can hold hundreds of faded-in images).
+      onSettled: () => motion.stop()
     })
-    return stop
-  }, [node, opacity, translateX, translateY, scale, reduceMotion])
+    running.current = motion.stop
+  })
+  useLayoutEffect(() => () => running.current?.(), [])
   return {
     ref,
     style: {
