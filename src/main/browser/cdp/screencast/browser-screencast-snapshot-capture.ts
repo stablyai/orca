@@ -1,3 +1,4 @@
+import { captureOffscreenPage } from '../../backends/offscreen-page-viewport-capture-gate'
 import { Buffer } from 'node:buffer'
 import { nativeImage, type Debugger, type WebContents } from 'electron'
 import { BROWSER_SCREENCAST_STILL_QUALITY } from '../../../../shared/browser/screencast/browser-screencast-hd'
@@ -135,14 +136,16 @@ export function createBrowserScreencastSnapshotCapture(
         try {
           // Prefer capturePage to avoid CDP tiling; stopped compositing can leave it pending.
           const pending = holdPaintUntilSettled(holdPaint, () =>
-            viewportWidth && viewportHeight
-              ? webContents.capturePage({
-                  x: 0,
-                  y: 0,
-                  width: viewportWidth,
-                  height: viewportHeight
-                })
-              : webContents.capturePage()
+            captureOffscreenPage(webContents, () =>
+              viewportWidth && viewportHeight
+                ? webContents.capturePage({
+                    x: 0,
+                    y: 0,
+                    width: viewportWidth,
+                    height: viewportHeight
+                  })
+                : webContents.capturePage()
+            )
           )
           if (sharpen) {
             // A timed-out capture can still be waiting for Chromium to repaint.
@@ -195,7 +198,9 @@ export function createBrowserScreencastSnapshotCapture(
         // Not raced with stop: a clipped capture Chromium finishes late re-applies the phone metrics after the clear.
         const result = await runDebuggerCommandWithTimeout('Page.captureScreenshot', () =>
           holdPaintUntilCdpCaptureSettles(webContents, holdPaint, () =>
-            dbg.sendCommand('Page.captureScreenshot', screenshotParams)
+            captureOffscreenPage(webContents, () =>
+              dbg.sendCommand('Page.captureScreenshot', screenshotParams)
+            )
           )
         )
         if (isStale()) {

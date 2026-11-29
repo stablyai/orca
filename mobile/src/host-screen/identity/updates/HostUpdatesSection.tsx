@@ -14,6 +14,7 @@ import {
 } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
 import { REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY } from '../../../../../src/shared/remote-runtime/host-catalog/remote-server-update'
 import { canUpdateOrcaFromPhone } from '../../../host-descriptors/host-orca-update-support'
+import { hasReachedAppVersion } from '../../../../../src/shared/app-lifecycle/identity/app-version'
 import { useRpcClientContext } from '../../../transport/connection/client-context'
 import { useHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
 import { LIST_LEADING_INSET, ListRow } from '../../../components/list/ListGroup'
@@ -22,7 +23,7 @@ import { MobileBotTextButton } from '../../../bots/MobileBotTextButton'
 import { hostManualUpdateSteps } from '../../../host-descriptors/host-manual-update-steps'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
-import { SettingsSection } from '../../../settings/settings-screen-frame'
+import { SettingsNote, SettingsSection } from '../../../settings/settings-screen-frame'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { HostAgentCliUpdateRow } from './HostAgentCliUpdateRow'
@@ -33,6 +34,7 @@ import {
 import { HostOrcaUpdateSheet } from './HostOrcaUpdateSheet'
 import { offeredOrcaVersion } from './host-orca-update-snapshot'
 import {
+  discardHostOrcaUpdate,
   downloadHostOrcaUpdate,
   readHostOrcaUpdate,
   refreshHostOrcaRestartImpact,
@@ -93,6 +95,14 @@ export function HostUpdatesSection(props: {
   )
   const updatedTo = orca.entry?.phase === 'updated' ? orca.entry.currentVersion : null
   const { showToast } = props
+  const foundCurrent = orca.entry?.phase === 'current'
+  // Found already current (another client updated it): nothing to announce, so nothing to keep once
+  // the sheet is closed, whenever that check came back.
+  useEffect(() => {
+    if (foundCurrent && !sheetOpen) {
+      settleHostOrcaUpdate(hostId)
+    }
+  }, [foundCurrent, sheetOpen, hostId])
   useEffect(() => {
     if (updatedTo && !sheetOpen) {
       showToast(t('host.updates.updatedTo', 'Updated to {{version}}', { version: updatedTo }))
@@ -115,6 +125,10 @@ export function HostUpdatesSection(props: {
       })
     : []
   const anyDone = listed.some((entry) => entry.updatedTo !== undefined)
+  const doneNote = t(
+    'host.updates.doneNote',
+    'Updated rows leave the list next time you open this screen.'
+  )
   const startable = rows.filter(agentCliUpdateStartable)
   const running = rows.some(agentCliUpdateBusy)
   const showUpdateAll = startable.length > 1 && !running
@@ -142,8 +156,16 @@ export function HostUpdatesSection(props: {
 
   const installed = orca.snapshot?.appVersion ?? desktopAppVersion
   const offered = offeredOrcaVersion(orca.snapshot)
-  // A sheet already under way keeps its row, even once the computer stops offering the version.
-  const latest = orca.entry && orca.entry.phase !== 'updated' ? orca.entry.targetVersion : offered
+  // A sheet under way keeps its row, even once the computer stops offering the version; a failed one
+  // only while the computer is still short of that version, so it never hides a newer offer.
+  const entryTarget = orca.entry?.targetVersion ?? null
+  const entryOutstanding =
+    orca.entry !== null &&
+    orca.entry.phase !== 'updated' &&
+    orca.entry.phase !== 'current' &&
+    (orca.entry.phase !== 'failed' ||
+      (entryTarget !== null && !hasReachedAppVersion(installed ?? '', entryTarget)))
+  const latest = entryOutstanding ? entryTarget : offered
   const support = orca.snapshot?.support ?? hostUpdateSupport
   const automatic = canUpdateOrcaFromPhone(hostCapabilities, support)
   const orcaDue = latest !== null && latest !== installed
@@ -161,6 +183,10 @@ export function HostUpdatesSection(props: {
     />
   )
   const openSheet = () => {
+    // A failure the computer has since moved past would hide the newer offer this row shows.
+    if (orca.entry?.phase === 'failed' && !entryOutstanding) {
+      discardHostOrcaUpdate(hostId)
+    }
     setSheetOpen(true)
     // The confirm names what's running now, not when the download finished.
     if (orca.entry?.phase === 'downloaded') {
@@ -232,12 +258,17 @@ export function HostUpdatesSection(props: {
           ) : undefined
         }
         footer={
-          anyDone
-            ? t(
-                'host.updates.doneNote',
-                'Updated rows leave the list next time you open this screen.'
-              )
-            : (updateSteps ?? undefined)
+          // How to update Orca stays when a CLI update finishes beside it.
+          updateSteps && anyDone ? (
+            <>
+              <SettingsNote>{updateSteps}</SettingsNote>
+              <SettingsNote>{doneNote}</SettingsNote>
+            </>
+          ) : anyDone ? (
+            doneNote
+          ) : (
+            (updateSteps ?? undefined)
+          )
         }
       >
         {installed ? (

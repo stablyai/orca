@@ -12,18 +12,17 @@ import type {
   RemoteServerUpdateEntry,
   RemoteServerUpdateTiming
 } from '../../../../../src/shared/remote-runtime/host-updates/remote-server-update-entry'
-import { RemoteServerUpdaterStatusError } from '../../../../../src/shared/remote-runtime/host-updates/remote-server-updater-polling'
 import type { HostClientAcquisition } from '../../../transport/connection/host-client-acquisition-registry'
 import type { RpcClientContextValue } from '../../../transport/connection/rpc-client-context-contract'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import {
-  updaterCheck,
-  updaterDownload,
-  updaterInstall,
-  updaterRestartImpactRead,
-  updaterStatusRead
-} from './host-orca-update-operations'
+import { updaterRestartImpactRead } from './host-orca-update-operations'
 import { offeredOrcaVersion, sameSnapshot } from './host-orca-update-snapshot'
+import {
+  connectedClient,
+  readSnapshot,
+  stageTransport,
+  STATUS_READ_TIMEOUT_MS
+} from './host-orca-update-transport'
 
 export type HostOrcaRestartImpact =
   | { state: 'loading' }
@@ -48,11 +47,7 @@ const PHONE_UPDATE_TIMING: RemoteServerUpdateTiming = {
   reconnectTimeoutMs: 3 * 60 * 1000,
   pollIntervalMs: 1000
 }
-const STATUS_READ_TIMEOUT_MS = 15_000
 const EMPTY: HostOrcaUpdate = { snapshot: null, entry: null, impact: null, busy: false }
-
-// The restart wait reads status and then asks why the old process failed; one read serves both.
-const SAME_TICK_MS = 250
 
 const hosts = new Map<string, HostOrcaUpdate>()
 const listeners = new Set<() => void>()
@@ -62,6 +57,35 @@ type HostOrcaUpdateOwner = Record<string, never>
 const owners = new Map<string, HostOrcaUpdateOwner>()
 // Restart-impact reads per computer in use; goes with its owner.
 const impactReads = new WeakMap<HostOrcaUpdateOwner, number>()
+// Updater status reads per computer in use: the newest one started so far, and the newest shown.
+const snapshotReads = new WeakMap<HostOrcaUpdateOwner, { started: number; shown: number }>()
+
+/** Numbers a status read, so a slower older one can't replace what a newer one already showed. */
+function startSnapshotRead(owner: HostOrcaUpdateOwner): number {
+  const reads = snapshotReads.get(owner) ?? { started: 0, shown: 0 }
+  reads.started += 1
+  snapshotReads.set(owner, reads)
+  return reads.started
+}
+
+function showSnapshot(
+  hostId: string,
+  owner: HostOrcaUpdateOwner,
+  readNumber: number,
+  snapshot: RemoteServerUpdaterSnapshot
+): void {
+  const reads = snapshotReads.get(owner)
+  if (!reads || readNumber <= reads.shown) {
+    return
+  }
+  reads.shown = readNumber
+  // Reopening Edit computer on an unchanged computer publishes nothing.
+  write(
+    hostId,
+    (update) => (sameSnapshot(update.snapshot, snapshot) ? update : { ...update, snapshot }),
+    owner
+  )
+}
 
 function ownerOf(hostId: string): HostOrcaUpdateOwner {
   let owner = owners.get(hostId)
@@ -90,81 +114,12 @@ function write(
 
 const read = (hostId: string): HostOrcaUpdate => hosts.get(hostId) ?? EMPTY
 
-function connectedClient(connections: RpcClientContextValue, hostId: string): RpcClient {
-  const client = connections.getAllClients().find((entry) => entry.hostId === hostId)?.client
-  if (!client) {
-    throw new Error('host_not_connected')
-  }
-  return client
-}
-
-async function readSnapshot(
-  client: RpcClient,
-  timeoutMs: number
-): Promise<RemoteServerUpdaterSnapshot> {
-  // A restart drops the socket; the read waits for the reconnect inside its own budget.
-  const reply = await updaterStatusRead.request(client, undefined, {
-    timeoutMs,
-    budgetSpansConnect: true
-  })
-  return updaterStatusRead.interpret(reply)
-}
-
-function stageTransport(
-  connections: RpcClientContextValue,
-  hostId: string,
-  owner: HostOrcaUpdateOwner
-): RemoteServerUpdateStageTransport {
-  const client = () => connectedClient(connections, hostId)
-  let last: { snapshot: RemoteServerUpdaterSnapshot; at: number } | null = null
-  return {
-    getRuntimeStatus: async (_id, timeoutMs, options) => {
-      const live = client()
-      // The restart wait asks for the new process now, not after the reconnect backoff.
-      if (options?.force && live.getState() !== 'connected') {
-        live.notifyForeground('focus')
-      }
-      const snapshot = await readSnapshot(live, timeoutMs ?? STATUS_READ_TIMEOUT_MS)
-      last = { snapshot, at: Date.now() }
-      return { runtimeId: snapshot.runtimeId, appVersion: snapshot.appVersion }
-    },
-    getUpdaterStatus: (_id, timeoutMs) =>
-      last && Date.now() - last.at < SAME_TICK_MS
-        ? Promise.resolve(last.snapshot)
-        : readSnapshot(client(), timeoutMs ?? STATUS_READ_TIMEOUT_MS),
-    check: async (_id, options) =>
-      updaterCheck.interpret(await updaterCheck.request(client(), options)),
-    download: async () => updaterDownload.interpret(await updaterDownload.request(client())),
-    install: async () => updaterInstall.interpret(await updaterInstall.request(client())),
-    // A removed computer ends the stage at its next tick instead of polling out its deadline.
-    wait: (milliseconds) =>
-      new Promise((resolve, reject) =>
-        setTimeout(
-          () => (owners.get(hostId) === owner ? resolve() : reject(new Error('host_removed'))),
-          milliseconds
-        )
-      ),
-    // The host words its own updater failures; other codes are worded by the sheet.
-    describeError: (error) =>
-      error instanceof RemoteServerUpdaterStatusError
-        ? error.status.message
-        : error instanceof Error
-          ? error.message
-          : String(error)
-  }
-}
-
 /** Reads where the computer's updater stands, as Edit computer opens; never starts a check there. */
 export async function readHostOrcaUpdate(client: RpcClient, hostId: string): Promise<void> {
   const owner = ownerOf(hostId)
+  const readNumber = startSnapshotRead(owner)
   try {
-    const snapshot = await readSnapshot(client, STATUS_READ_TIMEOUT_MS)
-    // Reopening Edit computer on an unchanged computer publishes nothing.
-    write(
-      hostId,
-      (update) => (sameSnapshot(update.snapshot, snapshot) ? update : { ...update, snapshot }),
-      owner
-    )
+    showSnapshot(hostId, owner, readNumber, await readSnapshot(client, STATUS_READ_TIMEOUT_MS))
   } catch {
     // An older host or a dropped read keeps the last answer; the row then shows the version alone.
   }
@@ -204,7 +159,7 @@ async function runStage(
   connections.acquire(hostId, holder)
   write(hostId, (update) => ({ ...update, busy: true }), owner)
   try {
-    return await stage(stageTransport(connections, hostId, owner))
+    return await stage(stageTransport(connections, hostId, () => owners.get(hostId) === owner))
   } finally {
     connections.release(hostId, holder)
     write(hostId, (update) => ({ ...update, busy: false }), owner)
@@ -235,10 +190,10 @@ export async function downloadHostOrcaUpdate(
   const downloaded = await runStage(connections, hostId, async (transport) => {
     // Another client may have started or finished the download since the screen read it.
     let snapshot = known
+    const readNumber = startSnapshotRead(owner)
     try {
       snapshot = await transport.getUpdaterStatus(hostId, STATUS_READ_TIMEOUT_MS)
-      const fresh = snapshot
-      write(hostId, (update) => ({ ...update, snapshot: fresh }), owner)
+      showSnapshot(hostId, owner, readNumber, snapshot)
     } catch {
       // The stage itself reports a computer it can't reach.
     }
@@ -307,6 +262,18 @@ export async function restartHostOrcaUpdate(
     })
   )
   if (updated?.phase === 'updated') {
+    // The verified version stands even if the read below fails: the old offer is gone with the old
+    // process, and only a fresh status may offer a newer one.
+    const verified = startSnapshotRead(owner)
+    const before = read(hostId).snapshot
+    if (before && updated.currentVersion) {
+      showSnapshot(hostId, owner, verified, {
+        ...before,
+        appVersion: updated.currentVersion,
+        runtimeId: updated.runtimeId ?? before.runtimeId,
+        status: { state: 'idle' }
+      })
+    }
     const client = connections.getAllClients().find((item) => item.hostId === hostId)?.client
     if (client) {
       void readHostOrcaUpdate(client, hostId)
@@ -322,10 +289,29 @@ export function forgetHostOrcaUpdate(hostId: string): void {
   }
 }
 
-/** Forgets a finished or failed update once its sheet closes; a running one keeps going. */
+/** Forgets a finished update once its sheet closes (by this phone, or found current); a running one keeps going. */
 export function settleHostOrcaUpdate(hostId: string): void {
+  const { busy, entry, snapshot } = read(hostId)
+  if (busy || !entry || (entry.phase !== 'updated' && entry.phase !== 'current')) {
+    return
+  }
+  const owner = ownerOf(hostId)
+  // The version the stage verified outlives the entry, until a fresh status read replaces it.
+  if (snapshot && entry.currentVersion && entry.currentVersion !== snapshot.appVersion) {
+    showSnapshot(hostId, owner, startSnapshotRead(owner), {
+      ...snapshot,
+      appVersion: entry.currentVersion,
+      runtimeId: entry.runtimeId ?? snapshot.runtimeId,
+      status: { state: 'idle' }
+    })
+  }
+  write(hostId, (update) => ({ ...update, entry: null, impact: null }), owner)
+}
+
+/** Drops a failed update whose version the computer has since reached, so a newer offer starts fresh. */
+export function discardHostOrcaUpdate(hostId: string): void {
   write(hostId, (update) =>
-    update.busy || !update.entry || update.entry.phase !== 'updated'
+    update.busy || update.entry?.phase !== 'failed'
       ? update
       : { ...update, entry: null, impact: null }
   )
