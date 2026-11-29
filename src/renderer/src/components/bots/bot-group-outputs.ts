@@ -60,21 +60,19 @@ function messageFiles(message: NativeChatMessage): readonly FileReference[] {
       addPath(route.pathText)
     }
   }
-  function visit(node: Root | RootContent): void {
+  function visit(node: Root | RootContent, inferPaths = true): void {
     if (node.type === 'link' || node.type === 'image' || node.type === 'definition') {
       addDestination(node.url)
-      return
-    }
-    if (node.type === 'inlineCode') {
+    } else if (inferPaths && node.type === 'inlineCode') {
       addPath(node.value, true)
-    } else if (node.type === 'text') {
+    } else if (inferPaths && node.type === 'text') {
       for (const link of extractTerminalFileLinks(node.value)) {
         addPath(link.pathText, true)
       }
     }
     if ('children' in node) {
       for (const child of node.children) {
-        visit(child)
+        visit(child, inferPaths && node.type !== 'link' && node.type !== 'linkReference')
       }
     }
   }

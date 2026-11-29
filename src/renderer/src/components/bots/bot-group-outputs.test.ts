@@ -99,6 +99,21 @@ describe('bot group outputs', () => {
     ])
   })
 
+  it('discovers images inside links without inferring files from link labels', () => {
+    const rows = new BotGroupTranscriptRows()
+    rows.set('design', [
+      message(
+        'linked',
+        'assistant',
+        '[![preview](outputs/preview.png)](https://example.org) [outputs/label.pdf](https://example.org)',
+        25
+      )
+    ])
+    expect(collectBotGroupOutputs(rows.read(), turns).map(({ name }) => name)).toEqual([
+      'preview.png'
+    ])
+  })
+
   it('updates the sidebar when a visible turn adds or removes outputs', () => {
     const rows = new BotGroupTranscriptRows()
     const observed: number[] = []
