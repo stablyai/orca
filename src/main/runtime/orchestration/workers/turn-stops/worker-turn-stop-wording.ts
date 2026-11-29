@@ -3,6 +3,7 @@ import { replaceDispatchCapabilities } from '../../terminal-authority/views/work
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { describeCoordinatorAnswer, describeHelperHold } from './worker-approval-text'
 import type { WorkerTurnStop, WorkerTurnStopReason } from './worker-turn-stop-report'
+import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
 
 // One screenful: enough to show the agent's last words or error banner without flooding the inbox.
 const LAST_OUTPUT_MAX_CHARS = 2_000
@@ -60,11 +61,17 @@ export function redactFailure(text: string): string {
 
 /** Times are UTC: the coordinator may read them on another machine's clock. */
 function describeUsageLimitNextStep(
-  limit: { resetsAt?: number; continuesAt?: number; continues?: boolean } | undefined,
+  limit: UsageLimitFacts | undefined,
   context: StopContext
 ): string[] {
   const at = (ms: number) => new Date(ms).toISOString()
   const move = `stop the worker with your Orca CLI's \`orchestration worker-stop --dispatch ${context.dispatchId}\` and retry the task on another agent with \`orchestration worker-start --task ${context.taskId} --retry-of ${context.dispatchId} --agent <other>\``
+  if (limit?.stalledSince !== undefined) {
+    return [
+      `Orca has not been able to continue this worker since ${at(limit.stalledSince)}; it is still on the usage limit${limit.resetsAt !== undefined ? ` (the limit reported a reset at ${at(limit.resetsAt)})` : ''}. Stop and retry it on another agent, or wait. To retry, ${move}.`,
+      'This is the last message about this limit: if you wait, arm your own check.'
+    ]
+  }
   if (limit?.continues) {
     const when =
       limit.continuesAt !== undefined

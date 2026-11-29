@@ -33,6 +33,11 @@ import {
   reportChatWorkerProviderDeath
 } from './chat-worker-provider-death'
 import { observeChatWorkerWorking } from './chat-worker-turn-stops'
+import {
+  ChatWorkerUsageLimitStalls,
+  USAGE_LIMIT_STALL_MARGIN_MS,
+  USAGE_LIMIT_UNKNOWN_RESET_STALL_MS
+} from './chat-worker-usage-limit-stall'
 
 const SESSION = testOrcaSessionId('7e3b9d15-2c4a-4f86-a0b1-5c9e2d7f3b64')
 const HANDLE = mintStructuredWorkerHandle()
@@ -83,7 +88,38 @@ async function startWorker({
   })
   database.markWorkerDispatchReady(dispatch.id)
 
-  const deps = { getDb: () => database, notify: () => {}, isWaitingForMail: () => false }
+  const clock = { now: NOW }
+  const timers: { run: () => void; at: number }[] = []
+  const deps = {
+    getDb: () => database,
+    notify: () => {},
+    isWaitingForMail: () => false,
+    armUsageLimitStall: (dispatchId: string) => stalls.arm(dispatchId)
+  }
+  // A new instance is a restart: no timer outlives it.
+  const restartStalls = () =>
+    new ChatWorkerUsageLimitStalls({
+      ...deps,
+      now: () => clock.now,
+      setTimer: (run, delayMs) => {
+        const timer = { run, at: clock.now + delayMs }
+        timers.push(timer)
+        return { cancel: () => void timers.splice(timers.indexOf(timer), 1) }
+      }
+    })
+  let stalls = restartStalls()
+  const advanceTo = (at: number) => {
+    clock.now = at
+    for (const timer of timers.filter((t) => t.at <= at)) {
+      timers.splice(timers.indexOf(timer), 1)
+      timer.run()
+    }
+  }
+  const restart = () => {
+    timers.length = 0
+    stalls = restartStalls()
+    stalls.arm(dispatch.id)
+  }
   const reports: Promise<void>[] = []
   const current = await createQueuedMessageTestRig({
     sessionId: SESSION,
@@ -149,7 +185,10 @@ async function startWorker({
   const reportExit = () => current.host.handleAdapterEvent(exit)
   const endTimeline = () =>
     timeline.apply([{ type: 'session.ended', verdict: { state: 'interrupted', completedAt: NOW } }])
-  const finishAtUsageLimit = async (turn = 'work') => {
+  const finishAtUsageLimit = async (
+    turn = 'work',
+    usageLimit: { resetsAt?: number } = { resetsAt: NOW + 60_000 }
+  ) => {
     timeline.apply([
       ...(turn === 'work' ? [] : [{ type: 'turn.open' as const, turn, at: NOW }]),
       {
@@ -159,9 +198,7 @@ async function startWorker({
         body: {
           kind: 'status',
           ...agentSessionFailureWords(
-            agentSessionFailureFact('usageLimitReached', {
-              usageLimit: { resetsAt: NOW + 60_000 }
-            }),
+            agentSessionFailureFact('usageLimitReached', { usageLimit }),
             { surface: 'row' }
           )
         }
@@ -232,7 +269,9 @@ async function startWorker({
     reportExit,
     resume,
     lifetime,
-    exit
+    exit,
+    advanceTo,
+    restart
   }
 }
 
@@ -349,6 +388,71 @@ it('escalates a usage limit once while Orca keeps continuing the worker, and aga
   expect(reports).toHaveLength(2)
   expect(reports[1]).toMatchObject({ failureKind: 'usageLimitReached', resetsAt })
   expect(reports[1]).not.toHaveProperty('orcaContinues')
+})
+
+// Invariant: a coordinator whose worker Orca promised to continue is woken again within a bounded
+// time if the hold never lifts, exactly once per limit, across a restart too.
+it('wakes the coordinator once when a usage-limit hold outlasts the continue Orca promised', async () => {
+  const worker = await startWorker({ autoContinue: { enabled: true } })
+  await worker.finishAtUsageLimit()
+  // Orca's continue meets the same limit again: quiet, and the promise still stands.
+  observeChatWorkerWorking(SESSION, worker.deps)
+  await worker.finishAtUsageLimit('continued')
+  const due = NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS
+  worker.advanceTo(due - 1)
+  expect(await worker.readReports()).toHaveLength(1)
+
+  worker.advanceTo(due)
+  const reports = await worker.readReports()
+  expect(reports).toHaveLength(2)
+  expect(reports[1]).toMatchObject({
+    failureKind: 'usageLimitReached',
+    resetsAt: new Date(NOW + 60_000).toISOString()
+  })
+  expect(reports[1]).toHaveProperty('stalledSince')
+  expect(reports[1]).not.toHaveProperty('orcaContinues')
+
+  // After a restart, and on a later repeat limit, it is never sent again.
+  worker.restart()
+  worker.advanceTo(due + 60 * 60_000)
+  observeChatWorkerWorking(SESSION, worker.deps)
+  await worker.finishAtUsageLimit('again')
+  worker.restart()
+  worker.advanceTo(due + 2 * 60 * 60_000)
+  expect(await worker.readReports()).toHaveLength(2)
+})
+
+it('sends no stall wake when the worker resumes before the deadline', async () => {
+  const worker = await startWorker({ autoContinue: { enabled: true } })
+  await worker.finishAtUsageLimit()
+  observeChatWorkerWorking(SESSION, worker.deps)
+  worker.advanceTo(NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS + 60 * 60_000)
+  worker.restart()
+  expect(await worker.readReports()).toHaveLength(1)
+})
+
+it('re-arms a stall deadline the restart found still pending, and wakes once when it passes', async () => {
+  const worker = await startWorker({ autoContinue: { enabled: true } })
+  await worker.finishAtUsageLimit()
+  // The app went down before the deadline; the restarted app arms it from its records.
+  worker.restart()
+  worker.advanceTo(NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS)
+  expect(await worker.readReports()).toHaveLength(2)
+})
+
+it('bounds the wake for a usage limit with no reset time', async () => {
+  const worker = await startWorker({ autoContinue: { enabled: true } })
+  const before = Date.now()
+  // Its deadline counts from when the limit was reported, on the real clock.
+  worker.advanceTo(before)
+  await worker.finishAtUsageLimit('work', {})
+  const [first] = await worker.readReports()
+  expect(first).toMatchObject({ failureKind: 'usageLimitReached', orcaContinues: true })
+  expect(first).not.toHaveProperty('continuesAt')
+  worker.advanceTo(before + USAGE_LIMIT_UNKNOWN_RESET_STALL_MS - 60_000)
+  expect(await worker.readReports()).toHaveLength(1)
+  worker.advanceTo(Date.now() + USAGE_LIMIT_UNKNOWN_RESET_STALL_MS)
+  expect(await worker.readReports()).toHaveLength(2)
 })
 
 it('fails the Dispatch and tells the coordinator once when a person closes a running chat worker', async () => {

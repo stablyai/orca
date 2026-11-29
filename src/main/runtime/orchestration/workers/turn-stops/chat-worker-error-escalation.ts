@@ -57,23 +57,25 @@ function movedOnSince(db: OrchestrationDb, dispatchId: string, seen: number | un
   return now !== null && now.generation !== seen && !now.fence?.startsWith(REQUEST_FENCE)
 }
 
-/** This Dispatch's latest mail to its coordinator is its usage-limit escalation, and the worker
+export type UsageLimitReport = { id: string; createdAt: string; payload: Record<string, unknown> }
+
+/** This Dispatch's latest mail to its coordinator, when it is a usage-limit escalation and the worker
  *  was sent nothing since: no new work met the limit. */
-function lastReportWasUsageLimit(
+export function lastUsageLimitReport(
   db: OrchestrationDb,
   dispatch: DispatchContextRow,
   from: string
-): boolean {
+): UsageLimitReport | null {
   const row = db.db
     .prepare(
-      `SELECT sequence,
+      `SELECT id, sequence, created_at, payload,
          CASE WHEN json_valid(payload) THEN json_extract(payload, '$.failureKind') END AS kind,
          CASE WHEN json_valid(payload) THEN json_extract(payload, '$.dispatchId') END AS dispatch
          FROM messages WHERE to_handle = ? AND from_handle = ? ORDER BY sequence DESC LIMIT 1`
     )
     .get(dispatchReportMailbox(db, dispatch), from)
   if (row?.kind !== 'usageLimitReached' || row.dispatch !== dispatch.id) {
-    return false
+    return null
   }
   const sentSince = db.db
     .prepare(
@@ -82,6 +84,8 @@ function lastReportWasUsageLimit(
     // A background task's wake is no new work.
     .get(`dispatch:${dispatch.id}`, row.sequence, BACKGROUND_WAKE_SENDER)
   return sentSince === undefined
+    ? { id: String(row.id), createdAt: String(row.created_at), payload: JSON.parse(row.payload) }
+    : null
 }
 
 /** Capture authority synchronously; notification bookkeeping never rejects a committed write. */
@@ -139,7 +143,7 @@ export async function escalateChatWorkerError(
           legacyReportId: escalationId(dispatch.id, request),
           // The limit was the worker's last news and Orca still continues it: no news. Safe for any
           // turn because coordinator mail waits behind a usage-limited turn (readFailedTurnHold).
-          ...(limit?.continues && lastReportWasUsageLimit(db, dispatch, from)
+          ...(limit?.continues && lastUsageLimitReport(db, dispatch, from)
             ? { unreported: true as const }
             : {}),
           rest: {
@@ -172,6 +176,9 @@ export async function escalateChatWorkerError(
         },
         deps
       )
+      if (limit?.continues) {
+        deps.armUsageLimitStall?.(dispatch.id)
+      }
     }
   } catch (error) {
     console.warn('[orchestration] chat worker error escalation failed', request.sessionId, error)
