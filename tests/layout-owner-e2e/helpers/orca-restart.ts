@@ -6,9 +6,7 @@ import {
   type Page,
   type TestInfo
 } from '@stablyai/playwright-test'
-import { execSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { runProcess } from '@orca/process-host'
@@ -17,8 +15,15 @@ export { launchOwnedBrowserForE2E } from './browser-sidecar-launch'
 import { getE2ECompletedOnboardingProfile } from './e2e-completed-onboarding-profile'
 import { getOrcaElectronLaunchArgs } from './electron-launch-args'
 import { expectAppTookLayoutOwner } from './layout-owner-build'
+import {
+  runWithOracleCleanCheck,
+  watchPageForLayoutCacheOracle,
+  type PageOracleWatcher
+} from './layout-cache-oracle-e2e'
 import { forwardElectronProcessLogs } from './orca-app'
 import { closeHoldingMainStartedPanes } from './main-started-pane-spawn-oracle'
+import { isValidGitRepo } from './seeded-test-repo'
+import { reserveRestartRuntimeWsPort } from './restart-runtime-ws-port'
 import { retryTransientMainEvaluate } from './electron-main-evaluate-retry'
 import { cleanupE2EDaemons, closeElectronAppForE2E } from './electron-process-shutdown'
 import {
@@ -48,22 +53,6 @@ async function delay(ms: number): Promise<void> {
   return new Promise((resolve) => {
     const timeout = setTimeout<[]>(resolve, ms)
     timeout.unref?.()
-  })
-}
-
-async function reserveRestartRuntimeWsPort(): Promise<number> {
-  const server = createServer()
-  return new Promise<number>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address()
-      if (!address || typeof address === 'string') {
-        server.close()
-        reject(new Error('Restart fixture could not reserve a runtime WebSocket port'))
-        return
-      }
-      server.close((error) => (error ? reject(error) : resolve(address.port)))
-    })
   })
 }
 
@@ -115,6 +104,7 @@ export function createRestartSession(
   const headful = shouldLaunchHeadful(testInfo)
   const homeIsolation = createRestartLaunchIsolation(userDataDir, headful, extraEnv)
   let runtimeWsPort: number | null = null
+  const oracleWatchers = new WeakMap<ElectronApplication, PageOracleWatcher>()
 
   // Seed completed onboarding on both launches so first-run overlays cannot obscure persistence failures.
   writeFileSync(
@@ -171,6 +161,7 @@ export function createRestartSession(
       assertElectronResolvedIsolatedHome(resolvedHome, homeIsolation)
       await options?.beforeFirstWindow?.(app)
       const page = await app.firstWindow({ timeout: 120_000 })
+      oracleWatchers.set(app, watchPageForLayoutCacheOracle(page))
       await page.waitForLoadState('domcontentloaded')
       await expectAppTookLayoutOwner(app, { ...homeIsolation.env, ...options?.extraEnv }, page)
       await page.waitForFunction(() => Boolean(window.__store), null, { timeout: 30_000 })
@@ -181,8 +172,16 @@ export function createRestartSession(
     }
   }
 
-  const close = (app: ElectronApplication): Promise<void> =>
-    closeHoldingMainStartedPanes(app, () => closeElectronAppForE2E(app))
+  const takeOracleWatcher = (app?: ElectronApplication): PageOracleWatcher | undefined => {
+    const watcher = app ? oracleWatchers.get(app) : undefined
+    if (app) {
+      oracleWatchers.delete(app)
+    }
+    return watcher
+  }
+
+  const close = async (app: ElectronApplication): Promise<void> =>
+    runWithOracleCleanCheck(takeOracleWatcher(app), () => closeHoldingMainStartedPanes(app))
 
   // Startup refusals exit before a renderer exists; capture their output from process creation.
   const launchUntilExit = async (executablePath: string): Promise<ProcessResult> => {
@@ -202,19 +201,19 @@ export function createRestartSession(
     })
   }
 
-  const dispose = async (app?: ElectronApplication): Promise<void> => {
-    const daemons = { cleanupDaemonsForUserDataDir: userDataDir }
-    await (app
-      ? closeHoldingMainStartedPanes(app, () => closeElectronAppForE2E(app, daemons))
-      : cleanupE2EDaemons(userDataDir))
-    if (process.env.ORCA_E2E_PRESERVE_RESTART_PROFILE === '1') {
-      console.log(`[e2e] Preserved restart profile at ${userDataDir}`)
-      return
-    }
-    if (existsSync(userDataDir)) {
-      await removeProfileDir(userDataDir)
-    }
-  }
+  const dispose = async (app?: ElectronApplication): Promise<void> =>
+    runWithOracleCleanCheck(takeOracleWatcher(app), async () => {
+      await (app
+        ? closeHoldingMainStartedPanes(app, { cleanupDaemonsForUserDataDir: userDataDir })
+        : cleanupE2EDaemons(userDataDir))
+      if (process.env.ORCA_E2E_PRESERVE_RESTART_PROFILE === '1') {
+        console.log(`[e2e] Preserved restart profile at ${userDataDir}`)
+        return
+      }
+      if (existsSync(userDataDir)) {
+        await removeProfileDir(userDataDir)
+      }
+    })
 
   return { userDataDir, seedCodexResumeRollout, launch, launchUntilExit, close, dispose }
 }
@@ -319,22 +318,5 @@ export async function readRestartRendererState<T>(read: () => Promise<T>): Promi
       return null
     }
     throw error
-  }
-}
-
-function isValidGitRepo(repoPath: string): boolean {
-  if (!repoPath || !existsSync(repoPath)) {
-    return false
-  }
-  try {
-    return (
-      execSync('git rev-parse --is-inside-work-tree', {
-        cwd: repoPath,
-        stdio: 'pipe',
-        encoding: 'utf8'
-      }).trim() === 'true'
-    )
-  } catch {
-    return false
   }
 }

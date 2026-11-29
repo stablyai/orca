@@ -14,6 +14,7 @@ import { withMainTabOrder } from '../../session-tabs/layout/main-session-tab-ord
 import { TerminalSurfaceIndex, type MainTerminalSurfaces } from './terminal-surface-index'
 import { composeMainTerminalSurfaces } from './main-terminal-surface-compose'
 import { MainOwnedSessionRows } from './main-owned-session-rows'
+import { verifyScheduledMainSurfaces } from './terminal-surface-oracle'
 
 class MainSurfacePublisher {
   private readonly index: TerminalSurfaceIndex
@@ -230,6 +231,17 @@ class MainSurfacePublisher {
         this.refreshOwnedRows(also)
       }
       this.republish({ force })
+      if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+        verifyScheduledMainSurfaces({
+          refresh,
+          alsoCount: also.size,
+          force,
+          verifyOwnedRows: (ctx) => this.ownedRows.verifyAll(ctx),
+          readyPublisher: this.host.readyGraphPublisher() !== null,
+          installed: this.installed,
+          freshSurfaces: () => this.index.surfaces()
+        })
+      }
     })
   }
 }

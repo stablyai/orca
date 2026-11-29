@@ -1,5 +1,6 @@
 // Switch-on lane oracle: a window never starts a terminal in a pane main started for one of its tabs.
 import type { ElectronApplication } from '@stablyai/playwright-test'
+import { closeElectronAppForE2E } from './electron-process-shutdown'
 
 declare global {
   var __mainStartedPanes: Set<string> | undefined
@@ -112,9 +113,9 @@ export async function readMainStartedPaneOracle(app: ElectronApplication): Promi
 /** Closes the app, then fails if its window started a terminal in a pane main started. */
 export async function closeHoldingMainStartedPanes(
   app: ElectronApplication,
-  close: () => Promise<void>
+  options?: Parameters<typeof closeElectronAppForE2E>[1]
 ): Promise<void> {
   const assertMainStartedPanes = await readMainStartedPaneOracle(app)
-  await close()
+  await closeElectronAppForE2E(app, options)
   assertMainStartedPanes()
 }

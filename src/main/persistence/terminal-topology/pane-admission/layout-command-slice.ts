@@ -15,6 +15,7 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 import type { PartitionHeldLayout } from '../../loading-store/workspace-sessions/held-layouts'
 import { patchSlicedSession } from './pane-admission-change'
 import { loadPaneCommandSlice, type PaneCommandIds } from './pane-admission-slice-load'
+import { isReplayingFullSlicedOracle, noteSliceUsedForOracle } from './sliced-command-load-oracle'
 
 function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
   const { workspace } = command
@@ -97,14 +98,22 @@ export function loadLayoutCommand(
   command: LayoutCommand,
   context: WorkspaceLayoutLoadContext
 ): { loaded: LoadedWorkspaceLayout; sliced: boolean } {
+  const forceFull =
+    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+    isReplayingFullSlicedOracle()
   // A lone chooser's workspace has no saved record for a slice to name; others' slices never load one.
   const ids =
-    ORCA_LAYOUT_OWNER_IS_MAIN && !context.emptyGroupKeys?.().includes(command.workspace)
+    ORCA_LAYOUT_OWNER_IS_MAIN &&
+    !forceFull &&
+    !context.emptyGroupKeys?.().includes(command.workspace)
       ? layoutCommandSliceIds(command)
       : null
   const slice = ids
     ? loadPaneCommandSlice(hostId, session, ids, { ...context, emptyGroupKeys: () => [] })
     : null
+  if ((import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') && slice) {
+    noteSliceUsedForOracle()
+  }
   return slice
     ? { loaded: slice.loaded, sliced: true }
     : { loaded: loadWorkspaceLayoutWithoutReport(hostId, session, context), sliced: false }

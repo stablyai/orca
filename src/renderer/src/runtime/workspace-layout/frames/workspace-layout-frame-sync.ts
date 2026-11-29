@@ -26,12 +26,15 @@ import { heldTabGroupFocus } from '../intents/held-tab-group-follow'
 import { shownContentRekeyPatch } from '../intents/layout-owner-content-rekeys'
 import { provideLayoutFrameWorkspaces } from './layout-frame-workspaces'
 import {
+  collectFlushCandidates,
+  markWorkspacesShown,
+  markWorkspacesUnshown,
   noteWorkspaceLayoutFrame,
   pendingWorkspaceChanges,
   syncUnshownKeys,
   type PendingWorkspaceChanges
 } from './workspace-layout-frame-pending'
-import { layoutFrameApplyObserver } from '../testing/workspace-layout-frame-apply-observer'
+import { notifyLayoutFrameApplied } from '../testing/workspace-layout-frame-apply-observer'
 import { createRemovedWorkspaces } from './workspace-layout-frame-removed'
 import {
   provideLayoutFrameTerminalPanes,
@@ -93,7 +96,7 @@ export function openWorkspaceLayoutFrameSync(
   }
 
   // Pane trees show at once; only a tab the window's own pane command holds waits.
-  const showPaneTrees = (state: AppState): void => {
+  const showPaneTrees = (state: AppState): Partial<AppState> => {
     const shownTrees = terminalLayoutsWithFramePaneTrees(
       state.terminalLayoutsByTabId,
       cache,
@@ -101,7 +104,9 @@ export function openWorkspaceLayoutFrameSync(
       source.draws(state)
     )
     paneTreeKeys = shownTrees.waiting
-    show(terminalLayoutsPatch(state, shownTrees.layouts))
+    const treePatch = terminalLayoutsPatch(state, shownTrees.layouts)
+    show(treePatch)
+    return treePatch
   }
 
   const flush = (): void => {
@@ -121,7 +126,7 @@ export function openWorkspaceLayoutFrameSync(
     const workspaceBuilt: string[] = []
     const rebound = new Map<string, ReadonlySet<string>>()
     const titleUpdates: TerminalTabTitleUpdate[] = []
-    const candidates = new Set<string>([...pending.keys(), ...unshown])
+    const candidates = collectFlushCandidates(cache, shown, unshown, pending)
     for (const key of candidates) {
       const layout = cache[key]
       if (!layout) {
@@ -176,33 +181,30 @@ export function openWorkspaceLayoutFrameSync(
     showFramePaneStarts(store, changed, cache, paneStartsShown)
     // Run after the apply check: the focus is the user's selection, not the frame's.
     const followHeldTabs = heldTabGroupFocus(base, store, builtKeys, holds.held)
-    for (const key of builtKeys) {
-      if (!cache[key]) {
-        continue
-      }
-      shown.add(key)
-      unshown.delete(key)
-      // Against the store, not the frame: a held tab's tree may lag the pane trees drawn since.
-      paneTreeKeys.add(key)
-    }
+    markWorkspacesShown(cache, shown, unshown, paneTreeKeys, builtKeys)
     // Closed-stream cache is frozen: draw local command answers now; other changes wait for reopened snapshot.
     if (!streamOpen) {
       followHeldTabs()
       return
     }
-    if (paneTreeKeys.size > 0) {
-      showPaneTrees(store.getState())
-    }
-    layoutFrameApplyObserver()?.({
+    const treePatch = paneTreeKeys.size > 0 ? showPaneTrees(store.getState()) : {}
+    const selectTakenMovedTabs = (nextState: AppState) =>
+      withMovedTabsSelected(nextState, selectionsTaken)
+    notifyLayoutFrameApplied({
       before: base,
       after: store.getState(),
+      ...(titleUpdates.length === 0
+        ? { applied: selectTakenMovedTabs({ ...base, ...patch, ...treePatch }) }
+        : {}),
       cache,
       changed,
       fullBuilt,
       workspaceBuilt,
       rowFieldsTaken,
       held: holds.held,
-      selectTakenMovedTabs: (state) => withMovedTabsSelected(state, selectionsTaken)
+      hidesHosted: holds.hidesHosted,
+      bindsRows: holds.bindsRows,
+      selectTakenMovedTabs
     })
     followHeldTabs()
   }
@@ -292,12 +294,7 @@ export function openWorkspaceLayoutFrameSync(
       syncUnshownKeys(cache, shown, unshown)
     },
     redraw: (keys) => {
-      for (const key of keys) {
-        shown.delete(key)
-        if (key in cache) {
-          unshown.add(key)
-        }
-      }
+      markWorkspacesUnshown(cache, shown, unshown, keys)
       if (streamOpen) {
         scheduleFlush()
       }

@@ -4,6 +4,7 @@ import type {
   RuntimePtyWorktreeRecord
 } from '../records/runtime-terminal-state-records'
 import {
+  copyOwnedSyncedTab,
   sameHandleRecord,
   type TerminalHandleRecord,
   type PtyIncarnationHandleRecord
@@ -194,11 +195,7 @@ export class TerminalIdentitySource {
 
   replaceTabs(inputs: readonly RuntimeSyncedTab[]): void {
     this.tabRecords = new Map(
-      inputs.map((tab) => {
-        const owned = this.ownedTabs.get(tab) ?? structuredClone(tab)
-        this.ownedTabs.set(tab, owned)
-        return [tab.tabId, owned]
-      })
+      inputs.map((tab) => [tab.tabId, copyOwnedSyncedTab(this.ownedTabs, tab, inputs.length)])
     )
     this.changed()
   }

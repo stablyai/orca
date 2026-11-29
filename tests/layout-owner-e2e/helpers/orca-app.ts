@@ -1,4 +1,3 @@
-import { closeHoldingMainStartedPanes } from './main-started-pane-spawn-oracle'
 // Give each test an isolated Electron profile and fixture repo; globalSetup builds the E2E output first.
 
 import {
@@ -13,9 +12,11 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { closeElectronAppForE2E } from './electron-process-shutdown'
+import { closeHoldingMainStartedPanes } from './main-started-pane-spawn-oracle'
 import { recordElectronShutdownTiming } from './electron-shutdown-timing'
 import { getOrcaElectronLaunchArgs } from './electron-launch-args'
 import { expectAppTookLayoutOwner } from './layout-owner-build'
+import { watchPageForLayoutCacheOracle } from './layout-cache-oracle-e2e'
 import { retryTransientMainEvaluate } from './electron-main-evaluate-retry'
 import { getE2ECompletedOnboardingProfile } from './e2e-completed-onboarding-profile'
 import {
@@ -204,9 +205,7 @@ export const test = base.extend<OrcaTestFixtures, OrcaWorkerFixtures>({
     }
     await provideFixture(app)
     // Await process-tree shutdown; Playwright close may settle before Electron/PTy descendants exit.
-    await closeHoldingMainStartedPanes(app, () =>
-      closeElectronAppForE2E(app, { cleanupDaemonsForUserDataDir: userDataDir })
-    )
+    await closeHoldingMainStartedPanes(app, { cleanupDaemonsForUserDataDir: userDataDir })
     await removeUserDataDirAfterShutdown(userDataDir)
   },
 
@@ -227,6 +226,7 @@ export const test = base.extend<OrcaTestFixtures, OrcaWorkerFixtures>({
   ) => {
     // Allow the full budget for first-window creation on cold isolated profiles.
     const page = await electronApp.firstWindow({ timeout: 120_000 })
+    const oracleWatcher = watchPageForLayoutCacheOracle(page)
     await page.waitForLoadState('domcontentloaded')
 
     await page.waitForFunction(() => Boolean(window.__store), null, { timeout: 30_000 })
@@ -238,6 +238,7 @@ export const test = base.extend<OrcaTestFixtures, OrcaWorkerFixtures>({
         { timeout: 30_000 }
       )
       await provideFixture(page)
+      await oracleWatcher.assertClean()
       return
     }
 
@@ -349,6 +350,7 @@ export const test = base.extend<OrcaTestFixtures, OrcaWorkerFixtures>({
     })
 
     await provideFixture(page)
+    await oracleWatcher.assertClean()
   },
 
   orcaPage: async ({ sharedPage }, provideFixture) => {
