@@ -14,6 +14,7 @@ import {
   gitlabMergeRequestCommentWrite
 } from './mobile-task-item-comment-operations'
 import { githubReviewerRequest } from './mobile-task-item-state-operations'
+import { writeGiteaComment } from '../providers/gitea/mobile-gitea-item-writes'
 import {
   isCommentSendUnconfirmed,
   useMobileTaskCommentSendOutcome
@@ -69,7 +70,10 @@ export function useMobileTasksHostedCommentReviewActions<
   } = useMobileTaskCommentSendOutcome(model)
   const addHostedItemComment = useCallback(
     async (
-      item: Extract<TaskItem, { provider: 'github' }> | Extract<TaskItem, { provider: 'gitlab' }>
+      item:
+        | Extract<TaskItem, { provider: 'github' }>
+        | Extract<TaskItem, { provider: 'gitlab' }>
+        | Extract<TaskItem, { provider: 'gitea' }>
     ): Promise<void> => {
       if (!client) {
         return
@@ -88,46 +92,51 @@ export function useMobileTasksHostedCommentReviewActions<
       const clearDraft = () =>
         setItemCommentDraft((current) => (current.trim() === body ? '' : current))
       try {
-        const written =
-          item.provider === 'github'
-            ? githubIssueCommentWrite.interpret(
-                await githubIssueCommentWrite.request(
-                  client,
-                  {
-                    repo: `id:${item.source.repoId}`,
-                    number: item.source.number,
-                    body,
-                    type: item.source.type,
-                    prRepo: requireGitHubTaskTarget(item.source).repository
-                  },
-                  { timeoutMs: 30_000 }
-                )
-              )
-            : item.source.type === 'mr'
-              ? gitlabMergeRequestCommentWrite.interpret(
-                  await gitlabMergeRequestCommentWrite.request(
-                    client,
-                    {
-                      repo: `id:${item.source.repoId}`,
-                      iid: item.source.number,
-                      body,
-                      projectRef: item.source.projectRef
-                    },
-                    { timeoutMs: 30_000 }
-                  )
-                )
-              : gitlabIssueCommentWrite.interpret(
-                  await gitlabIssueCommentWrite.request(
+        if (item.provider === 'gitea') {
+          await writeGiteaComment(client, item, body)
+        }
+        const written: { ok?: boolean; error?: string; comment?: DetailComment } =
+          item.provider === 'gitea'
+            ? { ok: true }
+            : item.provider === 'github'
+              ? githubIssueCommentWrite.interpret(
+                  await githubIssueCommentWrite.request(
                     client,
                     {
                       repo: `id:${item.source.repoId}`,
                       number: item.source.number,
                       body,
-                      projectRef: item.source.projectRef
+                      type: item.source.type,
+                      prRepo: requireGitHubTaskTarget(item.source).repository
                     },
                     { timeoutMs: 30_000 }
                   )
                 )
+              : item.source.type === 'mr'
+                ? gitlabMergeRequestCommentWrite.interpret(
+                    await gitlabMergeRequestCommentWrite.request(
+                      client,
+                      {
+                        repo: `id:${item.source.repoId}`,
+                        iid: item.source.number,
+                        body,
+                        projectRef: item.source.projectRef
+                      },
+                      { timeoutMs: 30_000 }
+                    )
+                  )
+                : gitlabIssueCommentWrite.interpret(
+                    await gitlabIssueCommentWrite.request(
+                      client,
+                      {
+                        repo: `id:${item.source.repoId}`,
+                        number: item.source.number,
+                        body,
+                        projectRef: item.source.projectRef
+                      },
+                      { timeoutMs: 30_000 }
+                    )
+                  )
         if (written.ok === false) {
           throw new Error(written.error ?? 'Failed to add comment')
         }
@@ -147,7 +156,10 @@ export function useMobileTasksHostedCommentReviewActions<
           ((item.provider === 'github' &&
             current.provider === 'github' &&
             current.targetKey === githubTaskKey(item.source)) ||
-            (item.provider === 'gitlab' && current.provider === 'gitlab'))
+            (item.provider === 'gitlab' && current.provider === 'gitlab') ||
+            (item.provider === 'gitea' &&
+              current.provider === 'gitea' &&
+              current.targetKey === item.key))
             ? { ...current, comments: [...current.comments, comment] }
             : current
         )

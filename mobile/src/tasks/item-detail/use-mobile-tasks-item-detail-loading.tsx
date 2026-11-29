@@ -8,6 +8,10 @@ import type { ProviderCheckSummary } from '../../../../src/shared/github/pull-re
 import type { GitLabWorkItem } from '../mobile-tasks-provider-detail-types'
 import type { ItemDetailMetadataEffectsModel } from './use-mobile-tasks-item-detail-metadata-effects'
 import { fetchJiraIssueDetail } from '../providers/jira/mobile-jira-task-source'
+import {
+  readGiteaItemDetail,
+  withFreshGiteaState
+} from '../providers/gitea/mobile-gitea-item-detail'
 import { createJiraTask, createLinearTask } from './mobile-tasks-item-mapping'
 import type { HostedReviewDecision } from '../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
 import { buildGitLabCheckSummary } from '../hosted-review/gitlab-check-summary'
@@ -56,6 +60,7 @@ export type ItemDetailLoadingInput = Pick<
   | 'setDetailPayload'
   | 'setItems'
   | 'tasksSupported'
+  | 'giteaItemDetailSupported'
 >
 
 export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingInput>(
@@ -71,11 +76,17 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     setDetailLoading,
     setDetailPayload,
     setItems,
-    tasksSupported
+    tasksSupported,
+    giteaItemDetailSupported
   } = model
   useEffect(() => {
-    // Gitea has no phone detail read yet; its rows open the workspace form instead.
-    if (!tasksSupported || !actionItem || !client || actionItem.provider === 'gitea') {
+    // Older hosts have no Gitea detail read for phones; their Gitea rows open the workspace form.
+    if (
+      !tasksSupported ||
+      !actionItem ||
+      !client ||
+      (actionItem.provider === 'gitea' && !giteaItemDetailSupported)
+    ) {
       setDetailPayload(null)
       setDetailLoading(false)
       setDetailError('')
@@ -208,6 +219,27 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
         return
       }
 
+      if (actionItem.provider === 'gitea') {
+        const { payload, fresh } = await readGiteaItemDetail(client, actionItem)
+        if (!stale) {
+          setDetailPayload(payload)
+          hydrateActionItem((current) =>
+            current?.provider === 'gitea' && current.key === actionItem.key
+              ? withFreshGiteaState(current, fresh)
+              : current
+          )
+          setItems((current) => {
+            const next = current.map((candidate) =>
+              candidate.provider === 'gitea' && candidate.key === actionItem.key
+                ? withFreshGiteaState(candidate, fresh)
+                : candidate
+            )
+            return next.some((candidate, index) => candidate !== current[index]) ? next : current
+          })
+        }
+        return
+      }
+
       if (actionItem.provider === 'jira') {
         const { issue, comments } = await fetchJiraIssueDetail(client, {
           key: actionItem.source.key,
@@ -311,6 +343,6 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     return () => {
       stale = true
     }
-  }, [actionItem, client, detailRefreshSeq, tasksSupported])
+  }, [actionItem, client, detailRefreshSeq, tasksSupported, giteaItemDetailSupported])
   return model
 }

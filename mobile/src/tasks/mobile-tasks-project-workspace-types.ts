@@ -91,7 +91,10 @@ export type PendingProjectGitHubMerge = {
 export type PendingHostedStateChange =
   | {
       source: 'task'
-      item: Extract<TaskItem, { provider: 'github' }> | Extract<TaskItem, { provider: 'gitlab' }>
+      item:
+        | Extract<TaskItem, { provider: 'github' }>
+        | Extract<TaskItem, { provider: 'gitlab' }>
+        | Extract<TaskItem, { provider: 'gitea' }>
       nextState: 'open' | 'opened' | 'closed'
     }
   | {

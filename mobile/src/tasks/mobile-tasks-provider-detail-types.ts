@@ -262,6 +262,16 @@ export type DetailPayload =
       }[]
     }
   | {
+      provider: 'gitea'
+      // The task key the read was for, so a late write result never lands on another item.
+      targetKey: string
+      body: string
+      comments: DetailComment[]
+      labels: string[]
+      assignees: string[]
+      checks: GitHubDetailCheck[]
+    }
+  | {
       provider: 'linear'
       description: string
       comments: DetailComment[]
