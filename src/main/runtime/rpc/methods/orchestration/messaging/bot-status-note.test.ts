@@ -240,6 +240,62 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     ).toMatchObject({ answer: 'done: PR #42 is ready' })
   })
 
+  // Wakes of the asker's chat for the mail with this id: the asker gets a new turn for it.
+  const wakesOf = (handle: string) =>
+    vi.mocked(mail.runtime.notifyMessageArrived).mock.calls.filter(([to]) => to === handle).length
+  const outcomeOf = (messageId: string) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these context fields.
+    BOT_REQUEST_OUTCOME_METHOD.handler({ messageId }, {
+      runtime: mail.runtime,
+      caller: { kind: 'desktop' }
+    } as unknown as RpcContext)
+  // The first reply Orca stored to that ask: where it went and which thread it is on.
+  const replyTo = (askId: string) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: both columns are TEXT.
+    mail.db.db
+      .prepare('SELECT to_handle, thread_id FROM messages WHERE reply_to = ? ORDER BY sequence')
+      .get(askId) as { to_handle: string; thread_id: string }
+
+  it('keeps two open asks apart: a refusal names its own ask, and each closes only on its own result', async () => {
+    const question = await mail.sent(RANGER_THREAD, { to: 'bot:Docs', type: 'question', body: 'q' })
+    const handoff = await mail.sent(RANGER_THREAD, { to: 'bot:Docs', type: 'handoff', body: 'h' })
+    await mail.reply(DOCS_CHAT, { id: question.message.id, body: 'yes, Windows too' })
+    const qReply = replyTo(question.message.id)
+    const asker = qReply.to_handle
+    expect(qReply.thread_id).toBe(question.message.id)
+    expect(mail.db.getBotRequestOutcome(handoff.message.id)).toBeNull()
+    expect(outcomeOf(handoff.message.id)).toMatchObject({ outcome: null, answer: null })
+
+    // The refusal names the open handoff it would answer, never the answered question's thread.
+    await expect(
+      mail.send(DOCS_CHAT, { to: 'bot:Ranger', type: 'status', subject: 'done' })
+    ).rejects.toThrow(`reply --id ${handoff.message.id}`)
+
+    const wakes = wakesOf(asker)
+    await mail.reply(DOCS_CHAT, { id: handoff.message.id, body: 'done: PR #42' })
+    expect(wakesOf(asker)).toBe(wakes + 1)
+    expect(outcomeOf(question.message.id)).toMatchObject({ answer: 'yes, Windows too' })
+    expect(outcomeOf(handoff.message.id)).toMatchObject({
+      outcome: 'answered',
+      answer: 'done: PR #42'
+    })
+  })
+
+  it('a result sent twice: the first wakes the asker, the outcome is recorded once, and the card shows one result', async () => {
+    const asked = await mail.sent(RANGER_THREAD, { to: 'bot:Docs', type: 'handoff', body: 'h' })
+    await mail.reply(DOCS_CHAT, { id: asked.message.id, body: 'done: PR #42' })
+    const asker = replyTo(asked.message.id).to_handle
+    expect(wakesOf(asker)).toBe(1)
+    expect(mail.db.getBotRequestOutcome(asked.message.id)).toBe('answered')
+
+    await mail.reply(DOCS_CHAT, { id: asked.message.id, body: 'done: PR #42' })
+    expect(mail.db.getBotRequestOutcome(asked.message.id)).toBe('answered')
+    expect(outcomeOf(asked.message.id)).toMatchObject({
+      outcome: 'answered',
+      answer: 'done: PR #42'
+    })
+  })
+
   it('a reply to a question still wakes the asker', async () => {
     const asked = await mail.sent(RANGER_THREAD, { to: 'bot:Docs', type: 'question', body: 'b' })
     await mail.reply(DOCS_CHAT, { id: asked.message.id, body: 'yes' })
