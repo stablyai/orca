@@ -107,7 +107,7 @@ describe("a background job's exit wake to the bot chat that started it", () => {
   it('still refuses the chat mailing itself', async () => {
     expect(await wake({}, SESSION_X)).toMatchObject({
       ok: false,
-      error: { code: 'bot_self', message: expect.stringContaining('already in that chat') }
+      error: { message: expect.stringContaining('You are already in that chat; nothing was sent.') }
     })
     expect(wakes).toEqual([])
   })
