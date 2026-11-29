@@ -157,7 +157,35 @@ function GiteaPrFileDiffContent({
   )
 }
 
+// Large PRs list up to 1,000 files; each diff reads two blobs and builds a Monaco editor only once near view.
+function useNearViewport(): [React.RefObject<HTMLDivElement | null>, boolean] {
+  const ref = useRef<HTMLDivElement | null>(null)
+  const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined')
+  useEffect(() => {
+    const node = ref.current
+    if (near || !node) {
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setNear(true)
+          observer.disconnect()
+        }
+      },
+      { rootMargin: '400px 0px' }
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [near])
+  return [ref, near]
+}
+
 export function GiteaPrFileDiff(props: GiteaPrFileDiffProps): React.JSX.Element {
+  const [ref, near] = useNearViewport()
+  if (!near) {
+    return <div ref={ref} className="h-[452px] rounded-md border border-border/50" />
+  }
   return (
     <GiteaPrFileDiffContent
       key={`${props.file.path}:${props.baseSha}:${props.headSha}:${JSON.stringify(props.scope)}`}
