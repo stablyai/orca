@@ -48,11 +48,6 @@ import {
   useNewWorktreeDrawerNavigation
 } from './use-new-worktree-drawer-navigation'
 import { useNewWorkspaceAddProject } from './use-new-workspace-add-project'
-import {
-  AddProjectView,
-  addProjectViewBusy,
-  addProjectViewFills
-} from '../../../project-admission/AddProjectView'
 import type { ExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 
@@ -329,13 +324,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         hasRepos={repos.length > 0}
         loadError={loadError}
         onRetryLoad={retryLoad}
-        addView={
-          isAddProjectView(navigation.formContentView) ? (
-            <AddProjectView flow={addProject.flow} />
-          ) : null
-        }
-        addViewFills={addProjectViewFills(addProject.flow.page)}
-        addViewBusy={addProjectViewBusy(addProject.flow)}
+        addFlow={isAddProjectView(navigation.formContentView) ? addProject.flow : null}
         onAddProject={addProject.available ? (way) => addProject.open(way, 'form') : null}
         project={selectedProject}
         runTarget={selectedRunTarget}

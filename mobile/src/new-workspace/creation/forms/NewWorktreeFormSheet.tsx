@@ -1,4 +1,9 @@
-import type { ReactNode } from 'react'
+import type { AddProjectFlow } from '../../../project-admission/use-add-project-flow'
+import {
+  AddProjectView,
+  addProjectViewBusy,
+  addProjectViewFills
+} from '../../../project-admission/AddProjectView'
 import { Text, View } from 'react-native'
 import { FolderGit2 } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -39,12 +44,8 @@ export function NewWorktreeFormSheet(props: {
   hasRepos: boolean
   loadError: string | null
   onRetryLoad: () => void
-  /** An Add project view shown in this drawer in place of the form (one drawer, never a sheet over it). */
-  addView: ReactNode | null
-  /** The add view fills the drawer (the folder browser), as bot import's drawer does. */
-  addViewFills: boolean
-  /** An add or create is being sent: the drawer can't be swiped away. */
-  addViewBusy: boolean
+  /** Add project, shown in this drawer in place of the form (one drawer, never a sheet over it). */
+  addFlow: AddProjectFlow<undefined> | null
   /** Set when this computer takes new projects from the phone: the empty state offers the ways. */
   onAddProject: ((way: AddProjectWay) => void) | null
   project: Selection | null
@@ -82,17 +83,23 @@ export function NewWorktreeFormSheet(props: {
   onWaitForSetupChange: (wait: boolean) => void
   onCreate: () => void
 }) {
+  const fills = props.addFlow !== null && addProjectViewFills(props.addFlow.page)
   return (
     <BottomDrawer
       visible={props.visible}
       interactive={props.interactive}
       onClose={props.onClose}
-      dismissible={!props.addViewBusy}
-      fillAvailable={props.addViewFills}
-      contentScrollable={!props.addViewFills}
-      dragContentToDismiss={!props.addViewFills}
+      dismissible={!(props.addFlow && addProjectViewBusy(props.addFlow))}
+      // The folder browser fills the drawer, as bot import's does.
+      fillAvailable={fills}
+      contentScrollable={!fills}
+      dragContentToDismiss={!fills}
     >
-      {props.addView ?? <NewWorktreeFormContent {...props} />}
+      {props.addFlow ? (
+        <AddProjectView flow={props.addFlow} />
+      ) : (
+        <NewWorktreeFormContent {...props} />
+      )}
     </BottomDrawer>
   )
 }
