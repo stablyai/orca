@@ -14,13 +14,20 @@ type Props = {
   title: string
   // Rendered when the user flips to "Source" (the existing syntax view).
   renderSource: () => React.ReactNode
+  initialMode?: MobilePreviewMode
   /** Shown above the drawing, e.g. a save failure the Source view would otherwise only show. */
   notice?: React.ReactNode
 }
 
-export function MobileSvgPreview({ markup, title, renderSource, notice }: Props) {
+export function MobileSvgPreview({
+  markup,
+  title,
+  renderSource,
+  initialMode = 'preview',
+  notice
+}: Props) {
   const t = useMobileTranslation()
-  const [mode, setMode] = useState<MobilePreviewMode>('preview')
+  const [mode, setMode] = useState(initialMode)
   const uri = useMemo(() => svgMarkupDataUri(markup), [markup])
   const size = useMemo(() => readSvgIntrinsicSize(markup), [markup])
   // Key the failure by source so an edited file retries without an effect reset.

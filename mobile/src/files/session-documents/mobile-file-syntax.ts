@@ -33,7 +33,7 @@ type LowlightNode = {
 }
 
 const lowlight = createLowlight(common)
-const MAX_FILE_HIGHLIGHT_CHARS = 48_000
+export const MOBILE_FILE_HIGHLIGHT_CHARS = 48_000
 const MAX_FILE_HIGHLIGHT_SEGMENTS = 3_000
 const MAX_DIFF_HIGHLIGHT_CHARS = 24_000
 const MAX_DIFF_HIGHLIGHT_LINES = 500
@@ -70,7 +70,7 @@ export function resolveMobileSyntaxLanguage(filePath: string, preferredLanguage?
 export function highlightMobileCode(
   code: string,
   language: string,
-  maxHighlightChars = MAX_FILE_HIGHLIGHT_CHARS,
+  maxHighlightChars = MOBILE_FILE_HIGHLIGHT_CHARS,
   maxHighlightSegments = MAX_FILE_HIGHLIGHT_SEGMENTS
 ): { segments: MobileSyntaxSegment[]; highlighted: boolean } {
   if (code.length === 0) {
@@ -126,7 +126,7 @@ export function highlightMobileDiffLines<TLine extends { text: string }>(
     const result = highlightMobileCode(
       line.text,
       language,
-      Math.min(MAX_FILE_HIGHLIGHT_CHARS, 8_000),
+      Math.min(MOBILE_FILE_HIGHLIGHT_CHARS, 8_000),
       MAX_DIFF_LINE_HIGHLIGHT_SEGMENTS
     )
     if (
