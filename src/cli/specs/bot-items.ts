@@ -17,7 +17,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     hidden: true,
     summary: 'Track a deliverable or a decision for your owner as an item',
     usage:
-      'orca bot item add --title <text> [--description <markdown>] [--done-means <text>] [--status planned|in-progress] [--link <ref>]... [--for bot:<name>] [--chat <id>] [--json]',
+      'kairo bot item add --title <text> [--description <markdown>] [--done-means <text>] [--status planned|in-progress] [--link <ref>]... [--for bot:<name>] [--chat <id>] [--json]',
     allowedFlags: [
       ...WRITE_FLAGS,
       'title',
@@ -33,7 +33,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     repeatableFlags: ['link'],
     notes: [
       ...ITEM_NOTES,
-      'Before adding an item about a PR, issue or thread, run `orca bot item list --link <it>`; if one already covers it, update that item.',
+      'Before adding an item about a PR, issue or thread, run `kairo bot item list --link <it>`; if one already covers it, update that item.',
       'For work already underway, --link its workers (dispatch:<ctx_id>) and its PR by full URL when known; workers started later with `worker-start --item <n>` link themselves.',
       '--for bot:<name> makes the item for another bot, in its Home Chat or --chat; --chat alone makes it in another of your own chats. Either is sent as a request, carrying whom your turn is for, and a refused request makes no item.'
     ]
@@ -43,7 +43,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     hidden: true,
     summary: "Change an item's title, description, done-means or status",
     usage:
-      'orca bot item set <id> [--expected-version <n>] [--title <text>] [--description <markdown>] [--done-means <text>] [--status planned|in-progress|waiting|needs-you|done|canceled] [--comment <text> [--file <path>]...] [--ask <question> [--option <label>[ | <detail>]]... [--recommended <n>] [--multi]]... [--note <why>] [--reason <why>] [--json]',
+      'kairo bot item set <id> [--expected-version <n>] [--title <text>] [--description <markdown>] [--done-means <text>] [--status planned|in-progress|waiting|needs-you|done|canceled] [--comment <text> [--file <path>]...] [--ask <question> [--option <label>[ | <detail>]]... [--recommended <n>] [--multi]]... [--note <why>] [--reason <why>] [--json]',
     repeatableFlags: ['ask', 'option', 'recommended', 'file'],
     booleanFlags: [...BOT_ITEM_ASK_BOOLEAN_FLAGS],
     allowedFlags: [
@@ -71,7 +71,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['id'],
     notes: [
       ...ITEM_NOTES,
-      'Use --expected-version with the Version from `orca bot item show` when acting on an item you read. If it changed, read it again and decide whether the update still applies.',
+      'Use --expected-version with the Version from `kairo bot item show` when acting on an item you read. If it changed, read it again and decide whether the update still applies.',
       'Needs you is one normal comment for your owner: --status needs-you --comment "<context>" --ask "<question>" --option "<choice>" --option "<choice>" [--recommended <n>], e.g. --status needs-you --comment "The reviewer is out until Monday." --ask "Merge without the review?" --option "Merge now" --option "Wait for Monday" --recommended 2. --comment is the context, --ask the question line under it (one line under 140 characters, ending in ?), and each --option a quick-reply button under that question ("<label> | <detail>" adds a hint). One decision per --ask; several --ask in one set are fine, each with its own options, and each waits for its own answer. --multi lets your owner pick several options of that question (on the phone, in one reply; on desktop, one at a time). A Tip after the write means it posted but may be hard to read. --status needs-you with only --comment, or nothing, is fine.',
       'Your owner answers with a quick reply or in their own words, as a normal comment; it comes in your mail and moves the item to In progress. A new set of questions replaces any earlier ones still unanswered, so include an earlier question again only if it still matters.',
       '--status waiting needs --note "<what it waits on>": one line, up to 200 characters, naming what will wake you (a wait, a reminder or auto-continue), e.g. --note "CI on #47193; a wait wakes me". Workers you start, reviewers included, are your own work: In progress, not Waiting; starting or linking one moves it back, and comments keep it Waiting. Waiting is only for what none of your workers is doing: CI with no worker on it, a deploy, a teammate\'s review or reply, a usage reset. Waiting on your owner is Needs you.',
@@ -83,7 +83,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     path: ['bot', 'item', 'comment'],
     hidden: true,
     summary: 'Add what your owner would want to read later to an item',
-    usage: 'orca bot item comment <id> --text <text> [--file <path>]... [--json]',
+    usage: 'kairo bot item comment <id> --text <text> [--file <path>]... [--json]',
     allowedFlags: [...WRITE_FLAGS, 'id', 'text', 'text-file', 'file'],
     repeatableFlags: ['file'],
     positionalArgs: ['id'],
@@ -97,7 +97,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     path: ['bot', 'item', 'done'],
     hidden: true,
     summary: 'Close an item whose done-means is met',
-    usage: 'orca bot item done <id> [--note <text>] [--json]',
+    usage: 'kairo bot item done <id> [--note <text>] [--json]',
     allowedFlags: [...WRITE_FLAGS, 'id', 'note', 'note-file'],
     positionalArgs: ['id'],
     notes: ITEM_NOTES
@@ -106,7 +106,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     path: ['bot', 'item', 'cancel'],
     hidden: true,
     summary: 'Close an item that was dropped, with the reason',
-    usage: 'orca bot item cancel <id> --reason <text> [--json]',
+    usage: 'kairo bot item cancel <id> --reason <text> [--json]',
     allowedFlags: [...WRITE_FLAGS, 'id', 'reason', 'reason-file'],
     positionalArgs: ['id'],
     notes: ITEM_NOTES
@@ -115,7 +115,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     path: ['bot', 'item', 'link'],
     hidden: true,
     summary: 'Link workers, PRs, URLs or files to an item',
-    usage: 'orca bot item link <id> <ref>... [--json]',
+    usage: 'kairo bot item link <id> <ref>... [--json]',
     allowedFlags: [...WRITE_FLAGS, 'id', 'ref'],
     repeatableFlags: ['ref'],
     positionalArgs: ['id', 'ref'],
@@ -130,7 +130,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     hidden: true,
     summary: "List a bot's items, newest change first",
     usage:
-      'orca bot item list [--bot <name>] [--status <s>[,<s>]] [--all] [--chat <id>|--here] [--link <ref>] [--limit <n>] [--cursor <c>] [--json]',
+      'kairo bot item list [--bot <name>] [--status <s>[,<s>]] [--all] [--chat <id>|--here] [--link <ref>] [--limit <n>] [--cursor <c>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'bot',
@@ -152,7 +152,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     path: ['bot', 'item', 'show'],
     hidden: true,
     summary: 'Show one item and its activity',
-    usage: 'orca bot item show <id> [--after <eventId>] [--json]',
+    usage: 'kairo bot item show <id> [--after <eventId>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'after'],
     positionalArgs: ['id'],
     notes: ['--after e41 prints only the events after e41; each update you get names its event.']

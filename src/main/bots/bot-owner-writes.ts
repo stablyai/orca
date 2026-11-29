@@ -1,10 +1,12 @@
-// What Orca adds to a write a bot makes as its owner (orca linear): the redirect away from the place that
+// What Orca adds to a write a bot makes as its owner (kairo linear): the redirect away from the place that
 // woke the run, and who asked when that wasn't the owner. Read from Orca's own record of the turn.
 import type { Bot } from '../../shared/bot-types'
+import { CLI_COMMAND_NAME } from '../../shared/app-lifecycle/identity/product-identity'
 import { turnActsForOwner, type BotActingTurn, type BotWakingPlace } from './bot-request-asker'
 
 export const WAKING_PLACE_REFUSAL =
-  'That\'s where you were woken: answer there with `orca bot reply --text "..."` (your final message is posted there too). Labels, assignees and status there are fine with orca linear.'
+  `That's where you were woken: answer there with \`${CLI_COMMAND_NAME} bot reply --text "..."\` ` +
+  `(your final message is posted there too). Labels, assignees and status there are fine with ${CLI_COMMAND_NAME} linear.`
 
 /** The bot's turn, as a write it makes as its owner needs it; null outside a bot's chat. */
 export type BotWriteTurn = { bot: Pick<Bot, 'name'>; turn: BotActingTurn; inConversation: boolean }

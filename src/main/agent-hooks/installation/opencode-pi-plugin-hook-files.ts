@@ -19,10 +19,10 @@ export type PluginHookRemoval = PluginHookFiles & { error: string | null }
 
 type Locations = { homeDir?: string; openCodeConfigDir?: string }
 
-// Every generated OpenCode plugin reads Orca's hook endpoint variables.
-const OPENCODE_MARKER = 'ORCA_AGENT_HOOK_'
-const PI_MARKER = '@orca-managed-pi-extension'
-const OPENCODE_PLUGIN_FILES = [ORCA_OPENCODE_PLUGIN_FILE, 'orca-opencode2-status.js']
+// Kairo-owned plugin files carry a distinct marker, never the shared hook env names.
+const OPENCODE_MARKER = '@kairo-managed-opencode-plugin'
+const PI_MARKER = '@kairo-managed-pi-extension'
+const OPENCODE_PLUGIN_FILES = [ORCA_OPENCODE_PLUGIN_FILE, 'kairo-opencode2-status.js']
 const PI_EXTENSION_FILES = [
   ORCA_PI_EXTENSION_FILE,
   ORCA_PI_PREFILL_EXTENSION_FILE,

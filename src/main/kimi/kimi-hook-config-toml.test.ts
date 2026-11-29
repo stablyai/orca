@@ -6,10 +6,10 @@ import {
 } from './kimi-hook-config-toml'
 
 const COMMAND =
-  "if [ -x '/home/u/.orca/agent-hooks/kimi-hook.sh' ]; then /bin/sh '/home/u/.orca/agent-hooks/kimi-hook.sh'; fi"
+  "if [ -x '/home/u/.kairo/agent-hooks/kairo-kimi-hook.sh' ]; then /bin/sh '/home/u/.kairo/agent-hooks/kairo-kimi-hook.sh'; fi"
 const isManaged = (command: string | undefined): boolean =>
-  typeof command === 'string' && command.includes('agent-hooks/kimi-hook.sh')
-const START_MARKER = '# >>> orca-managed-kimi-hooks (managed by Orca; do not edit) >>>'
+  typeof command === 'string' && command.includes('agent-hooks/kairo-kimi-hook.sh')
+const START_MARKER = '# >>> kairo-managed-kimi-hooks (managed by Kairo; do not edit) >>>'
 
 function install(configText: string): string {
   const next = applyManagedKimiHooks(configText, COMMAND, isManaged)
@@ -21,7 +21,7 @@ function install(configText: string): string {
 
 /** Drops only the `# <<< ... <<<` line, the hand-edit that orphans the block. */
 function deleteEndMarker(text: string): string {
-  return text.replace(/\r?\n# <<< orca-managed-kimi-hooks <<<(?=\r?\n|$)/, '')
+  return text.replace(/\r?\n# <<< kairo-managed-kimi-hooks <<<(?=\r?\n|$)/, '')
 }
 
 // #18861: an orphaned start marker used to make every following byte "managed".
@@ -48,7 +48,7 @@ describe('orphaned managed block ownership (#18861)', () => {
     expect(text).toContain('command = "node my-own-hook.mjs"')
     expect(text).toContain('default_model = "x"')
     expect(text).not.toContain(START_MARKER)
-    expect(text).not.toContain('agent-hooks/kimi-hook.sh')
+    expect(text).not.toContain('agent-hooks/kairo-kimi-hook.sh')
   })
 
   it('reclaims a genuinely managed orphan table but stops at the first user line', () => {
@@ -116,7 +116,7 @@ describe('CRLF configs', () => {
     const { text, changed } = removeManagedKimiHooks(orphaned, isManaged)
     expect(changed).toBe(true)
     expect(text).toContain('api_key = "sk-secret"')
-    expect(text).not.toContain('agent-hooks/kimi-hook.sh')
+    expect(text).not.toContain('agent-hooks/kairo-kimi-hook.sh')
     expect(text).not.toMatch(/[^\r]\n/)
   })
 })

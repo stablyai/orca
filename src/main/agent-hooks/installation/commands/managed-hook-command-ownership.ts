@@ -27,9 +27,9 @@ const POWERSHELL_ENV_ASSIGNMENT = /^\$env:[A-Za-z_][A-Za-z0-9_]*\s*=\s*'(?:[^']|
 const POWERSHELL_TEST_PATH_BRANCH =
   /^if\s*\(\s*Test-Path\s+-LiteralPath\s+'((?:[^']|'')+)'\s+-PathType\s+Leaf\s*\)\s*\{\s*&\s*'((?:[^']|'')+)';\s*exit\s+\$LASTEXITCODE\s*\}(.*)$/i
 const POWERSHELL_RUNTIME_HOME_BRANCH =
-  /^\$homePath\s*=\s*\$env:HOME\s+-replace\s+'\^\/\(\[A-Za-z\]\)\/',\s*'\$1:\/';\s*\$scriptPath\s*=\s*Join-Path\s+\$homePath\s+'\.orca\\agent-hooks\\([^'\\]+)';\s*if\s*\(\s*Test-Path\s+-LiteralPath\s+\$scriptPath\s+-PathType\s+Leaf\s*\)\s*\{\s*&\s*\$scriptPath;\s*exit\s+\$LASTEXITCODE\s*\}(.*)$/i
+  /^\$homePath\s*=\s*\$env:HOME\s+-replace\s+'\^\/\(\[A-Za-z\]\)\/',\s*'\$1:\/';\s*\$scriptPath\s*=\s*Join-Path\s+\$homePath\s+'\.kairo\\agent-hooks\\([^'\\]+)';\s*if\s*\(\s*Test-Path\s+-LiteralPath\s+\$scriptPath\s+-PathType\s+Leaf\s*\)\s*\{\s*&\s*\$scriptPath;\s*exit\s+\$LASTEXITCODE\s*\}(.*)$/i
 const POSIX_WRAPPER_LEADING_PREFIXES = [
-  /^:\s+orca-agent-hook-form=\d+;\s*/,
+  /^:\s+kairo-agent-hook-form=\d+;\s*/,
   new RegExp(`^${escapeRegExp(HOOK_PARENT_CAPTURE)}`),
   /^\[ -n "\$\{ORCA_PANE_KEY-[^"\r\n]*" \]\s*\|\|\s*exit 0;\s*/
 ]
@@ -44,7 +44,10 @@ function escapeRegExp(value: string): string {
 
 function isManagedScriptPathValue(pathValue: string, scriptNames: ReadonlySet<string>): boolean {
   const normalized = pathValue.replaceAll('\\', '/')
-  const match = normalized.match(/(?:^|\/)agent-hooks\/([^/]+)$/)
+  // Ownership is Kairo's home or Kairo's own script name; an identical Orca command never matches.
+  const match =
+    normalized.match(/(?:^|\/)\.kairo\/agent-hooks\/([^/]+)$/) ??
+    normalized.match(/(?:^|\/)agent-hooks\/(kairo-[^/]+)$/)
   return match !== null && scriptNames.has(match[1])
 }
 
@@ -69,7 +72,7 @@ function isManagedDirectShellCommand(command: string, scriptNames: ReadonlySet<s
 }
 
 function isManagedNativeExecutableCommand(command: string, agentName: string): boolean {
-  const trimmed = command.trim()
+  const trimmed = command.trim().replace(/^if defined KAIRO_AGENT_HOOK\s+/i, '')
   if (!trimmed || SHELL_METACHAR_PATTERN.test(trimmed)) {
     return false
   }
@@ -91,7 +94,11 @@ function isManagedNativeExecutableCommand(command: string, agentName: string): b
     exeToken = trimmed.slice(0, splitIdx)
     rest = trimmed.slice(splitIdx)
   }
-  if (!NATIVE_EXE_SUFFIX.test(exeToken.replaceAll('\\', '/'))) {
+  const normalizedExecutable = exeToken.replaceAll('\\', '/')
+  if (
+    !NATIVE_EXE_SUFFIX.test(normalizedExecutable) ||
+    !/(?:^|\/)\.kairo\/agent-hooks\/kairo-agent-hook\.exe$/i.test(normalizedExecutable)
+  ) {
     return false
   }
   const args = rest.trim().split(/\s+/).filter(Boolean)
@@ -198,7 +205,7 @@ function isOrcaRuntimeHomeWindowsBranch(branch: string, scriptNames: ReadonlySet
   const outer = branch
     .trim()
     .match(
-      /^if\s+\[\s+-f\s+("\$\{HOME-\}\/\.orca\/agent-hooks\/[^"]+")\s+\];\s+then\s+case\s+"\$\{HOME-\}"\s+in\s+[\s\S]+?\)\s+if\s+\[\s+-f\s+"\$\{SYSTEMROOT-\}\/System32\/WindowsPowerShell\/v1\.0\/powershell\.exe"\s+\];\s+then\s+([\s\S]+?);\s+else\s+([\s\S]+?);\s+fi\s+;;\s+\*\)\s+("\$\{HOME-\}\/\.orca\/agent-hooks\/[^"]+")\s+;;\s+esac;\s+else\s+([\s\S]+?);\s+fi$/
+      /^if\s+\[\s+-f\s+("\$\{HOME-\}\/\.kairo\/agent-hooks\/[^"]+")\s+\];\s+then\s+case\s+"\$\{HOME-\}"\s+in\s+[\s\S]+?\)\s+if\s+\[\s+-f\s+"\$\{SYSTEMROOT-\}\/System32\/WindowsPowerShell\/v1\.0\/powershell\.exe"\s+\];\s+then\s+([\s\S]+?);\s+else\s+([\s\S]+?);\s+fi\s+;;\s+\*\)\s+("\$\{HOME-\}\/\.kairo\/agent-hooks\/[^"]+")\s+;;\s+esac;\s+else\s+([\s\S]+?);\s+fi$/
     )
   return (
     outer !== null &&

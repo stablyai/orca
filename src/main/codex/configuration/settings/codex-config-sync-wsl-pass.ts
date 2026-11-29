@@ -104,11 +104,11 @@ function syncGuarded(homes: { runtimeHomePath: string; systemHomePath: string })
 
 const PASS_ATTEMPTS = 3
 
-// The guest's $HOME, Orca's account store and the Windows drive mounts, each also by its real path:
+// The guest's $HOME, Kairo's account store and the Windows drive mounts, each also by its real path:
 // a launch may pass a home already resolved through a link (say the store moved to another disk).
 function allowedRoots(): string[] {
   const home = homedir()
-  const roots = [home, join(home, '.local', 'share', 'orca', 'codex-accounts')]
+  const roots = [home, join(home, '.kairo', 'codex-accounts')]
   try {
     for (const line of readFileSync('/proc/mounts', 'utf-8').split('\n')) {
       const [, mountPoint, type, options = ''] = line.split(' ')

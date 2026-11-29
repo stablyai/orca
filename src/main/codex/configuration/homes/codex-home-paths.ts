@@ -12,6 +12,7 @@ import {
 } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { PRODUCT_NAME } from '../../../../shared/app-lifecycle/identity/product-identity'
 import {
   clearCopiedResourceMarker,
   markCopiedResource,
@@ -75,14 +76,14 @@ export function getOrcaUserDataPath(): string {
   if (process.env.ORCA_USER_DATA_PATH) {
     return process.env.ORCA_USER_DATA_PATH
   }
-  // Offline CLI hooks run outside Electron and must resolve the same userData path.
+  // Offline CLI hooks run outside Electron and must resolve the same Kairo userData path.
   if (process.platform === 'darwin') {
-    return join(homedir(), 'Library', 'Application Support', 'orca')
+    return join(homedir(), 'Library', 'Application Support', PRODUCT_NAME)
   }
   if (process.platform === 'win32') {
-    return join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), 'orca')
+    return join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), PRODUCT_NAME)
   }
-  return join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'orca')
+  return join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), PRODUCT_NAME)
 }
 
 export function syncSystemCodexResourcesIntoManagedHome(managedHomePath?: string): void {

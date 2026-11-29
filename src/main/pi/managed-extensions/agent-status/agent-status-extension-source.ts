@@ -6,7 +6,7 @@ import { getPiAgentStatusRuntimeDetectionSourceLines } from './agent-status-runt
 import { getPiAgentStatusWslCurlSourceLines } from './agent-status-wsl-curl-source'
 import { getPiSubagentSnapshotSourceLines } from './agent-status-subagent-roster-source'
 
-export const ORCA_PI_AGENT_STATUS_EXTENSION_FILE = 'orca-agent-status.ts'
+export const ORCA_PI_AGENT_STATUS_EXTENSION_FILE = 'kairo-agent-status.ts'
 
 /** Self-contained source runs inside Pi-family agents without Orca module imports. */
 export function getPiAgentStatusExtensionSource(kind: PiAgentKind = 'pi'): string {
@@ -157,13 +157,15 @@ export function getPiAgentStatusExtensionSource(kind: PiAgentKind = 'pi'): strin
     '    const code = (err as { code?: string } | null)?.code',
     "    if (err && code !== 'ENOENT' && !warnedBadEndpoint) {",
     '      warnedBadEndpoint = true',
-    "      console.warn('[orca-pi-status] failed to parse endpoint file:', (err as Error).message)",
+    "      console.warn('[kairo-pi-status] failed to parse endpoint file:', (err as Error).message)",
     '    }',
     '    return null',
     '  }',
     '}',
     '',
     'function resolveHookCoords() {',
+    '  // The extension stays installed where both apps load it; it only posts in a Kairo session.',
+    '  if (!process.env.KAIRO_AGENT_HOOK) return {}',
     '  const fileEnv = readEndpointFile() || {}',
     '  return {',
     '    port: fileEnv.ORCA_AGENT_HOOK_PORT || process.env.ORCA_AGENT_HOOK_PORT,',

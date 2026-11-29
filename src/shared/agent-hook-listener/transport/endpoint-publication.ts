@@ -32,6 +32,7 @@ export function writeEndpointFile(
   const tmpPath = join(endpointDir, `.endpoint-${process.pid}-${randomUUID()}.tmp`)
   const prefix = process.platform === 'win32' ? 'set ' : ''
   const valuesToWrite: [string, string][] = [
+    ['KAIRO_AGENT_HOOK', '1'],
     ['ORCA_AGENT_HOOK_PORT', String(fields.port)],
     ['ORCA_AGENT_HOOK_TOKEN', fields.token],
     ['ORCA_AGENT_HOOK_ENV', fields.env],

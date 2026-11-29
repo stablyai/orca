@@ -1,5 +1,5 @@
-export const AMP_PLUGIN_FILE = 'orca-agent-status.ts'
-export const AMP_PLUGIN_MARKER = 'Managed by Orca. Do not edit; changes may be overwritten.'
+export const AMP_PLUGIN_FILE = 'kairo-agent-status.ts'
+export const AMP_PLUGIN_MARKER = 'Managed by Kairo. Do not edit; changes may be overwritten.'
 
 export function getAmpPluginSource(): string {
   return [
@@ -48,6 +48,8 @@ export function getAmpPluginSource(): string {
     '}',
     '',
     'function resolveHookCoords(): HookCoords {',
+    '  // Only a Kairo session publishes this marker; an Orca session makes the plugin inert.',
+    '  if (!process.env.KAIRO_AGENT_HOOK) return {}',
     '  // Re-read endpoints per event because Amp sessions can outlive an Orca restart.',
     '  const fileEnv = readEndpointFile() ?? {}',
     '  return {',

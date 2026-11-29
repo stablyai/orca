@@ -77,8 +77,8 @@ function parseManifest(text: string): Record<string, unknown> {
 
 async function writeAtomically(path: string, content: string | Buffer): Promise<void> {
   await mkdir(dirname(path), { recursive: true })
-  await writeFile(`${path}.orca-tmp`, content)
-  await renameFileWithWindowsRetryAsync(`${path}.orca-tmp`, path)
+  await writeFile(`${path}.kairo-tmp`, content)
+  await renameFileWithWindowsRetryAsync(`${path}.kairo-tmp`, path)
 }
 
 // Why compare first: rewriting identical files would churn mtimes under a loaded extension.

@@ -1,6 +1,7 @@
 // What each side of a bot request reads, worked out from Orca's record of it: who sent it and for whom,
 // how to answer and where the answer appears, and what the sender does when an answer comes back.
 import { CONNECTOR_SOURCE_NAMES } from '../../shared/connectors/external-conversation-link'
+import { CLI_COMMAND_NAME } from '../../shared/app-lifecycle/identity/product-identity'
 import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
 import { slackThreadPostCommand } from '../../shared/bots/bot-item-report-hint'
 import type { BotRequestConversation, BotWakingPlace } from './bot-request-asker'
@@ -122,7 +123,7 @@ export function botRequestOriginLabel(origin: AutomationTriggeredBy): string {
 }
 
 function postCommandOf(link: string): string {
-  const command = slackThreadPostCommand(link, 'orca')
+  const command = slackThreadPostCommand(link, CLI_COMMAND_NAME)
   return command ? ` (${command})` : ''
 }
 
@@ -207,7 +208,8 @@ export function botRequestView(
       next: `Use it in your own work if it bears on it. If it needs nothing from you, stay silent with ${BOT_QUIET_MARKER}.`
     }
   }
-  const reply = (body: string) => `orca orchestration reply --id ${messageId} --body "${body}"`
+  const reply = (body: string) =>
+    `${CLI_COMMAND_NAME} orchestration reply --id ${messageId} --body "${body}"`
   const kind =
     record.purpose === 'handoff'
       ? 'handoff: the job is yours now'
@@ -219,7 +221,7 @@ export function botRequestView(
       for: askers,
       ...originLine(record),
       kind,
-      answer: `orca slack post ${ref} "<your answer>", then ${reply('Posted in the thread.')}`,
+      answer: `${CLI_COMMAND_NAME} slack post ${ref} "<your answer>", then ${reply('Posted in the thread.')}`,
       answerAppears: `the Slack thread where ${askers} asked, as you`,
       ifThePostIsRefused: `${reply('<your answer>')}; ${sender} passes it on`
     }

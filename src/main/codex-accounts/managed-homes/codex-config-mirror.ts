@@ -20,7 +20,7 @@ import { wasWslDistroLastSeenRunningSettled } from '../../wsl/discovery/wsl-back
 import { WSL_UNC_RUNNING_LEASE_MS } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { syncWslCodexConfigInDistro } from '../../codex/configuration/settings/wsl-codex-config-sync'
 
-const WSL_MANAGED_ROOT_MARKER = '/.local/share/orca/codex-accounts/'
+const WSL_MANAGED_ROOT_MARKER = '/.kairo/codex-accounts/'
 
 export type CanonicalCodexConfig = {
   contents: string
@@ -249,7 +249,7 @@ export class CodexConfigMirror {
   }
 }
 
-/** The guest user's ~/.codex for a managed home under its ~/.local/share/orca/codex-accounts. */
+/** The guest user's ~/.codex for a managed home under its ~/.kairo/codex-accounts. */
 function wslSystemCodexHome(linuxManagedHome: string): string | null {
   const markerIndex = linuxManagedHome.indexOf(WSL_MANAGED_ROOT_MARKER)
   return markerIndex === -1 ? null : `${linuxManagedHome.slice(0, markerIndex)}/.codex`

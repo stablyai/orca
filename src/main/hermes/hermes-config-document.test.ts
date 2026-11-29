@@ -24,7 +24,7 @@ const fixture = [
   '    - "zeta" # last alphabetically',
   '    - alpha # first occurrence',
   '    - alpha # duplicate belongs to user',
-  '  disabled: [orca-status, blocked] # disabled choices',
+  '  disabled: [kairo-status, blocked] # disabled choices',
   '  custom: "off" # unrelated plugin setting',
   '# End documentation',
   ''
@@ -40,7 +40,7 @@ describe('Hermes YAML document edits', () => {
     expect(parse(enabled)).toEqual({
       ...parse(initial),
       plugins: {
-        enabled: ['zeta', 'alpha', 'alpha', 'orca-status'],
+        enabled: ['zeta', 'alpha', 'alpha', 'kairo-status'],
         disabled: ['blocked'],
         custom: 'off'
       }
@@ -65,8 +65,8 @@ describe('Hermes YAML document edits', () => {
   })
 
   it.each([
-    '# existing\r\nplugins:\r\n  enabled: [zeta, orca-status, alpha, alpha]\r\n',
-    'plugins: &plugins\n  enabled: [orca-status]\nother: *plugins\n'
+    '# existing\r\nplugins:\r\n  enabled: [zeta, kairo-status, alpha, alpha]\r\n',
+    'plugins: &plugins\n  enabled: [kairo-status]\nother: *plugins\n'
   ])('returns exact bytes for a semantic no-op', (input) => {
     expect(updateConfigContent(input, enablePlugin)).toEqual({ content: input })
   })
@@ -114,7 +114,7 @@ describe('Hermes YAML document edits', () => {
       plugins: { ...parsed.plugins, enabled },
       terminal: { ...parsed.terminal, client_env_passthrough: passthrough }
     })
-    expect(parse(output)).toEqual(withLists(['orca-status'], HERMES_CLIENT_ENV_PASSTHROUGH))
+    expect(parse(output)).toEqual(withLists(['kairo-status'], HERMES_CLIENT_ENV_PASSTHROUGH))
     for (const comment of input.match(/#[^\r\n]*/g) ?? []) {
       expect(output).toContain(comment)
     }
@@ -171,7 +171,7 @@ describe('Hermes YAML document edits', () => {
     const parsed = parse(input)
     expect(parse(output)).toEqual({
       ...parsed,
-      plugins: { ...parsed.plugins, enabled: ['orca-status'] }
+      plugins: { ...parsed.plugins, enabled: ['kairo-status'] }
     })
     for (const comment of input.match(/#[^\r\n]*/g) ?? []) {
       expect(output).toContain(comment)
@@ -184,11 +184,11 @@ describe('Hermes YAML document edits', () => {
   it.each([
     [
       'plugins:\r\n  enabled:\r\n    - other\r\n    # - spare\r\n\r\n\r\nmodel: x\r\n',
-      'plugins:\r\n  enabled:\r\n    - other\r\n    - orca-status\r\n    # - spare\r\n\r\n\r\nmodel: x\r\n'
+      'plugins:\r\n  enabled:\r\n    - other\r\n    - kairo-status\r\n    # - spare\r\n\r\n\r\nmodel: x\r\n'
     ],
     [
       '---\r\n# a\r\n\r\n# b\r\n',
-      '---\r\nplugins:\r\n  enabled:\r\n    - orca-status\r\n# a\r\n\r\n# b\r\n'
+      '---\r\nplugins:\r\n  enabled:\r\n    - kairo-status\r\n# a\r\n\r\n# b\r\n'
     ]
   ])(
     'keeps a CRLF edit free of stray carriage returns when comments follow (%j)',

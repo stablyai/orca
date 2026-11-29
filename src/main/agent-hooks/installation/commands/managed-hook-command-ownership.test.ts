@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createManagedCommandMatcher } from './managed-hook-command-matching'
+import { createManagedCommandMatcher, removeManagedCommands } from './managed-hook-command-matching'
 import { wrapPosixHookCommand } from './posix-hook-command'
 import {
   wrapRuntimeHomeHookCommand,
@@ -23,23 +23,26 @@ import { getPosixManagedCommand as getCopilotPosixManagedCommand } from '../../.
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { quoteStartupArg } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 
-describe('createManagedCommandMatcher ownership across Orca hook builders', () => {
+describe('createManagedCommandMatcher ownership across Kairo hook builders', () => {
   it('matches Codex POSIX and Windows hook commands and keeps real-home planning idempotent', () => {
     const matchesCodex = createManagedCommandMatcher('codex-hook.sh')
     const posixCommand = buildCodexHookCommand(
-      '/Users/dev/.orca/agent-hooks/codex-hook.sh',
+      '/Users/dev/.kairo/agent-hooks/kairo-codex-hook.sh',
       'darwin'
     )
     const windowsBare = buildCodexHookCommand(
-      'C:\\Users\\dev\\.orca\\agent-hooks\\codex-hook.cmd',
+      'C:\\Users\\dev\\.kairo\\agent-hooks\\kairo-codex-hook.cmd',
       'win32'
     )
     const windowsSpaced = buildCodexHookCommand(
-      'C:\\Users\\Jane & Doe\\.orca\\agent-hooks\\codex-hook.cmd',
+      'C:\\Users\\Jane & Doe\\.kairo\\agent-hooks\\kairo-codex-hook.cmd',
       'win32',
       { SystemRoot: 'C:\\Windows' }
     )
 
+    expect(posixCommand).toContain('/.kairo/agent-hooks/kairo-codex-hook.sh')
+    expect(posixCommand).toContain('kairo-agent-hook-form')
+    expect(posixCommand).not.toContain('.orca/agent-hooks')
     expect(matchesCodex(posixCommand)).toBe(true)
     expect(matchesCodex(windowsBare)).toBe(true)
     expect(matchesCodex(windowsSpaced)).toBe(true)
@@ -90,14 +93,14 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
     const matchesCursor = createManagedCommandMatcher('cursor-hook.sh')
     const posixWrapped = `/bin/sh -c ${quoteStartupArg(
       getCursorPosixManagedCommand(
-        '/Users/dev/.orca/agent-hooks/cursor-hook.sh',
+        '/Users/dev/.kairo/agent-hooks/kairo-cursor-hook.sh',
         'beforeSubmitPrompt'
       ),
       'posix'
     )}`
     const windowsPs = wrapWindowsPowerShellEncodedCommand(
       `[Console]::InputEncoding = New-Object System.Text.UTF8Encoding; $OutputEncoding = [Console]::InputEncoding; ${buildWindowsHookPowerShellCommand(
-        'C:\\Users\\Jane Doe\\.orca\\agent-hooks\\cursor-hook.cmd',
+        'C:\\Users\\Jane Doe\\.kairo\\agent-hooks\\kairo-cursor-hook.cmd',
         { ORCA_CURSOR_HOOK_RESPONSE: '{"continue":true}' },
         { fallbackStdout: '{"continue":true}' }
       )}`
@@ -112,19 +115,19 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
     expect(
       matchesCopilot(
         getCopilotPosixManagedCommand(
-          '/Users/dev/.orca/agent-hooks/copilot-hook.sh',
+          '/Users/dev/.kairo/agent-hooks/kairo-copilot-hook.sh',
           'SessionStart'
         )
       )
     ).toBe(true)
     expect(
       matchesCopilot(
-        `${getWindowsSystem32Path('cmd.exe')} /d /c C:/Users/dev/.orca/agent-hooks/copilot-hook.cmd SessionStart`
+        `${getWindowsSystem32Path('cmd.exe')} /d /c C:/Users/dev/.kairo/agent-hooks/kairo-copilot-hook.cmd SessionStart`
       )
     ).toBe(true)
     expect(
       matchesCopilot(
-        wrapWindowsHookCommand('C:\\Users\\Jane Doe\\.orca\\agent-hooks\\copilot-hook.cmd', {
+        wrapWindowsHookCommand('C:\\Users\\Jane Doe\\.kairo\\agent-hooks\\kairo-copilot-hook.cmd', {
           ORCA_COPILOT_HOOK_EVENT: 'SessionStart'
         })
       )
@@ -134,7 +137,7 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
     expect(
       matchesKiro(
         wrapPosixHookCommand(
-          '/Users/dev/.orca/agent-hooks/kiro-hook.sh',
+          '/Users/dev/.kairo/agent-hooks/kairo-kiro-hook.sh',
           {},
           { exitOutsideOrca: true }
         )
@@ -142,20 +145,25 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
     ).toBe(true)
     expect(
       matchesKiro(
-        `if defined ORCA_PANE_KEY ${wrapWindowsBatchHookCommand('C:\\Users\\Jane Doe\\.orca\\agent-hooks\\kiro-hook.cmd')}`
+        `if defined ORCA_PANE_KEY ${wrapWindowsBatchHookCommand('C:\\Users\\Jane Doe\\.kairo\\agent-hooks\\kairo-kiro-hook.cmd')}`
       )
     ).toBe(true)
 
     const matchesClaude = createManagedCommandMatcher('claude-hook.sh')
-    expect(matchesClaude(wrapRuntimeHomeHookCommand('claude-hook'))).toBe(true)
+    const claudeCommand = wrapRuntimeHomeHookCommand('kairo-claude-hook')
+    expect(claudeCommand).toContain('/.kairo/agent-hooks/kairo-claude-hook.sh')
+    expect(claudeCommand).not.toContain('.orca/agent-hooks')
+    expect(matchesClaude(claudeCommand)).toBe(true)
     expect(
-      matchesClaude(wrapRuntimeHomeHookCommand('claude-hook', { neutralJsonWhenMissing: true }))
+      matchesClaude(
+        wrapRuntimeHomeHookCommand('kairo-claude-hook', { neutralJsonWhenMissing: true })
+      )
     ).toBe(true)
-    expect(matchesClaude(wrapRuntimeHomePosixHookCommand('claude-hook'))).toBe(true)
+    expect(matchesClaude(wrapRuntimeHomePosixHookCommand('kairo-claude-hook'))).toBe(true)
 
     const matchesAntigravity = createManagedCommandMatcher('antigravity-hook.sh')
     const agyInner = wrapPosixHookCommand(
-      '/Users/dev/.orca/agent-hooks/antigravity-hook.sh',
+      '/Users/dev/.kairo/agent-hooks/kairo-antigravity-hook.sh',
       { ORCA_ANTIGRAVITY_EVENT: 'pre_tool_use' },
       { fallbackStdout: '{}', stdinMayStayOpen: true }
     )
@@ -164,32 +172,75 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
     ).toBe(true)
   })
 
-  it('rejects composite or user-modified commands referencing Orca hook scripts', () => {
+  it('never claims Orca-owned hook commands', () => {
+    const matchesClaude = createManagedCommandMatcher('claude-hook.sh')
+    expect(
+      matchesClaude(
+        'if [ -n "${ORCA_PANE_KEY-}" ] && [ -f "/Users/dev/.orca/agent-hooks/claude-hook.sh" ]; then /bin/sh "/Users/dev/.orca/agent-hooks/claude-hook.sh"; fi'
+      )
+    ).toBe(false)
+    expect(matchesClaude('C:/Users/dev/.orca/agent-hooks/orca-agent-hook.exe claude')).toBe(false)
+  })
+
+  it('removes only Kairo hooks, leaves Orca and user hooks, and is idempotent', () => {
+    const isManaged = createManagedCommandMatcher('claude-hook.sh')
+    const user = { hooks: [{ type: 'command' as const, command: '/usr/local/bin/notify.sh' }] }
+    const orca = {
+      hooks: [
+        { type: 'command' as const, command: '/Users/dev/.orca/agent-hooks/claude-hook.sh#stop' },
+        {
+          type: 'command' as const,
+          command:
+            'if [ -n "${ORCA_PANE_KEY-}" ] && [ -f "/Users/dev/.orca/agent-hooks/claude-hook.sh" ]; then /bin/sh "/Users/dev/.orca/agent-hooks/claude-hook.sh"; fi'
+        }
+      ]
+    }
+    const kairo = {
+      hooks: [
+        {
+          type: 'command' as const,
+          command: wrapRuntimeHomeHookCommand('kairo-claude-hook', { neutralJsonWhenMissing: true })
+        }
+      ]
+    }
+
+    const removed = removeManagedCommands([user, orca, kairo], isManaged)
+    expect(removed).toEqual([user, orca])
+    expect(removeManagedCommands(removed, isManaged)).toEqual(removed)
+  })
+
+  it('rejects composite or user-modified commands referencing Kairo hook scripts', () => {
     const matchesCodex = createManagedCommandMatcher('codex-hook.sh')
     const matchesCursor = createManagedCommandMatcher('cursor-hook.sh')
     const matchesCopilot = createManagedCommandMatcher('copilot-hook.sh')
 
-    const codexPosix = buildCodexHookCommand('/Users/dev/.orca/agent-hooks/codex-hook.sh', 'darwin')
+    const codexPosix = buildCodexHookCommand(
+      '/Users/dev/.kairo/agent-hooks/kairo-codex-hook.sh',
+      'darwin'
+    )
     expect(matchesCodex(`${codexPosix}; echo user`)).toBe(false)
     expect(
       matchesCodex(
-        'if [ -n "${MY_USER_VAR-}" ] && [ -f "/Users/dev/.orca/agent-hooks/codex-hook.sh" ]; then /bin/sh "/Users/dev/.orca/agent-hooks/codex-hook.sh"; fi'
+        'if [ -n "${MY_USER_VAR-}" ] && [ -f "/Users/dev/.kairo/agent-hooks/kairo-codex-hook.sh" ]; then /bin/sh "/Users/dev/.kairo/agent-hooks/kairo-codex-hook.sh"; fi'
       )
     ).toBe(false)
     expect(
       matchesCodex(
-        'C:\\Windows\\System32\\cmd.exe --% /d /v:off /c @"C:/Users/dev/.orca/agent-hooks/codex-hook.cmd" & echo user'
+        'C:\\Windows\\System32\\cmd.exe --% /d /v:off /c @"C:/Users/dev/.kairo/agent-hooks/kairo-codex-hook.cmd" & echo user'
       )
     ).toBe(false)
     expect(
       matchesCopilot(
-        'C:/Windows/System32/cmd.exe /d /c C:/Users/dev/.orca/agent-hooks/copilot-hook.cmd SessionStart & echo user'
+        'C:/Windows/System32/cmd.exe /d /c C:/Users/dev/.kairo/agent-hooks/kairo-copilot-hook.cmd SessionStart & echo user'
       )
     ).toBe(false)
     expect(
       matchesCursor(
         `/bin/sh -c ${quoteStartupArg(
-          getCursorPosixManagedCommand('/Users/dev/.orca/agent-hooks/cursor-hook.sh', 'stop'),
+          getCursorPosixManagedCommand(
+            '/Users/dev/.kairo/agent-hooks/kairo-cursor-hook.sh',
+            'stop'
+          ),
           'posix'
         )}; echo user`
       )

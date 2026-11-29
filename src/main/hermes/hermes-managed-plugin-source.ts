@@ -10,8 +10,8 @@ import {
   SHARED_TOOL_PROCESS_SESSION_ID_PATTERN
 } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
-export const HERMES_PLUGIN_NAME = 'orca-status'
-export const HERMES_PLUGIN_MARKER = 'Managed by Orca. Do not edit; changes may be overwritten.'
+export const HERMES_PLUGIN_NAME = 'kairo-status'
+export const HERMES_PLUGIN_MARKER = 'Managed by Kairo. Do not edit; changes may be overwritten.'
 
 export const HERMES_EVENTS = [
   'on_session_start',
@@ -48,8 +48,8 @@ export function getPluginManifest(): string {
     `# ${HERMES_PLUGIN_MARKER}`,
     `name: ${HERMES_PLUGIN_NAME}`,
     'version: 1.0.0',
-    'description: "Reports Hermes Agent lifecycle events to Orca and runs each Orca chat\'s tools as that chat."',
-    'author: "Orca"',
+    'description: "Reports Hermes Agent lifecycle events to Kairo and runs each Kairo chat\'s tools as that chat."',
+    'author: "Kairo"',
     'kind: standalone',
     'provides_hooks:',
     ...HERMES_EVENTS.map((event) => `  - ${event}`),
@@ -97,7 +97,7 @@ EVENTS = ${JSON.stringify(HERMES_EVENTS)}
 # Why: the gateway runs every chat's tools, so its own environment names no chat. Orca writes each
 # chat's here, by Hermes session id, and Hermes asks for it at every tool spawn.
 SESSION_ENV_NAMES = ${JSON.stringify(SHARED_TOOL_PROCESS_SESSION_ENV_NAMES)}
-# <home>/plugins/orca-status/__init__.py -> <home>/<sessions dir>
+# <home>/plugins/kairo-status/__init__.py -> <home>/<sessions dir>
 SESSION_ENV_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "${HERMES_SESSION_ENV_DIR}")
 LOADED_MARK = os.path.join(SESSION_ENV_DIR, "${HERMES_PLUGIN_LOADED_PREFIX}%d" % os.getpid())
 SESSION_ID = re.compile(r"${HERMES_SESSION_ID_PATTERN}")
@@ -193,6 +193,8 @@ def _endpoint_env(env: dict[str, str]) -> dict[str, str]:
 
 
 def _post_to_orca(payload: dict[str, Any]) -> None:
+    if os.environ.get("KAIRO_AGENT_HOOK") != "1":
+        return
     pane_env = _pane_env()
     if pane_env is None:
         return

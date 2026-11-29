@@ -1,6 +1,7 @@
 import { basename } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { applicationAgentHookRemotePath } from '../../shared/app-lifecycle/identity/application-home'
 import { errorMessage } from '../../shared/errors/error-message'
 import { buildWindowsAgentHookCurlPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
@@ -195,7 +196,7 @@ export class ZCodeHookService {
     const remoteConfigPath = getZCodeRemoteConfigPath(remoteHome)
     // Remote Windows is unsupported here; local process.platform cannot describe an SSH host.
     const remoteScriptFileName = getZCodePosixManagedScriptFileName()
-    const remoteScriptPath = `${remoteHome.replace(/\/$/, '')}/.orca/agent-hooks/${remoteScriptFileName}`
+    const remoteScriptPath = applicationAgentHookRemotePath(remoteHome, remoteScriptFileName)
     // Per-file so an unreadable setting.json still lets config.json install, matching local install().
     const readRemote = async (path: string): Promise<ZCodeHookFile> => {
       try {

@@ -4,6 +4,7 @@ import {
   writeEndpointFile
 } from '../../../shared/agent-hook-listener/transport/endpoint-publication'
 import {
+  KAIRO_AGENT_HOOK_ENV,
   ORCA_HOOK_PROTOCOL_VERSION,
   ORCA_HOOK_RAW_JSON_TRANSPORT
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
@@ -15,6 +16,7 @@ export abstract class AgentHookServerRuntimeEnv extends AgentHookServerIngestRem
       return {}
     }
     const env: Record<string, string> = {
+      [KAIRO_AGENT_HOOK_ENV]: '1',
       ORCA_AGENT_HOOK_PORT: String(this.port),
       ORCA_AGENT_HOOK_TOKEN: this.token,
       ORCA_AGENT_HOOK_ENV: this.env,

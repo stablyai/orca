@@ -1,6 +1,7 @@
 // Making an item and changing its fields or status. A status move can carry a comment (Needs you
 // must: it is the question); any other status clears that question. A closed item reopens here.
 import { randomUUID } from 'node:crypto'
+import { CLI_COMMAND_NAME } from '../../shared/app-lifecycle/identity/product-identity'
 import { BOT_ITEM_LIMITS, isOpenBotItemStatus } from '../../shared/bots/bot-items'
 import { BotItemError } from './bot-item-error'
 import {
@@ -197,7 +198,7 @@ export function assertBotItemVersion(
   if (expectedVersion !== undefined && item.version !== expectedVersion) {
     throw new BotItemError(
       'item_changed',
-      `Item ${item.number} changed since you looked. Read it with \`orca bot item show ${item.number}\` and decide whether your update still applies.`
+      `Item ${item.number} changed since you looked. Read it with \`${CLI_COMMAND_NAME} bot item show ${item.number}\` and decide whether your update still applies.`
     )
   }
 }
@@ -225,7 +226,7 @@ export function assertBotItemSetInput(changes: BotItemSetInput): void {
   if (changes.comment !== undefined && changes.status === undefined) {
     throw new BotItemError(
       'invalid_argument',
-      '--comment goes with --status; otherwise use `orca bot item comment`.'
+      `--comment goes with --status; otherwise use \`${CLI_COMMAND_NAME} bot item comment\`.`
     )
   }
   if (changes.title !== undefined && !changes.title.trim()) {

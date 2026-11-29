@@ -1,4 +1,5 @@
 import type { RpcRequest } from '../../core'
+import { CLI_COMMAND_NAME } from '../../../../../shared/app-lifecycle/identity/product-identity'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { formatMessageBanner } from '../../../orchestration/mailbox/formatting/message-formatting'
@@ -103,7 +104,11 @@ export async function handleLegacyCheck(args: {
               authority: formattingAuthority,
               supportedActionHints: readOnly
                 ? []
-                : supportedLegacyHints(message, principal, params.compatibilityCliCommand ?? 'orca')
+                : supportedLegacyHints(
+                    message,
+                    principal,
+                    params.compatibilityCliCommand ?? CLI_COMMAND_NAME
+                  )
             })
           )
           .join('\n\n')
@@ -112,8 +117,8 @@ export async function handleLegacyCheck(args: {
     principal.role === 'coordinator' && db.hasPendingCurrentDelivery(principal.run_id)
       ? {
           runId: principal.run_id,
-          checkCommand: `${params.compatibilityCliCommand ?? 'orca'} orchestration check --run ${principal.run_id}`,
-          ackCommand: `${params.compatibilityCliCommand ?? 'orca'} orchestration check --run ${principal.run_id} --ack <delivery-id>`
+          checkCommand: `${params.compatibilityCliCommand ?? CLI_COMMAND_NAME} orchestration check --run ${principal.run_id}`,
+          ackCommand: `${params.compatibilityCliCommand ?? CLI_COMMAND_NAME} orchestration check --run ${principal.run_id} --ack <delivery-id>`
         }
       : undefined
   return {

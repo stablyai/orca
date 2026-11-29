@@ -199,7 +199,7 @@ export async function installLocalExtractedSkillPackage(
     )
     const backupPath = join(
       input.destinationRoot,
-      `.${extracted.manifest.name}.orca-backup-${transactionId}`
+      `.${extracted.manifest.name}.kairo-backup-${transactionId}`
     )
     const destinationExists = await skillInstallPathExists(canonicalPath)
     const backupDigest = 'digest' in state ? (state.digest ?? null) : null

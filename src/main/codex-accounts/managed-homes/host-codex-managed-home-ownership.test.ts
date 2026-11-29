@@ -32,7 +32,7 @@ describe('assertOwnedHostCodexManagedHomePath', () => {
   it('rejects an account path redirected into the sandboxed system Codex home', () => {
     const systemAccountHome = join(systemHomePath, 'account-1', 'home')
     mkdirSync(systemAccountHome, { recursive: true })
-    writeFileSync(join(systemAccountHome, '.orca-managed-home'), 'account-1\n', 'utf-8')
+    writeFileSync(join(systemAccountHome, '.kairo-managed-home'), 'account-1\n', 'utf-8')
     const sentinelPath = join(systemHomePath, 'auth.json')
     writeFileSync(sentinelPath, 'system-auth\n', 'utf-8')
 
@@ -57,7 +57,7 @@ describe('assertOwnedHostCodexManagedHomePath', () => {
   it('owns a home whose marker was renamed when it got junctions', () => {
     const accountHome = join(userDataDir, 'codex-accounts', 'account-1', 'home')
     mkdirSync(accountHome, { recursive: true })
-    writeFileSync(join(accountHome, '.orca-managed-home-linked'), 'account-1\n', 'utf-8')
+    writeFileSync(join(accountHome, '.kairo-managed-home-linked'), 'account-1\n', 'utf-8')
 
     expect(
       assertOwnedHostCodexManagedHomePath({
@@ -72,7 +72,7 @@ describe('assertOwnedHostCodexManagedHomePath', () => {
   it('rejects a persisted home or marker belonging to another account', () => {
     const accountHome = join(userDataDir, 'codex-accounts', 'account-2', 'home')
     mkdirSync(accountHome, { recursive: true })
-    writeFileSync(join(accountHome, '.orca-managed-home'), 'account-2\n', 'utf-8')
+    writeFileSync(join(accountHome, '.kairo-managed-home'), 'account-2\n', 'utf-8')
 
     expect(() =>
       assertOwnedHostCodexManagedHomePath({

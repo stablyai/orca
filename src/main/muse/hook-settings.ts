@@ -1,6 +1,7 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { readFile } from 'node:fs/promises'
+import { applicationAgentHookRemotePath } from '../../shared/app-lifecycle/identity/application-home'
 import {
   buildManagedCommandHook,
   type HookDefinition
@@ -62,7 +63,7 @@ export function getMuseRemoteConfigPath(remoteHome: string): string {
 }
 
 export function getMuseRemoteManagedHooksPath(remoteHome: string): string {
-  return `${remoteHome.replace(/\/$/, '')}/.orca/agent-hooks/${MUSE_MANAGED_HOOKS_FILE_NAME}`
+  return applicationAgentHookRemotePath(remoteHome, MUSE_MANAGED_HOOKS_FILE_NAME)
 }
 
 export function getMuseManagedCommand(scriptPath: string): string {

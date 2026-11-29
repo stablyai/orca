@@ -131,17 +131,15 @@ export function getManagedLifecycleHook(
     const agent = getWindowsNativeHookAgent(scriptPath)
     return {
       type: 'command',
-      command: `${nativeCommand} ${agent}`,
+      command: `if defined KAIRO_AGENT_HOOK ${nativeCommand} ${agent}`,
       timeout: MANAGED_HOOK_TIMEOUT_SECONDS
     }
   }
-  // Git Bash needs a spaced path quoted, which the no-Git-Bash PowerShell host cannot parse.
+  // Exec form cannot carry a shell guard, so it uses the guarded PowerShell launcher instead.
   if (nativeHookPath && options.execForm) {
     return {
       type: 'command',
-      command: nativeHookPath,
-      // The exe ignores argv[2]; the script path lets builds without exec-form support replace this entry.
-      args: [getWindowsNativeHookAgent(scriptPath), scriptPath],
+      command: getWindowsPowerShellLifecycleCommand(scriptPath),
       timeout: MANAGED_HOOK_TIMEOUT_SECONDS
     }
   }
@@ -173,8 +171,9 @@ export function getWindowsManagedLifecycleHook(scriptPath: string): HookCommandC
 
 function getWindowsPowerShellLifecycleCommand(scriptPath: string): string {
   const scriptFileName = win32.basename(scriptPath)
-  const quotedRelativePath = quotePowerShellLiteral(`.orca\\agent-hooks\\${scriptFileName}`)
+  const quotedRelativePath = quotePowerShellLiteral(`.kairo\\agent-hooks\\${scriptFileName}`)
   return (
+    "if ($env:KAIRO_AGENT_HOOK -ne '1') { exit 0 }; " +
     `$scriptPath = Join-Path $env:USERPROFILE ${quotedRelativePath}; ` +
     'if (Test-Path -LiteralPath $scriptPath -PathType Leaf) { & $scriptPath; exit $LASTEXITCODE }; ' +
     "[Console]::In.ReadToEnd() | Out-Null; Write-Output '{}'; exit 0"

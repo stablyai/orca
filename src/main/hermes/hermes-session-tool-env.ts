@@ -93,7 +93,7 @@ async function writeStaged(file: string, values: Readonly<Record<string, string 
 function assertBotToolsCanBeReached(installed: boolean, version: string | undefined): void {
   if (!installed) {
     throw new AgentSessionAcquisitionRefusal(
-      "Hermes bots need Orca's agent status hooks for Hermes.",
+      "Hermes bots need Kairo's agent status hooks for Hermes.",
       'botToolsNeedStatusHooks'
     )
   }

@@ -80,6 +80,7 @@ export function buildPosixAgentHookPostCommand(
         '  [ -n "$orca_hook_metadata" ] && \\'
       ]
   return [
+    '[ "${KAIRO_AGENT_HOOK:-}" = 1 ] || exit 0',
     `if [ "\${ORCA_AGENT_HOOK_TRANSPORT:-}" = "${ORCA_HOOK_RAW_JSON_TRANSPORT}" ] && command -v base64 >/dev/null 2>&1 && command -v tr >/dev/null 2>&1; then`,
     ...packMetadata,
     `  printf '%s' "$payload" | ${curlCommand} -sS -X POST ${url} \\`,

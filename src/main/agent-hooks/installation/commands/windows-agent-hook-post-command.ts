@@ -7,6 +7,7 @@ export function buildWindowsAgentHookPostCommand(
 ): string {
   // Avoid PowerShell startup; qualify curl to prevent repo-local payload interception.
   return [
+    'if not "%KAIRO_AGENT_HOOK%"=="1" exit /b 0',
     `"%SystemRoot%\\System32\\curl.exe" -sS -X POST "http://127.0.0.1:%ORCA_AGENT_HOOK_PORT%/hook/${source}" ^`,
     '  --connect-timeout 0.5 --max-time 1.5 ^',
     '  -H "Content-Type: application/x-www-form-urlencoded" ^',
@@ -25,6 +26,7 @@ export function buildWindowsAgentHookPostCommand(
 // curl.exe avoids PowerShell startup and code-page corruption of UTF-8 payloads.
 export function buildWindowsAgentHookCurlPostCommand(source: AgentHookSource): string {
   return [
+    'if not "%KAIRO_AGENT_HOOK%"=="1" exit /b 0 &',
     '"%SystemRoot%\\System32\\curl.exe" -sS -X POST',
     `"http://127.0.0.1:%ORCA_AGENT_HOOK_PORT%/hook/${source}"`,
     '--connect-timeout 0.5 --max-time 1.5',

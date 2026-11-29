@@ -68,8 +68,8 @@ export function federatedUnknownReceipt(
     residualResources: [],
     ...(warning ? { warning } : {}),
     nextCommands: [
-      `orca orchestration worker-show --dispatch ${worker.dispatch_id} --json`,
-      `orca orchestration worker-abandon --dispatch ${worker.dispatch_id} --json`
+      `kairo orchestration worker-show --dispatch ${worker.dispatch_id} --json`,
+      `kairo orchestration worker-abandon --dispatch ${worker.dispatch_id} --json`
     ]
   }
 }

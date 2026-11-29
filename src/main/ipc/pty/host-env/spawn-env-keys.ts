@@ -5,8 +5,10 @@ import {
   ORCA_SCRUB_SAFE_LAUNCH_ENV,
   ORCA_SCRUB_SAFE_PANE_ENV
 } from '../../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+import { KAIRO_AGENT_HOOK_ENV } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 
 export const AGENT_HOOK_RUNTIME_ENV_KEYS = [
+  KAIRO_AGENT_HOOK_ENV,
   'ORCA_AGENT_HOOK_PORT',
   'ORCA_AGENT_HOOK_TOKEN',
   'ORCA_AGENT_HOOK_ENV',

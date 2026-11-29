@@ -3,8 +3,8 @@ import { lazyZodSchema } from '../../../../schema/lazy-zod-schema'
 
 export const CLAUDE_AGENT_VIEW_PATH = '/claude/agent-view'
 export const CLAUDE_AGENT_VIEW_RELAY_METHOD = 'agent_hook.claudeAgentView'
-export const CLAUDE_AGENT_VIEW_COMMAND = 'orca-agent-view'
-export const CLAUDE_AGENT_VIEW_PLUGIN = 'orca-agent-view'
+export const CLAUDE_AGENT_VIEW_COMMAND = 'kairo-agent-view'
+export const CLAUDE_AGENT_VIEW_PLUGIN = 'kairo-agent-view'
 export const CLAUDE_AGENT_VIEW_SUBSCRIBE = 'terminal.subscribeClaudeAgentViews'
 
 export const ClaudeAgentViewObservation = lazyZodSchema(() =>

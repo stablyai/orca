@@ -37,7 +37,7 @@ export async function replaceOwnedSkillPlacementCopy(
   transaction?: { replacementPath: string; backupPath: string; retainBackup: boolean }
 ): Promise<void> {
   const replacement = transaction?.replacementPath ?? `${destinationPath}.orca-copy-${randomUUID()}`
-  const backup = transaction?.backupPath ?? `${destinationPath}.orca-backup-${randomUUID()}`
+  const backup = transaction?.backupPath ?? `${destinationPath}.kairo-backup-${randomUUID()}`
   try {
     await (transaction
       ? createSkillPlacementCopyAtMissingDestination(

@@ -1,5 +1,6 @@
 import { access, readdir, rm, rmdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import { applicationHomePath } from '../../shared/app-lifecycle/identity/application-home'
 import {
   getAgentHookConfigPaths,
   type AgentHookInstallStatus
@@ -80,7 +81,7 @@ export async function buildOrcaUninstallPlan(host: OrcaUninstallHost): Promise<O
     detail: null
   }))
   const cli = await host.getCliStatus().catch(() => null)
-  const scripts = join(host.homeDir, '.orca', 'agent-hooks')
+  const scripts = join(applicationHomePath(host.homeDir), 'agent-hooks')
   const scriptsMissing = await access(scripts).catch(() => true)
   return {
     installKind: host.identity.installKind,
@@ -222,11 +223,11 @@ async function runHookScripts(
     return { ...entry, state: 'kept-shared', detail: `Still used by ${names}.` }
   }
   try {
-    const dir = join(host.homeDir, '.orca', 'agent-hooks')
+    const dir = join(applicationHomePath(host.homeDir), 'agent-hooks')
     await rm(dir, { recursive: true, force: true })
-    const orcaDir = join(host.homeDir, '.orca')
-    if ((await readdir(orcaDir).catch(() => ['?'])).length === 0) {
-      await rmdir(orcaDir)
+    const kairoDir = applicationHomePath(host.homeDir)
+    if ((await readdir(kairoDir).catch(() => ['?'])).length === 0) {
+      await rmdir(kairoDir)
     }
     return { ...entry, state: 'removed', detail: null }
   } catch (error) {

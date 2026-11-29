@@ -24,7 +24,7 @@ describe.skipIf(!volume)('cross-volume Replace (real second volume)', () => {
     try {
       const skills = join(project, '.agents', 'skills')
       const skill = join(skills, NAME)
-      const backups = join(home.home, '.agents', '.orca-skill-backups')
+      const backups = join(home.home, '.agents', '.kairo-skill-backups')
       const edited = `---\nname: ${NAME}\n---\nmine\n`
       await writeCopy(skill, edited)
       for (let index = 0; index < 400; index += 1) {

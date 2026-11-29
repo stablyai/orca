@@ -6,7 +6,7 @@ export function wslClaudeProfile(
   distro: string,
   accountId: string
 ): { dataRoot: string; profile: ClaudeProfileDescriptor } {
-  const dataRoot = posix.join(guestHome, '.local/share/orca')
+  const dataRoot = posix.join(guestHome, '.kairo')
   const profile = describeClaudeProfile(dataRoot, accountId, {
     executionHostId: 'local',
     runtime: 'wsl',
@@ -18,7 +18,7 @@ export function wslClaudeProfile(
 /** Keep pointers separate per build; the shell expands guest-home-relative paths without a WSL query. */
 export function wslClaudeProfilePointer(hostDataRoot: string): string {
   const build = basename(hostDataRoot).replace(/[^\w.-]/g, '_')
-  return `.local/share/orca/claude-profiles/selected-wsl-${build}`
+  return `.kairo/claude-profiles/selected-wsl-${build}`
 }
 
 /** Legacy layouts contain no managed login and return null. */

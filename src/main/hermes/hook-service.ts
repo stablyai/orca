@@ -83,7 +83,7 @@ function updateManagedProfiles(
       if (!parsed.ok || next.content === null) {
         continue
       }
-      // Config first: a failed write must not leave orca-status enabled without its plugin.
+      // Config first: a failed write must not leave kairo-status enabled without its plugin.
       if (next.content !== parsed.content) {
         writeConfigFile(configPath, next.content)
       }

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { applicationHomeChildPathIn, applicationHomePath } from './application-home'
 import {
+  APPLICATION_HOME_DIRECTORY_NAME,
   CLI_COMMAND_NAME,
   CLI_DEV_COMMAND_NAME,
   DAEMON_COMMAND_NAME,
@@ -19,6 +21,15 @@ describe('product runtime identity', () => {
     expect(DAEMON_COMMAND_NAME).toBe('kairod')
     expect(WINDOWS_CLI_COMMAND_NAME).toBe('kairo.cmd')
     expect([CLI_COMMAND_NAME, CLI_DEV_COMMAND_NAME, DAEMON_COMMAND_NAME]).not.toContain('orca')
+  })
+
+  it('owns a home separate from Orca', () => {
+    expect(APPLICATION_HOME_DIRECTORY_NAME).toBe('.kairo')
+    expect(applicationHomePath('/home/ada')).toBe('/home/ada/.kairo')
+    expect(applicationHomeChildPathIn('/home/ada', 'agent-hooks', 'codex-hook.sh')).toBe(
+      '/home/ada/.kairo/agent-hooks/codex-hook.sh'
+    )
+    expect(applicationHomePath('/home/ada')).not.toContain('.orca')
   })
 
   it('owns a Kairo service namespace instead of sharing Orca labels', () => {

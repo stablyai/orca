@@ -5,7 +5,7 @@ export const TERMINAL_SEND_COMMAND_SPEC: CommandSpec = {
   path: ['terminal', 'send'],
   summary: 'Send input to a live terminal',
   usage:
-    'orca terminal send [--terminal <handle>] [--text <text>] [--enter] [--interrupt] [--wait-submit <seconds>] [--retry-request <id>] [--json]',
+    'kairo terminal send [--terminal <handle>] [--text <text>] [--enter] [--interrupt] [--wait-submit <seconds>] [--retry-request <id>] [--json]',
   allowedFlags: [
     ...GLOBAL_FLAGS,
     'terminal',
@@ -15,7 +15,7 @@ export const TERMINAL_SEND_COMMAND_SPEC: CommandSpec = {
     'wait-submit',
     'retry-request'
   ],
-  examples: ['orca terminal send --terminal term_123 --text "npm test" --enter --json'],
+  examples: ['kairo terminal send --terminal term_123 --text "npm test" --enter --json'],
   notes: [
     'For shells, dev servers, REPLs and your own pane. To message another agent, use orca orchestration send; never type into its input.',
     "Without --enter, --text is written to the PTY verbatim, so control bytes pass through (Bash/Zsh: --text $'\\x1b' for Escape, $'\\x15' for Ctrl+U).",

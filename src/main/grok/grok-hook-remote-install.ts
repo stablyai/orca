@@ -1,6 +1,7 @@
 import type { SFTPWrapper } from 'ssh2'
 
 import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { applicationAgentHookRemotePath } from '../../shared/app-lifecycle/identity/application-home'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import {
   readHooksJsonRemote,
@@ -46,8 +47,8 @@ export async function installRemoteGrokHook(
   script: string
 ): Promise<AgentHookInstallStatus> {
   const home = remoteHome.replace(/\/$/, '')
-  const configPath = `${remoteGrokHome(home, remoteGrokHomeDir)}/hooks/orca-status.json`
-  const scriptPath = `${home}/.orca/agent-hooks/grok-hook.sh`
+  const configPath = `${remoteGrokHome(home, remoteGrokHomeDir)}/hooks/kairo-status.json`
+  const scriptPath = applicationAgentHookRemotePath(home, 'grok-hook.sh')
   try {
     const config = await readHooksJsonRemote(sftp, configPath)
     if (!config) {

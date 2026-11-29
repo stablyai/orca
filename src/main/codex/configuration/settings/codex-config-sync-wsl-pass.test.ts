@@ -32,7 +32,7 @@ describe.skipIf(process.platform === 'win32')('WSL Codex settings sync inside th
   beforeEach(() => {
     home.path = realpathSync(mkdtempSync(join(tmpdir(), 'orca-wsl-sync-')))
     systemHome = join(home.path, '.codex')
-    runtimeHome = join(home.path, '.local/share/orca/codex-accounts/acct/home')
+    runtimeHome = join(home.path, '.kairo/codex-accounts/acct/home')
     mkdirSync(systemHome, { recursive: true })
     mkdirSync(runtimeHome, { recursive: true })
   })
@@ -157,8 +157,8 @@ describe.skipIf(process.platform === 'win32')('WSL Codex settings sync inside th
   it('syncs a home whose account store was moved off $HOME through a link', () => {
     const elsewhere = realpathSync(mkdtempSync(join(tmpdir(), 'orca-wsl-store-')))
     try {
-      rmSync(join(home.path, '.local/share/orca/codex-accounts'), { recursive: true })
-      symlinkSync(elsewhere, join(home.path, '.local/share/orca/codex-accounts'))
+      rmSync(join(home.path, '.kairo/codex-accounts'), { recursive: true })
+      symlinkSync(elsewhere, join(home.path, '.kairo/codex-accounts'))
       const movedHome = join(elsewhere, 'acct/home')
       mkdirSync(movedHome, { recursive: true })
       writeFileSync(join(systemHome, 'config.toml'), 'model = "gpt-a"\n')

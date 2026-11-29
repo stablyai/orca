@@ -62,7 +62,7 @@ function fixture(platform?: NodeJS.Platform) {
   mkdirSync(join(store, 'sessions', DAY), { recursive: true })
   mkdirSync(join(account, 'sessions', DAY), { recursive: true })
   if (!platform && process.platform === 'win32') {
-    writeFileSync(join(account, '.orca-managed-home'), 'account-1\n')
+    writeFileSync(join(account, '.kairo-managed-home'), 'account-1\n')
   }
   const pending = join(root, 'index-pending')
   const warnings: unknown[] = []
@@ -191,13 +191,13 @@ describe('shareCodexAccountHistory', () => {
 
   it('renames the ownership marker before a Windows home gets junctions', async () => {
     const f = fixture('win32')
-    writeFileSync(join(f.account, '.orca-managed-home'), 'account-1\n')
+    writeFileSync(join(f.account, '.kairo-managed-home'), 'account-1\n')
     writeFileSync(join(f.account, 'history.jsonl'), '{"id":"legacy"}\n')
 
     expect(await f.share()).toBe('shared')
 
-    expect(existsSync(join(f.account, '.orca-managed-home'))).toBe(false)
-    expect(readFileSync(join(f.account, '.orca-managed-home-linked'), 'utf8')).toBe('account-1\n')
+    expect(existsSync(join(f.account, '.kairo-managed-home'))).toBe(false)
+    expect(readFileSync(join(f.account, '.kairo-managed-home-linked'), 'utf8')).toBe('account-1\n')
     expect(readFileSync(join(f.account, 'history.jsonl'), 'utf8')).toBe('{"id":"legacy"}\n')
   })
 

@@ -4,7 +4,7 @@ import type { BotToolServer } from '../../shared/bot-tools'
 import type { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
 
 export const PI_BOT_TOOLS_ENV = 'ORCA_PI_BOT_TOOLS'
-export const PI_BOT_TOOLS_EXTENSION_FILE = 'orca-bot-tools.ts'
+export const PI_BOT_TOOLS_EXTENSION_FILE = 'kairo-bot-tools.ts'
 
 /**
  * An extension that registers the servers `envName` holds (Pi's `mcp.json` entries, by name). The

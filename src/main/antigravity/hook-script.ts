@@ -26,6 +26,7 @@ export function getManagedScript(
       '  echo {}',
       ')',
       'if defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%ORCA_AGENT_HOOK_ENDPOINT%" 2>nul',
+      'if not "%KAIRO_AGENT_HOOK%"=="1" exit /b 0',
       ...buildWindowsHookEnvironmentGuardLines(),
       // The native reader skips an Electron start, whose cost under load hit agy's 10 s kill (#41298).
       // Drop its stdout: an older copy prints {}, which agy reads as deny. Only the handled code
@@ -68,6 +69,7 @@ export function getManagedScript(
     '  exit 0',
     'fi',
     // Keep large payloads off command lines to avoid EDR false positives.
+    '[ "${KAIRO_AGENT_HOOK:-}" = 1 ] || exit 0',
     `printf '%s' "$payload" | ${posixCurlCommand()} -sS -X POST "http://127.0.0.1:\${ORCA_AGENT_HOOK_PORT}/hook/antigravity" \\`,
     '  --connect-timeout 0.5 --max-time 1.5 \\',
     '  -H "Content-Type: application/x-www-form-urlencoded" \\',

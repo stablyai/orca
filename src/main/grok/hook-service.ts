@@ -46,7 +46,7 @@ import {
 
 function getConfigPath(): string {
   // Use Grok's selected home and a dedicated managed file so unrelated user hook files stay untouched.
-  return join(resolveGrokHomeDir(), 'hooks', 'orca-status.json')
+  return join(resolveGrokHomeDir(), 'hooks', 'kairo-status.json')
 }
 
 function isSymbolicLinkSync(configPath: string): boolean {

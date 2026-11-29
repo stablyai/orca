@@ -1,4 +1,5 @@
 import { posix, win32 } from 'node:path'
+import { APPLICATION_HOME_DIRECTORY_NAME } from '../../../../shared/app-lifecycle/identity/product-identity'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { getManagedScriptPath } from '../definitions/codex-hook-definition'
 
@@ -20,7 +21,9 @@ function isAgentHooksScript(scriptPath: string, fileName: string): boolean {
   const pathApi = scriptPath.includes('\\') ? win32 : posix
   return (
     pathApi.basename(scriptPath).toLowerCase() === fileName &&
-    pathApi.basename(pathApi.dirname(scriptPath)) === 'agent-hooks'
+    pathApi.basename(pathApi.dirname(scriptPath)) === 'agent-hooks' &&
+    pathApi.basename(pathApi.dirname(pathApi.dirname(scriptPath))) ===
+      APPLICATION_HOME_DIRECTORY_NAME
   )
 }
 
@@ -34,7 +37,7 @@ export function isRetiredCodexHookCommand(command: string | undefined): boolean 
   }
   const doubleQuoted = DOUBLE_QUOTED_SH.exec(command)
   if (doubleQuoted) {
-    return isAgentHooksScript(doubleQuoted[1]!, 'codex-hook.sh')
+    return isAgentHooksScript(doubleQuoted[1]!, 'kairo-codex-hook.sh')
   }
   const shGuarded = EXEC_GUARDED_SH.exec(command) ?? BARE_CAT_FILE_GUARDED_SH.exec(command)
   if (shGuarded) {
@@ -51,13 +54,13 @@ export function isRetiredCodexHookCommand(command: string | undefined): boolean 
     return (
       decoded ===
         `if (Test-Path -LiteralPath ${quoted} -PathType Leaf) { & ${quoted}; exit $LASTEXITCODE }; [Console]::In.ReadToEnd() | Out-Null; exit 0` &&
-      isAgentHooksScript(quoted.slice(1, -1).replaceAll("''", "'"), 'codex-hook.cmd')
+      isAgentHooksScript(quoted.slice(1, -1).replaceAll("''", "'"), 'kairo-codex-hook.cmd')
     )
   }
   // Pre-#1546 paths used userData; preserve the live shared path in either slash direction.
   return (
     win32.isAbsolute(command) &&
-    isAgentHooksScript(command, 'codex-hook.cmd') &&
+    isAgentHooksScript(command, 'kairo-codex-hook.cmd') &&
     normalizeRuntimePathForComparison(command) !==
       normalizeRuntimePathForComparison(getManagedScriptPath())
   )
