@@ -6457,6 +6457,10 @@
             "active": "Active",
             "inactive": "Inactive",
             "ariaLabel": "{{title}}, {{status}}",
+            "tooltipOn": "Keeping computer awake",
+            "tooltipAutoActive": "Keeping computer awake (agent working)",
+            "tooltipAutoIdle": "Keep computer awake: Idle",
+            "tooltipOff": "Keep computer awake: Off",
             "onDescription": "Keep this computer awake continuously",
             "autoDescription": "Stay awake while an agent is working",
             "offDescription": "Allow normal system sleep behavior"

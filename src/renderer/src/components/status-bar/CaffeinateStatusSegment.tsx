@@ -17,13 +17,13 @@ import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/o
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
-  getAgentAwakeLidNote,
   getAgentAwakeModeLabel,
   getAgentAwakeTitle
 } from '../settings/agents/behavior/agent-awake-copy'
 import {
   computerAwakeSettingsForMode,
   normalizeComputerAwakeMode,
+  type ComputerAwakeMode,
   type ComputerAwakeStatus
 } from '../../../../shared/app-lifecycle/computer-awake-mode'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
@@ -37,6 +37,30 @@ function activityLabel(active: boolean, t: Translate = translate): string {
   return active
     ? t('auto.components.status.bar.CaffeinateStatusSegment.active', 'Active')
     : t('auto.components.status.bar.CaffeinateStatusSegment.inactive', 'Inactive')
+}
+
+function tooltipLabel(mode: ComputerAwakeMode, active: boolean, t: Translate = translate): string {
+  if (mode === 'on') {
+    return t(
+      'auto.components.status.bar.CaffeinateStatusSegment.tooltipOn',
+      'Keeping computer awake'
+    )
+  }
+  if (mode === 'auto') {
+    return active
+      ? t(
+          'auto.components.status.bar.CaffeinateStatusSegment.tooltipAutoActive',
+          'Keeping computer awake (agent working)'
+        )
+      : t(
+          'auto.components.status.bar.CaffeinateStatusSegment.tooltipAutoIdle',
+          'Keep computer awake: Idle'
+        )
+  }
+  return t(
+    'auto.components.status.bar.CaffeinateStatusSegment.tooltipOff',
+    'Keep computer awake: Off'
+  )
 }
 
 export function CaffeinateStatusSegment(): React.JSX.Element | null {
@@ -113,7 +137,7 @@ export function CaffeinateStatusSegment(): React.JSX.Element | null {
           </DropdownMenuTrigger>
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={6}>
-          {ariaLabel}. {getAgentAwakeLidNote(undefined, t)}
+          {tooltipLabel(mode, active, t)}
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent
