@@ -35,6 +35,8 @@ export type SmartSourceSelection =
   | SmartGitHubPrStartPointSelection
   | { kind: 'gitlab-mr'; repoId: string; item: GitLabWorkItem; resolved?: GitLabMrStartPoint }
   | { kind: 'github-submit-lookup'; query: string }
+  // Marks an unseeded GitLab MR submit in flight; any base change clears the ref and cancels the apply.
+  | { kind: 'gitlab-mr-submit' }
 
 export function getGitHubLinkedWorkItemIdentity(
   item: LinkedWorkItemSummary | null | undefined

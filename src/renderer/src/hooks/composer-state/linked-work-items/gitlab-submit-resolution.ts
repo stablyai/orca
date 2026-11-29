@@ -6,6 +6,7 @@ import { getRepoExecutionHostId } from '../../../../../shared/execution-host/exe
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { requestGitLabMrStartPoint } from '@/lib/source-control/review/gitlab-mr-start-point'
 import { reviewStartPointErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import type { RefObject } from 'react'
 import type { ComposerModel } from '../composer-model'
 import type {
   PendingSmartGitHubSubmitResolution,
@@ -25,10 +26,11 @@ export async function resolveGitLabMrSubmitStartPoint(args: {
   selectedRepoIsGit: boolean
   isProjectGroupTarget: boolean
   baseBranch: string | undefined
+  smartSourceSelectionRef: RefObject<SmartSourceSelection | null>
 }): Promise<{
   resolution: Exclude<PendingSmartGitHubSubmitResolution, { kind: 'none' }>
   startPoint: GitLabMrStartPoint
-  selection: GitLabSmartSelection | null
+  selection: SmartSourceSelection
 } | null> {
   const { linkedWorkItem, selectedRepo } = args
   if (
@@ -50,16 +52,29 @@ export async function resolveGitLabMrSubmitStartPoint(args: {
   if (!selection && args.baseBranch) {
     return null
   }
-  const startPoint =
-    selection?.resolved ??
-    (await requestGitLabMrStartPointOrThrow(selectedRepo, linkedWorkItem.number, selection))
+  // A null-to-null comparison cannot see a base change, so an unseeded submit claims the ref.
+  const guardSelection: SmartSourceSelection = selection ?? { kind: 'gitlab-mr-submit' }
+  if (!selection) {
+    args.smartSourceSelectionRef.current = guardSelection
+  }
+  let startPoint: GitLabMrStartPoint
+  try {
+    startPoint =
+      selection?.resolved ??
+      (await requestGitLabMrStartPointOrThrow(selectedRepo, linkedWorkItem.number, selection))
+  } catch (error) {
+    if (args.smartSourceSelectionRef.current === guardSelection && !selection) {
+      args.smartSourceSelectionRef.current = null
+    }
+    throw error
+  }
   if (selection) {
     selection.resolved = startPoint
   }
   const titleName = getLinkedWorkItemWorkspaceName(linkedWorkItem)
   return {
     startPoint,
-    selection,
+    selection: guardSelection,
     resolution: {
       kind: 'pr-start-point',
       workspaceName: titleName?.seedName ?? linkedWorkItem.title,
@@ -146,14 +161,18 @@ export async function resolveAndApplyGitLabMrSubmit(
     selectedRepo: input.selectedRepo,
     selectedRepoIsGit: input.selectedRepoIsGit,
     isProjectGroupTarget: input.isProjectGroupTarget,
-    baseBranch: input.baseBranch
+    baseBranch: input.baseBranch,
+    smartSourceSelectionRef: input.smartSourceSelectionRef
   })
   if (!resolved) {
     return null
   }
-  // A newer pick replaced this selection while resolving; return the result without clobbering it.
-  if (input.smartSourceSelectionRef.current === selection) {
+  // A newer pick or base change replaced this selection while resolving; don't clobber it.
+  if (input.smartSourceSelectionRef.current === resolved.selection) {
     applyGitLabMrStartPoint(resolved.startPoint, input)
+    if (resolved.selection.kind === 'gitlab-mr-submit') {
+      input.smartSourceSelectionRef.current = null
+    }
   }
   return resolved.resolution
 }
