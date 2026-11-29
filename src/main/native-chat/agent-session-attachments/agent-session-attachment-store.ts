@@ -113,9 +113,7 @@ export class AgentSessionAttachmentStore {
       await writeFile(partPath, '', { flag: 'wx' })
       upload.part = true
     } catch (error) {
-      this.uploads.settle(uploadId, 'done')
-      await removeOwnedUpload(upload)
-      throw error
+      await this.settleFailed(uploadId, upload, error)
     }
     await this.settle(uploadId, upload, 'idle')
     return { uploadId }
@@ -172,9 +170,7 @@ export class AgentSessionAttachmentStore {
         finalPath
       )
     } catch (error) {
-      this.uploads.settle(args.uploadId, 'done')
-      await removeOwnedUpload(upload)
-      throw error
+      await this.settleFailed(args.uploadId, upload, error)
     }
     // Aborted mid-rename: the file stays unclaimed, so the sweep's unclaimed rule removes it.
     await this.settle(args.uploadId, upload, 'done')
@@ -315,6 +311,17 @@ export class AgentSessionAttachmentStore {
       await removeOwnedUpload(upload)
       throw new Error(NOT_FOUND)
     }
+  }
+
+  /** Ends `uploadId` after failed I/O; one aborted meanwhile reports gone, as a success would. */
+  private async settleFailed(
+    uploadId: string,
+    upload: InFlightUpload,
+    error: unknown
+  ): Promise<never> {
+    const aborted = this.uploads.settle(uploadId, 'done')
+    await removeOwnedUpload(upload)
+    throw aborted ? new Error(NOT_FOUND) : error
   }
 
   private requireOwned(uploadId: string, callerKey: string): InFlightUpload {
