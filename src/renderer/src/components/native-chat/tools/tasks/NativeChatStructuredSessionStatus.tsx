@@ -58,10 +58,7 @@ export function NativeChatStructuredSessionStatus(props: {
 }): React.JSX.Element {
   // The chat's crew, when it has one: the strip then shows even with no background work.
   const crew = useNativeChatCrew(useContext(NativeChatCrewContext))
-  const [expanded, setExpanded] = useState<{
-    sessionId: string
-    expanded: boolean
-  } | null>(null)
+  const [expanded, setExpanded] = useState<{ sessionId: string; expanded: boolean } | null>(null)
   const childRowContext = useStructuredSessionChildRowContext(
     props.paneKey,
     props.isVisible && props.backgroundTasks.show && Boolean(props.backgroundTasks.children?.length)
@@ -112,12 +109,7 @@ export function NativeChatStructuredSessionStatus(props: {
           return [
             id,
             !feed.available && !settled
-              ? {
-                  ...row,
-                  state: 'unavailable' as const,
-                  changedAt: null,
-                  stoppable: false
-                }
+              ? { ...row, state: 'unavailable' as const, changedAt: null, stoppable: false }
               : prompt
                 ? {
                     ...row,
@@ -153,10 +145,7 @@ export function NativeChatStructuredSessionStatus(props: {
       new Map(
         [...workerRows].map(([id, row]) => [
           id,
-          {
-            ...row,
-            ownerActionsAvailable: ownerActionsAvailable && row.ownerActionsAvailable
-          }
+          { ...row, ownerActionsAvailable: ownerActionsAvailable && row.ownerActionsAvailable }
         ])
       ),
     [workerRows, ownerActionsAvailable]

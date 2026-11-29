@@ -180,10 +180,7 @@ export async function openOrchestrationDispatch(
   address: string,
   label: string,
   host: RuntimeClientTarget,
-  feedback?: {
-    open?: StructuredSessionOpenFeedback
-    terminal?: TerminalFocusFeedback
-  }
+  feedback?: { open?: StructuredSessionOpenFeedback; terminal?: TerminalFocusFeedback }
 ): Promise<void> {
   const terminal = feedback?.terminal ?? {
     lookupFailure: (failure: LookupFailure) => showLookupFailure(failure, label, feedback?.open)
@@ -289,16 +286,9 @@ export async function openOrchestrationCrewAgent(
     const result = await openDesktopStructuredSession(
       {
         kind: 'history',
-        structuredSession: {
-          workspaceId: target.worktreeId,
-          sessionId: target.sessionId
-        }
+        structuredSession: { workspaceId: target.worktreeId, sessionId: target.sessionId }
       },
-      {
-        target: host,
-        feedback,
-        retry: () => openOrchestrationCrewAgent(row, host, options)
-      }
+      { target: host, feedback, retry: () => openOrchestrationCrewAgent(row, host, options) }
     )
     if (result.kind === 'terminal') {
       await focusTerminal(result.handle, terminalEnvironmentId(host, result), terminalFeedback)
