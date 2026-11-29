@@ -16,6 +16,7 @@ import { refreshBotPurposes, useKnownBotPurposes } from './use-bot-purposes'
 import { BotSearchResultRow, type BotSearchEntry } from './BotSearchResultRow'
 import { useBotSearchViewport } from './use-bot-search-viewport'
 import { setBotSidebarSearchHasQuery } from './reveal-bot-sidebar-row'
+import { botSidebarSearchAnnouncement } from './bot-sidebar-search-announcement'
 
 // Debounce what a screen reader hears, not the filtering, so typing isn't read out letter by letter.
 const ANNOUNCE_DELAY_MS = 400
@@ -366,27 +367,7 @@ function BotSearchAnnouncement({
       setText('')
       return
     }
-    const message =
-      count === 0 && pausedCount > 0
-        ? ''
-        : count === 0
-          ? t('bots.search.noMatches', 'No matches')
-          : t('bots.search.matchCount', '{{count}} matches', {
-              count,
-              defaultValue_one: '{{count}} match'
-            })
-    const paused =
-      pausedCount > 0
-        ? t('bots.search.pausedMatches', '{{count}} paused matches', {
-            count: pausedCount,
-            defaultValue_one: '{{count}} paused match'
-          })
-        : null
-    // One message when both are spoken, so a language can order and join them its own way.
-    const announcement =
-      message && paused
-        ? t('bots.search.announcement', '{{matches}}. {{paused}}', { matches: message, paused })
-        : message || paused || ''
+    const announcement = botSidebarSearchAnnouncement(count, pausedCount, t)
     const timer = window.setTimeout(() => setText(announcement), ANNOUNCE_DELAY_MS)
     return () => window.clearTimeout(timer)
   }, [active, count, pausedCount, t])
