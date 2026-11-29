@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import type { Bot } from '../../shared/bot-types'
 import type { PluginHookChainOutcome } from '../../shared/plugins/workers/plugin-hook-chain'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { setPluginHookRunner } from '../plugins/hooks/plugin-hook-dispatch'
@@ -22,13 +23,30 @@ function payloadFields(payload: unknown): Record<string, unknown> {
     : {}
 }
 
-function wiring(automations: { id: string; account?: string }[]) {
+const pinnedBot = (account: string): Bot =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the account path reads only id, account and accountFallback
+  ({ id: 'bot-1', account }) as unknown as Bot
+
+function wiring(
+  automations: { id: string; account?: string; accountFallback?: 'host' }[],
+  extra: {
+    bots?: Bot[]
+    selected?: string
+    workerStarterBotId?: (record: AgentSessionRecord) => string | null
+    accounts?: typeof accounts
+  } = {}
+) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the account path never reads these collaborators
   const none = {} as never
   return botStructuredSessionWiring({
+    workerStarterBotId: extra.workerStarterBotId,
     store: () => ({
       getRepos: () => [],
-      getSettings: () => ({ claudeManagedAccounts: accounts }),
+      getBots: () => extra.bots ?? [],
+      getSettings: () => ({
+        claudeManagedAccounts: extra.accounts ?? accounts,
+        activeClaudeManagedAccountId: extra.selected ?? null
+      }),
       getWorktreeMeta: (id) =>
         id === 'ws-auto' ? { automationProvenance: { automationId: 'auto-1' } } : undefined,
       listAutomations: () => automations
@@ -53,8 +71,20 @@ describe('resolveClaudeRequestedAccount for a chat with no bot', () => {
     ])
     expect(await resolveClaudeRequestedAccount(recordIn('ws-auto'))).toEqual({
       kind: 'managed',
-      accountId: 'a2'
+      accountId: 'a2',
+      source: 'automation'
     })
+  })
+
+  it('refuses when the automation names an account that is gone, unless it opted into the host', async () => {
+    const refused = wiring([{ id: 'auto-1', account: 'removed@example.com' }])
+    await expect(refused.resolveClaudeRequestedAccount(recordIn('ws-auto'))).rejects.toThrow(
+      /automation account "removed@example.com"/
+    )
+    const optedIn = wiring([
+      { id: 'auto-1', account: 'removed@example.com', accountFallback: 'host' }
+    ])
+    expect(await optedIn.resolveClaudeRequestedAccount(recordIn('ws-auto'))).toBeNull()
   })
 
   it('follows the host selection when the automation has no account and no plugin answers', async () => {
@@ -75,15 +105,70 @@ describe('resolveClaudeRequestedAccount for a chat with no bot', () => {
     const { resolveClaudeRequestedAccount } = wiring([{ id: 'auto-1' }])
     expect(await resolveClaudeRequestedAccount(recordIn('ws-auto'))).toEqual({
       kind: 'managed',
-      accountId: 'a1'
+      accountId: 'a1',
+      source: 'plugin'
     })
     expect(seen[0]).toMatchObject({ automationId: 'auto-1', workspaceId: 'ws-auto' })
   })
 
-  it('leaves a chat that is neither a bot nor an automation on the host selection', async () => {
+  it('asks the plugin about a plain workspace chat, with its project', async () => {
+    const seen: Record<string, unknown>[] = []
+    setPluginHookRunner({
+      wants: (event) => event === 'agent.account.resolve',
+      run: async (_event, payload): Promise<PluginHookChainOutcome> => {
+        const fields = payloadFields(payload)
+        seen.push(fields)
+        return { kind: 'continue', payload: { ...fields, account: 'home@example.com' } }
+      }
+    })
+    const { resolveClaudeRequestedAccount } = wiring([])
+    expect(await resolveClaudeRequestedAccount(recordIn('repo-1::/work/tree'))).toEqual({
+      kind: 'managed',
+      accountId: 'a2',
+      source: 'plugin'
+    })
+    expect(seen[0]).toMatchObject({ workspaceId: 'repo-1::/work/tree', repoId: 'repo-1' })
+    expect(seen[0]).not.toHaveProperty('botId')
+  })
+
+  it('leaves a plain chat on the host selection when no plugin answers', async () => {
     const { resolveClaudeRequestedAccount } = wiring([
       { id: 'auto-1', account: 'home@example.com' }
     ])
     expect(await resolveClaudeRequestedAccount(recordIn('ws-plain'))).toBeNull()
+  })
+
+  it('keeps a worker on its pinned starter\'s account when the host selection moves', async () => {
+    const worker = wiring([], {
+      bots: [pinnedBot('work@example.com')],
+      selected: 'a2',
+      workerStarterBotId: () => 'bot-1'
+    })
+    expect(await worker.resolveClaudeRequestedAccount(recordIn('ws-worker'))).toEqual({
+      kind: 'managed',
+      accountId: 'a1',
+      source: 'bot'
+    })
+  })
+
+  it('refuses a worker whose pinned starter\'s account was removed, rather than using the host', async () => {
+    const worker = wiring([], {
+      bots: [pinnedBot('work@example.com')],
+      selected: 'a2',
+      accounts: accounts.filter((account) => account.id === 'a2'),
+      workerStarterBotId: () => 'bot-1'
+    })
+    await expect(worker.resolveClaudeRequestedAccount(recordIn('ws-worker'))).rejects.toThrow(
+      /bot account "work@example.com"/
+    )
+  })
+
+  it('follows the host for a worker that no pinned bot started', async () => {
+    const worker = wiring([], {
+      bots: [pinnedBot('work@example.com')],
+      selected: 'a2',
+      workerStarterBotId: () => null
+    })
+    expect(await worker.resolveClaudeRequestedAccount(recordIn('ws-worker'))).toBeNull()
   })
 })

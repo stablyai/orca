@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { LAUNCH_ACCOUNT_SOURCES } from '../../../agent-accounts/launch-account-ref'
 import {
   type AgentSessionLease,
   type AgentSessionRecord,
@@ -19,10 +20,19 @@ export const claudeAccountRecipeSchema = z.discriminatedUnion('route', [
         .min(1)
         .max(512)
         .regex(/^[a-zA-Z0-9_-]+$/),
-      home: path
+      home: path,
+      /** Who chose this account for the launch; absent on records from older hosts. */
+      source: z.enum(LAUNCH_ACCOUNT_SOURCES).optional()
     })
     .strict(),
-  z.object({ route: z.literal('system'), home: path, configDir: path.nullable() }).strict()
+  z
+    .object({
+      route: z.literal('system'),
+      home: path,
+      configDir: path.nullable(),
+      source: z.enum(LAUNCH_ACCOUNT_SOURCES).optional()
+    })
+    .strict()
 ])
 export type ClaudeAccountRecipe = z.infer<typeof claudeAccountRecipeSchema>
 const acquiredAccountSchema = z

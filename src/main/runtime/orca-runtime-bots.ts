@@ -31,6 +31,8 @@ import { BotsDbWorkerClient } from '../bots/db-worker/bots-db-worker-client'
 import { profileAccountUserId } from '../orca-profiles/profile-account-user-id'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { OrcaRuntimeWithLinearCommands } from './integrations/linear/linear-commands'
+import { workerStarterBotId } from '../bots/bot-item-dispatch-facts'
+import type { ClaudeUsageReader } from '../bots/bot-claude-requested-account'
 import { botStructuredSessionWiring, type WiredBot } from '../bots/bot-structured-session-wiring'
 import { botChatJournal } from '../bots/bot-chat-reads'
 import type { RuntimeStore } from './construction/runtime-store-contract'
@@ -242,10 +244,19 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
   }
 
   /** The structured host's bot side: their sessions' tools and memory, Look around, and the queued-message gate. */
-  protected botStructuredSessionHostDeps(store: () => RuntimeStore) {
+  protected botStructuredSessionHostDeps(
+    store: () => RuntimeStore,
+    readClaudeUsage?: ClaudeUsageReader
+  ) {
     return {
       ...botStructuredSessionWiring({
         store,
+        readClaudeUsage,
+        // A worker's chat launches in the workspace its Dispatch made; the Dispatch names its starter.
+        workerStarterBotId: (record) => {
+          const db = this.botWorkRuntime.getOrchestrationDb()
+          return db ? workerStarterBotId(db, record.location.workspaceId, this.wiredBots()) : null
+        },
         botsAtInstall: this.store?.getBots?.() ?? [],
         bots: this.bots,
         chats: botChatJournal(),

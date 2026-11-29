@@ -11,8 +11,8 @@ export const LAUNCH_ACCOUNT_SYSTEM = 'system'
 /**
  * How a bot, an automation or a plugin names the account a launch should run under: a saved
  * account's id, its sign-in email, its display name (label), or `system` for the System default.
- * Free text on purpose: it is matched at launch, so a stale value falls back to the host's
- * selection instead of voiding the record that holds it.
+ * Free text on purpose: it is matched at launch, so a stale value refuses the launch (or, with
+ * `accountFallback: 'host'`, follows the host's selection) instead of voiding the record that holds it.
  */
 export const AgentAccountRefSchema = z
   .string()
@@ -23,13 +23,28 @@ export const AgentAccountRefSchema = z
 
 export type AgentAccountRef = z.infer<typeof AgentAccountRefSchema>
 
-export type ResolvedLaunchAccount =
-  /** A saved account. */
-  { kind: 'managed'; accountId: string } | { kind: 'system' }
+/** Who chose the account a launch ran under; `host` means nothing was requested. */
+export const LAUNCH_ACCOUNT_SOURCES = ['launch', 'automation', 'bot', 'host', 'plugin'] as const
+export type LaunchAccountSource = (typeof LAUNCH_ACCOUNT_SOURCES)[number]
+
+/** `accountFallback` on a bot or automation: `host` lets a requested account that cannot be resolved
+ *  follow the host's selection (with a warning) instead of refusing the launch. */
+export const AccountFallbackSchema = z.literal('host')
+
+/** The account fields of an automation's create and update params. */
+export const AutomationAccountFields = {
+  account: AgentAccountRefSchema.optional(),
+  accountFallback: AccountFallbackSchema.optional()
+}
+
+export type ResolvedLaunchAccount = (
+  | { kind: 'managed'; accountId: string } /** A saved account. */
+  | { kind: 'system' }
+) & { source?: LaunchAccountSource }
 
 /**
  * The saved Claude account a ref names, or null when none matches (an unknown ref never launches
- * under a guessed account). Order: id, then email, then label; email and label ignore case. A
+ * under a guessed account; the caller refuses). Order: id, then email, then label; email and label ignore case. A
  * label or email shared by two accounts is ambiguous and matches neither.
  */
 export function resolveClaudeAccountRef(

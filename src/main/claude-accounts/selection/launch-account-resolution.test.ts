@@ -5,7 +5,7 @@ import {
   PluginHookDeniedError,
   setPluginHookRunner
 } from '../../plugins/hooks/plugin-hook-dispatch'
-import { resolveLaunchAccount } from './launch-account-resolution'
+import { LaunchAccountRefusedError, resolveLaunchAccount } from './launch-account-resolution'
 
 function account(id: string, email: string): ClaudeManagedAccount {
   return {
@@ -42,17 +42,19 @@ describe('resolveLaunchAccount', () => {
   it('prefers the launch, then the automation, then the bot, and null with none', async () => {
     expect(await resolveLaunchAccount({ ...base, bot: 'a1', automation: 'a2' }, settings)).toEqual({
       kind: 'managed',
-      accountId: 'a2'
+      accountId: 'a2',
+      source: 'automation'
     })
     expect(
       await resolveLaunchAccount(
         { ...base, bot: 'a1', automation: 'a2', explicit: 'system' },
         settings
       )
-    ).toEqual({ kind: 'system' })
+    ).toEqual({ kind: 'system', source: 'launch' })
     expect(await resolveLaunchAccount({ ...base, bot: 'a1' }, settings)).toEqual({
       kind: 'managed',
-      accountId: 'a1'
+      accountId: 'a1',
+      source: 'bot'
     })
     expect(await resolveLaunchAccount(base, settings)).toBeNull()
   })
@@ -64,8 +66,18 @@ describe('resolveLaunchAccount', () => {
       return { kind: 'continue', payload: { ...payload, account: 'home@example.com' } }
     })
     const resolved = await resolveLaunchAccount({ ...base, botId: 'bot-1', bot: 'a1' }, settings)
-    expect(resolved).toEqual({ kind: 'managed', accountId: 'a2' })
-    expect(seen).toEqual([{ ...base, botId: 'bot-1', account: 'a1' }])
+    expect(resolved).toEqual({ kind: 'managed', accountId: 'a2', source: 'plugin' })
+    expect(seen).toEqual([
+      {
+        ...base,
+        botId: 'bot-1',
+        account: 'a1',
+        accounts: [
+          { id: 'a1', email: 'work@example.com', current: false },
+          { id: 'a2', email: 'home@example.com', current: false }
+        ]
+      }
+    ])
   })
 
   it('does not hook a launch that names its own account', async () => {
@@ -73,14 +85,95 @@ describe('resolveLaunchAccount', () => {
     setPluginHookRunner({ wants: () => true, run })
     expect(await resolveLaunchAccount({ ...base, explicit: 'a1' }, settings)).toEqual({
       kind: 'managed',
-      accountId: 'a1'
+      accountId: 'a1',
+      source: 'launch'
     })
     expect(run).not.toHaveBeenCalled()
   })
 
-  it('falls back to the saved account when the plugin names none that exists', async () => {
+  it('refuses when the plugin names an account that does not exist', async () => {
     installHook((payload) => ({ kind: 'continue', payload: { ...payload, account: 'ghost' } }))
-    expect(await resolveLaunchAccount({ ...base, bot: 'a1' }, settings)).toBeNull()
+    await expect(resolveLaunchAccount({ ...base, bot: 'a1' }, settings)).rejects.toThrow(
+      /plugin account "ghost"/
+    )
+  })
+
+  it('refuses a requested account that matches nothing or two, from every source', async () => {
+    const twins = {
+      claudeManagedAccounts: [account('a1', 'same@example.com'), account('a2', 'same@example.com')]
+    }
+    for (const request of [
+      { explicit: 'ghost' },
+      { automation: 'ghost' },
+      { bot: 'ghost' },
+      { bot: 'same@example.com' }
+    ]) {
+      await expect(
+        resolveLaunchAccount({ ...base, ...request }, request.bot === 'ghost' ? settings : twins)
+      ).rejects.toBeInstanceOf(LaunchAccountRefusedError)
+    }
+  })
+
+  it('follows the host only when nothing was requested, or the record opted into fallback', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(await resolveLaunchAccount(base, settings)).toBeNull()
+    expect(
+      await resolveLaunchAccount({ ...base, bot: 'ghost', fallback: 'host' }, settings)
+    ).toBeNull()
+    expect(warn).toHaveBeenCalledTimes(1)
+    warn.mockRestore()
+  })
+
+  it('hands the plugin each account with its last reading, and the project', async () => {
+    const seen: Record<string, unknown>[] = []
+    installHook((payload) => {
+      seen.push(payload)
+      return { kind: 'continue', payload }
+    })
+    const limits = (session: number, weekly: number, updatedAt: number) => ({
+      provider: 'claude' as const,
+      session: { usedPercent: session, windowMinutes: 300, resetsAt: 5000, resetDescription: null },
+      weekly: { usedPercent: weekly, windowMinutes: 10080, resetsAt: 9000, resetDescription: null },
+      updatedAt,
+      error: null,
+      status: 'ok' as const
+    })
+    await resolveLaunchAccount(
+      { ...base, workspaceId: 'repo-9::/tmp/w' },
+      { ...settings, activeClaudeManagedAccountId: 'a1' },
+      async () => ({
+        claude: {
+          ...limits(40, 10, 1700),
+          usageMetadata: { readingAccount: { accountId: 'a1', runtime: 'host', wslDistro: null } }
+        },
+        inactiveClaudeAccounts: [
+          { accountId: 'a2', rateLimits: limits(90, 70, 1600), updatedAt: 1600, isFetching: false }
+        ]
+      })
+    )
+    expect(seen[0]).toMatchObject({
+      repoId: 'repo-9',
+      accounts: [
+        {
+          id: 'a1',
+          current: true,
+          usage: {
+            readAt: 1700,
+            fiveHour: { usedPercent: 40, resetsAt: 5000 },
+            sevenDay: { usedPercent: 10, resetsAt: 9000 }
+          }
+        },
+        {
+          id: 'a2',
+          current: false,
+          usage: {
+            readAt: 1600,
+            fiveHour: { usedPercent: 90, resetsAt: 5000 },
+            sevenDay: { usedPercent: 70, resetsAt: 9000 }
+          }
+        }
+      ]
+    })
   })
 
   it('falls back to the saved account when the hook breaks, and refuses when it denies', async () => {
@@ -93,7 +186,8 @@ describe('resolveLaunchAccount', () => {
     })
     expect(await resolveLaunchAccount({ ...base, bot: 'a1' }, settings)).toEqual({
       kind: 'managed',
-      accountId: 'a1'
+      accountId: 'a1',
+      source: 'bot'
     })
     installHook(() => ({ kind: 'deny', pluginKey: 'gate', reason: 'no data-class account' }))
     await expect(resolveLaunchAccount({ ...base, bot: 'a1' }, settings)).rejects.toBeInstanceOf(

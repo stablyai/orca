@@ -83,6 +83,30 @@ export const agentLaunchBeforeHookPayloadSchema = z.object({
   env: pluginHookEnvSchema
 })
 
+const accountUsageWindowSchema = z.object({
+  /** Percent of the window used, 0 to 100, as the provider reported it. */
+  usedPercent: z.number(),
+  /** When the provider says the window resets, in Unix ms; null when it did not say. */
+  resetsAt: z.number().nullable()
+})
+
+/** One saved Claude account, with its last usage reading when Orca has one. Read-only: from the usage
+ *  Orca already polls, never fetched for this hook. */
+export const agentAccountCandidateSchema = z.object({
+  id: z.string().min(1).max(512),
+  email: z.string().max(512),
+  /** True for the account the host has selected now. */
+  current: z.boolean(),
+  usage: z
+    .object({
+      /** When Orca last read this account's usage, in Unix ms. */
+      readAt: z.number(),
+      fiveHour: accountUsageWindowSchema.nullable(),
+      sevenDay: accountUsageWindowSchema.nullable()
+    })
+    .optional()
+})
+
 export const agentAccountResolveHookPayloadSchema = z.object({
   /** The agent CLI the launch starts, e.g. `claude`. */
   agent: z.string().min(1).max(64),
@@ -92,6 +116,10 @@ export const agentAccountResolveHookPayloadSchema = z.object({
   automationId: z.string().min(1).max(2048).optional(),
   /** The workspace the agent starts in; null outside any workspace. */
   workspaceId: z.string().min(1).max(2048).nullable(),
+  /** The project (repo) the workspace belongs to, when Orca can tell. */
+  repoId: z.string().min(1).max(2048).optional(),
+  /** Every saved Claude account, with its last usage reading where Orca has one. Absent when none is saved. */
+  accounts: z.array(agentAccountCandidateSchema).max(200).optional(),
   /** The account Orca would use now: an explicit request, else the bot's or automation's own. Absent
    *  when none is set, in which case the host's selection applies. Change it with `next`. */
   account: AgentAccountRefSchema.optional()
@@ -179,7 +207,7 @@ export const PLUGIN_HOOK_SPECS = {
     mutable: ['account'],
     deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
     summary:
-      "Orca is about to pick the account a bot chat or an automation chat launches under. `account` is the bot's or automation's own, when it has one. Set `account` with `next` to a saved account's id, email or name, or `system`; an unknown account falls back to the host's selection. A launch that names its own account is not hooked. Past 2 s the launch carries on as if the plugin passed; a plugin that must fail closed lists `onError: deny`, or returns `{ deny }` to refuse the launch."
+      "Orca is about to pick the account a Claude native chat launches under (every chat, workers included). `account` is the bot's or automation's own, when it has one. Set `account` with `next` to a saved account's id, email or name, or `system`. An account that matches no saved account, or more than one, refuses the launch unless the bot or automation sets `accountFallback: 'host'`. A launch that names its own account is not hooked. `accounts` lists the saved accounts with their last 5h and 7d usage, reading time and provider reset time. Past 2 s the launch carries on as if the plugin passed; a plugin that must fail closed lists `onError: deny`, or returns `{ deny }` to refuse the launch."
   },
   'agent.prompt.before': {
     payload: agentPromptBeforeHookPayloadSchema,

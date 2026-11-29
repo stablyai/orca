@@ -5,6 +5,8 @@ export const RUNTIME_AUTOMATION_PATCH_KEYS = [
   'precheck',
   'agentId',
   'extraAgentArgs',
+  'account',
+  'accountFallback',
   'launchSetupPatch',
   'runContext',
   'sourceContext',

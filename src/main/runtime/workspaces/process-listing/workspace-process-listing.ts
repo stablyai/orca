@@ -265,7 +265,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         claimKeyId: this.agentSessionClaimSigner.keyId,
         logger,
         ...this.structuredAgentCatalogDependencies(),
-        ...this.botStructuredSessionHostDeps(() => this.requireStore()),
+        ...this.botStructuredSessionHostDeps(() => this.requireStore(), this.accountHookUsage),
         claudeCliFlags: claudeCliFlagSupport,
         usageLimitAutoContinue: this.usageLimitAutoContinueHostDeps(),
         idleSweep: { idleMs: () => nativeChatIdleStopMs(this.requireStore().getSettings()) },

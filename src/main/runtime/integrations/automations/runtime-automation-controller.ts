@@ -169,6 +169,8 @@ export class RuntimeAutomationController {
           precheck: input.precheck,
           agentId: bot ? botAutomationAgent(botTarget, bot) : input.agentId,
           extraAgentArgs: input.extraAgentArgs,
+          ...(input.account ? { account: input.account } : {}),
+          ...(input.accountFallback ? { accountFallback: input.accountFallback } : {}),
           launchSetupPatch: input.launchSetupPatch,
           runContext: input.runContext,
           sourceContext: input.sourceContext,

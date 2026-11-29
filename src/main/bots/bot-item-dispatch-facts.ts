@@ -81,3 +81,23 @@ export function dispatchStarterBotId(
     ? (botOfHomeWorkspace(bots, record.location.workspaceId)?.id ?? null)
     : null
 }
+
+/**
+ * The bot whose chat started the worker that runs in this workspace, through any follow-ups: a worker
+ * inherits its starter's account. Null when no bot's chat started it, or no Dispatch is recorded yet.
+ */
+export function workerStarterBotId(
+  db: OrchestrationDb,
+  worktreeId: string,
+  bots: readonly Bot[],
+  records: AgentSessionRecordReader | null = readAgentSessionRecordStore()
+): string | null {
+  const dispatchId = db.getLatestWorkerDispatchIdForWorktree(worktreeId)
+  for (const id of dispatchId ? lineageAncestors(db, dispatchId) : []) {
+    const botId = dispatchStarterBotId(db, id, bots, records)
+    if (botId) {
+      return botId
+    }
+  }
+  return null
+}

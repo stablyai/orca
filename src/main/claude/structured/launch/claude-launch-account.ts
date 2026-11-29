@@ -13,8 +13,9 @@ export async function prepareClaudeLaunchAccount(
   recordHome: string,
   requested?: ResolvedLaunchAccount | null
 ): Promise<ClaudeAccountRecipe> {
+  const source = requested?.source ?? 'host'
   if (!router) {
-    return { route: 'system', home: recordHome, configDir: env.CLAUDE_CONFIG_DIR ?? null }
+    return { route: 'system', home: recordHome, configDir: env.CLAUDE_CONFIG_DIR ?? null, source }
   }
   const preparation = await router.prepareLaunch(requested ?? undefined)
   // A requested System default must not be routed through the host's selected account.
@@ -28,8 +29,8 @@ export async function prepareClaudeLaunchAccount(
       : preparation.configDir
   applyClaudeEnvPatch(env, preparation.envPatch)
   return preparation.provenance.startsWith('profile:')
-    ? { route: 'managed', accountId: preparation.provenance.slice('profile:'.length), home }
-    : { route: 'system', home, configDir: env.CLAUDE_CONFIG_DIR ?? null }
+    ? { route: 'managed', accountId: preparation.provenance.slice('profile:'.length), home, source }
+    : { route: 'system', home, configDir: env.CLAUDE_CONFIG_DIR ?? null, source }
 }
 
 /** Pins the account a launch would run under now, without preparing its folder: managed settings

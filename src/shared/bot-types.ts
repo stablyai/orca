@@ -7,7 +7,7 @@ import type { NativeChatAgent } from './agent-launch/permissions/agent-chat-perm
 import { LOCAL_EXECUTION_HOST_ID } from './execution-host/execution-host'
 import { BotLookAroundSchema } from './bots/bot-look-around'
 import { BotLaunchSchema } from './bots/bot-launch'
-import { AgentAccountRefSchema } from './agent-accounts/launch-account-ref'
+import { AccountFallbackSchema, AgentAccountRefSchema } from './agent-accounts/launch-account-ref'
 import { BotTidyUpSchema } from './bots/bot-tidy-up'
 import { BotOfferAnswerSchema } from './bots/bot-offer-answers'
 import { BotCancelledWaitSchema } from './bots/bot-cancelled-waits'
@@ -195,6 +195,9 @@ export const BotSchema = z.object({
    *  the host's selection. A plugin's `agent.account.resolve` may still answer first. Older hosts drop it. */
   // A malformed value reads as unset rather than losing the whole bot.
   account: AgentAccountRefSchema.optional().catch(undefined),
+  /** `host`: an `account` that no longer resolves follows the host's selection with a warning, where
+   *  absent it refuses the launch. */
+  accountFallback: AccountFallbackSchema.optional().catch(undefined),
   notifications: BotNotificationsSchema,
   members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS),
   /** The first of slackApps, kept for readers that know one workspace (older Orcas, the phone). */

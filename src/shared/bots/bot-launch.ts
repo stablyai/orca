@@ -9,6 +9,15 @@ import { encodeStructuredAgentSessionOptionValue } from '../agent-session/option
 /** `bots.update` account: an empty string clears it, so the bot's chats follow the host selection again. */
 export const BotAccountPatchSchema = AgentAccountRefSchema.or(z.literal(''))
 
+/** `bots.update` account fields; an empty string clears either, so the bot follows the host again. */
+export const BotAccountPatchFields = {
+  account: BotAccountPatchSchema.optional(),
+  accountFallback: z
+    .enum(['host', ''])
+    .transform((value) => value || undefined)
+    .optional()
+}
+
 const ChoiceValue = z
   .string()
   .min(1)
