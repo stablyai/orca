@@ -134,6 +134,12 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
   codebuddy: {
     skillPrefix: '/',
     skillSourceOwner: 'codebuddy'
+  },
+  // Command Code reads `.commandcode/skills` and the shared `.agents/skills`, and reports them as commands.
+  'command-code': {
+    skillPrefix: '/',
+    skillSourceOwner: 'command-code',
+    keepsScannedSkills: true
   }
 }
 
