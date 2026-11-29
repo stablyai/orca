@@ -48,11 +48,9 @@ export function botTaskReference(value: string): BotTaskReference {
   }
 }
 
-export function selectBotTaskReference(
-  supplied: string | undefined,
-  links: readonly { kind: string; ref: string }[]
-): BotTaskReference | undefined {
-  const selected = supplied ? botTaskReference(supplied) : undefined
+type ItemLink = { kind: string; ref: string }
+
+function linkedBotTaskReferences(links: readonly ItemLink[]): Map<string, BotTaskReference> {
   const linked = new Map<string, BotTaskReference>()
   for (const link of links) {
     if (link.kind !== 'url' && link.kind !== 'pr') {
@@ -65,6 +63,22 @@ export function selectBotTaskReference(
       // Items also link to documents, conversations and other material.
     }
   }
+  return linked
+}
+
+export function itemLinksBotTaskReference(
+  links: readonly ItemLink[],
+  reference: BotTaskReference
+): boolean {
+  return linkedBotTaskReferences(links).has(JSON.stringify(reference.query))
+}
+
+export function selectBotTaskReference(
+  supplied: string | undefined,
+  links: readonly ItemLink[]
+): BotTaskReference | undefined {
+  const selected = supplied ? botTaskReference(supplied) : undefined
+  const linked = linkedBotTaskReferences(links)
   if (selected && !linked.has(JSON.stringify(selected.query)) && linked.size) {
     throw new Error('The task URL does not match any task reference on this Item.')
   }

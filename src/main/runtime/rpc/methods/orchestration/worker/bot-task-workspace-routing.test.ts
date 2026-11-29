@@ -120,17 +120,17 @@ function fixture(folders = [folder], children: Child[] = []) {
     db.close()
   }
   const repos = [repo('docs'), repo('delivery')]
-  const addItem = (url: string) =>
+  const addItem = (url: string | null, ownerBotId = 'bot-1') =>
     items.add(
       {
-        ownerBotId: 'bot-1',
+        ownerBotId,
         chatId: 'home',
         title: 'Ship the story',
         status: 'planned',
         source: { kind: 'home', title: null },
-        links: [{ kind: 'url', ref: url }]
+        links: url ? [{ kind: 'url', ref: url }] : []
       },
-      { kind: 'bot', botId: 'bot-1', chatId: 'home' }
+      { kind: 'bot', botId: ownerBotId, chatId: 'home' }
     )
   addItem(ISSUE)
   const row = (selector: string) => {
@@ -378,9 +378,16 @@ describe('bot task-workspace routing', () => {
     await expect(previewBotTaskWorkspace(params, home)).resolves.toMatchObject(expected)
   })
 
-  it.each([false, true])(
-    'replays URL and Item references across a failed follow-up (different Item: %s)',
-    async (differentItem) => {
+  const otherIssue = 'https://github.com/owner/delivery/issues/8'
+  it.each([
+    { origin: 'no Item', sameTask: true },
+    { origin: 'a linked Item', url: ISSUE, sameTask: true },
+    { origin: 'a different task Item', url: otherIssue, sameTask: false },
+    { origin: 'an unlinked Item', url: null, sameTask: false },
+    { origin: 'another bot’s Item', url: ISSUE, botId: 'bot-2', sameTask: false }
+  ])(
+    'replays URL and Item references after a failed follow-up with $origin',
+    async ({ url, botId, sameTask }) => {
       const { context, start, db, addItem } = fixture()
       const home = context('home')
       const itemRequest = request('folder')
@@ -392,7 +399,7 @@ describe('bot task-workspace routing', () => {
       await dispatchBotTaskWorkspace(urlRequest, home, start)
       const { dispatchId } = await start.mock.results[0]!.value
       db.completeDispatch(dispatchId)
-      const otherItem = addItem('https://github.com/owner/delivery/issues/8')
+      const followUpItem = url === undefined ? undefined : addItem(url, botId)
       const { dispatch } = db.createStartingWorkerDispatch({
         creator: { kind: 'system' },
         maxDepth: 5,
@@ -400,7 +407,7 @@ describe('bot task-workspace routing', () => {
         taskSpec: 'Continue work in the Folder',
         startOptions: {},
         followUpOf: dispatchId,
-        originRef: differentItem ? `bot-item:${otherItem.uid}` : undefined
+        originRef: followUpItem ? `bot-item:${followUpItem.uid}` : undefined
       })
       db.recordWorkerStage({
         dispatchId: dispatch.id,
@@ -409,14 +416,14 @@ describe('bot task-workspace routing', () => {
       })
       db.failWorkerStart(dispatch.id, 'dispatch_input', 'Agent launch refused')
 
-      const expected = differentItem
-        ? { action: 'continue', dispatchId, state: 'abandoned' }
-        : {
+      const expected = sameTask
+        ? {
             action: 'continue',
             dispatchId: dispatch.id,
             state: 'failed',
             lastError: 'Agent launch refused'
           }
+        : { action: 'continue', dispatchId, state: 'abandoned' }
       for (const input of [urlRequest, itemRequest]) {
         await expect(previewBotTaskWorkspace(input, home)).resolves.toMatchObject(expected)
       }
@@ -424,9 +431,11 @@ describe('bot task-workspace routing', () => {
         dispatchId: expected.dispatchId,
         taskWorkspacePlan: expected
       })
-      await expect(
-        previewBotTaskWorkspace({ ...itemRequest, origin: `bot-item:${otherItem.uid}` }, home)
-      ).rejects.toThrow(/No task Folder/)
+      if (url === otherIssue && followUpItem) {
+        await expect(
+          previewBotTaskWorkspace({ ...itemRequest, origin: `bot-item:${followUpItem.uid}` }, home)
+        ).rejects.toThrow(/No task Folder/)
+      }
     }
   )
 

@@ -4,7 +4,10 @@ import type { TaskWorkspacePlan } from '../../../../../../shared/rpc-contract/or
 import { isOpenBotItemStatus } from '../../../../../../shared/bots/bot-items'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { folderIdOfSelector } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { selectBotTaskReference } from '../../../../../bots/bot-task-workspace-reference'
+import {
+  itemLinksBotTaskReference,
+  selectBotTaskReference
+} from '../../../../../bots/bot-task-workspace-reference'
 import { resolveBotTaskWorkspace } from '../../../../../bots/bot-task-workspace-placement'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
@@ -58,6 +61,7 @@ async function resolveRoutingTask(params: RoutingParams, ctx: RoutingContext) {
   // A URL-only call and an Item with that URL belong to the same task.
   const taskId = reference?.query ?? item?.uid
   return {
+    botId: writer.bot.id,
     reference,
     label: item ? `Item ${item.number} (${item.title})` : reference!.url,
     folderName: [reference?.label, item?.title].filter(Boolean).join(' '),
@@ -67,6 +71,31 @@ async function resolveRoutingTask(params: RoutingParams, ctx: RoutingContext) {
     open: !item || isOpenBotItemStatus(item.status),
     origin: item && `${BOT_ITEM_ORIGIN_PREFIX}${item.uid}`
   }
+}
+
+async function matchesDeliveryOrigin(
+  runtime: RoutingContext['runtime'],
+  task: RoutingTask,
+  originalOrigin: string | null | undefined,
+  followUpOrigin: string | null
+): Promise<boolean> {
+  if (followUpOrigin === originalOrigin) {
+    return true
+  }
+  // A URL-only delivery may acquire an Item on a follow-up.
+  if (
+    originalOrigin !== null ||
+    !task.reference ||
+    !followUpOrigin?.startsWith(BOT_ITEM_ORIGIN_PREFIX)
+  ) {
+    return false
+  }
+  const store = runtime.botItems.store()
+  const item = await store.get(followUpOrigin.slice(BOT_ITEM_ORIGIN_PREFIX.length))
+  return (
+    item?.ownerBotId === task.botId &&
+    itemLinksBotTaskReference(await store.links(item.uid), task.reference)
+  )
 }
 
 async function resolvePlan(
@@ -147,12 +176,11 @@ async function resolvePlan(
   }
   const latest = resolveWorkerLineage(db, delivery.row.dispatch_id)?.latest
   const continuation = latest && db.getWorkerDispatch(latest.id)
-  // Follow-ups inherit the delivery's origin even when a replay names the task differently.
   const origin = db.getDispatchContextById(delivery.row.dispatch_id)?.origin_ref
   const worker =
     continuation &&
     continuation.worktree_id === delivery.row.worktree_id &&
-    latest.origin_ref === origin
+    (await matchesDeliveryOrigin(ctx.runtime, task, origin, latest.origin_ref))
       ? continuation
       : delivery.row
   return {
