@@ -347,18 +347,37 @@ describe('collectHostResources', () => {
     expect(snapshot.volumes).toEqual([
       {
         role: 'home-and-workspace',
-        usedBytes: 120,
+        usedBytes: 150,
         freeBytes: 50,
         totalBytes: 200,
-        usedPercent: 60
+        usedPercent: 75
       },
-      { role: 'workspace', usedBytes: 20, freeBytes: 10, totalBytes: 40, usedPercent: 50 }
+      { role: 'workspace', usedBytes: 30, freeBytes: 10, totalBytes: 40, usedPercent: 75 }
     ])
     const encoded = JSON.stringify(snapshot.volumes)
     expect(encoded).not.toContain(home)
     expect(encoded).not.toContain('relative-work')
     expect(encoded).not.toContain('/missing')
     expect(encoded).not.toContain('/huge')
+  })
+
+  it('omits a volume that does not answer within the budget', async () => {
+    const { readHostVolumes } = await import('./host-volume-usage')
+    const stalled = new Promise<never>(() => undefined)
+    const volumes = await readHostVolumes(
+      [
+        { role: 'home', path: '/fast' },
+        { role: 'workspace', path: '/stalled' }
+      ],
+      {
+        stat: (file) => (file === '/stalled' ? stalled : Promise.resolve({ dev: 1 })),
+        statfs: () => Promise.resolve({ blocks: 10, bsize: 10, bavail: 4, bfree: 4 })
+      },
+      20
+    )
+    expect(volumes).toEqual([
+      { role: 'home', usedBytes: 60, freeBytes: 40, totalBytes: 100, usedPercent: 60 }
+    ])
   })
 })
 

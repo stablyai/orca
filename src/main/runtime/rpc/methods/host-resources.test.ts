@@ -32,8 +32,14 @@ describe('host.resources', () => {
 
   it('passes the home directory and each repo path to the collector', async () => {
     vi.spyOn(os, 'homedir').mockReturnValue('/home/tester')
-    const listRepos = vi.fn(() => [{ path: '/work/a' }, { path: '/work/b' }])
-    const runtime: OrcaRuntimeService = Object.assign(Object.create(null), { listRepos })
+    const listRepos = vi.fn(() => [
+      { path: '/work/a', worktreeBasePath: '/volumes/work' },
+      { path: '/work/b', worktreeBasePath: '  ' }
+    ])
+    const runtime: OrcaRuntimeService = Object.assign(Object.create(null), {
+      listRepos,
+      requireStore: () => ({ getSettings: () => ({ workspaceDir: ' /settings/work ' }) })
+    })
     if (!hostResources) {
       throw new Error('missing host.resources')
     }
@@ -42,7 +48,9 @@ describe('host.resources', () => {
 
     expect(collectHostResources).toHaveBeenCalledWith([
       { role: 'home', path: '/home/tester' },
+      { role: 'workspace', path: '/settings/work' },
       { role: 'workspace', path: '/work/a' },
+      { role: 'workspace', path: '/volumes/work' },
       { role: 'workspace', path: '/work/b' }
     ])
   })

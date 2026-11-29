@@ -73,36 +73,58 @@ export function dedupeHostVolumes(
     }))
 }
 
+/** A stalled network mount must not hold up CPU and memory on the same snapshot. */
+const VOLUME_READ_BUDGET_MS = 1_500
+
 export async function readHostVolumes(
   volumePaths: readonly HostResourceVolumePath[],
-  readers: HostVolumeReaders
+  readers: HostVolumeReaders,
+  budgetMs = VOLUME_READ_BUDGET_MS
 ): Promise<HostResourcesVolume[]> {
-  const measurements = await Promise.all(volumePaths.map((entry) => measureVolume(entry, readers)))
+  const measurements = await Promise.all(
+    volumePaths.map((entry) => measureVolume(entry, readers, budgetMs))
+  )
   return dedupeHostVolumes(measurements.filter((entry) => entry !== null))
+}
+
+function withDeadline<T>(work: Promise<T>, budgetMs: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('volume-read-timeout')), budgetMs)
+    work.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error: unknown) => {
+        clearTimeout(timer)
+        reject(error instanceof Error ? error : new Error('volume-read-failed'))
+      }
+    )
+  })
 }
 
 async function measureVolume(
   entry: HostResourceVolumePath,
-  readers: HostVolumeReaders
+  readers: HostVolumeReaders,
+  budgetMs: number
 ): Promise<HostVolumeMeasurement | null> {
   try {
-    const [fileStat, space] = await Promise.all([
-      readers.stat(entry.path),
-      readers.statfs(entry.path)
-    ])
+    const [fileStat, space] = await withDeadline(
+      Promise.all([readers.stat(entry.path), readers.statfs(entry.path)]),
+      budgetMs
+    )
     const totalBytes = scaleBytes(space.blocks, space.bsize)
+    // bavail is what an unprivileged caller can use. Reserved blocks count as used.
     const freeBytes = scaleBytes(space.bavail, space.bsize)
-    // bavail is space an unprivileged caller can use; reserved blocks still count as used.
-    const unreservedBytes = scaleBytes(space.bfree, space.bsize)
     const dev = deviceId(fileStat.dev)
-    if (totalBytes === null || freeBytes === null || unreservedBytes === null || dev === null) {
+    if (totalBytes === null || freeBytes === null || dev === null) {
       return null
     }
     return {
       role: entry.role,
       dev,
       root: path.parse(entry.path).root,
-      usedBytes: Math.max(0, totalBytes - unreservedBytes),
+      usedBytes: Math.max(0, totalBytes - freeBytes),
       freeBytes,
       totalBytes
     }
