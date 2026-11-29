@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { botGroupReplyBodies, restoreBotGroupReplies } from '../../shared/bots/bot-group-transcript'
 import type { BotGroup, BotGroupTurn } from '../../shared/bots/bot-group'
@@ -7,6 +7,19 @@ import { readBotGroup } from './bot-group-delivery'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { BotGroupStore } from './bot-group-store'
 import { readBotGroupTurnSource } from '../runtime/orchestration/db/reader-worker/bot-group-turn-source'
+import { readBotGroupPosts } from '../runtime/orchestration/db/reader-worker/bot-group-post-read'
+import { installInProcessOrchestrationReaderForTest } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
+
+let uninstallReader: (() => void) | undefined
+beforeEach(() => {
+  uninstallReader = installInProcessOrchestrationReaderForTest({
+    botGroupPosts: (connection, input) => readBotGroupPosts(connection.db, input)
+  })
+})
+afterEach(() => {
+  uninstallReader?.()
+  uninstallReader = undefined
+})
 
 // #47176: a matching room notice only carries preview bodies the reader does not hold.
 it('recovers the page with zero repeated reply bodies and one changed body at both sizes', async () => {

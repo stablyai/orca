@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import {
   BOT_GROUP_PAGE_REPLY_MAX,
   botGroupPageReply,
@@ -12,12 +12,22 @@ import { readBotGroup } from './bot-group-delivery'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { BotGroupStore } from './bot-group-store'
 import { settledGroupRoomReply } from './bot-group-turn-end'
+import { readBotGroupPosts } from '../runtime/orchestration/db/reader-worker/bot-group-post-read'
+import { installInProcessOrchestrationReaderForTest } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 
 // A long member turn pushes its own send off the member chat's loaded page; once it ended the room
 // draws it from what its post saved, never "Starting…" (#46084).
 
 const databases: OrchestrationDb[] = []
+let uninstallReader: (() => void) | undefined
+beforeEach(() => {
+  uninstallReader = installInProcessOrchestrationReaderForTest({
+    botGroupPosts: (connection, input) => readBotGroupPosts(connection.db, input)
+  })
+})
 afterEach(() => {
+  uninstallReader?.()
+  uninstallReader = undefined
   for (const database of databases.splice(0)) {
     database.close()
   }

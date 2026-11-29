@@ -131,3 +131,17 @@ export function orchestrationReader(): OrchestrationReaderClient {
   shared ??= new OrchestrationReaderClient()
   return shared
 }
+
+/** Test composition for an in-memory orchestration database, which a worker thread cannot open. */
+export function installInProcessOrchestrationReaderForTest(
+  inPlace: Partial<typeof IN_PLACE>
+): () => void {
+  if (shared) {
+    throw new Error('The orchestration reader is already installed.')
+  }
+  shared = new OrchestrationReaderClient(undefined, READ_TIMEOUT_MS, inPlace)
+  return () => {
+    shared?.dispose()
+    shared = null
+  }
+}
