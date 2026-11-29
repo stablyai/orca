@@ -10,7 +10,7 @@ import { OTHER, rig, SCOPE, settleTeammateRig, TEAMMATE } from './teammate-tabs.
 afterEach(settleTeammateRig)
 
 it("routes only a teammate's own Home calls to their list, and the owner's never reach its partition", async () => {
-  const r = await rig({ home: 'other' })
+  const r = await rig({ home: 'other', firstOpen: true })
   const bots = r.profile.getBots()
   const K = personWorkspaceKey({ folderWorkspaceId: r.home.slice('folder:'.length), ...TEAMMATE })
 

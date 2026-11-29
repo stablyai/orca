@@ -30,6 +30,9 @@ import { makeTestBot } from '../bot.test-fixture'
 import { createChatAs } from './teammate-chat-create.test-support'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { teammateOwnWorkspaceReads } from './teammate-own-workspace-reads.test-support'
+import { botHome } from '../../../shared/bots/bot-home-of'
+import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
+import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
 
 export { B, C }
 
@@ -119,9 +122,14 @@ export async function rig(
     chats?: ChatRecordFields
     /** The other Home's SSH connection, for a Home on a remote host. */
     homeConnectionId?: string
+    /** Mate opens the agent for the first time, so their first tab-list call opens their Home
+     *  (`teammateHomeFirst`), as Other's always does; else Mate's is a list they already emptied. */
+    firstOpen?: true
   } = {}
 ) {
   const chats = options.chats ?? {}
+  // A first tab-list call opens that teammate's Home, whose agent home is made under the app's data folder.
+  stubUserData()
   const opened =
     options.opened ??
     (await openAuthorityRuntime(
@@ -144,6 +152,16 @@ export async function rig(
         ...SHARED
       })
     )
+    if (!options.firstOpen) {
+      const list = personWorkspaceKey({ folderWorkspaceId: homeFolder, ...TEAMMATE })
+      opened.profile.setWorkspaceSession(
+        {
+          ...opened.profile.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION),
+          unifiedTabs: { [list]: [] }
+        },
+        TEAMMATE_HOMES_SESSION_PARTITION
+      )
+    }
     for (const sessionId of [B, C, ...Object.keys(chats)]) {
       opened.runtime
         .getOrchestrationDb()
@@ -265,6 +283,11 @@ export async function rig(
     ...opened,
     home,
     ...teammateOwnWorkspaceReads(opened, homeFolder, TEAMMATE),
+    /** A teammate's Home Chat, once opened. */
+    homeOf: (teammate: { botId: string; accountId: string } = TEAMMATE) => {
+      const bot = opened.runtime['store']?.getBots?.().find((entry) => entry.id === teammate.botId)
+      return bot ? botHome(bot, { accountId: teammate.accountId }) : null
+    },
     /** A teammate's close of their chat's tab, at the runtime's close entry (`session.tabs.close`
      *  past its read of the caller's list). */
     closeMine: (sessionId: string, options: { expectedTerminalHandle?: string } = {}) =>

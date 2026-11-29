@@ -10,7 +10,15 @@ import { physicalReload } from '../../runtime/agent-session/lifecycle/structured
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import { getRuntimeBrowserPageRegistry } from '../../runtime/browser/client-pages/runtime-browser-page-registry'
 import { getBrowserHostLeaseRegistry } from '../../runtime/browser-host/leases/browser-host-lease-registry-instance'
-import { O, rig, settleTeammateRig, TEAMMATE, type Tabs } from './teammate-tabs.test-support'
+import {
+  O,
+  OTHER,
+  rig,
+  sessions,
+  settleTeammateRig,
+  TEAMMATE,
+  type Tabs
+} from './teammate-tabs.test-support'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
 import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
@@ -91,7 +99,7 @@ it('opens a teammate’s terminal, page and file in their own list alone, each s
   expect(mates.tabs.at(-1)).toMatchObject({ type: 'markdown', relativePath: 'notes/plan.md' })
   expect((await r.list('mate-desk')).activeTabId).toBe(file)
   expect(await ownersSide(r)).toBe(before)
-  expect(tabIds(await r.list('other-desk'))).toEqual([])
+  expect(sessions(await r.list('other-desk'))).toEqual([r.homeOf(OTHER)])
   // The owner's census never names the teammate's terminal, so no window of the owner's adopts it.
   const census = z
     .object({ terminals: z.array(z.looseObject({ ptyId: z.string().nullable() })) })

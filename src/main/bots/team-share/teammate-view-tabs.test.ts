@@ -251,10 +251,10 @@ describe('another person’s chats in a watched list', () => {
     const ownerWatchesMate = await r.subscribe('owner-desk', false, MATE)
     expect(sessions(mateWatchesOwner.at(-1)!)).toEqual([O])
     expect(sessions(ownerWatchesMate.at(-1)!)).toEqual([C])
-    // Another teammate reads both, and an empty list of their own.
+    // Another teammate reads both, and their own list: their Home alone.
     expect(sessions(await r.list('other-desk', undefined, 'owner'))).toEqual([O])
     expect(sessions(await r.list('other-desk', undefined, MATE))).toEqual([C])
-    expect(sessions(await r.list('other-desk'))).toEqual([])
+    expect(sessions(await r.list('other-desk'))).toEqual([r.homeOf(OTHER)])
     await chatTabCommandsSettled()
     expect(await everyonesTabs(r)).toBe(before)
 
