@@ -1352,6 +1352,28 @@ jobs:
             test -f "$action_path"
           done
 
+      # Install AT-SPI runtime bindings for Linux provider verification and rpm for builder’s fpm backend; overlap with Node/dep install.
+      - name: Install Linux computer-use provider dependencies
+        id: linux-apt-deps
+        background: true
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" != Linux ]; then exit 0; fi
+          sudo apt-get update && sudo apt-get install -y python3-gi gir1.2-atspi-2.0 at-spi2-core xclip xdotool rpm
+
+      # Require cargo before builder invokes the packaged Rust launcher hook; overlap with dep install.
+      - name: Ensure the Rust toolchain for the Windows CLI launcher
+        id: win-rust-toolchain
+        background: true
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" != Windows ]; then exit 0; fi
+          if ! command -v cargo >/dev/null 2>&1; then
+            rustup toolchain install stable --profile minimal
+            rustup default stable
+          fi
+          cargo --version
+
       # pnpm must be on PATH before setup-node so setup-node can locate the store for caching.
       - name: Setup pnpm
         uses: pnpm/setup@v2
@@ -1418,11 +1440,6 @@ jobs:
       - uses: ./.github/actions/install-mobile-dependencies
         if: needs.release-javascript.outputs.supported != 'true'
 
-      # Install AT-SPI runtime bindings for Linux provider verification and rpm for builder’s fpm backend; stock Ubuntu lacks them.
-      - name: Install Linux computer-use provider dependencies
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y python3-gi gir1.2-atspi-2.0 at-spi2-core xclip xdotool rpm
-
       # Derive literal stable/rc telemetry identity from strict tag shape; refuse unclassified builds rather than ship silent null identity (#1385 follow-up).
       - name: Classify release tag for telemetry build identity
         id: tag-classify
@@ -1443,17 +1460,6 @@ jobs:
           echo "identity=$identity" >>"$GITHUB_OUTPUT"
           echo "Classified $TAG as $identity"
 
-      # Require cargo before builder invokes the packaged Rust launcher hook.
-      - name: Ensure the Rust toolchain for the Windows CLI launcher
-        if: matrix.platform == 'win'
-        shell: pwsh
-        run: |
-          if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
-            rustup toolchain install stable --profile minimal
-            rustup default stable
-          }
-          cargo --version
-
       # Consumers verify the same official build configuration before restoring the bundle.
       - name: Download release JavaScript
         if: needs.release-javascript.outputs.supported == 'true'
@@ -1467,6 +1473,8 @@ jobs:
         if: runner.os == 'Linux'
         with:
           save-cache: 'true'
+
+      - wait: [linux-apt-deps, win-rust-toolchain]
 
       - name: Build app
         shell: bash
