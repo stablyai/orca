@@ -19,6 +19,8 @@ import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-
 import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/structured-agent-session-launch-status'
 import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
 import { hasRecordIndependentRenderableTab } from '../../../slices/tabs/tabs-reconciliation'
+import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { askMainToStartPane, settlePaneStartOwner } from './pane-start-owner'
 import {
   askMainToStartWindowTab,
   createWindowTabInMain,
@@ -167,6 +169,9 @@ export function createInitialTerminalThroughLayoutOwner(
   }
   // Kept until the frame bringing main's tab takes it, even one an owed write holds back.
   const release = expectTabRowFields(tabId, ACTIVATION_ROW_FIELDS)
+  // Main starts its first terminal; the pane's connect waits for that, then attaches.
+  const paneKey = makePaneKey(tabId, leafId)
+  askMainToStartPane(paneKey)
   void callRuntimeRpc<LayoutApplyReply>({ kind: 'local' }, 'layout.apply', {
     command: {
       type: 'createTerminalTab',
@@ -181,9 +186,11 @@ export function createInitialTerminalThroughLayoutOwner(
         // After the frame with main's tab: the stream may end first, and the window draws it then.
         afterLayoutFrame(reply.frameSeq, () => {
           if (reply.ok && reply.result.tabId === tabId) {
+            startInitialTerminalInMain(getState(), worktreeId, tabId, paneKey)
             return
           }
           // No tab id: main's copy already shows a tab here, which its frames bring.
+          settlePaneStartOwner(paneKey, 'window')
           release()
           if (!reply.ok && reply.code === 'host_not_owned') {
             createAsToday()
@@ -192,6 +199,7 @@ export function createInitialTerminalThroughLayoutOwner(
           }
         }),
       (error: unknown) => {
+        settlePaneStartOwner(paneKey, 'window')
         release()
         // Why as today: a thrown write is rolled back, so main holds no such tab.
         console.warn(
@@ -208,6 +216,28 @@ export function createInitialTerminalThroughLayoutOwner(
       )
     })
   return true
+}
+
+/** Main's start of the tab it just wrote; a refusal shows on the pane, a twin's start stays the window's. */
+function startInitialTerminalInMain(
+  state: AppState,
+  worktreeId: string,
+  tabId: string,
+  paneKey: string
+): void {
+  const sent = sendLayoutApply(
+    state,
+    worktreeId,
+    { type: 'startPane', tabId, paneKey },
+    {
+      apply: () => settlePaneStartOwner(paneKey, 'main'),
+      asToday: () => settlePaneStartOwner(paneKey, 'window'),
+      refused: (code) => settlePaneStartOwner(paneKey, 'main', code)
+    }
+  )
+  if (!sent) {
+    settlePaneStartOwner(paneKey, 'window')
+  }
 }
 
 /** The window's own mark on a first terminal: its spawn does not count as workspace activity. */

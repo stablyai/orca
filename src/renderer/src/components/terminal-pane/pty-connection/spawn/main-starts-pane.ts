@@ -3,6 +3,7 @@ import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolv
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { paneStartOwner } from '@/store/terminals/tabs/creation/pane-start-owner'
+import { tabStartRunsInMain } from '@/store/terminals/tabs/creation/window-tab-start-in-main'
 
 /** Whether main starts this pane's terminal: a layout-owner build, and main owns the workspace. */
 export function mainStartsPane(session: {
@@ -16,6 +17,32 @@ export function mainStartsPane(session: {
     // Main handed a twin's start back: the window starts it as today from then on.
     (session.cacheKey === undefined || paneStartOwner(session.cacheKey) !== 'window') &&
     !runtimeEnvironmentIdUnlessTwin(useAppStore.getState(), session.deps.worktreeId)
+  )
+}
+
+/**
+ * Main starts and restarts this local pane, from durable facts only (the switch, the workspace's
+ * host, the tab's own fields), so a reload or relaunch that forgot this window's asks decides the same.
+ */
+export function mainStartsLocalPane(
+  session: ConnectPanePtySession,
+  startup: ConnectPanePtySession['paneStartup'] = session.paneStartup
+): boolean {
+  if (!mainStartsPane(session) || session.unservedSshTargetId || session.legacyRelayBridgePtyId) {
+    return false
+  }
+  const state = useAppStore.getState()
+  const tab = state.tabsByWorktree[session.deps.worktreeId]?.find(
+    (candidate) => candidate.id === session.deps.tabId
+  )
+  return tabStartRunsInMain(
+    state,
+    {
+      worktreeId: session.deps.worktreeId,
+      forceHostRuntime: tab?.forceHostRuntime,
+      shellOverride: tab?.shellOverride
+    },
+    startup
   )
 }
 

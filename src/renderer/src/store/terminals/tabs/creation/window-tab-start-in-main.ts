@@ -28,14 +28,22 @@ type StartStore = {
 
 /** Whether main starts this tab's first terminal: a local, plain tab with no terminal yet. */
 export function windowTabStartsInMain(state: AppState, tab: TerminalTab): boolean {
+  return !tab.ptyId && tabStartRunsInMain(state, tab, state.pendingStartupByTabId[tab.id])
+}
+
+/** From the tab's own facts, so a reload or relaunch decides as the tab's creator did. */
+export function tabStartRunsInMain(
+  state: AppState,
+  tab: Pick<TerminalTab, 'worktreeId' | 'forceHostRuntime' | 'shellOverride'>,
+  startup: Parameters<typeof startupNeedsWindowSpawn>[0]
+): boolean {
   return (
-    !tab.ptyId &&
     !tab.forceHostRuntime &&
     // SSH and WSL starts keep the window's spawn and its prompts until L252.
     !getRemoteConnectionIdForWorktree(state, tab.worktreeId) &&
     !worktreeUsesWslPath(state, tab.worktreeId) &&
     (tab.shellOverride === undefined || isSupportedWindowsShellOverride(tab.shellOverride)) &&
-    !startupNeedsWindowSpawn(state.pendingStartupByTabId[tab.id])
+    !startupNeedsWindowSpawn(startup)
   )
 }
 

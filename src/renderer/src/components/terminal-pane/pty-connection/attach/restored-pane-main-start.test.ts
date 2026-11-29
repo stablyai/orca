@@ -11,8 +11,15 @@ const mocks = vi.hoisted(() => {
   const runtimeRpcCalls: { target: unknown; method: string; params: unknown }[] = []
   const reportedErrors: { paneId: number; message: string }[] = []
   const storeSubscribers = new Set<() => void>()
+  const noRows: unknown[] = []
+  const noWorktrees: Record<string, unknown[]> = {}
   const storeState = {
     activeWorktreeId: 'wt-1',
+    // A local repo workspace: no SSH connection, no WSL path.
+    repos: noRows,
+    worktreesByRepo: noWorktrees,
+    folderWorkspaces: noRows,
+    projectGroups: noRows,
     tabsByWorktree: {} as Record<
       string,
       { id: string; ptyId: string | null; generation?: number }[]

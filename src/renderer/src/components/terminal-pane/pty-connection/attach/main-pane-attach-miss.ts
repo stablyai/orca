@@ -1,7 +1,11 @@
 // Layout-owner build: what a main-started pane shows when main held no terminal for it to attach.
 
 import { useAppStore } from '@/store/index'
-import { paneStartFailure } from '@/store/terminals/tabs/creation/pane-start-owner'
+import {
+  paneStartFailure,
+  paneStartOwner,
+  settlePaneStartOwner
+} from '@/store/terminals/tabs/creation/pane-start-owner'
 import type { PaneAttachMiss } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../../shared/terminal/daemon/newer-daemon-hold'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
@@ -45,6 +49,15 @@ export function onPaneAttachMiss(
       break
     case 'unstarted':
     case 'unknown': {
+      if (
+        miss.state === 'unstarted' &&
+        paneStartOwner(session.cacheKey) === undefined &&
+        !boundPtyId(session)
+      ) {
+        // Unbound, and no start of it in flight from this window (restored, reloaded, main's own tab).
+        startOnFirstView(session, reattach)
+        break
+      }
       // A start main refused before it held anything; otherwise main's binding brings one.
       const failure = paneStartFailure(session.cacheKey)
       if (failure) {
@@ -54,18 +67,29 @@ export function onPaneAttachMiss(
       reattachOnBinding(session, reattach)
       break
     }
-    case 'sleeping': {
+    case 'sleeping':
       // As a slept agent: main starts it on the pane's first view, then the pane attaches.
-      const start = (): void => {
-        session.mainPaneStartOnReveal = null
-        startPaneThroughMain(session, { attach: () => void reattach() })
-      }
-      if (session.deps.isVisibleRef.current) {
-        start()
-      } else {
-        session.mainPaneStartOnReveal = start
-      }
-    }
+      startOnFirstView(session, reattach)
+  }
+}
+
+function startOnFirstView(session: ConnectPanePtySession, reattach: Reattach): void {
+  // A paired server's twin no window start asked about: main started nothing, so the window does.
+  const today =
+    paneStartOwner(session.cacheKey) === undefined
+      ? () => {
+          settlePaneStartOwner(session.cacheKey, 'window')
+          void session.startFreshSpawn()
+        }
+      : undefined
+  const start = (): void => {
+    session.mainPaneStartOnReveal = null
+    startPaneThroughMain(session, { attach: () => void reattach(), ...(today ? { today } : {}) })
+  }
+  if (session.deps.isVisibleRef.current) {
+    start()
+  } else {
+    session.mainPaneStartOnReveal = start
   }
 }
 

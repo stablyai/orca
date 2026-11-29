@@ -12,7 +12,12 @@ import type { AppState } from '../../../types'
 type TabStartup = AppState['pendingStartupByTabId'][string]
 
 /** Starts only the window runs: a saved resume until main publishes its outcome (L251), and a window-typed startup. */
-export function startupNeedsWindowSpawn(startup: TabStartup | undefined): boolean {
+export function startupNeedsWindowSpawn(
+  startup:
+    | Pick<TabStartup, 'resumeSource' | 'resumeOrigin' | 'showSessionRestoredBanner' | 'delivery'>
+    | null
+    | undefined
+): boolean {
   return Boolean(
     startup &&
     (startup.resumeSource ||
