@@ -27,7 +27,7 @@ import { useLiveInputCaptureText } from '../terminal/session/input-controls/live
 import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persisting-taps'
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
 import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
-import { planPhoneTerminalKeyRows } from '../terminal/session/accessory-keys/phone-terminal-key-rows'
+import { phoneTerminalKeyRowsFor } from '../terminal/session/accessory-keys/phone-terminal-key-rows'
 
 // Native iOS reports the lift as the keyboard starts its 250 ms move; Android and the page (even on an iPhone) report it once it has landed.
 const IOS_KEYBOARD_MOTION_MS = 250
@@ -53,19 +53,22 @@ export function MobileSessionCommandDock({ controller }: { controller: MobileSes
   const dictationCancelRef = useRef<HostInstance>(null)
   // The mic and attach buttons keep the field focused, like the key row: a closing keyboard ends a held mic.
   const keepsKeyboard = useKeyboardPersistingTaps('always')
-  // Phones get two rows of full-size keys sized to the dock's own width; tablets keep the one row.
+  // The native app on a phone gets two rows of full-size keys sized to the dock's own width; the page build and tablets keep the one row.
   const windowSize = useWindowDimensions()
-  const phone = !getResponsiveLayoutMetrics(windowSize.width, windowSize.height).isTabletLayout
+  const tabletLayout = getResponsiveLayoutMetrics(
+    windowSize.width,
+    windowSize.height
+  ).isTabletLayout
   const [dockWidth, setDockWidth] = useState<number | null>(null)
   const phoneRows = useMemo(
     () =>
-      phone
-        ? planPhoneTerminalKeyRows({
-            width: dockWidth ?? windowSize.width,
-            fontScale: windowSize.fontScale
-          })
-        : null,
-    [phone, dockWidth, windowSize.width, windowSize.fontScale]
+      phoneTerminalKeyRowsFor({
+        os: Platform.OS,
+        tabletLayout,
+        width: dockWidth ?? windowSize.width,
+        fontScale: windowSize.fontScale
+      }),
+    [tabletLayout, dockWidth, windowSize.width, windowSize.fontScale]
   )
   const {
     insets,

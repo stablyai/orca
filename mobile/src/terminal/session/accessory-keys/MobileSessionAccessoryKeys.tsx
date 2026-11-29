@@ -36,8 +36,9 @@ export function MobileSessionAccessoryKeys({
   onMoreKeys
 }: {
   controller: MobileSessionController
-  /** The phone's two full-size rows; null keeps the one scrolling row of wider windows. */
+  /** The native phone's full-size rows; null keeps the one scrolling row (tablets, the page build). */
   phoneRows: PhoneTerminalKeyRowsPlan | null
+  /** Whether ⋯ is open, announced by the phone rows' More key. */
   moreKeysOpen: boolean
   onMoreKeys: () => void
 }) {
@@ -209,7 +210,6 @@ export function MobileSessionAccessoryKeys({
         onPress={onMoreKeys}
         accessibilityRole="button"
         accessibilityLabel={t('session.accessoryKeys.moreKeys', 'More keys and actions')}
-        accessibilityState={{ expanded: moreKeysOpen }}
       >
         <Ellipsis size={16} color={colors.textPrimary} strokeWidth={2.2} />
       </Pressable>

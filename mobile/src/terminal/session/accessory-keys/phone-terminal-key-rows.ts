@@ -161,3 +161,21 @@ export function planPhoneTerminalKeyRows({
 export function phoneTerminalRowKeyIds(plan: PhoneTerminalKeyRowsPlan): ReadonlySet<string> {
   return new Set(plan.rows.flatMap((row) => row.ids))
 }
+
+/**
+ * The rows for this window, or null to keep the one scrolling row: only the native app on a
+ * phone-class window gets them; the page build and tablets keep their layout.
+ */
+export function phoneTerminalKeyRowsFor({
+  os,
+  tabletLayout,
+  width,
+  fontScale
+}: {
+  os: string
+  tabletLayout: boolean
+  width: number
+  fontScale: number
+}): PhoneTerminalKeyRowsPlan | null {
+  return os === 'web' || tabletLayout ? null : planPhoneTerminalKeyRows({ width, fontScale })
+}

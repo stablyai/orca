@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   PHONE_KEY_SIZE,
+  phoneTerminalKeyRowsFor,
   phoneTerminalRowKeyIds,
   planPhoneTerminalKeyRows,
   type PhoneTerminalKeyId,
@@ -118,5 +119,29 @@ describe('planPhoneTerminalKeyRows', () => {
         }
       }
     }
+  })
+})
+
+describe('phoneTerminalKeyRowsFor', () => {
+  it('gives the rows only to the native app on a phone-class window', () => {
+    for (const os of ['ios', 'android']) {
+      expect(
+        phoneTerminalKeyRowsFor({ os, tabletLayout: false, width: 390, fontScale: 1 })
+      ).toEqual(planPhoneTerminalKeyRows({ width: 390, fontScale: 1 }))
+    }
+  })
+
+  it('keeps the page build on its one row at every width', () => {
+    for (const width of [320, 390, 430, 768]) {
+      expect(
+        phoneTerminalKeyRowsFor({ os: 'web', tabletLayout: width >= 700, width, fontScale: 1 })
+      ).toBeNull()
+    }
+  })
+
+  it('keeps tablets on their one row', () => {
+    expect(
+      phoneTerminalKeyRowsFor({ os: 'ios', tabletLayout: true, width: 1024, fontScale: 1 })
+    ).toBeNull()
   })
 })

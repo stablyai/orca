@@ -33,7 +33,7 @@ export function MobileTerminalMoreKeysSheet({
   visible: boolean
   /** Opened from the Duo's side rail, which shows its own set of keys. */
   besideRail: boolean
-  /** The phone's rows, whose keys the sheet leaves out and whose overflow it lists first. */
+  /** The native phone's rows, whose keys the sheet leaves out and whose overflow it lists first. */
   phoneRows: PhoneTerminalKeyRowsPlan | null
   onClose: () => void
 }) {
@@ -83,6 +83,7 @@ export function MobileTerminalMoreKeysSheet({
             ? phoneTerminalRowKeyIds(rows)
             : TERMINAL_RAIL_KEY_IDS
       }
+      showClose={rows !== null}
       builtInKeys={builtInKeys}
       customKeys={customKeys}
       onPaste={() => void handlePaste()}

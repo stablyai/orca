@@ -75,6 +75,8 @@ function shortcutName(t: Translate, id: string): string | null {
 type TerminalMoreKeysSheetProps = {
   /** Keys the current row already shows, which the sheet leaves out. */
   readonly rowKeyIds: ReadonlySet<string>
+  /** A ✕ in the header, for the native phone's rows. */
+  readonly showClose: boolean
   readonly visible: boolean
   readonly onClose: () => void
   readonly canSend: boolean
@@ -103,6 +105,7 @@ export function TerminalMoreKeysSheet({
   isAttaching,
   phoneDisplay,
   rowKeyIds,
+  showClose,
   builtInKeys,
   customKeys,
   onPaste,
@@ -167,7 +170,10 @@ export function TerminalMoreKeysSheet({
       }}
       dragContentToDismiss
     >
-      <SheetHeader title={t('session.terminalMoreKeys.title', 'More keys')} onClose={onClose} />
+      <SheetHeader
+        title={t('session.terminalMoreKeys.title', 'More keys')}
+        onClose={showClose ? onClose : undefined}
+      />
       <View style={styles.sheetContent}>
         <ListGroup separatorInset={LIST_LEADING_INSET}>
           {canPaste ? (
