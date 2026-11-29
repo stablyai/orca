@@ -6,9 +6,8 @@ import {
 } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
 import { applyTerminalGitCredentialPromptGuard } from '../../../../shared/shell/launch/terminal-git-credential-guard'
 import { ensureOpenCodeStartupPromptForLaunch } from '../../../opencode/startup-prompts/opencode-startup-prompt-installer'
-import { mimoCodeHookService } from '../../../mimo/hook-service'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
-import { wslHookRelayManager } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-manager'
+import { getLoadedWslHookRelayManager } from '../../../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
 import { wslInteropHealthMonitor } from '../../../wsl/execution/wsl-interop-health'
 import { piTitlebarExtensionService } from '../../../pi/managed-extensions/titlebar-extension-service'
 import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-child-path'
@@ -26,11 +25,10 @@ import { stripInheritedOrcaCodexHomeOverride } from './codex-home'
 import {
   clearPiAgentShadowEnv,
   exposePiManagedExtensionEnv,
-  isMimoLaunchCommand,
-  resolveMimocodeSourceConfigDir,
   resolvePiAgentSourceDir,
   resolveScopedPiAgentSourceDir
 } from './pi-agent'
+import { applyMimocodeLaunchEnv } from './mimocode-launch-environment'
 import { restoreOrStripOverlayEnv } from '../../../../shared/agent-launch/startup/agent-overlay-env'
 import { AGENT_HOOK_RUNTIME_ENV_KEYS } from './spawn-env-keys'
 import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '../../../../shared/agent-hook-listener/providers/claude/claude-hook-plugin'
@@ -96,30 +94,7 @@ export function buildPtyHostEnv(
     opts,
     launchCommandHint
   )
-  // Older builds redirected MIMOCODE_HOME; a nested pane must not inherit that overlay.
-  restoreOrStripOverlayEnv(baseEnv, {
-    primary: 'MIMOCODE_HOME',
-    overlay: 'ORCA_MIMOCODE_HOME',
-    source: 'ORCA_MIMOCODE_SOURCE_HOME'
-  })
-  restoreOrStripOverlayEnv(baseEnv, {
-    primary: 'MIMOCODE_CONFIG_DIR',
-    overlay: 'ORCA_MIMOCODE_CONFIG_DIR',
-    source: 'ORCA_MIMOCODE_SOURCE_CONFIG_DIR',
-    preserveExplicitPrimary: true
-  })
-  const mimoSourceConfigDir = resolveMimocodeSourceConfigDir(baseEnv)
-  if (opts.agentStatusHooksEnabled && isMimoLaunchCommand(launchCommandHint)) {
-    mimoCodeHookService.carryOverLegacyAuth({ ...process.env, ...baseEnv })
-    const overlay = mimoCodeHookService.buildPtyEnv(id, mimoSourceConfigDir).MIMOCODE_CONFIG_DIR
-    if (overlay && overlay !== mimoSourceConfigDir) {
-      baseEnv.MIMOCODE_CONFIG_DIR = overlay
-      baseEnv.ORCA_MIMOCODE_CONFIG_DIR = overlay
-      if (mimoSourceConfigDir) {
-        baseEnv.ORCA_MIMOCODE_SOURCE_CONFIG_DIR = mimoSourceConfigDir
-      }
-    }
-  }
+  applyMimocodeLaunchEnv(id, baseEnv, opts, launchCommandHint)
 
   // Remove inherited hook coordinates before injecting the owning pane's receiver.
   stripInheritedClaudePluginDir(baseEnv, CLAUDE_HOOK_PLUGIN_DIR_ENV)
@@ -131,7 +106,9 @@ export function buildPtyHostEnv(
     if (opts.isWsl !== true && isTuiAgentEnabled('claude', opts.disabledTuiAgents)) {
       baseEnv[CLAUDE_HOOK_PLUGIN_DIR_ENV] = getClaudeHookPluginDir(opts.userDataPath)
     }
-    if (opts.isWsl === true) {
+    const wslHookRelay =
+      opts.isWsl === true ? (opts.wslHookRelay ?? getLoadedWslHookRelayManager()) : null
+    if (opts.isWsl === true && wslHookRelay) {
       // Windows loopback is outside WSL's NAT namespace; use the guest relay endpoint.
       const distro = opts.wslDistro ?? null
       const wslLaunchKind =
@@ -140,15 +117,15 @@ export function buildPtyHostEnv(
         explicitPiAgentKind === 'kimchi'
           ? explicitPiAgentKind
           : undefined
-      wslHookRelayManager.ensureForDistro(distro, opts.selectedCodexHomePath, wslLaunchKind)
-      const guestEndpoint = wslHookRelayManager.getGuestEndpointFilePath(distro)
+      wslHookRelay.ensureForDistro(distro, opts.selectedCodexHomePath, wslLaunchKind)
+      const guestEndpoint = wslHookRelay.getGuestEndpointFilePath(distro)
       if (guestEndpoint) {
         baseEnv.ORCA_AGENT_HOOK_ENDPOINT = guestEndpoint
       }
       const claude =
         opts.claudeSubagentNavigationEnabled !== false &&
         isTuiAgentEnabled('claude', opts.disabledTuiAgents)
-          ? wslHookRelayManager.getClaudeAgentView(distro)
+          ? wslHookRelay.getClaudeAgentView(distro)
           : null
       if (claude) {
         baseEnv.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR = claude.pluginDir
@@ -156,7 +133,7 @@ export function buildPtyHostEnv(
       }
       // OpenCode must load status hooks from its guest-resident overlay.
       const opencodeOverlayDir = openCodeAgent
-        ? wslHookRelayManager.getOpenCodeOverlayDir(distro, openCodeAgent)
+        ? wslHookRelay.getOpenCodeOverlayDir(distro, openCodeAgent)
         : null
       if (opencodeOverlayDir) {
         baseEnv.OPENCODE_CONFIG_DIR = opencodeOverlayDir
@@ -239,15 +216,19 @@ export function buildPtyHostEnv(
     delete baseEnv.ORCA_KIMCHI_SOURCE_AGENT_DIR
   }
 
-  if (opts.isWsl && opts.agentStatusHooksEnabled) {
+  const wslHookRelay =
+    opts.isWsl && opts.agentStatusHooksEnabled
+      ? (opts.wslHookRelay ?? getLoadedWslHookRelayManager())
+      : null
+  if (wslHookRelay) {
     const distro = opts.wslDistro ?? null
     if (explicitPiAgentKind === 'pi') {
-      const guestPiDir = wslHookRelayManager.getGuestAgentPath(distro, 'pi')
+      const guestPiDir = wslHookRelay.getGuestAgentPath(distro, 'pi')
       if (guestPiDir) {
         baseEnv.ORCA_PI_SOURCE_AGENT_DIR = guestPiDir
       }
     } else if (explicitPiAgentKind === 'omp') {
-      const guestOmpExtension = wslHookRelayManager.getGuestAgentPath(distro, 'omp')
+      const guestOmpExtension = wslHookRelay.getGuestAgentPath(distro, 'omp')
       if (guestOmpExtension) {
         baseEnv.ORCA_OMP_STATUS_EXTENSION = guestOmpExtension
       }

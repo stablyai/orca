@@ -1891,6 +1891,8 @@
       "editMemory": "Edit",
       "addMemoryPlaceholder": "Remember something new…",
       "memoryEmpty": "No facts saved yet.",
+      "memoryAlreadySaved": "That fact is already in memory.",
+      "memoryNoFact": "Add some words first.",
       "saving": "Saving…",
       "unsaved": "Unsaved",
       "saved": "Saved",
@@ -2265,8 +2267,8 @@
       "move": {
         "title": "Move {{name}} to Orca?",
         "allTitle": "Move {{count}} servers to Orca?",
-        "line": "Orca removes it from {{agents}} settings and keeps a backup.",
-        "allLine": "Orca removes them from {{agents}} settings and keeps a backup.",
+        "line": "Orca uses a new or existing entry on this host’s MCP server list. It tries to remove eligible copies from the settings for {{agents}}. Before removing entries from a settings file, Orca backs up that file.",
+        "allLine": "Orca moves servers one at a time, stopping if one fails. For each server it reaches, it uses a new or existing entry on this host’s MCP server list and tries to remove eligible copies from the settings for {{agents}}. Before removing entries from a settings file, Orca backs up that file.",
         "confirm": "Move"
       },
       "yours": "Yours",
@@ -2794,7 +2796,7 @@
             }
           },
           "availability": {
-            "web": "The floating workspace runs on your own computer, so it is only available in the Orca desktop app."
+            "desktopOnly": "Only in the desktop app."
           }
         }
       },
@@ -3554,8 +3556,7 @@
         "automationsTitle": "Automations",
         "automationsDescription": "Schedule agent work and choose whether Automations appears in the sidebar.",
         "shareSkillsTitle": "Share Skills",
-        "shareSkillsDescription": "Share your skills with an unlisted link. Anyone who has it can install them.",
-        "floatingWorkspaceWebDescription": "Global terminal and markdown tabs."
+        "shareSkillsDescription": "Share your skills with an unlisted link. Anyone who has it can install them."
       },
       "useAppMenuPaste": {
         "pasteTooLarge": "Paste is too large."
@@ -9621,6 +9622,16 @@
             "description": "Codex chats with the same setup share one background process instead of starting one per chat.",
             "copy": "Uses less memory and starts new chats faster. If a shared process crashes, all of its chats reconnect. Applies to chats on this computer started after you change it; remote and WSL hosts keep one process per chat.",
             "toggleLabel": "Toggle shared Codex servers"
+          },
+          "activityCenter": {
+            "title": "Activity Center",
+            "description": "Unified inbox on the app rail for agents and bots that need your attention.",
+            "copy": "Adds an Activity inbox to the app rail for agents waiting on you, unread completions, and bot requests. Requires App rail.",
+            "toggleLabel": "Toggle Activity Center",
+            "confirmAppRailTitle": "Turn on App rail for Activity Center?",
+            "confirmAppRailDescription": "Activity Center lives on the app rail. Turning it on will also turn on the App rail experimental feature.",
+            "confirmAppRailCancel": "Cancel",
+            "confirmAppRailConfirm": "Turn on both"
           }
         },
         "FloatingWorkspacePane": {
@@ -11842,6 +11853,16 @@
               "description": "Codex chats with the same setup share one background process instead of starting one per chat.",
               "codex": "codex",
               "memory": "memory"
+            },
+            "activityCenter": {
+              "title": "Activity Center",
+              "description": "Unified inbox on the app rail for agents and bots that need your attention.",
+              "activity": "activity",
+              "activityCenter": "activity center",
+              "inbox": "inbox",
+              "notifications": "notifications",
+              "agents": "agents",
+              "bots": "bots"
             }
           }
         },
@@ -17466,8 +17487,7 @@
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "Show floating workspace",
             "4cb418b991": "Show floating workspace, new activity",
-            "5785dd9148": "Minimize floating workspace",
-            "bfe7809a70": "{{value0}} floating workspace ({{value1}})"
+            "5785dd9148": "Minimize floating workspace"
           },
           "FloatingTerminalWindowControls": {
             "2f6054342c": "Minimize",
@@ -30902,7 +30922,8 @@
       "showPaused": "Show paused bots",
       "show": "Show",
       "matchCount_one": "{{count}} match",
-      "matchCount_other": "{{count}} matches"
+      "matchCount_other": "{{count}} matches",
+      "announcement": "{{matches}}. {{paused}}"
     },
     "setup": {
       "copyHowToAsk": "Copy {{text}}",
@@ -31502,7 +31523,9 @@
     "customize": "Customize",
     "pageRegion": "Page",
     "account": "Account",
-    "signIn": "Sign in"
+    "signIn": "Sign in",
+    "activity": "Activity",
+    "activityNew": "New activity"
   },
   "chats": {
     "delete": {
@@ -31538,5 +31561,14 @@
       "badJson": "Check the pasted JSON: it doesn’t parse.",
       "none": "Orca found no server it can add. SSE servers, servers with their own OAuth client or tool filters, and values read from the environment (${VAR}) aren’t supported."
     }
+  },
+  "activityInbox": {
+    "accessRequest": "{{name}} asked for access",
+    "accessContext": "Access request · {{source}}",
+    "caughtUp": "You’re all caught up",
+    "caughtUpDetail": "Agents waiting on you, bots with tasks for you and finished work show up here. Running agents stay on their workspace cards.",
+    "itemNeedsYou": "Needs you",
+    "accessContextExpires": "Access request · {{source}} · Expires in {{left}}",
+    "toDo": "To do"
   }
 }

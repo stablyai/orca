@@ -59,9 +59,12 @@ export function capActivityEvents(events: ActivityEvent[]): ActivityEvent[] {
   const working = events.filter((event) => event.state === 'working')
   const heads = paneHeadIndexes(events)
   if (heads.length >= ACTIVITY_EVENTS_CAP) {
-    // The reserve pass below fills the whole budget with the newest pane heads, so sorting only heads gives the same result.
+    // The reserve pass fills the history budget with pane heads, so older history needs no sorting.
     heads.sort((a, b) => events[b].observedAt - events[a].observedAt || a - b)
-    const capped = heads.slice(0, ACTIVITY_EVENTS_CAP).map((index) => events[index])
+    // Unread pane heads must remain reachable even after read panes fill the history budget.
+    const capped = heads
+      .filter((index, rank) => rank < ACTIVITY_EVENTS_CAP || events[index].unread)
+      .map((index) => events[index])
     return mergeNewestFirst(capped, working.sort(newestFirst))
   }
   const sorted = events

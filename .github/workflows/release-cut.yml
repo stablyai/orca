@@ -1328,6 +1328,9 @@ jobs:
             required+=(.github/actions/install-signpath-module/action.yml .github/actions/wait-for-run-artifact/action.yml)
             always_restore+=(.github/actions/wait-for-run-artifact)
           fi
+          if [ "$PLATFORM" = linux-x64 ] || [ "$PLATFORM" = linux-arm64 ]; then
+            required+=(.github/actions/prepare-wayland-clipboard/action.yml)
+          fi
           missing=()
           for action_path in "${required[@]}"; do
             [ -f "$action_path" ] || missing+=("$action_path")
@@ -1458,6 +1461,12 @@ jobs:
         with:
           name: release-javascript
           path: .build/release-javascript
+
+      # Reuse validated Ubuntu 20.04 Wayland/provider/journal native helpers instead of rebuilding Docker toolchain (~3-6m).
+      - uses: ./.github/actions/prepare-wayland-clipboard
+        if: runner.os == 'Linux'
+        with:
+          save-cache: 'true'
 
       - name: Build app
         shell: bash
