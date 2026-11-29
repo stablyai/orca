@@ -1439,10 +1439,11 @@ jobs:
           lookup-only: true
 
       # Retry transient Electron CDN 504s during install; keep host-scoped native dependencies for this platform’s package.
+      # 20m avoids killing cold windows-11-arm installs mid-MSVC native rebuild.
       - name: Install dependencies
         uses: nick-fields/retry@v4
         with:
-          timeout_minutes: 10
+          timeout_minutes: 20
           max_attempts: 3
           retry_wait_seconds: 30
           command: pnpm install --frozen-lockfile
