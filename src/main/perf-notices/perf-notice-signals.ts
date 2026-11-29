@@ -50,9 +50,9 @@ type PerfNoticeSignalStore = Omit<ProjectRuntimeResolutionStore, 'getSettings'> 
   ) => Record<string, { archivedCheckout?: unknown }>
 }
 
-/** Roots whose filesystem call is still running. A stalled root is skipped, not re-read, so a dead
- *  mount holds one libuv thread while other disks keep their readings. */
-const pendingRoots = new Set<string>()
+/** Roots whose filesystem call is still running, keyed to their parent folder. A stalled root is
+ *  skipped, not re-read, so a dead mount holds one libuv thread while other disks keep their readings. */
+const pendingRoots = new Map<string, string>()
 
 let disk: {
   key: string
@@ -127,13 +127,15 @@ async function readFullestDisk(roots: string[]): Promise<PerfNoticeDisk | null> 
   let first: PerfNoticeDisk | null = null
   for (const root of roots) {
     const key = normalizeRuntimePathForComparison(root)
-    if (pendingRoots.has(key)) {
+    const parent = normalizeRuntimePathForComparison(dirname(root))
+    // Why: sibling folders, e.g. each project's folder in a moved workspace folder, share its mount.
+    if (pendingRoots.has(key) || [...pendingRoots.values()].includes(parent)) {
       continue
     }
     if (pendingRoots.size >= MAX_STALLED_READS) {
       break
     }
-    pendingRoots.add(key)
+    pendingRoots.set(key, parent)
     const read = statDisk(root).finally(() => pendingRoots.delete(key))
     const disk = await withDeadline(read, ROOT_READ_DEADLINE_MS)
     if (isDiskAlmostFull(disk)) {
