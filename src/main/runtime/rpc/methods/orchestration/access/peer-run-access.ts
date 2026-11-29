@@ -51,7 +51,7 @@ export function checkPeerAccess<P>(
       if (kind && subjectRunId !== runId && !(subjectRunId === undefined && ID_KINDS.has(kind))) {
         throw new OrchestrationError(
           'forbidden',
-          `${subject} is not in the Run ${label} coordinates here. No effects were applied.`,
+          peerRunFenceRefusal(db, subject, subjectRunId, peer),
           NO_EFFECTS
         )
       }
@@ -66,6 +66,30 @@ export function checkPeerAccess<P>(
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the same params with at most the declared Run field set to a string, which every Run field accepts.
   return (params && typeof params === 'object' ? values : params) as P
+}
+
+/** Names the Run that owns the subject and who coordinates it, which the pairing can already read,
+ *  so a caller sees whose work it is instead of only that it is not its own. */
+export function peerRunFenceRefusal(
+  db: Pick<OrchestrationDb, 'getRun' | 'getPeerRun'>,
+  subject: string,
+  subjectRunId: string | undefined,
+  peer: OrchestrationPeerCaller
+): string {
+  const { run_id: runId, home_label: label } = peer.peerRun
+  const ours = `the Run ${label} coordinates here (${runId})`
+  if (!subjectRunId) {
+    return `${subject} is in no Run here, so it is not in ${ours}. No effects were applied.`
+  }
+  const owner = db.getPeerRun(subjectRunId)
+  const run = owner ? undefined : db.getRun(subjectRunId)
+  const coordinator = owner
+    ? `another paired Orca, ${owner.home_label}`
+    : (run?.coordinator_handle ??
+      (run?.coordinator_orca_session_id
+        ? `orca_session_id:${run.coordinator_orca_session_id}`
+        : null))
+  return `${subject} is in Run ${subjectRunId} here${coordinator ? `, coordinated by ${coordinator}` : ''}, not in ${ours}. Only that Run's coordinator can change it. No effects were applied.`
 }
 
 function subjectsOf(value: unknown): string[] {

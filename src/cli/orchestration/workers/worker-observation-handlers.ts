@@ -5,7 +5,12 @@ import {
   printOrchestrationResult,
   renderOrchestrationArgv
 } from '../agent-view'
-import { modelWaitText, WORKER_SHOW_VIEW, workerProgressText } from './worker-agent-views'
+import {
+  describeWorkerContinuation,
+  modelWaitText,
+  WORKER_SHOW_VIEW,
+  workerProgressText
+} from './worker-agent-views'
 import type { WorkerShowResult } from './worker-view-results'
 import {
   getOptionalPositiveIntegerFlag,
@@ -56,6 +61,10 @@ export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHa
         const stalled = modelWaitText(value.projection)
         if (stalled) {
           lines.push(`Model wait: ${stalled}`)
+        }
+        const continuation = describeWorkerContinuation(value.projection.continuation)
+        if (continuation) {
+          lines.push(`Continuation: ${continuation}`)
         }
         // `input` is a question the worker asked that awaits an answer, as worker-list shows.
         if (value.projection.attention) {

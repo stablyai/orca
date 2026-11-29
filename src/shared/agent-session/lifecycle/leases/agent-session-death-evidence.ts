@@ -1,3 +1,11 @@
+/** Why Orca itself retired a resting provider whose conversation stays resumable. */
+export const AGENT_SESSION_ORCA_RETIREMENTS = ['idle', 'account-switch', 'outgrown'] as const
+export type AgentSessionOrcaRetirement = (typeof AGENT_SESSION_ORCA_RETIREMENTS)[number]
+
+export function isAgentSessionOrcaRetirement(value: unknown): value is AgentSessionOrcaRetirement {
+  return AGENT_SESSION_ORCA_RETIREMENTS.some((stop) => stop === value)
+}
+
 export type AgentSessionDeathEvidence = {
   kind: 'exit-observed' | 'kill-delivered' | 'pid-absent' | 'identity-mismatch'
   detail: string
@@ -11,4 +19,8 @@ export type AgentSessionDeathEvidence = {
   lastProvenAliveAt?: number
   /** Quit/update/crash when the provider died with its runtime; absent for independent/unknown death. Keep open strings and read with isAgentSessionOrcaStopCause. */
   runtimeEnd?: string
+  /** Orca retired the provider at rest (idle window, account switch, outgrown launch); absent for
+   *  any other end and on evidence older builds wrote. Report-only: nothing decides on it. Keep
+   *  open strings, as `runtimeEnd` does, and read with isAgentSessionOrcaRetirement. */
+  orcaRetired?: AgentSessionOrcaRetirement | (string & {})
 }

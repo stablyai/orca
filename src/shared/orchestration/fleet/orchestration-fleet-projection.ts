@@ -89,12 +89,34 @@ export type FleetLiveness =
  *  limit. `toolReturnedAt`: the quiet began when its last tool call returned. */
 export type FleetModelWait = { since: number; toolReturnedAt?: number }
 
+/** Why a resumable chat's provider is not running: Orca retired it at rest, an Orca restart or
+ *  update cut it, or nothing recorded why. */
+export type FleetProviderStop = 'idle' | 'account-switch' | 'outgrown' | 'restart' | 'unknown'
+
+/** A worker's own chat whose provider ended while its conversation stays on this host: its next
+ *  delivered turn relaunches the provider and resumes the same conversation. */
+export type FleetNativeContinuation = {
+  provider: string
+  providerStopped: FleetProviderStop
+  /** Its latest launch resumed the conversation under another account than the launch before it. */
+  accountChangedAtLastLaunch: boolean
+}
+
 /** The structured host's verdict on a chat-mode worker, which has no terminal hook stream. */
 export type FleetSessionObservation =
   /** `activity` is the session's own status row: its turn state and when it last changed. */
   | { status: 'live'; activity?: FleetAgentStatusEvidence }
-  | { status: 'exited'; canResume?: true }
+  | { status: 'exited'; canResume?: true; native?: FleetNativeContinuation }
   | { status: 'unverifiable'; detail: string }
+
+/** Report-only: a settled worker owes nothing, so this never changes `nextAction` or attention. */
+export type FleetContinuation = {
+  native: 'resumable'
+  providerStopped: FleetProviderStop
+  accountChangedAtLastLaunch: boolean
+  /** How to give the same conversation more work (Orca starts a follow-up in that chat). */
+  argv: string[]
+}
 
 export type FleetResourceProjection =
   | {
@@ -144,6 +166,8 @@ export type OrchestrationFleetWorker = {
   resource: FleetResourceProjection
   /** When Orca releases this settled worker's terminal on its own, from the host that owns it. */
   autoReleaseAt?: string
+  /** A settled worker whose chat ended but stays resumable; absent unless its host proved that. */
+  continuation?: FleetContinuation
   nextAction: FleetNextAction
   attention: OrchestrationFleetAttention
 }

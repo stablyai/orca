@@ -32,7 +32,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   retainedWork: (sessionId: string, continuingId?: string) => RetirementDeps['work']
   readStopping: StructuredAgentSessionClientDelivery['readStopping']
-  stopOutgrownAgent: (sessionId: string, onlyIf?: () => boolean) => Promise<void>
+  stopOutgrownAgent: RetirementDeps['stopAgent']
 }): StructuredAgentSessionOutgrownRetirement {
   const { deps, sessions } = input
   const { launchTools } = deps
@@ -62,9 +62,9 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
           ? true
           : (deps.adapter.permissionModeRequiresAcquisition?.(sessionId, mode) ??
             mode !== session?.child?.permissionMode),
-      stopAgent: (sessionId, onlyIf) => {
+      stopAgent: (sessionId, onlyIf, orcaRetired) => {
         deps.store.requireWritableRecord(sessionId)
-        return input.stopOutgrownAgent(sessionId, onlyIf)
+        return input.stopOutgrownAgent(sessionId, onlyIf, orcaRetired)
       },
       launchAccountHome: async () => {
         const record = deps.store.getRecord(sessionId)

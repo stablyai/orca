@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest'
+import { CodexTurnFailures } from './codex-turn-failures'
+import { CODEX_JOURNAL_ADMITTED } from './codex-structured-journal-contracts'
+
+type Body = {
+  text?: string
+  failure?: { kind: string; detail?: { text: string; audience: string } }
+}
+
+function failures() {
+  const rows: Body[] = []
+  const turns = new CodexTurnFailures({
+    activeTurn: () => 'turn-1',
+    append: (_threadId, _payload, frame) => {
+      rows.push(frame.body as Body)
+      return CODEX_JOURNAL_ADMITTED
+    }
+  })
+  return { turns, rows }
+}
+
+// Frame heads as Codex sent them for Terra's dropped stream and the gateway's 502.
+const STREAM_DROPPED = {
+  turnId: 'turn-1',
+  willRetry: false,
+  error: {
+    message:
+      'stream disconnected before completion: Upstream websocket closed before response.completed',
+    codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } }
+  }
+}
+const GATEWAY_OWNER = {
+  turnId: 'turn-1',
+  willRetry: false,
+  error: {
+    message:
+      'unexpected status 502 Bad Gateway: Previous response owner account is unavailable; retry later., url: http://gateway.example:2455/backend-api/codex/responses',
+    codexErrorInfo: { responseStreamConnectionFailed: { httpStatusCode: 502 } }
+  }
+}
+
+describe("a Codex response that couldn't finish", () => {
+  it('keeps the row sentence and carries Codex’s own words as a log detail', () => {
+    for (const payload of [STREAM_DROPPED, GATEWAY_OWNER]) {
+      const { turns, rows } = failures()
+      turns.appendTerminal('notification:error', payload, payload, 'thread-1')
+      const [row] = rows
+      expect(row?.failure?.kind).toBe('providerResponseFailed')
+      expect(row?.text).toBe(
+        "Codex couldn't finish this response. Open Details for more information."
+      )
+      expect(row?.failure?.detail).toEqual({ text: payload.error.message, audience: 'log' })
+    }
+  })
+
+  it('attaches nothing when Codex wrote no words', () => {
+    const { turns, rows } = failures()
+    const bare = { turnId: 'turn-1', willRetry: false, error: { codexErrorInfo: 'other' } }
+    turns.appendTerminal('notification:error', bare, bare, 'thread-1')
+    expect(rows[0]?.failure?.kind).toBe('providerResponseFailed')
+    expect(rows[0]?.failure?.detail).toBeUndefined()
+  })
+})

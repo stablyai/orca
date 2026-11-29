@@ -97,6 +97,7 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
       ...('quit' in ending && ending.quit ? { quit: true as const } : {}),
       reason: ('reason' in ending ? ending.reason : undefined) ?? null,
       ...('failure' in ending && ending.failure ? { failure: ending.failure } : {}),
+      ...('orcaRetired' in ending && ending.orcaRetired ? { orcaRetired: ending.orcaRetired } : {}),
       recorded,
       requestedAt: session.journal.cursor()
     }

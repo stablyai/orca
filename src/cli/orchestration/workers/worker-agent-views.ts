@@ -40,6 +40,7 @@ type WorkerShowFields = {
   lastError?: string
   autoReleaseAt?: string
   coordinatedFrom?: string
+  continuation?: string
   next?: string
 }
 
@@ -94,9 +95,25 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
           : (value.worker.lastError ?? undefined),
       autoReleaseAt: value.autoReleaseAt ?? undefined,
       coordinatedFrom: value.coordinatedFrom ?? undefined,
+      continuation: describeWorkerContinuation(value.projection?.continuation),
       next: value.projection ? renderOrchestrationArgv(value.projection.nextAction.argv) : undefined
     }
   }
+}
+
+/** One line: the chat ended, its conversation did not, and how to give it more work. */
+export function describeWorkerContinuation(
+  continuation: WorkerProjection['continuation']
+): string | undefined {
+  if (!continuation) {
+    return undefined
+  }
+  const command = renderOrchestrationArgv(continuation.argv)
+  return [
+    `${continuation.native} (provider stopped: ${continuation.providerStopped}`,
+    continuation.accountChangedAtLastLaunch ? '; account changed at its last launch)' : ')',
+    command ? `; to give it more work: ${command}` : ''
+  ].join('')
 }
 
 type WorkerListRow = {

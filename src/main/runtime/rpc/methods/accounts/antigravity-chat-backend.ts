@@ -155,7 +155,7 @@ export function restartIdleAgyChats(target: AntigravityAccountTarget): void {
       host.sessionAgent(id) === 'antigravity' ? host.childAccountHome(id, true) : undefined
     // Orca's homes use agy's Google login too (Enterprise, the retired server's chats).
     if (home && (isAntigravityHostAccountHome(home) || isAntigravityAgyOrcaAccountHome(home))) {
-      void host.releaseIdleSession(id, true).catch((error: unknown) => {
+      void host.releaseIdleSession(id, true, 'account-switch').catch((error: unknown) => {
         console.warn('[antigravity] an idle chat kept the previous account:', error)
       })
     }

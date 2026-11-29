@@ -182,9 +182,9 @@ export class StructuredAgentSessionHost {
   /** Release resources; user-close cancels cut turns, while eviction leaves their failure reportable. */
   close: typeof this.lifetime.close = (...args) => this.lifetime.close(...args)
 
-  /** Stop a finished background run's agent now, as the idle sweep would; owed work keeps it, and
-   *  so does a viewer unless `anyway`. */
-  releaseIdleSession = (id: string, anyway?: boolean) => this.lifetime.idleSweep.release(id, anyway)
+  /** Stop a finished background run's agent now, as the idle sweep would (`orcaRetired` says why);
+   *  owed work keeps it, and so does a viewer unless `anyway`. */
+  releaseIdleSession: HostTypes.ReleaseIdleSession = (...a) => this.lifetime.idleSweep.release(...a)
 
   /** Stop hidden children too, using one bounded host snapshot. */
   sleepWorkspace = createStructuredAgentSessionWorkspaceSleeper(() => this.collaborators())

@@ -267,7 +267,8 @@ function isAgentSessionDeathEvidence(value: unknown): value is AgentSessionDeath
     (evidence.resumeByMail === undefined || evidence.resumeByMail === true) &&
     (lastProvenAliveAt === undefined ||
       (isNonNegativeSafeInteger(lastProvenAliveAt) && lastProvenAliveAt <= observedAt)) &&
-    (runtimeEnd === undefined || isBoundedString(runtimeEnd, MAX_ID_LENGTH))
+    (runtimeEnd === undefined || isBoundedString(runtimeEnd, MAX_ID_LENGTH)) &&
+    (evidence.orcaRetired === undefined || isBoundedString(evidence.orcaRetired, MAX_ID_LENGTH))
   )
 }
 

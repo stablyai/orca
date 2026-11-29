@@ -28,6 +28,7 @@ export async function releaseStoredStructuredAgentSessionOwnerAfterExit(input: {
   exitObservedAt?: number
   exitReason?: string
   unexpectedExitJournal?: AgentSessionJournal
+  orcaRetired?: StructuredAgentSessionChildExit['orcaRetired']
 }): Promise<AgentSessionRecord> {
   const record = input.store.getRecord(input.sessionId)
   if (
@@ -52,7 +53,8 @@ export async function releaseStoredStructuredAgentSessionOwnerAfterExit(input: {
     ...(input.deathEvidenceKind ? { deathEvidenceKind: input.deathEvidenceKind } : {}),
     ...(input.exitObservedAt === undefined ? {} : { exitObservedAt: input.exitObservedAt }),
     ...(input.exitReason ? { exitReason: input.exitReason } : {}),
-    ...(canResumeByMail ? { resumeByMail: true } : {})
+    ...(canResumeByMail ? { resumeByMail: true } : {}),
+    ...(input.orcaRetired ? { orcaRetired: input.orcaRetired } : {})
   })
 }
 
@@ -96,7 +98,8 @@ export async function releaseExitedStructuredAgentSessionOwner(
       exitObservedAt: observedAt,
       exitReason: exit.reason,
       ...(!exit.expected && resumableJournal ? { unexpectedExitJournal: resumableJournal } : {}),
-      ...(exit.deathEvidenceKind ? { deathEvidenceKind: exit.deathEvidenceKind } : {})
+      ...(exit.deathEvidenceKind ? { deathEvidenceKind: exit.deathEvidenceKind } : {}),
+      ...(exit.orcaRetired ? { orcaRetired: exit.orcaRetired } : {})
     })
     released = true
   } catch (error) {

@@ -304,7 +304,11 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
       context,
       sessionId,
       child.fence,
-      { ...exit, expected },
+      {
+        ...exit,
+        expected,
+        ...(expected && close?.orcaRetired ? { orcaRetired: close.orcaRetired } : {})
+      },
       observedAt,
       exitedDuringStartup ? undefined : session.journal
     )

@@ -10,6 +10,7 @@ import type { JournalStopSettle } from '../../agent-session-journal/queued-messa
 import { sentSinceStop } from '../delivery/structured-agent-session-queued-stop'
 import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionOrcaRetirement } from '../../../../shared/agent-session/lifecycle/leases/agent-session-death-evidence'
 
 /** Personal Stop already records its event; other host stops record cause, while quit uses cut-turn rows. */
 export type StructuredAgentSessionStopEnding =
@@ -21,6 +22,8 @@ export type StructuredAgentSessionStopEnding =
       quit?: AgentSessionResumeTrigger
       /** Idle retirement of unanswered sends records no active-work Stop. */
       resting?: true
+      /** Why Orca retires this resting agent; recorded on its death evidence for reports only. */
+      orcaRetired?: AgentSessionOrcaRetirement
       /** Decided at the instant the child would be marked closing: false, or provider work still
        *  entering the journal, leaves it running. */
       onlyIf?: () => boolean

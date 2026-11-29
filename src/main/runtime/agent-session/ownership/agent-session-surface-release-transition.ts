@@ -8,6 +8,7 @@ import {
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { nextAgentSessionFence } from '../../../../shared/agent-session/lifecycle/leases/agent-session-next-fence'
 import { assertFence, withLease } from './agent-session-lease-transitions'
+import type { AgentSessionOrcaRetirement } from '../../../../shared/agent-session/lifecycle/leases/agent-session-death-evidence'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 
 export type AgentSessionRecordTransitionStore = Pick<AgentSessionRecordStore, 'updateRecord'>
@@ -30,6 +31,7 @@ export function releaseAgentSessionOwnerAfterSurfaceClose(args: {
   exitObservedAt?: number
   exitReason?: string
   resumeByMail?: true
+  orcaRetired?: AgentSessionOrcaRetirement
 }): AgentSessionRecord {
   const { record } = args
   assertFence(record.lease, args.expectedFence)
@@ -52,7 +54,8 @@ export function releaseAgentSessionOwnerAfterSurfaceClose(args: {
         : 'the last surface holding this session released it',
       observedAt: args.exitObservedAt ?? args.now,
       ownerFence: record.lease.runtimeFence,
-      ...(args.resumeByMail ? { resumeByMail: true } : {})
+      ...(args.resumeByMail ? { resumeByMail: true } : {}),
+      ...(args.orcaRetired ? { orcaRetired: args.orcaRetired } : {})
     }
   })
 }
@@ -67,6 +70,7 @@ export function releaseStoredAgentSessionOwnerAfterSurfaceClose(
     exitObservedAt?: number
     exitReason?: string
     resumeByMail?: true
+    orcaRetired?: AgentSessionOrcaRetirement
   }
 ): Promise<AgentSessionRecord> {
   return store.updateRecord(args.sessionId, { kind: 'release-surface', args })

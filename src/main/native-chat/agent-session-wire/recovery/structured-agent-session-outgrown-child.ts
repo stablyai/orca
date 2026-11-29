@@ -1,5 +1,6 @@
 // Replace an outgrown child only when its provider needs acquisition to apply the current choice.
 
+import type { AgentSessionOrcaRetirement } from '../../../../shared/agent-session/lifecycle/leases/agent-session-death-evidence'
 import type {
   AgentJournalMessageItem,
   AgentJournalSubmission
@@ -119,7 +120,11 @@ export async function retireOutgrownStructuredAgentSessionChild(
     requiresModelTransitionRestart?: (next: AgentJournalSubmission) => boolean
     permissionRequiresAcquisition?: (mode: AgentChatPermissionChoice) => boolean
     /** `onlyIf` is decided at the instant the child would be marked closing. */
-    stopAgent: (sessionId: string, onlyIf?: () => boolean) => Promise<void>
+    stopAgent: (
+      sessionId: string,
+      onlyIf?: () => boolean,
+      orcaRetired?: AgentSessionOrcaRetirement
+    ) => Promise<void>
     logger: StructuredAgentSessionLogger
     /** An account switch, with no send to hand over: only the account the child launched under
      *  outgrows it. `committed` is false once the selection it was told of is pending or replaced;
@@ -164,7 +169,8 @@ export async function retireOutgrownStructuredAgentSessionChild(
         sameJournalCursor(physical, journal.physicalCursor()) &&
         revision === session.operationalRevision &&
         !owes(work) &&
-        accountSwitch.committed()
+        accountSwitch.committed(),
+      'account-switch'
     )
     return
   }
@@ -201,7 +207,12 @@ export async function retireOutgrownStructuredAgentSessionChild(
   }
   // Says why, so an agent replaced instead of changed live can be traced.
   deps.logger.warn('replacing an outgrown agent', { scope: 'outgrown-child', sessionId, reason })
-  await stopOutgrown(sessionId, deps)
+  await stopOutgrown(
+    sessionId,
+    deps,
+    undefined,
+    reason === 'account' ? 'account-switch' : 'outgrown'
+  )
 }
 
 function stopOutgrown(
@@ -210,9 +221,10 @@ function stopOutgrown(
     Parameters<typeof retireOutgrownStructuredAgentSessionChild>[2],
     'stopAgent' | 'logger'
   >,
-  onlyIf?: () => boolean
+  onlyIf?: () => boolean,
+  orcaRetired?: AgentSessionOrcaRetirement
 ): Promise<void> {
-  return deps.stopAgent(sessionId, onlyIf).catch((error: unknown) =>
+  return deps.stopAgent(sessionId, onlyIf, orcaRetired).catch((error: unknown) =>
     deps.logger.warn('replacing an outgrown agent failed', {
       scope: 'outgrown-child',
       sessionId,

@@ -1,8 +1,9 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionProviderHandleLink } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type {
-  AgentSessionAccountHome,
-  AgentSessionLaunchedAccount
+import {
+  agentSessionAccountHomesEqual,
+  type AgentSessionAccountHome,
+  type AgentSessionLaunchedAccount
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
   withAcquiredAgentSessionAccount,
@@ -41,10 +42,23 @@ export function launchedAgentSessionAccount(
   if (!accountHome) {
     return undefined
   }
+  const previous = record.launchedAccount
+  // Only a resumed conversation has an owner to lose; a first launch or a fresh chat has none.
+  // A repeat proof of the same runtime keeps what its first proof found.
+  const accountChanged =
+    previous?.fence === args.fence
+      ? previous.accountChanged === true
+      : record.providerHandleChain.length > 0 &&
+        previous !== undefined &&
+        (!agentSessionAccountHomesEqual(previous.accountHome, accountHome) ||
+          (previous.accountId !== undefined &&
+            args.launchedAccountId !== undefined &&
+            previous.accountId !== args.launchedAccountId))
   return {
     fence: args.fence,
     accountHome,
-    ...(args.launchedAccountId ? { accountId: args.launchedAccountId } : {})
+    ...(args.launchedAccountId ? { accountId: args.launchedAccountId } : {}),
+    ...(accountChanged ? { accountChanged: true as const } : {})
   }
 }
 

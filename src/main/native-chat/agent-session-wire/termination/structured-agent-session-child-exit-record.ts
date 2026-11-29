@@ -1,4 +1,5 @@
 import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionOrcaRetirement } from '../../../../shared/agent-session/lifecycle/leases/agent-session-death-evidence'
 import type { StructuredAgentSessionEndedEvent } from '../providers/structured-agent-session-adapter'
 
 export type StructuredAgentSessionChildExit = {
@@ -13,6 +14,8 @@ export type StructuredAgentSessionChildExit = {
   /** Orca stopped the agent after its own failure; the exit stays unexpected for the turn. */
   closedByOrca?: true
   endedBeforeAcquire?: true
+  /** An expected close Orca requested to retire a resting agent. */
+  orcaRetired?: AgentSessionOrcaRetirement
 }
 
 export function structuredAgentSessionEndedEventExit(

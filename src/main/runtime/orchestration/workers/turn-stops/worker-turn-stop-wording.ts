@@ -4,6 +4,7 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session
 import { describeCoordinatorAnswer, describeHelperHold } from './worker-approval-text'
 import type { WorkerTurnStop, WorkerTurnStopReason } from './worker-turn-stop-report'
 import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
+import { classifyChatProviderError, describeChatProviderError } from './chat-provider-error-class'
 
 // One screenful: enough to show the agent's last words or error banner without flooding the inbox.
 const LAST_OUTPUT_MAX_CHARS = 2_000
@@ -111,12 +112,15 @@ export function describeStop(stop: WorkerTurnStop, context: StopContext): string
     const { text, detail, kind } = stop.requestError
     const stalled = stop.requestError.usageLimit?.stalledSince !== undefined
     const chat = stop.from.startsWith(ORCA_SESSION_ADDRESS_PREFIX)
+    const providerError = classifyChatProviderError(stop.requestError)
     return [
       stalled
         ? `Worker ${stop.from} is still stopped on its usage limit, on task ${context.task}.`
         : `Worker ${stop.from} hit an error while running task ${context.task}.`,
       `${stalled ? 'Its last error' : 'Error'}: ${text}`,
-      ...(detail ? [`Details from the agent: ${detail}`] : []),
+      // Provider words can echo a URL's credential or the worker's capability.
+      ...(detail ? [`Details from the agent: ${redactFailure(detail)}`] : []),
+      ...(providerError ? [describeChatProviderError(providerError, context.dispatchId)] : []),
       ...(chat ? ['The task is still assigned to this chat, which keeps its history.'] : []),
       ...(kind === 'usageLimitReached'
         ? describeUsageLimitNextStep(stop.requestError.usageLimit, context)

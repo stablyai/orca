@@ -1,6 +1,15 @@
 import type { SessionPartyReader } from '../../addressing/session-party-reader'
 import type { FleetAgentStatusEvidence } from '../../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
-import type { FleetSessionObservation } from '../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
+import type {
+  FleetNativeContinuation,
+  FleetProviderStop,
+  FleetSessionObservation
+} from '../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
+import {
+  isAgentSessionOrcaRetirement,
+  type AgentSessionDeathEvidence
+} from '../../../../../shared/agent-session/lifecycle/leases/agent-session-death-evidence'
+import { isAgentSessionOrcaStopCause } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
@@ -132,7 +141,6 @@ export function createSessionWorkerLivenessReader(
       if (
         options.includeResumeGuidance &&
         running.kind === 'here' &&
-        running.record.ownerObservation.deathEvidence?.resumeByMail === true &&
         structuredWorkerOwned(running)
       ) {
         const resource = worker.resource
@@ -147,7 +155,17 @@ export function createSessionWorkerLivenessReader(
               host_scope: resource.hostScope ?? null
             }))
         if (identity?.sessionId === sessionId) {
-          return { status: 'exited', canResume: true }
+          const { record } = running
+          const death = record.ownerObservation.deathEvidence
+          const native =
+            record.providerHandleChain.length > 0
+              ? nativeContinuation(record.provider, death, record.launchedAccount)
+              : undefined
+          return {
+            status: 'exited',
+            ...(death?.resumeByMail === true ? { canResume: true as const } : {}),
+            ...(native ? { native } : {})
+          }
         }
       }
       return { status: 'exited' }
@@ -155,6 +173,27 @@ export function createSessionWorkerLivenessReader(
     return observed.status === 'live'
       ? live(running.kind === 'here' ? running.sessionId : sessionId)
       : { status: 'unverifiable', detail: observed.reason ?? 'The session cannot be verified.' }
+  }
+}
+
+/** Why the provider of a conversation that resumes on its next turn is not running. */
+export function providerStopOf(death: AgentSessionDeathEvidence | null): FleetProviderStop {
+  // A retirement a newer build names is still a retirement this build cannot name.
+  if (death?.orcaRetired !== undefined) {
+    return isAgentSessionOrcaRetirement(death.orcaRetired) ? death.orcaRetired : 'unknown'
+  }
+  return isAgentSessionOrcaStopCause(death?.runtimeEnd) ? 'restart' : 'unknown'
+}
+
+function nativeContinuation(
+  provider: string,
+  death: AgentSessionDeathEvidence | null,
+  launched: { accountChanged?: boolean } | undefined
+): FleetNativeContinuation {
+  return {
+    provider,
+    providerStopped: providerStopOf(death),
+    accountChangedAtLastLaunch: launched?.accountChanged === true
   }
 }
 
