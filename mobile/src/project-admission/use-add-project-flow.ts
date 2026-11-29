@@ -16,7 +16,6 @@ import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { useCloneTargetCheck } from './use-clone-target-check'
 
 // One frame between sheets: they share the drawer host's one Modal, as New workspace's pickers do.
-const PAGE_TRANSITION_MS = 16
 
 // Read when Clone is pressed, never during render.
 function cloneStartTime(): number {
@@ -38,8 +37,11 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     /** False for a clone left running that lands after another add opened: its sheets aren't this one's. */
     current: boolean
   ) => void
-  /** Back from the first sheet. */
+  /** Back from the first view. */
   onExit: () => void
+  /** The owning drawer's own view state, when it has one (New workspace's transitionDrawer); else the flow
+   *  keeps its page and the owner shows it as the content of its one drawer. */
+  nav?: { page: AddProjectPage | null; go: (page: AddProjectPage | null) => void }
 }) {
   const { hosts } = args
   // The newest onAdded: a clone settles minutes after the render that started it.
@@ -47,9 +49,9 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   useEffect(() => {
     onAddedRef.current = args.onAdded
   })
-  const [page, setPage] = useState<AddProjectPage | 'transition' | null>(null)
+  const [ownPage, setOwnPage] = useState<AddProjectPage | null>(null)
+  const page = args.nav ? args.nav.page : ownPage
   const [start, setStart] = useState<AddProjectPage>('choose')
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Counts openings, so a clone left running knows whether the sheets showing are still its own.
   const opening = useRef(0)
   const [tag, setTag] = useState<Tag | undefined>(undefined)
@@ -80,24 +82,13 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
 
-  useEffect(
-    () => () => {
-      if (timer.current) {
-        clearTimeout(timer.current)
-      }
-    },
-    []
-  )
-
+  // Views swap in place inside one drawer, so there is no second sheet to wait out.
   function go(next: AddProjectPage | null): void {
-    if (timer.current) {
-      clearTimeout(timer.current)
+    if (args.nav) {
+      args.nav.go(next)
+    } else {
+      setOwnPage(next)
     }
-    setPage('transition')
-    timer.current = setTimeout(() => {
-      timer.current = null
-      setPage(next)
-    }, PAGE_TRANSITION_MS)
   }
 
   function open(way: AddProjectPage, options: { cloneUrl?: string; tag?: Tag } = {}): void {
@@ -137,11 +128,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   }
 
   function close(): void {
-    if (timer.current) {
-      clearTimeout(timer.current)
-      timer.current = null
-    }
-    setPage(null)
+    go(null)
   }
 
   // Each host's home and default parent, read once a Clone or New repository sheet needs them.
@@ -208,6 +195,12 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     })
   }
 
+  function leaveFailedClone(): void {
+    if (cloneJob.status === 'failed') {
+      setCloneJob({ status: 'idle' })
+    }
+  }
+
   async function retryClone(): Promise<void> {
     if (cloneJob.status === 'failed') {
       await runClone(cloneJob.retry.host, cloneJob.name, cloneJob.retry.target)
@@ -263,6 +256,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     }
     if (page === 'cloneInto') {
       setCloneInto({ hostKey: host.key, path: folder.path })
+      leaveFailedClone()
       go('clone')
     } else {
       setCreateIn({ hostKey: host.key, path: folder.path })
@@ -312,16 +306,22 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     folder: { adding, addError, addFolder },
     cloneForm: {
       url,
-      setUrl,
+      setUrl: (value: string) => {
+        setUrl(value)
+        leaveFailedClone()
+      },
       name: cloneName,
-      setName: setCloneName,
+      setName: (value: string) => {
+        setCloneName(value)
+        leaveFailedClone()
+      },
       into,
       check: cloneCheck,
       path: clonePath,
       job: cloneJob,
       clone,
-      retry: retryClone,
-      editUrl: () => setCloneJob({ status: 'idle' })
+      retry: retryClone
+      // An edit after a failure is a new clone: back to checking it.
     },
     createForm: {
       name: createName,

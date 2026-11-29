@@ -8355,8 +8355,6 @@
     "cloneRepository": "Repository klonen",
     "clone": "Klonen",
     "cloningElapsed": "Wird geklont… {{elapsed}}",
-    "cloneFailed": "{{name}} konnte nicht geklont werden",
-    "editUrl": "URL bearbeiten",
     "repositoryUrl": "Repository-URL",
     "name": "Name",
     "into": "Nach",
@@ -8367,6 +8365,8 @@
     "createsWithGit": "Erstellt {{path}} mit Git.",
     "cloneLost": "Verbindung zu {{host}} verloren",
     "cloneLostMessage": "{{name}} wird dort eventuell noch geklont. Es erscheint in deinen Projekten, sobald es fertig ist.",
-    "hostUnavailable": "Dieser Computer ist nicht erreichbar"
+    "hostUnavailable": "Dieser Computer ist nicht erreichbar",
+    "cloneAccessFailed": "Repository nicht gefunden oder privat. Melde dich auf {{host}} bei {{service}} an und versuche es erneut.",
+    "cloneFailedLine": "{{name}} konnte nicht geklont werden."
   }
 }

@@ -8322,8 +8322,6 @@
     "cloneRepository": "リポジトリをクローン",
     "clone": "クローン",
     "cloningElapsed": "クローン中… {{elapsed}}",
-    "cloneFailed": "{{name}} をクローンできませんでした",
-    "editUrl": "URL を編集",
     "repositoryUrl": "リポジトリ URL",
     "name": "名前",
     "into": "保存先",
@@ -8334,6 +8332,8 @@
     "createsWithGit": "{{path}} を Git 付きで作成します。",
     "cloneLost": "{{host}} との接続が切れました",
     "cloneLostMessage": "そちらでまだ {{name}} をクローン中の可能性があります。完了するとプロジェクトに表示されます。",
-    "hostUnavailable": "そのコンピューターに接続できません"
+    "hostUnavailable": "そのコンピューターに接続できません",
+    "cloneAccessFailed": "このリポジトリが見つからないか、非公開です。{{host}} で {{service}} にサインインしてから再試行してください。",
+    "cloneFailedLine": "{{name}} をクローンできませんでした。"
   }
 }

@@ -8,12 +8,31 @@ import { useAddProjectFlow } from '../../../project-admission/use-add-project-fl
 import { useProjectAdmissionHosts } from '../../../project-admission/use-project-admission-hosts'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
-import type { NewWorktreeDrawerView } from './use-new-worktree-drawer-navigation'
+import { isAddProjectView, type NewWorktreeDrawerView } from './use-new-worktree-drawer-navigation'
+import type { AddProjectPage } from '../../../project-admission/add-project-flow-types'
 import { useKeptByKey } from '../../../hooks/use-kept-by-key'
 
 const NO_CAPABILITIES: readonly string[] = []
 
-/** New workspace's Add project: its sheets open over the form and land back on it with the project picked. */
+const ADD_PROJECT_VIEW_OF: Record<AddProjectPage, Exclude<NewWorktreeDrawerView, 'transition'>> = {
+  choose: 'addChoose',
+  folder: 'addFolder',
+  clone: 'addClone',
+  create: 'addCreate',
+  cloneInto: 'addCloneInto',
+  createIn: 'addCreateIn'
+}
+
+const ADD_PROJECT_PAGE_OF: Partial<Record<NewWorktreeDrawerView, AddProjectPage>> = {
+  addChoose: 'choose',
+  addFolder: 'folder',
+  addClone: 'clone',
+  addCreate: 'create',
+  addCloneInto: 'cloneInto',
+  addCreateIn: 'createIn'
+}
+
+/** New workspace's Add project: its views replace the form inside the one drawer and land back on it with the project picked. */
 export function useNewWorkspaceAddProject(args: {
   visible: boolean
   client: RpcClient | null
@@ -22,6 +41,7 @@ export function useNewWorkspaceAddProject(args: {
   serverClients: ReadonlyMap<ExecutionHostId, RpcClient>
   hostLabelById: ReadonlyMap<ExecutionHostId, string>
   admitRepo: (repo: MobileWorkspaceRepo, executionHost?: ExecutionHostId) => unknown
+  /** The form drawer's settled view (formContentView): during a transition, the one it is leaving. */
   drawerView: NewWorktreeDrawerView
   transitionDrawer: (view: Exclude<NewWorktreeDrawerView, 'transition'>) => void
 }) {
@@ -61,16 +81,21 @@ export function useNewWorkspaceAddProject(args: {
       if (hostId) {
         void queryClient.invalidateQueries({ queryKey: ['orca', hostId, 'repo.list'] })
       }
-      if (current && drawerView === 'addProject') {
+      // Lands on the form with the project picked; a clone that lands later leaves other views alone.
+      if (current && isAddProjectView(drawerView)) {
         transitionDrawer('form')
       }
     },
-    onExit: () => transitionDrawer(origin.current)
+    onExit: () => transitionDrawer(origin.current),
+    // The views are New workspace's own drawer views: one drawer whose content swaps.
+    nav: {
+      page: ADD_PROJECT_PAGE_OF[drawerView] ?? null,
+      go: (page) => transitionDrawer(page === null ? origin.current : ADD_PROJECT_VIEW_OF[page])
+    }
   })
   function open(way: AddProjectWay | 'choose', from: 'project' | 'form'): void {
     origin.current = from
     setOpened(true)
-    transitionDrawer('addProject')
     flow.open(way)
   }
   return { flow, available: hosts.length > 0, open }

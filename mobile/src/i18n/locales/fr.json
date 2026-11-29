@@ -8536,8 +8536,6 @@
     "cloneRepository": "Cloner le dépôt",
     "clone": "Cloner",
     "cloningElapsed": "Clonage… {{elapsed}}",
-    "cloneFailed": "Impossible de cloner {{name}}",
-    "editUrl": "Modifier l’URL",
     "repositoryUrl": "URL du dépôt",
     "name": "Nom",
     "into": "Dans",
@@ -8548,6 +8546,8 @@
     "createsWithGit": "Crée {{path}} avec Git.",
     "cloneLost": "Connexion à {{host}} perdue",
     "cloneLostMessage": "Il clone peut-être encore {{name}}. Il apparaîtra dans vos projets une fois terminé.",
-    "hostUnavailable": "Cet ordinateur est injoignable"
+    "hostUnavailable": "Cet ordinateur est injoignable",
+    "cloneAccessFailed": "Dépôt introuvable ou privé. Connectez-vous à {{service}} sur {{host}} puis réessayez.",
+    "cloneFailedLine": "Impossible de cloner {{name}}."
   }
 }

@@ -9126,8 +9126,6 @@
     "cloneRepository": "Клонировать репозиторий",
     "clone": "Клонировать",
     "cloningElapsed": "Клонирование… {{elapsed}}",
-    "cloneFailed": "Не удалось клонировать {{name}}",
-    "editUrl": "Изменить URL",
     "repositoryUrl": "URL репозитория",
     "name": "Имя",
     "into": "Куда",
@@ -9138,6 +9136,8 @@
     "createsWithGit": "Создаёт {{path}} с Git.",
     "cloneLost": "Связь с {{host}} потеряна",
     "cloneLostMessage": "Возможно, {{name}} там всё ещё клонируется. Проект появится в списке, когда клонирование завершится.",
-    "hostUnavailable": "Этот компьютер недоступен"
+    "hostUnavailable": "Этот компьютер недоступен",
+    "cloneAccessFailed": "Репозиторий не найден или он закрытый. Войдите в {{service}} на {{host}} и повторите попытку.",
+    "cloneFailedLine": "Не удалось клонировать {{name}}."
   }
 }

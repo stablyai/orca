@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { FolderGit2 } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -38,6 +39,12 @@ export function NewWorktreeFormSheet(props: {
   hasRepos: boolean
   loadError: string | null
   onRetryLoad: () => void
+  /** An Add project view shown in this drawer in place of the form (one drawer, never a sheet over it). */
+  addView: ReactNode | null
+  /** The add view fills the drawer (the folder browser), as bot import's drawer does. */
+  addViewFills: boolean
+  /** An add or create is being sent: the drawer can't be swiped away. */
+  addViewBusy: boolean
   /** Set when this computer takes new projects from the phone: the empty state offers the ways. */
   onAddProject: ((way: AddProjectWay) => void) | null
   project: Selection | null
@@ -75,6 +82,22 @@ export function NewWorktreeFormSheet(props: {
   onWaitForSetupChange: (wait: boolean) => void
   onCreate: () => void
 }) {
+  return (
+    <BottomDrawer
+      visible={props.visible}
+      interactive={props.interactive}
+      onClose={props.onClose}
+      dismissible={!props.addViewBusy}
+      fillAvailable={props.addViewFills}
+      contentScrollable={!props.addViewFills}
+      dragContentToDismiss={!props.addViewFills}
+    >
+      {props.addView ?? <NewWorktreeFormContent {...props} />}
+    </BottomDrawer>
+  )
+}
+
+function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0]) {
   const styles = useThemedStyles(newWorktreeFormStylesSheet)
   const t = useMobileTranslation()
   const gated = props.sshGate.requiresConnection
@@ -84,7 +107,7 @@ export function NewWorktreeFormSheet(props: {
     ? t('components.newWorktreeFormSheet.connectTargetFirst', 'Connect target first')
     : props.selectedAgent.label
   return (
-    <BottomDrawer visible={props.visible} interactive={props.interactive} onClose={props.onClose}>
+    <>
       <View style={styles.header}>
         <SheetHeader
           title={title}
@@ -219,6 +242,6 @@ export function NewWorktreeFormSheet(props: {
           </View>
         </>
       )}
-    </BottomDrawer>
+    </>
   )
 }

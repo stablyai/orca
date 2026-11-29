@@ -8775,8 +8775,6 @@
     "cloneRepository": "克隆仓库",
     "clone": "克隆",
     "cloningElapsed": "正在克隆… {{elapsed}}",
-    "cloneFailed": "无法克隆 {{name}}",
-    "editUrl": "编辑 URL",
     "repositoryUrl": "仓库 URL",
     "name": "名称",
     "into": "位置",
@@ -8787,6 +8785,8 @@
     "createsWithGit": "使用 Git 创建 {{path}}。",
     "cloneLost": "与 {{host}} 的连接已断开",
     "cloneLostMessage": "那里可能仍在克隆 {{name}}。完成后会显示在你的项目中。",
-    "hostUnavailable": "无法连接到那台电脑"
+    "hostUnavailable": "无法连接到那台电脑",
+    "cloneAccessFailed": "找不到此仓库，或它是私有的。请在 {{host}} 上登录 {{service}} 后重试。",
+    "cloneFailedLine": "无法克隆 {{name}}。"
   }
 }

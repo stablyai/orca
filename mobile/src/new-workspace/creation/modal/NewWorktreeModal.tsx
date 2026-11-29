@@ -43,9 +43,16 @@ import { useNewWorkspaceExecutionTarget } from '../runtime/use-new-workspace-exe
 import { useNewWorkspaceRepositories } from '../runtime/use-new-workspace-repositories'
 import { useNewWorkspaceRuntimeContext } from '../runtime/use-new-workspace-runtime-context'
 import { useNewWorkspaceSetupScript } from '../runtime/use-new-workspace-setup-script'
-import { useNewWorktreeDrawerNavigation } from './use-new-worktree-drawer-navigation'
+import {
+  isAddProjectView,
+  useNewWorktreeDrawerNavigation
+} from './use-new-worktree-drawer-navigation'
 import { useNewWorkspaceAddProject } from './use-new-workspace-add-project'
-import { AddProjectDrawers } from '../../../project-admission/AddProjectDrawers'
+import {
+  AddProjectView,
+  addProjectViewBusy,
+  addProjectViewFills
+} from '../../../project-admission/AddProjectView'
 import type { ExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 
@@ -121,7 +128,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     hostLabelById: hostLabelById ?? NO_HOST_LABELS,
     // An added project is picked as a picker pick is, dropping a source from another repo.
     admitRepo: (repo, executionHost) => selectRepo(admitRepo(repo, executionHost), true),
-    drawerView: navigation.drawerView,
+    drawerView: navigation.formContentView,
     transitionDrawer: navigation.transitionDrawer
   })
   // Kept per desktop until a create succeeds, and read only once the form shows. The host is in the key
@@ -306,11 +313,8 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
       onClose()
     } else if (navigation.drawerView === 'trust') {
       createSubmit.closeSetupTrust()
-    } else if (navigation.drawerView === 'addProject') {
-      const page = addProject.flow.page
-      if (page && page !== 'transition') {
-        addProject.flow.back(page)
-      }
+    } else if (isAddProjectView(navigation.drawerView) && addProject.flow.page) {
+      addProject.flow.back(addProject.flow.page)
     } else {
       navigation.transitionDrawer('form')
     }
@@ -325,6 +329,13 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         hasRepos={repos.length > 0}
         loadError={loadError}
         onRetryLoad={retryLoad}
+        addView={
+          isAddProjectView(navigation.formContentView) ? (
+            <AddProjectView flow={addProject.flow} />
+          ) : null
+        }
+        addViewFills={addProjectViewFills(addProject.flow.page)}
+        addViewBusy={addProjectViewBusy(addProject.flow)}
         onAddProject={addProject.available ? (way) => addProject.open(way, 'form') : null}
         project={selectedProject}
         runTarget={selectedRunTarget}
@@ -400,10 +411,6 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         onSkipSetupTrust={createSubmit.skipSetupTrust}
         onCloseSetupTrust={createSubmit.closeSetupTrust}
         onAddProject={addProject.available ? () => addProject.open('choose', 'project') : null}
-      />
-      <AddProjectDrawers
-        flow={addProject.flow}
-        visible={visible && navigation.drawerView === 'addProject'}
       />
     </BottomDrawerModalHost>
   )

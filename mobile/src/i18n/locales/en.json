@@ -8787,8 +8787,6 @@
     "cloneRepository": "Clone repository",
     "clone": "Clone",
     "cloningElapsed": "Cloning… {{elapsed}}",
-    "cloneFailed": "Couldn’t clone {{name}}",
-    "editUrl": "Edit URL",
     "repositoryUrl": "Repository URL",
     "name": "Name",
     "into": "Into",
@@ -8799,6 +8797,8 @@
     "createsWithGit": "Creates {{path}} with Git.",
     "cloneLost": "Lost touch with {{host}}",
     "cloneLostMessage": "It may still be cloning {{name}} there. It shows in your projects when it’s done.",
-    "hostUnavailable": "That computer isn’t reachable"
+    "hostUnavailable": "That computer isn’t reachable",
+    "cloneAccessFailed": "Couldn’t find this repository, or it’s private. Sign in to {{service}} on {{host}} and retry.",
+    "cloneFailedLine": "Couldn’t clone {{name}}."
   }
 }

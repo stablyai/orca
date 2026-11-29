@@ -8778,8 +8778,6 @@
     "cloneRepository": "Depoyu klonla",
     "clone": "Klonla",
     "cloningElapsed": "Klonlanıyor… {{elapsed}}",
-    "cloneFailed": "{{name}} klonlanamadı",
-    "editUrl": "URL'yi düzenle",
     "repositoryUrl": "Depo URL'si",
     "name": "Ad",
     "into": "Konum",
@@ -8790,6 +8788,8 @@
     "createsWithGit": "{{path}} Git ile oluşturulur.",
     "cloneLost": "{{host}} ile bağlantı kesildi",
     "cloneLostMessage": "{{name}} orada hâlâ klonlanıyor olabilir. Bittiğinde projelerinizde görünür.",
-    "hostUnavailable": "Bu bilgisayara ulaşılamıyor"
+    "hostUnavailable": "Bu bilgisayara ulaşılamıyor",
+    "cloneAccessFailed": "Bu depo bulunamadı ya da özel. {{host}} üzerinde {{service}} hesabına giriş yapıp yeniden deneyin.",
+    "cloneFailedLine": "{{name}} klonlanamadı."
   }
 }

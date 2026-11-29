@@ -8536,8 +8536,6 @@
     "cloneRepository": "Clonar repositório",
     "clone": "Clonar",
     "cloningElapsed": "Clonando… {{elapsed}}",
-    "cloneFailed": "Não foi possível clonar {{name}}",
-    "editUrl": "Editar URL",
     "repositoryUrl": "URL do repositório",
     "name": "Nome",
     "into": "Em",
@@ -8548,6 +8546,8 @@
     "createsWithGit": "Cria {{path}} com Git.",
     "cloneLost": "Conexão com {{host}} perdida",
     "cloneLostMessage": "Talvez ainda esteja clonando {{name}} lá. Ele aparece nos seus projetos quando terminar.",
-    "hostUnavailable": "Esse computador não está acessível"
+    "hostUnavailable": "Esse computador não está acessível",
+    "cloneAccessFailed": "Não foi possível encontrar este repositório, ou ele é privado. Entre no {{service}} em {{host}} e tente novamente.",
+    "cloneFailedLine": "Não foi possível clonar {{name}}."
   }
 }
