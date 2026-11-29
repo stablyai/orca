@@ -12,15 +12,29 @@ import { callBots, findBot } from './bot'
 
 const CLOSE_MATCH_LIMIT = 5
 
+// A `[1m]` window suffix names a different model than the plain id, so it must be matched exactly.
+const CONTEXT_SUFFIX = /\[[^\]]*\]$/u
+
 /** The model's id and label, matched the way a person names it: case, punctuation and version dots ignored. */
 function modelKey(value: string): string {
   return value
     .toLowerCase()
-    .replace(/\[[^\]]*\]$/u, '')
+    .replace(CONTEXT_SUFFIX, '')
     .replace(/[^a-z0-9]+/gu, '')
 }
 
+function sameName(left: string, right: string): boolean {
+  return left.trim().toLowerCase() === right.trim().toLowerCase()
+}
+
 function modelMatches(requested: string, model: AgentSessionModelOption): boolean {
+  if (sameName(requested, model.id) || sameName(requested, model.label)) {
+    return true
+  }
+  // A requested window variant only matches its exact id, never the plain id beside it.
+  if (CONTEXT_SUFFIX.test(requested.trim())) {
+    return false
+  }
   const key = modelKey(requested)
   return (
     key === modelKey(model.id) ||
@@ -134,7 +148,13 @@ export const BOT_MODEL_HANDLERS: Record<string, CommandHandler> = {
       }
       model = matched.model.id
       const efforts = matched.model.efforts.map((choice) => choice.value)
-      if (effort !== undefined && efforts.length > 0 && !efforts.includes(effort)) {
+      if (effort !== undefined && efforts.length === 0) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          `${matched.model.id} has no effort setting, so --effort does not apply.`
+        )
+      }
+      if (effort !== undefined && !efforts.includes(effort)) {
         throw new RuntimeClientError(
           'invalid_argument',
           `Unknown effort "${effort}" for ${matched.model.id}. Choose one of: ${efforts.join(', ')}`

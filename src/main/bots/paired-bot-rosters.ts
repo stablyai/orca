@@ -16,7 +16,8 @@ const PairedRosterEntry = lazyZodSchema(() =>
     paused: z.boolean(),
     specialty: z.string().nullable(),
     linked: z.array(z.string()),
-    launch: BotLaunchSchema.optional()
+    // A peer's launch shape this version can't read must not hide the bot from the list.
+    launch: BotLaunchSchema.optional().catch(undefined)
   })
 )
 

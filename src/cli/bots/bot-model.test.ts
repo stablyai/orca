@@ -160,6 +160,46 @@ describe('orca bot model', () => {
     expect(updates).toEqual([])
   })
 
+  it('matches an explicit context window exactly, never the plain id', async () => {
+    const variants: AgentSessionModelOption[] = [
+      { id: 'claude-opus-5-5', label: 'Opus 5.5', isDefault: false, efforts: [] },
+      {
+        id: 'claude-opus-5-5[1m]',
+        label: 'Opus 5.5 (1M context)',
+        isDefault: false,
+        efforts: []
+      }
+    ]
+    const prior = [bot({ model: 'claude-opus-5-5' })]
+    const variant = run(
+      'bot model set',
+      { bot: 'Scout', model: 'claude-opus-5-5[1m]' },
+      { models: variants, bots: prior }
+    )
+    await variant.done
+    expect(variant.updates).toEqual([
+      { botId: 'scout', updates: { launch: { model: 'claude-opus-5-5[1m]' } } }
+    ])
+    const plain = run(
+      'bot model set',
+      { bot: 'Scout', model: 'claude-opus-5-5' },
+      { models: variants, bots: prior }
+    )
+    await plain.done
+    expect(plain.updates).toEqual([
+      { botId: 'scout', updates: { launch: { model: 'claude-opus-5-5' } } }
+    ])
+  })
+
+  it('refuses an effort for a model that has no effort setting', async () => {
+    const { done } = run('bot model set', {
+      bot: 'Scout',
+      model: 'gemini-4-hydrogen-medium',
+      effort: 'high'
+    })
+    await expect(done).rejects.toThrow('has no effort setting')
+  })
+
   it('refuses an effort the model does not list', async () => {
     const { done } = run('bot model set', {
       bot: 'Scout',
