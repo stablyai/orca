@@ -60,7 +60,9 @@ export function createLazyPluginMarketplaceServicesLoader(deps: {
                   store: deps.store,
                   pluginService: deps.core.pluginService,
                   pluginKey
-                })
+                }),
+              reconcileConsent: () =>
+                deps.core.pluginService?.reconcileActivationState() ?? Promise.resolve()
             })
             if (deps.core.ensurePluginMarketplaceServices === load) {
               deps.core.pluginMarketplaceService = marketplace

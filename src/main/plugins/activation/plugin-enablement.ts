@@ -1,3 +1,4 @@
+import type { PluginLockEntry } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import {
   normalizePluginConsents,
   normalizePluginIdList
@@ -33,35 +34,56 @@ export async function applyPluginConsent(input: {
     // prove every declarative byte is still reviewable before enabling it.
     await verifyDeclarativePluginContent(plugin)
   }
-  if (input.teamRequirementStillApplies?.() === false) {
-    return
-  }
-  const settings = store.getSettings()
-  const disabled = new Set(normalizePluginIdList(settings.disabledPlugins))
-  const consents = normalizePluginConsents(settings.pluginConsents)
-  if (input.decision === 'approve') {
-    consents[pluginKey] = plugin.consentFingerprint
-    if (!input.teamRequirementStillApplies) {
-      disabled.delete(pluginKey)
+  const write = (installed?: PluginLockEntry): void => {
+    if (input.teamRequirementStillApplies?.() === false) {
+      return
     }
-  } else {
-    disabled.add(pluginKey)
+    if (
+      input.decision === 'approve' &&
+      installed &&
+      (installed.contentHash !== plugin.contentHash ||
+        installed.version !== plugin.manifest.version)
+    ) {
+      throw new Error(`plugin ${pluginKey} changed since its permissions were reviewed`)
+    }
+    if (
+      input.decision === 'approve' &&
+      pluginService.findValidPlugin(pluginKey)?.consentFingerprint !== input.reviewedFingerprint
+    ) {
+      throw new Error(`plugin ${pluginKey} changed since its permissions were reviewed`)
+    }
+    const settings = store.getSettings()
+    const disabled = new Set(normalizePluginIdList(settings.disabledPlugins))
+    const consents = normalizePluginConsents(settings.pluginConsents)
+    if (input.decision === 'approve') {
+      consents[pluginKey] = plugin.consentFingerprint
+      if (!input.teamRequirementStillApplies) {
+        disabled.delete(pluginKey)
+      }
+    } else {
+      disabled.add(pluginKey)
+    }
+    // Why every window, the clicking one too: its store never applied this write itself, and
+    // theme resolution reads `disabledPlugins` from it.
+    store.updateSettings(
+      { disabledPlugins: [...disabled], pluginConsents: consents },
+      { notifyListeners: true }
+    )
   }
-  // Why every window, the clicking one too: its store never applied this write itself, and
-  // theme resolution reads `disabledPlugins` from it.
-  store.updateSettings(
-    { disabledPlugins: [...disabled], pluginConsents: consents },
-    { notifyListeners: true }
-  )
+  await (input.decision === 'approve' &&
+  !plugin.isDev &&
+  pluginService.options.withMarketplaceApproval
+    ? pluginService.options.withMarketplaceApproval(pluginKey, write)
+    : write())
   await pluginService.reconcileActivationState()
 }
 
-/** Drops a plugin's recorded approval without disabling it, so it waits for review. */
-export async function revokePluginConsent(input: {
+/** Synchronous revocation; reconcile activation only after releasing mutation locks. */
+export function revokePluginConsent(input: {
   store: Store
   pluginService: PluginService | null
   pluginKey: string
-}): Promise<void> {
+}): void {
   const { store, pluginService, pluginKey } = input
   // Why throw: an install that cannot drop the old approval must not publish.
   if (!pluginService) {
@@ -73,7 +95,6 @@ export async function revokePluginConsent(input: {
   }
   delete consents[pluginKey]
   store.updateSettings({ pluginConsents: consents }, { notifyListeners: true })
-  await pluginService.reconcileActivationState()
 }
 
 /** Enabling cannot bypass missing/stale consent. */

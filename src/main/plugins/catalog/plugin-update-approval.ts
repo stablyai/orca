@@ -117,35 +117,40 @@ export async function installCatalogReleaseWithApproval(input: {
   if (!result.ok) {
     return result
   }
-  await pluginService.refresh()
-  // Why main decides: a repository move must reach review even if the renderer skipped its flag.
-  if (result.repositoryMoved) {
-    return { ...result, needsReview: true }
-  }
-  const findValidPlugin = (key: string): ValidDiscoveredPlugin | null =>
-    pluginService.findValidPlugin(key)
-  if (
-    await carryPluginApprovalAcrossUpdate({
-      previous: predecessor,
-      previousVmRecipes,
+  try {
+    await pluginService.refresh()
+    // Why main decides: a repository move must reach review even if the renderer skipped its flag.
+    if (result.repositoryMoved) {
+      return { ...result, needsReview: true }
+    }
+    const findValidPlugin = (key: string): ValidDiscoveredPlugin | null =>
+      pluginService.findValidPlugin(key)
+    if (
+      await carryPluginApprovalAcrossUpdate({
+        previous: predecessor,
+        previousVmRecipes,
+        installedFingerprint: result.consentFingerprint,
+        findValidPlugin,
+        isDisabled: (key) => pluginService.options.getDisabledPlugins().includes(key),
+        approve: input.approve
+      })
+    ) {
+      return { ...result, needsReview: false }
+    }
+    if (!input.enableIfData) {
+      return predecessor ? { ...result, needsReview: true } : result
+    }
+    const { expectedFingerprint } = input.enableIfData
+    const { needsReview } = await enableIfDataPlugin({
+      pluginKey: result.pluginKey,
       installedFingerprint: result.consentFingerprint,
+      ...(expectedFingerprint ? { expectedFingerprint } : {}),
       findValidPlugin,
-      isDisabled: (key) => pluginService.options.getDisabledPlugins().includes(key),
       approve: input.approve
     })
-  ) {
-    return { ...result, needsReview: false }
+    return { ...result, needsReview }
+  } catch (error) {
+    console.warn(`[plugins] ${input.pluginKey} installed but approval is pending:`, error)
+    return { ...result, needsReview: true }
   }
-  if (!input.enableIfData) {
-    return predecessor ? { ...result, needsReview: true } : result
-  }
-  const { expectedFingerprint } = input.enableIfData
-  const { needsReview } = await enableIfDataPlugin({
-    pluginKey: result.pluginKey,
-    installedFingerprint: result.consentFingerprint,
-    ...(expectedFingerprint ? { expectedFingerprint } : {}),
-    findValidPlugin,
-    approve: input.approve
-  })
-  return { ...result, needsReview }
 }
