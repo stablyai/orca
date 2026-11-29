@@ -6,6 +6,7 @@ const KEY_HEIGHT = 32
 const KEY_ROW_HEIGHT = 46
 // The native phone's fixed bar: each key's touch box is the key itself, with no hit slop to overlap.
 const PHONE_KEY_SIZE = 48
+const PHONE_ENTER_MIN_WIDTH = 60
 const KEY_GAP = spacing.sm
 // One key holds all four arrows, so they fit on screen next to Esc, Tab, Ctrl and Alt.
 const ARROW_SEGMENT_WIDTH = 28
@@ -74,14 +75,26 @@ export const terminalDockStylesSheet = themedStyleSheet((colors) => ({
   phoneBarKey: {
     height: PHONE_KEY_SIZE,
     minWidth: PHONE_KEY_SIZE,
-    flexGrow: 1,
-    flexBasis: 0,
-    paddingHorizontal: spacing.xs
+    paddingHorizontal: spacing.sm
+  },
+  phoneBarArrow: {
+    width: PHONE_KEY_SIZE,
+    paddingHorizontal: 0
+  },
+  // Paste and More are as wide as their word, giving way down to a full-size key on a narrow phone.
+  phoneBarWord: {
+    flexShrink: 1
   },
   // Enter takes the bar's spare width and the filled primary, so it reads as the submit.
   phoneBarEnter: {
-    flexGrow: 2,
+    flexGrow: 1,
+    minWidth: PHONE_ENTER_MIN_WIDTH,
     backgroundColor: colors.surfaceBright
+  },
+  phoneBarLabel: {
+    color: colors.textPrimary,
+    fontSize: 14,
+    fontWeight: '600'
   },
   phoneBarEnterText: {
     color: colors.bgBase

@@ -114,6 +114,29 @@ it('puts only ↑ ↓ Paste Enter More on the phone bar, as full-size keys with 
   expect(root.findAll((node) => node.type === 'ScrollView')).toHaveLength(0)
 })
 
+it('names Paste, Enter and More in words, and exposes the held arrows as buttons', () => {
+  const root = render(fakeController().controller, 'phoneBar')
+  const words = pressables(root).map((node) =>
+    node.findAll((child) => child.type === 'Text').map((text) => text.props.children)
+  )
+  expect(words).toEqual([['↑'], ['↓'], ['Paste'], ['Enter'], ['More']])
+  expect(pressables(root).map((node) => node.props.accessibilityRole)).toEqual([
+    'button',
+    'button',
+    'button',
+    'button',
+    'button'
+  ])
+})
+
+it('shows the press on every bar key, the filled Enter included', () => {
+  const root = render(fakeController().controller, 'phoneBar')
+  for (const node of pressables(root)) {
+    const pressed = node.props.style({ pressed: true }).flat().filter(Boolean)
+    expect(pressed.at(-1)).toHaveProperty('opacity')
+  }
+})
+
 it('sends Enter once per tap through the key row path', () => {
   const { controller, sent } = fakeController()
   const root = render(controller, 'phoneBar')

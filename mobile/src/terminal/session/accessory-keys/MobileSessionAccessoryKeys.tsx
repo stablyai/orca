@@ -5,7 +5,10 @@ import {
   ScrollView,
   Pressable,
   type GestureResponderEvent,
-  type ScrollViewInstance
+  type ScrollViewInstance,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle
 } from 'react-native'
 import { ClipboardPaste, Ellipsis } from 'lucide-react-native'
 import { triggerMediumImpact } from '../../../platform/haptics/haptics'
@@ -190,7 +193,27 @@ export function MobileSessionAccessoryKeys({
     </Pressable>
   )
   if (variant === 'phoneBar') {
-    const modifierHeld = hasStickyModifier(dockKeys.modifiers)
+    // Press and disabled feedback go last, so no key's own look can hide them.
+    const barKeyStyle =
+      (look: StyleProp<ViewStyle>, off = !canSend) =>
+      ({ pressed }: { pressed: boolean }) => [
+        styles.key,
+        styles.phoneBarKey,
+        look,
+        pressed && styles.keyPressed,
+        off && styles.disabled
+      ]
+    // A word that runs long in a language, or at a large text size, shrinks to fit its key.
+    const barLabel = (text: string, look?: StyleProp<TextStyle>) => (
+      <Text
+        style={[styles.phoneBarLabel, look]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.5}
+      >
+        {text}
+      </Text>
+    )
     return (
       <View
         ref={keepsKeyboard}
@@ -200,19 +223,17 @@ export function MobileSessionAccessoryKeys({
         {PHONE_BAR_ARROWS.map((key) => (
           <Pressable
             key={key.id}
-            style={({ pressed }) => [...keyStyle({ pressed }), styles.phoneBarKey]}
+            style={barKeyStyle(styles.phoneBarArrow)}
             {...builtInPressProps(key)}
+            // Native only: the page's <button> double-send guard on held keys does not apply here.
+            accessibilityRole="button"
           >
             <Text style={styles.keyText}>{key.label}</Text>
           </Pressable>
         ))}
         {/* The slot stays with nothing to paste; the clipboard's has-content check dims it, never a read. */}
         <Pressable
-          style={({ pressed }) => [
-            ...keyStyle({ pressed }),
-            styles.phoneBarKey,
-            !canPaste && styles.disabled
-          ]}
+          style={barKeyStyle(styles.phoneBarWord, !canSend || !canPaste)}
           disabled={!canSend || !canPaste}
           onPressIn={() => touch.arm('paste')}
           onPress={(event) => touch.fire('paste', event, () => void handlePaste())}
@@ -220,38 +241,26 @@ export function MobileSessionAccessoryKeys({
           accessibilityLabel={t('session.accessoryKeys.pasteFromClipboard', 'Paste from clipboard')}
           accessibilityState={{ disabled: !canSend || !canPaste }}
         >
-          <ClipboardPaste size={18} color={colors.textPrimary} strokeWidth={2} />
+          {barLabel(t('session.terminalMoreKeys.paste', 'Paste'))}
         </Pressable>
-        <Pressable
-          style={({ pressed }) => [
-            ...keyStyle({ pressed }),
-            styles.phoneBarKey,
-            styles.phoneBarEnter
-          ]}
-          {...builtInPressProps(ENTER_KEY)}
-        >
-          <Text
-            style={[styles.keyText, styles.phoneBarEnterText]}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-          >
-            {ENTER_KEY.label}
-          </Text>
+        <Pressable style={barKeyStyle(styles.phoneBarEnter)} {...builtInPressProps(ENTER_KEY)}>
+          {barLabel(ENTER_KEY.label, styles.phoneBarEnterText)}
         </Pressable>
         {/* A Ctrl or Alt held from the sheet outlines More until the next key uses it. */}
         <Pressable
-          style={({ pressed }) => [
-            styles.key,
-            styles.phoneBarKey,
-            styles.keyLatch,
-            modifierHeld && styles.keyLatched,
-            pressed && styles.keyPressed
-          ]}
+          style={barKeyStyle(
+            [
+              styles.phoneBarWord,
+              styles.keyLatch,
+              hasStickyModifier(dockKeys.modifiers) && styles.keyLatched
+            ],
+            false
+          )}
           onPress={onMoreKeys}
           accessibilityRole="button"
           accessibilityLabel={t('session.accessoryKeys.moreKeys', 'More keys and actions')}
         >
-          <Ellipsis size={18} color={colors.textPrimary} strokeWidth={2.2} />
+          {barLabel(t('session.sheets.more', 'More'))}
         </Pressable>
       </View>
     )
