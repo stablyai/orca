@@ -1,3 +1,4 @@
+import { captureOffscreenPage } from '../../backends/offscreen-page-viewport-capture-gate'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
@@ -89,7 +90,7 @@ async function captureVisibleTab(
   const releasePaint = browserManager.holdPaintForCapture(tab.contents.id)
   let image: Electron.NativeImage
   try {
-    image = await tab.contents.capturePage()
+    image = await captureOffscreenPage(tab.contents, () => tab.contents.capturePage())
   } finally {
     releasePaint()
   }
