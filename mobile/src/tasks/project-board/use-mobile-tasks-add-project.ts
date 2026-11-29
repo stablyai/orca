@@ -37,7 +37,8 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
     repoListReload,
     repos,
     githubProjectRepoSlugReady,
-    createWorkspaceFromProjectRow
+    createWorkspaceFromProjectRow,
+    workspaceCreateDraft
   } = model
   const label = useHostDisplay(useHostProfile(hostId)).title
   // Creates to run again once their projects list (one per add, so two adds never overwrite each other);
@@ -84,22 +85,31 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
   useAddProjectBackClaim(flow)
 
   // The reread lists the new project and resolves its GitHub identity before the item can match it.
+  // One at a time: a create fills the one workspace draft, so the next waits until that draft closes.
   useEffect(() => {
-    if (pending.current.length === 0 || !githubProjectRepoSlugReady) {
+    if (pending.current.length === 0 || !githubProjectRepoSlugReady || workspaceCreateDraft) {
       return
     }
-    const ready = pending.current.filter((waiting) =>
+    const ready = pending.current.find((waiting) =>
       repos.some(
         (repo) =>
           repo.id === waiting.repoId &&
           getRepoExecutionHostId(repo) === (waiting.executionHost ?? LOCAL_EXECUTION_HOST_ID)
       )
     )
-    pending.current = pending.current.filter((waiting) => !ready.includes(waiting))
-    for (const waiting of ready) {
-      void createWorkspaceFromProjectRow(waiting.row)
+    if (!ready) {
+      return
     }
-  }, [createWorkspaceFromProjectRow, githubProjectRepoSlugReady, pendingSince, repos])
+    pending.current = pending.current.filter((waiting) => waiting !== ready)
+    // Looks again once this create settles, for one that didn't open a draft.
+    void createWorkspaceFromProjectRow(ready.row).finally(() => setPendingSince(Date.now()))
+  }, [
+    createWorkspaceFromProjectRow,
+    githubProjectRepoSlugReady,
+    pendingSince,
+    repos,
+    workspaceCreateDraft
+  ])
 
   function start(way: 'clone' | 'folder'): void {
     const prompt = projectRepoNotInOrca
