@@ -1,4 +1,4 @@
-// Keeps the gateway's copy of this host's unread count current; the gateway sums every host's count into the phone's icon badge.
+// Keeps the gateway's copy of this host's Needs-you count current; the gateway sums every host's count into the phone's icon badge.
 import { randomUUID } from 'node:crypto'
 import type { PushGatewayClient } from './push-gateway-client'
 import {
@@ -7,21 +7,25 @@ import {
   MAX_REGISTRATIONS_PER_SEND,
   type PushDispatcherRegistry
 } from './push-dispatcher'
+import {
+  countNeedsYouForBadge,
+  subscribeNeedsYouBadgeChanges,
+  type NeedsYouBadgeSource
+} from './needs-you-badge-count'
 
-// Coalesces a burst of record writes into one recount, under the gateway's per-host event quota.
+// Coalesces a burst of state changes into one recount, under the gateway's per-host event quota.
 const BADGE_SETTLE_MS = 1_000
 const BADGE_RETRY_BASE_MS = 30_000
 const BADGE_RETRY_MAX_MS = 10 * 60_000
-// An older gateway refuses the badge kind; ask again later instead of on every write.
+// An older gateway refuses the badge kind; ask again later instead of on every change.
 const BADGE_REFUSED_PAUSE_MS = 60 * 60_000
+// Cap expiry wakeups to 24h so setTimeout stays well within Node's 32-bit delay limit.
+const BADGE_MAX_EXPIRY_MS = 24 * 60 * 60_000
 
 type PushBadgeSyncOptions = {
   client: Pick<PushGatewayClient, 'send'>
   registry: PushDispatcherRegistry
-  runtime: {
-    countUnreadWorkspaces: () => number
-    onUnreadStateWritten: (listener: () => void) => () => void
-  }
+  runtime: NeedsYouBadgeSource
 }
 
 export class PushBadgeSync {
@@ -39,6 +43,7 @@ export class PushBadgeSync {
   private pausedUntil = 0
   private stopped = true
   private unsubscribe: (() => void) | null = null
+  private expiryTimer: { cancel: () => void } | null = null
   private readonly client: Pick<PushGatewayClient, 'send'>
   private readonly registry: PushDispatcherRegistry
   private readonly runtime: PushBadgeSyncOptions['runtime']
@@ -51,7 +56,7 @@ export class PushBadgeSync {
 
   start(): void {
     this.stopped = false
-    this.unsubscribe ??= this.runtime.onUnreadStateWritten(() => this.request())
+    this.unsubscribe ??= subscribeNeedsYouBadgeChanges(this.runtime, () => this.request())
     this.request()
   }
 
@@ -61,6 +66,8 @@ export class PushBadgeSync {
     this.unsubscribe = null
     this.timer?.cancel()
     this.timer = null
+    this.expiryTimer?.cancel()
+    this.expiryTimer = null
   }
 
   /** A phone (re)registered: a badge push it missed while offline is gone, so send the count again. */
@@ -117,6 +124,21 @@ export class PushBadgeSync {
     }
   }
 
+  private scheduleExpiry(nextExpiryMs: number | undefined): void {
+    this.expiryTimer?.cancel()
+    this.expiryTimer = null
+    if (this.stopped || nextExpiryMs === undefined) {
+      return
+    }
+    const delayMs = Math.min(Math.max(nextExpiryMs, BADGE_SETTLE_MS), BADGE_MAX_EXPIRY_MS)
+    const timer = setTimeout(() => {
+      this.expiryTimer = null
+      this.request(0)
+    }, delayMs)
+    timer.unref?.()
+    this.expiryTimer = { cancel: () => clearTimeout(timer) }
+  }
+
   private nextRetryDelay(): number {
     const delayMs = this.retryDelayMs
     this.retryDelayMs = Math.min(delayMs * 2, BADGE_RETRY_MAX_MS)
@@ -140,9 +162,11 @@ export class PushBadgeSync {
       }
     }
     if (live.length === 0) {
+      this.scheduleExpiry(undefined)
       return null
     }
-    const count = this.runtime.countUnreadWorkspaces()
+    const { count, nextExpiryMs } = await countNeedsYouForBadge(this.runtime, now)
+    this.scheduleExpiry(nextExpiryMs)
     const stale = live.filter(
       (target) => this.accepted.get(target.registration.registrationId) !== count
     )
