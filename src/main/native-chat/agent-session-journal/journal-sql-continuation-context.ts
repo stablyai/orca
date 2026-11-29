@@ -10,7 +10,7 @@ import type {
 import { journalContextEpoch } from './context-epochs/journal-context-epoch'
 import type { SqliteBindings, SqliteRow } from '../../sqlite/sqlite-statement'
 import { readJournalStoredItem, readJournalStoredRow } from './journal-stored-output-rows'
-import { hasJournalStoredOutput } from './journal-stored-output'
+import { hasJournalStoredOutput, journalStoredBlobJsonBytes } from './journal-stored-output'
 
 const PAGE = 256
 // Rows under this size carry their whole text; a larger tool output or patch streams in byte chunks.
@@ -139,9 +139,14 @@ function readJournalDomainContinuationPage(
     const items: AgentJournalRenderItem[] = []
     for (const row of rows) {
       const item = readJournalStoredRow(db, prefix, row)
+      const blob = row.output_blob
+      // The restored row's size: its stored JSON plus the text's JSON literal, as SQL measures inline rows.
       const taken =
-        row.output_blob instanceof Uint8Array
-          ? cutStoredContinuedField(item, String(row.payload_json).length)
+        blob instanceof Uint8Array
+          ? cutStoredContinuedField(
+              item,
+              String(row.payload_json).length + (journalStoredBlobJsonBytes(blob) ?? Infinity)
+            )
           : takeContinuedField(item)
       if (taken) {
         continued.push({
@@ -187,7 +192,7 @@ function continuedPayload(item: AgentJournalRenderItem, field: 'output' | 'patch
 /** A text restored from its row's blob is cut as EXPORT_PAYLOAD cuts an inline one. */
 function cutStoredContinuedField(
   item: AgentJournalRenderItem,
-  rowChars: number
+  rowBytes: number
 ): Pick<JournalContinuedPayload, 'field' | 'bytes'> | null {
   const field = item.body.kind === 'diff' ? 'patch' : 'output'
   const payload = continuedPayload(item, field)
@@ -195,7 +200,7 @@ function cutStoredContinuedField(
     return null
   }
   const text = Buffer.from(payload.head, 'utf8')
-  if (text.length <= CONTINUED_TEXT_BYTES || rowChars + text.length <= CONTINUED_ROW_BYTES) {
+  if (text.length <= CONTINUED_TEXT_BYTES || rowBytes <= CONTINUED_ROW_BYTES) {
     return null
   }
   payload.head = `${text.subarray(0, EXCERPT_BYTES).toString('utf8')}\n…\n${text.subarray(-EXCERPT_BYTES).toString('utf8')}`

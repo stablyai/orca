@@ -112,13 +112,16 @@ export function pruneJournalDomainRetiredPage(
   return { kind: 'domain-retired', deleted, more: false }
 }
 
-/** One page in the admitted writer transaction, with no checkpoint or alternate admission path. */
+// Pages returned per writer transaction: enough to keep up with a compaction pass freeing tens of MiB a minute.
+const RECLAIM_PAGES = 32
+
+/** One bounded step in the admitted writer transaction, with no checkpoint or alternate admission path. */
 export function reclaimJournalDomainPage(db: Database.Database): JournalDomainMaintenanceResult {
   const free = Number(db.pragma('freelist_count', { simple: true }))
   if (free > 0) {
-    db.exec('PRAGMA incremental_vacuum(1)')
+    db.exec(`PRAGMA incremental_vacuum(${RECLAIM_PAGES})`)
   }
-  return { kind: 'page-reclaim', more: free > 1 }
+  return { kind: 'page-reclaim', more: free > RECLAIM_PAGES }
 }
 
 export function journalDomainCompactionState(

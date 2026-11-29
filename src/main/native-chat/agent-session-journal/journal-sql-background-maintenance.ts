@@ -8,7 +8,7 @@ import { JournalSavedChatConversion } from './journal-saved-chat-conversion'
 
 const MINUTE = 60_000
 const COMPACTION_INTERVAL = 6 * 60 * MINUTE
-// About 8k saved outputs a minute at the shared 10% duty cycle; the writer answers at once when off.
+// About 8k saved outputs a minute at the shared 10% duty cycle.
 const STORED_OUTPUT_PAGES_PER_TICK = 256
 
 /** Idle conversion and periodic pruning share one owner; activity never blocks retired cleanup. */
@@ -19,6 +19,8 @@ export class JournalSqlBackgroundMaintenance {
   private sweep = false
   private periodic = false
   private reclaim = 0
+  // New outputs are compressed as they are written, so one pass to the end serves the launch.
+  private storedOutputDone = false
   private retiredAfter: string | null = null
   private retiredThrough: string | null = null
   private resume = false
@@ -162,7 +164,12 @@ export class JournalSqlBackgroundMaintenance {
           }
         }
         await this.pages({ kind: 'page-reclaim' }, this.reclaim)
-        await this.pages({ kind: 'stored-output-compaction' }, STORED_OUTPUT_PAGES_PER_TICK)
+        if (!this.storedOutputDone) {
+          this.storedOutputDone = !(await this.pages(
+            { kind: 'stored-output-compaction' },
+            STORED_OUTPUT_PAGES_PER_TICK
+          ))
+        }
       } catch (error) {
         this.report(error)
       }
@@ -239,14 +246,15 @@ export class JournalSqlBackgroundMaintenance {
   private async pages(
     operation: Extract<JournalSqlMaintenance, { kind: JournalPagedMaintenanceKind }>,
     limit = Infinity
-  ): Promise<void> {
+  ): Promise<boolean> {
+    // True while pages remain past `limit` or a stop cut the run short.
     for (let unit = 0; unit < limit && !this.stopped.signal.aborted; unit++) {
       if (operation.kind !== 'page-reclaim' && this.reclaim > 0) {
         await this.pages({ kind: 'page-reclaim' }, 1)
       }
       await setImmediate()
       if (this.stopped.signal.aborted) {
-        return
+        return true
       }
       const started = performance.now()
       const result = await this.writer.maintain(operation)
@@ -258,9 +266,10 @@ export class JournalSqlBackgroundMaintenance {
       }
       await this.rest(started)
       if (!result.more) {
-        return
+        return false
       }
     }
+    return true
   }
 
   async rest(started: number): Promise<void> {

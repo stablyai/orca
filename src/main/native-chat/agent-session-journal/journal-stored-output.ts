@@ -91,8 +91,12 @@ export function journalStoredTextJsonBytes(item: AgentJournalRenderItem, blob: U
   if (!payload || !storedMarker(payload)) {
     return 0
   }
-  return (blob[0] === FORMAT_ZSTD_JSON ? zstdFrameContentSize(blob.subarray(1)) : null) ??
-    payload.byteLength * 6 + 2
+  return journalStoredBlobJsonBytes(blob) ?? payload.byteLength * 6 + 2
+}
+
+/** The JSON string literal length a blob restores to, from its frame header; null if unrecorded. */
+export function journalStoredBlobJsonBytes(blob: Uint8Array): number | null {
+  return blob[0] === FORMAT_ZSTD_JSON ? zstdFrameContentSize(blob.subarray(1)) : null
 }
 
 /** The row form and its blob, or null when this item's text stays inline. */
