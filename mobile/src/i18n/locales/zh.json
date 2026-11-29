@@ -5763,7 +5763,8 @@
       "reset": "重置",
       "done": "完成",
       "noMatchingRuns": "没有匹配的运行记录",
-      "needsNewerOrca": "在这里运行自动化需要此更新"
+      "needsNewerOrca": "在这里运行自动化需要此更新",
+      "agentVerificationNeedsNewerOrca": "检查此项目的智能体需要更新的版本。"
     },
     "orphanIssues": {
       "hostReselection": "运行此自动化之前，请先编辑它并重新选择主机",

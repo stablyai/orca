@@ -5759,7 +5759,8 @@
       "reset": "재설정",
       "done": "완료",
       "noMatchingRuns": "일치하는 실행이 없습니다",
-      "needsNewerOrca": "여기에서 자동화를 실행하려면 필요합니다"
+      "needsNewerOrca": "여기에서 자동화를 실행하려면 필요합니다",
+      "agentVerificationNeedsNewerOrca": "이 프로젝트의 에이전트를 확인하려면 더 최신 버전이 필요합니다."
     },
     "orphanIssues": {
       "hostReselection": "실행하기 전에 이 자동화를 편집하고 호스트를 다시 선택하세요.",

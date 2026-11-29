@@ -8258,7 +8258,8 @@
       "reset": "Reset",
       "done": "Done",
       "noMatchingRuns": "No matching runs",
-      "needsNewerOrca": "Needed to run automations here"
+      "needsNewerOrca": "Needed to run automations here",
+      "agentVerificationNeedsNewerOrca": "Checking this project’s agents needs a newer version."
     },
     "orphanIssues": {
       "hostReselection": "Edit this automation and reselect its host before running it.",

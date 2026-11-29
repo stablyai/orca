@@ -5766,7 +5766,8 @@
       "reset": "Leeren",
       "done": "Fertig",
       "noMatchingRuns": "Keine passenden Ausführungen",
-      "needsNewerOrca": "Erforderlich, um hier Automatisierungen auszuführen"
+      "needsNewerOrca": "Erforderlich, um hier Automatisierungen auszuführen",
+      "agentVerificationNeedsNewerOrca": "Das Prüfen der Agenten dieses Projekts erfordert eine neuere Version."
     },
     "orphanIssues": {
       "hostReselection": "Bearbeite diese Automatisierung und wähle ihren Host erneut aus, bevor du sie ausführst.",

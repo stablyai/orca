@@ -5924,7 +5924,8 @@
       "reset": "Réinitialiser",
       "done": "Terminé",
       "noMatchingRuns": "Aucune exécution correspondante",
-      "needsNewerOrca": "Nécessaire pour exécuter des automatisations ici"
+      "needsNewerOrca": "Nécessaire pour exécuter des automatisations ici",
+      "agentVerificationNeedsNewerOrca": "La vérification des agents de ce projet nécessite une version plus récente."
     },
     "orphanIssues": {
       "hostReselection": "Modifiez cette automatisation et sélectionnez à nouveau son hôte avant de l’exécuter.",

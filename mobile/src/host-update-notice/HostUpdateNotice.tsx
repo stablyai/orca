@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect } from 'react'
+import { createContext, useCallback, useContext, useEffect } from 'react'
 import { AccessibilityInfo, Platform } from 'react-native'
 import { InsideBottomDrawerContext } from '../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { TransientToast } from '../components/feedback/TransientToast'
@@ -25,6 +25,9 @@ export type HostUpdateNoticeTarget = {
   action: { label: string; onPress: () => void } | null
 }
 
+/** Set by a screen acting on a server its computer reaches outside a workspace route, e.g. Automations. */
+export const HostUpdateServerContext = createContext<string | undefined>(undefined)
+
 /**
  * Who a "needs a newer Orca" refusal names and what its one action does. Inside a server
  * workspace it names that server, which its computer updates, so there is no phone action.
@@ -40,6 +43,7 @@ export function useHostUpdateNoticeTarget(
   // In a host-served page Edit computer is native, so the page hands the route to the shell.
   const router = useRouteHandoff()
   const server = useContext(WorkspaceServerContext)
+  const namedServer = useContext(HostUpdateServerContext)
   const inNativeSheet = useContext(InsideBottomDrawerContext) && Platform.OS !== 'web'
   const gates = useOptionalHostProtocolGates()
   // A caller that already shows the computer's name passes it, so no catalog read repeats it.
@@ -58,6 +62,9 @@ export function useHostUpdateNoticeTarget(
   const openServers = useCallback(() => {
     router.push(`/h/${encodeURIComponent(hostId)}/edit`)
   }, [router, hostId])
+  if (namedServer !== undefined && options.computer !== true) {
+    return { name: namedServer, action: null }
+  }
   if (onServer) {
     // Edit computer lists a server it can update: one the computer deployed over SSH, or one that
     // updates itself through the computer.

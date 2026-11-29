@@ -5924,7 +5924,8 @@
       "reset": "Restablecer",
       "done": "Listo",
       "noMatchingRuns": "No hay ejecuciones coincidentes",
-      "needsNewerOrca": "Necesario para ejecutar automatizaciones aquí"
+      "needsNewerOrca": "Necesario para ejecutar automatizaciones aquí",
+      "agentVerificationNeedsNewerOrca": "Comprobar los agentes de este proyecto requiere una versión más reciente."
     },
     "orphanIssues": {
       "hostReselection": "Edita esta automatización y vuelve a seleccionar su host antes de ejecutarla.",

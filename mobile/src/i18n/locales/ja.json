@@ -5749,7 +5749,8 @@
       "reset": "リセット",
       "done": "完了",
       "noMatchingRuns": "一致する実行はありません",
-      "needsNewerOrca": "ここで自動化を実行するために必要です"
+      "needsNewerOrca": "ここで自動化を実行するために必要です",
+      "agentVerificationNeedsNewerOrca": "このプロジェクトの Agent を確認するには新しいバージョンが必要です。"
     },
     "orphanIssues": {
       "hostReselection": "実行する前に、このオートメーションを編集してホストを選択し直してください。",

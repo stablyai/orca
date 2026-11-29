@@ -5749,7 +5749,8 @@
       "reset": "重設",
       "done": "完成",
       "noMatchingRuns": "沒有符合的執行",
-      "needsNewerOrca": "需要更新才能在這裡執行自動化"
+      "needsNewerOrca": "需要更新才能在這裡執行自動化",
+      "agentVerificationNeedsNewerOrca": "檢查此專案的代理程式需要更新的版本。"
     },
     "orphanIssues": {
       "hostReselection": "執行此自動化之前，請先編輯它並重新選擇主機。",
