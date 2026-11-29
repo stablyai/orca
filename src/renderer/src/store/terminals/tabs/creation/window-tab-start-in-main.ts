@@ -116,18 +116,11 @@ export function createWindowTabInMain(
       )
       return { ...written, frameSeq }
     },
-    (error: unknown): LayoutApplyReply | Promise<LayoutApplyReply> => {
+    (error: unknown): LayoutApplyReply => {
       const message = error instanceof Error ? error.message : String(error)
       if (message === 'host_not_owned') {
-        // Main wrote and started nothing: the tab is recorded alone and the window starts it, as before.
-        return callRuntimeRpc<LayoutApplyReply>({ kind: 'local' }, 'layout.apply', {
-          command
-        }).then((reply) => {
-          if (reply.ok) {
-            windowStartsWindowTab(tab, leafId, startup)
-          }
-          return reply
-        })
+        // Main wrote and started nothing: a twin's paired server may hold it (the window starts it), else it closes.
+        return { ok: false, code: 'host_not_owned' }
       }
       // A failed call may have written and started it: as a start main may have run.
       mainTookStartup(store, tab.id, startup)

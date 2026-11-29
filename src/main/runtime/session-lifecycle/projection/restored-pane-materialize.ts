@@ -11,7 +11,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { markResumedRecordLive } from './sleep-record-pane-claim'
 import { isWorktreeTerminalsSleepingError } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { mainHoldsSleptPane, workspaceWakePanes } from './slept-workspace-wake'
-import { storedPaneBindingIn } from './stored-pane-binding'
+import { storedPaneBindingIn, storedPaneResumeRecordIn } from './stored-pane-binding'
 import { claimMovedPaneHistorySession } from './moved-pane-history-claim'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -91,22 +91,17 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     const bound = this.storedPaneBinding(pane)
     return {
       ptyId: bound === null ? null : (starter.liveStart(paneKey) ?? bound),
-      consumed: starter.isConsumed(paneKey)
+      consumed: bound !== null && starter.isSpent(pane, bound)
     }
   }
 
-  protected isPaneStartConsumed(paneKey: string): boolean {
-    return this.restoredPanes?.isConsumed(paneKey) ?? false
-  }
-
-  protected isRestoredPaneStartConsumed(pane: RestoredPane): boolean {
-    return this.isPaneStartConsumed(makePaneKey(pane.tabId, pane.leafId))
-  }
-
-  private paneStarter(): PaneStarter {
+  /** Every start of a main-owned pane goes through this one per-pane starter. */
+  protected paneStarter(): PaneStarter {
     this.restoredPanes ??= new PaneStarter({
       boundPtyId: (target) => this.storedPaneBinding(target),
       isLive: (ptyId) => this.ptysById.get(ptyId)?.connected === true,
+      hasResumeRecord: (target) =>
+        storedPaneResumeRecordIn(this.getWorkspaceSessionForWorktree(target.worktreeId), target),
       isHeld: (target, bound) => this.isRestoredPaneHeld(`${target.tabId}:${target.leafId}`, bound),
       starting: (target) =>
         this.showRestoredPaneStart(`${target.tabId}:${target.leafId}`, 'starting'),

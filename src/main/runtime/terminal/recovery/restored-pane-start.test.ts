@@ -116,7 +116,6 @@ describe('PaneStarter.startWith', () => {
     })
     await Promise.resolve()
     expect(attached).toBe(false)
-    expect(starter.isConsumed(paneKey)).toBe(false)
     // Shown starting at once, so a view that reloads meanwhile waits instead of starting it.
     expect(shown).toEqual(['starting'])
 
@@ -126,15 +125,10 @@ describe('PaneStarter.startWith', () => {
     await attach
     expect(starter.liveStart(paneKey)).toBe('pty-tab')
     expect(starts).toEqual([])
-    expect(starter.isConsumed(paneKey)).toBe(true)
-
     expect(shown).toEqual(['starting', 'ended'])
-    // Stopping its terminal to restart the pane (or a daemon restart replacing it) opens it again.
-    starter.forget('pty-tab')
-    expect(starter.isConsumed(paneKey)).toBe(false)
   })
 
-  it('a failed start is consumed too: nothing runs its startup again on its own', async () => {
+  it('a failed start is spent too: nothing runs its startup again on its own', async () => {
     const starter = new PaneStarter({
       boundPtyId: () => undefined,
       isLive: () => false,
@@ -147,6 +141,7 @@ describe('PaneStarter.startWith', () => {
     )
     await expect(failed).rejects.toThrow('spawn ENOENT')
     await starter.settled(paneKey)
-    expect(starter.isConsumed(paneKey)).toBe(true)
+    expect(starter.isSpent(pane)).toBe(true)
+    await expect(starter.ensureStarted(pane)).resolves.toBeNull()
   })
 })

@@ -30,10 +30,8 @@ export function onPaneAttachMiss(
       const heldPtyId = boundPtyId(session)
       if (heldPtyId && (miss.reason ?? NEWER_DAEMON_HOLD_ERROR) === NEWER_DAEMON_HOLD_ERROR) {
         // A newer build's terminal service may still run it: the Reopen card, as for a restore.
-        holdForNewerDaemon(session, heldPtyId, async () => {
-          const reopened = await reattach()
-          return { reopened, agentResumed: false }
-        })
+        // Reopen: once the newer build let go, main starts the pane again, then the pane attaches.
+        holdForNewerDaemon(session, heldPtyId, () => startHeldPaneThroughMain(session, reattach))
         break
       }
       showPaneStartFailure(session, miss.reason)
@@ -103,4 +101,20 @@ function reattachOnBinding(session: ConnectPanePtySession, reattach: Reattach): 
     }
   })
   session.waitTeardowns.push(unsubscribe)
+}
+
+function startHeldPaneThroughMain(
+  session: ConnectPanePtySession,
+  reattach: Reattach
+): Promise<{ reopened: boolean; agentResumed: false }> {
+  return new Promise((resolve) => {
+    const settle = (reopened: boolean): void => resolve({ reopened, agentResumed: false })
+    const sent = startPaneThroughMain(session, {
+      attach: () => void reattach().then(settle),
+      refused: () => settle(false)
+    })
+    if (!sent) {
+      settle(false)
+    }
+  })
 }

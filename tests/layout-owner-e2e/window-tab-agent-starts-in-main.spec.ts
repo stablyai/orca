@@ -310,16 +310,7 @@ async function remountTab(page: Page, tabId: string): Promise<void> {
   await page.evaluate((id) => window.__store!.getState().remountTerminalTabForRecovery(id), tabId)
 }
 
-async function tabGeneration(page: Page, worktreeId: string, tabId: string): Promise<number> {
-  return page.evaluate(
-    ({ worktree, id }) =>
-      (window.__store!.getState().tabsByWorktree[worktree] ?? []).find((tab) => tab.id === id)
-        ?.generation ?? 0,
-    { worktree: worktreeId, id: tabId }
-  )
-}
-
-test('agent launch, model start, status seed, unpasted draft and give-back go through main', async ({
+test('agent launch, model start, status seed and unpasted draft go through main', async ({
   testRepoPath
 }, testInfo) => {
   test.skip(!LAYOUT_OWNER_SWITCH_ON, 'Main starts window tabs only on the layout-owner path')
@@ -351,8 +342,6 @@ test('agent launch, model start, status seed, unpasted draft and give-back go th
     await expect.poll(() => paneBinding(page, firstTab!), { timeout: 30_000 }).not.toBeNull()
     await recordWindowSpawns(app)
     await recordDraftNotPasted(app)
-    const declinedPrefix = 'declined-'
-    await declineWindowTabStart(app, declinedPrefix)
 
     // An agent launch request, as a tab opened through the host's launch writes it.
     const launchTab = await openTab(page, worktreeId, {
@@ -447,20 +436,6 @@ test('agent launch, model start, status seed, unpasted draft and give-back go th
       .poll(() => app!.evaluate(() => globalThis.__draftNotPastedTabs ?? []), { timeout: 60_000 })
       .toContain(unpastedTab)
 
-    // Main declines this tab: the window starts it itself, with its startup, exactly once.
-    const declinedTab = await openTab(page, worktreeId, {
-      id: `${declinedPrefix}${crypto.randomUUID()}`,
-      launchAgent: 'codex',
-      pendingStartup: {
-        command: agent,
-        launchConfig: { agentCommand: agent, agentArgs: '', agentEnv: {} },
-        launchAgent: 'codex'
-      }
-    })
-    await expect.poll(() => paneBinding(page, declinedTab), { timeout: 30_000 }).not.toBeNull()
-    const declinedPane = (await paneBinding(page, declinedTab))!.paneKey
-    await expect.poll(() => launchesOf(log, declinedPane).length, { timeout: 30_000 }).toBe(1)
-
     await page.waitForTimeout(4_000)
     const started = await windowSpawnTabs(app)
     expect(
@@ -468,18 +443,16 @@ test('agent launch, model start, status seed, unpasted draft and give-back go th
         (tabId) => mainTabs.includes(tabId) || tabId === unpastedTab || tabId === refusedTab
       )
     ).toEqual([])
-    expect(started.filter((tabId) => tabId === declinedTab)).toEqual([declinedTab])
     for (const tabId of mainTabs) {
       expect(launchesOf(log, bound[tabId]!.paneKey)).toHaveLength(1)
     }
-    expect(launchesOf(log, declinedPane)).toHaveLength(1)
   } finally {
     await session.dispose(app)
     rmSync(dir, { recursive: true, force: true })
   }
 })
 
-test('a pane main starts never starts again: exit before view, remounts, a slow answer', async ({
+test('a pane main starts never starts again: exit before view, remounts, a slow refusal', async ({
   testRepoPath
 }, testInfo) => {
   test.skip(!LAYOUT_OWNER_SWITCH_ON, 'Main starts window tabs only on the layout-owner path')
@@ -553,7 +526,7 @@ test('a pane main starts never starts again: exit before view, remounts, a slow 
     await remountTab(page, statusTab)
     const statusPane = await leafPaneKey(page, statusTab)
 
-    // A slow decline: remounted while the window is still asking, it still starts once, pastes once.
+    // A slow decline: remounted while the window is still asking, the tab closes and nothing starts or pastes.
     const declinedTab = await openTab(page, worktreeId, {
       id: `${slowPrefix}${crypto.randomUUID()}`,
       launchAgent: 'autohand',
@@ -565,19 +538,16 @@ test('a pane main starts never starts again: exit before view, remounts, a slow 
         draftPrompt: 'SLOW_DECLINED_DRAFT'
       }
     })
-    const declinedGeneration = await tabGeneration(page, worktreeId, declinedTab)
     await page.waitForTimeout(500)
     await remountTab(page, declinedTab)
     const declinedPane = await leafPaneKey(page, declinedTab)
 
-    for (const pane of [modelPane, statusPane, declinedPane]) {
+    for (const pane of [modelPane, statusPane]) {
       await expect.poll(() => launchesOf(log, pane).length, { timeout: 30_000 }).toBe(1)
     }
     await expect
-      .poll(() => readFileSync(input, 'utf8').split('SLOW_DECLINED_DRAFT').length - 1, {
-        timeout: 30_000
-      })
-      .toBe(1)
+      .poll(() => tabIdsOf(page, worktreeId), { timeout: 30_000 })
+      .not.toContain(declinedTab)
     await page.evaluate((id) => window.__store!.getState().setActiveTab(id), statusTab)
     await expect
       .poll(() =>
@@ -592,16 +562,16 @@ test('a pane main starts never starts again: exit before view, remounts, a slow 
     await page.waitForTimeout(5_000)
     expect(launchesOf(log, exitedPane)).toHaveLength(1)
     expect(await tabIdsOf(page, worktreeId)).toContain(exitedTab)
-    for (const pane of [modelPane, statusPane, declinedPane]) {
+    for (const pane of [modelPane, statusPane]) {
       expect(launchesOf(log, pane)).toHaveLength(1)
     }
-    expect(readFileSync(input, 'utf8').split('SLOW_DECLINED_DRAFT').length - 1).toBe(1)
-    // Only the remount this test made: the decline hands the start back without one.
-    expect(await tabGeneration(page, worktreeId, declinedTab)).toBe(declinedGeneration + 1)
+    expect(launchesOf(log, declinedPane)).toHaveLength(0)
+    expect(readFileSync(input, 'utf8')).not.toContain('SLOW_DECLINED_DRAFT')
     await expect(page.getByText('The terminal could not start')).toHaveCount(0)
     const started = await windowSpawnTabs(app)
-    expect(started.filter((tabId) => [exitedTab, modelTab, statusTab].includes(tabId))).toEqual([])
-    expect(started.filter((tabId) => tabId === declinedTab)).toEqual([declinedTab])
+    expect(
+      started.filter((tabId) => [exitedTab, modelTab, statusTab, declinedTab].includes(tabId))
+    ).toEqual([])
   } finally {
     await session.dispose(app)
     rmSync(dir, { recursive: true, force: true })

@@ -6,14 +6,16 @@ import { PaneStarter } from './restored-pane-start'
 const pane = { worktreeId: 'wt', tabId: 'tab-1', leafId: '33333333-3333-4333-8333-333333333333' }
 const paneKey = `${pane.tabId}:${pane.leafId}`
 
-describe('PaneStarter consumed-start invariant and launch status scoping', () => {
-  it('does not re-start a consumed exited pane on ensureStarted (e.g. phone open), until forget()', async () => {
+describe('PaneStarter spent-start invariant and launch status scoping', () => {
+  it('a window tab start that ended on its own stays ended; a stop, a resume record or a layout ruling starts it again', async () => {
     const live = new Set<string>()
     let bound: string | undefined
+    let resumeRecord = false
     const starts: string[] = []
     const starter = new PaneStarter({
       boundPtyId: () => bound,
       isLive: (id) => live.has(id),
+      hasResumeRecord: () => resumeRecord,
       start: async () => {
         const id = `pty-restored-${starts.length + 1}`
         starts.push(id)
@@ -22,31 +24,58 @@ describe('PaneStarter consumed-start invariant and launch status scoping', () =>
         return { id }
       }
     })
+    const startWindowTab = async (id: string): Promise<void> => {
+      await starter.startWith(
+        pane,
+        async () => {
+          live.add(id)
+          bound = id
+          return { ptyId: id }
+        },
+        (created) => created.ptyId
+      )
+      await starter.settled(paneKey)
+    }
 
-    const initial = starter.startWith(
-      pane,
-      async () => {
-        live.add('pty-initial')
-        bound = 'pty-initial'
-        return { ptyId: 'pty-initial' }
-      },
-      (created) => created.ptyId
-    )
-    await expect(initial).resolves.toEqual({ ptyId: 'pty-initial' })
-    await starter.settled(paneKey)
-    expect(starter.isConsumed(paneKey)).toBe(true)
-
-    // The command main started exits; no user restart or daemon restart happened.
-    live.delete('pty-initial')
-
-    // A phone or external trigger calling ensureStarted on the consumed exited pane must not re-run it.
-    await expect(starter.ensureStarted(pane)).resolves.toBeNull()
-    expect(starts).toEqual([])
-
-    // Once forgotten (daemon restart or explicit restartPane), ensureStarted starts one fresh terminal.
-    starter.forget('pty-initial')
+    // Slept (its terminal stopped, not ended on its own): a wake or a phone open starts it.
+    await startWindowTab('pty-slept')
+    live.delete('pty-slept')
     await expect(starter.ensureStarted(pane)).resolves.toEqual({ id: 'pty-restored-1' })
+
+    // Its command ended on its own: a phone open, wake or view miss never runs it again.
+    await startWindowTab('pty-exited')
+    live.delete('pty-exited')
+    starter.noteEndedOnItsOwn('pty-exited')
+    await expect(starter.ensureStarted(pane)).resolves.toBeNull()
     expect(starts).toEqual(['pty-restored-1'])
+    // Unless the pane keeps a record to resume from, or a layout command ruled it starts.
+    resumeRecord = true
+    await expect(starter.ensureStarted(pane)).resolves.toEqual({ id: 'pty-restored-2' })
+    resumeRecord = false
+    live.delete('pty-restored-2')
+    bound = 'pty-exited'
+    await expect(starter.ensureStarted(pane, { byLayoutCommand: true })).resolves.toEqual({
+      id: 'pty-restored-3'
+    })
+
+    // A refused tab (main no longer holds it) leaves nothing spent.
+    bound = undefined
+    const refusedPane = { ...pane, leafId: '44444444-4444-4444-8444-444444444444' }
+    let held = false
+    const refusing = new PaneStarter({
+      boundPtyId: () => (held ? undefined : null),
+      isLive: () => false,
+      start: async () => ({ id: 'pty-after-refusal' })
+    })
+    await expect(
+      refusing.startWith(
+        refusedPane,
+        () => Promise.reject(new Error('tab_exists')),
+        () => null
+      )
+    ).rejects.toThrow('tab_exists')
+    held = true
+    expect(refusing.isSpent(refusedPane)).toBe(false)
   })
 
   it('keeps launchStatus while the started terminal stays bound and drops it once rebound after restart', () => {
