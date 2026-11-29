@@ -101,13 +101,15 @@ export class BotItemsWrites extends BotItemsEdits {
   /** The bot takes back its open question, named by `ask`, once what it asked for is no longer
    *  needed: the item returns to In progress with the reason as its line. A question already
    *  answered, replaced or closed is refused, so a late withdraw never overrides the owner. A
-   *  snooze stays. */
+   *  snooze stays. `itemChatClosed`: another chat withdrew it while the item's chat was known to
+   *  take no mail, so the mail falling back to that chat is only its own echo. */
   withdrawAsk(
     uid: string,
     ask: number,
     reason: string,
     actor: BotItemBotActor,
-    now = Date.now()
+    now = Date.now(),
+    itemChatClosed = false
   ): BotItemWriteOutcome {
     const note = botItemWithdrawReason(reason)
     return this.transaction(() => {
@@ -126,8 +128,15 @@ export class BotItemsWrites extends BotItemsEdits {
         )
       }
       this.writeStatus(uid, 'working', null, actor, now)
-      const data = { from: item.status, to: 'working', cause: 'withdrawn', note, ask }
       const mail = mailsItemChat(item, actor)
+      const data = {
+        from: item.status,
+        to: 'working',
+        cause: 'withdrawn',
+        note,
+        ask,
+        ...(mail && itemChatClosed ? { itemChatClosed: true } : {})
+      }
       return { uid, eventId: this.appendEvent(uid, 'status', actor, data, mail, now) }
     })
   }

@@ -199,6 +199,31 @@ export async function callerBotChat(
   return live ? { id, sessionId: live.sessionId } : null
 }
 
+/** Whether the named chat is known to take no mail now, so its mail would fall back to Home Chat.
+ *  False while the chat records can't be read or its lineage can't be verified: unread is not closed. */
+export async function botChatKnownClosedToMail(
+  runtime: Pick<
+    OrcaRuntimeService,
+    'ensureStructuredAgentSessionHost' | 'getOrchestrationDb' | 'lookAround'
+  >,
+  bot: Pick<Bot, 'folderWorkspaceId'>,
+  id: string
+): Promise<boolean> {
+  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  const store = readAgentSessionRecordStore()
+  if (!store) {
+    return false
+  }
+  const record = isOrcaSessionId(id) ? store.getRecord(id) : null
+  if (
+    record &&
+    structuredSessionMailReach(store, record, runtime.getOrchestrationDb()).kind === 'unverifiable'
+  ) {
+    return false
+  }
+  return botChatTakingMailNow(runtime, bot, id) === null
+}
+
 /** `bot list`'s count of a bot's chats, naming the asking one when it is among them. */
 export function botChatsSummary(
   chats: readonly BotChatRow[]
