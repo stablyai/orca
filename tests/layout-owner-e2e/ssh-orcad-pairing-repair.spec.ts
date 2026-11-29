@@ -53,7 +53,7 @@ test('a host that dropped this desktop is paired again over SSH and its pane ans
     const { host } = fixture
     const { page, seeded, environmentId } = await launchManagedWorkspace(fixture)
     const tabId = await openTerminalTab(page, seeded.worktreeId)
-    await echoMarker(page, tabId, 'BEFORE_REVOKE')
+    await echoMarker(page, tabId, 'BEFORE_REVOKE', undefined, { forgiveLostKeys: true })
     const before = await pairing(page, environmentId)
     expect(before.deviceId).toBeTruthy()
 
@@ -100,7 +100,7 @@ test('a server that now holds another host key is never paired, and connecting s
     const { host } = fixture
     const { page, seeded, environmentId } = await launchManagedWorkspace(fixture)
     const tabId = await openTerminalTab(page, seeded.worktreeId)
-    await echoMarker(page, tabId, 'BEFORE_RESET')
+    await echoMarker(page, tabId, 'BEFORE_RESET', undefined, { forgiveLostKeys: true })
     const before = await pairing(page, environmentId)
 
     // The server's identity is reset: a new key and no devices, as a wiped profile would have.
@@ -155,7 +155,7 @@ test('a failed re-pair says why, and the pane stops reconnecting with that verdi
       host.input = { ...host.input, port: proxy.port }
       const { page, seeded, environmentId } = await launchManagedWorkspace(fixture)
       const tabId = await openTerminalTab(page, seeded.worktreeId)
-      await echoMarker(page, tabId, 'BEFORE_REVOKE')
+      await echoMarker(page, tabId, 'BEFORE_REVOKE', undefined, { forgiveLostKeys: true })
       const before = await pairing(page, environmentId)
 
       host.exec!(CAPTURE_LAUNCH)

@@ -22,6 +22,7 @@ import { convertAndRetain } from './helpers/orcad-convert-flow'
 import {
   activateManagedWorkspace,
   expectPaneText,
+  isUntypedNewTab,
   lostKeysIn,
   managedEnvironmentId,
   openTerminalTab,
@@ -72,7 +73,14 @@ async function hostCliUntilOk(
   command: string
 ): Promise<CliResult> {
   const results: CliResult[] = []
-  await expectUnlessKnownSwitchOnSymptom(lostKeysIn(page, tabId), async () => {
+  // C5-L312 only when this is the new tab's first command and no attempt ever got an answer.
+  const lostKeys = lostKeysIn(page, tabId)
+  const firstCommand = isUntypedNewTab(tabId)
+  const symptom = {
+    ...lostKeys,
+    observe: async () => (firstCommand && results.length === 0 ? lostKeys.observe() : null)
+  }
+  await expectUnlessKnownSwitchOnSymptom(symptom, async () => {
     try {
       await expect
         .poll(

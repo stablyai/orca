@@ -193,6 +193,7 @@ export async function openTerminalTab(page: Page, worktreeId: string): Promise<s
     )
     .not.toBeNull()
   await waitForPane(page, created!)
+  untypedNewTabs.add(created!)
   // No prompt wait: keys typed before the first prompt must reach the shell, as for a user.
   return created!
 }
@@ -214,8 +215,10 @@ export function selectTerminalTab(page: Page, tabId: string): Promise<void> {
   }, tabId)
 }
 
-/** The last line typed into each tab, so a missing answer can tell lost keys (C5-L312) from other failures. */
-const lastTypedByTab = new Map<string, string>()
+/** Tabs openTerminalTab created that nothing has been typed into yet. */
+const untypedNewTabs = new Set<string>()
+/** Tabs whose first command is typed but not yet answered: the only place C5-L312 can be forgiven. */
+const firstCommandTabs = new Set<string>()
 
 export async function typeInTerminal(page: Page, tabId: string, command: string): Promise<void> {
   await selectTerminalTab(page, tabId)
@@ -223,16 +226,23 @@ export async function typeInTerminal(page: Page, tabId: string, command: string)
   await focusActiveTerminalInput(page)
   await page.keyboard.insertText(command)
   await page.keyboard.press('Enter')
-  lastTypedByTab.set(tabId, command)
+  if (untypedNewTabs.delete(tabId)) {
+    firstCommandTabs.add(tabId)
+  } else {
+    firstCommandTabs.delete(tabId)
+  }
 }
 
-/** `forgiveLostKeys: false` for callers that retype until answered, which lost keys must not end early. */
+/**
+ * `forgiveLostKeys`: opt in on the answer to the first command typed into a tab openTerminalTab just opened.
+ * Anywhere else (after a reconnect, relaunch, update or sleep) the flag does nothing, so those failures stay red.
+ */
 export async function expectPaneText(
   page: Page,
   tabId: string,
   text: string,
   timeout = 60_000,
-  { forgiveLostKeys = true }: { forgiveLostKeys?: boolean } = {}
+  { forgiveLostKeys = false }: { forgiveLostKeys?: boolean } = {}
 ): Promise<void> {
   const poll = (): Promise<void> =>
     expect
@@ -241,19 +251,22 @@ export async function expectPaneText(
         message: `pane ${tabId} never showed ${text}`
       })
       .toContain(text)
-  if (!forgiveLostKeys) {
+  const firstCommand = firstCommandTabs.delete(tabId)
+  if (!forgiveLostKeys || !firstCommand) {
     await poll()
     return
   }
   await expectUnlessKnownSwitchOnSymptom(lostKeysIn(page, tabId), poll)
 }
 
-/** C5-L312 for a managed tab: the line last typed through typeInTerminal never reached its shell. */
+/** C5-L312 in a managed tab; callers must first establish that this was the tab's first command. */
 export function lostKeysIn(page: Page, tabId: string): KnownSwitchOnSymptom {
-  return lostTerminalKeys(
-    () => readPairedPaneContent(page, tabId),
-    () => lastTypedByTab.get(tabId)
-  )
+  return lostTerminalKeys(() => readPairedPaneContent(page, tabId))
+}
+
+/** Whether nothing has been typed into this tab openTerminalTab opened, for callers that check the answer themselves. */
+export function isUntypedNewTab(tabId: string): boolean {
+  return untypedNewTabs.has(tabId)
 }
 
 export async function echoMarker(
@@ -277,7 +290,7 @@ export async function expectTerminalAnswers(
   timeout = 120_000
 ): Promise<void> {
   await expect(async () => {
-    await echoMarker(page, tabId, 'ANSWER', 10_000, { forgiveLostKeys: false })
+    await echoMarker(page, tabId, 'ANSWER', 10_000)
   }).toPass({ timeout })
 }
 

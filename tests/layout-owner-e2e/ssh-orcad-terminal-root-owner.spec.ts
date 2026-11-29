@@ -98,12 +98,9 @@ test('a managed terminal path link cannot switch to a desktop workspace at the s
     await focusActiveTerminalInput(page)
     await page.keyboard.insertText('pwd; cat TERMINAL_OWNER.txt')
     await page.keyboard.press('Enter')
-    // A local desktop terminal: C5-L312 is not specific to SSH workspaces.
+    // The new pane's first command; a local desktop terminal, so C5-L312 is not specific to SSH workspaces.
     await expectUnlessKnownSwitchOnSymptom(
-      lostTerminalKeys(
-        () => getTerminalContent(page),
-        () => 'pwd; cat TERMINAL_OWNER.txt'
-      ),
+      lostTerminalKeys(() => getTerminalContent(page)),
       () =>
         expect
           .poll(() => getTerminalContent(page), { timeout: 30_000 })
@@ -166,9 +163,14 @@ test('a managed terminal path link cannot switch to a desktop workspace at the s
     await focusActiveTerminalInput(page)
     await page.keyboard.insertText('pwd; cat TERMINAL_OWNER.txt')
     await page.keyboard.press('Enter')
-    await expect
-      .poll(() => getTerminalContent(page), { timeout: 30_000 })
-      .toContain('REMOTE_TERMINAL_DIRECTORY_OWNER')
+    // The new managed pane's first command.
+    await expectUnlessKnownSwitchOnSymptom(
+      lostTerminalKeys(() => getTerminalContent(page)),
+      () =>
+        expect
+          .poll(() => getTerminalContent(page), { timeout: 30_000 })
+          .toContain('REMOTE_TERMINAL_DIRECTORY_OWNER')
+    )
     console.log('[actual-managed-terminal]', await getTerminalContent(page))
     execute(
       `mkdir -p ${quotePosixShell(intermediate)} && printf 'REMOTE_LINK_DIRECTORY_OWNER\n' > ${quotePosixShell(path.join(intermediate, 'LINK_DIRECTORY_OWNER.txt'))}`

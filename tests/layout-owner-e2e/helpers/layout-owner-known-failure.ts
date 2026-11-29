@@ -51,28 +51,22 @@ export async function expectUnlessKnownSwitchOnSymptom<T>(
 // oxlint-disable-next-line no-control-regex -- stripping terminal escape sequences is intentional
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*(?:\x07|\x1b\\)/g
 
-/** C5-L312: keys typed into a fresh terminal never reach its shell; the pane still ends at an empty prompt. */
-export function lostTerminalKeys(
-  readContent: () => Promise<string>,
-  readTyped: () => string | undefined
-): KnownSwitchOnSymptom {
+/**
+ * C5-L312: the first keys typed into a new terminal never reach its shell. The symptom is a pane holding only its
+ * single initial prompt: no echoed input and no output at all, so a command that ran and failed never matches.
+ */
+export function lostTerminalKeys(readContent: () => Promise<string>): KnownSwitchOnSymptom {
   return {
     row: 'C5-L312',
     race: true,
     observe: async () => {
-      const typed = readTyped()
-      if (typed === undefined) {
-        return null
-      }
       const lines = (await readContent())
         .replace(ANSI, '')
         .split(/\r?\n/)
         .map((line) => line.trimEnd())
         .filter(Boolean)
-      const last = lines.at(-1) ?? ''
-      const atEmptyPrompt = /[#$%>]$/.test(last)
-      return atEmptyPrompt && !lines.some((line) => line.includes(typed))
-        ? `typed ${JSON.stringify(typed)} never reached the shell; the pane ends at ${JSON.stringify(last)}`
+      return lines.length === 1 && /[#$%>]$/.test(lines[0])
+        ? `the new terminal still shows only its first prompt ${JSON.stringify(lines[0])}`
         : null
     }
   }

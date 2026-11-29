@@ -46,7 +46,7 @@ test('sleep on a disconnected SSH host keeps the workspace open, and sleeping ag
       host.input = { ...host.input, port: proxy.port }
       const { page, seeded } = await launchManagedWorkspace(fixture)
       const tabId = await openTerminalTab(page, seeded.worktreeId)
-      await echoMarker(page, tabId, 'BEFORE_SLEEP')
+      await echoMarker(page, tabId, 'BEFORE_SLEEP', undefined, { forgiveLostKeys: true })
       proxy.cut('silent')
       await sleepFromSidebar(page, seeded.worktreeId)
       await expect(page.getByText(KEPT_OPEN).first()).toBeVisible({ timeout: 90_000 })

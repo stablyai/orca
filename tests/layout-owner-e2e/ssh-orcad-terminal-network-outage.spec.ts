@@ -46,6 +46,7 @@ for (const { mode, ms, label } of OUTAGES) {
         const tabId = await openTerminalTab(page, seeded.worktreeId)
         // Quoted apart so the typed command line itself never matches.
         await typeInTerminal(page, tabId, "echo SHELL''_PID=$$")
+        // The new tab's first command: the one place C5-L312 can be forgiven.
         await expectUnlessKnownSwitchOnSymptom(lostKeysIn(page, tabId), () =>
           expect
             .poll(async () => /SHELL_PID=(\d+)/.exec(await readPairedPaneContent(page, tabId))?.[1])

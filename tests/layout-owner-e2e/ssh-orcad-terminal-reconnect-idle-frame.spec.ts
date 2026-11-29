@@ -51,7 +51,7 @@ test('an idle full-screen program shows its current frame after a network outage
       const { page, seeded } = await launchManagedWorkspace(fixture)
       const tabId = await openTerminalTab(page, seeded.worktreeId)
       await typeInTerminal(page, tabId, `bash ${dir}/tui.sh ${dir}/state`)
-      await expectPaneText(page, tabId, 'FRAME:BEFORE')
+      await expectPaneText(page, tabId, 'FRAME:BEFORE', undefined, { forgiveLostKeys: true })
 
       proxy.cut('reset')
       host.exec!(`printf AFTER > ${dir}/state`)
