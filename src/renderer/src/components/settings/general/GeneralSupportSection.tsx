@@ -7,6 +7,7 @@ import { Label } from '../../ui/label'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { useTranslate } from '@/i18n/use-translate'
+import { APPLICATION_STAR_CAMPAIGN_CONFIGURED } from '../../../../../shared/application-external-services-policy'
 
 // Do not deep-link to /stargazers: GitHub 404s that page for users without repo write access.
 const ORCA_GITHUB_URL = 'https://github.com/stablyai/orca'
@@ -28,12 +29,15 @@ type GeneralSupportSectionProps = {
 export function GeneralSupportSection({
   hasPrecedingSections,
   inline
-}: GeneralSupportSectionProps): React.JSX.Element {
+}: GeneralSupportSectionProps): React.JSX.Element | null {
   const mountedRef = useMountedRef()
   // Keep gh-derived state local; use a same-size placeholder that collapses with its divider when the section is hidden.
   const [starState, setStarState] = useState<SupportState>('loading')
 
   useEffect(() => {
+    if (!APPLICATION_STAR_CAMPAIGN_CONFIGURED) {
+      return
+    }
     let cancelled = false
     void window.api.gh.checkOrcaStarred().then((result) => {
       if (cancelled) {
@@ -49,6 +53,10 @@ export function GeneralSupportSection({
       cancelled = true
     }
   }, [])
+
+  if (!APPLICATION_STAR_CAMPAIGN_CONFIGURED) {
+    return null
+  }
 
   const handleStarClick = async (): Promise<void> => {
     if (starState === 'web-fallback') {

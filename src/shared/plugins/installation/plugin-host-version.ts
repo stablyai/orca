@@ -50,14 +50,13 @@ export const PLUGIN_SCHEMA_NEWEST_SINCE = [
 ].reduce((newest, version) => (satisfiesOrcaEngineRange(version, `>=${newest}`) ? version : newest))
 
 /**
- * The version plugins are gated against. Why not the app version alone: development and local
- * builds keep the package version of the last version bump while already reading every field
- * their schemas define, so a plugin correctly declaring `>=<newest since>` would be refused by
- * the build that introduced the field. Releases are at or past that version, so this changes
- * nothing for them.
+ * The version plugins are gated against. Why not the app version: Kairo's product release and
+ * the inherited Orca plugin implementation are versioned separately. This baseline comes from
+ * the newest schema/API "since" this code actually implements, so a later Kairo product bump
+ * cannot claim compatibility with newer upstream plugin features.
  */
-export function pluginHostVersion(appVersion: string): string {
-  return satisfiesOrcaEngineRange(appVersion, `>=${PLUGIN_SCHEMA_NEWEST_SINCE}`)
-    ? appVersion
-    : PLUGIN_SCHEMA_NEWEST_SINCE
+export const ORCA_PLUGIN_COMPATIBILITY_VERSION = PLUGIN_SCHEMA_NEWEST_SINCE
+
+export function pluginHostVersion(): string {
+  return ORCA_PLUGIN_COMPATIBILITY_VERSION
 }

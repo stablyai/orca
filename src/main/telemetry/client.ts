@@ -27,12 +27,12 @@ import { captureOptOutBeforeSdkOptOut } from './opt-out-capture'
 import { flushPickerAccepts, rollUpPickerAccept } from './picker-accept-rollup'
 import { saveDashboardActiveDay, trackedDashboardActiveDays } from './agent-dashboard-active-days'
 import { commonPropsSchema, validate } from './validator'
+import { APPLICATION_TELEMETRY_CONFIGURED } from '../../shared/observability/application-observability-policy'
 
 export { shouldOptOutSdkAtInit } from './posthog-transport'
 
-// Compile-time feature flag, independent of the build-identity gate — both must be satisfied to transmit.
-// NOTE: config/scripts/verify-telemetry-constants.mjs greps `const TELEMETRY_ENABLED = true|false`; keep that shape or update its regex.
-const TELEMETRY_ENABLED = true
+// Kairo has no authorized telemetry service. Keep this literal false for verify-telemetry-constants.mjs.
+const TELEMETRY_ENABLED = false
 
 // Require both CI-injected official build identity and write key; contributor builds fail closed. Vitest bypasses defines and uses globalThis fallbacks.
 const BUILD_IDENTITY: 'stable' | 'rc' | null =
@@ -64,6 +64,9 @@ let appOpenedTrackedThisSession = false
 export function initTelemetry(store: Store, scheduleStart: postHogStart.StartScheduler): void {
   // Retain Store even for contributor builds so opt-out persists.
   storeRef = store
+  if (!APPLICATION_TELEMETRY_CONFIGURED || !TELEMETRY_ENABLED) {
+    return
+  }
   resetBurstCapsForSession()
   resetEventSamplingForSession()
   shuttingDown = false
@@ -128,7 +131,8 @@ export const telemetrySettings = (): GlobalSettings['telemetry'] | undefined =>
 /** Lets producers avoid preparing usage payloads when transmission is disabled. */
 export function isTelemetryEnabled(): boolean {
   return (
-    (testTransportEnabled || (IS_OFFICIAL_BUILD && TELEMETRY_ENABLED)) &&
+    (testTransportEnabled ||
+      (APPLICATION_TELEMETRY_CONFIGURED && IS_OFFICIAL_BUILD && TELEMETRY_ENABLED)) &&
     !shuttingDown &&
     (posthog !== null || postHogStart.isStartDeferred()) &&
     commonProps !== null &&
@@ -138,7 +142,10 @@ export function isTelemetryEnabled(): boolean {
 }
 
 export function track<N extends events.EventName>(name: N, props: events.EventProps<N>): boolean {
-  if (!testTransportEnabled && (!IS_OFFICIAL_BUILD || !TELEMETRY_ENABLED)) {
+  if (
+    !testTransportEnabled &&
+    (!APPLICATION_TELEMETRY_CONFIGURED || !IS_OFFICIAL_BUILD || !TELEMETRY_ENABLED)
+  ) {
     return false
   }
 
@@ -255,7 +262,7 @@ function enqueueCapture(name: events.EventName, props: CaptureProperties): void 
 }
 
 export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
-  if (!storeRef) {
+  if (!APPLICATION_TELEMETRY_CONFIGURED || !storeRef) {
     return
   }
   // Start before consent changes: opt-out must flush held events and enqueue its own event first.
@@ -293,7 +300,7 @@ export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
 
 // Banner dismissal persists silent opt-in: emit app_opened but no consent-change event. Keep distinct surfaces named explicitly.
 export async function persistBannerAcknowledgeWithoutEmitting(): Promise<void> {
-  if (!storeRef) {
+  if (!APPLICATION_TELEMETRY_CONFIGURED || !storeRef) {
     return
   }
   const settings = storeRef.getSettings()
@@ -309,7 +316,7 @@ export async function persistBannerAcknowledgeWithoutEmitting(): Promise<void> {
 }
 
 export function trackAppOpenedOnce(): void {
-  if (appOpenedTrackedThisSession) {
+  if (!APPLICATION_TELEMETRY_CONFIGURED || appOpenedTrackedThisSession) {
     return
   }
   // Repo count zero identifies the pre-repo cohort (onboarding-funnel-cohort-addendum.md).

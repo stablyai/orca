@@ -18,28 +18,24 @@ import { deferAfterStarNagWebHandoff } from './web-handoff'
 import { runStarNagDirectStarAttempt } from './direct-star-attempt'
 import { handleStarNagOnboardingCompleted } from './onboarding-completed'
 import { ensureStarNagBaseline, shouldShowStarNagThresholdPrompt } from './threshold-trigger'
+import { APPLICATION_STAR_CAMPAIGN_CONFIGURED } from '../../shared/application-external-services-policy'
 
 const STAR_NAG_COOLDOWN_DAYS = 3
 const STAR_NAG_COOLDOWN_MS = STAR_NAG_COOLDOWN_DAYS * 24 * 60 * 60 * 1000
 type StarNagSurface = 'card' | 'toast'
 
 export class StarNagService {
-  private store: Store
-  private stats: StatsCollector
   private disposeStatsListener: (() => void) | null = null
-  // After broadcast, renderer owns dismissal/star; suppress repeated gh probes on every above-threshold agent spawn.
   private promptVisible = false
-  // Serialize evaluation across rapid spawns while the first gh check is pending.
   private evaluating = false
   private pendingForceShow = false
   private pendingOnboardingCompleted = false
-  // Dismissal backoff/telemetry must use delivered prompt context, not later thresholds or sources.
   private promptSession: StarNagPromptSession | null = null
   private agentValueMoment: StarNagAgentValueMoment
-
-  constructor(store: Store, stats: StatsCollector) {
-    this.store = store
-    this.stats = stats
+  constructor(
+    private readonly store: Store,
+    private readonly stats: StatsCollector
+  ) {
     this.agentValueMoment = new StarNagAgentValueMoment({
       store,
       isEvaluating: () => this.evaluating,
@@ -160,6 +156,9 @@ export class StarNagService {
     mode: StarNagPromptMode,
     surface: StarNagSurface = 'card'
   ): boolean {
+    if (!APPLICATION_STAR_CAMPAIGN_CONFIGURED) {
+      return false
+    }
     const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())
     if (!win) {
       this.promptVisible = false

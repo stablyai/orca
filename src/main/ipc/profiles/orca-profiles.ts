@@ -31,8 +31,7 @@ const ORCA_PROFILE_ACTION_IPC_CHANNELS = [
   'orcaProfiles:createCloudLinked',
   'orcaProfiles:refreshAuth',
   'orcaProfiles:signOutCurrent',
-  'orcaProfiles:selectOrg',
-  'orcaProfiles:openCloudConsole'
+  'orcaProfiles:selectOrg'
 ] as const
 
 const ORCA_PROFILE_ORG_MEMBER_IPC_CHANNELS = [

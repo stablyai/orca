@@ -178,7 +178,7 @@ export class PluginMarketplaceService {
     return this.officialSeedPromise
   }
 
-  /** Adds the community catalog once by default; see CommunityMarketplaceSeed. */
+  /** Adds the community catalog when an authorized configuration explicitly asks for it. */
   seedCommunitySource(now?: number): Promise<void> {
     return this.teamPolicy.allows(COMMUNITY_MARKETPLACE_GIT_SOURCE)
       ? this.communitySeed.run(now)

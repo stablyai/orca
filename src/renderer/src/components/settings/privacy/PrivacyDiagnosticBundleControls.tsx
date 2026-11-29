@@ -98,14 +98,19 @@ export function PrivacyDiagnosticBundleControls({
         <Button
           size="sm"
           title={
-            previewOpened
-              ? undefined
-              : t(
-                  'auto.components.settings.PrivacyDiagnosticBundleControls.d8be621237',
-                  'Open the review file first.'
+            status?.uploadEnabled !== true
+              ? t(
+                  'settings.diagnostics.errors.sendingNotConfigured',
+                  'sending diagnostics is not configured for this build'
                 )
+              : previewOpened
+                ? undefined
+                : t(
+                    'auto.components.settings.PrivacyDiagnosticBundleControls.d8be621237',
+                    'Open the review file first.'
+                  )
           }
-          disabled={!previewOpened || uploading}
+          disabled={!previewOpened || uploading || status?.uploadEnabled !== true}
           onClick={() => void onUpload()}
         >
           <ActionIcon busy={uploading} icon={<UploadCloud className="size-3.5" />} />
@@ -142,11 +147,13 @@ export function getDiagnosticBundleDescription(
   {
     bundle,
     previewOpened,
-    ticketId
+    ticketId,
+    uploadEnabled
   }: {
     readonly bundle: DiagnosticsBundlePayload | null
     readonly previewOpened: boolean
     readonly ticketId: string | null
+    readonly uploadEnabled: boolean
   },
   t: Translate = translate
 ): string {
@@ -159,6 +166,13 @@ export function getDiagnosticBundleDescription(
   }
   if (bundle) {
     const size = formatBytes(bundle.bytes)
+    if (!uploadEnabled) {
+      return t(
+        'settings.diagnostics.reviewFileLocalOnly',
+        'Your review file is ready ({{value0}}). Open it to review or export it; remote sending is not configured for this build.',
+        { value0: size }
+      )
+    }
     if (previewOpened) {
       return t(
         'auto.components.settings.PrivacyDiagnosticBundleControls.fd7b3891af',
@@ -172,10 +186,15 @@ export function getDiagnosticBundleDescription(
       { value0: size }
     )
   }
-  return t(
-    'auto.components.settings.PrivacyDiagnosticBundleControls.19ec5e29b3',
-    'Collects recent app activity and errors into a redacted file you can review before sending. Nothing is uploaded until you choose to send it.'
-  )
+  return uploadEnabled
+    ? t(
+        'auto.components.settings.PrivacyDiagnosticBundleControls.19ec5e29b3',
+        'Collects recent app activity and errors into a redacted file you can review before sending. Nothing is uploaded until you choose to send it.'
+      )
+    : t(
+        'settings.diagnostics.localOnlyDescription',
+        'Collects recent app activity and errors into a redacted local file you can review or export. Remote sending is not configured for this build.'
+      )
 }
 
 function ActionIcon({ busy, icon }: { readonly busy: boolean; readonly icon: React.ReactNode }) {

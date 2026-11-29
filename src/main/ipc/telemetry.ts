@@ -16,6 +16,7 @@ import {
 } from '../../shared/telemetry/telemetry-event-classification'
 import type { EventName, EventProps } from '../../shared/telemetry/telemetry-event-classification'
 import type { OptInVia } from '../../shared/telemetry/schemas/telemetry-property-schemas'
+import { APPLICATION_TELEMETRY_CONFIGURED } from '../../shared/observability/application-observability-policy'
 
 // Derive consent provenance synchronously from pre-mutation settings.
 let storeRef: Store | null = null
@@ -124,7 +125,7 @@ export function registerTelemetryHandlers(store: Store): void {
   })
 
   ipcMain.handle('telemetry:setOptIn', (_event, optedIn: unknown): Promise<void> | void => {
-    if (typeof optedIn !== 'boolean') {
+    if (!APPLICATION_TELEMETRY_CONFIGURED || typeof optedIn !== 'boolean') {
       return
     }
     // Do not consume limited mutation tokens when no store can accept the write.
@@ -146,6 +147,9 @@ export function registerTelemetryHandlers(store: Store): void {
 
   // Privacy UI cannot directly read main's environment-based telemetry blocks.
   ipcMain.handle('telemetry:getConsentState', (): ConsentState => {
+    if (!APPLICATION_TELEMETRY_CONFIGURED) {
+      return { effective: 'disabled', reason: 'application_disabled' }
+    }
     if (!storeRef) {
       // Missing settings cannot establish enabled consent.
       return { effective: 'pending_banner' }
@@ -155,7 +159,7 @@ export function registerTelemetryHandlers(store: Store): void {
 
   ipcMain.handle('telemetry:acknowledgeBanner', (_event): Promise<void> | void => {
     // Silent banner acknowledgement must not emit telemetry_opted_in.
-    if (!storeRef) {
+    if (!APPLICATION_TELEMETRY_CONFIGURED || !storeRef) {
       return
     }
     // Only a pending existing-user notice may silently opt in; resolved consent is immutable here.

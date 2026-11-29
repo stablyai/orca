@@ -1,20 +1,29 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { PluginMarketplaceHostSourceState } from '../../../../../preload/api/plugins/plugin-host-api'
-import { isSameGitRepository } from '../../../../../shared/plugins/catalog/plugin-marketplace'
+import {
+  isSameGitRepository,
+  OFFICIAL_MARKETPLACE_GIT_SOURCE,
+  type PluginMarketplaceGitSource
+} from '../../../../../shared/plugins/catalog/plugin-marketplace'
 import type { PluginInstallLinkCatalog } from '../../../../../shared/plugins/catalog/plugin-install-link'
 import { usePluginPreviewRequestStore } from '@/store/plugins/navigation/plugin-preview-request'
 
 export type { PluginCatalogToAdd } from '@/store/plugins/navigation/plugin-preview-request'
 
-/** Whether the link's catalog is one the user already has; official always counts as known. */
+/** The source an install link names. The official catalog is not fetched until the user adds it. */
+export function installLinkCatalogSource(
+  catalog: PluginInstallLinkCatalog
+): PluginMarketplaceGitSource {
+  return catalog.kind === 'official' ? OFFICIAL_MARKETPLACE_GIT_SOURCE : catalog.source
+}
+
+/** Whether the link's catalog is one the user already has. */
 export function isKnownInstallLinkCatalog(
   catalog: PluginInstallLinkCatalog,
   sources: readonly PluginMarketplaceHostSourceState[]
 ): boolean {
-  return (
-    catalog.kind === 'official' ||
-    sources.some((source) => isSameGitRepository(source.source.url, catalog.source.url))
-  )
+  const source = installLinkCatalogSource(catalog)
+  return sources.some((known) => isSameGitRepository(known.source.url, source.url))
 }
 
 /**
@@ -42,13 +51,16 @@ export function usePluginInstallLink({
     if (!link || loading) {
       return
     }
-    if (link.catalog.kind === 'official' || isKnownInstallLinkCatalog(link.catalog, sources)) {
+    if (isKnownInstallLinkCatalog(link.catalog, sources)) {
       usePluginPreviewRequestStore.setState({ link: null, catalogToAdd: null })
       openRef.current?.(link.pluginKey)
     } else {
       usePluginPreviewRequestStore.setState({
         link: null,
-        catalogToAdd: { pluginKey: link.pluginKey, source: link.catalog.source }
+        catalogToAdd: {
+          pluginKey: link.pluginKey,
+          source: installLinkCatalogSource(link.catalog)
+        }
       })
     }
   }, [link, loading, sources])

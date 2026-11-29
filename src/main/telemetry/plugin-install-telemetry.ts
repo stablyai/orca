@@ -8,6 +8,7 @@ import {
   isSameGitRepository
 } from '../../shared/plugins/catalog/plugin-marketplace'
 import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
+import { PLUGIN_INSTALL_REPORTING_CONFIGURED } from '../../shared/application-external-services-policy'
 import { track } from './client'
 
 export type PluginInstallTelemetryProps = EventProps<'plugin_installed'>
@@ -37,6 +38,9 @@ export function pluginInstallKind(
 export function trackPluginInstalled(
   input: Omit<PluginInstallTelemetryProps, 'catalog'> & { marketplaceUrl: string }
 ): void {
+  if (!PLUGIN_INSTALL_REPORTING_CONFIGURED) {
+    return
+  }
   const { marketplaceUrl, ...rest } = input
   const catalog = pluginTelemetryCatalog(marketplaceUrl)
   if (catalog) {

@@ -79,16 +79,15 @@ function useCatalogSnapshot(): {
   const requestRef = useRef(0)
   const load = useCallback(() => {
     const plugins = window.api?.plugins
-    const updater = window.api?.updater
-    if (!plugins?.listMarketplacePlugins || !updater?.getVersion) {
+    if (!plugins?.listMarketplacePlugins) {
       return
     }
     const requestId = ++requestRef.current
     setLoading(true)
-    void Promise.all([plugins.list(), plugins.listMarketplacePlugins(), updater.getVersion()])
-      .then(([installed, listings, version]) => {
+    void Promise.all([plugins.list(), plugins.listMarketplacePlugins()])
+      .then(([installed, listings]) => {
         if (requestId === requestRef.current) {
-          setSnapshot({ installed, listings, orcaVersion: pluginHostVersion(version) })
+          setSnapshot({ installed, listings, orcaVersion: pluginHostVersion() })
         }
       })
       .catch((cause: unknown) => console.warn('[plugins] catalog themes unavailable:', cause))

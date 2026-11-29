@@ -242,6 +242,10 @@ export function registerDiagnosticsHandlers(ipc: IpcHandleRegistrar = ipcMain): 
       if (!getDiagnosticsStatus().bundleEnabled) {
         throw diagnosticsBundleFailure('sendingDisabled')
       }
+      // Remote upload also requires a configured endpoint; local collection and export stay available.
+      if (!resolveDiagnosticTokenEndpoint()) {
+        throw diagnosticsBundleFailure('sendingNotConfigured')
+      }
       const confirmed = await confirmBundleUpload(pendingForConfirmation.bundle)
       if (!confirmed) {
         return { canceled: true }

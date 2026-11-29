@@ -6,6 +6,7 @@ import {
 } from '../../../shared/plugins/catalog/plugin-install-stats'
 import { writePluginFileAtomically } from '../installation/plugin-atomic-file-write'
 import { fetchBoundedJson } from './plugin-bounded-json-fetch'
+import { PLUGIN_INSTALL_STATS_CONFIGURED } from '../../../shared/application-external-services-policy'
 
 export const PLUGIN_INSTALL_STATS_URL = 'https://orca.dev/plugins/stats.json'
 const PLUGIN_INSTALL_STATS_MAX_BYTES = 2 * 1024 * 1024
@@ -50,6 +51,9 @@ export class PluginInstallStatsService {
 
   /** Cached counts by plugin key; starts a background refresh when they are stale. */
   async getInstallCounts(): Promise<Record<string, number>> {
+    if (!PLUGIN_INSTALL_STATS_CONFIGURED) {
+      return {}
+    }
     await this.load()
     this.refreshIfStale()
     return this.current?.installs ?? {}
@@ -155,6 +159,9 @@ export async function fetchPluginInstallStats(
   fetcher: typeof fetch = fetch,
   url = PLUGIN_INSTALL_STATS_URL
 ): Promise<PluginInstallStats> {
+  if (!PLUGIN_INSTALL_STATS_CONFIGURED) {
+    throw new Error('Upstream plugin install statistics are not configured for this build.')
+  }
   const json = await fetchBoundedJson(fetcher, url, {
     label: 'plugin install-stats',
     maxBytes: PLUGIN_INSTALL_STATS_MAX_BYTES,

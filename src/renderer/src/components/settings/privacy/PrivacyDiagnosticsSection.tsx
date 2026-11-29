@@ -270,13 +270,23 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
       {status?.disabledReason ? (
         <DiagnosticsDisabledStateNote reason={status.disabledReason} />
       ) : null}
+      {status?.bundleEnabled && status.uploadEnabled === false ? (
+        <DiagnosticsUploadUnavailableNote />
+      ) : null}
       <PrivacyDiagnosticsRow
         icon={<FileText className="size-4" />}
-        title={t(
-          'auto.components.settings.PrivacyDiagnosticsSection.af2fc82cde',
-          'Send app diagnostics to support'
+        title={
+          status?.uploadEnabled !== true
+            ? t('settings.diagnostics.localTitle', 'App diagnostics')
+            : t(
+                'auto.components.settings.PrivacyDiagnosticsSection.af2fc82cde',
+                'Send app diagnostics to support'
+              )
+        }
+        description={getDiagnosticBundleDescription(
+          { bundle, previewOpened, ticketId, uploadEnabled: status?.uploadEnabled === true },
+          t
         )}
-        description={getDiagnosticBundleDescription({ bundle, previewOpened, ticketId }, t)}
       >
         <PrivacyDiagnosticBundleControls
           status={status}
@@ -299,6 +309,18 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
         />
       </PrivacyDiagnosticsRow>
     </>
+  )
+}
+
+function DiagnosticsUploadUnavailableNote(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div className="rounded border border-dashed border-border/60 bg-card/30 px-3 py-2 text-xs text-muted-foreground">
+      {t(
+        'settings.diagnostics.remoteUnavailable',
+        'Sending diagnostics to support is not configured for this build. You can still create and open a local review file.'
+      )}
+    </div>
   )
 }
 

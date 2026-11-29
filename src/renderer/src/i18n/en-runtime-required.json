@@ -4060,6 +4060,7 @@
   },
   "updates": {
     "failure": {
+      "applicationUpdatesDisabled": "Application updates are not configured for this build.",
       "automaticInstallCheckpointFailed": "Orca could not save the current window before restarting. Try installing the update again.",
       "automaticInstallTerminalBusy": "Some terminals would end on restart. Orca will try again on a later update check.",
       "channelUnsupportedPlatform": "{{channel}} builds are produced only for macOS and Windows.",

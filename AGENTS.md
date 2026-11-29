@@ -1,3 +1,26 @@
+# Kairo Engineering Directives
+
+Kairo is Studio Saelix's independent product built on the MIT-licensed Orca codebase (Copyright (c) 2026 Lovecast Inc.). It retains Orca's interactive development environment and is intended to succeed Bosun as Studio Saelix's autonomous software factory. These directives govern all Kairo development and refine—not replace—the upstream rules in this file. Interactive development exists today; factory capabilities are direction, not shipped functionality. Preserve [`LICENSE`](./LICENSE) and upstream copyright and provenance notices.
+
+1. **Reuse before implementation.** Discover existing implementations before introducing functionality; follow [Reuse Before Reimplementing](#reuse-before-reimplementing).
+2. **Extend before rewriting.** Preserve working upstream infrastructure unless a demonstrated reason justifies replacement.
+3. **Remove before duplicating.** Never add competing implementations or parallel sources of truth for the same responsibility.
+4. **Measure before optimizing.** Optimize only demonstrated bottlenecks; no speculative performance work.
+5. **Single execution authority.** Each autonomous mission has one authoritative lifecycle owner. Agents and supporting services execute delegated work and must not independently orchestrate the same mission.
+6. **Operational usefulness first.** Prefer functional, reliable improvements over architectural perfection and speculative abstraction, without relaxing existing safety, design, or quality requirements.
+7. **Token and development efficiency.** Keep changes focused, investigations targeted, context use reasonable and validation proportional to risk. Never waive the required `check:changed` gate or CI, and never trade correctness or security for cost.
+8. **Technology pragmatism.** Retain the existing stack. Introduce Rust or other technologies only for measurable benefits or concrete architectural requirements; no blanket migration.
+9. **Local-first and subscription-first.** Prefer locally executed agents and existing user subscriptions. Do not make paid APIs, hosted services or cloud dependencies mandatory; existing remote and cloud integrations remain optional and supported.
+10. **Provider neutrality.** Keep agent engines, models, issue trackers, Git providers and integrations replaceable through existing or justified boundaries.
+11. **Upstream awareness.** Minimize unnecessary divergence from Orca, preserve provenance and licensing, and adopt worthwhile upstream improvements selectively.
+12. **Backward compatibility where economical.** Preserve desktop, remote, CLI, web and mobile capabilities, and Orca mobile protocol compatibility where practical.
+13. **Evidence-based delivery.** Agent assertions alone do not establish completion of safety-critical or verification-sensitive work; provide reproducible evidence under the existing test policy.
+14. **Intentional code retirement.** Remove superseded implementations, dependencies, flags and configuration after migration; retain compatibility only while its cost is justified and bounded.
+15. **Security and privacy by default.** Preserve security boundaries, avoid unauthorized external communication, protect credentials and never silently weaken production security.
+16. **Incremental delivery.** Prefer small, independently verifiable changes that keep the application operational.
+
+Where guidance overlaps, apply the upstream rule and the Kairo directive together; neither weakens the other. Local-first does not remove Orca's remote-host support, and economical compatibility does not justify permanent dead paths.
+
 # Checks
 
 - **Gate**: `pnpm check:changed` runs format, lint, typecheck, the tests that import your changes, and the ratchets your paths select, and prints only failures. Run it once when you are done editing (and again after a rebase or fix), then push. A pass is cached, so don't rerun it "to be sure", and don't also run `pnpm tc`, `pnpm lint`, or the full suite. Never `--no-verify`.

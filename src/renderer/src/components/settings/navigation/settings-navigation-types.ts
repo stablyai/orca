@@ -52,7 +52,6 @@ const SETTINGS_NAV_TARGETS = [
   'shared-links',
   'automations',
   'bots',
-  'orca-account',
   'linear',
   'setup-guide',
   'servers',

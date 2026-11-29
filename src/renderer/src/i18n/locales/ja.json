@@ -1358,16 +1358,6 @@
       "info": "自動アップデートについて",
       "saveFailed": "自動アップデートの設定を保存できませんでした。"
     },
-    "cloudConsole": {
-      "manageInBrowser": "ブラウザで管理",
-      "openFailed": "ブラウザを開けませんでした。もう一度お試しください。",
-      "teamAdmin": {
-        "title": "チームと管理",
-        "description": "ブラウザでチームを管理します。"
-      },
-      "signInFailed": "コンソールにサインインできませんでした",
-      "signInFailedDetail": "コンソールはブラウザで開きました。続行するには、そこでサインインしてください。"
-    },
     "mobile": {
       "teamDisabledRelay": "Orca Relay はチームによってオフにされています。LAN を使用してください。"
     },
@@ -13204,39 +13194,6 @@
           "09f41ce46c": "「成果物を表示」ボタン",
           "7b2b114099": "オープンアーティファクト"
         },
-        "orcaAccount": {
-          "connected": "接続済み",
-          "reconnectRequired": "セッションの有効期限が切れました。クラウド機能を使用するには、再度サインインします。",
-          "unavailable": "このビルドでは Orca サインインは利用できません。",
-          "signedOut": "サインインして、Artifacts や Orca Relay などのクラウド機能を使用して Orca を拡張します。",
-          "checking": "アカウントのステータスを確認しています…",
-          "account": "Orca アカウント",
-          "signOut": "サインアウト",
-          "signInAgain": "再度サインインしてください",
-          "signIn": "Orca にサインインする",
-          "title": "Orca アカウント",
-          "description": "作業を即座に共有し、どこにいても Orca Mobile からデスクトップにアクセスできます。",
-          "searchDescription": "Artifacts と Orca Relay で使用されるアカウントにサインインまたはサインアウトします。",
-          "managed": "一部の Orca 設定はチームによって管理されています。",
-          "deviceReportNamedViewers": "{{teams}} のオーナーと管理者は、このデバイスからのレポートを表示できます。",
-          "deviceReportViewers": "チームのオーナーと管理者は、このデバイスからのレポートを表示できます。",
-          "reportingDetails": "デバイスレポートの詳細",
-          "reportingDisclosure": "「デバイス」ビューには、Orca のバージョン、リリースチャンネル、デバイス名、プラットフォーム、アップデートの状態、Orca がインストールできなかった必須プラグイン、デバイスが最後にレポートした日時が表示されます。",
-          "benefitsTitle": "アカウントに含まれています",
-          "artifactsTitle": "成果物の共有",
-          "artifactsDescription": "HTML ファイルと Markdown ファイルを公開し、Orca からのすべての共有リンクを管理します。",
-          "relayTitle": "Orca リレー",
-          "relayDescription": "Orca Mobile を携帯電話または Wi-Fi 経由でこのデスクトップに接続します。",
-          "skillsTitle": "スキルの共有",
-          "skillsDescription": "1 つのスキルまたはスキルセット全体を非公開リンクで共有し、使用するマシンにインストールします。",
-          "keywordAccount": "アカウント",
-          "keywordLogin": "ログイン",
-          "keywordLogout": "ログアウト",
-          "keywordSignIn": "サインイン",
-          "keywordSignOut": "サインアウト",
-          "keywordRelay": "リレー",
-          "keywordCloud": "雲"
-        },
         "automations": {
           "showButtonDescription": "サイドバーにオートメーションのショートカットを表示します。",
           "howItWorksTitle": "自動化の仕組み",
@@ -19438,18 +19395,6 @@
           "copy": "コピー"
         }
       },
-      "orca": {
-        "profiles": {
-          "signout": {
-            "confirm": {
-              "title": "Orca からログアウトしますか？",
-              "description": "このデバイスで Orca からログアウトします。ローカルのプロジェクトとワークツリーには影響しません。",
-              "cancel": "キャンセル",
-              "action": "サインアウト"
-            }
-          }
-        }
-      },
       "linear-issue-attribute-filter-dropdowns": {
         "removeFilter": "{{value0}} フィルターを解除",
         "teamRequired": "このワークスペースのステータス、担当者、ラベルを読み込むにはチームを選択してください。",
@@ -19571,7 +19516,6 @@
           "reconnectCopy": "アカウントを通じて共有されたアーティファクトを表示および管理するには、再度サインインします。",
           "signInAgainAction": "再度サインインしてください",
           "unconfiguredCopy": "このマシンでは Orca アカウントのサインインがまだ設定されていません。",
-          "openAccountSettings": "アカウント設定を開く",
           "deleteManyDescription_other": "{{count}} 件のアーティファクトは、公開リンクで利用できなくなります。",
           "deleteNamedFailed": "「{{name}}」を削除できませんでした。",
           "deleteBatchStopped_other": "「{{name}}」を削除できませんでした。残りの {{count}} 件は削除されていません。"
@@ -22993,13 +22937,6 @@
           "sectionDescription": "{{host}} がその Agent とターミナルについて送信する通知です。",
           "loadFailed": "{{host}} の通知を読み込めませんでした。",
           "retry": "再試行"
-        }
-      },
-      "orcaAccount": {
-        "server": {
-          "sectionDescription": "{{host}} が Bot の Slack、GitHub、Linear、Webhook に使用する Orca アカウントです。",
-          "unread": "{{host}} の Orca アカウントを読み取れません。{{host}} を更新するか、再接続してください。",
-          "signInThere": "サインインするには、{{host}} で `orca auth login` を実行してください。"
         }
       },
       "hostScope": {
@@ -29007,7 +28944,6 @@
         "update": "Slack で更新",
         "installedBy": "{{installer}} がインストール",
         "removeFromTitle": "{{place}} から {{name}} を削除しますか？",
-        "signIn": "サインイン",
         "updatePermissions": "Slack の権限を更新…"
       },
       "token": {
@@ -30669,8 +30605,6 @@
     "more": "その他",
     "customize": "カスタマイズ",
     "pageRegion": "ページ",
-    "account": "アカウント",
-    "signIn": "サインイン",
     "activity": "アクティビティ",
     "activityNew": "新しいアクティビティ"
   },

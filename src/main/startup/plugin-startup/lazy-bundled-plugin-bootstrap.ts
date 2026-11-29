@@ -29,7 +29,7 @@ export function createLazyBundledPluginBootstrapRequester(
         new PluginBundledBootstrapCoordinator({
           root: bundledPluginRoot,
           userDataPath: app.getPath('userData'),
-          hostVersion: pluginHostVersion(app.getVersion()),
+          hostVersion: pluginHostVersion(),
           isEnabled: () => store.getSettings().pluginSystemEnabled === true,
           blockedPluginReason: (pluginKey) => core.pluginKillListService?.reason(pluginKey) ?? null,
           // Why: a retired bundled plugin must not leave consent, theme choices or frame storage behind.

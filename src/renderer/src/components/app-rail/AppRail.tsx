@@ -20,7 +20,7 @@ import {
 } from './AppRailButton'
 import { AppRailMoreMenu, useAppRailSlotCapacity } from './AppRailMoreMenu'
 import { AppRailCustomizeMenu, type AppRailCustomizeRow } from './AppRailCustomizeMenu'
-import { AppRailAccountMenu } from './AppRailAccountMenu'
+import { AppRailMenu } from './AppRailMenu'
 import { partitionAppRail } from './app-rail-overflow'
 import { railItemOwningFocus } from './app-rail-focus-ownership'
 import { useWorkspaceListRegionPresent } from './workspace-list-region-presence'
@@ -362,7 +362,7 @@ export function AppRail({
           )}
         </div>
         <div className="flex flex-col items-center gap-2.5">
-          <AppRailAccountMenu
+          <AppRailMenu
             help={help}
             milestones={milestones}
             settingsActive={settingsActive}

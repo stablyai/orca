@@ -32,10 +32,6 @@ export default function ArtifactsPage(): React.JSX.Element {
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null)
   const signedIn = authStatus?.state === 'connected'
   const needsReconnect = authStatus?.state === 'reconnect-required'
-  const openAccountSettings = (): void => {
-    openSettingsTarget({ pane: 'orca-account', repoId: null })
-    openSettingsPage()
-  }
   const {
     accountIdentity,
     artifacts,
@@ -136,7 +132,6 @@ export default function ArtifactsPage(): React.JSX.Element {
           <ArtifactsPageAuthState
             needsReconnect={needsReconnect}
             configured={authStatus?.configured === true}
-            onOpenAccountSettings={openAccountSettings}
           />
         </>
       ) : loading && artifacts.length === 0 ? (

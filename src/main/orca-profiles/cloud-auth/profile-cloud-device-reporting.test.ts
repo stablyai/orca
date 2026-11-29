@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { OrcaCloudCapabilities } from '../../../shared/orca-profiles/orca-cloud-capabilities'
 import type { OrcaCloudSession } from '../cloud-session/profile-cloud-session-store'
-import { getOrcaCloudAuthConfig } from './profile-cloud-auth-config'
+import type { OrcaCloudAuthConfig } from './profile-cloud-auth-config'
 import {
   refreshOrcaCloudCapabilities,
   refreshOrcaCloudSession,
@@ -18,15 +18,23 @@ vi.mock('../../plugins/catalog/required-plugin-failures', () => ({
 
 afterEach(() => vi.unstubAllGlobals())
 
+const config: OrcaCloudAuthConfig = {
+  apiBaseUrl: 'https://auth.example.test',
+  authorizeEndpoint: 'https://auth.example.test/v1/desktop/auth/authorize',
+  sessionEndpoint: 'https://auth.example.test/v1/desktop/auth/session',
+  refreshEndpoint: 'https://auth.example.test/v1/desktop/auth/refresh',
+  capabilitiesEndpoint: 'https://auth.example.test/v1/desktop/auth/capabilities',
+  profileEndpoint: 'https://auth.example.test/v1/desktop/auth/profile',
+  orgEndpoint: 'https://auth.example.test/v1/desktop/auth/org',
+  logoutEndpoint: 'https://auth.example.test/v1/desktop/auth/logout',
+  relayTokenEndpoint: 'https://auth.example.test/v1/desktop/auth/relay-token',
+  connectorTokenEndpoint: 'https://auth.example.test/v1/desktop/auth/connector-token',
+  relayDirectorUrl: 'https://relay.example.test',
+  clientId: 'orca-desktop',
+  scope: 'openid profile email offline_access'
+}
+
 it('keeps device data off authorization requests and only uploads after fresh opt-in', async () => {
-  const configState = getOrcaCloudAuthConfig(
-    { ORCA_CLOUD_API_URL: 'https://auth.example.test', ORCA_CLOUD_CLIENT_ID: 'orca-desktop' },
-    false
-  )
-  if (!configState.configured) {
-    throw new Error('Missing fixture config')
-  }
-  const { config } = configState
   const optedIn: OrcaCloudCapabilities = {
     flags: { team_settings: true, 'desktop.deviceReporting': true },
     refreshedAt: 1,

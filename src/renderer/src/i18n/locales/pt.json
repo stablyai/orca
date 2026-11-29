@@ -3012,16 +3012,6 @@
       "info": "Sobre as atualizações automáticas",
       "saveFailed": "Não foi possível salvar a configuração de atualizações automáticas."
     },
-    "cloudConsole": {
-      "manageInBrowser": "Gerenciar no navegador",
-      "openFailed": "Não foi possível abrir o navegador. Tente novamente.",
-      "teamAdmin": {
-        "title": "Equipe e administração",
-        "description": "Gerencie sua equipe no navegador."
-      },
-      "signInFailed": "Não foi possível fazer login no console",
-      "signInFailedDetail": "O navegador abriu o console mesmo assim. Entre lá para continuar."
-    },
     "mobile": {
       "teamDisabledRelay": "O Orca Relay foi desativado pela sua equipe. Use a LAN."
     },
@@ -8773,39 +8763,6 @@
               "jiraTokenName": "Seu token de API do Jira"
             }
           }
-        },
-        "orcaAccount": {
-          "connected": "Conectado",
-          "reconnectRequired": "Sua sessão expirou. Entre novamente para usar os recursos na nuvem.",
-          "unavailable": "O login do Orca não está disponível nesta versão.",
-          "signedOut": "Entre para estender o Orca com recursos na nuvem, incluindo Artefatos e Orca Relay.",
-          "checking": "Verificando o status da conta…",
-          "account": "Conta do Orca",
-          "signOut": "Sair",
-          "signInAgain": "Entrar novamente",
-          "signIn": "Entrar no Orca",
-          "title": "Conta do Orca",
-          "description": "Compartilhe trabalho instantaneamente e acesse seu desktop pelo Orca Mobile de onde estiver.",
-          "searchDescription": "Entre ou saia da conta usada por Artefatos e Orca Relay.",
-          "managed": "Sua equipe gerencia algumas configurações do Orca.",
-          "deviceReportNamedViewers": "Proprietários e administradores de {{teams}} podem ver os relatórios deste dispositivo.",
-          "deviceReportViewers": "Proprietários e administradores da equipe podem ver os relatórios deste dispositivo.",
-          "reportingDetails": "Detalhes do relatório do dispositivo",
-          "reportingDisclosure": "A visualização Dispositivos mostra a versão do Orca, o canal de versão, o nome do dispositivo, a plataforma, o status da atualização, os plugins obrigatórios que o Orca não conseguiu instalar e quando o dispositivo enviou o último relatório.",
-          "benefitsTitle": "Incluído na sua conta",
-          "artifactsTitle": "Compartilhamento de Artefatos",
-          "artifactsDescription": "Publique arquivos HTML e Markdown e depois gerencie todos os links compartilhados a partir do Orca.",
-          "relayTitle": "Orca Relay",
-          "relayDescription": "Conecte o Orca Mobile a este desktop por rede celular ou qualquer Wi-Fi.",
-          "skillsTitle": "Compartilhamento de Skills",
-          "skillsDescription": "Compartilhe uma skill ou um conjunto inteiro por trás de um link não listado, e instale-as em qualquer máquina que você use.",
-          "keywordAccount": "conta",
-          "keywordLogin": "login",
-          "keywordLogout": "logout",
-          "keywordSignIn": "entrar",
-          "keywordSignOut": "sair",
-          "keywordRelay": "relay",
-          "keywordCloud": "nuvem"
         },
         "GeneralUpdateSettingsSection": {
           "8a52ca1d02": "Notas de versão",
@@ -19768,7 +19725,6 @@
           "reconnectCopy": "Entre novamente para ver e gerenciar os artefatos compartilhados através da sua conta.",
           "signInAgainAction": "Entrar novamente",
           "unconfiguredCopy": "O login da conta do Orca ainda não está configurado nesta máquina.",
-          "openAccountSettings": "Abrir configurações da conta",
           "deleteManyDescription_one": "{{count}} artefato não estará mais disponível em seu link público.",
           "deleteManyDescription_other": "{{count}} artefatos não estarão mais disponíveis em seus links públicos.",
           "deleteNamedFailed": "Não foi possível excluir \"{{name}}\".",
@@ -21778,18 +21734,6 @@
             "6b921a0ac2": "Exemplo",
             "4bf6d88039": "(vazio)",
             "7377483644": "Este espaço de trabalho"
-          }
-        }
-      },
-      "orca": {
-        "profiles": {
-          "signout": {
-            "confirm": {
-              "title": "Sair do Orca?",
-              "description": "Os artefatos e o Orca Relay ficarão indisponíveis até você entrar novamente. Seus projetos e worktrees locais não serão afetados.",
-              "cancel": "Cancelar",
-              "action": "Sair"
-            }
           }
         }
       },
@@ -25418,13 +25362,6 @@
           "sectionDescription": "Alertas que {{host}} envia para os agentes e terminais dele.",
           "loadFailed": "Não foi possível carregar as notificações de {{host}}.",
           "retry": "Tentar novamente"
-        }
-      },
-      "orcaAccount": {
-        "server": {
-          "sectionDescription": "A conta do Orca com a qual {{host}} é executado, para Slack, GitHub, Linear e webhooks dos bots dele.",
-          "unread": "Não é possível ler a conta do Orca de {{host}}. Atualize ou reconecte {{host}}.",
-          "signInThere": "Execute `orca auth login` em {{host}} para conectá-lo."
         }
       },
       "hostScope": {
@@ -30154,7 +30091,6 @@
         "update": "Atualizar no Slack",
         "installedBy": "instalado por {{installer}}",
         "removeFromTitle": "Remover {{name}} de {{place}}?",
-        "signIn": "Entrar",
         "updatePermissions": "Atualizar permissões do Slack…"
       },
       "workspaces": {
@@ -31993,8 +31929,6 @@
     "more": "Mais",
     "customize": "Personalizar",
     "pageRegion": "Página",
-    "account": "Conta",
-    "signIn": "Entrar",
     "activity": "Atividade",
     "activityNew": "Nova atividade"
   },

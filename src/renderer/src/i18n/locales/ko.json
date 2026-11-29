@@ -1218,16 +1218,6 @@
       "info": "자동 업데이트 안내",
       "saveFailed": "자동 업데이트 설정을 저장하지 못했습니다."
     },
-    "cloudConsole": {
-      "manageInBrowser": "브라우저에서 관리",
-      "openFailed": "브라우저를 열 수 없습니다. 다시 시도하세요.",
-      "teamAdmin": {
-        "title": "팀 및 관리자",
-        "description": "브라우저에서 팀을 관리하세요."
-      },
-      "signInFailed": "콘솔에 로그인하지 못했습니다",
-      "signInFailedDetail": "그래도 브라우저에서 콘솔을 열었습니다. 계속하려면 브라우저에서 로그인하세요."
-    },
     "mobile": {
       "teamDisabledRelay": "팀에서 Orca Relay를 꺼 두었습니다. LAN을 사용하세요."
     },
@@ -13225,39 +13215,6 @@
           "updateServer": "소스 기본값을 구성하려면 이 서버를 업데이트하세요.",
           "updateServerDefaults": "표시 기본값을 구성하려면 이 서버를 업데이트하세요."
         },
-        "orcaAccount": {
-          "connected": "연결됨",
-          "reconnectRequired": "세션이 만료되었습니다. 클라우드 기능을 사용하려면 다시 로그인하세요.",
-          "unavailable": "이 빌드에서는 Orca 로그인을 사용할 수 없습니다.",
-          "signedOut": "로그인하여 아티팩트 및 Orca Relay를 비롯한 클라우드 기능으로 Orca를 확장하세요.",
-          "checking": "계정 상태 확인 중…",
-          "account": "Orca 계정",
-          "signOut": "로그아웃",
-          "signInAgain": "다시 로그인",
-          "signIn": "Orca 로그인",
-          "title": "Orca 계정",
-          "description": "작업을 즉시 공유하고 어디서나 Orca Mobile로 데스크톱에 연결하세요.",
-          "searchDescription": "아티팩트 및 Orca Relay에서 사용하는 계정에 로그인하거나 로그아웃합니다.",
-          "managed": "팀에서 일부 Orca 설정을 관리합니다.",
-          "deviceReportNamedViewers": "{{teams}}의 소유자와 관리자가 이 기기의 보고서를 볼 수 있습니다.",
-          "deviceReportViewers": "팀 소유자와 관리자가 이 기기의 보고서를 볼 수 있습니다.",
-          "reportingDetails": "기기 보고 세부 정보",
-          "reportingDisclosure": "기기 화면에는 Orca 버전, 출시 채널, 기기 이름, 플랫폼, 업데이트 상태, Orca가 설치하지 못한 필수 플러그인, 기기가 마지막으로 보고한 시각이 표시됩니다.",
-          "benefitsTitle": "계정에 포함된 기능",
-          "artifactsTitle": "아티팩트 공유",
-          "artifactsDescription": "HTML 및 Markdown 파일을 게시하고 Orca에서 모든 공유 링크를 관리합니다.",
-          "relayTitle": "Orca Relay",
-          "relayDescription": "셀룰러 또는 모든 Wi-Fi 네트워크를 통해 Orca Mobile을 이 데스크톱에 연결합니다.",
-          "skillsTitle": "스킬 공유",
-          "skillsDescription": "단일 스킬 또는 전체 세트를 비공개 링크로 공유하고 사용하는 모든 기기에 설치하세요.",
-          "keywordAccount": "계정",
-          "keywordLogin": "로그인",
-          "keywordLogout": "로그아웃",
-          "keywordSignIn": "로그인",
-          "keywordSignOut": "로그아웃",
-          "keywordRelay": "릴레이",
-          "keywordCloud": "클라우드"
-        },
         "automations": {
           "title": "자동화",
           "description": "에이전트 작업을 예약하고 사이드바에 자동화 표시 여부를 선택합니다.",
@@ -19645,18 +19602,6 @@
           "copy": "복사"
         }
       },
-      "orca": {
-        "profiles": {
-          "signout": {
-            "confirm": {
-              "title": "Orca에서 로그아웃할까요?",
-              "description": "이 기기의 Orca에서 로그아웃됩니다. 로컬 프로젝트와 워크트리에는 영향을 주지 않습니다.",
-              "cancel": "취소",
-              "action": "로그아웃"
-            }
-          }
-        }
-      },
       "linear-issue-attribute-filter-dropdowns": {
         "removeFilter": "{{value0}} 필터 제거",
         "teamRequired": "이 워크스페이스의 상태, 담당자, 라벨을 로드하려면 팀을 선택하세요.",
@@ -19778,7 +19723,6 @@
           "reconnectCopy": "계정을 통해 공유된 아티팩트를 보고 관리하려면 다시 로그인하세요.",
           "signInAgainAction": "다시 로그인",
           "unconfiguredCopy": "Orca 계정 로그인이 이 컴퓨터에 아직 구성되지 않았습니다.",
-          "openAccountSettings": "계정 설정 열기",
           "deleteManyDescription_other": "아티팩트 {{count}}개를 공개 링크에서 더 이상 사용할 수 없습니다.",
           "deleteNamedFailed": "“{{name}}”을(를) 삭제할 수 없습니다.",
           "deleteBatchStopped_other": "“{{name}}”을(를) 삭제할 수 없습니다. 나머지 {{count}}개는 삭제되지 않았습니다."
@@ -23509,13 +23453,6 @@
           "sectionDescription": "{{host}}이(가) 에이전트와 터미널에 대해 보내는 알림입니다.",
           "loadFailed": "{{host}}의 알림을 불러오지 못했습니다.",
           "retry": "다시 시도"
-        }
-      },
-      "orcaAccount": {
-        "server": {
-          "sectionDescription": "{{host}}이(가) 봇의 Slack, GitHub, Linear, 웹훅에 사용하는 Orca 계정입니다.",
-          "unread": "{{host}}의 Orca 계정을 읽을 수 없습니다. {{host}}을(를) 업데이트하거나 다시 연결하세요.",
-          "signInThere": "{{host}}에서 `orca auth login`을 실행해 로그인하세요."
         }
       },
       "hostScope": {
@@ -29702,7 +29639,6 @@
         "update": "Slack에서 업데이트",
         "installedBy": "{{installer}}이(가) 설치함",
         "removeFromTitle": "{{place}}에서 {{name}}을(를) 제거할까요?",
-        "signIn": "로그인",
         "updatePermissions": "Slack 권한 업데이트…"
       },
       "token": {
@@ -31453,8 +31389,6 @@
     "more": "더 보기",
     "customize": "사용자 지정",
     "pageRegion": "페이지",
-    "account": "계정",
-    "signIn": "로그인",
     "activity": "활동",
     "activityNew": "새 활동"
   },
