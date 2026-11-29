@@ -199,6 +199,7 @@ export function NativeChatMessageList({
   const tailRow = transcriptTailRow(turnWorking, awaitingInput, {
     liveTurnKey,
     runningTurnId,
+    shownRows: structureMessages ?? rows,
     deliveryNotices,
     stopping
   })

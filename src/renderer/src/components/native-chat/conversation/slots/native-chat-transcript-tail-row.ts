@@ -1,4 +1,5 @@
 import type { NativeChatAwaitingInput } from '../../../../../../shared/native-chat/transcript/turns/native-chat-terminal-turn'
+import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { NativeChatDeliveryNotice } from '../../messages/rows/NativeChatMessageRow'
 
 export function transcriptTailRow(
@@ -7,11 +8,13 @@ export function transcriptTailRow(
   {
     liveTurnKey,
     runningTurnId,
+    shownRows,
     deliveryNotices,
     stopping
   }: {
     liveTurnKey: string | undefined
     runningTurnId: string | null | undefined
+    shownRows: readonly Pick<NativeChatMessage, 'id'>[]
     deliveryNotices: ReadonlyMap<string, NativeChatDeliveryNotice> | undefined
     stopping: boolean
   }
@@ -22,12 +25,14 @@ export function transcriptTailRow(
   if (!isWorking || awaitingInput !== null) {
     return null
   }
-  if (!stopping && liveTurnKey === undefined && runningTurnId === null && deliveryNotices) {
-    for (const notice of deliveryNotices.values()) {
-      if (notice.sending === true) {
-        return null
-      }
-    }
+  if (
+    !stopping &&
+    liveTurnKey === undefined &&
+    runningTurnId === null &&
+    deliveryNotices?.size &&
+    shownRows.findLast(({ id }) => deliveryNotices.get(id)?.sending === true)
+  ) {
+    return null
   }
   return 'activity'
 }
