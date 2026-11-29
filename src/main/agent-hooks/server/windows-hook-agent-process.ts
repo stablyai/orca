@@ -3,21 +3,27 @@ import {
   type AgentProcessIdentity,
   type AgentProcessPresence
 } from '../../../shared/agent-status/process/agent-process-presence'
-import { isWindowsProcessStartTimeAvailable } from '../../windows/windows-process-table'
+import {
+  isWindowsProcessStartTimeAvailable,
+  readWindowsProcessCreationTime
+} from '../../windows/windows-process-table'
 
-/** Drops a hook's Windows identity this host can't check: a recorded one moves exit and ownership
- *  decisions off the shell and job checks onto a probe that could only answer unverifiable. */
-export function withoutUncheckableAgentProcess(body: unknown): unknown {
-  if (
-    process.platform !== 'win32' ||
-    !body ||
-    typeof body !== 'object' ||
-    !('agentProcess' in body) ||
-    isWindowsProcessStartTimeAvailable()
-  ) {
+/** The flag and the single-PID read shipped in separate addon builds; reading our own proves both. */
+const canCheckWindowsProcess = (): boolean =>
+  isWindowsProcessStartTimeAvailable() && readWindowsProcessCreationTime(process.pid) !== null
+
+/** The Windows hook posts its identity as `windowsAgentProcess`, which older builds ignore: their
+ *  Windows probe can only answer unverifiable, so a recorded one would keep a dead owner from being
+ *  retired by their shell checks. This build reads it as the hook's identity only where it can
+ *  check one; elsewhere the shell and job checks keep deciding. */
+export function readWindowsHookAgentProcess(body: unknown): unknown {
+  if (!body || typeof body !== 'object' || !('windowsAgentProcess' in body)) {
     return body
   }
-  return Object.fromEntries(Object.entries(body).filter(([key]) => key !== 'agentProcess'))
+  const { windowsAgentProcess, ...rest } = body
+  return process.platform === 'win32' && canCheckWindowsProcess() && !('agentProcess' in rest)
+    ? { ...rest, agentProcess: windowsAgentProcess }
+    : rest
 }
 
 /** A saved owner keeps its association but not a Windows process this host can no longer check. */
@@ -27,7 +33,7 @@ export function withoutUncheckablePresenceProcess(
   if (
     presence?.process?.platform !== 'win32' ||
     process.platform !== 'win32' ||
-    isWindowsProcessStartTimeAvailable()
+    canCheckWindowsProcess()
   ) {
     return presence
   }

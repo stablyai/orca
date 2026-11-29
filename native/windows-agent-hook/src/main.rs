@@ -142,8 +142,9 @@ fn run(agent: &Agent) {
         form.push(("hook_event_name", var(event_var)));
     }
     // Lets the host tell this agent's exit, or a process that reused its PID, from a live owner.
+    // Not `agentProcess`: an older Orca that can't check a Windows identity must not record one.
     if let Some(identity) = agent_process::capture(agent.images) {
-        form.push(("agentProcess", identity));
+        form.push(("windowsAgentProcess", identity));
     }
     post(agent.source, &port, &token, &form, &payload);
 }

@@ -21,7 +21,7 @@
 1 src/main/agent-hooks/server/server-opencode-binder.ts
 1 src/main/agent-hooks/server/server-runtime-env.ts
 1 src/main/agent-hooks/server/server-status-hook-lifecycle.ts
-2 src/main/agent-hooks/server/windows-hook-agent-process.ts # one-shot: the capability check reaches the addon file read once on first load (cached); later calls read a flag
+2 src/main/agent-hooks/server/windows-hook-agent-process.ts # one-shot: the capability check reaches the addon file read once on first load (cached); later calls read a flag and open our own process (microseconds)
 2 src/main/agent-hooks/wsl-relay/wsl-hook-relay-deps.ts
 3 src/main/agent-hooks/wsl-relay/wsl-hook-relay-launch.ts
 2 src/main/agent-launch/trust/agent-trust-ownership-ledger.ts

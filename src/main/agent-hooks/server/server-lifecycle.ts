@@ -13,7 +13,7 @@ import {
 } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { readClaudeStatusLineModel } from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-statusline-model'
 import { mergeAgentHookRequestHeaders } from '../../../shared/agent-hook-listener/hook-envelope'
-import { withoutUncheckableAgentProcess } from './windows-hook-agent-process'
+import { readWindowsHookAgentProcess } from './windows-hook-agent-process'
 import { readRequestBody } from '../../../shared/agent-hook-listener/request-body'
 import { resolveHookSource } from '../../../shared/agent-hook-listener/source-routing'
 import { HOOK_REQUEST_SLOWLORIS_MS } from '../../../shared/agent-hook-listener/listener-limits'
@@ -148,7 +148,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
           res.end()
           return
         }
-        const hookBody = withoutUncheckableAgentProcess(
+        const hookBody = readWindowsHookAgentProcess(
           mergeAgentHookRequestHeaders(body, req.headers)
         )
         trackEmptyPaneKeyHook(hookBody, this.attributionDiagnostics)
