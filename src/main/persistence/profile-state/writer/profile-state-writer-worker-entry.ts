@@ -25,6 +25,8 @@ if (!parentPort) {
 const port = parentPort
 const IDLE_SHRINK_MS = 30_000
 const IDLE_FORGET_DOMAINS_MS = 5 * 60_000
+const IDLE_RECLAIM_MIN_FREE_PAGES = 64
+const IDLE_RECLAIM_PAGES = 256
 let authority: ProfileStateSqliteAuthority | undefined
 let busy = false
 let stopping = false
@@ -43,11 +45,7 @@ function clearIdleTrim(): void {
   }
 }
 
-function scheduleIdleTrim(): void {
-  clearIdleTrim()
-  if (stopping) {
-    return
-  }
+function scheduleIdleMemoryTrim(): void {
   idleTrimTimer = setTimeout(() => {
     idleTrimTimer = undefined
     if (busy || stopping) {
@@ -55,14 +53,38 @@ function scheduleIdleTrim(): void {
     }
     const db = authority?.openDatabase
     if (db && !db.isTransaction) {
+      let moreFree = false
+      try {
+        if (Number(db.pragma('auto_vacuum', { simple: true })) === 2) {
+          const freeBefore = Number(db.pragma('freelist_count', { simple: true }))
+          if (freeBefore >= IDLE_RECLAIM_MIN_FREE_PAGES) {
+            db.exec(`PRAGMA incremental_vacuum(${IDLE_RECLAIM_PAGES})`)
+            const freeAfter = Number(db.pragma('freelist_count', { simple: true }))
+            moreFree = freeAfter >= IDLE_RECLAIM_MIN_FREE_PAGES && freeAfter < freeBefore
+          }
+        }
+      } catch {
+        // Best-effort idle freelist reclamation.
+      }
       try {
         db.pragma('shrink_memory')
       } catch {
         // Best-effort idle memory release.
       }
+      if (moreFree && !busy && !stopping && idleTrimTimer === undefined) {
+        scheduleIdleMemoryTrim()
+      }
     }
   }, IDLE_SHRINK_MS)
   idleTrimTimer.unref?.()
+}
+
+function scheduleIdleTrim(): void {
+  clearIdleTrim()
+  if (stopping) {
+    return
+  }
+  scheduleIdleMemoryTrim()
   idleForgetTimer = setTimeout(() => {
     idleForgetTimer = undefined
     if (busy || stopping) {
