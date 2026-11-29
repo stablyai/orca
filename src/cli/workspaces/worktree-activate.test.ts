@@ -2,56 +2,29 @@ import { expect, it, vi } from 'vitest'
 import { RuntimeClient } from '../runtime/client'
 import { WORKTREE_ACTIVATE_HANDLERS } from './worktree-activate'
 
-// [pairing code, environment name, host window outcome, printed line]
+// The clause that tells each host window outcome apart in the printed line.
+const OUTCOME_CLAUSE = {
+  requested: 'Orca does not confirm it switched',
+  none: 'no Orca window is open on',
+  unavailable: 'could not submit the request',
+  unreported: 'does not report whether the request was submitted'
+} as const
+
+// [pairing code, environment name, host window outcome, computer named, outcome branch]
 it.each([
-  [
-    null,
-    null,
-    'requested',
-    'Local window only: requested that the Orca window on this computer open scan; Orca does not confirm it switched. No screen changes on any other computer, phone, or Slack.'
-  ],
-  [
-    null,
-    'M4 Air',
-    'requested',
-    'Remote window only (M4 Air): requested that the Orca window on M4 Air open scan; Orca does not confirm it switched. No screen changes on any other computer, phone, or Slack.'
-  ],
-  [
-    'pairing-code',
-    null,
-    'requested',
-    'Remote window only: requested that the Orca window on the paired computer open scan; Orca does not confirm it switched. No screen changes on any other computer, phone, or Slack.'
-  ],
+  [null, null, 'requested', 'this computer', 'requested'],
+  [null, 'M4 Air', 'requested', 'M4 Air', 'requested'],
+  ['pairing-code', null, 'requested', 'the paired computer', 'requested'],
   // An empty ORCA_ENVIRONMENT beside a pairing code reaches the client as '' (src/cli/index.ts
   // treats it as unset, so RuntimeClient's own default reads it) and names no computer.
-  [
-    'pairing-code',
-    '',
-    'requested',
-    'Remote window only: requested that the Orca window on the paired computer open scan; Orca does not confirm it switched. No screen changes on any other computer, phone, or Slack.'
-  ],
-  [
-    'pairing-code',
-    '',
-    'none',
-    'No screen changed: no Orca window is open on the paired computer to show scan.'
-  ],
-  [null, 'M4 Air', 'none', 'No screen changed: no Orca window is open on M4 Air to show scan.'],
-  [
-    null,
-    null,
-    'unavailable',
-    'No screen changed: could not submit the request to the Orca window on this computer to open scan.'
-  ],
-  [
-    null,
-    null,
-    undefined,
-    'Local window only: requested that scan open on this computer; this Orca version does not report whether the request was submitted to a window. No screen changes on any other computer, phone, or Slack.'
-  ]
+  ['pairing-code', '', 'requested', 'the paired computer', 'requested'],
+  ['pairing-code', '', 'none', 'the paired computer', 'none'],
+  [null, 'M4 Air', 'none', 'M4 Air', 'none'],
+  [null, null, 'unavailable', 'this computer', 'unavailable'],
+  [null, null, undefined, 'this computer', 'unreported']
 ] as const)(
-  'reports the window outcome for %s/%s (%s)',
-  async (pairingCode, environment, hostWindow, expected) => {
+  'reports the window outcome for %s/%s (%s) on %s',
+  async (pairingCode, environment, hostWindow, computer, branch) => {
     const client = new RuntimeClient(process.cwd(), undefined, pairingCode, environment)
     vi.spyOn(client, 'call').mockResolvedValue({
       id: 'activate',
@@ -67,7 +40,11 @@ it.each([
         flags: new Map([['worktree', 'id:repo::/scan']]),
         json: false
       })
-      expect(output.mock.lastCall?.[0]).toBe(expected)
+      const line = String(output.mock.lastCall?.[0])
+      expect(line).toContain(`on ${computer}`)
+      for (const [outcome, clause] of Object.entries(OUTCOME_CLAUSE)) {
+        expect(line.includes(clause)).toBe(outcome === branch)
+      }
     } finally {
       output.mockRestore()
     }

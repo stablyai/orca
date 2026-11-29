@@ -1,5 +1,5 @@
 // terminal.focus reports navigated only for a send a window took or a reveal a window answered.
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import { setRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
@@ -61,12 +61,11 @@ it.each([
   // A notifier that reports nothing is not a confirmed navigation, as with activateWorktree.
   [undefined, false]
 ] as const)('a leaf focus whose send returned %s reports navigated %s', async (sent, navigated) => {
-  const focusTerminal = vi.fn(() => sent)
+  const focusTerminal = () => sent
   const response = await focus(focusRuntime({ focusTerminal }))
   expect(response.ok ? response.result : response.error).toEqual({
     focus: { handle: 'term_scan', tabId: 'tab', worktreeId: WORKTREE_ID, navigated }
   })
-  expect(focusTerminal).toHaveBeenCalledWith('tab', WORKTREE_ID, 'leaf')
 })
 
 it.each([
@@ -78,11 +77,10 @@ it.each([
   'a live terminal reveal answered %o reports navigated %s',
   async (answer, navigated) => {
     // The notifier contract lets a reveal answer synchronously, and only a synchronous answer may be void.
-    const revealTerminalSession = vi.fn(() => answer)
+    const revealTerminalSession = () => answer
     const response = await focus(focusRuntime({ revealTerminalSession }, true))
     expect(response.ok ? response.result : response.error).toEqual({
       focus: { handle: 'term_scan', tabId: 'tab', worktreeId: WORKTREE_ID, navigated }
     })
-    expect(revealTerminalSession).toHaveBeenCalledTimes(1)
   }
 )

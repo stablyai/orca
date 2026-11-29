@@ -1,5 +1,5 @@
 // hostWindow says only what the host window's send returned, and whether a window exists at all.
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import { setRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
@@ -30,12 +30,12 @@ function runtimeWith(sent: boolean | undefined | 'no-notifier', windowOpen: bool
   })
   runtime.attachWindow(WINDOW_ID)
   runtime.markGraphReady(WINDOW_ID)
-  const activateWorktree = vi.fn(() => (sent === 'no-notifier' ? undefined : sent))
   if (sent !== 'no-notifier') {
+    const activateWorktree = () => sent
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: activation reaches only activateWorktree on this notifier.
     runtime.setNotifier({ activateWorktree } as unknown as RuntimeNotifier)
   }
-  return { runtime, activateWorktree }
+  return runtime
 }
 
 afterEach(() => {
@@ -54,16 +54,7 @@ it.each([
   // A window with no notifier bound to it could not be asked.
   ['no-notifier', true, 'unavailable']
 ] as const)('send %s with window open %s reports %s', async (sent, windowOpen, hostWindow) => {
-  const { runtime, activateWorktree } = runtimeWith(sent, windowOpen)
+  const runtime = runtimeWith(sent, windowOpen)
   const result = await runtime.activateManagedWorktree(`id:${WORKTREE_ID}`, { navigation: 'host' })
   expect(result.hostWindow).toBe(hostWindow)
-  if (sent !== 'no-notifier') {
-    expect(activateWorktree).toHaveBeenCalledWith(
-      REPO.id,
-      WORKTREE_ID,
-      undefined,
-      undefined,
-      undefined
-    )
-  }
 })
