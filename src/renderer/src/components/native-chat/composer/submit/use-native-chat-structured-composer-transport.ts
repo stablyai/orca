@@ -226,6 +226,7 @@ export function useNativeChatStructuredComposerTransport(args: {
       setCommandsMenuOpen: controller.setCommandsMenuOpen,
       commandsChecking: controller.commandsChecking,
       acceptsImages,
+      steerCancelsTurn: hostAgent?.capabilities.steering === 'queue',
       contextUsage: controller.contextUsage,
       promptSuggestion: showsPromptSuggestions ? controller.promptSuggestion : null,
       worktreeId,
@@ -245,6 +246,7 @@ export function useNativeChatStructuredComposerTransport(args: {
     }
   }, [
     acceptsImages,
+    hostAgent,
     controller,
     managesMcp,
     mcpTray,

@@ -74,13 +74,20 @@ let rerender: (ui: React.ReactElement) => void = () => {}
 
 function renderQueue(
   queue: StructuredAgentSessionQueuedMessagesController,
-  { questionOpen = false }: { questionOpen?: boolean } = {}
+  {
+    questionOpen = false,
+    steerCancelsTurn = false
+  }: { questionOpen?: boolean; steerCancelsTurn?: boolean } = {}
 ): void {
   rerender = render(
     <TooltipProvider>
       <div data-native-chat-root="true">
         <div data-native-chat-dock="">
-          <NativeChatQueuedMessageList controller={queue} chatWorktreeId={null} />
+          <NativeChatQueuedMessageList
+            controller={queue}
+            chatWorktreeId={null}
+            steerCancelsTurn={steerCancelsTurn}
+          />
           {questionOpen ? <div data-native-chat-question-card="" /> : null}
         </div>
       </div>
@@ -252,6 +259,14 @@ it('gives every queued row its own Steer at rest, with Edit and Delete hidden un
     fireEvent.click(steer)
     expect(queue.steer).toHaveBeenLastCalledWith(`m${index + 1}`)
   })
+})
+
+it('names Steer Interrupt & send when the agent takes a mid-turn message only by cancelling its turn', () => {
+  const queue = controller([card(1)], { isWorking: true })
+  renderQueue(queue, { steerCancelsTurn: true })
+  expect(screen.queryByRole('button', { name: 'Steer' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Interrupt & send' }))
+  expect(queue.steer).toHaveBeenCalledWith('m1')
 })
 
 it("shows a send-failed card as Couldn't send with Retry, which sends it again", () => {

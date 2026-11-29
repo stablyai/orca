@@ -21972,6 +21972,8 @@
         "steer": "引導",
         "send": "傳送",
         "steerHint": "在代理程式工作時立即傳送",
+        "interruptSend": "中斷並傳送",
+        "interruptSendHint": "停止代理目前的回合，然後傳送此訊息",
         "sendHint": "立即傳送此訊息",
         "delete": "刪除",
         "moveChanged": "佇列在移動前已變更。請重新拖曳訊息。",

@@ -23384,6 +23384,8 @@
         "steer": "Orientar",
         "send": "Enviar",
         "steerHint": "Enviar agora, enquanto o agente continua trabalhando",
+        "interruptSend": "Interromper e enviar",
+        "interruptSendHint": "Parar o turno atual do agente e depois enviar esta mensagem",
         "sendHint": "Enviar esta mensagem agora",
         "delete": "Excluir",
         "editMessage": "Editar mensagem",

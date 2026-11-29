@@ -21220,6 +21220,8 @@
         "steer": "今すぐ送信",
         "send": "送信",
         "steerHint": "Agent の作業中に今すぐ送信します",
+        "interruptSend": "中断して送信",
+        "interruptSendHint": "Agent の現在のターンを停止してから、このメッセージを送信します",
         "sendHint": "このメッセージを今すぐ送信します",
         "delete": "削除",
         "editMessage": "メッセージを編集",

@@ -22273,6 +22273,8 @@
         "steer": "Steuern",
         "send": "Senden",
         "steerHint": "Jetzt senden, während der Agent weiterarbeitet",
+        "interruptSend": "Unterbrechen & senden",
+        "interruptSendHint": "Den laufenden Zug des Agenten stoppen und dann diese Nachricht senden",
         "sendHint": "Diese Nachricht jetzt senden",
         "delete": "Löschen",
         "moveChanged": "Die Warteschlange hat sich vor dem Verschieben geändert. Erneut versuchen, die Nachricht zu ziehen.",

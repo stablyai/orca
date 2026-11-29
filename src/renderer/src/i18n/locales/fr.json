@@ -22093,6 +22093,8 @@
         "steer": "Envoyer maintenant",
         "send": "Envoyer",
         "steerHint": "Envoyer maintenant, pendant que l’agent continue de travailler",
+        "interruptSend": "Interrompre et envoyer",
+        "interruptSendHint": "Arrêter le tour en cours de l'agent, puis envoyer ce message",
         "sendHint": "Envoyer ce message maintenant",
         "delete": "Supprimer",
         "editMessage": "Modifier le message",

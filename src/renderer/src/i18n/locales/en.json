@@ -22322,6 +22322,8 @@
         "steer": "Steer",
         "send": "Send",
         "steerHint": "Send now, while the agent keeps working",
+        "interruptSend": "Interrupt & send",
+        "interruptSendHint": "Stop the agent's current turn, then send this message",
         "sendHint": "Send this message now",
         "delete": "Delete",
         "moveChanged": "The queue changed before this move. Try dragging the message again.",
