@@ -35,7 +35,8 @@ import type { PresentAutomationSheet } from './AutomationSheets'
 import { BotAutomationWhenRows } from './BotAutomationWhenRows'
 import { AutomationWhereRows } from './AutomationWhereRows'
 import { AutomationAdvancedRows, AutomationTimeZoneRow } from './AutomationAdvancedRows'
-import { automationErrorMessage } from './automation-error'
+import { automationAgentVerificationOutdated, automationErrorMessage } from './automation-error'
+import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { automationStylesSheet } from './automation-styles'
 
 /** Which part of the editor a detail row opens; none opens all of it. */
@@ -237,6 +238,8 @@ export function AutomationEditor(props: {
   const noAgents = !agentsLoading && !agentError && setup && agents.length === 0 && !props.current
   // A failed save lands in the page's notes, which the sheet covers.
   const note = error ?? agentError ?? props.saveError
+  // Refreshing can't help a host too old to check agents; the notice offers the update instead.
+  const hostOutdated = automationAgentVerificationOutdated(note ?? null, t)
   const main = (
     <View>
       <SheetHeader
@@ -265,8 +268,20 @@ export function AutomationEditor(props: {
         }}
       />
       <View style={[styles.content, section && styles.sectionOnly]}>
-        {note ? <SettingsNote error>{note}</SettingsNote> : null}
-        {(error && !targets) || agentError ? (
+        {hostOutdated ? (
+          <ListGroup>
+            <HostUpdateNotice
+              variant="row"
+              feature={t(
+                'automations.mobile.agentVerificationNeedsNewerOrca',
+                'Checking this project’s agents needs a newer version.'
+              )}
+            />
+          </ListGroup>
+        ) : note ? (
+          <SettingsNote error>{note}</SettingsNote>
+        ) : null}
+        {!hostOutdated && ((error && !targets) || agentError) ? (
           <ListGroup>
             <ListRow
               title={t('automations.mobile.refresh', 'Refresh')}

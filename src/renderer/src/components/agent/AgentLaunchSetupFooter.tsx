@@ -134,7 +134,7 @@ export function AgentLaunchSetupFooter({
   return (
     <>
       <div
-        className="border-t border-border px-2 pt-2 pb-2"
+        className="border-t border-border px-3 pt-3 pb-2"
         onKeyDownCapture={(event) => {
           if (event.key === 'Enter') {
             surface.current = entry.defaultSurface
@@ -154,7 +154,8 @@ export function AgentLaunchSetupFooter({
           />
         </Suspense>
       </div>
-      <div className="flex items-center px-2 pb-2">
+      {/* Why 12px: matches the search row's inset, so the card's edges read balanced. */}
+      <div className="flex items-center px-3 pb-3">
         <AgentLaunchSurfaceButtons
           entry={entry}
           disabled={disabled}

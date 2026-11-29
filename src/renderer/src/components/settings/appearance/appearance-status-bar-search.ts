@@ -176,7 +176,7 @@ export const getStatusBarToggles = createLocalizedCatalog(
       title: translate('auto.components.settings.appearance.search.b8dc238d07', 'Resource manager'),
       description: translate(
         'auto.components.settings.appearance.search.81ef5abc2f',
-        'Show CPU, memory, terminal sessions, and workspace disk usage in the status bar.'
+        'Open Resource Manager from the status bar to view CPU, memory, terminal sessions, and workspace disk usage.'
       ),
       keywords: [
         ...translateSearchKeyword(
