@@ -11,8 +11,8 @@ import {
   type ExecutionHostPushCoverage
 } from './push-burst-slots'
 import type { MobilePushDeliveryMode } from './mobile-push-delivery-policy'
-import type { MobilePushRegistration } from '../../../shared/notifications/mobile-push-contract'
 import { captureNotificationReplyTarget } from './notification-reply-target'
+import { dropDeadPushRegistrations, livePushTargets } from './push-live-targets'
 import type { PushGatewayClient, PushSendNotification } from './push-gateway-client'
 import { PushOutcomeCounters } from './push-outcome-counters'
 import {
@@ -29,6 +29,7 @@ import type {
   PushTarget
 } from './push-dispatch-contract'
 export type { PushDispatcherRegistry } from './push-dispatch-contract'
+export { dropDeadPushRegistrations, livePushTargets } from './push-live-targets'
 
 const PUSH_RETRY_DELAY_MS = 2_000
 // Split requests at the gateway's per-send limit so extra paired phones still receive notifications.
@@ -274,59 +275,5 @@ export class PushDispatcher {
       console.warn('[push] Push send failed:', error)
     }
     return NOTHING_QUEUED
-  }
-}
-
-/** One target per phone token: re-pairing a phone leaves a row per pairing, and each would push. */
-export function livePushTargets(
-  devices: ReturnType<PushDispatcherRegistry['listDevices']>,
-  now: number
-): PushTarget[] {
-  const targets: PushTarget[] = []
-  const indexByDigest = new Map<string, number>()
-  for (const { deviceId, pushRegistration: registration } of devices) {
-    if (!registration || registration.expiresAt <= now) {
-      continue
-    }
-    const digest = registration.tokenDigest
-    const index = digest === undefined ? undefined : indexByDigest.get(digest)
-    if (index === undefined) {
-      if (digest !== undefined) {
-        indexByDigest.set(digest, targets.length)
-      }
-      targets.push({ deviceId, registration })
-    } else if (registration.expiresAt > targets[index].registration.expiresAt) {
-      // The newest registration carries the phone's current filter.
-      targets[index] = { deviceId, registration }
-    }
-  }
-  return targets
-}
-
-/** Forgets registrations the gateway reports dead, unless the device re-registered since. */
-export function dropDeadPushRegistrations(
-  registry: PushDispatcherRegistry,
-  targets: readonly { deviceId: string; registration: MobilePushRegistration }[],
-  results: readonly { registrationId: string; status: string }[]
-): void {
-  for (const result of results) {
-    if (result.status !== 'dead') {
-      continue
-    }
-    const target = targets.find(
-      (entry) => entry.registration.registrationId === result.registrationId
-    )
-    if (
-      !target ||
-      registry.listDevices().find((device) => device.deviceId === target.deviceId)
-        ?.pushRegistration !== target.registration
-    ) {
-      continue
-    }
-    try {
-      registry.setPushRegistration(target.deviceId, null)
-    } catch (error) {
-      console.warn('[push] Failed to drop a dead push registration:', error)
-    }
   }
 }

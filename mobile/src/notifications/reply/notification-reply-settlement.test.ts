@@ -21,6 +21,10 @@ vi.mock('expo-notifications', () => ({
   scheduleNotificationAsync: scheduleNotificationMock
 }))
 
+vi.mock('expo-modules-core', () => ({
+  requireOptionalNativeModule: () => null
+}))
+
 vi.mock('../../device-store/device-store', () => ({
   processDeviceStore: () => ({ open: async () => 'ready' })
 }))
