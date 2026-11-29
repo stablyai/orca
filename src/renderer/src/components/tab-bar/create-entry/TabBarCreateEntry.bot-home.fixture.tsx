@@ -56,7 +56,9 @@ function recordBotRpcs(held?: StubBotCalls['held']): void {
   stubBots([bot], undefined, {
     results: {
       'bots.session.start': { sessionId: 'side-chat' },
-      'bots.chat.reset': { sessionId: 'home-chat' }
+      'bots.chat.reset': { sessionId: 'home-chat' },
+      // The open's activation tells the chat's host which tab this window shows.
+      'session.tabs.activate': {}
     },
     record: (call) => sentRpcs.push({ method: call.method, params: call.params }),
     held
@@ -134,13 +136,23 @@ async function openMenuAndSearch(frame: HTMLElement, query: string): Promise<voi
   )
   trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
   trigger?.click()
-  await settle()
+  // A cold first open loads the menu's content and the bot's chats before they show.
+  await settleUntil(() => document.querySelector('[role="menu"] [role="menuitem"]') !== null)
   const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')
   if (input && query) {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, query)
     input.dispatchEvent(new Event('input', { bubbles: true }))
+    await settleUntil(() => document.querySelector('[role="listbox"] [role="option"]') !== null)
   }
   await settle()
+}
+
+/** Settles until `ready` holds, for at most about three seconds; the case's checks then report
+ *  whatever did not arrive. */
+async function settleUntil(ready: () => boolean): Promise<void> {
+  for (let attempt = 0; attempt < 12 && !ready(); attempt += 1) {
+    await settle()
+  }
 }
 
 function searchCase(

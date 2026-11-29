@@ -18,7 +18,8 @@ const mocks = vi.hoisted(() => {
     settings: { skipNewHomeChatConfirm: false, agentCmdOverrides: undefined },
     updateSettings: vi.fn(),
     openSettingsPage: vi.fn(),
-    openSettingsTarget: vi.fn()
+    openSettingsTarget: vi.fn(),
+    setContextualToursBlockingSurfaceVisible: vi.fn()
   }
   return { state, startAndOpenBotChat: vi.fn() }
 })
@@ -365,6 +366,7 @@ it('a later open of the menu never inherits a bot pick: other picks keep their o
   await openWithKeyboard()
   await pick(await screen.findByRole('menuitem', { name: 'New Browser' }))
   await menuClosed()
-  await new Promise((resolve) => setTimeout(resolve, 50))
+  // The close's focus restore was prevented and nothing claimed focus: it rests on the page.
+  await waitFor(() => expect(document.activeElement).toBe(document.body))
   expect(document.activeElement).not.toBe(plus())
 })
