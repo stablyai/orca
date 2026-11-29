@@ -13,7 +13,6 @@ import type { WorkerDockRowView } from './WorkerDockRow'
 import { SOURCE, seed, worker, type Seed } from './worker-dock-seed-fixture'
 import { WorkerDockProviderDetailsDialog } from './WorkerDockProviderDetailsDialog'
 import { openWorkerDockRow } from './worker-dock-open'
-import { Toaster } from '@/components/ui/sonner'
 
 // A live strip for the rendered interaction suite (tests/tools/worker-dock-rendered): it keeps its
 // own open state and answers Stop, Clear and Clear all the way the host does, a moment later.
@@ -213,7 +212,6 @@ function Harness({
         onWorkerAction={owner.action}
         onClearAll={owner.clearAll}
       />
-      {realOpen ? <Toaster toastOptions={{ className: 'font-sans text-sm' }} /> : null}
       {shown ? (
         <WorkerDockProviderDetailsDialog
           row={shown.row}
