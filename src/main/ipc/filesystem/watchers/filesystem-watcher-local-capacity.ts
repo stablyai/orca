@@ -62,7 +62,9 @@ export function scheduleLocalCapacityRetry(
   const resync = (): void => {
     const payload: FsChangedPayload = {
       worktreePath: rootPath,
-      events: [{ kind: 'overflow', absolutePath: rootPath }]
+      events: [{ kind: 'overflow', absolutePath: rootPath }],
+      resync: true,
+      watchStillDown: true
     }
     for (const listener of retry.listeners.values()) {
       if (!listener.isDestroyed()) {

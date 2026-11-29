@@ -23,8 +23,21 @@ function shouldResyncNow(): boolean {
   return !windowHasBeenVisible
 }
 
-function runAll(): void {
+// Why a cap: each resync makes the renderer re-read a root, so many dropped roots take turns instead of all at once.
+const MAX_RESYNCS_PER_TICK = 8
+
+function runNextBatch(): void {
+  const batch: (() => void)[] = []
   for (const resync of resyncs) {
+    if (batch.length >= MAX_RESYNCS_PER_TICK) {
+      break
+    }
+    batch.push(resync)
+  }
+  for (const resync of batch) {
+    // Re-adding moves it to the back, so the next tick starts with the roots this one skipped.
+    resyncs.delete(resync)
+    resyncs.add(resync)
     resync()
   }
 }
@@ -37,12 +50,12 @@ function schedule(): void {
       stopWaitingForShow = onMainWindowBecameVisible(() => {
         stopWaitingForShow?.()
         stopWaitingForShow = null
-        runAll()
+        runNextBatch()
         schedule()
       })
       return
     }
-    runAll()
+    runNextBatch()
     schedule()
   }, CRASH_FUSE_RESYNC_INTERVAL_MS)
   timer.unref?.()

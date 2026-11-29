@@ -54,6 +54,7 @@ describe('local watcher after the crash fuse opens', () => {
   })
 
   const overflow = { worktreePath: repo, events: [{ kind: 'overflow', absolutePath: repo }] }
+  const catchUp = { ...overflow, resync: true, watchStillDown: true }
   const fsChangedCalls = (sender: ReturnType<typeof createWatcherSender>) =>
     sender.send.mock.calls.filter(([channel]) => channel === 'fs:changed')
 
@@ -79,7 +80,7 @@ describe('local watcher after the crash fuse opens', () => {
     const sender = await watchThenTripFuse()
 
     await vi.advanceTimersByTimeAsync(10_000)
-    expect(fsChangedCalls(sender)).toEqual([['fs:changed', overflow]])
+    expect(fsChangedCalls(sender)).toEqual([['fs:changed', catchUp]])
     await vi.advanceTimersByTimeAsync(5 * 60_000 - 10_001)
     expect(subscribeMock).toHaveBeenCalledTimes(1)
     expect(fsChangedCalls(sender)).toHaveLength(29)
@@ -133,6 +134,7 @@ describe('local watcher after the crash fuse opens', () => {
     await vi.advanceTimersByTimeAsync(1)
     expect(subscribeMock).toHaveBeenCalledTimes(2)
     expect(sender.send).not.toHaveBeenCalledWith('fs:changed', { ...overflow, resync: true })
+    expect(sender.send).toHaveBeenCalledWith('fs:changed', catchUp)
 
     await vi.advanceTimersByTimeAsync(5 * 60_000)
     expect(subscribeMock).toHaveBeenCalledTimes(3)
