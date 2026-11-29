@@ -25,7 +25,10 @@ export function capHostBotEntries(
       entry.activity.needsYou ||
       (entry.preview !== undefined &&
         mobileBotRowNeedsYou(entry.preview.needs.line, entry.preview.needs.agents, now) > 0) ||
-      items.some((item) => item.row.isActive === true)
+      // A group's needs-you dot comes from its members' sessions, which its home row's status misses.
+      items.some(
+        (item) => item.row.isActive === true || item.view.botGroupFacts?.dot === 'permission'
+      )
   )
   const hidden = entries.length - kept.length
   if (hidden === 0) {
