@@ -180,8 +180,8 @@ export function renderStatsSettingsSection(
       id="stats"
       title={t('auto.components.settings.Settings.084f34826d', 'Stats & usage')}
       description={t(
-        'auto.components.settings.Settings.8acf3f22e0',
-        'Orca stats plus Claude, Codex, OpenCode, Muse token analytics and Grok subscription usage.'
+        'auto.components.settings.Settings.statsDescriptionWithAntigravity',
+        'Orca stats plus Claude, Codex, OpenCode, Muse, Antigravity token analytics and Grok subscription usage.'
       )}
       searchEntries={navigation.getSectionSearchEntries('stats')}
     >

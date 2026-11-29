@@ -57,6 +57,8 @@
 1 src/main/ai-vault/session-handoff-snapshot.ts
 1 src/main/ai-vault/session-titles/session-title-resolver.ts
 4 src/main/amp/hook-service.ts
+1 src/main/antigravity-usage/antigravity-usage-provider.ts # scanAntigravityUsageFilesViaWorker delegates to shared lazy worker client; matches codex-usage/muse-usage
+2 src/main/antigravity-usage/store.ts # scanAntigravityUsageFilesViaWorker + splitUsageCacheFileViaWorker delegate to shared lazy worker client; matches claude-usage/opencode-usage
 8 src/main/antigravity/hook-service.ts
 1 src/main/antigravity/native-account-host.ts
 4 src/main/antigravity/native-credential-backend.ts
@@ -1414,7 +1416,7 @@
 8 src/main/updater/serve-update-handoff.ts
 1 src/main/updater/update-install-exit-watchdog.ts
 3 src/main/updater/updater-events.ts
-6 src/main/usage/scan-worker/usage-scan-worker-spawn.ts
+7 src/main/usage/scan-worker/usage-scan-worker-spawn.ts # +1 scanAntigravityUsageFilesViaWorker shares the lazy worker client (existsSync runs once when spawning the worker thread)
 1 src/main/warp-themes/auto-discovered-theme-files.ts
 6 src/main/warp-themes/discovery.ts
 1 src/main/warp-themes/index.ts
