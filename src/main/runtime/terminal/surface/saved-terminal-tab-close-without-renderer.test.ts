@@ -233,6 +233,23 @@ describe('closing a saved terminal tab on a host without a renderer tab', () => 
     expect(harness.kill).not.toHaveBeenCalled()
   })
 
+  it('keeps the saved tab and its process when a close is retried while the session is unavailable', async () => {
+    const harness = await headlessPtyTab()
+    await harness.syncEmptyGraph()
+    const first = harness.runtime.closeTerminal(recoveredHandle(harness))
+    harness.makeSessionUnavailable()
+    await expect(first).rejects.toThrow('workspace_session_unavailable')
+
+    // The first attempt already hydrated the saved tab; the retry must still treat it as host-built.
+    await expect(harness.runtime.closeTerminal(recoveredHandle(harness))).rejects.toThrow(
+      'workspace_session_unavailable'
+    )
+
+    expect(harness.getSession().terminalLayoutsByTabId[TAB_ID]).toBeDefined()
+    expect(harness.stopAndWait).not.toHaveBeenCalled()
+    expect(harness.kill).not.toHaveBeenCalled()
+  })
+
   it('still stops a published surface when the session is unavailable at commit', async () => {
     const harness = await createHarness({ registerPtyBacked: true, publishMobileSurface: true })
     harness.setVerifiedStopResult(true)

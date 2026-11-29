@@ -3,6 +3,7 @@ import type { RuntimeTerminalClose } from '../../../../shared/terminal/runtime/r
 import type { RuntimePtyTabCloseAuthority } from '../../terminal/records/runtime-terminal-state-records'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { errorMessage } from '../../../../shared/errors/error-message'
+import { isHeadlessBuiltPublication } from '../publication/mobile-session-snapshot-equality'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
@@ -116,10 +117,9 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
       }
       const publishedAuthority = this.resolvePtyTabCloseSurfaceAuthority(closeAuthority)
       const recorded = this.paneOfPty(pty.pty)
-      const savedTabAuthority = publishedAuthority
-        ? null
-        : this.resolveSavedTabPtyCloseAuthority(closeAuthority, recorded.paneKey)
-      const ptyCloseAuthority = publishedAuthority ?? savedTabAuthority
+      const ptyCloseAuthority =
+        publishedAuthority ??
+        this.resolveSavedTabPtyCloseAuthority(closeAuthority, recorded.paneKey)
       const spawnSurface = recorded.tabId
         ? this.findMobileTerminalSurface(pty.pty.worktreeId, recorded.tabId)
         : null
@@ -152,6 +152,7 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
         return this.describeTerminalClose(handle, tabId, pty.pty.ptyId, stop)
       }
       if (closesTab && surface && ptyCloseAuthority && !this.tabs.has(surface.tab.parentTabId)) {
+        const hostBuiltTab = isHeadlessBuiltPublication(surface.publicationEpoch)
         try {
           await this.closeMobileSessionTab(`id:${pty.pty.worktreeId}`, tabId, {
             reason: 'user',
@@ -159,8 +160,8 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
             expectedPtyCloseAuthority: closeAuthority
           })
         } catch (error) {
-          // Intentionally asymmetric: an unpublished saved tab keeps tab and process (a lone stop would restore a dead process); a published close still stops.
-          if (savedTabAuthority || errorMessage(error) !== 'workspace_session_unavailable') {
+          // Intentionally asymmetric: a host-built saved tab keeps tab and process (a lone stop restores a dead process), keyed on surface origin so retries agree.
+          if (hostBuiltTab || errorMessage(error) !== 'workspace_session_unavailable') {
             throw error
           }
           const stop = await this.stopExplicitlyClosedTabPtys([pty.pty.ptyId], pty.pty.ptyId)
