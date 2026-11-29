@@ -530,3 +530,105 @@ it.each([
     remove.mockRestore()
   }
 })
+
+const builder: WorkerDockRowView = {
+  ...worker,
+  id: 'home/source/worker/slot-2',
+  dispatchId: 'attempt-2',
+  name: 'Builder',
+  title: 'Build docs'
+}
+const STOP_BUILDER = 'Stop Builder · Build docs'
+
+/** The first worker's Stop fails once, then its Retry is held open with focus parked on the
+ *  toggle, while the second worker's Stop is held open too. Each rejects when the test says. */
+async function twoAttemptsHeldOpen() {
+  hoisted.rows = [worker, builder]
+  const held = new Map<string, (error: Error) => void>()
+  hoisted.rpc.mockImplementation((_target, method, params) => {
+    if (method !== 'orchestration.workerDockStop') {
+      return Promise.resolve({})
+    }
+    if (stopCalls().length === 1) {
+      return Promise.reject(new Error('Connection dropped'))
+    }
+    return new Promise((_resolve, fail) => {
+      held.set((params as { dispatch: string }).dispatch, fail)
+    })
+  })
+  renderDock()
+  fireEvent.click(screen.getByRole('button', { name: STOP }))
+  const retry = await screen.findByRole('button', { name: 'Retry' })
+  retry.focus()
+  fireEvent.click(retry)
+  await act(async () => {})
+  fireEvent.click(screen.getByRole('button', { name: STOP_BUILDER }))
+  await act(async () => {})
+  const toggle = screen.getByRole('button', { expanded: true })
+  expect(toggle).toHaveFocus()
+  return {
+    toggle,
+    fail: async (dispatch: string, message: string) => {
+      await act(async () => held.get(dispatch)?.(new Error(message)))
+      await screen.findByText(message)
+    }
+  }
+}
+
+it("keeps another dispatch's failure from taking focus parked for a pending Retry", async () => {
+  const { toggle, fail } = await twoAttemptsHeldOpen()
+  await fail(builder.dispatchId, 'Host busy')
+  expect(toggle).toHaveFocus()
+  // The parked Retry's own next line still takes it.
+  await fail(worker.dispatchId, 'Connection dropped')
+  expect(screen.getByRole('button', { name: 'Retry' })).toHaveFocus()
+})
+
+it("leaves focus on the toggle after a Dismiss, even when another dispatch's Retry fails later", async () => {
+  const { toggle, fail } = await twoAttemptsHeldOpen()
+  await fail(builder.dispatchId, 'Host busy')
+  const dismiss = screen.getByRole('button', { name: 'Dismiss' })
+  dismiss.focus()
+  fireEvent.click(dismiss)
+  await act(async () => {})
+  expect(screen.queryByText('Host busy')).toBeNull()
+  expect(toggle).toHaveFocus()
+  await fail(worker.dispatchId, 'Connection dropped')
+  expect(toggle).toHaveFocus()
+})
+
+it('leaves no window release listener when the row unmounts during a held pointer press', () => {
+  const live = new Set<EventListenerOrEventListenerObject>()
+  const add = vi.spyOn(window, 'addEventListener').mockImplementation(function (
+    this: Window,
+    type: string,
+    listener: EventListenerOrEventListenerObject | null,
+    options?: boolean | AddEventListenerOptions
+  ) {
+    if ((type === 'pointerup' || type === 'pointercancel') && listener) {
+      live.add(listener)
+    }
+    EventTarget.prototype.addEventListener.call(this, type, listener, options)
+  })
+  const remove = vi.spyOn(window, 'removeEventListener').mockImplementation(function (
+    this: Window,
+    type: string,
+    listener: EventListenerOrEventListenerObject | null,
+    options?: boolean | EventListenerOptions
+  ) {
+    if ((type === 'pointerup' || type === 'pointercancel') && listener) {
+      live.delete(listener)
+    }
+    EventTarget.prototype.removeEventListener.call(this, type, listener, options)
+  })
+  try {
+    renderDock()
+    fireEvent.pointerDown(screen.getByRole('button', { name: STOP }), { button: 0, pointerId: 1 })
+    expect(live.size).toBeGreaterThan(0)
+    cleanup()
+    expect(live.size).toBe(0)
+  } finally {
+    add.mockRestore()
+    remove.mockRestore()
+  }
+})

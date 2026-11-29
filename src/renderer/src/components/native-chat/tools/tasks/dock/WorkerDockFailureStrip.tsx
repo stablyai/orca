@@ -4,38 +4,49 @@ import { Button } from '@/components/ui/button'
 import type { WorkerDockFailure } from './use-worker-dock-owner-actions'
 
 /** Carries focus from a failure line that leaves with it to the next line of the same attempt.
- *  `park` moves focus to the dock toggle; `claim` is true only if focus has stayed exactly there
- *  since; `release` ends the handoff, for an attempt that finished with no next line. */
+ *  `park` moves focus to the dock toggle and, given the leaving line's attempt, holds it for that
+ *  attempt's next line; `claim` is true only for that attempt, and only if focus has stayed exactly
+ *  there since; `release` ends the handoff, for an attempt that finished with no next line. */
 export type WorkerDockFailureFocusHandoff = {
-  park: (toggle: HTMLElement | null | undefined) => void
-  claim: () => boolean
+  park: (toggle: HTMLElement | null | undefined, attempt?: object) => void
+  claim: (attempt: object | undefined) => boolean
   release: () => void
 }
 
 /** A handoff that lives as long as its owner, for the owner to pass to each line it mounts. */
 export function useWorkerDockFailureFocusHandoff(): WorkerDockFailureFocusHandoff {
-  const parked = useRef<{ at: HTMLElement | null; stop: () => void } | null>(null)
+  const parked = useRef<{ at: HTMLElement | null; attempt: object; stop: () => void } | null>(null)
   const [handoff] = useState<WorkerDockFailureFocusHandoff>(() => {
     const release = () => {
       parked.current?.stop()
       parked.current = null
     }
     return {
-      park: (toggle) => {
+      park: (toggle, attempt) => {
         release()
         toggle?.focus()
+        // A line with no attempt to continue (dismissed, or one no Retry made) hands focus to no
+        // later line: another dispatch's failure must not take it.
+        if (!attempt) {
+          return
+        }
         // Any later focus move, even one that comes back, means the user took focus over.
         document.addEventListener('focusin', release, true)
         parked.current = {
           at: toggle ?? null,
+          attempt,
           stop: () => document.removeEventListener('focusin', release, true)
         }
       },
-      claim: () => {
-        const at = parked.current?.at
-        const held =
-          parked.current !== null &&
-          (at ? document.activeElement === at : document.activeElement === document.body)
+      claim: (attempt) => {
+        const current = parked.current
+        // Another attempt's line leaves the handoff in place for the parked attempt's own.
+        if (!current || !attempt || current.attempt !== attempt) {
+          return false
+        }
+        const held = current.at
+          ? document.activeElement === current.at
+          : document.activeElement === document.body
         release()
         return held
       },
@@ -62,11 +73,17 @@ export function WorkerDockFailureStrip({
 }) {
   const t = useTranslate()
   const root = useRef<HTMLDivElement>(null)
+  // The attempt this line continues when it leaves; none once it is dismissed, since that ends it.
+  // A line can stay mounted while a same-text failure of another attempt replaces its own.
+  const attempt = useRef(failure.attempt)
+  useLayoutEffect(() => {
+    attempt.current = failure.attempt
+  }, [failure.attempt])
   // Layout timing: the unmount cleanup runs while the line is still in the document, so it can
   // see that focus is inside and park it before the page would get it.
   useLayoutEffect(() => {
     const line = root.current
-    if (line && focusHandoff?.claim()) {
+    if (line && focusHandoff?.claim(attempt.current)) {
       line.querySelector<HTMLElement>('button')?.focus()
     }
     return () => {
@@ -74,7 +91,8 @@ export function WorkerDockFailureStrip({
         focusHandoff.park(
           line.parentElement?.querySelector<HTMLElement>(
             '[data-native-chat-background-tasks] button[aria-expanded]'
-          )
+          ),
+          attempt.current
         )
       }
     }
@@ -88,7 +106,14 @@ export function WorkerDockFailureStrip({
           {t('components.native-chat.workerDock.retry', 'Retry')}
         </Button>
       ) : null}
-      <Button variant="ghost" size="xs" onClick={onDismiss}>
+      <Button
+        variant="ghost"
+        size="xs"
+        onClick={() => {
+          attempt.current = undefined
+          onDismiss()
+        }}
+      >
         {t('components.native-chat.workerDock.dismiss', 'Dismiss')}
       </Button>
     </div>
