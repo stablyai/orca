@@ -13,6 +13,7 @@ import {
   type resolveWindowsPowerShellImplementationSetting
 } from '../model/use-tab-bar-runtime-model'
 import type { TabBarProps } from '../tab-bar-props'
+import type { BotHomeOffers } from '../../../../../shared/bots/bot-agent-choices'
 import { resolveWindowsShellLaunchTarget } from './windows-shell-launch'
 import { TabBarCreateRow } from './TabBarCreateRow'
 import { NEW_TAB_MENU_LAYOUT_SETTING } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
@@ -25,6 +26,7 @@ import {
 const ICON_CLASS = 'size-4'
 
 export function TabBarStaticCreateMenu({
+  workspaceTabs = 'all',
   groupId,
   terminalOnly,
   mobileEmulatorEnabled,
@@ -39,6 +41,7 @@ export function TabBarStaticCreateMenu({
   queueNewActiveTerminalFocusAfterNewTabMenuClose
 }: {
   props: TabBarProps
+  workspaceTabs?: BotHomeOffers['workspaceTabs']
   groupId: string
   terminalOnly: boolean
   mobileEmulatorEnabled: boolean
@@ -183,21 +186,23 @@ export function TabBarStaticCreateMenu({
           ]
         : []
   const items =
-    newTabMenuSurface === 'floating-panel'
-      ? [
-          ...markdownItems,
-          ...openMarkdownItems,
-          ...terminalItems,
-          ...browserItems,
-          ...simulatorItems
-        ]
-      : [
-          ...terminalItems,
-          ...browserItems,
-          ...markdownItems,
-          ...openMarkdownItems,
-          ...simulatorItems
-        ]
+    workspaceTabs === 'terminal-and-browser'
+      ? [...terminalItems, ...browserItems]
+      : newTabMenuSurface === 'floating-panel'
+        ? [
+            ...markdownItems,
+            ...openMarkdownItems,
+            ...terminalItems,
+            ...browserItems,
+            ...simulatorItems
+          ]
+        : [
+            ...terminalItems,
+            ...browserItems,
+            ...markdownItems,
+            ...openMarkdownItems,
+            ...simulatorItems
+          ]
 
   return (
     <TabBarCreateRow

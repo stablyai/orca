@@ -147,7 +147,7 @@ export function renderTabBarSurface(
     })
 
   const botOffers = bot ? botHomeOffers(bot, agentMenu, sharedBot) : null
-  const workspaceTabs = botOffers?.workspaceTabs !== false
+  const workspaceTabs = botOffers?.workspaceTabs ?? 'all'
   return (
     <div ref={surfaceRef} className="flex items-stretch h-full overflow-hidden flex-1 min-w-0">
       {pinnedCount > 0 ? (
@@ -288,7 +288,7 @@ export function renderTabBarSurface(
             advanceAgentSessionsTourPastNewTab()
           }}
         >
-          {!terminalOnly && onOpenEntry && workspaceTabs ? (
+          {!terminalOnly && onOpenEntry && workspaceTabs === 'all' ? (
             <>
               <TabBarAgentPickerEntry
                 inventory={agentPickerInventory}
@@ -328,9 +328,10 @@ export function renderTabBarSurface(
               {showStaticCreateMenuItems ? <DropdownMenuSeparator /> : null}
             </>
           ) : null}
-          {showStaticCreateMenuItems && workspaceTabs ? (
+          {showStaticCreateMenuItems ? (
             <TabBarStaticCreateMenu
               props={props}
+              workspaceTabs={workspaceTabs}
               groupId={resolvedGroupId}
               terminalOnly={terminalOnly}
               mobileEmulatorEnabled={mobileEmulatorEnabled}
@@ -346,7 +347,10 @@ export function renderTabBarSurface(
               }
             />
           ) : null}
-          {showStaticCreateMenuItems && showAgentLaunchItems && !botGroup && workspaceTabs ? (
+          {showStaticCreateMenuItems &&
+          showAgentLaunchItems &&
+          !botGroup &&
+          workspaceTabs === 'all' ? (
             <>
               <DropdownMenuSeparator />
               {bot ? (
