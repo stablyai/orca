@@ -64,19 +64,19 @@ export async function launchAiVaultSessionAndReveal(
     : { kind: 'local', tabId }
 }
 
+type RetirableAiVaultSessionLaunch = Exclude<AiVaultSessionLaunchOutcome, { kind: 'failed' }>
+
 /** Retire a destination the handoff abandoned; a remote tab may predate its mirror. */
-export async function retireAiVaultSessionLaunch(
-  launched: AiVaultSessionLaunchOutcome,
+export async function retireAiVaultSessionDestination(
+  launched: RetirableAiVaultSessionLaunch,
   worktreeId: string
 ): Promise<void> {
-  if (launched.kind === 'failed') {
-    return
-  }
   if (launched.kind === 'remote' && launched.hostTabId) {
     const outcome = await closeWebRuntimeSessionTab({
       worktreeId,
       tabId: launched.hostTabId,
       ...(launched.environmentId ? { environmentId: launched.environmentId } : {}),
+      // A just-created destination has no terminal incarnation for a lifecycle close.
       reason: 'user',
       force: true
     }).catch(() => 'failed' as const)

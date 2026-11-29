@@ -18,7 +18,7 @@ import {
 } from '@/lib/agent-session/resume/history/ai-vault-session-fork-startup'
 import {
   launchAiVaultSessionAndReveal,
-  retireAiVaultSessionLaunch,
+  retireAiVaultSessionDestination,
   waitForAiVaultTerminalStartup
 } from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
 import { notifyAiVaultSessionPreparationFailure } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-launch-feedback'
@@ -263,7 +263,7 @@ export async function runNativeChatCliFork(args: {
       // The tab exists before its pane owns a PTY. Closing the chat now would lose it when the
       // terminal never starts; keep the source until the startup command has actually been spent.
       if (!(await waitForAiVaultTerminalStartup(launched.tabId, subject.workspaceId))) {
-        await retireAiVaultSessionLaunch(launched, subject.workspaceId)
+        await retireAiVaultSessionDestination(launched, subject.workspaceId)
         toast.error(
           translate(
             'auto.lib.nativeChatCliFork.terminalDidNotStart',
@@ -276,7 +276,7 @@ export async function runNativeChatCliFork(args: {
     // A remote creation can also take long enough for a new turn to start here; never close
     // the source after that turn began, whichever surface received the copy.
     if (!isCurrent()) {
-      await retireAiVaultSessionLaunch(launched, subject.workspaceId)
+      await retireAiVaultSessionDestination(launched, subject.workspaceId)
       return
     }
     // The terminal now owns a fork of this conversation; keeping the source chat open would
