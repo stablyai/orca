@@ -336,13 +336,17 @@ function DescriptionField({ face }: { face: GenerateFace }): React.JSX.Element {
 export function GenerateField({ face }: { face: GenerateFace }): React.JSX.Element {
   const t = useTranslate()
   const { run } = face
-  const signedOut = run.kind === 'idle' && face.agent !== null && !face.agentReady
-  const note: FieldNote | null =
-    run.kind === 'error'
+  // A run that found its agent gone checks again; if that finds it signed out, the sign-in note (with
+  // Check again) takes the error's place.
+  const signedOut =
+    (run.kind === 'idle' || (run.kind === 'error' && run.failure === 'unavailable')) &&
+    face.agent !== null &&
+    !face.agentReady
+  const note: FieldNote | null = signedOut
+    ? { failure: 'signed-out', agent: face.agent }
+    : run.kind === 'error'
       ? { failure: run.failure, agent: run.agent ?? face.agent }
-      : signedOut
-        ? { failure: 'signed-out', agent: face.agent }
-        : null
+      : null
   // Without an agent to run, the line says why: still checking, or none on this computer.
   const generator: GeneratorState | null =
     face.agent !== null ? null : face.checking ? 'checking' : 'none'
