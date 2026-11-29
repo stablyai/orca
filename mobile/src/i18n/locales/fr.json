@@ -567,10 +567,6 @@
     "queuedMessages": {
       "deleteAll": "Tout supprimer",
       "editMessage": "Modifier le message",
-      "showLess": "Afficher moins",
-      "moreCount_one": "{{count}} de plus",
-      "moreCount_other": "{{count}} de plus",
-      "moreCount_many": "{{count}} de plus",
       "deleteMessage": "Supprimer le message",
       "queuedCount_one": "{{count}} message en attente",
       "queuedCount_other": "{{count}} messages en attente",
@@ -3707,11 +3703,9 @@
       "images_other": "{{count}} images",
       "moreActions": "Plus d'actions",
       "you": "Vous",
-      "send": "Envoyer",
       "sendAgainHint": "Renvoyer ce message",
-      "sendHint": "Envoyer ce message",
-      "steer": "Envoyer maintenant",
-      "steerHint": "Envoyer sans interrompre le modèle"
+      "steerHint": "Envoyer sans interrompre le modèle",
+      "sendNow": "Envoyer maintenant"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "Les commandes ne peuvent pas être enregistrées dans un message en attente.",

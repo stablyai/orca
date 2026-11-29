@@ -886,9 +886,6 @@
     "queuedMessages": {
       "deleteAll": "모두 삭제",
       "editMessage": "메시지 편집",
-      "showLess": "간략히 보기",
-      "moreCount_one": "{{count}}개 더 보기",
-      "moreCount_other": "{{count}}개 더 보기",
       "deleteMessage": "메시지 삭제",
       "queuedCount_one": "대기 중인 메시지 {{count}}개",
       "queuedCount_other": "대기 중인 메시지 {{count}}개",
@@ -3589,11 +3586,9 @@
       "images_other": "이미지 {{count}}개",
       "moreActions": "추가 작업",
       "you": "나",
-      "send": "보내기",
       "sendAgainHint": "이 메시지 다시 보내기",
-      "sendHint": "이 메시지 보내기",
-      "steer": "지금 보내기",
-      "steerHint": "모델을 중단하지 않고 보냅니다"
+      "steerHint": "모델을 중단하지 않고 보냅니다",
+      "sendNow": "지금 보내기"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "대기 중인 메시지에는 명령어를 저장할 수 없습니다.",
