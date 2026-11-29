@@ -9,6 +9,7 @@ import { isWslAvailableAsync } from '../../main/wsl/discovery/wsl-availability'
 import { listWslDistrosAsync } from '../../main/wsl/discovery/distro-catalog'
 import { isGitBashAvailable } from '../../main/pty/shell-startup/git-bash'
 import { buildPosixCommandPathLookupScript } from '../../shared/shell/command-resolution/posix-command-path-lookup'
+import { decodeWhereExeOutput } from './where-exe-output-decoding'
 import { runProcess } from '@orca/process-host'
 
 const execFileAsync = promisify(execFile)
@@ -218,12 +219,14 @@ export async function resolveCommandPathForRelay(
   for (const spec of specs) {
     try {
       const { stdout } = await execFileAsync(spec.file, spec.args, {
-        encoding: 'utf-8',
+        encoding: 'buffer',
         env: buildRelayCommandEnv(env, platform),
         timeout: 5000,
         ...(spec.windowsHide ? { windowsHide: true } : {})
       })
-      const resolvedPath = getAbsoluteCommandPath(stdout, platform)
+      const output =
+        platform === 'win32' ? await decodeWhereExeOutput(stdout) : stdout.toString('utf8')
+      const resolvedPath = getAbsoluteCommandPath(output, platform)
       if (resolvedPath) {
         return resolvedPath
       }

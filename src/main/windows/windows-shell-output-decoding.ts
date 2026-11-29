@@ -14,6 +14,16 @@ const OEM_CODE_PAGE_ENCODINGS: Record<string, string> = {
 
 let windowsOemDecoder: TextDecoder | null | undefined
 
+export function createWindowsOemDecoder(codePage: unknown): TextDecoder | null {
+  const encoding = typeof codePage === 'string' ? OEM_CODE_PAGE_ENCODINGS[codePage] : undefined
+  try {
+    return encoding ? new TextDecoder(encoding) : null
+  } catch {
+    // No ICU support for the page: decode as UTF-8.
+    return null
+  }
+}
+
 function readWindowsOemDecoder(): TextDecoder | null {
   if (windowsOemDecoder === undefined) {
     windowsOemDecoder = null
@@ -23,10 +33,9 @@ function readWindowsOemDecoder(): TextDecoder | null {
         registry.HK.LM,
         'SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage'
       )?.OEMCP?.value
-      const encoding = typeof codePage === 'string' ? OEM_CODE_PAGE_ENCODINGS[codePage] : undefined
-      windowsOemDecoder = encoding ? new TextDecoder(encoding) : null
+      windowsOemDecoder = createWindowsOemDecoder(codePage)
     } catch {
-      // No registry addon (server slots) or no ICU support for the page: decode as UTF-8.
+      // No registry addon (server slots): decode as UTF-8.
     }
   }
   return windowsOemDecoder
