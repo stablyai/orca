@@ -70,10 +70,11 @@ function unconfirmedStop(response: unknown): { reason: string | null; helper: bo
     return { reason: lastError || warning || next || null, helper: false }
   }
   const pending = helpers?.filter((entry) => !isHelperStopDone(entry)) ?? []
-  if (helperStopError || pending.length > 0) {
+  // A settled worker's warning is its host saying helpers stay running (an older Orca there).
+  if (helperStopError || pending.length > 0 || warning) {
     // A helper that says why (unconfirmed) over one that can't yet (still starting).
     const reason = pending.find((entry) => entry.lastError)?.lastError
-    return { reason: helperStopError || reason || null, helper: true }
+    return { reason: helperStopError || reason || warning || null, helper: true }
   }
   return null
 }
