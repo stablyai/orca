@@ -8,6 +8,7 @@
  *     --config tests/layout-owner-playwright.config.ts --project electron-headless --workers=1
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
+import type { Page } from '@stablyai/playwright-test'
 import { createServer, type Server } from 'node:http'
 import path from 'node:path'
 import type { PublishedWorkspaceLayout } from '../../src/shared/workspace-layout/published-layout/workspace-layout-published'
@@ -122,6 +123,17 @@ async function waitForPhoneTabs(
   await expect
     .poll(() => describePhoneTabs(call, worktree), { timeout: 30_000, message })
     .toEqual(expected)
+}
+
+/** The desktop's own browser tabs in the workspace, by the url of their shown page. */
+function ownBrowserUrls(page: Page, worktreeId: string): Promise<string[]> {
+  return page.evaluate((id) => {
+    const state = window.__store!.getState()
+    return (state.browserTabsByWorktree[id] ?? []).map((tab) => {
+      const pages = state.browserPagesByWorkspace[tab.id] ?? []
+      return (pages.find((entry) => entry.id === tab.activePageId) ?? pages[0])?.url ?? tab.url
+    })
+  }, worktreeId)
 }
 
 /** A tab's row id as the phone names it: a terminal's tab, a browser's workspace, an editor's row. */
@@ -248,10 +260,11 @@ test.describe('closed-tab reopen on a server workspace', () => {
     }
   })
 
-  test('a paired desktop’s Cmd/Ctrl+Shift+T reopens a server terminal the desktop closed', async ({
+  test('a paired desktop’s Cmd/Ctrl+Shift+T reopens, newest first, a server terminal and its own browser tab; no other client takes the tab', async ({
     testRepoPath
   }, testInfo) => {
     test.setTimeout(300_000)
+    const { server, origin } = await startPageServer()
     const host = await launchHeadlessPairedRuntimeHost()
     let client: PairedElectronClient | null = null
     try {
@@ -306,7 +319,28 @@ test.describe('closed-tab reopen on a server workspace', () => {
         )
         .toBe(2)
 
-      // The desktop closes the named terminal, as its tab's close button does.
+      // The desktop's own browser tab (its page runs in this desktop's webview), closed first.
+      const ownUrl = `${origin}/own`
+      const ownTabId = await page.evaluate(
+        ({ worktreeId, url }) =>
+          window.__store!.getState().createBrowserTab(worktreeId, url, {
+            browserRuntimeEnvironmentId: null,
+            title: 'own'
+          }).id,
+        { worktreeId, url: ownUrl }
+      )
+      await expect
+        .poll(() => ownBrowserUrls(page, worktreeId), { timeout: 30_000 })
+        .toEqual([ownUrl])
+      await page.evaluate((id) => window.__store!.getState().closeBrowserTab(id), ownTabId)
+      await expect.poll(() => ownBrowserUrls(page, worktreeId), { timeout: 30_000 }).toEqual([])
+      // The CLI is not that desktop: it skips the desktop's tab, which stays for the desktop.
+      const cliReopen = await host.client.call<{ reopened: unknown }>('session.tabs.reopenClosed', {
+        worktree
+      })
+      expect(cliReopen.result.reopened).toBe(false)
+
+      // Then the desktop closes the named terminal, as its tab's close button does.
       await page.evaluate(
         ({ worktreeId }) => {
           const state = window.__store!.getState()
@@ -356,9 +390,30 @@ test.describe('closed-tab reopen on a server workspace', () => {
           { timeout: 30_000, message: 'The desktop never showed the reopened terminal' }
         )
         .toBe(true)
+
+      // The next press reopens the desktop's own tab, here, with its page.
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+T' : 'Control+Shift+T')
+      await expect
+        .poll(() => ownBrowserUrls(page, worktreeId), {
+          timeout: 30_000,
+          message: 'Cmd/Ctrl+Shift+T did not reopen the desktop’s own browser tab'
+        })
+        .toEqual([ownUrl])
+      // The server records it as this desktop's tab again, after the terminals, where it was.
+      await waitForTabs(
+        host,
+        worktreeId,
+        [...before, 'browser:|'],
+        'The server never recorded the reopened desktop tab where it was'
+      )
+      // Nothing is left: another press reopens nothing twice.
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+T' : 'Control+Shift+T')
+      await page.waitForTimeout(3_000)
+      expect(await ownBrowserUrls(page, worktreeId)).toEqual([ownUrl])
     } finally {
       await client?.dispose()
       await host.dispose()
+      server.close()
     }
   })
 })

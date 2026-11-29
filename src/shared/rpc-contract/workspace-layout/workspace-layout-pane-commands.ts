@@ -73,7 +73,8 @@ export function buildWorkspaceLayoutPaneCommands() {
     type: z.literal('closeTabs'),
     workspace,
     tabIds: z.tuple([z.string().min(1)]),
-    recordClose: z.enum(['user', 'cleanup']).optional()
+    recordClose: z.enum(['user', 'cleanup']).optional(),
+    closedPageUrl: z.string().max(8192).optional()
   })
 
   /** Use window-proposed editor IDs, rejecting collisions; placement/preview replacement follows window rules. */

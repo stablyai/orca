@@ -79,9 +79,11 @@ export function closeBrowserTabThroughLayoutOwner(
     group?.activeTabId === entry.id
       ? pickNextActiveTab(dedupeTabOrder(group.tabOrder), group.recentTabIds, entry.id, tabs)
       : (group?.activeTabId ?? null)
+  const shownPageUrl = (pages.find((page) => page.id === record.activePageId) ?? pages[0])?.url
   return closeContentTabThroughLayoutOwner(get, entry, {
     nextActiveTabId,
     recordClose: reason,
+    ...(shownPageUrl ? { closedPageUrl: shownPageUrl } : {}),
     closeHere: () => closeHere(),
     closed: () => closeHere(drawn),
     ...(landIfEmptied ? { landIfEmptied } : {})

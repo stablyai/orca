@@ -28,11 +28,20 @@ export type ClosedTabRecord = ClosedTabFields &
     | {
         kind: 'editor'
         contentType: CommandOf<'openEditorTab'>['contentType']
-        fileId: string
+        /** Absent after a workspace rename moved the file: main derives it from `file`. */
+        fileId?: string
         file?: LayoutEditorFile
         view?: LayoutEditorView
       }
-    | { kind: 'browser'; url: string; profileId?: string }
+    | {
+        kind: 'browser'
+        url: string
+        profileId?: string
+        /** The browser record's id, which a desktop's own reopen list names its tab by. */
+        browserTabId: string
+        /** A desktop's own tab: only that paired desktop reopens it, in its own window. */
+        clientView?: string
+      }
   )
 
 // The window's caps: 10 per kind, 30 in all.
@@ -57,6 +66,7 @@ function isEditorKind(kind: LayoutTab['kind']): kind is ClosedTabEditorKind {
 export function closedTabRecordOf(
   workspace: WorkspaceLayout,
   tabId: string,
+  /** The page the closing client showed, else the server's own page row. */
   browserPage?: { url: string; profileId?: string }
 ): ClosedTabRecord | null {
   const tab = workspace.tabs.find((entry) => entry.id === tabId)
@@ -80,7 +90,20 @@ export function closedTabRecordOf(
     }
   }
   if (tab.kind === 'browser') {
-    return browserPage ? { ...fields, kind: 'browser', ...browserPage } : null
+    const browserTab = workspace.browserTabs?.find((entry) => entry.id === tab.entityId)
+    const clientHost = browserTab?.clientHost
+    const clientView = clientHost?.desktopOnly ? clientHost.pairedDeviceId : undefined
+    const profileId = browserPage?.profileId ?? browserTab?.sessionProfileId ?? undefined
+    return browserPage
+      ? {
+          ...fields,
+          kind: 'browser',
+          url: browserPage.url,
+          ...(profileId ? { profileId } : {}),
+          browserTabId: tab.entityId,
+          ...(clientView ? { clientView } : {})
+        }
+      : null
   }
   if (!isEditorKind(tab.kind) || tab.isPreview) {
     return null
@@ -125,9 +148,11 @@ export class ClosedTabReopenStack {
     this.byWorkspace.set(workspaceId, kept.slice(0, MAX_PER_WORKSPACE))
   }
 
-  /** Puts back a record whose reopen failed, as newest. */
-  restore(workspaceId: string, record: ClosedTabRecord): void {
-    this.byWorkspace.set(workspaceId, [record, ...(this.byWorkspace.get(workspaceId) ?? [])])
+  /** Puts back a record whose reopen failed where it was. */
+  restore(workspaceId: string, record: ClosedTabRecord, index: number): void {
+    const stack = [...(this.byWorkspace.get(workspaceId) ?? [])]
+    stack.splice(index, 0, record)
+    this.byWorkspace.set(workspaceId, stack)
   }
 
   /** Whether the newest record is of this tab. */
@@ -135,12 +160,54 @@ export class ClosedTabReopenStack {
     return this.byWorkspace.get(workspaceId)?.[0]?.closedTabId === tabId
   }
 
-  pop(workspaceId: string): ClosedTabRecord | undefined {
-    const stack = this.byWorkspace.get(workspaceId)
-    const record = stack?.shift()
-    if (stack?.length === 0) {
+  /** The newest record `viewer` may reopen: another desktop's own tab stays for that desktop. */
+  popFor(
+    workspaceId: string,
+    viewer: string | undefined
+  ): { record: ClosedTabRecord; index: number } | undefined {
+    const stack = this.byWorkspace.get(workspaceId) ?? []
+    const index = stack.findIndex(
+      (entry) => entry.kind !== 'browser' || !entry.clientView || entry.clientView === viewer
+    )
+    if (index === -1) {
+      return undefined
+    }
+    const [record] = stack.splice(index, 1)
+    if (stack.length === 0) {
       this.byWorkspace.delete(workspaceId)
     }
+    return { record: record!, index }
+  }
+
+  /** A renamed workspace keeps its records under its new id; `rebase` moves paths with it. */
+  rename(oldWorkspaceId: string, newWorkspaceId: string, rebase: (path: string) => string): void {
+    const stack = this.byWorkspace.get(oldWorkspaceId)
+    if (!stack) {
+      return
+    }
+    this.byWorkspace.delete(oldWorkspaceId)
+    this.byWorkspace.set(
+      newWorkspaceId,
+      stack.map((record) => rebased(record, rebase))
+    )
+  }
+
+  drop(workspaceId: string): void {
+    this.byWorkspace.delete(workspaceId)
+  }
+}
+
+function rebased(record: ClosedTabRecord, rebase: (path: string) => string): ClosedTabRecord {
+  if (record.kind === 'terminal') {
+    return record.startupCwd ? { ...record, startupCwd: rebase(record.startupCwd) } : record
+  }
+  if (record.kind !== 'editor' || !record.file) {
     return record
   }
+  const filePath = rebase(record.file.filePath)
+  // The old file id names the old path; main derives the new one from the record.
+  const { fileId: _oldFileId, ...rest } = record
+  return filePath === record.file.filePath
+    ? record
+    : { ...rest, file: { ...record.file, filePath } }
 }

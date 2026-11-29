@@ -63,7 +63,12 @@ export type WindowLayoutCommand =
     }
   | { type: 'splitGroup'; tabId: string; besideGroupId: string; direction: GroupSide }
   | { type: 'setGroupRatios'; ratios: SplitRatioIntent[] }
-  | { type: 'closeTabs'; tabIds: [string]; recordClose?: 'user' | 'cleanup' }
+  | {
+      type: 'closeTabs'
+      tabIds: [string]
+      recordClose?: 'user' | 'cleanup'
+      closedPageUrl?: string
+    }
   | ({ type: 'renameTab'; tabId: string } & TabTitle)
   | {
       type: 'setTabProps'

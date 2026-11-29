@@ -44,16 +44,20 @@ function closingRecord(
   host: ClosedTabReopenHost,
   worktreeId: string,
   workspace: WorkspaceLayout,
-  tabId: string
+  tabId: string,
+  /** The page the closing window showed; a desktop's own page has no row here. */
+  closedPageUrl?: string
 ): ClosedTabRecord | null {
   const tab = workspace.tabs.find((entry) => entry.id === tabId)
-  return tab
-    ? closedTabRecordOf(
-        workspace,
-        tab.id,
-        tab.kind === 'browser' ? host.browserPageOf(worktreeId, tab.entityId) : undefined
-      )
-    : null
+  if (!tab) {
+    return null
+  }
+  const page =
+    tab.kind !== 'browser'
+      ? undefined
+      : (host.browserPageOf(worktreeId, tab.entityId) ??
+        (closedPageUrl ? { url: closedPageUrl } : undefined))
+  return closedTabRecordOf(workspace, tab.id, page)
 }
 
 /** Runs main's closeTabs and records each tab a user close took (terminal closes from any client end here). */
@@ -67,7 +71,9 @@ export async function recordingLayoutClose(
   }
   const workspace = host.layoutWorkspace(command.workspace)
   const records = workspace
-    ? command.tabIds.map((tabId) => closingRecord(host, command.workspace, workspace, tabId))
+    ? command.tabIds.map((tabId) =>
+        closingRecord(host, command.workspace, workspace, tabId, command.closedPageUrl)
+      )
     : []
   const reply = await apply()
   if (reply.ok && !reply.result.alreadyClosed) {
@@ -114,27 +120,42 @@ export async function recordingUserClose<T extends RuntimeMobileSessionTabCloseR
   return outcome
 }
 
+/** `viewer`: the paired desktop asking, which alone reopens its own browser tabs (in its window). */
 export async function reopenClosedTab(
   host: ClosedTabReopenHost,
-  worktreeSelector: string
+  worktreeSelector: string,
+  viewer?: string
 ): Promise<RuntimeSessionTabsReopenClosedResult> {
   const worktreeId = await host.resolveWorktreeId(worktreeSelector)
-  const record = host.stack.pop(worktreeId)
-  if (!record) {
+  const popped = host.stack.popFor(worktreeId, viewer)
+  if (!popped) {
     return { reopened: false }
   }
+  const { record, index } = popped
   const workspace = host.layoutWorkspace(worktreeId)
   // A closed group's tab takes main's fallback placement.
   const place =
     record.place && workspace?.groups.some((group) => group.id === record.place?.groupId)
       ? record.place
       : undefined
+  if (record.kind === 'browser' && record.clientView) {
+    // Its page runs in the asking desktop's own webview: that desktop makes it, as it made it first.
+    return {
+      reopened: 'client',
+      browser: {
+        browserTabId: record.browserTabId,
+        url: record.url,
+        ...(record.profileId ? { profileId: record.profileId } : {}),
+        ...(place ? { groupId: place.groupId, index: place.index } : {})
+      }
+    }
+  }
   let tabId: string | null
   try {
     tabId = await createFor(host, worktreeId, record, place)
   } catch (error) {
     // Nothing reopened: keep the record for the next try.
-    host.stack.restore(worktreeId, record)
+    host.stack.restore(worktreeId, record, index)
     throw error
   }
   if (!tabId) {
@@ -174,7 +195,7 @@ async function createFor(
     workspace: worktreeId,
     tabId: randomUUID(),
     contentType: record.contentType,
-    fileId: record.fileId,
+    ...(record.fileId ? { fileId: record.fileId } : {}),
     ...(record.file ? { file: record.file } : {}),
     ...(record.view ? { view: record.view } : {}),
     ...(place ? { groupId: place.groupId, index: place.index } : {})

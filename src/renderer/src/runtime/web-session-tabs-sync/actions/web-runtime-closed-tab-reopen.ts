@@ -1,6 +1,9 @@
 // Reopen on a workspace a server's frames draw: that server's main keeps the closed-tab stack and makes the tab.
 
-import type { RuntimeSessionTabsReopenClosedResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type {
+  RuntimeReopenedClientBrowserTab,
+  RuntimeSessionTabsReopenClosedResult
+} from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { useAppStore } from '../../../store/index'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
@@ -47,6 +50,11 @@ export async function reopenServerClosedTab(
     console.warn('[closed-tab-reopen] server reopen failed:', error)
     return 'none'
   }
+  const clientTab = clientBrowserTabOf(result)
+  if (clientTab) {
+    reopenOwnBrowserTab(worktreeId, clientTab)
+    return 'reopened'
+  }
   if (!isReopened(result)) {
     return 'none'
   }
@@ -74,4 +82,49 @@ function isReopened(result: unknown): result is Extract<
     'tabId' in result &&
     typeof result.tabId === 'string'
   )
+}
+
+/** This desktop's own browser tab, which its webview runs: made again here, as it was made first. */
+function reopenOwnBrowserTab(worktreeId: string, tab: RuntimeReopenedClientBrowserTab): void {
+  const state = useAppStore.getState()
+  if (state.reopenClosedBrowserTab(worktreeId, tab.browserTabId)) {
+    return
+  }
+  // This window's own list lost it (a relaunch): open its page again in its group.
+  state.createBrowserTab(worktreeId, tab.url, {
+    activate: true,
+    browserRuntimeEnvironmentId: null,
+    sessionProfileId: tab.profileId ?? null,
+    ...(tab.groupId ? { targetGroupId: tab.groupId } : {})
+  })
+}
+
+function clientBrowserTabOf(result: unknown): RuntimeReopenedClientBrowserTab | null {
+  if (
+    typeof result !== 'object' ||
+    result === null ||
+    !('reopened' in result) ||
+    result.reopened !== 'client' ||
+    !('browser' in result)
+  ) {
+    return null
+  }
+  const { browser } = result
+  return typeof browser === 'object' &&
+    browser !== null &&
+    'browserTabId' in browser &&
+    typeof browser.browserTabId === 'string' &&
+    'url' in browser &&
+    typeof browser.url === 'string'
+    ? {
+        browserTabId: browser.browserTabId,
+        url: browser.url,
+        ...('profileId' in browser && typeof browser.profileId === 'string'
+          ? { profileId: browser.profileId }
+          : {}),
+        ...('groupId' in browser && typeof browser.groupId === 'string'
+          ? { groupId: browser.groupId }
+          : {})
+      }
+    : null
 }

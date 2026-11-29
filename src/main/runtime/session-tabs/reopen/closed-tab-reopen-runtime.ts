@@ -8,6 +8,8 @@ import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-a
 import type { WorkspaceLayoutReads } from '../../terminal/surface/workspace-layout-stream'
 import { findSavedBrowserPage } from '../../browser/headless/serve-browser-tab-layout'
 import { ClosedTabReopenStack } from './closed-tab-reopen-stack'
+import { splitWorktreeId } from '../../../../shared/worktree/id'
+import { rebasePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
 import {
   recordingLayoutClose,
   recordingUserClose,
@@ -35,6 +37,26 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
       : close()
   }
 
+  /** A workspace's folder rename keeps its reopen list, with paths under the new folder. */
+  override notifyWorktreeFolderRenamed(
+    repoId: string,
+    oldWorktreeId: string,
+    newWorktreeId: string
+  ): void {
+    super.notifyWorktreeFolderRenamed(repoId, oldWorktreeId, newWorktreeId)
+    const oldRoot = splitWorktreeId(oldWorktreeId)?.worktreePath
+    const newRoot = splitWorktreeId(newWorktreeId)?.worktreePath
+    this.closedTabs.rename(oldWorktreeId, newWorktreeId, (path) =>
+      oldRoot && newRoot ? (rebasePathInsideRoot(path, oldRoot, newRoot) ?? path) : path
+    )
+  }
+
+  /** A removed workspace's reopen list goes with it. */
+  protected override notifyMobileSessionTabsRemoved(worktreeId: string): void {
+    super.notifyMobileSessionTabsRemoved(worktreeId)
+    this.closedTabs.drop(worktreeId)
+  }
+
   /** Main's closeTabs, recording the tabs a user close takes. */
   protected recordingLayoutClose(
     command: WindowLayoutCommand,
@@ -52,7 +74,7 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
     caller: ReopenCaller = {}
   ): Promise<RuntimeSessionTabsReopenClosedResult> {
     return ORCA_LAYOUT_OWNER_IS_MAIN
-      ? reopenClosedTab(this.closedTabReopenHost(caller), worktree)
+      ? reopenClosedTab(this.closedTabReopenHost(caller), worktree, caller.pairedDeviceId)
       : { reopened: false }
   }
 

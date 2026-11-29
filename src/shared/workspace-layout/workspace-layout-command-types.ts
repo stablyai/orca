@@ -78,6 +78,8 @@ export type LayoutCommand =
       dirtyTabIds?: string[]
       /** Record closed or missing terminal tabs so a later in-flight start cannot commit after a window close. */
       recordClose?: 'user' | 'cleanup'
+      /** A browser tab's shown page, which only a desktop that runs it knows; main keeps it for reopen. */
+      closedPageUrl?: string
     })
   | (On & {
       type: 'moveTab'

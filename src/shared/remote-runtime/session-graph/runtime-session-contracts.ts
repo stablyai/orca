@@ -232,10 +232,21 @@ export type RuntimeMobileSessionTabMove =
 
 export type RuntimeMobileSessionTabMoveResult = { moved: true }
 
-/** `session.tabs.reopenClosed`: the newest user-closed tab came back as `tabId`, or none was left. */
+/** `session.tabs.reopenClosed`: the newest user-closed tab came back as `tabId`, or none was left.
+ *  'client': it was the asking desktop's own browser tab, which that desktop makes again itself. */
 export type RuntimeSessionTabsReopenClosedResult =
   | { reopened: true; tabId: string }
+  | { reopened: 'client'; browser: RuntimeReopenedClientBrowserTab }
   | { reopened: false }
+
+export type RuntimeReopenedClientBrowserTab = {
+  /** The tab's old browser record id, which names it in that desktop's own reopen list. */
+  browserTabId: string
+  url: string
+  profileId?: string
+  groupId?: string
+  index?: number
+}
 
 export type RuntimeMobileSessionTabCloseResult = {
   closed: true
