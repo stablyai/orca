@@ -98,7 +98,7 @@
   [data-worker-dock-morph],
   [data-worker-dock-clip],
   [data-worker-dock-header],
-  [data-worker-dock-pill] {
+  [data-worker-dock-morph] [data-worker-dock-pill] {
     transition: none;
   }
 
