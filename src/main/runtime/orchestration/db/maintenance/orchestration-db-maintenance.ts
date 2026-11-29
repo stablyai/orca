@@ -24,6 +24,8 @@ export class OrchestrationDbMaintenance {
   private work = 0
   private checkpoints: OrchestrationCheckpointThread | undefined
   private leftoversRemoved = false
+  // This session's last prune, kept even when persisting it fails, so a failed write doesn't rescan every minute.
+  private prunedAt = Number.NEGATIVE_INFINITY
 
   constructor(
     private readonly orchestrationDb: OrchestrationDb,
@@ -141,6 +143,7 @@ export class OrchestrationDbMaintenance {
       // Recorded anyway, so a lasting failure is retried hourly, not every minute.
       console.warn('[orchestration] settled Run retention failed', error)
     }
+    this.prunedAt = Date.now()
     // Persisted so a restart does not rescan before the interval.
     this.recordPrune()
     return true
@@ -204,6 +207,9 @@ export class OrchestrationDbMaintenance {
   }
 
   private pruneIsDue(): boolean {
+    if (Date.now() - this.prunedAt < PRUNE_INTERVAL_MS) {
+      return false
+    }
     const row = this.orchestrationDb.db
       .prepare('SELECT pruned_at FROM orchestration_maintenance WHERE id = 1')
       .get()
