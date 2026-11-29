@@ -28,6 +28,7 @@
 1 src/main/runtime/session-lifecycle/projection/prune-mobile-session-tab-group-layout.ts # lookup by pane: a host tab's live terminals before pruning its layout
 1 src/main/runtime/session-lifecycle/projection/reconcile-headless-mobile-session-browser-tabs.ts # lookup by leaf: the tab holding a leaf
 1 src/main/runtime/session-tabs/layout/headless-pane-move-to-new-tab.ts # lookup by pane: the live PTY in the pane being moved
+1 src/main/runtime/session-tabs/person/teammate-workspace-frame.ts # teardown: every teammate workspace a live PTY is filed under, to end those whose share is gone
 1 src/main/runtime/session-tabs/publication/session-tabs-change-publication.ts # per list: each page is indexed within its own list (pageListOf)
 1 src/main/runtime/session-tabs/restoration/mobile-session-publication-preservation.ts # persistence: every workspace holding pages, to save them
 2 src/main/runtime/session-tabs/restoration/renderer-session-terminal-rescue.ts # lookup by tab: a renderer tab's live shell and its ownership
