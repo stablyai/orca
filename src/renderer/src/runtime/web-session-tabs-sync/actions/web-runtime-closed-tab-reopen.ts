@@ -87,7 +87,7 @@ function isReopened(result: unknown): result is Extract<
 /** This desktop's own browser tab, which its webview runs: made again here, as it was made first. */
 function reopenOwnBrowserTab(worktreeId: string, tab: RuntimeReopenedClientBrowserTab): void {
   const state = useAppStore.getState()
-  if (state.reopenClosedBrowserTab(worktreeId, tab.browserTabId)) {
+  if (state.reopenClosedBrowserTab(worktreeId, tab.browserTabId) || !tab.url) {
     return
   }
   // This window's own list lost it (a relaunch): open its page again in its group.

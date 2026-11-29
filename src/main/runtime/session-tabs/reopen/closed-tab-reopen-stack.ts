@@ -35,6 +35,7 @@ export type ClosedTabRecord = ClosedTabFields &
       }
     | {
         kind: 'browser'
+        /** Empty only for a desktop's own tab whose page the close did not carry. */
         url: string
         profileId?: string
         /** The browser record's id, which a desktop's own reopen list names its tab by. */
@@ -94,11 +95,12 @@ export function closedTabRecordOf(
     const clientHost = browserTab?.clientHost
     const clientView = clientHost?.desktopOnly ? clientHost.pairedDeviceId : undefined
     const profileId = browserPage?.profileId ?? browserTab?.sessionProfileId ?? undefined
-    return browserPage
+    // A desktop's own tab reopens from that desktop's list, so it is kept without its page too.
+    return browserPage || clientView
       ? {
           ...fields,
           kind: 'browser',
-          url: browserPage.url,
+          url: browserPage?.url ?? '',
           ...(profileId ? { profileId } : {}),
           browserTabId: tab.entityId,
           ...(clientView ? { clientView } : {})
