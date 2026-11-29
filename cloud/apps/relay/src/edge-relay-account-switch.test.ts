@@ -9,6 +9,7 @@ import {
 import {
   EDGE_CELL_ID,
   EDGE_DISPLACED_CHECK_WINDOW_MS,
+  EDGE_DISPLACED_CHECKS_PER_SECOND,
   EdgeAssignments,
   EdgeMoveBusyError,
   type EdgeRelayConfig
@@ -285,7 +286,7 @@ describe('edge sticky ask with one account (unchanged)', () => {
     const again = await edge.moveToEdge(FIRST, 0, 'us-central1')
     expect(again.assignmentEpoch).toBe(first.assignmentEpoch)
     expect(relay.pushes).toEqual([])
-    expect(statements.some((sql) => sql.includes('MAX(a.assignment_epoch)'))).toBe(false)
+    expect(statements.some((sql) => sql.includes('FROM relay_edge_host_regions r'))).toBe(false)
   })
 
   it('inside the window: one bounded read finds no other account; no push, the stored epoch', async () => {
@@ -297,7 +298,7 @@ describe('edge sticky ask with one account (unchanged)', () => {
     const again = await edge.moveToEdge(FIRST, 0, 'us-central1')
     expect(again.assignmentEpoch).toBe(first.assignmentEpoch)
     expect(relay.pushes).toEqual([])
-    expect(statements.filter((sql) => sql.includes('MAX(a.assignment_epoch)'))).toHaveLength(1)
+    expect(statements.filter((sql) => sql.includes('FROM relay_edge_host_regions r'))).toHaveLength(1)
   })
 
   it('another account whose edge row is older than this one is not a switch', async () => {
@@ -392,5 +393,41 @@ describe('edge account switch on one machine (front doors)', () => {
     const again = await edge.moveToEdge(FIRST, 0, 'us-central1', { switchable: false })
     expect(again).toMatchObject({ assignmentEpoch: first.assignmentEpoch, cellUrl: DOOR })
     expect(relay.pushes).toEqual([])
+  })
+})
+
+describe('edge account switch guards', () => {
+  it('another account that asked within a minute is live too: no reclaim (no ping-pong)', async () => {
+    const { edge, relay, advance, first } = await switchedAway()
+    await edge.moveToEdge(SECOND, 0, 'us-central1')
+    relay.pushes.length = 0
+    advance(5_000)
+    await edge.moveToEdge(FIRST, 0, 'us-central1')
+    advance(5_000)
+    const again = await edge.moveToEdge(FIRST, 0, 'us-central1')
+    expect(again.assignmentEpoch).toBe(first.assignmentEpoch)
+    expect(relay.pushes).toEqual([])
+    expect(relay.assignment?.userId).toBe(SECOND.userId)
+    advance(2 * 60_000)
+    const reclaimed = await edge.moveToEdge(FIRST, 0, 'us-central1')
+    expect(reclaimed.assignmentEpoch).toBeGreaterThan(first.assignmentEpoch)
+    expect(relay.assignment?.userId).toBe(FIRST.userId)
+  })
+
+  it('at most EDGE_DISPLACED_CHECKS_PER_SECOND checks per second per director', async () => {
+    const { edge, statements, advance } = await setup()
+    await edge.moveToEdge(FIRST, 0, 'us-central1')
+    advance(5_000)
+    statements.length = 0
+    for (let i = 0; i < EDGE_DISPLACED_CHECKS_PER_SECOND + 5; i += 1) {
+      await edge.moveToEdge(FIRST, 0, 'us-central1')
+    }
+    expect(statements.filter((sql) => sql.includes('FROM relay_edge_host_regions r'))).toHaveLength(
+      EDGE_DISPLACED_CHECKS_PER_SECOND
+    )
+    advance(1_000)
+    statements.length = 0
+    await edge.moveToEdge(FIRST, 0, 'us-central1')
+    expect(statements.filter((sql) => sql.includes('FROM relay_edge_host_regions r'))).toHaveLength(1)
   })
 })

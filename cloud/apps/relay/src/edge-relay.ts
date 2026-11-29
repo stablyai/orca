@@ -48,7 +48,15 @@ const EDGE_VERIFY_NEGATIVE_MAX = 4_096
 // when the row's own last ask is this recent: a stuck desktop re-asks within seconds, while a
 // healthy one asks at connect and at its hourly region refresh. So the common sticky ask reads
 // nothing more, and a stuck host is reclaimed at its next re-ask.
-export const EDGE_DISPLACED_CHECK_WINDOW_MS = 15 * 60_000
+export const EDGE_DISPLACED_CHECK_WINDOW_MS = 5 * 60_000
+// The check reads relay_edge_host_regions by relay_host_id, which has no index of its own, under the
+// row lock: at most this many per second per director (a reconnect storm re-asks within the
+// window), so it can never become a burst on the pool. An ask over the budget is answered as today
+// and is checked at a later re-ask; a stuck desktop re-asks within seconds.
+export const EDGE_DISPLACED_CHECKS_PER_SECOND = 10
+// Another account that asked this recently is live on the same machine too: taking the object back
+// would only have it take it back at its next ask (each wiping the other's devices). Answer as today.
+export const EDGE_DISPLACER_LIVE_MS = 60_000
 
 export type EdgeRelayConfig = {
   cellUrl: string
@@ -1245,6 +1253,8 @@ export class EdgeAssignments {
   // Undefined otherwise, and outside EDGE_DISPLACED_CHECK_WINDOW_MS unless `always` (no read at all).
   // relay_assignments has no host-id index; relay_edge_host_regions holds a row for every host
   // moved onto the edge (and is small), as verifyOnEdge reads it, and the join is by primary key.
+  private displacedChecks = { second: -1, used: 0 }
+
   private async displacedBy(
     transaction: RelayDatabase,
     identity: Identity,
@@ -1253,19 +1263,33 @@ export class EdgeAssignments {
     always = false
   ): Promise<number | undefined> {
     if (!this.admin) { return undefined }
-    if (!always && now - integer(row, 'last_activity_at') > EDGE_DISPLACED_CHECK_WINDOW_MS) { return undefined }
+    if (!always) {
+      if (now - integer(row, 'last_activity_at') > EDGE_DISPLACED_CHECK_WINDOW_MS) { return undefined }
+      const second = Math.floor(now / 1000)
+      if (this.displacedChecks.second !== second) { this.displacedChecks = { second, used: 0 } }
+      if (this.displacedChecks.used >= EDGE_DISPLACED_CHECKS_PER_SECOND) { return undefined }
+      this.displacedChecks.used += 1
+    }
+    // The other account's pending (pushed, maybe uncommitted) epoch counts too: the edge may hold it.
     const newest = (
       await transaction.query(
-        `SELECT MAX(a.assignment_epoch) AS assignment_epoch FROM relay_edge_host_regions r
+        `SELECT CASE WHEN r.pending_epoch IS NOT NULL AND r.pending_epoch > a.assignment_epoch
+                     THEN r.pending_epoch ELSE a.assignment_epoch END AS assignment_epoch,
+                a.last_activity_at AS last_activity_at
+         FROM relay_edge_host_regions r
          JOIN relay_assignments a ON a.user_id = r.user_id AND a.relay_host_id = r.relay_host_id
-         WHERE r.relay_host_id = ? AND r.user_id <> ? AND a.cell_id = ?`,
+         WHERE r.relay_host_id = ? AND r.user_id <> ? AND a.cell_id = ?
+         ORDER BY 1 DESC LIMIT 1`,
         [identity.relayHostId, identity.userId, EDGE_CELL_ID]
       )
     )[0]
     if (!newest || newest.assignment_epoch === null || newest.assignment_epoch === undefined) { return undefined }
     const epoch = integer(newest, 'assignment_epoch')
-    return epoch > integer(row, 'assignment_epoch') ? epoch : undefined
+    if (epoch <= integer(row, 'assignment_epoch')) { return undefined }
+    if (now - integer(newest, 'last_activity_at') < EDGE_DISPLACER_LIVE_MS) { return undefined }
+    return epoch
   }
+
 
   // Takes the edge object back for this account (displacedBy), as the edge-native director does
   // for an ask from another account: a strictly newer epoch, and the object's host data void. The
