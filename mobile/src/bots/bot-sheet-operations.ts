@@ -33,7 +33,7 @@ export const botAvatarUpload = bindDeferredRpcOperation(
   })
 )
 
-/** Its folder, soul and memory stay: the phone never sends deleteFolder, as the desktop never does. */
+/** Its folder, soul and memory stay unless the owner ticks Also delete its folder (`deleteFolder`). */
 export const botDelete = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'bots.delete',

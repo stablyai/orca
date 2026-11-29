@@ -14,6 +14,7 @@ import { triggerError, triggerMediumImpact } from '../platform/haptics/haptics'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { botAvatarUpload, botDelete, botUpdate } from './bot-sheet-operations'
 import { MobileBotSettingsOffline } from './MobileBotSettingsOffline'
+import { MobileBotDeleteFolderOption, deleteBotMessage } from './MobileBotDeleteFolderOption'
 import { phoneAccessHost } from './bot-access-request-copy'
 import type { BotAccessRequests } from './use-bot-access-requests'
 import type { RouteBot } from './use-route-bot'
@@ -79,6 +80,7 @@ export function MobileBotSettingsTab(props: {
   const locked = saving || !props.online
   const offlineBanner = <MobileBotSettingsOffline hostName={props.hostName} client={props.client} />
   const [deleting, setDeleting] = useState(false)
+  const [deleteFolder, setDeleteFolder] = useState(false)
   const [page, setPage] = useState(typeof props.initialPage === 'string' ? props.initialPage : null)
   const closePage = () => setPage(null)
   useBackClaim(
@@ -192,22 +194,40 @@ export function MobileBotSettingsTab(props: {
     triggerMediumImpact()
     try {
       botDelete.interpret(
-        await botDelete.request(client, { botId: bot.id }, { failWhenDisconnected: true })
+        await botDelete.request(
+          client,
+          { botId: bot.id, ...(deleteFolder ? { deleteFolder: true } : {}) },
+          { failWhenDisconnected: true }
+        )
       )
       props.home.onDeleted()
     } catch (error) {
       triggerError()
+      const code = error instanceof Error ? error.message : null
+      // The host drops the bot's record last, so a refused or failed folder removal leaves the bot listed.
       props.showToast(
         isHostNotConnectedError(error)
           ? errorMessage(error)
-          : error instanceof Error && error.message === UNSAVED_DRAFTS_REMOVAL_REFUSAL
+          : code === UNSAVED_DRAFTS_REMOVAL_REFUSAL
             ? t(
                 'bots.settings.deleteUnsavedDrafts',
                 'Its folder has unsaved editor changes. Save or close them on {{host}}, then delete again.',
                 { host: props.hostName }
               )
-            : t('bots.settings.deleteFailed', 'Something went wrong. Try again.'),
-        1800
+            : deleteFolder && code === 'bot_folder_not_owned'
+              ? t(
+                  'bots.settings.deleteFolderNotOwned',
+                  "Its folder on {{host}} belongs to another bot, so {{name}} wasn't deleted. Delete it without its folder.",
+                  { name: bot.name, host: props.hostName }
+                )
+              : deleteFolder
+                ? t(
+                    'bots.settings.deleteFolderFailed',
+                    "Couldn't delete {{name}} with its folder, so it's still here. Try again, or delete it without its folder.",
+                    { name: bot.name }
+                  )
+                : t('bots.settings.deleteFailed', 'Something went wrong. Try again.'),
+        deleteFolder ? 3000 : 1800
       )
     } finally {
       setSaving(false)
@@ -224,19 +244,8 @@ export function MobileBotSettingsTab(props: {
       return (
         <ConfirmContent
           title={t('bots.settings.deleteTitle', 'Delete {{name}}?', { name: bot.name })}
-          message={
-            props.home.folderPath
-              ? t(
-                  'bots.settings.deleteDetail',
-                  'Its folder stays at {{path}}, with its soul and memory.',
-                  { path: props.home.folderPath }
-                )
-              : t(
-                  'bots.settings.deleteDetailNoPath',
-                  'Its folder stays on {{host}}, with its soul and memory.',
-                  { host: props.hostName }
-                )
-          }
+          message={deleteBotMessage(t, deleteFolder, props.home.folderPath, props.hostName)}
+          details={<MobileBotDeleteFolderOption on={deleteFolder} onChange={setDeleteFolder} />}
           confirmLabel={t('bots.settings.deleteConfirm', 'Delete bot')}
           destructive
           onCancel={() => setDeleting(false)}
@@ -335,7 +344,10 @@ export function MobileBotSettingsTab(props: {
         setNotification={(key, on) =>
           void save({ notifications: { ...bot.notifications, [key]: on } })
         }
-        onDelete={() => setDeleting(true)}
+        onDelete={() => {
+          setDeleteFolder(false)
+          setDeleting(true)
+        }}
         rows={features.flatMap((feature) => feature.rows)}
         header={
           <>

@@ -270,8 +270,8 @@ export class ComposioBots extends ComposioKeyAccess {
 
   /** Cleans up deleted bots still listed; at startup, after a key is saved, and on each sweep. */
   async drainCleanup(): Promise<void> {
-    const key = await this.deps.keys.read()
-    if (key && (await this.keyState()) === 'ok' && this.cleanup.pending().length > 0) {
+    // keyState, not a bare read: an unreadable key store must not fail the delete that called this.
+    if ((await this.keyState()) === 'ok' && this.cleanup.pending().length > 0) {
       const live = this.deps.botExists ?? ((botId) => this.deps.botIds().includes(botId))
       await this.withKey((api, credential) => this.cleanup.drain(api, credential.key, live)).catch(
         (error: unknown) => console.warn('[composio] cleaning up deleted bots failed', error)

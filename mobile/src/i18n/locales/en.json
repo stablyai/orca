@@ -5798,7 +5798,13 @@
       "memoryFiles_other": "{{count}} files",
       "none": "None",
       "readFailed": "Couldn’t load",
-      "usingChatDefault": "Using your chat default."
+      "usingChatDefault": "Using your chat default.",
+      "deleteFolder": "Also delete its folder",
+      "deleteFolderWarning": "This can't be undone.",
+      "deleteFolderNotOwned": "Its folder on {{host}} belongs to another bot, so {{name}} wasn't deleted. Delete it without its folder.",
+      "deleteFolderFailed": "Couldn't delete {{name}} with its folder, so it's still here. Try again, or delete it without its folder.",
+      "deleteDetailWithFolder": "Its folder at {{path}} on {{host}} is deleted too, with its soul, memory and skills.",
+      "deleteDetailWithFolderNoPath": "Its folder on {{host}} is deleted too, with its soul, memory and skills."
     },
     "saveFailed": "Couldn’t save",
     "sheet": {

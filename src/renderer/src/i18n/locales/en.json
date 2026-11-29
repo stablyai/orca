@@ -28291,7 +28291,15 @@
       "waitingCount": "Waiting on {{count}} events",
       "settings": "Bot settings…",
       "disconnected": "Disconnected",
-      "runsOn": "Runs on {{host}}"
+      "runsOn": "Runs on {{host}}",
+      "deleteFolder": "Also delete its folder",
+      "deleteFolderWarning": "This can't be undone.",
+      "deleteFolderNotOwned": "{{path}} belongs to another bot, so {{name}} wasn't deleted. Delete it without its folder.",
+      "deleteFolderFailed": "Couldn't delete {{name}} with its folder, so it's still here. Try again, or delete it without its folder.",
+      "deleteDescriptionWithFolderOnHost": "Its folder at {{path}} on {{host}} is deleted too, with its soul, memory and skills.",
+      "deleteDescriptionWithFolder": "Its folder at {{path}} is deleted too, with its soul, memory and skills.",
+      "deleteDescriptionOnHost": "Its folder stays at {{path}} on {{host}}, with its soul and memory.",
+      "deleteFolderNotOwnedOnHost": "{{path}} on {{host}} belongs to another bot, so {{name}} wasn't deleted. Delete it without its folder."
     },
     "new": {
       "agentClaude": "Claude Code",
