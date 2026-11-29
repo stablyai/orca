@@ -204,7 +204,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
     !!activeHandle &&
     terminals.some((terminal) => terminal.handle !== activeHandle) &&
     !showNativeChat
-  const terminalSplitActive = !showNativeChat && visibleTerminalHandles.length === 2
+  const terminalSplitActive = !showNativeChat && visibleTerminalHandles.length > 1
   const toggleTerminalSplit = useCallback(() => {
     if (terminalSplitActive) {
       setSplitTerminalHandles(null)

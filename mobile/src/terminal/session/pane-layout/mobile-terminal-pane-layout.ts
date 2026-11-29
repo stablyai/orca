@@ -1,5 +1,6 @@
 import type { TerminalSplitLayout } from '../../../storage/preferences'
 import type { TerminalFrame } from '../../webview/terminal-webview-messages'
+import { getResponsiveLayoutMetrics } from '../../../layout/responsive-layout-metrics'
 
 export type TerminalPaneViewport = {
   terminalFrameRef: { current: TerminalFrame | null }
@@ -20,16 +21,21 @@ export function terminalPaneViewport(states: Map<string, TerminalPaneViewport>, 
   return state
 }
 
+/** `showAll` is a window wide enough for a grid: every open terminal of the session is a pane. */
 export function resolveTerminalPaneHandles(
   active: string | null,
   pair: readonly string[] | null,
-  available: readonly string[]
+  available: readonly string[],
+  showAll = false
 ): string[] {
   if (!active) {
     return []
   }
   if (!pair) {
     return [active]
+  }
+  if (showAll) {
+    return available.includes(active) ? [...available] : [active, ...available]
   }
   const surviving = pair.filter((handle) => available.includes(handle))
   if (surviving.includes(active)) {
@@ -79,42 +85,80 @@ export function withReplacedTerminalHandles(
 }
 
 const SPLIT_ROW_MIN_WIDTH = 600
+// Narrowest a pane gets before the row drops a column; half the width two readable panes share.
+const PANE_MIN_WIDTH = SPLIT_ROW_MIN_WIDTH / 2
 
 /** A window this narrow (a phone held upright) only splits into rows; columns of it are too narrow to read. */
 export function windowFitsSideBySide(windowWidth: number): boolean {
   return windowWidth >= SPLIT_ROW_MIN_WIDTH
 }
 
-export function terminalPaneDirection(
+/** More than a pair only on a tablet canvas, so a landscape phone keeps its two-pane split. */
+export function windowShowsPaneGrid(window: { width: number; height: number }): boolean {
+  return getResponsiveLayoutMetrics(window.width, window.height).isWideLayout
+}
+
+function terminalPaneColumns(
+  count: number,
+  frame: TerminalFrame,
+  layout: TerminalSplitLayout,
+  window: { width: number; height: number }
+): number {
+  if (count < 2 || layout === 'stacked') {
+    return 1
+  }
+  if (count === 2) {
+    if (layout === 'side-by-side') {
+      return windowFitsSideBySide(window.width) ? 2 : 1
+    }
+    // The pair keeps the shape rule it always had.
+    return frame.width >= SPLIT_ROW_MIN_WIDTH && frame.width > frame.height ? 2 : 1
+  }
+  if (!windowShowsPaneGrid(window)) {
+    return 1
+  }
+  const fitted = Math.max(1, Math.floor(frame.width / PANE_MIN_WIDTH))
+  return layout === 'side-by-side'
+    ? Math.min(count, fitted)
+    : Math.min(Math.ceil(Math.sqrt(count)), fitted)
+}
+
+/** A pane's share of the pane frame, as fractions; a short last row stretches to leave no holes. */
+export type TerminalPaneRect = { top: number; left: number; width: number; height: number }
+
+export function terminalPaneRect(
+  index: number,
+  count: number,
   frame: TerminalFrame,
   layout: TerminalSplitLayout = 'auto',
-  windowWidth = frame.width
-): 'row' | 'column' {
-  // Side by side keeps columns beside an open sidebar, but not in a window too narrow to offer it.
-  if (layout === 'side-by-side') {
-    return windowFitsSideBySide(windowWidth) ? 'row' : 'column'
+  window = frame
+): TerminalPaneRect {
+  const columns = Math.min(terminalPaneColumns(count, frame, layout, window), count)
+  const rows = Math.max(1, Math.ceil(count / columns))
+  const row = Math.min(Math.floor(index / columns), rows - 1)
+  const inRow = row === rows - 1 ? count - row * columns : columns
+  return {
+    top: row / rows,
+    left: (index % columns) / inRow,
+    width: 1 / inRow,
+    height: 1 / rows
   }
-  if (layout === 'stacked') {
-    return 'column'
-  }
-  return frame.width >= SPLIT_ROW_MIN_WIDTH && frame.width > frame.height ? 'row' : 'column'
 }
 
 export function keepsTerminalPaneVisible(handle: string, visible: readonly string[] = []): boolean {
-  return visible.length === 2 && visible.includes(handle)
+  return visible.length > 1 && visible.includes(handle)
 }
 
 export function terminalPaneKeyboardLayout(
   frame: TerminalFrame,
-  direction: 'row' | 'column',
-  index: number,
+  rect: TerminalPaneRect,
   keyboardInset: number
 ) {
-  const originalHeight = direction === 'column' ? frame.height / 2 : frame.height
   const remainingHeight = Math.max(0, frame.height - Math.max(0, keyboardInset))
-  const height = direction === 'column' ? remainingHeight / 2 : remainingHeight
+  const originalHeight = frame.height * rect.height
+  const height = remainingHeight * rect.height
   return {
-    top: direction === 'column' ? index * height : 0,
+    top: remainingHeight * rect.top,
     height,
     originalHeight,
     occlusion: originalHeight - height

@@ -4,7 +4,7 @@ import { AppState, StyleSheet, View, Text, Pressable } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { ParsedFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
-import { terminalPaneKeyboardLayout } from './mobile-terminal-pane-layout'
+import { terminalPaneKeyboardLayout, type TerminalPaneRect } from './mobile-terminal-pane-layout'
 import { spacing, typography, pressedStyle } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import type { TerminalFrame, TerminalHostSettings } from '../../webview/terminal-webview-messages'
@@ -25,8 +25,7 @@ type TerminalPaneViewProps = {
   handle: string
   active: boolean
   visible?: boolean
-  splitIndex?: number
-  splitDirection?: 'row' | 'column'
+  splitRect?: TerminalPaneRect
   splitFrame?: TerminalFrame
   keyboardInset?: number
   title?: string
@@ -61,8 +60,7 @@ export function TerminalPaneView({
   handle,
   active,
   visible = active,
-  splitIndex,
-  splitDirection = 'row',
+  splitRect,
   splitFrame,
   keyboardInset = 0,
   title,
@@ -123,8 +121,8 @@ export function TerminalPaneView({
 
   const [headingHeight, setHeadingHeight] = useState(PANE_HEADING_HEIGHT)
   const splitLayout =
-    splitIndex !== undefined && splitFrame && splitFrame.height > 0
-      ? terminalPaneKeyboardLayout(splitFrame, splitDirection, splitIndex, keyboardInset)
+    splitRect && splitFrame && splitFrame.height > 0
+      ? terminalPaneKeyboardLayout(splitFrame, splitRect, keyboardInset)
       : null
 
   return (
@@ -133,15 +131,19 @@ export function TerminalPaneView({
       pointerEvents={visible ? 'auto' : 'none'}
       style={[
         styles.terminalPane,
-        splitIndex !== undefined &&
-          (splitDirection === 'row'
-            ? { width: '50%', left: splitIndex === 0 ? '0%' : '50%', right: undefined }
-            : { height: '50%', top: splitIndex === 0 ? '0%' : '50%', bottom: undefined }),
+        splitRect && {
+          top: `${splitRect.top * 100}%`,
+          left: `${splitRect.left * 100}%`,
+          width: `${splitRect.width * 100}%`,
+          height: `${splitRect.height * 100}%`,
+          right: undefined,
+          bottom: undefined
+        },
         splitLayout && { top: splitLayout.top, height: splitLayout.height, bottom: undefined },
         !visible && styles.terminalPaneHidden
       ]}
     >
-      {splitIndex !== undefined && (
+      {splitRect !== undefined && (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={

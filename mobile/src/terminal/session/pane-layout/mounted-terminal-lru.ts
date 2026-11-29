@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 
-// Each mounted terminal holds an xterm buffer; three covers a split pair plus the last one left.
+// Each mounted terminal holds an xterm buffer; three covers a visible grid plus the last one left.
 const MOUNTED_TERMINAL_LIMIT = 3
 
 /** Visible terminals, then the most recently visible others, up to the limit; the rest unmount. */

@@ -55,7 +55,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       activeSessionTabTypeRef.current = 'terminal'
       setActiveSessionTabId(matchingTab?.id ?? null)
       const visible = visibleTerminalHandlesRef?.current
-      if (visible?.length === 2 && !visible.includes(handle)) {
+      if ((visible?.length ?? 0) > 1 && !visible?.includes(handle)) {
         const pair = [handle, visible[0]]
         visibleTerminalHandlesRef.current = pair
         setSplitTerminalHandles(pair)

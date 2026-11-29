@@ -1,12 +1,13 @@
 import {
   terminalPaneViewport,
   resolveTerminalPaneHandles,
+  windowShowsPaneGrid,
   type TerminalPaneViewport
 } from './pane-layout/mobile-terminal-pane-layout'
 import type { PendingSessionSelection } from '../../session/tabs/pending-session-selection'
 import { useState, useRef, useCallback } from 'react'
 import type { TerminalFrame } from '../webview/terminal-webview-messages'
-import type { Keyboard } from 'react-native'
+import { useWindowDimensions, type Keyboard } from 'react-native'
 import type { MobileTextInputHandle } from '../../platform/text-input/text-input-handle'
 import { useFocusEffect } from 'expo-router'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -62,10 +63,12 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
     []
   )
   const [splitTerminalHandles, setSplitTerminalHandles] = useState<readonly string[] | null>(null)
+  const window = useWindowDimensions()
   const visibleTerminalHandles = resolveTerminalPaneHandles(
     activeHandle,
     splitTerminalHandles,
-    terminals.map((terminal) => terminal.handle)
+    terminals.map((terminal) => terminal.handle),
+    windowShowsPaneGrid(window)
   )
   // The controller publishes the committed list, once native chat has had its say.
   const visibleTerminalHandlesRef = useRef<readonly string[]>(visibleTerminalHandles)
