@@ -388,9 +388,9 @@ describe('sent replies keep no record of the message they answered', () => {
     })
     const sent = vi.mocked(transport.send).mock.calls[0]![0]
     expect(storedKeys().filter((key) => key.startsWith('orca.nativeChat.reply'))).toEqual([
-      'orca.nativeChat.replyTargets.v1'
+      'orca.nativeChat.replyTargets.v2'
     ])
-    expect(localStorage.getItem('orca.nativeChat.replyTargets.v1')).not.toContain(target.messageId)
+    expect(localStorage.getItem('orca.nativeChat.replyTargets.v2')).not.toContain(target.messageId)
     expect(nativeChatReplyTargetFromSentText(sent).target).toMatchObject({
       messageId: '',
       excerpt: target.excerpt
@@ -430,7 +430,7 @@ describe('sent replies keep no record of the message they answered', () => {
     })
     expect(readNativeChatReplyTarget('pane:unsent')?.messageId).toBe('m-original')
     expect(storedKeys().filter((key) => key.startsWith('orca.nativeChat.reply'))).toEqual([
-      'orca.nativeChat.replyTargets.v1'
+      'orca.nativeChat.replyTargets.v2'
     ])
   })
 })

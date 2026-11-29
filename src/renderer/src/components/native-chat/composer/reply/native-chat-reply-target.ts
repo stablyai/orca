@@ -27,8 +27,12 @@ export type NativeChatReplyTarget = {
 
 /** Scopes remembered at once; older targets are dropped first. */
 export const NATIVE_CHAT_REPLY_TARGETS_MAX = 30
-const STORAGE_KEY = 'orca.nativeChat.replyTargets.v1'
-/** Records of which message each sent reply answered, from builds that linked a restored reply. */
+/** v2 names a message only for a Reply the user picked; a quote rebuilt from sent text names none. */
+const STORAGE_KEY = 'orca.nativeChat.replyTargets.v2'
+/** Builds that linked a restored reply saved it under v1 with the message it was matched to, or an
+ *  ambiguity marker, indistinguishable from a picked Reply. Its replies load as quotes only. */
+const LEGACY_STORAGE_KEY = 'orca.nativeChat.replyTargets.v1'
+/** Records of which message each sent reply answered, from those same builds. */
 const RETIRED_STORAGE_KEYS = ['orca.nativeChat.replySources.v1', 'orca.nativeChat.replySources.v2']
 
 const targets = new Map<string, NativeChatReplyTarget>()
@@ -76,28 +80,41 @@ function load(): void {
     for (const key of RETIRED_STORAGE_KEYS) {
       globalThis.localStorage?.removeItem(key)
     }
-    const raw = globalThis.localStorage?.getItem(STORAGE_KEY)
-    const entries: unknown = raw ? JSON.parse(raw) : []
-    if (!Array.isArray(entries)) {
-      return
-    }
-    for (const entry of entries) {
-      if (Array.isArray(entry) && typeof entry[0] === 'string' && isTarget(entry[1])) {
-        const [scopeKey, target] = entry
-        targets.set(scopeKey, {
-          ...target,
-          // By characters, as excerpts are cut, so a reload never splits one.
-          excerpt: Array.from(target.excerpt).slice(0, NATIVE_CHAT_REPLY_EXCERPT_MAX).join('')
-        })
-        // Tracked like a reply picked this session, so deleting its chat still fences a pending send.
-        custody.set(scopeKey, custody.get(scopeKey) ?? 0)
-        if (target.owner) {
-          custodyOwners.set(scopeKey, target.owner)
-        }
-      }
+    // Older entries first, so the current format wins for a chat saved in both.
+    const legacy = globalThis.localStorage?.getItem(LEGACY_STORAGE_KEY)
+    loadEntries(legacy, true)
+    loadEntries(globalThis.localStorage?.getItem(STORAGE_KEY), false)
+    if (legacy !== null && legacy !== undefined) {
+      globalThis.localStorage?.removeItem(LEGACY_STORAGE_KEY)
+      save()
     }
   } catch {
     // Unreadable or blocked storage only costs the remembered strip, never the draft.
+  }
+}
+
+/** `quoteOnly`: entries from a build whose saved ids can't be trusted keep their quote, no message. */
+function loadEntries(raw: string | null | undefined, quoteOnly: boolean): void {
+  const entries: unknown = raw ? JSON.parse(raw) : []
+  if (!Array.isArray(entries)) {
+    return
+  }
+  for (const entry of entries) {
+    if (!Array.isArray(entry) || typeof entry[0] !== 'string' || !isTarget(entry[1])) {
+      continue
+    }
+    const [scopeKey, target] = entry
+    targets.set(scopeKey, {
+      ...target,
+      ...(quoteOnly ? { messageId: '' } : {}),
+      // By characters, as excerpts are cut, so a reload never splits one.
+      excerpt: Array.from(target.excerpt).slice(0, NATIVE_CHAT_REPLY_EXCERPT_MAX).join('')
+    })
+    // Tracked like a reply picked this session, so deleting its chat still fences a pending send.
+    custody.set(scopeKey, custody.get(scopeKey) ?? 0)
+    if (target.owner) {
+      custodyOwners.set(scopeKey, target.owner)
+    }
   }
 }
 
