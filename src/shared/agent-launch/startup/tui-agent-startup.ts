@@ -19,6 +19,7 @@ import type { SessionOptionValue } from '../../native-chat/input/native-chat-ses
 import { resolveAgentLaunchCommand } from './tui-agent-launch-command'
 import { argvPromptSeparator } from './argv-prompt-separator'
 import { appliedSessionOptionProps, buildFlagPromptStartupPlan } from './flag-prompt-startup'
+import { quotePowerShellNativeStartupPrompt } from '../../shell/launch/powershell-native-argument'
 
 export type AgentStartupPlan = {
   agent: TuiAgent
@@ -106,7 +107,10 @@ export function buildAgentStartupPlan(args: {
     }
   }
 
-  const quotedPrompt = quoteStartupArg(trimmedPrompt, shell)
+  const quotedPrompt =
+    agent === 'san' && shell === 'powershell' && /[\r\n]/.test(trimmedPrompt)
+      ? quotePowerShellNativeStartupPrompt(trimmedPrompt)
+      : quoteStartupArg(trimmedPrompt, shell)
 
   if (config.promptInjectionMode === 'argv') {
     if (shell === 'cmd' && /[\r\n]/.test(trimmedPrompt)) {

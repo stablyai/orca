@@ -108,16 +108,19 @@ const POWERSHELLS = [
   }
 ]
 
-describe.each(POWERSHELLS)('San startup under $name', ({ powershell, prelude, available }) => {
-  it.skipIf(!available)('passes the full multiline prompt to a native executable', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'orca-san-startup-'))
+describe.each(POWERSHELLS)('agent startup under $name', ({ powershell, prelude, available }) => {
+  it.skipIf(!available).each([
+    ['san', 'Review "this" & that\r\nTreat $HOME, %PATH%, ` and | as text'],
+    ['san', '--help'],
+    ['devin', 'Reply OK']
+  ] as const)('passes the %s prompt intact: %j', async (agent, prompt) => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-agent-startup-'))
     try {
-      const prompt = 'Review "this" & that\r\nTreat $HOME, %PATH%, ` and | as text'
       const argv = await captureNativeArgv(root, powershell, (native) => {
         const plan = buildAgentStartupPlan({
-          agent: 'san',
+          agent,
           prompt,
-          cmdOverrides: { san: native },
+          cmdOverrides: { [agent]: native },
           platform: 'win32',
           shell: 'powershell'
         })

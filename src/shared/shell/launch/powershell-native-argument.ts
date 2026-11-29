@@ -37,3 +37,16 @@ export function quotePowerShellNativeArgument(value: string): string {
   // PowerShell 5.1 drops unescaped embedded quotes when constructing native argv (e.g. wsl.exe).
   return quotePowerShellLiteral(value.replace(/(\\*)"/g, '$1$1\\"'))
 }
+
+/** A single native executable argument in either Windows PowerShell or pwsh, without a shell bootstrap. */
+export function quotePowerShellNativeStartupPrompt(value: string): string {
+  const literal = quotePowerShellLiteral(value)
+  if (!/["\\]/.test(value)) {
+    return literal
+  }
+  const windowsPowerShellLiteral = quotePowerShellLiteral(
+    `"${value.replace(/(\\*)"/g, '$1$1""').replace(/(\\+)$/, '$1$1')}"`
+  )
+  const legacyPwshLiteral = quotePowerShellNativeArgument(value)
+  return `$(if ($PSVersionTable.PSVersion.Major -lt 6) { ${windowsPowerShellLiteral} } elseif ((Get-Variable -Name PSNativeCommandArgumentPassing -ValueOnly -ErrorAction SilentlyContinue) -notin @('Standard', 'Windows')) { ${legacyPwshLiteral} } else { ${literal} })`
+}
