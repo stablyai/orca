@@ -6118,7 +6118,7 @@
             "cursor": {
               "expired": {
                 "label": "Connexion expirée",
-                "message": "Exécutez cursor-agent login dans un terminal sur l'ordinateur qui exécute Orca, puis réessayez."
+                "message": "Exécutez cursor-agent login dans un terminal sur l'ordinateur qui exécute Kairo, puis réessayez."
               }
             },
             "usage": {
@@ -6129,8 +6129,8 @@
             "7ad719c4bf": "Limité",
             "e740f92596": "Échec de l'actualisation",
             "2c35eca8d4": "Impossible de récupérer l'utilisation",
-            "d1b7f509ac": "Exécutez grok dans un terminal sur l'ordinateur qui fait tourner Orca et attendez son démarrage. Si demandé, terminez la connexion, puis réessayez l'utilisation. Inutile d'envoyer un message.",
-            "a37e8c15d4": "Exécutez kimi dans un terminal sur l'ordinateur qui fait tourner Orca et attendez son démarrage, puis réessayez l'utilisation.",
+            "d1b7f509ac": "Exécutez grok dans un terminal sur l'ordinateur qui fait tourner Kairo et attendez son démarrage. Si demandé, terminez la connexion, puis réessayez l'utilisation. Inutile d'envoyer un message.",
+            "a37e8c15d4": "Exécutez kimi dans un terminal sur l'ordinateur qui fait tourner Kairo et attendez son démarrage, puis réessayez l'utilisation.",
             "3d3c9c0c1f": "L'utilisation de Claude s'actualisera une fois que le terminal Claude actif aura renouvelé ses identifiants.",
             "42fdd4da1d": "La connexion Claude est en cours d'actualisation. Des sessions d'agent sont peut-être encore connectées.",
             "c06c1d215d": "L'utilisation de Claude n'a pas pu être actualisée car la requête réseau a échoué.",
@@ -7139,9 +7139,9 @@
       "reading": "Découverte de votre configuration…",
       "read": "Découverte de votre configuration",
       "namesMore": "{{names}} et {{count}} de plus",
-      "projectsReading": "Projets : examen de ce que vous avez dans Orca…",
+      "projectsReading": "Projets : examen de ce que vous avez dans Kairo…",
       "projectsDone": "Vos projets examinés",
-      "projectsNone": "Aucun projet dans Orca pour l’instant",
+      "projectsNone": "Aucun projet dans Kairo pour l’instant",
       "projectsOne": "1 projet trouvé : {{names}}",
       "projectsMany": "{{count}} projets trouvés : {{names}}",
       "githubReading": "GitHub : lecture de vos PR ouvertes…",
@@ -7309,7 +7309,7 @@
         "unsupported": "Cette app n’est pas encore prise en charge.",
         "unavailable": "Impossible de joindre cette app. Vérifiez l’adresse, puis réessayez.",
         "noTool": "Ce bot n’a plus cet outil.",
-        "desktopOnly": "Connectez-vous depuis Orca sur {{host}}.",
+        "desktopOnly": "Connectez-vous depuis Kairo sur {{host}}.",
         "denied": "L’accès n’a pas été autorisé.",
         "expired": "La connexion a expiré. Réessayez.",
         "couldNotSignIn": "Connexion impossible. Réessayez."
@@ -7498,7 +7498,7 @@
     "failures": {
       "lookUnfinished": "Le dernier tour d’horizon ne s’est pas terminé.",
       "lookTimedOut": "Le dernier tour d’horizon a été arrêté après {{minutes}} min.",
-      "lookInterrupted": "Orca s’est arrêté pendant le dernier tour d’horizon.",
+      "lookInterrupted": "Kairo s’est arrêté pendant le dernier tour d’horizon.",
       "lookCouldNotStart": "Le dernier tour d’horizon n’a pas pu démarrer.",
       "lookAsleep": "Le dernier tour d’horizon a été manqué car cet ordinateur était en veille.",
       "tidyUpUnfinished": "Le dernier rangement ne s’est pas terminé.",
@@ -7507,11 +7507,11 @@
       "tidyUpAsleep": "Le dernier rangement a été manqué car cet ordinateur était en veille.",
       "tidyUpUnreadChats": "Le dernier rangement n’a pas pu lire ses discussions, il n’a donc pas eu lieu.",
       "tidyUpNoDraft": "Le dernier rangement n’a pas répondu avec un nouveau MEMORY.md.",
-      "tidyUpNoOps": "La réponse du dernier rangement n’était pas une liste de modifications lisible par Orca.",
-      "tidyUpAllSkipped": "Orca a ignoré toutes les modifications demandées par le dernier rangement, rien n’a donc changé. ({{detail}})",
+      "tidyUpNoOps": "La réponse du dernier rangement n’était pas une liste de modifications lisible par Kairo.",
+      "tidyUpAllSkipped": "Kairo a ignoré toutes les modifications demandées par le dernier rangement, rien n’a donc changé. ({{detail}})",
       "tidyUpNotListLines": "Le dernier rangement n’a pas eu lieu : MEMORY.md contient plus de quelques lignes qui ne sont pas des lignes de liste, et le rangement ne lit que les lignes de liste.",
-      "tidyUpMovedOnly": "Le dernier rangement a déplacé des lignes d’état vers memory/journal/, mais Orca n’a pas pu utiliser le reste de sa réponse. ({{detail}})",
-      "tidyUpBadTopic": "Le dernier rangement a nommé un fichier de sujet qu’Orca ne peut pas écrire, rien n’a donc changé.",
+      "tidyUpMovedOnly": "Le dernier rangement a déplacé des lignes d’état vers memory/journal/, mais Kairo n’a pas pu utiliser le reste de sa réponse. ({{detail}})",
+      "tidyUpBadTopic": "Le dernier rangement a nommé un fichier de sujet qu’Kairo ne peut pas écrire, rien n’a donc changé.",
       "tidyUpTooLong": "Le MEMORY.md du dernier rangement dépassait {{max}} lignes et n’était pas plus court, rien n’a donc changé.",
       "tidyUpTooManyRemoved": "Le dernier rangement a retiré trop de lignes à la fois, rien n’a donc changé.",
       "tidyUpTooManyAdded": "Le dernier rangement a ajouté trop de nouvelles lignes à la fois, rien n’a donc changé.",
@@ -7525,9 +7525,9 @@
       "toolSavedValueGone": "Cette valeur enregistrée n’est plus disponible. Saisissez-la à nouveau ou supprimez sa ligne.",
       "toolValueMissing": "Saisissez une valeur pour chaque ligne, ou supprimez la ligne.",
       "toolCredentialsUnreadable": "Les identifiants d’outils enregistrés du bot sont illisibles. Saisissez à nouveau les valeurs de l’outil.",
-      "toolSignInManaged": "Orca se connecte à cet outil. Connectez-le ou déconnectez-le plutôt.",
-      "toolCredentialsRaced": "Les identifiants d’outils du bot ont changé dans un autre Orca. Réessayez.",
-      "toolSourceManaged": "Orca gère cet outil. Modifiez-le là où vous l’avez configuré.",
+      "toolSignInManaged": "Kairo se connecte à cet outil. Connectez-le ou déconnectez-le plutôt.",
+      "toolCredentialsRaced": "Les identifiants d’outils du bot ont changé dans un autre Kairo. Réessayez.",
+      "toolSourceManaged": "Kairo gère cet outil. Modifiez-le là où vous l’avez configuré.",
       "toolValuesUnmoved": "Un outil contient encore ses valeurs enregistrées. Rouvrez les outils du bot pour les déplacer.",
       "googleAccountsChanged": "Ses comptes Google ont changé depuis que vous les avez ouverts. Vérifiez-les et enregistrez à nouveau.",
       "toolCodexCheckFailed": "Codex n’a pas pu vérifier ni connecter les outils. Vérifiez sa configuration et réessayez.",
@@ -7543,7 +7543,7 @@
       "toolSignInEnded": "La connexion était déjà terminée ou a expiré. Recommencez avec Connecter.",
       "toolNotFound": "Ce bot n’a aucun outil nommé {{name}}.",
       "toolNeedsNoSignIn": "{{name}} utilise ses valeurs enregistrées et n’a pas besoin de connexion.",
-      "toolSignInAgentUnsupported": "Orca connecte {{name}} uniquement pour Claude Code et Codex. Ajoutez-le plutôt avec ses valeurs de connexion.",
+      "toolSignInAgentUnsupported": "Kairo connecte {{name}} uniquement pour Claude Code et Codex. Ajoutez-le plutôt avec ses valeurs de connexion.",
       "toolCodexNoSignInPage": "Codex n’a fourni aucune page de connexion pour {{name}}.",
       "toolClaudeSignInFailed": "Claude n’a pas pu commencer la connexion à {{name}}.",
       "toolClaudeNoSignInPage": "Claude n’a ouvert aucune page de connexion pour {{name}}.",
@@ -7562,7 +7562,7 @@
       "groupNeedsLocalBot": "Ce groupe a besoin d’au moins un bot sur cet ordinateur.",
       "groupNameTaken": "{{name}} est déjà dans ce groupe. Les membres doivent avoir des noms différents pour que les mentions restent sans ambiguïté.",
       "groupPostFromHost": "Pour publier dans un groupe avec des bots sur d’autres ordinateurs, utilisez {{host}}.",
-      "groupPeerTooOld": "Mettez à jour Orca sur {{host}} pour ajouter ses bots à un groupe.",
+      "groupPeerTooOld": "Mettez à jour Kairo sur {{host}} pour ajouter ses bots à un groupe.",
       "attachmentUnreadable": "Impossible de lire {{name}}.",
       "attachmentTooLarge": "{{name}} dépasse {{maxMb}} Mo.",
       "attachmentUploading": "{{name}} est encore en cours d’envoi.",
@@ -7588,7 +7588,7 @@
       "groupRemoteUnreachableRetry": "Impossible de joindre {{host}}. {{detail}} Publiez à nouveau pour réessayer.",
       "composioKeyCantCreateSessions": "Cette clé Composio ne peut pas créer de sessions. Elle a besoin de {{permission}}.",
       "composioKeyNeedsPermission": "Il manque une autorisation à cette clé Composio. Elle a besoin de {{permission}}.",
-      "composioKeyMissingPermission": "Il manque à cette clé Composio une autorisation dont Orca a besoin."
+      "composioKeyMissingPermission": "Il manque à cette clé Composio une autorisation dont Kairo a besoin."
     },
     "pairedServers": {
       "heading": "Serveurs appairés",
