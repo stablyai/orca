@@ -1,5 +1,8 @@
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
-import { withBackgroundWorktreeFsSlot } from '../../../lib/worktree-background-fs-semaphore'
+import {
+  BACKGROUND_WORKTREE_FS_PRIORITY,
+  withBackgroundWorktreeFsSlot
+} from '../../../lib/worktree-background-fs-semaphore'
 import { canonicalWorktreePath } from '../catalog/worktree-path-comparison'
 import { detectSparseCheckout } from './worktree-sparse-state'
 
@@ -77,7 +80,11 @@ export async function detectSparseCheckoutCached(
   if (!cached) {
     const isSparse = await withBackgroundWorktreeFsSlot(
       () => detectSparseCheckout(worktreePath, options),
-      { signal: options.signal }
+      {
+        priority: BACKGROUND_WORKTREE_FS_PRIORITY.interactive,
+        signal: options.signal,
+        scopeKey: canonicalWorktreePath(repoPath)
+      }
     )
     retainSparseCheckoutCacheEntry(key, { isSparse, cachedAt: Date.now() })
     return isSparse
@@ -101,10 +108,15 @@ async function revalidateInBackground(
   options: SparseCheckoutProbeOptions
 ): Promise<void> {
   try {
-    // Route background revalidation through the shared semaphore so simultaneous 5-minute expiries
-    // across thousands of cached worktrees cannot stampede the libuv threadpool.
-    const isSparse = await withBackgroundWorktreeFsSlot(() =>
-      detectSparseCheckout(worktreePath, options)
+    // Route background revalidation through the shared semaphore at lower priority than awaited
+    // cache misses so simultaneous 5-minute expiries across thousands of worktrees cannot starve
+    // fresh listings or stampede the libuv threadpool.
+    const isSparse = await withBackgroundWorktreeFsSlot(
+      () => detectSparseCheckout(worktreePath, options),
+      {
+        priority: BACKGROUND_WORKTREE_FS_PRIORITY.background,
+        scopeKey: canonicalWorktreePath(repoPath)
+      }
     )
     // An invalidate or remove/recreate can replace the entry while this probe is in flight.
     if (sparseCheckoutStateCache.get(key) === startingEntry) {

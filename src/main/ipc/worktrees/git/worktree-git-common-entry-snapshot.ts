@@ -1,5 +1,5 @@
 import { stat } from 'node:fs/promises'
-import { join, sep } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { withBackgroundWorktreeFsSlot } from '../../../lib/worktree-background-fs-semaphore'
 
 const HEAD_FILE = 'HEAD'
@@ -117,14 +117,16 @@ export function snapshotGitCommonEntry(
   statInPlaceLeaves = false,
   onDirGateMiss?: () => void
 ): Promise<GitCommonEntrySnapshot> {
-  return withBackgroundWorktreeFsSlot(() =>
-    snapshotGitCommonEntryInSlot(
-      entryPath,
-      previous,
-      forceFullScan,
-      statInPlaceLeaves,
-      onDirGateMiss
-    )
+  return withBackgroundWorktreeFsSlot(
+    () =>
+      snapshotGitCommonEntryInSlot(
+        entryPath,
+        previous,
+        forceFullScan,
+        statInPlaceLeaves,
+        onDirGateMiss
+      ),
+    { scopeKey: dirname(entryPath) }
   )
 }
 

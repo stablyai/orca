@@ -303,8 +303,9 @@ export async function readGitCommonHeadIdentities(
   // Bound libuv fanout; publish in listing order rather than completion order.
   const worktreesDir = joinLeaf(commonDirPath, 'worktrees')
   const reads = await mapWithConcurrency(staleNames, HEAD_IDENTITY_READ_CONCURRENCY, (name) =>
-    withBackgroundWorktreeFsSlot(() =>
-      readLinkedEntryIdentity(commonDirPath, worktreesDir, name, packedRefs, resolved)
+    withBackgroundWorktreeFsSlot(
+      () => readLinkedEntryIdentity(commonDirPath, worktreesDir, name, packedRefs, resolved),
+      { scopeKey: commonDirPath }
     )
   )
   const headlessEntryKeys = new Set<string>()

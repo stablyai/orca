@@ -139,8 +139,9 @@ export async function readRepoWorktreeAdminFingerprint(repoPath: string): Promis
       names,
       LINKED_WORKTREE_PROBE_CONCURRENCY,
       async (name) =>
-        await withBackgroundWorktreeFsSlot(() =>
-          readLinkedWorktreeStamp(commonDir, adminDir, name, reftable !== MISSING)
+        await withBackgroundWorktreeFsSlot(
+          () => readLinkedWorktreeStamp(commonDir, adminDir, name, reftable !== MISSING),
+          { scopeKey: commonDir }
         )
     )
     const hash = createHash('sha256')

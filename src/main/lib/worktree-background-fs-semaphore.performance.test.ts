@@ -1,9 +1,12 @@
+// Incident (#52161): Four concurrent bulk worktree scanners (admin fingerprinting, sparse-checkout
+// detection/revalidation, git-common polling, and head-identity scans) saturated all 4 Node libuv
+// worker threads on 3,020-worktree repos while a 512-entry sparse-checkout cache thrashed at 0%.
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  BACKGROUND_WORKTREE_FS_CONCURRENCY,
+  BACKGROUND_WORKTREE_FS_PRIORITY,
   withBackgroundWorktreeFsSlot
 } from './worktree-background-fs-semaphore'
 import {
@@ -12,11 +15,10 @@ import {
 } from '../runtime/workspaces/catalog/repo-worktree-admin-fingerprint'
 import {
   clearSparseCheckoutStateCache,
-  detectSparseCheckoutCached,
-  MAX_SPARSE_CHECKOUT_CACHE_ENTRIES
+  detectSparseCheckoutCached
 } from '../git/worktrees/sparse-checkout/worktree-sparse-checkout-cache'
 import { annotateSparseCheckoutStatus } from '../git/worktrees/catalog/worktree-listing'
-import { isRepoSparseCheckoutDisabled } from '../git/worktrees/sparse-checkout/worktree-sparse-state'
+import * as worktreeSparseState from '../git/worktrees/sparse-checkout/worktree-sparse-state'
 
 const tempDirs: string[] = []
 
@@ -26,7 +28,17 @@ function makeTempDir(prefix: string): string {
   return dir
 }
 
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((r) => {
+    resolve = r
+  })
+  return { promise, resolve }
+}
+
 afterEach(() => {
+  vi.restoreAllMocks()
+  vi.useRealTimers()
   clearSparseCheckoutStateCache()
   for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
@@ -34,7 +46,7 @@ afterEach(() => {
 })
 
 describe('worktree background FS libuv-bound contract', () => {
-  it('caps simultaneous background FS slots at BACKGROUND_WORKTREE_FS_CONCURRENCY (2)', async () => {
+  it('caps simultaneous background FS slots at 2', async () => {
     let active = 0
     let maxActive = 0
     await Promise.all(
@@ -48,11 +60,87 @@ describe('worktree background FS libuv-bound contract', () => {
         })
       )
     )
-    expect(maxActive).toBeLessThanOrEqual(BACKGROUND_WORKTREE_FS_CONCURRENCY)
-    expect(maxActive).toBe(BACKGROUND_WORKTREE_FS_CONCURRENCY)
+    expect(maxActive).toBe(2)
   })
 
-  it('short-circuits admin fingerprinting to null above MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES', async () => {
+  it('serves awaited interactive probes ahead of queued background revalidations', async () => {
+    const holdA = deferred<void>()
+    const holdB = deferred<void>()
+    const started: string[] = []
+
+    const activeA = withBackgroundWorktreeFsSlot(async () => {
+      started.push('active-a')
+      await holdA.promise
+    })
+    const activeB = withBackgroundWorktreeFsSlot(async () => {
+      started.push('active-b')
+      await holdB.promise
+    })
+    const bg1 = withBackgroundWorktreeFsSlot(
+      async () => {
+        started.push('bg-1')
+      },
+      { priority: BACKGROUND_WORKTREE_FS_PRIORITY.background }
+    )
+    const bg2 = withBackgroundWorktreeFsSlot(
+      async () => {
+        started.push('bg-2')
+      },
+      { priority: BACKGROUND_WORKTREE_FS_PRIORITY.background }
+    )
+    const interactive = withBackgroundWorktreeFsSlot(
+      async () => {
+        started.push('interactive')
+      },
+      { priority: BACKGROUND_WORKTREE_FS_PRIORITY.interactive }
+    )
+
+    holdA.resolve()
+    holdB.resolve()
+    await Promise.all([activeA, activeB, bg1, bg2, interactive])
+
+    expect(started.indexOf('interactive')).toBeLessThan(started.indexOf('bg-1'))
+    expect(started.indexOf('interactive')).toBeLessThan(started.indexOf('bg-2'))
+  })
+
+  it('isolates stalled mount probes so healthy repos keep scanning while the stalled scope stays quarantined', async () => {
+    vi.useFakeTimers()
+    const hung1 = deferred<void>()
+    const hung2 = deferred<void>()
+    let badQueuedStarted = false
+
+    const pBad1 = withBackgroundWorktreeFsSlot(() => hung1.promise, {
+      scopeKey: '/mnt/stalled-repo',
+      stallReleaseMs: 50
+    })
+    const pBad2 = withBackgroundWorktreeFsSlot(() => hung2.promise, {
+      scopeKey: '/mnt/stalled-repo',
+      stallReleaseMs: 50
+    })
+    const pBad3 = withBackgroundWorktreeFsSlot(
+      async () => {
+        badQueuedStarted = true
+        return 'bad-3'
+      },
+      { scopeKey: '/mnt/stalled-repo', stallReleaseMs: 50 }
+    )
+    const pHealthy = withBackgroundWorktreeFsSlot(async () => 'healthy-ok', {
+      scopeKey: '/Users/dev/healthy-repo',
+      stallReleaseMs: 50
+    })
+
+    await vi.advanceTimersByTimeAsync(60)
+    await expect(pHealthy).resolves.toBe('healthy-ok')
+    expect(badQueuedStarted).toBe(false)
+
+    hung1.resolve()
+    hung2.resolve()
+    await Promise.all([pBad1, pBad2])
+    await expect(pBad3).resolves.toBe('bad-3')
+    expect(badQueuedStarted).toBe(true)
+  })
+
+  it('short-circuits admin fingerprinting to null above 512 linked worktrees', async () => {
     const root = makeTempDir('orca-fp-cap-')
     const repoDir = path.join(root, 'repo')
     const worktreesAdmin = path.join(repoDir, '.git', 'worktrees')
@@ -66,9 +154,24 @@ describe('worktree background FS libuv-bound contract', () => {
     expect(fingerprint).toBeNull()
   })
 
-  it('short-circuits annotateSparseCheckoutStatus when repo config disables sparse checkout and retains > 1000 cached worktrees', async () => {
-    expect(MAX_SPARSE_CHECKOUT_CACHE_ENTRIES).toBeGreaterThanOrEqual(16_384)
+  it('retains > 512 sparse-checkout cache entries without eviction thrashing', async () => {
+    const detectSpy = vi.spyOn(worktreeSparseState, 'detectSparseCheckout').mockResolvedValue(false)
+    const entryCount = 600
+    const repoPath = '/tmp/orca-retention-repo'
 
+    for (let i = 0; i < entryCount; i += 1) {
+      await detectSparseCheckoutCached(repoPath, `${repoPath}-wt-${i}`)
+    }
+    expect(detectSpy).toHaveBeenCalledTimes(600)
+
+    // Revisiting every entry must hit cache with 0 additional probes (old 512 cap evicted all 600).
+    for (let i = 0; i < entryCount; i += 1) {
+      await detectSparseCheckoutCached(repoPath, `${repoPath}-wt-${i}`)
+    }
+    expect(detectSpy).toHaveBeenCalledTimes(600)
+  })
+
+  it('short-circuits annotateSparseCheckoutStatus when repo config disables sparse checkout', async () => {
     const root = makeTempDir('orca-sparse-fast-')
     const repoDir = path.join(root, 'repo')
     mkdirSync(path.join(repoDir, '.git', 'worktrees', 'wt-1', 'info'), { recursive: true })
@@ -76,7 +179,7 @@ describe('worktree background FS libuv-bound contract', () => {
       path.join(repoDir, '.git', 'config'),
       '[core]\n\trepositoryformatversion = 0\n\tbare = false\n'
     )
-    expect(await isRepoSparseCheckoutDisabled(repoDir)).toBe(true)
+    expect(await worktreeSparseState.isRepoSparseCheckoutDisabled(repoDir)).toBe(true)
 
     const worktreeDir = path.join(root, 'wt-1')
     mkdirSync(worktreeDir, { recursive: true })
@@ -108,7 +211,6 @@ describe('worktree background FS libuv-bound contract', () => {
     ])
     expect(nonSparse.every((wt) => !wt.isSparse)).toBe(true)
 
-    // Enabling extensions.worktreeConfig + worktree sparseCheckout must immediately be detected.
     writeFileSync(
       path.join(repoDir, '.git', 'config'),
       '[core]\n\trepositoryformatversion = 1\n[extensions]\n\tworktreeConfig = true\n'
@@ -117,7 +219,7 @@ describe('worktree background FS libuv-bound contract', () => {
       path.join(repoDir, '.git', 'worktrees', 'wt-1', 'config.worktree'),
       '[core]\n\tsparseCheckout = true\n'
     )
-    expect(await isRepoSparseCheckoutDisabled(repoDir)).toBe(false)
+    expect(await worktreeSparseState.isRepoSparseCheckoutDisabled(repoDir)).toBe(false)
 
     const withSparse = await annotateSparseCheckoutStatus(repoDir, [
       {
