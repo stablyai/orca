@@ -222,11 +222,7 @@ export function installExternalConversations(
   return {
     current,
     slackMirror: () => (current(), mirror),
-    threadSeen: (sessionId) => {
-      if (markThreadSeen(store, sessionId)) {
-        runtime.onConversationLinked?.()
-      }
-    }
+    threadSeen: (sessionId) => markThreadSeen(store, sessionId) && linked()
   }
 }
 
