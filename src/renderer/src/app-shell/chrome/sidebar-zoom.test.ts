@@ -32,6 +32,15 @@ it('keeps the sidebar at its own zoom while UI zoom changes the page', () => {
   expect(ratio()).toBeCloseTo(1 / 1.2)
 })
 
+it('follows UI zoom again once the sidebar level is cleared', () => {
+  publishSidebarZoom(1)
+  expect(ratio()).toBeCloseTo(1.2)
+  publishSidebarZoom(undefined)
+  expect(ratio()).toBe(1)
+  applyUIZoom(1)
+  expect(ratio()).toBe(1)
+})
+
 it('ignores the saved UI zoom in the web client, which renders at 100%', () => {
   vi.stubGlobal('__ORCA_WEB_CLIENT__', true)
   pageLevel = 2

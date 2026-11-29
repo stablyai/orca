@@ -9,11 +9,16 @@ export function pageZoomLevel(uiZoomLevel = window.api?.ui?.getZoomLevel?.() ?? 
   return isPairedWebClientWindow() ? 0 : uiZoomLevel
 }
 
-/** UI zoom changes republish too, so the sidebar never paints a frame at the old page zoom's ratio. */
-export function publishSidebarZoom(level: number | undefined = publishedSidebarLevel): void {
+/** Undefined clears the sidebar's own level, so it follows UI zoom again. */
+export function publishSidebarZoom(level: number | undefined): void {
   publishedSidebarLevel = level
+  republishSidebarZoom()
+}
+
+/** UI zoom changes republish too, so the sidebar never paints a frame at the old page zoom's ratio. */
+export function republishSidebarZoom(): void {
   document.documentElement.style.setProperty(
     SIDEBAR_ZOOM_RATIO_CSS_VAR,
-    String(sidebarZoomRatio(level, pageZoomLevel()))
+    String(sidebarZoomRatio(publishedSidebarLevel, pageZoomLevel()))
   )
 }
