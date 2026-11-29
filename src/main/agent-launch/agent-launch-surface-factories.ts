@@ -61,7 +61,7 @@ export type AgentLaunchSurfaceFactory = {
   deliverTerminalPrompt?(args: {
     handle: string
     agent: TuiAgent
-    /** Reused terminals have no fresh launch readiness signal to await. */
+    /** False for a reused terminal; the surface still awaits the composer of a launch that is starting. */
     freshLaunch: boolean
     terminalCreation?: RuntimeTerminalCreate
     prompt: AgentLaunchPrompt

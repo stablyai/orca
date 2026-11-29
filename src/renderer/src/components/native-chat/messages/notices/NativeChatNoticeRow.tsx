@@ -1,7 +1,7 @@
 import { NativeChatGoalCheckNotice } from './NativeChatGoalCheckNotice'
 import { BotTidyUpLine } from '@/components/bots/BotTidyUpLine'
 import { nativeChatBotCard } from '../../native-chat-bot-cards'
-import * as Fallback from '../../../../../../shared/native-chat/transcript/notices/claude-model-fallback'
+import { nativeChatSwitchNoticeText } from './native-chat-switch-notice-text'
 import { NativeChatUsageLimitRow } from '../../usage/NativeChatUsageLimitRow'
 import { agentSessionGoalControlWords } from '../../session/goals/agent-session-goal-control-words'
 import { AlertCircle, AlertTriangle, Info, Notebook } from 'lucide-react'
@@ -37,6 +37,7 @@ import {
   type BotContextChange
 } from '../../../../../../shared/bots/bot-context-note'
 import { NativeChatDividerRow } from '../../NativeChatDividerRow'
+import { NativeChatCompactionRow } from './NativeChatCompactionRow'
 import { agentSessionRestartNoteText } from './agent-session-restart-note-text'
 import * as Details from '../diagnostics/NativeChatProviderDetails'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
@@ -129,7 +130,8 @@ export function NativeChatNoticeRow({
       look.label === 'contextCleared'
         ? t('components.native-chat.notices.contextCleared', NATIVE_CHAT_NOTICE_COPY.contextCleared)
         : t('components.native-chat.notices.compaction', NATIVE_CHAT_NOTICE_COPY.compaction)
-    return <NativeChatDividerRow label={label} />
+    const Row = look.label === 'compaction' ? NativeChatCompactionRow : NativeChatDividerRow
+    return <Row label={label} />
   }
   if (look.kind === 'command-output') {
     // Why: command output is laid out in columns; proportional type breaks its grid.
@@ -171,14 +173,10 @@ export function NativeChatNoticeRow({
       </p>
     )
   }
-  if (look.kind === 'model-fallback') {
+  if (look.kind === 'account-switch' || look.kind === 'model-fallback') {
     return (
       <p className="min-w-0 max-w-full select-text text-sm text-chat-foreground-faint [overflow-wrap:anywhere]">
-        {t(
-          'components.native-chat.notices.modelFallback',
-          Fallback.CLAUDE_MODEL_FALLBACK_COPY,
-          Fallback.claudeModelFallbackLabels(look)
-        )}
+        {nativeChatSwitchNoticeText(look, t)}
       </p>
     )
   }
