@@ -185,8 +185,9 @@ function RightSidebarInner(): React.JSX.Element {
   })
   const topActivityStripRef = useMeasuredWidth(setTopActivityStripWidth)
   const resizeHandleRef = useRef<HTMLDivElement | null>(null)
-  // The grab continues 4 px into the panel; the workspace's scrollbars sit right at the seam.
+  // The grab continues 4 px past the handle into the panel; the workspace's scrollbars sit right at the seam.
   const seamBand = useRightSidebarSeamBand({
+    enabled: rightSidebarOpen,
     containerRef,
     handleRef: resizeHandleRef,
     startResize: onResizeStart
