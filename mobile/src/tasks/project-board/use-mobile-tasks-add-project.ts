@@ -16,8 +16,10 @@ import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tas
 const NO_SERVERS: ReadonlyMap<ExecutionHostId, RpcClient> = new Map()
 const NO_LABELS: ReadonlyMap<ExecutionHostId, string> = new Map()
 
-type PendingCreate = {
-  row: GitHubProjectRow
+/** The item an add was started for, and the Project host its repository was looked up on. */
+type AddFor = { row: GitHubProjectRow; githubHost: string | undefined }
+
+type PendingCreate = AddFor & {
   repoId: string
   executionHost: ExecutionHostId | undefined
 }
@@ -54,19 +56,21 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
     serverLabels: NO_LABELS,
     active: false
   })
-  const flow = useAddProjectFlow<GitHubProjectRow>({
+  const flow = useAddProjectFlow<AddFor>({
     hosts,
     // `tag` is the item that started this add, even when a clone left running lands after another opens.
     onAdded: (repo, host, tag, current) => {
       // Added: the Not in Orca drawer closes, and the item's create runs once the project lists.
       // Only the prompt for the item that started this add closes; a later item's stays.
       if (current) {
-        setProjectRepoNotInOrca((prompt) => (prompt && prompt.row?.id === tag?.id ? null : prompt))
+        setProjectRepoNotInOrca((prompt) =>
+          prompt && prompt.row?.id === tag?.row.id ? null : prompt
+        )
       }
       if (tag) {
         pending.current = [
-          ...pending.current.filter((entry) => entry.row.id !== tag.id),
-          { row: tag, repoId: repo.id, executionHost: host.executionHost }
+          ...pending.current.filter((entry) => entry.row.id !== tag.row.id),
+          { ...tag, repoId: repo.id, executionHost: host.executionHost }
         ]
         setPendingSince(Date.now())
       }
@@ -102,7 +106,9 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
     }
     pending.current = pending.current.filter((waiting) => waiting !== ready)
     // Looks again once this create settles, for one that didn't open a draft.
-    void createWorkspaceFromProjectRow(ready.row).finally(() => setPendingSince(Date.now()))
+    void createWorkspaceFromProjectRow(ready.row, ready.githubHost).finally(() =>
+      setPendingSince(Date.now())
+    )
   }, [
     createWorkspaceFromProjectRow,
     githubProjectRepoSlugReady,
@@ -116,14 +122,15 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
     if (!prompt) {
       return
     }
+    const tag = prompt.row ? { row: prompt.row, githubHost: prompt.githubHost } : undefined
     flow.open(
       way,
       way === 'clone'
         ? {
             cloneUrl: `https://${prompt.githubHost ?? 'github.com'}/${prompt.owner}/${prompt.repo}.git`,
-            tag: prompt.row
+            tag
           }
-        : { tag: prompt.row }
+        : { tag }
     )
   }
 
