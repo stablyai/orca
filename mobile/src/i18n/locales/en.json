@@ -1058,11 +1058,10 @@
       "cardLayout": "Card layout",
       "showProperties": "Show properties",
       "cardDisplay": "Card display",
-      "hideSleeping": "Hide sleeping",
+      "showSleeping": "Sleeping",
       "exceptDefaultBranch": "Except default branch",
-      "hideDefaultBranch": "Hide default branch",
+      "showDefaultBranch": "Default branch",
       "show": "Show",
-      "filters": "Filters",
       "localMac": "Local Mac",
       "localWindows": "Local Windows",
       "localLinux": "Local Linux",
@@ -1072,10 +1071,10 @@
       "done": "Done",
       "reset": "Reset",
       "computers": "Computers",
-      "hideAutomationWorkspaces": "Hide automation workspaces",
-      "hideCliWorkspaces": "Hide CLI workspaces",
-      "hideOtherDevicesWorkspaces": "Hide other devices’ workspaces",
-      "hideNoBranch": "Hide workspaces with no branch",
+      "showAutomationWorkspaces": "Automations",
+      "showCliWorkspaces": "CLI",
+      "showOtherDevicesWorkspaces": "Other devices",
+      "showNoBranch": "No branch",
       "saving": "Saving…",
       "stillSaving": "Still saving…"
     },
@@ -1258,6 +1257,7 @@
       "clearFilters": "Clear filters",
       "noFilterMatches": "No workspaces match filters",
       "empty": "No workspaces",
+      "tapPlusToStart": "Tap + to start one",
       "reopen": "Reopen to update",
       "reopenDetail": "This host lists workspaces in a way this page does not know yet.",
       "loading": "Loading workspaces…"
@@ -1708,7 +1708,7 @@
       "dismissDrawer": "Dismiss drawer"
     },
     "newWorktreeAgentSelection": {
-      "blankTerminal": "Blank Terminal"
+      "blankTerminal": "Blank terminal"
     },
     "useCodexResetCreditAction": {
       "hostAccount": "{{identity}} on the host",
@@ -5477,7 +5477,7 @@
       "openShell": "Open a shell"
     },
     "workspaceAgentSelection": {
-      "blankTerminal": "Blank Terminal"
+      "blankTerminal": "Blank terminal"
     },
     "workspaceSshGate": {
       "connected": "Connected",
