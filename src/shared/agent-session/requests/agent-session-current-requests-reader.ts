@@ -1,5 +1,6 @@
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from './agent-session-current-requests-capability'
-import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
+import type { AgentSessionCurrentRequestsAction } from './agent-session-current-requests'
+import type { AgentSessionSubscribeEvent } from '../agent-session-wire'
 import { isAdmissibleAgentJournalRenderItem } from '../journal/agent-session-journal-schemas'
 import { readAgentSessionErrorRefusal } from '../failures/agent-session-write-failure'
 import { isFinalAgentSessionReadRefusal } from '../failures/structured-agent-session-read-refusal'
@@ -13,8 +14,8 @@ import type {
 /** One in-flight piece per owner, including replacement subscriptions awaiting an old reply. */
 export function createAgentSessionCurrentRequestsReader(args: {
   read: (request: AgentSessionCurrentRequestsRead) => Promise<AgentSessionCurrentRequestsPiece>
-  complete: (marker: AgentSessionCurrentRequestsMarker, items: AgentJournalRenderItem[]) => void
-  replaceMarker: (marker: AgentSessionCurrentRequestsMarker) => void
+  /** A restart's marker, a complete answer, and the marker a failure that will not be retried gave up on. */
+  apply?: (action: AgentSessionCurrentRequestsAction) => void
   /** Only failures that will not be retried are reported. */
   error: (error: unknown) => void
 }) {
@@ -65,7 +66,7 @@ export function createAgentSessionCurrentRequestsReader(args: {
           }
           desired = marker = piece.marker
           attempted = marker.version
-          args.replaceMarker(marker)
+          args.apply?.({ type: 'requests-marker', marker })
           chunks.length = 0
           cursor = 0
           continue
@@ -93,7 +94,7 @@ export function createAgentSessionCurrentRequestsReader(args: {
             throw new Error('Invalid current requests')
           }
           retry.reset()
-          args.complete(marker, value)
+          args.apply?.({ type: 'requests-complete', marker, items: value })
           return
         }
         if (!Number.isSafeInteger(piece.nextCursor) || piece.nextCursor <= cursor) {
@@ -110,6 +111,7 @@ export function createAgentSessionCurrentRequestsReader(args: {
         failedVersion = marker.version
         retry.schedule()
       } else {
+        args.apply?.({ type: 'requests-failed', marker })
         args.error(error)
       }
     } finally {
@@ -143,4 +145,16 @@ export function createAgentSessionCurrentRequestsReader(args: {
       retry.reset()
     }
   }
+}
+
+/** Another session's marker qualifies nothing here: the frame applies as if it named none. */
+export function withoutForeignRequestMarker(
+  event: AgentSessionSubscribeEvent | null,
+  sessionId: string
+): AgentSessionSubscribeEvent | null {
+  if (!event || event.type === 'end' || event.currentRequests?.sessionId === sessionId) {
+    return event
+  }
+  const { currentRequests: _foreign, ...rest } = event
+  return rest
 }
