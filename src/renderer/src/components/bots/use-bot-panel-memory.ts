@@ -1,7 +1,8 @@
 // A bot's page opens with its panel showing until the owner closes it there; Orca then remembers, per bot.
 // Leaving bots puts back how the panel was before, so other workspaces keep their own choice.
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import { useAppStore } from '@/store'
+import { selectRightSidebarOwnerId } from '@/lib/workspace/creation/worktree-creation-surface-state'
 import { useBotForWorkspace } from './bot-workspace'
 
 import { useResetOtherBotConnectorPage } from './bot-connector-page'
@@ -76,21 +77,29 @@ export function botPanelStep(
     : { beforeBots }
 }
 
+// The window's one right sidebar, kept across its unmounts: Settings and other full pages unmount it,
+// and a fresh frame would take a bot page's own panel for the one from before bots.
+type BotPanelMemory = { last: BotPanelFrame | null; beforeBots: boolean | null }
+let memory: BotPanelMemory = { last: null, beforeBots: null }
+
+export function resetBotPanelMemoryForTests(): void {
+  memory = { last: null, beforeBots: null }
+}
+
 export function useBotPanelMemory(): void {
-  const bot = useBotForWorkspace(useAppStore((s) => s.activeWorktreeId))
+  // Creation is no bot's page: its panel is the one from before bots, and a toggle there is that one's.
+  const bot = useBotForWorkspace(useAppStore(selectRightSidebarOwnerId))
   useResetOtherBotConnectorPage(bot)
   const botId = bot?.id ?? null
   const open = useAppStore((s) => s.rightSidebarOpen)
   const routeRequestId = useAppStore((s) => s.rightSidebarRouteRequestId)
-  const last = useRef<BotPanelFrame>({ botId: null, open, routeRequestId })
-  const beforeBots = useRef<boolean | null>(null)
 
   // Why an effect: the panel follows navigation, which arrives from many places outside this hook.
   useEffect(() => {
     const current = { botId, open, routeRequestId }
-    const step = botPanelStep(last.current, current, beforeBots.current, readClosed())
-    last.current = current
-    beforeBots.current = step.beforeBots
+    const last = memory.last ?? { botId: null, open, routeRequestId }
+    const step = botPanelStep(last, current, memory.beforeBots, readClosed())
+    memory = { last: current, beforeBots: step.beforeBots }
     if (step.remember) {
       rememberClosed(step.remember.botId, step.remember.closed)
     }

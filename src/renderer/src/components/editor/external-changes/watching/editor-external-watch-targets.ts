@@ -23,6 +23,7 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface-state'
 
 export type EditorExternalWatchTarget = {
   worktreeId: string
@@ -50,7 +51,12 @@ export type EditorExternalWatchTargetState = Pick<
   Partial<
     Pick<
       AppState,
-      'activeWorkspaceExecutionHostId' | 'rightSidebarEffectiveTab' | 'lastVisitedAtByWorktreeId'
+      | 'activeWorkspaceExecutionHostId'
+      | 'rightSidebarEffectiveTab'
+      | 'lastVisitedAtByWorktreeId'
+      | 'activeView'
+      | 'activePendingCreationId'
+      | 'pendingWorktreeCreations'
     >
   >
 
@@ -79,6 +85,7 @@ let cachedSshConnectionStates: AppState['sshConnectionStates'] | null = null
 let cachedFolderWorkspaces: AppState['folderWorkspaces'] | null = null
 let cachedProjectGroups: AppState['projectGroups'] | null = null
 let cachedLastVisitedAtByWorktreeId: AppState['lastVisitedAtByWorktreeId'] | undefined
+let cachedCreationSurfaceShown = false
 let cachedWatchedTargetsSnapshot: WatchedTargetsSnapshot = {
   targets: [],
   targetsKey: '',
@@ -156,6 +163,8 @@ export function selectEditorExternalWatchTargets(
   sectionTargets: readonly EditorExternalWatchTarget[] = NO_SECTION_TARGETS
 ): WatchedTargetsSnapshot {
   const runtimeEnvironmentId = state.settings?.activeRuntimeEnvironmentId?.trim() || undefined
+  // A boolean, not the pending entries: creation progress ticks must not invalidate the cache.
+  const creationSurfaceShown = selectWorktreeCreationSurfaceShown(state)
   const activeWorkspaceExecutionHostId = state.activeWorkspaceExecutionHostId ?? null
   if (
     cachedSectionTargets === sectionTargets &&
@@ -173,7 +182,8 @@ export function selectEditorExternalWatchTargets(
     cachedSshConnectionStates === state.sshConnectionStates &&
     cachedFolderWorkspaces === selectFolderWorkspaces(state) &&
     cachedProjectGroups === state.projectGroups &&
-    cachedLastVisitedAtByWorktreeId === state.lastVisitedAtByWorktreeId
+    cachedLastVisitedAtByWorktreeId === state.lastVisitedAtByWorktreeId &&
+    cachedCreationSurfaceShown === creationSurfaceShown
   ) {
     return cachedWatchedTargetsSnapshot
   }
@@ -222,8 +232,10 @@ export function selectEditorExternalWatchTargets(
       state.sshConnectionStates.get(activeRepo.connectionId)?.status === 'connected')
   // Why: the stored tab can be hidden for this workspace (Source Control on a folder) while Explorer renders as the fallback.
   const shownRightSidebarTab = state.rightSidebarEffectiveTab ?? state.rightSidebarTab
+  // Creation shows a placeholder for a workspace that does not exist yet, never the prior one's tree.
   const activeWorktreeNeedsSidebarWatch =
     activeWorktreeId !== null &&
+    !creationSurfaceShown &&
     state.rightSidebarOpen &&
     ((shownRightSidebarTab === 'explorer' && state.rightSidebarExplorerView === 'files') ||
       (shownRightSidebarTab === 'source-control' && sourceControlCanConsumeWatch))
@@ -269,6 +281,7 @@ export function selectEditorExternalWatchTargets(
   cachedFolderWorkspaces = selectFolderWorkspaces(state)
   cachedProjectGroups = state.projectGroups
   cachedLastVisitedAtByWorktreeId = state.lastVisitedAtByWorktreeId
+  cachedCreationSurfaceShown = creationSurfaceShown
 
   if (
     targetsKey === cachedWatchedTargetsSnapshot.targetsKey &&

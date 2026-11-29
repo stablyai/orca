@@ -5,6 +5,7 @@ import type {
   RightSidebarExplorerView
 } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { defaultFileSearchState } from '../editor/search/file-search-state'
+import { selectRightSidebarOwnerId } from '@/lib/workspace/creation/worktree-creation-surface-state'
 
 export type RightSidebarState = {
   rightSidebarOpen: boolean
@@ -73,57 +74,66 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
         rightSidebarRouteFocusesVaultSearch: tab === 'vault' && options?.focusVaultSearch === true,
         ...(tab === 'explorer' ? { rightSidebarExplorerView: 'files' as const } : {})
       })),
+    // Per-workspace memory goes to the sidebar's owner: none while a workspace is being created,
+    // whose panel picks stay global so the prior workspace's saved view and search are untouched.
     setRightSidebarExplorerView: (view) =>
-      set((s) => ({
-        rightSidebarExplorerView: view,
-        rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
-        ...(s.activeWorktreeId
-          ? {
-              rightSidebarExplorerViewByWorktree: {
-                ...s.rightSidebarExplorerViewByWorktree,
-                [s.activeWorktreeId]: view
+      set((s) => {
+        const ownerId = selectRightSidebarOwnerId(s)
+        return {
+          rightSidebarExplorerView: view,
+          rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+          ...(ownerId
+            ? {
+                rightSidebarExplorerViewByWorktree: {
+                  ...s.rightSidebarExplorerViewByWorktree,
+                  [ownerId]: view
+                }
               }
-            }
-          : {})
-      })),
+            : {})
+        }
+      }),
     showRightSidebarFiles: () =>
-      set((s) => ({
-        rightSidebarOpen: true,
-        rightSidebarTab: 'explorer',
-        rightSidebarExplorerView: 'files',
-        rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
-        ...(s.activeWorktreeId
-          ? {
-              rightSidebarExplorerViewByWorktree: {
-                ...s.rightSidebarExplorerViewByWorktree,
-                [s.activeWorktreeId]: 'files'
+      set((s) => {
+        const ownerId = selectRightSidebarOwnerId(s)
+        return {
+          rightSidebarOpen: true,
+          rightSidebarTab: 'explorer',
+          rightSidebarExplorerView: 'files',
+          rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+          ...(ownerId
+            ? {
+                rightSidebarExplorerViewByWorktree: {
+                  ...s.rightSidebarExplorerViewByWorktree,
+                  [ownerId]: 'files'
+                }
               }
-            }
-          : {})
-      })),
+            : {})
+        }
+      }),
     showRightSidebarSearch: (payload) =>
       set((s) => {
+        const ownerId = selectRightSidebarOwnerId(s)
         const next = {
           rightSidebarOpen: true,
           rightSidebarTab: 'explorer' as const,
           rightSidebarExplorerView: 'search' as const,
           rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
-          ...(s.activeWorktreeId
+          ...(ownerId
             ? {
                 rightSidebarExplorerViewByWorktree: {
                   ...s.rightSidebarExplorerViewByWorktree,
-                  [s.activeWorktreeId]: 'search' as const
+                  [ownerId]: 'search' as const
                 }
               }
             : {})
         }
-        if (!s.activeWorktreeId) {
+        if (!ownerId) {
           return next
         }
 
         const query = payload?.query?.trim() ? payload.query : null
         const includePattern = payload?.includePattern?.trim() ? payload.includePattern : null
-        const current = s.fileSearchStateByWorktree[s.activeWorktreeId] || defaultFileSearchState()
+        const current = s.fileSearchStateByWorktree[ownerId] || defaultFileSearchState()
         const shouldSeed = Boolean(query || (includePattern && current.query.trim()))
         const shouldFocus = !shouldSeed
         const nextSearchState = {
@@ -146,7 +156,7 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
           ...next,
           fileSearchStateByWorktree: {
             ...s.fileSearchStateByWorktree,
-            [s.activeWorktreeId]: nextSearchState
+            [ownerId]: nextSearchState
           }
         }
       }),

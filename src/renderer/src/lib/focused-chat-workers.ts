@@ -37,9 +37,12 @@ export type FocusedChatWorkers = {
   workers: readonly OrchestrationSessionWorker[]
 }
 
-/** The focused chat's workers, read through the shared per-chat feed. */
-export function useFocusedChatWorkers(visible: boolean): FocusedChatWorkers {
-  const tab = useAppStore((state) => selectFocusedChatTab(state, state.activeWorktreeId))
+/** The focused chat's workers in `worktreeId`, read through the shared per-chat feed; none, and no feed, for null. */
+export function useFocusedChatWorkers(
+  worktreeId: string | null,
+  visible: boolean
+): FocusedChatWorkers {
+  const tab = useAppStore((state) => selectFocusedChatTab(state, worktreeId))
   const owner = useAppStore((state) => (tab ? structuredAgentSessionOwnerForTab(state, tab) : null))
   const target = useMemo(() => structuredAgentSessionTargetForHost(owner) ?? LOCAL, [owner])
   const sessionId = tab?.entityId ?? null
