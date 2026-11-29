@@ -4,7 +4,7 @@ import {
   type MarketplaceSnapshotWriter
 } from './plugin-marketplace-snapshot-refresh'
 import { runSourceRefresh, runSourceRemoval } from './plugin-marketplace-refresh-queue'
-import { reclaimUnlistedCatalogs } from './plugin-marketplace-unlisted-reclaim'
+import { UnlistedCatalogReclaimer } from './plugin-marketplace-unlisted-reclaim'
 import {
   readMarketplaceSnapshots,
   readMarketplaceSourceStates,
@@ -51,6 +51,7 @@ export type {
 export class PluginMarketplaceService {
   private readonly store: PluginMarketplaceStore
   private readonly writer: MarketplaceSnapshotWriter
+  private readonly reclaimer: UnlistedCatalogReclaimer
   private readonly getKillListEntry: (
     pluginKey: string
   ) => (PluginKillListEntry & PluginBlockNotice) | null
@@ -93,6 +94,15 @@ export class PluginMarketplaceService {
         this.teamPolicy
       )
     }
+    this.reclaimer = new UnlistedCatalogReclaimer(
+      this.store,
+      this.teamPolicy,
+      (sourceId, reclaim) =>
+        runSourceRemoval(this.removingSources, this.refreshChains, sourceId, () =>
+          reclaim(this.writer.repositories)
+        ),
+      () => schedulePruneMarketplaceImageCache(this.store, this.writer.imageCache)
+    )
     this.communitySeed = new CommunityMarketplaceSeed(this.store, (source) =>
       this.addSource(source)
     )
@@ -173,18 +183,8 @@ export class PluginMarketplaceService {
 
   /** See reclaimUnlistedCatalogs; run whenever team policy changes. Overlapping runs are safe,
    *  since each reclaim rechecks the source behind its removal barrier. */
-  async reconcileManagedSources(): Promise<void> {
-    const reclaimed = await reclaimUnlistedCatalogs(
-      this.store,
-      this.teamPolicy,
-      (sourceId, reclaim) =>
-        runSourceRemoval(this.removingSources, this.refreshChains, sourceId, () =>
-          reclaim(this.writer.repositories)
-        )
-    )
-    if (reclaimed > 0) {
-      schedulePruneMarketplaceImageCache(this.store, this.writer.imageCache)
-    }
+  reconcileManagedSources(): Promise<void> {
+    return this.reclaimer.reconcile()
   }
 
   seedOfficialSource(): Promise<PluginMarketplaceSourceState> {

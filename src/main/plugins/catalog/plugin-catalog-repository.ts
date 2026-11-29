@@ -37,7 +37,7 @@ export type CatalogImageListing = {
 export class PluginCatalogRepositoryStore {
   private readonly mutations = new Map<string, Promise<unknown>>()
   private readonly readers = new Map<string, Set<Promise<unknown>>>()
-  private readonly readBarriers = new Map<string, Promise<void>>()
+  private readonly readBarriers = new Map<string, Promise<unknown>>()
   private readonly root: string
 
   constructor(
@@ -196,21 +196,27 @@ export class PluginCatalogRepositoryStore {
     )
   }
 
-  remove(sourceId: string): Promise<void> {
+  /** Removes the repository once no reader holds it, unless `stillRemove` says otherwise right
+   *  before the deletion; resolves to whether it removed. */
+  remove(sourceId: string, stillRemove: () => boolean = () => true): Promise<boolean> {
     return this.serial(sourceId, () =>
-      this.withoutReaders(sourceId, () =>
-        rm(this.directory(sourceId), { recursive: true, force: true })
-      )
+      this.withoutReaders(sourceId, async () => {
+        if (!stillRemove()) {
+          return false
+        }
+        await rm(this.directory(sourceId), { recursive: true, force: true })
+        return true
+      })
     )
   }
 
-  private async withoutReaders(sourceId: string, run: () => Promise<void>): Promise<void> {
+  private async withoutReaders<T>(sourceId: string, run: () => Promise<T>): Promise<T> {
     // Close admission before yielding so the captured reader set cannot gain new readers.
     const readers = this.readers.get(sourceId)
     const barrier = (readers ? Promise.allSettled(readers) : Promise.resolve()).then(run)
     this.readBarriers.set(sourceId, barrier)
     try {
-      await barrier
+      return await barrier
     } finally {
       this.readBarriers.delete(sourceId)
     }

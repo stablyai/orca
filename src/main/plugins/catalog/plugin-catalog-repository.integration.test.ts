@@ -358,6 +358,38 @@ it('reclaims the repository and snapshot of a team catalog the loaded policy dro
   await vi.waitFor(async () => expect(await f.cached(f.firstBytes)).toBe(false))
 })
 
+it('keeps a team catalog that is authorized again while its reclaim waits', async () => {
+  const f = await managedPolicyFixture()
+  f.policy.capabilities = { ...f.capabilities, teamPolicy: { orgIds: ['org_test'] } }
+  const remove = f.repositories.remove.bind(f.repositories)
+  vi.spyOn(f.repositories, 'remove').mockImplementationOnce((sourceId, stillRemove) => {
+    // The policy lists the catalog again after reclaim decided, while it waits on the barriers.
+    f.policy.capabilities = f.capabilities
+    return remove(sourceId, stillRemove)
+  })
+
+  await f.service.reconcileManagedSources()
+  await expect(access(f.snapshot)).resolves.toBeUndefined()
+  expect(await f.read(f.firstCommit, 'first.png')).toEqual(f.firstBytes)
+  expect(await f.service.refreshSource(f.source.id)).toMatchObject({ stale: false })
+})
+
+it('keeps a team catalog discoverable when its repository removal fails, then reclaims it', async () => {
+  const f = await managedPolicyFixture()
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  f.policy.capabilities = { ...f.capabilities, teamPolicy: { orgIds: ['org_test'] } }
+  vi.spyOn(f.repositories, 'remove').mockRejectedValueOnce(new Error('directory busy'))
+
+  await f.service.reconcileManagedSources()
+  await expect(access(f.snapshot)).resolves.toBeUndefined()
+  await expect(access(f.directory)).resolves.toBeUndefined()
+
+  // The next reconciliation (a retry or a policy change) finds it by its snapshot.
+  await f.service.reconcileManagedSources()
+  await expect(access(f.directory)).rejects.toMatchObject({ code: 'ENOENT' })
+  await expect(access(f.snapshot)).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
 it('keeps the published image readable until a replacement snapshot is saved', async () => {
   const f = await fixture()
   const secondBytes = pngImageBytes(1280, 800)
