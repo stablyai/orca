@@ -85,6 +85,7 @@ export async function startLocalWorker(args: {
       requestedWorktree,
       repo: params.repo,
       callerWorktreeId,
+      taskParentFolder: params.taskParentFolder,
       crossStoreParent: params.crossStoreParent
     })
   const coordinatorWorktreeId = await refuseUnmatchedWorkerSelector(

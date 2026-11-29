@@ -21,6 +21,7 @@ import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structu
 import type { BotChatJournal } from './bot-turn-rows'
 import type { BotRecentChatsSection } from './bot-recent-chats'
 import { BOT_FIRST_RUN_RULES } from './bot-preamble'
+import { botRulesWithCurrent } from './bot-turn-rules-update'
 import { linkBotOwnSkills } from './bot-own-skills'
 import { botSessionInstructions } from './bot-session-instructions'
 import { createBotSessionMentions } from './bot-session-mentions'
@@ -134,7 +135,7 @@ export function botStructuredSessionWiring(deps: {
     },
     deps.recentChats,
     deps.unansweredQuestionNote,
-    (botId) => botById(botId)?.name ?? null
+    (botId, rules) => botRulesWithCurrent(rules, botById(botId) ?? null)
   )
   // The host's bots at install move their saved values out now, not when each next launches.
   const scrub = deps.scrubToolSecrets

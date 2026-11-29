@@ -21,7 +21,7 @@ import {
   NO_BOT_TURN_LINKED_SKILLS,
   relinkedSkills
 } from './bot-turn-linked-skills'
-import type { BotTurnContext, BotFirstRun, Held } from './bot-turn-context-types'
+import type { BotTurnContext, BotFirstRun, CurrentRules, Held } from './bot-turn-context-types'
 import type { StructuredAgentSessionTurnContextPlan as TurnPlan } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import { botLaunchedInstructions, withBotRulesUpdate } from './bot-turn-rules-update'
 import { type BotTurnGiven as Given, launchedBotTurnGiven } from './bot-turn-given'
@@ -73,8 +73,7 @@ export function createBotTurnContext(
   /** Every fifth turn of an owner chat, whoever started it: questions the owner left unanswered; and
    *  In progress items nothing runs for, each said once until it changes. */
   unansweredQuestionNote: BotTurnNoteRead = async () => null,
-  /** Current metadata, so a rename also reaches an already-running chat. */
-  currentBotName: (botId: string) => string | null = () => null
+  currentRules: CurrentRules = (_botId, rules) => rules
 ): BotTurnContext {
   const readTopics = (folder: string): Promise<BotMemoryTopics> => readBotMemoryTopics(fs, folder)
   // Per session, in memory: after a host restart, `launched` says what the relaunched agent read.
@@ -95,7 +94,7 @@ export function createBotTurnContext(
   }
   /** Orca's Tools and Rules, under the bot's current name, go first, where they outrank memory. */
   const withOrcaRules = (sessionId: string, entry: Given, held: Held, plan: TurnPlan | null) => {
-    const known = { ...entry.orcaRules, name: currentBotName(entry.botId) ?? entry.orcaRules.name }
+    const known = currentRules(entry.botId, entry.orcaRules)
     return withBotRulesUpdate(known, held, plan, (orcaRules) => update(sessionId, { orcaRules }))
   }
   return {

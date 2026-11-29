@@ -2,6 +2,17 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
 import { CrossStoreParentRefSchema } from '../workspaces/cross-store-parent-params'
+import { TaskWorkspaceRouting } from './task-workspace-routing-params'
+
+export const WorkerTaskWorkspacePreviewParams = lazyZodSchema(() =>
+  z.object({
+    from: requiredString('Missing --from'),
+    worktree: OptionalString,
+    repo: OptionalString,
+    origin: OptionalString,
+    taskWorkspace: TaskWorkspaceRouting
+  })
+)
 
 export const OptionalWorkerLaunchPreference = lazyZodSchema(() =>
   z
@@ -26,6 +37,7 @@ export const WorkerStartParams = lazyZodSchema(() =>
       worktree: OptionalString,
       name: OptionalString,
       repo: OptionalString,
+      taskWorkspace: TaskWorkspaceRouting.optional(),
       baseBranch: OptionalString,
       displayName: OptionalString,
       comment: OptionalString,
@@ -52,6 +64,16 @@ export const WorkerStartParams = lazyZodSchema(() =>
       chatLineage: z.literal(true).optional()
     })
     .superRefine((params, ctx) => {
+      if (
+        params.taskWorkspace &&
+        (params.on || params.terminal || params.task || params.retryOf || params.crossStoreParent)
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['taskWorkspace'],
+          message: 'Task routing takes a new brief from a bot’s chat on this Orca.'
+        })
+      }
       if (!params.task && !params.spec) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,

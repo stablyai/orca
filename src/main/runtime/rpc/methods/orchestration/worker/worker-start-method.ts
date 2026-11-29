@@ -1,6 +1,5 @@
 import { stopHelperAfterStart } from './worker-stop'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import type { z } from 'zod'
 import type { RpcContext } from '../../../core'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { startFederatedWorker } from '../../../../orchestration/legacy-remote-home/federated-worker-start'
@@ -14,7 +13,10 @@ import {
   qualifyLiveWorkerFollowUp
 } from './start/admission/worker-start-authority'
 import { parseTaskDeps } from './start/admission/task-deps-argument'
-import { WorkerStartParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
+import {
+  WorkerStartParams,
+  WorkerTaskWorkspacePreviewParams
+} from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import {
   isWorkerStartTimeoutWithinTimerLimit,
   resolveWorkerStartReadinessTimeoutMs
@@ -32,6 +34,7 @@ import type { WorkerStartInput } from './start/worker-start-input'
 import { withTerminalUsage } from './start/worker-start-terminal-usage'
 import { snapshotCoordinatorChatPermission } from './start/worker-chat-permission'
 import { prepareWorkerQuestionLink } from './start/worker-question-link'
+import { dispatchBotTaskWorkspace, previewBotTaskWorkspace } from './bot-task-workspace-routing'
 
 type WorkerStartContext = Pick<
   RpcContext,
@@ -58,13 +61,21 @@ export const ORCHESTRATION_WORKER_START_METHODS = [
     requires: ['accounts'],
     permission: 'workspace',
     params: WorkerStartParams,
-    handler: async (params, ctx) => startWorker(params, ctx)
+    handler: async (params, ctx) =>
+      dispatchBotTaskWorkspace(params, ctx, (input) => startWorker(input, ctx))
+  }),
+  defineOrchestrationMethod({
+    name: 'orchestration.workerTaskWorkspacePreview',
+    access: { kind: 'reads', caller: 'from', targets: {} },
+    permission: 'workspace',
+    params: WorkerTaskWorkspacePreviewParams,
+    handler: previewBotTaskWorkspace
   })
 ]
 
 /** worker-start, and a follow-up sent to a finished worker, which is worker-start run for the sender. */
 export async function startWorker(
-  startParams: z.infer<typeof WorkerStartParams>,
+  startParams: WorkerStartInput,
   ctx: WorkerStartContext,
   startFollowUp?: WorkerFollowUp
 ): Promise<unknown> {

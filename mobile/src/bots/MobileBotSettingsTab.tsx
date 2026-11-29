@@ -324,6 +324,7 @@ export function MobileBotSettingsTab(props: {
       locked={locked}
       open={setPage}
       setActive={(active) => void save({ paused: !active })}
+      setTaskWorkspaceRouting={(enabled) => void save({ routeWorkersByTaskWorkspace: enabled })}
       setNotification={(key, on) =>
         void save({ notifications: { ...bot.notifications, [key]: on } })
       }

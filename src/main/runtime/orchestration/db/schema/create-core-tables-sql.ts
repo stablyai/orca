@@ -1,4 +1,5 @@
 import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
+import { BOT_TASK_WORKSPACE_DELIVERY_INDEX_SQL } from '../worker-dispatch/bot-task-workspace-delivery'
 
 export function createCoreTablesSql(): string {
   return `
@@ -164,6 +165,8 @@ CREATE TABLE IF NOT EXISTS worker_dispatches (
 CREATE INDEX IF NOT EXISTS idx_worker_dispatches_recoverable
   ON worker_dispatches(dispatch_id)
   WHERE state IN ('starting', 'ready', 'start_unknown', 'stopping', 'stop_unknown');
+
+${BOT_TASK_WORKSPACE_DELIVERY_INDEX_SQL}
 
 CREATE TABLE IF NOT EXISTS worker_terminal_resources (
   id                       TEXT PRIMARY KEY,

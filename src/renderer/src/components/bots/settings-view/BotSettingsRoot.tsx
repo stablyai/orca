@@ -18,7 +18,6 @@ import {
   Wrench
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAccessRequests } from '@/lib/bot-access-requests'
@@ -57,15 +56,15 @@ import { BotSharedFromLine } from './BotSharedFromLine'
 import { BotSharingGroup } from './BotSharingPage'
 import { useBotComputerName } from './BotComputerPage'
 import type { BotSettingsPage } from './bot-settings-place'
-import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
+import {
+  BotSettingsSwitch,
+  SettingsControlsOffContext,
+  SettingsInsetGroup,
+  SettingsInsetRow
+} from './BotSettingsRows'
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
-
-function BotSettingsSwitch(props: React.ComponentProps<typeof Switch>): React.JSX.Element {
-  // Extend the pointer target into the row padding around the compact track.
-  return <Switch {...props} size="compact" className="after:absolute after:-inset-2" />
-}
 
 function useAccessValues(bot: Bot): { connectors: string; whoCanAsk: string } {
   const state = useBotConnectorState(bot)

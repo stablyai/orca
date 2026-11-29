@@ -31,7 +31,10 @@ type BotSessionLaunch = Pick<
 /** A bot session's preamble, read from the folder it runs in, recorded as what its agent has. */
 export async function botSessionInstructions(
   context: Pick<BotTurnContext, 'launched' | 'linkedSkillsLaunched'>,
-  bots: readonly (Pick<Bot, 'id' | 'name' | 'agent' | 'folderWorkspaceId'> &
+  bots: readonly (Pick<
+    Bot,
+    'id' | 'name' | 'agent' | 'folderWorkspaceId' | 'routeWorkersByTaskWorkspace'
+  > &
     Partial<Pick<Bot, 'skillProjects'>>)[],
   record: BotSessionLaunch,
   launchDirectory: string,
@@ -53,7 +56,7 @@ export async function botSessionInstructions(
       // Unlinking leaves an empty list, so a bot without one never had linked skills to replace.
       neverLinked = bot.skillProjects === undefined
       context.launched(record.sessionId, bot.id, launchDirectory, files, startsFresh(record), {
-        block: botRulesBlock(agent),
+        block: botRulesBlock(agent, bot.routeWorkersByTaskWorkspace),
         name: bot.name,
         delivered: rulesDelivered(record),
         recorded: record.instructionsKey ?? null,

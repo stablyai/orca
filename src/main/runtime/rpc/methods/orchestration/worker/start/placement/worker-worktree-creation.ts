@@ -16,6 +16,7 @@ import {
 import type { WorkerEffect, WorkerSetupReceipt } from './worker-placement-topology'
 import type { CrossStoreParentRef } from '../../../../../../../../shared/worktree/lineage-types'
 import { bindWorkerTerminal } from '../../../../../../orchestration/db/worker-terminal/worker-bound-terminals'
+import type { WorkspaceAttachment } from '../../../../../../../../shared/worktree/types'
 
 /** The repo a new worker worktree is created in, and its parent for `new-child`. */
 export type WorkerWorktreeCreationTarget = {
@@ -32,9 +33,13 @@ export async function resolveWorkerWorktreeCreationTarget(args: {
   requestedWorktree: string
   repo: string | undefined
   callerWorktreeId: string
+  taskParentFolder?: `folder:${string}`
   crossStoreParent?: CrossStoreParentRef
 }): Promise<WorkerWorktreeCreationTarget> {
   const { requestedWorktree, repo } = args
+  if (requestedWorktree === 'new-child' && args.taskParentFolder && repo) {
+    return { repoSelector: repo, parentFolderWorkspace: args.taskParentFolder }
+  }
   // An explicit repo is all a top-level worktree needs, so callers outside a worktree can use it.
   if (requestedWorktree === 'new-top-level' && repo) {
     return { repoSelector: repo }
@@ -130,6 +135,7 @@ export async function createWorkerWorktree(args: {
     displayName?: string
     comment?: string
     setup?: 'run' | 'skip' | 'inherit'
+    taskWorkspaceReference?: WorkspaceAttachment
     from: string
   }
   agent: TuiAgent
@@ -157,6 +163,7 @@ export async function createWorkerWorktree(args: {
       terminalCreation = terminal
     },
     repoSelector: target.repoSelector,
+    ...(params.taskWorkspaceReference ? { linkedItems: [params.taskWorkspaceReference] } : {}),
     ...(await resolveWorkerWorktreeName(runtime, target.repoSelector, params.name)),
     baseBranch: params.baseBranch,
     displayName: params.displayName,

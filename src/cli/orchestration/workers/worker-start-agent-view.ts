@@ -4,6 +4,8 @@ import {
   type OrchestrationAgentView
 } from '../agent-view'
 import { formatLinkedItem, type WorkerStartReceipt } from './worker-output'
+import type { TaskWorkspacePlan } from '../../../shared/rpc-contract/orchestration/task-workspace-routing-params'
+import { formatTaskWorkspacePlan } from './worker-task-workspace'
 
 type LaunchChoice = {
   agent?: string | null
@@ -31,6 +33,7 @@ export type WorkerStartAgentReceipt = WorkerStartReceipt & {
   openQuestion?: string
   /** Terminals in use on the worker's computer, sent only near its cap. */
   terminals?: string
+  taskWorkspacePlan?: TaskWorkspacePlan
 }
 
 // A hook-capable agent that has not shown its turn yet is usually slow, not dead; a resend duplicates the task.
@@ -74,6 +77,7 @@ type WorkerStartFields = {
   questionNotLinked?: string
   reminder?: string
   terminals?: string
+  taskWorkspacePlan?: TaskWorkspacePlan
   next?: string
 }
 
@@ -118,6 +122,7 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
             : undefined,
         reminder: value.openQuestion,
         terminals: value.terminals,
+        taskWorkspacePlan: value.taskWorkspacePlan,
         next: unobserved
           ? `Task typed in but the worker hasn't been seen starting; don't resend or abandon it. End your turn; Orca wakes you when it reports. If nothing arrives, run ${renderOrchestrationArgv(['orca', 'orchestration', 'worker-show', '--dispatch', value.dispatchId])}.`
           : value.recovery
@@ -125,10 +130,12 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
             : value.next
       }
     },
-    text: ({ linkedItem, ...fields }) =>
-      linkedItem
-        ? `${formatLinkedItem(linkedItem)}\n${formatAgentFieldsText(fields)}`
-        : formatAgentFieldsText(fields),
+    text: ({ linkedItem, taskWorkspacePlan, ...fields }) =>
+      [
+        ...(linkedItem ? [formatLinkedItem(linkedItem)] : []),
+        ...(taskWorkspacePlan ? [formatTaskWorkspacePlan(taskWorkspacePlan)] : []),
+        formatAgentFieldsText(fields)
+      ].join('\n'),
     failure: (value) =>
       value.state === 'ready'
         ? undefined

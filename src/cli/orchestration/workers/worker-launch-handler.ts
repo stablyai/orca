@@ -5,7 +5,11 @@ import { getOptionalStringFlag, getPresentStringFlag } from '../../arguments/fla
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_TASK_WORKSPACE_ROUTING_CAPABILITY,
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+} from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import type { TaskWorkspacePlan } from '../../../shared/rpc-contract/orchestration/task-workspace-routing-params'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'
@@ -27,10 +31,27 @@ import { withResolvedNextCommands } from '../recovery/orchestration-mutation-rec
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { refuseAgentServerRoute } from '../identity/agent-server-route'
 import { readWorkerStartWakeNote } from './worker-start-wake-note'
+import { formatTaskWorkspacePlan, readWorkerTaskWorkspace } from './worker-task-workspace'
 
 export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler> = {
   'orchestration worker-start': async (ctx) => {
     const { flags, client, cwd, json } = ctx
+    const taskWorkspace = readWorkerTaskWorkspace(flags)
+    if (flags.has('preview') && taskWorkspace) {
+      const item = getOptionalStringFlag(flags, 'item')
+      const result = await client.call<TaskWorkspacePlan>(
+        'orchestration.workerTaskWorkspacePreview',
+        {
+          from: await resolveCoordinatorTerminalHandle(flags, cwd, client),
+          origin: item ? `bot-item:${item}` : undefined,
+          worktree: getOptionalStringFlag(flags, 'worktree'),
+          repo: getOptionalStringFlag(flags, 'repo'),
+          taskWorkspace
+        }
+      )
+      printResult(result, json, formatTaskWorkspacePlan)
+      return
+    }
     // Read first, while the starting turn still runs, so a later turn this start wakes is told where
     // it came from.
     const wakeNote = await readWorkerStartWakeNote(client)
@@ -38,9 +59,19 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const terminal = getPresentStringFlag(flags, 'terminal')
     const model = getOptionalStringFlag(flags, 'model')
     const effort = getOptionalStringFlag(flags, 'effort')
-    if (model || effort) {
+    if (model || effort || taskWorkspace) {
       const status = await client.call<RuntimeStatus>('status.get')
       if (
+        taskWorkspace &&
+        !status.result.capabilities?.includes(ORCHESTRATION_TASK_WORKSPACE_ROUTING_CAPABILITY)
+      ) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'Update Orca to use task workspace routing.'
+        )
+      }
+      if (
+        (model || effort) &&
         !status.result.capabilities?.includes(
           ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
         )
@@ -71,6 +102,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       worktree: getOptionalStringFlag(flags, 'worktree'),
       name: getOptionalStringFlag(flags, 'name'),
       repo: getOptionalStringFlag(flags, 'repo'),
+      ...(taskWorkspace ? { taskWorkspace } : {}),
       baseBranch: getOptionalStringFlag(flags, 'base-branch'),
       displayName: getOptionalStringFlag(flags, 'display-name'),
       comment: getOptionalStringFlag(flags, 'comment'),
@@ -106,6 +138,16 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
           process.stderr.write(`${wakeNote}\n`)
         }
       })
+    const plan = result.result.taskWorkspacePlan
+    if (plan?.action === 'continue') {
+      printResult(
+        result,
+        json,
+        () =>
+          `${formatTaskWorkspacePlan(plan)}\nThis delivery already has a worker. Use orchestration send to give it further work.`
+      )
+      return
+    }
     if (result.result.state !== 'ready') {
       process.exitCode = 1
     }

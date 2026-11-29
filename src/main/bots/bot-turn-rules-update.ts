@@ -4,7 +4,8 @@
 
 import type { StructuredAgentSessionTurnContextPlan } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import { botTurnFingerprint as fingerprint } from './bot-turn-memory-update'
-import { botNameLine } from './bot-preamble'
+import type { Bot } from '../../shared/bot-types'
+import { botNameLine, withBotTaskWorkspaceRule } from './bot-preamble'
 
 // Bumped when stored keys stop vouching for contexts; v2: resumed Claude kept its first prompt.
 const KEY_VERSION = 'v2'
@@ -43,6 +44,21 @@ export type BotTurnRules = {
   /** The session's receipt as this host last knew it. */
   recorded: string | null
   rebuilt: boolean
+}
+
+type CurrentBotRules = Pick<Bot, 'name' | 'routeWorkersByTaskWorkspace'>
+
+export function botRulesWithCurrent(
+  rules: BotTurnRules,
+  bot: CurrentBotRules | null
+): BotTurnRules {
+  return bot
+    ? {
+        ...rules,
+        name: bot.name,
+        block: withBotTaskWorkspaceRule(rules.block, bot.routeWorkersByTaskWorkspace)
+      }
+    : rules
 }
 
 export function botLaunchedTurnRules(launch: BotLaunchedRules): BotTurnRules {

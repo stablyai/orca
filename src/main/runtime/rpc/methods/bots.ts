@@ -46,6 +46,9 @@ import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
 import { refuseUnsavedFolderDrafts } from '../../repositories/folder-workspace-deletion'
 
 async function updateBot(params: BotUpdateParams, context: RpcContext) {
+  if (params.updates.routeWorkersByTaskWorkspace !== undefined) {
+    ownerOnly(context, 'Only the owner can change task workspace routing.')
+  }
   if (params.updates.slackMirror !== undefined) {
     ownerOnly(context, 'Only the owner can change what posts to Slack')
   }

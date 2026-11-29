@@ -770,7 +770,10 @@ import {
   WorkerListParams,
   WorkerRetainParams
 } from './orchestration/orchestration-worker-release-schemas-params'
-import { WorkerStartParams } from './orchestration/orchestration-worker-start-params'
+import {
+  WorkerStartParams,
+  WorkerTaskWorkspacePreviewParams
+} from './orchestration/orchestration-worker-start-params'
 import { WorkerDispatchParams as WorkerDispatchParamsOfOrchestrationWorkerStopParams } from './orchestration/orchestration-worker-stop-params'
 import {
   PairedServerAllowParams,
@@ -2079,6 +2082,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.workerShow': WorkerDispatchParams,
   'orchestration.workerStart': WorkerStartParams,
   'orchestration.workerStop': WorkerDispatchParamsOfOrchestrationWorkerStopParams,
+  'orchestration.workerTaskWorkspacePreview': WorkerTaskWorkspacePreviewParams,
   'orchestration.workerTerminalUserInput': OrchestrationWorkerSubjectParams,
   'orchestration.workerTranscript': WorkerTranscriptParams,
   'pairedServerAsks.allow': PairedServerAllowParams,

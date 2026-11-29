@@ -107,7 +107,8 @@ export function createLocalWorkerStartDispatch(
       ? params.setup
         ? 'explicit_request'
         : 'orchestration_default'
-      : 'existing_worktree'
+      : 'existing_worktree',
+    ...(params.taskWorkspaceDelivery ? { taskWorkspaceDelivery: params.taskWorkspaceDelivery } : {})
   }
   const started = db.createStartingWorkerDispatch({
     creator: resolveDispatchCreator(runtime, params.from, callerSession),

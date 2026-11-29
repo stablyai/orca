@@ -30646,6 +30646,7 @@
       "rename": "Rename {{name}}",
       "agent": "Agent and model",
       "computer": "Computer",
+      "taskWorkspaceRouting": "Route workers by task workspace",
       "deleteBot": "Delete bot…",
       "openAsFile": "Open as file",
       "backToSettings": "Back to Settings",

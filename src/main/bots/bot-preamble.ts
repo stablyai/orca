@@ -13,6 +13,18 @@ import { type BotHomeFilesystem, localBotHomeFilesystem } from './bot-home'
 // Windows shells don't expand this form.
 export const BOT_ORCA_CLI = process.platform === 'win32' ? 'orca' : '"${ORCA_CLI_COMMAND:-orca}"'
 
+const TASK_WORKSPACE_RULE =
+  '\n- Task workspace routing is on. In Home Chat and automations, dispatch work for a task with ' +
+  `${BOT_ORCA_CLI} orchestration worker-start --task-scope folder|repo --delivery <stable-id> --item <n> ` +
+  '(or --task-reference <full-url>). Use folder scope for one worker coordinating several repos and repo scope for single-repo code work. Use the same delivery ID for retries or duplicate events and a distinct ID for independent work. Add --preview to check placement without dispatching. If a delivery already has a worker, inspect that dispatch and use orchestration send for further work. Follow the placement error if a Folder or repo is missing or ambiguous.'
+
+export function withBotTaskWorkspaceRule(block: string, enabled?: boolean): string {
+  const base = block.endsWith(TASK_WORKSPACE_RULE)
+    ? block.slice(0, -TASK_WORKSPACE_RULE.length)
+    : block
+  return enabled ? base + TASK_WORKSPACE_RULE : base
+}
+
 // Which command does which job, ahead of SOUL.md and MEMORY.md so a remembered listing never outranks it.
 // Workflow only: the soul owns style.
 const BOT_TOOLS = [
@@ -137,6 +149,7 @@ export const botNameLine = (name: string): string =>
 
 export function buildBotPreamble(input: {
   name: string
+  routeWorkersByTaskWorkspace?: boolean
   /** The bot's own agent, which its workers start on. */
   agent: BotAgent
   soul: string | null
@@ -149,7 +162,7 @@ export function buildBotPreamble(input: {
     `## SOUL.md\n\n${input.soul?.trim() || '(empty)'}`,
     botNameLine(input.name),
     `## MEMORY.md\n\n${quotedBotMemory(input.memory)}`,
-    rules
+    withBotTaskWorkspaceRule(rules, input.routeWorkersByTaskWorkspace)
   ].join('\n\n')
 }
 
@@ -163,9 +176,9 @@ export function botRulesSections(agent: BotAgent): { tools: string; rules: strin
 }
 
 /** The Tools and Rules a running chat holds, as one block: what the update sends and its key hashes. */
-export function botRulesBlock(agent: BotAgent): string {
+export function botRulesBlock(agent: BotAgent, routeWorkersByTaskWorkspace?: boolean): string {
   const { tools, rules } = botRulesSections(agent)
-  return `${tools}\n\n${rules}`
+  return withBotTaskWorkspaceRule(`${tools}\n\n${rules}`, routeWorkersByTaskWorkspace)
 }
 
 export type BotHomeFiles = { soul: string | null; memory: string | null }
@@ -184,18 +197,18 @@ export async function readBotHomeFiles(
 /** Read when a conversation's agent starts; a running chat hears of later edits from its turn context. */
 export async function readBotPreamble(
   fs: Pick<BotHomeFilesystem, 'readText'>,
-  bot: Pick<Bot, 'name' | 'agent'>,
+  bot: Pick<Bot, 'name' | 'agent' | 'routeWorkersByTaskWorkspace'>,
   folder: string,
   onRead?: (files: BotHomeFiles) => void
 ): Promise<string> {
   const files = await readBotHomeFiles(fs, folder)
   onRead?.(files)
-  return buildBotPreamble({ name: bot.name, agent: bot.agent, ...files })
+  return buildBotPreamble({ ...bot, ...files })
 }
 
 /** The preamble for a session in a bot's home workspace, read from the folder it runs in; null elsewhere. */
 export async function botSessionPreamble<
-  B extends Pick<Bot, 'name' | 'agent' | 'folderWorkspaceId'>
+  B extends Pick<Bot, 'name' | 'agent' | 'folderWorkspaceId' | 'routeWorkersByTaskWorkspace'>
 >(
   bots: readonly B[],
   session: {
@@ -217,7 +230,7 @@ export async function botSessionPreamble<
   }
   // An automation on its own agent, or a chat started on another, runs on its record's agent.
   const agent = session.provider && isBotAgent(session.provider) ? session.provider : bot.agent
-  return readBotPreamble(fs, { name: bot.name, agent }, session.launchDirectory, (files) =>
+  return readBotPreamble(fs, { ...bot, agent }, session.launchDirectory, (files) =>
     onRead?.(bot, files, agent)
   )
 }

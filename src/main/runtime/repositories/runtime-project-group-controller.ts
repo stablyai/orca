@@ -172,7 +172,11 @@ export class RuntimeProjectGroupController {
     }
     const createFolder = store.createFolderWorkspace.bind(store)
     const projectGroups = store.getProjectGroups?.() ?? []
-    const group = projectGroups.find((entry) => entry.id === input.projectGroupId)
+    const matchingGroups = projectGroups.filter((entry) => entry.id === input.projectGroupId)
+    if (matchingGroups.length > 1) {
+      throw new FolderWorkspaceCreateRefusedError('selector_ambiguous')
+    }
+    const group = matchingGroups[0]
     const folderPath =
       typeof input.folderPath === 'string' && input.folderPath.trim().length > 0
         ? input.folderPath

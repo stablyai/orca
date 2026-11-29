@@ -1,6 +1,8 @@
 import type { StructuredAgentSessionTurnContext } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotHomeFiles } from './bot-preamble'
-import type { BotLaunchedRules } from './bot-turn-rules-update'
+import type { BotLaunchedRules, BotTurnRules } from './bot-turn-rules-update'
+
+export type CurrentRules = (botId: string, rules: BotTurnRules) => BotTurnRules
 
 export type BotTurnContext = StructuredAgentSessionTurnContext & {
   /** The session's agent started; `delivered` when its instructions carried these files. */

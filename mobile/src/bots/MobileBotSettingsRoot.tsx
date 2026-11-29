@@ -116,6 +116,7 @@ export function MobileBotSettingsRoot(props: {
   locked: boolean
   open: (page: SettingsRootPage) => void
   setActive: (active: boolean) => void
+  setTaskWorkspaceRouting: (enabled: boolean) => void
   setNotification: (key: keyof BotNotifications, on: boolean) => void
   onDelete: () => void
   /** Above the list, under the page's header. */
@@ -215,6 +216,12 @@ export function MobileBotSettingsRoot(props: {
             label={t('bots.settings.staleTitle', 'Mark items stale after')}
             value={staleLabel(t, bot.itemsStale ?? BOT_ITEM_DEFAULT_STALE_DAYS)}
             onPress={() => props.open('stale')}
+          />
+          <SwitchRow
+            label={t('bots.settings.taskWorkspaceRouting', 'Route workers by task workspace')}
+            value={bot.routeWorkersByTaskWorkspace === true}
+            disabled={props.locked}
+            onChange={props.setTaskWorkspaceRouting}
           />
         </Section>
         <Section title={t('bots.settings.soulAndMemory', 'Soul and memory')}>

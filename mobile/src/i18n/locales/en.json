@@ -5639,6 +5639,7 @@
       "removeConfirmMessage": "{{name}} can no longer ask {{botName}}.",
       "active": "Active",
       "activeDetail": "Answers messages and runs automations.",
+      "taskWorkspaceRouting": "Route workers by task workspace",
       "permissions": "Permissions",
       "permissionsDetail": "The starting permission for new sessions. Anything beyond it asks in the session.",
       "sameAsChats": "Same as chats",

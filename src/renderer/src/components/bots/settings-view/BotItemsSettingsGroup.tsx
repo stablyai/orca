@@ -1,5 +1,4 @@
-// Bot settings: how long an untouched item waits before the Items tab moves it to Stale.
-import { Hourglass } from 'lucide-react'
+import { FolderTree, Hourglass } from 'lucide-react'
 import {
   Select,
   SelectContent,
@@ -15,7 +14,7 @@ import {
 } from '../../../../../shared/bot-types'
 import { BOT_ITEM_DEFAULT_STALE_DAYS } from '../../../../../shared/bots/bot-items'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
-import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
+import { BotSettingsSwitch, SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 
 export function BotItemsSettingsGroup({
   bot,
@@ -25,9 +24,21 @@ export function BotItemsSettingsGroup({
   update: (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 }): React.JSX.Element {
   const t = useTranslate()
+  const routing = t('bots.settingsView.taskWorkspaceRouting', 'Route workers by task workspace')
   return (
     <SettingsInsetGroup title={t('bots.settingsView.items', 'Items')}>
       <BotItemsStaleRow bot={bot} update={update} />
+      <SettingsInsetRow
+        icon={<FolderTree />}
+        title={routing}
+        end={
+          <BotSettingsSwitch
+            checked={bot.routeWorkersByTaskWorkspace === true}
+            aria-label={routing}
+            onCheckedChange={(enabled) => void update({ routeWorkersByTaskWorkspace: enabled })}
+          />
+        }
+      />
     </SettingsInsetGroup>
   )
 }
