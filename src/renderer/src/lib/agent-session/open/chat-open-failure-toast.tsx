@@ -13,6 +13,10 @@ export type ChatOpenUnavailable = {
   message?: string
   detail?: string
   retry?: () => void
+  /** Replaces "Couldn't open chat" and names the agent itself, so the details hold only `detail`. */
+  title?: string
+  /** A next step besides trying again; the main button, with Retry beside it when both apply. */
+  action?: { label: string; run: () => void }
 }
 
 let chatOpenToastGeneration = 0
@@ -60,8 +64,10 @@ export function showChatOpenUnavailable(context: ChatOpenUnavailable = {}, agent
     })
     return
   }
-  const { retry } = context
-  const detail = [agent, context.detail].filter(Boolean).join('\n')
+  const { retry, action } = context
+  const detail = (context.title ? [context.detail] : [agent, context.detail])
+    .filter(Boolean)
+    .join('\n')
   const failureId = ++chatOpenFailureCount
   const onRetry = retry
     ? () => {
@@ -69,6 +75,13 @@ export function showChatOpenUnavailable(context: ChatOpenUnavailable = {}, agent
         retireToast()
         toast.dismiss(toastOptions.id)
         retry()
+      }
+    : undefined
+  const onAction = action
+    ? () => {
+        retireToast()
+        toast.dismiss(toastOptions.id)
+        action.run()
       }
     : undefined
   // Why re-shown on resize: sonner measures a toast only when it is shown, and a stale height
@@ -91,6 +104,8 @@ export function showChatOpenUnavailable(context: ChatOpenUnavailable = {}, agent
           detail={detail || undefined}
           onDismiss={onDismiss}
           onRetry={onRetry}
+          {...(context.title ? { title: context.title } : {})}
+          {...(onAction && action ? { action: { label: action.label, run: onAction } } : {})}
           onResize={onResize}
         />
       ),
@@ -112,12 +127,16 @@ export function ChatOpenFailureCard({
   detail,
   onDismiss,
   onRetry,
+  title,
+  action,
   onResize
 }: {
+  title?: string
   message?: string
   detail?: string
   onDismiss: () => void
   onRetry?: () => void
+  action?: { label: string; run: () => void }
   onResize?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -133,8 +152,8 @@ export function ChatOpenFailureCard({
     >
       <div className="flex items-center gap-2">
         <AlertCircle className="size-4 shrink-0 text-destructive" aria-hidden />
-        <p data-title className="min-w-0 font-semibold leading-snug">
-          {chatOpenUnavailableText.openFailed()}
+        <p data-title className="min-w-0 truncate font-semibold leading-snug" title={title}>
+          {title ?? chatOpenUnavailableText.openFailed()}
         </p>
       </div>
       {message ? (
@@ -177,8 +196,18 @@ export function ChatOpenFailureCard({
           {t('auto.lib.activateAiVaultStructuredSession.chatOpenDismiss', 'Dismiss')}
         </Button>
         {onRetry ? (
-          <Button type="button" size="sm" onClick={onRetry}>
+          <Button
+            type="button"
+            variant={action ? 'outline' : 'default'}
+            size="sm"
+            onClick={onRetry}
+          >
             {t('auto.lib.activateAiVaultStructuredSession.chatOpenRetry', 'Retry')}
+          </Button>
+        ) : null}
+        {action ? (
+          <Button type="button" size="sm" onClick={action.run}>
+            {action.label}
           </Button>
         ) : null}
       </div>

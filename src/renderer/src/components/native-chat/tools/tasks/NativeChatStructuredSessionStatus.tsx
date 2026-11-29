@@ -58,7 +58,10 @@ export function NativeChatStructuredSessionStatus(props: {
 }): React.JSX.Element {
   // The chat's crew, when it has one: the strip then shows even with no background work.
   const crew = useNativeChatCrew(useContext(NativeChatCrewContext))
-  const [expanded, setExpanded] = useState<{ sessionId: string; expanded: boolean } | null>(null)
+  const [expanded, setExpanded] = useState<{
+    sessionId: string
+    expanded: boolean
+  } | null>(null)
   const childRowContext = useStructuredSessionChildRowContext(
     props.paneKey,
     props.isVisible && props.backgroundTasks.show && Boolean(props.backgroundTasks.children?.length)
@@ -109,7 +112,12 @@ export function NativeChatStructuredSessionStatus(props: {
           return [
             id,
             !feed.available && !settled
-              ? { ...row, state: 'unavailable' as const, changedAt: null, stoppable: false }
+              ? {
+                  ...row,
+                  state: 'unavailable' as const,
+                  changedAt: null,
+                  stoppable: false
+                }
               : prompt
                 ? {
                     ...row,
@@ -145,7 +153,10 @@ export function NativeChatStructuredSessionStatus(props: {
       new Map(
         [...workerRows].map(([id, row]) => [
           id,
-          { ...row, ownerActionsAvailable: ownerActionsAvailable && row.ownerActionsAvailable }
+          {
+            ...row,
+            ownerActionsAvailable: ownerActionsAvailable && row.ownerActionsAvailable
+          }
         ])
       ),
     [workerRows, ownerActionsAvailable]
@@ -162,10 +173,6 @@ export function NativeChatStructuredSessionStatus(props: {
     row: WorkerDockRowView
     opener: HTMLElement
   } | null>(null)
-  const workerOpen = useCallback(
-    (row: WorkerDockRowView) => openWorkerDockRow(row, target),
-    [target]
-  )
   // Read live when a Stop or its Retry is sent, never from rows a held press kept on screen.
   const stopBlock = useLatestHandler((row: WorkerDockRowView, party: string) =>
     workerDockStopBlock(row, party, {
@@ -180,6 +187,12 @@ export function NativeChatStructuredSessionStatus(props: {
   const failureFocus = useWorkerDockFailureFocusHandoff()
   const owner = useWorkerDockOwnerActions(target, feed.party, controlledWorkerIdentities, stopBlock)
   const { failure } = owner
+  // Clear on a failed row's notice reads the live owner action, never the one the click saw.
+  const clearWorker = useLatestHandler((row: WorkerDockRowView) => owner.action(row, 'clear'))
+  const workerOpen = useCallback(
+    (row: WorkerDockRowView) => openWorkerDockRow(row, target, clearWorker),
+    [target, clearWorker]
+  )
   // An attempt that ends with no failure line (it succeeded, or was dismissed) hands focus to no
   // line: a later, unrelated failure must not take it.
   const attemptOpen = Boolean(failure) || owner.pending.size > 0

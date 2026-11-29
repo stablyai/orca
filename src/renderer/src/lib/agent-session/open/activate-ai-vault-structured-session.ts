@@ -36,11 +36,17 @@ type StructuredSessionActivationDeps = StructuredSessionOpenAdapterDeps & {
 }
 
 /** `terminalGone` replaces the shared pane-unavailable notice for callers that name the agent themselves;
- *  `notLocated` the one for an agent its host answered it cannot find. */
+ *  `notLocated` the one for an agent its host answered it cannot find. `ended` replaces every "nothing
+ *  to open" answer (not found, chat removed, terminal exited) for an agent the caller knows has ended,
+ *  so it can say how the agent ended instead. */
 export type StructuredSessionOpenFeedback = Pick<
   StructuredSessionActivationDeps,
   'unavailable' | 'gone' | 'hostCannotOpen'
-> & { terminalGone?: () => void; notLocated?: (agent?: string) => void }
+> & {
+  terminalGone?: () => void
+  notLocated?: (agent?: string) => void
+  ended?: (agent?: string) => void
+}
 
 /** The open remedies' words, so labelled opens (the orchestration panel) say the same thing. */
 export const structuredSessionOpenFeedbackText = {
@@ -77,7 +83,10 @@ export const structuredSessionOpenFeedback: StructuredSessionOpenFeedback = {
 export async function activateAiVaultStructuredSession(
   session: Pick<AiVaultSession, 'structuredSession'> & { agent?: string },
   /** `retry`: what Retry repeats, so a caller with a prerequisite step repeats it too. */
-  options?: { deps?: StructuredSessionActivationDeps; retry: () => Promise<unknown> },
+  options?: {
+    deps?: StructuredSessionActivationDeps
+    retry: () => Promise<unknown>
+  },
   target?: RuntimeClientTarget
 ): Promise<boolean> {
   if (!session.structuredSession) {
@@ -93,7 +102,11 @@ export async function activateAiVaultStructuredSession(
     return true
   }
   await openDesktopStructuredSession(
-    { kind: 'history', structuredSession: session.structuredSession, agent: session.agent },
+    {
+      kind: 'history',
+      structuredSession: session.structuredSession,
+      agent: session.agent
+    },
     {
       target,
       deps: options?.deps,
@@ -260,6 +273,12 @@ function presentDesktopStructuredSession(
                 'The worktree was deleted.'
               )
       )
+    } else if (
+      deps.ended &&
+      (result.failure.reason === 'gone' ||
+        (result.failure.reason === 'unknown' && source.kind === 'sender'))
+    ) {
+      deps.ended(agent)
     } else if (result.failure.reason === 'gone') {
       if (result.failure.surface === 'terminal') {
         const terminalGone = deps.terminalGone ?? showAgentPaneUnavailable

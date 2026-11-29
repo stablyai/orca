@@ -207,7 +207,7 @@ function Harness({
         onOpenWorker={(row) => {
           record({ action: 'open', id: row.id })
           if (realOpen) {
-            openWorkerDockRow(row, LOCAL)
+            openWorkerDockRow(row, LOCAL, (failed) => owner.action(failed, 'clear'))
           }
         }}
         onWorkerAction={owner.action}
@@ -267,7 +267,7 @@ function failedRow(width: number) {
 }
 export const failedLong720 = failedRow(720)
 export const failedLong320 = failedRow(320)
-// A failed row whose worker can't be opened here: the click shows the open-failure toast.
+// A failed row whose host has nothing to open: the click shows how it failed, with Clear.
 export const failedOpenToast720 = defineFixture({
   width: 720,
   render: () => workerDockFixturePane(<Harness count={1} failed={1} realOpen open />)
