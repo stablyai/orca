@@ -45,7 +45,7 @@ describe.skipIf(process.platform === 'win32')(
       mkdirSync(path.join(checkout, 'out', 'cli'), { recursive: true })
       writeFileSync(
         path.join(checkout, 'out', 'cli', 'index.js'),
-        'process.stdout.write(JSON.stringify({ argv: process.argv.slice(2), profile: process.env.ORCA_USER_DATA_PATH }))'
+        'process.stdout.write(JSON.stringify({ argv: process.argv.slice(2), profile: process.env.ORCA_USER_DATA_PATH, cliCommand: process.env.ORCA_CLI_COMMAND }))'
       )
       // The profile this checkout's dev app last used, which the CLI follows by default.
       const recorded = path.join(root, `${name}-recorded-profile`)
@@ -125,7 +125,12 @@ describe.skipIf(process.platform === 'win32')(
         ORCA_DEV_USER_DATA_PATH: profile
       })
       expect(result.status).toBe(0)
-      expect(JSON.parse(result.stdout)).toEqual({ argv: ['repo', 'add', 'x'], profile })
+      // Recovery and next-step commands the CLI prints must reach this profile, not the session's runtime.
+      expect(JSON.parse(result.stdout)).toEqual({
+        argv: ['repo', 'add', 'x'],
+        profile,
+        cliCommand: path.join(profile, 'cli', 'bin', 'orca-dev')
+      })
       expect(result.stderr.trim().split('\n')).toHaveLength(1)
       expect(result.stderr).toContain(profile)
       expect(result.stderr).toContain(fx.markerCli)
@@ -180,7 +185,7 @@ describe.skipIf(process.platform === 'win32')(
         installSessionShims()
         const result = run([...command, 'repo', 'list'], env)
         expect(result).toMatchObject({ status: 0 })
-        expect(JSON.parse(result.stdout)).toEqual({ argv: ['repo', 'list'], profile })
+        expect(JSON.parse(result.stdout)).toMatchObject({ argv: ['repo', 'list'], profile })
         expect(sessionShimsRunA()).toBe(true)
       }
     })

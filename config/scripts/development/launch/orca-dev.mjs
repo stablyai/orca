@@ -41,12 +41,20 @@ if (!process.env.ORCA_APP_EXECUTABLE && isRunnableFile(electronExecutable)) {
 
 // Why: headless `orca-dev serve` skips the Electron dev runner that normally installs terminal CLI
 // shims. Other commands must not repoint shims that another checkout's app or server put there.
-prepareDevCliTerminalWrappers({
+const { userDataBinDir } = prepareDevCliTerminalWrappers({
   repoRoot,
   userDataPath: process.env.ORCA_USER_DATA_PATH,
   electronExecutable: process.env.ORCA_APP_EXECUTABLE ?? electronExecutable,
   replaceOtherCheckouts: process.argv.slice(2).find((arg) => !arg.startsWith('-')) === 'serve'
 })
+// Why: the CLI puts ORCA_CLI_COMMAND in recovery and next-step commands; the session's value would
+// send those to the session's runtime. This profile's shim reaches the profile the request went to.
+if (process.env.ORCA_CLI_COMMAND) {
+  process.env.ORCA_CLI_COMMAND = path.join(
+    userDataBinDir,
+    process.platform === 'win32' ? 'orca-dev.cmd' : 'orca-dev'
+  )
+}
 
 const result = spawnSync(process.execPath, [cliEntry, ...process.argv.slice(2)], {
   stdio: 'inherit',
