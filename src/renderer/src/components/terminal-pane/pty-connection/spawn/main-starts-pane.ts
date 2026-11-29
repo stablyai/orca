@@ -21,8 +21,9 @@ export function mainStartsPane(session: {
 }
 
 /**
- * Main starts and restarts this local pane, from durable facts only (the switch, the workspace's
- * host, the tab's own fields), so a reload or relaunch that forgot this window's asks decides the same.
+ * The one rule for "main starts and restarts this local pane": main accepted this window's own
+ * start of it, or the pane's durable facts (the switch, the workspace's host, the tab's own
+ * fields, as `windowTabStartsInMain` reads them) say so, which a reload or relaunch decides the same.
  */
 export function mainStartsLocalPane(
   session: ConnectPanePtySession,
@@ -31,19 +32,19 @@ export function mainStartsLocalPane(
   if (!mainStartsPane(session) || session.unservedSshTargetId || session.legacyRelayBridgePtyId) {
     return false
   }
+  if (paneStartOwner(session.cacheKey) === 'main') {
+    return true
+  }
   const state = useAppStore.getState()
   const tab = state.tabsByWorktree[session.deps.worktreeId]?.find(
     (candidate) => candidate.id === session.deps.tabId
   )
-  // Main's restore start does not carry a saved shell yet: such a pane keeps the window's start.
-  if (tab?.shellOverride !== undefined) {
-    return false
-  }
   return tabStartRunsInMain(
     state,
     {
       worktreeId: session.deps.worktreeId,
-      forceHostRuntime: tab?.forceHostRuntime
+      forceHostRuntime: tab?.forceHostRuntime,
+      shellOverride: tab?.shellOverride
     },
     startup
   )

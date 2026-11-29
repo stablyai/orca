@@ -78,13 +78,27 @@ function startOnFirstView(session: ConnectPanePtySession, reattach: Reattach): v
   const today =
     paneStartOwner(session.cacheKey) === undefined
       ? () => {
+          if (session.disposed) {
+            return
+          }
           settlePaneStartOwner(session.cacheKey, 'window')
           void session.startFreshSpawn()
         }
       : undefined
   const start = (): void => {
     session.mainPaneStartOnReveal = null
-    startPaneThroughMain(session, { attach: () => void reattach(), ...(today ? { today } : {}) })
+    const sent = startPaneThroughMain(session, {
+      attach: () => void reattach(),
+      ...(today ? { today } : {})
+    })
+    // Not sent (no local owner to ask): never leave the pane unstarted without a word.
+    if (!sent) {
+      if (today) {
+        today()
+      } else {
+        showPaneStartFailure(session, 'host_not_owned')
+      }
+    }
   }
   if (session.deps.isVisibleRef.current) {
     start()

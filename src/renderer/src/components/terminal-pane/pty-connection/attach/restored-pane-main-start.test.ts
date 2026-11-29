@@ -1,7 +1,11 @@
 // Switch-on invariants: restored panes, reloaded in-place restarts, sleep wakes and initial
 // activation tabs start through main and never fall back to a window-owned fresh spawn.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { resetPaneStartOwnersForTests } from '@/store/terminals/tabs/creation/pane-start-owner'
+import {
+  askMainToStartPane,
+  resetPaneStartOwnersForTests,
+  settlePaneStartOwner
+} from '@/store/terminals/tabs/creation/pane-start-owner'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { ColdRestoreAgentResumeStartup } from '../startup/fresh-spawn-types'
 import type { AppState } from '@/store/types'
@@ -17,7 +21,10 @@ const mocks = vi.hoisted(() => {
     worktreesByRepo: Record<string, unknown[]>
     folderWorkspaces: unknown[]
     projectGroups: unknown[]
-    tabsByWorktree: Record<string, { id: string; ptyId: string | null; generation?: number }[]>
+    tabsByWorktree: Record<
+      string,
+      { id: string; ptyId: string | null; generation?: number; shellOverride?: string }[]
+    >
     ptyIdsByTabId: Record<string, string[]>
     terminalLayoutsByTabId: Record<
       string,
@@ -391,6 +398,36 @@ describe('restored panes and initial activation tabs start in main, never throug
       worktreeId: WORKTREE_ID,
       command: { type: 'restartPane', tabId: TAB_ID, paneKey: PANE_KEY }
     })
+  })
+
+  it('a sleep wake of a main-started tab with a Windows shell attaches to main, never a window start', async () => {
+    // The window asked main to start this tab, and main took it (a Windows tab saves its shell).
+    mocks.storeState.tabsByWorktree = {
+      [WORKTREE_ID]: [{ id: TAB_ID, ptyId: null, generation: 0, shellOverride: 'powershell.exe' }]
+    }
+    askMainToStartPane(PANE_KEY)
+    settlePaneStartOwner(PANE_KEY, 'main')
+    resumeSleptPane.mockResolvedValueOnce(true)
+    const session = makeSession()
+    const woken = { id: 'pty-woken' }
+    session.transport.connect = vi.fn(
+      (options: Parameters<ConnectPanePtySession['transport']['connect']>[0]) => {
+        options.attachPane?.onReply({ state: 'attached', terminal: woken })
+        return Promise.resolve(woken)
+      }
+    )
+    session.transport.getPtyId = () => woken.id
+
+    const ptyId = await attachToMainResumedSleepPane(
+      session,
+      { worktreeId: WORKTREE_ID, tabId: TAB_ID, leafId: LEAF_ID },
+      makeSleepStartup(),
+      {},
+      false
+    )
+
+    expect(session.startFreshSpawn).not.toHaveBeenCalled()
+    expect(ptyId).toBe('pty-woken')
   })
 
   it('sleep-wake attach never falls back to window startFreshSpawn, on success or failure', async () => {

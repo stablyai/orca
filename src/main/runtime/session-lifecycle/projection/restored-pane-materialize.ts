@@ -11,7 +11,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { markResumedRecordLive } from './sleep-record-pane-claim'
 import { isWorktreeTerminalsSleepingError } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { mainHoldsSleptPane, workspaceWakePanes } from './slept-workspace-wake'
-import { storedPaneBindingIn, storedPaneResumeRecordIn } from './stored-pane-binding'
+import { storedPaneBindingIn, storedPaneResumeRecordIn, storedShellIn } from './stored-pane-binding'
 import { claimMovedPaneHistorySession } from './moved-pane-history-claim'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -224,6 +224,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     const resumeStartup = await this.resolvePaneOwnedResumeStartup(worktreeId, tab)
     // After a claimed-record resume starts, mark that record live.
     const paneKey = `${tab.parentTabId}:${tab.leafId}`
+    const shell = storedShellIn(this.getWorkspaceSessionForWorktree(worktreeId), tab.parentTabId)
     const resumedRecord =
       ORCA_LAYOUT_OWNER_IS_MAIN && resumeStartup && 'resumeProviderSession' in resumeStartup
         ? this.getWorkspaceSessionForWorktree(worktreeId)?.sleepingAgentSessionsByPaneKey?.[paneKey]
@@ -266,6 +267,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
             sessionId: startSessionId
           },
           cwd: tab.startupCwd,
+          ...(shell ? { shellOverride: shell } : {}),
           command: agentStartup.command,
           env: agentStartup.env,
           startupCommandDelivery: agentStartup.startupCommandDelivery,

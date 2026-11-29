@@ -96,6 +96,9 @@ export function restartMainStartedPane(
   session.deps.restartsPane = undefined
   const today = asToday
     ? () => {
+        if (session.disposed) {
+          return
+        }
         session.pendingReplacedPtyId = replaced
         session.deps.restartsPane = true
         asToday()
