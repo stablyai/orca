@@ -22555,7 +22555,7 @@
       },
       "workers": {
         "stopUnconfirmed": "Orca couldn’t confirm the worker stopped.",
-        "stopHelperUnconfirmed": "Orca couldn't confirm a helper of {{agent}} stopped."
+        "stopHelperUnconfirmed": "Orca couldn’t confirm a helper of {{agent}} stopped."
       },
       "connectorAsker": {
         "anApp": "An app",
