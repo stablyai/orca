@@ -20,6 +20,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  production-bundle-seams:
+    name: production bundle test seams
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+
+      # Build the shipped desktop (out/main, out/preload, out/renderer) and orcad bundles in
+      # production mode and fail if any test-only seam symbol from production-test-seam-symbols.mjs leaks.
+      - name: Build production bundles and verify test seams are stripped
+        env:
+          ORCA_CI_MAIN_SOURCEMAPS: '0'
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/desktop-build/output-contracts/verify-production-test-seams.mjs --build
+
   units:
     name: switch-on units
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true

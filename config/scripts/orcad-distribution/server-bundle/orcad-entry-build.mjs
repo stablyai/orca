@@ -4,6 +4,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { basename, dirname, join } from 'node:path'
+import { verifyProductionTestSeamsInTarget } from '../../desktop-build/output-contracts/verify-production-test-seams.mjs'
 
 const root = join(import.meta.dirname, '../../..', '..')
 const require = createRequire(import.meta.url)
@@ -188,6 +189,9 @@ export async function buildOrcadEntry(outfile) {
         `(line ${nonAscii.line}${module ? `, from ${module}` : ''}): ...${nonAscii.excerpt}... ` +
         'Write it as a \\uXXXX escape in the source regex or String.raw template.'
     )
+  }
+  if (ORCAD_BUILD_MODE === 'production') {
+    verifyProductionTestSeamsInTarget(outfile, 'orcad server bundle')
   }
   return result
 }

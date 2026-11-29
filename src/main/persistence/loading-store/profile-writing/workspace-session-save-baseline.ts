@@ -102,6 +102,7 @@ function diff(
       return
     }
     if (
+      import.meta.env.MODE === 'test' &&
       previous.json !== undefined &&
       Object.is(current.value, previous.value) &&
       JSON.stringify(current.value) !== previous.json
