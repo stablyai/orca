@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { getSidebarSleepingSweepRetainedIds } from '@/components/sidebar/worktree-list/listing/use-sleeping-sweep-retention'
@@ -18,7 +19,8 @@ export function leaveActiveWorktreeBeingDeleted(
     !active ||
     !targets.some(
       (target) =>
-        target.id === active.id && (!target.hostId || active.ownerHostIds.includes(target.hostId))
+        target.id === active.id &&
+        active.ownerHostIds.includes(target.hostId ?? LOCAL_EXECUTION_HOST_ID)
     )
   ) {
     return
