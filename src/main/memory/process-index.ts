@@ -10,10 +10,8 @@ export type ProcRow = {
   ppid: number
   /** Percent of one core; may exceed 100 across cores. */
   cpu: number
-  /** Bytes in the index's preferred memory metric. */
+  /** Resident bytes from the process table. Footprints are stored in the sample. */
   memory: number
-  /** Original ps resident bytes when footprint is the index's preferred metric. */
-  residentMemory?: number
   /** Committed bytes, including paged-out memory; absent when unavailable. */
   privateMemory?: number
   /** Executable basename; never a path or command line. */
@@ -27,25 +25,20 @@ export type ProcIndex = {
   childrenOf: Map<number, number[]>
   /** Missing commit counters must not look like measured zero. */
   hasPrivateMemory: boolean
-  memoryMetric: ProcessMemoryMetric
+  residentMemoryMetric: ProcessMemoryMetric
   footprintSample: FootprintSample | null
 }
 
-/** Index one host process sweep; macOS footprints replace RSS so shared framework pages are not summed per process. */
+/** Index one host sweep, keeping resident memory and footprint measurements separate. */
 export function buildProcessIndex(
   rows: ProcRow[],
   sample: FootprintSample | null,
-  fallbackMetric: ProcessMemoryMetric
+  residentMemoryMetric: ProcessMemoryMetric
 ): ProcIndex {
   const byPid = new Map<number, ProcRow>()
   const childrenOf = new Map<number, number[]>()
-  const footprints = sample?.footprints ?? null
   let hasPrivateMemory = false
   for (const row of rows) {
-    if (footprints) {
-      row.residentMemory = row.memory
-      row.memory = footprints.get(row.pid) ?? 0
-    }
     byPid.set(row.pid, row)
     hasPrivateMemory ||= row.privateMemory !== undefined
     const siblings = childrenOf.get(row.ppid)
@@ -60,8 +53,23 @@ export function buildProcessIndex(
     childrenOf,
     hasPrivateMemory,
     footprintSample: sample,
-    memoryMetric: footprints ? 'footprint' : fallbackMetric
+    residentMemoryMetric
   }
+}
+
+export function hasProcessFootprintCoverage(
+  rows: readonly ProcRow[],
+  footprints: ReadonlyMap<number, number>
+): boolean {
+  return rows.every(({ pid }) => footprints.has(pid))
+}
+
+/** Use only a footprint map that covers the rows being summed. */
+export function readProcessRowMemory(
+  row: ProcRow,
+  footprints: ReadonlyMap<number, number> | undefined
+): number {
+  return footprints?.get(row.pid) ?? row.memory
 }
 
 export function measuredMemory(
@@ -72,8 +80,7 @@ export function measuredMemory(
   if (footprints) {
     return footprints.get(pid)
   }
-  const row = index.byPid.get(pid)
-  const memory = row?.residentMemory ?? row?.memory
+  const memory = index.byPid.get(pid)?.memory
   return memory !== undefined && Number.isFinite(memory) && memory > 0 ? memory : undefined
 }
 

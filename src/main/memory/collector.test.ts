@@ -157,23 +157,49 @@ it('resets history on basis changes and restarts recovery after a missing observ
   expect(recovered.app.history).toEqual([12_582_912])
 })
 
-it('uses RSS for the whole snapshot when a terminal child is absent from the footprint capture', async () => {
+it('uses RSS across Resources, the server ceiling and crash reports when a late child lacks footprint', async () => {
   const { collectMemorySnapshot } = await import('./collector')
+  const { enumerateHostProcesses } = await import('./host-process-index')
   const { registerPty } = await import('./pty-registry')
+  const { codexServerOwnMemory } =
+    await import('../codex/app-server/shared-servers/codex-shared-server-memory-ceiling')
+  const { notePreGoneHostMemorySample, preGonePtyTreeMemoryDetails } =
+    await import('../crash-reporting/memory/pre-gone-pty-tree-memory')
+  const { SYSTEM_MEMORY_KEY_PREFIX } =
+    await import('../crash-reporting/memory/system-memory-details')
   const shellPid = process.pid + 6
   const childPid = process.pid + 7
   registerPty({ ptyId: 'shell', pid: shellPid, worktreeId: null, sessionId: null, paneKey: null })
-  ps += `${shellPid} 1 0 1024\n${absentPid} 1 0 512\n`
+  ps += `${shellPid} 1 0 1024 sh\n${absentPid} 1 0 512 unrelated\n`
   footprints += `${shellPid} 0\n`
 
   const measured = await collectMemorySnapshot(store)
   expect(measured.processMemoryMetric).toBe('footprint')
   expect(measured.totalMemory).toBe(12_582_912)
 
-  ps += `${childPid} ${shellPid} 0 204800\n`
+  ps += `${childPid} ${shellPid} 0 204800 codex\n`
   const fallback = await collectMemorySnapshot(store)
   expect(fallback.processMemoryMetric).toBe('rss')
   expect(fallback.app.memory).toBe(2_457_600)
   expect(fallback.worktrees[0]?.sessions[0]?.memory).toBe(210_763_776)
   expect(fallback.totalMemory).toBe(213_221_376)
+
+  const index = await enumerateHostProcesses({ withNames: true })
+  expect(codexServerOwnMemory(index, shellPid)).toBe(210_763_776)
+
+  notePreGoneHostMemorySample(
+    {
+      [`${SYSTEM_MEMORY_KEY_PREFIX}TotalMB`]: 16_384,
+      [`${SYSTEM_MEMORY_KEY_PREFIX}FreeMB`]: 1_024
+    },
+    0,
+    'darwin'
+  )
+  await vi.waitFor(() =>
+    expect(preGonePtyTreeMemoryDetails(0)).toMatchObject({
+      ptyTreeMemoryPreGoneMemoryMetric: 'rss',
+      ptyTreeMemoryPreGoneMemoryMB: 201,
+      ptyTreeMemoryPreGoneTop1MemoryMB: 200
+    })
+  )
 })

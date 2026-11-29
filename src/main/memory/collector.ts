@@ -16,7 +16,6 @@ import { collectHostMemory } from './host-memory'
 import { resolveAccountedDaemonPid } from './local-daemon-pid'
 import { accountAppProcesses } from './app-process-memory'
 import { enumerateHostProcesses } from './host-process-index'
-import { getProcessMemoryMetric } from './process-memory-metric'
 import { selectResourceFootprints } from './resource-footprint-basis'
 import { claimProcessTree, claimPtyProcessTrees } from './pty-process-trees'
 import {
@@ -25,7 +24,7 @@ import {
   listAgentProcessRoots,
   readAgentProcessChat
 } from './agent-process-registry'
-import { measuredMemory, type ProcRow } from './process-index'
+import { measuredMemory, readProcessRowMemory, type ProcRow } from './process-index'
 import { recordPairedReplyParts } from './memory-snapshot-paired-reply'
 import {
   hasChatSeries,
@@ -128,10 +127,8 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   }))
 
   const footprints = selectResourceFootprints(footprintSample, ptyTrees, agentTrees)
-  const memoryMetric = footprints ? 'footprint' : getProcessMemoryMetric(platform)
-  const rowMemory = footprints
-    ? (row: ProcRow) => row.memory
-    : (row: ProcRow) => row.residentMemory ?? row.memory
+  const memoryMetric = footprints ? 'footprint' : processIndex.residentMemoryMetric
+  const rowMemory = (row: ProcRow): number => readProcessRowMemory(row, footprints)
   const app = accountAppProcesses({
     metrics,
     memoryOf: (pid) => measuredMemory(processIndex, pid, footprints),

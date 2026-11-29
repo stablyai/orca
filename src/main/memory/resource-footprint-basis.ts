@@ -1,5 +1,5 @@
 import { isFootprintSampleFresh, type FootprintSample } from './darwin-process-footprint'
-import type { ProcRow } from './process-index'
+import { hasProcessFootprintCoverage, type ProcRow } from './process-index'
 
 const BASIS_RECOVERY_MS = 30_000
 let footprintBasis = true
@@ -13,7 +13,8 @@ export function selectResourceFootprints(
   agents: readonly ProcessTree[]
 ): ReadonlyMap<number, number> | undefined {
   const footprints = sample?.footprints
-  const missing = ({ rows }: ProcessTree): boolean => rows.some(({ pid }) => !footprints?.has(pid))
+  const missing = ({ rows }: ProcessTree): boolean =>
+    !footprints || !hasProcessFootprintCoverage(rows, footprints)
   if (
     !sample ||
     terminals.some(missing) ||
