@@ -99,10 +99,7 @@ export function rememberSharedBotOpen(
   // Going anywhere ends the wait, a reselect of the page under it included; so does the hand-off.
   const stopActivation = onWorkspaceActivation(endSharedBotPendingOpen)
   const stopStore = useAppStore.subscribe((state, previous) => {
-    if (
-      state.activeView !== previous.activeView ||
-      state.rightSidebarTab !== previous.rightSidebarTab
-    ) {
+    if (state.activeView !== previous.activeView) {
       endSharedBotPendingOpen()
     }
   })

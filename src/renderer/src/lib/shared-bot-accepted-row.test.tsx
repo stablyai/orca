@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // A shared agent's row from the moment Accept lands, through the window's real wiring: main's published
 // state → the shared host catalog → the bot host listing → the Bots section's entries.
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, render, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
 import type { SharedBotHostsState, SharedBotHostView } from '../../../shared/bots/shared-bot-hosts'
@@ -16,6 +16,8 @@ import { SharedBotPendingPage } from '@/components/bots/SharedBotPendingPage'
 import { activateAndRevealFolderWorkspace } from './workspace/activation/worktree-activation'
 import { openBotHomeTab } from './bot-catalog'
 import { useAppStore } from '@/store'
+import { openBotHomePanelFromSidebar } from '@/components/bots/BotRow'
+import { useRightSidebarTabRouting } from '@/components/right-sidebar/activity-bar/use-right-sidebar-tab-routing'
 import {
   markBotsListFailed,
   publishBots,
@@ -327,38 +329,86 @@ describe('opening it from anywhere while it connects', () => {
     expect(container.querySelector('[data-shared-bot-pending-page]')).not.toBeNull()
   })
 
-  it('never pulls the user back once they left while the hand-off was out', async () => {
+  it('ends when the user picks a different right-panel tab, never when the open reveals Home', async () => {
     await mainPublishes({ hosts: [accepted], sharing: true, requests: [] })
+    const { container } = render(<SharedBotPendingPage />)
+    const page = (): Element | null => container.querySelector('[data-shared-bot-pending-page]')
+    act(() => useAppStore.getState().setRightSidebarTab('explorer'))
+    // The hover card's and collapsed preview's Home: remember the click, then reveal Home's panel.
+    act(() => openBotHomePanelFromSidebar(readHostBots(HOST)[0], () => {}))
+    expect(page()).not.toBeNull()
+    const { result } = renderHook(() =>
+      useRightSidebarTabRouting({
+        visibleItems: (['explorer', 'checks'] as const).map((id) => ({
+          id,
+          icon: () => null,
+          title: id,
+          shortcut: ''
+        })),
+        isBotPage: false,
+        activeFolderWorkspaceKey: null,
+        pluginSystemEnabled: false,
+        pluginFetchStatus: 'ready',
+        installedPluginTabKeys: new Set()
+      })
+    )
+    act(() => result.current.selectActivityTab(result.current.effectiveTab, false))
+    expect(page()).not.toBeNull()
+    const other = result.current.effectiveTab === 'explorer' ? 'checks' : 'explorer'
+    act(() => result.current.selectActivityTab(other, false))
+    expect(page()).toBeNull()
+  })
+})
+
+describe('the hand-off once the host lists it', () => {
+  const hostHome = { ...ownHomes[0], id: 'fw-host-ivy', name: 'Ivy', executionHostId: HOST }
+  // The host's answers to the hand-off's requests, held until released.
+  function holdHostCalls(): () => void {
     let release = (): void => {}
-    const stillWanted: boolean[] = []
-    const open = vi.fn(async (_listed: Bot, current: () => boolean) => {
-      await new Promise<void>((resolve) => (release = resolve))
-      stillWanted.push(current())
-      return false
+    const held = new Promise<void>((resolve) => (release = resolve))
+    Reflect.set(window.api, 'runtimeEnvironments', {
+      call: async () => {
+        await held
+        throw new Error('host call failed')
+      }
     })
-    act(() => void rememberSharedBotOpen(readHostBots(HOST)[0], open))
+    return release
+  }
+
+  async function clickThenList(leave: boolean): Promise<string | null> {
+    useAppStore.setState({ folderWorkspaces: [...ownHomes, hostHome] })
+    act(() => {
+      activateAndRevealFolderWorkspace('fw-mine-a', { executionHostId: LOCAL_EXECUTION_HOST_ID })
+    })
+    const release = holdHostCalls()
+    await mainPublishes({ hosts: [accepted], sharing: true, requests: [] })
+    await act(async () => void (await openBotHomeTab(readHostBots(HOST)[0])))
     await mainPublishes({
       hosts: [{ ...accepted, link: 'live', accepting: false }],
       sharing: true,
       requests: []
     })
     await act(async () => publishBots([hostIvy], ANSWER, HOST))
-    expect(open).toHaveBeenCalledTimes(1)
-    act(() => {
-      activateAndRevealFolderWorkspace('fw-mine-a', { executionHostId: LOCAL_EXECUTION_HOST_ID })
+    if (leave) {
+      act(() => {
+        activateAndRevealFolderWorkspace('fw-mine-b', { executionHostId: LOCAL_EXECUTION_HOST_ID })
+      })
+    }
+    await act(async () => {
+      release()
+      await new Promise((resolve) => setTimeout(resolve, 0))
     })
-    await act(async () => release())
-    expect(stillWanted).toEqual([false])
+    return useAppStore.getState().activeWorktreeId
+  }
+
+  afterEach(() => useAppStore.setState({ folderWorkspaces: [] }))
+
+  it('opens the agent when the user waited', async () => {
+    expect(await clickThenList(false)).toBe('folder:fw-host-ivy')
   })
 
-  it('ends when another right-panel tab is picked', async () => {
-    await mainPublishes({ hosts: [accepted], sharing: true, requests: [] })
-    const { container } = render(<SharedBotPendingPage />)
-    act(() => void rememberSharedBotOpen(readHostBots(HOST)[0], vi.fn()))
-    expect(container.querySelector('[data-shared-bot-pending-page]')).not.toBeNull()
-    const other = useAppStore.getState().rightSidebarTab === 'explorer' ? 'checks' : 'explorer'
-    act(() => useAppStore.getState().setRightSidebarTab(other))
-    expect(container.querySelector('[data-shared-bot-pending-page]')).toBeNull()
+  it('never pulls the user back once they went elsewhere', async () => {
+    expect(await clickThenList(true)).toBe('folder:fw-mine-b')
   })
 })
 
