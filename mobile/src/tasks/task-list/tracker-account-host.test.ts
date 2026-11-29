@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
-import { bindTrackerAccount, trackerAccountWriteClient } from './tracker-account-host'
+import {
+  TrackerAccountDestinationError,
+  bindTrackerAccount,
+  trackerAccountWriteClient
+} from './tracker-account-host'
 
 type Sent = { method: string; executionHost: unknown }
 type Tracker = { value: string | undefined | Error }
@@ -65,7 +69,7 @@ describe('trackerAccountWriteClient', () => {
   it('sends the token to the host bound when setup opened, even through a newer client', async () => {
     const tracker: Tracker = { value: 'runtime:server-a' }
     const opened = desktop(tracker)
-    const binding = bindTrackerAccount(opened.client)
+    const binding = { current: bindTrackerAccount(opened.client) }
     const reconnected = desktop(tracker)
     await connect(await trackerAccountWriteClient(binding, reconnected.client, CAPS))
     expect(reconnected.sent.at(-1)).toEqual({
@@ -77,41 +81,63 @@ describe('trackerAccountWriteClient', () => {
   it('refuses when the destination could not be read as setup opened', async () => {
     const tracker: Tracker = { value: new Error('settings unavailable') }
     const { client, sent } = desktop(tracker)
-    const binding = bindTrackerAccount(client)
+    const binding = { current: bindTrackerAccount(client) }
     tracker.value = 'runtime:server-a'
-    await expect(trackerAccountWriteClient(binding, client, CAPS)).rejects.toThrow()
+    await expect(trackerAccountWriteClient(binding, client, CAPS)).rejects.toThrow(
+      TrackerAccountDestinationError
+    )
     expect(sent.some((call) => call.method === 'jira.connect')).toBe(false)
   })
 
   it('refuses when the tracker host changed during setup', async () => {
     const tracker: Tracker = { value: 'runtime:server-a' }
     const { client, sent } = desktop(tracker)
-    const binding = bindTrackerAccount(client)
+    const binding = { current: bindTrackerAccount(client) }
     tracker.value = 'local'
-    await expect(trackerAccountWriteClient(binding, client, CAPS)).rejects.toThrow()
+    await expect(trackerAccountWriteClient(binding, client, CAPS)).rejects.toThrow(
+      TrackerAccountDestinationError
+    )
     expect(sent.some((call) => call.method === 'jira.connect')).toBe(false)
   })
 
   it('refuses when the destination cannot be re-read before the write', async () => {
     const tracker: Tracker = { value: 'local' }
     const { client } = desktop(tracker)
-    const binding = bindTrackerAccount(client)
+    const binding = { current: bindTrackerAccount(client) }
     tracker.value = new Error('settings unavailable')
-    await expect(trackerAccountWriteClient(binding, client, CAPS)).rejects.toThrow()
+    await expect(trackerAccountWriteClient(binding, client, CAPS)).rejects.toThrow(
+      TrackerAccountDestinationError
+    )
   })
 
-  it('refuses a server destination this phone cannot reach through the desktop', async () => {
+  it('lets trying again in the same sheet confirm the new destination after a refusal', async () => {
     const tracker: Tracker = { value: 'runtime:server-a' }
-    const { client } = desktop(tracker)
-    await expect(
-      trackerAccountWriteClient(bindTrackerAccount(client), client, [])
-    ).rejects.toThrow()
+    const { client, sent } = desktop(tracker)
+    const binding = { current: bindTrackerAccount(client) }
+    tracker.value = 'local'
+    await expect(trackerAccountWriteClient(binding, client, CAPS)).rejects.toThrow(
+      TrackerAccountDestinationError
+    )
+    await connect(await trackerAccountWriteClient(binding, client, CAPS))
+    expect(sent.at(-1)).toEqual({ method: 'jira.connect', executionHost: 'local' })
+  })
+
+  it('lets an older phone app that cannot tag a host send untagged once the destination is confirmed', async () => {
+    const tracker: Tracker = { value: 'runtime:server-a' }
+    const { client, sent } = desktop(tracker)
+    const oldApp: RpcClient = { ...client, carriesRpcEnvelope: () => false }
+    await connect(
+      await trackerAccountWriteClient({ current: bindTrackerAccount(oldApp) }, oldApp, CAPS)
+    )
+    expect(sent.at(-1)).toEqual({ method: 'jira.connect', executionHost: undefined })
   })
 
   it('lets a desktop that predates per-host tracker accounts store the account itself', async () => {
     const tracker: Tracker = { value: undefined }
     const { client, sent } = desktop(tracker)
-    await connect(await trackerAccountWriteClient(bindTrackerAccount(client), client, CAPS))
+    await connect(
+      await trackerAccountWriteClient({ current: bindTrackerAccount(client) }, client, CAPS)
+    )
     expect(sent.at(-1)).toEqual({ method: 'jira.connect', executionHost: undefined })
   })
 })

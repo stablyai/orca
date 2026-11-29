@@ -116,7 +116,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
         throw new Error('Not connected to this host')
       }
       const target = await trackerAccountWriteClient(
-        jiraAccountBindingRef.current,
+        jiraAccountBindingRef,
         client,
         hostCapabilities
       )

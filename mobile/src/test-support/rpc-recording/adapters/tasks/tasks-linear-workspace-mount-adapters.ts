@@ -22,7 +22,7 @@ export function tasksLinearWorkspaceMountAdapters(
       const model = (): ConnectionPresentationModel =>
         mountFixture<ConnectionPresentationModel>({
           client,
-          // A desktop that predates per-host tracker accounts, so the switch needs no extra reads.
+          // A desktop that predates per-host tracker accounts: the switch re-reads settings, then sends untagged.
           linearAccountBindingRef: {
             current: { destination: Promise.resolve({ kind: 'legacy' }) }
           },

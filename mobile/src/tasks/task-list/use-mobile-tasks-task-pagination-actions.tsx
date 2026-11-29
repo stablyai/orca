@@ -83,7 +83,7 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
     setLinearConnectError('')
     try {
       const target = await trackerAccountWriteClient(
-        linearAccountBindingRef.current,
+        linearAccountBindingRef,
         client,
         hostCapabilities
       )

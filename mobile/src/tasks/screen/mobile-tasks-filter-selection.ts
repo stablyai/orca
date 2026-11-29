@@ -161,10 +161,12 @@ export function selectMobileTasksLinearWorkspace(
   if (!client) {
     return
   }
-  void trackerAccountWriteClient(linearAccountBindingRef.current, client, hostCapabilities)
+  void trackerAccountWriteClient(linearAccountBindingRef, client, hostCapabilities)
     .then((target) => linearWorkspaceSelect.request(target, { workspaceId }))
     .then(() => loadLinearContext())
     .catch((err) => {
+      // Show the workspace the desktop kept, not the one picked here.
+      void loadLinearContext().catch(() => {})
       setError(
         err instanceof Error
           ? err.message

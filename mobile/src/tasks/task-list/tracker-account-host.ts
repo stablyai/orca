@@ -79,28 +79,30 @@ export async function trackerAccountReadClient(
 }
 
 /** The client an account write (a token, a workspace choice) goes through. It refuses unless the
- *  destination bound at setup is confirmed and still the desktop's tracker host right now. */
+ *  destination bound at setup is confirmed and still the desktop's tracker host right now. A refusal
+ *  rebinds to the current destination, so trying again in the same sheet checks against it. */
 export async function trackerAccountWriteClient(
-  binding: TrackerAccountBinding | null,
+  binding: { current: TrackerAccountBinding | null },
   client: RpcClient,
   hostCapabilities: readonly string[]
 ): Promise<RpcClient> {
-  const bound = await binding?.destination
-  if (!bound || bound.kind === 'unconfirmed') {
-    throw new TrackerAccountDestinationError()
-  }
+  const bound = await binding.current?.destination
   const current = await readTrackerAccountDestination(client)
-  if (!sameDestination(bound, current)) {
+  if (
+    !bound ||
+    bound.kind === 'unconfirmed' ||
+    current.kind === 'unconfirmed' ||
+    !sameDestination(bound, current)
+  ) {
+    binding.current = { destination: Promise.resolve(current) }
     throw new TrackerAccountDestinationError()
   }
-  if (bound.kind === 'legacy') {
+  // Untagged, the desktop pins account setup to its tracker host, just confirmed as the bound one.
+  // Legacy desktops store the account themselves; older phone apps cannot tag a host at all.
+  if (bound.kind === 'legacy' || client.carriesRpcEnvelope?.() === false) {
     return client
   }
-  const target = clientOnHost(client, hostCapabilities, bound.host)
-  if (!target) {
-    throw new TrackerAccountDestinationError()
-  }
-  return target
+  return clientOnHost(client, hostCapabilities, bound.host) ?? client
 }
 
 function sameDestination(a: TrackerAccountDestination, b: TrackerAccountDestination): boolean {
