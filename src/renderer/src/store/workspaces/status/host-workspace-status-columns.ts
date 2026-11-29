@@ -58,6 +58,14 @@ function hostOnlyColumns(
   )
 }
 
+/** The owning host's own columns (the local list for a local card): what that host can store. */
+export function selectOwnWorkspaceStatusesForHost(
+  state: HostStatusColumnInputs,
+  owner: StatusColumnOwner | null | undefined
+): readonly WorkspaceStatusDefinition[] {
+  return liveHostStatuses(state, owner) ?? state.workspaceStatuses
+}
+
 /** The columns offered for a card on this host: the local ones plus, for a paired runtime's card, its own. */
 export function selectWorkspaceStatusesForHost(
   state: HostStatusColumnInputs,

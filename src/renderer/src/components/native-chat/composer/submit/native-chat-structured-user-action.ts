@@ -10,6 +10,10 @@ export function completeNativeChatStructuredUserAction(
   reveal: (() => void) | undefined
 ): void {
   emitNativeChatMessageSent({ agent, runtime: transport.runtime })
-  reopenDoneWorkspaceOnChatSend({ worktreeId: transport.worktreeId })
+  reopenDoneWorkspaceOnChatSend({
+    worktreeId: transport.worktreeId,
+    runtime: transport.runtime,
+    runtimeEnvironmentId: transport.runtimeEnvironmentId
+  })
   reveal?.()
 }

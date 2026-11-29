@@ -148,6 +148,17 @@ export function useNativeChatPtyComposerSend(args: {
         }
       } else {
         pendingId = args.onOptimisticSend?.(text, imagePaths, retry !== undefined)
+        // Only a chat message that reached the agent resumes a Done workspace.
+        const reopen = () => reopenDoneWorkspaceOnChatSend({ terminalTabId: args.terminalTabId })
+        if (pendingHandle?.outcome) {
+          void pendingHandle.outcome.then((outcome) => {
+            if (outcome !== 'not-submitted') {
+              reopen()
+            }
+          })
+        } else {
+          reopen()
+        }
         if (pendingHandle) {
           args.trackPendingSend(pendingHandle, pendingId)
           if (retry && pendingId) {
@@ -166,7 +177,6 @@ export function useNativeChatPtyComposerSend(args: {
         agent: args.agent,
         runtime: nativeChatComposerTargetIsRemote(target.ptyId) ? 'remote' : 'local'
       })
-      reopenDoneWorkspaceOnChatSend({ terminalTabId: args.terminalTabId })
       args.onSubmitted?.()
       if (!retry) {
         args.setDraft('')
