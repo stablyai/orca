@@ -58,9 +58,51 @@ export async function oauthAccountForBackup(folder: RotationFolder): Promise<unk
   return value.oauthAccount
 }
 
+/** Whether a result of `setFolderLoginMeta` leaves that folder's details as they should be. */
+function folderMetaPlaced(result: string): boolean {
+  return result === 'ok' || result === 'skipped_no_file'
+}
+
+/**
+ * Sets one folder's `oauthAccount` (undefined removes it). A folder without `.claude.json` has
+ * no details to fix, so it is left alone.
+ */
+export async function setFolderLoginMeta(
+  folder: RotationFolder,
+  account: unknown
+): Promise<string> {
+  const mode = await fileMode(folder.stateFile)
+  if (mode === null) {
+    return 'skipped_no_file'
+  }
+  const lock = new RotationDirLock([await claudeFileLockPath(folder.stateFile)])
+  if (!(await lock.acquire(ROTATION_TIMING.metaLockWaitMs))) {
+    return 'busy'
+  }
+  try {
+    const state = await readObject(folder.stateFile)
+    if (!state) {
+      return 'bad_shape'
+    }
+    if (account === undefined) {
+      delete state.oauthAccount
+    } else {
+      state.oauthAccount = account
+    }
+    await writeState(folder.stateFile, state, mode)
+    return 'ok'
+  } catch (error) {
+    return `error_${error instanceof Error ? error.name : 'unknown'}`
+  } finally {
+    await lock.release()
+  }
+}
+
 /**
  * Sets each folder's `oauthAccount` (undefined removes it) so the account details follow the
  * login. Setting values, instead of trading them, makes a repeat after an interruption harmless.
+ * Each folder is placed on its own, so one without `.claude.json` does not leave the other's
+ * details naming the old account.
  */
 export async function setLoginMeta(
   a: RotationFolder,
@@ -68,42 +110,15 @@ export async function setLoginMeta(
   accountA: unknown,
   accountB: unknown
 ): Promise<string> {
-  const modeA = await fileMode(a.stateFile)
-  const modeB = await fileMode(b.stateFile)
-  if (modeA === null || modeB === null) {
-    return 'skipped_no_file'
+  const placedA = await setFolderLoginMeta(a, accountA)
+  if (!folderMetaPlaced(placedA)) {
+    return placedA
   }
-  const lock = new RotationDirLock([
-    await claudeFileLockPath(a.stateFile),
-    await claudeFileLockPath(b.stateFile)
-  ])
-  if (!(await lock.acquire(ROTATION_TIMING.metaLockWaitMs))) {
-    return 'busy'
+  const placedB = await setFolderLoginMeta(b, accountB)
+  if (!folderMetaPlaced(placedB)) {
+    return placedB
   }
-  try {
-    const stateA = await readObject(a.stateFile)
-    const stateB = await readObject(b.stateFile)
-    if (!stateA || !stateB) {
-      return 'bad_shape'
-    }
-    for (const [state, account] of [
-      [stateA, accountA],
-      [stateB, accountB]
-    ] as const) {
-      if (account === undefined) {
-        delete state.oauthAccount
-      } else {
-        state.oauthAccount = account
-      }
-    }
-    await writeState(a.stateFile, stateA, modeA)
-    await writeState(b.stateFile, stateB, modeB)
-    return 'ok'
-  } catch (error) {
-    return `error_${error instanceof Error ? error.name : 'unknown'}`
-  } finally {
-    await lock.release()
-  }
+  return placedA === 'ok' || placedB === 'ok' ? 'ok' : 'skipped_no_file'
 }
 
 /** Claude re-reads its stored login when `.credentials.json` changes; never create the file. */

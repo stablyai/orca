@@ -1,11 +1,12 @@
 import { hasRefreshToken, oauthOf, withOauth } from './claude-rotation-keychain'
-import { nudgeRunningSessions } from './claude-rotation-login-meta'
+import { nudgeRunningSessions, setFolderLoginMeta } from './claude-rotation-login-meta'
 import { ROTATION_TIMING } from './claude-rotation-policy'
 import { folderGone, sideOf } from './claude-rotation-settle'
 import type { RotationJournal } from './claude-rotation-state-files'
 import {
   clearRotationJournal,
   journalBackups,
+  metaPlaced,
   refreshLock,
   type RotationSwapDeps
 } from './claude-rotation-swap'
@@ -38,8 +39,9 @@ function survivorWants(
 /**
  * Ends a swap whose folder was removed with its account; nothing can go back into that folder.
  * The other folder may hold the removed account's login while its own is only in a backup, so
- * that backup goes back into it first. A third account signed in there stays. Null while both
- * folders are there; 'undecided' while the server cannot name the login the folder holds.
+ * that backup goes back into it first, with its account details. A third account signed in there
+ * stays. Null while both folders are there; 'undecided' while the server cannot name the login
+ * the folder holds; 'busy' while a lock is held or the details cannot be written yet.
  */
 export async function endSwapWithFolderGone(
   journal: RotationJournal,
@@ -64,6 +66,7 @@ export async function endSwapWithFolderGone(
     return 'busy'
   }
   let restored = false
+  let placed = true
   try {
     if (want !== null) {
       const slot = await deps.slots.read(folder.service)
@@ -71,7 +74,8 @@ export async function endSwapWithFolderGone(
       if (holds === null) {
         return 'undecided'
       }
-      const backup = oauthOf(await deps.slots.read(want === 'from' ? backups.a : backups.b))
+      const saved = await deps.slots.read(want === 'from' ? backups.a : backups.b)
+      const backup = oauthOf(saved)
       const thirdAccount = holds === 'other' && hasRefreshToken(oauthOf(slot))
       if (holds !== want && !thirdAccount && hasRefreshToken(backup)) {
         if (!(await deps.slots.write(folder.service, withOauth(slot, backup)))) {
@@ -79,8 +83,15 @@ export async function endSwapWithFolderGone(
         }
         restored = true
       }
+      // Details placed before Orca's records failed to save can still name the other account, so
+      // they come from the same backup as the login; the journal stays until they are written.
+      if (saved && (restored || holds === want)) {
+        placed = metaPlaced(await setFolderLoginMeta(folder, saved.oauthAccount))
+      }
     }
-    await clearRotationJournal(deps, backups)
+    if (placed) {
+      await clearRotationJournal(deps, backups)
+    }
   } catch {
     return 'busy'
   } finally {
@@ -88,6 +99,9 @@ export async function endSwapWithFolderGone(
   }
   if (restored) {
     await nudgeRunningSessions(folder)
+  }
+  if (!placed) {
+    return 'busy'
   }
   deps.files.log('folder_gone', { step: journal.step, survivor, restored })
   return 'folder_gone'

@@ -34,7 +34,10 @@ async function settle(journal: RotationJournal, deps: RotationSwapDeps): Promise
     return 'needs_repair'
   }
   if (hashB === journal.aOldRefresh) {
-    return 'already_finished'
+    // That proves the second write landed in `b`, not what `a` holds now: signed in to a third
+    // account since, its details must not be overwritten with those of `b`.
+    const inA = await sideOf(oauthOf(slotA), journal, deps)
+    return inA === null ? 'undecided' : inA === 'other' ? 'needs_repair' : 'already_finished'
   }
   // Changed to neither old login: a Claude session in `a` refreshed whichever login it held.
   const inA = await sideOf(oauthOf(slotA), journal, deps)
@@ -81,11 +84,13 @@ async function settle(journal: RotationJournal, deps: RotationSwapDeps): Promise
 
 /**
  * Finishes or cancels a swap cut off between its writes, so no login is dropped:
- * - `b` holds the old login of `a`, or the server names its account as `a`'s: both writes landed.
+ * - `b` holds the old login of `a`, or the server names its account as `a`'s, and `a` holds one
+ *   of the two logins: both writes landed.
  * - `a` still holds its own login: nothing was written.
  * - `a` holds the login of `b`, and `b` still holds it too or holds none: finish.
  * - `a` holds the login of `b`, but `b` refreshed it since: the copy in `a` is spent, so cancel.
- * - Anything the server cannot settle keeps the journal and its backups.
+ * - Anything the server cannot settle keeps the journal and its backups, and past the time the
+ *   post-swap check gives up, it is reported as needing repair.
  * - No login or a third account where one of the two should be also keeps them, and returns
  *   'needs_repair' the first time so the user can be told; switching waits until it is fixed.
  * Null when no swap is pending.
@@ -105,9 +110,24 @@ async function recover(deps: RotationSwapDeps): Promise<string | null> {
   }
   const a = journal.aFolder
   const b = journal.bFolder
+  // Only the user can fix the folders, so the notice goes out once and the backups stay.
+  const repair = async (): Promise<string> => {
+    if (journal.needsRepair) {
+      return 'repair_waiting'
+    }
+    journal.needsRepair = true
+    await deps.files.saveJournal(journal)
+    return 'needs_repair'
+  }
+  // A login the server cannot name may stay that way (its access token expires with no session to
+  // refresh it), so past the time the post-swap check gives up, the user is told as for a repair.
+  const gaveUp = deps.now() - journal.at > ROTATION_TIMING.verifyGiveUpMs
   // A folder removed with its account cannot be locked, and nothing can go back into it.
   const gone = await endSwapWithFolderGone(journal, deps)
   if (gone) {
+    if (gone === 'undecided' && gaveUp) {
+      return repair()
+    }
     return gone === 'busy' ? 'refresh_in_progress' : gone
   }
   const lock = await refreshLock(deps, a, b)
@@ -117,18 +137,15 @@ async function recover(deps: RotationSwapDeps): Promise<string | null> {
   let result: string
   try {
     result = await settle(journal, deps)
-    if (result === 'needs_repair') {
-      if (journal.needsRepair) {
-        return 'repair_waiting'
-      }
-      journal.needsRepair = true
-      await deps.files.saveJournal(journal)
-      return result
+    if (result === 'needs_repair' || (result === 'undecided' && gaveUp)) {
+      return await repair()
     }
     if (result !== 'finished' && result !== 'already_finished') {
       return result
     }
     journal.step = 'b_written'
+    // Settled now, so a later problem is new and gets its own notice.
+    delete journal.needsRepair
     await deps.files.saveJournal(journal)
   } catch {
     return 'keychain_unavailable'

@@ -13,6 +13,9 @@ export type RotationVerifyOutcome = 'ok' | 'reverted' | 'needs_repair' | 'folder
  * backups stay until the account details match and both folders still hold what was checked.
  * When a folder holds no login or a third account, they stay until it holds one of the two again,
  * and so they do past the give-up time while the server cannot name a login either folder holds.
+ * The one exception: past the give-up time, a backup that is already gone ends the journal with
+ * the folders settled and the account details as they are, since nothing is left to place them
+ * from; the log records it as `backup_missing`.
  */
 export async function verifySwap(
   deps: RotationSwapDeps,

@@ -81,7 +81,7 @@ export function rotationNotice(input: RotationNoticeInput): RotationNotice {
     title,
     body: translateMain(
       'accounts.claude.rotation.notice.needsRepair',
-      'After a switch, a folder has no login, one for another account, or one Orca cannot confirm. Orca keeps its backups of both logins and pauses switching until that folder is signed in to one of the two accounts again.'
+      'After a switch, a folder has no login, one for another account, or one Orca cannot confirm. Orca keeps the login backups it has and pauses switching until the two folders are signed in to the two accounts again.'
     )
   }
 }

@@ -576,24 +576,28 @@ it('trades a record renamed after the switch back with a rollback', async () => 
   expect((await third.files.loadJournal())?.meta).toBe('records_unsaved')
 })
 
-it('treats files it cannot read as present, not absent', async () => {
-  const { folders, keychain, deps } = setup(['a', 'b'])
-  const a = folder(folders, 'a')
-  chmodSync(a.stateFile, 0)
-  const result = await swapFolderLogins(a, folder(folders, 'b'), request, deps)
-  chmodSync(a.stateFile, 0o600)
-  expect(result).toEqual({ ok: false, detail: 'meta_unreadable' })
-  expect(keychain.slots.get('svc-a')).toEqual(slotOf('a'))
+// Windows ignores these modes and root reads past them, so neither can make a file unreadable.
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'treats files it cannot read as present, not absent',
+  async () => {
+    const { folders, keychain, deps } = setup(['a', 'b'])
+    const a = folder(folders, 'a')
+    chmodSync(a.stateFile, 0)
+    const result = await swapFolderLogins(a, folder(folders, 'b'), request, deps)
+    chmodSync(a.stateFile, 0o600)
+    expect(result).toEqual({ ok: false, detail: 'meta_unreadable' })
+    expect(keychain.slots.get('svc-a')).toEqual(slotOf('a'))
 
-  const home = tempRoot('orca-claude-rotation-home-')
-  const rotate = join(home, '.claude', 'rotate')
-  mkdirSync(rotate, { recursive: true })
-  expect(await externalRotatorActive(home)).toBe(false)
-  chmodSync(rotate, 0)
-  const unreadable = await externalRotatorActive(home)
-  chmodSync(rotate, 0o700)
-  expect(unreadable).toBe(true)
-})
+    const home = tempRoot('orca-claude-rotation-home-')
+    const rotate = join(home, '.claude', 'rotate')
+    mkdirSync(rotate, { recursive: true })
+    expect(await externalRotatorActive(home)).toBe(false)
+    chmodSync(rotate, 0)
+    const unreadable = await externalRotatorActive(home)
+    chmodSync(rotate, 0o700)
+    expect(unreadable).toBe(true)
+  }
+)
 
 it('blocks a new swap while an unreadable journal is on disk', async () => {
   const { folders, keychain, deps, files } = setup(['a', 'b'])

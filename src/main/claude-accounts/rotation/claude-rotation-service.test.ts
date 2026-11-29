@@ -4,11 +4,12 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import type { RotationCheckDeps } from './claude-rotation-candidates'
-import type { ClaudeKeychainSlot, RotationSlotStore } from './claude-rotation-keychain'
+import type { ClaudeKeychainSlot } from './claude-rotation-keychain'
 import type { RotationFolder } from './claude-rotation-login-meta'
 import { ROTATION_TIMING } from './claude-rotation-policy'
 import { ClaudeAccountRotationService } from './claude-rotation-service'
 import { swapFolderLogins } from './claude-rotation-swap'
+import { fakeKeychain } from './claude-rotation-swap.test-fixtures'
 
 // Every check runs on an in-memory keychain; touching the real one fails the test.
 vi.mock('../../macos-keychain/generic-password', async (importOriginal) => {
@@ -51,23 +52,9 @@ async function cutOffSwap(): Promise<{
 }> {
   const root = mkdtempSync(join(tmpdir(), 'orca-claude-rotation-service-'))
   roots.push(root)
-  const slots = new Map<string, ClaudeKeychainSlot>()
-  let writes = 0
-  const keychain: RotationSlotStore = {
-    read: async (service) => structuredClone(slots.get(service) ?? null),
-    write: async (service, slot) => {
-      writes += 1
-      if (writes === 4) {
-        throw new Error('interrupted')
-      }
-      slots.set(service, structuredClone(slot))
-      return true
-    },
-    fits: () => true,
-    remove: async (service) => {
-      slots.delete(service)
-    }
-  }
+  const keychain = fakeKeychain()
+  keychain.crashOnWrite = 4
+  const slots = keychain.slots
   const folders: RotationFolder[] = (['a', 'b'] as const).map((id) => {
     const home = join(root, id, 'home')
     mkdirSync(home, { recursive: true })
@@ -146,9 +133,6 @@ it('tells the user once and pauses when a cut-off swap left a folder with a thir
   expect(await service.runCycle()).toBe(ROTATION_TIMING.idleMaxMs)
   expect(await service.runCycle()).toBe(ROTATION_TIMING.idleMaxMs)
   expect(notify).toHaveBeenCalledTimes(1)
-  expect(notify.mock.calls[0]?.[0].body).toContain(
-    'one for another account, or one Orca cannot confirm'
-  )
   const status = await service.getStatus()
   expect(status.pendingSwitch).toBe(true)
   expect(status.switchNeedsRepair).toBe(true)

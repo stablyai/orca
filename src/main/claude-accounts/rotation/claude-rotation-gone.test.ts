@@ -1,4 +1,4 @@
-import { rmSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { RotationCheckDeps } from './claude-rotation-candidates'
 import { recoverInterruptedSwap } from './claude-rotation-recover'
@@ -36,6 +36,10 @@ type Env = ReturnType<typeof setup>
 function removeB(env: Env): void {
   env.keychain.slots.delete('svc-b')
   rmSync(folder(env.folders, 'b').home, { recursive: true, force: true })
+}
+
+function details(stateFile: string): Record<string, unknown> | undefined {
+  return JSON.parse(readFileSync(stateFile, 'utf8')).oauthAccount
 }
 
 /** A swap cut off after its first write: a holds b's login, and a's own is only in a backup. */
@@ -103,6 +107,17 @@ it('waits while the surviving folder holds a login the server cannot name', asyn
   expect(cut.keychain.slots.get('svc-a')).toEqual(slotOf('a'))
 })
 
+it('reports a cut-off swap whose surviving folder login stays unnamed past the give-up time', async () => {
+  const cut = await cutAfterFirstWrite()
+  removeB(cut)
+  const unnamed = { ...login('b'), accessToken: 'access-x', refreshToken: 'refresh-x' }
+  cut.keychain.slots.set('svc-a', { ...slotOf('a'), claudeAiOauth: unnamed })
+  cut.deps.now = () => NOW + 1_000_000
+  expect(await recoverInterruptedSwap(cut.deps)).toBe('needs_repair')
+  expect(await recoverInterruptedSwap(cut.deps)).toBe('repair_waiting')
+  expect(cut.keychain.slots.get(backupsOf(cut.files).a)?.claudeAiOauth).toEqual(login('a'))
+})
+
 it('leaves a third account signed in to the surviving folder', async () => {
   const cut = await cutAfterFirstWrite()
   removeB(cut)
@@ -133,6 +148,28 @@ it('keeps the login the surviving folder record names after a finished swap', as
   expect((await verifySwap(stayed.deps, true))?.outcome).toBe('folder_gone')
   expect(stayed.keychain.slots.get('svc-a')).toEqual(slotOf('a'))
   expect(await stayed.files.loadJournal()).toBeNull()
+})
+
+it('gives the surviving folder its own account details back with its login', async () => {
+  // The details were placed before the records failed to save, so a's `.claude.json` names b.
+  const env = setup(['a', 'b'])
+  env.deps.records = records(false)
+  const a = folder(env.folders, 'a')
+  expect((await swapFolderLogins(a, folder(env.folders, 'b'), request, env.deps)).ok).toBe(true)
+  expect(details(a.stateFile)?.emailAddress).toBe('b@example.test')
+  removeB(env)
+  // Details that cannot be written yet keep the journal, so the next pass writes them.
+  writeFileSync(a.stateFile, '[]')
+  expect((await verifySwap(env.deps, true))?.outcome).toBe('waiting')
+  expect(env.keychain.slots.get('svc-a')).toEqual(slotOf('a'))
+  expect(env.keychain.slots.get(backupsOf(env.files).a)?.claudeAiOauth).toEqual(login('a'))
+  writeFileSync(a.stateFile, JSON.stringify({ projects: { '/work/a': {} } }))
+  expect((await verifySwap(env.deps, true))?.outcome).toBe('folder_gone')
+  expect(details(a.stateFile)).toEqual({
+    accountUuid: 'aaaaaaaa-0000',
+    emailAddress: 'a@example.test'
+  })
+  expect(await env.files.loadJournal()).toBeNull()
 })
 
 it('asks for a check once a surviving folder login stays unnamed past the give-up time', async () => {

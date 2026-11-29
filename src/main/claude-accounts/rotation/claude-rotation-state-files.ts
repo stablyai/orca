@@ -141,6 +141,8 @@ function isJournal(value: unknown): value is RotationJournal {
     typeof value.at === 'number' &&
     typeof value.a === 'string' &&
     typeof value.b === 'string' &&
+    (value.fromAccount === null || typeof value.fromAccount === 'string') &&
+    (value.toAccount === null || typeof value.toAccount === 'string') &&
     isFolder(value.aFolder, value.a) &&
     isFolder(value.bFolder, value.b) &&
     (value.step === 'begin' || value.step === 'a_written' || value.step === 'b_written') &&
