@@ -8,7 +8,10 @@ import {
 import { syncSystemConfigIntoManagedCodexHome } from '../../../codex/configuration/settings/codex-config-mirror'
 import { CodexAccountHistoryPasses } from '../../../codex/history/shared-store/codex-account-history-passes'
 import { isCodexHistorySharedAcrossAccounts } from './codex-history-sharing'
-import { resolveHostCodexSessionSourceHome } from '../../../codex/history/rollouts/codex-session-source-home'
+import {
+  resolveHostCodexSessionSourceHome,
+  resolveWslCodexSessionSourceHome
+} from '../../../codex/history/rollouts/codex-session-source-home'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { normalizeCodexRuntimeSelection } from '../../account-management/runtime-selection'
@@ -158,6 +161,11 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
   /** Copies conversations from the import folder setting into ~/.codex; only while sharing is on. */
   importCodexHistoryInBackground(options: { settingChanged?: boolean } = {}): void {
     void this.accountHistoryPasses.importHistory(() => this.store.getSettings(), options)
+  }
+
+  onCodexHistoryImportSettingsChanged(): void {
+    this.importCodexHistoryInBackground({ settingChanged: true })
+    this.wslAccountHistory.cancelImports()
   }
 
   /** Brings every trusted host account's history into the store without waiting for its launch. */
@@ -316,13 +324,15 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     }
     const linuxPathOf = (home: string): string => parseWslUncPath(home)?.linuxPath ?? home
     const launched = linuxPathOf(runtimeHomePath)
+    const settings = this.store.getSettings()
+    const shared = isCodexHistorySharedAcrossAccounts(settings)
     const run = (accountHome: string, forLaunch: boolean): Promise<void> =>
       this.wslAccountHistory.run(
         {
           distro,
           accountHome,
           storeHome: linuxPathOf(storeHome),
-          shared: isCodexHistorySharedAcrossAccounts(this.store.getSettings())
+          shared
         },
         { forLaunch }
       )
@@ -337,6 +347,29 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     for (const home of accountHomes.filter((candidate) => candidate !== launched)) {
       void run(home, false)
     }
+    const source = resolveWslCodexHistorySource(settings, distro)
+    if (shared && source) {
+      this.wslAccountHistory.importSource({
+        distro,
+        sourceHome: source,
+        storeHome: linuxPathOf(storeHome)
+      })
+    } else {
+      this.wslAccountHistory.cancelImports()
+    }
     return launch
   }
+}
+
+/** A WSL history source is either this distro's Linux path or its matching UNC spelling. */
+function resolveWslCodexHistorySource(
+  settings: Parameters<typeof resolveWslCodexSessionSourceHome>[0],
+  distro: string
+): string | null {
+  const source = resolveWslCodexSessionSourceHome(settings, distro)
+  const unc = source ? parseWslUncPath(source) : null
+  if (unc) {
+    return unc.distro.toLowerCase() === distro.toLowerCase() ? unc.linuxPath : null
+  }
+  return source?.startsWith('/') ? source : null
 }
