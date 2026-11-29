@@ -66,7 +66,10 @@ function providerHomeSources(
     }
     // Agents that read this owner's folders join them to the user's home, whatever its override says.
     return [
-      { ...source(id, label, relocated, 'home', providers, provider.id), readers: 'owner' },
+      {
+        ...source(id, label, relocated, 'home', providers, provider.id),
+        readers: 'owner'
+      },
       {
         ...source(
           `${id}-default`,
@@ -112,7 +115,18 @@ const PROJECT_SKILL_FOLDERS: readonly (readonly [AgentType, string, SkillProvide
   ['copilot', '.github', ['agent-skills']],
   ['qoder', '.qoder', ['agent-skills']],
   ['opencode', '.opencode', ['agent-skills']],
-  ['prime-agent', '.prime/agent', ['agent-skills']]
+  ['prime-agent', '.prime/agent', ['agent-skills']],
+  ['command-code', '.commandcode', ['agent-skills']]
+]
+
+// Discovery-only home folders (installs for these agents go to the canonical root). Muse also reads
+// XDG config home; Command Code reads `~/.commandcode/skills` besides the shared `.agents/skills`.
+const HOME_SKILL_FOLDERS: readonly (readonly [AgentType, string, readonly string[]])[] = [
+  ['qoder', 'Qoder', ['.qoder', 'skills']],
+  ['prime-agent', 'Prime Agent', ['.prime', 'agent', 'skills']],
+  ['muse', 'Muse', ['.config', 'muse', 'skills']],
+  ['copilot', 'Copilot', ['.copilot', 'skills']],
+  ['command-code', 'Command Code', ['.commandcode', 'skills']]
 ]
 
 export function buildSkillDiscoverySources(
@@ -191,40 +205,17 @@ export function buildSkillDiscoverySources(
       ['agent-skills'],
       'omp'
     ),
-    source(
-      'home-qoder',
-      'Qoder home',
-      pathApi.join(home, '.qoder', 'skills'),
-      'home',
-      ['agent-skills'],
-      'qoder'
+    ...HOME_SKILL_FOLDERS.map(([owner, label, segments]) =>
+      source(
+        `home-${owner}`,
+        `${label} home`,
+        pathApi.join(home, ...segments),
+        'home',
+        ['agent-skills'],
+        owner
+      )
     ),
     source('home-hermes', 'Hermes home', hermesSkillsRoot, 'home', ['agent-skills'], 'hermes'),
-    source(
-      'home-prime-agent',
-      'Prime Agent home',
-      pathApi.join(home, '.prime', 'agent', 'skills'),
-      'home',
-      ['agent-skills'],
-      'prime-agent'
-    ),
-    // Why: Muse installs to `.agents/skills` but also reads XDG config home.
-    source(
-      'home-muse',
-      'Muse home',
-      pathApi.join(home, '.config', 'muse', 'skills'),
-      'home',
-      ['agent-skills'],
-      'muse'
-    ),
-    source(
-      'home-copilot',
-      'Copilot home',
-      pathApi.join(home, '.copilot', 'skills'),
-      'home',
-      ['agent-skills'],
-      'copilot'
-    ),
     // Cursor writes its own built-in skills here; they cannot be deleted like a user's.
     source(
       'home-cursor-builtin',
