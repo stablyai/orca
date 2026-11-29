@@ -53,6 +53,8 @@ export async function requestMobileStructuredAgentSessionCancel(args: {
     args.prompt &&
     awaitingCurrentRequestsAuthority(current) &&
     (!prompt ||
+      // stateRef follows the shown chat a layout effect late: it must be this session's state.
+      current.requestMarker?.sessionId !== sessionId ||
       !actionableStructuredPrompts(current).some(
         (item) => item.itemId === prompt.itemId && item.revision === prompt.expectedRevision
       ))
