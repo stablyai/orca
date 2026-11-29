@@ -47,29 +47,16 @@ export function noteRemoteRunLinkPeerRun(
     .run(peerRunId, conversationId)
 }
 
-/** A same-key retry sends again. When nothing under the key left this Orca, it is the first ask the
- *  server will see, so the placement names who asks now. Otherwise the server may already hold, or
- *  have forgotten, the first send: its next answer proves the first asker only if they ask again. */
+/** A same-key retry sends again. The server may already hold, or have forgotten, an earlier send
+ *  under the key, even one this Orca marked never sent (an overlapping call can mark it while
+ *  another's send arrives): its next answer proves the recorded asker only if they ask again. */
 export function resendRemoteReservation(
   db: OrchestrationDb,
   existing: RemotePlacementRow,
   creator: DispatchCreator
 ): void {
   const asker = recordedCreatorIdentity(creator)
-  if (existing.never_sent_at !== null) {
-    db.db
-      .prepare(
-        `UPDATE remote_placements SET creator_orca_session_id = ?, creator_pane_key = ?,
-           creator_handle = ?, creator_turn_source = ?, asker_unproven = 0 WHERE task_id = ?`
-      )
-      .run(
-        asker.creatorOrcaSessionId,
-        asker.creatorPaneKey,
-        asker.creatorHandle,
-        asker.creatorTurnSource,
-        existing.task_id
-      )
-  } else if (
+  if (
     asker.creatorOrcaSessionId !== existing.creator_orca_session_id ||
     asker.creatorHandle !== existing.creator_handle ||
     asker.creatorTurnSource !== existing.creator_turn_source

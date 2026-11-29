@@ -405,11 +405,12 @@ describe('the asker a paired-server attempt reports for', () => {
     }
   )
 
-  it('takes the retry as the ask when the first send never left this Orca', () => {
+  it('proves no one when another asker retries a start marked never sent', () => {
     const run = pairedRun()
-    run.reserve(THREAD_TURN)
-    run.neverSent()
     run.reserve(ORCA_TURN)
+    // An overlapping call failed before sending and marked the key never sent, though another's send arrived.
+    run.neverSent()
+    run.reserve(THREAD_TURN)
     const dispatchId = run.start()
     run.receive(dispatchId)
     run.fail(dispatchId, 'never-ready')
@@ -447,7 +448,7 @@ describe('the asker a paired-server attempt reports for', () => {
     run.neverSent()
     const dispatchId = run.start()
     run.fail(dispatchId, 'never-ready')
-    // The queue's adoption names the first asker; a later first-send retry names another.
+    // The queue's adoption names the first asker; another's retry proves no one.
     run.pull()
     run.reserve(ORCA_TURN)
     run.receive(dispatchId)
