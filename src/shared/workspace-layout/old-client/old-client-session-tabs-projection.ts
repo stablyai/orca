@@ -71,7 +71,7 @@ export function projectSessionTabs(
   reported?: ReportedWorkspaceView
 ): ProjectedSessionTabs {
   if (reported) {
-    view = withReportedView(view, key, reported)
+    view = withReportedView(view, key, workspace, reported)
   }
   const activeGroupId = resolveActiveGroupId(workspace, view.activeGroupIdByWorktree?.[key])
   const groupViews = view.groups[key] ?? {}
@@ -131,10 +131,12 @@ export function projectSessionTabs(
   }
 }
 
-/** The saved view with each fact the report names in its place. */
+/** The workspace's saved view with each fact the report names in its place. Holds only this workspace's
+ *  entries, which is all a projection reads, so a large partition's maps are not copied per workspace. */
 function withReportedView(
   view: SessionTabsView,
   key: string,
+  workspace: WorkspaceLayout,
   reported: ReportedWorkspaceView
 ): SessionTabsView {
   const groups = { ...view.groups[key] }
@@ -144,20 +146,21 @@ function withReportedView(
   for (const [groupId, recentTabIds] of Object.entries(reported.recentTabsByGroup ?? {})) {
     groups[groupId] = { activeTabId: groups[groupId]?.activeTabId ?? null, recentTabIds }
   }
-  const panes = { ...view.panes }
+  const panes: SessionTabsView['panes'] = {}
+  for (const tab of workspace.tabs) {
+    const pane = view.panes[tab.entityId]
+    if (pane) {
+      panes[tab.entityId] = pane
+    }
+  }
   for (const [tabId, activeLeafId] of Object.entries(reported.focusedLeafByTab ?? {})) {
     panes[tabId] = { expandedLeafId: panes[tabId]?.expandedLeafId ?? null, activeLeafId }
   }
   for (const [tabId, expandedLeafId] of Object.entries(reported.expandedLeafByTab ?? {})) {
     panes[tabId] = { activeLeafId: panes[tabId]?.activeLeafId ?? null, expandedLeafId }
   }
-  const activeGroupIdByWorktree = { ...view.activeGroupIdByWorktree }
-  if (reported.activeGroupId) {
-    activeGroupIdByWorktree[key] = reported.activeGroupId
-  } else {
-    delete activeGroupIdByWorktree[key]
-  }
-  return { ...view, activeGroupIdByWorktree, groups: { ...view.groups, [key]: groups }, panes }
+  const activeGroupIdByWorktree = reported.activeGroupId ? { [key]: reported.activeGroupId } : {}
+  return { ...view, activeGroupIdByWorktree, groups: { [key]: groups }, panes }
 }
 
 /** As a window restores it: the saved group while the workspace has it, else the first group. */
