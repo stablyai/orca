@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/telemetry/telemetry-settings-types'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import {
+  NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE,
   parseChatUiLaunchTipAudience,
   type ChatUiLaunchTipAudience
 } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
@@ -86,8 +87,8 @@ export class LoadedCohortMigrationOperations {
     }
     // Persist this decision before later settings changes can alter the apparent audience.
     this.runtime.loadNeedsSave = true
-    if (!isRecord(savedProfile)) {
-      return { version: 1, membership: 'excluded', basis: 'new-profile' }
+    if (!isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
+      return NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE
     }
     if (saved !== undefined) {
       // Never rederive a damaged audience record from current settings.
