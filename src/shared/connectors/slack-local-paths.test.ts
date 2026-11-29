@@ -507,6 +507,14 @@ describe('redactLocalPaths', () => {
   )
 
   it.each([
+    '<a href="/Users/ada/x.ts">',
+    `<button onclick="show('/Users/ada/x.ts')">`,
+    '<img src=/tmp/a.png alt="a" />'
+  ])('keeps HTML tag markup whole, as uploaded pages do %#', (input) => {
+    expect(redactLocalPaths(input)).toBe(input)
+  })
+
+  it.each([
     [String.raw`see C:\Users\Ada Lovelace\Desktop\r.md now`, 'see r.md now'],
     ['in /mnt/c/Users/Ada Lovelace/x.md', 'in x.md'],
     [String.raw`![](C:\Users\Ada Lovelace)`, '~'],
