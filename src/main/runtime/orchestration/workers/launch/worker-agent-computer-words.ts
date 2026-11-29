@@ -7,6 +7,11 @@ import { agentSessionSignInCommand } from '../../../../../shared/agent-session/l
 
 export const THIS_COMPUTER = 'this computer'
 
+/** A computer's name on one line, empty when blank: a start-stopped report's line is matched whole. */
+export function oneLineComputerName(name: string | null | undefined): string {
+  return (name ?? '').replace(/\s+/g, ' ').trim()
+}
+
 function agentName(agent: TuiAgent): string {
   return TUI_AGENT_DISPLAY_NAMES[agent] ?? agent
 }

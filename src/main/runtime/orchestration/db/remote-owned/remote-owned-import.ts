@@ -26,6 +26,7 @@ import {
 } from './remote-placements'
 import { recordMessageSenderDispatch } from '../messages/message-sender-dispatch'
 import {
+  oneLineComputerName,
   workerReportSignInMessage,
   workerReportStartStoppedOn
 } from '../../workers/launch/worker-agent-computer-words'
@@ -194,7 +195,8 @@ function importWorkerMail(
     body: mail.message.body
   })
   // The server can only name itself; here it has this Orca's name for it, current over stored.
-  const computer = name?.trim() || link.server_name?.trim() || link.environment_id
+  const computer =
+    oneLineComputerName(name) || oneLineComputerName(link.server_name) || link.environment_id
   const signIn = workerReportSignInMessage(mail.message.payload, computer)
   const report = workerReportStartStoppedOn(
     { body: presented.body, payload: mail.message.payload ?? null },

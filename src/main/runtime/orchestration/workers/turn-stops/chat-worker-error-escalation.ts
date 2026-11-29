@@ -21,7 +21,7 @@ import {
 import { readChatWorkerUsageLimit } from './chat-worker-usage-limit-read'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
-import { THIS_COMPUTER } from '../launch/worker-agent-computer-words'
+import { oneLineComputerName, THIS_COMPUTER } from '../launch/worker-agent-computer-words'
 
 type ChatWorkerDispatch = { dispatch: DispatchContextRow; from: string }
 
@@ -121,7 +121,9 @@ export async function escalateChatWorkerError(
     const detail = error.detail && redactFailure(error.detail)
     // A start Orca stopped names the computer it ran on; a paired home renames it on import.
     const computer =
-      kind === 'hostStopped' ? deps.machineName?.().trim() || THIS_COMPUTER : undefined
+      kind === 'hostStopped'
+        ? oneLineComputerName(deps.machineName?.()) || THIS_COMPUTER
+        : undefined
     const limit =
       kind === 'usageLimitReached' && request.kind === 'turn'
         ? await readChatWorkerUsageLimit(request.sessionId, request.id)

@@ -119,6 +119,13 @@ it('says "this computer" when the machine has no name', async () => {
   }
 })
 
+it('names this computer on one line, so a paired home can rename it', async () => {
+  const { body, payload } = await stoppedStart('Office\n Mac')
+  expect(body).toContain("It was starting on Office Mac, and Orca couldn't tell why.")
+  expect(payload).toMatchObject({ computer: 'Office Mac' })
+  expect((await stoppedStart('\n')).payload).toMatchObject({ computer: 'this computer' })
+})
+
 it("keeps the agent's details as details: Orca still couldn't tell why", async () => {
   // Words the agent wrote on its way down, whether an explanation or incidental stderr, are shown
   // as the agent's own; they never stand in for a cause Orca established.

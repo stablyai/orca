@@ -148,6 +148,17 @@ it('names the paired server by its current name, falling back when that is blank
   )
 })
 
+it('names the paired server on one line, even when its name spans lines', () => {
+  const facts = { agent: 'claude', failureKind: 'hostStopped', computer: 'Mac' }
+  const report = `${STOPPED}\nIt was starting on Mac, and Orca couldn't tell why.`
+  const mail = importReportMail(facts, report, { liveName: ' M4\n  Air ' })
+  expect(mail.body).toBe(`${STOPPED}\nIt was starting on M4 Air, and Orca couldn't tell why.`)
+  expect(mail.payload).toMatchObject({ computer: 'M4 Air' })
+  expect(importReportMail(facts, report, { liveName: '\n\t' }).body).toContain(
+    'It was starting on g16, and'
+  )
+})
+
 it("says Orca couldn't tell why for an older server's report, whatever detail it carried", () => {
   for (const detail of ['', '   ', 'npm WARN deprecated fixture-package@1.0.0']) {
     const mail = importReportMail({ agent: 'claude', failureKind: 'hostStopped', detail }, STOPPED)
