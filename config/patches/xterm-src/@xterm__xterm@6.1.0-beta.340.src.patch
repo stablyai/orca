@@ -2035,10 +2035,28 @@ index b773391f9645e157801aa6d6b1c10a08972fc5f3..f6852e5bdde5b91f1470a1c2a58bcde3
      this._length -= count;
      this.onTrimEmitter.fire(count);
 diff --git a/src/common/InputHandler.ts b/src/common/InputHandler.ts
-index 30657812f49d3dd2ec706b5e0084788afa968168..a71b12e37ee7aee974337bdfd02f5b1a4be1fe35 100644
+index 30657812f49d3dd2ec706b5e0084788afa968168..7ddea3c14f24abb5be38c70839033f97b67385db 100644
 --- a/src/common/InputHandler.ts
 +++ b/src/common/InputHandler.ts
-@@ -2469,6 +2469,7 @@ export class InputHandler extends Disposable implements IInputHandler {
+@@ -2432,9 +2432,17 @@ export class InputHandler extends Disposable implements IInputHandler {
+       if (params.hasSubParams(pos + advance)) {
+         const subparams = params.getSubParams(pos + advance)!;
+         let i = 0;
++        // Orca: 48:2:r:g:b and 48;2:r:g:b carry RGB right after mode 2; only the longer forms
++        // lead with a colorspace id.
++        if (accu[1] === 2 && subparams.length === 3) {
++          cSpace = 1;
++        }
+         do {
+           if (accu[1] === 5) {
+             cSpace = 1;
++          } else if (advance === 0 && i === 1 && accu[1] === 2 && subparams.length === 4) {
++            // Orca: here the mode itself is subparams[0], so RGB starts at i === 1.
++            cSpace = 1;
+           }
+           accu[advance + i + 1 + cSpace] = subparams[i];
+         } while (++i < subparams.length && i + advance + 1 + cSpace < accu.length);
+@@ -2469,6 +2477,7 @@ export class InputHandler extends Disposable implements IInputHandler {
        case 58:
          attr.extended = attr.extended.clone();
          attr.extended.underlineColor = this._updateAttrColor(attr.extended.underlineColor, accu[1], accu[3], accu[4], accu[5]);
