@@ -1,0 +1,203 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
+import { workspaceLifecycleKey } from '../lifecycle/workspace-lifecycle-commands'
+import type { WorkspaceSleepTarget } from '../../../../shared/workspace/lifecycle/workspace-sleep'
+import type { WorkspaceSleepPlatform } from './workspace-sleep-platform'
+import type { WorkspaceSleepRuntime } from './workspace-sleep-runtime'
+
+const A = 'repo-1::/a'
+const B = 'repo-1::/b'
+const C = 'repo-1::/c'
+const ENV = 'repo-env::/e'
+// No repo id in the id, so both the sleep and the wake must look the workspace up first.
+const LOOKED_UP = 'looked-up'
+
+function deferred() {
+  let resolve!: () => void
+  let reject!: (error: unknown) => void
+  const promise = new Promise<void>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+const self = { kind: 'self' as const }
+const target = (worktreeId: string): WorkspaceSleepTarget => ({
+  worktreeId,
+  terminalHost: worktreeId === ENV ? { kind: 'environment', environmentId: 'env-1' } : self,
+  chatHosts: []
+})
+
+async function coordinator(opts: { ownsVm?: boolean } = {}) {
+  const { WorkspaceSleepCoordinator } = await import('./workspace-sleep-runtime')
+  const log: string[] = []
+  const lifecycle = new WorkspaceLifecycleQueue()
+  const lookup = deferred()
+  const stopped = { stopped: 0, stoppedPtyIds: [], livePtyIds: [], postStopVerified: true }
+  const platform: WorkspaceSleepPlatform = {
+    callEnvironment: async (_environmentId, method) => {
+      log.push(`${method} ${ENV}`)
+      return { id: 'rpc', ok: true, result: stopped, _meta: { runtimeId: 'env-1' } }
+    },
+    ownsVm: () => opts.ownsVm === true,
+    suspendVm: async (worktreeId) => {
+      if (opts.ownsVm) {
+        log.push(`suspend ${worktreeId}`)
+      }
+    },
+    acceptWake: () => ({ sshHeld: false, sshUserDisconnects: 0 }),
+    resumeVm: async () => null
+  }
+  const runtime: WorkspaceSleepRuntime = {
+    workspaceLifecycle: lifecycle,
+    workspaceSleepPlatform: platform,
+    listRepos: () => [{ id: 'repo-env', connectionId: null, executionHostId: 'runtime:env-1' }],
+    showManagedWorktree: async (selector) => {
+      await lookup.promise
+      return { id: selector.slice(3), repoId: 'repo-1' }
+    },
+    listTerminals: async () => [],
+    sleepTerminalsForWorktree: async (selector) => {
+      log.push(`stop ${selector.slice(3)}`)
+      return { ...stopped, postStopVerified: true }
+    },
+    ensureStructuredAgentSessionHost: () => Promise.reject(new Error('no chat host')),
+    notifyWorkspaceSleep: () => {},
+    wakeRecordsForWorktree: () => [],
+    resumeSleptWorkspaceAgents: async (worktreeId) => {
+      log.push(`wake ${worktreeId}`)
+    },
+    ensureRestoredPaneStarted: async () => null,
+    wakeWindowHibernatedAgents: () => {}
+  }
+  const sleeps = new WorkspaceSleepCoordinator(runtime)
+  /** Holds a workspace's queue with an earlier command until released. */
+  const holdQueue = (worktreeId: string) => {
+    const hold = deferred()
+    void lifecycle.submit(workspaceLifecycleKey('local', worktreeId), {
+      kind: 'close',
+      run: () => hold.promise
+    })
+    return hold.resolve
+  }
+  return { sleeps, log, lifecycle, platform, resolveLookups: lookup.resolve, holdQueue }
+}
+
+describe('WorkspaceSleepCoordinator admission', () => {
+  let load: ReturnType<typeof deferred>
+  let loadsStarted = 0
+
+  beforeEach(() => {
+    // The phone route's chat stop finds no chat host and logs it.
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.resetModules()
+    load = deferred()
+    load.promise.catch(() => {})
+    const gate = load.promise
+    loadsStarted = 0
+    // The execution graph loads lazily; holding that load open models a cold first Sleep.
+    vi.doMock('./workspace-sleep-execution', async (importOriginal) => {
+      loadsStarted += 1
+      await gate
+      return importOriginal()
+    })
+  })
+
+  // A load left pending would hold the module graph for the next test.
+  afterEach(() => {
+    load.resolve()
+    vi.restoreAllMocks()
+  })
+
+  const routes: [string, string, 'stop' | 'terminal.sleep', 'own'?][] = [
+    ['an explicit local workspace', A, 'stop'],
+    ['a paired environment workspace', ENV, 'terminal.sleep'],
+    ['a workspace found by lookup', LOOKED_UP, 'stop'],
+    ['a phone sleep answered on acceptance', A, 'stop', 'own']
+  ]
+
+  it.each(routes)(
+    'a later wake of %s waits behind the earlier sleep, cold and warm',
+    async (_route, worktreeId, stop, own) => {
+      const { sleeps, log, resolveLookups } = await coordinator()
+      // Building the coordinator leaves the execution graph unloaded until a sleep runs.
+      expect(loadsStarted).toBe(0)
+      const sleep = () =>
+        own
+          ? sleeps.sleepOwnWorktree(worktreeId, { replyOnAcceptance: true })
+          : sleeps.sleep({ targets: [target(worktreeId)] })
+      const sleptCold = sleep()
+      const wokeCold = sleeps.wake(worktreeId)
+      const wokeOther = sleeps.wake(B)
+      resolveLookups()
+      await flush()
+      // B's queue is independent; this workspace's wake waits behind its loading sleep.
+      expect(log).toEqual([`wake ${B}`])
+
+      load.resolve()
+      await Promise.all([sleptCold, wokeCold, wokeOther])
+      await flush()
+      expect(log).toEqual([`wake ${B}`, `${stop} ${worktreeId}`, `wake ${worktreeId}`])
+
+      // Loaded: a sleep and wake asked for in the same tick still keep that order, both ways.
+      log.length = 0
+      await Promise.all([sleep(), sleeps.wake(worktreeId)])
+      await Promise.all([sleeps.wake(worktreeId), sleep()])
+      await flush()
+      expect(log).toEqual([
+        `${stop} ${worktreeId}`,
+        `wake ${worktreeId}`,
+        `wake ${worktreeId}`,
+        `${stop} ${worktreeId}`
+      ])
+    }
+  )
+
+  it('keeps the VM up for a workspace reopened before its loading sleep runs', async () => {
+    const { sleeps, log, lifecycle, holdQueue } = await coordinator({ ownsVm: true })
+    const releaseC = holdQueue(C)
+    const batch = sleeps.sleep({ targets: [target(A), target(B), target(C)] })
+    sleeps.noteReopened(A)
+    // C's sleep is cancelled while queued; it must not hold B's suspend.
+    const deleted = lifecycle.submit(workspaceLifecycleKey('local', C), {
+      kind: 'delete',
+      run: async () => {},
+      delete: { key: 'delete', force: false, label: C }
+    })
+    load.resolve()
+    const outcomes = await batch
+    expect(log).toEqual([`stop ${A}`, `stop ${B}`, `suspend ${B}`])
+    expect(outcomes.map((outcome) => outcome.failure)).toEqual([
+      undefined,
+      undefined,
+      'workspace_deleted'
+    ])
+    releaseC()
+    await deleted
+  })
+
+  it('fails each target and frees its queue when the sleep execution cannot load', async () => {
+    const { sleeps, log, lifecycle, holdQueue } = await coordinator()
+    const releaseB = holdQueue(B)
+    const batch = sleeps.sleep({ targets: [target(A), target(B)] })
+    const wokeA = sleeps.wake(A)
+    const wokeB = sleeps.wake(B)
+    load.reject(new Error('chunk_load_failed'))
+    await wokeA
+    // A failed on its turn and moved on; B's sleep still waits behind its earlier command.
+    expect(log).toEqual([`wake ${A}`])
+
+    releaseB()
+    const outcomes = await batch
+    await wokeB
+    expect(log).toEqual([`wake ${A}`, `wake ${B}`])
+    for (const outcome of outcomes) {
+      // Vitest reports a rejected mocked load under its own message.
+      expect(outcome.failure).toMatch(/mocking a module/)
+    }
+    expect(lifecycle.hints()).toEqual({})
+  })
+})
