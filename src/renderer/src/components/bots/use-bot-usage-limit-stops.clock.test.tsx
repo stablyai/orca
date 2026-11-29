@@ -5,10 +5,13 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { useBotUsageLimitStops } from './use-bot-usage-limit-stops'
 
-const feed = vi.hoisted(() => ({
-  snapshot: new Map<string, AgentSessionStatusSummary>(),
-  owner: null as unknown
-}))
+const feed = vi.hoisted(() => {
+  const state: { snapshot: Map<string, AgentSessionStatusSummary>; owner: unknown } = {
+    snapshot: new Map(),
+    owner: null
+  }
+  return state
+})
 
 vi.mock('@/runtime/native-chat/status/structured-agent-session-status-feed', () => ({
   getStructuredAgentSessionStatusFeed: () => feed.owner
