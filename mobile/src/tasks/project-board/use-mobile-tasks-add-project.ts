@@ -39,7 +39,6 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
     createWorkspaceFromProjectRow
   } = model
   const label = useHostDisplay(useHostProfile(hostId)).title
-  const [visible, setVisible] = useState(false)
   // The create to run again once its project lists; a ref, as the effect that runs it must not set state.
   const pending = useRef<PendingCreate | null>(null)
   const [pendingSince, setPendingSince] = useState(0)
@@ -56,8 +55,9 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
     hosts,
     // `tag` is the item that started this add, even when a clone left running lands after another opens.
     onAdded: (repo, host, tag, current) => {
+      // Added: the Not in Orca drawer closes, and the item's create runs once the project lists.
       if (current) {
-        setVisible(false)
+        setProjectRepoNotInOrca(null)
       }
       if (tag) {
         pending.current = { row: tag, repoId: repo.id, executionHost: host.executionHost }
@@ -66,7 +66,8 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
       // A failed reread keeps the create waiting; the next refresh lists the project.
       repoListReload().catch(() => undefined)
     },
-    onExit: () => setVisible(false)
+    // Back from the first view shows the Not in Orca prompt again, in the same drawer.
+    onExit: () => undefined
   })
 
   // The reread lists the new project and resolves its GitHub identity before the item can match it.
@@ -91,8 +92,6 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
     if (!prompt) {
       return
     }
-    setProjectRepoNotInOrca(null)
-    setVisible(true)
     flow.open(
       way,
       way === 'clone'
@@ -106,7 +105,6 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
 
   return {
     flow,
-    visible,
     /** Null where the computer takes no project from the phone; the sheet then says to use the desktop. */
     hostLabel: hosts[0]?.label ?? null,
     start

@@ -58,13 +58,9 @@ import {
   renderMobileTasksSetupTrustDrawer,
   renderMobileTasksOrcaYamlTrustDrawer
 } from './workspace-creation/mobile-tasks-workspace-trust-drawers'
-import {
-  renderMobileTasksProjectMissingRepoDrawer,
-  renderMobileTasksProjectDetailDrawer
-} from './project-board/mobile-tasks-project-detail-drawer'
+import { renderMobileTasksProjectDetailDrawer } from './project-board/mobile-tasks-project-detail-drawer'
+import { renderMobileTasksProjectMissingRepoDrawer } from './project-board/mobile-tasks-missing-repo-drawer'
 import { MobileTasksItemDetailPush } from './item-detail/mobile-tasks-item-detail-push'
-import { AddProjectDrawers } from '../project-admission/AddProjectDrawers'
-import { TASK_SECONDARY_DRAWER_Z_INDEX } from './task-list/mobile-tasks-options'
 import { useMobileTasksAddProject } from './project-board/use-mobile-tasks-add-project'
 
 export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentationModel }) {
@@ -239,13 +235,6 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
         {renderMobileTasksOrcaYamlTrustDrawer(model)}
 
         {renderMobileTasksProjectMissingRepoDrawer(model, addProject)}
-
-        <AddProjectDrawers
-          flow={addProject.flow}
-          visible={addProject.visible}
-          // Above the project item, which stays open under the Not in Orca sheet.
-          zIndex={TASK_SECONDARY_DRAWER_Z_INDEX}
-        />
 
         {renderMobileTasksProjectDetailDrawer(model)}
 

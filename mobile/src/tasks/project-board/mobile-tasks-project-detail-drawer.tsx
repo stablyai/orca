@@ -2,9 +2,7 @@ import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tas
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { View, Text, Pressable, ActivityIndicator } from 'react-native'
 import { openExternalLink } from '../../platform/external-links/external-link'
-import { ExternalLink, Copy, FolderOpen, Plus, RefreshCw, X, GitBranch } from 'lucide-react-native'
-import { SheetHeader } from '../../components/nav-bar/SheetHeader'
-import type { MobileTasksAddProject } from './use-mobile-tasks-add-project'
+import { ExternalLink, Copy, Plus, RefreshCw, X, GitBranch } from 'lucide-react-native'
 import { pressedStyle } from '../../theme/mobile-theme'
 import { TaskProviderLogo } from '../../components/icons/TaskProviderLogo'
 import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../components/list/ListGroup'
@@ -16,8 +14,7 @@ import {
 } from '../item-detail/mobile-tasks-item-mapping'
 import {
   SHOW_MOBILE_DETAIL_LABEL_CHIPS,
-  SHOW_MOBILE_PROJECT_METADATA_EDITORS,
-  TASK_SECONDARY_DRAWER_Z_INDEX
+  SHOW_MOBILE_PROJECT_METADATA_EDITORS
 } from '../task-list/mobile-tasks-options'
 import { renderMobileTasksProjectFieldEditors } from './mobile-tasks-project-field-editors'
 import {
@@ -25,108 +22,6 @@ import {
   renderMobileTasksProjectAssigneesEditor
 } from './mobile-tasks-project-metadata-editors'
 import { renderMobileTasksProjectLoadedDetail } from './mobile-tasks-project-detail-content'
-
-export function renderMobileTasksProjectMissingRepoDrawer(
-  model: ConnectionPresentationModel,
-  addProject: MobileTasksAddProject
-) {
-  const {
-    colors,
-    styles,
-    t,
-    copiedLinkKey,
-    copyTextToClipboard,
-    projectRepoNotInOrca,
-    setProjectRepoNotInOrca,
-    taskUiReady
-  } = model
-  // Only an item whose repository is known can be cloned or matched to a folder; older hosts can't add one.
-  const addHere = projectRepoNotInOrca?.row ? addProject.hostLabel : null
-  return (
-    <BottomDrawer
-      visible={taskUiReady && projectRepoNotInOrca != null}
-      onClose={() => {
-        setProjectRepoNotInOrca(null)
-      }}
-      // Layer above the project detail rendered later in the shared host.
-      zIndex={TASK_SECONDARY_DRAWER_Z_INDEX}
-    >
-      {projectRepoNotInOrca ? (
-        <View>
-          {addHere ? (
-            <>
-              <SheetHeader
-                title={t('tasks.projectDetailDrawer.notInOrca', 'Not in Orca')}
-                subtitle={`${projectRepoNotInOrca.owner}/${projectRepoNotInOrca.repo}`}
-              />
-              <ListGroup separatorInset={LIST_LEADING_INSET}>
-                <ListRow
-                  key="clone"
-                  title={t('tasks.projectDetailDrawer.cloneTo', 'Clone to {{host}}', {
-                    host: addHere
-                  })}
-                  leading={<GitBranch size={16} color={colors.textPrimary} />}
-                  onPress={() => addProject.start('clone')}
-                />
-                <ListRow
-                  key="folder"
-                  title={t('tasks.projectDetailDrawer.chooseItsFolder', 'Choose its folder…')}
-                  leading={<FolderOpen size={16} color={colors.textPrimary} />}
-                  onPress={() => addProject.start('folder')}
-                />
-              </ListGroup>
-              <View style={styles.groupGap} />
-            </>
-          ) : (
-            <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>
-                {t('tasks.projectDetailDrawer.repositoryNotInOrca', 'Repository not in Orca')}
-              </Text>
-              <Text style={styles.sheetSubtitle}>
-                {t(
-                  'tasks.projectDetailDrawer.addRepositoryFromDesktop',
-                  '{{repository}} is not added to Orca. Add this repository from the desktop app, then refresh mobile Tasks.',
-                  { repository: `${projectRepoNotInOrca.owner}/${projectRepoNotInOrca.repo}` }
-                )}
-              </Text>
-            </View>
-          )}
-
-          <ListGroup separatorInset={LIST_LEADING_INSET}>
-            {projectRepoNotInOrca.url ? (
-              <ListRow
-                key="open"
-                title={t('tasks.projectDetailDrawer.openInGitHub', 'Open in GitHub')}
-                leading={<ExternalLink size={16} color={colors.textPrimary} />}
-                onPress={() => {
-                  if (projectRepoNotInOrca.url) {
-                    void openExternalLink(projectRepoNotInOrca.url)
-                  }
-                }}
-              />
-            ) : null}
-            <ListRow
-              key="copy"
-              title={
-                copiedLinkKey ===
-                `project-repo:${projectRepoNotInOrca.owner}/${projectRepoNotInOrca.repo}`
-                  ? t('common.copied', 'Copied')
-                  : t('tasks.projectDetailDrawer.copyRepository', 'Copy repository')
-              }
-              leading={<Copy size={16} color={colors.textPrimary} />}
-              onPress={() =>
-                void copyTextToClipboard(
-                  `project-repo:${projectRepoNotInOrca.owner}/${projectRepoNotInOrca.repo}`,
-                  `${projectRepoNotInOrca.owner}/${projectRepoNotInOrca.repo}`
-                )
-              }
-            />
-          </ListGroup>
-        </View>
-      ) : null}
-    </BottomDrawer>
-  )
-}
 
 export function renderMobileTasksProjectDetailDrawer(model: ConnectionPresentationModel) {
   const {
