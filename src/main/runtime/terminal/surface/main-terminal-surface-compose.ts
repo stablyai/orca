@@ -8,6 +8,32 @@ import {
   type MainTerminalSurfaces
 } from './terminal-surface-index'
 
+type MountedLeaf = NonNullable<RuntimeSyncWindowGraph['mountedLeaves']>[number]
+type ComposedLeaf = RuntimeSyncWindowGraph['leaves'][number]
+type BoundLeaf = MainTerminalSurfaces['leaves'][number]
+
+const composedLeaves = new WeakMap<
+  BoundLeaf,
+  { holds: boolean; shown: MountedLeaf | undefined; leaf: ComposedLeaf }
+>()
+
+function composedLeaf(
+  bound: BoundLeaf,
+  holds: boolean,
+  shown: MountedLeaf | undefined
+): ComposedLeaf {
+  const leaf = bound.ptyId && !holds ? { ...bound, ptyId: null } : bound
+  if (!shown) {
+    return { ...leaf, parked: true }
+  }
+  return {
+    ...leaf,
+    paneRuntimeId: shown.paneRuntimeId,
+    paneTitle: shown.paneTitle ?? null,
+    ...(shown.parked ? { parked: true } : {})
+  }
+}
+
 /** Replace window panes for main-owned workspaces; reuse mounted renderer ids/titles, park others, and expose bound terminals only after registration. */
 export function composeMainTerminalSurfaces(
   graph: RuntimeSyncWindowGraph,
@@ -37,17 +63,15 @@ export function composeMainTerminalSurfaces(
               bound,
               main.paneFacts.get(`${bound.tabId}::${bound.leafId}`)
             ))
-        const leaf = bound.ptyId && !holds ? { ...bound, ptyId: null } : bound
-        const shown = mounted.get(`${leaf.tabId}::${leaf.leafId}`)
-        if (!shown) {
-          return { ...leaf, parked: true }
+        const shown = mounted.get(`${bound.tabId}::${bound.leafId}`)
+        // Main's republish sends the same panes and mount facts again: the same composed leaf keeps its identity.
+        const kept = composedLeaves.get(bound)
+        if (kept && kept.holds === holds && kept.shown === shown) {
+          return kept.leaf
         }
-        return {
-          ...leaf,
-          paneRuntimeId: shown.paneRuntimeId,
-          paneTitle: shown.paneTitle ?? null,
-          ...(shown.parked ? { parked: true } : {})
-        }
+        const leaf = composedLeaf(bound, holds, shown)
+        composedLeaves.set(bound, { holds, shown, leaf })
+        return leaf
       })
     ]
   }
