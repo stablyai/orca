@@ -41,7 +41,7 @@ import {
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
 import { skillDirectoryMaxDepth } from '../../../shared/skills/discovery/skill-discovery-depth'
 import { withoutBundledSkillCompatibilityCopies } from './bundled-skill-discovery-name'
-import { readSkillSummary } from './skill-discovery-summary'
+import { readSharedSkillSummary, type SkillSummaryReads } from './skill-summary-shared-reads'
 import {
   bundledSkillNames,
   requestedBundledSkillName
@@ -100,9 +100,6 @@ function readLastKnownRootScan(key: string): ScannedSkill[] {
 
 type ScannedSkill = DiscoveredSkill & { canonicalSkillFilePath: string }
 
-// Provider roots often link one shared library: read each file once per discovery, not once per root.
-type SkillSummaryReads = Map<string, ReturnType<typeof readSkillSummary>>
-
 async function scanRoot(
   root: SkillScanRoot,
   signal: AbortSignal,
@@ -119,13 +116,11 @@ async function scanRoot(
       // Canonicalize on the scanning host so symlinked roots cannot duplicate picker rows.
       const canonicalSkillFilePath = await realpath(skillFilePath).catch(() => skillFilePath)
       const directoryPath = dirname(skillFilePath)
-      const read =
-        summaryReads.get(canonicalSkillFilePath) ?? readSkillSummary(canonicalSkillFilePath)
-      summaryReads.set(canonicalSkillFilePath, read)
-      // A failed shared read is no proof for a root that reaches the file another way.
-      const summary =
-        (await read) ??
-        (skillFilePath === canonicalSkillFilePath ? null : await readSkillSummary(skillFilePath))
+      const summary = await readSharedSkillSummary(
+        summaryReads,
+        canonicalSkillFilePath,
+        skillFilePath
+      )
       if (!summary) {
         return null
       }

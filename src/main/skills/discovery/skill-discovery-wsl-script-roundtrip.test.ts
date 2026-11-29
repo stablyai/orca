@@ -6,7 +6,10 @@ import { promisify } from 'node:util'
 import { describe, expect, it } from 'vitest'
 import type { SkillScanRoot } from './skill-discovery-sources'
 import { buildWslSkillDiscoveryCommand } from './skill-discovery-wsl'
-import { parseWslSkillDiscoveryOutput } from './skill-discovery-wsl-observation'
+import {
+  parseWslSkillDiscoveryOutput,
+  readWslSkillDiscoveryObservation
+} from './skill-discovery-wsl-observation'
 
 const run = promisify(execFile)
 
@@ -58,6 +61,14 @@ describe.skipIf(process.platform === 'win32')('WSL skill discovery script round-
     expect(result.sources.find((source) => source.id === 'present')?.exists).toBe(true)
     expect(result.sources.find((source) => source.id === 'missing')?.exists).toBe(false)
     expect(result.sources.find((source) => source.id === 'linked')?.exists).toBe(true)
+    // The linked root's rows (sent without text) keep the first copy's summary.
+    const linkedRows = readWslSkillDiscoveryObservation(stdout, roots, 42).rows.filter(
+      (row) => row.skill.rootPath === linkedRoot
+    )
+    expect(linkedRows.map((row) => [row.skill.name, row.skill.description]).sort()).toEqual([
+      ['code-review', 'Review code changes.'],
+      ['planner', 'Plan the work.']
+    ])
     for (const skill of result.skills) {
       expect(skill.skillFilePath.endsWith('/SKILL.md')).toBe(true)
       expect(skill.directoryPath).toBe(skill.skillFilePath.slice(0, -'/SKILL.md'.length))
