@@ -4232,7 +4232,8 @@
     "nativeNotificationDeliverySettings": {
       "loadFailed": "無法載入通知傳送設定。請重新開啟此畫面再試一次。",
       "saveFailed": "無法儲存通知傳送設定，請再試一次。",
-      "updateDesktopHint": "請配對已更新 Orca 的主機，即可在此手機上接收通知。"
+      "updateDesktopHint": "請配對已更新 Orca 的主機，即可在此手機上接收通知。",
+      "needsNewerOrca": "在此手機上接收通知需要更新的版本。"
     },
     "notificationDisplayTest": {
       "accepted": "Orca 的推播服務已接受請求。請查看是否收到通知。",
@@ -4256,9 +4257,9 @@
       "disabled": "Orca 中的通知已關閉。請啟用通知後再試。",
       "osDisabled": "系統設定中的通知已關閉。請允許通知後再試。",
       "noToken": "此手機上沒有可用的推播權杖。",
-      "unsupportedHost": "此電腦不支援推播通知。請更新以接收推播。",
       "registrationPending": "此電腦的推播註冊尚未就緒。請稍後再試。",
-      "liveFallbackScheduled": "{{reason}} 已安排本機測試。請檢查通知。Orca 執行且保持連線時，可接收即時提醒。"
+      "liveFallbackScheduled": "{{reason}} 已安排本機測試。請檢查通知。Orca 執行且保持連線時，可接收即時提醒。",
+      "needsNewerOrca": "推播通知需要更新的版本。"
     },
     "notificationSettingsScreen": {
       "description": "當代理程式需要你的回應或完成任務時，在此裝置上接收通知。",
