@@ -60,9 +60,7 @@ Or directly: `node tests/tools/win-update-e2e/run.mjs --from ... --to ... --expe
   **still alive**, the pre-update session still interactive (typed input
   echoes, Ctrl+C interrupts), and **zero** unexpected windows.
 
-Pick the profile that matches the base/update pair under test. The
-[branch-build workflow](../../../.github/workflows/win-update-survival-e2e.yml)
-defaults to `survival`.
+Pick the profile that matches the base/update pair under test (e.g. `--expect survival`).
 
 ## Safety
 
