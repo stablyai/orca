@@ -179,6 +179,8 @@ export type LayoutApplyHandlers = {
   apply: (result: LayoutCommandResult, origin: LayoutApplyOrigin) => void
   asToday: () => void
   refused?: (code: WindowRefusalCode) => void
+  /** Main replied over RPC; its matching frame may still be awaited. */
+  replied?: () => void
   /** The window already drew the change: frames keep its tabs as drawn until the answer is in. */
   drawn?: true
 }
@@ -220,7 +222,13 @@ export function sendLayoutApply(
       release()
     }
   }
-  callLayoutApply(target, worktreeId, server?.command ?? command, answer, replied)
+  const onReplied = handlers.replied
+    ? () => {
+        replied()
+        handlers.replied?.()
+      }
+    : replied
+  callLayoutApply(target, worktreeId, server?.command ?? command, answer, onReplied)
   return true
 }
 
