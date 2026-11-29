@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type * as ProcessHostModule from '@orca/process-host'
 import type { WorkerThreadChildRequest } from '../worker-thread-child-process/worker-thread-child-process-protocol'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -48,6 +51,11 @@ afterEach(() => {
 })
 
 const output = (text: string): Uint8Array => new TextEncoder().encode(text)
+// What an agent wrote before exiting (0x61) and after it (0x62).
+const BEFORE_EXIT = 256 * 1024
+const AFTER_EXIT = 512 * 1024
+const writtenAroundExit = (): Buffer =>
+  Buffer.concat([Buffer.alloc(BEFORE_EXIT, 0x61), Buffer.alloc(AFTER_EXIT, 0x62)])
 
 describe('agent launches on the Windows provider worker', () => {
   it('runs a model listing on the worker without creating the agent on main', async () => {
@@ -162,6 +170,44 @@ describe('agent launches on the Windows provider worker', () => {
       bytes: 1024
     })
   })
+
+  it('lets an exited agent reach EOF while its reader stays paused', async () => {
+    const agent = resolveProviderSpawner(undefined)!({ program: 'claude', args: [] })
+    const received: Buffer[] = []
+    agent.stdout!.on('data', (chunk: Buffer) => received.push(chunk))
+    agent.stdout!.pause()
+    let atClose: Buffer | null = null
+    agent.on('close', () => {
+      atClose = Buffer.concat(received)
+    })
+    // As the worker does: it reads a stream only while less than 256 KiB of it is uncredited.
+    let posted = 0
+    const uncredited = (): number =>
+      requests.reduce(
+        (left, request) => (request.type === 'output-consumed' ? left - request.bytes : left),
+        posted
+      )
+    const readUnlessPaused = (byte: number, bytes: number): boolean => {
+      for (let read = 0; read < bytes; read += 64 * 1024) {
+        if (uncredited() >= 256 * 1024) {
+          return false
+        }
+        child.receive({ type: 'stdout', id: 3, chunk: new Uint8Array(64 * 1024).fill(byte) })
+        posted += 64 * 1024
+      }
+      return true
+    }
+    child.receive({ type: 'spawn', id: 3, pid: 4141 })
+
+    expect(readUnlessPaused(0x61, BEFORE_EXIT)).toBe(true)
+    expect(uncredited()).toBe(BEFORE_EXIT)
+    child.receive({ type: 'exit', id: 3, code: 0, signal: null })
+    expect(readUnlessPaused(0x62, AFTER_EXIT)).toBe(true)
+    child.receive({ type: 'close', id: 3, code: 0, signal: null })
+
+    await vi.waitFor(() => expect(atClose).not.toBeNull())
+    expect(atClose!.equals(writtenAroundExit())).toBe(true)
+  })
 })
 
 describe('agent output through a real process worker', () => {
@@ -176,9 +222,12 @@ describe('agent output through a real process worker', () => {
     await host.dispose()
     await entry.dispose()
   })
-  const startAgent = (script: string) => {
+  const startAgent = (script: string, ...args: string[]) => {
     workerSpawn.mockImplementation((spec) => host.spawn(spec))
-    return resolveProviderSpawner(undefined)!({ program: process.execPath, args: ['-e', script] })
+    return resolveProviderSpawner(undefined)!({
+      program: process.execPath,
+      args: ['-e', script, ...args]
+    })
   }
 
   // Starts a real child through the worker, and process creation can take seconds on Windows.
@@ -219,30 +268,38 @@ describe('agent output through a real process worker', () => {
     }
   }, 60_000)
 
-  // The agent leaves 256 KiB unread, then exits; a detached grandchild that inherited its stdout
-  // keeps writing, so the worker passes its high-water mark again after the exit.
+  // The agent writes 256 KiB and exits. A detached grandchild that inherited its stdout writes
+  // 512 KiB more, only once the test has seen the adapter's exit (its go file), and ends within 20 s.
   const EXITS_WITH_OUTPUT_UNREAD = `
     const { spawn } = require('node:child_process')
-    const more = "process.stdout.write(Buffer.alloc(512 * 1024, 98)); setTimeout(() => process.exit(0), 20000).unref()"
+    const more = [
+      "const fs = require('node:fs')",
+      'const wait = setInterval(() => fs.existsSync(process.argv[1]) && (clearInterval(wait), process.stdout.write(Buffer.alloc(512 * 1024, 98))), 20)',
+      'setTimeout(() => process.exit(0), 20000).unref()'
+    ].join(';')
     process.stdout.write(Buffer.alloc(256 * 1024, 97), () => {
-      spawn(process.execPath, ['-e', more], { stdio: 'inherit', detached: true }).unref()
+      spawn(process.execPath, ['-e', more, process.argv[1]], { stdio: 'inherit', detached: true }).unref()
     })
   `
 
   // Starts a real child and grandchild through the worker, and process creation can take seconds on Windows.
   it('closes a child that exits while its paused reader holds output credit', async () => {
-    const agent = startAgent(EXITS_WITH_OUTPUT_UNREAD)
-    let received = 0
-    agent.stdout!.on('data', (chunk: Buffer) => {
-      received += chunk.byteLength
-    })
-    // As ACP's pauseReading does; this reader never resumes.
-    agent.stdout!.pause()
-    const exited = new Promise<void>((resolve) => agent.on('exit', () => resolve()))
-    const closed = new Promise<void>((resolve) => agent.on('close', () => resolve()))
+    const directory = mkdtempSync(join(tmpdir(), 'orca-agent-output-'))
+    const go = join(directory, 'go')
+    try {
+      const agent = startAgent(EXITS_WITH_OUTPUT_UNREAD, go)
+      const received: Buffer[] = []
+      agent.stdout!.on('data', (chunk: Buffer) => received.push(chunk))
+      // As ACP's pauseReading does; this reader never resumes.
+      agent.stdout!.pause()
+      agent.once('exit', () => writeFileSync(go, ''))
+      const atClose = new Promise<Buffer>((resolve) =>
+        agent.on('close', () => resolve(Buffer.concat(received)))
+      )
 
-    await exited
-    await closed
-    expect(received).toBe(768 * 1024)
+      expect((await atClose).equals(writtenAroundExit())).toBe(true)
+    } finally {
+      rmSync(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
+    }
   }, 30_000)
 })
