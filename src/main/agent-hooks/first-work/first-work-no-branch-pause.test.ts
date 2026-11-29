@@ -17,11 +17,16 @@ import { maybeAutoRenameWorkspaceOnFirstStructuredTurn } from './first-work-stru
 
 type GitReply = { stdout: string } | { error: Error }
 
-const h = vi.hoisted(() => ({
-  gitCalls: [] as string[][],
-  reply: (_args: string[]): GitReply | Promise<GitReply> => ({ stdout: '' }),
-  hookListener: undefined as ((event: unknown) => void) | undefined
-}))
+type Hoisted = {
+  gitCalls: string[][]
+  reply: (args: string[]) => GitReply | Promise<GitReply>
+  hookListener?: (event: unknown) => void
+}
+
+const h = vi.hoisted(() => {
+  const state: Hoisted = { gitCalls: [], reply: () => ({ stdout: '' }) }
+  return state
+})
 
 // The child-process seam only: the real git runner and resolver run above it.
 vi.mock('../../git/command-runner/process-capture/exec-file-capture', () => ({
@@ -271,7 +276,10 @@ describe('Try again', () => {
 
   it('leaves the pause alone when Retry is rejected', async () => {
     pauseFirstWorkAutomaticAttempts(ID, incarnation, T0)
-    const off = { ...deps, getSettings: () => ({ autoRenameBranchFromWork: false }) }
+    const off = {
+      ...deps,
+      getSettings: () => ({ ...deps.getSettings(), autoRenameBranchFromWork: false })
+    }
     await retryFirstWorkRename(ID, off)
     await retryFirstWorkRename(ID, { ...deps, readIncarnation: () => null })
     expect(paused()).toBe(true)
