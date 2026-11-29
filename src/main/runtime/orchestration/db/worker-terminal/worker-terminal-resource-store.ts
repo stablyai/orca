@@ -99,9 +99,12 @@ export function getWorkerTerminalResource(
   this: OrchestrationDb,
   id: string
 ): WorkerTerminalResourceRow | undefined {
-  return this.db.prepare('SELECT * FROM worker_terminal_resources WHERE id = ?').get(id) as
-    | WorkerTerminalResourceRow
-    | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation.
+  return this.db
+    .prepare(
+      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources WHERE id = ?`
+    )
+    .get(id) as WorkerTerminalResourceRow | undefined
 }
 
 export function getWorkerTerminalResourceByOwner(
@@ -121,9 +124,11 @@ export function getWorkerTerminalResourceByHandle(
   this: OrchestrationDb,
   terminalHandle: string
 ): WorkerTerminalResourceRow | undefined {
+  // Explicit projection so SyncDatabase keeps this hot lookup statement compiled; `SELECT *` is never cached.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation.
   return this.db
     .prepare(
-      `SELECT * FROM worker_terminal_resources
+      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
         WHERE terminal_handle = ? ORDER BY updated_at DESC LIMIT 1`
     )
     .get(terminalHandle) as WorkerTerminalResourceRow | undefined
