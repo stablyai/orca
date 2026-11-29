@@ -15,6 +15,7 @@ import { createReadOwnerCommandCredit } from './structured-agent-session-read-ow
 
 import { createStructuredAgentSessionReadActivity } from './structured-agent-session-read-activity'
 import { createStructuredAgentSessionOlderPageLoader } from './structured-agent-session-older-page-loader'
+import { NATIVE_CHAT_INITIAL_LIMIT } from '../../../viewport/history/native-chat-pagination'
 import type {
   StructuredAgentSessionReadSnapshot,
   StructuredAgentSessionReadOwner,
@@ -46,6 +47,8 @@ export function createReadOwner(
   const commandListeners = new Set<() => void>()
   const historyReaders = new Set<symbol>()
   let disposed = false
+  // Only a chat a transcript showed is worth keeping for a fast reopen; prompt and tool-step readers aren't.
+  let shownAsTranscript = false
   const activity = createStructuredAgentSessionReadActivity(
     () => !disposed,
     () => snapshot.state,
@@ -103,11 +106,11 @@ export function createReadOwner(
       olderHistoryGeneration: snapshot.olderHistoryGeneration + 1
     })
   }
-  const trimUnusedHistory = (): void => {
+  const trimUnusedHistory = (ownLimit?: number): void => {
     if (disposed || historyReaders.size > 0) {
       return
     }
-    const state = reduceStructuredAgentSession(snapshot.state, { type: 'trim-history' })
+    const state = reduceStructuredAgentSession(snapshot.state, { type: 'trim-history', ownLimit })
     if (state === snapshot.state && !snapshot.loadingOlder) {
       return
     }
@@ -205,10 +208,10 @@ export function createReadOwner(
   const deleteIfUnused = (): void => {
     const subscriptions = activations.size + listeners.size + commandListeners.size
     if (subscriptions === 0 && retained === 0 && !activity.retained()) {
-      const keepWarm = !disposed && snapshot.state.epoch !== null
+      const keepWarm = !disposed && shownAsTranscript && snapshot.state.epoch !== null
       if (keepWarm) {
-        // Kept without a reader: drop pages read past the initial window so each kept chat stays small.
-        trimUnusedHistory()
+        // Kept without a reader: only the initial window, so each kept chat stays small.
+        trimUnusedHistory(NATIVE_CHAT_INITIAL_LIMIT)
       }
       forgetStructuredReadOwner(key, owner, keepWarm)
     }
@@ -237,8 +240,15 @@ export function createReadOwner(
         }
       }
     },
-    trackSend: activity.trackSend,
-    admit: activity.admit,
+    // Work in flight takes the owner out of the kept set, so eviction never forgets a live send or admission.
+    trackSend: (id) => {
+      adoptStructuredReadOwner(key, owner)
+      return activity.trackSend(id)
+    },
+    admit: (intent, valid, effect) => {
+      adoptStructuredReadOwner(key, owner)
+      return activity.admit(intent, valid, effect)
+    },
     publishCreated: (page) => {
       if (snapshot.state.epoch === null) {
         apply({ type: 'history-page', page })
@@ -251,6 +261,7 @@ export function createReadOwner(
       // Remounts and StrictMode re-run setup on an owner whose cleanup just forgot it.
       adoptStructuredReadOwner(key, owner)
       const token = Symbol(sessionId)
+      shownAsTranscript ||= effects.showsReplyText === true
       const before = replyTextShown()
       activations.set(token, effects)
       if (activations.size === 1) {
