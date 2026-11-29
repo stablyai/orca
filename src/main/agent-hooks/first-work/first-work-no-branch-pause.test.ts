@@ -217,8 +217,16 @@ describe('automatic attempts without a checked-out branch', () => {
     await structuredTurn()
     expect(paused()).toBe(true)
 
+    // Git recovers inside the pause: events there still skip git, and nothing fires on expiry.
     h.reply = onBranch('feature/login')
+    vi.setSystemTime(T0 + 29_999)
+    await structuredTurn()
+    expect(symbolicRefCalls()).toBe(1)
+    const eventsBeforeExpiry = attemptEvents.length
     vi.setSystemTime(T0 + 30_000)
+    await turns()
+    expect(symbolicRefCalls()).toBe(1)
+    expect(attemptEvents.length).toBe(eventsBeforeExpiry)
     await structuredTurn()
     expect(symbolicRefCalls()).toBe(2)
     expect(isFirstWorkRenameSettled(ID, incarnation)).toBe(true)
@@ -258,6 +266,7 @@ describe('Try again', () => {
     expect((await retry).outcome).toEqual({ kind: 'deferred', reason: 'interrupted' })
     expect(symbolicRefCalls()).toBe(1)
     expect(isFirstWorkGenerationBackingOff(ID, incarnation, T0 + 5_000 + 29_999)).toBe(true)
+    expect(isFirstWorkGenerationBackingOff(ID, incarnation, T0 + 5_000 + 30_000)).toBe(false)
   })
 
   it('leaves the pause alone when Retry is rejected', async () => {
