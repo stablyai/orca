@@ -12,8 +12,9 @@ const LOCAL = 'repo-local::/fixture/local'
 const NOW = 1_700_000_000_000
 
 // JSON.rawJSON (Node 21+) is not in this TypeScript lib yet.
+const jsonWithRaw: JSON & { rawJSON?: (text: string) => unknown } = JSON
 function rawJson(text: string): unknown {
-  const make: unknown = Reflect.get(JSON, 'rawJSON')
+  const make = jsonWithRaw.rawJSON
   if (typeof make !== 'function') {
     throw new Error('JSON.rawJSON is unavailable')
   }
