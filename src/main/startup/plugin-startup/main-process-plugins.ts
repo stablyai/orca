@@ -11,14 +11,12 @@ import { PluginInstallStatsService } from '../../plugins/catalog/plugin-install-
 import { PluginMarketplaceService } from '../../plugins/catalog/plugin-marketplace-service'
 import { getCatalogManagingTeams } from '../../plugins/catalog/plugin-marketplace-team-policy'
 import { PluginMarketplaceInstaller } from '../../plugins/catalog/plugin-marketplace-installer'
-import { PluginAutoUpdater } from '../../plugins/catalog/plugin-auto-updater'
-import { PluginReleaseFirstSeenStore } from '../../plugins/catalog/plugin-release-first-seen-store'
-import { PluginUpdateReviewNotices } from '../../plugins/catalog/plugin-update-review-notices'
+import { LazyPluginAutoUpdater } from './lazy-plugin-auto-updater'
 import { isPluginAutoUpdateOn } from '../../../shared/plugins/catalog/plugin-update-policy'
 import { getPluginsDataDir } from '../../plugins/discovery/plugin-discovery'
 import { bundledPluginRootForApp } from '../../plugins/bootstrap/plugin-bundled-bootstrap'
 import { resolvePluginHostEntryPath } from '../../plugins/workers/parent-process/plugin-host-process'
-import { applyPluginConsent, revokePluginConsent } from '../../plugins/activation/plugin-enablement'
+import { revokePluginConsent } from '../../plugins/activation/plugin-enablement'
 import { createLazyBundledPluginBootstrapRequester } from './lazy-bundled-plugin-bootstrap'
 import { bindPluginRpcServices } from './main-process-plugin-rpc'
 import { bindPluginDesktopViews } from '../../plugins/view/plugin-view-desktop-binding'
@@ -142,44 +140,15 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     PLUGIN_MARKETPLACE_SEED_STARTUP_DELAY_MS,
     store
   )
-  const pluginAutoUpdater = new PluginAutoUpdater({
+  const pluginAutoUpdater = new LazyPluginAutoUpdater({
+    core,
+    store,
     pluginService,
-    installer: core.pluginMarketplaceInstaller,
-    firstSeen: new PluginReleaseFirstSeenStore(getPluginsDataDir(app.getPath('userData'))),
-    isEnabled: () => {
-      const settings = store.getSettings()
-      return settings.pluginSystemEnabled === true && isPluginAutoUpdateOn(settings)
-    },
-    refreshCatalogs: () => core.pluginMarketplaceService?.refreshAll() ?? Promise.resolve(),
-    refreshKillList: () => core.pluginKillListService?.refresh() ?? Promise.resolve(),
-    approve: (pluginKey, reviewedFingerprint) =>
-      applyPluginConsent({
-        store,
-        pluginService,
-        pluginKey,
-        reviewedFingerprint,
-        decision: 'approve'
-      }),
-    onChanged: (autoUpdate, updatedNow) => {
-      const updated = Object.entries(updatedNow).map(([pluginKey, version]) => ({
-        pluginKey,
-        version,
-        name: pluginService.findValidPlugin(pluginKey)?.manifest.name ?? pluginKey
-      }))
-      for (const window of BrowserWindow.getAllWindows()) {
-        if (!window.isDestroyed()) {
-          window.webContents.send('plugins:autoUpdateChanged', { state: autoUpdate, updated })
-        }
-      }
-    }
+    pluginsDataDir,
+    getPluginBlock
   })
   core.pluginAutoUpdater = pluginAutoUpdater
-  core.pluginUpdateReviewNotices = new PluginUpdateReviewNotices({
-    pluginsDataDir: getPluginsDataDir(app.getPath('userData')),
-    getHeld: () => pluginAutoUpdater.getHeldForReview(),
-    findName: (pluginKey) => pluginService.findValidPlugin(pluginKey)?.manifest.name ?? null,
-    isKillListed: (pluginKey) => Boolean(getPluginBlock(pluginKey))
-  })
+  core.pluginUpdateReviewNotices = { take: () => pluginAutoUpdater.takeReviewNotices() }
   // Why packaged only (like the safety list): dev and e2e runs must not update fixtures unasked.
   const autoUpdateScheduled = app.isPackaged || process.env.ORCA_PLUGIN_AUTO_UPDATE === '1'
   const syncPluginAutoUpdate = (runNow: boolean): void => {
@@ -188,12 +157,7 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     }
     const enabled =
       store.getSettings().pluginSystemEnabled === true && isPluginAutoUpdateOn(store.getSettings())
-    pluginAutoUpdater.syncPeriodicRun(enabled)
-    if (enabled && runNow) {
-      void pluginAutoUpdater
-        .run()
-        .catch((error) => console.warn('[plugins] auto-update failed:', error))
-    }
+    pluginAutoUpdater.sync(enabled, runNow)
   }
   let pluginImageHandler: ((request: Request) => Promise<Response>) | null = null
   protocol.handle(PLUGIN_IMAGE_SCHEME, async (request) => {
