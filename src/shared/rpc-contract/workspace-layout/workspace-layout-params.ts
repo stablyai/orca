@@ -12,11 +12,15 @@ import {
 } from './workspace-layout-terminal-tab-params'
 import { buildWorkspaceLayoutPaneCommands } from './workspace-layout-pane-commands'
 
+/** The calling window, which alone sees the empty split groups it made until their first tab. */
+const LayoutClientView = z.string().min(1).max(128).optional()
+
 export const LayoutSubscribeParams = lazyZodSchema(() =>
   z
     .object({
       /** Workspace keys to receive; every workspace when absent or 'all'. */
-      workspaces: z.union([z.literal('all'), z.array(z.string().min(1))]).optional()
+      workspaces: z.union([z.literal('all'), z.array(z.string().min(1))]).optional(),
+      clientView: LayoutClientView
     })
     .nullish()
 )
@@ -204,6 +208,7 @@ function buildWorkspaceLayoutApplySchema() {
   const pane = buildWorkspaceLayoutPaneCommands()
 
   return z.object({
+    clientView: LayoutClientView,
     command: z.discriminatedUnion('type', [
       CreateTerminalTabCommand,
       pane.SplitPaneCommand,

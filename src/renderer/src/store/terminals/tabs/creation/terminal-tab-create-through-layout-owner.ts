@@ -1,6 +1,7 @@
 // C3: window draws immediately for synchronous callers; main records the same IDs before later pane commands. Main-created tabs retain main’s facts so window saves do not mutate them.
 
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { LAYOUT_CLIENT_VIEW } from '@/runtime/workspace-layout/frames/layout-client-view'
 import { afterLayoutFrame } from '@/runtime/workspace-layout/frames/layout-frame-position'
 import { expectTabRowFields } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
@@ -164,6 +165,7 @@ export function createInitialTerminalThroughLayoutOwner(
   // Kept until the frame bringing main's tab takes it, even one an owed write holds back.
   const release = expectTabRowFields(tabId, ACTIVATION_ROW_FIELDS)
   void callRuntimeRpc<LayoutApplyReply>({ kind: 'local' }, 'layout.apply', {
+    clientView: LAYOUT_CLIENT_VIEW,
     command: {
       type: 'createTerminalTab',
       workspace: worktreeId,

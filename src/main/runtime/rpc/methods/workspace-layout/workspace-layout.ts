@@ -34,7 +34,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
     handler: async (params, { runtime, connectionId, signal, clientCapabilities }, emitFrame) => {
       // Keep emitted frames checked against the client contract.
       const graph = readsGitGraph(clientCapabilities) ? null : createGitGraphFrameProjection()
-      const landing = createLandingGroupFrameProjection(connectionId)
+      const landing = createLandingGroupFrameProjection(params?.clientView)
       const emit = (frame: WorkspaceLayoutStreamFrame): void =>
         emitFrame(landing(graph ? graph(frame) : frame))
       const keys = params?.workspaces
@@ -121,17 +121,17 @@ function withCallerClientHost<T extends { type: string; clientHost?: BrowserTabC
   }
 }
 
-/** An empty group a client makes lands for that client view alone, never one it names. */
+/** An empty group a window makes lands for that window alone. */
 function withCallerLanding<T extends { type: string; landingFor?: string }>(
   command: T,
-  connectionId: string | undefined
+  viewer: string | undefined
 ): T {
   if (command.type !== 'createEmptyGroup') {
     return command
   }
   const { landingFor: _named, ...rest } = command
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only landingFor changed.
-  return (connectionId ? { ...rest, landingFor: connectionId } : rest) as T
+  return (viewer ? { ...rest, landingFor: viewer } : rest) as T
 }
 
 /** Layout-owner builds only: main mints ids except those already drawn by the window (tabs and startup-split panes). */
@@ -140,10 +140,10 @@ export const LAYOUT_APPLY_METHODS = [
     name: 'layout.apply',
     permission: 'workspace',
     params: LayoutApplyParams,
-    handler: async (params, { runtime, clientCapabilities, pairedDeviceId, connectionId }) => {
+    handler: async (params, { runtime, clientCapabilities, pairedDeviceId }) => {
       return runtime.applyLayoutCommand(
-        withCallerLanding(withCallerClientHost(params.command, pairedDeviceId), connectionId),
-        { visibility: clientLayoutVisibility(readsGitGraph(clientCapabilities), connectionId) }
+        withCallerLanding(withCallerClientHost(params.command, pairedDeviceId), params.clientView),
+        { visibility: clientLayoutVisibility(readsGitGraph(clientCapabilities), params.clientView) }
       )
     }
   }),

@@ -1,6 +1,12 @@
 // An empty split group (Source Control, chat split landing) is main's too: main's frames keep it and its
-// focus, Cmd+W closes it (not the source's tab), and Cmd+T opens into it, beside its source.
+// focus, Cmd+W closes it (not the source's tab), and Cmd+T opens into it, beside its source. It lives in
+// main's memory only, so a relaunch drops it as the window-owned path does.
+import { existsSync, readFileSync } from 'node:fs'
 import type { Page } from '@stablyai/playwright-test'
+import { TEST_REPO_PATH_FILE } from './global-setup'
+import { readPersistedProfileState } from './helpers/persisted-profile-state'
+import { attachRepoAndOpenTerminal, createRestartSession } from './helpers/orca-restart'
+import { waitForActiveTerminalManager } from './helpers/terminal'
 import { expect, test } from './helpers/orca-app'
 import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
 import { createDesktopMobilePairingOffer } from './helpers/paired-electron-client'
@@ -130,5 +136,104 @@ test('an empty split group keeps focus through main frames, and Cmd+W / Cmd+T ac
       .toEqual({ groups: [source, target], right: target })
   } finally {
     phone.dispose()
+  }
+})
+
+test('an empty split group outlives a stream reopen and its source closing, but not a relaunch', async (// oxlint-disable-next-line no-empty-pattern -- owns both launches
+{}, testInfo) => {
+  test.skip(!LAYOUT_OWNER_SWITCH_ON, 'layout-owner path only')
+  const repoPath = readFileSync(TEST_REPO_PATH_FILE, 'utf8').trim()
+  test.skip(!repoPath || !existsSync(repoPath), 'no seeded repo')
+  test.setTimeout(240_000)
+  const session = createRestartSession(testInfo)
+  let app: Awaited<ReturnType<typeof session.launch>>['app'] | undefined
+  try {
+    const first = await session.launch()
+    app = first.app
+    const page = first.page
+    const worktreeId = await attachRepoAndOpenTerminal(page, repoPath)
+    await waitForSessionReady(page)
+    await waitForActiveTerminalManager(page, 30_000)
+    const source = (await windowGroups(page, worktreeId)).groups[0]!.id
+    const landing = await splitEmptyGroup(page, worktreeId, source)
+    await expect
+      .poll(() => windowGroups(page, worktreeId), { timeout: 30_000 })
+      .toEqual({
+        groups: [
+          { id: source, tabs: 1 },
+          { id: landing, tabs: 0 }
+        ],
+        active: landing
+      })
+
+    // A reopened stream draws the workspace by a full build: the empty group and its focus stay.
+    await expect
+      .poll(() => page.evaluate(() => typeof window.__endLocalLayoutStreamE2E), { timeout: 15_000 })
+      .toBe('function')
+    const reopened = await page.evaluate(async () => {
+      const end = window.__endLocalLayoutStreamE2E!
+      await end()
+      const startedAt = Date.now()
+      while (window.__endLocalLayoutStreamE2E === end && Date.now() - startedAt < 15_000) {
+        await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+      return window.__endLocalLayoutStreamE2E !== end
+    })
+    expect(reopened, 'the layout stream never reopened').toBe(true)
+    await page.waitForTimeout(1_500)
+    expect(await windowGroups(page, worktreeId)).toEqual({
+      groups: [
+        { id: source, tabs: 1 },
+        { id: landing, tabs: 0 }
+      ],
+      active: landing
+    })
+
+    // A relaunch drops it, as the window-owned path does; the profile never held it.
+    await session.close(app)
+    app = undefined
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: read back from the profile this test owns.
+    const saved = readPersistedProfileState(session.userDataDir) as {
+      workspaceSession?: { tabGroups?: Record<string, { tabOrder: string[] }[]> }
+    }
+    const savedGroups = Object.values(saved.workspaceSession?.tabGroups ?? {}).flat()
+    expect(savedGroups.length).toBeGreaterThan(0)
+    expect(savedGroups.filter((group) => group.tabOrder.length === 0)).toEqual([])
+    const again = await session.launch()
+    app = again.app
+    await waitForSessionReady(again.page)
+    await waitForActiveWorktree(again.page)
+    await expect
+      .poll(async () => (await windowGroups(again.page, worktreeId)).groups, { timeout: 30_000 })
+      .toEqual([{ id: source, tabs: 1 }])
+
+    // With its source's last tab closed, the empty group stays as the workspace's only pane.
+    const lone = await splitEmptyGroup(again.page, worktreeId, source)
+    await again.page.evaluate(
+      ([id, group]) => {
+        const state = window.__store!.getState()
+        const tabId = state.groupsByWorktree[id]!.find((entry) => entry.id === group)!.tabOrder[0]!
+        const tab = state.unifiedTabsByWorktree[id]!.find((entry) => entry.id === tabId)!
+        state.closeTab(tab.entityId)
+      },
+      [worktreeId, source] as const
+    )
+    await expect
+      .poll(() => windowGroups(again.page, worktreeId), { timeout: 30_000 })
+      .toEqual({ groups: [{ id: lone, tabs: 0 }], active: lone })
+    await again.page.waitForTimeout(1_500)
+    expect(await windowGroups(again.page, worktreeId)).toEqual({
+      groups: [{ id: lone, tabs: 0 }],
+      active: lone
+    })
+    expect(await again.page.evaluate(() => window.__store!.getState().activeWorktreeId)).toBe(
+      worktreeId
+    )
+    await again.page.keyboard.press('ControlOrMeta+t')
+    await expect
+      .poll(async () => (await windowGroups(again.page, worktreeId)).groups, { timeout: 30_000 })
+      .toEqual([{ id: lone, tabs: 1 }])
+  } finally {
+    await session.dispose(app)
   }
 })
