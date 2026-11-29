@@ -41,6 +41,20 @@ export function usageLimitStopTip(
   })
 }
 
+/** The sidebar badge's two-line tip: what happened, then when it resumes (or resets, when Orca won't
+ *  continue it). */
+export type UsageLimitStopBadgeTip = { title: string; detail: string }
+
+export function usageLimitStopBadgeTip(t: Translate, stop: UsageLimitStop): UsageLimitStopBadgeTip {
+  const time = formatUsageLimitResetClock(stop.at)
+  return {
+    title: t('bots.usageLimit.reachedTitle', 'Usage limit reached'),
+    detail: stop.auto
+      ? t('bots.usageLimit.resumesDetail', 'Resumes {{time}}', { time })
+      : t('bots.usageLimit.resetsDetail', 'Resets {{time}}', { time })
+  }
+}
+
 export function UsageLimitStopMark({
   stop,
   className

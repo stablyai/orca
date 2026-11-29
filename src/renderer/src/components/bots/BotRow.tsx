@@ -21,7 +21,7 @@ import { BotRowMenuFooter, BotRowMenuItems } from './BotRowContextMenu'
 import { BotSidebarRow } from './BotSidebarRow'
 import { revealBotHome } from './BotHoverNeedsYou'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
-import { usageLimitStopTip } from './BotUsageLimitMark'
+import { usageLimitStopBadgeTip } from './BotUsageLimitMark'
 import { BotUpNextCount } from './BotUpNextCount'
 import { revealBotUpNext } from './bot-up-next-reveal'
 import { setBotPurpose } from './bot-purpose-cache'
@@ -84,7 +84,8 @@ export function BotRow({
       workspaceId={workspaceId}
       hostId={bot.hostId}
       status={offline ? null : status}
-      stopTip={!offline && limit ? usageLimitStopTip(t, limit.stop) : null}
+      // The badge alone says it: its tip names the limit and when it resumes.
+      stopTip={!offline && limit ? usageLimitStopBadgeTip(t, limit.stop) : null}
       isUnread={isUnread}
       isActive={isActive}
       expanded={fold ? !fold.folded : undefined}
@@ -104,10 +105,9 @@ export function BotRow({
       age={age}
       line={
         // Time by the name, Up next count under it; both end where the fold strip starts.
-        line || limit || description || fold || upNextNew > 0 || hostPill || offline ? (
+        line || description || fold || upNextNew > 0 || hostPill || offline ? (
           <BotRowLineView
             line={line}
-            limit={offline ? null : limit}
             fallback={description}
             unread={isUnread}
             now={now}
