@@ -27,6 +27,7 @@ import type {
 } from '../../../../src/shared/workspace-view/workspace-view-options'
 import { hostSortsByStamps, sortWorktrees } from './workspace-list-ordering'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
+import { withFilteredOutAncestors } from './workspace-lineage-ancestors'
 import { NO_WORKTREE_HOST_CONTEXT } from '../row-presentation/worktree-host-context-labels'
 import type { WorktreeHostContextOf } from '../row-presentation/worktree-host-context-labels'
 import {
@@ -129,7 +130,9 @@ export function buildMobileWorkspacePlan(
     lineageStores,
     listedFilterIds
   )
-  const filtered = filterWorktrees(
+  const isHiddenRow = (w: Worktree) =>
+    isPhoneRowInHiddenProject(w, repoHostIdByRepoId, hiddenProjects)
+  const matched = filterWorktrees(
     worktrees,
     filters,
     search,
@@ -137,8 +140,9 @@ export function buildMobileWorkspacePlan(
     hiddenProjects,
     childrenByParentIdentity
   )
-  const isHiddenRow = (w: Worktree) =>
-    isPhoneRowInHiddenProject(w, repoHostIdByRepoId, hiddenProjects)
+  const filtered = search.trim()
+    ? matched
+    : withFilteredOutAncestors(matched, worktrees, childrenByParentIdentity, (w) => !isHiddenRow(w))
   const sorted = keepHiddenRowsBelowFolders({
     rows: sortWorktrees(filtered, sortMode, Date.now(), hostSortsByStamps(worktrees)),
     folderRows: filtered.filter((w) => w.workspaceKind === 'folder-workspace'),
