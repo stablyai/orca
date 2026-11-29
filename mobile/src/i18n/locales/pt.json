@@ -5750,6 +5750,12 @@
       "inProgress": "Em andamento",
       "inReview": "Em revisão",
       "pinned": "Fixados"
+    },
+    "workspaceStatus": {
+      "todo": "A fazer",
+      "inProgress": "Em andamento",
+      "inReview": "Em revisão",
+      "done": "Concluído"
     }
   },
   "mobileWebShell": {

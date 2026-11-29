@@ -5579,6 +5579,12 @@
       "inProgress": "進行中",
       "inReview": "審查中",
       "pinned": "已固定"
+    },
+    "workspaceStatus": {
+      "todo": "待處理",
+      "inProgress": "進行中",
+      "inReview": "審核中",
+      "done": "已完成"
     }
   },
   "mobileWebShell": {

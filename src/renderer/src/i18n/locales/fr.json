@@ -3812,16 +3812,13 @@
         "6ad2c1ab9c": "Aucun fichier modifié.",
         "filesUnavailable": "Impossible de charger les fichiers modifiés.",
         "filesRetry": "Réessayer",
-        "4d18310d55": "Fichiers modifiés",
         "94d95cf1f7": "Vérifications",
         "9e8d45700e": "Conversation",
-        "dd5d9a4f17": "a mis à jour {{value0}}",
         "71a3c0f9d2": "Démarrer l'espace de travail",
         "00b7b82329": "branche source",
         "c44b70352b": "branche cible",
         "8ecda455a0": "Ouvrir sur GitHub",
         "1a2570e18e": "Démarrer un nouvel espace de travail",
-        "57c13a5aa4": "Plus d'actions d'espace de travail pour la PR",
         "25690a3855": "Démarrer un espace de travail à partir de la PR",
         "a459866967": "Reprendre l'espace de travail attaché à la PR",
         "347034903a": "Copier le lien GitHub",
@@ -3864,7 +3861,6 @@
         "c057f2fcb0": "Impossible d'actualiser les vérifications sans chemin de dépôt.",
         "6591b1fa82": "Annuler",
         "7df8d5fc60": "Ouvrir la zone de merge GitHub",
-        "1939d0f663": "Pull request",
         "973ef2fac9": "Échec de la désactivation de l'auto-merge",
         "d31f4b508c": "Échec de l'activation de l'auto-merge",
         "0f5821b035": "Auto-merge désactivé",
@@ -3916,24 +3912,16 @@
         "dace0d1a9f": "Saisissez un reviewer",
         "77d9388fb0": "unknown",
         "c9e7094a7b": "Reprendre l'espace de travail",
-        "3b6886b2ee": "Copied",
         "35a0573f41": "Annotation",
-        "a4541fd3db": "Corriger les vérifications cassées",
         "c808db1dd1": "Corriger les vérifications",
         "c4c02ea23e": "Impossible de créer automatiquement un espace de travail de correction.",
         "f119e5f5ef": "Répondre",
         "894cfd884b": "Publication…",
-        "9d5425918e": "Rouvrir la PR",
         "96d013ed28": "Fermer la pull request",
-        "eca289e593": "Le merge exige un dépôt local enregistré",
         "31a7b202f2": "Répondre à @{{value0}}",
         "408e634fbb": "Répondre dans ce fil de review",
         "34b9f7c264": ":L{{value0}}",
         "5821aab360": "Échec de la publication de la réponse.",
-        "1378d79e83": "Côte à côte",
-        "e5f4a24f78": "En ligne",
-        "dd94111c18": "Tout réduire",
-        "eb722a5a8c": "Tout développer",
         "19628e058d": "Échec de l'ajout du commentaire de review.",
         "56ec6eafb7": "Ouvrez les détails de la PR pour voir les reviewers actuels.",
         "7f964a365a": "Retirer le reviewer",
@@ -3948,9 +3936,6 @@
         "closePullRequestFailed": "Échec de la fermeture de la pull request",
         "reopenPullRequestFailed": "Échec de la réouverture de la pull request",
         "diffLoadTimedOut": "Délai dépassé lors du chargement de ce diff.",
-        "filesViewed_one": "{{viewed}} / {{count}} fichier consulté",
-        "filesViewed_other": "{{viewed}} / {{count}} fichiers consultés",
-        "filesViewed_many": "{{viewed}} / {{count}} fichiers consultés",
         "updatedRelativeTime": "mis à jour {{time}}",
         "resolvedThreadBy": "Discussion résolue de {{author}}",
         "resolvedCommentBy": "Commentaire résolu de {{author}}",
@@ -3960,7 +3945,9 @@
           "commenter": "Auteur de commentaire",
           "participant": "Participant",
           "teamMember": "Membre de l'équipe"
-        }
+        },
+        "eb722a5a8c": "Tout développer",
+        "dd94111c18": "Tout réduire"
       },
       "QuickOpen": {
         "1dbd3f59ff": "Déplacer",
@@ -6116,9 +6103,7 @@
                   "sessionsGroupedByWorkspace": "Les sessions de terminal sont regroupées par espace de travail.",
                   "noTerminalSessions": "Aucune session de terminal pour le moment.",
                   "ariaLabel": "Gestionnaire de ressources, {{sessions}}",
-                  "ariaLabelWithSpaceScan": "Gestionnaire de ressources, {{sessions}}, {{spaceScan}}",
-                  "appMemory": "Mémoire de l'application Orca : {{memory}}",
-                  "appMemoryAndSessions": "mémoire de l'application Orca {{memory}} (processus propres à Orca, hors terminaux et CLI d'agents), {{sessions}}"
+                  "ariaLabelWithSpaceScan": "Gestionnaire de ressources, {{sessions}}, {{spaceScan}}"
                 }
               }
             }
@@ -11171,7 +11156,7 @@
             "4355f18ac6": "mémoire",
             "9c4d5f0894": "gestionnaire",
             "c690a15849": "ressource",
-            "81ef5abc2f": "Afficher l'utilisation CPU, mémoire et disque des espaces de travail ainsi que les sessions de terminal dans la barre d'état.",
+            "81ef5abc2f": "Ouvrez le gestionnaire de ressources depuis la barre d’état pour voir l’utilisation du processeur, de la mémoire et du disque des espaces de travail, ainsi que les sessions de terminal.",
             "fe192b060e": "hôte",
             "f4997e0f8a": "connexion",
             "a278406ed5": "distant",
@@ -11285,11 +11270,7 @@
             "c29089716e": "Utilisation Kimi",
             "96e32c1118": "Utilisation MiniMax",
             "e8d2710689": "Utilisation de Muse",
-            "aff6e6afdf": "Police de l'IDE",
-            "statusBarMemory": {
-              "title": "Afficher la mémoire dans la barre d'état",
-              "description": "Afficher la mémoire de l'application Orca à côté de l'icône du gestionnaire de ressources. Mise à jour toutes les 30 secondes tant que la fenêtre est active."
-            }
+            "aff6e6afdf": "Police de l'IDE"
           }
         },
         "auto": {
@@ -22956,7 +22937,27 @@
         "workersKeepRunning": "Les workers continuent de tourner",
         "clearFailedWorkers": "Effacer les workers en échec",
         "mixedCount": "{{workers}} · {{commands}}",
-        "mixedCountSpoken": "{{workers}}, {{commands}}"
+        "mixedCountSpoken": "{{workers}}, {{commands}}",
+        "elsewhereChip_one": "{{count}} ailleurs",
+        "elsewhereChip_other": "{{count}} ailleurs",
+        "elsewhereChip_many": "{{count}} ailleurs",
+        "elsewhereSpoken_one": "{{count}} worker en cours dans d’autres discussions",
+        "elsewhereSpoken_other": "{{count}} workers en cours dans d’autres discussions",
+        "elsewhereSpoken_many": "{{count}} workers en cours dans d’autres discussions",
+        "elsewhereMoreSpoken_one": "{{count}} de plus en cours dans d’autres discussions",
+        "elsewhereMoreSpoken_other": "{{count}} de plus en cours dans d’autres discussions",
+        "elsewhereMoreSpoken_many": "{{count}} de plus en cours dans d’autres discussions",
+        "elsewhereRow_one": "{{chat}}, {{count}} en cours, ouvre la discussion",
+        "elsewhereRowStatic_one": "{{chat}}, {{count}} en cours",
+        "elsewhereRow_other": "{{chat}}, {{count}} en cours, ouvre la discussion",
+        "elsewhereRowStatic_other": "{{chat}}, {{count}} en cours",
+        "elsewhereRow_many": "{{chat}}, {{count}} en cours, ouvre la discussion",
+        "elsewhereRowStatic_many": "{{chat}}, {{count}} en cours",
+        "moreChats_one": "+{{count}} autre discussion",
+        "moreChats_other": "+{{count}} autres discussions",
+        "moreChats_many": "+{{count}} autres discussions",
+        "otherChats": "Autres discussions",
+        "untitledChat": "Discussion sans titre"
       },
       "webhookSetup": {
         "heading": "Configurer un webhook",
@@ -25886,8 +25887,6 @@
       "refresh": "Actualiser les comptes",
       "upgrade": "Si les comptes n’apparaissent pas, mettez à jour ou redémarrez l’hôte Orca.",
       "system": "Compte système par défaut",
-      "active": "Actif",
-      "select": "Sélectionner",
       "remove": "Supprimer",
       "removeTitle": "Supprimer le compte géré ?",
       "removeDescription": "Arrêtez d’abord les agents utilisant ce profil. Sa suppression efface les identifiants et conversations enregistrés. Votre connexion système reste inchangée.",
@@ -29499,7 +29498,9 @@
     "usageLimit": {
       "continuesAt": "Reprend à {{time}}",
       "continuesShort": "Reprend {{time}}",
-      "rowLine": "Limite d'utilisation · {{time}}",
+      "reachedTitle": "Limite d'utilisation atteinte",
+      "resumesDetail": "Reprise : {{time}}",
+      "resetsDetail": "Réinitialisation : {{time}}",
       "continuesTip": "Reprend automatiquement à {{time}}",
       "hitLimit": "Limite atteinte · réinitialisation à {{time}}",
       "hitShort": "Limite atteinte",

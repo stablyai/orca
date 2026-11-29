@@ -4094,16 +4094,13 @@
         "6ad2c1ab9c": "沒有變更任何檔案。",
         "filesUnavailable": "無法載入變更的檔案。",
         "filesRetry": "重試",
-        "4d18310d55": "變更的檔案",
         "94d95cf1f7": "檢查項目",
         "9e8d45700e": "對話",
-        "dd5d9a4f17": "{{value0}} 更新",
         "71a3c0f9d2": "啟動工作區",
         "00b7b82329": "來源分支",
         "c44b70352b": "基礎分支",
         "8ecda455a0": "在 GitHub 上開啟",
         "1a2570e18e": "啟動新工作區",
-        "57c13a5aa4": "更多 PR 工作區操作",
         "25690a3855": "從 PR 啟動工作區",
         "a459866967": "恢復關聯 PR 的工作區",
         "347034903a": "複製 GitHub 連結",
@@ -4146,7 +4143,6 @@
         "c057f2fcb0": "如果沒有存放庫路徑，則無法重新整理檢查。",
         "6591b1fa82": "取消",
         "7df8d5fc60": "開啟 GitHub 合併框",
-        "1939d0f663": "PR",
         "973ef2fac9": "無法停用自動合併",
         "d31f4b508c": "無法啟用自動合併",
         "0f5821b035": "自動合併已停用",
@@ -4198,24 +4194,16 @@
         "dace0d1a9f": "輸入審查人",
         "77d9388fb0": "未知",
         "c9e7094a7b": "恢復工作區",
-        "3b6886b2ee": "已複製",
         "35a0573f41": "註解",
-        "a4541fd3db": "修復失敗的檢查",
         "c808db1dd1": "修復檢查",
         "c4c02ea23e": "無法自動建立修復工作區。",
         "f119e5f5ef": "回覆",
         "894cfd884b": "發布…",
-        "9d5425918e": "重新開啟 PR",
         "96d013ed28": "關閉 PR",
-        "eca289e593": "合併需要註冊本機存放庫",
         "31a7b202f2": "回覆 @{{value0}}",
         "408e634fbb": "在此審查討論串中回覆",
         "34b9f7c264": ":L{{value0}}",
         "5821aab360": "無法發表回覆。",
-        "1378d79e83": "並排",
-        "e5f4a24f78": "行內",
-        "dd94111c18": "全部收合",
-        "eb722a5a8c": "全部展開",
         "19628e058d": "無法新增審查留言。",
         "56ec6eafb7": "開啟 PR 詳情以檢視目前審查人。",
         "7f964a365a": "移除審查人",
@@ -4230,7 +4218,6 @@
         "closePullRequestFailed": "無法關閉 PR",
         "reopenPullRequestFailed": "無法重新開啟 PR",
         "diffLoadTimedOut": "載入此差異逾時。",
-        "filesViewed_other": "已檢視 {{viewed}} / {{count}} 個檔案",
         "updatedRelativeTime": "更新於 {{time}}",
         "resolvedThreadBy": "{{author}} 發起的已解決討論串",
         "resolvedCommentBy": "{{author}} 的已解決留言",
@@ -4240,7 +4227,9 @@
           "commenter": "留言者",
           "participant": "參與者",
           "teamMember": "團隊成員"
-        }
+        },
+        "eb722a5a8c": "全部展開",
+        "dd94111c18": "全部收合"
       },
       "QuickOpen": {
         "1dbd3f59ff": "移動",
@@ -6354,9 +6343,7 @@
                   "sessionsGroupedByWorkspace": "終端機工作階段依工作區分組。",
                   "noTerminalSessions": "暫無終端機工作階段。",
                   "ariaLabel": "資源管理員，{{sessions}}",
-                  "ariaLabelWithSpaceScan": "資源管理員，{{sessions}}，{{spaceScan}}",
-                  "appMemory": "Orca 應用程式記憶體：{{memory}}",
-                  "appMemoryAndSessions": "Orca 應用程式記憶體 {{memory}}（Orca 本身的行程，不含終端機或代理程式 CLI），{{sessions}}"
+                  "ariaLabelWithSpaceScan": "資源管理員，{{sessions}}，{{spaceScan}}"
                 }
               }
             }
@@ -11233,7 +11220,7 @@
             "4355f18ac6": "記憶體",
             "9c4d5f0894": "管理員",
             "c690a15849": "資源",
-            "81ef5abc2f": "在狀態列中顯示 CPU、記憶體、終端機工作階段和工作區磁碟用量。",
+            "81ef5abc2f": "從狀態列開啟資源管理員，即可檢視 CPU、記憶體、終端機工作階段和工作區磁碟用量。",
             "fe192b060e": "主機",
             "f4997e0f8a": "連線",
             "a278406ed5": "遠端",
@@ -11347,11 +11334,7 @@
             "c29089716e": "Kimi 用量",
             "96e32c1118": "MiniMax 用量",
             "e8d2710689": "Muse 用量",
-            "aff6e6afdf": "IDE 字型",
-            "statusBarMemory": {
-              "title": "在狀態列中顯示記憶體",
-              "description": "在資源管理員圖示旁顯示 Orca 應用程式記憶體。視窗處於焦點狀態時，每 30 秒更新一次。"
-            }
+            "aff6e6afdf": "IDE 字型"
           }
         },
         "auto": {
@@ -22755,7 +22738,15 @@
         "workersKeepRunning": "工作者會繼續執行",
         "clearFailedWorkers": "清除失敗的工作者",
         "mixedCount": "{{workers}} · {{commands}}",
-        "mixedCountSpoken": "{{workers}}，{{commands}}"
+        "mixedCountSpoken": "{{workers}}，{{commands}}",
+        "elsewhereChip_other": "其他聊天 {{count}} 個工作者",
+        "elsewhereSpoken_other": "其他聊天中有 {{count}} 個工作者正在執行",
+        "elsewhereMoreSpoken_other": "其他聊天中還有 {{count}} 個正在執行",
+        "elsewhereRow_other": "{{chat}}，{{count}} 個執行中，開啟聊天",
+        "elsewhereRowStatic_other": "{{chat}}，{{count}} 個執行中",
+        "moreChats_other": "還有 {{count}} 個聊天",
+        "otherChats": "其他聊天",
+        "untitledChat": "未命名聊天"
       },
       "webhookSetup": {
         "heading": "設定 Webhook",
@@ -25509,8 +25500,6 @@
       "refresh": "重新整理帳戶",
       "upgrade": "如果帳戶未顯示，請更新或重新啟動 Orca 主機。",
       "system": "系統預設",
-      "active": "目前使用中",
-      "select": "選擇",
       "remove": "移除",
       "removeTitle": "移除受管理的帳戶？",
       "removeDescription": "請先停止使用此設定檔的代理程式。移除將刪除其儲存的憑證和對話資料。系統登入不受影響。",
@@ -28674,7 +28663,9 @@
     "usageLimit": {
       "continuesAt": "將於 {{time}} 繼續",
       "continuesShort": "{{time}} 繼續",
-      "rowLine": "使用上限 · {{time}}",
+      "reachedTitle": "已達使用上限",
+      "resumesDetail": "恢復時間：{{time}}",
+      "resetsDetail": "重設時間：{{time}}",
       "continuesTip": "將於 {{time}} 自動繼續",
       "hitLimit": "已達上限 · {{time}} 重設",
       "hitShort": "已達上限",

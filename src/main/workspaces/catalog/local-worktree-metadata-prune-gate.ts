@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 // Pruning scans all metadata: rerun on removal evidence, never on every listing poll (#17775).
 // Ignore additions/updates: discovery writes metadata itself, and retaining extra rows is safe.
 
@@ -40,7 +42,14 @@ export function recordLocalWorktreeListingForPruneGate(
   repoId: string,
   worktreePaths: readonly string[]
 ): void {
-  const fingerprint = [...worktreePaths].sort().join('\0')
+  const sorted = [...worktreePaths].sort()
+  const hash = createHash('sha256')
+  hash.update(String(sorted.length))
+  for (let i = 0; i < sorted.length; i += 1) {
+    hash.update('\0')
+    hash.update(sorted[i])
+  }
+  const fingerprint = hash.digest('base64')
   const previous = listingFingerprintByRepo.get(repoId)
   if (previous === fingerprint) {
     return

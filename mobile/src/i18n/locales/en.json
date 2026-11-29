@@ -1260,6 +1260,12 @@
       "inProgress": "In progress",
       "closed": "Closed",
       "done": "Done"
+    },
+    "workspaceStatus": {
+      "todo": "Todo",
+      "inProgress": "In progress",
+      "inReview": "In review",
+      "done": "Done"
     }
   },
   "components": {

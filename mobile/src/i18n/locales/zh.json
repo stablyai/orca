@@ -699,7 +699,7 @@
       "empty": "没有任务",
       "finished": "已完成 {{task}}",
       "inProgress": "进行中",
-      "pending": "待办的",
+      "pending": "待处理",
       "progress": "已完成 {{completed}} 个任务（共 {{total}} 个）",
       "removed": "删除了 {{task}}",
       "reset": "标记为待处理：{{task}}",
@@ -2599,7 +2599,8 @@
       "chat": "聊天",
       "terminals_one": "{{count}} 个终端",
       "terminals_other": "{{count}} 个终端",
-      "upToDate": "已是最新"
+      "upToDate": "已是最新",
+      "alreadyCurrent": "Orca 已是最新版本"
     },
     "updateNotice": {
       "toast": "需要 {{host}} 上较新版本的 Orca",
@@ -2692,7 +2693,7 @@
       "branchFolderPath": "分支 / 文件夹路径",
       "branchName": "分支名称",
       "compact": "紧凑",
-      "detailed": "详细的",
+      "detailed": "详细",
       "fullList": "完整列表",
       "githubIssues": "GitHub 议题",
       "githubTicket": "GitHub 票证",
@@ -2702,7 +2703,7 @@
       "jiraIssues": "Jira 议题",
       "linearIssue": "Linear 议题",
       "linearIssues": "Linear 议题",
-      "manual": "手动的",
+      "manual": "手动",
       "manualProjectOrderDescription": "拖动项目进行排列",
       "manualWorkspaceOrderDescription": "拖动工作区以将它们排列在每个组中",
       "name": "名称",
@@ -2712,7 +2713,7 @@
       "pr": "PR",
       "prMrLink": "PR/MR链接",
       "project": "项目",
-      "recent": "最近的",
+      "recent": "最近",
       "recentProjectOrderDescription": "最近的工作区活动",
       "searchProjects": "搜索项目",
       "searchProjectsPlaceholder": "搜索项目…",
@@ -3979,7 +3980,7 @@
     },
     "terminalMoreKeys": {
       "sendKey": "发送 {{label}}",
-      "paste": "Paste",
+      "paste": "粘贴",
       "photo": "照片",
       "file": "文件",
       "desktopWidth": "桌面宽度",
@@ -4672,8 +4673,8 @@
       "pullCommits_one": "拉取 {{count}} 个提交",
       "pullCommits_other": "拉取 {{count}} 个提交",
       "stageAll": "全部暂存",
-      "pull": "拉",
-      "push": "推",
+      "pull": "拉取",
+      "push": "推送",
       "sync": "同步"
     },
     "remoteDropdown": {
@@ -4688,7 +4689,7 @@
       "checkingBranchStatus": "正在检查分支状态…",
       "checkingPrStatus": "正在检查 PR 状态…",
       "fastForward": "快进",
-      "fetch": "fetch",
+      "fetch": "获取",
       "fetchTitle": "从远程获取但不合并",
       "forcePush": "强制推送",
       "linkedReviewBranchExists": "已关联的评审分支已存在",
@@ -4710,8 +4711,8 @@
       "publishNoBranch": "无分支",
       "publishPrStatus": "PR 状态",
       "publishToOrigin": "将此分支发布到 origin",
-      "pull": "拉",
-      "push": "推",
+      "pull": "拉取",
+      "push": "推送",
       "pushAndSetUpstream": "推送此分支，并在需要时设置上游",
       "pushMayNeedSync": "推送本地提交；git 可能要求先同步",
       "pushToLinkedReview": "将更新推送到已关联的评审分支",
@@ -4954,7 +4955,7 @@
     "githubProjectList": {
       "browseProjects": "浏览项目",
       "chooseProject": "选择 GitHub 项目",
-      "emptyField": "空的",
+      "emptyField": "空",
       "issueSubtitle": "议题 · {{repository}}{{number}}",
       "itemSubtitle": "项目事项 · {{repository}}{{number}}",
       "items": "事项",
@@ -4983,7 +4984,7 @@
       "ownerLoadFailed": "无法加载 {{owner}} 的项目",
       "pin": "固定",
       "pinned": "已固定",
-      "recent": "最近的",
+      "recent": "最近",
       "retryHint": "点按重试",
       "searchProjects": "搜索项目",
       "subtitle": "为“任务”页面选择项目视图",
@@ -5590,6 +5591,12 @@
       "inProgress": "进行中",
       "inReview": "评审中",
       "pinned": "已固定"
+    },
+    "workspaceStatus": {
+      "todo": "待办",
+      "inProgress": "进行中",
+      "inReview": "评审中",
+      "done": "完成"
     }
   },
   "mobileWebShell": {
