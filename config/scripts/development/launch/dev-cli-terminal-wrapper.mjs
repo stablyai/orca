@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 function escapeWindowsBatchValue(value) {
@@ -10,7 +10,8 @@ export function prepareDevCliTerminalWrappers({
   repoRoot,
   userDataPath,
   electronExecutable,
-  platform = process.platform
+  platform = process.platform,
+  replaceOtherCheckouts = true
 }) {
   const binDir = path.join(repoRoot, 'out', 'bin')
   const userDataBinDir = path.join(userDataPath, 'cli', 'bin')
@@ -19,22 +20,38 @@ export function prepareDevCliTerminalWrappers({
   mkdirSync(userDataBinDir, { recursive: true })
 
   if (platform === 'win32') {
-    const wrapperContent = `@echo off\r\nset "ORCA_USER_DATA_PATH=${escapeWindowsBatchValue(userDataPath)}"\r\nset "ORCA_DEV_CLI_INVOCATION=1"\r\nset "ORCA_APP_EXECUTABLE=${escapeWindowsBatchValue(electronExecutable)}"\r\nset "ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT=1"\r\nnode "${escapeWindowsBatchValue(cliPath)}" %*\r\n`
+    const runCli = `node "${escapeWindowsBatchValue(cliPath)}" %*`
+    const wrapperContent = `@echo off\r\nset "ORCA_USER_DATA_PATH=${escapeWindowsBatchValue(userDataPath)}"\r\nset "ORCA_DEV_CLI_INVOCATION=1"\r\nset "ORCA_APP_EXECUTABLE=${escapeWindowsBatchValue(electronExecutable)}"\r\nset "ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT=1"\r\n${runCli}\r\n`
     for (const targetDir of [binDir, userDataBinDir]) {
       for (const commandName of ['orca-dev.cmd', 'orca.cmd']) {
-        writeFileSync(path.join(targetDir, commandName), wrapperContent, 'utf8')
+        const wrapperPath = path.join(targetDir, commandName)
+        if (targetDir === binDir || replaceOtherCheckouts || !runsOtherCli(wrapperPath, runCli)) {
+          writeFileSync(wrapperPath, wrapperContent, 'utf8')
+        }
       }
     }
   } else {
-    const wrapperContent = `#!/usr/bin/env bash\nexport ORCA_USER_DATA_PATH=${JSON.stringify(userDataPath)}\nexport ORCA_DEV_CLI_INVOCATION=1\nexport ORCA_APP_EXECUTABLE=${JSON.stringify(electronExecutable)}\nexport ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT=1\nexec node ${JSON.stringify(cliPath)} "$@"\n`
+    const runCli = `exec node ${JSON.stringify(cliPath)} "$@"`
+    const wrapperContent = `#!/usr/bin/env bash\nexport ORCA_USER_DATA_PATH=${JSON.stringify(userDataPath)}\nexport ORCA_DEV_CLI_INVOCATION=1\nexport ORCA_APP_EXECUTABLE=${JSON.stringify(electronExecutable)}\nexport ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT=1\n${runCli}\n`
     for (const targetDir of [binDir, userDataBinDir]) {
       for (const commandName of ['orca-dev', 'orca']) {
         const wrapperPath = path.join(targetDir, commandName)
-        writeFileSync(wrapperPath, wrapperContent, 'utf8')
-        chmodSync(wrapperPath, 0o755)
+        if (targetDir === binDir || replaceOtherCheckouts || !runsOtherCli(wrapperPath, runCli)) {
+          writeFileSync(wrapperPath, wrapperContent, 'utf8')
+          chmodSync(wrapperPath, 0o755)
+        }
       }
     }
   }
 
   return { binDir, userDataBinDir }
+}
+
+// A profile's wrappers belong to the checkout whose app or server runs on it; a missing one has no owner.
+function runsOtherCli(wrapperPath, runCli) {
+  try {
+    return !readFileSync(wrapperPath, 'utf8').includes(runCli)
+  } catch {
+    return false
+  }
 }
