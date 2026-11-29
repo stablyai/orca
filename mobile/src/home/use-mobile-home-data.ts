@@ -10,8 +10,6 @@ import {
 import { warmUpWebShell } from '../../modules/orca-mobile-web-shell/src/index'
 import {
   countAgentsNeedingYouByHost,
-  selectActiveAgents,
-  storedActiveCount,
   selectAgentsNeedingYou,
   type AgentListInput
 } from '../agents/agent-list-rows'
@@ -49,6 +47,10 @@ import { restoreHomeQueries } from './home-query-restore'
 import { homeWorktreeRead } from './home-worktree-read'
 import { useHomeUnreachableHosts } from './use-home-unreachable-hosts'
 import { useMobileHomeHostConnections } from './use-mobile-home-host-connections'
+import { useHomeActiveAgents } from './use-home-active-agents'
+
+// How long Feed's lists wait for the stored counts before drawing without them.
+const STORED_COUNTS_WAIT_MS = 400
 
 export type MobileHomeData = ReturnType<typeof useMobileHomeData>
 
@@ -93,15 +95,25 @@ export function useMobileHomeData() {
   // for the store, and its keychain read doesn't compete with the list's. Before the queries below, whose
   // observers then join this batched read instead of each reading its own row.
   const storeRestoredRef = useRef(false)
+  const [storedCountsSettled, setStoredCountsSettled] = useState(false)
   useEffect(() => {
     if (storeRestoredRef.current || hostCatalog.length === 0) {
       return
     }
     storeRestoredRef.current = true
-    void restoreHomeQueries(
+    const restored = restoreHomeQueries(
       queryClient,
       hostCatalog.map((host) => host.id)
     )
+    // A slow keychain never holds the lists back for long.
+    let cap: ReturnType<typeof setTimeout> | undefined
+    const capped = new Promise<void>((resolve) => {
+      cap = setTimeout(resolve, STORED_COUNTS_WAIT_MS)
+    })
+    void Promise.race([restored, capped]).finally(() => {
+      clearTimeout(cap)
+      setStoredCountsSettled(true)
+    })
   }, [hostCatalog, queryClient])
 
   const countsQueries = useMemo(
@@ -275,14 +287,10 @@ export function useMobileHomeData() {
   const hostsConnecting = hosts.some(
     (host) => hostStates[host.id] !== 'connected' && !unreachableHosts.has(host.id)
   )
-  const activeAgents = useMemo(
-    () => selectActiveAgents(agentList, (hostId) => !unreachableHosts.has(hostId)),
-    [agentList, unreachableHosts]
-  )
-  // Room Active keeps on a cold launch for the rows a reaching computer will likely bring.
-  const activeRowsExpected = useMemo(
-    () => storedActiveCount(agentList, (hostId) => !unreachableHosts.has(hostId)),
-    [agentList, unreachableHosts]
+  const { activeAgents, activeRowsExpected } = useHomeActiveAgents(
+    agentList,
+    autoConnectHostIds,
+    unreachableHosts
   )
   const { bots, botsByHost } = useHomeBots({
     homeHosts,
@@ -307,6 +315,8 @@ export function useMobileHomeData() {
     connectedHosts,
     hostCatalog,
     hostCatalogLoaded,
+    // The first frame of Feed's lists already knows the stored counts, so Active's room is kept from it.
+    homeListsReady: hostCatalogLoaded && (hostCatalog.length === 0 || storedCountsSettled),
     hostConnections,
     hostsConnecting,
     needsYouByHost,

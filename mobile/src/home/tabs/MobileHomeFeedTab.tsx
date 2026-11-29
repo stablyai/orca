@@ -54,7 +54,7 @@ export function MobileHomeFeedTab(props: {
     />
   )
   // Keychain reads can outlast the splash; show the title instead of a blank frame.
-  if (!data.hostCatalogLoaded) {
+  if (!data.homeListsReady) {
     return title
   }
   if (data.hostCatalog.length === 0) {

@@ -233,18 +233,18 @@ function PairConfirmContent({
 
   return (
     <View ref={setPairConfirmRootRef} style={[styles.container, { paddingTop: insets.top }]}>
-      {/* While it asks, Cancel under the question is the one way out, so the bar keeps no Back. */}
-      <NavBar
-        leading={
-          offer && resolvedStatus === 'awaiting-confirm' ? undefined : (
+      {/* While it asks, Cancel under the question is the one way out, so no bar offers a second. */}
+      {offer && resolvedStatus === 'awaiting-confirm' ? null : (
+        <NavBar
+          leading={
             <NavBarButton
               icon={ChevronLeft}
               accessibilityLabel={t('common.back', 'Back')}
               onPress={cancel}
             />
-          )
-        }
-      />
+          }
+        />
+      )}
       {body}
     </View>
   )
