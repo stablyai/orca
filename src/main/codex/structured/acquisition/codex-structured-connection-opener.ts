@@ -9,6 +9,7 @@ import { takeProviderRelayHandedBack } from '../../../provider-relay/app-provide
 import { providerRelayRunGate } from '../../../provider-relay/provider-relay-run-liveness'
 import { providerRelayPlacedRunOf } from '../../../provider-relay/provider-relay-placed-records'
 import { codexPooledRunOf } from '../../app-server/shared-servers/codex-shared-server-kept-runs'
+import { refuseFrontOutsideRelay } from '../../../provider-relay/provider-relay-front-pins'
 import type {
   CodexStructuredLaunch,
   CodexStructuredSessionAdapterDeps
@@ -41,14 +42,19 @@ export function codexConnectionOpener(
   if (deps.openConnection) {
     return deps.openConnection
   }
+  // One whose tool grants end with this app starts its own too, but first reattaches the chat's
+  // kept agent, so no second one ever runs beside it.
   const own =
-    platform === 'win32' || launch.appBoundGrants
+    platform === 'win32'
       ? spawnCodexAppServerConnection
-      : spawnRelayedCodexAppServerConnection({ chatKey: sessionId })
+      : spawnRelayedCodexAppServerConnection({
+          chatKey: sessionId,
+          ...(launch.appBoundGrants ? { only: 'reattach' as const } : {})
+        })
   // A run kept on a shared server is reattached there whatever the setting says now.
   const pooledRun = platform !== 'win32' && codexPooledRunOf(sessionId) !== null
   // A chat's own app-server runs under the terminal daemon where it can, so it survives a restart.
-  // Windows launches its own as always, and so does a bot's chat: its grants end with this app.
+  // Windows launches its own as always.
   const pooled = !launch.customCommand && platform !== 'win32' && deps.sharedServers?.() === true
   if (!pooledRun && !pooled) {
     return own
@@ -67,6 +73,8 @@ export function codexConnectionOpener(
       sharedOpeners.delete(open)
       return own(connectionLaunch, handlers)
     }
+    // A pooled thread isn't kept by a daemon start, so its tools may not name one's front.
+    refuseFrontOutsideRelay(sessionId)
     // A pooled launch retires a hand-back's exemption, as a relayed one does.
     takeProviderRelayHandedBack(sessionId)
     return pool()
@@ -74,7 +82,7 @@ export function codexConnectionOpener(
         sessionId,
         skillRoots,
         codexVersion: launch.codexVersion ?? null,
-        // PR A gives bot chats tools that outlive the app; until then a bot's run ends with it.
+        // A shared server runs no daemon tool front: a bot's tools here end with this app, so its run does.
         keepable: !launch.appBoundGrants
       })
       .catch((error: unknown) => {

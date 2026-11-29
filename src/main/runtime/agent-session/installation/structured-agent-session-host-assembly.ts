@@ -30,6 +30,7 @@ import type { CatalogOwner } from '../model-catalog/structured-agent-model-catal
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { observePRWatchCommittedRows } from '../lifecycle/pr-watch-runtime'
+import { toolFreeSession } from '../../../bots/bot-look-around-policy'
 
 export async function installOnJournal(
   deps: StructuredAgentSessionRuntimeDeps,
@@ -88,6 +89,9 @@ export async function installOnJournal(
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
     resolveWorkspacePath: deps.resolveWorkspacePath,
+    ...(deps.canSwitchAntigravityAccount
+      ? { canSwitchAntigravityAccount: deps.canSwitchAntigravityAccount }
+      : {}),
     logger: deps.logger,
     ...(deps.onRequestFailure ? { onRequestFailure: deps.onRequestFailure } : {}),
     ...(deps.onIdleProviderDeath ? { onIdleProviderDeath: deps.onIdleProviderDeath } : {}),
@@ -109,6 +113,7 @@ export async function installOnJournal(
     ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
     ...(deps.launchAccountHome ? { launchAccountHome: deps.launchAccountHome } : {}),
     ...(deps.launchTools ? { launchTools: deps.launchTools } : {}),
+    toolFreeSession: (sessionId) => toolFreeSession(deps.readOnlySession?.(sessionId) ?? null),
     ...(deps.assertNoTerminalWriter ? { assertNoTerminalWriter: deps.assertNoTerminalWriter } : {}),
     ...(catalogOwner.modelCatalog ? { modelCatalog: catalogOwner.modelCatalog } : {})
   })

@@ -1,7 +1,11 @@
-import type * as RelayProtocol from '../daemon/protocol/daemon-provider-relay-protocol'
+import {
+  policyFor,
+  type ProviderRelayHandBack,
+  type ProviderRelayOpenWork
+} from './provider-relay-detach-policy-for'
+export { policyFor, type ProviderRelayOpenWork }
 import type { ProviderRelayWorkMarkers } from './provider-relay-agent-markers'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
-import { providerRelayRoute } from './provider-relay-route'
 import { RELAYED_CHILD_HANDED_OFF, type RelayedProviderChild } from './relayed-provider-child'
 import type { ProviderRelayCarriedWork } from './provider-relay-carried-work'
 import {
@@ -19,9 +23,6 @@ import {
   runProviderRelayQuitListeners
 } from './provider-relay-pooled-chats'
 
-/** The provider's open work at detach, keyed as its markers key it. */
-export type ProviderRelayOpenWork = Record<string, string[][]>
-
 /** Quit waits at most this for detaches before disconnecting; a closing stream detaches anyway. */
 const QUIT_DETACH_WAIT_MS = 5_000
 
@@ -37,23 +38,6 @@ export const reattachedChildren = new WeakSet<RelayedProviderChild>()
  *  once) ends nothing. Any later launch for the chat retires it, so a new agent's end settles. */
 export const handedBack = new Set<string>()
 let quitting = false
-
-export function policyFor(
-  markers: ProviderRelayWorkMarkers,
-  open?: ProviderRelayOpenWork | null,
-  /** A shared agent no chat here uses: its own idle stop, and the lines no app needs back. */
-  handBack?: ProviderRelayHandBack
-): RelayProtocol.ProviderRelayDetachPolicy {
-  return {
-    idleStopMs: handBack?.idleStopMs ?? providerRelayRoute()?.idleStopMs() ?? null,
-    ...(handBack ? { forgettable: [...handBack.forgettable] } : {}),
-    markers: [...markers.markers],
-    ...(markers.requests ? { workRequests: [...markers.requests] } : {}),
-    ...(markers.quiet ? { quiet: [...markers.quiet] } : {}),
-    ...(markers.startApprovals ? { startApprovals: [...markers.startApprovals] } : {}),
-    ...(open ? { open } : {})
-  }
-}
 
 export function track(
   chatKey: string,
@@ -152,9 +136,6 @@ export async function detachProviderRelayForQuit(
   }
   return (await handed) ?? false
 }
-
-/** A shared agent handed back: its daemon's idle stop, and the lines no app needs back. */
-export type ProviderRelayHandBack = { idleStopMs: number; forgettable: readonly string[] }
 
 /** A shared agent no chat here uses goes back to its daemon while the app runs: the daemon
  *  idle-stops it by `open` (null: never) after `idleStopMs` quiet, and a later open reattaches it. */

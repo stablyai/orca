@@ -23,6 +23,9 @@ import { NewWorkspaceSshConnectionField } from './NewWorkspaceSshConnectionField
 import { SheetPrimaryButton } from '../../../components/sheets/SheetPrimaryButton'
 import { SmartWorkspaceSourceField } from '../../source-selection/presentation/SmartWorkspaceSourceField'
 import { useThemedStyles } from '../../../theme/themed-styles'
+import { HostUpdateNotice } from '../../../host-update-notice/HostUpdateNotice'
+import { branchChoiceNeedsNewerHost } from '../worktree-create-retry'
+import { parseExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
 
 type Composer = ReturnType<typeof useMobileComposerSource>
 type Selection = { label: string; detail?: string }
@@ -173,7 +176,23 @@ export function NewWorktreeFormSheet(props: {
             onWaitForSetupChange={props.onWaitForSetupChange}
           />
 
-          {props.error ? <Text style={styles.error}>{props.error}</Text> : null}
+          {props.error && branchChoiceNeedsNewerHost(props.error, t) ? (
+            <ListGroup>
+              <HostUpdateNotice
+                variant="row"
+                feature={t(
+                  'components.newWorktreeFormSheet.branchChoiceNeedsNewerOrca',
+                  'Choosing a branch needs a newer version.'
+                )}
+                {...(props.runTarget &&
+                parseExecutionHostId(props.runTarget.hostId)?.kind === 'runtime'
+                  ? { serverName: props.runTarget.label }
+                  : {})}
+              />
+            </ListGroup>
+          ) : props.error ? (
+            <Text style={styles.error}>{props.error}</Text>
+          ) : null}
           <View style={styles.footer}>
             <SheetPrimaryButton
               label={

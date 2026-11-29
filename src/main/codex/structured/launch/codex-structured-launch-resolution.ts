@@ -1,4 +1,5 @@
 import { deliverHostMcpServers } from '../../../mcp-servers/session-host-mcp-delivery'
+import { codexPooledRunOf } from '../../app-server/shared-servers/codex-shared-server-kept-runs'
 import { agentOwnMcpServerNames } from '../../../mcp-servers/agent-own-mcp-server-names'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import { pathEnvRelativeTo } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
@@ -58,6 +59,8 @@ export type CodexStructuredLaunchPartDeps = {
     pathEnv?: string | null
     homePath?: string
   }) => StructuredAgentCommand
+  /** Threads share pooled app-servers, which the terminal daemon doesn't run. */
+  sharedServers?: () => boolean
 }
 
 export type CodexStructuredInvocationDeps = Pick<
@@ -176,7 +179,14 @@ export function codexStructuredLaunchPart(
     const tools = await deliverHostMcpServers(
       record.sessionId,
       'Codex',
-      await basis.toolServers(),
+      // A chat's own app-server runs under the terminal daemon (as its connection opens it); a run
+      // kept on a shared server is reopened there whatever the setting says now.
+      await basis.toolServers(
+        !configuredProgram &&
+          process.platform !== 'win32' &&
+          deps.sharedServers?.() !== true &&
+          codexPooledRunOf(record.sessionId) === null
+      ),
       async () => [
         ...(await (
           await import('../../../bots/bot-tools-codex')

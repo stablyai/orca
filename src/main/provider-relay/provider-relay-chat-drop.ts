@@ -4,6 +4,7 @@ import {
   keptProviderRelay,
   keptProviderRelayUnread
 } from './provider-relay-launch-inventory'
+import { forgetKeptSharedToolChat } from '../runtime/agent-session/environment/shared-tool-process-callers'
 import {
   sharedProviderRelayChatDropped,
   sharedProviderRelayDropped
@@ -21,6 +22,8 @@ export function dropListedProviderRelay(chatKey: string, keepUnread = false): vo
     sharedProviderRelayChatDropped(chatKey)
   }
   if (relay) {
+    // Its agent goes, so the shared-tool caller its daemon start kept for it goes too.
+    forgetKeptSharedToolChat(chatKey)
     forgetKeptProviderRelay(chatKey, relay)
     const shared = sharedProviderRelayDropped(relay.info.agent)
     if (shared) {
