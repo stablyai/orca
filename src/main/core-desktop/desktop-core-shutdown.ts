@@ -64,6 +64,7 @@ function stopPluginsAndSessions(
   core.pluginKillListService = null
   core.pluginMarketplaceService = null
   core.pluginMarketplaceInstaller = null
+  core.ensurePluginMarketplaceServices = null
   core.pluginAutoUpdater?.dispose()
   core.pluginAutoUpdater = null
   core.pluginUpdateReviewNotices = null
