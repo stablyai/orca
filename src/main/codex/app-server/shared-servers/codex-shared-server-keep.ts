@@ -45,7 +45,8 @@ export type CodexKeptServer = {
   readonly leases: Set<CodexSharedServerLease>
   readonly router: CodexSharedServerRouter
   readonly physicalConnection: CodexAppServerConnection | null
-  readonly relayed?: { chatKey: string } | undefined
+  /** `attach` is set for a server reattached from the last run, from before it connects. */
+  readonly relayed?: { chatKey: string; attach?: unknown } | undefined
   readonly exited: boolean
   /** Re-judges the server once a chat left. */
   ended: () => void
@@ -159,8 +160,13 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
       return
     }
     this.handedOff = true
-    // A reattached server may run kept work of chats not open here: it goes on too.
-    if (leases.length > 0 || server.physicalConnection?.relay?.reattached === true) {
+    // A reattached server may run kept work of chats not open here: it goes on too, even while
+    // its reattach is still connecting (no connection or lease yet).
+    if (
+      leases.length > 0 ||
+      server.relayed?.attach !== undefined ||
+      server.physicalConnection?.relay?.reattached === true
+    ) {
       const chatKey = server.relayed?.chatKey ?? ''
       trackProviderRelayQuitWork(
         this.fencedOpenWork().then((open) => detachProviderRelayForQuit(chatKey, open))
