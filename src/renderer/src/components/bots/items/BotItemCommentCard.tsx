@@ -2,7 +2,7 @@
 // the text as Markdown, its images and its file links. An agent's Needs you question is a comment too:
 // its body and attachments, then its question footer (BotItemQuestionLines). A reply to a question quotes it, and leads back to it.
 // While the item waits on a one-question ask, its context is cut to 2 lines over the bold question and its
-// reply rows; the item's status already says Needs you. Answered, a one-question ask folds to
+// reply rows, a Needs you tag by its time. Answered, a one-question ask folds to
 // "Answered <answer>", which opens the whole comment again.
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, CornerDownRight } from 'lucide-react'
@@ -35,6 +35,16 @@ import { BotItemQuestionLines } from './BotItemQuestionLines'
 import { BOT_ITEM_COMMENT_ATTRIBUTE } from './bot-item-comment-reveal'
 import { botItemHeldAnswersScope } from './bot-item-held-answers'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
+
+function NeedsYouTag(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-agent-question/12 px-2 py-px text-2xs font-semibold leading-4 text-agent-question-text">
+      <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-agent-question" />
+      {t('bots.items.status.needsYou', 'Needs you')}
+    </span>
+  )
+}
 
 function Avatar({
   bot,
@@ -178,6 +188,7 @@ export function BotItemCommentCard({
           <div className="flex min-w-0 max-w-full flex-auto items-center gap-2">
             <Avatar bot={bot} event={event} name={name} />
             <b className="min-w-0 truncate text-[13px] font-medium text-foreground">{name}</b>
+            {waiting ? <NeedsYouTag /> : null}
           </div>
           <NativeChatMessageTimestamp
             timestamp={event.at}
