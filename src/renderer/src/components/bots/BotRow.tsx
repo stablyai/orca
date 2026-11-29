@@ -11,6 +11,8 @@ import {
   rememberSharedBotOpen,
   useSharedBotPendingOpen
 } from '@/lib/shared-bot-pending-open'
+import { endTeammateView } from '@/runtime/teammate-view/teammate-view-owner'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
 import { cn } from '@/lib/class-names'
@@ -224,6 +226,8 @@ export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
   ) {
     return false
   }
+  // The agent's row opens its Home as yours, over any teammate's workspace it showed.
+  endTeammateView(folderWorkspaceKey(bot.folderWorkspaceId), 'agent-row')
   onOpened()
   return true
 }

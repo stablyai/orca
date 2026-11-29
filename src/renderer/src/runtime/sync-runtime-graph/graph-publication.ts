@@ -46,6 +46,7 @@ import type {
   RuntimeMobileSessionTabsSnapshot,
   RuntimeRendererSyncWindowGraph
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 
 export async function syncRuntimeGraph(): Promise<void> {
   if (!graphState.syncEnabled || !graphState.getStoreState) {
@@ -157,7 +158,7 @@ export async function syncRuntimeGraph(): Promise<void> {
 
   // Unmounted automation/parked tabs publish saved leaves only with live eager-buffer/watcher proof.
   const parkedWatcherPtyIds = collectParkedTerminalWatcherPtyIds()
-  for (const [worktreeId, tabs] of Object.entries(state.tabsByWorktree)) {
+  for (const [worktreeId, tabs] of ownWorkspaceEntries(state.tabsByWorktree)) {
     for (const tab of tabs) {
       if (ambiguousTerminalTabIds.has(tab.id)) {
         continue

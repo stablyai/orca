@@ -15,6 +15,7 @@ import { buildLastVisitedAtByWorktreeId } from './workspace-session-focus-recenc
 import { buildSleepingAgentSessionData } from './workspace-session-sleeping-agents'
 import { buildActiveConnectionIdsAtShutdown } from './workspace-session-reconnect-targets'
 import { withoutStagedBrowserTabs } from './workspace-session-staged-browser-tabs'
+import { withoutTeammateViews } from './workspace-session-teammate-views'
 import { buildBrowserSessionData } from './workspace-session-browser-tabs'
 import { pickCloseIntents, type CloseIntentFields } from './workspace-session-close-intents'
 import { buildSanitizedTabsByWorktree } from './workspace-session-sanitized-tabs'
@@ -271,7 +272,7 @@ export function buildTerminalSessionData(
 export function buildWorkspaceSessionPayload(
   fullSnapshot: WorkspaceSessionSnapshot
 ): WorkspaceSessionState {
-  const snapshot = withoutStagedBrowserTabs(fullSnapshot)
+  const snapshot = withoutStagedBrowserTabs(withoutTeammateViews(fullSnapshot))
   const terminalSessionData = buildTerminalSessionData(snapshot)
 
   const payload = {

@@ -21,6 +21,7 @@ import {
   replaceLastSeen,
   tabIsOpen
 } from './terminal-session-name-state'
+import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 
 export type TerminalSessionNamePassResult = {
   /** Some tab's host was not known yet; owner changes should trigger another pass. */
@@ -30,7 +31,7 @@ export type TerminalSessionNamePassResult = {
 }
 
 function tabsNamed(state: AppState): boolean {
-  for (const tabs of Object.values(state.tabsByWorktree)) {
+  for (const tabs of ownWorkspaceValues(state.tabsByWorktree)) {
     if (tabs.some((tab) => normalizeTerminalSessionName(tab.customTitle))) {
       return true
     }
@@ -114,7 +115,7 @@ export function reconcileTerminalSessionNames(
     return result
   }
   const tabsById = new Map<string, AppState['tabsByWorktree'][string][number]>()
-  for (const tabs of Object.values(state.tabsByWorktree)) {
+  for (const tabs of ownWorkspaceValues(state.tabsByWorktree)) {
     for (const tab of tabs) {
       tabsById.set(tab.id, tab)
     }

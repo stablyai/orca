@@ -42,6 +42,7 @@ import type { AppState } from '@/store/types'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { MobileSessionPublicationInputs } from './types'
+import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 
 export function buildMobileSessionTabSnapshots(
   state: AppState,
@@ -65,13 +66,16 @@ export function buildMobileSessionTabSnapshots(
   const liveFolderWorkspaceIds = new Set(
     (selectFolderWorkspaces(state) ?? []).map((workspace) => workspace.id)
   )
-  const worktreeIds = new Set<string>([
-    ...Object.keys(state.tabsByWorktree),
-    ...Object.keys(state.groupsByWorktree),
-    ...Object.keys(state.unifiedTabsByWorktree),
-    ...Object.keys(browserTabsByWorktree),
-    ...state.openFiles.map((file) => file.worktreeId)
-  ])
+  // A viewed teammate's workspace is theirs, never published as this window's.
+  const worktreeIds = new Set<string>(
+    [
+      ...Object.keys(state.tabsByWorktree),
+      ...Object.keys(state.groupsByWorktree),
+      ...Object.keys(state.unifiedTabsByWorktree),
+      ...Object.keys(browserTabsByWorktree),
+      ...state.openFiles.map((file) => file.worktreeId)
+    ].filter((id) => !isPersonWorkspaceKey(id))
+  )
   const snapshots: RuntimeMobileSessionTabsSnapshot[] = []
   const sources = { state, publication: publicationInputs, ambiguousTerminalTabIds }
   const dirtyWorkspaces = collectDirtyMobileSessionWorkspaces(

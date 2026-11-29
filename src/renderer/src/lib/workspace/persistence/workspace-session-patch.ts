@@ -14,6 +14,7 @@ import {
   buildPersistedBrowserTabsByWorktree
 } from './workspace-session-browser-tabs'
 import { withoutStagedBrowserTabs } from './workspace-session-staged-browser-tabs'
+import { withoutTeammateViews } from './workspace-session-teammate-views'
 import {
   buildPersistedUnifiedTabSessionData,
   type UnifiedTabSessionCache
@@ -56,7 +57,7 @@ export function buildWorkspaceSessionPatch(
   changedFields: Iterable<SessionRelevantField>,
   unifiedTabSessionCache?: UnifiedTabSessionCache
 ): WorkspaceSessionPatch {
-  const snapshot = withoutStagedBrowserTabs(fullSnapshot)
+  const snapshot = withoutStagedBrowserTabs(withoutTeammateViews(fullSnapshot))
   const changed = new Set(changedFields)
   const patch: WorkspaceSessionPatch = {}
 

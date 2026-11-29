@@ -15,6 +15,7 @@ import { worktreeListingRefusal } from './detected-worktree-refresh-admission'
 import { worktreeCatalogVersionKey } from './worktree-catalog-version-state'
 import type { WorktreeRefreshResult } from './worktree-refresh-result'
 import type { WorktreeSliceGet, WorktreeSliceSet } from './worktree-slice-types'
+import { ownWorkspaceKeys } from '@/lib/workspace/ownership/own-workspace-entries'
 
 export function purgeHydratedWorktrees(
   set: WorktreeSliceSet,
@@ -89,7 +90,7 @@ export function purgeHydratedWorktrees(
       validIds.add(worktree.id)
     }
   }
-  const stale = Object.keys(state.tabsByWorktree).filter((id) => !validIds.has(id))
+  const stale = ownWorkspaceKeys(state.tabsByWorktree).filter((id) => !validIds.has(id))
   if (stale.length > 0) {
     console.warn(
       `[worktree-purge] hydration-time purge removing stale state for ${stale.length} worktree(s):`,

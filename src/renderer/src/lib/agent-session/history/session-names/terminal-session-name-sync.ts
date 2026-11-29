@@ -7,6 +7,10 @@ import {
 } from '../title-sync/ai-vault-tab-title-sync-inputs'
 import { reconcileTerminalSessionNames } from './terminal-session-name-pass'
 import { terminalTabNameUnsettled } from './terminal-session-name-recording'
+import {
+  ownWorkspaceEntries,
+  ownWorkspaceValues
+} from '@/lib/workspace/ownership/own-workspace-entries'
 
 type SyncDependencies = {
   getState: () => AppState
@@ -60,13 +64,13 @@ export function terminalTabNamesChanged(current: AppState, previous: AppState): 
 /** Tabs in `previous` gone from `current` whose session name the last pass has not settled. */
 export function unsettledTerminalTabsClosed(current: AppState, previous: AppState): Set<string> {
   const open = new Set<string>()
-  for (const tabs of Object.values(current.tabsByWorktree)) {
+  for (const tabs of ownWorkspaceValues(current.tabsByWorktree)) {
     for (const tab of tabs) {
       open.add(tab.id)
     }
   }
   const unsettled = new Set<string>()
-  for (const [worktreeId, tabs] of Object.entries(previous.tabsByWorktree)) {
+  for (const [worktreeId, tabs] of ownWorkspaceEntries(previous.tabsByWorktree)) {
     for (const tab of tabs) {
       if (!open.has(tab.id) && terminalTabNameUnsettled(previous, worktreeId, tab)) {
         unsettled.add(tab.id)

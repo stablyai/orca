@@ -1,0 +1,173 @@
+// Draws a viewed teammate's workspace from the host's watched stream, under their own key, through
+// the paired mirror's projection. Watching sends only that read: it picks no tab, reports no focus
+// and marks nothing seen, so neither their list nor this window's own changes by looking.
+import { useEffect } from 'react'
+import { useAppStore } from '@/store'
+import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  homeOfPersonWorkspace,
+  parsePersonWorkspaceKey,
+  type PersonWorkspaceKey
+} from '../../../../shared/workspace/identity/person-workspace-key'
+import { applyWebSessionTabsSnapshot } from '../web-session-tabs-sync/snapshots/snapshot-api'
+import { applyWebSessionTabsStorePatch } from '../web-session-tabs-sync/snapshots/store-patch'
+import { applyClientHostedBrowserRows } from '../browser/client-hosting/client-hosted-browser-row-state'
+import { toRuntimeWorktreeSelector } from '../rpc/targets/runtime-worktree-selector'
+import { toViewedFrame } from './teammate-view-frame'
+import { endTeammateView } from './teammate-view-owner'
+
+type StreamEvent =
+  | (RuntimeMobileSessionTabsResult & { type: 'snapshot' | 'updated' })
+  | { type: 'end' }
+
+/** The projection's owner name for a view: its ledgers (close and focus intents) stay its own. */
+export function teammateViewOwner(key: PersonWorkspaceKey): string {
+  return `teammate-view:${key}`
+}
+
+const pageTabIdsByView = new Map<PersonWorkspaceKey, Map<string, string>>()
+
+/** The tab in their list a page row stands for. */
+export function viewedPageTabId(key: PersonWorkspaceKey, browserPageId: string): string | null {
+  return pageTabIdsByView.get(key)?.get(browserPageId) ?? null
+}
+
+function draw(key: PersonWorkspaceKey, snapshot: RuntimeMobileSessionTabsResult): void {
+  const { frame, pageRows, pageTabIds } = toViewedFrame(snapshot, key)
+  pageTabIdsByView.set(key, pageTabIds)
+  const settle = applyWebSessionTabsStorePatch(
+    (state, changedAgentPaneKeys) =>
+      applyWebSessionTabsSnapshot(
+        state,
+        frame,
+        teammateViewOwner(key),
+        undefined,
+        { terminalPtyMode: 'local' },
+        changedAgentPaneKeys
+      ),
+    // No host mirror evidence: this list is watched, not this window's to settle.
+    { frames: [] },
+    undefined,
+    false,
+    [key]
+  )
+  settle()
+  applyClientHostedBrowserRows({ worktreeId: key, rows: pageRows })
+}
+
+/** Leaves nothing of the view behind: an empty frame closes its tabs through the projection, and
+ *  the sweep drops what the projection keeps per workspace. */
+function erase(key: PersonWorkspaceKey, last: RuntimeMobileSessionTabsResult | null): void {
+  pageTabIdsByView.delete(key)
+  applyClientHostedBrowserRows({ worktreeId: key, rows: [] })
+  if (last) {
+    draw(key, {
+      worktree: key,
+      publicationEpoch: last.publicationEpoch,
+      snapshotVersion: last.snapshotVersion + 1,
+      activeGroupId: null,
+      activeTabId: null,
+      activeTabType: null,
+      tabs: []
+    })
+  }
+  forgetWorkspaceKey(key)
+}
+
+/** The projection keeps a few per-workspace picks (layout, active group); a view's go. */
+function forgetWorkspaceKey(key: PersonWorkspaceKey): void {
+  useAppStore.setState((state) => {
+    const patch: Record<string, unknown> = {}
+    for (const [field, value] of Object.entries(state)) {
+      if (
+        value !== null &&
+        typeof value === 'object' &&
+        !Array.isArray(value) &&
+        !(value instanceof Map) &&
+        Object.hasOwn(value, key)
+      ) {
+        patch[field] = Object.fromEntries(Object.entries(value).filter(([name]) => name !== key))
+      }
+    }
+    return Object.keys(patch).length > 0 ? patch : state
+  })
+}
+
+function startMirror(key: PersonWorkspaceKey): () => void {
+  const ref = parsePersonWorkspaceKey(key)
+  const home = homeOfPersonWorkspace(key)
+  if (!ref || !home) {
+    return () => {}
+  }
+  let stopped = false
+  let last: RuntimeMobileSessionTabsResult | null = null
+  let handle: { unsubscribe: () => void } | null = null
+  const onResponse = (response: RuntimeRpcResponse<StreamEvent>): void => {
+    if (stopped) {
+      return
+    }
+    // Refused (no list for them here) or ended: the Home shows its own tabs again.
+    if (!response.ok || response.result.type === 'end') {
+      endTeammateView(home, 'list-gone')
+      return
+    }
+    const { type: _type, ...snapshot } = response.result
+    last = snapshot
+    draw(key, snapshot)
+  }
+  void window.api.runtime
+    .subscribe(
+      {
+        method: 'session.tabs.subscribe',
+        params: { worktree: toRuntimeWorktreeSelector(home), person: { accountId: ref.accountId } }
+      },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session.tabs.subscribe streams StreamEvent results; the IPC bridge is untyped.
+      onResponse as (response: RuntimeRpcResponse<unknown>) => void
+    )
+    .then(
+      (next) => {
+        if (stopped) {
+          next.unsubscribe()
+        } else {
+          handle = next
+        }
+      },
+      () => endTeammateView(home, 'list-gone')
+    )
+  return () => {
+    stopped = true
+    handle?.unsubscribe()
+    erase(key, last)
+  }
+}
+
+const running = new Map<PersonWorkspaceKey, () => void>()
+
+/** One watched stream per viewed workspace, for as long as a Home shows it. */
+export function useTeammateViewMirror(): void {
+  const views = useAppStore((state) => state.teammateViewByHome)
+  useEffect(() => {
+    const wanted = new Set(Object.values(views))
+    for (const [key, stop] of running) {
+      if (!wanted.has(key)) {
+        running.delete(key)
+        stop()
+      }
+    }
+    for (const key of wanted) {
+      if (!running.has(key)) {
+        running.set(key, startMirror(key))
+      }
+    }
+  }, [views])
+  useEffect(
+    () => () => {
+      for (const stop of running.values()) {
+        stop()
+      }
+      running.clear()
+    },
+    []
+  )
+}
