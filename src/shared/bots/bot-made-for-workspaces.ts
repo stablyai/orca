@@ -21,6 +21,6 @@ export function botMadeForWorkspacesKickoff(workspaces: readonly HandedWorkspace
   const list = workspaces.map((entry) => `${entry.name} (id:${entry.id})`).join(', ')
   return [
     `${BOT_CREATED_KICKOFF} Your owner made you for these workspaces: ${list}.`,
-    'After your owner answers, offer to take them over. For each one they agree to, follow "Take over a workspace" in `kairo skills get orca-cli --reference bots`.'
+    'After your owner answers, offer to take them over. For each one they agree to, follow "Take over a workspace" in `kairo skills get kairo-cli --reference bots`.'
   ].join('\n\n')
 }

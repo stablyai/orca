@@ -1,7 +1,7 @@
 import { bundledSkillSetupActionLabel } from './bundled-skill-setup-copy'
 import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
 import { WslLinearAgentSkillInstallCta } from './WslLinearAgentSkillInstallCta'
-import { useCallback, useMemo } from 'react'
+import { useCallback } from 'react'
 import { Download, Loader2, RefreshCw } from 'lucide-react'
 import { IntegrationStatusPill } from '@/components/integrations/presentation/integration-status-pill'
 import { SkillUnsupportedStatusPill } from '../freshness/SkillFreshnessStatusPill'
@@ -17,9 +17,8 @@ import {
 } from '@/hooks/skills/installation/use-bundled-skill-install'
 import {
   LINEAR_AGENT_SKILL_NAMES,
-  ORCA_LINEAR_SKILL_NAME
+  KAIRO_LINEAR_SKILL_NAME
 } from '@/lib/skills/installation/agent-feature-skill-names'
-import { getLinearAgentSkillUpdateTarget } from '@/lib/skills/installation/linear-agent-skill-update-target'
 import { cn } from '@/lib/class-names'
 import { getLinearAgentSkillSetupInlineRuntimeCopy } from './linear-agent-skill-setup-copy'
 import type { LinearAgentSkillPromptSettings } from './linear-agent-skill-runtime'
@@ -49,10 +48,6 @@ function BundledLinearAgentSkillInstallCta({
     discoveryTarget: activeRuntime.discoveryTarget,
     sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
   })
-  const skillName = useMemo(
-    () => getLinearAgentSkillUpdateTarget(skill.skills, skill.installed).skillName,
-    [skill.installed, skill.skills]
-  )
   const { refresh } = skill
   const recheckAfterInstall = useCallback(
     () => recheckSurfacesAfterAgentSkillInstall(refresh),
@@ -64,7 +59,7 @@ function BundledLinearAgentSkillInstallCta({
   })
   const { state, ready, install } = skillInstall
   const installing = state.kind === 'installing'
-  const action = useBundledSkillInstallAction([skillName], {
+  const action = useBundledSkillInstallAction([KAIRO_LINEAR_SKILL_NAME], {
     enabled: true,
     refreshKey: state.kind,
     target: activeRuntime.bundledSkillTarget
@@ -84,7 +79,7 @@ function BundledLinearAgentSkillInstallCta({
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-xs font-medium text-foreground">
           {t('auto.components.settings.linear.agent.skill.install.cta.skillLabel', 'Agent skill:')}{' '}
-          <span className="font-mono text-[11px]">{ORCA_LINEAR_SKILL_NAME}</span>
+          <span className="font-mono text-[11px]">{KAIRO_LINEAR_SKILL_NAME}</span>
         </p>
         {unsupported ? (
           <SkillUnsupportedStatusPill reason={unsupported} />
@@ -143,7 +138,7 @@ function BundledLinearAgentSkillInstallCta({
                 variant="outline"
                 size="xs"
                 className="w-fit"
-                onClick={() => void install([skillName], replacePaths)}
+                onClick={() => void install([KAIRO_LINEAR_SKILL_NAME], replacePaths)}
                 disabled={installing || !ready || action.kind === 'loading'}
               >
                 {installing ? (
@@ -175,7 +170,7 @@ function BundledLinearAgentSkillInstallCta({
             attention={
               needsAttention
                 ? {
-                    retry: () => void install([skillName]),
+                    retry: () => void install([KAIRO_LINEAR_SKILL_NAME]),
                     message: action.attentionMessage
                   }
                 : undefined

@@ -71,8 +71,11 @@ function isManagedDirectShellCommand(command: string, scriptNames: ReadonlySet<s
   return isManagedScriptPath(withoutShell, scriptNames)
 }
 
+const NATIVE_HOOK_GUARD = /^(?:if defined KAIRO_AGENT_HOOK|if "%KAIRO_AGENT_HOOK%"=="1")\s+/i
+
 function isManagedNativeExecutableCommand(command: string, agentName: string): boolean {
-  const trimmed = command.trim().replace(/^if defined KAIRO_AGENT_HOOK\s+/i, '')
+  // Old presence-only forms stay recognizable so an upgrade can replace them.
+  const trimmed = command.trim().replace(NATIVE_HOOK_GUARD, '')
   if (!trimmed || SHELL_METACHAR_PATTERN.test(trimmed)) {
     return false
   }

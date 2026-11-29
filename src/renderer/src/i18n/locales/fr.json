@@ -11428,7 +11428,7 @@
               "2fb24d17db": "Importez les cookies depuis Chrome, Edge ou d'autres navigateurs pour que les agents réutilisent vos connexions.",
               "cee44fb442": "automatisation",
               "a57c2172dc": "agent-browser",
-              "f5b8fdddf5": "orca-cli",
+              "f5b8fdddf5": "kairo-cli",
               "e5a784bc54": "installer",
               "9d97446873": "agent",
               "a2d489263e": "skill",
@@ -13213,7 +13213,7 @@
                 "tickets": "billets",
                 "issues": "problèmes",
                 "skill": "compétence",
-                "orcaLinear": "orque-linéaire"
+                "orcaLinear": "kairo-linear"
               }
             }
           }
@@ -13290,7 +13290,7 @@
         },
         "LinearAgentSkillPane": {
           "title": "Linear",
-          "description": "Fonctionnement de Linear dans Orca : parcourez les tickets, démarrez des espaces de travail liés et laissez les agents mettre à jour les tickets avec /orca-linear.",
+          "description": "Fonctionnement de Linear dans Orca : parcourez les tickets, démarrez des espaces de travail liés et laissez les agents mettre à jour les tickets avec /kairo-linear.",
           "skillTitle": "Skill Linear",
           "howToUse": "Prompts d'exemple",
           "howToUseDescription": "Cliquez sur une carte pour copier un prompt. Utilisez-les dans un worktree lié à Linear après l'installation de la skill.",
@@ -13656,7 +13656,7 @@
           "manageKeys": "Gérer les clés",
           "addAccess": "Ajouter l'accès",
           "setupSkillTitle": "2. Installer la skill de l'agent",
-          "setupSkillBody": "Donne aux agents de codage /orca-linear pour la lecture, les mises à jour, le tri et la jointure de pull requests ou merge requests.",
+          "setupSkillBody": "Donne aux agents de codage /kairo-linear pour la lecture, les mises à jour, le tri et la jointure de pull requests ou merge requests.",
           "setupVisibleTitle": "3. Afficher Linear dans Tâches",
           "setupVisibleBody": "Conserve Linear dans le sélecteur de sources Tâches et les raccourcis de la barre latérale.",
           "setupTitle": "Checklist de configuration",
@@ -13667,8 +13667,8 @@
           "notesIntro": "Quelques rappels une fois Linear connecté et la skill installée.",
           "noteLinkedTitle": "Partir d'une issue Linear",
           "noteLinkedBody": "Les actions sur les tickets fonctionnent mieux dans un worktree créé depuis Tâches, pour que l'issue reste liée comme contexte.",
-          "noteSlashTitle": "Mentionner /orca-linear",
-          "noteSlashBody": "Dans le chat, utilisez /orca-linear (ou demandez en langage naturel) pour que l'agent charge la skill à ce tour.",
+          "noteSlashTitle": "Mentionner /kairo-linear",
+          "noteSlashBody": "Dans le chat, utilisez /kairo-linear (ou demandez en langage naturel) pour que l'agent charge la skill à ce tour.",
           "noteKeysTitle": "Les clés suivent le runtime",
           "noteKeysBody": "Les clés API et les espaces de travail sont stockés pour le runtime actif.",
           "noteVisibilityTitle": "Masquer ≠ déconnecter",
@@ -13685,7 +13685,7 @@
           "connectedHint": "Les espaces de travail et les clés sont stockés pour le runtime actif. Vous pouvez ajouter d'autres accès à tout moment.",
           "recheck": "Revérifier la connexion",
           "skillTitle": "Installer le skill d'agent Linear",
-          "skillDescription": "Donne aux agents /orca-linear pour lire les tickets, publier des mises à jour, changer les états et joindre des pull requests ou merge requests.",
+          "skillDescription": "Donne aux agents /kairo-linear pour lire les tickets, publier des mises à jour, changer les états et joindre des pull requests ou merge requests.",
           "skillBlocked": "Connectez d'abord Linear, puis installez la skill pour les agents.",
           "skillPanelTitle": "Skill Linear",
           "showDescription": "Incluez Linear dans le sélecteur de sources de la page Tâches et les raccourcis de la barre latérale."

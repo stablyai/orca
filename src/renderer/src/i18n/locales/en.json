@@ -11670,7 +11670,7 @@
               "2fb24d17db": "Import cookies from Chrome, Edge, or other browsers so agents can reuse your logins.",
               "cee44fb442": "automation",
               "a57c2172dc": "agent-browser",
-              "f5b8fdddf5": "orca-cli",
+              "f5b8fdddf5": "kairo-cli",
               "e5a784bc54": "install",
               "9d97446873": "agent",
               "a2d489263e": "skill",
@@ -13464,7 +13464,7 @@
                 "tickets": "tickets",
                 "issues": "issues",
                 "skill": "skill",
-                "orcaLinear": "orca-linear"
+                "orcaLinear": "kairo-linear"
               }
             }
           }
@@ -13541,7 +13541,7 @@
         },
         "LinearAgentSkillPane": {
           "title": "Linear",
-          "description": "How Linear works in Orca: browse issues, start linked workspaces, and let agents update tickets with /orca-linear.",
+          "description": "How Linear works in Orca: browse issues, start linked workspaces, and let agents update tickets with /kairo-linear.",
           "skillTitle": "Linear skill",
           "howToUse": "Example prompts",
           "howToUseDescription": "Click a card to copy a prompt. Use these in a Linear-linked worktree after the skill is installed.",
@@ -13848,7 +13848,7 @@
           "manageKeys": "Manage keys",
           "addAccess": "Add access",
           "setupSkillTitle": "2. Install the agent skill",
-          "setupSkillBody": "Gives coding agents /orca-linear for reading, updates, triage, and attaching pull or merge requests.",
+          "setupSkillBody": "Gives coding agents /kairo-linear for reading, updates, triage, and attaching pull or merge requests.",
           "setupVisibleTitle": "3. Show Linear in Tasks",
           "setupVisibleBody": "Keeps Linear in the Tasks source picker and sidebar shortcuts.",
           "setupTitle": "Setup checklist",
@@ -13859,8 +13859,8 @@
           "notesIntro": "Quick reminders once Linear is connected and the skill is installed.",
           "noteLinkedTitle": "Start from a Linear issue",
           "noteLinkedBody": "Ticket actions work best in a worktree created from Tasks so the issue stays linked as context.",
-          "noteSlashTitle": "Mention /orca-linear",
-          "noteSlashBody": "In chat, use /orca-linear (or ask in plain language) so the agent loads the skill for that turn.",
+          "noteSlashTitle": "Mention /kairo-linear",
+          "noteSlashBody": "In chat, use /kairo-linear (or ask in plain language) so the agent loads the skill for that turn.",
           "noteKeysTitle": "Keys follow the runtime",
           "noteKeysBody": "API keys and workspaces are stored for the active runtime.",
           "noteVisibilityTitle": "Hiding ≠ disconnect",
@@ -13877,7 +13877,7 @@
           "connectedHint": "Workspaces and keys are stored for the active runtime. You can add more access any time.",
           "recheck": "Re-check connection",
           "skillTitle": "Install Linear agent skill",
-          "skillDescription": "Gives agents /orca-linear to read tickets, post updates, move states, and attach pull or merge requests.",
+          "skillDescription": "Gives agents /kairo-linear to read tickets, post updates, move states, and attach pull or merge requests.",
           "skillBlocked": "Connect Linear first, then install the skill for agents.",
           "skillPanelTitle": "Linear skill",
           "showDescription": "Include Linear in the Tasks page source picker and sidebar shortcuts."

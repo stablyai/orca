@@ -10821,7 +10821,7 @@
               "2fb24d17db": "에이전트가 로그인을 재사용할 수 있도록 Chrome, Edge 또는 기타 브라우저에서 쿠키를 가져옵니다.",
               "cee44fb442": "오토메이션",
               "a57c2172dc": "agent-browser",
-              "f5b8fdddf5": "orca-cli",
+              "f5b8fdddf5": "kairo-cli",
               "e5a784bc54": "설치",
               "9d97446873": "에이전트",
               "a2d489263e": "스킬",
@@ -12686,7 +12686,7 @@
                 "tickets": "티켓",
                 "issues": "이슈",
                 "skill": "스킬",
-                "orcaLinear": "orca-linear"
+                "orcaLinear": "kairo-linear"
               }
             }
           }
@@ -12763,7 +12763,7 @@
         },
         "LinearAgentSkillPane": {
           "title": "Linear",
-          "description": "Orca에서 Linear 이슈를 탐색하고 연결된 워크스페이스를 시작하며 /orca-linear로 에이전트가 이슈를 업데이트할 수 있습니다.",
+          "description": "Orca에서 Linear 이슈를 탐색하고 연결된 워크스페이스를 시작하며 /kairo-linear로 에이전트가 이슈를 업데이트할 수 있습니다.",
           "skillTitle": "Linear 스킬",
           "howToUse": "프롬프트 예시",
           "howToUseDescription": "카드를 클릭해 프롬프트를 복사하세요. 스킬을 설치한 후 Linear에 연결된 워크스페이스에서 사용하세요.",
@@ -13116,7 +13116,7 @@
           "manageKeys": "키 관리",
           "addAccess": "액세스 추가",
           "setupSkillTitle": "2. 에이전트 스킬 설치",
-          "setupSkillBody": "에이전트가 /orca-linear로 이슈 읽기, 업데이트, 분류, 풀 또는 머지 리퀘스트 첨부를 할 수 있게 합니다.",
+          "setupSkillBody": "에이전트가 /kairo-linear로 이슈 읽기, 업데이트, 분류, 풀 또는 머지 리퀘스트 첨부를 할 수 있게 합니다.",
           "setupVisibleTitle": "3. 작업에 Linear 표시",
           "setupVisibleBody": "작업 소스 선택기와 사이드바 바로 가기에 Linear를 표시합니다.",
           "setupTitle": "설정 체크리스트",
@@ -13127,8 +13127,8 @@
           "notesIntro": "Linear를 연결하고 스킬을 설치한 후 참고할 내용입니다.",
           "noteLinkedTitle": "Linear 이슈에서 시작",
           "noteLinkedBody": "작업에서 만든 워크스페이스는 이슈가 컨텍스트로 연결되어 있어 이슈 작업이 가장 원활합니다.",
-          "noteSlashTitle": "/orca-linear 언급",
-          "noteSlashBody": "채팅에서 /orca-linear를 사용하거나 자연어로 요청하면 해당 턴에 에이전트가 스킬을 불러옵니다.",
+          "noteSlashTitle": "/kairo-linear 언급",
+          "noteSlashBody": "채팅에서 /kairo-linear를 사용하거나 자연어로 요청하면 해당 턴에 에이전트가 스킬을 불러옵니다.",
           "noteKeysTitle": "키는 런타임별로 저장",
           "noteKeysBody": "API 키와 워크스페이스는 활성 런타임에 저장됩니다.",
           "noteVisibilityTitle": "숨겨도 연결은 유지",
@@ -13145,7 +13145,7 @@
           "connectedHint": "워크스페이스와 키는 활성 런타임에 저장됩니다. 언제든 액세스를 더 추가할 수 있습니다.",
           "recheck": "연결 다시 확인",
           "skillTitle": "Linear 에이전트 스킬 설치",
-          "skillDescription": "에이전트가 /orca-linear로 이슈 읽기, 업데이트 게시, 상태 변경, 풀 또는 머지 리퀘스트 첨부를 할 수 있게 합니다.",
+          "skillDescription": "에이전트가 /kairo-linear로 이슈 읽기, 업데이트 게시, 상태 변경, 풀 또는 머지 리퀘스트 첨부를 할 수 있게 합니다.",
           "skillBlocked": "먼저 Linear를 연결한 다음 에이전트용 스킬을 설치하세요.",
           "skillPanelTitle": "Linear 스킬",
           "showDescription": "작업 소스 선택기와 사이드바 바로 가기에 Linear를 표시합니다."

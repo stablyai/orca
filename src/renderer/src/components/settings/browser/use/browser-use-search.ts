@@ -29,7 +29,7 @@ export const getBrowserUsePaneSearchEntries = createLocalizedCatalog(() => [
       ),
       ...translateSearchKeyword(
         'auto.components.settings.browser.use.search.f5b8fdddf5',
-        'orca-cli'
+        'kairo-cli'
       ),
       ...translateSearchKeyword(
         'auto.components.settings.browser.use.search.a57c2172dc',

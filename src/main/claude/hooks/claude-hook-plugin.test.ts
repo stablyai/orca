@@ -28,6 +28,9 @@ describe('CLAUDE_MANAGED_HOOK_COMMAND_PATTERN', () => {
       )
     ).toBe(true)
     expect(detects(`${wrapWindowsDirectCmdHookCommand(nativeExe)} claude`)).toBe(true)
+    expect(
+      detects(`if "%KAIRO_AGENT_HOOK%"=="1" ${wrapWindowsDirectCmdHookCommand(nativeExe)} claude`)
+    ).toBe(true)
     expect(detects(nativeExe)).toBe(true)
     expect(detects('C:\\Users\\u\\.kairo\\agent-hooks\\kairo-claude-hook.cmd')).toBe(true)
   })

@@ -1,7 +1,6 @@
-export const ORCA_CLI_SKILL_NAME = 'orca-cli'
-export const COMPUTER_USE_SKILL_NAME = 'orca-computer-use'
-export const ORCHESTRATION_SKILL_NAME = 'orchestration'
-export const EPHEMERAL_VMS_SKILL_NAME = 'orca-per-workspace-env'
-export const ORCA_LINEAR_SKILL_NAME = 'orca-linear'
-export const LINEAR_TICKETS_SKILL_NAME = 'linear-tickets'
-export const LINEAR_AGENT_SKILL_NAMES = [ORCA_LINEAR_SKILL_NAME, LINEAR_TICKETS_SKILL_NAME] as const
+export const KAIRO_CLI_SKILL_NAME = 'kairo-cli'
+export const COMPUTER_USE_SKILL_NAME = 'kairo-computer-use'
+export const ORCHESTRATION_SKILL_NAME = 'kairo-orchestration'
+export const EPHEMERAL_VMS_SKILL_NAME = 'kairo-per-workspace-env'
+export const KAIRO_LINEAR_SKILL_NAME = 'kairo-linear'
+export const LINEAR_AGENT_SKILL_NAMES = [KAIRO_LINEAR_SKILL_NAME] as const

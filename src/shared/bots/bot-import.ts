@@ -1,6 +1,6 @@
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 // Bringing a bot over from another app: the new bot reads the old one's files itself in its first turn
-// (no per-app parser), guided by the orca-cli `bot-import` reference.
+// (no per-app parser), guided by the kairo-cli `bot-import` reference.
 import * as z from 'zod'
 import { BOT_CREATED_KICKOFF } from '../bot-created-kickoff'
 import { type BotSharedFrom, botShareKickoff } from './bot-shared-from'
@@ -77,7 +77,7 @@ export function botImportKickoff(from: BotImportedFrom, botName: string): string
       : `It is ${from.agent ? `"${from.agent}" ` : ''}in ${from.path}.`
   return [
     `${BOT_CREATED_KICKOFF} Your owner made you to take over "${from.name ?? botName}" from ${app}. ${where}`,
-    'Bring it over instead of the usual setup: run `kairo skills get orca-cli --reference bot-import` first.'
+    'Bring it over instead of the usual setup: run `kairo skills get kairo-cli --reference bot-import` first.'
   ].join('\n\n')
 }
 

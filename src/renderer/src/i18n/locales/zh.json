@@ -10695,7 +10695,7 @@
               "2fb24d17db": "从 Chrome、Edge 或其他浏览器导入 cookie，以便代理可以重复使用你的登录信息",
               "cee44fb442": "自动化",
               "a57c2172dc": "代理浏览器",
-              "f5b8fdddf5": "orca-cli",
+              "f5b8fdddf5": "kairo-cli",
               "e5a784bc54": "安装",
               "9d97446873": "代理",
               "a2d489263e": "技能",
@@ -12560,7 +12560,7 @@
                 "tickets": "工单",
                 "issues": "议题",
                 "skill": "技能",
-                "orcaLinear": "Orca-线性"
+                "orcaLinear": "kairo-linear"
               }
             }
           }
@@ -12637,7 +12637,7 @@
         },
         "LinearAgentSkillPane": {
           "title": "Linear",
-          "description": "在 Orca 中浏览 Linear 议题、启动工作区，并用 /orca-linear 更新议题",
+          "description": "在 Orca 中浏览 Linear 议题、启动工作区，并用 /kairo-linear 更新议题",
           "skillTitle": "Linear 技能",
           "howToUse": "提示词示例",
           "howToUseDescription": "点击卡片即可复制提示词，安装技能后，请在关联 Linear 的工作区中使用",
@@ -12990,7 +12990,7 @@
           "manageKeys": "管理密钥",
           "addAccess": "添加访问权限",
           "setupSkillTitle": "2. 安装代理技能",
-          "setupSkillBody": "让代理使用 /orca-linear 读取、更新、分类议题并附加拉取或合并请求",
+          "setupSkillBody": "让代理使用 /kairo-linear 读取、更新、分类议题并附加拉取或合并请求",
           "setupVisibleTitle": "3. 在任务中显示 Linear",
           "setupVisibleBody": "在任务来源选择器和侧边栏快捷键中保留 Linear",
           "setupTitle": "设置清单",
@@ -13001,8 +13001,8 @@
           "notesIntro": "连接 Linear 并安装技能后的一些快速提示",
           "noteLinkedTitle": "从 Linear 议题开始",
           "noteLinkedBody": "从任务创建的工作区会将议题保留为关联上下文，因此议题操作最顺畅",
-          "noteSlashTitle": "提及 /orca-linear",
-          "noteSlashBody": "在聊天中使用 /orca-linear(或用自然语言提出请求)，代理会在该轮加载此技能",
+          "noteSlashTitle": "提及 /kairo-linear",
+          "noteSlashBody": "在聊天中使用 /kairo-linear(或用自然语言提出请求)，代理会在该轮加载此技能",
           "noteKeysTitle": "密钥按运行环境保存",
           "noteKeysBody": "API 密钥和工作区存储在当前运行环境中",
           "noteVisibilityTitle": "隐藏不等于断开连接",
@@ -13019,7 +13019,7 @@
           "connectedHint": "工作区和密钥存储在当前运行环境中，你可以随时添加更多访问权限",
           "recheck": "重新检查连接",
           "skillTitle": "安装 Linear 代理技能",
-          "skillDescription": "让代理使用 /orca-linear 读取议题、发布更新、更改状态并附加拉取或合并请求",
+          "skillDescription": "让代理使用 /kairo-linear 读取议题、发布更新、更改状态并附加拉取或合并请求",
           "skillBlocked": "请先连接 Linear，然后为代理安装技能",
           "skillPanelTitle": "Linear 技能",
           "showDescription": "在任务来源选择器和侧边栏快捷键中显示 Linear"

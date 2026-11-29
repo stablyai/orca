@@ -3,7 +3,7 @@ import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-
 import { LOCAL_COMMAND_FLAGS } from '../arguments/args'
 
 const SKILL_UPDATE_NOTE =
-  'A copy that matches an older Orca release and has only SKILL.md can update in place. ' +
+  'A copy that matches an older Kairo release and has only SKILL.md can update in place. ' +
   'A copy with extra files or other differences may be skipped.'
 const SKILL_REPLACE_NOTE =
   'Use --force to replace skipped copies where possible. ' +
@@ -43,7 +43,7 @@ export const SKILL_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['skills', 'list'],
-    summary: 'List version-matched skill guides bundled with this Orca CLI',
+    summary: 'List version-matched skill guides bundled with this Kairo CLI',
     usage: 'kairo skills list [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
@@ -67,15 +67,15 @@ export const SKILL_COMMAND_SPECS: CommandSpec[] = [
       'Use --json for a deterministic object containing canonical topic metadata and content.'
     ],
     examples: [
-      'kairo skills get orca-cli',
-      'kairo skills get orchestration --full',
-      'kairo skills get orchestration --references',
-      'kairo skills get orchestration --reference recovery-and-cleanup'
+      'kairo skills get kairo-cli',
+      'kairo skills get kairo-orchestration --full',
+      'kairo skills get kairo-orchestration --references',
+      'kairo skills get kairo-orchestration --reference recovery-and-cleanup'
     ]
   },
   {
     path: ['skills', 'install'],
-    summary: 'Install bundled Orca skills on this machine',
+    summary: 'Install bundled Kairo skills on this machine',
     usage:
       'kairo skills install [--skill <name>]... [--all] [--agent <name>[,<name>]] ' +
       '[--local] [--force] [--dry-run] [--json]',
@@ -83,7 +83,7 @@ export const SKILL_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'Reads the bundled skill registry locally without contacting the Orca runtime, ' +
         'and needs no network, Node, Git or npx.',
-      'Writes the copy this Orca build ships into the shared .agents/skills folder and ' +
+      'Writes the copy this Kairo build ships into the shared .agents/skills folder and ' +
         'links it into each detected agent\u2019s skills folder, the same way the app\u2019s ' +
         'Update skills does.',
       SKILL_UPDATE_NOTE,
@@ -98,15 +98,15 @@ export const SKILL_COMMAND_SPECS: CommandSpec[] = [
       'Omit --skill and --all to list installable skill names.'
     ],
     examples: [
-      'kairo skills install --skill orca-cli --skill orchestration',
-      'kairo skills install --skill orca-cli --local',
-      'kairo skills install --skill orca-cli --agent claude,codex',
+      'kairo skills install --skill kairo-cli --skill kairo-orchestration',
+      'kairo skills install --skill kairo-cli --local',
+      'kairo skills install --skill kairo-cli --agent claude,codex',
       'kairo skills install --all --dry-run'
     ]
   },
   {
     path: ['skills', 'update'],
-    summary: 'Update Orca skills to the version this Orca build ships',
+    summary: 'Update Kairo skills to the version this Kairo build ships',
     usage:
       'kairo skills update [--skill <name>]... [--all] [--agent <name>[,<name>]] ' +
       '[--local] [--force] [--dry-run] [--json]',
@@ -124,7 +124,7 @@ export const SKILL_COMMAND_SPECS: CommandSpec[] = [
     ],
     examples: [
       'kairo skills update --all',
-      'kairo skills update --skill orca-cli --dry-run',
+      'kairo skills update --skill kairo-cli --dry-run',
       'kairo skills update --all --force'
     ]
   }
