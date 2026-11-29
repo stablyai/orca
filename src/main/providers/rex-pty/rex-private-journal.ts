@@ -3,11 +3,12 @@ import {
   readLocalFileBounded
 } from '../../filesystem/local-file-io/local-regular-file-read'
 import { constants } from 'node:fs'
-import { lstat, mkdir, open, link, unlink, readdir } from 'node:fs/promises'
+import { lstat, mkdir, open, link, unlink, readdir, realpath } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { join, isAbsolute, dirname } from 'node:path'
 
 const MAX_BYTES = 16 * 1024
+const MAX_ANCESTORS = 64
 const JOURNAL_KEY = /^[a-z0-9-]{1,128}\.json$/
 
 function hasCode(error: unknown, code: string): boolean {
@@ -30,16 +31,21 @@ export class RexPrivateJournal {
   }
 
   async ensureDirectory(): Promise<void> {
-    const created = await mkdir(this.directory, { recursive: true, mode: 0o700 })
+    await mkdir(this.directory, { recursive: true, mode: 0o700 })
     await this.checkDirectory()
-    // A directory fsync alone does not persist its name in its parent. Also sync
-    // the immediate parent on EEXIST: another publisher may have just created it.
-    const firstParent = dirname(created ?? this.directory)
-    for (let parent = dirname(this.directory); ; parent = dirname(parent)) {
-      await this.syncDirectory(parent)
-      if (parent === firstParent || parent === dirname(parent)) {
+    // An existing ancestor may have been created by a publisher that crashed before fsync.
+    const ancestors: string[] = []
+    for (let parent = dirname(await realpath(this.directory)); ; parent = dirname(parent)) {
+      if (ancestors.length === MAX_ANCESTORS) {
+        throw new Error('Rex journal ancestor depth exceeded')
+      }
+      ancestors.push(parent)
+      if (parent === dirname(parent)) {
         break
       }
+    }
+    for (const parent of ancestors) {
+      await this.syncDirectory(parent)
     }
   }
 

@@ -28,7 +28,7 @@ Rex Server has a separate default limit of 64 sessions, including ended sessions
 
 ## Interrupted launch or retirement
 
-Keep the Orca profile on the local host, not a shared or synchronized filesystem. Launch reservations record the controller PID, a random attempt ID, the original Rex server identity and native session label before dispatch, and a gate-release receipt after the FIFO handoff. These are non-secret identities, not shell commands, environment values or reconnect credentials.
+Keep the Orca profile on the local host, not a shared or synchronized filesystem. Journal publication synchronizes each canonical ancestor up to the filesystem root (at most 64 ancestors); an inaccessible ancestor or failed sync prevents successful publication. This is not a hardware power-loss guarantee. Launch reservations record the controller PID, a random attempt ID, the original Rex server identity and native session label before dispatch, and a gate-release receipt after the FIFO handoff. These are non-secret identities, not shell commands, environment values or reconnect credentials.
 
 - After a controller exits, a reservation with no dispatch marker and no saved record can be cleared automatically. A new launch still requires a new or explicitly fresh identity.
 - If a completed gate handoff and immutable record exist, the next controller can clear the reservation only after exact native server, block, root PID and precise OS process-start identity agree. Reattachment is still attach-only. An exact recorded process confirmed exited can also be reconciled without a release receipt.

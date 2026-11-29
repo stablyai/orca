@@ -17,8 +17,9 @@ def run_case(root, rex, wasm, name, mode, creates):
         config = directory / "config.lua"
         config.write_text("")
         server_log = directory / "server.log"
+        probe_env = dict(os.environ, ORCA_BACKGROUND_LAUNCH="1")
         server_env = dict(
-            os.environ, HOME=str(home),
+            probe_env, HOME=str(home),
             XDG_CONFIG_HOME=str(home / "config"),
             XDG_STATE_HOME=str(home / "state"),
             XDG_CACHE_HOME=str(home / "cache"),
@@ -46,7 +47,7 @@ def run_case(root, rex, wasm, name, mode, creates):
                 ]
                 if mode:
                     command.append(mode)
-                subprocess.run(command, cwd=root, check=True, timeout=120)
+                subprocess.run(command, cwd=root, env=probe_env, check=True, timeout=120)
                 # Native receipts, not merely controller-side method counts.
                 lines = [
                     line for line in server_log.read_text().splitlines()
