@@ -7,6 +7,7 @@ import {
 } from '../session/native-chat/transcript/viewport/use-mobile-native-chat-tail-follow'
 import { MobileNativeChatFloatingControls } from '../session/native-chat/lower-region/MobileNativeChatFloatingControls'
 import { MobileNativeChatEmptyStateView } from '../session/native-chat/transcript/viewport/MobileNativeChatEmptyStateView'
+import { MobileNativeChatComposerMenuHost } from '../session/native-chat/composer/menus/MobileNativeChatComposerMenuHost'
 import { MobileNativeChatRowOverlaysHost } from '../session/native-chat/transcript/message-actions/MobileNativeChatRowOverlaysHost'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { BotGroupTranscript } from '../../../src/shared/bots/bot-group-transcript'
@@ -22,6 +23,36 @@ const EMPTY_FACES = 34
 /** Names an empty room lists before "and N more". */
 const NAMED = 3
 
+export function MobileBotGroupRoomContent({
+  client,
+  roomId,
+  data,
+  children
+}: {
+  client: RpcClient
+  roomId: string
+  data: BotGroupTranscript | null
+  children: ReactNode
+}) {
+  const styles = useThemedStyles(groupStylesSheet)
+  const folderId = data?.group.folderWorkspaceId
+  const imageSource = useMemo(
+    () => (folderId ? { client, worktreeId: folderWorkspaceKey(folderId) } : undefined),
+    [client, folderId]
+  )
+  return (
+    <MobileNativeChatRowOverlaysHost
+      conversation={{ surfaceId: `group:${roomId}`, sessionId: null }}
+      imageSource={imageSource}
+      linkOpenMode="ask"
+    >
+      <MobileNativeChatComposerMenuHost style={styles.grow}>
+        {children}
+      </MobileNativeChatComposerMenuHost>
+    </MobileNativeChatRowOverlaysHost>
+  )
+}
+
 /** "A, B and C", or "A, B, C and 2 more". */
 function memberNames(members: readonly { name: string }[], t: Translate): string {
   const names = members.map((member) => member.name)
@@ -36,13 +67,11 @@ function memberNames(members: readonly { name: string }[], t: Translate): string
 }
 
 export function MobileBotGroupTranscript({
-  client,
   roomId,
   data,
   members,
   children
 }: {
-  client: RpcClient
   /** The group's id for its original room, a thread's id for that thread. */
   roomId: string
   data: BotGroupTranscript | null
@@ -72,12 +101,6 @@ export function MobileBotGroupTranscript({
       ),
     [attach]
   )
-  const folderId = data?.group.folderWorkspaceId
-  const conversation = useMemo(() => ({ surfaceId: `group:${roomId}`, sessionId: null }), [roomId])
-  const imageSource = useMemo(
-    () => (folderId ? { client, worktreeId: folderWorkspaceKey(folderId) } : undefined),
-    [client, folderId]
-  )
   // A loaded room with no messages yet: who is in it, its name, and their names, as an empty chat shows.
   if (data?.messages.length === 0) {
     return (
@@ -101,41 +124,35 @@ export function MobileBotGroupTranscript({
     )
   }
   return (
-    <MobileNativeChatRowOverlaysHost
-      conversation={conversation}
-      imageSource={imageSource}
-      linkOpenMode="ask"
-    >
-      <View style={styles.grow}>
-        <ScrollView
-          ref={ref}
-          keyboardShouldPersistTaps="handled"
-          style={styles.grow}
-          contentContainerStyle={styles.transcript}
-          onContentSizeChange={tail.pinToTailAfterContentResize}
-          onLayout={tail.pinToTail}
-          onScroll={(event) =>
-            Platform.OS === 'web'
-              ? tail.pageListProps.onEndDistance(
-                  distanceFromTail(event.nativeEvent),
-                  Date.now() - readerAt.current < READER_SCROLL_MS
-                )
-              : tail.recordScrollMetrics(event.nativeEvent)
-          }
-          onTouchMove={noteReader}
-          onScrollBeginDrag={tail.beginUserScroll}
-          onScrollEndDrag={tail.endUserDrag}
-          onMomentumScrollBegin={tail.beginMomentum}
-          onMomentumScrollEnd={tail.endMomentum}
-          scrollEventThrottle={32}
-        >
-          {children}
-        </ScrollView>
-        <MobileNativeChatFloatingControls
-          showJumpToTail={tail.showJumpToTail}
-          onJumpToTail={tail.jumpToTail}
-        />
-      </View>
-    </MobileNativeChatRowOverlaysHost>
+    <View style={styles.grow}>
+      <ScrollView
+        ref={ref}
+        keyboardShouldPersistTaps="handled"
+        style={styles.grow}
+        contentContainerStyle={styles.transcript}
+        onContentSizeChange={tail.pinToTailAfterContentResize}
+        onLayout={tail.pinToTail}
+        onScroll={(event) =>
+          Platform.OS === 'web'
+            ? tail.pageListProps.onEndDistance(
+                distanceFromTail(event.nativeEvent),
+                Date.now() - readerAt.current < READER_SCROLL_MS
+              )
+            : tail.recordScrollMetrics(event.nativeEvent)
+        }
+        onTouchMove={noteReader}
+        onScrollBeginDrag={tail.beginUserScroll}
+        onScrollEndDrag={tail.endUserDrag}
+        onMomentumScrollBegin={tail.beginMomentum}
+        onMomentumScrollEnd={tail.endMomentum}
+        scrollEventThrottle={32}
+      >
+        {children}
+      </ScrollView>
+      <MobileNativeChatFloatingControls
+        showJumpToTail={tail.showJumpToTail}
+        onJumpToTail={tail.jumpToTail}
+      />
+    </View>
   )
 }

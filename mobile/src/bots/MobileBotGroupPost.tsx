@@ -42,7 +42,7 @@ export function MobileBotGroupPost({
             message={{
               id: message.id,
               role: 'user',
-              // The photos show under the words, so the [Image #N] the send wrote go, as on desktop.
+              // The gallery replaces the [Image #N] markers written on send.
               blocks: botGroupOwnerMessageBlocks({
                 ...message,
                 text: stripSentImagePromptMarkers(message.text, message.images?.length ?? 0)

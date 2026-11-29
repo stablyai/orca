@@ -38,6 +38,19 @@ export function userProseText(
     : { text: message.drawnMarkdown, slackMentions: true }
 }
 
+export function userProseBlocks(
+  blocks: NativeChatBlock[],
+  message: Pick<NativeChatMessage, 'drawnMarkdown'>,
+  structuredActivityUi?: boolean
+): NativeChatBlock[] {
+  const drawnMarkdown = structuredActivityUi ? message.drawnMarkdown : undefined
+  return blocks.filter(
+    (block) =>
+      !isImageRefBlock(block) &&
+      (!isTextBlock(block) || block.presentation || (drawnMarkdown ?? block.text).trim())
+  )
+}
+
 export function Prose({
   rowKey,
   block,
@@ -178,7 +191,7 @@ function ImageAttachment({
   return (
     <Pressable
       style={({ pressed }) => pressed && pressedStyle}
-      onPress={() => openImage({ uri, label })}
+      onPress={() => openImage?.({ uri, label })}
       onLongPress={onLongPress}
       accessibilityRole="imagebutton"
       accessibilityLabel={label}

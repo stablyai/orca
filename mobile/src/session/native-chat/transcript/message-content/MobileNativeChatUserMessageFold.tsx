@@ -9,11 +9,15 @@ import { spacing, typography, pressedStyle } from '../../../../theme/mobile-them
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import type { useMobileNativeChatFullMessage } from './MobileNativeChatFullContent'
+import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { MobileNativeChatUserImageAttachments } from './MobileNativeChatUserImageAttachments'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 
 export function MobileNativeChatUserMessageFold({
   text,
+  imageBlocks,
   fontScale,
+  onLongPress,
   open,
   onToggle,
   recovery,
@@ -21,7 +25,9 @@ export function MobileNativeChatUserMessageFold({
   children
 }: {
   text: string
+  imageBlocks?: readonly NativeChatBlock[]
   fontScale: number
+  onLongPress?: () => void
   // Keep disclosure in the transcript across row recycling.
   open: boolean
   onToggle: () => void
@@ -32,7 +38,7 @@ export function MobileNativeChatUserMessageFold({
   const markdownStyles = useThemedStyles(stylesSheet)
   const styles = useThemedStyles(stylesThemedSheet)
   const t = useMobileTranslation()
-  const longText = useMemo(() => nativeChatUserMessageFolds(text), [text])
+  const longText = useMemo(() => text.trim().length > 0 && nativeChatUserMessageFolds(text), [text])
   const [height, setHeight] = useState<number | null>(null)
   const { textScale, lineSpacing } = useNativeChatProseText(fontScale, true)
   const clip =
@@ -44,6 +50,12 @@ export function MobileNativeChatUserMessageFold({
   const folds = longText && (height === null || height >= clip - 1)
   return (
     <>
+      {imageBlocks ? (
+        <MobileNativeChatUserImageAttachments
+          blocks={imageBlocks}
+          {...{ fontScale, onLongPress }}
+        />
+      ) : null}
       {longText ? (
         <View style={folds && !open ? { maxHeight: clip, overflow: 'hidden' } : undefined}>
           <View onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>{children}</View>

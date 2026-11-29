@@ -17,6 +17,22 @@ export function isRenderableImageUri(uri: string | undefined): uri is string {
   return typeof uri === 'string' && RENDERABLE_IMAGE_URI.test(uri)
 }
 
+export type MobileNativeChatImageReference = { uri: string } | { path: string }
+
+export function mobileNativeChatImageReference(
+  preview: string | undefined,
+  path: string | undefined,
+  hasHost: boolean
+): MobileNativeChatImageReference | null {
+  if (isRenderableImageUri(preview)) {
+    return { uri: preview }
+  }
+  if (isRenderableImageUri(path)) {
+    return { uri: path }
+  }
+  return hasHost && path ? { path } : null
+}
+
 const storedImageRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'agent-session-attachment.read-image',
@@ -69,7 +85,7 @@ export async function readHostChatImage(
   signal: AbortSignal
 ): Promise<string | null> {
   try {
-    const options = { timeoutMs: 15_000, budgetSpansConnect: true }
+    const options = { timeoutMs: 15_000, budgetSpansConnect: true, signal }
     const image = await withImageReadSlot(signal, async () => {
       if (!isAgentSessionAttachmentStorePath(path)) {
         return hostImageRead.interpret(

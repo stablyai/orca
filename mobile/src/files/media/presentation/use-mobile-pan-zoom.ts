@@ -12,6 +12,12 @@ import {
   zoomViewAt
 } from '../../../../../src/shared/document-preview/pan-zoom-view'
 import { useBackClaim } from '../../../navigation/use-back-claim'
+import {
+  moveMobileImageViewerSwipe,
+  releaseMobileImageViewerSwipe,
+  startMobileImageViewerSwipe,
+  type MobileImageViewerSwipe
+} from './mobile-image-viewer-swipe'
 
 const DOUBLE_TAP_MS = 300
 const TAP_SLOP_PX = 10
@@ -21,11 +27,17 @@ type Geometry = { content: PanZoomSize; viewport: PanZoomSize; fitScale: number 
 type Pinch = { mid: PanZoomPoint; distance: number }
 type Tap = { at: number; point: PanZoomPoint }
 
+export type MobilePanZoomViewerGestures = {
+  move: (axis: 'x' | 'y', distance: number) => void
+  finish: (action: ReturnType<typeof releaseMobileImageViewerSwipe>) => void
+  reset: () => void
+}
+
 export type MobilePanZoom = {
   setCanvas: (canvas: HTMLDivElement | null) => void
   handlers: Pick<
     React.HTMLAttributes<HTMLDivElement>,
-    'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onPointerCancel'
+    'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onPointerCancel' | 'onLostPointerCapture'
   >
   /** Rendered pixels per content unit; 1 is actual size. */
   scale: number
@@ -41,7 +53,11 @@ function pinchOf(points: PanZoomPoint[]): Pinch {
 }
 
 /** Fit, pinch zoom at the fingers, drag to pan and double-tap to zoom, with pointer events so Android gets it too. */
-export function useMobilePanZoom(content: PanZoomSize | null, upscale: boolean): MobilePanZoom {
+export function useMobilePanZoom(
+  content: PanZoomSize | null,
+  upscale: boolean,
+  viewerGestures?: MobilePanZoomViewerGestures
+): MobilePanZoom {
   const [canvas, setCanvas] = useState<HTMLDivElement | null>(null)
   const [viewport, setViewport] = useState<PanZoomSize | null>(null)
   // null is the fitted view, so it follows the screen through rotation.
@@ -50,6 +66,7 @@ export function useMobilePanZoom(content: PanZoomSize | null, upscale: boolean):
   const pinch = useRef<Pinch | null>(null)
   const tap = useRef<{ start: PanZoomPoint; moved: boolean } | null>(null)
   const lastTap = useRef<Tap | null>(null)
+  const swipe = useRef<MobileImageViewerSwipe | null>(null)
 
   const [viewContent, setViewContent] = useState(content)
   if (viewContent?.width !== content?.width || viewContent?.height !== content?.height) {
@@ -98,11 +115,17 @@ export function useMobilePanZoom(content: PanZoomSize | null, upscale: boolean):
       : null
   )
 
+  const zoom = view?.zoom ?? 1
   const handlers = useMemo<MobilePanZoom['handlers']>(() => {
     const local = (event: React.PointerEvent<HTMLDivElement>): PanZoomPoint => {
       const rect = event.currentTarget.getBoundingClientRect()
       return { x: event.clientX - rect.left, y: event.clientY - rect.top }
     }
+    const sample = (event: React.PointerEvent<HTMLDivElement>) => ({
+      x: event.clientX,
+      y: event.clientY,
+      at: event.timeStamp
+    })
     const zoomAt = (from: PanZoomView, nextZoom: number, anchor: PanZoomPoint, g: Geometry) =>
       zoomViewAt({ ...g, view: from, nextZoom, anchor, contain: true })
     const toggleZoom = (point: PanZoomPoint, g: Geometry): void => {
@@ -122,14 +145,39 @@ export function useMobilePanZoom(content: PanZoomSize | null, upscale: boolean):
       })
     }
     const endPointer = (event: React.PointerEvent<HTMLDivElement>): void => {
+      if (!pointers.current.has(event.pointerId)) {
+        return
+      }
       pointers.current.delete(event.pointerId)
       pinch.current = pointers.current.size === 2 ? pinchOf([...pointers.current.values()]) : null
-      if (event.type !== 'pointerup' || pointers.current.size > 0 || !tap.current) {
+      const dragged = swipe.current
+      swipe.current = null
+      if (event.type !== 'pointerup') {
+        tap.current = null
+        lastTap.current = null
+        if (dragged?.axis) {
+          viewerGestures?.finish(null)
+        }
+        return
+      }
+      if (dragged && viewerGestures) {
+        const ended = moveMobileImageViewerSwipe(dragged, sample(event), TAP_SLOP_PX, true)
+        if (ended.axis) {
+          lastTap.current = null
+          tap.current = null
+          viewerGestures.move(ended.axis, ended.distance)
+          viewerGestures.finish(releaseMobileImageViewerSwipe(ended, event.timeStamp))
+          return
+        }
+      }
+      if (pointers.current.size > 0 || !tap.current) {
         return
       }
       const { start, moved } = tap.current
       tap.current = null
-      if (moved || !geometry) {
+      const end = local(event)
+      if (moved || !geometry || Math.hypot(end.x - start.x, end.y - start.y) > TAP_SLOP_PX) {
+        lastTap.current = null
         return
       }
       const now = event.timeStamp
@@ -147,7 +195,7 @@ export function useMobilePanZoom(content: PanZoomSize | null, upscale: boolean):
     }
     return {
       onPointerDown: (event) => {
-        if (!geometry) {
+        if ((!geometry && !viewerGestures) || (viewerGestures && event.button !== 0)) {
           return
         }
         event.currentTarget.setPointerCapture(event.pointerId)
@@ -155,10 +203,20 @@ export function useMobilePanZoom(content: PanZoomSize | null, upscale: boolean):
         pointers.current.set(event.pointerId, point)
         tap.current = pointers.current.size === 1 ? { start: point, moved: false } : null
         pinch.current = pointers.current.size === 2 ? pinchOf([...pointers.current.values()]) : null
+        if (pointers.current.size > 1) {
+          lastTap.current = null
+        }
+        if (viewerGestures) {
+          viewerGestures.reset()
+          swipe.current =
+            pointers.current.size === 1 && zoom === 1
+              ? startMobileImageViewerSwipe(sample(event))
+              : null
+        }
       },
       onPointerMove: (event) => {
         const last = pointers.current.get(event.pointerId)
-        if (!last || !geometry) {
+        if (!last) {
           return
         }
         const point = local(event)
@@ -169,6 +227,17 @@ export function useMobilePanZoom(content: PanZoomSize | null, upscale: boolean):
         ) {
           tap.current.moved = true
         }
+        if (swipe.current && viewerGestures) {
+          const moved = moveMobileImageViewerSwipe(swipe.current, sample(event), TAP_SLOP_PX)
+          swipe.current = moved
+          if (moved.axis) {
+            viewerGestures.move(moved.axis, moved.distance)
+          }
+          return
+        }
+        if (!geometry) {
+          return
+        }
         const previousPinch = pinch.current
         if (previousPinch && pointers.current.size === 2) {
           const next = pinchOf([...pointers.current.values()])
@@ -177,11 +246,12 @@ export function useMobilePanZoom(content: PanZoomSize | null, upscale: boolean):
             const from = current
               ? containPanZoomView(current, geometry)
               : getFittedPanZoomView(geometry.content)
+            const nextZoom = from.zoom * (next.distance / previousPinch.distance)
             // Zoom by the spread and carry the content under the old midpoint to the new one.
             return zoomViewAt({
               ...geometry,
               view: from,
-              nextZoom: from.zoom * (next.distance / previousPinch.distance),
+              nextZoom: viewerGestures ? Math.max(1, nextZoom) : nextZoom,
               anchor: previousPinch.mid,
               target: next.mid,
               contain: true
@@ -207,9 +277,10 @@ export function useMobilePanZoom(content: PanZoomSize | null, upscale: boolean):
         })
       },
       onPointerUp: endPointer,
-      onPointerCancel: endPointer
+      onPointerCancel: endPointer,
+      onLostPointerCapture: endPointer
     }
-  }, [geometry])
+  }, [geometry, viewerGestures, zoom])
 
   const scale = geometry && view ? geometry.fitScale * view.zoom : 0
   return {

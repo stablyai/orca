@@ -16,6 +16,10 @@ import { queuedMessageStylesSheet } from './mobile-native-chat-queued-message-st
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import {
+  nativeChatFontScale,
+  useNativeChatTextSettings
+} from '../../preferences/native-chat-text-settings'
 
 export function MobileQueuedMessageComposer({
   editor,
@@ -26,6 +30,7 @@ export function MobileQueuedMessageComposer({
 }): React.JSX.Element {
   const styles = useThemedStyles(queuedMessageStylesSheet)
   const t = useMobileTranslation()
+  const fontScale = nativeChatFontScale(useNativeChatTextSettings().size)
   const context = useContext(MobileQueuedMessageComposerContext)
   const inputRef = useRef<TextInputInstance>(null)
   const emptyHandle = useRef<string | null>(null)
@@ -134,6 +139,7 @@ export function MobileQueuedMessageComposer({
           }))
         }
         attachments={[...inputs.images]}
+        fontScale={fontScale}
         onRemoveAttachment={editor.imagesCapable ? editor.removeImage : undefined}
         onAttachImage={
           editor.imagesCapable

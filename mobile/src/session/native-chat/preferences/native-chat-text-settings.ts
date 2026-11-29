@@ -242,6 +242,10 @@ export function nativeChatFontScale(size: number): number {
   return size / BASE_TEXT_SIZE
 }
 
+export function nativeChatImageThumbnailSize(fontScale: number): number {
+  return Math.min(108, Math.max(58, Math.round(78 * fontScale)))
+}
+
 export function nativeChatFontFamily(font: NativeChatFont): string | undefined {
   return font === 'serif' ? serifFontFamily : font === 'mono' ? typography.monoFamily : undefined
 }
