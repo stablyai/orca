@@ -98,6 +98,10 @@ function rig() {
     redriven: new Array<string>(),
     enabled: true,
     dbUp: true,
+    /** A headless start: no Home Chat reads until the host starts. */
+    lazyHost: false,
+    /** False while Home Chat reads unknown (closed, or its records unread). */
+    homeUp: true,
     /** Item uids whose re-check read fails, as a transient worker error would. */
     failing: new Set<string>(),
     now: T0
@@ -117,7 +121,7 @@ function rig() {
     },
     homeChat: (bot) => {
       state.homeAsked.push(bot.id)
-      return bot.chatSessionId
+      return state.homeUp && !(state.lazyHost && state.hostStarts === 0) ? bot.chatSessionId : null
     },
     rootOf: (sessionId) => (sessionId === HOME_AFTER_CLEAR ? HOME : sessionId),
     holdsMail: async (sessionId) => state.held.has(sessionId),
@@ -755,4 +759,82 @@ it('does nothing on a read-only items file or without its table, and withdraw st
   readOnly.restart()
   await expect(readOnly.tick(T0 + HOUR)).resolves.toBeUndefined()
   expect(readOnly.mail(roUid, roAsk)).toBeUndefined()
+})
+
+it('starts the chat host before the start check reads Home Chat, on a headless restart', async () => {
+  const r = rig()
+  const uid = r.item()
+  const askId = r.ask(uid, T0)
+  await r.tick(T0 + HOUR)
+  const wake = r.mail(uid, askId)!
+  r.restart()
+  r.state.lazyHost = true
+  r.state.hostStarts = 0
+  await r.rechecks.start(T0 + HOUR + MIN)
+  expect(r.state.hostStarts).toBe(1)
+  expect(r.rechecks.narrow([wake])).toEqual({ messages: [wake], ended: [], held: [] })
+})
+
+it('never hands over a wake while Home Chat is unknown, and carries it once Home reads', async () => {
+  const r = rig()
+  const uid = r.item()
+  const askId = r.ask(uid, T0)
+  await r.tick(T0 + HOUR)
+  const wake = r.mail(uid, askId)!
+  r.restart()
+  r.state.homeUp = false
+  await r.rechecks.start(T0 + HOUR + MIN)
+  // Unknown is neither live nor a replacement: the wake waits, unretired.
+  expect(r.rechecks.narrow([wake])).toEqual({ messages: [], ended: [], held: [wake.id] })
+  expect(r.rechecks.admitsDirect(wake.id)).toBe(false)
+  expect(r.owed(uid, askId)).toBe('unavailable')
+  expect(r.state.store.askRecheckOutcomes()).toMatchObject({ retired: 0 })
+  r.state.homeUp = true
+  await r.tick(T0 + HOUR + 2 * MIN)
+  expect(r.rechecks.narrow([wake])).toEqual({ messages: [wake], ended: [], held: [] })
+  expect(r.state.redriven).toContain(`orca_session_id:${HOME}`)
+})
+
+it('sends a pending intent after a headless restart with no other ask due', async () => {
+  const r = rig()
+  const uid = r.item()
+  const askId = r.ask(uid, T0)
+  r.state.store.askRecheckBegin({
+    ask: askId,
+    uid,
+    messageId: botItemAskRecheckMailId(uid, askId),
+    sessionId: HOME,
+    at: T0 + HOUR,
+    staleDays: 5
+  })
+  r.restart()
+  r.state.lazyHost = true
+  r.state.hostStarts = 0
+  await r.tick(T0 + HOUR + MIN)
+  expect(r.mail(uid, askId)?.to_handle).toBe(`orca_session_id:${HOME}`)
+  expect(r.state.arrived.map((entry) => entry.to)).toEqual([`orca_session_id:${HOME}`])
+})
+
+it('lets one wake whose read keeps failing wait alone, while others go on', async () => {
+  const r = rig()
+  const stuck = r.item()
+  const stuckAsk = r.ask(stuck, T0)
+  const fine = r.item()
+  const fineAsk = r.ask(fine, T0)
+  await r.tick(T0 + HOUR)
+  await r.tick(T0 + HOUR + MIN)
+  const [stuckWake, fineWake] = [r.mail(stuck, stuckAsk)!, r.mail(fine, fineAsk)!]
+  r.restart()
+  r.state.failing.add(stuck)
+  await r.rechecks.start(T0 + HOUR + 2 * MIN)
+  expect(r.rechecks.narrow([stuckWake, fineWake])).toEqual({
+    messages: [fineWake],
+    ended: [],
+    held: [stuckWake.id]
+  })
+  // The pass still schedules a new due ask.
+  const later = r.item()
+  const laterAsk = r.ask(later, T0 + HOUR)
+  await r.tick(T0 + 2 * HOUR + MIN)
+  expect(r.mail(later, laterAsk)).toBeDefined()
 })
