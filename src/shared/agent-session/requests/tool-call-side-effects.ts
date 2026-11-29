@@ -2,6 +2,8 @@
 // shell command not known to only read. Unknown tools and commands count as acting, so a person
 // is told to check rather than left to assume nothing happened.
 import { isCommandToolName } from '../../native-chat/tools/native-chat-tool-activity'
+import { isGeneratedImageOperation } from '../../native-chat/transcript/images/native-chat-generated-image'
+import type { AgentJournalItemBody } from '../journal/agent-session-journal-types'
 
 /** Tools that only read or look things up, by lowercased name across providers. */
 const READ_TOOLS: ReadonlySet<string> = new Set([
@@ -282,16 +284,15 @@ const GLOB_SAFE: ReadonlySet<string> = new Set([
   'printf'
 ])
 
-/** Whether a journal item is work that may have changed something: an edit recorded as a diff
- *  (Codex and Pi file changes), or a tool call not known to only read. */
-export function journalItemHasSideEffects(body: {
-  kind: string
-  name?: string
-  input?: unknown
-}): boolean {
+/** Whether a journal item records an edit, a saved generated image, or a call that may have acted. */
+export function journalItemHasSideEffects(body: AgentJournalItemBody): boolean {
   return (
     body.kind === 'diff' ||
-    (body.kind === 'tool-call' && toolCallHasSideEffects(body.name ?? '', body.input))
+    (body.kind === 'tool-call' && toolCallHasSideEffects(body.name, body.input)) ||
+    (body.kind === 'message' &&
+      body.role === 'assistant' &&
+      body.blocks.some(isGeneratedImageOperation) &&
+      body.blocks.some((block) => block.type === 'image-ref' && Boolean(block.path?.trim())))
   )
 }
 
