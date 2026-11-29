@@ -1,15 +1,10 @@
-import {
-  hasRefreshToken,
-  oauthOf,
-  ROTATION_JOURNAL_SERVICE_A,
-  tokenHash,
-  withOauth
-} from './claude-rotation-keychain'
+import { hasRefreshToken, oauthOf, tokenHash, withOauth } from './claude-rotation-keychain'
 import { nudgeRunningSessions } from './claude-rotation-login-meta'
 import { ROTATION_TIMING } from './claude-rotation-policy'
 import type { RotationJournal } from './claude-rotation-state-files'
 import {
   clearRotationJournal,
+  journalBackups,
   placeLoginMeta,
   refreshLock,
   type RotationSwapDeps
@@ -28,13 +23,14 @@ async function settle(journal: RotationJournal, deps: RotationSwapDeps): Promise
   const oauthB = oauthOf(slotB)
   const hashB = tokenHash(oauthB.refreshToken)
   const end = async (outcome: string): Promise<string> => {
-    await clearRotationJournal(deps)
+    await clearRotationJournal(deps, journalBackups(journal))
     deps.files.log('recover', { result: outcome })
     return outcome
   }
   if (!slotA) {
-    // The item of `a` was deleted with its account; nothing is left to put back there.
-    return end('folder_gone')
+    // A deleted item is a folder without a login, not a removed folder (that ended the journal
+    // before the locks): the login of `a` may be only in its backup, so it waits for repair.
+    return 'needs_repair'
   }
   if (hashB === journal.aOldRefresh) {
     return 'already_finished'
@@ -59,7 +55,7 @@ async function settle(journal: RotationJournal, deps: RotationSwapDeps): Promise
     // No login or a third account in `b` may leave its own login only in the backup.
     return inB === null ? 'undecided' : inB === 'other' ? 'needs_repair' : end('nothing_written')
   }
-  const saved = oauthOf(await deps.slots.read(ROTATION_JOURNAL_SERVICE_A))
+  const saved = oauthOf(await deps.slots.read(journalBackups(journal).a))
   if (!hasRefreshToken(saved)) {
     return 'backup_missing'
   }
@@ -110,7 +106,7 @@ async function recover(deps: RotationSwapDeps): Promise<string | null> {
   const b = journal.bFolder
   // A folder removed with its account cannot be locked, and nothing can go back into it.
   if ((await folderGone(a)) || (await folderGone(b))) {
-    await clearRotationJournal(deps)
+    await clearRotationJournal(deps, journalBackups(journal))
     deps.files.log('recover', { result: 'folder_gone' })
     return 'folder_gone'
   }

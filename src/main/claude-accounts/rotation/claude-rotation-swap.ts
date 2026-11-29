@@ -3,9 +3,11 @@ import {
   oauthOf,
   ROTATION_JOURNAL_SERVICE_A,
   ROTATION_JOURNAL_SERVICE_B,
+  rotationBackupServices,
   tokenHash,
   withOauth,
   type ClaudeKeychainSlot,
+  type RotationBackupServices,
   type RotationSlotStore
 } from './claude-rotation-keychain'
 import { claudeRefreshLockPaths, RotationDirLock } from './claude-rotation-locks'
@@ -32,6 +34,8 @@ export type RotationSwapDeps = {
   /** Orca's records of the two folders' accounts, which follow the logins. */
   records?: {
     fingerprint: (accountId: string) => string | null
+    /** Who a record says its login is; unlike the fingerprint, renaming it leaves this alone. */
+    identity: (accountId: string) => string | null
     /** Resolves once the exchange is on disk; false when it could not be saved. */
     exchange: (a: string, b: string) => Promise<boolean>
   }
@@ -72,10 +76,18 @@ export async function refreshLock(
  * Removes the journal before its backups: a failure part way must not leave a journal whose
  * backup is gone. Backups left without a journal are never read, and the next swap overwrites them.
  */
-export async function clearRotationJournal(deps: RotationSwapDeps): Promise<void> {
+export async function clearRotationJournal(
+  deps: RotationSwapDeps,
+  backups: RotationBackupServices
+): Promise<void> {
   await deps.files.removeJournal()
-  await deps.slots.remove(ROTATION_JOURNAL_SERVICE_A)
-  await deps.slots.remove(ROTATION_JOURNAL_SERVICE_B)
+  await deps.slots.remove(backups.a)
+  await deps.slots.remove(backups.b)
+}
+
+/** The backup items a journal's swap wrote; journals saved without names used the shared pair. */
+export function journalBackups(journal: RotationJournal): RotationBackupServices {
+  return journal.backups ?? { a: ROTATION_JOURNAL_SERVICE_A, b: ROTATION_JOURNAL_SERVICE_B }
 }
 
 function backupOf(slot: ClaudeKeychainSlot, oauthAccount: unknown): ClaudeKeychainSlot {
@@ -91,16 +103,35 @@ async function placeRecords(
   want: 'swapped' | 'original',
   deps: RotationSwapDeps
 ): Promise<boolean> {
+  const records = deps.records
   const saved = journal.records
-  if (!deps.records || !saved) {
+  if (!records || !saved) {
     return true
   }
-  const a = deps.records.fingerprint(journal.a)
-  const b = deps.records.fingerprint(journal.b)
+  const ids = journal.identities
+  if (ids && ids.a !== ids.b) {
+    // A rename changes a record's fingerprint, not who it says its login is, so the identities
+    // still tell which way the records lie. Matching neither, they describe another account:
+    // the journal stays until they match, instead of ending with the records on the wrong folders.
+    const a = records.identity(journal.a)
+    const b = records.identity(journal.b)
+    const lies =
+      a === ids.a && b === ids.b ? 'original' : a === ids.b && b === ids.a ? 'swapped' : null
+    if (lies === null) {
+      return false
+    }
+    if (lies === want) {
+      return true
+    }
+    return records.exchange(journal.a, journal.b)
+  }
+  // Two records of one account, or a journal saved before identities: only fingerprints can tell.
+  const a = records.fingerprint(journal.a)
+  const b = records.fingerprint(journal.b)
   const original = a === saved.a && b === saved.b
   const swapped = a === saved.b && b === saved.a
   if (want === 'swapped' ? original && !swapped : swapped && !original) {
-    return deps.records.exchange(journal.a, journal.b)
+    return records.exchange(journal.a, journal.b)
   }
   return true
 }
@@ -118,9 +149,10 @@ export async function placeLoginMeta(
 ): Promise<string> {
   let backupA: ClaudeKeychainSlot | null
   let backupB: ClaudeKeychainSlot | null
+  const backups = journalBackups(journal)
   try {
-    backupA = await deps.slots.read(ROTATION_JOURNAL_SERVICE_A)
-    backupB = await deps.slots.read(ROTATION_JOURNAL_SERVICE_B)
+    backupA = await deps.slots.read(backups.a)
+    backupB = await deps.slots.read(backups.b)
   } catch {
     return 'keychain_unavailable'
   }
@@ -181,11 +213,12 @@ export async function swapFolderLogins(
     } catch {
       return { ok: false, detail: 'meta_unreadable' }
     }
+    const backups = rotationBackupServices(deps.files.dir)
     const fits =
       deps.slots.fits(a.service, nextA) &&
       deps.slots.fits(b.service, nextB) &&
-      deps.slots.fits(ROTATION_JOURNAL_SERVICE_A, backupA) &&
-      deps.slots.fits(ROTATION_JOURNAL_SERVICE_B, backupB)
+      deps.slots.fits(backups.a, backupA) &&
+      deps.slots.fits(backups.b, backupB)
     if (!fits) {
       return { ok: false, detail: 'slot_too_large' }
     }
@@ -194,10 +227,9 @@ export async function swapFolderLogins(
       return { ok: false, detail: blocked }
     }
     const backedUp =
-      (await deps.slots.write(ROTATION_JOURNAL_SERVICE_A, backupA)) &&
-      (await deps.slots.write(ROTATION_JOURNAL_SERVICE_B, backupB))
+      (await deps.slots.write(backups.a, backupA)) && (await deps.slots.write(backups.b, backupB))
     if (!backedUp) {
-      await clearRotationJournal(deps)
+      await clearRotationJournal(deps, backups)
       return { ok: false, detail: 'backup_failed' }
     }
     journal = {
@@ -213,7 +245,12 @@ export async function swapFolderLogins(
       records: deps.records && {
         a: deps.records.fingerprint(a.accountId),
         b: deps.records.fingerprint(b.accountId)
-      }
+      },
+      identities: deps.records && {
+        a: deps.records.identity(a.accountId),
+        b: deps.records.identity(b.accountId)
+      },
+      backups
     }
     await deps.files.saveJournal(journal)
     wrote = true
@@ -221,7 +258,7 @@ export async function swapFolderLogins(
     if (!(await deps.slots.write(a.service, nextA))) {
       const restored = await deps.slots.write(a.service, slotA)
       if (restored) {
-        await clearRotationJournal(deps)
+        await clearRotationJournal(deps, backups)
       }
       deps.files.log('swap_failed', { at: 'a', restored, a: a.accountId, b: b.accountId })
       return {
@@ -236,7 +273,7 @@ export async function swapFolderLogins(
       const restored =
         (await deps.slots.write(a.service, slotA)) && (await deps.slots.write(b.service, slotB))
       if (restored) {
-        await clearRotationJournal(deps)
+        await clearRotationJournal(deps, backups)
       }
       deps.files.log('swap_failed', { at: 'b', restored, a: a.accountId, b: b.accountId })
       return {

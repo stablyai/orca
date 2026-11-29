@@ -4,6 +4,7 @@ import { clearIfUnchanged, settleFolders } from './claude-rotation-settle'
 import type { RotationJournal } from './claude-rotation-state-files'
 import {
   clearRotationJournal,
+  journalBackups,
   metaPlaced,
   placeLoginMeta,
   type RotationSwapDeps
@@ -42,7 +43,7 @@ export async function verifySwap(
     return { outcome, journal }
   }
   const done = async (outcome: RotationVerifyOutcome) => {
-    await clearRotationJournal(deps)
+    await clearRotationJournal(deps, journalBackups(journal))
     return logged(outcome)
   }
   const gaveUp = age > ROTATION_TIMING.verifyGiveUpMs
@@ -75,7 +76,9 @@ export async function verifySwap(
   }
   // Placing is idempotent, so a pass after the folders changed places the details again.
   journal.meta = await placeLoginMeta(journal, settled.arrangement, deps)
-  if (!metaPlaced(journal.meta) && !gaveUp) {
+  // The give-up time is for a login the server cannot name. Details left unplaced would go with
+  // their backups, so they are retried until they land; only backups already gone end at it.
+  if (!metaPlaced(journal.meta) && (journal.meta !== 'backup_missing' || !gaveUp)) {
     await deps.files.saveJournal(journal)
     return waiting
   }

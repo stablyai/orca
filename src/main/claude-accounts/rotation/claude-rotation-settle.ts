@@ -4,8 +4,6 @@ import {
   accessUsable,
   hasRefreshToken,
   oauthOf,
-  ROTATION_JOURNAL_SERVICE_A,
-  ROTATION_JOURNAL_SERVICE_B,
   tokenHash,
   withOauth,
   type ClaudeAiOauth
@@ -13,7 +11,12 @@ import {
 import type { RotationFolder } from './claude-rotation-login-meta'
 import { ROTATION_TIMING } from './claude-rotation-policy'
 import type { RotationJournal } from './claude-rotation-state-files'
-import { clearRotationJournal, refreshLock, type RotationSwapDeps } from './claude-rotation-swap'
+import {
+  clearRotationJournal,
+  journalBackups,
+  refreshLock,
+  type RotationSwapDeps
+} from './claude-rotation-swap'
 
 /** The account a login belongs to, as the server names it; null when its token cannot be used. */
 async function accountHolding(
@@ -115,11 +118,8 @@ export async function settleFolders(
     const stale = inA === 'from' ? journal.aOldRefresh : journal.bOldRefresh
     const intoA = hashA === stale && hashB !== stale
     const missing = inA === 'from' ? 'to' : 'from'
-    const backup = oauthOf(
-      await deps.slots.read(
-        missing === 'to' ? ROTATION_JOURNAL_SERVICE_B : ROTATION_JOURNAL_SERVICE_A
-      )
-    )
+    const backups = journalBackups(journal)
+    const backup = oauthOf(await deps.slots.read(missing === 'to' ? backups.b : backups.a))
     if (!hasRefreshToken(backup)) {
       return { kind: 'unexpected' }
     }
@@ -162,7 +162,7 @@ export async function clearIfUnchanged(
     if (now[0] !== hashes[0] || now[1] !== hashes[1]) {
       return false
     }
-    await clearRotationJournal(deps)
+    await clearRotationJournal(deps, journalBackups(journal))
     return true
   } catch {
     return false

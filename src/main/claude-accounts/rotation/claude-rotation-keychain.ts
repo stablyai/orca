@@ -20,8 +20,25 @@ export type RotationSlotStore = {
   remove(service: string): Promise<void>
 }
 
+/** The backup items of journals saved before each profile named its own. */
 export const ROTATION_JOURNAL_SERVICE_A = 'Orca Claude rotation journal-a'
 export const ROTATION_JOURNAL_SERVICE_B = 'Orca Claude rotation journal-b'
+
+/** The two keychain items a swap copies the old logins of `a` and `b` into. */
+export type RotationBackupServices = { a: string; b: string }
+
+/**
+ * Every Orca profile of a macOS user (a dev copy next to the installed app) shares one keychain
+ * but keeps its own journal and folders, so a shared pair would let one copy overwrite or delete
+ * the backups another still needs.
+ */
+export function rotationBackupServices(profileDir: string): RotationBackupServices {
+  const profile = tokenHash(profileDir)
+  return {
+    a: `${ROTATION_JOURNAL_SERVICE_A} ${profile}`,
+    b: `${ROTATION_JOURNAL_SERVICE_B} ${profile}`
+  }
+}
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)

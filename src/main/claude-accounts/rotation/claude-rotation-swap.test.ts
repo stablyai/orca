@@ -17,7 +17,9 @@ import { externalRotatorActive } from './claude-rotation-folders'
 import {
   ROTATION_JOURNAL_SERVICE_A,
   ROTATION_JOURNAL_SERVICE_B,
+  rotationBackupServices,
   type ClaudeKeychainSlot,
+  type RotationBackupServices,
   type RotationSlotStore
 } from './claude-rotation-keychain'
 import type { RotationFolder } from './claude-rotation-login-meta'
@@ -86,7 +88,12 @@ function fakeKeychain(): RotationSlotStore & {
   return store
 }
 
-function setup(ids: Id[]): {
+/** One Orca profile; pass another profile's keychain and a service prefix to share one keychain. */
+function setup(
+  ids: Id[],
+  keychain = fakeKeychain(),
+  prefix = 'svc-'
+): {
   folders: Map<string, RotationFolder>
   keychain: ReturnType<typeof fakeKeychain>
   deps: RotationCheckDeps
@@ -94,7 +101,6 @@ function setup(ids: Id[]): {
 } {
   const root = mkdtempSync(join(tmpdir(), 'orca-claude-rotation-'))
   roots.push(root)
-  const keychain = fakeKeychain()
   const folders = new Map<string, RotationFolder>()
   for (const id of ids) {
     const home = join(root, id, 'home')
@@ -107,8 +113,8 @@ function setup(ids: Id[]): {
         projects: { [`/work/${id}`]: {} }
       })
     )
-    folders.set(id, { accountId: id, home, service: `svc-${id}`, stateFile })
-    keychain.slots.set(`svc-${id}`, slotOf(id))
+    folders.set(id, { accountId: id, home, service: `${prefix}${id}`, stateFile })
+    keychain.slots.set(`${prefix}${id}`, slotOf(id))
   }
   const files = new RotationStateFiles(join(root, 'rotation'))
   const whoami = async (token: string): Promise<string | null> =>
@@ -123,6 +129,10 @@ function setup(ids: Id[]): {
     readSessions: async () => new Map()
   }
   return { folders, keychain, deps, files }
+}
+
+function backupsOf(files: RotationStateFiles): RotationBackupServices {
+  return rotationBackupServices(files.dir)
 }
 
 function folder(folders: Map<string, RotationFolder>, id: Id): RotationFolder {
@@ -218,6 +228,7 @@ function recordsFailingOnce(): NonNullable<RotationCheckDeps['records']> & {
   let swapped = false
   return {
     fingerprint: (id) => (swapped ? (id === 'a' ? 'rb' : 'ra') : `r${id}`),
+    identity: (id) => (swapped ? (id === 'a' ? 'rb' : 'ra') : `r${id}`),
     exchange: async () => {
       saves += 1
       if (saves === 2) {
@@ -320,7 +331,7 @@ it('does not clear the backups when a writes its old login back while the detail
   const read = keychain.read
   let wroteBack = false
   keychain.read = async (service) => {
-    if (service === ROTATION_JOURNAL_SERVICE_A && !wroteBack) {
+    if (service === backupsOf(files).a && !wroteBack) {
       wroteBack = true
       keychain.slots.set('svc-a', slotOf('a'))
     }
@@ -343,7 +354,7 @@ it('keeps the backups and pauses switching while a folder holds no login after a
   expect((await verifySwap(deps, true))?.outcome).toBe('needs_repair')
   expect((await verifySwap(deps, true))?.outcome).toBe('waiting')
   expect((await files.loadJournal())?.needsRepair).toBe(true)
-  expect(keychain.slots.get(ROTATION_JOURNAL_SERVICE_B)?.claudeAiOauth).toEqual(login('b'))
+  expect(keychain.slots.get(backupsOf(files).b)?.claudeAiOauth).toEqual(login('b'))
   expect(await swapFolderLogins(a, b, request, deps)).toEqual({
     ok: false,
     detail: 'previous_swap_unverified'
@@ -384,7 +395,7 @@ it('keeps the backups and reports once when a cut-off swap left a folder without
     expect(await recoverInterruptedSwap(deps)).toBe('needs_repair')
     expect(await recoverInterruptedSwap(deps)).toBe('repair_waiting')
     expect((await files.loadJournal())?.needsRepair).toBe(true)
-    expect(keychain.slots.get(ROTATION_JOURNAL_SERVICE_B)?.claudeAiOauth).toEqual(login('b'))
+    expect(keychain.slots.get(backupsOf(files).b)?.claudeAiOauth).toEqual(login('b'))
   }
   // A login the server cannot name yet is not reported: the lookup may only be down for now.
   const unnamed = { ...login('b'), accessToken: 'access-x', refreshToken: 'refresh-x' }
@@ -408,7 +419,7 @@ it('keeps the backups and reports once when a cut-off swap left a folder without
   )
   third.keychain.slots.set('svc-b', { ...slotOf('b'), claudeAiOauth: login('c') })
   expect(await recoverInterruptedSwap(third.deps)).toBe('needs_repair')
-  expect(third.keychain.slots.get(ROTATION_JOURNAL_SERVICE_A)?.claudeAiOauth).toEqual(login('a'))
+  expect(third.keychain.slots.get(backupsOf(third.files).a)?.claudeAiOauth).toEqual(login('a'))
   // A third account in a is reported the same way.
   const inA = setup(['a', 'b'])
   inA.keychain.crashOnWrite = 4
@@ -455,11 +466,181 @@ it('keeps the backups while the journal that points to them is still on disk', a
   }
   expect((await verifySwap(deps, true))?.outcome).toBe('waiting')
   expect(await files.loadJournal()).not.toBeNull()
-  expect(keychain.slots.has(ROTATION_JOURNAL_SERVICE_A)).toBe(true)
-  expect(keychain.slots.has(ROTATION_JOURNAL_SERVICE_B)).toBe(true)
+  expect(keychain.slots.has(backupsOf(files).a)).toBe(true)
+  expect(keychain.slots.has(backupsOf(files).b)).toBe(true)
   expect((await verifySwap(deps, true))?.outcome).toBe('ok')
   expect(await files.loadJournal()).toBeNull()
   expect([...keychain.slots.keys()].sort()).toEqual(['svc-a', 'svc-b'])
+})
+
+it("keeps each Orca profile's backups apart in the shared keychain", async () => {
+  // A dev copy and the installed app share one keychain. This copy's swap is cut off after its
+  // first write while the other copy swaps: finishing it must use its own backup, not the other's.
+  const mine = setup(['a', 'b'])
+  mine.keychain.crashOnWrite = 4
+  await swapFolderLogins(folder(mine.folders, 'a'), folder(mine.folders, 'b'), request, mine.deps)
+  const other = setup(['c', 'b'], mine.keychain, 'other-')
+  const otherSwap = await swapFolderLogins(
+    folder(other.folders, 'c'),
+    folder(other.folders, 'b'),
+    request,
+    other.deps
+  )
+  expect(otherSwap.ok).toBe(true)
+  expect(await recoverInterruptedSwap(mine.deps)).toBe('finished')
+  expect(mine.keychain.slots.get('svc-b')).toEqual({ ...slotOf('b'), claudeAiOauth: login('a') })
+  // The other copy ending its swap leaves this copy's backups in place.
+  expect((await verifySwap(other.deps, true))?.outcome).toBe('ok')
+  expect(mine.keychain.slots.get(backupsOf(mine.files).a)?.claudeAiOauth).toEqual(login('a'))
+})
+
+it('finishes a swap whose journal was saved before backups were named per profile', async () => {
+  const { folders, keychain, deps, files } = setup(['a', 'b'])
+  const records = new Map([
+    ['a', 'record-a'],
+    ['b', 'record-b']
+  ])
+  deps.records = {
+    fingerprint: (id) => records.get(id) ?? null,
+    identity: () => 'never-read',
+    exchange: async (x, y) => {
+      const first = records.get(x) ?? ''
+      records.set(x, records.get(y) ?? '')
+      records.set(y, first)
+      return true
+    }
+  }
+  keychain.crashOnWrite = 4
+  await swapFolderLogins(folder(folders, 'a'), folder(folders, 'b'), request, deps)
+  const journal = await files.loadJournal()
+  if (!journal?.backups) {
+    throw new Error('missing journal')
+  }
+  // As an older build left it: the shared pair holds the backups, and the journal names neither
+  // them nor the record identities.
+  const moves = [
+    [journal.backups.a, ROTATION_JOURNAL_SERVICE_A],
+    [journal.backups.b, ROTATION_JOURNAL_SERVICE_B]
+  ] as const
+  for (const [from, to] of moves) {
+    const slot = keychain.slots.get(from)
+    if (!slot) {
+      throw new Error('missing backup')
+    }
+    keychain.slots.set(to, slot)
+    keychain.slots.delete(from)
+  }
+  const legacy = { ...journal }
+  delete legacy.backups
+  delete legacy.identities
+  await files.saveJournal(legacy)
+  expect(await recoverInterruptedSwap(deps)).toBe('finished')
+  expect(keychain.slots.get('svc-b')).toEqual({ ...slotOf('b'), claudeAiOauth: login('a') })
+  expect((await verifySwap(deps, true))?.outcome).toBe('ok')
+  expect([records.get('a'), records.get('b')]).toEqual(['record-b', 'record-a'])
+  expect([...keychain.slots.keys()].sort()).toEqual(['svc-a', 'svc-b'])
+})
+
+it('keeps the backups when the item of a is deleted after the first write', async () => {
+  // a was signed out after the first write while its folder stays: the login a gave up is only
+  // in its backup, so the journal waits for repair instead of ending as if the folder were gone.
+  const { folders, keychain, deps, files } = setup(['a', 'b'])
+  keychain.crashOnWrite = 4
+  await swapFolderLogins(folder(folders, 'a'), folder(folders, 'b'), request, deps)
+  keychain.slots.delete('svc-a')
+  expect(await recoverInterruptedSwap(deps)).toBe('needs_repair')
+  expect((await files.loadJournal())?.needsRepair).toBe(true)
+  expect(keychain.slots.get(backupsOf(files).a)?.claudeAiOauth).toEqual(login('a'))
+})
+
+it('keeps retrying account records that could not be saved, past the give-up time', async () => {
+  const { folders, deps, files } = setup(['a', 'b'])
+  const records = new Map([
+    ['a', 'record-a'],
+    ['b', 'record-b']
+  ])
+  let saves = false
+  deps.records = {
+    fingerprint: (id) => records.get(id) ?? null,
+    identity: (id) => records.get(id) ?? null,
+    exchange: async (x, y) => {
+      if (!saves) {
+        return false
+      }
+      const first = records.get(x) ?? ''
+      records.set(x, records.get(y) ?? '')
+      records.set(y, first)
+      return true
+    }
+  }
+  expect(
+    (await swapFolderLogins(folder(folders, 'a'), folder(folders, 'b'), request, deps)).ok
+  ).toBe(true)
+  // Long past the time Orca gives up naming a login, the swap still waits for the records.
+  deps.now = () => NOW + 1_000_000
+  expect((await verifySwap(deps, true))?.outcome).toBe('waiting')
+  expect((await files.loadJournal())?.meta).toBe('records_unsaved')
+  saves = true
+  expect((await verifySwap(deps, true))?.outcome).toBe('ok')
+  expect([records.get('a'), records.get('b')]).toEqual(['record-b', 'record-a'])
+  expect(await files.loadJournal()).toBeNull()
+})
+
+it('trades a record renamed after the switch back with a rollback', async () => {
+  type Rec = { who: string; name: string }
+  const recordsOf = (entries: [string, Rec][]) => {
+    const records = new Map(entries)
+    const fake: NonNullable<RotationCheckDeps['records']> = {
+      fingerprint: (id) => {
+        const record = records.get(id)
+        return record ? `${record.who}|${record.name}` : null
+      },
+      identity: (id) => records.get(id)?.who ?? null,
+      exchange: async (x, y) => {
+        const first = records.get(x)
+        const second = records.get(y)
+        if (first && second) {
+          records.set(x, second)
+          records.set(y, first)
+        }
+        return true
+      }
+    }
+    return { records, fake }
+  }
+  const { folders, keychain, deps } = setup(['a', 'b'])
+  const { records, fake } = recordsOf([
+    ['a', { who: 'id-a', name: 'Work' }],
+    ['b', { who: 'id-b', name: 'Side' }]
+  ])
+  deps.records = fake
+  expect(
+    (await swapFolderLogins(folder(folders, 'a'), folder(folders, 'b'), request, deps)).ok
+  ).toBe(true)
+  // The user renames the record of a, now showing b's login, and then the session in a writes
+  // its old login back: the name follows b's login back to b.
+  records.set('a', { who: 'id-b', name: 'Renamed' })
+  keychain.slots.set('svc-a', slotOf('a'))
+  expect((await verifySwap(deps, true))?.outcome).toBe('reverted')
+  expect(records.get('a')).toEqual({ who: 'id-a', name: 'Work' })
+  expect(records.get('b')).toEqual({ who: 'id-b', name: 'Renamed' })
+
+  // Records that name a third account match neither arrangement, so the journal stays.
+  const third = setup(['a', 'b'])
+  const odd = recordsOf([
+    ['a', { who: 'id-a', name: 'Work' }],
+    ['b', { who: 'id-b', name: 'Side' }]
+  ])
+  third.deps.records = odd.fake
+  await swapFolderLogins(
+    folder(third.folders, 'a'),
+    folder(third.folders, 'b'),
+    request,
+    third.deps
+  )
+  odd.records.set('a', { who: 'id-c', name: 'Work' })
+  expect((await verifySwap(third.deps, true))?.outcome).toBe('waiting')
+  expect((await third.files.loadJournal())?.meta).toBe('records_unsaved')
 })
 
 it('treats files it cannot read as present, not absent', async () => {
@@ -499,6 +680,7 @@ it('sets account details and records once, however often the step repeats', asyn
   ])
   deps.records = {
     fingerprint: (id) => records.get(id) ?? null,
+    identity: (id) => records.get(id) ?? null,
     exchange: async (x, y) => {
       const first = records.get(x) ?? ''
       records.set(x, records.get(y) ?? '')

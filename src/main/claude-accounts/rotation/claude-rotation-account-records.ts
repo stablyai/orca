@@ -48,6 +48,15 @@ export function accountRecordFingerprint(
   )
 }
 
+/** Who a record says its login is; renaming it or signing in to the same account again keeps it. */
+export function accountRecordIdentity(
+  settings: AccountRecordSettings,
+  accountId: string
+): string | null {
+  const record = settings.claudeManagedAccounts.find((account) => account.id === accountId)
+  return record ? tokenHash(JSON.stringify([record.email, record.organizationUuid ?? null])) : null
+}
+
 /** The folders traded logins: their saved identities and names trade too, so names follow logins. */
 export function swappedAccountRecords(
   settings: AccountRecordSettings,
@@ -89,6 +98,7 @@ export function rotationAccountRecords(
 ): NonNullable<RotationSwapDeps['records']> {
   return {
     fingerprint: (id) => accountRecordFingerprint(store.getSettings(), id),
+    identity: (id) => accountRecordIdentity(store.getSettings(), id),
     // Waits for the write: a journal marked done must not outlive records that never reached disk.
     exchange: async (a, b) => {
       const patch = swappedAccountRecords(store.getSettings(), a, b)

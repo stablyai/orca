@@ -2,7 +2,7 @@ import { appendFile, mkdir, readFile, rm, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import type { ClaudeAccountRotationSwitch } from '../../../shared/agent-accounts/claude/claude-account-rotation'
-import { isRecord } from './claude-rotation-keychain'
+import { isRecord, type RotationBackupServices } from './claude-rotation-keychain'
 import type { RotationFolder } from './claude-rotation-login-meta'
 import type { RotationUsageRecord } from './claude-rotation-policy'
 
@@ -46,6 +46,10 @@ export type RotationJournal = {
   bOldRefresh: string
   /** Orca's account records before the swap, as fingerprints. */
   records?: { a: string | null; b: string | null }
+  /** Who each record said its login was before the swap; renames leave these alone. */
+  identities?: { a: string | null; b: string | null }
+  /** This profile's backup items; journals without it used the shared pair. */
+  backups?: RotationBackupServices
   meta?: string
   /** A folder held no login or a third account; the journal stays until both hold the two again. */
   needsRepair?: boolean
@@ -141,7 +145,12 @@ function isJournal(value: unknown): value is RotationJournal {
     isFolder(value.bFolder, value.b) &&
     (value.step === 'begin' || value.step === 'a_written' || value.step === 'b_written') &&
     typeof value.aOldRefresh === 'string' &&
-    typeof value.bOldRefresh === 'string'
+    typeof value.bOldRefresh === 'string' &&
+    // A malformed name would point recovery at another item; such a journal reads as unreadable.
+    (value.backups === undefined ||
+      (isRecord(value.backups) &&
+        typeof value.backups.a === 'string' &&
+        typeof value.backups.b === 'string'))
   )
 }
 
