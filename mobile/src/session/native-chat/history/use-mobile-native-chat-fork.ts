@@ -20,7 +20,7 @@ import {
   nativeChatForkInventory,
   nativeChatForkSupport,
   nativeChatRowOffersFork,
-  type NativeChatForkSupport
+  NATIVE_CHAT_RECAP_FORK_SUPPORT
 } from '../../../../../src/shared/native-chat/transcript/turns/native-chat-fork-offer'
 import type { NativeChatMessage } from '../../../../../src/shared/native-chat/native-chat-types'
 import { isRootAgentJournalItem } from '../../../../../src/shared/agent-session/journal/agent-session-journal-producer'
@@ -83,9 +83,6 @@ export function mobileNativeChatRowHoldsForkSlot(message: NativeChatMessage): bo
 export type MobileNativeChatForkContextValue = MobileNativeChatFork & {
   openSheet: (message: NativeChatMessage, preset?: ChatForkPreset) => void
 }
-
-// A recap or a relay is built from the transcript itself, so any finished reply can start one.
-const RECAP_SUPPORT: NativeChatForkSupport = { kind: 'known', fork: 'checkpoint' }
 
 export const MobileNativeChatForkContext = createContext<MobileNativeChatForkContextValue | null>(
   null
@@ -174,7 +171,7 @@ export function useMobileNativeChatFork(input: {
               : 'available'
       }
       const turnKey = turns.keyById.get(message.id)
-      const rowSupport = kind === 'copy' ? support : RECAP_SUPPORT
+      const rowSupport = kind === 'copy' ? support : NATIVE_CHAT_RECAP_FORK_SUPPORT
       const offered =
         !!sessionId &&
         isTuiAgent(agent ?? '') &&

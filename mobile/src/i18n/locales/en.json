@@ -4001,8 +4001,8 @@
         "workspace": "Workspace",
         "agent": "Agent",
         "runAs": "Run as",
-        "usageLimited": "{{agent}} is at its usage limit, so the fork starts with {{other}}, which gets a recap of this chat.",
-        "recapNote": "{{agent}} starts with a recap of this chat up to here.",
+        "usageLimited": "{{agent}} is at its usage limit, so the fork starts with {{other}}, which gets a recap of this chat as its first message when you fork.",
+        "recapNote": "{{agent}} starts with a recap of this chat up to here, sent as its first message when you fork.",
         "title": "Fork chat",
         "noAgent": "No agent on this host can take this fork",
         "fork": "Fork",
@@ -4025,7 +4025,7 @@
         "context": "Context",
         "contextCurrent": "Current context (since the last compact or clear)",
         "contextHistory": "Full history up to here",
-        "recapNoCopy": "An exact copy can’t reach this host or kind, so {{agent}} starts with a recap of this chat up to here."
+        "recapNoCopy": "An exact copy can’t reach this host or kind, so {{agent}} starts with a recap of this chat up to here, sent as its first message when you fork."
       },
       "mark": "Fork ·",
       "markedName": "{{mark}} {{name}}",
