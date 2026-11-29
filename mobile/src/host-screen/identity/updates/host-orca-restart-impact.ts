@@ -22,10 +22,10 @@ export async function readHostOrcaRestartImpact(
   }
 }
 
-function stoppedKeys(impact: RemoteServerUpdateRestartImpact): string[] {
+// Chats and SSH terminals are listed one by one; in-process terminals only as a count.
+function namedKeys(impact: RemoteServerUpdateRestartImpact): string[] {
   return [
     ...impact.chats.map((chat) => `chat:${chat.sessionId}`),
-    ...impact.terminalPtyIds.map((ptyId) => `pty:${ptyId}`),
     ...(impact.plainSshTerminals ?? []).map((terminal) => `ssh:${terminal.targetId}`)
   ]
 }
@@ -42,6 +42,9 @@ export function restartImpactShown(
   if (shown?.state !== 'ready' || next.state !== 'ready') {
     return false
   }
-  const listed = new Set(stoppedKeys(shown.impact))
-  return stoppedKeys(next.impact).every((key) => listed.has(key))
+  const listed = new Set(namedKeys(shown.impact))
+  return (
+    namedKeys(next.impact).every((key) => listed.has(key)) &&
+    next.impact.terminalPtyIds.length <= shown.impact.terminalPtyIds.length
+  )
 }

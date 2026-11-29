@@ -26,6 +26,8 @@ describe('restartImpactShown', () => {
       false
     )
     expect(restartImpactShown(ready({}), ready({ ptys: ['p1'] }))).toBe(false)
+    // In-process terminals are shown as a count, so one swapped for another is still what was shown.
+    expect(restartImpactShown(ready({ ptys: ['p1'] }), ready({ ptys: ['p2'] }))).toBe(true)
     // A host that stopped answering can't be confirmed against a list it gave earlier.
     expect(restartImpactShown(shown, { state: 'unknown' })).toBe(false)
     expect(restartImpactShown({ state: 'unknown' }, ready({ ssh: ['prod'] }))).toBe(true)

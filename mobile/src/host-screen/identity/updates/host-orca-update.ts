@@ -244,11 +244,13 @@ export async function restartHostOrcaUpdate(
   if (!entry || (entry.phase !== 'downloaded' && !entry.install)) {
     return
   }
+  // The list the user accepted with this tap; a sheet reopened meanwhile may refresh the shown one.
+  const accepted = read(hostId).impact
   const updated = await runStage(connections, hostId, async (transport) => {
     if (!entry.install) {
       // Anything that would now stop and wasn't on the confirm is shown first, never restarted over.
       const now = await readHostOrcaRestartImpact(connections, hostId)
-      if (!restartImpactShown(read(hostId).impact, now)) {
+      if (!restartImpactShown(accepted, now)) {
         write(hostId, (update) => ({ ...update, impact: now }), owner)
         return entry
       }
