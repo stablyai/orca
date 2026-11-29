@@ -205,7 +205,12 @@ export function createReadOwner(
   const deleteIfUnused = (): void => {
     const subscriptions = activations.size + listeners.size + commandListeners.size
     if (subscriptions === 0 && retained === 0 && !activity.retained()) {
-      forgetStructuredReadOwner(key, owner)
+      const keepWarm = !disposed && snapshot.state.epoch !== null
+      if (keepWarm) {
+        // Kept without a reader: drop pages read past the initial window so each kept chat stays small.
+        trimUnusedHistory()
+      }
+      forgetStructuredReadOwner(key, owner, keepWarm)
     }
   }
   const subscribeTo = (collection: Set<() => void>, listener: () => void): (() => void) => {
