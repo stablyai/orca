@@ -58,7 +58,7 @@ export function ResourcePtyList({
             key={item.key}
             group={item.group}
             open={item.open}
-            allowEndAll={!unverifiable && (checkingGroup === null || item.group.kind === 'unbound')}
+            allowEndAll={!unverifiable && checkingGroup === null}
             endableGroups={endableGroups}
             checking={checkingGroup === item.key}
             onToggle={onToggleGroup}

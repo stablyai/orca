@@ -40,6 +40,8 @@ export type ResourcePtyEndAllConfirmation = {
   rows: readonly ResourcePtyRow[]
   runningCount: number
   unverifiableCount: number
+  /** Terminals with no tab stay open while an agent owns them, even after confirming. */
+  protectAgents: boolean
 }
 
 type Props = Omit<Parameters<typeof buildResourcePtyRows>[0], 'sessions'> & {
@@ -236,6 +238,7 @@ export function ResourcePtyPanel({
   )
   const finishWorkspaceCheck = useLatestHandler(
     (
+      group: ResourcePtyGroup,
       targets: readonly ResourcePtyRow[],
       observations: ReadonlyMap<string, PtyRunningWorkObservation>
     ) => {
@@ -246,9 +249,14 @@ export function ResourcePtyPanel({
         const current = findRow(row.identity)
         return !!current && canEndResourcePty(current) && status.isSelectable(row.identity)
       })
+      const protectAgents = group.kind === 'unbound'
       let runningCount = 0
       let unverifiableCount = 0
       for (const row of rows) {
+        // The host refuses a known agent's terminal here, so its work never needs confirming.
+        if (protectAgents && row.session.agentOwnership === 'present') {
+          continue
+        }
         const observation = observations.get(row.identity)
         if (observation === 'running') {
           runningCount += 1
@@ -257,29 +265,25 @@ export function ResourcePtyPanel({
         }
       }
       if (runningCount > 0 || unverifiableCount > 0) {
-        onConfirmEndAll({ rows, runningCount, unverifiableCount })
+        onConfirmEndAll({ rows, runningCount, unverifiableCount, protectAgents })
       } else {
-        void endMany(rows, 'idle')
+        void endMany(rows, { idle: true, protectAgents })
       }
     }
   )
   const { checkingGroup, start } = useResourcePtyWorkspaceCheck(active, finishWorkspaceCheck)
   const endAll = useLatestHandler((group: ResourcePtyGroup, source: Element) => {
-    if (!active || unverifiable || (group.kind === 'workspace' && checkingGroup !== null)) {
+    if (!active || unverifiable || checkingGroup !== null) {
       return
     }
     focusBody(source.closest('[data-resource-pty-group]'))
     setOpenGroups((previous) =>
       previous.has(group.key) ? previous : new Set([...previous, group.key])
     )
-    if (group.kind === 'unbound') {
-      void endMany(group.rows, 'agent')
-      return
-    }
     const targets = group.rows.filter(
       (row) => canEndResourcePty(row) && status.isSelectable(row.identity)
     )
-    start(group.key, targets)
+    start(group, targets)
   })
   return (
     <div ref={panelRef} className="flex h-full min-h-0 flex-col">

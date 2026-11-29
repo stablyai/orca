@@ -155,12 +155,16 @@ export function useResourcePtyActions(inventory: ReturnType<typeof useResourceSe
     [flushCompletions, invalidate, terminate]
   )
   const endMany = useCallback(
-    async (rows: readonly ResourcePtyRow[], guard?: 'agent' | 'idle'): Promise<void> => {
+    async (
+      rows: readonly ResourcePtyRow[],
+      options: { idle?: boolean; protectAgents?: boolean } = {}
+    ): Promise<void> => {
       if (unverifiable || !mounted.current) {
         return
       }
       const targets: TerminationTarget[] = []
-      const idleCheckSinceMs = guard === 'idle' ? Date.now() : undefined
+      const idleCheckSinceMs = options.idle ? Date.now() : undefined
+      const protectAgent = options.protectAgents === true
       const identities = new Set<string>()
       for (const row of rows) {
         if (
@@ -177,7 +181,7 @@ export function useResourcePtyActions(inventory: ReturnType<typeof useResourceSe
           request: {
             id: row.session.id,
             expectedIncarnationId: row.session.incarnationId,
-            requireNoAgentOwner: guard === 'agent' || row.session.agentOwnership === 'absent',
+            requireNoAgentOwner: protectAgent || row.session.agentOwnership === 'absent',
             requireUnattached: row.binding === 'unbound',
             ...(idleCheckSinceMs === undefined ? {} : { requireIdle: true, idleCheckSinceMs })
           }
@@ -194,7 +198,7 @@ export function useResourcePtyActions(inventory: ReturnType<typeof useResourceSe
           resolve
         }
         for (const target of targets) {
-          queue.current.items.push({ ...target, batch, protectAgent: guard === 'agent' })
+          queue.current.items.push({ ...target, batch, protectAgent })
         }
         drain()
       })

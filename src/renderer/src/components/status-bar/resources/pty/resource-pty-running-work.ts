@@ -3,7 +3,7 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 import { waitForPromiseWithSignal } from '../../../../../../shared/concurrency/abort-signal-reason'
 import { PrioritySemaphore } from '../../../../../../shared/concurrency/priority-semaphore'
 import type { PtyRunningWorkObservation } from '../../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
-import type { ResourcePtyRow } from './resource-pty-view-model'
+import type { ResourcePtyGroup, ResourcePtyRow } from './resource-pty-view-model'
 
 const MAX_CONCURRENT_INSPECTIONS = 4
 const WORKSPACE_END_CHECK_TIMEOUT_MS = 4_000
@@ -81,6 +81,7 @@ export async function checkResourcePtysRunningWork(
 export function useResourcePtyWorkspaceCheck(
   active: boolean,
   onChecked: (
+    group: ResourcePtyGroup,
     rows: readonly ResourcePtyRow[],
     observations: ReadonlyMap<string, PtyRunningWorkObservation>
   ) => void
@@ -91,18 +92,18 @@ export function useResourcePtyWorkspaceCheck(
     return active ? () => check.current?.abort() : undefined
   }, [active])
   const start = useCallback(
-    (group: string, targets: readonly ResourcePtyRow[]) => {
+    (group: ResourcePtyGroup, targets: readonly ResourcePtyRow[]) => {
       if (check.current || targets.length === 0) {
         return
       }
       const controller = new AbortController()
       check.current = controller
-      setCheckingGroup(group)
+      setCheckingGroup(group.key)
       void checkResourcePtysRunningWork(targets, controller.signal).then((observations) => {
         check.current = null
         setCheckingGroup(null)
         if (!controller.signal.aborted) {
-          onChecked(targets, observations)
+          onChecked(group, targets, observations)
         }
       })
     },
