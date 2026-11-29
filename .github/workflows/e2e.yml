@@ -6,6 +6,10 @@ run-name: E2E ${{ inputs.ref || github.ref }}
 permissions:
   contents: read
 
+concurrency:
+  group: e2e-${{ github.event.pull_request.number || inputs.ref || github.ref }}-${{ inputs.artifact_suffix || 'default' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 on:
   workflow_call:
     inputs:

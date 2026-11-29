@@ -18,9 +18,17 @@ on:
         default: true
         type: boolean
 
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-android-release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   android-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
       contents: read
 

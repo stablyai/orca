@@ -49,7 +49,8 @@ jobs:
     if: ${{ !cancelled() && (!inputs.qualification_only || needs.qualification-template.result == 'success') && github.repository == 'stablyai/orca' }}
     # Keep Blacksmith mac notarization outside SignPath’s GitHub-hosted Windows provenance.
     runs-on: blacksmith-6vcpu-macos-15
-    timeout-minutes: 60
+    # Match verify-mac-build's 95m wait budget (up to 30m parent wait + 45m notarization + retry headroom).
+    timeout-minutes: 95
     # actions: read fetches the release-cut run's artifacts.
     permissions:
       actions: read
