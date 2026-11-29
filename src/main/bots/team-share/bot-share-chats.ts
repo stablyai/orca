@@ -4,7 +4,7 @@ import type { BotRequestPerson } from '../../../shared/bots/bot-acts-for'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { actsForOwner, OWNER_ACTS_FOR, shareOwnsChat } from '../../../shared/bots/bot-acts-for'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { tabListTeammate, type TabPerson } from './teammate-rules'
+import { tabListTeammate, teammateTabListKey, type TabPerson } from './teammate-rules'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotChatTreeChat } from '../../../shared/bots/bot-chat-tree'
 import { botChatPerson } from '../../../shared/bots/bot-chat-people'
@@ -69,6 +69,36 @@ export function stampHomeChatActsFor(
   runtime.getOrchestrationDb().recordBotConversationActsFor(sessionId, {
     actsFor: teammate ? [botShareAccountAsker(bot, teammate.accountId)] : [...OWNER_ACTS_FOR]
   })
+}
+
+/** A worker chat's stamp, written as it is created (`stampHomeChatActsFor`), from its Run's starter
+ *  (`starter_person`), never its tab: outside a Home a teammate's worker takes the host's one list
+ *  and is still theirs. A starter Orca cannot name records nothing, so it never reads as the owner. */
+export function stampWorkerChatActsFor(
+  runtime: Pick<OrcaRuntimeService, 'bots' | 'getOrchestrationDb'>,
+  workspaceId: string,
+  sessionId: string,
+  starter: string
+): void {
+  if (starter === 'owner') {
+    stampHomeChatActsFor(runtime, workspaceId, sessionId, 'owner')
+    return
+  }
+  const accountId = starter.startsWith('account:') ? starter.slice('account:'.length) : ''
+  const bots = runtime.bots.list()
+  const agent =
+    bots.find((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === workspaceId) ??
+    bots.find((bot) =>
+      bot.shares?.some((share) => share.kind === 'account' && share.accountId === accountId)
+    )
+  if (accountId && agent) {
+    stampHomeChatActsFor(
+      runtime,
+      workspaceId,
+      sessionId,
+      teammateTabListKey({ botId: agent.id, accountId })
+    )
+  }
 }
 
 /** By chat id (its /clear root): the teammate's own when Orca's record says it acts for them alone.

@@ -14,7 +14,7 @@ import {
   startWorker
 } from './home-worker-start.test-support'
 import { openTerminal, startTerminalsOnTheHost } from './teammate-terminals.test-support'
-import { O, OTHER, rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
+import { O, OTHER, rig, SCOPE, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
 import { showBotSessionTab } from '../bot-session-tab-show'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { ORCHESTRATION_RESET_METHODS } from '../../runtime/rpc/methods/orchestration/runs/reset-methods'
@@ -85,6 +85,21 @@ it('starts no one’s work from a removed teammate’s chat in a Home still shar
   expect(await hostChatsOf(r, r.home)).not.toContain(theirs)
 })
 
+/** `orca orchestration reset --all`, through its method. */
+async function resetAll(r: Awaited<ReturnType<typeof rig>>) {
+  const reset = await new RpcDispatcher({
+    runtime: r.runtime,
+    methods: ORCHESTRATION_RESET_METHODS
+  }).dispatch({
+    id: 'reset',
+    authToken: '',
+    method: 'orchestration.reset',
+    params: { all: true },
+    orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION
+  })
+  expect(reset, JSON.stringify(reset)).toMatchObject({ ok: true })
+}
+
 /** A kept-open worker chat starting more work from the owner's runtime. */
 const fromWorkerChat = (worker: {
   handle: string
@@ -106,17 +121,7 @@ it('keeps the owner’s kept-open worker chat his after orchestration.reset', as
   const r = await rig({ home: 'other' })
   startTerminalsOnTheHost(r)
   const keptOpen = await startWorker(r, { kind: 'system' }, r.home)
-  const reset = await new RpcDispatcher({
-    runtime: r.runtime,
-    methods: ORCHESTRATION_RESET_METHODS
-  }).dispatch({
-    id: 'reset',
-    authToken: '',
-    method: 'orchestration.reset',
-    params: { all: true },
-    orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION
-  })
-  expect(reset, JSON.stringify(reset)).toMatchObject({ ok: true })
+  await resetAll(r)
   // The reset ends the worker's record with its Dispatch; the chat stays open.
   expect(
     resolveStructuredWorkerIdentityForSession(keptOpen.sessionId, r.runtime.getOrchestrationDb())
@@ -126,6 +131,16 @@ it('keeps the owner’s kept-open worker chat his after orchestration.reset', as
   expect(r.runtime.isOwnerPtyId(terminal.ptyId!)).toBe(true)
   const chat = await startWorker(r, fromWorkerChat(keptOpen), r.home)
   expect(await hostChatsOf(r, r.home)).toContain(chat.sessionId)
+})
+
+it('keeps a teammate’s kept-open worker chat theirs after orchestration.reset: its work lands in their own workspace', async () => {
+  const r = await rig({ home: 'other' })
+  const keptOpen = await startWorker(r, sessionCreator(await r.create('mate-desk')), r.home, SCOPE)
+  await resetAll(r)
+
+  const worker = await startWorker(r, fromWorkerChat(keptOpen), r.home)
+  expect(r.mine().chats).toEqual([keptOpen.sessionId, worker.sessionId])
+  expect(await hostChatsOf(r, r.home)).not.toContain(worker.sessionId)
 })
 
 it('reads a worker chat whose Run is gone by its own stamp: the owner’s stays his', async () => {
