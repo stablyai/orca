@@ -10,6 +10,7 @@ import { hasServeUpdateSupervisor } from '../serve-update-handoff'
 import { getLinuxPackageType } from '../linux-package/linux-update-package-type'
 import { UpdaterNudge } from '../nudges/updater-nudge'
 import type { UpdateInstallMode, UpdateInstallTrigger } from './updater-state'
+import { isMacInstallRequested } from '../mac-install/updater-mac-install'
 
 export abstract class UpdaterRemoteStatus extends UpdaterNudge {
   protected getUpdateStatus(): UpdateStatus {
@@ -85,10 +86,11 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
   protected installRemoteServerUpdate(runtimeId: string): RemoteServerUpdateInstallResult {
     this.assertRemoteServerUpdateAvailable()
     this.assertRemoteUpdaterIdle()
-    if (this.currentStatus.state !== 'downloaded') {
+    // The version quitAndInstall installs, so the caller waits for the one that actually lands.
+    const targetVersion = this.getPendingInstallVersion()
+    if (this.currentStatus.state !== 'downloaded' || !targetVersion) {
       throw new Error('remote_update_not_downloaded')
     }
-    const targetVersion = this.currentStatus.version
     if (this.holdUpdateForTeamPolicy(targetVersion)) {
       throw new Error('remote_update_not_available')
     }
@@ -103,12 +105,23 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
     return result
   }
 
+  /** quitAndInstall returns without starting while this holds; remote installs refuse on the same rule. */
+  protected isInstallHandoffBusy(): boolean {
+    return (
+      this.localBuildSelectionInProgress ||
+      this.pinnedBuildSelectionInProgress ||
+      this.pendingQuitAndInstallTimer !== null ||
+      this.quitAndInstallInProgress ||
+      isMacInstallRequested()
+    )
+  }
+
+  // Covers every case quitAndInstall would silently skip, so an accepted install always arms the handoff.
   private assertRemoteUpdaterIdle(): void {
     if (
       this.macInstallerStagingVersion !== null ||
       this.currentStatus.state === 'downloading' ||
-      this.pendingQuitAndInstallTimer ||
-      this.quitAndInstallInProgress
+      this.isInstallHandoffBusy()
     ) {
       throw new Error(
         translateMain(

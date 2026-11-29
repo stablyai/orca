@@ -25,13 +25,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
     trigger: UpdateInstallTrigger,
     isCurrentTeamRestart?: () => boolean
   ): void {
-    if (
-      this.localBuildSelectionInProgress ||
-      this.pinnedBuildSelectionInProgress ||
-      this.pendingQuitAndInstallTimer ||
-      this.quitAndInstallInProgress ||
-      isMacInstallRequested()
-    ) {
+    if (this.isInstallHandoffBusy()) {
       return
     }
 
