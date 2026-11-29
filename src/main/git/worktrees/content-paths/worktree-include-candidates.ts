@@ -76,7 +76,13 @@ async function walkDirectory(
   }
   let children
   try {
-    children = await readdir(join(context.repoPath, ...segments), { withFileTypes: true })
+    const directoryPath = join(context.repoPath, ...segments)
+    // Recheck right before listing so a directory swapped for a symlink is not followed.
+    if (!(await lstat(directoryPath)).isDirectory()) {
+      scope.incomplete = true
+      return
+    }
+    children = await readdir(directoryPath, { withFileTypes: true })
   } catch {
     scope.incomplete = true
     return
@@ -96,7 +102,14 @@ async function walkDirectory(
     if (isDirectory) {
       await walkDirectory(context, childSegments, childIncluded, depth + 1, scope)
     } else if (childIncluded) {
-      if (child.isSymbolicLink() && (await isLinkWithExclusionsInside(context, childSegments))) {
+      if (
+        child.isSymbolicLink() &&
+        (await isBlockedLinkedDirectory(
+          context,
+          childSegments,
+          stepInclusion(rules, childSegments, true, included)
+        ))
+      ) {
         continue
       }
       scope.paths.push(childSegments.join('/'))
@@ -104,14 +117,12 @@ async function walkDirectory(
   }
 }
 
-/** The copier follows a linked directory whole, so a link with exclusions beneath it cannot be honored. */
-async function isLinkWithExclusionsInside(
+/** The copier follows a linked directory whole, so it must pass as a directory and hold no exclusions. */
+async function isBlockedLinkedDirectory(
   context: WalkContext,
-  segments: string[]
+  segments: string[],
+  includedAsDirectory: boolean
 ): Promise<boolean> {
-  if (!mayNegateInside(context.rules, segments)) {
-    return false
-  }
   try {
     const stats = await lstat(join(context.repoPath, ...segments))
     if (
@@ -123,6 +134,12 @@ async function isLinkWithExclusionsInside(
   } catch {
     return false
   }
+  if (!includedAsDirectory) {
+    return true
+  }
+  if (!mayNegateInside(context.rules, segments)) {
+    return false
+  }
   console.warn(
     `[worktree-include] Skipping symlink "${segments.join('/')}": exclusions inside a linked path cannot be applied`
   )
@@ -132,7 +149,12 @@ async function isLinkWithExclusionsInside(
 async function collectSeed(context: WalkContext, seed: Seed): Promise<string[]> {
   const included = isPathIncluded(context.rules, seed.segments, seed.isDirectory)
   if (!seed.isDirectory) {
-    return included && !(await isLinkWithExclusionsInside(context, seed.segments))
+    return included &&
+      !(await isBlockedLinkedDirectory(
+        context,
+        seed.segments,
+        isPathIncluded(context.rules, seed.segments, true)
+      ))
       ? [seed.segments.join('/')]
       : []
   }
@@ -174,9 +196,15 @@ export async function resolvePatternIncludeCandidates(
     existingLiteralSeeds(repoPath, literals)
   ])
   const context: WalkContext = { repoPath, rules, visited: 0 }
-  const seeds = [...listed, ...literalSeeds].filter((seed) =>
-    isSafeIncludePath(seed.segments.join('/'))
-  )
+  // One walk per path, so a duplicated seed cannot charge the shared walk budget twice.
+  const seedsByPath = new Map<string, Seed>()
+  for (const seed of [...listed, ...literalSeeds]) {
+    const path = seed.segments.join('/')
+    if (isSafeIncludePath(path) && !seedsByPath.has(path)) {
+      seedsByPath.set(path, seed)
+    }
+  }
+  const seeds = Array.from(seedsByPath.values())
   const perSeed = await mapWithConcurrency(seeds, WORKTREE_INCLUDE_SEED_CONCURRENCY, (seed) =>
     collectSeed(context, seed)
   )
