@@ -1,0 +1,102 @@
+import { expect, it } from 'vitest'
+import type { Bot } from '../../shared/bot-types'
+import { BotTidyUpRunner, TIDY_UP_CONCURRENCY } from './bot-memory-tidy-up-runner'
+import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
+import { tidyUpState } from './bot-memory-tidy-up'
+import type { BotTurnEnd } from './bot-run-turn-watch'
+
+const NIGHT = new Date(2026, 10, 29, 6, 30).getTime()
+
+function rig(count: number) {
+  const bots = Array.from(
+    { length: count },
+    (_, index) =>
+      ({
+        id: `bot-${index}`,
+        agent: 'codex',
+        createdAt: 0,
+        paused: false,
+        chatSessionId: null
+      }) as unknown as Bot
+  )
+  const states = new Map<string, object>()
+  const ends = new Map<string, (end: BotTurnEnd) => void>()
+  let live = 0
+  let peak = 0
+  const deps: BotTidyUpRunnerDeps = {
+    bots: () => bots,
+    store: {
+      get: (botId) => (states.get(botId) ?? { runs: [] }) as never,
+      update: (botId, change) => {
+        const { state, result } = change((states.get(botId) ?? { runs: [] }) as never)
+        states.set(botId, state)
+        return result
+      }
+    },
+    newChats: async () => [{ title: null, lines: [{ by: 'owner', text: 'remember this' }] }],
+    busy: () => false,
+    memory: { change: async () => ({}) as never, history: async () => [] },
+    fs: { readText: async () => '', statFile: async () => null } as never,
+    memoryFiles: async () => [],
+    homeFolder: (bot) => `/homes/${bot.id}`,
+    sessions: {
+      startConversation: async (_bot, input) => {
+        live++
+        peak = Math.max(peak, live)
+        input.beforeDelivery?.()
+        return { sessionId: input.sessionId!, clientMessageId: 'm', fingerprint: 'f' }
+      },
+      release: async () => {}
+    },
+    watchTurns: async () => ({
+      next: (send) =>
+        new Promise<BotTurnEnd>((resolve) =>
+          ends.set(send.sessionId, (end) => {
+            live--
+            resolve(end)
+          })
+        ),
+      dispose: () => {}
+    }),
+    stopTurn: async () => {},
+    turnRunning: () => false,
+    noteTidied: () => {},
+    turnOff: async () => {},
+    power: {
+      settled: () => true,
+      checkFullWake: async () => true,
+      suspends: () => 0,
+      epoch: () => 0,
+      awakeNow: () => 0,
+      wallNow: () => 0,
+      holdAwake: () => () => {}
+    },
+    now: () => NIGHT
+  }
+  return { bots, states, ends, deps, peak: () => peak }
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+it('runs a night of due tidy-ups a few at a time, and every one ends (#52673)', async () => {
+  const { bots, states, ends, deps, peak } = rig(5)
+  const runner = new BotTidyUpRunner(deps)
+  await runner.tick()
+  for (let finished = 0; finished < bots.length;) {
+    await settle()
+    const turns = [...ends.entries()]
+    expect(turns.length).toBeLessThanOrEqual(TIDY_UP_CONCURRENCY)
+    for (const [sessionId, end] of turns) {
+      ends.delete(sessionId)
+      end({ outcome: 'failure', message: '' })
+      finished++
+    }
+  }
+  await settle()
+  expect(peak()).toBe(TIDY_UP_CONCURRENCY)
+  for (const bot of bots) {
+    const runs = tidyUpState(states.get(bot.id) ?? {}).runs
+    expect(runs).toHaveLength(1)
+    expect(runs[0].endedAt).toBeDefined()
+  }
+})

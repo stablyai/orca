@@ -39,16 +39,20 @@ import { memoryFitsOps, TIDY_UP_OPS_PILOT_FILE } from './bot-memory-ops-pilot'
 import { tidyUpFormat } from './bot-memory-tidy-up-format'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
 import { salvageCandidateTest } from './bot-memory-salvage'
+import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 
 type Failed = { error: string; alerted: boolean; asleep?: boolean }
 type Ended = Failed | { through: number }
 const TIDY_UP_ASLEEP: Failed = { error: TIDY_UP_FAILURES.asleep, alerted: false, asleep: true }
+/** Tidy-ups running at once across bots; the rest wait their turn before their time limit starts. */
+export const TIDY_UP_CONCURRENCY = 2
 
 export class BotTidyUpRunner {
   /** Bots with a tidy-up running in this process. */
   private readonly running = new Set<string>()
   /** Runs this process started; only a recorded run outside it was cut off by a restart. */
   private readonly ownSessions = new Set<string>()
+  private readonly slots = new PrioritySemaphore(TIDY_UP_CONCURRENCY)
   private ticking = false
   private checkedAbandoned = false
 
@@ -160,7 +164,18 @@ export class BotTidyUpRunner {
     let historyRows: BotMemoryHistoryRow[] = []
     let startedAt = this.deps.now()
     let chatCount = 0
+    let releaseSlot: (() => void) | undefined
     try {
+      // Tidy now goes ahead of scheduled runs still waiting.
+      releaseSlot = await this.slots.acquire(by === 'now' ? 0 : 1)
+      // A wait for a slot may outlast what made the run due.
+      if (
+        by === 'scheduled' &&
+        !this.scheduledMayStart(this.current(bot), this.deps.now(), sessionId)
+      ) {
+        return
+      }
+      startedAt = this.deps.now()
       const at = tidyUpState(this.deps.store.get(bot.id))
       const readFrom = at.through ?? at.firstFrom ?? startedAt - TIDY_UP_FIRST_LOOKBACK_MS
       // Before any run applied, where reading starts is kept first, so a run that fails, can't
@@ -290,6 +305,7 @@ export class BotTidyUpRunner {
       }
       this.running.delete(bot.id)
       this.ownSessions.delete(sessionId)
+      releaseSlot?.()
     }
     const runs = tidyUpRunsSinceOn(tidyUpState(this.deps.store.get(bot.id)), this.current(bot))
     if (
