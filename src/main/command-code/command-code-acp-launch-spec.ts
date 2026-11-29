@@ -2,6 +2,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import type { AcpAccountBinding } from '../acp/launch/acp-account-binding'
+import { agentSessionAccountHomePath } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { GENERIC_ACP_DIALECT } from '../acp/acp-dialects/acp-dialect'
 import { deliverCommandCodeInstructions } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
@@ -23,7 +24,18 @@ const COMMAND_CODE_ACCOUNT: AcpAccountBinding = {
     variable: 'HOME',
     path: join(launchEnv.HOME?.trim() || launchEnv.USERPROFILE?.trim() || homedir(), '.commandcode')
   }),
-  environment: (_home, env) => env
+  // Nothing in the environment names this folder, so a home that moved would reopen the chat
+  // against another store: refuse rather than silently open a different one.
+  environment: (home, env) => {
+    const pinned = agentSessionAccountHomePath(home)
+    const current = join(env.HOME?.trim() || env.USERPROFILE?.trim() || homedir(), '.commandcode')
+    if (pinned !== current) {
+      throw new Error(
+        `this chat reads ${pinned ?? 'no account'}; this launch would read ${current}`
+      )
+    }
+    return env
+  }
 }
 
 export const COMMAND_CODE_LAUNCH_SPEC: AcpLaunchSpec = {

@@ -81,6 +81,21 @@ export async function writeFolderContextFile(
   )
 }
 
+/** A link would silently leave the agent without its rules, so a launch that cannot write through
+ *  one is refused instead. */
+export async function assertFolderContextFileWritable(
+  cwd: string,
+  path: string,
+  agentName: string
+): Promise<void> {
+  const info = await lstat(join(await realpath(cwd).catch(() => cwd), path)).catch(() => null)
+  if (info?.isSymbolicLink()) {
+    throw new Error(
+      `${agentName} takes its instructions from ${path}, which is a link: Orca will not write through it`
+    )
+  }
+}
+
 /** Takes Orca's text back out of `cwd`'s `path`: deletes a file Orca wrote for `agentName`, or
  *  removes only Orca's block from a file the user wrote. A symlink, or a file that cannot be
  *  read as UTF-8, stays. */

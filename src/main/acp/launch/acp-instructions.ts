@@ -10,7 +10,11 @@ import type { AcpLaunchSpec } from './acp-launch-contract'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import { placeCursorOpeningRule } from '../../cursor/cursor-opening-rule'
-import { removeFolderContextFile, writeFolderContextFile } from './acp-folder-context-file'
+import {
+  assertFolderContextFileWritable,
+  removeFolderContextFile,
+  writeFolderContextFile
+} from './acp-folder-context-file'
 import { clearEarlierRunsOnce } from './acp-instructions-earlier-runs'
 import {
   openCodeSourceConfigDirectory,
@@ -235,6 +239,8 @@ export const deliverCodeBuddyInstructions = givenEachStart(async ({ text, cwd })
 // Command Code rebuilds them from the folder's AGENTS.md at every start, reopens included (checked
 // on 1.93.5), and reads no other instructions file from a project.
 export const deliverCommandCodeInstructions = givenEachStart(async ({ text, cwd }) => {
+  // Its only instructions file: a link there would run the bot without its standing rules.
+  await assertFolderContextFileWritable(cwd, 'AGENTS.md', 'Command Code')
   await writeFolderContextFile(cwd, 'AGENTS.md', 'Command Code', text)
   return {}
 })

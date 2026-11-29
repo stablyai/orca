@@ -1,3 +1,6 @@
+import { mkdtemp, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ACP_LAUNCH_SPECS, acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
 import { STRUCTURED_AGENT_RUNTIME_METADATA } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
@@ -43,6 +46,37 @@ describe('Command Code registration', () => {
       'auto',
       'full-access'
     ])
+  })
+
+  it('refuses to open a chat when the home it reads has moved', async () => {
+    const spec = acpLaunchSpecFor('command-code')
+    const launchEnv = { HOME: '/home/someone' }
+    const home = await spec?.account.resolve({ launchEnv, stateDirectory: '/state' })
+
+    expect(spec?.account.environment(home!, launchEnv)).toBe(launchEnv)
+    // A moved home would reopen the chat against another store, so the launch stops instead.
+    expect(() => spec?.account.environment(home!, { HOME: '/home/elsewhere' })).toThrow(
+      /would read/
+    )
+  })
+
+  it('refuses a folder whose only instructions file is a link', async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'command-code-rules-'))
+    await writeFile(join(cwd, 'rules.md'), 'the user rules')
+    await symlink(join(cwd, 'rules.md'), join(cwd, 'AGENTS.md'))
+    const deliver = acpLaunchSpecFor('command-code')?.instructions?.launch
+
+    await expect(
+      deliver?.({
+        text: 'the bot rules',
+        cwd,
+        env: {},
+        version: '1.93.5',
+        file: async () => join(cwd, 'unused'),
+        folder: async () => cwd,
+        emptyFolder: async () => cwd
+      })
+    ).rejects.toThrow(/link/)
   })
 
   it('pins its account home and resumes by the session id its ACP reopens', async () => {
