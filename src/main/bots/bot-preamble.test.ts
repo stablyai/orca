@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { botRulesSections } from './bot-preamble'
 
 const PROMISE_RULE =
-  "- Don't promise a later update unless something will wake you to deliver it (a worker that reports here, or a wait); otherwise finish now or say what's blocking."
+  "- Promise a later update only if something will wake you to send it (a worker's report or a wait); otherwise finish now or say what's blocking."
 
 describe('bot rules', () => {
   it('puts the promised-work rule right after the wait rule', () => {
