@@ -128,6 +128,9 @@ const createCommonRows = () => {
       handoverRecorded: value,
       queuedMessageId: value,
       origin: value,
+      usageLimitContinuation: z
+        .object({ turnItemId: value, resetsAt: value, resetFromSwitch: value })
+        .optional(),
       source: z.object({ kind: value }).optional(),
       options: legacyOptions
     }),

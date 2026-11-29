@@ -287,7 +287,14 @@ const ROW_CONTENT_CHECK_BY_KIND: Record<
         typeof record.clientMessageId === 'string' &&
           record.clientMessageId.length > 0 &&
           typeof record.payloadFingerprint === 'string' &&
-          isPlainObject(record.providerHandle)
+          isPlainObject(record.providerHandle) &&
+          (record.usageLimitContinuation === undefined ||
+            (isPlainObject(record.usageLimitContinuation) &&
+              typeof record.usageLimitContinuation.turnItemId === 'string' &&
+              record.usageLimitContinuation.turnItemId.length > 0 &&
+              typeof record.usageLimitContinuation.resetsAt === 'number' &&
+              Number.isFinite(record.usageLimitContinuation.resetsAt) &&
+              record.usageLimitContinuation.resetFromSwitch === true))
       ),
       readAgentJournalMessageBody(record.body)
     ),
