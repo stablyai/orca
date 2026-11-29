@@ -3,6 +3,7 @@ import type {
   ConnectorAnswer
 } from '../../shared/connectors/connector-cloud-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
+import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { nameLinkedPlace } from './external-conversation-place'
 import { isBotAgent } from '../../shared/bot-types'
 import {
@@ -142,6 +143,11 @@ export class ExternalConversationSeam {
       (conversationOwnsTurn(linked.link, this.turnFacts(chats)) ||
         this.deps.slackMirror?.()?.turnPosted(sessionId))
     )
+  }
+
+  /** The conversation a chat is linked to; null when none. */
+  linkedConversation(sessionId: string): ExternalConversationLink | null {
+    return findLinkForSession(this.deps.store, sessionId)?.link ?? null
   }
 
   private turnFacts(chats: ConversationChatHost | undefined) {

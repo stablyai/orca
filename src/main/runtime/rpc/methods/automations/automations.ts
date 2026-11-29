@@ -15,8 +15,11 @@ import { recordAutomationSavedCard } from '../../../automation-saved-card'
 import { deleteAutomationRecordingCancelledWait } from '../../../../bots/bot-wait-cancel'
 import { LOOK_AROUND_REFUSAL } from '../../../../bots/bot-look-around-policy'
 import { automationForClient, readsGoogleRules } from '../../google-rules-for-client'
-import { callerAnswersThread, targetInCallerChat } from './runs-in-caller-chat'
-import type { Automation } from '../../../../../shared/automations/automation-definition'
+import { callerConversation, targetInCallerChat } from './runs-in-caller-chat'
+import type {
+  Automation,
+  AutomationBotTarget
+} from '../../../../../shared/automations/automation-definition'
 import { onceClaimed } from '../../../../../shared/automation-once'
 
 function mutationOwner(
@@ -61,28 +64,35 @@ function firedWaits(
   }
 }
 
-/** A saved wait that posts a new top-level channel message though the turn that made it answers a
- *  thread, so the CLI can warn. Only read after the save: a failed read never fails it. */
-async function postsBesideCallerThread(
+/** The Slack channel thread the caller's turn answers, when a wait it makes will post a new
+ *  top-level channel message instead, so the CLI can warn. Read when targetInCallerChat would have,
+ *  before the save; one it already judged (`moved`) needs no second read, and a failed read is none. */
+async function callerSlackThreadMissed(
   runtime: RpcContext['runtime'],
   caller: string | undefined,
-  automation: Automation
-): Promise<boolean> {
-  const target = automation.bot
+  once: boolean,
+  target: AutomationBotTarget | undefined,
+  moved: boolean
+): Promise<{ place?: string } | undefined> {
   if (
     !caller ||
-    !automation.once ||
+    !once ||
+    moved ||
     !target ||
-    target.chat?.toConversation ||
     typeof target.resultsTo !== 'object' ||
     !('channel' in target.resultsTo)
   ) {
-    return false
+    return undefined
   }
   try {
-    return await callerAnswersThread(runtime, caller, target.botId)
+    const link = await callerConversation(runtime, caller, target.botId)
+    return link?.source === 'slack' && !link.opener?.dm
+      ? link.place
+        ? { place: link.place }
+        : {}
+      : undefined
   } catch {
-    return false
+    return undefined
   }
 }
 
@@ -140,6 +150,13 @@ export const AUTOMATION_METHODS = [
         params.bot && (runsInDefault || (waitInCallerChat && params.once))
           ? await targetInCallerChat(context.runtime, caller, params.bot, Boolean(params.once))
           : params.bot
+      const missedThread = await callerSlackThreadMissed(
+        context.runtime,
+        caller,
+        Boolean(params.once),
+        bot,
+        bot !== params.bot
+      )
       const { plugin } = context
       const input = { ...params, bot }
       const automation = plugin
@@ -152,10 +169,9 @@ export const AUTOMATION_METHODS = [
           )
         : await context.runtime.createAutomation(input)
       recordAutomationSavedCard(caller, 'created', automation)
-      const missesThread = await postsBesideCallerThread(context.runtime, caller, automation)
       return {
         automation: automationForClient(automation, context),
-        ...(missesThread ? { callerAnswersThread: true as const } : {})
+        ...(missedThread ? { callerSlackThread: missedThread } : {})
       }
     }
   }),

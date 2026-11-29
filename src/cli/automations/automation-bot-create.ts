@@ -38,6 +38,7 @@ import { getTimezoneFlags } from './automation-timezone-flag'
 import { legacyPlaceOf } from '../../shared/connector-place-names'
 import { callerChat } from './automation-caller-chat'
 import { automationItemFlag, linkAutomationToItem } from './automation-item-link'
+import type { CallerSlackThread } from './automation-results-to'
 import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
 import type { AutomationOnce } from '../../shared/automation-once'
 
@@ -307,25 +308,25 @@ export async function createBotAutomation(
     throw new RuntimeClientError('invalid_argument', refusal)
   }
   const item = await automationItemFlag(client, flags, bot.id)
-  const saved = await client.call<{ automation: Automation; callerAnswersThread?: true }>(
-    'automation.create',
-    {
-      name: getRequiredStringFlag(flags, 'name'),
-      prompt: getPromptFlag(flags),
-      precheck: getPrecheckFlag(flags),
-      agentId: botAutomationSetup(target, bot).agent,
-      bot: target,
-      workspaceMode: 'existing',
-      ...getTimezoneFlags(flags),
-      enabled: getEnabledFlag(flags),
-      missedRunGraceMinutes: getOptionalPositiveIntegerFlag(flags, 'missed-run-grace-minutes'),
-      ...schedule,
-      ...(on?.length ? { on } : {}),
-      ...(once ? { once } : {}),
-      ...callerChat(),
-      ...(flags.has('runs-in') ? {} : { runsInDefault: true })
-    }
-  )
+  const saved = await client.call<{
+    automation: Automation
+    callerSlackThread?: CallerSlackThread
+  }>('automation.create', {
+    name: getRequiredStringFlag(flags, 'name'),
+    prompt: getPromptFlag(flags),
+    precheck: getPrecheckFlag(flags),
+    agentId: botAutomationSetup(target, bot).agent,
+    bot: target,
+    workspaceMode: 'existing',
+    ...getTimezoneFlags(flags),
+    enabled: getEnabledFlag(flags),
+    missedRunGraceMinutes: getOptionalPositiveIntegerFlag(flags, 'missed-run-grace-minutes'),
+    ...schedule,
+    ...(on?.length ? { on } : {}),
+    ...(once ? { once } : {}),
+    ...callerChat(),
+    ...(flags.has('runs-in') ? {} : { runsInDefault: true })
+  })
   if (item !== undefined) {
     await linkAutomationToItem(client, item, saved.result.automation.id)
   }

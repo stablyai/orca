@@ -10,6 +10,9 @@ import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle
 type ResultsTarget = Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo'>
 type ResultsPlace = Extract<AutomationBotTarget['resultsTo'], object>
 
+/** What the host says of the caller's turn when a wait it made posts outside that turn's thread. */
+export type CallerSlackThread = { place?: string }
+
 /** A channel by its #name where Orca saved one, else by its id. */
 function channelName(place: ResultsPlace): string {
   const name = botResultsPlace(place)
@@ -22,52 +25,58 @@ function placeText(place: ResultsPlace): string {
     : `Linear issue ${botResultsPlace(place)} (a comment)`
 }
 
-function chatText(target: ResultsTarget, caller: string | undefined): string {
-  if (target.runsIn !== 'chat' || !target.chat) {
-    return "the bot's Chat"
-  }
-  return target.chat.sessionId === caller ? 'this chat' : 'the chat it runs in'
+/** Where a result for a closed chat goes instead: the bot's Chat when Orca chose the chat. */
+function closedChatText(chat: NonNullable<AutomationBotTarget['chat']>): string {
+  return chat.homeIfGone
+    ? "; if that chat is closed, the bot's Chat"
+    : '; if that chat is closed, the run fails'
 }
 
-/** `results to: ...`: a wait made answering a thread answers there, and a named place gets a copy. */
+/** `results to: ...`: a wait made answering a conversation answers there, and a named place gets a copy. */
 export function formatAutomationResultsTo(
   target: ResultsTarget,
   caller: string | undefined = readInjectedAgentSessionId()
 ): string {
-  const { resultsTo } = target
-  if (target.runsIn === 'chat' && target.chat?.toConversation) {
-    const chat = target.chat.sessionId === caller ? 'this chat' : 'that chat'
+  const { resultsTo, chat } = target
+  const inChat = target.runsIn === 'chat' ? chat : undefined
+  const thisChat = inChat?.sessionId === caller ? 'this chat' : 'that chat'
+  if (inChat?.toConversation) {
     const copy = typeof resultsTo === 'object' ? `, and a copy to ${placeText(resultsTo)}` : ''
-    return `results to: the thread ${chat} is replying in${copy}`
+    return `results to: the conversation ${thisChat} is replying in${copy}${closedChatText(inChat)}`
   }
   if (typeof resultsTo === 'object') {
     return `results to: ${placeText(resultsTo)}`
   }
   if (resultsTo === 'thread') {
-    return "results to: each event's thread, pull request or issue (a reply)"
+    return "results to: each event's thread, pull request or issue (a reply); its run's conversation when the event has none"
   }
   if (resultsTo === 'none') {
     return "results to: none (it stays in the run's conversation)"
   }
-  return `results to: ${chatText(target, caller)}`
+  if (!inChat) {
+    return "results to: the bot's Chat"
+  }
+  return `results to: ${thisChat === 'this chat' ? 'this chat' : 'the chat it runs in'}${closedChatText(inChat)}`
 }
 
-/** Said when a wait made while replying in a thread posts a new top-level channel message instead.
- *  The host reports the thread only after the save, which it never changes. */
+/** Said when a wait made while replying in a Slack channel thread posts a new top-level channel
+ *  message instead. The host judges the thread before the save, which it never changes. */
 export function threadMissWarning(
   automation: Automation,
-  callerAnswersThread: boolean
+  thread: CallerSlackThread | undefined
 ): string | null {
   const target = automation.bot
   if (
-    !callerAnswersThread ||
-    !automation.once ||
+    !thread ||
     !target ||
-    target.chat?.toConversation ||
     typeof target.resultsTo !== 'object' ||
     !('channel' in target.resultsTo)
   ) {
     return null
   }
-  return `Warning: this posts a new top-level message in ${channelName(target.resultsTo)} instead of replying in the thread. To answer in the thread, remove it (orca automations remove ${automation.id}) and create it again without --runs-in and --results-to.`
+  const where = thread.place ? `the Slack thread in ${thread.place}` : 'the Slack thread'
+  const flags = target.agentSetup
+    ? ' and without --agent, --model and --effort (a reply in this chat runs on its agent)'
+    : ''
+  return `Warning: this posts a new top-level message in ${channelName(target.resultsTo)} instead of replying in ${where}. To answer in the thread, remove it (orca automations remove ${automation.id}) and create it again without --runs-in and --results-to${flags}.`
 }
