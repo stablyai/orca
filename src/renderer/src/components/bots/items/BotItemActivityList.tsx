@@ -333,12 +333,15 @@ export function BotItemActivityList({
                   <EventBody event={entry.event} item={item} />
                 )}
               </div>
-              <NativeChatMessageTimestamp
-                timestamp={entry.at}
-                // A narrow list (under 320px: a pane of about 340px) puts the time under the line, so
-                // dates don't squeeze it.
-                className="shrink-0 text-2xs text-muted-foreground @max-[320px]/item-activity:basis-full @max-[320px]/item-activity:pl-7"
-              />
+              {/* A narrow list (under 320px: a pane of about 340px) puts the time under the line, so
+                  dates don't squeeze it. The wrapper takes the full row, so the time's hover area and
+                  tooltip stay on the date itself. */}
+              <span className="flex shrink-0 @max-[320px]/item-activity:basis-full @max-[320px]/item-activity:pl-7">
+                <NativeChatMessageTimestamp
+                  timestamp={entry.at}
+                  className="text-2xs text-muted-foreground"
+                />
+              </span>
             </div>
           )
         })}
