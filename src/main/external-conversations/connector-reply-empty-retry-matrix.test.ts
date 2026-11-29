@@ -16,7 +16,8 @@ import {
   admit,
   asked,
   start,
-  stampOf
+  stampOf,
+  submissionOf
 } from './connector-reply-matrix.test-fixture'
 
 // The empty-turn retry over the restart matrix's real journal, fill and recovery.
@@ -141,6 +142,23 @@ describe('an empty turn is asked once more, from its live end only', () => {
     p.show([p.message('m1'), p.message('m2'), ...p.turn('item:t1', 'm1', 'completed')])
     await p.fillTurn({ ...ended, stamps: both, earlierProse: 'Done.', ...end('m1') })
     expect([asks.length, p.outcomes().d2?.prose]).toEqual([0, 'Done.'])
+  })
+
+  it('gives a request steered into a still-empty retry the retry’s one no-answer line', async () => {
+    const p = asking('accepted')
+    admit(p.db, 'm1', asked('d1'))
+    p.show([p.message('m1'), tool('item:t1', 40), ...p.turn('item:t1', 'm1', 'completed')])
+    await liveEnd(p, 'item:t1', 'm1', false)
+    admit(p.db, 'r1', asks[0]!)
+    admit(p.db, 'm2', asked('d2'))
+    const said = p.turn('item:t2', 'r1', 'completed', 'Earlier words.')
+    p.show(
+      [...p.items(), p.message('r1'), p.message('m2'), said[0]!, tool('item:t2', 60), said[1]!],
+      [submissionOf('m2', { answeredInTurn: { via: 'steer', turnItemId: 'item:t2' } })]
+    )
+    await p.recovery.boot()
+    const same = { outcome: 'no_answer', head: 'd1' }
+    expect(p.outcomes()).toEqual({ d1: same, d2: same })
   })
 
   it('closes under one answer when the ask is refused, with words from before its tool', async () => {

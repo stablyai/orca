@@ -150,12 +150,16 @@ export function conversationReplyFill(
     if (await retry?.hold(turn, own)) {
       return { covered, paused: false }
     }
+    const conversationOf = (row: JournalConnectorReplyRow) =>
+      JSON.stringify([row.account, row.conversation])
     // No retry asks again: words before the last tool answer, except where the chat posted its own,
-    // and never for a row already retried: an empty retry closes with the no-answer line.
+    // and never in a conversation with a row already retried: an empty retry closes with the
+    // no-answer line, and a request that joined its turn shares that one answer.
+    const retried = new Set(rows.filter((row) => row.emptyRetried === true).map(conversationOf))
     const answeredIn = (row: JournalConnectorReplyRow): EndedTurnReplies =>
       turn.prose ||
       !turn.earlierProse ||
-      row.emptyRetried === true ||
+      retried.has(conversationOf(row)) ||
       retry?.posted(turn, row.conversation.externalId)
         ? turn
         : { ...turn, prose: turn.earlierProse }
@@ -166,10 +170,10 @@ export function conversationReplyFill(
       const answered = answeredIn(row)
       return answered.bot && answered.outcome === 'success' && isQuietBotResult(answered.prose)
     }
-    const filling = new Set(own.map((row) => JSON.stringify([row.account, row.conversation])))
+    const filling = new Set(own.map(conversationOf))
     const silencedWhole = new Map<string, boolean>()
     for (const row of rows) {
-      const conversation = JSON.stringify([row.account, row.conversation])
+      const conversation = conversationOf(row)
       if (!filling.has(conversation) || silencedWhole.has(conversation) || !quietIn(row)) {
         continue
       }
@@ -182,7 +186,7 @@ export function conversationReplyFill(
     }
     const fills: JournalConnectorReplyFill[] = []
     for (const row of own) {
-      const conversation = JSON.stringify([row.account, row.conversation])
+      const conversation = conversationOf(row)
       const { outcome, prose } = connectorReplyTurnOutcome({
         ...answeredIn(row),
         silencedWhole: silencedWhole.get(conversation) === true
