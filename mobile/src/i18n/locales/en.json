@@ -3570,7 +3570,8 @@
       "defaultMarker": "Default",
       "notReportedMarker": "Not reported",
       "moreModels": "More models",
-      "fewerModels": "Fewer models"
+      "fewerModels": "Fewer models",
+      "permissionModesNeedNewerOrca": "Every chat here uses the same permissions. Choosing a mode per chat needs a newer version."
     },
     "stopButton": {
       "stoppingState": "Stopping…",
@@ -4669,7 +4670,8 @@
       "cancelGeneration": "Cancel commit message generation",
       "generateMessage": "Generate commit message with AI",
       "reconnectingToComputer": "Reconnecting…",
-      "noChanges": "No changes"
+      "noChanges": "No changes",
+      "stageAllNeedsNewerOrca": "Staging all changes needs a newer version. Nothing was staged."
     },
     "fileRows": {
       "bothModified": "Both modified",
@@ -5567,6 +5569,10 @@
       "createToken": "Create an API token",
       "failed": "Connection failed",
       "serverNeedsUpdate": "This server needs an Orca update first. Connect Jira in Orca desktop instead."
+    },
+    "github": {
+      "needsNewerOrca": "Editing GitHub items needs a newer version.",
+      "repositoryServer": "the server running this repository"
     }
   },
   "terminal": {
@@ -5942,7 +5948,8 @@
       "membersHere": "{{names}} are here.",
       "starting": "Starting…",
       "peerReadReplyFrom": "{{reader}} read the reply from {{peer}}",
-      "stopValue": "Stop {{value0}}"
+      "stopValue": "Stop {{value0}}",
+      "peerNeedsNewerOrca": "Adding its bots to a group needs a newer version."
     },
     "templates": {
       "title": "Bot templates",
