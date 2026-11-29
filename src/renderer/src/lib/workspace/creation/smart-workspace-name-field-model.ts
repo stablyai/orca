@@ -11,8 +11,10 @@ import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type {
   SmartNameMode,
+  SmartWorkspaceGiteaItem,
   SmartWorkspaceSourceRow
 } from '../../../../../shared/new-workspace/smart-workspace-source-results'
+import type { WorkspaceSourceSelectionKind } from '../../../../../shared/new-workspace/workspace-source'
 
 export type RepoOption = ReturnType<typeof useAppStore.getState>['repos'][number]
 
@@ -35,6 +37,8 @@ export type SmartWorkspaceNameFieldProps = {
   ) => void
   /** Optional; when omitted, GitLab paste-URL detection is silently skipped. */
   onGitLabItemSelect?: (item: GitLabWorkItem) => void
+  /** Optional; when omitted, the Gitea source tab is hidden. */
+  onGiteaItemSelect?: (item: SmartWorkspaceGiteaItem) => void
   onBranchSelect: (refName: string, localBranchName: string) => void
   onLinearIssueSelect: (issue: LinearIssue) => void
   onJiraIssueSelect?: (
@@ -79,7 +83,7 @@ export type SmartWorkspaceNameFieldProps = {
 }
 
 export type SmartWorkspaceNameSelection = {
-  kind: 'github-pr' | 'github-issue' | 'gitlab-mr' | 'gitlab-issue' | 'branch' | 'linear' | 'jira'
+  kind: WorkspaceSourceSelectionKind
   label: string
   url?: string
 }
@@ -132,6 +136,7 @@ export type WorkItemSourceSearchProps = Pick<
   /** Smart mode lists branches before anything is typed. */
   listsBranches?: boolean
   gitlabEnabled?: boolean
+  giteaEnabled?: boolean
   typedTextEnabled?: boolean
   defaultLinearWorkspaceId?: string
 }

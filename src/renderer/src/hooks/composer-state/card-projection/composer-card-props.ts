@@ -157,6 +157,7 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     onSmartNameModeChange: setSmartNameMode,
     onSmartLinearIssueSelect: handleSmartLinearIssueSelect,
     onSmartJiraIssueSelect: handleSmartJiraIssueSelect,
+    onSmartGiteaItemSelect: handleSmartGiteaItemSelect,
     onOpenJiraSettings: handleOpenJiraSettings,
     smartNameGitHubSourceContext: selectedRepoGitHubSourceContext,
     smartNameJiraSourceContext,

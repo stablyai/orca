@@ -12,7 +12,10 @@ import type { ProjectHostSetupOption } from '@/lib/workspace/creation/project-ho
 import type { SetupConfig } from '../../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import type { WorkspaceCreateErrorDisplay } from '@/lib/workspace/creation/workspace-create-error-format'
-import type { SmartNameMode } from '../../../../../shared/new-workspace/smart-workspace-source-results'
+import type {
+  SmartNameMode,
+  SmartWorkspaceGiteaItem
+} from '../../../../../shared/new-workspace/smart-workspace-source-results'
 
 import type {
   SmartWorkspaceNameFieldProps,
@@ -133,6 +136,7 @@ export type NewWorkspaceComposerCardProps = {
   activeFolderWorkspaceId?: string | null
   onSmartGitHubItemSelect: SmartWorkspaceNameFieldProps['onGitHubItemSelect']
   onSmartGitLabItemSelect: (item: GitLabWorkItem) => void
+  onSmartGiteaItemSelect?: (item: SmartWorkspaceGiteaItem) => void
   onSmartBranchSelect: (refName: string, localBranchName: string) => void
   onSmartNameModeChange?: (mode: SmartNameMode) => void
   smartNameMode?: SmartNameMode

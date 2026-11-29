@@ -65,7 +65,7 @@ export function registerGiteaHandlers(store: Store, ipc: IpcHandleRegistrar = ip
 
   ipc.handle('gitea:listWorkItems', async (_event, args: RepoScoped<typeof GiteaWorkItemsList>) => {
     const { target, params } = parseGiteaRepoArgs(GiteaWorkItemsList, args, store)
-    return listGiteaWorkItems(target, params.filter, params.limit, params.kind)
+    return listGiteaWorkItems(target, params.filter, params.limit, params.kind, params.query)
   })
 
   ipc.handle('gitea:issue', async (_event, args: RepoScoped<typeof GiteaIssueByNumber>) => {

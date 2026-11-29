@@ -22,6 +22,7 @@ type NewWorkspaceComposerNameSectionProps = Pick<
   | 'pendingEmojiShortcodes'
   | 'onSmartGitHubItemSelect'
   | 'onSmartGitLabItemSelect'
+  | 'onSmartGiteaItemSelect'
   | 'onSmartBranchSelect'
   | 'onSmartLinearIssueSelect'
   | 'onSmartJiraIssueSelect'
@@ -68,6 +69,7 @@ export function NewWorkspaceComposerNameSection({
   pendingEmojiShortcodes,
   onSmartGitHubItemSelect,
   onSmartGitLabItemSelect,
+  onSmartGiteaItemSelect,
   onSmartBranchSelect,
   onSmartLinearIssueSelect,
   onSmartJiraIssueSelect,
@@ -157,6 +159,7 @@ export function NewWorkspaceComposerNameSection({
         pendingEmojiShortcodes={pendingEmojiShortcodes}
         onGitHubItemSelect={onSmartGitHubItemSelect}
         onGitLabItemSelect={onSmartGitLabItemSelect}
+        onGiteaItemSelect={onSmartGiteaItemSelect}
         onBranchSelect={onSmartBranchSelect}
         onLinearIssueSelect={onSmartLinearIssueSelect}
         onJiraIssueSelect={onSmartJiraIssueSelect}

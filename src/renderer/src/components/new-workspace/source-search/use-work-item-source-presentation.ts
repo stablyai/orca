@@ -24,6 +24,7 @@ import {
 import type { useWorkItemSourceFoundation } from './use-work-item-source-foundation'
 
 type Foundation = ReturnType<typeof useWorkItemSourceFoundation>
+const NO_GITEA_ITEMS: SmartWorkspaceGiteaItem[] = []
 
 function isTypedTextSourceRow(row: RowEntry): boolean {
   return row.kind === 'use-name' || row.kind === 'create-branch'
@@ -36,6 +37,7 @@ export function useWorkItemSourcePresentation(
     linearUrlIntent?: ReturnType<typeof parseBoundedSmartWorkspaceLinearIssueUrlIntent>
     linearUrlIntentOwnsInput?: boolean
     linearQuery?: string
+    gitea?: { items: SmartWorkspaceGiteaItem[]; loading: boolean }
   }
 ) {
   const excludedBranchNames = options?.excludedBranchNames
@@ -66,6 +68,8 @@ export function useWorkItemSourcePresentation(
     linearUrlLoadingFeedbackQuery,
     settledLinearUrlQuery
   } = foundation
+  const giteaItems = options?.gitea?.items ?? NO_GITEA_ITEMS
+  const giteaLoading = options?.gitea?.loading ?? false
   const linearUrlIntent =
     options?.linearUrlIntent ?? parseBoundedSmartWorkspaceLinearIssueUrlIntent(value)
   const linearUrlIntentOwnsInput =
@@ -130,6 +134,7 @@ export function useWorkItemSourcePresentation(
         value,
         debouncedQuery
       }),
+      giteaItems: getVisibleHeldProviderResults({ items: giteaItems, value, debouncedQuery }),
       jiraIntent: jiraSource.intent,
       jiraIssue: jiraSource.issue,
       jiraIssues: getVisibleHeldProviderResults({
@@ -172,6 +177,7 @@ export function useWorkItemSourcePresentation(
     gitlabItems,
     gitlabUrlIntent,
     jiraSource.accountChoices,
+    giteaItems,
     jiraSource.intent,
     jiraSource.issue,
     jiraIssues,
