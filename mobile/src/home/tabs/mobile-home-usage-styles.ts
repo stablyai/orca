@@ -42,6 +42,8 @@ export const mobileHomeUsageStylesSheet = themedStyleSheet((colors) => ({
     overflow: 'hidden'
   },
   fill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: radii.pill },
+  // A full-width bar under a row's text; `track` alone flexes along a row.
+  systemTrack: { flex: 0, marginTop: 8 },
   meterValue: {
     minWidth: 40,
     fontSize: 13,

@@ -265,6 +265,7 @@ export function MobileHomeScreen() {
                     accountsByHost={data.accountsByHost}
                     stats={data.stats}
                     bottomInset={contentBottom}
+                    active={id === tab && data.homeFocused}
                     onOpenAccounts={openMobileAccounts}
                   />
                 ) : (

@@ -254,6 +254,8 @@ export const EXECUTION_HOST_METHODS = [
   'ssh.listRemovedTargetLabels',
   'ssh.listTargetSummaries',
   'ssh.listTargets',
+  // CPU, memory, disk and battery of the machine the call reaches.
+  'stats.system',
   // A targeted status is the server's own, so a server workspace gates on what that server supports.
   'status.get',
   'session.readTerminalScrollback',
