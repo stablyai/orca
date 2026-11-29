@@ -3,6 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { MAX_LEGACY_IMPORT_RETAINED_BYTES } from '../native-chat/agent-session-journal/history-import/journal-transcript-import-limits'
+import {
+  adoptionChecksFolder,
+  resolveAdoptedTranscriptFolder
+} from '../native-chat/agent-session-journal/history-import/adopted-transcript-source'
 import { JCODE_SESSION_HISTORY } from './jcode-session-history'
 import { JCODE_TRANSCRIPT_IMPORT } from './jcode-transcript-import'
 import { JCODE_LAUNCH_SPEC } from './jcode-acp-launch-spec'
@@ -59,10 +63,33 @@ describe('jcode chat transcript import', () => {
     ).toBe(join(dir, `${id}.json`))
   })
 
+  it('adopts a session saved in a workspace subfolder', async () => {
+    const subfolder = join(dir, 'packages', 'app')
+    await mkdir(subfolder, { recursive: true })
+    await writeSnapshot(id, subfolder)
+    const file = join(dir, `${id}.json`)
+    expect(
+      await find({ providerSessionId: id, store: dir, workspaceCwd: dir, launchEnv: {} })
+    ).toBe(file)
+    expect(adoptionChecksFolder('jcode')).toBe(true)
+    expect(
+      await resolveAdoptedTranscriptFolder({
+        agent: 'jcode',
+        filePath: file,
+        source: { providerSessionId: id, workspaceCwd: dir }
+      })
+    ).toBe(subfolder)
+  })
+
   it('does not adopt a session saved for another workspace, but allows an older snapshot with no cwd', async () => {
-    await writeSnapshot(id, join(dir, 'elsewhere'))
     const input = { providerSessionId: id, store: dir, workspaceCwd: dir, launchEnv: {} }
-    expect(await find(input)).toBeNull()
+    const outside = await mkdtemp(join(tmpdir(), 'jcode-other-'))
+    try {
+      await writeSnapshot(id, outside)
+      expect(await find(input)).toBeNull()
+    } finally {
+      await rm(outside, { recursive: true, force: true })
+    }
     await writeSnapshot(id, undefined)
     expect(await find(input)).toBe(join(dir, `${id}.json`))
     await writeFile(join(dir, `${id}.json`), JSON.stringify({ id }))

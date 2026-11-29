@@ -2,6 +2,7 @@ import { readFile, realpath, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { directoryTranscriptImport } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { MAX_LEGACY_IMPORT_RETAINED_BYTES } from '../native-chat/agent-session-journal/history-import/journal-transcript-import-limits'
+import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
 
 const canonical = (path: string) => realpath(path).catch(() => resolve(path))
 
@@ -33,12 +34,16 @@ export const JCODE_TRANSCRIPT_IMPORT = directoryTranscriptImport({
       if (snapshot === null || typeof snapshot !== 'object' || !('working_dir' in snapshot)) {
         return file
       }
-      // A session saved in another folder belongs to that folder's chats, not this workspace.
+      // History lists a workspace's subfolder sessions too, so only another folder is out of scope.
       const workingDir = snapshot.working_dir
       if (typeof workingDir !== 'string' || workingDir === workspaceCwd) {
         return file
       }
-      return (await canonical(workingDir)) === (await canonical(workspaceCwd)) ? file : null
+      const [savedDir, workspace] = await Promise.all([
+        canonical(workingDir),
+        canonical(workspaceCwd)
+      ])
+      return isPathInsideOrEqual(workspace, savedDir) ? file : null
     } catch (error) {
       // A missing snapshot is a normal miss. A malformed or unreadable one must reach the
       // adoption caller when it asked for strict errors, not turn into "no conversation".
