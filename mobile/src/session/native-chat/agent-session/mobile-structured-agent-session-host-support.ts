@@ -45,6 +45,7 @@ import {
 import { SKILL_DISCOVER_WORKSPACE_CAPABILITY } from '../../../../../src/shared/skills/capabilities/skill-install-capability'
 import { AGENT_SESSION_PHONE_CONTINUE_INTERRUPTED_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/lifecycle/stopping/agent-session-continue-interrupted-capability'
 import { PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/account-runtime-capabilities'
+import { TERMINAL_CLAUDE_PROMPT_SUGGESTION_RUNTIME_CAPABILITY } from '../../../../../src/shared/terminal/runtime-policy/terminal-runtime-capabilities'
 
 export type StructuredAgentSessionHostSupport = {
   /** A shared agent's host takes every send with no fence, as the desktop sends them, so a chat
@@ -112,6 +113,8 @@ export type StructuredAgentSessionHostSupport = {
   mcpServers?: boolean
   /** The host takes a phone's switch between its saved Antigravity accounts. */
   phoneProviderAccountSwitch?: boolean
+  /** The host reads Claude's suggested next prompt off a terminal pane for a terminal-driven chat. */
+  claudeTerminalPromptSuggestions?: boolean
 }
 
 export function structuredAgentSessionHostSupport(
@@ -172,6 +175,9 @@ export function structuredAgentSessionHostSupport(
     mcpServers: capabilities.includes(MCP_SERVERS_RUNTIME_CAPABILITY),
     phoneProviderAccountSwitch: capabilities.includes(
       PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY
+    ),
+    claudeTerminalPromptSuggestions: capabilities.includes(
+      TERMINAL_CLAUDE_PROMPT_SUGGESTION_RUNTIME_CAPABILITY
     )
   }
 }
