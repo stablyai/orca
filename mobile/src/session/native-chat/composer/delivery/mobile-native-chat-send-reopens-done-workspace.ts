@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import * as z from 'zod'
 import { salvagedOptional } from '../../../../../../src/shared/validation/zod-salvage'
 import { normalizeWorkspaceStatuses } from '../../../../../../src/shared/workspace/status/workspace-statuses'
@@ -102,11 +102,18 @@ type AcceptTerminalSend = Parameters<typeof useMobileNativeChatMessageSend>[0]['
 
 /** Chat messages only, as on desktop: a terminal chat's accepted chat send (picked skills included) and
  *  a structured chat's accepted message; slash commands and goal changes never reopen. */
-export function useReopenDoneWorkspaceOnChatSend(
+export function useReopenDoneWorkspaceOnChatSend<
+  Continuation extends { continueNow: () => Promise<boolean> }
+>(
   client: RpcClient | null,
   worktreeId: string,
-  acceptSend: AcceptTerminalSend
-): { acceptTerminalSend: AcceptTerminalSend; reopenAfterMessage: () => void } {
+  acceptSend: AcceptTerminalSend,
+  { continuation }: { continuation: Continuation }
+): {
+  acceptTerminalSend: AcceptTerminalSend
+  reopenAfterMessage: () => void
+  interruptedContinue: Continuation
+} {
   const reopenAfterMessage = useCallback(
     () => reopenDoneWorkspaceAfterChatSend(client, worktreeId),
     [client, worktreeId]
@@ -119,5 +126,19 @@ export function useReopenDoneWorkspaceOnChatSend(
     },
     [acceptSend, reopenAfterMessage]
   )
-  return { acceptTerminalSend, reopenAfterMessage }
+  // A Continue the host accepted resumes work, like a sent message.
+  const interruptedContinue = useMemo(
+    () => ({
+      ...continuation,
+      continueNow: () =>
+        continuation.continueNow().then((accepted) => {
+          if (accepted) {
+            reopenAfterMessage()
+          }
+          return accepted
+        })
+    }),
+    [continuation, reopenAfterMessage]
+  )
+  return { acceptTerminalSend, reopenAfterMessage, interruptedContinue }
 }

@@ -95,11 +95,9 @@ export function useMobileStructuredNativeChatSendBridge(args: {
             }
             // Saved, journal id included, in the same write as the clear, so a kill mid-send can be checked against the journal.
             const clientMessageId = structuredSessionOperationId()
-            // Picked skills travel beside the text, so only a typed command or a goal counts here.
-            const command = intent?.goal === true || isSlashCommandDraft(text)
             const inFlightId = beginMobileNativeChatInFlightSend(origin, 'structured', text, {
               clientMessageId,
-              command,
+              command: intent?.goal === true || isSlashCommandDraft(text),
               intent
             })
             const created: { clientMessageId?: string } = {}
@@ -141,7 +139,7 @@ export function useMobileStructuredNativeChatSendBridge(args: {
             settleMobileNativeChatInFlightSend(inFlightId, outcome === 'rejected' ? 'kept' : 'sent')
             if (outcome === 'rejected') {
               handBack()
-            } else if (outcome === 'accepted' && created.clientMessageId && !command) {
+            } else if (outcome === 'accepted' && created.clientMessageId && intent?.goal !== true) {
               onMessageAccepted?.()
             }
             return outcome

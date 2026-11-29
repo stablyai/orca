@@ -152,7 +152,8 @@ export function useNativeChatPtyComposerSend(args: {
         const reopen = () => reopenDoneWorkspaceOnChatSend({ terminalTabId: args.terminalTabId })
         if (pendingHandle?.outcome) {
           void pendingHandle.outcome.then((outcome) => {
-            if (outcome !== 'not-submitted') {
+            // Uncertain: the text may have been cleared unsent (a preempting option switch).
+            if (outcome === 'submitted') {
               reopen()
             }
           })

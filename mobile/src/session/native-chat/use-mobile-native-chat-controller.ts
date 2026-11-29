@@ -189,7 +189,9 @@ export function useMobileNativeChatController(args: {
 
   const recordSessionOptionCommandRef = useRef<(command: string) => void>(() => {})
 
-  const reopenOnSend = useReopenDoneWorkspaceOnChatSend(client, worktreeId, acceptSend)
+  const reopenOnSend = useReopenDoneWorkspaceOnChatSend(client, worktreeId, acceptSend, {
+    continuation: structuredNativeChat.interruptedContinue
+  })
   const terminalSend = useMobileNativeChatMessageSend({
     client,
     enabled: inputSendable && !activeChatStructured,
@@ -294,9 +296,7 @@ export function useMobileNativeChatController(args: {
     nativeChatQueued: structuredNativeChat.queued,
     nativeChatBackgroundTasks: activeChatStructured ? structuredNativeChat.backgroundTasks : null,
     nativeChatContextUsage: activeChatStructured ? structuredNativeChat.contextUsage : null,
-    nativeChatInterruptedContinue: activeChatStructured
-      ? structuredNativeChat.interruptedContinue
-      : null,
+    nativeChatInterruptedContinue: activeChatStructured ? reopenOnSend.interruptedContinue : null,
     nativeChatThreadGoal: activeChatStructured ? structuredNativeChat.threadGoal : null,
     nativeChatMcpPanel: activeChatStructured ? structuredNativeChat.mcpPanel : null,
     nativeChatAccountUsage: activeChatStructured ? structuredNativeChat.accountUsage : null,

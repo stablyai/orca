@@ -7,13 +7,23 @@ import { reopenDoneWorkspaceOnChatSend } from './native-chat-send-reopens-done-w
 export function completeNativeChatStructuredUserAction(
   agent: AgentType,
   transport: NativeChatStructuredComposerTransport,
-  reveal: (() => void) | undefined
+  reveal: (() => void) | undefined,
+  /** False for a host command (options, goal, /clear): only a message resumes a Done workspace. */
+  sentMessage: boolean
 ): void {
   emitNativeChatMessageSent({ agent, runtime: transport.runtime })
+  if (sentMessage) {
+    reopenStructuredChatWorkspace(transport)
+  }
+  reveal?.()
+}
+
+export function reopenStructuredChatWorkspace(
+  transport: NativeChatStructuredComposerTransport
+): void {
   reopenDoneWorkspaceOnChatSend({
     worktreeId: transport.worktreeId,
     runtime: transport.runtime,
     runtimeEnvironmentId: transport.runtimeEnvironmentId
   })
-  reveal?.()
 }
