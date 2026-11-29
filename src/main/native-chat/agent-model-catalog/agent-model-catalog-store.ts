@@ -245,7 +245,7 @@ export class AgentModelCatalogStore {
     }
     this.entries.set(fingerprint, entry)
     if (agentModelCatalogListingKey(previous) !== agentModelCatalogListingKey(entry)) {
-      this.persistence?.save(() => [...this.entries.values()])
+      this.persistence?.save(() => [...this.entries.values()], [entry])
     }
     this.listingWaiters.notify(fingerprint)
   }

@@ -11,12 +11,9 @@ import {
   PLUGIN_NOT_FOUND_CODE,
   PluginCliError
 } from '../../../../../shared/plugins/approval/plugin-cli-approval'
-import type { Store } from '../../../../persistence/loading-store/store'
-import type { PluginConsentRequest } from '../../../../../shared/plugins/approval/plugin-consent-request'
 import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
 import { listPluginsForClients } from '../../../../plugins/discovery/plugin-client-list'
 import type { PluginService } from '../../../../plugins/plugin-service'
-import type { PluginCliCatalogs } from '../../../../plugins/cli/plugin-cli-catalog-candidates'
 import {
   installPluginFromCli,
   type PluginCliInstallDeps
@@ -34,31 +31,33 @@ import {
 import { uninstallInstalledPlugin } from '../../../../plugins/installation/plugin-uninstall'
 import { assertPluginSystemEnabled } from '../../../../plugins/development/plugin-dev-folders'
 
-/** What install, update, uninstall and catalog RPCs need beyond the plugin service. */
-export type PluginInstallRpcServices = {
-  pluginService: PluginService
+import type { PluginCliCatalogs } from '../../../../plugins/cli/plugin-cli-catalog-candidates'
+import {
+  getPluginInstallServicesForRpc,
+  setPluginInstallServicesForRpc,
+  type PluginInstallRpcServices
+} from './plugin-rpc-slots'
+
+export { setPluginInstallServicesForRpc, type PluginInstallRpcServices }
+
+type ResolvedPluginInstallRpcServices = Omit<PluginInstallRpcServices, 'catalogs'> & {
   catalogs: PluginCliCatalogs
-  applyConsent: (request: PluginConsentRequest) => Promise<void>
-  store: Pick<Store, 'getSettings' | 'updateSettings'>
-  afterUninstall?: (pluginKey: string) => Promise<void>
 }
 
-let installServicesForRpc: PluginInstallRpcServices | null = null
-
-export function setPluginInstallServicesForRpc(services: PluginInstallRpcServices | null): void {
-  installServicesForRpc = services
-}
-
-async function requireInstallServices(): Promise<PluginInstallRpcServices> {
-  if (!installServicesForRpc) {
+async function requireInstallServices(): Promise<ResolvedPluginInstallRpcServices> {
+  const services = getPluginInstallServicesForRpc()
+  if (!services) {
     throw new Error('Plugin installs are not available on this runtime')
   }
-  await installServicesForRpc.pluginService.whenReady()
-  return installServicesForRpc
+  const [, catalogs] = await Promise.all([
+    services.pluginService.whenReady(),
+    typeof services.catalogs === 'function' ? services.catalogs() : services.catalogs
+  ])
+  return { ...services, catalogs }
 }
 
 function installDeps(
-  services: PluginInstallRpcServices,
+  services: ResolvedPluginInstallRpcServices,
   context: RpcContext
 ): PluginCliInstallDeps {
   return {
@@ -172,7 +171,7 @@ export const PLUGIN_INSTALL_METHODS = [
   })
 ]
 
-function catalogDeps(services: PluginInstallRpcServices) {
+function catalogDeps(services: ResolvedPluginInstallRpcServices) {
   return {
     catalogs: services.catalogs,
     host: { executionHost: `the Orca host (${hostname()})` },

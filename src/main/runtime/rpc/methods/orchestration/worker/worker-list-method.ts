@@ -2,7 +2,8 @@ import type { z } from 'zod'
 import { ORCHESTRATION_FLEET_PAGE_MAX } from '../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import type { WorkerTerminalListState } from '../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import { WORKER_LIST_CURSOR_EXPIRED_MESSAGE } from '../../../../orchestration/db/worker-terminal/worker-terminal-listing'
+import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
+import type { WorkerTerminalInventorySummary } from '../../../../orchestration/db/worker-terminal/worker-terminal-list-page-read'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
@@ -15,8 +16,7 @@ import {
 import {
   createWorkerListSnapshot,
   ORCHESTRATION_WORKER_LIST_SNAPSHOT_MAX_ROWS,
-  pinWorkerListSnapshot,
-  readWorkerListSnapshot
+  pinWorkerListSnapshot
 } from './fleet/worker-list-snapshot-store'
 import { projectWorkerListFleet, type WorkerListPageParams } from './fleet/worker-list-projection'
 import { exposeWorkerTerminalResource } from './release/worker-terminal-resource-presentation'
@@ -57,80 +57,76 @@ async function listLocalWorkerPage(
   const paginationRequested =
     params.paginate === true || params.limit !== undefined || params.cursor !== undefined
   if (!paginationRequested) {
-    const rows = db.listWorkerTerminalResources({
+    const read = await orchestrationReader().read(db, 'workerTerminalListPage', {
+      mode: 'unpaged',
       runId: params.run,
       terminalState: params.terminalState,
-      limit: ORCHESTRATION_WORKER_LIST_SNAPSHOT_MAX_ROWS + 1
+      maxSnapshotRows: ORCHESTRATION_WORKER_LIST_SNAPSHOT_MAX_ROWS
     })
-    if (rows.length > ORCHESTRATION_WORKER_LIST_SNAPSHOT_MAX_ROWS) {
-      throw new OrchestrationError(
-        'worker_list_snapshot_too_large',
-        `Legacy worker-list results support at most ${ORCHESTRATION_WORKER_LIST_SNAPSHOT_MAX_ROWS} rows; update the client to use pagination.`
-      )
+    if (read.kind === 'error') {
+      throw new OrchestrationError(read.code, read.message)
+    }
+    if (read.kind === 'empty') {
+      return emptyWorkerListPage(ORCHESTRATION_WORKER_LIST_SNAPSHOT_MAX_ROWS)
     }
     return projectWorkerListPage({
       runtime,
       params,
       limit: ORCHESTRATION_WORKER_LIST_SNAPSHOT_MAX_ROWS,
-      rows,
+      rows: read.rows,
       snapshotCursor: null,
-      completeProjection: true
+      completeProjection: true,
+      prefetchedInventory: read.inventory
     })
   }
   const limit = params.limit ?? ORCHESTRATION_FLEET_PAGE_MAX
   let cursor: WorkerListCursor | null = params.cursor ? decodeWorkerListCursor(params.cursor) : null
-  if (params.cursor && !cursor) {
-    const legacyKey = db.getWorkerTerminalOrderingKey(params.cursor)
-    if (!legacyKey) {
-      throw new OrchestrationError(
-        'invalid_argument',
-        `Unknown worker-list cursor ${params.cursor}.`
-      )
-    }
-    const snapshot = db.getWorkerTerminalListingSnapshot(params.run)
-    if (!snapshot) {
-      return emptyWorkerListPage(limit)
-    }
-    cursor = { version: 2, snapshot, after: legacyKey }
-  }
   if (cursor?.version === 3) {
-    return projectWorkerListPage({
-      runtime,
-      params,
-      limit,
-      rows: readSnapshotRows(runtime, db, cursor, params, limit),
-      snapshotCursor: cursor
+    // Pin the v3 snapshot before awaiting the off-main reader so concurrent filtered listings
+    // cannot evict it from the bounded store while the database read is in flight.
+    const pinnedSnapshot = pinWorkerListSnapshot(runtime, cursor.snapshot.id, {
+      runId: params.run,
+      terminalState: params.terminalState
     })
+    try {
+      const rows = await readSnapshotRows(db, pinnedSnapshot.snapshot, cursor, limit)
+      return await projectWorkerListPageWithFilteredSnapshot(
+        { runtime, params, limit, rows, snapshotCursor: cursor },
+        pinnedSnapshot.snapshot
+      )
+    } finally {
+      pinnedSnapshot.release()
+    }
   }
-  const snapshot = cursor?.snapshot ?? db.getWorkerTerminalListingSnapshot(params.run)
-  if (!snapshot) {
-    return emptyWorkerListPage(limit)
-  }
-  const rows = db.listWorkerTerminalResources({
+  const carried = cursor?.inventory
+  const needsInventory = !(
+    carried &&
+    carried.runId === params.run &&
+    carried.terminalState === params.terminalState
+  )
+  const read = await orchestrationReader().read(db, 'workerTerminalListPage', {
+    mode: 'paged',
     runId: params.run,
     terminalState: params.terminalState,
-    snapshot,
+    limit,
+    maxSnapshotRows: ORCHESTRATION_WORKER_LIST_SNAPSHOT_MAX_ROWS,
+    legacyCursor: params.cursor && !cursor ? params.cursor : undefined,
+    snapshot: cursor?.snapshot,
     after: cursor?.after,
-    limit:
-      !cursor && params.terminalState ? ORCHESTRATION_WORKER_LIST_SNAPSHOT_MAX_ROWS + 1 : limit + 1
+    hasCursor: Boolean(cursor || params.cursor),
+    needsInventory
   })
-  if (!cursor && params.terminalState && 'databaseId' in snapshot) {
-    if (rows.length > ORCHESTRATION_WORKER_LIST_SNAPSHOT_MAX_ROWS) {
-      throw new OrchestrationError(
-        'worker_list_snapshot_too_large',
-        `Filtered worker-list snapshots support at most ${ORCHESTRATION_WORKER_LIST_SNAPSHOT_MAX_ROWS} rows.`
-      )
-    }
-    if (rows.length <= limit) {
-      return projectWorkerListPage({
-        runtime,
-        params,
-        limit,
-        rows,
-        snapshotCursor: null,
-        snapshot
-      })
-    }
+  if (read.kind === 'error') {
+    throw new OrchestrationError(read.code, read.message)
+  }
+  if (read.kind === 'empty' || !read.snapshot) {
+    return emptyWorkerListPage(limit)
+  }
+  if (read.resolvedLegacyAfter && 'databaseId' in read.snapshot) {
+    cursor = { version: 2, snapshot: read.snapshot, after: read.resolvedLegacyAfter }
+  }
+  const { snapshot, rows } = read
+  if (!cursor && params.terminalState && 'databaseId' in snapshot && rows.length > limit) {
     const snapshotId = createWorkerListSnapshot(runtime, {
       runId: params.run,
       terminalState: params.terminalState,
@@ -145,29 +141,32 @@ async function listLocalWorkerPage(
       snapshotCursor: { version: 3, snapshot: { id: snapshotId }, offset: 0 }
     })
   }
-  return projectWorkerListPage({ runtime, params, limit, rows, snapshotCursor: cursor, snapshot })
+  return projectWorkerListPage({
+    runtime,
+    params,
+    limit,
+    rows,
+    snapshotCursor: cursor,
+    snapshot,
+    prefetchedInventory: read.inventory
+  })
 }
 
-function readSnapshotRows(
-  runtime: OrcaRuntimeService,
+async function readSnapshotRows(
   db: OrchestrationDb,
+  stored: ReturnType<typeof pinWorkerListSnapshot>['snapshot'],
   cursor: Extract<WorkerListCursor, { version: 3 }>,
-  params: WorkerListPageParams,
   limit: number
 ) {
-  const stored = readWorkerListSnapshot(runtime, cursor.snapshot.id, {
-    runId: params.run,
-    terminalState: params.terminalState
-  })
   const dispatchIds = stored.dispatchIds.slice(cursor.offset, cursor.offset + limit + 1)
-  const rows = db.listWorkerTerminalResources({ dispatchIds })
-  if (
-    rows.length !== dispatchIds.length ||
-    rows.some((row, index) => row.dispatchId !== dispatchIds[index])
-  ) {
-    throw new OrchestrationError('worker_list_cursor_expired', WORKER_LIST_CURSOR_EXPIRED_MESSAGE)
+  const read = await orchestrationReader().read(db, 'workerTerminalListPage', {
+    mode: 'v3_snapshot',
+    dispatchIds
+  })
+  if (read.kind === 'error') {
+    throw new OrchestrationError(read.code, read.message)
   }
-  return rows
+  return read.kind === 'ok' ? read.rows : []
 }
 
 type WorkerListPageArgs = {
@@ -178,6 +177,7 @@ type WorkerListPageArgs = {
   snapshotCursor: WorkerListCursor | null
   snapshot?: Exclude<WorkerListCursor, { version: 3 }>['snapshot']
   completeProjection?: boolean
+  prefetchedInventory?: WorkerTerminalInventorySummary
 }
 
 async function projectWorkerListPage(args: WorkerListPageArgs) {
@@ -197,7 +197,7 @@ async function projectWorkerListPage(args: WorkerListPageArgs) {
 
 async function projectWorkerListPageWithFilteredSnapshot(
   args: WorkerListPageArgs,
-  filteredSnapshot: ReturnType<typeof readWorkerListSnapshot> | null
+  filteredSnapshot: ReturnType<typeof pinWorkerListSnapshot>['snapshot'] | null
 ) {
   const { runtime, params, limit, rows, snapshotCursor } = args
   const db = runtime.getOrchestrationDb()
@@ -217,11 +217,12 @@ async function projectWorkerListPageWithFilteredSnapshot(
       : carried && carried.runId === params.run && carried.terminalState === params.terminalState
         ? carried
         : {
-            ...db.countWorkerTerminalInventory({
-              runId: params.run,
-              terminalState: params.terminalState,
-              snapshot: args.snapshot
-            }),
+            ...(args.prefetchedInventory ??
+              db.countWorkerTerminalInventory({
+                runId: params.run,
+                terminalState: params.terminalState,
+                snapshot: args.snapshot
+              })),
             ...(params.run ? { runId: params.run } : {}),
             ...(params.terminalState ? { terminalState: params.terminalState } : {})
           }

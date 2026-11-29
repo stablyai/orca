@@ -33,6 +33,9 @@ import {
   nativeChatTurnFoldRow
 } from '../../../src/shared/native-chat/transcript/folding/native-chat-turn-fold'
 import { createStructuredQuestionProjection } from '../../../src/shared/native-chat/transcript/messages/structured-agent-question-projection'
+import { nativeChatUndrawnQuietAnswers } from '../../../src/shared/native-chat/transcript/turns/native-chat-quiet-turns'
+import { nativeChatAutomationTurnKeys } from '../../../src/shared/native-chat/transcript/turns/native-chat-automation-turns'
+import { nativeChatActingTurnKeys } from '../../../src/shared/native-chat/transcript/turns/native-chat-acting-turns'
 import { projectStructuredAgentStartItem } from '../../../src/shared/native-chat/transcript/messages/structured-agent-start-projection'
 import { botCodedText } from '../../../src/shared/bots/bot-failure-copy'
 import { useThemedStyles } from '../theme/themed-styles'
@@ -176,6 +179,14 @@ export function MobileBotGroupTurn({
     [turn.botId, turn.botName, turn.avatar, turn.avatarColor, turn.avatarOutfit]
   )
   const settled = clock !== null && !working
+  const undrawn = useMemo(() => {
+    const turnKeys = messages.map(() => turn.operationId)
+    return nativeChatUndrawnQuietAnswers(messages, turnKeys, {
+      automationTurns: nativeChatAutomationTurnKeys(messages, turnKeys),
+      actingTurns: nativeChatActingTurnKeys(messages, turnKeys),
+      working: () => working
+    })
+  }, [messages, turn.operationId, working])
   const fold = useMemo(
     () =>
       nativeChatTurnFold({
@@ -192,10 +203,10 @@ export function MobileBotGroupTurn({
   const shown = useMemo(
     () =>
       withBotGroupTurnAnswer(
-        messages.filter((_, index) => !fold.foldedRows.has(index)),
+        messages.filter((_, index) => !fold.foldedRows.has(index) && !undrawn.has(index)),
         { operationId: turn.operationId, answer: turn.answer }
       ),
-    [messages, fold, turn.operationId, turn.answer]
+    [messages, fold, undrawn, turn.operationId, turn.answer]
   )
   return (
     // Group turns keep the action sheet for every link; the phone's link setting isn't read here.

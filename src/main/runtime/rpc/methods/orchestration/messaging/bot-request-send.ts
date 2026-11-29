@@ -46,6 +46,7 @@ import { answersRequest, askedInConversation, botRequestSender } from './bot-req
 import type { PairedSender } from '../../../../../../shared/orchestration/mailbox/paired-sender-name'
 import { resolveBareOrchestrationRecipient } from './recipient-routing'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { handoffMailbox } from '../../../../orchestration/dock/worker-dock-delegations'
 
 type SendParamsInput = Pick<
   z.infer<typeof SendParams>,
@@ -79,7 +80,6 @@ export async function sendToBot(
 ): Promise<{ receipt: unknown; nudge: () => void } | null> {
   const { runtime } = context
   const db = runtime.getOrchestrationDb()
-  const senderRunId = mail.routing.run?.id
   const reach = botAddressReach(runtime, db, mail.to, mail.sender)
   const found = await receivingBot(runtime, reach, mail.to)
   if (!found) {
@@ -103,7 +103,7 @@ export async function sendToBot(
     ...mail,
     receiving,
     acting,
-    senderRunId,
+    senderRunId: mail.routing.run?.id,
     senderPaneKey: mail.sender.paneKey ?? undefined,
     recordMutationReceipt: context.recordMutationReceipt,
     ...(mail.holdNudge ? { held } : {})
@@ -111,7 +111,7 @@ export async function sendToBot(
   return { receipt, nudge: () => held.splice(0).forEach((nudge) => nudge()) }
 }
 
-type SendBotRequestArgs = {
+type SendBotRequestArgs = ActingMail & {
   runtime: OrcaRuntimeService
   db: OrchestrationDb
   params: SendParamsInput
@@ -256,7 +256,8 @@ async function admitBotRequestMail(
             runtime,
             db,
             handle: address,
-            senderRunId: args.senderRunId
+            senderRunId: args.senderRunId,
+            senderCoordinates: (runId) => db.getCoordinatedRun(args.sender, runId) !== undefined
           })
     if (!recipient.ok) {
       throw new OrchestrationError(recipient.code, recipient.message)
@@ -267,7 +268,7 @@ async function admitBotRequestMail(
     const mail = {
       id: messageId,
       from: args.from,
-      to: recipient.to,
+      ...handoffMailbox(recipient, address),
       subject: params.subject,
       body: params.body,
       type: purpose,
@@ -276,7 +277,6 @@ async function admitBotRequestMail(
       payload,
       orcaAuthored: 'bot-request' as const,
       senderPaneKey: args.senderPaneKey,
-      runId: recipient.runId,
       answerSenderSnapshot: args.senderSnapshot
     }
     const admission: BotRequestAdmission = reserved
