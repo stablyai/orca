@@ -122,7 +122,8 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       const title = pty.lastOscTitle ?? ''
       this.applyTrackedPtyTitle(ptyId, title, title, undefined, {
         statusOnly: true,
-        status: 'idle'
+        status: 'idle',
+        deliverPendingMail: false
       })
     } else {
       this.armDeliveryRecheck(ptyId)
