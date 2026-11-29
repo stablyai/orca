@@ -16,11 +16,8 @@ import {
 } from '../../../../../../shared/native-chat/transcript/folding/native-chat-turn-fold'
 import { nativeChatRowRendersContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import { nativeChatMarkdownImageSources } from '../../markdown/native-chat-markdown-image-sources'
-import {
-  estimateNativeChatRowHeight,
-  nativeChatRowContentMetrics,
-  NATIVE_CHAT_SUBAGENT_HEAD_PX
-} from '../../viewport/virtualization/native-chat-row-height-estimate'
+import { NATIVE_CHAT_SUBAGENT_HEAD_PX } from '../../viewport/virtualization/native-chat-row-height-estimate'
+import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
 import type { NativeChatResolvedPrompt } from '../../../../../../shared/native-chat/input/questions/native-chat-resolution-receipt'
 import type { NativeChatTurnDiff } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import type { NativeChatOpenedPullRequest } from '../../../../../../shared/native-chat/tools/native-chat-opened-pull-requests'
@@ -46,6 +43,7 @@ import {
   type NativeChatSideChatForkPoint
 } from '../../messages/actions/native-chat-side-chat-fork-point'
 import { markNativeChatResponseActionsHang } from './native-chat-response-actions-hang'
+import { markNativeChatBarsOverCompaction } from './native-chat-bar-over-compaction'
 import { nativeChatBotIntroTurn, nativeChatShownRows } from './native-chat-quiet-turn-rows'
 import type { Translate } from '../../../../i18n/use-translate'
 
@@ -76,6 +74,8 @@ export type NativeChatMessageSlot = {
   status: NativeChatTurnStatus | undefined
   /** Provider-opened turns have no prompt; draw their bar at the turn position. */
   statusAbove?: boolean
+  /** The bar sits right above a compaction row, whose own rules replace the bar's. */
+  barMeetsCompaction?: boolean
   /** In a quiet turn that just settled, what fades out and then goes: the row, or only its bar. */
   leaving?: 'row' | 'bar'
   /** Fold prose/tools behind turn status while retaining work that outlives the turn. */
@@ -248,16 +248,9 @@ export function buildNativeChatTranscript(
         ...(turnKey !== undefined && actingTurns.has(turnKey) && { inActingTurn: true }),
         turnDiff,
         openedPullRequests,
-        estimatedHeight: estimateNativeChatRowHeight(
-          nativeChatRowContentMetrics(message, typography),
-          {
-            hasReceipt: receipt !== undefined,
-            hasStatus: status !== undefined,
-            hasTurnDiff: turnDiff !== undefined,
-            turnDiffFileCount: turnDiff?.files.length,
-            hasOpenedPullRequests: (openedPullRequests?.length ?? 0) > 0,
-            folded
-          },
+        estimatedHeight: nativeChatMessageSlotHeight(
+          message,
+          { receipt, status: status ?? undefined, turnDiff, openedPullRequests, folded },
           typography
         )
       })
@@ -334,6 +327,7 @@ export function buildNativeChatTranscript(
   }
   markNativeChatResponseActionsHang(drawn, typography)
   markNativeChatActivityJoins(drawn, typography)
+  markNativeChatBarsOverCompaction(drawn, typography)
   return {
     slots: drawn,
     quietTurnKeys: leaving.turns.size ? new Set([...quiet.turns, ...leaving.turns]) : quiet.turns,

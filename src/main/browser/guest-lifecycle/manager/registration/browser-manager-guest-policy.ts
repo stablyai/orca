@@ -19,9 +19,14 @@ import {
   readBrowserGuestDiscardProtection
 } from './browser-guest-discard-protection'
 import { readBrowserMemoryPageDiscardProtection } from '../../browser-page-memory'
+import { isBrowserClientPageGuest } from '../../../client-pages/lifecycle/browser-client-page-memory-registry'
 import { installBrowserNavigationStallWatchdog } from '../navigation/browser-navigation-stall-watchdog'
 
 export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestCleanup {
+  getFloatingWorkspaceShortcutsActive(): boolean {
+    return this.settingsResolver?.().floatingWorkspaceShortcutsActive === true
+  }
+
   attachGuestPolicies(
     guest: Electron.WebContents,
     inheritedOwnerContext: PopupOwnerContext | null = null,
@@ -206,7 +211,8 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
     return readBrowserMemoryPageDiscardProtection(
       browserPageId,
       guest,
-      this.rendererWebContentsIdByTabId.get(browserPageId)
+      this.rendererWebContentsIdByTabId.get(browserPageId),
+      isBrowserClientPageGuest(browserPageId, guest.id)
     )
   }
 
@@ -260,6 +266,7 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
       guest,
       resolveRenderer: resolveHost,
       getKeybindings: () => this.settingsResolver?.().keybindings,
+      getFloatingWorkspaceShortcutsActive: () => this.getFloatingWorkspaceShortcutsActive(),
       browserPage: false
     })
     // Why: a press in the preview never reaches the host DOM, so its split stays inactive and
