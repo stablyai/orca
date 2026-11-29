@@ -78,21 +78,6 @@ export function SharedBotRequestRow({
                 line={t('bots.share.sharedBy', 'Shared by {{name}}', { name: request.ownerName })}
               />
             </span>
-            {/* On the name's line, so the inviter's line has the row's whole width; the negative
-                margin keeps the button's height out of the line's. */}
-            <span className="-my-0.5 ml-auto shrink-0">
-              <Button
-                variant="ghost"
-                size="xs"
-                tabIndex={-1}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  setOpen(true)
-                }}
-              >
-                {t('bots.share.invite.view', 'View invite')}
-              </Button>
-            </span>
           </div>
           <div className="flex min-w-0 items-center gap-1 text-xs leading-4 text-muted-foreground">
             <span className="size-3.5 shrink-0">
@@ -105,6 +90,18 @@ export function SharedBotRequestRow({
             </span>
           </div>
         </div>
+        <Button
+          variant="ghost"
+          size="xs"
+          tabIndex={-1}
+          className="ml-1 shrink-0"
+          onClick={(event) => {
+            event.stopPropagation()
+            setOpen(true)
+          }}
+        >
+          {t('bots.share.invite.view', 'View invite')}
+        </Button>
       </div>
       <SharedBotInviteDialog request={request} open={open} onOpenChange={setOpen} />
     </>
