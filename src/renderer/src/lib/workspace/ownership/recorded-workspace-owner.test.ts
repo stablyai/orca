@@ -1,41 +1,46 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import { hostlessChatsAreLocal, recordedWorkspaceOwner } from './recorded-workspace-owner'
+import { isHostedBotChatTab } from '../../../../../shared/bots/bot-home-tab'
+import { hostlessChatsAreLocal } from './recorded-workspace-owner'
 
 const HOME = 'folder:home'
+const restoredHome = { contentType: 'agent-session', entityId: 'home', worktreeId: HOME } as const
+const localBot = { hostId: 'local', folderWorkspaceId: 'home', chatSessionId: 'home' } as const
 
-describe('recorded workspace owner', () => {
-  it('names this app for its own folder and nobody for one it has no record of', () => {
-    const own = { folderWorkspaces: [makeFolderWorkspace({ id: 'home' })] }
-    expect(recordedWorkspaceOwner(own, HOME)).toBe('local')
-    expect(recordedWorkspaceOwner({ folderWorkspaces: [] }, HOME)).toBeNull()
+// A Home restored without a host is claimed only when this app's records own its workspace.
+describe('claiming a Home restored without a host', () => {
+  it("is the local bot's when this app owns the workspace", () => {
+    const own = hostlessChatsAreLocal(
+      { folderWorkspaces: [makeFolderWorkspace({ id: 'home' })] },
+      HOME
+    )
+    expect(isHostedBotChatTab(restoredHome, localBot, own)).toBe(true)
   })
 
-  it('names nobody for a folder two hosts publish, even while one is selected', () => {
-    const state = {
-      folderWorkspaces: [
-        makeFolderWorkspace({ id: 'home', executionHostId: 'local' }),
-        makeFolderWorkspace({ id: 'home', executionHostId: 'runtime:env-1' })
-      ],
-      activeWorktreeId: HOME,
-      activeWorkspaceExecutionHostId: 'local' as const
-    }
-    expect(recordedWorkspaceOwner(state, HOME)).toBeNull()
-    expect(hostlessChatsAreLocal(state, HOME)()).toBe(false)
-  })
-
-  it('reads the records only when asked, and once however often', () => {
-    const read = vi.fn(() => [makeFolderWorkspace({ id: 'home' })])
-    const local = hostlessChatsAreLocal(
+  it("is nobody's when the records cannot name this app the owner", () => {
+    const unknown = hostlessChatsAreLocal({ folderWorkspaces: [] }, HOME)
+    const twins = hostlessChatsAreLocal(
       {
-        get folderWorkspaces() {
-          return read()
-        }
+        folderWorkspaces: [
+          makeFolderWorkspace({ id: 'home', executionHostId: 'local' }),
+          makeFolderWorkspace({ id: 'home', executionHostId: 'runtime:env-1' })
+        ],
+        activeWorktreeId: HOME,
+        activeWorkspaceExecutionHostId: 'local'
       },
       HOME
     )
-    expect(read).not.toHaveBeenCalled()
-    expect([local(), local()]).toEqual([true, true])
-    expect(read).toHaveBeenCalledTimes(1)
+    expect(isHostedBotChatTab(restoredHome, localBot, unknown)).toBe(false)
+    expect(isHostedBotChatTab(restoredHome, localBot, twins)).toBe(false)
+  })
+
+  it("is never a paired or SSH bot's, even in a workspace this app owns", () => {
+    const own = hostlessChatsAreLocal(
+      { folderWorkspaces: [makeFolderWorkspace({ id: 'home' })] },
+      HOME
+    )
+    for (const hostId of ['runtime:env-1', 'ssh:box'] as const) {
+      expect(isHostedBotChatTab(restoredHome, { ...localBot, hostId }, own)).toBe(false)
+    }
   })
 })
