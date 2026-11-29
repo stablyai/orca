@@ -9,11 +9,14 @@ import {
   MobileWebBundleFetchError
 } from '../../transport/web-bundle/mobile-web-bundle-fetch-refusal'
 import { RpcIncompatibleReplyError } from '../../transport/rpc/rpc-incompatible-reply-error'
+import { isRpcNotSent } from '../../transport/rpc/rpc-not-sent'
 
 // Record closed codes only; error text can contain asset paths, hashes or transport endpoints.
 export const MOBILE_WEB_SHELL_UPDATE_FAILURE_REASONS = [
   'no-connection',
   'connection-lost',
+  // A producer proved the request never reached a socket or send queue.
+  'not-sent',
   'host-refused',
   'reply-unreadable',
   ...MOBILE_WEB_BUNDLE_FETCH_REFUSALS,
@@ -36,13 +39,19 @@ export type MobileWebShellReadFailure = 'transport' | 'bundle'
 export function readFailureSide(
   reason: MobileWebShellUpdateFailureReason
 ): MobileWebShellReadFailure {
-  return reason === 'no-connection' || reason === 'connection-lost' ? 'transport' : 'bundle'
+  return reason === 'no-connection' || reason === 'connection-lost' || reason === 'not-sent'
+    ? 'transport'
+    : 'bundle'
 }
 
 // Classify transport first: cutover errors may fit another category, but link loss controls fallback.
+// Delivery-unknown wins over not-sent; only the producer's mark counts, never the message text.
 export function updateFailureCauseOf(error: unknown): MobileWebShellUpdateFailureCause {
   if (isMobileWebBundleTransportFailure(error)) {
     return { reason: 'connection-lost', hostCode: null }
+  }
+  if (isRpcNotSent(error)) {
+    return { reason: 'not-sent', hostCode: null }
   }
   const hostCode = readMobileWebBundleErrorCode(error)
   if (hostCode !== null) {
@@ -64,11 +73,18 @@ export const MOBILE_WEB_SHELL_UPDATE_FAILURE_OUTCOMES = [
   'route-unavailable',
   'wall',
   'failed',
-  'waiting'
+  'waiting',
+  // A verified waiting build could not be committed on this phone.
+  'commit-failed'
 ] as const
 
 export type MobileWebShellUpdateFailureOutcome =
   (typeof MOBILE_WEB_SHELL_UPDATE_FAILURE_OUTCOMES)[number]
+
+// What the one read after a failed commit proved about the saved build; unknown is never none.
+export const MOBILE_WEB_SHELL_SAVED_VERSIONS = ['kept', 'none', 'unknown'] as const
+
+export type MobileWebShellSavedVersion = (typeof MOBILE_WEB_SHELL_SAVED_VERSIONS)[number]
 
 // Persist wall codes only; keep version numbers on screen.
 export const MOBILE_WEB_SHELL_UPDATE_FAILURE_WALLS = [
@@ -97,6 +113,8 @@ export type MobileWebShellUpdateFailureFacts = MobileWebShellUpdateFailureCause 
   readonly cachedBuildId: string | null
   readonly outcome: MobileWebShellUpdateFailureOutcome
   readonly wall: MobileWebShellUpdateFailureWall | null
+  // Present exactly on commit-failed records.
+  readonly savedVersion?: MobileWebShellSavedVersion
 }
 
 export type MobileWebShellUpdateFailure = MobileWebShellUpdateFailureFacts & {

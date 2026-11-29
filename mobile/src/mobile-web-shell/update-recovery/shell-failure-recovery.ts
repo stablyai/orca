@@ -95,7 +95,9 @@ export function reduceRetryPressed(
         session,
         {
           ...reset,
-          updateNotice: null,
+          // Retry keeps the episode; only proof that the page is current clears it.
+          updateCheck: null,
+          resumeCheckDue: false,
           requestedBuildId: null,
           requestedCompat: null,
           state: CHECKING,

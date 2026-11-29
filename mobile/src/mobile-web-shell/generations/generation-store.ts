@@ -4,12 +4,20 @@ import type {
   MobileWebBundleReusableAssets
 } from '../../transport/web-bundle/mobile-web-bundle-fetch'
 import { joinUri } from './generation-cache-uri'
-import { createGenerationHostOrder, withHostLast } from './generation-host-order'
-import { createDeferredCommits } from './generation-deferred-commits'
+import { createGenerationHostOrder } from './generation-host-order'
+import { createDeferredCommits, type UpdateClaim } from './generation-deferred-commits'
+import {
+  openActiveGeneration,
+  resolveActiveGeneration,
+  type ActiveRead,
+  type ShellGenerationRead
+} from './generation-active-read'
+import { createGenerationCommit } from './generation-commit'
+import { createOrphanStages } from './generation-orphan-stages'
 import { adoptLegacyRoot } from './generation-legacy-root'
 import { MANIFEST_FILE_NAME } from './generation-asset-path'
-import { parseGenerationManifest, readWaitingStage } from './generation-manifest-read'
-import { dropKeptAssets, keepingAssets } from './generation-kept-assets'
+import { readWaitingStage } from './generation-manifest-read'
+import { keepingAssets } from './generation-kept-assets'
 import { reusableAssetsOf, reusableAssetsOfHosts } from './generation-reuse'
 import { stagingAssetsOf } from './generation-staging-assets'
 import type { GenerationFileSystem } from './generation-store-file-system'
@@ -18,7 +26,7 @@ import {
   listActivatedGenerationHosts,
   listGenerationHostDirectories
 } from './generation-host-directories'
-import { isHostCacheKey } from './host-cache-key'
+import { deriveHostCacheKey, isHostCacheKey } from './host-cache-key'
 import type { MobileWebShellUpdateFailure } from '../update-recovery/mobile-web-shell-update-failure'
 import {
   forgetHostUpdateFailuresIn,
@@ -44,8 +52,15 @@ export type StagedGeneration = {
   readonly manifest: MobileWebBundleManifestRead
 }
 
+export type { DeliveredCommitIncident, ShellGenerationRead } from './generation-active-read'
+
 export type GenerationStore = {
-  readActiveGeneration(hostKey: string): Promise<ActiveGeneration | null>
+  // Name the host, not its key: a waiting stage commits only for a caller that can be recorded against it.
+  readActiveGeneration(hostId: string): Promise<ActiveGeneration | null>
+  // The shell's read: the spare above never returns or consumes an incident.
+  readShellGeneration(hostId: string): Promise<ShellGenerationRead>
+  // The shell saw the incident to a definitive outcome.
+  ackCommitIncident(hostKey: string, id: number): void
   // Name the build about to be fetched to reuse, and keep, its own assets from an earlier cut-off fetch.
   openReusableAssets(
     hostKey: string,
@@ -62,8 +77,8 @@ export type GenerationStore = {
   deferCommit(staged: StagedGeneration): void
   // A mounted page reading this host's active build; release when it stops reading it.
   holdGeneration: ReturnType<typeof createDeferredCommits>['hold']
-  // A release once this page may fetch the build for a deferred commit, after any page already fetching it; null when it already waits.
-  claimUpdate(hostKey: string, buildId: string): Promise<(() => void) | null>
+  // May this page fetch the build for a deferred commit, after any page already fetching it.
+  claimUpdate(hostKey: string, buildId: string): Promise<UpdateClaim>
   abortStagedGeneration(staged: StagedGeneration): Promise<void>
   deleteHostCache(hostKey: string): Promise<void>
   // Best-effort Troubleshoot evidence; must never reject.
@@ -93,6 +108,7 @@ export function createGenerationStore(options: {
   const deferred = createDeferredCommits()
   // Only this store writes the tree, so a read answer stays true until it changes it.
   const activeMemo = new Map<string, ActiveGeneration>()
+  const orphans = createOrphanStages(fs)
   let swept = false
 
   const hostRoot = (hostKey: string): string => joinUri(fs.rootUri, requireHostKey(hostKey))
@@ -106,6 +122,8 @@ export function createGenerationStore(options: {
     deferred.drop(hostKey)
     await options.beforeHostFilesDeleted?.(hostKey)
     await fs.delete(hostRoot(hostKey))
+    // Every stage under the host went with it.
+    orphans.forget(hostKey)
   }
 
   async function enforceHostLimit(order: readonly string[]): Promise<void> {
@@ -122,36 +140,19 @@ export function createGenerationStore(options: {
     await hostOrder.write(order.filter((key) => hosts.includes(key) && !evicted.has(key)))
   }
 
+  const resolveActive = (hostKey: string, discardInvalid = true): Promise<ActiveRead> =>
+    resolveActiveGeneration(
+      fs,
+      generationsRoot(hostKey),
+      discardInvalid ? () => dropHostTree(hostKey) : null
+    )
+
   async function readActive(
     hostKey: string,
     discardInvalid = true
   ): Promise<ActiveGeneration | null> {
-    const generations = generationsRoot(hostKey)
-    const directories = (await fs.list(generations)).filter((entry) => entry.isDirectory)
-    if (directories.length === 0) {
-      return null
-    }
-    // Multiple generations or a mismatched manifest leave no trustworthy activation; discard the host cache and redownload.
-    const only = directories.length === 1 ? directories[0] : null
-    if (only !== null) {
-      const directory = joinUri(generations, only.name)
-      // Ignore legacy manifest-next.json; it cannot prove activation.
-      let text: string | null
-      try {
-        text = await fs.readText(joinUri(directory, MANIFEST_FILE_NAME))
-      } catch {
-        // Unreadable is not corrupt: preserve verified cache through transient I/O and let the caller redownload.
-        return null
-      }
-      const manifest = text === null ? null : parseGenerationManifest(text)
-      if (manifest !== null && manifest.buildId === only.name) {
-        return { buildId: manifest.buildId, directory, manifest }
-      }
-    }
-    if (discardInvalid) {
-      await dropHostTree(hostKey)
-    }
-    return null
+    const read = await resolveActive(hostKey, discardInvalid)
+    return read.kind === 'active' ? read.generation : null
   }
 
   async function stage(
@@ -183,6 +184,8 @@ export function createGenerationStore(options: {
     }
     // Discard prior residue; fresh writes over a partial tree would not form a verified generation.
     await fs.delete(directory)
+    // A remembered orphan here is gone now; this directory becomes the new stage.
+    orphans.forget(hostKey, directory)
     try {
       for (const { asset, uri, bytes } of assets) {
         await (bytes === null ? reusable.copyTo(asset, uri) : fs.writeBytes(uri, bytes))
@@ -205,67 +208,40 @@ export function createGenerationStore(options: {
     return staged
   }
 
-  async function commit(staged: StagedGeneration): Promise<ActiveGeneration> {
-    requireIssuedHandle(staged)
-    // The stage holds every asset; a kept copy left behind costs only space.
-    await dropKeptAssets(fs, hostRoot(staged.hostKey), staged.buildId).catch(() => undefined)
-    // Any other stage waiting for this host is older than the build committed now.
-    const waiting = deferred.drop(staged.hostKey)
-    if (waiting !== null && waiting.directory !== staged.directory) {
-      await fs.delete(waiting.directory).catch(() => undefined)
-    }
-    activeMemo.delete(staged.hostKey)
-    const generations = generationsRoot(staged.hostKey)
-    const target = joinUri(generations, staged.buildId)
-    const active: ActiveGeneration = {
-      buildId: staged.buildId,
-      directory: target,
-      manifest: staged.manifest
-    }
-    const entries = await fs.list(generations)
-    // A build-id directory alone proves nothing; require its activation manifest before reusing it.
-    const existing = entries.find((entry) => entry.name === staged.buildId)
-    if (
-      existing?.isDirectory === true &&
-      (await fs.fileExists(joinUri(target, MANIFEST_FILE_NAME)))
-    ) {
-      // A same-build redownload still updates recency, or an active host could be evicted first.
-      await hostOrder.touch(staged.hostKey)
-      await fs.delete(staged.directory)
-      return active
-    }
-    // Verify the stage before deleting live data; aborted/swept handles must not destroy the activation.
-    if (!(await fs.fileExists(joinUri(staged.directory, MANIFEST_FILE_NAME)))) {
-      throw new Error(`staged generation ${staged.buildId} is no longer on disk`)
-    }
-    await options.beforeHostFilesDeleted?.(staged.hostKey)
-    // Delete old generations before rename: a crash then leaves no activation, whereas renaming first can leave two with no way to choose.
-    for (const entry of entries) {
-      await fs.delete(joinUri(generations, entry.name))
-    }
-    await fs.createDirectory(generations)
-    await fs.moveDirectory(staged.directory, target)
-    // Never activate a target without its manifest; a source left in tmp is swept.
-    if (!(await fs.fileExists(joinUri(target, MANIFEST_FILE_NAME)))) {
-      await fs.delete(target)
-      throw new Error(`generation ${staged.buildId} did not carry its manifest through the rename`)
-    }
-    await enforceHostLimit(withHostLast(await hostOrder.read(), staged.hostKey))
-    return active
-  }
+  const { commit, commitOrClean } = createGenerationCommit({
+    fs,
+    hostOrder,
+    deferred,
+    activeMemo,
+    orphans,
+    hostRoot,
+    generationsRoot,
+    requireIssuedHandle,
+    beforeHostFilesDeleted: options.beforeHostFilesDeleted,
+    enforceHostLimit
+  })
 
-  async function openActive(hostKey: string): Promise<ActiveGeneration | null> {
-    // A stage that cannot commit is only a missed update; the active build stays and the next entry downloads again.
-    await deferred.commitUnread(hostKey, commit, (failed) =>
-      fs.delete(failed.directory).catch(() => undefined)
+  // One active read per call; a failed commit is recorded once from what that read proved.
+  const openActive = (hostKey: string, hostId: string): Promise<ShellGenerationRead> =>
+    openActiveGeneration(
+      { fs, deferred, activeMemo, hostOrder, orphans, commit, resolveActive },
+      hostKey,
+      hostId
     )
-    const active = activeMemo.get(hostKey) ?? (await readActive(hostKey))
-    // Opening counts as use even if the host’s bundle was downloaded long ago.
-    if (active !== null) {
-      activeMemo.set(hostKey, active)
-      await hostOrder.touch(hostKey)
+
+  // Identity comes first: without a host id nothing is hashed, read, committed or written.
+  function identifiedRead<T>(
+    hostId: string,
+    empty: T,
+    read: (hostKey: string) => Promise<T>
+  ): Promise<T> {
+    if (hostId === '') {
+      if (typeof __DEV__ !== 'undefined' && __DEV__) {
+        console.warn('[web-shell] generation read without a host id; nothing was read')
+      }
+      return Promise.resolve(empty)
     }
-    return active
+    return serialize(() => sweep().then(() => read(deriveHostCacheKey(hostId))))
   }
 
   async function openReusable(hostKey: string, fetching?: MobileWebBundleManifestRead) {
@@ -289,7 +265,10 @@ export function createGenerationStore(options: {
         () => undefined
       )
       if (waiting === null) {
-        await fs.delete(stagingRoot(host.name))
+        // A root left behind could hold a stage a later launch adopts; remember its stages instead of failing the read.
+        await fs
+          .delete(stagingRoot(host.name))
+          .catch(() => orphans.noteRoot(host.name, stagingRoot(host.name)))
       } else if (waiting !== undefined) {
         // Deferred commits live in memory and a page is often open when the app dies, so the next open commits the stage instead.
         issuedHandles.add(waiting)
@@ -301,6 +280,8 @@ export function createGenerationStore(options: {
 
   async function deleteHost(hostKey: string): Promise<void> {
     await dropHostTree(hostKey)
+    // Deleting the cache proves no saved version is left, the same outcome as an absent read.
+    deferred.retireIncident(hostKey)
     const order = await hostOrder.read()
     if (order.includes(hostKey)) {
       await hostOrder.write(order.filter((key) => key !== hostKey))
@@ -319,21 +300,38 @@ export function createGenerationStore(options: {
   }
 
   return {
-    readActiveGeneration: (hostKey) => serialize(() => sweep().then(() => openActive(hostKey))),
+    readActiveGeneration: (hostId) =>
+      identifiedRead(hostId, null, async (hostKey) => {
+        const read = await openActive(hostKey, hostId)
+        return read.resolution === 'resolved' ? read.active : null
+      }),
+    readShellGeneration: (hostId) =>
+      identifiedRead<ShellGenerationRead>(hostId, { resolution: 'unresolved' }, (hostKey) =>
+        openActive(hostKey, hostId)
+      ),
+    ackCommitIncident: (hostKey, id) => deferred.ackIncident(hostKey, id),
     openReusableAssets: (hostKey, fetching) => serialize(() => openReusable(hostKey, fetching)),
     stageGeneration: (hostKey, result, signal, reusable) =>
       serialize(() => stage(hostKey, result, signal, reusable)),
-    commitGeneration: (staged) => serialize(() => commit(staged)),
+    commitGeneration: (staged) => serialize(() => commitOrClean(staged)),
     deferCommit: (staged) => {
       const replaced = deferred.defer(requireIssuedHandle(staged))
       if (replaced !== null) {
-        void serialize(() => fs.delete(replaced.directory)).catch(() => undefined)
+        void serialize(() => orphans.retire(replaced.hostKey, replaced.directory))
       }
     },
     holdGeneration: deferred.hold,
     claimUpdate: deferred.claim,
     abortStagedGeneration: (staged) =>
-      serialize(() => fs.delete(requireIssuedHandle(staged).directory)),
+      serialize(async () => {
+        const aborted = requireIssuedHandle(staged)
+        try {
+          await fs.delete(aborted.directory)
+        } catch (error) {
+          orphans.note(aborted.hostKey, aborted.directory)
+          throw error
+        }
+      }),
     deleteHostCache: (hostKey) => serialize(() => deleteHost(hostKey)),
     recordUpdateFailure: (failure) =>
       serialize(() => recordUpdateFailureIn(fs, failure)).catch(() => undefined),

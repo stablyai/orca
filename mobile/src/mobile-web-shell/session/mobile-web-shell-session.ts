@@ -1,6 +1,5 @@
 import { evaluateMobileWebBundleCompat } from '../../transport/web-bundle/mobile-web-bundle-compat'
 import type {
-  CachedGeneration,
   MobileWebShellGates,
   MobileWebShellManifestFacts,
   MobileWebShellSession,
@@ -19,23 +18,25 @@ import {
 } from './mobile-web-shell-shown-document'
 import {
   awaitsGates,
-  cachedGenerationWall,
   CHECKING,
-  OFFLINE,
   gateKey,
   gateState,
   gateVerdict,
-  ROUTE_UNAVAILABLE,
-  shellRunsGeneration
+  ROUTE_UNAVAILABLE
 } from '../host-gates/mobile-web-shell-gates'
 import { pageRouteRefusalVerdict, routeViewOf, sameRouteView } from '../routing/page-route-policy'
 import { pageDocumentStatePatch } from '../page-document/page-document-state'
-import {
-  openByOwnRoutes,
-  openCached,
-  rendersRoute
-} from '../update-recovery/mobile-web-shell-cached-generation'
+import { openCached, rendersRoute } from '../update-recovery/mobile-web-shell-cached-generation'
 import { step } from './mobile-web-shell-session-step'
+import { onCacheRead } from './mobile-web-shell-cache-read'
+import {
+  acceptsEvent,
+  onCheckClaim,
+  onCheckFailed,
+  onCheckManifest,
+  onCheckStaged,
+  onNoticeDismissed
+} from './mobile-web-shell-update-check'
 import { reducePageDocumentLifecycle } from '../page-document/page-document-lifecycle'
 import {
   reduceRetryPressed,
@@ -68,7 +69,11 @@ export function createMobileWebShellSession(
     pageBackClaimed: false,
     gates: null,
     cached: null,
-    updateNotice: null,
+    notice: null,
+    noticeSeq: 0,
+    updateCheck: null,
+    checkSeq: 0,
+    commitIncident: null,
     requestedBuildId: null,
     requestedCompat: null,
     verdicted: false,
@@ -86,8 +91,10 @@ function startFlow(
   before: readonly MobileWebShellSessionEffect[] = []
 ): MobileWebShellStep {
   // Advance flow so replaced work and duplicate mid-check status refetches cannot land here.
+  // The replacement reads at its own first open verdict, so an owed resume read is redundant; the episode stays.
   const base = {
-    updateNotice: null,
+    updateCheck: null,
+    resumeCheckDue: false,
     requestedBuildId: null,
     requestedCompat: null,
     verdicted: false,
@@ -103,45 +110,6 @@ function startFlow(
   return step(session, { ...base, state: CHECKING }, [...before, { kind: 'open-cache' }])
 }
 
-function onCacheRead(
-  session: MobileWebShellSession,
-  generation: CachedGeneration | null
-): MobileWebShellStep {
-  const gates = session.gates
-  if (gates === null) {
-    return step(session, { cached: generation })
-  }
-  // Only this read honors Try again's ask-first; a later flow opens cache as usual.
-  const patch = { cached: generation, manifestFirst: false }
-  const verdict = gateVerdict(gates)
-  if (verdict.kind === 'open') {
-    // A reachable host judges cache before it shows; bytes outside its window or routes let the manifest decide, as without cache.
-    if (
-      generation !== null &&
-      !session.manifestFirst &&
-      shellRunsGeneration(generation.compat) &&
-      cachedGenerationWall(verdict, gates, generation.compat) === null
-    ) {
-      const opened = openByOwnRoutes(session, generation, { unclaimed: CHECKING, patch })
-      if (opened.session.state.kind === 'activating') {
-        return opened
-      }
-    }
-    return step(session, { ...patch, state: CHECKING }, [{ kind: 'read-manifest' }])
-  }
-  if (generation === null || !shellRunsGeneration(generation.compat)) {
-    // Nothing to show yet: offline says so unless the dial is still retrying; dialling and pending wait for the host.
-    const settledOffline = verdict.kind === 'offline' && gates.retrying !== true
-    return step(session, { ...patch, ...(settledOffline ? { state: OFFLINE } : {}) })
-  }
-  // Render before the verdict: the bridge holds every desktop-bound frame until this connection's status opens it.
-  // An absent route offline means offline, not evidence the unreachable desktop is outdated.
-  return openByOwnRoutes(session, generation, {
-    unclaimed: verdict.kind === 'offline' ? OFFLINE : CHECKING,
-    patch
-  })
-}
-
 function onManifestRead(
   session: MobileWebShellSession,
   manifest: MobileWebShellManifestFacts
@@ -151,7 +119,7 @@ function onManifestRead(
     return step(session, {})
   }
   if (showsDocument(session.state)) {
-    return onUpdateManifest(session, gates, manifest)
+    return onUpdateManifest(session, manifest)
   }
   // Check version/schema before routes because incompatible manifests cannot reliably describe a screen.
   const verdict = evaluateMobileWebBundleCompat({
@@ -179,7 +147,21 @@ function onManifestRead(
   // Build ids digest assets, so matching ids can open cached bytes unchanged.
   const cached = session.cached
   if (cached?.buildId === manifest.buildId) {
-    return openCached(session, cached, { ...view, verdicted: true })
+    // The host confirms the saved build is its current one: no update is pending, so no fallback remains to explain.
+    const incident = session.commitIncident
+    const settled = incident?.cachedBuildId === manifest.buildId
+    const opened = openCached(session, cached, {
+      ...view,
+      verdicted: true,
+      notice: null,
+      ...(settled ? { commitIncident: null } : {})
+    })
+    return settled && incident !== null
+      ? {
+          session: opened.session,
+          effects: [{ kind: 'ack-commit-incident', id: incident.id }, ...opened.effects]
+        }
+      : opened
   }
   return step(
     session,
@@ -212,22 +194,38 @@ function onLayoutChanged(session: MobileWebShellSession, wide: boolean): MobileW
   if (session.gates === null || sameRouteView(view, session)) {
     return step(session, { wide })
   }
-  // Preserve the flow counter so startFlow advances beyond every result still in flight.
+  // Preserve the flow and check counters so startFlow advances beyond every result still in flight, and
+  // the episode so its dismissal survives the layout.
   const fresh = {
     ...createMobileWebShellSession(session.routePathname, wide, session.appNamesRoute),
-    flow: session.flow
+    flow: session.flow,
+    checkSeq: session.checkSeq,
+    notice: session.notice,
+    noticeSeq: session.noticeSeq
   }
   return startFlow(fresh, session.gates)
 }
 
-// Keep transitions pure; the runner may drop abandoned results, while this flow guard rejects late results it reports.
+// Keep transitions pure; the runner may drop abandoned results, while this guard rejects late results it reports.
 export function reduceMobileWebShellSession(
   session: MobileWebShellSession,
   event: MobileWebShellSessionEvent
 ): MobileWebShellStep {
-  if ('flow' in event && event.flow !== session.flow) {
+  if (!acceptsEvent(session, event)) {
     return step(session, {})
   }
+  const stepped = reduceAccepted(session, event)
+  // A check and an owed read belong to the document on screen; any other state drops both.
+  const next = stepped.session
+  return showsDocument(next.state) || (next.updateCheck === null && next.resumeCheckDue !== true)
+    ? stepped
+    : { session: { ...next, updateCheck: null, resumeCheckDue: false }, effects: stepped.effects }
+}
+
+function reduceAccepted(
+  session: MobileWebShellSession,
+  event: MobileWebShellSessionEvent
+): MobileWebShellStep {
   switch (event.type) {
     case 'gates-changed':
       if (awaitsGates(session.state)) {
@@ -239,9 +237,11 @@ export function reduceMobileWebShellSession(
         ? onDocumentGates(session, event.gates, session.state.compat, startFlow)
         : step(session, { gates: event.gates })
     case 'cache-read':
-      return onCacheRead(session, event.generation)
+      return onCacheRead(session, event)
     case 'manifest-read':
-      return onManifestRead(session, event.manifest)
+      return 'check' in event
+        ? onCheckManifest(session, event.manifest)
+        : onManifestRead(session, event.manifest)
     case 'fetch-progress':
       return session.state.kind === 'fetching'
         ? step(session, {
@@ -261,9 +261,18 @@ export function reduceMobileWebShellSession(
     case 'activated':
       return onActivated(session, event, startFlow)
     case 'download-failed':
+      if ('check' in event) {
+        return onCheckFailed(session, event.cause)
+      }
       return showsDocument(session.state)
         ? onUpdateFailed(session, event.cause)
         : onDownloadFailed(session, event.cause)
+    case 'update-staged':
+      return onCheckStaged(session, event.buildId)
+    case 'update-claim':
+      return onCheckClaim(session, event.result)
+    case 'notice-dismissed':
+      return onNoticeDismissed(session, event.id)
     case 'shell-failed':
       return reduceShellFailed(session, event.reason, refetchAfterDelete, event.reclaimed === true)
     case 'remounted':

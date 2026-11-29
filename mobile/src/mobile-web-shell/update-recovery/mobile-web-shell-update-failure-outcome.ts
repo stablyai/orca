@@ -10,16 +10,18 @@ import {
 } from './mobile-web-shell-update-failure'
 
 // Troubleshoot's record of a failed update: what was offered, what was cached, and where the session landed.
+// A background check names its own offer, never one an earlier flow left behind.
 export function updateFailureRecordEffect(
   session: MobileWebShellSession,
   cause: MobileWebShellUpdateFailureCause,
-  landed: MobileWebShellSessionState
+  landed: MobileWebShellSessionState,
+  offer: { readonly offeredBuildId: string | null } = { offeredBuildId: session.requestedBuildId }
 ): MobileWebShellSessionEffect {
   return {
     kind: 'record-update-failure',
     failure: {
       ...cause,
-      offeredBuildId: session.requestedBuildId,
+      offeredBuildId: offer.offeredBuildId,
       cachedBuildId: session.cached?.buildId ?? null,
       ...updateFailureOutcomeOf(landed)
     }

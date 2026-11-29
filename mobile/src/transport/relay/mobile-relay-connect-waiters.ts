@@ -1,4 +1,5 @@
 import type { ConnectionState } from '../connection/connection-state'
+import { markRpcNotSent } from '../rpc/rpc-not-sent'
 
 type RelaySessionStateSource = {
   getState(): ConnectionState
@@ -6,6 +7,7 @@ type RelaySessionStateSource = {
 }
 
 // Requests issued before a relay session connects wait here until it connects, fails, times out or is retired.
+// Every rejection here precedes sendRpc, so each is not-sent.
 export class MobileRelayConnectWaiters {
   private readonly releases = new Set<() => void>()
 
@@ -26,17 +28,17 @@ export class MobileRelayConnectWaiters {
           resolve()
         }
       }
-      const release = () => settle(new Error('relay session closed'))
+      const release = () => settle(markRpcNotSent(new Error('relay session closed')))
       this.releases.add(release)
       const unsubscribe = this.session.onStateChange((next) => {
         if (next === 'connected') {
           settle(null)
         } else if (next === 'disconnected' || next === 'auth-failed') {
-          settle(new Error(`relay session ${next}`))
+          settle(markRpcNotSent(new Error(`relay session ${next}`)))
         }
       })
       const timer = setTimeout(
-        () => settle(new Error('relay session connection timed out')),
+        () => settle(markRpcNotSent(new Error('relay session connection timed out'))),
         timeoutMs
       )
     })

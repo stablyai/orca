@@ -1,13 +1,10 @@
-import {
-  evaluateMobileWebBundleCompat,
-  type MobileWebBundleCompatManifest
-} from '../../transport/web-bundle/mobile-web-bundle-compat'
+import type { MobileWebBundleCompatManifest } from '../../transport/web-bundle/mobile-web-bundle-compat'
 import type {
   MobileWebShellGates,
   MobileWebShellManifestFacts,
   MobileWebShellSession,
+  MobileWebShellSessionEffect,
   MobileWebShellSessionEvent,
-  MobileWebShellSessionState,
   MobileWebShellStep
 } from './mobile-web-shell-session-contract'
 import {
@@ -19,6 +16,14 @@ import { cachedGenerationWall, gateVerdict } from '../host-gates/mobile-web-shel
 import { CLEAR_PAGE_DOCUMENT_STATE } from '../page-document/page-document-state'
 import { step } from './mobile-web-shell-session-step'
 import { AWAIT_DOCUMENT_LOAD } from '../page-document/page-document-lifecycle'
+import {
+  issueCheck,
+  onCheckManifest,
+  showsDocument,
+  withFailureNotice
+} from './mobile-web-shell-update-check'
+
+export { showsDocument }
 
 // The reducer's flow entry, for a document the verdict sends back through the manifest.
 type Reenter = (
@@ -27,19 +32,20 @@ type Reenter = (
   patch?: Partial<MobileWebShellSession>
 ) => MobileWebShellStep
 
-// A page on screen or about to open from cache, as opposed to a download about to become one.
-export function showsDocument(state: MobileWebShellSessionState): boolean {
-  return state.kind === 'ready' || (state.kind === 'activating' && state.source === 'cache')
-}
-
 // Judge the shown document against each new connection's status; until one opens it, gates are only stored and the bridge holds.
 export function onDocumentGates(
-  session: MobileWebShellSession,
+  shown: MobileWebShellSession,
   gates: MobileWebShellGates,
   compat: MobileWebBundleCompatManifest,
   reenter: Reenter
 ): MobileWebShellStep {
   const verdict = gateVerdict(gates)
+  const check = shown.updateCheck
+  // A usable edge counts only if it follows this lapse; an earlier reopen is void.
+  const session =
+    check !== null && verdict.kind !== 'open'
+      ? { ...shown, updateCheck: { ...check, lapsed: true, reopened: false } }
+      : shown
   if (verdict.kind === 'wall') {
     return step(session, { gates, state: { kind: 'wall', verdict: verdict.verdict } })
   }
@@ -52,12 +58,17 @@ export function onDocumentGates(
   }
   const wall = cachedGenerationWall(verdict, gates, compat)
   if (wall === null) {
+    if (check !== null) {
+      // The check in flight serves this verdict; an edge after a lapse lets its transport loss read again.
+      return step(session, {
+        gates,
+        updateCheck: check.lapsed ? { ...check, lapsed: false, reopened: true } : check
+      })
+    }
     // The first open verdict, and the first after a resume, check for a newer build behind the running page.
     return session.verdicted && !session.resumeCheckDue
       ? step(session, { gates })
-      : step(session, { gates, verdicted: true, resumeCheckDue: false }, [
-          { kind: 'read-manifest' }
-        ])
+      : issueCheck(session, { gates, verdicted: true })
   }
   // A page that may have talked walls instead of reloading under the user (design 3.11).
   if (session.verdicted) {
@@ -81,37 +92,46 @@ export function onResumeEvent(
   if (event === 'update-swap') {
     return reenter(session, gates, { cached: null })
   }
+  const check = session.updateCheck
+  if (check !== null) {
+    // Absorbed: the check in flight owes one follow-up read when it ends.
+    return step(session, { updateCheck: { ...check, followUp: true }, resumeCheckDue: false })
+  }
   // A page still awaiting its first verdict asks once that verdict opens.
   return session.verdicted
     ? onDocumentGates({ ...session, resumeCheckDue: true }, gates, session.state.compat, reenter)
     : step(session, {})
 }
 
-// A newer build behind a running page stages for a later entry, or for a resume where every page reading it may reload.
+// A flow's own read that lands on a shown page is judged as that page's check.
 export function onUpdateManifest(
   session: MobileWebShellSession,
-  gates: MobileWebShellGates,
   manifest: MobileWebShellManifestFacts
 ): MobileWebShellStep {
-  const shown = session.state.kind === 'ready' ? session.state.buildId : session.cached?.buildId
-  const verdict = evaluateMobileWebBundleCompat({
-    hostCapabilities: gates.hostCapabilities,
-    hostStatus: gates.hostStatus,
-    manifest
-  })
-  return manifest.buildId === shown || verdict.kind === 'blocked'
-    ? step(session, {})
-    : step(session, { requestedBuildId: manifest.buildId }, [{ kind: 'stage-update' }])
+  const id = session.updateCheck?.id ?? session.checkSeq + 1
+  const checked: MobileWebShellSession = {
+    ...session,
+    checkSeq: Math.max(session.checkSeq, id),
+    resumeCheckDue: false,
+    updateCheck: session.updateCheck ?? {
+      id,
+      offeredBuildId: null,
+      lapsed: false,
+      reopened: false,
+      followUp: false
+    }
+  }
+  return onCheckManifest(checked, manifest)
 }
 
-// A failed update behind a shown page keeps the page and leaves Troubleshoot evidence; the next entry asks again.
+// A flow's own failure behind a shown page keeps the page and leaves Troubleshoot evidence.
 export function onUpdateFailed(
   session: MobileWebShellSession,
   cause: MobileWebShellUpdateFailureCause
 ): MobileWebShellStep {
   return step(
     session,
-    readFailureSide(cause.reason) === 'bundle' ? { updateNotice: 'update-failed' } : {},
+    readFailureSide(cause.reason) === 'bundle' ? withFailureNotice(session) : {},
     [updateFailureRecordEffect(session, cause, session.state)]
   )
 }
@@ -126,10 +146,14 @@ export function onActivated(
   if (compat == null) {
     return step(session, {})
   }
-  // Count only download activation as an update; opening cache does not.
+  // Count only download activation as an update; opening cache does not. A newer build proves the page current.
+  const incident = session.commitIncident
+  const landed: MobileWebShellSessionEffect[] =
+    !fromCache && incident !== null ? [{ kind: 'ack-commit-incident', id: incident.id }] : []
   const opened = step(
     session,
     {
+      ...(fromCache ? {} : { notice: null, commitIncident: null }),
       ...CLEAR_PAGE_DOCUMENT_STATE,
       state: {
         kind: 'ready',
@@ -141,12 +165,27 @@ export function onActivated(
         compat
       }
     },
-    fromCache ? [AWAIT_DOCUMENT_LOAD] : [{ kind: 'forget-update-failures' }, AWAIT_DOCUMENT_LOAD]
+    fromCache
+      ? [AWAIT_DOCUMENT_LOAD]
+      : [...landed, { kind: 'forget-update-failures' }, AWAIT_DOCUMENT_LOAD]
   )
-  if (opened.session.gates === null) {
-    return opened
-  }
   // Gates that landed while activating judge the new document now.
-  const judged = onDocumentGates(opened.session, opened.session.gates, compat, reenter)
-  return { session: judged.session, effects: [...opened.effects, ...judged.effects] }
+  const judged =
+    opened.session.gates === null
+      ? { session: opened.session, effects: [] }
+      : onDocumentGates(opened.session, opened.session.gates, compat, reenter)
+  const effects = [...opened.effects, ...judged.effects]
+  // The failed commit's banner appears only once its saved page has actually opened; a wall or a re-entry waits.
+  if (
+    fromCache &&
+    incident !== null &&
+    judged.session.state.kind === 'ready' &&
+    judged.session.state.buildId === incident.cachedBuildId
+  ) {
+    return {
+      session: { ...judged.session, ...withFailureNotice(judged.session), commitIncident: null },
+      effects: [...effects, { kind: 'ack-commit-incident', id: incident.id }]
+    }
+  }
+  return { session: judged.session, effects }
 }

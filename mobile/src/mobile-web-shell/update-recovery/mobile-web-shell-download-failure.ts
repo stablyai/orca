@@ -10,6 +10,7 @@ import { updateFailureRecordEffect } from './mobile-web-shell-update-failure-out
 import { cachedGenerationWall, gateState, gateVerdict } from '../host-gates/mobile-web-shell-gates'
 import { openByOwnRoutes } from './mobile-web-shell-cached-generation'
 import { step } from '../session/mobile-web-shell-session-step'
+import { withFailureNotice } from '../session/mobile-web-shell-update-check'
 
 // Record the resulting decision once for Troubleshoot; release builds forward no console logs.
 export function onDownloadFailed(
@@ -45,7 +46,8 @@ function decideDownloadFailed(
   return openByOwnRoutes(session, cached, {
     // Missing cached routes remain a retryable download failure after the new manifest claimed them or never arrived.
     unclaimed: { kind: 'failed', reason: 'download-failed', retriedOnce: session.retriedOnce },
-    served: { updateNotice: readFailureSide(cause.reason) === 'bundle' ? 'update-failed' : null },
+    // A bundle refusal starts an episode; link loss proves nothing, so it leaves any episode as it was.
+    served: readFailureSide(cause.reason) === 'bundle' ? withFailureNotice(session) : {},
     wall: cachedGenerationWall(verdict, gates, cached.compat)
   })
 }

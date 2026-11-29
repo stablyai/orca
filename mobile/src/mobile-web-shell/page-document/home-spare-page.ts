@@ -5,7 +5,6 @@ import {
 } from '../../../modules/orca-mobile-web-shell/src/spare-document'
 import type { GenerationStore } from '../generations/generation-store'
 import { generationDirectoryPath } from '../generations/generation-store-file-system'
-import { deriveHostCacheKey } from '../generations/host-cache-key'
 import { mintShellSessionId } from '../session/shell-session-id'
 
 // A Home entry claims the spare about 0.2 s after the tap on a simulator; a native screen keeps it no longer.
@@ -36,8 +35,8 @@ export async function prepareHomeSparePage(
 ): Promise<void> {
   try {
     for (const hostId of hostIds) {
-      const hostKey = deriveHostCacheKey(hostId)
-      const active = await store.readActiveGeneration(hostKey)
+      // The host's identity lets a waiting update commit here and be recorded against it if it fails.
+      const active = await store.readActiveGeneration(hostId)
       if (active === null) {
         continue
       }

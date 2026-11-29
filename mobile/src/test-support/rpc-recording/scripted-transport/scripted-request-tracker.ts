@@ -107,11 +107,11 @@ export function createScriptedRequestTracker(owner: ScriptedRpcTransport) {
         })
         child.frame = { id: payload.id, ordinal }
         owner.payloads.push({ name: child.name, ordinal, json })
-        return true
+        return 'sent'
       } catch (error) {
-        // The real tracker owns false-send pending/deadline cleanup.
+        // The real tracker owns refused-send pending/deadline cleanup; a harness fault writes no payload.
         owner.fault.report('physical frame', error)
-        return false
+        return 'not-admitted'
       }
     }
   })

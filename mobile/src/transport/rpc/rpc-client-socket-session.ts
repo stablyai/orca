@@ -18,6 +18,7 @@ import { receiveBinaryAsBase64 } from '../encryption/websocket-payload-bytes'
 import type { ConnectionLogEmitter } from '../../diagnostics/connection/connection-log-types'
 import type { ConnectionState } from '../connection/connection-state'
 import type { RpcRequest, RpcResponse } from './rpc-wire-types'
+import type { FrameSend } from './rpc-frame-send'
 
 const CONNECT_TIMEOUT_MS = 12_000
 const WEBSOCKET_CONNECTING_STATE = 0
@@ -62,17 +63,18 @@ export class RpcClientSocketSession {
     this.armConnectTimeout()
   }
 
-  sendEncrypted(request: RpcRequest): boolean {
+  // Refusals before any write are 'not-admitted'; a throw inside the write may have sent bytes.
+  sendEncrypted(request: RpcRequest): FrameSend {
     if (this.socket.readyState === WebSocket.OPEN && this.framing) {
       try {
         if (this.framing.sendText(JSON.stringify(request))) {
-          return true
+          return 'sent'
         }
       } catch {
         if (this.options.getCurrentSocket() === this.socket) {
           this.options.onForcedClose(this)
         }
-        return false
+        return 'attempted'
       }
     }
     console.log('[net] sendEncrypted FAILED — channel not ready', {
@@ -91,7 +93,7 @@ export class RpcClientSocketSession {
       })
       this.options.onForcedClose(this)
     }
-    return false
+    return 'not-admitted'
   }
 
   close(): void {

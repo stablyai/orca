@@ -1,11 +1,15 @@
 import { markRpcDeliveryUnknown } from '../rpc/rpc-delivery-ambiguity'
+import { markRpcNotSent } from '../rpc/rpc-not-sent'
 import type { RpcResponse } from '../rpc/rpc-wire-types'
+
+// 'attempting' covers a synchronous failure inside sendFrame, which may already have queued bytes.
+export type RelayWriteState = 'tracked' | 'attempting' | 'written'
 
 type PendingRequest = {
   resolve: (response: RpcResponse) => void
   reject: (error: Error) => void
   timer: ReturnType<typeof setTimeout>
-  written: boolean
+  written: RelayWriteState
 }
 
 export class RelayPendingRequests {
@@ -24,15 +28,22 @@ export class RelayPendingRequests {
     this.pending.delete(id)
   }
 
+  markAttempting(id: string): void {
+    const request = this.pending.get(id)
+    if (request) {
+      request.written = 'attempting'
+    }
+  }
+
   markWritten(id: string): void {
     const request = this.pending.get(id)
     if (request) {
-      request.written = true
+      request.written = 'written'
     }
   }
 
   hasWritten(): boolean {
-    return [...this.pending.values()].some((request) => request.written)
+    return [...this.pending.values()].some((request) => request.written === 'written')
   }
 
   settle(response: RpcResponse): boolean {
@@ -52,7 +63,12 @@ export class RelayPendingRequests {
     }
     for (const request of this.pending.values()) {
       clearTimeout(request.timer)
-      request.reject(request.written ? markRpcDeliveryUnknown(new Error(error.message)) : error)
+      // Fresh errors per entry so the shared failure instance never carries either mark.
+      request.reject(
+        request.written === 'tracked'
+          ? markRpcNotSent(new Error(error.message))
+          : markRpcDeliveryUnknown(new Error(error.message))
+      )
     }
     this.pending.clear()
   }

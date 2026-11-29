@@ -3,6 +3,7 @@ import { MobileWebBundleErrorCodeSchema } from '../../../../src/shared/mobile-we
 import { joinUri } from './generation-cache-uri'
 import type { GenerationFileSystem } from './generation-store-file-system'
 import {
+  MOBILE_WEB_SHELL_SAVED_VERSIONS,
   MOBILE_WEB_SHELL_UPDATE_FAILURE_OUTCOMES,
   MOBILE_WEB_SHELL_UPDATE_FAILURE_REASONS,
   MOBILE_WEB_SHELL_UPDATE_FAILURE_WALLS,
@@ -29,9 +30,21 @@ const UpdateFailureSchema = z
     offeredBuildId: BuildIdSchema,
     cachedBuildId: BuildIdSchema,
     outcome: z.enum(MOBILE_WEB_SHELL_UPDATE_FAILURE_OUTCOMES),
-    wall: z.enum(MOBILE_WEB_SHELL_UPDATE_FAILURE_WALLS).nullable()
+    wall: z.enum(MOBILE_WEB_SHELL_UPDATE_FAILURE_WALLS).nullable(),
+    savedVersion: z.enum(MOBILE_WEB_SHELL_SAVED_VERSIONS).optional()
   })
   .strict()
+  // Older readers drop these entries one at a time; inconsistent ones are dropped here the same way.
+  .superRefine((entry, context) => {
+    if ((entry.outcome === 'commit-failed') !== (entry.savedVersion !== undefined)) {
+      context.addIssue({ code: 'custom', path: ['savedVersion'] })
+    } else if (
+      entry.savedVersion !== undefined &&
+      (entry.savedVersion === 'kept') !== (entry.cachedBuildId !== null)
+    ) {
+      context.addIssue({ code: 'custom', path: ['cachedBuildId'] })
+    }
+  })
 
 // Drop non-digest build ids rather than persist arbitrary host text.
 function recordableBuildId(buildId: string | null): string | null {
