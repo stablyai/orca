@@ -1,7 +1,6 @@
 // One transport-neutral layout.subscribe client for local/paired main. Caller owns read-only cache; this client stores no layout.
 
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import { LAYOUT_CLIENT_VIEW } from './layout-client-view'
 import {
   isKnownWorkspaceLayoutFrameType,
   readWorkspaceLayoutFramePosition,
@@ -185,16 +184,11 @@ export function subscribeRuntimeLayout(
     const streamGeneration = ++generation
     setStatus({ state: 'connecting' })
     try {
-      const opened = await subscribeRuntimeRpc(
-        target,
-        'layout.subscribe',
-        { ...params, clientView: LAYOUT_CLIENT_VIEW },
-        {
-          onEvent: (result) => receive(streamGeneration, result),
-          onError: (error) => lose(streamGeneration, error),
-          onClose: () => lose(streamGeneration)
-        }
-      )
+      const opened = await subscribeRuntimeRpc(target, 'layout.subscribe', params, {
+        onEvent: (result) => receive(streamGeneration, result),
+        onError: (error) => lose(streamGeneration, error),
+        onClose: () => lose(streamGeneration)
+      })
       if (streamGeneration !== generation) {
         opened.unsubscribe()
         return

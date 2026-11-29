@@ -11,6 +11,7 @@ import {
   testContext,
   WS
 } from '../../../../shared/workspace-layout/commands/workspace-layout-command.test-fixture'
+import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { pruneGroupLayout } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
 import { checkWorkspaceLayoutModelRules } from '../../../../shared/workspace-layout/invariants/workspace-layout-model-rules'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
@@ -25,12 +26,17 @@ import type { LayoutCommand } from '../../../../shared/workspace-layout/workspac
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import {
-  forgetHeldLayouts,
   heldLayoutLoadContext,
+  forgetHeldWorktrees,
   refileHeldLayouts,
   type PartitionHeldLayout
 } from '../../loading-store/workspace-sessions/held-layouts'
 import { applyCommandToSession } from './terminal-pane-admission'
+import { loadLayoutCommand } from './layout-command-slice'
+import {
+  loadWholePartition,
+  reloadWorkspaces
+} from '../../../runtime/terminal/surface/workspace-layout-partition-reload'
 
 vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
   ORCA_LAYOUT_OWNER_IS_MAIN: true
@@ -256,7 +262,7 @@ describe('held empty groups', () => {
     expect(gone.views?.[WS]?.emptyGroups).toBeUndefined()
   })
 
-  it('go when the saved groups they sit beside go, and with their workspace', () => {
+  it('go when the saved groups they sit beside go, and with their repo or workspace', () => {
     const { session, groupId } = sessionWithTerminals(1)
     const created = applyCommandToSession(
       LOCAL_EXECUTION_HOST_ID,
@@ -269,20 +275,101 @@ describe('held empty groups', () => {
       },
       {}
     )
+    const refiled = (workspaceSession: WorkspaceSessionState, repos: { id: string }[]) => {
+      const runtime = {
+        heldLayouts: new Map([[LOCAL_EXECUTION_HOST_ID, created.views!]]),
+        state: { workspaceSession, repos }
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refile reads only these fields.
+      refileHeldLayouts(runtime as unknown as Parameters<typeof refileHeldLayouts>[0])
+      return runtime.heldLayouts.get(LOCAL_EXECUTION_HOST_ID)?.[WS]?.emptyGroups
+    }
+    const repos = [{ id: getRepoIdFromWorktreeId(WS) }]
+    expect(refiled(created.session ?? session, repos)).toHaveLength(1)
+    expect(
+      refiled({ ...(created.session ?? session), tabGroups: {}, tabGroupLayouts: {} }, repos)
+    ).toBeUndefined()
+    // A lone chooser has no anchor to lose: its repo's removal takes it.
+    const lone = applyCommandToSession(
+      LOCAL_EXECUTION_HOST_ID,
+      created.session ?? session,
+      { type: 'closeTabs', workspace: WS, tabIds: ['tab-0'] },
+      created.views
+    )
     const runtime = {
-      heldLayouts: new Map([[LOCAL_EXECUTION_HOST_ID, created.views!]]),
-      state: { workspaceSession: { ...created.session!, tabGroups: {}, tabGroupLayouts: {} } }
+      heldLayouts: new Map([[LOCAL_EXECUTION_HOST_ID, lone.views!]]),
+      state: { workspaceSession: lone.session!, repos: [] }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refile reads only these fields.
     refileHeldLayouts(runtime as unknown as Parameters<typeof refileHeldLayouts>[0])
-    expect(runtime.heldLayouts.get(LOCAL_EXECUTION_HOST_ID)?.[WS]?.emptyGroups).toBeUndefined()
+    expect(runtime.heldLayouts.get(LOCAL_EXECUTION_HOST_ID)?.[WS]).toBeUndefined()
 
     const removed = {
       heldLayouts: new Map<ExecutionHostId, PartitionHeldLayout>([
         [LOCAL_EXECUTION_HOST_ID, created.views!]
       ])
     }
-    forgetHeldLayouts(removed, LOCAL_EXECUTION_HOST_ID, WS)
+    expect(forgetHeldWorktrees(removed, LOCAL_EXECUTION_HOST_ID, [WS])).toBe(true)
     expect(removed.heldLayouts.get(LOCAL_EXECUTION_HOST_ID)?.[WS]).toBeUndefined()
+  })
+
+  it('keep every empty group once the last tab beside them closes', () => {
+    const lone: WorkspaceLayout = {
+      worktreeId: WS,
+      tabs: [],
+      groups: [
+        { id: 'E1', tabOrder: [] },
+        { id: 'E2', tabOrder: [] }
+      ],
+      groupLayout: split(leaf('E1'), leaf('E2'))
+    }
+    const held = heldEmptyGroupsOf(lone)
+    expect(held.map((entry) => entry.groupId)).toEqual(['E1', 'E2'])
+    const empty: WorkspaceLayout = { worktreeId: WS, tabs: [], groups: [] }
+    expect(placeHeldEmptyGroups(empty, held).workspace).toEqual(lone)
+  })
+})
+
+describe('a lone chooser held in one workspace', () => {
+  it('leaves other workspaces’ commands and reloads sliced', () => {
+    const OTHER = 'repo-1::/Users/dev/other'
+    const { model } = build(testContext(), [
+      { type: 'createTerminalTab', workspace: WS, tabId: 'tab-0', leafId: leafId(1) },
+      { type: 'createTerminalTab', workspace: OTHER, tabId: 'tab-1', leafId: leafId(2) }
+    ])
+    const session = saveWorkspaceLayout(asLoaded(model))
+    const held: PartitionHeldLayout = {
+      'repo-1::/Users/dev/lone': { emptyGroups: [{ groupId: 'E' }] }
+    }
+    const context = { ...nameBasedLoadContext(), ...heldLayoutLoadContext(held) }
+    const command = {
+      type: 'renameTab',
+      workspace: WS,
+      tabId: 'tab-0',
+      kind: 'custom',
+      title: 'x'
+    } as const
+    const { loaded, sliced } = loadLayoutCommand(LOCAL_EXECUTION_HOST_ID, session, command, context)
+    expect(sliced).toBe(true)
+    expect(Object.keys(loaded.layout.workspaces)).toEqual([WS])
+
+    const whole = loadWholePartition(LOCAL_EXECUTION_HOST_ID, session, context)
+    expect(Object.keys(whole.loaded.layout.workspaces)).toEqual([
+      WS,
+      OTHER,
+      'repo-1::/Users/dev/lone'
+    ])
+    expect(whole.refs).toBeDefined()
+    const reloaded = reloadWorkspaces(
+      LOCAL_EXECUTION_HOST_ID,
+      whole,
+      session,
+      new Set([WS]),
+      context
+    )
+    expect(reloaded?.keys).toEqual([WS])
+    expect(Object.keys(reloaded!.load.loaded.layout.workspaces)).toContain(
+      'repo-1::/Users/dev/lone'
+    )
   })
 })

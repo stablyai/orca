@@ -11,7 +11,6 @@ import type { WorkspaceLayout } from '../workspace-layout-model'
 export type HeldEmptyGroup = {
   groupId: string
   split?: NewGroupSplit & { ratio?: number }
-  landingFor?: string
 }
 
 /** The workspace's empty groups, in the order that places them again. */
@@ -24,13 +23,13 @@ export function heldEmptyGroupsOf(workspace: WorkspaceLayout): readonly HeldEmpt
   let tree: TabGroupLayoutNode | null =
     workspace.groupLayout ?? (workspace.groups[0] ? leaf(workspace.groups[0].id) : null)
   for (const group of empty.toReversed()) {
-    const landing = group.landingFor ? { landingFor: group.landingFor } : {}
     const split = tree && splitOf(tree, group.id)
     if (split) {
-      peeled.push({ groupId: group.id, split, ...landing })
+      peeled.push({ groupId: group.id, split })
       tree = removeGroupLayoutLeaf(tree!, group.id)
-    } else if (workspace.groups.length === 1) {
-      peeled.push({ groupId: group.id, ...landing })
+    } else if (tree?.type === 'leaf' && tree.groupId === group.id) {
+      // What is left is this group alone: the workspace's sole group.
+      peeled.push({ groupId: group.id })
     }
   }
   return peeled.toReversed()
@@ -44,11 +43,7 @@ export function placeHeldEmptyGroups(
   let next = workspace
   const kept: HeldEmptyGroup[] = []
   for (const entry of held ?? []) {
-    const group = {
-      id: entry.groupId,
-      tabOrder: [],
-      ...(entry.landingFor ? { landingFor: entry.landingFor } : {})
-    }
+    const group = { id: entry.groupId, tabOrder: [] }
     const holds = (id: string) => next.groups.some((existing) => existing.id === id)
     const anchored =
       !entry.split ||

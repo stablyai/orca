@@ -1,38 +1,14 @@
 import type { TabGroupLayoutNode } from '../tab-groups/tab-types'
-import type { LayoutGroup, LayoutTab, WorkspaceLayout } from '../workspace-layout-model'
+import type { LayoutTab, WorkspaceLayout } from '../workspace-layout-model'
 
-export type LayoutClientVisibility = {
-  (tab: Pick<LayoutTab, 'kind'>): boolean
-  /** The caller's client view: another view's empty landing group is hidden from it. */
-  viewer?: string
-}
+export type LayoutClientVisibility = (tab: Pick<LayoutTab, 'kind'>) => boolean
 
 export const withoutGitGraph: LayoutClientVisibility = (tab) => tab.kind !== 'git-graph'
 
-/** What a client draws: tabs per `readsGitGraph`, and only its own empty landing groups. */
-export function clientLayoutVisibility(
-  readsGitGraph: boolean,
-  viewer: string | undefined
-): LayoutClientVisibility {
-  const visible: LayoutClientVisibility = readsGitGraph ? () => true : (tab) => withoutGitGraph(tab)
-  visible.viewer = viewer
-  return visible
-}
-
-/** An empty group made by another client view stays out of this one's until its first tab. */
-export function showsLandingGroup(
-  group: Pick<LayoutGroup, 'landingFor'>,
-  viewer: string | undefined
-): boolean {
-  return !group.landingFor || group.landingFor === viewer
-}
-
 export function visibleLayoutGroups(workspace: WorkspaceLayout, visible: LayoutClientVisibility) {
   const ids = new Set(workspace.tabs.filter(visible).map((tab) => tab.id))
-  return workspace.groups.filter((group) =>
-    group.tabOrder.length
-      ? group.tabOrder.some((id) => ids.has(id))
-      : showsLandingGroup(group, visible.viewer)
+  return workspace.groups.filter(
+    (group) => !group.tabOrder.length || group.tabOrder.some((id) => ids.has(id))
   )
 }
 

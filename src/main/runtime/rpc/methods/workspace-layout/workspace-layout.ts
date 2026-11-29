@@ -1,5 +1,4 @@
-import { clientLayoutVisibility } from '../../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
-import { createLandingGroupFrameProjection } from '../../workspace-client-views/landing-group-layout-projection'
+import { withoutGitGraph } from '../../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type { BrowserTabClientHost } from '../../../../../shared/browser/client-hosting/browser-tab-client-host'
 import {
   readsGitGraph,
@@ -33,10 +32,9 @@ export const WORKSPACE_LAYOUT_METHODS = [
     params: LayoutSubscribeParams,
     handler: async (params, { runtime, connectionId, signal, clientCapabilities }, emitFrame) => {
       // Keep emitted frames checked against the client contract.
-      const graph = readsGitGraph(clientCapabilities) ? null : createGitGraphFrameProjection()
-      const landing = createLandingGroupFrameProjection(params?.clientView)
+      const project = createGitGraphFrameProjection()
       const emit = (frame: WorkspaceLayoutStreamFrame): void =>
-        emitFrame(landing(graph ? graph(frame) : frame))
+        emitFrame(readsGitGraph(clientCapabilities) ? frame : project(frame))
       const keys = params?.workspaces
       const wanted = (key: string) => !Array.isArray(keys) || keys.includes(key)
       await new Promise<void>((resolve) => {
@@ -121,19 +119,6 @@ function withCallerClientHost<T extends { type: string; clientHost?: BrowserTabC
   }
 }
 
-/** An empty group a window makes lands for that window alone. */
-function withCallerLanding<T extends { type: string; landingFor?: string }>(
-  command: T,
-  viewer: string | undefined
-): T {
-  if (command.type !== 'createEmptyGroup') {
-    return command
-  }
-  const { landingFor: _named, ...rest } = command
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only landingFor changed.
-  return (viewer ? { ...rest, landingFor: viewer } : rest) as T
-}
-
 /** Layout-owner builds only: main mints ids except those already drawn by the window (tabs and startup-split panes). */
 export const LAYOUT_APPLY_METHODS = [
   defineLayoutWriteMethod({
@@ -142,8 +127,8 @@ export const LAYOUT_APPLY_METHODS = [
     params: LayoutApplyParams,
     handler: async (params, { runtime, clientCapabilities, pairedDeviceId }) => {
       return runtime.applyLayoutCommand(
-        withCallerLanding(withCallerClientHost(params.command, pairedDeviceId), params.clientView),
-        { visibility: clientLayoutVisibility(readsGitGraph(clientCapabilities), params.clientView) }
+        withCallerClientHost(params.command, pairedDeviceId),
+        readsGitGraph(clientCapabilities) ? undefined : { visibility: withoutGitGraph }
       )
     }
   }),

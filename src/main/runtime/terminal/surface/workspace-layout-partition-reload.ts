@@ -50,11 +50,6 @@ function hasRowWithoutLayout(session: WorkspaceSessionState): boolean {
   )
 }
 
-/** A workspace held only by main's empty groups has no saved record a slice could name. */
-function holdsLoneChooser(context: WorkspaceLayoutLoadContext): boolean {
-  return (context.emptyGroupKeys?.().length ?? 0) > 0
-}
-
 export function loadWholePartition(
   hostId: ExecutionHostId,
   session: WorkspaceSessionState,
@@ -65,8 +60,7 @@ export function loadWholePartition(
   if (
     !ORCA_LAYOUT_OWNER_IS_MAIN ||
     hasEntries(session.terminalSurfaceTombstonesByPaneKey) ||
-    hasRowWithoutLayout(session) ||
-    holdsLoneChooser(context)
+    hasRowWithoutLayout(session)
   ) {
     return { loaded }
   }
@@ -98,11 +92,7 @@ export function reloadWorkspaces(
   context: WorkspaceLayoutLoadContext
 ): { load: PartitionLoad; keys: readonly string[] } | null {
   const { refs } = previous
-  if (
-    !refs ||
-    hasEntries(session.terminalSurfaceTombstonesByPaneKey) ||
-    holdsLoneChooser(context)
-  ) {
+  if (!refs || hasEntries(session.terminalSurfaceTombstonesByPaneKey)) {
     return null
   }
   const tied = tiedWorkspaces(refs, session, written)
@@ -129,7 +119,9 @@ export function reloadWorkspaces(
   const part = loadWorkspaceLayoutParts(
     hostId,
     sliceWorkspaceSession(session, keys, worktreeIds),
-    context,
+    // A lone chooser's workspace has no saved record, so it never ties into a slice (a write naming it
+    // finds no stored refs and loads whole): the slice places none.
+    { ...context, emptyGroupKeys: () => [] },
     subsumedElsewhere
   )
   const nextRefs = new Map<string, ReadonlySet<string>>()
@@ -263,7 +255,12 @@ function mergeReloaded(
   assignOwn(facts.scrollback, part.facts.scrollback)
   const ordered = rank
     ? Object.fromEntries(
-        Object.entries(workspaces).sort(([left], [right]) => rank.get(left)! - rank.get(right)!)
+        // A lone chooser's workspace has no saved rank: it stays after the saved ones, as a whole load puts it.
+        Object.entries(workspaces).sort(
+          ([left], [right]) =>
+            (rank.get(left) ?? Number.MAX_SAFE_INTEGER) -
+            (rank.get(right) ?? Number.MAX_SAFE_INTEGER)
+        )
       )
     : workspaces
   return {

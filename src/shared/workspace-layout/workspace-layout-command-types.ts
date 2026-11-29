@@ -91,13 +91,7 @@ export type LayoutCommand =
     })
   | (On & { type: 'splitGroup'; tabId: string; besideGroupId: string; direction: GroupSide })
   /** An empty group beside `split`'s target, held in memory until its first tab; never saved. */
-  | (On & {
-      type: 'createEmptyGroup'
-      groupId: string
-      split: NewGroupSplit
-      /** The caller's client view, stamped by main: only that view shows the group until its first tab. */
-      landingFor?: string
-    })
+  | (On & { type: 'createEmptyGroup'; groupId: string; split: NewGroupSplit })
   | (On & { type: 'closeEmptyGroup'; groupId: string })
   /** `ratios`, or from a window older than them, `groupLayout`: exactly one. */
   | (On & {

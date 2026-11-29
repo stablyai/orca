@@ -69,15 +69,8 @@ export function createEmptyGroup(
     // An empty workspace's only group is the window's root, which main never needs to hold.
     return refuse('group_not_found')
   }
-  if (Object.values(model.workspaces).some((w) => w.groups.some((g) => g.id === command.groupId))) {
-    return refuse('group_exists')
-  }
-  const landing = command.landingFor ? { landingFor: command.landingFor } : {}
-  const group = { id: command.groupId, tabOrder: [], ...landing }
-  const placed = withGroupBeside(model.workspaces[command.workspace]!, group, command.split)
-  return typeof placed === 'string'
-    ? refuse(placed)
-    : applied(withWorkspace(model, command.workspace, placed), { groupId: command.groupId })
+  const placed = withNewGroup(model, command.workspace, command.groupId, command.split)
+  return placed.ok ? applied(placed.model, { groupId: command.groupId }) : placed
 }
 
 /** Closes a group with no tab; a group that took a tab meanwhile stays. */

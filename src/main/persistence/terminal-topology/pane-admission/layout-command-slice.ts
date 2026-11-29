@@ -39,7 +39,15 @@ function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
     case 'splitGroup':
       return { workspace, tabIds: [command.tabId], leafIds: [], groupIds: [command.besideGroupId] }
     case 'setGroupRatios':
+    case 'closeEmptyGroup':
       return { workspace, tabIds: [], leafIds: [] }
+    case 'createEmptyGroup':
+      return {
+        workspace,
+        tabIds: [],
+        leafIds: [],
+        groupIds: [command.groupId, command.split.besideGroupId, command.split.besideLastGroupId]
+      }
     case 'createTerminalTab':
       return command.adopt
         ? null
@@ -51,8 +59,6 @@ function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
           }
     case 'applyDefaultTabs':
     case 'closeBrowserPage':
-    case 'closeEmptyGroup':
-    case 'createEmptyGroup':
     case 'movePaneToNewTab':
     case 'moveTabToWorkspace':
     case 'openAgentSessionTab':
@@ -83,12 +89,14 @@ export function loadLayoutCommand(
   command: LayoutCommand,
   context: WorkspaceLayoutLoadContext
 ): { loaded: LoadedWorkspaceLayout; sliced: boolean } {
-  // A lone chooser's workspace has no saved record for a slice to name.
+  // A lone chooser's workspace has no saved record for a slice to name; others' slices never load one.
   const ids =
-    ORCA_LAYOUT_OWNER_IS_MAIN && !context.emptyGroupKeys?.().length
+    ORCA_LAYOUT_OWNER_IS_MAIN && !context.emptyGroupKeys?.().includes(command.workspace)
       ? layoutCommandSliceIds(command)
       : null
-  const slice = ids ? loadPaneCommandSlice(hostId, session, ids, context) : null
+  const slice = ids
+    ? loadPaneCommandSlice(hostId, session, ids, { ...context, emptyGroupKeys: () => [] })
+    : null
   return slice
     ? { loaded: slice.loaded, sliced: true }
     : { loaded: loadWorkspaceLayoutWithoutReport(hostId, session, context), sliced: false }

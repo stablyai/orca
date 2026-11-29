@@ -5,7 +5,11 @@ import {
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  parseWorkspaceKey,
+  worktreeWorkspaceKey
+} from '../../../../shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LayoutEditorView } from '../../../../shared/workspace-layout/editor-tabs/layout-editor-view'
 import type {
@@ -70,27 +74,31 @@ export function heldLayoutLoadContext(
   }
 }
 
-/** A removed workspace's held layout goes with it: a lone chooser has no saved record to notice by. */
+/** Removed workspaces' held layouts go with them: a lone chooser has no saved record to notice by.
+ *  True when any went. */
 export function forgetHeldLayouts(
   runtime: ViewsRuntime,
+  removed: (hostId: ExecutionHostId, key: string) => boolean
+): boolean {
+  let forgot = false
+  for (const [hostId, partition] of runtime.heldLayouts) {
+    const kept = Object.entries(partition).filter(([key]) => !removed(hostId, key))
+    if (kept.length < Object.keys(partition).length) {
+      forgot = true
+      runtime.heldLayouts.set(hostId, Object.fromEntries(kept))
+    }
+  }
+  return forgot
+}
+
+/** Removed worktrees' held layouts in one partition, under either key a session names them by. */
+export function forgetHeldWorktrees(
+  runtime: ViewsRuntime,
   hostId: ExecutionHostId,
-  worktreeId?: string
-): void {
-  const partition = runtime.heldLayouts.get(hostId)
-  if (!partition) {
-    return
-  }
-  if (worktreeId === undefined) {
-    runtime.heldLayouts.delete(hostId)
-    return
-  }
-  const keys = new Set<string>([worktreeId, worktreeWorkspaceKey(worktreeId)])
-  if (Object.keys(partition).some((key) => keys.has(key))) {
-    runtime.heldLayouts.set(
-      hostId,
-      Object.fromEntries(Object.entries(partition).filter(([key]) => !keys.has(key)))
-    )
-  }
+  worktreeIds: Iterable<string>
+): boolean {
+  const keys = new Set([...worktreeIds].flatMap((id) => [id, worktreeWorkspaceKey(id)]))
+  return forgetHeldLayouts(runtime, (heldHostId, key) => heldHostId === hostId && keys.has(key))
 }
 
 /** Restore only if no later keep replaced this partition's views. */
@@ -135,8 +143,10 @@ export function refileHeldLayouts(
   for (const [hostId, partition] of runtime.heldLayouts) {
     const session = sessionOf(runtime, hostId)
     for (const [key, held] of Object.entries(partition)) {
-      // Empty groups whose anchor another write closed go, each alone.
-      if (held.emptyGroups) {
+      // A removed repo's or folder's empty groups go with it; others go when their anchor closed.
+      if (held.emptyGroups && !workspaceListed(runtime.state, key)) {
+        delete editable(hostId)[key]!.emptyGroups
+      } else if (held.emptyGroups) {
         const { kept } = placeHeldEmptyGroups(savedGroupsOf(session, key), held.emptyGroups)
         if (kept.length !== held.emptyGroups.length) {
           const entry = editable(hostId)[key]!
@@ -189,6 +199,16 @@ function sessionOf(
   return hostId === LOCAL_EXECUTION_HOST_ID
     ? runtime.state.workspaceSession
     : runtime.state.workspaceSessionsByHostId?.[hostId]
+}
+
+/** Whether the catalog still lists the workspace a held layout's key names. */
+function workspaceListed(state: StoreRuntimeState['state'], key: string): boolean {
+  const scope = parseWorkspaceKey(key) ?? { type: 'worktree' as const, worktreeId: key }
+  if (scope.type === 'folder') {
+    return (state.folderWorkspaces ?? []).some((folder) => folder.id === scope.folderWorkspaceId)
+  }
+  const repoId = getRepoIdFromWorktreeId(scope.worktreeId)
+  return state.repos.some((repo) => repo.id === repoId)
 }
 
 function savedGroupsOf(session: WorkspaceSessionState | undefined, key: string): WorkspaceLayout {
