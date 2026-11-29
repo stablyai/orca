@@ -109,6 +109,95 @@ jobs:
       artifact_suffix: -layout-owner-paired
       layout_owner: main
 
+  # SSH workspaces run on an orcad the desktop deploys to a Docker host; both sides take the setting.
+  # The PR label ssh-switch-off-baseline adds a switch-off leg for comparison.
+  e2e-ssh-docker:
+    name: switch-${{ matrix.owner == 'main' && 'on' || 'off' }} e2e (ssh orcad ${{ matrix.shard }})
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        owner: ${{ fromJSON(contains(github.event.pull_request.labels.*.name, 'ssh-switch-off-baseline') && '["main","window"]' || '["main"]') }}
+        shard: ['1/3', '2/3', '3/3']
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Install headless tools
+        run: |
+          bash .github/scripts/install-ubuntu-apt-packages.sh build-essential fonts-noto-cjk openssh-client python3 ripgrep xvfb zsh openbox x11-utils xdotool
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: electron
+      # Built to a path the app does not look at by default; the spec helpers point the app at it.
+      - name: Build the linux-x64-glibc orcad template
+        run: |
+          # The server bundle needs a phone web page; these specs never load it.
+          node config/scripts/build/mobile-web-app/write-placeholder-mobile-web-bundle.mjs
+          pnpm build:orcad-prebuilds
+          pnpm build:orcad-prebuilds --require-slots linux-x64-glibc
+          node config/scripts/orcad-distribution/template/build-orcad-template.mjs --targets linux-x64-glibc
+          mv out/orcad-template "$RUNNER_TEMP/orcad-convert-template"
+      # Reuse the window leg's build as soon as it is uploaded, without waiting for its tests.
+      - name: Wait for the window leg's build
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const deadline = Date.now() + 30 * 60_000
+            while (Date.now() < deadline) {
+              const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
+                ...context.repo, run_id: context.runId, per_page: 100
+              })
+              if (artifacts.some(a => a.name === 'e2e-build-out-layout-owner-window' && !a.expired)) return
+              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                ...context.repo, run_id: context.runId, filter: 'latest', per_page: 100
+              })
+              const build = jobs.find(j => j.name === 'switch-on e2e (window) / build e2e app')
+              if (build && build.status === 'completed' && build.conclusion !== 'success') {
+                throw new Error(`window build ${build.conclusion}`)
+              }
+              await new Promise(resolve => setTimeout(resolve, 15_000))
+            }
+            throw new Error('Timed out waiting for e2e-build-out-layout-owner-window.')
+      - uses: actions/download-artifact@v8
+        with:
+          name: e2e-build-out-layout-owner-window
+          path: out/
+      - name: Run ssh-orcad specs
+        env:
+          OWNER: ${{ matrix.owner }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          export ORCA_LAYOUT_OWNER="$OWNER"
+          export ORCA_SERVER_LAYOUT_OWNER="$OWNER"
+          echo "ORCA_LAYOUT_OWNER=$ORCA_LAYOUT_OWNER ORCA_SERVER_LAYOUT_OWNER=$ORCA_SERVER_LAYOUT_OWNER"
+          export SKIP_BUILD=1 ORCA_E2E_FORWARD_APP_LOGS=1 ORCA_E2E_SSH_DOCKER=1 ORCA_E2E_ORCAD_CONVERT_HOST=docker
+          export ORCA_E2E_ORCAD_CONVERT_TEMPLATE="$RUNNER_TEMP/orcad-convert-template"
+          export PLAYWRIGHT_JSON_OUTPUT_FILE="$PWD/ssh-orcad-results.json"
+          pnpm run ensure:electron-runtime
+          xvfb-run --auto-servernum bash .github/scripts/e2e-with-window-manager.sh \
+            npx playwright test --config tests/layout-owner-playwright.config.ts --project=electron-headless \
+            tests/layout-owner-e2e/ssh-orcad- --workers=1 --shard="$SHARD" --reporter=list,json
+      - name: Summarize failures
+        if: always()
+        continue-on-error: true
+        run: node config/scripts/ci/e2e-failures/ci-e2e-failure-summary.mjs ssh-orcad-results.json
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: ssh-orcad-traces-${{ matrix.owner }}-${{ strategy.job-index }}
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
   # Servers on the new path: orcad and Electron serve, with this build's clients, an old phone's
   # requests, the last release's desktop and CLI, and a server with its window open.
   e2e-servers:
