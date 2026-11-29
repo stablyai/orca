@@ -35,9 +35,21 @@ function botNames(bots: readonly Bot[], t: Translate): string {
     : t('bots.groups.items.orNames', '{{names}} or {{last}}', { names: names.join(', '), last })
 }
 
+// Each group's open item's member for the app session, kept beside the walk's open item: a remount
+// reopens that item, so its member is read again even while its computer is offline, else no read
+// would ever hold the item and it would close.
+const heldByGroup = new Map<string, string>()
+
 export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.Element {
   const t = useTranslate()
-  const [heldKey, setHeldKey] = useState<string | null>(null)
+  const [heldKey, setHeldKey] = useState<string | null>(() => heldByGroup.get(group.id) ?? null)
+  useEffect(() => {
+    if (heldKey) {
+      heldByGroup.set(group.id, heldKey)
+    } else {
+      heldByGroup.delete(group.id)
+    }
+  }, [group.id, heldKey])
   const members = useBotGroupMembers(group, heldKey)
   const [botIds, setBotIds] = useState<readonly string[] | null>(null)
   const [needsYouOnly, setNeedsYouOnly] = useState(false)

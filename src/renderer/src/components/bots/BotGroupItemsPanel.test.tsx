@@ -35,6 +35,8 @@ let outside = 0
 let capturedFilter: BotItemFilter | undefined
 let capturedMembers: readonly { id: string; hostId: string }[] = []
 let paneBot: { id: string } | null = null
+// Which member reads hold the planned row: the paired member's by default.
+let holder = 'p'
 // A function read keeps TS from narrowing paneBot after the test resets it.
 const currentPaneBot = (): { id: string } | null => paneBot
 
@@ -62,7 +64,7 @@ vi.mock('./use-bot-group-items', () => ({
       openCounts: new Map(),
       botOf: () => first,
       // The planned row is the paired member's while it's read.
-      botOfUid: () => shown.find((bot) => bot.id === 'p') ?? null,
+      botOfUid: () => shown.find((bot) => bot.id === holder) ?? null,
       seenOf: () => 'e10',
       list: {
         groups: {
@@ -154,4 +156,43 @@ it("keeps an open paired member's item up while its computer is offline", () => 
   act(() => pairedHost('offline'))
   expect(currentPaneBot()?.id).toBe('p')
   expect(capturedMembers.map(({ id }) => id)).toContain('p')
+})
+
+// Its own group per test: the open item is kept by group for the app session.
+function openPairedItem(id: string): BotGroup {
+  const opened = { ...group, id, remoteMembers: [remote] }
+  pairedHost('live')
+  members = [paired, first, second]
+  holder = 'p'
+  render(<BotGroupItemsPanel group={opened} />, { wrapper: TooltipProvider })
+  fireEvent.click(screen.getByRole('button', { name: /Planned/ }))
+  fireEvent.click(screen.getByText(planned.title))
+  expect(paneBot?.id).toBe('p')
+  // A workspace switch unmounts the panel; its open item is kept for the remount.
+  cleanup()
+  paneBot = null
+  return opened
+}
+
+it("reopens a paired member's item after a remount while its computer is offline", () => {
+  const opened = openPairedItem('restore-held')
+  pairedHost('offline')
+  render(<BotGroupItemsPanel group={opened} />, { wrapper: TooltipProvider })
+  expect(capturedMembers.map(({ id }) => id)).toContain('p')
+  expect(currentPaneBot()?.id).toBe('p')
+})
+
+it('closes a reopened item no member read holds, and lets its offline owner go', () => {
+  const opened = openPairedItem('restore-unowned')
+  pairedHost('offline')
+  holder = 'none'
+  render(<BotGroupItemsPanel group={opened} />, { wrapper: TooltipProvider })
+  expect(currentPaneBot()).toBeNull()
+  expect(capturedMembers.map(({ id }) => id)).not.toContain('p')
+  // Closed: a later remount doesn't reopen it or hold the owner either.
+  cleanup()
+  holder = 'p'
+  render(<BotGroupItemsPanel group={opened} />, { wrapper: TooltipProvider })
+  expect(currentPaneBot()).toBeNull()
+  expect(capturedMembers.map(({ id }) => id)).not.toContain('p')
 })
