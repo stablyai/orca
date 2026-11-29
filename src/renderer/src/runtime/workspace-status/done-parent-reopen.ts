@@ -11,6 +11,8 @@ import {
 import type { Worktree } from '../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { workspaceKeyOfRow } from '../../../../shared/worktree/lineage/lineage-row-identity'
+import { lineageStoreKeyOfRow } from '../../../../shared/worktree/lineage/cross-store-lineage-resolution'
+import { isCrossStoreWorkspaceLineage } from '../../../../shared/worktree/lineage/cross-store-lineage-records'
 import { projectGroupIdFromRepoId } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { ancestorStatusAfterChildWorkStarts } from '../../../../shared/workspace/status/workspace-status-child-work'
 
@@ -32,10 +34,23 @@ type ChildWork = {
   pending: Set<string>
 }
 
-function lineageCreatedAt(state: AppState, child: Worktree): number | undefined {
+/** The child's own record: its store's cross-store record first, then the raw-id records, which
+ * only one host owns, so they are read only while no other host lists the same id. */
+function lineageCreatedAt(state: AppState, child: Worktree, uniqueId: boolean): number | undefined {
+  const storeKey = lineageStoreKeyOfRow(child)
+  const crossStore =
+    storeKey === undefined
+      ? undefined
+      : state.crossStoreLineageByStoreKey[storeKey]?.[workspaceKeyOfRow(child)]
+  if (isCrossStoreWorkspaceLineage(crossStore)) {
+    return crossStore.createdAt
+  }
+  if (!uniqueId) {
+    return undefined
+  }
   return (
-    state.worktreeLineageById[child.id]?.createdAt ??
-    state.workspaceLineageByChildKey[workspaceKeyOfRow(child)]?.createdAt
+    state.workspaceLineageByChildKey[workspaceKeyOfRow(child)]?.createdAt ??
+    state.worktreeLineageById[child.id]?.createdAt
   )
 }
 
@@ -120,7 +135,7 @@ function onLineageOrAgentChange(state: AppState, work: ChildWork, seedOnly: bool
     if (seedOnly || !work.baselineHosts.has(host)) {
       continue
     }
-    const createdAt = lineageCreatedAt(state, child)
+    const createdAt = lineageCreatedAt(state, child, idCount.get(child.id) === 1)
     // Created after this window started watching (with slack for another host's clock): a child
     // that a later listing stage reveals is older than that.
     const justOpened =
