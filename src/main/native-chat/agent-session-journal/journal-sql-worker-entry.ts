@@ -63,6 +63,7 @@ let readOnly = true
 let fault: unknown
 let closing = false
 let scheduled = false
+let idleShrinkTimer: ReturnType<typeof setTimeout> | undefined
 const queue = new JournalSqlWriterQueue()
 let parking: JournalSqlWalParking | undefined
 const clock = new JournalSqlQueueClock(() => parking?.mark() ?? { bulk: 0, urgent: 0 })
@@ -83,6 +84,8 @@ async function open(): Promise<void> {
     }
     readOnly = opened.readOnly
     if (!readOnly) {
+      // Keep hot B-tree index pages warm on the single writer; idleShrinkTimer trims via shrink_memory.
+      db.pragma('cache_size = -16384')
       db.exec(JOURNAL_ASYNC_QUESTION_INDEXES)
       runJournalTransaction(db, (writer) => writer.exec(JOURNAL_ENDED_TURN_COUNTS_SCHEMA))
     }
@@ -126,6 +129,7 @@ port.on('message', (request: JournalSqlRequest) => {
     })
     return
   }
+  clearTimeout(idleShrinkTimer)
   if (request.command.type === 'close') {
     closing = true
     checkpointClosing = checkpoint?.close()
@@ -291,5 +295,16 @@ function scheduleNextDrain(): void {
     setImmediate(() => {
       void drain()
     })
+  } else if (!closing && db) {
+    clearTimeout(idleShrinkTimer)
+    idleShrinkTimer = setTimeout(() => {
+      if (db && !closing && !db.isTransaction) {
+        try {
+          db.pragma('shrink_memory')
+        } catch {
+          // Best-effort idle memory release.
+        }
+      }
+    }, 30_000).unref?.()
   }
 }
