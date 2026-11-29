@@ -130,6 +130,7 @@ export class LspProcessSession {
   private pending = new Map<number, PendingRequest>()
   private documents = new Map<string, OpenDocument>()
   private initializePromise: Promise<void> | null = null
+  private initializeFailed = false
   private textDocumentSyncKind: TextDocumentSyncKind = 1
   private disposed = false
   private stats: LspProcessStats = {
@@ -156,6 +157,14 @@ export class LspProcessSession {
 
   getOpenDocumentCount(): number {
     return this.documents.size
+  }
+
+  isDisposed(): boolean {
+    return (
+      this.disposed ||
+      this.initializeFailed ||
+      (this.child !== null && (this.child.exitCode !== null || this.child.signalCode !== null))
+    )
   }
 
   async openDocument(filePath: string, languageId: string, text: string): Promise<void> {
@@ -385,52 +394,57 @@ export class LspProcessSession {
       this.failSession(new Error(`${this.server.command} exited`))
     })
 
-    const result = (await this.request(
-      'initialize',
-      {
-        processId: process.pid,
-        rootUri: lspPathToUri(this.rootPath),
-        workspaceFolders: [
-          {
-            uri: lspPathToUri(this.rootPath),
-            name: this.rootPath.split(/[\\/]/).pop() || this.rootPath
-          }
-        ],
-        capabilities: {
-          textDocument: {
-            synchronization: {
-              didSave: true,
-              dynamicRegistration: false
-            },
-            completion: {
-              completionItem: {
-                snippetSupport: true,
-                documentationFormat: ['markdown', 'plaintext']
+    try {
+      const result = (await this.request(
+        'initialize',
+        {
+          processId: process.pid,
+          rootUri: lspPathToUri(this.rootPath),
+          workspaceFolders: [
+            {
+              uri: lspPathToUri(this.rootPath),
+              name: this.rootPath.split(/[\\/]/).pop() || this.rootPath
+            }
+          ],
+          capabilities: {
+            textDocument: {
+              synchronization: {
+                didSave: true,
+                dynamicRegistration: false
+              },
+              completion: {
+                completionItem: {
+                  snippetSupport: true,
+                  documentationFormat: ['markdown', 'plaintext']
+                }
+              },
+              hover: {
+                contentFormat: ['markdown', 'plaintext']
+              },
+              references: { dynamicRegistration: false },
+              definition: {
+                linkSupport: true
+              },
+              publishDiagnostics: {
+                relatedInformation: false
               }
             },
-            hover: {
-              contentFormat: ['markdown', 'plaintext']
-            },
-            references: { dynamicRegistration: false },
-            definition: {
-              linkSupport: true
-            },
-            publishDiagnostics: {
-              relatedInformation: false
+            workspace: {
+              workspaceFolders: true,
+              configuration: true
             }
-          },
-          workspace: {
-            workspaceFolders: true,
-            configuration: true
           }
-        }
-      },
-      10_000
-    )) as { capabilities?: Record<string, unknown> } | null
+        },
+        10_000
+      )) as { capabilities?: Record<string, unknown> } | null
 
-    this.textDocumentSyncKind = extractTextDocumentSyncKind(result?.capabilities ?? {})
-    this.notify('initialized', {})
-    this.stats.initializedAt = Date.now()
+      this.textDocumentSyncKind = extractTextDocumentSyncKind(result?.capabilities ?? {})
+      this.notify('initialized', {})
+      this.stats.initializedAt = Date.now()
+    } catch (error) {
+      this.initializeFailed = true
+      throw error
+    }
   }
 
   private request(
@@ -452,6 +466,13 @@ export class LspProcessSession {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id)
+        if (method !== 'shutdown' && method !== 'initialize') {
+          try {
+            this.notify('$/cancelRequest', { id })
+          } catch {
+            // Best-effort cancellation; timeout still propagates.
+          }
+        }
         reject(new Error(`LSP request timed out: ${method}`))
       }, timeoutMs)
       this.pending.set(id, { resolve, reject, timer })
