@@ -53,11 +53,9 @@ type ServerFrames = {
   gated: () => ReadonlySet<string>
 }
 
-/** Workspaces this server's stream draws: ones the window holds that it mirrors from this server. */
+/** Every workspace this window mirrors from this server, visited or not: its frames are the only source of its tabs. */
 function serverDraws(environmentId: string): (state: AppState) => (key: string) => boolean {
-  return (state) => (key) =>
-    (key in state.groupsByWorktree || key in state.unifiedTabsByWorktree) &&
-    mirroredRuntimeEnvironmentIdForWorkspace(state, key) === environmentId
+  return (state) => (key) => mirroredRuntimeEnvironmentIdForWorkspace(state, key) === environmentId
 }
 
 function openServerFrames(
@@ -76,9 +74,11 @@ function openServerFrames(
   let gated = inherited
   /** From the stream's snapshot until it stops: only then do its frames draw. */
   let live = false
-  /** Gates `keys`; a workspace leaving the gate that is still this server's returns to the mirror. */
-  const gate = (keys: ReadonlySet<string>): void => {
-    const returned = [...gated].filter((key) => !keys.has(key) && owns(key))
+  /** Gates `keys`; a workspace leaving the gate that is still this server's returns to the mirror.
+   *  `serverRemoved`: a live stream's frame took unlisted ones away, so they have nothing to return. */
+  const gate = (keys: ReadonlySet<string>, serverRemoved = false): void => {
+    const listed = serverRemoved ? new Set(translator.keys()) : null
+    const returned = [...gated].filter((k) => !keys.has(k) && owns(k) && (!listed || listed.has(k)))
     gated = keys
     setFrameDrawnServerWorkspaces(environmentId, keys)
     for (const key of returned) {
@@ -98,13 +98,13 @@ function openServerFrames(
   /** Per connection: a workspace a refusal kept on the mirror tries again on the next one. */
   let handover = startHandover()
   /** Gates the workspaces the stream holds that are this server's; returns the ones newly gated. */
-  const regate = (): string[] => {
+  const regate = (serverRemoved = false): string[] => {
     const keys = new Set(
       translator.keys().filter((key) => owns(key) && (gated.has(key) || handover.admits(key)))
     )
     const added = [...keys].filter((key) => !gated.has(key))
     if (added.length > 0 || keys.size !== gated.size) {
-      gate(keys)
+      gate(keys, serverRemoved)
     }
     return added
   }
@@ -122,17 +122,18 @@ function openServerFrames(
         : []
     )
   }
+  // Bound once the sync exists: a stream refused while opening hands back before then.
+  let releaseShown = (): void => {}
   const handBack = (): void => {
     live = false
     handover.close()
     handover = startHandover()
     gate(new Set())
+    releaseShown()
     showHeld()
   }
   const draws = serverDraws(environmentId)
-  const viewReport = createServerViewReport(environmentId, (key, desktopTabId) =>
-    translator.serverTabId(key, desktopTabId)
-  )
+  const viewReport = createServerViewReport(environmentId, translator)
   /** The server may hold none of this window's reports: a new stream or control socket. */
   const reportCurrent = (): void => {
     if (live) {
@@ -162,6 +163,7 @@ function openServerFrames(
 
   const sync = openWorkspaceLayoutFrameSync(frameStore, {
     target: { kind: 'environment', environmentId },
+    owns: () => owns,
     // Only gated workspaces: a handed-back one is the mirror's, whatever the frozen frames still hold.
     draws: (state) => {
       const ours = draws(state)
@@ -178,14 +180,16 @@ function openServerFrames(
           (layout?.tabs ?? []).flatMap((tab) => [tab.id, tab.entityId])
         )
       }
+      // Before the frame shows: the mirror must not write a workspace the frames now draw. Read
+      // `live` first: a replacement stream's first snapshot may omit an inherited workspace, which
+      // returns to the mirror.
+      regate(live)
       live ||= frame.type === 'snapshot'
       if (frame.type === 'snapshot') {
         viewReport.reset()
         // Two microtasks outlive queued flush; an unchanged snapshot otherwise never resends the view.
         queueMicrotask(() => queueMicrotask(reportCurrent))
       }
-      // Before the frame shows: the mirror must not write a workspace the frames now draw.
-      regate()
       showHeld()
       return translated
     },
@@ -210,7 +214,11 @@ function openServerFrames(
     if (live) {
       viewReport.update(state, gated, applyingFrames)
     }
-    const next = routingInputs(state, statuses)
+    // A workspace a route-less restored file holds asks again when that file closes or moves.
+    const next = [
+      ...routingInputs(state, statuses),
+      handover.waitsOnFiles() ? state.openFiles : null
+    ]
     if (sameValues(next, routing)) {
       return
     }
@@ -235,6 +243,7 @@ function openServerFrames(
         }
       : null
   )
+  releaseShown = sync.release
   sync.start()
   return {
     gated: () => gated,
