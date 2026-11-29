@@ -1,0 +1,228 @@
+import { useCallback, useEffect, useRef } from 'react'
+import type { GestureResponderEvent } from 'react-native'
+import type { useKeyboardButtonPresses } from './use-keyboard-button-presses'
+
+type KeyboardButtonPresses = ReturnType<typeof useKeyboardButtonPresses>
+
+type Gesture = {
+  element: Element
+  key: string
+  owner: number
+  abandoned: boolean
+  resetting: boolean
+  forget: () => void
+  detach: () => void
+}
+
+// One session repeat serves every key row it mounts (the phone bar and its ⋯ sheet), so the
+// latest hold is tracked per session, keyed by its stable stop.
+const repeatOwners = new WeakMap<() => void, { latest: number }>()
+// The releases this hook shows react-native-web, which no gesture may take for its own.
+const resetKeyups = new WeakSet<Event>()
+
+const hasDom = () => typeof document !== 'undefined' && typeof window !== 'undefined'
+const isSpace = (key: string) => key === ' ' || key === 'Spacebar'
+const sameKey = (a: string, b: string) => a === b || (isSpace(a) && isSpace(b))
+const inside = (element: Element, target: EventTarget | null) =>
+  target instanceof Node && element.contains(target)
+
+function repeatOwner(stopRepeat: () => void) {
+  let owner = repeatOwners.get(stopRepeat)
+  if (!owner) {
+    owner = { latest: 0 }
+    repeatOwners.set(stopRepeat, owner)
+  }
+  return owner
+}
+
+/**
+ * A key held from the keyboard repeats until react-native-web reports its release, but it only
+ * hears Space come up on a button: once focus moves (or leaves the window) first, that release is
+ * lost and the key would repeat on its own, stay pressed, and swallow its next press. Each such
+ * gesture is tracked per key. If its key comes up elsewhere, it ends there. If its key loses focus
+ * or the window blurs, it is abandoned: the repeat stops and never resumes, the auto-repeats and
+ * release of that same physical press send nothing, and the next press is a fresh one. Either way
+ * react-native-web is shown a release on the held key, so the key looks and behaves released.
+ * A gesture stops the session's repeat only while its hold is the latest one, so it never ends a
+ * touch hold or a later keyboard hold, in this row or another.
+ */
+export function useKeyboardHoldRelease(
+  stopRepeat: () => void,
+  keyboardPresses: KeyboardButtonPresses,
+  disarm: (id: string) => void
+) {
+  const gesturesRef = useRef(new Map<string, Gesture>())
+  const mountedRef = useRef(false)
+  // Stable, so the ⌫ fit effect that depends on it runs only when ⌫ comes or goes.
+  const drop = useCallback(
+    (id: string) => {
+      const gesture = gesturesRef.current.get(id)
+      gesturesRef.current.delete(id)
+      gesture?.detach()
+      keyboardPresses.end(id)
+    },
+    [keyboardPresses]
+  )
+  useEffect(() => {
+    const gestures = gesturesRef.current
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      for (const gesture of gestures.values()) {
+        gesture.detach()
+      }
+      gestures.clear()
+    }
+  }, [])
+  const owner = repeatOwner(stopRepeat)
+  const stopIfLatest = (gesture: Gesture) => {
+    if (gesture.owner === owner.latest) {
+      stopRepeat()
+    }
+  }
+  // An untrusted keyup has no default action; react-native-web sees a valid release on the key.
+  // The gesture stays recorded and marked meanwhile, so the onPressOut it causes stops nothing,
+  // and the key's click suppression outlasts it.
+  const resetResponder = (gesture: Gesture) => {
+    if (!gesture.element.isConnected) {
+      return
+    }
+    const keyup = new KeyboardEvent('keyup', { key: gesture.key, bubbles: true })
+    resetKeyups.add(keyup)
+    gesture.resetting = true
+    try {
+      gesture.element.dispatchEvent(keyup)
+    } finally {
+      gesture.resetting = false
+    }
+  }
+  // Ends a press that react-native-web lost; the row's stale press was used up by the reset.
+  const recover = (id: string, gesture: Gesture) => {
+    stopIfLatest(gesture)
+    resetResponder(gesture)
+    keyboardPresses.release(id)
+    gesture.forget()
+    disarm(id)
+  }
+  // Swallows a click the page may still dispatch for this one event.
+  const suppressClick = (id: string, event: Event) => {
+    event.preventDefault()
+    keyboardPresses.start(id)
+    keyboardPresses.release(id)
+  }
+  return {
+    drop,
+    /** A touch hold is starting: no keyboard gesture may stop its repeat. */
+    claim: () => {
+      owner.latest += 1
+    },
+    /** onPressOut. A row that has gone (its keys' listeners outlive it) stops nothing. */
+    end: (id: string) => {
+      if (!mountedRef.current) {
+        return
+      }
+      const gesture = gesturesRef.current.get(id)
+      if (!gesture) {
+        // A touch press, even one a stale keyboard release ended.
+        stopRepeat()
+        keyboardPresses.release(id)
+        return
+      }
+      if (gesture.resetting || gesture.abandoned) {
+        return
+      }
+      gesturesRef.current.delete(id)
+      gesture.detach()
+      stopIfLatest(gesture)
+      keyboardPresses.release(id)
+    },
+    /**
+     * onPressIn of a held key, read during that event: a keydown starts a keyboard gesture, a touch
+     * takes the key over. `forget` drops the press's prepared sender once a lost press is recovered.
+     */
+    pressIn: (id: string, event: GestureResponderEvent, forget: () => void) => {
+      drop(id)
+      if (event.type !== 'keydown') {
+        return
+      }
+      owner.latest += 1
+      // Keys only press from a keyboard on the page; the native app has no document to listen on.
+      if (!hasDom()) {
+        return
+      }
+      const target: unknown = event.currentTarget
+      const element = target instanceof Element ? target : document.activeElement
+      const native: unknown = event.nativeEvent
+      // Enter is a valid release on any target, so it stands in if the key can't be read.
+      const key = native instanceof KeyboardEvent ? native.key : 'Enter'
+      if (!element) {
+        return
+      }
+      const gesture: Gesture = {
+        element,
+        key,
+        owner: owner.latest,
+        abandoned: false,
+        resetting: false,
+        forget,
+        detach: () => {}
+      }
+      const finish = () => {
+        if (gesturesRef.current.get(id) === gesture) {
+          gesturesRef.current.delete(id)
+        }
+        gesture.detach()
+      }
+      const onKeyUp = (keyup: KeyboardEvent) => {
+        if (resetKeyups.has(keyup) || !sameKey(keyup.key, key)) {
+          return
+        }
+        if (gesture.abandoned) {
+          // The abandoned press's own release: Space's activation must not press the key now.
+          if (inside(element, keyup.target)) {
+            suppressClick(id, keyup)
+          }
+          finish()
+        } else if (!inside(element, keyup.target)) {
+          recover(id, gesture)
+          finish()
+        }
+      }
+      const onKeyDown = (keydown: KeyboardEvent) => {
+        if (!gesture.abandoned || !sameKey(keydown.key, key)) {
+          return
+        }
+        if (!keydown.repeat) {
+          finish()
+        } else if (inside(element, keydown.target)) {
+          // Still the abandoned press: no native Enter click, no new press.
+          suppressClick(id, keydown)
+          keydown.stopPropagation()
+        }
+      }
+      const abandon = (focus: Event) => {
+        if (
+          gesture.abandoned ||
+          (focus instanceof FocusEvent && inside(element, focus.relatedTarget))
+        ) {
+          return
+        }
+        gesture.abandoned = true
+        element.removeEventListener('focusout', abandon)
+        window.removeEventListener('blur', abandon)
+        recover(id, gesture)
+      }
+      document.addEventListener('keyup', onKeyUp, true)
+      document.addEventListener('keydown', onKeyDown, true)
+      element.addEventListener('focusout', abandon)
+      window.addEventListener('blur', abandon)
+      gesture.detach = () => {
+        document.removeEventListener('keyup', onKeyUp, true)
+        document.removeEventListener('keydown', onKeyDown, true)
+        element.removeEventListener('focusout', abandon)
+        window.removeEventListener('blur', abandon)
+      }
+      gesturesRef.current.set(id, gesture)
+    }
+  }
+}
