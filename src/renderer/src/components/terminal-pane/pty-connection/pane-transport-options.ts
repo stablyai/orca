@@ -105,7 +105,11 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
     ...(holdsInput
       ? {
           keepTypeAheadForNewTerminal: (phase: 'connect' | 'bind') =>
-            !paneMayShowOldTerminal(session, phase === 'bind')
+            !paneMayShowOldTerminal(session, phase === 'bind'),
+          // The server marked this pane slept: the terminal its wake binds is its own, not a replacement.
+          keepTypeAheadThroughWake: () =>
+            useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status ===
+            'sleeping'
         }
       : {}),
     // Why gated: a seed alone arms the transport hold, which would flush ahead of startup work.

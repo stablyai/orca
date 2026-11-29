@@ -21,19 +21,20 @@ export type ServerHandleWaits = {
 }
 
 export function createServerHandleWaits(now: () => number = Date.now): ServerHandleWaits {
-  /** Per workspace, when each bound pane without a handle was first drawn waiting for one. */
-  const waitingSince = new Map<string, Map<string, number>>()
+  /** Per workspace, when each bound pane without a handle was first drawn waiting, and whether its last draw was past the wait. */
+  const waitingSince = new Map<string, Map<string, { since: number; drawnExpired: boolean }>>()
   return {
     begin: (key) => {
       const before = waitingSince.get(key)
-      const waiting = new Map<string, number>()
+      const waiting = new Map<string, { since: number; drawnExpired: boolean }>()
       const at = now()
       return {
         awaitsHandle: (hostTabId, leafId) => {
           const pane = `${hostTabId}\0${leafId}`
-          const since = before?.get(pane) ?? at
-          waiting.set(pane, since)
-          return at - since < SERVER_HANDLE_WAIT_MS
+          const since = before?.get(pane)?.since ?? at
+          const drawnExpired = at - since >= SERVER_HANDLE_WAIT_MS
+          waiting.set(pane, { since, drawnExpired })
+          return !drawnExpired
         },
         end: () => {
           if (waiting.size > 0) {
@@ -52,12 +53,11 @@ export function createServerHandleWaits(now: () => number = Date.now): ServerHan
     },
     deadline: () => {
       let earliest: number | null = null
-      const at = now()
       for (const panes of waitingSince.values()) {
-        for (const since of panes.values()) {
+        for (const { since, drawnExpired } of panes.values()) {
           const deadline = since + SERVER_HANDLE_WAIT_MS
-          // A wait past its deadline was already drawn unbound; nothing is left to redraw for it.
-          if (deadline > at && (earliest === null || deadline < earliest)) {
+          // Why by draw, not clock: a wait that ran out before anything redrew it still shows starting.
+          if (!drawnExpired && (earliest === null || deadline < earliest)) {
             earliest = deadline
           }
         }

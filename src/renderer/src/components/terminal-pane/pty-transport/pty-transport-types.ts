@@ -302,6 +302,8 @@ export type IpcPtyTransportOptions = {
   /** A new pane with no old screen: typing before its first remote terminal exists goes to it. */
   /** 'connect' decides once that the pane looked blank; 'bind' re-checks only what a create can't cause. */
   keepTypeAheadForNewTerminal?: (phase: 'connect' | 'bind') => boolean
+  /** A slept pane's wake: typing before its terminal binds goes to the terminal the wake binds. */
+  keepTypeAheadThroughWake?: () => boolean
   /** Re-checked when held input would flush; false drops it (startup work appeared after the hold began). */
   releasePreconnectInput?: () => boolean
   /** Keys typed before a remote pane bound its terminal were dropped for safety, unsent. */

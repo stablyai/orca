@@ -31,7 +31,8 @@ import {
 import { createRemoteRuntimeDisconnectedInputGrace } from './input/remote-runtime-disconnected-input-grace'
 import {
   createRemoteRuntimeRecoveryInputHold,
-  type RemoteRuntimeInputEndpoint
+  type RemoteRuntimeInputEndpoint,
+  type RestoredInputExpectation
 } from './input/remote-runtime-recovery-input-hold'
 import {
   createRemoteRuntimeInputJournal,
@@ -389,6 +390,14 @@ export function createRemoteRuntimePtyTransport(
   let resubscribeWokeForUse = false
   // The terminal the user's wake started from, when the host slept it: only its successor gets held keys.
   let sleptWakeHandle: string | null = null
+  // Why: a wake is spent once a terminal binds or recovery settles; a leftover one would wake the next sleep.
+  const clearUserWake = (): void => {
+    userWakeRequested = false
+    resubscribeWokeForUse = false
+    sleptWakeHandle = null
+  }
+  // The attach or wake connect whose pre-bind typing settles the moment it binds, before held keys release.
+  let bindExpectation: { expectation: RestoredInputExpectation; wake: boolean } | null = null
   let heldInputRelease: {
     stream: RemoteRuntimeMultiplexedTerminal
     waitingForValidation: boolean
@@ -443,6 +452,9 @@ export function createRemoteRuntimePtyTransport(
     inputReadySubscription = null
     const leftLatchForRetry = previousRecoveryPhase === 'disconnected' && recovery.isActive
     previousRecoveryPhase = recovery.currentPhase
+    if (recovery.currentPhase === 'idle' || recovery.currentPhase === 'disposed') {
+      clearUserWake()
+    }
     if (recovery.currentPhase === 'disposed') {
       clearPublishedHandleWait()
       disconnectedInputGrace.reset()
@@ -1372,11 +1384,12 @@ export function createRemoteRuntimePtyTransport(
       // Why: opening a slept pane is the user's wake, so the terminal the host wakes it into is the one typed into.
       recoveryInputHold.retarget(paneHandle, { handle: hostHandle, incarnationId: null })
     }
-    userWakeRequested = false
+    clearUserWake()
     handle = hostHandle
     remotePtyId = toRemoteRuntimePtyId(hostHandle, currentRuntimeEnvironmentId)
     registerShutdownHandlers(remotePtyId)
     connected = true
+    settleBindExpectation(hostHandle)
     desiredViewport = {
       cols: options.cols ?? 80,
       rows: options.rows ?? 24
@@ -1687,6 +1700,7 @@ export function createRemoteRuntimePtyTransport(
       return undefined
     }
     connected = true
+    settleBindExpectation(terminal.handle)
     desiredViewport = {
       cols: options.cols ?? 80,
       rows: options.rows ?? 24
@@ -2053,11 +2067,27 @@ export function createRemoteRuntimePtyTransport(
     ) {
       return
     }
+    // Why the edge only: one wake per gesture; a retry per key would cancel backoff and flap the banner.
+    if (userWakeRequested) {
+      return
+    }
     userWakeRequested = true
     if (handle && isHostSleptTerminal(currentRuntimeEnvironmentId, handle)) {
       sleptWakeHandle = handle
     }
     recovery.retryNow()
+  }
+
+  function settleBindExpectation(boundHandle: string): void {
+    const pending = bindExpectation
+    bindExpectation = null
+    if (pending) {
+      recoveryInputHold.settleExpectation(
+        pending.expectation,
+        true,
+        pending.wake ? { handle: boundHandle, incarnationId: null } : undefined
+      )
+    }
   }
 
   // Why: only a connect naming this transport's own remote id restores a terminal typing may reach.
@@ -2653,8 +2683,7 @@ export function createRemoteRuntimePtyTransport(
     } else if (changed) {
       discardPendingInput()
     }
-    resubscribeWokeForUse = false
-    sleptWakeHandle = null
+    clearUserWake()
     unregisterShutdownHandlers(replacedPtyId)
     handle = nextHandle
     remotePtyId = toRemoteRuntimePtyId(nextHandle, currentRuntimeEnvironmentId)
@@ -2918,10 +2947,10 @@ export function createRemoteRuntimePtyTransport(
       if (effectivePolicy === 'require-replacement' && nextHandle === previousHandle) {
         return
       }
-      userWakeRequested = false
       if (nextHandle !== previousHandle) {
         rebindRemoteTerminalHandle(nextHandle, null, remotePtyId, wokeForUse)
       }
+      clearUserWake()
       clearPublishedHandleWait()
       await subscribeToHandle(
         recoveryEpoch,
@@ -3611,10 +3640,15 @@ export function createRemoteRuntimePtyTransport(
     // Why: a brand-new pane shows no old screen, so its typing belongs to the terminal it creates.
     const newTerminal =
       !options.sessionId && isFirstConnect && opts.keepTypeAheadForNewTerminal?.('connect') === true
+    // Why: a slept pane the server names no terminal for still wakes into its own; typing goes to that terminal.
+    const wake =
+      !options.sessionId && opts.keepTypeAheadThroughWake?.() === true && keepsTypingThroughWake()
     isFirstConnect = false
-    const expected = newTerminal
-      ? recoveryInputHold.expectNewTerminal()
-      : recoveryInputHold.expect(restoredInputEndpoint(options.sessionId))
+    const expected =
+      newTerminal || wake
+        ? recoveryInputHold.expectNewTerminal()
+        : recoveryInputHold.expect(restoredInputEndpoint(options.sessionId))
+    bindExpectation = wake ? { expectation: expected, wake: true } : null
     let result: PtyConnectResult | undefined
     try {
       result = await connectPane(options)
@@ -4113,16 +4147,20 @@ export function createRemoteRuntimePtyTransport(
     attach(options) {
       settleSignInConnectWait()
       // Why: like the local attach, keys typed before it reach the terminal this pane names, never another.
-      recoveryInputHold.expect(
+      const expectation = recoveryInputHold.expect(
         opts.bufferInputUntilConnect && opts.releasePreconnectInput?.() !== false
           ? restoredInputEndpoint(options.existingPtyId)
           : null
       )
+      // Settled at bind: unsettled, a mismatched release re-arms the hold and swallows all later typing.
+      bindExpectation = { expectation, wake: false }
       attachPane(options, false)
     },
 
     disconnect() {
       settleSignInConnectWait()
+      bindExpectation = null
+      clearUserWake()
       lifecycleEpoch += 1
       attachGeneration += 1
       discardPendingInput()
@@ -4160,6 +4198,8 @@ export function createRemoteRuntimePtyTransport(
       // Drop the processor gauge before detach callbacks/batcher flush can throw; the successor already owns the PTY.
       outputProcessor.disposePendingSideEffectGauge()
       settleSignInConnectWait()
+      bindExpectation = null
+      clearUserWake()
       lifecycleEpoch += 1
       attachGeneration += 1
       discardPendingInput()

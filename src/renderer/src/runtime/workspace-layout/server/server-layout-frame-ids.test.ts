@@ -83,4 +83,18 @@ describe('server layout frames: a bound server pane whose handle has not arrived
     expect(after.type === 'workspace' && desktopPanes(after.layout)).toEqual([{ leafId: LEAF_ID }])
     expect(translator.handleWaitDeadline()).toBeNull()
   })
+
+  it('still reports the deadline of a wait that ran out before anything redrew it', () => {
+    let clock = 1_000
+    const translator = createServerLayoutFrameTranslator(
+      ENV,
+      () => () => null,
+      () => clock
+    )
+    const server = serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty')])
+    translator.translate({ type: 'workspace', key: WT, layout: server })
+    // The timer is rescheduled (a handle change elsewhere) only after the deadline passed.
+    clock += SERVER_HANDLE_WAIT_MS + 50
+    expect(translator.handleWaitDeadline()).toBe(1_000 + SERVER_HANDLE_WAIT_MS)
+  })
 })
