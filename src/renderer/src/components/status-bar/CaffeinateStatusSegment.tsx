@@ -43,14 +43,14 @@ function tooltipLabel(mode: ComputerAwakeMode, active: boolean, t: Translate = t
   if (mode === 'on') {
     return t(
       'auto.components.status.bar.CaffeinateStatusSegment.tooltipOn',
-      'Keeping computer awake'
+      'Keep computer awake: On'
     )
   }
   if (mode === 'auto') {
     return active
       ? t(
           'auto.components.status.bar.CaffeinateStatusSegment.tooltipAutoActive',
-          'Keeping computer awake (agent working)'
+          'Keep computer awake: Active'
         )
       : t(
           'auto.components.status.bar.CaffeinateStatusSegment.tooltipAutoIdle',
