@@ -34,7 +34,8 @@ export function recordRemoteStartAnswer(
       })
     }
     // The queue's Task half, for a Task still dispatched to this attempt: one settled or blocked
-    // here, or since started again, keeps that.
+    // here, or since started again, keeps that. A Task cannot be blocked before its Dispatch is
+    // seen here: while the start is pending, its reservation holds the Task.
     if (!record.task_settled_here && db.getTask(params.taskId)?.status === 'dispatched') {
       db.settleRemoteAttemptResult({
         taskId: params.taskId,
