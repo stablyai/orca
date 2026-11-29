@@ -20,7 +20,7 @@ import type { PreservedBranchCleanup } from '../../../../../../shared/git/branch
 import type { WorktreeDeleteWithToastOptions } from './worktree-delete-request'
 import { beginWorktreeSnapshotPruneBatch } from './worktree-snapshot-prune-batch'
 import { runWorktreeDeleteWithToast } from './run-worktree-delete-with-toast'
-import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
+import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/leave-active-worktree-being-deleted'
 
 function isStrictDescendantPath(parentPath: string, childPath: string): boolean {
   return (

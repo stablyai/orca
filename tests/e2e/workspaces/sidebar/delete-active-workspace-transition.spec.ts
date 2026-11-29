@@ -93,4 +93,9 @@ test('deleting the open workspace switches away before its row is torn down', as
   const firstAway = timeline.find((sample) => sample.active !== deletedId)
   expect(firstAway, 'selection never left the deleted workspace').toBeTruthy()
   expect(firstAway!.rowPresent, 'selection left only after the row was torn down').toBe(true)
+  expect(firstAway!.active, 'a sibling workspace exists, so it should be selected').not.toBeNull()
+
+  const selectedRows = orcaPage.locator('[role="option"][aria-current="page"]')
+  await expect(selectedRows).toHaveCount(1)
+  await expect(selectedRows).toHaveAttribute('data-worktree-id', firstAway!.active!)
 })
