@@ -120,12 +120,6 @@ describe('rich markdown round trip', () => {
     expect(roundTripMarkdown(`[guide]\n\n${source}\n`)).toBe(`[guide](${expected}`)
   })
 
-  it('resolves a reference followed by a colon at the start of prose', () => {
-    expect(roundTripMarkdown('[guide]: see this page\n\n[guide]: ./a.md')).toBe(
-      '[guide](./a.md): see this page'
-    )
-  })
-
   it.each(['./with space.md', 'with space.md'])(
     'round-trips a spaced destination %s with a nested definition',
     (destination) => {

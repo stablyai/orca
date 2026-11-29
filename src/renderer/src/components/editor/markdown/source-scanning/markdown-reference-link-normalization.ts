@@ -22,7 +22,8 @@ function findClosingBracket(content: string, start: number): number {
 }
 
 export function formatInlineReferenceLink(text: string, definition: Links[string]): string {
-  const escapedUrl = definition.href.replace(/\\/g, '\\\\')
+  // Escape Markdown punctuation and the closing delimiter while preserving Windows separators.
+  const escapedUrl = definition.href.replace(/\\(?=[!-/:-@[-`{-~]|$)/g, '\\\\')
   const destination =
     /[\s<>]/.test(escapedUrl) || !hasBalancedDestination(escapedUrl)
       ? `<${escapedUrl.replace(/[<>]/g, '\\$&')}>`
