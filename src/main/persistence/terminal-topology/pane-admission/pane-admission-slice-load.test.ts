@@ -230,33 +230,33 @@ const COMMAND_CASES: [string, (session: WorkspaceSessionState) => Run][] = [
   ],
   [
     'a new editor tab',
-    (s) => apply(s, editorOpen(key(40), '/fleet/w40/new.ts', { tabId: 'e-new' }))
+    (s) => apply(s, editorOpen(key(50), '/fleet/w50/new.ts', { tabId: 'e-new' }))
   ],
   [
     'an editor open of a file the group already shows',
-    (s) => apply(s, editorOpen(key(40), '/fleet/w40/app.ts', { tabId: 'e-again' }))
+    (s) => apply(s, editorOpen(key(50), '/fleet/w50/app.ts', { tabId: 'e-again' }))
   ],
   [
     'a preview open replacing the group’s preview',
-    (s) => apply(s, editorOpen(key(41), '/fleet/w41/next.ts', { tabId: 'e-next', preview: true }))
+    (s) => apply(s, editorOpen(key(51), '/fleet/w51/next.ts', { tabId: 'e-next', preview: true }))
   ],
   [
     'a pinning open of the previewed file',
-    (s) => apply(s, editorOpen(key(41), '/fleet/w41/peek.ts'))
+    (s) => apply(s, editorOpen(key(51), '/fleet/w51/peek.ts'))
   ],
   [
     'an editor open whose drawn id another workspace holds',
-    (s) => apply(s, editorOpen(key(40), '/fleet/w40/other.ts', { tabId: 't3' }))
+    (s) => apply(s, editorOpen(key(50), '/fleet/w50/other.ts', { tabId: 't3' }))
   ],
   [
     'an editor open into a new group',
     (s) =>
       apply(
         s,
-        editorOpen(key(40), '/fleet/w40/side.ts', {
+        editorOpen(key(50), '/fleet/w50/side.ts', {
           tabId: 'e-side',
           groupId: 'group-side',
-          split: { besideGroupId: 'group-t40', direction: 'right' }
+          split: { besideGroupId: 'group-t50', direction: 'right' }
         })
       )
   ],
@@ -265,16 +265,20 @@ const COMMAND_CASES: [string, (session: WorkspaceSessionState) => Run][] = [
     (s) =>
       apply(
         s,
-        editorOpen(key(40), '/fleet/w40/side.ts', {
+        editorOpen(key(50), '/fleet/w50/side.ts', {
           tabId: 'e-side',
           groupId: 'group-t3',
-          split: { besideGroupId: 'group-t40', direction: 'right' }
+          split: { besideGroupId: 'group-t50', direction: 'right' }
         })
       )
   ],
   [
+    'an editor open in a workspace with no tabs yet',
+    (s) => apply(s, editorOpen(key(40), '/fleet/w40/first.ts', { tabId: 'e-first' }))
+  ],
+  [
     'a promoted preview',
-    (s) => apply(s, { type: 'promotePreviewTab', workspace: key(41), tabId: 'e41' })
+    (s) => apply(s, { type: 'promotePreviewTab', workspace: key(51), tabId: 'e51' })
   ],
   [
     'a tab rename',

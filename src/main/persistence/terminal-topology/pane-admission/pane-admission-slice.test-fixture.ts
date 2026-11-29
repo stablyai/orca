@@ -166,10 +166,10 @@ export function fleet(): WorkspaceSessionState {
     entityId: 'orphan'
   })
   // Editor tabs: a pinned file, and a preview a new preview open replaces.
-  addTerminal(session, key(40), 't40', [leaf(40)])
-  addEditor(session, key(40), 'e40', '/fleet/w40/app.ts')
-  addTerminal(session, key(41), 't41', [leaf(41)])
-  addEditor(session, key(41), 'e41', '/fleet/w41/peek.ts', { preview: true })
+  addTerminal(session, key(50), 't50', [leaf(50)])
+  addEditor(session, key(50), 'e50', '/fleet/w50/app.ts')
+  addTerminal(session, key(51), 't51', [leaf(51)])
+  addEditor(session, key(51), 'e51', '/fleet/w51/peek.ts', { preview: true })
   session.closedTerminalTabTombstonesByTabId = {
     'closed-tab': { closedAt: Date.now(), worktreeId: key(5) }
   }
