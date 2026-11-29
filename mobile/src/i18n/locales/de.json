@@ -5594,6 +5594,12 @@
       "inProgress": "In Bearbeitung",
       "inReview": "Im Review",
       "pinned": "Angeheftet"
+    },
+    "workspaceStatus": {
+      "todo": "Zu erledigen",
+      "inProgress": "In Bearbeitung",
+      "inReview": "In Prüfung",
+      "done": "Fertig"
     }
   },
   "mobileWebShell": {
