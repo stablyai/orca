@@ -34,7 +34,7 @@ type MarkdownValidation = { delimiters?: MarkdownDelimiters }
 type MarkdownReference = { end: number; titleStart?: number }
 
 function targetOf(raw: string): string {
-  const trimmed = raw.trim().replace(/\s+"[^"]*"$/, '')
+  const trimmed = raw.trim().replace(/\s+(?:"[^"]*"|'[^']*'|\([^()]*\))$/, '')
   return trimmed.startsWith('<') && trimmed.endsWith('>') ? trimmed.slice(1, -1) : trimmed
 }
 
@@ -211,6 +211,14 @@ function escapedAt(text: string, index: number): boolean {
   return backslashes % 2 !== 0
 }
 
+// A remote URL right after `](` is a destination even when its label is beyond LABEL's reach.
+function opensDestination(text: string, index: number): boolean {
+  while (index > 0 && MARKDOWN_URL_STOP.test(text[index - 1])) {
+    index--
+  }
+  return text[index - 1] === '(' && text[index - 2] === ']' && !escapedAt(text, index - 2)
+}
+
 // Read a label as it sits before its `]`, so a trailing escape of that bracket survives.
 const redactLabel = (label: string): string => redactLocalPaths(`${label}]`).slice(0, -1)
 
@@ -255,23 +263,28 @@ export function redactLocalPaths(text: string): string {
   const validation: MarkdownValidation = {}
   for (let match = scan.exec(text); match; match = scan.exec(text)) {
     const groups = match.groups ?? {}
-    if (groups.markdown !== undefined) {
-      const label = groups.markdownLabel ?? ''
-      const labelStart = match.index + (match[0].startsWith('!') ? 2 : 1)
-      const replacement = redactLabel(label)
-      if (replacement !== label) {
-        parts.push(text.slice(copied, labelStart), replacement)
-        copied = labelStart + label.length
+    const destination =
+      groups.remote !== undefined && opensDestination(text, match.index) ? match.index : undefined
+    if (groups.markdown !== undefined || destination !== undefined) {
+      let escaped = false
+      if (groups.markdown !== undefined) {
+        const label = groups.markdownLabel ?? ''
+        const labelStart = match.index + (match[0].startsWith('!') ? 2 : 1)
+        const replacement = redactLabel(label)
+        if (replacement !== label) {
+          parts.push(text.slice(copied, labelStart), replacement)
+          copied = labelStart + label.length
+        }
+        escaped = escapedAt(text, labelStart - 1) || escapedAt(label, label.length)
       }
-      const reference =
-        escapedAt(text, labelStart - 1) || escapedAt(label, label.length)
-          ? undefined
-          : markdownReferenceEnd(
-              text,
-              scan.lastIndex,
-              scan.lastIndex - (groups.markdownScheme?.length ?? 0),
-              validation
-            )
+      const reference = escaped
+        ? undefined
+        : markdownReferenceEnd(
+            text,
+            scan.lastIndex,
+            destination ?? scan.lastIndex - (groups.markdownScheme?.length ?? 0),
+            validation
+          )
       if (reference?.titleStart !== undefined) {
         const title = text.slice(reference.titleStart, reference.end)
         const redactedTitle = redactLocalPaths(title)

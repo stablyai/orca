@@ -423,6 +423,27 @@ describe('redactLocalPaths', () => {
     expect(redactLocalPaths('[a [b](/tmp/x.md)')).toBe('[a b')
   })
 
+  it.each([
+    [
+      '[Q1 [final [v2]]](https://example.com/r)[report](/tmp/report.html)',
+      '[Q1 [final [v2]]](https://example.com/r)report'
+    ],
+    [
+      '[multi\nline](https://example.com/r)[report](/tmp/report.html)',
+      '[multi\nline](https://example.com/r)report'
+    ],
+    [
+      '![a [b [c]]](  https://x.dev/a.png "at /Users/ada/a.png")![](/tmp/b.png)',
+      '![a [b [c]]](  https://x.dev/a.png "at a.png")b.png'
+    ]
+  ])(
+    'ends a remote destination after any label without skipping a local reference %#',
+    (input, expected) => {
+      expect(redactLocalPaths(input)).toBe(expected)
+      expect(redactLocalPaths(expected)).toBe(expected)
+    }
+  )
+
   it('reads balanced parentheses in local Markdown targets', () => {
     expect(redactLocalPaths('![](/Users/ada/chart(1).png)')).toBe('chart(1).png')
     expect(redactLocalPaths('[chart](/Users/ada/chart(1).png) and /tmp/b.md')).toBe(
@@ -442,10 +463,19 @@ describe('redactLocalPaths', () => {
     ['[x](#anchor (/Users/ada/a.md))', '[x](#anchor (a.md))'],
     ['[a]((/tmp/x))', '[a]((x))'],
     ['[x](docs/a.md "/Users/ada/b.md")', '[x](docs/a.md "b.md")'],
-    ["![y](c.png '/tmp/r/c.png')", "![y](c.png 'c.png')"]
-  ])('redacts local paths in the titles of kept destinations %#', (input, expected) => {
+    ["![y](c.png '/tmp/r/c.png')", "![y](c.png 'c.png')"],
+    ['[x](a.md?p=/Users/ada/b.md)', '[x](a.md?p=b.md)']
+  ])('redacts local paths in the titles and queries of kept destinations %#', (input, expected) => {
     expect(redactLocalPaths(input)).toBe(expected)
     expect(redactLocalPaths(expected)).toBe(expected)
+  })
+
+  it.each([
+    ['[](/tmp/a.md (draft))', 'a.md'],
+    ["[](/tmp/a.md 'draft')", 'a.md'],
+    ['![](/Users/ada/a.png (draft))', 'a.png']
+  ])("leaves any title out of an empty label's file name %#", (input, expected) => {
+    expect(redactLocalPaths(input)).toBe(expected)
   })
 
   it('cuts a bare path at a space, leaving a fragment without the user or root', () => {
