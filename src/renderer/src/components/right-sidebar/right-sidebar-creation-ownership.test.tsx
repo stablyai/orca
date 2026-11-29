@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
@@ -180,7 +180,7 @@ describe('right sidebar while a worktree is created from a bot page', () => {
     const closed = view(container)
     expect(closed.open).toBe(false)
     expect(closed.toggle).toBe('Toggle right sidebar')
-    expect(closed.tabs.filter((id) => BOT_TABS.includes(id!))).toEqual([])
+    expect(closed.tabs.filter((id) => id !== null && BOT_TABS.includes(id))).toEqual([])
 
     // Opened during creation: generic tabs around the placeholder, nothing remembered for the bot.
     step(() => useAppStore.getState().toggleRightSidebar())
@@ -287,7 +287,45 @@ describe('right sidebar while a worktree is created from a bot page', () => {
     step(() => useAppStore.getState().toggleRightSidebar())
     step(() => useAppStore.getState().showRightSidebarFiles())
     step(cancelCreation)
+    expect(view(container)).toMatchObject({ open: true, placeholder: false, panelTab: 'bot-chats' })
+
+    // No click after cancel: the bot's tab memory is unchanged across a visit away and back.
+    step(() => visit(NORMAL))
+    step(() => visit(BOT_HOME))
     expect(view(container)).toMatchObject({ open: true, panelTab: 'bot-chats' })
+
+    // A Files click after cancel opens the bot's own files and is remembered as usual.
+    const files = container.querySelector<HTMLElement>('[data-activity-item-id="explorer"]')
+    expect(files).not.toBeNull()
+    step(() => {
+      fireEvent.click(files as HTMLElement)
+    })
+    expect(view(container).panelTab).toBe('explorer')
+    expect(useAppStore.getState().activeWorktreeId).toBe(BOT_HOME)
+    step(() => visit(NORMAL))
+    step(() => visit(BOT_HOME))
+    expect(view(container).panelTab).toBe('explorer')
+  })
+
+  it('returns to the bot remembered tab after retry then cancel, and after error then back', () => {
+    const container = renderOnBotPage()
+    step(() => useAppStore.getState().setRightSidebarTab('bot-chats'))
+    step(startCreation)
+    step(() => useAppStore.getState().toggleRightSidebar())
+    step(() => startCreation({ status: 'error', loaderVisible: false }))
+    expect(view(container)).toMatchObject({ open: true, placeholder: true, panelTab: null })
+    step(() => useAppStore.getState().showRightSidebarFiles())
+    // Retry, then cancel.
+    step(() => startCreation())
+    step(cancelCreation)
+    expect(view(container)).toMatchObject({ open: true, placeholder: false, panelTab: 'bot-chats' })
+
+    // An error the user leaves (unselected) puts the bot page back with its own tab.
+    step(() => startCreation({ status: 'error', loaderVisible: false }))
+    expect(view(container).placeholder).toBe(true)
+    step(() => useAppStore.setState({ activePendingCreationId: null }))
+    expect(view(container)).toMatchObject({ open: true, placeholder: false, panelTab: 'bot-chats' })
+    expect(closedWrites()).toBe(0)
   })
 })
 
