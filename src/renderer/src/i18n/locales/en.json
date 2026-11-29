@@ -22934,6 +22934,7 @@
       "memorySave": {
         "estimate": "Started when context was about {{percent}}% full",
         "report": "Started when context was {{percent}}% full",
+        "title": "Memory save",
         "unknown": "Started when context was getting full"
       },
       "memoryUpdated": {

@@ -90,9 +90,13 @@ export function NativeChatMemorySaveRow({
             'Started when context was {{percent}}% full',
             { percent }
           )
+  // The feature's name leads, so the row says what it is before why it started.
+  const title = t('components.native-chat.memorySave.title', 'Memory save')
   return (
-    <NativeChatDividerRow label={label}>
+    <NativeChatDividerRow label={`${title} · ${label}`}>
       <BookmarkCheck className="size-3" aria-hidden />
+      {title}
+      <span aria-hidden>·</span>
       {label}
       {timestamp !== null ? <span aria-hidden>·</span> : null}
       <NativeChatMessageTimestamp timestamp={timestamp} />
