@@ -34,25 +34,30 @@ export function closeCodexTurn(): void {
   journal = null
 }
 
-/** A running Codex turn. `deferred`: the writer resolves writes only when drained. */
-export function codexTurn(options: { deferred?: boolean; command?: true } = {}) {
+/** A running Codex turn. `deferred`: the writer resolves writes only when drained.
+ *  `transitions`: the sink settles turns as the production sink does. */
+export function codexTurn(
+  options: { deferred?: boolean; command?: true; transitions?: true } = {}
+) {
   journal?.close()
-  journal = openStopJournal({ deferred: options.deferred })
+  journal = openStopJournal({ deferred: options.deferred, transitions: options.transitions })
   const chat = journal
   const translator = createCodexJournalTranslator({
     sink: chat.sink,
     primaryThreadId: () => THREAD,
     sessionId: 'chat-1'
   })
-  if (options.command) {
-    // A compaction: its journal turn is the command's own, and a provider turn carries it.
+  // A compaction: its journal turn is the command's own, and a provider turn carries it.
+  const beginCompaction = (name: string) =>
     translator.beginCommand({
-      clientMessageId: 'compact',
-      turnId: 'command-turn',
-      identity: { provider: 'orca', clientMessageId: 'command-turn-row' },
-      resultIdentity: { provider: 'orca', clientMessageId: 'command-result' },
-      running: { kind: 'turn', turnId: 'command-turn', state: 'running', startedAt: NOW - 60_000 }
+      clientMessageId: name,
+      turnId: `${name}-turn`,
+      identity: { provider: 'orca', clientMessageId: `${name}-turn-row` },
+      resultIdentity: { provider: 'orca', clientMessageId: `${name}-result` },
+      running: { kind: 'turn', turnId: `${name}-turn`, state: 'running', startedAt: NOW - 60_000 }
     })
+  if (options.command) {
+    beginCompaction('command')
   }
   let receivedAt = NOW
   const delivered: (() => unknown)[] = []
@@ -92,6 +97,14 @@ export function codexTurn(options: { deferred?: boolean; command?: true } = {}) 
   chat.drain()
   const stopTurn = options.command ? 'command-turn' : TURN
   return {
+    /** Codex starts a new turn under the same provider turn id. */
+    started: (at: number) => send('turn/started', { turn: { id: TURN } }, at),
+    /** Another compaction that Codex runs and ends as interrupted, with no row of its own. */
+    otherCompaction: (name: string, at: number) => {
+      beginCompaction(name)
+      send('turn/started', { turn: { id: `${name}-provider` } }, at)
+      send('turn/completed', { turn: { id: `${name}-provider`, status: 'interrupted' } }, at)
+    },
     stop: (reason: JournalStopEvent['reason'], turnId = stopTurn) => chat.stop(reason, NOW, turnId),
     notice: (at: number, processedAt?: number, names: NoticeTurn = { turnId: TURN }) =>
       send('error', { ...names, willRetry: false, error: ERROR }, at, processedAt),
@@ -102,6 +115,11 @@ export function codexTurn(options: { deferred?: boolean; command?: true } = {}) 
     reject: chat.reject,
     drain: () => chat.drain(),
     errors: () => errorRows(chat.items()),
+    turns: () =>
+      chat
+        .items()
+        .map((item) => readAgentJournalTurn(item.body)?.turnId)
+        .filter((turnId) => turnId !== undefined),
     outcome: (turnId = stopTurn) =>
       chat
         .items()

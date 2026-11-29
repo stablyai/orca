@@ -88,6 +88,44 @@ describe('a person stops a Codex turn that Codex then reports as failed', () => 
       expect(turn.outcome()).toBe('cancellation')
     }
   })
+
+  it('shows none for that repeat after eight more compactions settled inside the window', () => {
+    const turn = codexTurn({ command: true })
+    turn.stop('user-stop')
+    turn.failed(NOW + 1_000)
+    for (let n = 0; n < 8; n += 1) {
+      turn.otherCompaction(`other-${n}`, NOW + 2_000 + n)
+    }
+    turn.failed(NOW + 3_000)
+    expect(turn.errors()).toEqual([])
+    expect(turn.outcome()).toBe('cancellation')
+  })
+})
+
+describe('a repeated failed completion for a settled compaction, settled as production does', () => {
+  it('writes no second turn record, and the compaction reads stopped, on either writer', () => {
+    for (const deferred of [false, true]) {
+      const turn = codexTurn({ deferred, command: true, transitions: true })
+      turn.stop('user-stop')
+      turn.failed(NOW + 1_000)
+      turn.drain()
+      turn.failed(NOW + 2_000)
+      turn.drain()
+      expect(turn.turns()).toEqual(['command-turn'])
+      expect(turn.errors()).toEqual([])
+      expect(turn.outcome()).toBe('cancellation')
+    }
+  })
+
+  it('writes none for a real failure past the window either, which keeps its one error row', () => {
+    const turn = codexTurn({ command: true, transitions: true })
+    turn.stop('user-stop')
+    turn.failed(NOW + 1_000)
+    turn.failed(NOW + WINDOW_MS + 1_000)
+    expect(turn.turns()).toEqual(['command-turn'])
+    expect(turn.errors()).toHaveLength(1)
+    expect(turn.outcome()).toBe('cancellation')
+  })
 })
 
 describe('a real Codex failure keeps exactly one error row', () => {
@@ -192,6 +230,18 @@ describe('a real Codex failure keeps exactly one error row', () => {
     turn.notice(NOW + 1_000, undefined, {})
     turn.completed(NOW + 2_000)
     expect(turn.errors()).toHaveLength(1)
+  })
+
+  it('for a new turn that reuses a stopped compaction’s provider turn id inside the window', () => {
+    const turn = codexTurn({ command: true })
+    turn.stop('user-stop')
+    turn.failed(NOW + 1_000)
+    // Codex starts an ordinary turn under the same id, and it fails for its own reason.
+    turn.started(NOW + 2_000)
+    turn.failed(NOW + 3_000)
+    expect(turn.errors()).toHaveLength(1)
+    expect(turn.outcome('provider-turn')).toBe('failure')
+    expect(turn.outcome()).toBe('cancellation')
   })
 
   it('for a compaction Codex ended without a marker and no Stop', () => {
