@@ -53,6 +53,19 @@ describe('argv prompt separator (#48072)', () => {
     )
   })
 
+  it.each([
+    ['san', 'env san --', "env san -- 'Reply OK'"],
+    [
+      'san',
+      'env SAN_PROFILE=work san --persona --',
+      "env SAN_PROFILE=work san --persona -- '--' 'Reply OK'"
+    ],
+    ['devin', 'mise exec -- devin --', "mise exec -- devin -- 'Reply OK'"],
+    ['devin', 'mise exec -- devin', "mise exec -- devin '--' 'Reply OK'"]
+  ] as const)('uses the resolved %s option tokens in %s', (agent, command, expected) => {
+    expect(promptLaunch('', 'posix', agent, command)).toBe(expected)
+  })
+
   it.each(['--plugin-dir', '--persona', '--print', '-p'])(
     'adds a San terminator when %s consumes the existing `--`',
     (option) => {

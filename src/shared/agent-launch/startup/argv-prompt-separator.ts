@@ -16,23 +16,24 @@ function agentOptionTokens(
   agentArgs: string | null | undefined,
   shell: AgentStartupShell
 ): readonly string[] | null {
-  if (agent === 'claude' || agent === 'san') {
-    const launch = tokenizeStartupCommand(launchCommand, shell)
-    if (launch.ok) {
-      const index =
-        agent === 'claude'
-          ? findClaudeExecutableIndex(launch.tokens, shell)
-          : findAgentExecutableIndex(launch.tokens, shell, (token) =>
-              isAgentExecutableToken(token, [TUI_AGENT_CONFIG[agent].detectCmd])
-            )
-      if (index !== -1) {
-        return launch.tokens.slice(index + 1)
-      }
+  const launch = tokenizeStartupCommand(launchCommand, shell)
+  if (launch.ok) {
+    const index =
+      agent === 'claude'
+        ? findClaudeExecutableIndex(launch.tokens, shell)
+        : findAgentExecutableIndex(
+            launch.tokens,
+            shell,
+            (token) => isAgentExecutableToken(token, [TUI_AGENT_CONFIG[agent].detectCmd]),
+            { allowEnvPrefix: true }
+          )
+    if (index !== -1) {
+      return launch.tokens.slice(index + 1)
     }
-    // Happy can append flags after the forwarded args; a separator would turn them into prompt text.
-    if (agent === 'claude') {
-      return null
-    }
+  }
+  // Happy can append flags after the forwarded args; a separator would turn them into prompt text.
+  if (agent === 'claude') {
+    return null
   }
   const parsed = tokenizeStartupCommand(agentArgs?.trim() ?? '', shell)
   return parsed.ok ? parsed.tokens : []
