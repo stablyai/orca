@@ -207,6 +207,18 @@ it('posts the set once a reopened line is folded back by its own pick', () => {
   expect(posted.map(({ text }) => text)).toEqual([`${HOSTS} → Yes\n${GO} → No\n${PLAN} → Yes`])
 })
 
+it('holds a last answer without posting when another line is about to reopen', () => {
+  const { hook, posted } = steps('hold-only-before-reopen')
+  act(() => hook.result.current.steps!.pick(0, 'Yes'))
+  act(() => hook.result.current.steps!.pick(1, 'No'))
+  // The card's Change: the shown line's words held first, then the picked line reopens.
+  act(() => hook.result.current.steps!.pick(2, 'Yes', true))
+  act(() => hook.result.current.steps!.reopen(0))
+  expect(posted).toEqual([])
+  act(() => hook.result.current.steps!.pick(0, 'No'))
+  expect(posted.map(({ text }) => text)).toEqual([`${HOSTS} → No\n${GO} → No\n${PLAN} → Yes`])
+})
+
 it('swaps a pick for another, and keeps it when picked again', () => {
   const { hook, posted } = steps('swap')
   act(() => hook.result.current.steps!.pick(0, 'Yes'))
