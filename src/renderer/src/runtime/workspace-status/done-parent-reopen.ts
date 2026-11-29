@@ -14,8 +14,11 @@ import { ancestorStatusAfterChildWorkStarts } from '../../../../shared/workspace
 const NEW_CHILD_WINDOW_MS = 5 * 60_000
 
 type ChildWork = {
-  /** Children already seen, so a newly listed one is told apart from a restart's listing. */
-  known: Set<string> | null
+  /** Children already listed; anything else is new to this window. */
+  known: Set<string>
+  /** Hosts whose children were listed once: a host listed for the first time (startup, a
+   * reconnect) is a snapshot of existing work, not a start, so it only sets the baseline. */
+  baselineHosts: Set<string>
   working: Set<string>
   /** Ancestors with a reopen write in flight, so status churn does not repeat it. */
   pending: Set<string>
@@ -60,14 +63,15 @@ function reopenDoneAncestors(
   }
 }
 
-function onLineageOrAgentChange(state: AppState, work: ChildWork): void {
-  const childrenByParent = selectSidebarChildrenByParentIdentity(state, readRuntimeStatuses())
-  if (childrenByParent.size === 0) {
-    work.known ??= new Set()
-    work.working.clear()
-    return
-  }
+function collectChildren(
+  state: AppState,
+  childrenByParent: ReadonlyMap<string, readonly Worktree[]>
+): { children: Worktree[]; parentOf: Map<string, Worktree>; idCount: Map<string, number> } {
   const rows = buildRowsByHostIdentity(state.worktreesByRepo, state.folderWorkspaces)
+  const idCount = new Map<string, number>()
+  for (const row of rows.values()) {
+    idCount.set(row.id, (idCount.get(row.id) ?? 0) + 1)
+  }
   const parentOf = new Map<string, Worktree>()
   const children: Worktree[] = []
   for (const [parentIdentity, list] of childrenByParent) {
@@ -79,29 +83,41 @@ function onLineageOrAgentChange(state: AppState, work: ChildWork): void {
       }
     }
   }
+  return { children, parentOf, idCount }
+}
+
+function onLineageOrAgentChange(state: AppState, work: ChildWork, seedOnly: boolean): void {
+  const childrenByParent = selectSidebarChildrenByParentIdentity(state, readRuntimeStatuses())
+  const { children, parentOf, idCount } = collectChildren(state, childrenByParent)
   const now = Date.now()
-  const firstPass = work.known === null
-  const known = work.known ?? new Set<string>()
   const working = new Set<string>()
+  const listedHosts = new Set<string>()
   for (const child of children) {
     const identity = getWorktreeHostIdentity(child)
-    const isWorking = state.agentStatusByPaneKey.projection.summary(child.id).hasLiveWorking
+    const host = child.hostId ?? 'local'
+    listedHosts.add(host)
+    // Agent activity is keyed by the raw id; a same-id copy on another host could be the one working.
+    const isWorking =
+      idCount.get(child.id) === 1 &&
+      state.agentStatusByPaneKey.projection.summary(child.id).hasLiveWorking
     if (isWorking) {
       working.add(identity)
     }
+    const wasKnown = work.known.has(identity)
+    work.known.add(identity)
+    if (seedOnly || !work.baselineHosts.has(host)) {
+      continue
+    }
     const createdAt = lineageCreatedAt(state, child)
-    const justOpened =
-      !firstPass &&
-      !known.has(identity) &&
-      createdAt !== undefined &&
-      now - createdAt < NEW_CHILD_WINDOW_MS
-    known.add(identity)
+    const justOpened = !wasKnown && createdAt !== undefined && now - createdAt < NEW_CHILD_WINDOW_MS
     // Rising edges only: a parent the user moves to Done while a child works stays there.
-    if (justOpened || (isWorking && !work.working.has(identity))) {
+    const startedWorking = wasKnown && isWorking && !work.working.has(identity)
+    if (justOpened || startedWorking) {
       reopenDoneAncestors(state, identity, parentOf, work.pending)
     }
   }
-  work.known = known
+  // A host that drops out (disconnect) sets a new baseline when it is listed again.
+  work.baselineHosts = listedHosts
   work.working = working
 }
 
@@ -114,7 +130,13 @@ export function followDoneParentReopen(): void {
     return
   }
   following = true
-  const work: ChildWork = { known: null, working: new Set(), pending: new Set() }
+  const work: ChildWork = {
+    known: new Set(),
+    baselineHosts: new Set(),
+    working: new Set(),
+    pending: new Set()
+  }
+  onLineageOrAgentChange(useAppStore.getState(), work, true)
   useAppStore.subscribe((state, previous) => {
     if (
       state.agentStatusByPaneKey !== previous.agentStatusByPaneKey ||
@@ -123,7 +145,7 @@ export function followDoneParentReopen(): void {
       state.crossStoreLineageByStoreKey !== previous.crossStoreLineageByStoreKey ||
       state.worktreesByRepo !== previous.worktreesByRepo
     ) {
-      onLineageOrAgentChange(state, work)
+      onLineageOrAgentChange(state, work, false)
     }
   })
 }
