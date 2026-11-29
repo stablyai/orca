@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Loader2, Search, X } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -95,6 +95,52 @@ export function SavedAccountList<T>({
 
 function normalizeSearchValue(value: string): string {
   return value.normalize('NFKC').toLowerCase()
+}
+
+type ScrollEdges = { above: boolean; below: boolean }
+
+function readScrollEdges(el: HTMLElement, current: ScrollEdges): ScrollEdges {
+  const next = {
+    above: el.scrollTop > 1,
+    below: el.scrollTop + el.clientHeight < el.scrollHeight - 1
+  }
+  return next.above === current.above && next.below === current.below ? current : next
+}
+
+// Isolates scroll-edge state so fade transitions never re-render account row children.
+function AccountListScroller({ children }: { children: React.ReactNode }): React.JSX.Element {
+  const listRef = useRef<HTMLDivElement>(null)
+  const [edges, setEdges] = useState<ScrollEdges>({ above: false, below: false })
+
+  useLayoutEffect(() => {
+    const el = listRef.current
+    if (!el) {
+      return
+    }
+    const update = (): void => setEdges((current) => readScrollEdges(el, current))
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [children])
+
+  const fadeEdge =
+    edges.above && edges.below ? 'both' : edges.above ? 'top' : edges.below ? 'bottom' : undefined
+
+  return (
+    <div
+      ref={listRef}
+      data-account-scroll-list=""
+      data-scroll-fade={fadeEdge}
+      onScroll={(event) => {
+        const el = event.currentTarget
+        setEdges((current) => readScrollEdges(el, current))
+      }}
+      className="-mr-3 max-h-[296px] scroll-py-4 space-y-2 overflow-y-auto pr-1.5 account-list-scrollbar"
+    >
+      {children}
+    </div>
+  )
 }
 
 function SavedAccountListBody<T>({
@@ -204,12 +250,9 @@ function SavedAccountListBody<T>({
           </Button>
         </div>
       ) : (
-        <div
-          data-account-scroll-list=""
-          className="-mr-3 max-h-[280px] space-y-2 overflow-y-auto pr-1.5 account-list-scrollbar"
-        >
+        <AccountListScroller>
           {filteredAccounts.map((account) => renderAccount(account))}
-        </div>
+        </AccountListScroller>
       )}
     </div>
   )

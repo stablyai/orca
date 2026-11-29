@@ -1262,6 +1262,32 @@ body[data-modal-overlay-open]
   background-color: color-mix(in srgb, var(--foreground, #171717) 36%, transparent);
 }
 
+/* Vertically fade overflowing cards while keeping the 6px scrollbar column unmasked. */
+[data-account-scroll-list][data-scroll-fade] {
+  mask-position:
+    left top,
+    right top;
+  mask-size:
+    calc(100% - 8px) 100%,
+    8px 100%;
+  mask-repeat: no-repeat, no-repeat;
+}
+
+[data-account-scroll-list][data-scroll-fade='bottom'] {
+  mask-image:
+    linear-gradient(to bottom, #000 calc(100% - 24px), transparent), linear-gradient(#000, #000);
+}
+
+[data-account-scroll-list][data-scroll-fade='top'] {
+  mask-image: linear-gradient(to bottom, transparent, #000 24px), linear-gradient(#000, #000);
+}
+
+[data-account-scroll-list][data-scroll-fade='both'] {
+  mask-image:
+    linear-gradient(to bottom, transparent, #000 24px, #000 calc(100% - 24px), transparent),
+    linear-gradient(#000, #000);
+}
+
 /* The field owns its separator so scrolling cards and scrollbar gutters cannot cover pieces of it. */
 [data-bot-sidebar-search] > [data-bot-search-scrolled]::after {
   content: '';
