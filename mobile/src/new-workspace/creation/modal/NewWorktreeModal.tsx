@@ -336,7 +336,9 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         addFlow={isAddProjectView(navigation.formContentView) ? addProject.flow : null}
         onAddProject={addProject.available ? (way) => addProject.open(way, 'form') : null}
         project={groupPick.pickedName ? { label: groupPick.pickedName } : selectedProject}
-        runTarget={group ? groupRunTarget(group, hostPlatform, hostLabelById) : selectedRunTarget}
+        runTarget={
+          group ? groupRunTarget(group, t, hostPlatform, hostLabelById) : selectedRunTarget
+        }
         projectBadgeColor={selectedRepo ? getMobileWorkspaceRepoBadgeColor(selectedRepo) : null}
         selectedRepoIsGit={group ? false : selectedRepoIsGit}
         selectedRepoConnectionId={selectedRepoConnectionId}

@@ -6,6 +6,7 @@ import {
   type ExecutionHostId
 } from '../../../../../src/shared/execution-host/execution-host'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import type { Translate } from '../../../i18n/mobile-i18n'
 import { triggerError, triggerSuccess } from '../../../platform/haptics/haptics'
 import {
   useHostProjectGroups,
@@ -84,6 +85,7 @@ export function useNewWorkspaceGroupPick(args: {
 /** Where a group's workspace runs, named as the Run on row names a repo's. */
 export function groupRunTarget(
   group: HostProjectGroup,
+  t: Translate,
   hostPlatform: NodeJS.Platform | null,
   hostLabelById: ReadonlyMap<ExecutionHostId, string> | undefined
 ) {
@@ -94,6 +96,7 @@ export function groupRunTarget(
       path: group.group.parentPath ?? '',
       ...(group.host.executionHost ? { executionHostId: group.host.executionHost } : {})
     },
+    t,
     hostPlatform,
     hostLabelById
   )
