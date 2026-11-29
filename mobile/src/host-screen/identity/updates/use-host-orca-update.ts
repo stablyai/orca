@@ -1,6 +1,7 @@
-import { useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import {
   readHostOrcaUpdateState,
+  subscribeHostOrcaUpdate,
   subscribeHostOrcaUpdates,
   type HostOrcaUpdate
 } from './host-orca-update'
@@ -11,7 +12,7 @@ export function useHostOrcaRestartingTo(key: string): string | null {
     const entry = readHostOrcaUpdateState(key).entry
     return entry?.phase === 'restarting' ? entry.targetVersion : null
   }
-  return useSyncExternalStore(subscribeHostOrcaUpdates, restartingTo, restartingTo)
+  return useSyncExternalStore(useKeySubscription(key), restartingTo, restartingTo)
 }
 
 /** The keys among these whose update passes `due`, joined by newlines: a string, so only a change in
@@ -26,5 +27,9 @@ export function useDueHostOrcaUpdateKeys(
 
 export function useHostOrcaUpdate(key: string): HostOrcaUpdate {
   const snapshot = (): HostOrcaUpdate => readHostOrcaUpdateState(key)
-  return useSyncExternalStore(subscribeHostOrcaUpdates, snapshot, snapshot)
+  return useSyncExternalStore(useKeySubscription(key), snapshot, snapshot)
+}
+
+function useKeySubscription(key: string): (listener: () => void) => () => void {
+  return useCallback((listener: () => void) => subscribeHostOrcaUpdate(key, listener), [key])
 }

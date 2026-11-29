@@ -40,7 +40,9 @@ export async function removeHostAndCloseClient(
   forgetBotAvatarClients(hostId)
   forgetHostAgentCliUpdates(hostId)
   forgetHostOrcaUpdate(hostId)
-  forgetManagedServerUpdates((key) => hostOrcaUpdateKeyOwnedBy(key, hostId))
+  forgetManagedServerUpdates((key) => hostOrcaUpdateKeyOwnedBy(key, hostId), {
+    evenIfRunning: true
+  })
   // After commit, cache cleanup must not delay/fail removal; later eviction can reclaim failures.
   void forgetHostUpdateFailures(hostId).catch(() => undefined)
   void deleteHostPageCache(hostId).catch(() => undefined)

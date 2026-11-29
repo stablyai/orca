@@ -59,6 +59,11 @@ const relaysServerUpdates = (client: RpcClient, hostCapabilities: readonly strin
 
 const environmentIdOf = (host: MobileRelayHost): string => host.hostId.slice('runtime:'.length)
 
+/** One visit's reads: a key is asked at most once at a time, and again only if it didn't answer. */
+type ServerReadVisit = { answered: Set<string>; pending: Set<string> }
+
+const newVisit = (): ServerReadVisit => ({ answered: new Set(), pending: new Set() })
+
 /**
  * Reads each listed server's update once per visit, retrying only ones that didn't answer, and drops
  * what the store kept for servers the computer no longer lists.
@@ -70,7 +75,7 @@ function useReadServerUpdates(
   hosts: readonly MobileRelayHost[] | null,
   online: boolean
 ): void {
-  const answered = useRef(new Set<string>())
+  const visit = useRef(newVisit())
   useFocusEffect(
     useCallback(() => {
       if (!client || !online || !hosts) {
@@ -83,22 +88,27 @@ function useReadServerUpdates(
       forgetManagedServerUpdates(gone)
       const canManage = hostCapabilities.includes(MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY)
       const relays = relaysServerUpdates(client, hostCapabilities)
+      const current = visit.current
       for (const host of hosts) {
         const key = hostOrcaUpdateKey(hostId, host.hostId)
-        if (answered.current.has(key)) {
+        if (current.answered.has(key) || current.pending.has(key)) {
           continue
         }
-        const remember = (ok: boolean) => {
-          if (ok) {
-            answered.current.add(key)
-          }
+        // A reply after the visit ended lands in that visit's sets, never the next one's.
+        const ask = (read: Promise<boolean>) => {
+          current.pending.add(key)
+          void read.then((ok) => {
+            current.pending.delete(key)
+            if (ok) {
+              current.answered.add(key)
+            }
+          })
         }
-        if (host.managedOverSsh && canManage) {
-          void readManagedServerUpdate(client, key, environmentIdOf(host)).then(remember)
+        // Only a server the computer is connected to: a read must never make it dial SSH.
+        if (host.managedOverSsh && canManage && host.health === 'available') {
+          ask(readManagedServerUpdate(client, key, environmentIdOf(host)))
         } else if (!host.managedOverSsh && relays && host.relay === 'ready') {
-          void readHostOrcaUpdate(scopeRpcClientToExecutionHost(client, host.hostId), key).then(
-            () => remember(true)
-          )
+          ask(readHostOrcaUpdate(scopeRpcClientToExecutionHost(client, host.hostId), key))
         }
       }
     }, [client, hostCapabilities, hostId, hosts, online])
@@ -107,10 +117,10 @@ function useReadServerUpdates(
   useFocusEffect(
     useCallback(
       () => () => {
-        for (const key of answered.current) {
+        for (const key of visit.current.answered) {
           settleManagedServerUpdate(key)
         }
-        answered.current.clear()
+        visit.current = newVisit()
       },
       []
     )
@@ -149,6 +159,23 @@ function RelayedServerRow(props: {
   const installed = props.update.snapshot?.appVersion ?? ''
   const latest =
     props.update.entry?.targetVersion ?? offeredOrcaVersion(props.update.snapshot) ?? ''
+  const entry = props.update.entry
+  // Until its sheet closes, a finished update reads as done, like the sheet over it.
+  if (entry?.phase === 'updated' || entry?.phase === 'current') {
+    const reached = entry.currentVersion ?? installed
+    return (
+      <ListRow
+        title={props.host.label}
+        leading={<Server size={18} color={colors.textPrimary} />}
+        subtitle={
+          reached
+            ? t('host.updates.updatedTo', 'Updated to {{version}}', { version: reached })
+            : t('host.updates.updated', 'Updated')
+        }
+        accessory={<Check size={17} color={colors.textSecondary} strokeWidth={2.2} />}
+      />
+    )
+  }
   return (
     <ListRow
       title={props.host.label}
@@ -184,9 +211,16 @@ function ManagedServerRow(props: {
       )
     }
   }
-  const installed = status?.activeAppVersion ?? status?.activeVersion ?? ''
-  // The server's own build id means nothing to a reader; the computer moves it to its own Orca.
-  const target = props.computerVersion ?? ''
+  // The computer moves the server to its own Orca, so the versions read as Orca's; only when those
+  // match (a rebuild of the same version) do the server's build ids tell the two apart.
+  const appVersions =
+    status?.activeAppVersion != null &&
+    props.computerVersion !== null &&
+    status.activeAppVersion !== props.computerVersion
+  const installed = (appVersions ? status?.activeAppVersion : status?.activeVersion) ?? ''
+  const target = (appVersions ? props.computerVersion : status?.availableUpdate) ?? ''
+  // Once updated the offer is gone, and the server's new build is what it runs.
+  const reached = (appVersions ? props.computerVersion : status?.activeVersion) ?? ''
   return (
     <>
       {run.phase === 'updating' ? (
@@ -201,8 +235,8 @@ function ManagedServerRow(props: {
           title={props.host.label}
           leading={leading}
           subtitle={
-            target
-              ? t('host.updates.updatedTo', 'Updated to {{version}}', { version: target })
+            reached
+              ? t('host.updates.updatedTo', 'Updated to {{version}}', { version: reached })
               : t('host.updates.updated', 'Updated')
           }
           accessory={<Check size={17} color={colors.textSecondary} strokeWidth={2.2} />}
@@ -296,7 +330,15 @@ export function useHostServerUpdates(props: {
     client !== null &&
     (relaysServerUpdates(client, hostCapabilities) || canManage) &&
     hostCapabilities.includes(MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY)
-  const hosts = useRelayHosts(listsServers ? client : null, hostCapabilities, 'listed')
+  // Subscribed only while Edit computer is in front, so a screen pushed over it polls nothing.
+  const [focused, setFocused] = useState(false)
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true)
+      return () => setFocused(false)
+    }, [])
+  )
+  const hosts = useRelayHosts(listsServers && focused ? client : null, hostCapabilities, 'listed')
   useReadServerUpdates(hostId, listsServers ? client : null, hostCapabilities, hosts, online)
   const listed = hosts ?? []
   const keyOf = (host: MobileRelayHost) => hostOrcaUpdateKey(hostId, host.hostId)

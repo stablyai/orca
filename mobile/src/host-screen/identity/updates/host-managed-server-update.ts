@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import {
   orcadUpdateAnywayConfirmation,
   type OrcadManagedPastLiveTerminals
@@ -9,6 +9,7 @@ import {
   managedServerUpdate,
   type ManagedServerUpdateStatus
 } from './host-managed-server-operations'
+import { createKeyedUpdateListeners } from './keyed-update-listeners'
 
 /** One SSH-managed server's update, as the phone follows it through the computer that runs it. */
 export type ManagedServerUpdate = {
@@ -34,7 +35,7 @@ type ManagedServerOwner = Record<string, never>
 const servers = new Map<string, ManagedServerUpdate>()
 // One token per server in use; a reply for a forgotten server holds an old one and writes nothing.
 const owners = new Map<string, ManagedServerOwner>()
-const listeners = new Set<() => void>()
+const listeners = createKeyedUpdateListeners()
 
 function ownerOf(key: string): ManagedServerOwner {
   let owner = owners.get(key)
@@ -57,7 +58,7 @@ function write(
   const updated = next(current)
   if (updated !== current) {
     servers.set(key, updated)
-    listeners.forEach((listener) => listener())
+    listeners.notify([key])
   }
 }
 
@@ -74,12 +75,20 @@ function sameStatus(a: ManagedServerUpdateStatus | null, b: ManagedServerUpdateS
 }
 
 /** Reads the server's version and whether the computer would update it; true once it answered. */
-export async function readManagedServerUpdate(
+export function readManagedServerUpdate(
   desktopClient: RpcClient,
   key: string,
   environmentId: string
 ): Promise<boolean> {
-  const owner = ownerOf(key)
+  return readStatus(desktopClient, key, environmentId, ownerOf(key))
+}
+
+async function readStatus(
+  desktopClient: RpcClient,
+  key: string,
+  environmentId: string,
+  owner: ManagedServerOwner
+): Promise<boolean> {
   try {
     const status = managedServerStatusRead.interpret(
       await managedServerStatusRead.request(
@@ -143,8 +152,12 @@ export async function runManagedServerUpdate(
       run: { phase: 'failed', reason: error instanceof Error ? error.message : String(error) }
     }))
   }
+  // A server forgotten meanwhile (its computer removed) is not asked again, nor kept.
+  if (owners.get(key) !== owner) {
+    return
+  }
   // The server may have moved on (or been moved on by another desktop): read what it runs now.
-  await readManagedServerUpdate(desktopClient, key, environmentId)
+  await readStatus(desktopClient, key, environmentId, owner)
   write(key, owner, (update) =>
     update.run.phase === 'failed' && update.status && !update.status.availableUpdate
       ? { ...update, run: { phase: 'updated' } }
@@ -161,28 +174,33 @@ export function settleManagedServerUpdate(key: string): void {
   )
 }
 
-/** Forgets servers that are gone: all of a removed computer's, or ones its list no longer has. */
-export function forgetManagedServerUpdates(forget: (key: string) => boolean): void {
-  let removed = false
+/** Forgets servers that are gone: all of a removed computer's (`evenIfRunning`, so its late reply
+ *  writes nothing), or ones its list no longer has, which keep an update under way. */
+export function forgetManagedServerUpdates(
+  forget: (key: string) => boolean,
+  options: { evenIfRunning?: boolean } = {}
+): void {
+  const removed: string[] = []
   for (const key of owners.keys()) {
-    if (forget(key) && read(key).run.phase !== 'updating') {
+    if (forget(key) && (options.evenIfRunning === true || read(key).run.phase !== 'updating')) {
       owners.delete(key)
-      removed = servers.delete(key) || removed
+      if (servers.delete(key)) {
+        removed.push(key)
+      }
     }
   }
-  if (removed) {
-    listeners.forEach((listener) => listener())
+  if (removed.length > 0) {
+    listeners.notify(removed)
   }
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
 }
 
 export function useManagedServerUpdate(key: string): ManagedServerUpdate {
   const snapshot = (): ManagedServerUpdate => read(key)
-  return useSyncExternalStore(subscribe, snapshot, snapshot)
+  const subscribeToKey = useCallback(
+    (listener: () => void) => listeners.subscribeKey(key, listener),
+    [key]
+  )
+  return useSyncExternalStore(subscribeToKey, snapshot, snapshot)
 }
 
 export function managedServerUpdateDue(update: ManagedServerUpdate): boolean {
@@ -196,5 +214,5 @@ export function managedServerUpdateDue(update: ManagedServerUpdate): boolean {
  *  that set re-renders. */
 export function useDueManagedServerUpdateKeys(keys: readonly string[]): string {
   const due = (): string => keys.filter((key) => managedServerUpdateDue(read(key))).join('\n')
-  return useSyncExternalStore(subscribe, due, due)
+  return useSyncExternalStore(listeners.subscribe, due, due)
 }

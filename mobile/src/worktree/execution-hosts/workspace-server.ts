@@ -28,6 +28,7 @@ export function useWorkspaceServer(args: {
     state: ConnectionState
     name: string | null
     desktopReach: ServerHostDesktopReach | undefined
+    managedOverSsh: boolean
     gates: HostStatusGates
     desktopCapabilities: readonly string[]
     desktopGates: HostStatusGates | null
@@ -54,6 +55,7 @@ export function useWorkspaceServer(args: {
             state,
             name: selectedHost?.label ?? null,
             desktopReach: selectedHost ? serverHostDesktopReach(selectedHost) : undefined,
+            managedOverSsh: selectedHost?.managedOverSsh === true,
             gates,
             desktopCapabilities,
             desktopGates

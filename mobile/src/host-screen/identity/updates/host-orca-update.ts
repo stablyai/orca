@@ -29,6 +29,7 @@ import {
   stageTransport,
   STATUS_READ_TIMEOUT_MS
 } from './host-orca-update-transport'
+import { createKeyedUpdateListeners } from './keyed-update-listeners'
 
 export type HostOrcaRestartImpact =
   | { state: 'loading' }
@@ -56,7 +57,7 @@ const PHONE_UPDATE_TIMING: RemoteServerUpdateTiming = {
 const EMPTY: HostOrcaUpdate = { snapshot: null, entry: null, impact: null, busy: false }
 
 const hosts = new Map<string, HostOrcaUpdate>()
-const listeners = new Set<() => void>()
+const listeners = createKeyedUpdateListeners()
 // One token per computer in use; work for a removed computer holds an old token and writes nothing.
 /** Identity only: compared by reference, never read. */
 type HostOrcaUpdateOwner = Record<string, never>
@@ -101,20 +102,23 @@ function write(
   const updated = next(current)
   if (updated !== current) {
     hosts.set(hostId, updated)
-    listeners.forEach((listener) => listener())
+    listeners.notify([hostId])
   }
 }
 
 const read = (hostId: string): HostOrcaUpdate => hosts.get(hostId) ?? EMPTY
 
-/** Reads where the computer's updater stands, as Edit computer opens; never starts a check there. */
-export async function readHostOrcaUpdate(client: RpcClient, hostId: string): Promise<void> {
+/** Reads where the computer's updater stands, as Edit computer opens; never starts a check there.
+ *  True once it answered. */
+export async function readHostOrcaUpdate(client: RpcClient, hostId: string): Promise<boolean> {
   const owner = ownerOf(hostId)
   const readNumber = startSnapshotRead(owner)
   try {
     showSnapshot(hostId, owner, readNumber, await readSnapshot(client, STATUS_READ_TIMEOUT_MS))
+    return true
   } catch {
     // An older host or a dropped read keeps the last answer; the row then shows the version alone.
+    return false
   }
 }
 
@@ -277,22 +281,27 @@ export async function restartHostOrcaUpdate(
   }
 }
 
-/** Forgets a removed computer, with every server update followed through it. */
+/** Forgets a removed computer, with every server update followed through it; one under way ends. */
 export function forgetHostOrcaUpdate(hostId: string): void {
-  forgetHostOrcaUpdates((key) => hostOrcaUpdateKeyOwnedBy(key, hostId))
+  forgetHostOrcaUpdates((key) => hostOrcaUpdateKeyOwnedBy(key, hostId), { evenIfBusy: true })
 }
 
-/** Forgets followed updates that are gone (a removed computer, or a server its list dropped). */
-export function forgetHostOrcaUpdates(forget: (key: string) => boolean): void {
-  let removed = false
+/** Forgets followed updates that are gone; a server its list dropped keeps an update under way. */
+export function forgetHostOrcaUpdates(
+  forget: (key: string) => boolean,
+  options: { evenIfBusy?: boolean } = {}
+): void {
+  const removed: string[] = []
   for (const key of owners.keys()) {
-    if (forget(key) && !read(key).busy) {
+    if (forget(key) && (options.evenIfBusy === true || !read(key).busy)) {
       owners.delete(key)
-      removed = hosts.delete(key) || removed
+      if (hosts.delete(key)) {
+        removed.push(key)
+      }
     }
   }
-  if (removed) {
-    listeners.forEach((listener) => listener())
+  if (removed.length > 0) {
+    listeners.notify(removed)
   }
 }
 
@@ -325,10 +334,10 @@ export function discardHostOrcaUpdate(hostId: string): void {
 }
 
 /** For the hooks in use-host-orca-update: notified on every change to any followed update. */
-export function subscribeHostOrcaUpdates(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+export const subscribeHostOrcaUpdates = listeners.subscribe
+
+/** For the hooks in use-host-orca-update: notified only when this key's update changes. */
+export const subscribeHostOrcaUpdate = listeners.subscribeKey
 
 /** One followed update by key, as last written. */
 export function readHostOrcaUpdateState(key: string): HostOrcaUpdate {

@@ -57,15 +57,14 @@ export function useHostUpdateNoticeTarget(
     router.push(`/h/${encodeURIComponent(hostId)}/edit`)
   }, [router, hostId])
   if (onServer) {
-    // Edit computer lists a server it can update: one that updates itself through the computer, or
-    // one without an updater of its own (an SSH-managed server), which a newer computer installs.
+    // Edit computer lists a server it can update: one the computer deployed over SSH, or one that
+    // updates itself through the computer.
     const desktopCapabilities = computerGates?.hostCapabilities ?? []
-    const updatesServers =
-      (desktopCapabilities.includes(REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY) &&
+    const updatesServers = server.managedOverSsh
+      ? desktopCapabilities.includes(MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY)
+      : desktopCapabilities.includes(REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY) &&
         gates !== null &&
-        canUpdateOrcaFromPhone(gates.hostCapabilities, gates.hostUpdateSupport)) ||
-      (desktopCapabilities.includes(MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY) &&
-        gates?.hostUpdateSupport?.reason === 'updater-unavailable')
+        canUpdateOrcaFromPhone(gates.hostCapabilities, gates.hostUpdateSupport)
     return {
       name: server.name ?? computerName,
       action: updatesServers
