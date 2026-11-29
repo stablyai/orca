@@ -12,7 +12,7 @@ import { conversationPane } from './external-conversation-types'
 import { ToldWorkLinks } from './external-conversation-told-work-links'
 import { ConversationWorkers } from './external-conversation-workers'
 import { TurnDates } from './external-conversation-turn-dates'
-import type { ChatTurnsDeps } from './external-conversation-chat-turns-deps'
+import type { ChatTurnsDeps, OwedTurnEndSettle } from './external-conversation-chat-turns-deps'
 import {
   endChatTurn,
   ownDeliveries,
@@ -252,9 +252,10 @@ export class ChatTurns {
     // Read with the end's turn id in one tick so both name one turn; its message is read later.
     const turnId = this.turnOf(paneKey)
     // An owed end's marks are set aside in this tick, so the owed send's turn can't read them.
-    const read = news.owedSendBehind
-      ? { settle: this.deps.chatTurnOwedEnd(news.sessionId, turnId) }
-      : { origin: this.deps.chatTurnOrigin(news.sessionId, turnId) }
+    const read: { settle: OwedTurnEndSettle } | { origin: ConnectorTurnOrigin } =
+      news.owedSendBehind
+        ? { settle: this.deps.chatTurnOwedEnd(news.sessionId, turnId) }
+        : { origin: this.deps.chatTurnOrigin(news.sessionId, turnId) }
     const ended = {
       kind: 'turn-ended' as const,
       ...at,

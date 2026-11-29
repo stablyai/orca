@@ -18,7 +18,7 @@ import type { ConnectorWorkLink } from '../../shared/connector-work-link-contrac
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { ChatNews } from './external-conversation-chat'
 import { ChatTurns, conversationWorking } from './external-conversation-chat-turns'
-import type { ChatTurnOriginDeps } from './external-conversation-chat-turns-deps'
+import type { ChatTurnOrigins } from './external-conversation-chat-turns-deps'
 import {
   allLinks,
   findLinkForPane,
@@ -104,7 +104,7 @@ export type ConversationSnapshot = {
 
 export type ConversationWatchListener = (event: ConversationSnapshot | ConversationEvent) => void
 
-export type ConversationEventsDeps = ChatTurnOriginDeps & {
+export type ConversationEventsDeps = ChatTurnOrigins & {
   store: ExternalConversationLinkStore
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   onAgentPaneChange: (listener: (change: AgentPaneChange) => void) => () => void

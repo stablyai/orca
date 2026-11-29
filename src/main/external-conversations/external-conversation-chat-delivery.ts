@@ -10,6 +10,7 @@ import type {
 } from '../../shared/connectors/external-conversation-link'
 import { chatPaneKey, watchChatNews, type ConversationChatHost } from './external-conversation-chat'
 import { deliverToChat } from './external-conversation-chat-send'
+import type { OwedTurnEndSettle } from './external-conversation-chat-turns-deps'
 import { HOST_CLOCK } from './external-conversation-host'
 import type { ConnectorMessage, ConversationKey, Delivery } from './external-conversation-types'
 
@@ -140,13 +141,7 @@ export class ChatDeliveries {
    * (the owed send itself) goes back to the next turn. Rows that can't say whom the turn answered
    * (`null`) take none and give none back. `answered`: its rows answered this conversation.
    */
-  owedEnd(
-    sessionId: string,
-    turnAt: number | null
-  ): (own: { answered: boolean; deliveryIds: readonly string[] } | null) => {
-    origin: ConnectorTurnOrigin
-    returned: boolean
-  } {
+  owedEnd(sessionId: string, turnAt: number | null): OwedTurnEndSettle {
     this.closeTurn(sessionId, turnAt)
     const marks = this.delivered.get(sessionId) ?? []
     this.delivered.delete(sessionId)

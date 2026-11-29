@@ -2,7 +2,7 @@
 import type { ConnectorTurnOrigin } from '../../shared/connectors/connector-cloud-contract'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import type { ChatNews } from './external-conversation-chat'
-import type { ChatTurnsDeps } from './external-conversation-chat-turns-deps'
+import type { ChatTurnsDeps, OwnDeliveries } from './external-conversation-chat-turns-deps'
 import type { EndedChatTurn } from './external-conversation-ended-turn'
 import type { LinkedConversation } from './external-conversation-links'
 import { promptRaisedBy } from './external-conversation-prompt-audience'
@@ -26,10 +26,7 @@ import {
 /** Whom a turn's own rows say it answered: the deliveries they name (its opener's, a continuation's
  *  claimed ones, each steer's), and whether one names this conversation. Null when they can't say:
  *  its row or its opener unread, so no message by position stands in for them. */
-export function ownDeliveries(
-  turn: EndedChatTurn,
-  link: ExternalConversationLink
-): { answered: boolean; deliveryIds: string[] } | null {
+export function ownDeliveries(turn: EndedChatTurn, link: ExternalConversationLink): OwnDeliveries {
   if (!turn.turnItemId || turn.opener === undefined) {
     return null
   }

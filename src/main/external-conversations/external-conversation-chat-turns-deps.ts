@@ -6,21 +6,16 @@ import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/
 import type { ConnectorTurnOrigin } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import type { ChatDeliveries } from './external-conversation-chat-delivery'
 import type { LinkedConversation } from './external-conversation-links'
 import type { ConversationWorkersDeps } from './external-conversation-workers'
 import type { LeaveLines } from './external-conversation-leave-lines'
 import type { ChatTurnReplies, SlackMirrorTurn } from './external-conversation-turn-ends'
 
 export type ChatTurnsDeps = ConversationWorkersDeps &
-  ChatTurnReplies & {
+  ChatTurnReplies &
+  ChatTurnOrigins & {
     readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
     pendingPrompt: (link: ExternalConversationLink) => PendingPrompt | null
-    /** Read once per ended turn. */
-    chatTurnOrigin: (sessionId: string, turnAt: number | null) => ConnectorTurnOrigin
-    /** Read once, in its end's tick, for an end told with a send owed behind it; settled once its
-     *  rows are read (ChatDeliveries.owedEnd). */
-    chatTurnOwedEnd: ChatDeliveries['owedEnd']
     /** Whether a delivery was sent to the chat and its turn hasn't ended. */
     chatTurnDelivered: (sessionId: string) => boolean
     /** The delivery a chat turn that began at `turnAt` answers; taken once. */
@@ -53,5 +48,22 @@ export type ChatTurnsDeps = ConversationWorkersDeps &
     leaveLines?: Pick<LeaveLines, 'owed' | 'post' | 'ending' | 'afterTurnEnd'>
   }
 
-/** How ChatTurns reads which side each ended chat turn was, as its host passes it on. */
-export type ChatTurnOriginDeps = Pick<ChatTurnsDeps, 'chatTurnOrigin' | 'chatTurnOwedEnd'>
+/** Whom an owed end's own rows say it answered: the deliveries they name, and whether one names
+ *  its conversation. Null when they can't say. */
+export type OwnDeliveries = { answered: boolean; deliveryIds: readonly string[] } | null
+
+/** Settles an owed end once its rows are read: its origin, and whether the owed send's delivery
+ *  went back to the turn it opens. */
+export type OwedTurnEndSettle = (own: OwnDeliveries) => {
+  origin: ConnectorTurnOrigin
+  returned: boolean
+}
+
+/** Which side each ended chat turn was (ChatDeliveries), as the host passes it on. */
+export type ChatTurnOrigins = {
+  /** Read once per ended turn. */
+  chatTurnOrigin: (sessionId: string, turnAt: number | null) => ConnectorTurnOrigin
+  /** Read once, in its end's tick, for an end told with a send owed behind it; settled once its
+   *  rows are read. */
+  chatTurnOwedEnd: (sessionId: string, turnAt: number | null) => OwedTurnEndSettle
+}

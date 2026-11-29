@@ -371,8 +371,7 @@ describe('an owed end’s rows', () => {
   // The real writers of a continuation sent after a restart or a usage limit cut the turn.
   const continuations = {
     restart: async () =>
-      (await continuationEnvelopeOf('chat', 1, { activity: false, work: { id: 'cut' } }, 'c1'))
-        .body,
+      (await continuationEnvelopeOf('chat', 1, { work: { id: 'cut' } }, 'c1')).body,
     'usage limit': async () =>
       (
         await usageLimitContinueMutation({
