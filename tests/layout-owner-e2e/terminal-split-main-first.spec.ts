@@ -43,14 +43,18 @@ async function splitState(page: Page, worktreeId: string, tabId: string) {
     { id: worktreeId, tabId }
   )
   const drawn = leafIdsInOrder(win.root)
-  return {
+  const state = {
     panes: main.length,
     windowMatchesMain: JSON.stringify(drawn) === JSON.stringify(main),
-    mountedMatchesWindow: JSON.stringify(win.mounted) === JSON.stringify(drawn),
+    // The manager lists panes in mount order, not tree order.
+    mountedMatchesWindow:
+      JSON.stringify([...win.mounted].sort()) === JSON.stringify([...drawn].sort()),
     bound: win.bound,
     live: win.live,
     starting: win.starts
   }
+  const agree = state.windowMatchesMain && state.mountedMatchesWindow
+  return agree ? state : { ...state, panesBySide: { main, drawn, mounted: win.mounted } }
 }
 
 const settled = (panes: number) => ({
@@ -121,13 +125,23 @@ test.describe('in-tab split drawn from main', () => {
           refusals.push(msg.text())
         }
       })
-      // Main closes the active pane while the window asks to split it.
+      // Another client (a phone, the CLI) closes the active pane while the window asks to split it.
       await page.evaluate(
         async ({ event, worktreeId, tabId }) => {
           const leafId = window.__paneManagers!.get(tabId)!.getActivePane()!.leafId
+          const listed = (await window.api.runtime.call({
+            method: 'terminal.list',
+            params: { worktree: `id:${worktreeId}` }
+          })) as { result?: { terminals?: { handle: string; tabId: string; leafId: string }[] } }
+          const handle = listed.result?.terminals?.find(
+            (t) => t.tabId === tabId && t.leafId === leafId
+          )?.handle
+          if (!handle) {
+            throw new Error('no terminal for the active pane')
+          }
           const close = window.api.runtime.call({
-            method: 'layout.apply',
-            params: { command: { type: 'closePane', workspace: worktreeId, tabId, leafId } }
+            method: 'terminal.close',
+            params: { terminal: handle }
           })
           window.dispatchEvent(
             new CustomEvent(event, { detail: { tabId, direction: 'horizontal' } })
