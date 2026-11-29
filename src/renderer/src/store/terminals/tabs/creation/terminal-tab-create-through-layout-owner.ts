@@ -25,6 +25,7 @@ import {
   windowStartsWindowTab,
   windowTabStartsInMain
 } from './window-tab-start-in-main'
+import { forgetPaneStartOwnersForTab } from './pane-start-owner'
 
 /** Use main’s creation facts while retaining fields it omitted, such as window-resolved WSL shell when launch named none. */
 export function withMainTerminalFacts(tab: TerminalTab): TerminalTab {
@@ -50,6 +51,17 @@ export function withMainTerminalFacts(tab: TerminalTab): TerminalTab {
   }
 }
 
+/** Creation facts carried by both drawn-ahead and main-first `createTerminalTab` commands. */
+export function terminalCreationFields(tab: TerminalTab) {
+  return {
+    defaultTitle: tab.defaultTitle ?? tab.title,
+    ...(tab.shellOverride ? { shellOverride: tab.shellOverride } : {}),
+    ...(tab.startupCwd ? { startupCwd: tab.startupCwd } : {}),
+    ...(tab.forceHostRuntime ? { forceHostRuntime: true } : {}),
+    ...(tab.launchAgent ? { launchAgent: tab.launchAgent } : {})
+  }
+}
+
 /** What the window's `createTab` just drew, as main's create command. */
 export function terminalTabCreateCommand(
   state: AppState,
@@ -59,13 +71,6 @@ export function terminalTabCreateCommand(
   const entry = state.unifiedTabsByWorktree[tab.worktreeId]?.find(
     (candidate) => candidate.entityId === tab.id && candidate.contentType === 'terminal'
   )
-  const creation = {
-    defaultTitle: tab.defaultTitle ?? tab.title,
-    ...(tab.shellOverride ? { shellOverride: tab.shellOverride } : {}),
-    ...(tab.startupCwd ? { startupCwd: tab.startupCwd } : {}),
-    ...(tab.forceHostRuntime ? { forceHostRuntime: true } : {}),
-    ...(tab.launchAgent ? { launchAgent: tab.launchAgent } : {})
-  }
   return {
     type: 'createTerminalTab',
     workspace: tab.worktreeId,
@@ -83,7 +88,7 @@ export function terminalTabCreateCommand(
     ...(entry?.viewMode ? { viewMode: entry.viewMode } : {}),
     ...(tab.quickCommandLabel?.trim() ? { quickCommandLabel: tab.quickCommandLabel.trim() } : {}),
     createdAt: entry?.createdAt ?? tab.createdAt,
-    creation
+    creation: terminalCreationFields(tab)
   }
 }
 
@@ -133,6 +138,68 @@ export function recordCreatedTerminalTabInLayoutOwner(
   if (!sent) {
     windowStarts()
   }
+}
+
+/** Send a split-with-new-terminal create to main without drawing ahead or holding tabs; `onShown` runs once main's frame draws the tab. */
+export function createSplitTerminalTabInLayoutOwner(
+  state: AppState,
+  command: CommandOf<'createTerminalTab'> & { tabId: string; leafId: string },
+  options: {
+    tab: TerminalTab
+    store: Parameters<typeof createWindowTabInMain>[0]
+    onShown: () => void
+    drawHere: () => void
+  }
+): boolean {
+  if (layoutFrameTerminalTab(command.workspace, command.tabId)) {
+    return false
+  }
+  const { workspace, ...rest } = command
+  const startsInMain =
+    runtimeEnvironmentIdUnlessTwin(state, workspace) === null &&
+    windowTabStartsInMain(state, options.tab)
+  if (startsInMain) {
+    askMainToStartWindowTab(workspace, command.tabId, command.leafId, undefined)
+  }
+  const windowStarts = (): void => {
+    if (startsInMain) {
+      windowStartsWindowTab(options.tab, command.leafId, undefined)
+    }
+  }
+  let shown = false
+  const show = (): void => {
+    if (shown) {
+      return
+    }
+    shown = true
+    options.onShown()
+  }
+  const sent = sendLayoutApply(state, workspace, rest, {
+    apply: show,
+    // Main's frame draws the split group and tab: select it then, not after main's disk write.
+    framed: {
+      shows: () => layoutFrameTerminalTab(command.workspace, command.tabId) !== undefined,
+      act: show
+    },
+    // Twin fallback: main refused `host_not_owned`, so the window draws and starts the tab locally.
+    asToday: () => {
+      windowStarts()
+      options.drawHere()
+    },
+    // Nothing was drawn in the store: drop the pane start latch without closing anything.
+    refused: () => {
+      if (startsInMain) {
+        forgetPaneStartOwnersForTab(command.tabId)
+      }
+    },
+    ...(startsInMain
+      ? { call: () => createWindowTabInMain(options.store, options.tab, command, undefined) }
+      : {})
+  })
+  if (!sent) {
+    windowStarts()
+  }
+  return sent
 }
 
 /** F23: main atomically creates only in empty owned workspaces, preventing concurrent window/runtime duplicates. Frames/reopened snapshots carry window row fields; paired ownership or rolled-back writes use create fallback. */
