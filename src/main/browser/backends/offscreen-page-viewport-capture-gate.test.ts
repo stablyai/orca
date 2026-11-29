@@ -13,14 +13,24 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
   return { promise, resolve }
 }
 
-function offscreenPage(frameDrawn: Promise<void>): WebContents {
+function offscreenPage(frameDrawn: Promise<void>): WebContents & { frameWaits: string[] } {
+  const frameWaits: string[] = []
   const page = {
+    frameWaits,
     isOffscreen: () => true,
     isDestroyed: () => false,
-    executeJavaScriptInIsolatedWorld: () => frameDrawn
+    debugger: {
+      isAttached: () => true,
+      sendCommand: (method: string) => {
+        frameWaits.push(method)
+        return frameDrawn
+      }
+    },
+    // Electron holds this until the page stops loading; the gate must not wait on it.
+    executeJavaScriptInIsolatedWorld: () => new Promise(() => {})
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate calls only these three members.
-  return page as unknown as WebContents
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate calls only these members.
+  return page as unknown as WebContents & { frameWaits: string[] }
 }
 
 const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
@@ -110,6 +120,23 @@ describe('offscreen page viewport and capture gate', () => {
       await vi.advanceTimersByTimeAsync(0)
       await second
       expect(sent).toBe(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('waits for the new-size frame over CDP, so a page still loading does not stall the change', async () => {
+    vi.useFakeTimers()
+    try {
+      const page = offscreenPage(Promise.resolve())
+      let done = false
+      const change = changeOffscreenPageViewport(page, async () => {}).then(() => {
+        done = true
+      })
+      await vi.advanceTimersByTimeAsync(0)
+      await change
+      expect(done).toBe(true)
+      expect(page.frameWaits).toEqual(['Runtime.evaluate'])
     } finally {
       vi.useRealTimers()
     }
