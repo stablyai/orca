@@ -83,10 +83,13 @@ function parseOrcadReadiness(stdout: string): { pairingUrl: string; daemon: stri
 
 type StartedHost = Omit<HeadlessOracleHost, 'cleanups'>
 
+/** `mobilePairing`: the host's only offer is mobile-scoped, for a phone client. */
+type HostOptions = { extraEnv?: Record<string, string>; mobilePairing?: boolean }
+
 async function startOrcadHost(
   scratch: string,
   node: string,
-  extraEnv: Record<string, string>
+  { extraEnv = {}, mobilePairing }: HostOptions
 ): Promise<StartedHost> {
   const profile = cliServeProfile(scratch)
   const port = await reserveLoopbackPort()
@@ -97,8 +100,10 @@ async function startOrcadHost(
       program: node,
       args: [
         path.join(ORCAD_SLOT, 'orcad.js'),
-        '--bind',
-        '127.0.0.1',
+        // A mobile offer needs every interface; the offer still names loopback for this machine's client.
+        ...(mobilePairing
+          ? ['--mobile-pairing', '--pairing-address', '127.0.0.1']
+          : ['--bind', '127.0.0.1']),
         '--port',
         String(port),
         '--json'
@@ -114,7 +119,7 @@ async function startOrcadHost(
     throw new Error(`orcad serve is not usable: ${serve.ready.daemon}\n${serve.stderr()}`)
   }
   const client = new RuntimeClient(profile.userDataDir, 30_000, null, null)
-  await expectRuntimeTookLayoutOwner(client, env)
+  await expectRuntimeTookLayoutOwner(client, env, 'orcad')
   return {
     kind: 'orcad',
     userDataDir: profile.userDataDir,
@@ -129,7 +134,7 @@ async function startOrcadHost(
       }
       await whileStopped?.()
       serve = await launch()
-      await expectRuntimeTookLayoutOwner(client, env)
+      await expectRuntimeTookLayoutOwner(client, env, 'orcad')
     },
     dispose: async () => {
       await serve?.stop()
@@ -142,10 +147,11 @@ async function startOrcadHost(
 
 async function startElectronHost(
   scratch: string,
-  extraEnv: Record<string, string>
+  { extraEnv = {}, mobilePairing }: HostOptions
 ): Promise<StartedHost> {
   const host = await launchHeadlessPairedRuntimeHost({
     extraEnv,
+    ...(mobilePairing ? { pairingScope: 'mobile' as const } : {}),
     pinnedServePort: true,
     userDataParent: scratch
   })
@@ -183,7 +189,7 @@ function profileParent(): string {
 
 export async function startHeadlessOracleHost(
   kind: HeadlessHostKind,
-  extraEnv: Record<string, string> = {}
+  options: HostOptions = {}
 ): Promise<HeadlessOracleHost> {
   const scratch = mkdtempSync(path.join(profileParent(), 'lo-'))
   try {
@@ -192,8 +198,8 @@ export async function startHeadlessOracleHost(
       throw new Error('out/orcad or its pinned Node is missing (pnpm build:orcad)')
     }
     const started = node
-      ? await startOrcadHost(scratch, node, extraEnv)
-      : await startElectronHost(scratch, extraEnv)
+      ? await startOrcadHost(scratch, node, options)
+      : await startElectronHost(scratch, options)
     const cleanups: (() => void)[] = []
     return {
       ...started,

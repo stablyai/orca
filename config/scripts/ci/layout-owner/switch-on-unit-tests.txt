@@ -18,3 +18,6 @@ src/shared/workspace-layout/persistence/workspace-layout-legacy-persistence.test
 src/shared/workspace-layout/terminal-topology/terminal-owner-invariants.test.ts
 src/shared/workspace-layout/workspace-layout-command-model.test.ts
 src/shared/workspace-layout/workspace-layout-round-trip.test.ts
+src/main/runtime/orchestration/mailbox/routing/slept-pane-main-wake.test.ts
+src/main/runtime/terminal/surface/main-owned-session-rows.test.ts
+src/renderer/src/store/slices/tabs/tab-pin-actions.test.ts
