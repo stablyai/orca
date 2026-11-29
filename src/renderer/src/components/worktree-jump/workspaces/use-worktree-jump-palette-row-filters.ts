@@ -1,8 +1,13 @@
 import { useMemo } from 'react'
+import { useAppStore } from '@/store'
 import { getStructuredChatWorktreeIds } from '@/components/sidebar/worktree-list/listing/visible-worktree-activity-inputs'
 import { buildDesktopWorkspaceRowFactReader } from '@/components/sidebar/worktree-list/listing/desktop-workspace-row-facts'
 import { getLiveAgentStatusByWorktreeId } from '@/lib/workspace/activity/worktree-activity-state'
-import { partitionWorkspaceRowsByFilters } from '../../../../../shared/workspace-view/workspace-row-filters'
+import {
+  NO_WORKSPACE_ROW_FILTERS,
+  partitionWorkspaceRowsByFilters
+} from '../../../../../shared/workspace-view/workspace-row-filters'
+import { resolveVisibleWorkspaceHostIds } from '../../../../../shared/workspace-view/workspace-host-visibility'
 import {
   EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
   getPairedDeviceIdsByEnvironment
@@ -73,6 +78,9 @@ export function useWorktreeJumpPaletteRowFilters(
         : EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
     [hideWorkspacesFromOtherDevices, runtimeEnvironments, runtimeStatusByEnvironmentId]
   )
+  const sidebarRepoIds = useAppStore((s) => s.filterRepoIds)
+  const sidebarHostIds = useAppStore((s) => s.visibleWorkspaceHostIds)
+  const sidebarHostScope = useAppStore((s) => s.workspaceHostScope)
   const worktreeIdsWithStructuredChat = getStructuredChatWorktreeIds(
     showSleepingWorkspaces,
     input.unifiedTabsByWorktree,
@@ -80,6 +88,17 @@ export function useWorktreeJumpPaletteRowFilters(
   )
   return useMemo(() => {
     // Why no project or host scope: the palette ignores the sidebar's scope; filterPredicate scopes it.
+    const facts = buildDesktopWorkspaceRowFactReader({
+      repoMap: input.repoMap,
+      hiddenProjects,
+      defaultHostId: input.defaultHostId,
+      pairedDeviceIdsByEnvironment,
+      tabsByWorktree,
+      ptyIdsByTabId: input.ptyIdsByTabId,
+      browserTabsByWorktree: input.browserTabsByWorktree,
+      worktreeIdsWithLiveAgent,
+      worktreeIdsWithStructuredChat
+    })
     const { visible, hiddenByFilters } = partitionWorkspaceRowsByFilters(
       workspaces,
       {
@@ -93,23 +112,25 @@ export function useWorktreeJumpPaletteRowFilters(
         filterRepoIds: [],
         visibleHostIds: null
       },
-      buildDesktopWorkspaceRowFactReader({
-        repoMap: input.repoMap,
-        hiddenProjects,
-        defaultHostId: input.defaultHostId,
-        pairedDeviceIdsByEnvironment,
-        tabsByWorktree,
-        ptyIdsByTabId: input.ptyIdsByTabId,
-        browserTabsByWorktree: input.browserTabsByWorktree,
-        worktreeIdsWithLiveAgent,
-        worktreeIdsWithStructuredChat
-      })
+      facts
     )
+    // The sidebar's project and host filters hide a row too, so its search hit says so.
+    const visibleHostIds = resolveVisibleWorkspaceHostIds(sidebarHostIds, sidebarHostScope)
+    const hiddenByScope =
+      sidebarRepoIds.length > 0 || visibleHostIds
+        ? partitionWorkspaceRowsByFilters(
+            visible,
+            { ...NO_WORKSPACE_ROW_FILTERS, filterRepoIds: sidebarRepoIds, visibleHostIds },
+            facts
+          ).hiddenByFilters
+        : []
     return {
       emptyQueryVisibleWorktrees: filterPredicate
         ? visible.filter(filterPredicate.matchesWorktree)
         : visible,
-      filterHiddenIdentities: new Set(hiddenByFilters.map(getWorktreeHostIdentity))
+      filterHiddenIdentities: new Set(
+        [...hiddenByFilters, ...hiddenByScope].map(getWorktreeHostIdentity)
+      )
     }
   }, [
     workspaces,
@@ -127,6 +148,9 @@ export function useWorktreeJumpPaletteRowFilters(
     hiddenProjects,
     input.defaultHostId,
     showSleepingWorkspaces,
+    sidebarHostIds,
+    sidebarHostScope,
+    sidebarRepoIds,
     tabsByWorktree,
     worktreeIdsWithLiveAgent,
     worktreeIdsWithStructuredChat
