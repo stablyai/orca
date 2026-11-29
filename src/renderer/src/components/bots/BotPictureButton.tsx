@@ -1,5 +1,5 @@
 // A bot's picture, edited where it shows: a click opens the picture picker in a popover. A picture being
-// generated keeps going with the popover closed, the avatar veiled with a spinner, and lands on its own.
+// generated keeps going with the popover closed, the avatar veiled with a spinner, and waits for Use.
 import { useRef, useState } from 'react'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import {
@@ -56,23 +56,15 @@ export function BotPictureButton({
     ) : null
   // Uploads counted when the last run was asked for: a picture taken in since keeps the slot.
   const uploadsAtGenerate = useRef(0)
-  // Above the popover, so a run outlives it. The picture made is uploaded by the request store, behind
-  // the host's revision check; here it only takes its place in the slot.
+  // Above the popover, so a run outlives it and its picture waits there for Use. Unmounted mid-run, the
+  // request store uploads the picture itself, behind the host's revision check.
   const face = useGenerateFace(
     () => picture.uploads() === uploadsAtGenerate.current,
-    picture.custom?.src
-      ? {
-          src: picture.custom.src,
-          description: picture.custom.description,
-          generated: picture.custom.generated
-        }
-      : null,
     () => {
       uploadsAtGenerate.current = picture.uploads()
     },
     {
       owner: () => ({ kind: 'bot', bot }),
-      background: true,
       // With the picker closed its error can't be seen, so a toast says it; reopened, the picker shows it.
       onFailed: () => {
         if (!open) {
@@ -125,7 +117,7 @@ export function BotPictureButton({
         <div
           className={cn(
             BOT_PICTURE_DROP_OUTLINE,
-            'scrollbar-sleek min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain p-3'
+            'scrollbar-sleek min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain px-3 pt-3 pb-2'
           )}
         >
           <BotPicturePicker

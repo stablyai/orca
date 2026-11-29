@@ -27916,10 +27916,8 @@
       "takesOver": "Takes over",
       "agentsKeepRunning": "Their agents keep running.",
       "fromTemplate": "Template",
-      "uploadOrPaste": "<upload>Upload</upload> or paste",
       "purposeLabel": "Identity",
       "purposePlaceholder": "Who it is and what it does",
-      "uploadPasteOrDrop": "or upload, paste or drop your own",
       "pasteHint": "Paste an image with {{shortcut}}",
       "changePicture": "Change picture",
       "validation": {
@@ -28344,25 +28342,30 @@
         "describe": "Picture description",
         "button": "Generate",
         "generating": "Generating…",
-        "closeAnytime": "Close anytime",
         "failedFor": "Couldn't generate a picture for {{name}}.",
         "cancel": "Cancel",
         "cancelRunning": "Cancel generating",
-        "edit": "Edit description",
-        "signedOut": "{{agent}} isn't signed in. Sign in to it, then try again.",
-        "usageLimit": "{{agent}} hit its usage limit. Try again later.",
-        "noImage": "{{agent}} didn't make an image. Try rewording your description.",
-        "timedOut": "{{agent}} took too long. Try again.",
-        "unavailable": "No installed agent can make images.",
-        "failed": "{{agent}} couldn't make an image. Try again.",
         "face": "Generate a picture",
         "agent": "Generate with {{agent}}",
         "checking": "Looking for {{first}} or {{second}}…",
-        "noneLinked": "To generate a picture, install <first>{{first}}</first> or <second>{{second}}</second> on this computer and sign in.",
         "checkAgain": "Check again",
         "rechecking": "Checking…",
-        "ready": "{{agent}} is ready."
-      }
+        "ready": "{{agent}} is ready.",
+        "send": "Generate picture",
+        "tryAgain": "Try again",
+        "use": "Use",
+        "line": {
+          "signedOut": "{{agent}} isn't signed in.",
+          "usageLimit": "{{agent}} hit its usage limit.",
+          "noImage": "{{agent}} made no image.",
+          "timedOut": "{{agent}} took too long.",
+          "unavailable": "No agent here makes images.",
+          "failed": "Couldn't make an image.",
+          "needs": "Needs <first>{{first}}</first> or <second>{{second}}</second>."
+        },
+        "retry": "Retry"
+      },
+      "upload": "Upload"
     },
     "linear": {
       "connection": {

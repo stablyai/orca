@@ -14,7 +14,7 @@ import { BotPictureVeil } from './BotPictureIntakeLine'
 const FACE_CLASS =
   'absolute top-1/2 left-1/2 rounded-xl transition-[transform,opacity] duration-300 ease-out outline-none motion-reduce:transition-none data-[position=current]:z-20 data-[position=current]:cursor-default data-[position=current]:group-focus-visible:ring-[3px] data-[position=current]:group-focus-visible:ring-ring/50 data-[position=hidden]:pointer-events-none data-[position=hidden]:opacity-0 data-[position=neighbour]:z-10 data-[position=neighbour]:opacity-40 data-[position=neighbour]:data-dropping:opacity-20'
 
-/** A picture, or a face that draws itself (Generate): interactive when current, a thumbnail beside it. */
+/** A picture, or a face that draws itself (Generate's progress or result): interactive when current. */
 export type BotPictureFace =
   | {
       key: string
@@ -41,16 +41,25 @@ function faceOffset(index: number, current: number, count: number): number {
 function ArrowButton({
   label,
   side,
+  disabled,
   onClick
 }: {
   label: string
   side: 'left' | 'right'
+  disabled: boolean
   onClick: () => void
 }): React.JSX.Element {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label={label} onClick={onClick}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={label}
+          disabled={disabled}
+          onClick={onClick}
+        >
           {side === 'left' ? <ChevronLeft /> : <ChevronRight />}
         </Button>
       </TooltipTrigger>
@@ -68,6 +77,7 @@ export function BotPictureCarousel({
   description,
   dropping,
   badge,
+  locked = false,
   onIndexChange
 }: {
   faces: readonly BotPictureFace[]
@@ -78,12 +88,14 @@ export function BotPictureCarousel({
   description: string
   /** Pinned to the current face's bottom-right corner, as the dialog's pencil is to its picture. */
   badge?: React.ReactNode
+  /** The current face holds Generate's progress or result: no moving away from it. */
+  locked?: boolean
   onIndexChange: (index: number) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const count = faces.length
   // Faces slide only for a move the user made, over the list it was made on; a list that changes
-  // under them (Generate arriving once its agents are known, a picture taking a slot) lands in place.
+  // under them (a picture taking a slot) lands in place.
   const order = faces.map((face) => face.key).join(' ')
   const [slideOver, setSlideOver] = useState<string | null>(null)
   // A slide ends with its list, so a list put back (a refused upload) never revives it.
@@ -92,7 +104,7 @@ export function BotPictureCarousel({
   }
   const sliding = slideOver === order
   // Every face in view since the slide began, so faces leaving view keep their outfit until it ends,
-  // whatever moved the current face (an arrow, or a pasted picture taking Generate).
+  // whatever moved the current face (an arrow, or a pasted picture).
   const [dressed, setDressed] = useState<ReadonlySet<string>>(() => new Set())
   const [seenIndex, setSeenIndex] = useState(index)
   if (index !== seenIndex) {
@@ -112,7 +124,7 @@ export function BotPictureCarousel({
   const go = (next: number): void => {
     const target = ((next % count) + count) % count
     // The face already current: nothing moves, so nothing slides.
-    if (target === index) {
+    if (target === index || locked) {
       return
     }
     setSlideOver(order)
@@ -143,6 +155,7 @@ export function BotPictureCarousel({
       <ArrowButton
         label={t('bots.new.previousPicture', 'Previous picture')}
         side="left"
+        disabled={locked}
         onClick={() => go(index - 1)}
       />
       <div className="@container relative h-full min-w-0 overflow-hidden">
@@ -214,6 +227,7 @@ export function BotPictureCarousel({
       <ArrowButton
         label={t('bots.new.nextPicture', 'Next picture')}
         side="right"
+        disabled={locked}
         onClick={() => go(index + 1)}
       />
       <span className="sr-only" aria-live="polite">

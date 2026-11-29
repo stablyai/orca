@@ -36,6 +36,7 @@ vi.mock('./generated-avatar-descriptions', () => ({
 }))
 
 import {
+  avatarRequestPending,
   cancelAvatarRequest,
   handOffAvatarRequest,
   releaseAvatarRequest,
@@ -89,6 +90,13 @@ function startFor(owner: Parameters<typeof startAvatarRequest>[0]['owner'], at =
   return { id, host: at }
 }
 
+/** A run whose picker closed right after Generate: its picture lands on its own. */
+function startDetached(owner: Parameters<typeof startAvatarRequest>[0]['owner']) {
+  const started = startFor(owner)
+  releaseAvatarRequest(started.id)
+  return started
+}
+
 async function flush(): Promise<void> {
   for (let i = 0; i < 5; i += 1) {
     await new Promise((done) => setTimeout(done, 0))
@@ -111,14 +119,27 @@ describe('avatar generation requests', () => {
     vi.clearAllMocks()
   })
 
-  it("uploads a bot's picture behind its revision, sending 0 for a bot that has none", async () => {
+  it("offers a bot's picture to its open picker and uploads nothing until Use", async () => {
     const land = nextRun()
-    const { host: at } = startFor({ kind: 'bot', bot: bot() })
+    const { id, host: at } = startFor({ kind: 'bot', bot: bot() })
 
     await land(made)
     await flush()
 
-    expect(at.landed).toHaveBeenCalledWith({ png: 'CROPPED', description: 'a fox' }, false)
+    expect(at.landed).toHaveBeenCalledWith({ png: 'CROPPED', description: 'a fox' }, true)
+    expect(mocks.uploadBotAvatar).not.toHaveBeenCalled()
+    // The run is over: the bot's avatar no longer shows it generating.
+    expect(avatarRequestPending(id)).toBe(false)
+  })
+
+  it("uploads a bot's picture behind its revision, sending 0 for a bot that has none", async () => {
+    const land = nextRun()
+    const { host: at } = startDetached({ kind: 'bot', bot: bot() })
+
+    await land(made)
+    await flush()
+
+    expect(at.landed).not.toHaveBeenCalled()
     expect(mocks.uploadBotAvatar).toHaveBeenCalledTimes(1)
     expect(mocks.uploadBotAvatar).toHaveBeenCalledWith({ hostId: 'local', id: 'b1' }, 'CROPPED', {
       revision: 0,
@@ -134,13 +155,12 @@ describe('avatar generation requests', () => {
 
   it('makes no upload once a picture or color was chosen for the bot after Generate', async () => {
     const land = nextRun()
-    const { host: at } = startFor({ kind: 'bot', bot: bot({ avatarRevision: 3 }) })
+    startDetached({ kind: 'bot', bot: bot({ avatarRevision: 3 }) })
 
     noteBotPictureChoice(BOT_KEY)
     await land(made)
     await flush()
 
-    expect(at.landed).toHaveBeenCalled()
     expect(mocks.uploadBotAvatar).not.toHaveBeenCalled()
   })
 
@@ -164,7 +184,7 @@ describe('avatar generation requests', () => {
   it('waits for a save begun before Generate, and requires the revision it is acknowledged at', async () => {
     const op = beginBotPictureOp(BOT_KEY)
     const land = nextRun()
-    startFor({ kind: 'bot', bot: bot({ avatarRevision: 2 }) })
+    startDetached({ kind: 'bot', bot: bot({ avatarRevision: 2 }) })
 
     await land(made)
     await flush()
@@ -184,7 +204,7 @@ describe('avatar generation requests', () => {
     mocks.readHostBots.mockReturnValue([bot({ avatarRevision: 7 })])
     const op = beginBotPictureOp(BOT_KEY)
     const land = nextRun()
-    startFor({ kind: 'bot', bot: bot({ avatarRevision: 2 }) })
+    startDetached({ kind: 'bot', bot: bot({ avatarRevision: 2 }) })
 
     noteBotPictureFailure(BOT_KEY)
     op.end()

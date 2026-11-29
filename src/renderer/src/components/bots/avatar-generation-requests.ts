@@ -1,7 +1,8 @@
 // Avatar generation runs, kept outside React: a run outlives the picker (and the dialog or settings view)
-// that asked for it, and its picture lands on the bot it was asked for, once, unless a newer choice was
-// made since. A picture for a bot that exists is uploaded only here, and only behind the host's revision
-// check, so it can never overwrite a picture or color set after Generate was pressed.
+// that asked for it. While the picker's host is still there, the picture made goes back to it and waits
+// for Use. Once that host is gone, it lands on the bot it was asked for, once, unless a newer choice was
+// made since. Such a picture for a bot that exists is uploaded only here, and only behind the host's
+// revision check, so it can never overwrite a picture or color set after Generate was pressed.
 import { useSyncExternalStore } from 'react'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { botHostHas } from '@/lib/bot-host-status'
@@ -82,7 +83,12 @@ function land(request: Request, made: GeneratedAvatar): void {
   if (request.owner.kind === 'creating') {
     return
   }
-  request.host?.landed(made, false)
+  if (request.host) {
+    // A picker still showing it offers the picture; it saves only once Use is pressed, as an upload.
+    finish(request)
+    request.host.landed(made, true)
+    return
+  }
   tryApply(request)
 }
 
@@ -213,7 +219,8 @@ export function cancelAvatarRequest(id: string): void {
 }
 
 /** The host that asked is going away. A run for a bot not yet made ends with it; one for a bot that
- *  exists keeps going, if its host can check the revision, and lands on its own. */
+ *  exists keeps going, if its host can check the revision, and lands on its own, since no picker is
+ *  left to press Use. */
 export function releaseAvatarRequest(id: string): void {
   const request = requests.get(id)
   if (!request) {

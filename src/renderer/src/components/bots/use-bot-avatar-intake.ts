@@ -33,6 +33,8 @@ export type BotAvatarIntake = {
   /** How many pictures it has taken: each one, even the same image again, is a new choice. */
   taken: number
   take: (image: Blob) => void
+  /** Takes a picture already read (Generate's, on Use), as a newer choice than any decode in flight. */
+  place: (png: string) => void
   /** Back to the hint; a decode in flight is dropped. */
   dismiss: () => void
   /** Another way of choosing a picture (Generate) takes the next turn: a decode in flight is dropped,
@@ -103,6 +105,30 @@ export function useBotAvatarIntakeState({
     return () => landed.current === id
   }
 
+  const land = (png: string): void => {
+    landed.current += 1
+    setTaken((count) => count + 1)
+    latest.current.onPicture(png)
+    if (latest.current.undoable) {
+      setLine({ kind: 'saved' }, SAVED_MS)
+    } else {
+      setLine(HINT)
+    }
+  }
+
+  const place = (png: string): void => {
+    if (latest.current.disabled) {
+      return
+    }
+    run.current += 1
+    settle()
+    setReading(false)
+    // A choice from the start, with nothing to read.
+    const end = latest.current.onTake?.()
+    end?.()
+    land(png)
+  }
+
   const take = (image: Blob): void => {
     if (latest.current.disabled) {
       return
@@ -119,15 +145,8 @@ export function useBotAvatarIntakeState({
           return
         }
         setReading(false)
-        landed.current += 1
-        setTaken((count) => count + 1)
-        latest.current.onPicture(png)
+        land(png)
         settle()
-        if (latest.current.undoable) {
-          setLine({ kind: 'saved' }, SAVED_MS)
-        } else {
-          setLine(HINT)
-        }
       },
       (error: unknown) => {
         if (run.current !== id) {
@@ -162,7 +181,7 @@ export function useBotAvatarIntakeState({
     []
   )
 
-  return { line, reading, taken, take, dismiss, claim, setDragging }
+  return { line, reading, taken, take, place, dismiss, claim, setDragging }
 }
 
 /** Takes pasted and dropped pictures into `intake` from the dialog or popover around `rootRef`; whether

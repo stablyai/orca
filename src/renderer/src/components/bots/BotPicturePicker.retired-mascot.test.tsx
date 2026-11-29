@@ -12,7 +12,7 @@ afterEach(() => {
 
 describe('BotPicturePicker on a retired mascot', () => {
   it('keeps the bot on S2 and lets it wear an outfit', async () => {
-    // A ready agent, so the picker has a Generate face to seed.
+    // A ready agent, so Generate is offered beside Upload.
     Reflect.set(window, 'api', {
       avatarGeneration: {
         capability: async () => ({ agents: [{ agent: 'codex', status: 'ready' }] })
@@ -45,7 +45,6 @@ describe('BotPicturePicker on a retired mascot', () => {
     expect(document.querySelector('[data-position="current"]')?.getAttribute('data-face')).toBe(
       'custom'
     )
-    expect(document.querySelector('[data-face="generate"] img')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Outfit' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Tie' }))
 

@@ -1,5 +1,5 @@
-// The Generate face of a bot not yet made (New bot, Import): kept by the dialog, above the picker's
-// popover, so a run goes on with it closed and, after Create, follows the bot made.
+// Generate for a bot not yet made (New bot, Import): kept by the dialog, above the picker's popover, so a
+// run goes on with it closed and its picture waits for Use; a run still going at Create follows the bot.
 import { useRef } from 'react'
 import { useGenerateFace, type GenerateFace } from './AvatarGenerateFace'
 import { noteBotPictureChoice } from './bot-picture-ops'
@@ -11,26 +11,12 @@ function useNewBotGenerateFace(picture: NewBotPicture, intake: BotAvatarIntake):
   // A picture taken in after Generate was asked for keeps the slot.
   const generateTurn = useRef<(() => boolean) | null>(null)
   return useGenerateFace(
-    (made, apply) => {
-      const ownTurn = generateTurn.current?.() ?? true
-      if (apply && ownTurn) {
-        picture.onUpload(made.png, -1)
-      }
-      return ownTurn
-    },
-    picture.custom?.src
-      ? {
-          src: picture.custom.src,
-          description: picture.custom.description,
-          generated: picture.custom.generated
-        }
-      : null,
+    () => generateTurn.current?.() ?? true,
     () => {
       generateTurn.current = intake.claim()
     },
     {
       owner: () => ({ kind: 'draft', key: picture.choiceKey }),
-      background: true,
       draft: picture.descriptionDraft
     }
   )

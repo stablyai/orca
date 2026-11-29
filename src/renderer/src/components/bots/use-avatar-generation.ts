@@ -34,7 +34,6 @@ const NO_AGENTS: readonly AvatarImageAgentStatus[] = []
 
 export type AvatarGenerationRun =
   | { kind: 'idle' }
-  | { kind: 'saving' }
   | { kind: 'running'; agent: AvatarImageAgent }
   | { kind: 'error'; failure: AvatarGenerationFailure; agent?: AvatarImageAgent }
 
@@ -48,8 +47,6 @@ function rememberAgent(agent: AvatarImageAgent): void {
 let draftCount = 0
 
 export type AvatarGenerationOptions = { owner?: () => AvatarRequestOwner; onFailed?: () => void }
-/** A Generate face's: `background` when its host keeps it above the picker's popover. */
-export type GenerateFaceOptions = AvatarGenerationOptions & { background?: boolean }
 
 /** A name for a bot not yet made, for its picture choices in the ledger (`noteBotPictureChoice`). */
 export function newAvatarDraftKey(): string {
@@ -58,11 +55,11 @@ export function newAvatarDraftKey(): string {
 }
 
 /** `onStart` runs once a run is accepted (after the description is checked), before the agent is asked.
- *  `onResult`'s `apply` says whether the host should place the picture itself (see AvatarRequestHost).
+ *  `onResult` gets the picture made, which waits for the user's Use.
  *  `owner` is read as each run starts; absent, the picture is for a bot not yet made. `onFailed` runs
  *  as a run of this host's fails, after its error is set. */
 export function useAvatarGeneration(
-  onResult: (result: GeneratedAvatar, apply: boolean) => void,
+  onResult: (result: GeneratedAvatar) => void,
   onStart?: () => void,
   { owner, onFailed }: AvatarGenerationOptions = {}
 ): {
@@ -138,17 +135,14 @@ export function useAvatarGeneration(
     let id: string | null = null
     const ours = (): boolean => id !== null && current.current === id
     const host: AvatarRequestHost = {
-      landed: (made, apply) => {
+      landed: (made) => {
         if (!ours()) {
           return
         }
-        const saving = avatarRequestPending(id)
-        if (!saving) {
-          current.current = null
-        }
+        current.current = null
         setResult(made)
-        setRun({ kind: saving ? 'saving' : 'idle' })
-        latest.current.onResult(made, apply)
+        setRun({ kind: 'idle' })
+        latest.current.onResult(made)
       },
       failed: (failure, failedAgent) => {
         if (ours()) {

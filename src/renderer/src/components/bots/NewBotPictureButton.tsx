@@ -1,7 +1,7 @@
 // New bot's picture: one tile with a pencil, the name beside it; a click opens the picker in a popover. An image pasted
 // or dropped anywhere in the dialog is taken too, into the dialog's one intake, which the popover's
 // picker shares: a decode outlives the popover, and the newest picture wins across both. The dialog's
-// Generate face is shared the same way: a run goes on with the popover closed, a spinner in the badge.
+// Generate state is shared the same way: a run goes on with the popover closed, a spinner in the badge.
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { CircleAlert, Pencil } from 'lucide-react'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -32,7 +32,7 @@ export function NewBotPictureButton({
   /** The dialog's intake, which places a picture with `picture.placeUpload`. */
   intake: BotAvatarIntake
   submitted: boolean
-  /** The dialog's Generate face, which places a picture with `picture.onUpload`. */
+  /** The dialog's Generate state; its picture is placed through `intake` on Use. */
   generate?: GenerateFace
   /** While Create runs: the picture it took stays as it is. */
   disabled?: boolean
@@ -114,7 +114,7 @@ export function NewBotPictureButton({
                     'opacity-0 transition-[color,opacity] group-hover/picture:opacity-100 group-focus-visible/picture:opacity-100 group-aria-expanded/picture:opacity-100'
                 )}
               >
-                {/* A picture still being made, picker open or closed; it lands on its own. */}
+                {/* A picture still being made, picker open or closed; it waits on the picker for Use. */}
                 {running ? <LoadingSpinner className="size-3" /> : <Pencil className="size-3" />}
               </span>
             </button>
@@ -128,11 +128,11 @@ export function NewBotPictureButton({
             className="flex w-[min(20rem,var(--new-bot-picture-width),var(--radix-popover-content-available-width))] flex-col"
           >
             {/* The whole popover takes a dropped picture, so all of it is outlined while one is dragged. */}
-            {/* 12 px to what shows: the carousel adds 4 px above the picture, the caption 6 px below its text. */}
+            {/* 16 px to what shows: the carousel adds 4 px above the picture, the actions 8 px below their text. */}
             <div
               className={cn(
                 BOT_PICTURE_DROP_OUTLINE,
-                'scrollbar-sleek min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain px-3 pt-2 pb-1.5'
+                'scrollbar-sleek min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain px-3 pt-3 pb-2'
               )}
             >
               <BotPicturePicker
@@ -145,7 +145,6 @@ export function NewBotPictureButton({
                 outfit={picture.outfit}
                 onOutfitChange={picture.onOutfitChange}
                 descriptionDraft={picture.descriptionDraft}
-                uploadLink
                 intake={intake}
                 generate={generate}
               />

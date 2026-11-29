@@ -1,4 +1,4 @@
-// The Generate field's agent glyph: a menu of the image agents found, shown when there are two or more.
+// The Generate field's leading agent glyph: a menu of the image agents found, when there are two or more.
 import React from 'react'
 import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -21,12 +21,12 @@ export function AgentMenu({
 }: {
   face: GenerateFace
   disabled: boolean
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   const { agent, agents } = face
-  // One agent needs no choice; the progress line still names it.
+  // One agent needs no choice.
   if (!agent || agents.length < 2) {
-    return <span />
+    return null
   }
   const label = getAgentLabel(agent)
   return (
@@ -50,7 +50,7 @@ export function AgentMenu({
             key={entry.agent}
             onSelect={() => {
               face.selectAgent(entry.agent)
-              face.focusField(false)
+              face.focusField()
             }}
           >
             <Check

@@ -1,5 +1,5 @@
 // The bot picture picker as fixtures frame it: a sample bot, upload and image-agent stubs, New bot and
-// Settings around the picker, and the steps that walk it to its Generate face.
+// Settings around the picker, and the steps that open Generate in it.
 import { useEffect, useState } from 'react'
 import { stubBots } from './fixture-bots'
 import type { BotShareReview } from '../../../shared/bots/bot-share-received'
@@ -10,6 +10,7 @@ import type {
 } from '../../../shared/avatar-generation/avatar-generation-contract'
 import { useBotPictureSetting } from '@/components/settings/bots/use-bot-picture-setting'
 import { BotPictureButton } from '@/components/bots/BotPictureButton'
+import { BotPicturePicker, type BotPictureValue } from '@/components/bots/BotPicturePicker'
 import { NewBotDialog } from '@/components/bots/NewBotDialog'
 import { resetAvatarRequestsForTests } from '@/components/bots/avatar-generation-requests'
 import { refreshAvatarCapability } from '@/components/bots/avatar-generation-capability-store'
@@ -152,8 +153,35 @@ export function Settings(): React.JSX.Element {
   )
 }
 
+/** The picker on its own in a card as narrow as New bot's popover gets (272 px), with its padding. */
+export function NarrowPicker(): React.JSX.Element {
+  const [value, setValue] = useState<BotPictureValue>({ kind: 'mascot', index: 0 })
+  const [color, setColor] = useState<string | null>('#f4c4cf')
+  return (
+    <div className="p-4">
+      <div className="w-[272px] rounded-md border border-black/14 bg-floating-surface px-3 pt-3 pb-2 dark:border-white/14">
+        <BotPicturePicker
+          value={value}
+          custom={null}
+          onChange={setValue}
+          onUpload={() => {}}
+          color={color}
+          onColorChange={setColor}
+          outfit={null}
+          onOutfitChange={() => {}}
+        />
+      </div>
+    </div>
+  )
+}
+
+// New bot's button is in its dialog, portaled out of the frame.
 export const openPicture = async (frame: HTMLElement): Promise<void> => {
-  frame.querySelector<HTMLButtonElement>('button[aria-label="Edit bot picture"]')?.click()
+  ;(frame.ownerDocument ?? document)
+    .querySelector<HTMLButtonElement>(
+      'button[aria-label="Edit bot picture"], button[aria-label="Change picture"]'
+    )
+    ?.click()
   await settle()
 }
 
@@ -170,7 +198,14 @@ export async function artBase64(): Promise<string> {
  *  second, once the fixture has left the picker. */
 export function stubGeneration(
   capability: AvatarGenerationCapability,
-  result: 'image' | 'running' | 'usage-limit' | 'no-image' | 'late-failure' | 'late-image'
+  result:
+    | 'image'
+    | 'running'
+    | 'failed'
+    | 'usage-limit'
+    | 'no-image'
+    | 'late-failure'
+    | 'late-image'
 ): () => void {
   return () => {
     // Fixtures share one page: a run left going by the one before would show here.
@@ -181,7 +216,7 @@ export function stubGeneration(
         if (result === 'running') {
           return new Promise(() => {})
         }
-        if (result === 'usage-limit' || result === 'no-image') {
+        if (result === 'failed' || result === 'usage-limit' || result === 'no-image') {
           return { ok: false, error: result, agent: 'codex' }
         }
         if (result === 'late-failure') {
@@ -212,41 +247,55 @@ export async function step(key: 'ArrowLeft' | 'ArrowRight'): Promise<void> {
   await settle(80)
 }
 
-/** The description field, once Generate is the current face and the field has folded open. */
-export function shownField(): HTMLTextAreaElement | null {
-  const box = document.querySelector<HTMLTextAreaElement>(
-    'textarea[aria-label="Picture description"]'
-  )
+/** The description field, once Generate is open and the field has folded open. */
+export function shownField(): HTMLInputElement | null {
+  const box = document.querySelector<HTMLInputElement>('input[aria-label="Picture description"]')
   return box && !box.closest('[aria-hidden="true"]') ? box : null
 }
 
-// The Generate face sits just before mascot 1: step left until its description field shows.
+/** Generate in the action row under the colors (expanded while open). */
+export function generateToggle(): HTMLButtonElement | null {
+  return (
+    [...document.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')].find(
+      (button) => button.textContent === 'Generate'
+    ) ?? null
+  )
+}
+
+export async function typeDescription(description: string): Promise<void> {
+  const box = shownField()!
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, description)
+  box.dispatchEvent(new Event('input', { bubbles: true }))
+  await settle(100)
+}
+
+// Opens the picker, then Generate under the colors; types a description and sends it.
 export async function openGenerate(
   frame: HTMLElement,
   description?: string,
   { submit = true }: { submit?: boolean } = {}
 ): Promise<void> {
   await openPicture(frame)
-  for (let tries = 0; tries < 25 && !shownField(); tries += 1) {
-    await step('ArrowLeft')
-  }
+  generateToggle()?.click()
   // The rows cross-fade over 300 ms.
   await settle(400)
   if (description === undefined) {
     return
   }
-  const box = shownField()!
-  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
-    box,
-    description
-  )
-  box.dispatchEvent(new Event('input', { bubbles: true }))
-  await settle(100)
+  await typeDescription(description)
   if (!submit) {
     return
   }
-  document.querySelector<HTMLButtonElement>('button[aria-label="Generate"]')?.click()
+  document.querySelector<HTMLButtonElement>('button[aria-label="Generate picture"]')?.click()
   await settle(600)
+  // A picture is cropped before it shows: wait for the run to end, unless it never does.
+  for (
+    let tries = 0;
+    tries < 20 && document.querySelector('[role="status"] .loading-spinner');
+    tries += 1
+  ) {
+    await settle(100)
+  }
 }
 
 export const READY: AvatarGenerationCapability = {
@@ -254,11 +303,6 @@ export const READY: AvatarGenerationCapability = {
     { agent: 'codex', status: 'ready' },
     { agent: 'grok', status: 'ready' }
   ]
-}
-
-export async function openGenerateAgainBox(): Promise<void> {
-  document.querySelector<HTMLButtonElement>('button[aria-label="Edit description"]')?.click()
-  await settle(400)
 }
 
 /** No image agent until Check again finds Codex (as if just installed); then its runs fail once,

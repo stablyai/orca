@@ -1,5 +1,5 @@
 // Avatar generation going on with the picker closed: the spinner veil and badge, a run that outlives
-// its settings view, the picture applied on its own, and the failure said after leaving.
+// its settings view, the picture waiting for Use on reopen, and the failure said after leaving.
 import { useState } from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { Toaster } from '@/components/ui/sonner'
@@ -13,9 +13,9 @@ import {
   Settings,
   SettingsPicture,
   settle,
-  shownField,
-  step,
-  stubGeneration
+  generateToggle,
+  stubGeneration,
+  typeDescription
 } from '../../component-fixtures/fixture-bot-picture'
 
 // Settings that can be left mid-run: the bot's row stays, as the sidebar's does.
@@ -100,27 +100,15 @@ async function toggleNewPicture(): Promise<void> {
   await settle(400)
 }
 
-async function generateInNewBot(frame: HTMLElement, description?: string): Promise<void> {
+async function generateInNewBot(description: string): Promise<void> {
   await toggleNewPicture()
-  for (let tries = 0; tries < 25 && !shownField(); tries += 1) {
-    await step('ArrowLeft')
-  }
+  generateToggle()?.click()
   await settle(400)
-  if (description === undefined) {
-    return
-  }
-  const box = shownField()!
-  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
-    box,
-    description
-  )
-  box.dispatchEvent(new Event('input', { bubbles: true }))
-  await settle(100)
-  void frame
+  await typeDescription(description)
 }
 
 async function submitGenerate(): Promise<void> {
-  document.querySelector<HTMLButtonElement>('button[aria-label="Generate"]')?.click()
+  document.querySelector<HTMLButtonElement>('button[aria-label="Generate picture"]')?.click()
   await settle(600)
 }
 
@@ -128,34 +116,29 @@ export const newGenerateRunningClosed = defineFixture({
   width: 560,
   setup: stubGeneration(READY, 'running'),
   render: () => <NewBot />,
-  interact: async (frame) => {
-    await generateInNewBot(frame, 'a friendly orange fox astronaut')
+  interact: async () => {
+    await generateInNewBot('a friendly orange fox astronaut')
     await submitGenerate()
     await toggleNewPicture()
   }
 })
 
-export const newGenerateApplied = defineFixture({
+// The picture lands with the picker closed; reopened, it waits on the slot for Use.
+export const newGenerateWaiting = defineFixture({
   width: 560,
   setup: stubGeneration(READY, 'late-image'),
   render: () => <NewBot />,
-  interact: async (frame) => {
-    await generateInNewBot(frame, 'a friendly orange fox astronaut')
+  interact: async () => {
+    await generateInNewBot('a friendly orange fox astronaut')
     await submitGenerate()
+    await toggleNewPicture()
+    // The picture lands about a second later and is cropped first: wait for the badge's spinner to go.
     const trigger = document.querySelector<HTMLElement>(
       '[role="dialog"] button[aria-label="Change picture"]'
     )
-    const before = trigger?.querySelector('img')?.src
-    await toggleNewPicture()
-    // The picture lands about a second later and is cropped first: wait until the badge's spinner has
-    // gone and the picture shown is a new one, rather than a fixed time.
-    for (let tries = 0; tries < 50; tries += 1) {
-      const shown = trigger?.querySelector('img')?.src
-      if (!trigger?.querySelector('.loading-spinner') && shown && shown !== before) {
-        break
-      }
+    for (let tries = 0; tries < 50 && trigger?.querySelector('.loading-spinner'); tries += 1) {
       await settle(100)
     }
-    await settle(300)
+    await toggleNewPicture()
   }
 })

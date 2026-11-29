@@ -10,16 +10,19 @@ export const ROW_FOLD_MS = 300
  * moves smoothly from one row to the other, at the carousel's own 300 ms.
  */
 export function BotPictureRowFold({
+  id,
   open,
   className,
   children
 }: {
+  id?: string
   open: boolean
   className?: string
   children: React.ReactNode
 }): React.JSX.Element {
   return (
     <div
+      id={id}
       aria-hidden={!open}
       inert={!open}
       className={cn(

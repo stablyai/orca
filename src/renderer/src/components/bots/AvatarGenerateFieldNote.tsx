@@ -18,40 +18,31 @@ import { LineAction } from './BotPictureIntakeLine'
 
 function useFailureMessage(): (failure: AvatarGenerationFailure, agent: string) => string {
   const t = useTranslate()
+  // One short line each, so it fits under the field at the popover's narrowest.
   return (failure, agent) => {
     switch (failure) {
       case 'signed-out':
-        return t(
-          'bots.avatar.generate.signedOut',
-          "{{agent}} isn't signed in. Sign in to it, then try again.",
-          { agent }
-        )
+        return t('bots.avatar.generate.line.signedOut', "{{agent}} isn't signed in.", { agent })
       case 'usage-limit':
-        return t(
-          'bots.avatar.generate.usageLimit',
-          '{{agent}} hit its usage limit. Try again later.',
-          { agent }
-        )
-      case 'no-image':
-        return t(
-          'bots.avatar.generate.noImage',
-          "{{agent}} didn't make an image. Try rewording your description.",
-          { agent }
-        )
-      case 'timed-out':
-        return t('bots.avatar.generate.timedOut', '{{agent}} took too long. Try again.', {
+        return t('bots.avatar.generate.line.usageLimit', '{{agent}} hit its usage limit.', {
           agent
         })
+      case 'no-image':
+        return t('bots.avatar.generate.line.noImage', '{{agent}} made no image.', { agent })
+      case 'timed-out':
+        return t('bots.avatar.generate.line.timedOut', '{{agent}} took too long.', { agent })
       case 'unavailable':
-        return t('bots.avatar.generate.unavailable', 'No installed agent can make images.')
+        return t('bots.avatar.generate.line.unavailable', 'No agent here makes images.')
       case 'failed':
       case 'canceled':
-        return t('bots.avatar.generate.failed', "{{agent}} couldn't make an image. Try again.", {
-          agent
-        })
+        return t('bots.avatar.generate.line.failed', "Couldn't make an image.")
     }
   }
 }
+
+/** A line under the field: one line, starting at the field's text (its 1px border and 10px inset). */
+const LINE =
+  'mt-1.5 flex min-h-5 items-center gap-1.5 overflow-hidden rounded-sm pl-[11px] text-xs leading-4 whitespace-nowrap transition-colors'
 
 /** Why the last run made no picture, for the line under the field. */
 export type FieldNote = { failure: AvatarGenerationFailure; agent: AvatarImageAgent | null }
@@ -105,9 +96,10 @@ function CheckAgain({
       aria-describedby={checking ? undefined : describedBy}
       aria-disabled={checking || undefined}
       onClick={checking ? undefined : onRecheck}
-      className={
-        checking ? 'inline-flex cursor-default items-center gap-1.5 no-underline' : undefined
-      }
+      className={cn(
+        'shrink-0',
+        checking && 'inline-flex cursor-default items-center gap-1.5 no-underline'
+      )}
     >
       {checking ? (
         <>
@@ -125,7 +117,8 @@ export function FieldNoteLine({
   note,
   nudge = 0,
   checking = false,
-  onRecheck
+  onRecheck,
+  onRetry
 }: {
   note: FieldNote
   nudge?: number
@@ -133,36 +126,35 @@ export function FieldNoteLine({
   checking?: boolean
   /** Offered on a sign-in note: signing in elsewhere shows here only once checked again. */
   onRecheck?: () => void
+  /** Offered on any other failure but a missing agent. */
+  onRetry?: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const failureMessage = useFailureMessage()
   const { emphasized, actionRef } = useNudge(nudge)
   const id = React.useId()
   const recheck = note.failure === 'signed-out' ? onRecheck : undefined
+  const retry =
+    note.failure === 'signed-out' || note.failure === 'unavailable' ? undefined : onRetry
   return (
-    <p
-      className={cn(
-        'mt-1.5 flex items-start gap-1.5 rounded-sm px-0.5 text-xs leading-snug text-destructive transition-colors',
-        emphasized && 'bg-destructive/10'
-      )}
-    >
-      <CircleAlert className="mt-px size-3.5 shrink-0" />
-      <span>
-        {/* The alert is the message alone: Check again turning into progress isn't read out again. */}
-        <span id={id} role="alert">
-          {failureMessage(note.failure, note.agent ? getAgentLabel(note.agent) : '')}
-        </span>
-        {recheck ? (
-          <>
-            {' '}
-            <CheckAgain
-              actionRef={actionRef}
-              describedBy={id}
-              checking={checking}
-              onRecheck={recheck}
-            />
-          </>
-        ) : null}
+    <p className={cn(LINE, 'text-destructive', emphasized && 'bg-destructive/10')}>
+      <CircleAlert className="size-3.5 shrink-0" />
+      {/* The alert is the message alone: Check again turning into progress isn't read out again. */}
+      <span id={id} role="alert" className="truncate">
+        {failureMessage(note.failure, note.agent ? getAgentLabel(note.agent) : '')}
       </span>
+      {recheck ? (
+        <CheckAgain
+          actionRef={actionRef}
+          describedBy={id}
+          checking={checking}
+          onRecheck={recheck}
+        />
+      ) : retry ? (
+        <LineAction aria-describedby={id} onClick={retry} className="shrink-0">
+          {t('bots.avatar.generate.retry', 'Retry')}
+        </LineAction>
+      ) : null}
     </p>
   )
 }
@@ -209,22 +201,18 @@ export function GeneratorLine({
     label: getAgentLabel(agent),
     href: catalog.find((entry) => entry.id === agent)?.homepageUrl
   }))
-  const line = cn(
-    'mt-1.5 rounded-sm px-0.5 text-xs leading-snug transition-colors',
-    emphasized ? 'bg-muted text-foreground' : 'text-muted-foreground'
-  )
   const checking = state === 'checking'
   // The same children either way, so Check again's button stays mounted (and focused) as it turns
   // into the check's progress and back.
   return (
-    <p className={line}>
-      <span id={id}>
-        {checking ? null : (
+    <p className={cn(LINE, emphasized ? 'bg-muted text-foreground' : 'text-muted-foreground')}>
+      {checking ? null : (
+        <span id={id}>
           <Trans
             i18n={i18n}
             defaults={t(
-              'bots.avatar.generate.noneLinked',
-              'To generate a picture, install <first>{{first}}</first> or <second>{{second}}</second> on this computer and sign in.',
+              'bots.avatar.generate.line.needs',
+              'Needs <first>{{first}}</first> or <second>{{second}}</second>.',
               { first: first?.label, second: second?.label }
             )}
             components={{
@@ -232,9 +220,8 @@ export function GeneratorLine({
               second: <AgentDocsLink href={second?.href} />
             }}
           />
-        )}
-      </span>
-      {checking ? null : ' '}
+        </span>
+      )}
       <CheckAgain
         actionRef={actionRef}
         describedBy={id}
@@ -277,7 +264,7 @@ export function AgentCheckStatus({
         ? t('bots.avatar.generate.ready', '{{agent}} is ready.', { agent: label })
         : agent
           ? failureMessage('signed-out', label)
-          : t('bots.avatar.generate.unavailable', 'No installed agent can make images.')
+          : failureMessage('unavailable', '')
   return (
     <span role="status" className="sr-only">
       {message}

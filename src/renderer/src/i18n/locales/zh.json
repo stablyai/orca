@@ -28071,10 +28071,8 @@
       "reports": "汇报",
       "takesOver": "接管",
       "agentsKeepRunning": "其中的智能体会继续运行",
-      "uploadOrPaste": "<upload>上传</upload>或粘贴",
       "purposeLabel": "身份",
       "purposePlaceholder": "它是谁，负责做什么",
-      "uploadPasteOrDrop": "或上传、粘贴、拖放你自己的图片",
       "pasteHint": "按 {{shortcut}} 粘贴图片",
       "changePicture": "更换头像",
       "validation": {
@@ -30092,23 +30090,28 @@
         "generating": "正在生成…",
         "cancel": "取消",
         "cancelRunning": "取消生成",
-        "edit": "编辑描述",
-        "signedOut": "{{agent}} 未登录。请先登录，然后重试",
-        "usageLimit": "{{agent}} 已达到使用上限。请稍后重试",
-        "noImage": "{{agent}} 未生成图片。请尝试换一种描述方式",
-        "timedOut": "{{agent}} 耗时过长。请重试",
-        "unavailable": "没有已安装的智能体能够生成图片",
-        "failed": "{{agent}} 无法生成图片。请重试",
         "face": "生成头像",
         "agent": "使用 {{agent}} 生成",
-        "closeAnytime": "可随时关闭",
         "failedFor": "无法为 {{name}} 生成头像",
         "checking": "正在查找 {{first}} 或 {{second}}…",
-        "noneLinked": "要生成头像，请在这台电脑上安装 <first>{{first}}</first> 或 <second>{{second}}</second> 并登录",
         "checkAgain": "重新检查",
         "rechecking": "正在检查…",
-        "ready": "{{agent}} 已就绪"
-      }
+        "ready": "{{agent}} 已就绪",
+        "send": "生成头像",
+        "tryAgain": "重试",
+        "use": "使用",
+        "retry": "重试",
+        "line": {
+          "signedOut": "{{agent}} 未登录。",
+          "usageLimit": "{{agent}} 已达到使用上限。",
+          "noImage": "{{agent}} 未生成图片。",
+          "timedOut": "{{agent}} 耗时过长。",
+          "unavailable": "这里没有能生成图片的智能体。",
+          "failed": "无法生成图片。",
+          "needs": "需要 <first>{{first}}</first> 或 <second>{{second}}</second>。"
+        }
+      },
+      "upload": "上传"
     },
     "section": {
       "scrollLeft": "向左滚动 · 隐藏 {{amount}} 个",

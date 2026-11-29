@@ -21,8 +21,9 @@ export type GeneratedAvatar = { png: string; description: string }
 
 /** The picker (or its host) that asked, while it is mounted. */
 export type AvatarRequestHost = {
-  /** The picture made. `apply` is true when the host should place it itself: for a bot not yet made,
-   *  when no newer choice was made since. A bot that exists gets it here instead. */
+  /** The picture made, offered to the picker until Use places it. `apply`: no newer choice was made for
+   *  a bot not yet made since Generate; always true for a bot that exists, whose picture this store
+   *  uploads itself only once its host is gone. */
   landed: (made: GeneratedAvatar, apply: boolean) => void
   failed: (failure: AvatarGenerationFailure, agent: AvatarImageAgent) => void
   /** Back to idle with nothing made (canceled). */
