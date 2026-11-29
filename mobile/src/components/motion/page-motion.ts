@@ -69,7 +69,9 @@ export function useMotionState(
   const s = useSharedValue(scale)
   const currentSpec = useEffectEvent(() => spec)
   useEffect(() => {
-    if (reduceMotion) {
+    // Moves land at once under Reduce Motion, and while hidden throughout (nothing to watch), so
+    // the next entrance starts from the new state.
+    if (reduceMotion || (o.value === 0 && opacity === 0)) {
       const fadeMs = opacity === 0 ? REDUCED_MOTION_DISMISS_FADE_MS : REDUCED_MOTION_FADE_MS
       animateTo(o, opacity, { duration: fadeMs, curve: EASE_OUT })
       x.value = translateX
