@@ -100,24 +100,20 @@ export async function recordIndexPending(pendingDir: string, path: string): Prom
   }
 }
 
-/** `'missing'` when the home has no ownership marker; a link must never land in an unowned home. */
-export async function markHomeLinked(
-  accountHome: string
-): Promise<'linked' | 'unchanged' | 'missing'> {
+/** False when the home has no ownership marker; a link must never land in an unowned home. */
+export async function markHomeLinked(accountHome: string): Promise<boolean> {
   try {
     await renameFileWithWindowsRetryAsync(
       join(accountHome, MANAGED_HOME_MARKER),
       join(accountHome, LINKED_MANAGED_HOME_MARKER)
     )
-    return 'linked'
+    return true
   } catch (error) {
     if (!isDefinitiveAbsence(error)) {
       throw error
     }
   }
-  return (await lstatIfPresent(join(accountHome, LINKED_MANAGED_HOME_MARKER)))?.isFile()
-    ? 'unchanged'
-    : 'missing'
+  return (await lstatIfPresent(join(accountHome, LINKED_MANAGED_HOME_MARKER)))?.isFile() ?? false
 }
 
 export type CodexHistoryFastPathArgs = {
@@ -154,8 +150,7 @@ export async function isCodexAccountHistoryCleanlyLinked(
   for (const entry of accountEntries) {
     if (
       entry.name.endsWith(MERGE_PENDING_SUFFIX) ||
-      entry.name === UNSHARE_PENDING ||
-      entry.name === '.orca-history-cleanup'
+      entry.name === UNSHARE_PENDING
     ) {
       return false
     }

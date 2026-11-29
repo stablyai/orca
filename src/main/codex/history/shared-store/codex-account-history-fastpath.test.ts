@@ -11,7 +11,6 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import * as cleanupManifest from './codex-account-history-cleanup-manifest'
 import { shareCodexAccountHistory } from './codex-account-history-links'
 import * as lockHelpers from './codex-thread-writer-locks'
 
@@ -56,24 +55,21 @@ afterEach(() => {
 })
 
 describe('shareCodexAccountHistory fast-path', () => {
-  it('skips lock probes and manifest rewrites on repeat passes when cleanly linked', async () => {
+  it('skips lock probes on a repeat pass when cleanly linked and still counts the shared pass', async () => {
     const f = makeFixture()
     expect(await f.share()).toBe('shared')
 
     const manifestPath = join(f.account, '.orca-history-cleanup.json')
-    const beforeManifest = readFileSync(manifestPath, 'utf8')
-    expect(JSON.parse(beforeManifest)).toMatchObject({ sharedPasses: 1 })
+    expect(JSON.parse(readFileSync(manifestPath, 'utf8'))).toMatchObject({ sharedPasses: 1 })
 
     const holdsSpy = vi.spyOn(lockHelpers, 'holdsThreadLock')
     const moveSpy = vi.spyOn(lockHelpers, 'moveIdleThreadLockFolder')
-    const manifestSpy = vi.spyOn(cleanupManifest, 'recordCodexHistoryLeftBehind')
 
     expect(await f.share()).toBe('shared')
 
     expect(holdsSpy).not.toHaveBeenCalled()
     expect(moveSpy).not.toHaveBeenCalled()
-    expect(manifestSpy).not.toHaveBeenCalled()
-    expect(readFileSync(manifestPath, 'utf8')).toBe(beforeManifest)
+    expect(JSON.parse(readFileSync(manifestPath, 'utf8'))).toMatchObject({ sharedPasses: 2 })
   })
 
   it('falls through to heal pending merge directories, unlinked folders, and stale config.toml', async () => {
@@ -119,7 +115,7 @@ describe('shareCodexAccountHistory fast-path', () => {
     )
   })
 
-  it('bypasses fast-path when .orca-history-cleanup dir, .orca-unshare-pending, or win32 unlinked marker exists', async () => {
+  it('bypasses the fast path while unsharing is pending or a win32 home is not yet marked linked', async () => {
     const f = makeFixture()
     expect(await f.share()).toBe('shared')
 
@@ -128,11 +124,7 @@ describe('shareCodexAccountHistory fast-path', () => {
     expect(await f.share()).toBe('shared')
     expect(keepsSpy).toHaveBeenCalled()
 
-    keepsSpy.mockClear()
     rmSync(join(f.account, '.orca-unshare-pending'))
-    mkdirSync(join(f.account, '.orca-history-cleanup'))
-    expect(await f.share()).toBe('shared')
-    expect(keepsSpy).toHaveBeenCalled()
 
     // On win32, an unlinked .orca-managed-home marker must not hit the fast-path; once linked, repeat pass does.
     const win = makeFixture('win32')
@@ -141,10 +133,8 @@ describe('shareCodexAccountHistory fast-path', () => {
     expect(lstatSync(join(win.account, '.orca-managed-home-linked')).isFile()).toBe(true)
 
     keepsSpy.mockClear()
-    const winManifestSpy = vi.spyOn(cleanupManifest, 'recordCodexHistoryLeftBehind')
     expect(await win.share()).toBe('shared')
     expect(keepsSpy).not.toHaveBeenCalled()
-    expect(winManifestSpy).not.toHaveBeenCalled()
 
     // Missing .orca-history-cleanup.json must not take the fast path; it recreates the manifest.
     rmSync(join(f.account, '.orca-history-cleanup.json'))

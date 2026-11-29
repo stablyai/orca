@@ -29,7 +29,6 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
   private dirty = false
   private disposed = false
   private writable = true
-  private lastScheduledSerialized: string | null = null
 
   constructor(
     private readonly store: HistoryStore,
@@ -58,23 +57,17 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
         this.writable = false
         return
       }
-      for (const [worktreeId, displayName] of saved.entries) {
+      for (const [worktreeId, displayName] of saved) {
         // Names recorded since startup are newer than the file's.
         if (!this.displayNames.has(worktreeId)) {
           this.displayNames.set(worktreeId, displayName)
         }
       }
-      let needsWrite = false
       for (const [worktreeId, name] of this.displayNames) {
-        if (saved.entries.get(worktreeId) !== name) {
-          needsWrite = true
+        if (saved.get(worktreeId) !== name) {
+          this.writeNow()
           break
         }
-      }
-      if (needsWrite) {
-        this.writeNow()
-      } else if (saved.existed) {
-        this.lastScheduledSerialized = this.serialize()
       }
     })
   }
@@ -150,48 +143,32 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
     })
   }
 
-  private serialize(): string {
-    return JSON.stringify({ schemaVersion: 1, worktrees: [...this.displayNames] })
-  }
-
   private writeNow(): void {
     if (!this.writable) {
       return
     }
-    const serialized = this.serialize()
-    if (serialized === this.lastScheduledSerialized) {
-      return
-    }
-    this.lastScheduledSerialized = serialized
+    // Serialized when the write runs, so writes queued behind a slow disk hold no snapshot.
     void this.writer
-      .write(() => serialized)
-      .catch(() => {
-        if (this.lastScheduledSerialized === serialized) {
-          this.lastScheduledSerialized = null
-        }
-      })
+      .write(() => JSON.stringify({ schemaVersion: 1, worktrees: [...this.displayNames] }))
+      .catch(() => {})
   }
 }
 
 /** Null when the file exists but can't be read or is from a newer build, so it is never overwritten. */
-async function readHistoryFile(
-  file: string
-): Promise<{ entries: Map<string, string>; existed: boolean } | null> {
+async function readHistoryFile(file: string): Promise<Map<string, string> | null> {
   let text: string
   try {
     text = await readFile(file, 'utf8')
   } catch (error) {
-    return error instanceof Error && 'code' in error && error.code === 'ENOENT'
-      ? { entries: new Map(), existed: false }
-      : null
+    return error instanceof Error && 'code' in error && error.code === 'ENOENT' ? new Map() : null
   }
   let json: unknown
   try {
     json = JSON.parse(text)
   } catch {
     // Unparseable: start over so the history can heal.
-    return { entries: new Map(), existed: false }
+    return new Map()
   }
   const parsed = historyFileSchema.safeParse(json)
-  return parsed.success ? { entries: new Map(parsed.data.worktrees), existed: true } : null
+  return parsed.success ? new Map(parsed.data.worktrees) : null
 }

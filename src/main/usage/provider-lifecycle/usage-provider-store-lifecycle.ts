@@ -188,6 +188,10 @@ export abstract class UsageProviderStoreLifecycle<
           })
         )
         .catch(async (error: unknown) => {
+          // Stopping cancels the worker on purpose; reading the whole cache here would be wasted.
+          if (this.stopping) {
+            return { reportText: null, migrated: false, reportIntegrityVerified: false }
+          }
           // Preserve usage history when the worker cannot start.
           console.warn(`${this.config.logTag} Reading the usage cache on the main thread:`, error)
           fallback = true
@@ -215,7 +219,7 @@ export abstract class UsageProviderStoreLifecycle<
         parsed[this.config.sourceKey].length > 0
       await this.applyReport(reportText, parsed, reportIntegrityVerified === true)
       if (migrated) {
-        // Future launches can read the compact report synchronously.
+        // Future launches can read the compact report without the worker.
         await this.writeToDisk().catch(() => {})
       }
     } catch (error) {

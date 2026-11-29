@@ -18,7 +18,6 @@ import {
 } from './codex-thread-writer-locks'
 import { writeSharedSqliteHome } from './codex-account-sqlite-home-config'
 import {
-  HISTORY_CLEANUP_MANIFEST,
   PRE_SHARE_DATABASES_DIR,
   SET_ASIDE_ROLLOUTS_DIR,
   recordCodexHistoryLeftBehind
@@ -41,6 +40,18 @@ import {
   holdsRolloutTwins,
   isRolloutTwinKeptFromStore
 } from '../rollouts/codex-rollout-compressed-twin'
+
+function recordSharedPass(
+  args: CodexAccountHistoryShareArgs,
+  outcome: 'shared' | 'incomplete'
+): Promise<void> {
+  return recordCodexHistoryLeftBehind({
+    accountHome: args.accountHome,
+    storeHome: args.storeHome,
+    outcome,
+    databasesMovedToStore: args.sqliteHome !== null
+  }).catch(args.onWarning)
+}
 
 /**
  * `shared` once the home's history resolves to the store; `incomplete` when it does but some entry
@@ -94,16 +105,13 @@ export async function shareCodexAccountHistory(
       platform: args.platform
     })
   ) {
+    // Skips only the relinking and lock probes; the manifest still counts this run's shared pass.
+    await recordSharedPass(args, 'shared')
     return 'shared'
   }
-  let anyChanged = false
   // An older build's recursive removal would follow a junction and delete the store's history.
-  if (args.platform === 'win32') {
-    const markerState = await markHomeLinked(args.accountHome)
-    if (markerState === 'missing') {
-      return 'private'
-    }
-    anyChanged ||= markerState === 'linked'
+  if (args.platform === 'win32' && !(await markHomeLinked(args.accountHome))) {
+    return 'private'
   }
   // A thread lock a merge kept apart guards that thread beside the store's own lock.
   const keptLocks = join(args.accountHome, `${WRITER_LOCKS}${MERGE_PENDING_SUFFIX}`)
@@ -130,24 +138,18 @@ export async function shareCodexAccountHistory(
       platform: args.platform,
       onWarning,
       beforeShare: HISTORY_DIRECTORIES.has(name)
-        ? async (path) => {
-            anyChanged = true
-            await recordIndexPending(args.indexPendingDir, path)
-          }
+        ? (path) => recordIndexPending(args.indexPendingDir, path)
         : undefined,
       ...(HISTORY_DIRECTORIES.has(name) && {
-        setAsidePath: async (from: string, to: string) => {
-          if (!(await isRolloutTwinKeptFromStore(from, to))) {
-            return null
-          }
-          anyChanged = true
-          return join(
-            args.accountHome,
-            SET_ASIDE_ROLLOUTS_DIR,
-            name,
-            relative(join(args.storeHome, name), to)
-          )
-        },
+        setAsidePath: async (from: string, to: string) =>
+          (await isRolloutTwinKeptFromStore(from, to))
+            ? join(
+                args.accountHome,
+                SET_ASIDE_ROLLOUTS_DIR,
+                name,
+                relative(join(args.storeHome, name), to)
+              )
+            : null,
         movesWhole: async (folder: string) => !(await holdsRolloutTwins(folder)),
         // The `.zst` reaches the store first, so its `.jsonl` is set aside only beside it.
         entryOrder: compressedRolloutsFirst
@@ -169,7 +171,6 @@ export async function shareCodexAccountHistory(
           moved === 'held' && (await isCodexAccountHistoryLinked(args.accountHome, args.storeHome))
         return shared ? 'shared' : moved === 'held' ? 'busy' : moved
       }
-      anyChanged = true
     } catch (error) {
       onWarning(error)
       return 'private'
@@ -185,12 +186,7 @@ export async function shareCodexAccountHistory(
   }
   for (const name of await sharedDirectoryNames(args.storeHome, args.accountHome)) {
     try {
-      const pendingPath = join(args.accountHome, `${name}${MERGE_PENDING_SUFFIX}`)
-      const hadPending = Boolean(await lstatIfPresent(pendingPath))
-      const outcome = await link(name)
-      if (outcome !== 'unchanged' || (hadPending && !(await lstatIfPresent(pendingPath)))) {
-        anyChanged = true
-      }
+      await link(name)
     } catch (error) {
       onWarning(error)
     }
@@ -198,22 +194,9 @@ export async function shareCodexAccountHistory(
   if (!(await isCodexAccountHistoryLinked(args.accountHome, args.storeHome))) {
     return 'private'
   }
-  if (await writeSharedSqliteHome(args.accountHome, args.sqliteHome)) {
-    anyChanged = true
-  }
+  await writeSharedSqliteHome(args.accountHome, args.sqliteHome)
   const result = failed ? 'incomplete' : 'shared'
-  if (
-    anyChanged ||
-    failed ||
-    !(await lstatIfPresent(join(args.accountHome, HISTORY_CLEANUP_MANIFEST)))
-  ) {
-    await recordCodexHistoryLeftBehind({
-      accountHome: args.accountHome,
-      storeHome: args.storeHome,
-      outcome: result,
-      databasesMovedToStore: args.sqliteHome !== null
-    }).catch(args.onWarning)
-  }
+  await recordSharedPass(args, result)
   return result
 }
 

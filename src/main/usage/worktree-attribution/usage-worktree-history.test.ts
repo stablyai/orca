@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -74,30 +74,6 @@ describe('UsageWorktreeHistory', () => {
         ['repo::/wt-3', 'wt-3']
       ]
     })
-    history.dispose()
-  })
-
-  it('skips redundant rewrites when serialized state returns to what is already on disk', async () => {
-    vi.useFakeTimers()
-    const file = makeHistoryFile()
-    writeFileSync(
-      file,
-      JSON.stringify({ schemaVersion: 1, worktrees: [['repo::/wt-1', 'original']] })
-    )
-    const store = createMockStore({ 'repo::/wt-1': { displayName: 'original' } })
-    const writeSpy = vi.spyOn(UsageCacheSnapshotWriter.prototype, 'write')
-    const history = new UsageWorktreeHistory(store, file)
-    await history.whenLoaded()
-
-    expect(writeSpy).not.toHaveBeenCalled()
-
-    store.emitWrite('repo::/wt-1', 'temporary')
-    store.emitWrite('repo::/wt-1', 'original')
-
-    await vi.advanceTimersByTimeAsync(250)
-    await history.flush()
-
-    expect(writeSpy).not.toHaveBeenCalled()
     history.dispose()
   })
 
