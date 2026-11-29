@@ -521,6 +521,7 @@ jobs:
           fi
 
       - name: Setup Node.js
+        id: setup-node
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
@@ -1001,6 +1002,7 @@ jobs:
           install: false
 
       - name: Setup Node.js
+        id: setup-node
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
@@ -1339,6 +1341,9 @@ jobs:
           set -euo pipefail
           required=(.github/actions/install-mobile-dependencies/action.yml)
           always_restore=()
+          if [[ "$PLATFORM" == win* ]]; then
+            required+=(.github/actions/prepare-native-runtime/action.yml)
+          fi
           if [ "$PLATFORM" = linux-x64 ] || [ "$PLATFORM" = linux-arm64 ]; then
             required+=(.github/actions/prepare-wayland-clipboard/action.yml)
           fi
@@ -1392,6 +1397,7 @@ jobs:
           install: false
 
       - name: Setup Node.js
+        id: setup-node
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
@@ -1439,14 +1445,40 @@ jobs:
           lookup-only: true
 
       # Retry transient Electron CDN 504s during install; keep host-scoped native dependencies for this platform’s package.
-      # 20m avoids killing cold windows-11-arm installs mid-MSVC native rebuild.
       - name: Install dependencies
+        if: "!startsWith(matrix.platform, 'win')"
         uses: nick-fields/retry@v4
         with:
           timeout_minutes: 20
           max_attempts: 3
           retry_wait_seconds: 30
           command: pnpm install --frozen-lockfile
+
+      # Windows skips unconditional postinstall MSVC rebuilds and reuses the compact (~15MB) prepare-native-runtime cache.
+      - name: Install dependencies (Windows)
+        if: startsWith(matrix.platform, 'win')
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 15
+          max_attempts: 3
+          retry_wait_seconds: 30
+          command: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build internal packages (Windows)
+        if: startsWith(matrix.platform, 'win')
+        shell: bash
+        run: |
+          if [ -d node_modules/bun ]; then
+            pnpm rebuild bun
+          fi
+          pnpm run --if-present build:packages
+
+      - name: Prepare Windows Electron native runtime
+        if: startsWith(matrix.platform, 'win')
+        uses: ./.github/actions/prepare-native-runtime
+        with:
+          native-runtime: electron
+          node-version: ${{ steps.setup-node.outputs.node-version }}
 
       # Build required out/mobile-web only when shared release JavaScript is not restored.
       - uses: ./.github/actions/install-mobile-dependencies
@@ -2575,6 +2607,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Node.js
+        id: setup-node
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
@@ -2612,6 +2645,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Node.js
+        id: setup-node
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
@@ -2664,6 +2698,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Node.js
+        id: setup-node
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
