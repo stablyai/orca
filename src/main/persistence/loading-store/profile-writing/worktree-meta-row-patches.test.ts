@@ -25,7 +25,8 @@ describe('worktree metadata row patches', () => {
     const before = { a: { comment: 'naïve 修复 ✓' }, b: kept, dropped: undefined }
     baseline.acknowledge([baseline.capture('worktreeMeta', before, 'whole').candidate])
 
-    const after: Record<string, unknown> = { a: { comment: 'naïve 修复 ✓✓' }, b: kept, c: keyed() }
+    const edited = { comment: 'naïve 修复 ✓✓' }
+    const after = { a: edited, b: kept, c: keyed() }
     const { patch } = baseline.capture('worktreeMeta', after, 'patch')
 
     expect(patch?.operations).toEqual([
@@ -42,9 +43,9 @@ describe('worktree metadata row patches', () => {
     ])
 
     // Content, not identity: an entry edited in place still saves.
-    ;(after.a as { comment: string }).comment = 'edited in place'
+    edited.comment = 'edited in place'
     baseline.acknowledge([baseline.capture('worktreeMeta', after, 'whole').candidate])
-    ;(after.a as { comment: string }).comment = 'edited again'
+    edited.comment = 'edited again'
     expect(baseline.capture('worktreeMeta', after, 'patch').patch?.operations).toEqual([
       { kind: 'set', path: ['a'], payload: '{"comment":"edited again"}' }
     ])
