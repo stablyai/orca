@@ -152,7 +152,7 @@ export function ChatOpenFailureCard({
     >
       <div className="flex items-center gap-2">
         <AlertCircle className="size-4 shrink-0 text-destructive" aria-hidden />
-        <p data-title className="min-w-0 truncate font-semibold leading-snug" title={title}>
+        <p data-title className="min-w-0 break-words font-semibold leading-snug">
           {title ?? chatOpenUnavailableText.openFailed()}
         </p>
       </div>

@@ -3,7 +3,10 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import { useNativeChatPinnedWorkerApprovals } from '../../worker-approvals/native-chat-worker-approval-feed'
 import { useWorkerDockFeed } from './dock/worker-dock-feed'
 import type { WorkerDockRowView } from './dock/WorkerDockRow'
-import type { WorkerDockSnapshot } from '../../../../../../shared/orchestration/dock/worker-dock'
+import {
+  type WorkerDockSnapshot,
+  workerDockClearable
+} from '../../../../../../shared/orchestration/dock/worker-dock'
 import { openWorkerDockRow } from './dock/worker-dock-open'
 import { useWorkerDockOwnerActions } from './dock/use-worker-dock-owner-actions'
 import { WorkerDockFeedLossesContext, workerDockStopBlock } from './dock/worker-dock-stop-check'
@@ -176,8 +179,13 @@ export function NativeChatStructuredSessionStatus(props: {
   const failureFocus = useWorkerDockFailureFocusHandoff()
   const owner = useWorkerDockOwnerActions(target, feed.party, controlledWorkerIdentities, stopBlock)
   const { failure } = owner
-  // Clear on a failed row's notice reads the live owner action, never the one the click saw.
-  const clearWorker = useLatestHandler((row: WorkerDockRowView) => owner.action(row, 'clear'))
+  // Clear on a failed row's notice checks the live row, never the one the click saw.
+  const clearWorker = useLatestHandler((row: WorkerDockRowView) => {
+    const live = controlledWorkerIdentities?.find((entry) => entry.id === row.id)
+    if (live && workerDockClearable(live)) {
+      owner.action(row, 'clear')
+    }
+  })
   const workerOpen = useCallback(
     (row: WorkerDockRowView) => openWorkerDockRow(row, target, clearWorker),
     [target, clearWorker]

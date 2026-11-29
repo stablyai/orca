@@ -21581,7 +21581,7 @@
         "endedFailedTitle": "{{name}} 已失败",
         "endedUnexpectedTitle": "{{name}} 意外停止",
         "endedFinishedTitle": "{{name}} 已完成",
-        "endedNothingToOpen": "Orca 找不到可打开的内容",
+        "endedNothingToOpen": "Orca 找不到可打开的内容。",
         "stop": "停止",
         "coordinator": "等待协调者",
         "starting": "正在启动",

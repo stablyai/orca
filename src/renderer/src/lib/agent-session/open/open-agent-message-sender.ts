@@ -201,8 +201,9 @@ export async function openOrchestrationDispatch(
     )
     if (result.kind === 'terminal') {
       // An agent known to have ended says how it ended, wherever its exited terminal ran.
-      const onServer = feedback?.open?.ended
-        ? terminal
+      const ended = feedback?.open?.ended
+      const onServer = ended
+        ? { ...terminal, gone: () => ended(label) }
         : pairedServerTerminalFeedback(terminal, host, result, label)
       await focusTerminal(result.handle, terminalEnvironmentId(host, result), onServer)
     }

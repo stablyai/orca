@@ -2,6 +2,7 @@ import { openOrchestrationCrewAgent } from '@/lib/agent-session/open/open-agent-
 import { showChatOpenUnavailable } from '@/lib/agent-session/open/chat-open-failure-toast'
 import { translate } from '@/i18n/i18n'
 import { workerDockClearable } from '../../../../../../../shared/orchestration/dock/worker-dock'
+import { truncateOutlinePreview } from '../../../../../../../shared/agent-session/view/messages/agent-session-conversation-outline'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorkerDockRowView } from './WorkerDockRow'
 
@@ -30,6 +31,9 @@ export function openWorkerDockRow(
 }
 
 type Ending = 'finished' | 'failed' | 'unexpected'
+
+// The card's title wraps; a long, prompt-like name is cut so how the worker ended stays in view.
+const ENDED_TITLE_NAME_MAX = 40
 
 /** How the row's worker ended, or null while it may still run. 'saving' is a worker that succeeded
  *  and whose report is still being stored; an unsettled 'unexpected' row is a live worker whose
@@ -74,14 +78,19 @@ function showWorkerDockNothingToOpen(
   clear: ((row: WorkerDockRowView) => void) | undefined
 ): void {
   const clearable = clear && !row.retired && workerDockClearable(row)
+  const cut = row.name.length > ENDED_TITLE_NAME_MAX
+  const name = cut ? `${truncateOutlinePreview(row.name, ENDED_TITLE_NAME_MAX - 1)}…` : row.name
+  const reason = ending !== 'finished' ? row.reason?.trim() : undefined
+  // A cut name leads the details, so the full name is still there to read.
+  const detail = [cut ? row.name : null, reason].filter(Boolean).join('\n')
   showChatOpenUnavailable({
-    title: endedTitle(ending, row.name),
+    title: endedTitle(ending, name),
     // What its host answered, not a claim that nothing exists: a lookup can also miss a record.
     message: translate(
       'components.native-chat.workerDock.endedNothingToOpen',
       'Orca found nothing to open.'
     ),
-    ...(ending !== 'finished' && row.reason?.trim() ? { detail: row.reason } : {}),
+    ...(detail ? { detail } : {}),
     retry: () => openWorkerDockRow(row, target, clear),
     ...(clearable
       ? {

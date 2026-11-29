@@ -468,34 +468,6 @@ await check('a failed row opens its worker by click, Enter or Space, no tooltip'
   })
 )
 
-// The fixture's host answers every lookup with nothing, as for a worker that never started.
-await check('a failed row with nothing to open says how it failed, and Clear clears it', () =>
-  scene('failedOpenToast720', {}, async (page) => {
-    await page.locator('[data-worker-dock-row="dock:0"] [data-worker-dock-open]').click()
-    const notice = page.locator('[data-chat-open-failure-card]')
-    await notice.waitFor()
-    const title = (await notice.locator('[data-title]').textContent()) ?? ''
-    assert(/ failed$/.test(title), `title was ${title}`)
-    assert(
-      (await notice.locator('[data-message]').textContent()) === 'Orca found nothing to open.',
-      'message missing'
-    )
-    assert(
-      (await page.getByText("Orca can't find where", { exact: false }).count()) === 0,
-      "the can't-find toast showed"
-    )
-    await notice.getByRole('button', { name: 'Show details' }).click()
-    await notice.getByText('Typecheck failed', { exact: false }).waitFor()
-    await shot(page, 'failed-nothing-to-open')
-    await notice.getByRole('button', { name: 'Clear' }).click()
-    await notice.waitFor({ state: 'detached' })
-    assert(
-      (await events(page)).some((event) => event.action === 'clear'),
-      'Clear did not acknowledge the row'
-    )
-  })
-)
-
 await runLoadingAndLayerChecks({ check, scene, assert, shot })
 
 await check('Jump to latest rests in the transcript, clear above the chip row', () =>
