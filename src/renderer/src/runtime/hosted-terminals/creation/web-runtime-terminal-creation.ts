@@ -69,7 +69,17 @@ async function createWebRuntimeTerminal(
       worktreeId: args.worktreeId
     })
   }
-  return created.outcome.status === 'created' && created.hostTabId
-    ? { ...created.outcome, mirroredTabId: webTerminalMirroredTabId(created.hostTabId) }
-    : created.outcome
+  if (created.outcome.status !== 'created') {
+    return created.outcome
+  }
+  return {
+    ...created.outcome,
+    ...(created.hostTabId
+      ? {
+          mirroredTabId: webTerminalMirroredTabId(created.hostTabId),
+          hostTabId: created.hostTabId
+        }
+      : {}),
+    ...(created.environmentId ? { environmentId: created.environmentId } : {})
+  }
 }
