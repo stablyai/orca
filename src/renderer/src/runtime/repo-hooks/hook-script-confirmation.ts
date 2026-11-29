@@ -83,9 +83,11 @@ export async function confirmScriptContent(
   }
   const approved: HookTrustApproval = { decision: 'run', approvedContentHash: contentHash }
   const existingHash = state.trustedOrcaHooks[repoId]?.[scriptKind]?.contentHash
+  const sharedFolder = sharedArchiveFolder(state, repoId, scriptKind, hostId)
+  // A folder archive's own approval of this content still counts, as on the phone.
   if (
     !scriptContent ||
-    (versionOnly &&
+    ((versionOnly || sharedFolder !== null) &&
       isOrcaHookContentApproved(state.trustedOrcaHooks, repoId, scriptKind, contentHash))
   ) {
     return approved
@@ -93,7 +95,6 @@ export async function confirmScriptContent(
 
   const repo = findHookRepo(state, repoId, hostId)
   const repoName = repo?.displayName ?? 'this repository'
-  const sharedFolder = sharedArchiveFolder(state, repoId, scriptKind, hostId)
   const previouslyApproved = versionOnly && Boolean(existingHash)
 
   const decision = await new Promise<'run' | 'trust' | 'skip'>((resolve) => {
