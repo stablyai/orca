@@ -7,8 +7,9 @@ import {
   type GestureResponderEvent,
   type ScrollViewInstance
 } from 'react-native'
-import { ClipboardPaste, Ellipsis } from 'lucide-react-native'
+import { ChevronDown, ClipboardPaste, Ellipsis, Keyboard as KeyboardIcon } from 'lucide-react-native'
 import { triggerMediumImpact } from '../../../platform/haptics/haptics'
+import { hostOs } from '../../../platform/host-os'
 import { createTerminalLiveAccessoryInput } from '../../live-input/terminal-live-accessory-input'
 import { TERMINAL_ACCESSORY_REPEAT_DELAY_MS } from '../../key-input/terminal-accessory-repeat'
 import {
@@ -23,7 +24,9 @@ import {
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { stylesSheet as sessionStylesSheet } from '../../../session/mobile-session-styles'
 import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-persisting-taps'
+import { useMobileSessionKeyboardLift } from '../input-controls/use-mobile-session-keyboard-lift'
 import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
 import {
   AGENT_SMART_KEY_STEP_MS,
@@ -52,6 +55,7 @@ export function MobileSessionAccessoryKeys({
   onMoreKeys: () => void
 }) {
   const styles = useThemedStyles(terminalDockStylesSheet)
+  const sessionStyles = useThemedStyles(sessionStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const {
@@ -60,6 +64,7 @@ export function MobileSessionAccessoryKeys({
     canPaste,
     canSend,
     handleAccessoryKey,
+    dismissSoftwareKeyboard,
     stopAccessoryRepeat,
     cancelAccessoryRepeat,
     prepareAccessoryPress,
@@ -83,6 +88,7 @@ export function MobileSessionAccessoryKeys({
   })
   const smartKeys = touch.shown
   const keepsKeyboard = useKeyboardPersistingTaps('always')
+  const keyboardLift = useMobileSessionKeyboardLift(controller.dockBottomInset)
   // An unmounting Pressable never fires onPressOut, so a held key would outlive its row.
   useEffect(() => cancelAccessoryRepeat, [cancelAccessoryRepeat])
   const keyStyle = ({ pressed }: { pressed: boolean }) => [
@@ -180,6 +186,30 @@ export function MobileSessionAccessoryKeys({
   )
   return (
     <View ref={keepsKeyboard} style={styles.keyRow} {...touch.rowTouchHandlers}>
+      {/* Why: fixed keyboard escape hatch on iOS, outside the ScrollView so it can't scroll away; Android provides its own system IME hide control (#5106, #38164). */}
+      {hostOs() !== 'android' && keyboardLift > 0 && (
+        <Pressable
+          style={({ pressed }) => [styles.key, pressed && styles.keyPressed]}
+          onPress={dismissSoftwareKeyboard}
+          hitSlop={TERMINAL_KEY_HIT_SLOP}
+          accessibilityRole="button"
+          accessibilityLabel={t('session.accessoryKeys.dismissKeyboard', 'Dismiss keyboard')}
+          accessibilityHint={t(
+            'session.accessoryKeys.dismissKeyboardHint',
+            'Hides the software keyboard and keeps the current terminal session open.'
+          )}
+        >
+          <View style={sessionStyles.keyboardDismissGlyph}>
+            <KeyboardIcon size={15} color={colors.textPrimary} strokeWidth={2} />
+            <ChevronDown
+              size={10}
+              color={colors.textPrimary}
+              strokeWidth={2.5}
+              style={sessionStyles.keyboardDismissChevron}
+            />
+          </View>
+        </Pressable>
+      )}
       {/* Why: default tap handling makes the first key tap dismiss the keyboard and get swallowed (#5106). */}
       <ScrollView
         ref={scrollRef}
