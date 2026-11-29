@@ -19,7 +19,8 @@ export function MobileNativeChatFloatingControls({
   showJumpToTail,
   onJumpToTail,
   canvasFades = false,
-  rail
+  rail,
+  fadesOnly = false
 }: {
   showJumpToTail: boolean
   onJumpToTail: () => void
@@ -27,6 +28,8 @@ export function MobileNativeChatFloatingControls({
   canvasFades?: boolean
   /** Drawn in the Duo status column instead of over the transcript. */
   rail?: DuoRailJumpFrames | null
+  /** Transcript edge fades only. The jump button is drawn in the rail. */
+  fadesOnly?: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -44,6 +47,14 @@ export function MobileNativeChatFloatingControls({
     animation.start()
     return () => animation.stop()
   }, [showJumpToTail, shown])
+  if (fadesOnly) {
+    return (
+      <>
+        {canvasFades ? <MobileEdgeFade edge="top" color={colors.chatCanvas} /> : null}
+        {canvasFades ? <MobileEdgeFade edge="bottom" color={colors.chatCanvas} /> : null}
+      </>
+    )
+  }
   const scale = reducedMotion ? 1 : shown.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] })
   const iconSize = rail ? rail.latest.size / 2 : 18
   const iconStroke = rail ? RAIL_ICON_STROKE : 2.2

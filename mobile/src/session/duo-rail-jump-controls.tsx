@@ -201,7 +201,8 @@ export function MobileNativeChatJumpControls(props: JumpActions & { canvasFades?
     return () => ctx?.register(null)
   }, [ctx?.register, props.showJumpToTail, props.onJumpToTail])
   if (ctx?.frames != null) {
-    return null
+    // The rail draws the button. The transcript still owns its edge fades.
+    return props.canvasFades ? <MobileNativeChatFloatingControls {...props} fadesOnly /> : null
   }
   return <MobileNativeChatFloatingControls {...props} />
 }
