@@ -1167,7 +1167,9 @@
         "notLoaded": "불러오는 에이전트 없음"
       },
       "askNewHomeChat": "새 홈 채팅 전에 확인",
-      "askNewHomeChatDescription": "새 홈 채팅이 봇이 이어 가는 대화를 대체하기 전에 확인합니다."
+      "askNewHomeChatDescription": "새 홈 채팅이 봇이 이어 가는 대화를 대체하기 전에 확인합니다.",
+      "memoryAlreadySaved": "이미 메모리에 있는 내용입니다.",
+      "memoryNoFact": "먼저 내용을 입력하세요."
     },
     "windowMaterial": {
       "description": "반투명 터미널 뒤에 보이는 것을 정합니다. 다시 시작해야 합니다.",
@@ -2045,9 +2047,6 @@
             "creation": {
               "f3785eddc2": "새 브라우저 탭"
             }
-          },
-          "availability": {
-            "web": "플로팅 워크스페이스는 사용자의 컴퓨터에서 실행되므로 Orca 데스크톱 앱에서만 사용할 수 있습니다."
           }
         }
       },
@@ -2807,8 +2806,7 @@
         "artifactsTitle": "아티팩트",
         "artifactsDescription": "팀과 HTML 및 Markdown 파일을 공유하고 공개 링크를 관리하세요.",
         "shareSkillsTitle": "스킬 공유",
-        "shareSkillsDescription": "비공개 링크로 스킬을 공유하세요. 링크가 있는 사람은 누구나 설치할 수 있습니다.",
-        "floatingWorkspaceWebDescription": "전역 터미널 및 markdown 탭."
+        "shareSkillsDescription": "비공개 링크로 스킬을 공유하세요. 링크가 있는 사람은 누구나 설치할 수 있습니다."
       },
       "useAppMenuPaste": {
         "pasteTooLarge": "붙여넣기 내용이 너무 큽니다."
@@ -16699,8 +16697,7 @@
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "플로팅 워크스페이스 표시",
             "4cb418b991": "플로팅 워크스페이스 표시, 새 활동",
-            "5785dd9148": "플로팅 워크스페이스 최소화",
-            "bfe7809a70": "{{value0}} 플로팅 워크스페이스({{value1}})"
+            "5785dd9148": "플로팅 워크스페이스 최소화"
           },
           "FloatingTerminalWindowControls": {
             "2f6054342c": "최소화",
@@ -25542,7 +25539,6 @@
       "currentNotSaved": "현재 agy 로그인 · 저장되지 않음",
       "noEmailNotSaved": "agy가 이메일을 알려주지 않음 · 저장되지 않음",
       "saveShort": "저장",
-      "active": "활성",
       "chatTitle": "Antigravity 채팅",
       "terminalTitle": "터미널의 agy",
       "terminalDescription": "agy가 저장한 자체 계정을 사용합니다. 전환하면 새 agy 세션에 적용됩니다.",
@@ -26500,6 +26496,8 @@
     },
     "resources": "리소스",
     "ptys": "PTY",
+    "memory": "메모리",
+    "trackedMemoryOfCapacity": "물리 RAM {{capacity}} 중 {{tracked}}가 집계됨",
     "countUnavailable": "터미널 수를 사용할 수 없음",
     "openToObserve": "리소스를 열어 터미널 세션을 관찰하세요.",
     "refresh": "새로고침",
@@ -29468,17 +29466,15 @@
       "ask": {
         "notSentYet": "아직 보내지 않음",
         "recommended": "권장",
-        "typeAnswer": "답변을 입력하세요",
         "replaced": "에이전트가 새 질문을 했습니다. 읽은 다음 답장하세요.",
         "replacedByNewer": "새 질문으로 대체됨",
         "skipped": "건너뜀",
         "send": "보내기",
         "sending": "보내는 중…",
-        "sendSome": "{{count}}/{{total}} 보내기",
-        "sendSomeLabel": "답변 {{total}}개 중 {{count}}개 보내기",
         "changeAnswer": "{{question}}: {{answer}}. 답변 변경",
         "heldImagesLimit": "답변은 댓글 하나로 보내지며, 이미지는 최대 {{max}}개까지 담을 수 있어요. 지금까지 보류된 답변을 먼저 보내거나 일부를 빼 주세요.",
-        "heldSkillsLimit": "답변은 댓글 하나로 보내지며, 스킬은 최대 {{max}}개까지 담을 수 있어요. 지금까지 보류된 답변을 먼저 보내거나 일부를 빼 주세요."
+        "heldSkillsLimit": "답변은 댓글 하나로 보내지며, 스킬은 최대 {{max}}개까지 담을 수 있어요. 지금까지 보류된 답변을 먼저 보내거나 일부를 빼 주세요.",
+        "suggested": "추천"
       },
       "readMoreClosedFailed": "닫힌 항목을 더 읽지 못했습니다",
       "wait": {

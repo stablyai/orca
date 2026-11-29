@@ -59,8 +59,17 @@ export function botAutomationServiceOptions(runtime: OrcaRuntimeService) {
     }
     return pendingDispatcher
   }
-  const botDispatcher: AutomationBotLauncher = async (request) =>
-    (await loadBotDispatcher())(request)
+  const botDispatcher: AutomationBotLauncher = Object.assign(
+    (request: Parameters<AutomationBotLauncher>[0]) =>
+      loadedDispatcher
+        ? loadedDispatcher(request)
+        : loadBotDispatcher().then((dispatcher) => dispatcher(request)),
+    {
+      prepare: async () => {
+        await loadBotDispatcher()
+      }
+    }
+  )
   return {
     botDispatcher,
     onRunRefused: runtimeBotRunRefusals(runtime)

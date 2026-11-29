@@ -4,7 +4,8 @@ export {
   parseKeyedJsonRows,
   type KeyedJsonRow,
   type KeyedJsonRowCacheOptions,
-  type KeyedJsonRowLoad
+  type KeyedJsonRowLoad,
+  type KeyedJsonRowStreamedLoad
 } from './keyed-json-row-plan'
 import SyncDatabase from '../sync-database'
 import {
@@ -17,8 +18,8 @@ import { readLegacyJsonSource, removeLegacyJsonSource } from './legacy-json-sour
 import { rowCacheWalCheckpoints } from './row-cache-wal-checkpoints'
 import { SqliteIdleShrinkTimer } from './sqlite-idle-shrink-timer'
 
-const RECEIPT_KEY = 'legacy_import_receipt'
 const DEFAULT_BUSY_TIMEOUT_MS = 25
+const RECEIPT_KEY = 'legacy_import_receipt'
 const SCHEMA_SQL = `CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS rows(key TEXT PRIMARY KEY, seq INTEGER NOT NULL, value TEXT NOT NULL);`
 
@@ -54,26 +55,37 @@ export class KeyedJsonRowCache {
    * rejects it. An imported or rejected file is removed here and never replaces the rows.
    */
   load<T>(parse: (text: string) => T | null, busyTimeoutMs?: number): RowPlan.KeyedJsonRowLoad<T> {
+    const rows: RowPlan.KeyedJsonRow[] = []
+    const loaded = this.loadStreamed(parse, (row) => rows.push(row), busyTimeoutMs, true)
+    return loaded.kind === 'unavailable'
+      ? loaded
+      : loaded.kind === 'import'
+        ? { ...loaded, rows }
+        : { kind: 'rows', rows: loaded.rebuilt ? [] : rows }
+  }
+
+  loadStreamed<T>(
+    parse: (text: string) => T | null,
+    visitRow: (row: RowPlan.KeyedJsonRow) => void,
+    busyTimeoutMs?: number,
+    streamOnImport = false
+  ): RowPlan.KeyedJsonRowStreamedLoad<T> {
     const legacyPath = this.options.legacyPath
     const source = legacyPath ? readLegacyJsonSource(legacyPath) : { kind: 'absent' as const }
     const parsed = source.kind === 'read' ? RowPlan.parseOrNull(parse, source.text) : null
-    const legacy = parsed ?? undefined
-    const snapshot = this.readSnapshot(busyTimeoutMs ?? this.busyTimeoutMs)
-    if (snapshot.kind === 'unavailable') {
-      return { kind: 'unavailable', error: snapshot.error, ...(legacy ? { legacy } : {}) }
-    }
-    if (source.kind === 'unreadable') {
-      // A file that may be newer than the rows cannot be ruled out until it can be read.
-      return { kind: 'unavailable', error: source.error }
-    }
-    if (source.kind === 'read' && legacyPath) {
-      if (parsed !== null && !RowPlan.receiptNames(snapshot.receipt, source.receipt)) {
-        return { kind: 'import', value: parsed, receipt: source.receipt, rows: snapshot.rows }
-      }
-      // Already imported (its removal failed before) or rejected: the rows stay authoritative.
-      removeLegacyJsonSource(legacyPath, source.receipt)
-    }
-    return { kind: 'rows', rows: snapshot.rows }
+    const snapshot = this.readStoredSnapshot(
+      busyTimeoutMs ?? this.busyTimeoutMs,
+      (receipt) =>
+        RowPlan.shouldStreamSnapshotRows({ source, parsed, legacyPath, streamOnImport, receipt }),
+      visitRow
+    )
+    return RowPlan.resolveStreamedRowLoad({
+      source,
+      parsed,
+      legacyPath,
+      snapshot,
+      removeLegacy: removeLegacyJsonSource
+    })
   }
 
   /** Hydration rejected an imported value after load(): remove its file, keep the rows. */
@@ -130,15 +142,6 @@ export class KeyedJsonRowCache {
     }
   }
 
-  /** One read-only snapshot: another connection's write lock cannot block it. */
-  private readSnapshot(busyTimeoutMs: number) {
-    // One-shot startup probe, so an unused store creates no file.
-    if (!existsSync(this.path)) {
-      return { kind: 'rows' as const, rows: [], receipt: undefined }
-    }
-    return this.readStoredSnapshot(busyTimeoutMs)
-  }
-
   private commit(
     fullRows: () => readonly RowPlan.KeyedJsonRow[],
     changes: ReadonlyMap<string, string | null> | undefined,
@@ -182,17 +185,7 @@ export class KeyedJsonRowCache {
       if (this.walRegistration !== null) {
         this.walCheckpoints.request(this.walRegistration)
       }
-      if (plan.next) {
-        this.stored = plan.next
-      } else {
-        for (const [key, row] of plan.changes) {
-          if (row) {
-            this.stored.set(key, { seq: row.seq, hash: row.hash })
-          } else {
-            this.stored.delete(key)
-          }
-        }
-      }
+      this.stored = RowPlan.applyRowWritePlan(this.stored, plan)
       this.maxSeq = plan.maxSeq
       this.dataVersion = version
     } catch (error) {
@@ -200,50 +193,6 @@ export class KeyedJsonRowCache {
       // A failed COMMIT may have landed without changing this connection's data_version.
       this.dataVersion = undefined
       throw error
-    }
-  }
-
-  private readStoredSnapshot(busyTimeoutMs: number) {
-    let db: SyncDatabase | null = null
-    try {
-      db = new SyncDatabase(this.path, { readonly: true, fileMustExist: true })
-      db.pragma(`busy_timeout = ${busyTimeoutMs}`)
-      db.exec('BEGIN')
-      try {
-        const tables = db
-          .prepare(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('meta', 'rows')"
-          )
-          .all()
-        const version =
-          tables.length === 2
-            ? db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get()
-            : undefined
-        if (version?.value !== String(this.options.schemaVersion)) {
-          return { kind: 'rows' as const, rows: [], receipt: undefined }
-        }
-        const rows: RowPlan.KeyedJsonRow[] = []
-        forEachStoredRow(db, (key, _seq, json) => rows.push({ key, json }))
-        const receipt = db.prepare('SELECT value FROM meta WHERE key = ?').get(RECEIPT_KEY)?.value
-        return { kind: 'rows' as const, rows, receipt }
-      } finally {
-        rollback(db)
-      }
-    } catch (error) {
-      if (classifyRowCacheFailure(error) !== 'corrupt') {
-        return { kind: 'unavailable' as const, error }
-      }
-      db?.close()
-      db = null
-      try {
-        this.walCheckpoints.assertRemovable(this.path)
-        removeVersionedCacheDatabase(this.path, 'fail-fast')
-      } catch (removeError) {
-        return { kind: 'unavailable' as const, error: removeError }
-      }
-      return { kind: 'rows' as const, rows: [], receipt: undefined }
-    } finally {
-      db?.close()
     }
   }
 
@@ -324,6 +273,58 @@ export class KeyedJsonRowCache {
     this.stored = new Map()
     this.maxSeq = 0
   }
+
+  private readStoredSnapshot(
+    busyTimeoutMs: number,
+    shouldStreamRows: (receipt: unknown) => boolean,
+    visitRow: (row: RowPlan.KeyedJsonRow) => void
+  ): { kind: 'rows'; receipt: unknown; rebuilt?: true } | { kind: 'unavailable'; error: unknown } {
+    if (!existsSync(this.path)) {
+      return { kind: 'rows', receipt: undefined }
+    }
+    let db: SyncDatabase | null = null
+    try {
+      db = new SyncDatabase(this.path, { readonly: true, fileMustExist: true })
+      db.pragma(`busy_timeout = ${busyTimeoutMs}`)
+      db.exec('BEGIN')
+      try {
+        const tables = db
+          .prepare(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('meta', 'rows')"
+          )
+          .all()
+        const version =
+          tables.length === 2
+            ? db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get()
+            : undefined
+        if (version?.value !== String(this.options.schemaVersion)) {
+          return { kind: 'rows', receipt: undefined }
+        }
+        const receipt = db.prepare('SELECT value FROM meta WHERE key = ?').get(RECEIPT_KEY)?.value
+        if (shouldStreamRows(receipt)) {
+          forEachStoredRow(db, (key, _seq, json) => visitRow({ key, json }))
+        }
+        return { kind: 'rows', receipt }
+      } finally {
+        rollback(db)
+      }
+    } catch (error) {
+      if (classifyRowCacheFailure(error) !== 'corrupt') {
+        return { kind: 'unavailable', error }
+      }
+      db?.close()
+      db = null
+      try {
+        this.walCheckpoints.assertRemovable(this.path)
+        removeVersionedCacheDatabase(this.path, 'fail-fast')
+      } catch (removeError) {
+        return { kind: 'unavailable', error: removeError }
+      }
+      return { kind: 'rows', receipt: undefined, rebuilt: true }
+    } finally {
+      db?.close()
+    }
+  }
 }
 
 function forEachStoredRow(
@@ -333,7 +334,7 @@ function forEachStoredRow(
   let maxSeq = 0
   for (const { key, seq, value } of db
     .prepare('SELECT key, seq, value FROM rows ORDER BY seq')
-    .all()) {
+    .iterate()) {
     if (typeof key === 'string' && typeof seq === 'number' && typeof value === 'string') {
       visit(key, seq, value)
       maxSeq = Math.max(maxSeq, seq)

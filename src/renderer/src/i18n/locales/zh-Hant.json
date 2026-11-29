@@ -1778,7 +1778,9 @@
       "connectorRequests": "{{count}} 個請求",
       "connectorRequests_other": "{{count}} 個請求",
       "connectorOnlyYou": "僅你自己",
-      "memorySource": "來自 {{source}}"
+      "memorySource": "來自 {{source}}",
+      "memoryAlreadySaved": "這條已經在記憶裡了",
+      "memoryNoFact": "請先輸入一些文字"
     },
     "windowMaterial": {
       "description": "半透明終端機後方顯示的內容。需要重新啟動。",
@@ -2751,9 +2753,6 @@
             "creation": {
               "f3785eddc2": "新瀏覽器分頁"
             }
-          },
-          "availability": {
-            "web": "浮動工作區在你自己的電腦上執行，因此只能在 Orca 桌面應用程式中使用。"
           }
         }
       },
@@ -3513,8 +3512,7 @@
         "automationsTitle": "自動化",
         "automationsDescription": "設定代理程式工作的排程，並選擇是否在側邊欄顯示「自動化」。",
         "shareSkillsTitle": "分享技能",
-        "shareSkillsDescription": "透過未公開列出的連結分享技能。任何取得連結的人都能安裝。",
-        "floatingWorkspaceWebDescription": "全域終端機和 Markdown 分頁。"
+        "shareSkillsDescription": "透過未公開列出的連結分享技能。任何取得連結的人都能安裝。"
       },
       "useAppMenuPaste": {
         "pasteTooLarge": "貼上內容過大。"
@@ -17269,8 +17267,7 @@
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "顯示浮動工作區",
             "4cb418b991": "顯示浮動工作區，有新活動",
-            "5785dd9148": "最小化浮動工作區",
-            "bfe7809a70": "{{value0}} 浮動工作區 ({{value1}})"
+            "5785dd9148": "最小化浮動工作區"
           },
           "FloatingTerminalWindowControls": {
             "2f6054342c": "最小化",
@@ -25381,7 +25378,6 @@
       "currentNotSaved": "目前的 agy 登入帳戶 · 尚未儲存",
       "noEmailNotSaved": "agy 未提供電子郵件地址 · 尚未儲存",
       "saveShort": "儲存",
-      "active": "使用中",
       "chatTitle": "Antigravity 聊天",
       "terminalTitle": "終端機中的 agy",
       "terminalDescription": "使用 agy 本身已儲存的帳戶。切換後會套用至新的 agy 工作階段。",
@@ -26211,6 +26207,8 @@
     },
     "resources": "資源",
     "ptys": "PTY",
+    "memory": "記憶體",
+    "trackedMemoryOfCapacity": "已統計 {{tracked}}，實體記憶體總容量為 {{capacity}}",
     "countUnavailable": "無法取得終端機數量",
     "openToObserve": "開啟「資源」以查看終端機工作階段。",
     "refresh": "重新整理",
@@ -28523,17 +28521,15 @@
       "ask": {
         "notSentYet": "尚未傳送",
         "recommended": "建議",
-        "typeAnswer": "輸入你的回答",
         "replaced": "代理程式提出了新問題。請先閱讀，再回覆。",
         "replacedByNewer": "已由較新的問題取代",
         "skipped": "已略過",
         "send": "傳送",
         "sending": "正在傳送…",
-        "sendSome": "傳送 {{count}}/{{total}}",
-        "sendSomeLabel": "傳送 {{total}} 個回答中的 {{count}} 個",
         "changeAnswer": "{{question}}：{{answer}}。變更回答",
         "heldImagesLimit": "你的回答會作為一則留言送出，一則留言最多包含 {{max}} 張圖片。請先送出目前保留的回答，或移除一些。",
-        "heldSkillsLimit": "你的回答會作為一則留言送出，一則留言最多包含 {{max}} 個技能。請先送出目前保留的回答，或移除一些。"
+        "heldSkillsLimit": "你的回答會作為一則留言送出，一則留言最多包含 {{max}} 個技能。請先送出目前保留的回答，或移除一些。",
+        "suggested": "建議"
       },
       "readMoreClosedFailed": "無法讀取更多已關閉的項目",
       "wait": {

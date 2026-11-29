@@ -2067,7 +2067,9 @@
       "soulStats": "{{lines}} satır · {{words}} sözcük",
       "soulDoubleClickHint": "Düzenlemek için çift tıklayın",
       "soulEmpty": "Henüz talimat yok. Yazmak için çift tıklayın veya Düzenle’yi seçin.",
-      "teamDisabled": "Botlar ekibiniz tarafından kapatıldı."
+      "teamDisabled": "Botlar ekibiniz tarafından kapatıldı.",
+      "memoryAlreadySaved": "Bu bilgi zaten bellekte.",
+      "memoryNoFact": "Önce birkaç kelime yazın."
     },
     "automaticUpdates": {
       "title": "Otomatik güncellemeler",
@@ -2791,9 +2793,6 @@
             "creation": {
               "f3785eddc2": "Yeni Tarayıcı Sekmesi"
             }
-          },
-          "availability": {
-            "web": "Kayan çalışma alanı kendi bilgisayarınızda çalışır ve yalnızca Orca masaüstü uygulamasında kullanılabilir."
           }
         }
       },
@@ -3553,8 +3552,7 @@
         "automationsTitle": "Otomasyonlar",
         "automationsDescription": "Ajan işini zamanlayın ve Otomasyonlar'ın kenar çubuğunda görünüp görünmeyeceğini seçin.",
         "shareSkillsTitle": "Becerileri paylaş",
-        "shareSkillsDescription": "Becerilerinizi listelenmemiş bir bağlantıyla paylaşın. Bağlantıya sahip olan herkes onları yükleyebilir.",
-        "floatingWorkspaceWebDescription": "Genel terminal ve markdown sekmeleri."
+        "shareSkillsDescription": "Becerilerinizi listelenmemiş bir bağlantıyla paylaşın. Bağlantıya sahip olan herkes onları yükleyebilir."
       },
       "useAppMenuPaste": {
         "pasteTooLarge": "Yapıştırılan içerik çok büyük."
@@ -17464,8 +17462,7 @@
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "Yüzen çalışma alanını göster",
             "4cb418b991": "Yüzen çalışma alanını göster, yeni etkinlik",
-            "5785dd9148": "Yüzen çalışma alanını küçült",
-            "bfe7809a70": "Yüzen çalışma alanını {{value0}} ({{value1}})"
+            "5785dd9148": "Yüzen çalışma alanını küçült"
           },
           "FloatingTerminalWindowControls": {
             "2f6054342c": "Küçült",
@@ -25732,7 +25729,6 @@
       "currentNotSaved": "Geçerli agy oturumu · kaydedilmedi",
       "noEmailNotSaved": "agy e-posta adresi bildirmedi · kaydedilmedi",
       "saveShort": "Kaydet",
-      "active": "Etkin",
       "chatTitle": "Antigravity Chat",
       "terminalTitle": "Terminalde agy",
       "terminalDescription": "agy’nin kendi kayıtlı hesaplarını kullanır. Hesap değişikliği yeni agy oturumları için geçerlidir.",
@@ -26576,6 +26572,8 @@
     },
     "resources": "Kaynaklar",
     "ptys": "PTY'ler",
+    "memory": "Bellek",
+    "trackedMemoryOfCapacity": "{{capacity}} fiziksel RAM’in {{tracked}} kadarı izleniyor",
     "countUnavailable": "terminal sayısı alınamıyor",
     "openToObserve": "Terminal oturumlarını izlemek için Kaynaklar bölümünü açın.",
     "refresh": "Yenile",
@@ -28681,13 +28679,11 @@
         "notSentYet": "henüz gönderilmedi",
         "replaced": "Ajan yeni bir soru sordu. Okuyup yanıtlayın.",
         "recommended": "Önerilen",
-        "typeAnswer": "Yanıtınızı yazın",
+        "suggested": "Önerilen",
         "replacedByNewer": "Daha yeni bir soruyla değiştirildi",
         "skipped": "Atlandı",
         "send": "Gönder",
         "sending": "Gönderiliyor…",
-        "sendSome": "{{count}}/{{total}} gönder",
-        "sendSomeLabel": "{{total}} yanıttan {{count}} tanesini gönder",
         "changeAnswer": "{{question}}: {{answer}}. Yanıtı değiştir",
         "heldImagesLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} görsel alır. Önce şimdiye kadar bekleyen yanıtları gönder ya da birkaçını kaldır.",
         "heldSkillsLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} beceri alır. Önce şimdiye kadar bekleyen yanıtları gönder ya da birkaçını kaldır."

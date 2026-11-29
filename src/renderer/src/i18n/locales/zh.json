@@ -1339,6 +1339,8 @@
       "editMemory": "编辑",
       "addMemoryPlaceholder": "记住新的内容…",
       "memoryEmpty": "还没有保存任何记忆",
+      "memoryAlreadySaved": "这条已经在记忆里了",
+      "memoryNoFact": "请先输入一些文字",
       "saving": "正在保存…",
       "unsaved": "未保存",
       "saved": "已保存",
@@ -2037,9 +2039,6 @@
             "creation": {
               "f3785eddc2": "新浏览器选项卡"
             }
-          },
-          "availability": {
-            "web": "浮动工作区运行在你自己的计算机上，因此仅在 Orca 桌面应用中可用"
           }
         }
       },
@@ -2799,8 +2798,7 @@
         "automationsTitle": "自动化",
         "automationsDescription": "安排代理工作，并控制侧边栏是否显示自动化",
         "shareSkillsTitle": "分享技能",
-        "shareSkillsDescription": "通过非公开链接分享技能，任何拥有链接的人都可以安装",
-        "floatingWorkspaceWebDescription": "全局终端和 Markdown 选项卡"
+        "shareSkillsDescription": "通过非公开链接分享技能，任何拥有链接的人都可以安装"
       },
       "useAppMenuPaste": {
         "pasteTooLarge": "粘贴内容过大"
@@ -16535,8 +16533,7 @@
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "显示浮动工作区",
             "4cb418b991": "显示浮动工作区，有新活动",
-            "5785dd9148": "最小化浮动工作区",
-            "bfe7809a70": "{{value0}} 浮动工作区 ({{value1}})"
+            "5785dd9148": "最小化浮动工作区"
           },
           "FloatingTerminalWindowControls": {
             "2f6054342c": "最小化",
@@ -25199,7 +25196,6 @@
       "currentNotSaved": "当前 agy 登录账户 · 未保存",
       "noEmailNotSaved": "agy 未提供邮箱 · 未保存",
       "saveShort": "保存",
-      "active": "当前",
       "chatTitle": "Antigravity 聊天",
       "terminalTitle": "终端中的 agy",
       "terminalDescription": "使用 agy 自己保存的账户。切换会应用于新的 agy 会话",
@@ -26151,6 +26147,8 @@
     },
     "resources": "资源",
     "ptys": "PTY",
+    "memory": "内存",
+    "trackedMemoryOfCapacity": "已统计 {{tracked}}，物理内存总容量为 {{capacity}}",
     "countUnavailable": "终端数量不可用",
     "openToObserve": "打开“资源”以查看终端会话",
     "refresh": "刷新",
@@ -28799,14 +28797,12 @@
       "ask": {
         "notSentYet": "尚未发送",
         "recommended": "推荐",
-        "typeAnswer": "输入你的回答",
+        "suggested": "建议",
         "replaced": "智能体提出了新问题。请先阅读，再回复",
         "replacedByNewer": "已由较新的问题取代",
         "skipped": "已跳过",
         "send": "发送",
         "sending": "正在发送…",
-        "sendSome": "发送 {{count}}/{{total}}",
-        "sendSomeLabel": "发送 {{total}} 个回答中的 {{count}} 个",
         "changeAnswer": "{{question}}：{{answer}}。更改回答",
         "heldImagesLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 张图片。请先发送目前保留的回答，或移除一些",
         "heldSkillsLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 个技能。请先发送目前保留的回答，或移除一些"
