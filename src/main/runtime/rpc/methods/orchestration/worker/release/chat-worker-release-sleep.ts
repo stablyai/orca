@@ -9,8 +9,6 @@ import type { WorkerTerminalReleaseRuntime } from '../../../../../orchestration/
 import type { WorkerTerminalResourceRow } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import { requireRunningStructuredWorker } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import type { StructuredWorkerIdentity } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
-import { botOfSession } from '../../../../../../bots/bot-session-tabs'
-import { startedForBot } from '../start/worker-keep-open-default'
 import { getStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionCloseWork } from '../../../../../../native-chat/agent-session-wire/termination/structured-agent-session-close-work'
 import type { WorkspaceChatStopAdmission } from '../../../../../../native-chat/agent-session-wire/termination/structured-agent-session-workspace-sleep'
@@ -98,8 +96,8 @@ async function workspaceHoldsOnlyWorkerChat(
   )
 }
 
-/** A bot's chat worker in a workspace made for it, and holding nothing else, is released by
- *  sleeping that workspace: its chat stays with its conversation, and the next message wakes it. */
+/** A chat worker in a workspace made for it, and holding nothing else, is released by sleeping that
+ *  workspace: it is that workspace's chat, so it stays with its conversation and the next message wakes it. */
 export async function sleepChatWorkerForRelease(args: {
   runtime: WorkerTerminalReleaseRuntime
   db: OrchestrationDb
@@ -111,14 +109,8 @@ export async function sleepChatWorkerForRelease(args: {
 }): Promise<ChatWorkerReleaseSleep> {
   const { runtime, db, dispatchId, resource, structured, admitClose } = args
   const worktreeId = resource.worktree_id ?? structured.worktreeId
-  const { bots, sleepWorkspaces } = runtime
-  if (
-    !worktreeId ||
-    !bots ||
-    !sleepWorkspaces ||
-    !startedForBot(db, dispatchId, (id) => botOfSession(bots, id) !== null) ||
-    !workspaceMadeForWorker(db, dispatchId, worktreeId)
-  ) {
+  const { sleepWorkspaces } = runtime
+  if (!worktreeId || !sleepWorkspaces || !workspaceMadeForWorker(db, dispatchId, worktreeId)) {
     return 'not_applicable'
   }
   let sessionId: string

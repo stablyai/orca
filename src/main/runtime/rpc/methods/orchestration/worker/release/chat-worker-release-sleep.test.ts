@@ -59,7 +59,7 @@ vi.mock('../../../../../session-tabs/chat/background-chat-tab-publication', () =
   publishChatTabInBackground: vi.fn(async () => {})
 }))
 
-describe('releasing a bot chat worker sleeps the workspace made for it', () => {
+describe('releasing a chat worker sleeps the workspace made for it', () => {
   let directory: string
   let db: OrchestrationDb
   let runId: string
@@ -373,10 +373,13 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
     expect(mocks.close).not.toHaveBeenCalled()
   })
 
-  it('closes as before for a worker a normal chat started', async () => {
-    await release(startWorker({ from: USER_CHAT, worktreeId: 'wt-user', createdIt: true }))
-    expect(sleepWorkspaces).not.toHaveBeenCalled()
-    expect(mocks.close).toHaveBeenCalledTimes(1)
+  it('sleeps a worker a normal chat started in the workspace made for it, too', async () => {
+    const { receipt } = await release(
+      startWorker({ from: USER_CHAT, worktreeId: 'wt-made', createdIt: true })
+    )
+    expect(sleepWorkspaces).toHaveBeenCalledTimes(1)
+    expect(mocks.close).not.toHaveBeenCalled()
+    expect(receipt.state).toBe('released')
   })
 
   it('neither closes nor settles the release when Sleep could not run at all', async () => {
