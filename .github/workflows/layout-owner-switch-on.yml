@@ -137,6 +137,15 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: electron
+      # Built to a path the app does not look at by default; the spec helpers point the app at it.
+      - name: Build the linux-x64-glibc orcad template
+        run: |
+          # The server bundle needs a phone web page; these specs never load it.
+          node config/scripts/build/mobile-web-app/write-placeholder-mobile-web-bundle.mjs
+          pnpm build:orcad-prebuilds
+          pnpm build:orcad-prebuilds --require-slots linux-x64-glibc
+          node config/scripts/orcad-distribution/template/build-orcad-template.mjs --targets linux-x64-glibc
+          mv out/orcad-template "$RUNNER_TEMP/orcad-convert-template"
       # Reuse the window leg's build as soon as it is uploaded, without waiting for its tests.
       - name: Wait for the window leg's build
         uses: actions/github-script@v8
@@ -162,15 +171,6 @@ jobs:
         with:
           name: e2e-build-out-layout-owner-window
           path: out/
-      # Built to a path the app does not look at by default; the spec helpers point the app at it.
-      - name: Build the linux-x64-glibc orcad template
-        run: |
-          # The server bundle needs a phone web page; these specs never load it.
-          node config/scripts/build/mobile-web-app/write-placeholder-mobile-web-bundle.mjs
-          pnpm build:orcad-prebuilds
-          pnpm build:orcad-prebuilds --require-slots linux-x64-glibc
-          node config/scripts/orcad-distribution/template/build-orcad-template.mjs --targets linux-x64-glibc
-          mv out/orcad-template "$RUNNER_TEMP/orcad-convert-template"
       - name: Run ssh-orcad specs
         env:
           OWNER: ${{ matrix.owner }}
