@@ -44,13 +44,17 @@ export function ompThinkingLabel(level: string): string {
   return OMP_THINKING_LABELS[level] ?? level
 }
 
-/** One row's thinking ladder; a listing that states none leaves the model without one. */
-function parseThinkingLevels(value: object): ThinkingLevel[] {
-  if (!('thinking' in value) || !Array.isArray(value.thinking)) {
+/** One listing row's thinking ladder; a row that states none leaves the model without one. */
+function parseThinkingLevels(row: unknown): ThinkingLevel[] {
+  if (!row || typeof row !== 'object' || Array.isArray(row) || !('thinking' in row)) {
+    return []
+  }
+  const ladder: unknown = row.thinking
+  if (!Array.isArray(ladder)) {
     return []
   }
   const seen = new Set<string>()
-  return value.thinking.flatMap((level: unknown) => {
+  return ladder.flatMap((level: unknown) => {
     if (typeof level !== 'string' || !level.trim() || seen.has(level.trim())) {
       return []
     }
@@ -97,7 +101,7 @@ export function parseOmpModelList(stdout: string): CommitMessageModel[] {
       'contextWindow' in value && typeof value.contextWindow === 'number'
         ? value.contextWindow
         : null
-    const thinkingLevels = parseThinkingLevels(value)
+    const thinkingLevels = parseThinkingLevels(row)
     byId.set(id, {
       id,
       label: name || labelFromModelId(id),
