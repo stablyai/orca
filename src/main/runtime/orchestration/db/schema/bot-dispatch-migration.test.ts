@@ -4,14 +4,13 @@ import { join } from 'node:path'
 import Database from '../../../../sqlite/sync-database'
 import { afterEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
-import { SCHEMA_VERSION } from '../contract-constants'
 import { createRootDispatch } from '../root-dispatch-test-fixture'
 
 const runId = 'run_legacy_local'
 const NEW_INDEXES = [
   'idx_dispatch_contexts_origin',
   'idx_dispatch_creator_orca_session_id',
-  'idx_dispatch_creator_pane_key',
+  'idx_dispatch_creator_pane_session',
   'idx_bot_requests_send',
   'idx_bot_requests_awaiting',
   'idx_question_threads_awaiting',
@@ -70,7 +69,7 @@ describe('v47-v48 bot dispatch migrations', () => {
   function expectCurrentSchema(path: string, seededTaskId?: string): void {
     const db = new OrchestrationDb(path)
     try {
-      expect(db.db.pragma('user_version', { simple: true })).toBe(SCHEMA_VERSION)
+      expect(db.db.pragma('user_version', { simple: true })).toBe(52)
       expect(db.hasColumn('dispatch_contexts', 'chat_lineage')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'progress_note')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'progress_updated_at')).toBe(true)
@@ -239,19 +238,18 @@ describe('v47-v48 bot dispatch migrations', () => {
     expectCurrentSchema(path, taskId)
   })
 
-  it('replaces v52 single-column creator-pane indexes with covering partial indexes on v53 upgrade', () => {
+  it('replaces shipped single-column creator-pane indexes with covering ones on open', () => {
     const path = dbPath()
     const taskId = seedWithDispatch(path)
     const raw = new Database(path)
     raw.exec(`
-      DROP INDEX IF EXISTS idx_dispatch_creator_pane_key;
+      DROP INDEX idx_dispatch_creator_pane_session;
       CREATE INDEX idx_dispatch_creator_pane_key
         ON dispatch_contexts(creator_pane_key) WHERE creator_pane_key IS NOT NULL;
-      DROP INDEX IF EXISTS idx_remote_dispatches_creator_pane;
+      DROP INDEX idx_remote_dispatches_creator_pane_session;
       CREATE INDEX idx_remote_dispatches_creator_pane
         ON remote_dispatches(creator_pane_key);
     `)
-    raw.pragma('user_version = 52')
     raw.close()
 
     expectCurrentSchema(path, taskId)
@@ -268,16 +266,18 @@ describe('v47-v48 bot dispatch migrations', () => {
           ? row.sql
           : ''
       }
-      expect(indexSql('idx_dispatch_creator_pane_key')).toContain(
+      expect(indexSql('idx_dispatch_creator_pane_key')).toBe('')
+      expect(indexSql('idx_remote_dispatches_creator_pane')).toBe('')
+      expect(indexSql('idx_dispatch_creator_pane_session')).toContain(
         '(creator_pane_key, creator_orca_session_id)'
       )
-      expect(indexSql('idx_dispatch_creator_pane_key')).toContain(
+      expect(indexSql('idx_dispatch_creator_pane_session')).toContain(
         'WHERE creator_pane_key IS NOT NULL'
       )
-      expect(indexSql('idx_remote_dispatches_creator_pane')).toContain(
+      expect(indexSql('idx_remote_dispatches_creator_pane_session')).toContain(
         '(creator_pane_key, creator_orca_session_id)'
       )
-      expect(indexSql('idx_remote_dispatches_creator_pane')).toContain(
+      expect(indexSql('idx_remote_dispatches_creator_pane_session')).toContain(
         'WHERE creator_pane_key IS NOT NULL'
       )
     } finally {

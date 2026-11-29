@@ -66,12 +66,12 @@ export function createTables(this: OrchestrationDb): void {
     }
   }
   // After the columns exist: a chat's tree finds its remote Dispatches as it finds its local ones.
-  // Leading creator_pane_key preserves single-column lookups while covering creator_orca_session_id
-  // filters on pane branches without heap-fetches.
+  // New names, so every open converges on the covering pane indexes without a schema version.
   this.db.exec(`
     CREATE INDEX IF NOT EXISTS idx_remote_dispatches_creator_session
       ON remote_dispatches(creator_orca_session_id);
-    CREATE INDEX IF NOT EXISTS idx_remote_dispatches_creator_pane
+    DROP INDEX IF EXISTS idx_remote_dispatches_creator_pane;
+    CREATE INDEX IF NOT EXISTS idx_remote_dispatches_creator_pane_session
       ON remote_dispatches(creator_pane_key, creator_orca_session_id)
       WHERE creator_pane_key IS NOT NULL;
   `)
@@ -80,7 +80,8 @@ export function createTables(this: OrchestrationDb): void {
     this.hasColumn('dispatch_contexts', 'creator_orca_session_id')
   ) {
     this.db.exec(`
-      CREATE INDEX IF NOT EXISTS idx_dispatch_creator_pane_key
+      DROP INDEX IF EXISTS idx_dispatch_creator_pane_key;
+      CREATE INDEX IF NOT EXISTS idx_dispatch_creator_pane_session
         ON dispatch_contexts(creator_pane_key, creator_orca_session_id)
         WHERE creator_pane_key IS NOT NULL;
     `)
