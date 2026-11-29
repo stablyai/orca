@@ -113,12 +113,12 @@ jobs:
   # The PR label ssh-switch-off-baseline adds a switch-off leg for comparison.
   e2e-ssh-docker:
     name: switch-${{ matrix.owner == 'main' && 'on' || 'off' }} e2e (ssh orcad ${{ matrix.shard }})
-    needs: [e2e-window]
-    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
       contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -137,7 +137,27 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: electron
-      # The window leg's build has finished by now, whatever its tests did.
+      # Reuse the window leg's build as soon as it is uploaded, without waiting for its tests.
+      - name: Wait for the window leg's build
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const deadline = Date.now() + 30 * 60_000
+            while (Date.now() < deadline) {
+              const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
+                ...context.repo, run_id: context.runId, per_page: 100
+              })
+              if (artifacts.some(a => a.name === 'e2e-build-out-layout-owner-window' && !a.expired)) return
+              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                ...context.repo, run_id: context.runId, filter: 'latest', per_page: 100
+              })
+              const build = jobs.find(j => j.name === 'switch-on e2e (window) / build e2e app')
+              if (build && build.status === 'completed' && build.conclusion !== 'success') {
+                throw new Error(`window build ${build.conclusion}`)
+              }
+              await new Promise(resolve => setTimeout(resolve, 15_000))
+            }
+            throw new Error('Timed out waiting for e2e-build-out-layout-owner-window.')
       - uses: actions/download-artifact@v8
         with:
           name: e2e-build-out-layout-owner-window
