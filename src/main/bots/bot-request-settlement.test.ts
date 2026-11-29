@@ -163,7 +163,7 @@ const facts = {
 }
 
 /** Mail to the chat noticing `messageId` (a request, or a worker's report when no request). */
-const mail = (id: string, messageId: string): AgentJournalMessageItem => ({
+const mail = (id: string, messageId: string | string[]): AgentJournalMessageItem => ({
   kind: 'message',
   role: 'user',
   blocks: [{ type: 'text', text: id }],
@@ -174,7 +174,7 @@ const mail = (id: string, messageId: string): AgentJournalMessageItem => ({
       message: 'mail-notice',
       mailbox: 'chat',
       dispatchId: null,
-      messages: [{ messageId, runId, from: 'asker' }]
+      messages: [messageId].flat().map((one) => ({ messageId: one, runId, from: 'asker' }))
     }
   }
 })
@@ -437,7 +437,7 @@ const HOST_STOPPED = agentSessionFailureWords({ kind: 'hostStopped' }, { surface
  *  when `handedOver`, and kept as a Retry card when `keptAs` names one. */
 function refuse(
   id: string,
-  messageId: string,
+  messageId: string | string[],
   rejection: typeof HOST_STOPPED,
   { handedOver = false, keptAs }: { handedOver?: boolean; keptAs?: string } = {}
 ): void {
@@ -613,4 +613,24 @@ it("leaves a never-started request whose sender Orca can't verify yet to the unt
     db.db.prepare('SELECT 1 FROM bot_request_pending_notices WHERE message_id = ?').get(r1)
   ).toBeUndefined()
   expect(db.getBotRequestOutcome(r1)).toBeNull()
+})
+
+const UNVERIFIED_ASKER = `orca_session_id:${testOrcaSessionId('00000000-0000-4000-8000-0000000000a3')}`
+const fromUnverified = (id: string): void => {
+  db.db.prepare('UPDATE messages SET from_handle = ? WHERE id = ?').run(UNVERIFIED_ASKER, id)
+}
+
+it('an unverified sender among several requests in one send keeps no other sender from its word', async () => {
+  const r1 = request('from a chat', 'question')
+  const r2 = request('from the run', 'question')
+  fromUnverified(r1)
+  refuse('m1', [r1, r2], HOST_STOPPED, { keptAs: 'card-1' })
+
+  await settleBotRequestFailure(runtime(), refusedSend('m1'))
+  expect(askerMail()).toEqual([{ body: expect.stringContaining(r2), thread: null }])
+  expect(askerMail()[0]?.body).toContain('Retry card')
+  // The unverified one keeps its decided word for the sweep.
+  expect(
+    db.db.prepare('SELECT why FROM bot_request_pending_owed WHERE message_id = ?').get(r1)?.why
+  ).toEqual(expect.stringContaining('"card":true'))
 })

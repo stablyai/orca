@@ -17,6 +17,7 @@ import {
 } from './bot-request-untaken-sweep'
 import { wakeUntakenBotRequestSweep } from './bot-request-untaken-wake'
 import { tellSenderPending } from './bot-request-sender-notice'
+import { owePendingNotice } from '../../../../orchestration/db/bot-requests/bot-request-pending-notices'
 
 // A bot request delivered to a chat that never takes it (the M4 stall seen from the mailbox) tells
 // its sender once, with the chat's hold when one is known, and never ends the request. Real
@@ -318,16 +319,11 @@ it('looks soon after start at requests a restart left open, then goes idle', asy
 it('keeps a wake that came before the sweep started, and looks once it can', async () => {
   await withFakeTimers(async () => {
     const live = runtime()
-    // The sweep loads lazily; a request arrives first.
-    const r1 = request('early', { minutesAgo: 0 })
-    wakeUntakenBotRequestSweep(live)
+    // The sweep loads lazily; a wake for a due request comes first, due well before the start look.
+    request('early')
+    wakeUntakenBotRequestSweep(live, 1_000)
     const stop = startBotRequestUntakenSweep(live, db, () => true, reads())
-    db.db
-      .prepare(
-        `UPDATE bot_requests SET created_at = datetime('now', '-16 minutes') WHERE message_id = ?`
-      )
-      .run(r1)
-    await vi.advanceTimersByTimeAsync(UNTAKEN_START_LOOK_MS)
+    await vi.advanceTimersByTimeAsync(1_000)
     expect(askerMail()).toHaveLength(1)
     stop()
   })
@@ -455,17 +451,13 @@ it('a sweep whose database was replaced looks no more, and hands a later wake to
     })
     // The runtime opened a new database; the new sweep has not loaded yet when a request arrives.
     oldIsCurrent = false
-    const r1 = request('sent across the swap', { minutesAgo: 0 })
-    wakeUntakenBotRequestSweep(live)
+    const r1 = request('due across the swap')
+    // Due well before the successor's own start look, so only the handed-over wake can find it.
+    wakeUntakenBotRequestSweep(live, 1_000)
     // The old sweep stopped itself, its own timers with it.
     expect(vi.getTimerCount()).toBe(0)
     const stop = startBotRequestUntakenSweep(live, db, () => true, reads())
-    db.db
-      .prepare(
-        `UPDATE bot_requests SET created_at = datetime('now', '-16 minutes') WHERE message_id = ?`
-      )
-      .run(r1)
-    await vi.advanceTimersByTimeAsync(16 * 60_000)
+    await vi.advanceTimersByTimeAsync(1_000)
     expect(askerMail()).toEqual([{ body: expect.stringContaining(r1), thread: null }])
     expect(oldFacts).not.toHaveBeenCalled()
     stop()
@@ -483,5 +475,87 @@ it('an old sweep whose timer fires after its database was replaced reads nothing
     expect(facts).not.toHaveBeenCalled()
     expect(askerMail()).toEqual([])
     expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+const owedRows = (): unknown[] =>
+  db.db
+    .prepare('SELECT message_id FROM bot_request_pending_owed')
+    .all()
+    .map((row) => row.message_id)
+
+it('gives a Retry card word decided before its sender could be verified, once it can be', async () => {
+  // Not yet untaken, and its chat works now: the decided word still goes, as decided.
+  const r1 = request('card', { minutesAgo: 1 })
+  db.db
+    .prepare('UPDATE messages SET from_handle = ? WHERE id = ?')
+    .run(`orca_session_id:${testOrcaSessionId('00000000-0000-4000-8000-0000000000a2')}`, r1)
+  owePendingNotice(db, r1, JSON.stringify({ kind: 'not-started', card: true, reason: 'timed out' }))
+  const busy = reads(IDLE, { working: true })
+  expect(await sweep(busy)).toBe(1)
+  expect(askerMail()).toEqual([])
+
+  // The sender can be verified now.
+  db.db.prepare('UPDATE messages SET from_handle = ? WHERE id = ?').run(ASKER(), r1)
+  expect(await sweep(busy)).toBe(0)
+  const told = askerMail()
+  expect(told).toEqual([{ body: expect.stringContaining('Retry card'), thread: null }])
+  expect(told[0]?.body).toContain('timed out')
+  expect(owedRows()).toEqual([])
+})
+
+it('a word owed past the last day is still given once the chat or sender can be read', async () => {
+  const r1 = request('owed', { minutesAgo: 20 })
+  expect(await sweep({ paused: () => false, facts: async () => null })).toBe(1)
+  expect(owedRows()).toEqual([r1])
+  // A long wait follows: the request is now older than the day the sweep looks back.
+  db.db
+    .prepare(
+      `UPDATE bot_requests SET created_at = datetime('now', '-30 hours') WHERE message_id = ?`
+    )
+    .run(r1)
+  expect(untaken()).toEqual([r1])
+  await sweep()
+  expect(askerMail()).toEqual([{ body: expect.stringContaining(r1), thread: null }])
+  expect(owedRows()).toEqual([])
+})
+
+it('a restart after a long downtime still looks at requests sent the day before it went down', async () => {
+  await withFakeTimers(async () => {
+    // Sent shortly before Orca went down two days ago; nothing newer arrived.
+    const r1 = request('before the downtime', { minutesAgo: 2 * 24 * 60 })
+    db.db
+      .prepare(`UPDATE messages SET created_at = datetime('now', '-2 days') WHERE id = ?`)
+      .run(r1)
+    expect(untaken()).toEqual([])
+    const stop = startBotRequestUntakenSweep(runtime(), db, () => true, reads())
+    await vi.advanceTimersByTimeAsync(UNTAKEN_START_LOOK_MS)
+    expect(askerMail()).toEqual([{ body: expect.stringContaining(r1), thread: null }])
+    stop()
+  })
+})
+
+it('looks again after a pass that could not read when requests are due', async () => {
+  await withFakeTimers(async () => {
+    const prepare = db.db.prepare.bind(db.db)
+    let failing = true
+    const spy = vi.spyOn(db.db, 'prepare').mockImplementation((sql: string) => {
+      if (failing && sql.includes('due_in')) {
+        throw new Error('database busy')
+      }
+      return prepare(sql)
+    })
+    try {
+      const stop = startBotRequestUntakenSweep(runtime(), db, () => true, reads())
+      await vi.advanceTimersByTimeAsync(UNTAKEN_START_LOOK_MS)
+      // Nothing was open, yet the failed read leaves a later look armed.
+      expect(vi.getTimerCount()).toBe(1)
+      failing = false
+      await vi.advanceTimersByTimeAsync(5 * 60_000)
+      expect(vi.getTimerCount()).toBe(0)
+      stop()
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

@@ -18,6 +18,7 @@ import { readBotTurn } from './bot-recipient'
 import { botRequestRecord } from './bot-request-record'
 import { ensureSenderRecords, tellSender, tellSenderPending } from './bot-request-sender-notice'
 import { wakeUntakenBotRequestSweep } from './bot-request-untaken-wake'
+import { owePendingNotice } from '../../../../orchestration/db/bot-requests/bot-request-pending-notices'
 import { noteBotQuestionFailure } from './bot-question-notices'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import {
@@ -188,8 +189,12 @@ export async function settleBotRequestFailure(
   })
 }
 
+/** A not-started word whose sender couldn't be verified is tried again after this. */
+const NOT_STARTED_RETRY_MS = 60_000
+
 /** The open requests a send never handed to its agent carried each get their one pending word. A
- *  sender Orca can't verify yet is left to the untaken-request sweep, which tells it once it can. */
+ *  sender Orca can't verify yet is left to the untaken-request sweep with the word as decided, which
+ *  tells it once it can. */
 async function tellPendingNotStarted(
   runtime: OrcaRuntimeService,
   failure: StructuredAgentSessionRequestFailure,
@@ -204,11 +209,16 @@ async function tellPendingNotStarted(
   )
   const messages = requestIds.map((id) => db.getMessageById(id))
   await ensureSenderRecords(runtime, messages)
-  const unverified = messages.some(
-    (message) => message && tellSenderPending(runtime, db, message, why) === 'unverified'
-  )
+  let unverified = false
+  for (const message of messages) {
+    if (message && tellSenderPending(runtime, db, message, why) === 'unverified') {
+      // Saved as decided, so the sweep's later word still says how to get it handed over.
+      owePendingNotice(db, message.id, JSON.stringify(why))
+      unverified = true
+    }
+  }
   if (unverified) {
-    wakeUntakenBotRequestSweep(runtime)
+    wakeUntakenBotRequestSweep(runtime, NOT_STARTED_RETRY_MS)
   }
 }
 
