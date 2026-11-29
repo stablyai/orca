@@ -7,6 +7,10 @@ import {
   tolerantPluginThemeBackground,
   type PluginThemeBackgroundArtifact
 } from './plugin-theme-background'
+import {
+  hasThemeColorValueSyntax,
+  isPaintableThemeColorValue
+} from '../../theme/theme-color-value-policy'
 
 // Why: this is a public, additive-only theme API. Exposing every main.css
 // variable would make internal renderer refactors plugin-breaking changes.
@@ -193,6 +197,9 @@ const themeFields = {
   )
 }
 
+const UNPAINTABLE_COLOR =
+  'must be a fixed color: system colors, currentColor and light-dark() change with the color scheme'
+
 // Why VS Code's shape: authors can paste a VS Code theme's `tokenColors` unchanged.
 const TOKEN_FONT_STYLE =
   /^(?:(?:italic|bold|underline|strikethrough)(?: (?:italic|bold|underline|strikethrough))*)?$/
@@ -264,7 +271,11 @@ function pluginAppThemeArtifactSchema(strictness: PluginArtifactStrictness) {
     base: themeFields.base,
     tokens:
       strictness === 'strict'
-        ? themeFields.tokens
+        ? // Why strict only: installed themes keep loading and the renderer drops such a token.
+          z.record(
+            themeFields.tokens.keyType,
+            themeFields.tokens.valueType.refine(isPaintableThemeColorValue, UNPAINTABLE_COLOR)
+          )
         : z.preprocess(pickKnownArtifactKeys(THEME_TOKEN_SET), themeFields.tokens),
     tokenColors: (strictness === 'strict'
       ? tokenColorsSchema
@@ -285,12 +296,9 @@ function pluginAppThemeArtifactSchema(strictness: PluginArtifactStrictness) {
 export const pluginContentIdSchema = lazyZodSchema(() => z.templateLiteral(['plugin:', z.string()]))
 
 // Why looser values here: the host adds derived color-mix() values; the renderer still accepts
-// only what CSS parses as a color and checks contrast before painting.
+// only paintable colors that CSS parses and checks contrast before painting.
 const registrationTokenValueSchema = lazyZodSchema(() =>
-  z
-    .string()
-    .max(256)
-    .refine((value) => !/url\(|var\(|[;{}\\]/i.test(value), 'must be a color value')
+  z.string().refine(hasThemeColorValueSyntax, 'must be a color value')
 )
 
 const pluginThemeRegistrationSchema = lazyZodSchema(() =>
