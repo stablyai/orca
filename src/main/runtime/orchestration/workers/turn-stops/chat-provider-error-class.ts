@@ -23,8 +23,8 @@ export function classifyChatProviderError(error: {
 
 /** The line coordinator mail adds under the error, with the step that fits it. */
 export function describeChatProviderError(code: ChatProviderErrorCode, dispatchId: string): string {
-  const retry = `orchestration send --to dispatch:${dispatchId} --subject "Retry" --body "..."`
+  const retry = `your Orca CLI's \`orchestration send --to dispatch:${dispatchId} --subject "Retry" --body "..."\``
   return code === 'provider_gateway_owner_unavailable'
-    ? `Provider error: ${code}. A gateway between the agent and its provider could not reach the account that owns this conversation's previous response. That comes from the gateway, not Orca, and the conversation is unchanged. Retry later with \`${retry}\`, or wait until the gateway has that account again.`
-    : `Provider error: ${code}. The provider's response stream closed before the response completed, after the agent's own retries. The conversation is unchanged; to retry the turn: \`${retry}\`.`
+    ? `Provider error: ${code}. The gateway can't reach the account that owns this conversation's last response. Retry later with ${retry}.`
+    : `Provider error: ${code}. The provider's stream closed before the response finished, after the agent's own retries. Retry with ${retry}.`
 }

@@ -10,6 +10,7 @@ import {
   readCodexTurnStatus
 } from '../../app-server/codex-structured-thread-facts'
 import { readRecord } from '../../app-server/codex-item-field-readers'
+import { redactString } from '../../../../shared/observability/redactor'
 import { codexAuthenticationFailure } from '../session-lifecycle/codex-authentication-failure'
 import { CodexUsageLimits } from '../catalog/codex-usage-limits'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
@@ -197,9 +198,10 @@ export class CodexTurnFailures {
       return existing.kind === 'notSignedIn' ? { ...existing, detail: undefined } : existing
     }
     // Codex's own words (a dropped stream, a gateway's 502) for Details and coordinator mail; the
-    // `log` audience keeps the row's sentence unchanged.
+    // `log` audience keeps the row's sentence unchanged. Stored redacted: a gateway URL can carry
+    // userinfo or a key, while its host and path name which gateway failed.
     const responseFailed = () => {
-      const detail = text === undefined ? undefined : providerDiagnostic(text, 'log')
+      const detail = text === undefined ? undefined : providerDiagnostic(redactString(text), 'log')
       return agentSessionFailureFact('providerResponseFailed', detail ? { detail } : {})
     }
     switch (info?.error ?? 'other') {

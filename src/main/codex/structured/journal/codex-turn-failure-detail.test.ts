@@ -53,6 +53,24 @@ describe("a Codex response that couldn't finish", () => {
     }
   })
 
+  it('stores the words redacted, keeping which gateway failed', () => {
+    const { turns, rows } = failures()
+    const leaky = {
+      ...GATEWAY_OWNER,
+      error: {
+        ...GATEWAY_OWNER.error,
+        message:
+          'unexpected status 502 Bad Gateway: Previous response owner account is unavailable; retry later., url: https://user:tok@gw.example:2455/x?api_key=abc'
+      }
+    }
+    turns.appendTerminal('notification:error', leaky, leaky, 'thread-1')
+    const stored = rows[0]?.failure?.detail?.text ?? ''
+    expect(stored).not.toContain('tok')
+    expect(stored).not.toContain('abc')
+    expect(stored).toContain('gw.example:2455/x')
+    expect(stored).toContain('Previous response owner account is unavailable')
+  })
+
   it('attaches nothing when Codex wrote no words', () => {
     const { turns, rows } = failures()
     const bare = { turnId: 'turn-1', willRetry: false, error: { codexErrorInfo: 'other' } }

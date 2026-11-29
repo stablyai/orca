@@ -101,6 +101,15 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
   }
 }
 
+// Orca's own stops, in words: a coordinator must not read them as the provider failing.
+const CHAT_END_WORDS: Record<string, string> = {
+  idle: 'idle',
+  'account-switch': 'account switch',
+  outgrown: 'replaced',
+  restart: 'Orca restarted',
+  unknown: 'reason unknown'
+}
+
 /** One line: the chat ended, its conversation did not, and how to give it more work. */
 export function describeWorkerContinuation(
   continuation: WorkerProjection['continuation']
@@ -109,8 +118,9 @@ export function describeWorkerContinuation(
     return undefined
   }
   const command = renderOrchestrationArgv(continuation.argv)
+  const ended = CHAT_END_WORDS[continuation.endReason] ?? CHAT_END_WORDS.unknown
   return [
-    `${continuation.native} (provider stopped: ${continuation.providerStopped}`,
+    `${continuation.native} (chat ended: ${ended}`,
     continuation.accountChangedAtLastLaunch ? '; account changed at its last launch)' : ')',
     command ? `; to give it more work: ${command}` : ''
   ].join('')

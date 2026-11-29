@@ -33,10 +33,13 @@ describe('naming a provider transport failure', () => {
     const gateway = describeStop(stop(GATEWAY), context)
     expect(gateway).toContain(`Details from the agent: ${GATEWAY}`)
     expect(gateway).toContain('Provider error: provider_gateway_owner_unavailable.')
-    expect(gateway).toContain('not Orca, and the conversation is unchanged')
-    expect(gateway).toContain('orchestration send --to dispatch:ctx_terra')
+    expect(gateway).toContain(
+      'Provider error: provider_gateway_owner_unavailable. The gateway can\'t reach the account that owns this conversation\'s last response. Retry later with your Orca CLI\'s `orchestration send --to dispatch:ctx_terra --subject "Retry" --body "..."`.'
+    )
     const dropped = describeStop(stop(DROPPED), context)
-    expect(dropped).toContain('Provider error: provider_stream_disconnected.')
+    expect(dropped).toContain(
+      'Provider error: provider_stream_disconnected. The provider\'s stream closed before the response finished, after the agent\'s own retries. Retry with your Orca CLI\'s `orchestration send --to dispatch:ctx_terra --subject "Retry" --body "..."`.'
+    )
     expect(dropped).not.toContain('provider_gateway_owner_unavailable')
   })
 

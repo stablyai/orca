@@ -91,13 +91,13 @@ export type FleetModelWait = { since: number; toolReturnedAt?: number }
 
 /** Why a resumable chat's provider is not running: Orca retired it at rest, an Orca restart or
  *  update cut it, or nothing recorded why. */
-export type FleetProviderStop = 'idle' | 'account-switch' | 'outgrown' | 'restart' | 'unknown'
+export type FleetChatEndReason = 'idle' | 'account-switch' | 'outgrown' | 'restart' | 'unknown'
 
 /** A worker's own chat whose provider ended while its conversation stays on this host: its next
  *  delivered turn relaunches the provider and resumes the same conversation. */
 export type FleetNativeContinuation = {
   provider: string
-  providerStopped: FleetProviderStop
+  endReason: FleetChatEndReason
   /** Its latest launch resumed the conversation under another account than the launch before it. */
   accountChangedAtLastLaunch: boolean
 }
@@ -112,7 +112,7 @@ export type FleetSessionObservation =
 /** Report-only: a settled worker owes nothing, so this never changes `nextAction` or attention. */
 export type FleetContinuation = {
   native: 'resumable'
-  providerStopped: FleetProviderStop
+  endReason: FleetChatEndReason
   accountChangedAtLastLaunch: boolean
   /** How to give the same conversation more work (Orca starts a follow-up in that chat). */
   argv: string[]

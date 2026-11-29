@@ -199,7 +199,7 @@ export function projectFleetContinuation(
   }
   return {
     native: 'resumable',
-    providerStopped: native.providerStopped,
+    endReason: native.endReason,
     accountChangedAtLastLaunch: native.accountChangedAtLastLaunch,
     argv: [
       'orchestration',

@@ -2,7 +2,7 @@ import type { SessionPartyReader } from '../../addressing/session-party-reader'
 import type { FleetAgentStatusEvidence } from '../../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
 import type {
   FleetNativeContinuation,
-  FleetProviderStop,
+  FleetChatEndReason,
   FleetSessionObservation
 } from '../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import {
@@ -177,7 +177,7 @@ export function createSessionWorkerLivenessReader(
 }
 
 /** Why the provider of a conversation that resumes on its next turn is not running. */
-export function providerStopOf(death: AgentSessionDeathEvidence | null): FleetProviderStop {
+export function chatEndReasonOf(death: AgentSessionDeathEvidence | null): FleetChatEndReason {
   // A retirement a newer build names is still a retirement this build cannot name.
   if (death?.orcaRetired !== undefined) {
     return isAgentSessionOrcaRetirement(death.orcaRetired) ? death.orcaRetired : 'unknown'
@@ -192,7 +192,7 @@ function nativeContinuation(
 ): FleetNativeContinuation {
   return {
     provider,
-    providerStopped: providerStopOf(death),
+    endReason: chatEndReasonOf(death),
     accountChangedAtLastLaunch: launched?.accountChanged === true
   }
 }

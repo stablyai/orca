@@ -23,7 +23,7 @@ export type WorkerProjection = {
   /** A settled worker's ended chat that resumes on its next turn (absent from older hosts). */
   continuation?: {
     native: string
-    providerStopped: string
+    endReason: string
     accountChangedAtLastLaunch: boolean
     argv: string[]
   }

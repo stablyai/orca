@@ -34,7 +34,7 @@ function settledRetainedChat(overrides: Partial<FleetDurableWorker> = {}): Fleet
 
 const resumable: FleetSessionObservation = {
   status: 'exited',
-  native: { provider: 'antigravity', providerStopped: 'idle', accountChangedAtLastLaunch: false }
+  native: { provider: 'antigravity', endReason: 'idle', accountChangedAtLastLaunch: false }
 }
 
 describe('a settled worker whose retained chat ended but stays resumable', () => {
@@ -45,7 +45,7 @@ describe('a settled worker whose retained chat ended but stays resumable', () =>
     expect(worker.provider).toEqual({ id: 'antigravity', model: null })
     expect(worker.continuation).toEqual({
       native: 'resumable',
-      providerStopped: 'idle',
+      endReason: 'idle',
       accountChangedAtLastLaunch: false,
       argv: [
         'orchestration',
@@ -65,12 +65,12 @@ describe('a settled worker whose retained chat ended but stays resumable', () =>
       status: 'exited',
       native: {
         provider: 'codex',
-        providerStopped: 'account-switch',
+        endReason: 'account-switch',
         accountChangedAtLastLaunch: true
       }
     })
     expect(worker.continuation).toMatchObject({
-      providerStopped: 'account-switch',
+      endReason: 'account-switch',
       accountChangedAtLastLaunch: true
     })
   })
