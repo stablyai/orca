@@ -100,3 +100,20 @@ it('runs a night of due tidy-ups a few at a time, and every one ends (#52673)', 
     expect(runs[0].endedAt).toBeDefined()
   }
 })
+
+it('moves a waiting run to the front when its bot is told to tidy now', async () => {
+  const { states, ends, deps } = rig(5)
+  const runner = new BotTidyUpRunner(deps)
+  await runner.tick()
+  await settle()
+  const started = (botId: string) => tidyUpState(states.get(botId) ?? {}).runs.length > 0
+  expect(['bot-0', 'bot-1', 'bot-2', 'bot-3', 'bot-4'].filter(started)).toEqual(['bot-0', 'bot-1'])
+  expect(runner.tidyNow('bot-4')).toEqual({ started: true })
+  const [sessionId, end] = [...ends.entries()][0]
+  ends.delete(sessionId)
+  end({ outcome: 'failure', message: '' })
+  await settle()
+  await settle()
+  expect(started('bot-4')).toBe(true)
+  expect(started('bot-2')).toBe(false)
+})

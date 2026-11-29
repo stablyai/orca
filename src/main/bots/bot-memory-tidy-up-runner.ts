@@ -53,6 +53,8 @@ export class BotTidyUpRunner {
   /** Runs this process started; only a recorded run outside it was cut off by a restart. */
   private readonly ownSessions = new Set<string>()
   private readonly slots = new PrioritySemaphore(TIDY_UP_CONCURRENCY)
+  /** Bots whose run waits for a slot; Tidy now moves a waiting run to the front. */
+  private readonly waiting = new Map<string, { now: boolean }>()
   private ticking = false
   private checkedAbandoned = false
 
@@ -78,6 +80,11 @@ export class BotTidyUpRunner {
       running: bot ? this.running.has(bot.id) : false,
       busy: bot ? this.deps.busy(bot) : false
     })
+    const waiting = bot && this.waiting.get(bot.id)
+    if (waiting) {
+      waiting.now = true
+      return { started: true }
+    }
     if (!bot || refusal) {
       return { refused: refusal ?? 'not_found' }
     }
@@ -163,19 +170,11 @@ export class BotTidyUpRunner {
     let applied: TidyUpApplied | null = null
     let historyRows: BotMemoryHistoryRow[] = []
     let startedAt = this.deps.now()
+    /** Its chats are read up to here, so a wait for a slot never skips chats spoken during it. */
+    const readAt = startedAt
     let chatCount = 0
     let releaseSlot: (() => void) | undefined
     try {
-      // Tidy now goes ahead of scheduled runs still waiting.
-      releaseSlot = await this.slots.acquire(by === 'now' ? 0 : 1)
-      // A wait for a slot may outlast what made the run due.
-      if (
-        by === 'scheduled' &&
-        !this.scheduledMayStart(this.current(bot), this.deps.now(), sessionId)
-      ) {
-        return
-      }
-      startedAt = this.deps.now()
       const at = tidyUpState(this.deps.store.get(bot.id))
       const readFrom = at.through ?? at.firstFrom ?? startedAt - TIDY_UP_FIRST_LOOKBACK_MS
       // Before any run applied, where reading starts is kept first, so a run that fails, can't
@@ -213,8 +212,18 @@ export class BotTidyUpRunner {
         ended = { error: TIDY_UP_FAILURES.notListLines, alerted: false }
         return
       }
-      // Checked again after reading, as near the start as it can be: an owner turn may have begun.
-      if (!this.idle(bot)) {
+      // Tidy now goes ahead of scheduled runs still waiting; only the run itself holds a slot.
+      const waiting = { now: by === 'now' }
+      this.waiting.set(bot.id, waiting)
+      releaseSlot = await this.slots.acquire(() => (waiting.now ? 0 : 1))
+      this.waiting.delete(bot.id)
+      // Checked again after reading and the wait, as near the start as it can be: an owner turn
+      // may have begun, or the wait outlasted what made the run due.
+      if (
+        !this.idle(bot) ||
+        (by === 'scheduled' &&
+          !this.scheduledMayStart(this.current(bot), this.deps.now(), sessionId))
+      ) {
         return
       }
       startedAt = this.deps.now()
@@ -264,7 +273,7 @@ export class BotTidyUpRunner {
         // The status move applied but the ops failed: kept as a failure, its chats read again.
         ended = outcome.opsFailed
           ? { error: outcome.opsFailed, alerted: false }
-          : { through: startedAt }
+          : { through: readAt }
         // Its own row, read now: a summary without it only loses its Undo link.
         historyRows = await this.deps.memory.history(bot.id).catch(() => [])
       }
@@ -274,6 +283,8 @@ export class BotTidyUpRunner {
       }
       await stopIfKept(gate, this.deps, sessionId, start)
     } finally {
+      // First, so nothing that fails while recording the run can keep its slot.
+      releaseSlot?.()
       gate.finish()
       start?.dispose()
       const deferred = gate.deferred()
@@ -305,7 +316,6 @@ export class BotTidyUpRunner {
       }
       this.running.delete(bot.id)
       this.ownSessions.delete(sessionId)
-      releaseSlot?.()
     }
     const runs = tidyUpRunsSinceOn(tidyUpState(this.deps.store.get(bot.id)), this.current(bot))
     if (

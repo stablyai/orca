@@ -101,7 +101,16 @@ async function launchedWithOtherTools(
   return await changed().catch(() => false)
 }
 
-/** Retire under serialization only when no work is owed; failed Stop leaves a close for startup to join. */
+/** Why a chat's agent was replaced as outgrown. */
+export type StructuredAgentSessionOutgrownReason =
+  | 'signed-out'
+  | 'model'
+  | 'permission-mode'
+  | 'account'
+  | 'tools'
+
+/** Retire under serialization only when no work is owed; failed Stop leaves a close for startup to
+ *  join. Returns why it stopped the agent, or null when it kept it. */
 export async function retireOutgrownStructuredAgentSessionChild(
   sessionId: string,
   session: OutgrownChildReading | undefined,
@@ -129,16 +138,16 @@ export async function retireOutgrownStructuredAgentSessionChild(
       currentWorkOnce: () => Promise<JournalWorkAnswer<'child-work'> | null>
     }
   }
-): Promise<void> {
+): Promise<StructuredAgentSessionOutgrownReason | null> {
   if (!session?.child) {
-    return
+    return null
   }
   const { child } = session
   const { accountSwitch } = deps
   if (accountSwitch) {
     // The account first: its lookup can wait on files while the provider opens work.
     if (!(await launchedUnderOtherAccount(child, deps.launchAccountHome, deps.launchAccountKey))) {
-      return
+      return null
     }
     const { journal } = session
     const cursor = journal.cursor()
@@ -151,7 +160,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
       structuredAgentSessionChildHasOpenWork(deps.work, answer) ||
       owesWakeUp(answer.newestTurnCompletedAt, deps.work.childWork())
     if (!work || owes(work)) {
-      return
+      return null
     }
     // Anything written since that read, owed since, or the selection moving on keeps the agent.
     await stopOutgrown(
@@ -166,7 +175,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
         !owes(work) &&
         accountSwitch.committed()
     )
-    return
+    return 'account'
   }
   const facts = await session.journal.reads.outgrownChild({
     fence: child.fence,
@@ -197,11 +206,12 @@ export async function retireOutgrownStructuredAgentSessionChild(
     structuredAgentSessionChildHasOpenWork(deps.work, await deps.work.currentWork()) ||
     owesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork())
   ) {
-    return
+    return null
   }
   // Says why, so an agent replaced instead of changed live can be traced.
   deps.logger.warn('replacing an outgrown agent', { scope: 'outgrown-child', sessionId, reason })
   await stopOutgrown(sessionId, deps)
+  return reason
 }
 
 function stopOutgrown(

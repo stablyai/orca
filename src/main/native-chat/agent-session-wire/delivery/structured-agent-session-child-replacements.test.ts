@@ -1,37 +1,47 @@
 import { expect, it } from 'vitest'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
+import type { StructuredAgentSessionOutgrownReason } from '../recovery/structured-agent-session-outgrown-child'
 import {
   MAX_CHILD_REPLACEMENTS_PER_MESSAGE,
   StructuredAgentSessionChildReplacements
 } from './structured-agent-session-child-replacements'
 
-it('fails a message whose agent keeps being replaced, instead of restarting it without end (#52673)', async () => {
-  const session = { child: { generation: 0 } } as unknown as StructuredAgentSessionHostSession
-  let starts = 0
+function rig(reasons: (StructuredAgentSessionOutgrownReason | null)[]) {
+  const session = {} as StructuredAgentSessionHostSession
   const replacements = new StructuredAgentSessionChildReplacements(() => ({
-    // Every retirement finds the fresh agent outgrown again, as a launch that never fits would.
-    retireOutgrownChild: async () => {
-      session.child = { generation: ++starts } as never
-    },
+    retireOutgrownChild: async () => reasons.shift() ?? null,
     logger: { warn: () => {} } as never
   }))
   const next = { clientMessageId: 'tidy-up-prompt' } as AgentJournalSubmission
-  const answers: unknown[] = []
-  for (let pass = 0; pass <= MAX_CHILD_REPLACEMENTS_PER_MESSAGE; pass++) {
-    answers.push(await replacements.retire(session, 'session-1', next))
+  return () => replacements.retire(session, 'session-1', next)
+}
+
+it('fails a message whose agent keeps being replaced for one reason, instead of restarting it without end (#52673)', async () => {
+  const pass = rig(Array(MAX_CHILD_REPLACEMENTS_PER_MESSAGE + 1).fill('permission-mode'))
+  for (let replaced = 0; replaced < MAX_CHILD_REPLACEMENTS_PER_MESSAGE; replaced++) {
+    expect(await pass()).toBeNull()
   }
-  expect(answers.slice(0, MAX_CHILD_REPLACEMENTS_PER_MESSAGE)).toEqual([null, null, null])
-  expect(answers.at(-1)).toMatchObject({
+  expect(await pass()).toMatchObject({
     startKey: 'tidy-up-prompt',
     cause: { failure: { kind: 'restartFailed' } }
   })
-  // A kept agent is no replacement, and another message has its own allowance.
-  const kept = new StructuredAgentSessionChildReplacements(() => ({
-    retireOutgrownChild: async () => {},
-    logger: { warn: () => {} } as never
-  }))
-  for (let pass = 0; pass < 10; pass++) {
-    expect(await kept.retire(session, 'session-1', next)).toBeNull()
+})
+
+it('lets a message through changes that each need a new agent, and never counts a kept agent', async () => {
+  const pass = rig([
+    'signed-out',
+    'account',
+    null,
+    'permission-mode',
+    'tools',
+    'permission-mode',
+    'model',
+    null,
+    null,
+    null
+  ])
+  for (let step = 0; step < 10; step++) {
+    expect(await pass()).toBeNull()
   }
 })
