@@ -174,7 +174,14 @@ export function mergeSettings(
         ? updates.floatingTerminalNewTabMenuLayout
         : base.floatingTerminalNewTabMenuLayout
     ),
-    uiLanguage: normalizeUiLanguage(updates.uiLanguage ?? base.uiLanguage)
+    uiLanguage: normalizeUiLanguage(updates.uiLanguage ?? base.uiLanguage),
+    experimentalActivityCenter:
+      (Object.hasOwn(updates, 'experimentalAppRail')
+        ? updates.experimentalAppRail === true
+        : base.experimentalAppRail === true) &&
+      (Object.hasOwn(updates, 'experimentalActivityCenter')
+        ? updates.experimentalActivityCenter === true
+        : base.experimentalActivityCenter === true)
   }
   return {
     ...merged,

@@ -17,8 +17,8 @@ import {
   BROWSER_IDENTITY_RUNTIME_CAPABILITY,
   BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY
 } from '../../../shared/browser/runtime/browser-runtime-capabilities'
-import { orcaAccountRuntimeCapabilities } from '../../orca-profiles/orca-server-sign-in'
-import { googleRuntimeCapabilities } from '../../google/google-connect'
+import { orcaAccountRuntimeCapabilities } from '../../orca-profiles/orca-server-sign-in-slot'
+import { googleRuntimeCapabilities } from '../../google/google-connect-slot'
 import {
   runtimeBrowserCommandsFactoryIsHeadless,
   runtimeBrowserCommandsFactorySupportsEngineCapability,
@@ -216,7 +216,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
       hostPlatform: process.platform,
       machineName: this.readMachineName(),
       terminalWindowsShell: this.store?.getSettings?.().terminalWindowsShell ?? null,
-      floatingWorkspaceEnabled: this.store?.getSettings?.().floatingTerminalEnabled !== false,
+      floatingWorkspaceEnabled: this.store?.getSettings?.().floatingTerminalEnabled === true,
       protocolVersion: RUNTIME_PROTOCOL_VERSION,
       minCompatibleMobileVersion: MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION
     }
