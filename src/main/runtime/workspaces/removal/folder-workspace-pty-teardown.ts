@@ -1,4 +1,4 @@
-import { killAllProcessesForWorktree, type WorktreeTeardownRuntime } from './worktree-teardown'
+import { killAllProcessesForWorktree, type WorktreeTeardownRuntime } from './lazy-worktree-teardown'
 import type { LocalPtyLifecycleProvider } from '../../../providers/pty/local-lifecycle-provider'
 import { teardownStops } from './owned-session-teardown-policy'
 

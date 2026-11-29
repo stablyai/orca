@@ -37,10 +37,10 @@ import { BotItemsFilterButton, BotItemsFilterChips } from './items/BotItemsFilte
 import { BotItemsSection } from './items/BotItemsSection'
 import { BotItemsReadFailed } from './items/BotItemsReadFailed'
 import { BotItemPane } from './items/BotItemPane'
-import { useBotItemOpenRequest } from './items/bot-item-open'
+import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from './items/bot-item-open'
 import { botItemWalkReturnRow } from '../../../../shared/bots/bot-item-walk'
 import { useBotItems } from './items/use-bot-items'
-import { useBotItemsSeenAtOpen } from './items/use-bot-items-seen-mark'
+import { useBotItemsSeenMark, useMarkBotItemsOpened } from './items/use-bot-items-seen-mark'
 import { useBotItemWalk } from './items/use-bot-item-walk'
 import { useBotItemBackFocus } from './items/use-bot-item-back-focus'
 import { useBotItemsShownList } from './items/use-bot-items-shown-list'
@@ -114,7 +114,7 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
   const now = useBotNow(bot)
   const items = useBotItems(bot)
   const read = items.read
-  const seenAtOpen = useBotItemsSeenAtOpen(bot, read, items.landed)
+  const seenAtOpen = useBotItemsSeenMark(bot, read, items.landed)
   const [filter, setFilterState] = useState<BotItemFilter>(BOT_ITEM_NO_FILTER)
   // The row Back returns focus to; another filter shows other rows.
   const [returnTo, setReturnTo] = useState<string | null>(null)
@@ -128,6 +128,12 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
   // Read above the list/item switch: an open item walks this list, and Back finds its row in it.
   const list = useBotItemsShownList(bot, read, filter, clock, seenAtOpen ?? '')
   const walk = useBotItemWalk(list, botRefKey(bot))
+  useMarkBotItemsOpened(
+    bot,
+    read,
+    items.landed,
+    walk.uid === null && !hasPendingBotItemOpenRequest(bot)
+  )
   const openItem = (uid: string): void => {
     setReturnTo(null)
     walk.open(uid)
