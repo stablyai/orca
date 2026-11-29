@@ -174,6 +174,10 @@ async function runConversionChild(
       return 'not-started'
     }
     await closeRuntime()
+    if (child.exitCode !== null || child.signalCode !== null) {
+      // The budget ran out while the runtime closed: no VACUUM ran.
+      return 'not-started'
+    }
     child.stdin?.on('error', () => child.kill('SIGKILL'))
     child.stdin?.write('go\n')
     const code = await exited
@@ -200,11 +204,11 @@ export async function removeConversionLeftovers(filename: string): Promise<void>
 }
 
 export type OrchestrationDbQuitOwner = {
-  convertOrchestrationDbForQuit(): Promise<IncrementalConversion>
+  maintainOrchestrationDbForQuit(): Promise<IncrementalConversion>
 }
 
 /** Last step of a clean desktop quit, after every other teardown settled. Never throws. */
-export async function convertOrchestrationDbAtQuit(
+export async function maintainOrchestrationDbAtQuit(
   owner: OrchestrationDbQuitOwner | null | undefined
 ): Promise<void> {
   if (!owner) {
@@ -213,7 +217,7 @@ export async function convertOrchestrationDbAtQuit(
   try {
     // Admission's file checks and the runtime's close included; a late child is still killed at exit.
     const settled = await settleWithinMs(
-      owner.convertOrchestrationDbForQuit(),
+      owner.maintainOrchestrationDbForQuit(),
       CONVERSION_BUDGET_MS + QUIT_SLACK_MS
     )
     if (settled.outcome !== 'settled') {

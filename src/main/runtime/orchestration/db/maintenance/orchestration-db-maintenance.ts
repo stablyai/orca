@@ -13,10 +13,10 @@ const PRUNE_INTERVAL_MS = 60 * MINUTE
 // Runs examined per page, kept or not.
 const RUNS_PER_PAGE = 64
 const EXPIRED_ROWS_PER_STEP = 256
-// 1 MiB of 4 KiB pages: below this, waking the checkpoint thread to return them isn't worth it.
-const RECLAIM_MIN_FREE_PAGES = 256
+// 4 MiB of 4 KiB pages: below this, the quit doesn't wait to return them.
+const RECLAIM_MIN_FREE_PAGES = 1024
 
-/** Prunes settled internal history every hour, at a tenth of the thread; the checkpoint thread returns free pages. */
+/** Prunes settled internal history every hour, at a tenth of the thread; free pages return at quit. */
 export class OrchestrationDbMaintenance {
   private readonly stopped = new AbortController()
   private timer: NodeJS.Timeout | undefined
@@ -58,6 +58,19 @@ export class OrchestrationDbMaintenance {
     return exited
   }
 
+  /** At the end of a clean quit: the checkpoint thread returns free pages of an incremental file. */
+  async reclaimFreePagesAtQuit(): Promise<void> {
+    const { db } = this.orchestrationDb
+    if (
+      this.checkpoints &&
+      !db.isTransaction &&
+      Number(db.pragma('auto_vacuum', { simple: true })) === 2 &&
+      Number(db.pragma('freelist_count', { simple: true })) >= RECLAIM_MIN_FREE_PAGES
+    ) {
+      await this.checkpoints.reclaimFreePages()
+    }
+  }
+
   private arm(): void {
     if (this.stopped.signal.aborted) {
       return
@@ -82,14 +95,6 @@ export class OrchestrationDbMaintenance {
     if (this.filename && !this.leftoversRemoved) {
       this.leftoversRemoved = true
       await removeConversionLeftovers(this.filename)
-    }
-    // Only incremental files can return pages; others reuse them as they are freed.
-    if (
-      Number(this.orchestrationDb.db.pragma('auto_vacuum', { simple: true })) === 2 &&
-      Number(this.orchestrationDb.db.pragma('freelist_count', { simple: true })) >=
-        RECLAIM_MIN_FREE_PAGES
-    ) {
-      this.checkpoints?.reclaimFreePages()
     }
     this.shrinkMemory()
   }

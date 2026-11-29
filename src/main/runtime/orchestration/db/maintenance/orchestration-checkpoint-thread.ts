@@ -16,9 +16,10 @@ const WAL_WATCH_POLL_MS = 5000
 const WORKER_IDLE_RETIRE_MS = 10_000
 // Pages per short write transaction, and the most one ask may hold the writer lock across them.
 const RECLAIM_PAGES_PER_STEP = 64
-const RECLAIM_BUDGET_MS = 10
-// 8 MiB of WAL frames per ask, far below main's checkpoint backstop.
-const RECLAIM_MAX_PAGES = 2048
+// At quit, after teardown: the vacuum steps, then the checkpoint of what they wrote.
+const RECLAIM_BUDGET_MS = 60
+// 64 MiB per quit.
+const RECLAIM_MAX_PAGES = 16_384
 // Main checkpoints only if the thread falls this far behind (~40 MiB of 4 KiB pages).
 export const MAIN_CHECKPOINT_BACKSTOP_PAGES = 10_000
 
@@ -44,8 +45,9 @@ const checkpoint = db.prepare('PRAGMA wal_checkpoint(PASSIVE)');
 const version = db.prepare('PRAGMA data_version');
 const freePages = db.prepare('PRAGMA freelist_count');
 frames.get();
-// Once per ask from main (at most one a minute): back-to-back short write transactions that never wait,
-// for a few ms at most, so caches keyed on other connections' commits are invalidated once, not per step.
+// Asked only at the end of a clean quit: a commit from this connection moves main's data_version, which resets
+// caches that rebuild from all history, so none runs while the app is in use. Short write transactions that never
+// wait, then a truncating checkpoint so the next launch has no large WAL to replay.
 parentPort?.on('message', (message) => {
   if (message?.type !== 'reclaim') return;
   const until = Date.now() + workerData.reclaimBudgetMs;
@@ -56,12 +58,14 @@ parentPort?.on('message', (message) => {
       db.exec('PRAGMA incremental_vacuum(' + workerData.reclaimPages + ')');
       pages += workerData.reclaimPages;
     } while (pages < workerData.reclaimMaxPages && Date.now() < until && freePages.get().freelist_count > 0);
+    db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
   } catch {
-    // A busy writer or a failing step: main asks again next minute.
+    // A busy writer or a failing step: the next quit tries again.
   } finally {
     db.exec('PRAGMA busy_timeout = 1000');
   }
   idleSince = null;
+  parentPort.postMessage({ type: 'reclaimed' });
 });
 let failures = 0;
 let interval = workerData.busyMs;
@@ -143,12 +147,13 @@ setTimeout(tick, interval);
  * a busy disk and turned single-row status writes into half-second stalls. Main keeps only a far
  * backstop. The worker spawns lazily once the WAL reaches a checkpointable size and retires after
  * quiet periods; a worker that fails or exits unexpectedly hands checkpoints back to main at once.
- * The same thread returns free pages to disk in short steps when asked, so no vacuum runs on main.
+ * At the end of a clean quit the same thread returns free pages to disk, so no vacuum runs on main.
  */
 export type OrchestrationCheckpointThread = {
   /** Resolves once every thread, and with it its connection, is gone. */
   stop(): Promise<void>
-  reclaimFreePages(): void
+  /** Resolves once the thread returned what it could within its budget, or exited. */
+  reclaimFreePages(): Promise<void>
 }
 
 export function checkpointOffMainThread(
@@ -161,7 +166,7 @@ export function checkpointOffMainThread(
     .find((row) => row.name === 'main')
   const filename = typeof main?.file === 'string' ? main.file : ''
   if (!filename) {
-    return { stop: () => Promise.resolve(), reclaimFreePages: () => {} }
+    return { stop: () => Promise.resolve(), reclaimFreePages: () => Promise.resolve() }
   }
   const walPath = `${filename}-wal`
   const previous = Number(db.pragma('wal_autocheckpoint', { simple: true }))
@@ -309,9 +314,22 @@ export function checkpointOffMainThread(
     }
     return exited
   }
-  const reclaimFreePages = (): void => {
+  const reclaimFreePages = (): Promise<void> => {
     spawnWorker()
-    worker?.postMessage({ type: 'reclaim' })
+    const thread = worker
+    return new Promise((resolve) => {
+      // An exit passes its code; the thread's reply passes { type }.
+      const settle = (message: number | { type?: unknown } | null): void => {
+        if (typeof message === 'number' || message?.type === 'reclaimed') {
+          thread?.off('message', settle).off('exit', settle)
+          resolve()
+        }
+      }
+      thread?.on('message', settle).once('exit', settle).postMessage({ type: 'reclaim' })
+      if (!thread) {
+        resolve()
+      }
+    })
   }
   // The thread's connection must not outlive this one, which a reopen would then contend with.
   const forget = orchestrationDb.onClose(stop)
