@@ -2,12 +2,27 @@
 // start names the place only when Orca proves the start came from it, in a chat of that place's own.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { origin } = vi.hoisted(() => ({ origin: vi.fn() }))
+const { origin, sessionAgent } = vi.hoisted(() => ({
+  origin: vi.fn(),
+  sessionAgent: { current: 'claude' }
+}))
 vi.mock('../orchestration/messaging/bot-turn-origin', () => ({ readBotTurnOrigin: origin }))
 vi.mock('../../../../bots/bot-session-tabs', () => ({
   botOfSession: (_bots: unknown, sessionId: string) =>
-    sessionId === CHAT ? { id: 'bot-a' } : sessionId === OTHER_CHAT ? { id: 'bot-b' } : null
+    sessionId === CHAT
+      ? { id: 'bot-a', agent: 'claude' }
+      : sessionId === OTHER_CHAT
+        ? { id: 'bot-b', agent: 'claude' }
+        : null
 }))
+vi.mock(
+  '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry',
+  () => ({
+    getStructuredAgentSessionHost: () => ({
+      deps: { store: { getConversation: () => ({ provider: sessionAgent.current }) } }
+    })
+  })
+)
 
 import { CONNECTOR_METHODS } from './connector'
 
@@ -66,6 +81,7 @@ const placeFor = (sessionId: string, caller = sessionId) =>
 
 describe('a turn that started on its own can tell the thread its work came from', () => {
   beforeEach(() => {
+    sessionAgent.current = 'claude'
     delivered = true
     origin.mockResolvedValue({ source: 'slack', placeId: 'C1' })
   })
@@ -111,5 +127,16 @@ describe('a turn that started on its own can tell the thread its work came from'
     origin.mockResolvedValue({ source: 'slack', placeId: 'D0Y' })
     target = chatOn(DM)
     expect(await placeFor(CHAT)).toEqual({ place: null })
+  })
+
+  it('names no place for a chat whose agent is not known to start that later turn', async () => {
+    target = chatOn(THREAD)
+    // The chat's own agent decides, not the bot's.
+    for (const agent of ['codex', 'grok']) {
+      sessionAgent.current = agent
+      expect(await placeFor(CHAT)).toEqual({ place: null })
+    }
+    sessionAgent.current = 'qwen-code'
+    expect(await placeFor(CHAT)).toEqual({ place: `the thread ${THREAD}` })
   })
 })

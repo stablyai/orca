@@ -1,5 +1,5 @@
-// A worker start's note on where it came from, for a later turn that starts on its own (the start
-// finished in the background) and so posts nothing by itself. The bot decides whether to post.
+// A worker start's note on where it came from, for the later turn Orca starts when the command
+// finishes after this one; that turn posts nothing by itself. The bot decides whether to post.
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { RuntimeClient } from '../../runtime/client'
 import { orchestrationCliName } from '../agent-view'
@@ -8,7 +8,8 @@ type WakeReplyPlace = { place: string | null }
 
 const WAKE_NOTE_TIMEOUT_MS = 5_000
 
-/** Null outside a bot chat, from a host that predates it, or when Orca can't prove the place. */
+/** Null outside a bot chat, from a host that predates it, for an agent not known to start that later
+ *  turn, or when Orca can't prove the place. */
 export async function readWorkerStartWakeNote(client: RuntimeClient): Promise<string | null> {
   const sessionId = readInjectedAgentSessionId()
   if (!sessionId) {
@@ -27,5 +28,5 @@ export async function readWorkerStartWakeNote(client: RuntimeClient): Promise<st
 }
 
 export function formatWorkerStartWakeNote(place: string, cli = orchestrationCliName()): string {
-  return `[Orca: this start came from ${place}. A turn that starts on its own when this command finishes in the background stays in Orca; ${cli} bot reply --text "..." posts there.]`
+  return `[Orca: this start came from ${place}. If this command finishes after this turn, Orca starts a later turn for it. That turn stays in Orca; ${cli} bot reply --text "..." posts to ${place}.]`
 }
