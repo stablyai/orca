@@ -606,6 +606,33 @@ jobs:
           fetch-depth: 50
           persist-credentials: false
 
+      # Choose one root/mobile install: root-only store is 321MB/4.6s versus mixed 537MB/8.6s, saving unused mobile downloads on most PRs.
+      - uses: ./.github/actions/install-node-dependencies
+        if: needs.code_paths.outputs.mobile_dependencies != 'true'
+        with:
+          native-runtime: node
+          node-version: '24'
+
+      - uses: ./.github/actions/install-node-dependencies
+        if: needs.code_paths.outputs.mobile_dependencies == 'true'
+        with:
+          native-runtime: node
+          node-version: '24'
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+
+      # Bun 1.4.3 introduces the compiler used by this job.
+      - name: Set up Bun for preflight checks
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: config/.bun-version
+          no-cache: true
+
+      # Mobile sources resolve their types from mobile/node_modules.
+      - uses: ./.github/actions/install-mobile-dependencies
+        if: needs.code_paths.outputs.mobile_dependencies == 'true'
+
       - name: Decide whether the orcad terminal smoke runs
         id: orcad-smoke-scope
         env:
@@ -620,34 +647,6 @@ jobs:
           else
             echo 'run=true' >> "$GITHUB_OUTPUT"
           fi
-
-      # Choose one root/mobile install: root-only store is 321MB/4.6s versus mixed 537MB/8.6s, saving unused mobile downloads on most PRs.
-      - uses: ./.github/actions/install-node-dependencies
-        if: steps.orcad-smoke-scope.outputs.run == 'true' && needs.code_paths.outputs.mobile_dependencies != 'true'
-        with:
-          native-runtime: node
-          node-version: '24'
-
-      - uses: ./.github/actions/install-node-dependencies
-        if: steps.orcad-smoke-scope.outputs.run == 'true' && needs.code_paths.outputs.mobile_dependencies == 'true'
-        with:
-          native-runtime: node
-          node-version: '24'
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            mobile/pnpm-lock.yaml
-
-      # Bun 1.4.3 introduces the compiler used by this job.
-      - name: Set up Bun for preflight checks
-        if: steps.orcad-smoke-scope.outputs.run == 'true'
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: config/.bun-version
-          no-cache: true
-
-      # Mobile sources resolve their types from mobile/node_modules.
-      - uses: ./.github/actions/install-mobile-dependencies
-        if: steps.orcad-smoke-scope.outputs.run == 'true' && needs.code_paths.outputs.mobile_dependencies == 'true'
 
       # orcad refuses to build without the page phones load.
       - uses: ./.github/actions/build-mobile-web-bundle
