@@ -20,6 +20,34 @@ export type SelectionAnnouncement = { count: number; seq: number }
 
 const SILENT: SelectionAnnouncement = { count: 0, seq: 0 }
 
+/** Flips `slug`; with an anchor, sets every visible row from the anchor to `slug` to that new state. */
+export function toggleArtifactRange(
+  checkedSlugs: ReadonlySet<string>,
+  visibleSlugs: readonly string[],
+  anchorSlug: string | null,
+  slug: string
+): ReadonlySet<string> {
+  const nextChecked = !checkedSlugs.has(slug)
+  const targetIndex = visibleSlugs.indexOf(slug)
+  const anchorIndex = anchorSlug ? visibleSlugs.indexOf(anchorSlug) : -1
+  const slugs =
+    anchorIndex === -1 || targetIndex === -1
+      ? [slug]
+      : visibleSlugs.slice(
+          Math.min(anchorIndex, targetIndex),
+          Math.max(anchorIndex, targetIndex) + 1
+        )
+  const next = new Set(checkedSlugs)
+  for (const each of slugs) {
+    if (nextChecked) {
+      next.add(each)
+    } else {
+      next.delete(each)
+    }
+  }
+  return next
+}
+
 /** Bulk-action checks, kept apart from the drawer's open row so opening a preview never changes the batch. */
 export function useArtifactListSelection(visibleSlugs: readonly string[]): ArtifactListSelection {
   const [checkedSlugs, setCheckedSlugs] = useState<ReadonlySet<string>>(NO_SLUGS)
@@ -51,24 +79,7 @@ export function useArtifactListSelection(visibleSlugs: readonly string[]): Artif
   }, [])
 
   const toggle = (slug: string, range: boolean): void => {
-    const nextChecked = !checkedSlugs.has(slug)
-    const targetIndex = visibleSlugs.indexOf(slug)
-    const anchorIndex = range && anchorSlug ? visibleSlugs.indexOf(anchorSlug) : -1
-    const slugs =
-      anchorIndex === -1 || targetIndex === -1
-        ? [slug]
-        : visibleSlugs.slice(
-            Math.min(anchorIndex, targetIndex),
-            Math.max(anchorIndex, targetIndex) + 1
-          )
-    const next = new Set(checkedSlugs)
-    for (const each of slugs) {
-      if (nextChecked) {
-        next.add(each)
-      } else {
-        next.delete(each)
-      }
-    }
+    const next = toggleArtifactRange(checkedSlugs, visibleSlugs, range ? anchorSlug : null, slug)
     setCheckedSlugs(next)
     setAnchorSlug(slug)
     announce(next.size)

@@ -77,10 +77,14 @@ function startOfLocalDayMs(nowMs: number): number {
   return day.getTime()
 }
 
-function updatedSinceMs(filter: ArtifactListUpdatedFilter, nowMs: number): number | null {
+function updatedSinceMs(
+  filter: ArtifactListUpdatedFilter,
+  nowMs: number,
+  todayStartMs: number
+): number | null {
   switch (filter) {
     case 'today':
-      return startOfLocalDayMs(nowMs)
+      return todayStartMs
     case 'week':
       return nowMs - 7 * DAY_MS
     case 'month':
@@ -102,16 +106,18 @@ function matchesExpires(expiresAtMs: number, filter: ArtifactListExpiresFilter, 
     : expiresAtMs > nowMs && expiresAtMs <= nowMs + 7 * DAY_MS
 }
 
+/** `todayStartMs` is local midnight of `nowMs`'s day; injectable so the zone never has to be mutated. */
 export function filterArtifactList(
   artifacts: readonly ArtifactListItem[],
   filter: ArtifactListFilter,
-  nowMs: number
+  nowMs: number,
+  todayStartMs: number = startOfLocalDayMs(nowMs)
 ): readonly ArtifactListItem[] {
   if (countArtifactListFilters(filter) === 0) {
     return artifacts
   }
   const types = filter.types.length > 0 ? new Set(filter.types) : null
-  const updatedSince = updatedSinceMs(filter.updated, nowMs)
+  const updatedSince = updatedSinceMs(filter.updated, nowMs, todayStartMs)
   return artifacts.filter(({ artifact }) => {
     if (types && !types.has(artifact.sourceContentType)) {
       return false

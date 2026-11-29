@@ -31,6 +31,7 @@ export function ArtifactCollection({
   deleteBusy,
   deletingSlugs,
   filterButtonRef,
+  restoreFocus,
   selectedSlug,
   selectArtifact,
   deleteArtifacts,
@@ -47,6 +48,8 @@ export function ArtifactCollection({
   deletingSlugs: ReadonlySet<string>
   /** The page returns focus here when a pressed control (pill ×, Clear, Delete, a row) is removed. */
   filterButtonRef: React.RefObject<HTMLButtonElement | null>
+  /** Call after removing the focused control (pill ×, Clear, Delete, a row): refocuses only if focus fell to body. */
+  restoreFocus: () => void
   selectedSlug: string | null
   selectArtifact: (slug: string) => void
   deleteArtifacts: (items: readonly ArtifactListItem[]) => Promise<void>
@@ -101,13 +104,14 @@ export function ArtifactCollection({
     clearSelectionRef.current = selecting
       ? () => {
           clearSelection()
+          restoreFocus()
           return true
         }
       : null
     return () => {
       clearSelectionRef.current = null
     }
-  }, [clearSelection, clearSelectionRef, selecting])
+  }, [clearSelection, clearSelectionRef, restoreFocus, selecting])
 
   return (
     <>
@@ -124,8 +128,11 @@ export function ArtifactCollection({
               <ArtifactListSelectionBar
                 count={checkedItems.length}
                 deleteDisabled={deleteBusy}
-                onDelete={() => void deleteArtifacts(checkedItems)}
-                onClear={selection.clear}
+                onDelete={() => void deleteArtifacts(checkedItems).then(restoreFocus)}
+                onClear={() => {
+                  selection.clear()
+                  restoreFocus()
+                }}
               />
             ) : null}
           </div>
@@ -160,7 +167,14 @@ export function ArtifactCollection({
       {notice}
       {countArtifactListFilters(filter) > 0 ? (
         <RailPageNotice>
-          <ArtifactListFilterPills filter={filter} typeOptions={typeOptions} onChange={setFilter} />
+          <ArtifactListFilterPills
+            filter={filter}
+            typeOptions={typeOptions}
+            onChange={(next) => {
+              setFilter(next)
+              restoreFocus()
+            }}
+          />
         </RailPageNotice>
       ) : null}
       <RailPageBody>
@@ -189,7 +203,7 @@ export function ArtifactCollection({
               hasMore={hasMore}
               selectArtifact={selectArtifact}
               toggleChecked={selection.toggle}
-              deleteArtifact={(item) => void deleteArtifacts([item])}
+              deleteArtifact={(item) => void deleteArtifacts([item]).then(restoreFocus)}
             />
           ) : (
             <div className="flex flex-col items-center gap-1 px-3 py-6 text-sm text-muted-foreground">
@@ -207,6 +221,7 @@ export function ArtifactCollection({
                   onClick={() => {
                     setFilter(EMPTY_ARTIFACT_LIST_FILTER)
                     onQueryChange('')
+                    restoreFocus()
                   }}
                 >
                   {t(

@@ -268,6 +268,7 @@ export function ArtifactListRow({
                 size="icon-toolbar"
                 className="scroll-mt-12 justify-self-end"
                 aria-label={t('auto.components.artifacts.actions', 'Artifact actions')}
+                aria-busy={deleting || undefined}
                 onClick={(event) => event.stopPropagation()}
               >
                 {deleting ? (

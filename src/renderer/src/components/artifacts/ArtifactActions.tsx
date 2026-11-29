@@ -60,6 +60,7 @@ export function ArtifactActions({
             size="icon-sm"
             className="text-muted-foreground hover:text-foreground"
             // Not disabled while deleting: disabling the focused button would drop focus to body.
+            aria-busy={deleting || undefined}
             aria-label={t(
               'auto.components.artifacts.ArtifactActions.more',
               'More artifact actions'

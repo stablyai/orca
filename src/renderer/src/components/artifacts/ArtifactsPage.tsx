@@ -16,7 +16,24 @@ import {
 import { useArtifactPagination } from './useArtifactPagination'
 import { useArtifactDeletion } from './use-artifact-deletion'
 import { ArtifactLiveRegion } from './ArtifactLiveRegion'
-import { useArtifactsFocusFallback } from './use-artifacts-focus-fallback'
+
+/** Why after a frame: the pressed control (pill ×, Clear, Delete, a deleted row) unmounts on commit and
+ * drops focus to body. Only then does focus move: to the Filters button, or to the page itself once the
+ * list and its Filters button are gone (the last row was deleted). Focus anywhere else is left alone. */
+function focusIfDropped(
+  filterButtonRef: React.RefObject<HTMLButtonElement | null>,
+  pageId: string
+) {
+  requestAnimationFrame(() => {
+    const active = document.activeElement
+    if (active && active !== document.body) {
+      return
+    }
+    const filterButton = filterButtonRef.current
+    const target = filterButton?.isConnected ? filterButton : document.getElementById(pageId)
+    target?.focus({ preventScroll: true })
+  })
+}
 
 export default function ArtifactsPage(): React.JSX.Element {
   const t = useTranslate()
@@ -58,10 +75,9 @@ export default function ArtifactsPage(): React.JSX.Element {
     setError
   })
   const clearSelectionRef = useRef<(() => boolean) | null>(null)
-  // Where focus returns when its control is removed: the filter button while the list shows, else the title.
   const filterButtonRef = useRef<HTMLButtonElement>(null)
-  const titleId = useId()
-  useArtifactsFocusFallback(filterButtonRef, titleId)
+  const pageId = useId()
+  const restoreFocus = (): void => focusIfDropped(filterButtonRef, pageId)
   const selectedArtifact =
     selectedSlug === null
       ? null
@@ -122,10 +138,9 @@ export default function ArtifactsPage(): React.JSX.Element {
   ) : null
 
   return (
-    <RailPage as="main">
+    <RailPage as="main" id={pageId} tabIndex={-1} className="outline-none">
       <RailPageHeader
         title={t('auto.components.artifacts.ArtifactsPage.title', 'Artifacts')}
-        headingProps={{ id: titleId, tabIndex: -1, className: 'outline-none' }}
         count={artifactCount}
         actions={
           signedIn ? (
@@ -172,6 +187,7 @@ export default function ArtifactsPage(): React.JSX.Element {
           deleteBusy={deleteBusy}
           deletingSlugs={deletingSlugs}
           filterButtonRef={filterButtonRef}
+          restoreFocus={restoreFocus}
           selectedSlug={selectedSlug}
           selectArtifact={setSelectedSlug}
           deleteArtifacts={deleteArtifacts}
@@ -200,6 +216,7 @@ export default function ArtifactsPage(): React.JSX.Element {
         deleting={selectedArtifact ? deletingSlugs.has(selectedArtifact.artifact.slug) : false}
         deleteDisabled={deleteBusy}
         onClose={() => setSelectedSlug(null)}
+        onClosed={restoreFocus}
         onDelete={(target) => void deleteArtifacts([target])}
       />
     </RailPage>

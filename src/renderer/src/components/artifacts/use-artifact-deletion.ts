@@ -10,28 +10,31 @@ import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { artifactName } from './artifact-display-labels'
 import { artifactAccountIdentity } from './useArtifactPagination'
+import {
+  artifactDeleteNeedsConfirm,
+  deleteArtifactBatch,
+  reserveArtifactDelete,
+  runReservedArtifactDelete,
+  uniqueArtifactsBySlug,
+  type ArtifactDeleteBatchOutcome,
+  type ArtifactDeleteOutcome
+} from './artifact-delete-batch'
 
 const LOCAL_RUNTIME = { kind: 'local' } as const
 const NO_SLUGS: ReadonlySet<string> = new Set()
 
-/** One delete operation's own reservation; a fresh symbol per operation, so no two compare equal. */
-type OperationToken = symbol
 /** The one running delete operation; `token` is that operation's own reservation. */
 type DeletingState = {
-  token: OperationToken
+  token: symbol
   identity: string
   slugs: ReadonlySet<string>
 }
 type AnnouncementState = { identity: string; count: number; seq: number }
-type BatchOutcome = {
-  deletedCount: number
-  failed: { item: ArtifactListItem; untried: number } | null
-}
 
 /** One settled batch's deleted count, for its live region; `seq` re-announces an equal count. */
 export type ArtifactDeletionAnnouncement = { count: number; seq: number }
 
-function withoutSlug(current: DeletingState | null, token: OperationToken, slug: string) {
+function withoutSlug(current: DeletingState | null, token: symbol, slug: string) {
   if (current?.token !== token || !current.slugs.has(slug)) {
     return current
   }
@@ -40,19 +43,12 @@ function withoutSlug(current: DeletingState | null, token: OperationToken, slug:
   return { ...current, slugs }
 }
 
-function uniqueBySlug(items: readonly ArtifactListItem[]): ArtifactListItem[] {
-  const seen = new Set<string>()
-  return items.filter(
-    ({ artifact }) => !seen.has(artifact.slug) && Boolean(seen.add(artifact.slug))
-  )
-}
-
 /** Module-level so the hook stays compilable: React Compiler cannot lower try/catch with a throw. */
 async function deleteOneArtifact(
   slug: string,
   requestedAccountIsCurrent: () => boolean,
   refreshAuth: () => Promise<unknown>
-): Promise<'deleted' | 'stale' | 'failed'> {
+): Promise<ArtifactDeleteOutcome> {
   try {
     const result = await callRuntimeRpc<ArtifactCloudOperation<void>>(
       LOCAL_RUNTIME,
@@ -71,24 +67,6 @@ async function deleteOneArtifact(
   } catch (deleteError) {
     console.error('Failed to delete artifact:', deleteError)
     return 'failed'
-  }
-}
-
-/** Module-level for the same reason (no try/finally in the hook). Releases the lock only if it is still
- * this operation's own reservation, so a late finish never frees a lock it does not hold. */
-async function runReserved<T>(
-  lock: { current: OperationToken | null },
-  token: OperationToken,
-  run: () => Promise<T>,
-  release: () => void
-): Promise<T> {
-  try {
-    return await run()
-  } finally {
-    if (lock.current === token) {
-      lock.current = null
-    }
-    release()
   }
 }
 
@@ -119,9 +97,8 @@ export function useArtifactDeletion({
   const openSettingsPage = useAppStore((state) => state.openSettingsPage)
   const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
   const confirm = useConfirmationDialog()
-  // Why a ref beside the state: two invocations in one render (or two queued confirms) both read the
-  // same render state, so only a synchronous reservation can keep the second from sending again.
-  const inFlightRef = useRef<OperationToken | null>(null)
+  // The one running operation's token (see reserveArtifactDelete for why a ref, not state).
+  const deleteLock = useRef<symbol | null>(null)
   // The error text this hook last set, so a retry clears its own message but never a load error.
   const ownErrorRef = useRef<string | null>(null)
   const [deleting, setDeleting] = useState<DeletingState | null>(null)
@@ -133,26 +110,24 @@ export function useArtifactDeletion({
   const deletingSlugs = deleting?.identity === accountIdentity ? deleting.slugs : NO_SLUGS
 
   const deleteArtifacts = async (requested: readonly ArtifactListItem[]): Promise<void> => {
-    if (inFlightRef.current !== null) {
-      return
-    }
     // The set the user acted on decides the confirm: more than one always asks.
-    const items = uniqueBySlug(requested)
+    const items = uniqueArtifactsBySlug(requested)
     const requestedIdentity = accountIdentity
     if (items.length === 0 || !requestedIdentity) {
       return
     }
-    const bulk = items.length > 1
     // Reserved before the confirm opens, so a second Delete queued behind it is dropped rather than
     // re-sending rows this operation is about to delete. Released only by this operation.
-    const token: OperationToken = Symbol('artifact-delete')
-    inFlightRef.current = token
+    const token = reserveArtifactDelete(deleteLock)
+    if (!token) {
+      return
+    }
+    const bulk = items.length > 1
     const requestedAccountIsCurrent = (): boolean =>
       artifactAccountIdentity(useAppStore.getState().orcaProfileAuthStatus) === requestedIdentity
 
     const confirmed = async (): Promise<boolean> => {
-      // Why: "Don't ask again" was given for one artifact at a time; it never waives a bulk confirm.
-      if (!bulk && settings?.skipDeleteArtifactConfirm) {
+      if (!artifactDeleteNeedsConfirm(items.length, settings?.skipDeleteArtifactConfirm ?? false)) {
         return true
       }
       return confirm({
@@ -189,15 +164,15 @@ export function useArtifactDeletion({
       })
     }
 
-    const run = async (): Promise<BatchOutcome | null> => {
+    const run = async (): Promise<ArtifactDeleteBatchOutcome | null> => {
       // Re-checked after the confirm: the account may have switched, or the reservation moved on.
-      if (!(await confirmed()) || inFlightRef.current !== token || !requestedAccountIsCurrent()) {
+      if (!(await confirmed()) || deleteLock.current !== token || !requestedAccountIsCurrent()) {
         return null
       }
       return deleteReserved()
     }
 
-    const deleteReserved = async (): Promise<BatchOutcome> => {
+    const deleteReserved = (): Promise<ArtifactDeleteBatchOutcome> => {
       const staleError = ownErrorRef.current
       if (staleError !== null) {
         // A retry clears the last failure, so a repeat failure re-inserts the alert and is read again.
@@ -209,28 +184,18 @@ export function useArtifactDeletion({
         identity: requestedIdentity,
         slugs: new Set(items.map(({ artifact }) => artifact.slug))
       })
-      let deletedCount = 0
-      for (const [index, item] of items.entries()) {
-        const slug = item.artifact.slug
-        if (!requestedAccountIsCurrent()) {
-          break
-        }
-        const outcome = await deleteOneArtifact(slug, requestedAccountIsCurrent, refreshAuth)
-        if (outcome === 'deleted') {
-          removeArtifact(requestedIdentity, slug)
-          deletedCount += 1
-        }
-        setDeleting((current) => withoutSlug(current, token, slug))
-        if (outcome === 'failed') {
-          return {
-            deletedCount,
-            failed: { item, untried: items.length - index - 1 }
+      return deleteArtifactBatch(items, {
+        deleteOne: (slug) => deleteOneArtifact(slug, requestedAccountIsCurrent, refreshAuth),
+        isCurrent: requestedAccountIsCurrent,
+        onSettled: (slug, outcome) => {
+          if (outcome === 'deleted') {
+            removeArtifact(requestedIdentity, slug)
           }
+          setDeleting((current) => withoutSlug(current, token, slug))
         }
-      }
-      return { deletedCount, failed: null }
+      })
     }
-    const outcome = await runReserved(inFlightRef, token, run, () =>
+    const outcome = await runReservedArtifactDelete(deleteLock, token, run, () =>
       setDeleting((current) => (current?.token === token ? null : current))
     )
     if (!outcome || !requestedAccountIsCurrent()) {

@@ -28,7 +28,10 @@ export function ArtifactListSelectionBar({
         type="button"
         variant="outline"
         size="toolbar"
+        // No hover while disabled, the same as the shared Button's `disabled` look; keyboard focus stays.
+        className="aria-disabled:pointer-events-none"
         aria-disabled={deleteDisabled || undefined}
+        aria-busy={deleteDisabled || undefined}
         onClick={() => {
           if (!deleteDisabled) {
             onDelete()

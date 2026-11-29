@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
 import {
   DEFAULT_ARTIFACT_LIST_SORT,
@@ -95,33 +95,19 @@ describe('filterArtifactList expires', () => {
 })
 
 describe('filterArtifactList updated today', () => {
-  // Why a non-UTC zone: Today starts at local midnight, and under UTC a setUTCHours regression would pass.
-  const originalTz = process.env.TZ
-  beforeAll(() => {
-    process.env.TZ = 'America/Los_Angeles'
-  })
-  afterAll(() => {
-    if (originalTz === undefined) {
-      delete process.env.TZ
-    } else {
-      process.env.TZ = originalTz
-    }
-  })
-
-  it('keeps rows from local midnight on and drops earlier or unparseable updates', () => {
-    // Built after the zone is set, from local fields: noon and midnight on June 15 in Los Angeles.
-    const now = new Date(2026, 5, 15, 12, 0, 0).getTime()
-    const midnight = new Date(2026, 5, 15, 0, 0, 0).getTime()
-    // Proves the zone took effect: Los Angeles is UTC-7 (PDT) in June, so a run left on UTC fails here.
-    expect(new Date(midnight).getTimezoneOffset()).toBe(420)
+  it('keeps rows from the given local midnight on and drops earlier or unparseable updates', () => {
+    // Noon on June 15 in a UTC-7 zone: local midnight is 07:00Z, not 00:00Z, so a UTC-midnight cutoff fails.
+    const now = Date.parse('2026-06-15T19:00:00.000Z')
+    const midnight = Date.parse('2026-06-15T07:00:00.000Z')
     const at = (ms: number): string => new Date(ms).toISOString()
     const rows = [
       item('yesterday', at(midnight - 1), at(now + DAY)),
+      item('utcMidnight', '2026-06-15T00:00:00.000Z', at(now + DAY)),
       item('midnight', at(midnight), at(now + DAY)),
       item('now', at(now), at(now + DAY)),
       item('bad', 'not-a-date', at(now + DAY))
     ]
     const filter = { ...EMPTY_ARTIFACT_LIST_FILTER, updated: 'today' as const }
-    expect(slugs(filterArtifactList(rows, filter, now))).toEqual(['midnight', 'now'])
+    expect(slugs(filterArtifactList(rows, filter, now, midnight))).toEqual(['midnight', 'now'])
   })
 })
