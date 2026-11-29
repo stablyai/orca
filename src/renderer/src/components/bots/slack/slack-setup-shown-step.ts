@@ -1,7 +1,14 @@
 // What the Connect Slack dialog shows for a step waiting on Slack's approval page, once the shared
 // state says how that approval went.
-import { slackTeamState, type BotSlackView } from '@/lib/bot-slack-state'
-import { slackInstallState } from './slack-install-link'
+import { useMemo } from 'react'
+import {
+  slackTeamState,
+  useBotSlackSnapshot,
+  useFollowBotSlack,
+  type BotSlackView
+} from '@/lib/bot-slack-state'
+import { useStableBotRef, type BotRef } from '@/lib/bot-hosts'
+import { slackInstallState, useSlackLinkExpired } from './slack-install-link'
 import type { BotSlackSetupStep, SlackSetupLink } from './slack-setup-step'
 
 export function slackSetupShownStep(
@@ -43,4 +50,31 @@ export function slackApprovalOutcome(
     installed: team.state === 'installed' && !team.updateNeeded && !team.updateAvailable,
     otherUser: team.state === 'created' && team.oauthFailure === 'other_user'
   }
+}
+
+export function useSlackSetupShownStep(
+  bot: BotRef,
+  step: BotSlackSetupStep,
+  account: string | null
+): { step: BotSlackSetupStep; view: BotSlackView } {
+  const linkStep = step.kind === 'waiting' || step.kind === 'ready' ? step : null
+  const expired = useSlackLinkExpired(linkStep?.link.expiresAt ?? null)
+  const ref = useStableBotRef(bot)
+  const view = useBotSlackSnapshot(ref)
+  // Even after expiry, a matching approval that has landed wins.
+  const { installed, otherUser } = linkStep
+    ? slackApprovalOutcome(view, linkStep.teamId, linkStep.link, account)
+    : { installed: false, otherUser: false }
+  useFollowBotSlack(
+    ref,
+    view,
+    linkStep !== null && !expired && !installed && !otherUser,
+    step.kind === 'waiting' ? step.returnUrl : null
+  )
+  // The outage hook keeps the shown step across renders.
+  const shown = useMemo(
+    () => slackSetupShownStep(step, { installed, otherUser, expired }),
+    [step, installed, otherUser, expired]
+  )
+  return { step: shown, view }
 }
