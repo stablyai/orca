@@ -135,8 +135,9 @@ export function projectSessionTabs(
   }
 }
 
-/** The view's pick, else the tab last shown, else the read fallback a window restores with. A
- *  windowless host has no view writer, so without the shown tab its pick would move on reorder. */
+/** The view's pick, else its most recent surviving tab, else the tab last shown, else the first
+ *  (the read fallback a window restores with). A windowless host has no view writer, so without
+ *  the shown tab its pick would move when a pin or move reorders the group. */
 function groupSelection(
   group: WorkspaceLayout['groups'][number],
   recorded: { activeTabId: string | null; recentTabIds?: string[] } | undefined,
@@ -144,7 +145,8 @@ function groupSelection(
   shown: Pick<ProjectedSessionTabs, 'tabGroups'> | undefined
 ): { activeTabId: string | null; recentTabIds: string[] } {
   const resolved = resolveGroupTab(group.tabOrder, recorded)
-  if (recorded?.activeTabId && group.tabOrder.includes(recorded.activeTabId)) {
+  const picked = recorded?.activeTabId && group.tabOrder.includes(recorded.activeTabId)
+  if (picked || resolved.recentTabIds.length > 0) {
     return resolved
   }
   const shownId = shown?.tabGroups?.find((entry) => entry.id === group.id)?.activeTabId

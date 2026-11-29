@@ -409,6 +409,14 @@ describe('projectSessionTabs', () => {
       projectSessionTabs(WS, pinned, picked, noFacts, false, undefined, shown).tabGroups![0]!
         .activeTabId
     ).toBe(second)
+    // So does the view's own surviving recent tab when its pick was closed.
+    const closedPick = views({
+      groups: { [WS]: { [group]: { activeTabId: 'closed-tab', recentTabIds: [second!] } } }
+    })
+    expect(
+      projectSessionTabs(WS, pinned, closedPick, noFacts, false, undefined, shown).tabGroups![0]!
+        .activeTabId
+    ).toBe(second)
   })
 
   it('names the first group active when the saved one is gone, as a window restores it', () => {
