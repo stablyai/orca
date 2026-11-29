@@ -38,6 +38,8 @@ import type { TerminalInputKind } from '../../../../shared/terminal/input/termin
 import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 
 export type PtyInventoryRefreshOptions = {
+  /** Positive-only startup recovery of Rex when the standard daemon is unavailable. */
+  localBackend?: 'rex'
   includeForegroundProcessEvidence?: boolean
   refreshForegroundAgents?: boolean
   /** false: accepting this answer leaves listings still in flight current, for a census others need not yield to. */
@@ -197,6 +199,7 @@ export type RuntimePtyController = {
       includeForegroundProcessEvidence?: boolean
       ptyIds?: readonly string[]
       targetOwnerOnly?: boolean
+      localBackend?: 'rex'
     }
   ): Promise<PtyProcessInfo[]>
   /** Local inventory from the provider that owns local PTYs, after startup; `inProcessOwner` marks this process's own provider. */

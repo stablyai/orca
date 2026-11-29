@@ -270,7 +270,11 @@ export class RexFreshPtyProvider extends RexAttachmentState {
       this.sessions.delete(id)
     } finally {
       if (session.gateDir) {
-        await rm(session.gateDir, { recursive: true, force: true })
+        // The launch payload is already wiped; this directory contains only the FIFO.
+        // Filesystem housekeeping cannot invalidate a proven native retirement.
+        await rm(session.gateDir, { recursive: true, force: true }).catch(() => {
+          console.warn('[rex] Launch gate directory cleanup failed')
+        })
       }
     }
     return true

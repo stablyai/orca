@@ -81,6 +81,7 @@ def main():
     run_case(root, rex, wasm, "retirement-release", "", 2)
     run_case(root, rex, wasm, "cancel-after-save", "confirmed", 2)
     run_case(root, rex, wasm, "cancel-after-save", "uncertain", 1)
+    run_case(root, rex, wasm, "cancel-after-save", "gate-cleanup", 2)
     if Path("/bin/zsh").is_file():
         run_case(root, rex, wasm, "configured-zsh", "", 3)
 

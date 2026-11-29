@@ -209,6 +209,10 @@ export function mintLocalProviderSessionId(provider: IPtyProvider, worktreeId?: 
   return mintRexPtyId(worktreeId)
 }
 
+export function getRegisteredRexPtyProvider(): IPtyProvider | undefined {
+  return rexProvider
+}
+
 export function getLocalPtyLifecycleProvider() {
   return createLocalLifecycleProvider(localProvider, rexProvider)
 }

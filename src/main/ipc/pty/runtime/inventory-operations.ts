@@ -3,7 +3,8 @@ import {
   getProvider,
   localProvider,
   registeredPtyProviders,
-  getLocalPtyLifecycleProvider
+  getLocalPtyLifecycleProvider,
+  getRegisteredRexPtyProvider
 } from '../provider/registry'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -61,15 +62,23 @@ export async function listProcessesWithHostScopeFromRuntimeController(
 }
 
 export async function listProcessesFromRuntimeController(
-  deps: PtyRuntimeControllerDeps,
+  deps: Pick<PtyRuntimeControllerDeps, 'runtime'>,
   hostId?: ExecutionHostId,
   opts?: {
     deadlineMs?: number
     includeForegroundProcessEvidence?: boolean
     ptyIds?: readonly string[]
     targetOwnerOnly?: boolean
+    localBackend?: 'rex'
   }
 ) {
+  if (opts?.localBackend === 'rex') {
+    const rex = getRegisteredRexPtyProvider()
+    if (hostId !== LOCAL_EXECUTION_HOST_ID || !rex) {
+      throw new Error('Rex PTY backend unavailable for scoped inventory')
+    }
+    return rex.listProcesses({ deadlineMs: opts.deadlineMs })
+  }
   if (hostId === LOCAL_EXECUTION_HOST_ID) {
     // Local inventory keeps its own deadline (#18078); only a target scope is forwarded.
     return getLocalPtyLifecycleProvider().listProcesses(

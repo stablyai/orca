@@ -20,6 +20,25 @@ export async function sweepProviderByPrefix(
   onPtyStopped?: (ptyId: string) => void,
   failClosed = false
 ): Promise<number> {
+  const owners = provider.inventoryOwners?.()
+  if (owners) {
+    // Start each owner's stop sweep independently; a slow or failed Rex census
+    // must not prevent standard-owned stops (or vice versa).
+    const results = await Promise.allSettled(
+      owners.map((owner) =>
+        sweepProviderByPrefix(worktreeId, owner, deadline, stopPty, onPtyStopped, failClosed)
+      )
+    )
+    let total = 0
+    for (const result of results) {
+      if (result.status === 'fulfilled') {
+        total += result.value
+      } else if (failClosed) {
+        throw result.reason
+      }
+    }
+    return total
+  }
   const rpcDeadline = teardownRpcDeadline(deadline)
   const sessions = failClosed
     ? await provider.listProcesses({ deadlineMs: rpcDeadline, worktreeId })

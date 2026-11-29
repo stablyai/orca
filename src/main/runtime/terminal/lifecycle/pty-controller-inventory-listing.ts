@@ -9,6 +9,7 @@ import {
   PTY_CONTROLLER_LIST_PROVIDER_MARGIN_MS,
   PTY_CONTROLLER_LIST_TIMEOUT_MS
 } from './pty-controller-inventory-budget'
+import { getLocalPtyBackendId } from '../../../../shared/terminal/pty/lifecycle/pty-backend-id'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 
 function pruneOldestMapEntry<K, V>(map: Map<K, V>, maxEntries: number): void {
@@ -40,6 +41,10 @@ export abstract class OrcaRuntimeWithPtyControllerInventoryListing extends OrcaR
     connectionId: string | null | undefined,
     inventoryOptions: PtyControllerContract.PtyInventoryRefreshOptions | undefined
   ): Promise<PtyInventoryListing | null> {
+    const scopedRex = inventoryOptions?.localBackend === 'rex'
+    if (scopedRex && connectionId !== null) {
+      return null
+    }
     const controller = this.ptyController
     if (!controller?.listProcesses) {
       return null
@@ -53,6 +58,7 @@ export abstract class OrcaRuntimeWithPtyControllerInventoryListing extends OrcaR
     const listBudgetMs = listBudget()
     const providerListOpts = {
       deadlineMs: Date.now() + Math.max(1, listBudgetMs - PTY_CONTROLLER_LIST_PROVIDER_MARGIN_MS),
+      ...(scopedRex ? { localBackend: 'rex' as const } : {}),
       ...(inventoryOptions?.includeForegroundProcessEvidence === undefined
         ? {}
         : { includeForegroundProcessEvidence: inventoryOptions.includeForegroundProcessEvidence })
@@ -62,7 +68,13 @@ export abstract class OrcaRuntimeWithPtyControllerInventoryListing extends OrcaR
         ? controller.listProcessesWithHostScope(providerListOpts)
         : controller
             .listProcesses(connectionId === undefined ? undefined : providerKey, providerListOpts)
-            .then((listed) => ({ processes: listed, hostIds: [providerKey] }))
+            .then((listed) => ({
+              processes: scopedRex
+                ? listed.filter((pty) => getLocalPtyBackendId(pty.id) === 'rex')
+                : listed,
+              // A backend-only census must never certify host-wide absence.
+              hostIds: scopedRex ? [] : [providerKey]
+            }))
     if (connectionId === undefined) {
       this.latestAggregatePtyInventoryListing = { generation, processes, opts: providerListOpts }
     }
@@ -95,7 +107,7 @@ export abstract class OrcaRuntimeWithPtyControllerInventoryListing extends OrcaR
       return null
     }
     const stale = !isCurrent()
-    if (!stale && inventoryOptions?.supersedesPendingListings !== false) {
+    if (!stale && !scopedRex && inventoryOptions?.supersedesPendingListings !== false) {
       if (connectionId === undefined) {
         this.ptyControllerAggregateInventoryGeneration = generation
       } else {

@@ -10,4 +10,7 @@ export type LocalPtyLifecycleProvider = Pick<
   | 'supportsAgentSessionClaims'
   | 'supportsAgentSessionCreateOperations'
 > &
-  PtyProcessInspectionProvider
+  PtyProcessInspectionProvider & {
+    /** Independently sweep owners; aggregate absence proofs still require every owner. */
+    inventoryOwners?: () => readonly LocalPtyLifecycleProvider[]
+  }

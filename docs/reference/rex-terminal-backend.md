@@ -50,6 +50,10 @@ If an error persists after quitting and reopening Orca, inspect the original ser
 
 Configured zsh profiles with explicit empty arguments or ordinary short interactive/login flags remain eligible for Rex. Other explicitly configured shell argument profiles retain the standard backend before a fresh identity is minted. Saved Rex identities retain their original backend.
 
+Workspace-removal sweeps query and stop each local owner independently. An unanswered Rex census cannot suppress standard-owned stop attempts, and a proof-requiring removal still refuses an incomplete census. Ordinary folder removal retains its best-effort semantics.
+
+Main-owned startup placement can discover live Rex sessions even without a standard daemon. That Rex-only census supplies positive observations, not host-wide absence proof; a saved Rex pane with no verified observation is not marked sleeping by the no-daemon pass. Legacy orchestration-worker recovery remains tied to the standard daemon because Rex does not own agent claims.
+
 ## Native dispatch regression probes
 
 With Rex preview.25, the verified Ghostty 1.0.2 small WASM, Python 3, and the current Electron main workers built in `out/main`, run from the repository root:

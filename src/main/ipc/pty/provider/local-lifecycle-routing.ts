@@ -10,6 +10,7 @@ export function createLocalLifecycleProvider(
 ): LocalPtyLifecycleProvider {
   const owner = (id: string): LocalPtyLifecycleProvider => selectLocalPtyBackend(id, standard, rex)
   return {
+    ...(rex ? { inventoryOwners: () => [standard, rex] } : {}),
     async listProcesses(opts) {
       const ids = opts?.ptyIds
       if (ids) {

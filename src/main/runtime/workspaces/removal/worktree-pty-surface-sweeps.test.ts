@@ -1,0 +1,72 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createLocalLifecycleProvider } from '../../../ipc/pty/provider/local-lifecycle-routing'
+import { sweepProviderByPrefix } from './worktree-pty-surface-sweeps'
+import type { LocalPtyLifecycleProvider } from '../../../providers/pty/local-lifecycle-provider'
+
+const worktreeId = 'repo::/fixture'
+const standardId = worktreeId.concat('@@standard')
+const rexId = worktreeId.concat('@@rex-fixture')
+function owner(id: string): LocalPtyLifecycleProvider {
+  return {
+    listProcesses: vi.fn(async () => [{ id, cwd: '/fixture', title: '', worktreeId }]),
+    shutdown: vi.fn(async () => {}),
+    getForegroundProcess: async () => null,
+    hasChildProcesses: async () => false
+  }
+}
+
+describe('independent local backend teardown', () => {
+  const now = 1_800_000_000_000
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now }))
+  afterEach(() => vi.useRealTimers())
+
+  it('stops the standard owner without waiting for a stalled Rex inventory', async () => {
+    const standard = owner(standardId)
+    const rex = owner(rexId)
+    const pending = Promise.withResolvers<never>()
+    vi.mocked(rex.listProcesses).mockReturnValue(pending.promise)
+    const routed = createLocalLifecycleProvider(standard, rex)
+    const stopped = vi.fn()
+    const sweep = sweepProviderByPrefix(
+      worktreeId,
+      routed,
+      now + 10000,
+      async (_id, stop) => {
+        const success = await stop()
+        return { stopped: success, owner: success }
+      },
+      stopped
+    )
+    try {
+      await vi.waitFor(() => expect(stopped).toHaveBeenCalledWith(standardId))
+      expect(standard.shutdown).toHaveBeenCalledOnce()
+      expect(rex.shutdown).not.toHaveBeenCalled()
+    } finally {
+      pending.reject(new Error('Rex unavailable'))
+      await expect(sweep).resolves.toBe(1)
+    }
+  })
+
+  it('still refuses proof-requiring removal after stopping the responding owner', async () => {
+    const standard = owner(standardId)
+    const rex = owner(rexId)
+    vi.mocked(rex.listProcesses).mockRejectedValue(new Error('Rex unavailable'))
+    const routed = createLocalLifecycleProvider(standard, rex)
+    await expect(routed.listProcesses()).rejects.toThrow('Rex unavailable')
+    await expect(
+      sweepProviderByPrefix(
+        worktreeId,
+        routed,
+        now + 10000,
+        async (_id, stop) => {
+          const success = await stop()
+          return { stopped: success, owner: success }
+        },
+        undefined,
+        true
+      )
+    ).rejects.toThrow('Rex unavailable')
+    expect(standard.shutdown).toHaveBeenCalledOnce()
+    expect(rex.shutdown).not.toHaveBeenCalled()
+  })
+})
