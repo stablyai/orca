@@ -74,46 +74,27 @@ export function useWorkerDockMorph({
     }
     const element = card.current
     const settle = () => setPhase('idle')
-    // A fold ends at FOLD_MS, unless its width is still moving: that transition starts a frame or
-    // more after the commit (later again when a label change re-aims it), and releasing the width
-    // short of its end eased through the rest a second time. A fold whose width never transitions
-    // (an unchanged width, a hidden window drawing no frames) still ends at FOLD_MS.
-    let moving = false
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const wait = (ms: number, done: () => void) => {
-      clearTimeout(timer)
-      timer = setTimeout(done, ms)
-    }
-    const ownWidth = (event: TransitionEvent) =>
-      event.target === element && event.propertyName === 'width'
-    const run = (event: TransitionEvent) => {
-      moving ||= ownWidth(event)
-    }
-    const stop = (event: TransitionEvent) => {
-      if (ownWidth(event)) {
-        moving = false
-      }
-    }
-    const landed = (event: TransitionEvent) => ownWidth(event) && settle()
-    const folding = phase === 'folding' && !reduced
-    if (folding) {
-      element?.addEventListener('transitionrun', run)
-      element?.addEventListener('transitioncancel', stop)
-      element?.addEventListener('transitionend', landed)
-    }
+    // A fold ends at FOLD_MS unless its width is still moving: that transition starts a frame or
+    // more after the commit (later when a label change re-aims it), and releasing the width short of
+    // its end eased through the rest again. Then its end settles it, within a fixed cap, so a count
+    // that keeps changing cannot hold the fold open (the cap also covers a window hidden mid-fold).
+    const landed = (event: TransitionEvent) =>
+      event.target === element && event.propertyName === 'width' && settle()
     // Reduced motion folds and opens at once, so nothing waits on a motion that does not run.
-    wait(reduced ? 0 : phase === 'entering' ? ENTER_MS : FOLD_MS, () =>
-      // Still moving: its end settles it. The cap is fixed, so a count that keeps changing (each
-      // change re-aims the width) cannot hold the fold open; it also covers a window hidden mid-fold.
-      moving ? wait(FOLD_MS * 2, settle) : settle()
+    let timer = setTimeout(
+      () => {
+        if (phase !== 'folding' || !element || !widthMoving(element)) {
+          settle()
+          return
+        }
+        element.addEventListener('transitionend', landed)
+        timer = setTimeout(settle, FOLD_MS * 2)
+      },
+      reduced ? 0 : phase === 'entering' ? ENTER_MS : FOLD_MS
     )
     return () => {
       clearTimeout(timer)
-      if (folding) {
-        element?.removeEventListener('transitionrun', run)
-        element?.removeEventListener('transitioncancel', stop)
-        element?.removeEventListener('transitionend', landed)
-      }
+      element?.removeEventListener('transitionend', landed)
     }
   }, [card, phase, reduced])
   const mounted = expanded || current === 'folding'
@@ -157,6 +138,16 @@ export function useWorkerDockMorph({
     if (expanded && !reversed && width.current) {
       jump(element, width.current)
     }
+    // A fold that landed hands its measured width back to `fit-content` at once: transitioned, the
+    // same width interpolates through a frame a fraction of a pixel short, enough to truncate the
+    // chip's text. One still moving (cut off by the fold's cap) eases on.
+    if (!expanded && !widthMoving(element)) {
+      holdWidth(element)
+      element.style.removeProperty('width')
+      forceLayoutReflow(element)
+      element.style.removeProperty('transition-property')
+      return
+    }
     element.style.removeProperty('width')
   }, [card, expanded, folding, reversed])
   return { mounted, entering: expanded && current === 'entering' }
@@ -166,6 +157,18 @@ export function useWorkerDockMorph({
  *  (the card budget) and the shadow, changed in the same commit, still ease. */
 function holdWidth(element: HTMLElement): void {
   element.style.setProperty('transition-property', 'translate, box-shadow')
+}
+
+function widthMoving(element: HTMLElement): boolean {
+  return (
+    typeof element.getAnimations === 'function' &&
+    element
+      .getAnimations()
+      .some(
+        (animation) =>
+          animation instanceof CSSTransition && animation.transitionProperty === 'width'
+      )
+  )
 }
 
 /** Sets the card's width at once, as the start of the transition that follows. */
