@@ -86,9 +86,10 @@ export function createZcodeModelCatalogProbe(
         signal?.throwIfAborted()
         // Frames can arrive before the spawn promise settles and while the key store is still
         // being read, so asks buffer here and replay in order once answering can start; a
-        // dropped readiness ask would leave the backend waiting forever.
+        // dropped readiness ask would leave the backend waiting forever. `answerProbeAsk`
+        // returns nothing, so the phase is explicit rather than read off a call's result.
         const earlyAsks: ZcodeAppServerServerRequest[] = []
-        let asks: ((request: ZcodeAppServerServerRequest) => void) | null = null
+        let answer: ((request: ZcodeAppServerServerRequest) => void) | null = null
         let declaredModels: readonly { providerId: string; modelId: string }[] = []
         const connection = await spawnZcodeAppServerConnection(
           {
@@ -101,15 +102,15 @@ export function createZcodeModelCatalogProbe(
             envToDelete: zcodeDesktopEnvKeys(environment, launch.env)
           },
           {
-            onServerRequest: (request) => asks?.(request) ?? earlyAsks.push(request)
+            onServerRequest: (request) => (answer ? answer(request) : earlyAsks.push(request))
           }
         )
-        const chatCredentials = await deps.resolveChatCredentials()
-        asks = (request) => answerProbeAsk(connection, request, chatCredentials)
-        for (const request of earlyAsks.splice(0)) {
-          asks(request)
-        }
         try {
+          const chatCredentials = await deps.resolveChatCredentials()
+          answer = (request) => answerProbeAsk(connection, request, chatCredentials)
+          for (const request of earlyAsks.splice(0)) {
+            answer(request)
+          }
           signal?.throwIfAborted()
           // The backend accepts nothing until its storage boots, which it announces no other way
           // than accepting a session: retry the handshake inside the run's own budget instead of

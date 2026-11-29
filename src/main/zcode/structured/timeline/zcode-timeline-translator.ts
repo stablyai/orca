@@ -72,12 +72,13 @@ export class ZcodeTimelineTranslator {
   }
 
   /** Journals a goal change Orca itself made (pause/resume/clear); zcode emits no event for one. */
-  goalChange(
+  /** Journals a goal change Orca itself made; zcode announces none, so the change is the row. */
+  goalChange = (
     change: { kind: 'status'; status: 'active' | 'paused' } | { kind: 'clear' },
-    at: number
-  ): ProviderTimelineEvent[] {
-    return this.goals.changeEvents(this.providerSessionId, change, at)
-  }
+    at: number,
+    confirmed?: { goal: Record<string, unknown> | null }
+  ): ProviderTimelineEvent[] =>
+    this.goals.changeEvents(this.providerSessionId, change, at, confirmed)
 
   /** The provider input message id a settled send's turn anchored on, for its rewind identity. */
   inputMessageIdOf(turnKey: string | null): string | null {

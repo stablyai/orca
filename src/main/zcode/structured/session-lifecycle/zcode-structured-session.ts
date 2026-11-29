@@ -229,12 +229,13 @@ export class ZcodeStructuredSession {
 
   /** Journals a goal change Orca itself made; zcode announces none, so the adapter records it. */
   recordGoalChange(
-    change: { kind: 'status'; status: 'active' | 'paused' } | { kind: 'clear' }
+    change: { kind: 'status'; status: 'active' | 'paused' } | { kind: 'clear' },
+    confirmed?: { goal: Record<string, unknown> | null }
   ): void {
     this.whenLane(() => {
       const lane = this.lane
       if (lane) {
-        lane.apply(lane.translator.goalChange(change, this.deps.now()))
+        lane.apply(lane.translator.goalChange(change, this.deps.now(), confirmed))
       }
     })
   }

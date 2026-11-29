@@ -25,29 +25,39 @@ export function zcodeGoalSetEvents(
   if (!objective) {
     return []
   }
-  return [
-    {
-      type: 'item.open',
-      item: `${providerSessionId}:goal:${at}`,
-      body: {
-        kind: 'status',
-        text: `Goal set: ${objective}`,
-        threadGoal: {
-          state: 'set',
-          goal: {
-            objective,
-            status: 'active',
-            tokenBudget: null,
-            tokensUsed: 0,
-            timeUsedSeconds: 0,
-            createdAt: at,
-            updatedAt: at
-          }
+  return [goalRow(providerSessionId, objective, 'active', { createdAt: at, updatedAt: at }, at)]
+}
+
+/** The typed goal row a confirmed or inferred state journals. */
+function goalRow(
+  providerSessionId: string,
+  objective: string,
+  status: 'active' | 'paused',
+  counters: Record<string, unknown>,
+  at: number
+): ProviderTimelineEvent {
+  return {
+    type: 'item.open',
+    item: `${providerSessionId}:goal:${at}`,
+    body: {
+      kind: 'status',
+      text: `Goal ${status === 'paused' ? 'paused' : 'set'}: ${objective}`,
+      threadGoal: {
+        state: 'set',
+        goal: {
+          objective,
+          status,
+          tokenBudget: typeof counters.tokenBudget === 'number' ? counters.tokenBudget : null,
+          tokensUsed: typeof counters.tokensUsed === 'number' ? counters.tokensUsed : 0,
+          timeUsedSeconds:
+            typeof counters.timeUsedSeconds === 'number' ? counters.timeUsedSeconds : 0,
+          createdAt: typeof counters.createdAt === 'number' ? counters.createdAt : at,
+          updatedAt: typeof counters.updatedAt === 'number' ? counters.updatedAt : at
         }
-      },
-      join: { thread: providerSessionId }
-    }
-  ]
+      }
+    },
+    join: { thread: providerSessionId }
+  }
 }
 
 /** The goal facts the last journaled goal row established; a clear leaves nothing to carry. */
@@ -124,18 +134,47 @@ export class ZcodeGoalTracker {
     }
   }
 
-  /** Events for a change Orca itself made; clears the tracked goal on a clear. */
+  /** Events for a change Orca itself made; clears the tracked goal on a clear. When the provider
+   *  confirmed a snapshot, its objective/status/counters journal instead of the inferred ones. */
   changeEvents(
     providerSessionId: string,
     change: { kind: 'status'; status: 'active' | 'paused' } | { kind: 'clear' },
-    at: number
+    at: number,
+    confirmed?: { goal: Record<string, unknown> | null }
   ): ProviderTimelineEvent[] {
+    const confirmedGoal = confirmed?.goal ?? null
+    if (confirmedGoal !== null) {
+      const objective = readGoalObjective(confirmedGoal)
+      if (!objective) {
+        return []
+      }
+      const status = readGoalStatus(confirmedGoal) ?? statusOfChange(change)
+      this.lastGoal = {
+        objective,
+        createdAt: typeof confirmedGoal.createdAt === 'number' ? confirmedGoal.createdAt : at
+      }
+      return [
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readRecord already narrowed this to a record.
+        goalRow(providerSessionId, objective, status, confirmedGoal as Record<string, unknown>, at)
+      ]
+    }
     const events = zcodeGoalChangeEvents(providerSessionId, change, this.lastGoal, at)
     if (change.kind === 'clear') {
       this.lastGoal = null
     }
     return events
   }
+}
+
+function statusOfChange(
+  change: { kind: 'status'; status: 'active' | 'paused' } | { kind: 'clear' }
+): 'active' | 'paused' {
+  return change.kind === 'status' && change.status === 'paused' ? 'paused' : 'active'
+}
+
+function readGoalStatus(goal: Record<string, unknown>): 'active' | 'paused' | null {
+  const value = goal.status
+  return value === 'active' || value === 'paused' ? value : null
 }
 
 export function readGoalObjective(payload: unknown): string | null {

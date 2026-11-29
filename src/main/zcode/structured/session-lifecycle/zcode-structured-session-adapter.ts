@@ -181,7 +181,7 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentSessionAdap
     })
     // zcode announces pause/resume/clear to nobody; the confirmed change is what the chat reads.
     if (result.ok && input.change.kind !== 'set') {
-      session.recordGoalChange(input.change)
+      session.recordGoalChange(input.change, result.target)
     }
     return result
   }
