@@ -18,7 +18,7 @@ import { restorableEditorFile } from './editor-tab-layout-owner'
 import { layoutEditorViewOfOpenFile } from './open-file-layout-view'
 import { layoutFrameWorkspace } from '@/runtime/workspace-layout/frames/layout-frame-workspaces'
 import { editorTabFile } from '../../../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
-import { stableJson } from '../../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
+import { sameJson } from '../../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import {
   publishEditorFile,
   publishEditorView
@@ -162,10 +162,8 @@ function frameHoldsEditorContent(
   }
   const record = content.file && editorTabFile(workspace, tab.entityId)
   return (
-    (!content.view ||
-      stableJson(shown.editorView ?? null) === stableJson(publishEditorView(content.view))) &&
-    (!content.file ||
-      (record !== undefined && stableJson(record) === stableJson(publishEditorFile(content.file))))
+    (!content.view || sameJson(shown.editorView ?? null, publishEditorView(content.view))) &&
+    (!content.file || (record !== undefined && sameJson(record, publishEditorFile(content.file))))
   )
 }
 

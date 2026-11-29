@@ -1,10 +1,15 @@
 // Accumulate per-record changes until flush. Bindings/live titles apply alone; other records require a workspace build.
 
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
-import { stableJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
-import type { WorkspaceLayoutRecordsFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import {
+  sameJson,
+  sameJsonExcluding
+} from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type {
-  PublishedPane,
+  WorkspaceLayoutChangeFrame,
+  WorkspaceLayoutRecordsFrame
+} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type {
   PublishedTab,
   PublishedWorkspaceLayout
 } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
@@ -33,22 +38,22 @@ export function pendingWorkspaceChanges(
   return changes
 }
 
-/** A pane tree without its panes' live titles or bindings. */
-function unboundPaneTreeJson(
-  tree: Pick<PublishedPaneTree, 'root' | 'chatLeafId' | 'panes'>
-): string {
-  return stableJson({
-    root: tree.root,
-    chatLeafId: tree.chatLeafId,
-    panes: tree.panes.map(
-      ({
-        liveTitle: _liveTitle,
-        ptyId: _ptyId,
-        ptyGeneration: _ptyGeneration,
-        ...pane
-      }: PublishedPane) => pane
-    )
-  })
+const LIVE_PANE_FIELDS = new Set(['liveTitle', 'ptyId', 'ptyGeneration'])
+
+/** Whether two pane trees match outside their panes' live titles and bindings. */
+function sameUnboundPaneTree(
+  a: Pick<PublishedPaneTree, 'root' | 'chatLeafId' | 'panes'>,
+  b: Pick<PublishedPaneTree, 'root' | 'chatLeafId' | 'panes'>
+): boolean {
+  if (a === b) {
+    return true
+  }
+  return (
+    a.chatLeafId === b.chatLeafId &&
+    a.panes.length === b.panes.length &&
+    sameJson(a.root, b.root) &&
+    a.panes.every((pane, index) => sameJsonExcluding(pane, b.panes[index], LIVE_PANE_FIELDS))
+  )
 }
 
 function tabOwningLeaf(
@@ -81,7 +86,7 @@ function notePendingRecordChange(
   }
   for (const tree of change.paneTrees?.set ?? []) {
     const shown = before.tabs.find((tab) => tab.id === tree.tabId)
-    if (!shown?.terminal || unboundPaneTreeJson(shown.terminal) !== unboundPaneTreeJson(tree)) {
+    if (!shown?.terminal || !sameUnboundPaneTree(shown.terminal, tree)) {
       pending.rebuild = true
     } else if (!pending.titled.has(shown.entityId)) {
       pending.titled.set(shown.entityId, shown)
@@ -121,5 +126,65 @@ export function notePendingRecordsFrame(
         change
       )
     }
+  }
+}
+
+export function syncUnshownKeys(
+  cache: WorkspaceLayoutCache,
+  shown: Set<string>,
+  unshown: Set<string>
+): void {
+  unshown.clear()
+  for (const key of shown) {
+    if (!(key in cache)) {
+      shown.delete(key)
+    }
+  }
+  for (const key in cache) {
+    if (!shown.has(key)) {
+      unshown.add(key)
+    }
+  }
+}
+
+/** Update `shown`, `unshown`, and `pending` for a frame against the cache copy it applied to. */
+export function noteWorkspaceLayoutFrame(
+  pending: Map<string, PendingWorkspaceChanges>,
+  shown: Set<string>,
+  unshown: Set<string>,
+  before: WorkspaceLayoutCache,
+  after: WorkspaceLayoutCache,
+  frame: WorkspaceLayoutChangeFrame,
+  snapshotReceived: boolean
+): void {
+  switch (frame.type) {
+    case 'snapshot':
+      if (snapshotReceived) {
+        shown.clear()
+      }
+      syncUnshownKeys(after, shown, unshown)
+      return
+    case 'workspace':
+      shown.delete(frame.key)
+      unshown.add(frame.key)
+      return
+    case 'removed':
+      shown.delete(frame.key)
+      unshown.delete(frame.key)
+      pending.delete(frame.key)
+      return
+    case 'records':
+      notePendingRecordsFrame(pending, shown, before, after, frame)
+      for (const change of frame.workspaces) {
+        if (change.key in after) {
+          if (!shown.has(change.key)) {
+            unshown.add(change.key)
+          }
+        } else {
+          shown.delete(change.key)
+          unshown.delete(change.key)
+          pending.delete(change.key)
+        }
+      }
   }
 }
