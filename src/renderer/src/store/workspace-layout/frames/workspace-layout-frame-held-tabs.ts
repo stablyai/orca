@@ -50,10 +50,16 @@ function asDrawn<T>(
     return built
   }
   const builtIds = new Set((built ?? []).map(idOf))
+  // Keep held records in their drawn order so intermediate reorder frames do not churn slice arrays.
+  const keptDrawnInOrder = [...drawn.values()].filter((record) => builtIds.has(idOf(record)))
+  let keptIndex = 0
   const records = [
     ...(built ?? []).flatMap((record) => {
       const id = idOf(record)
-      return heldIds.has(id) ? (drawn.has(id) ? [drawn.get(id)!] : []) : [record]
+      if (!heldIds.has(id)) {
+        return [record]
+      }
+      return drawn.has(id) ? [keptDrawnInOrder[keptIndex++]!] : []
     }),
     ...[...drawn.values()].filter((record) => !builtIds.has(idOf(record)))
   ]
