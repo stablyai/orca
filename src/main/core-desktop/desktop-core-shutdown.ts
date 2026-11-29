@@ -9,7 +9,7 @@ import * as daemon from '../daemon/providers/lifecycle/daemon-provider-state'
 import { beginSshShutdown } from '../ipc/ssh/ssh-shutdown-drain'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { botToolRelay } from '../bots/tool-relay/bot-tool-relay'
-import { wslHookRelayManager } from '../agent-hooks/wsl-relay/wsl-hook-relay-manager'
+import { disposeLoadedWslHookRelays } from '../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
 import { stopStructuredAgentSessionRuntime } from '../runtime/agent-session/installation/structured-agent-session-runtime'
 import { setStructuredAgentSessionTeardownTrigger } from '../runtime/agent-session/installation/structured-agent-session-runtime-teardown'
 import {
@@ -151,7 +151,7 @@ export function beginDesktopCoreShutdown(
   botToolRelay.close()
   const grokHookCleanup = cleanUpGrokHooksOnWindows()
   // Dispose relay timers and wsl.exe children explicitly rather than rely on pipe teardown.
-  wslHookRelayManager.disposeAll()
+  disposeLoadedWslHookRelays()
   // A closed WSL-host channel still in its EOF grace must not outlive the app.
   killWslChannelsInCloseGrace()
   const statsFlush = core.stats?.flushAsync() ?? Promise.resolve()
