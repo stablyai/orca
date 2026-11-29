@@ -236,6 +236,33 @@ describe('tab.moveToSplit*', () => {
     }
   )
 
+  it('stops a claimed chord before the focused editor handles it too', () => {
+    seed(['a', 'b'])
+    const listener = (event: KeyboardEvent): void =>
+      handleTerminalWorkspaceKeyDown(event, boundController, 'darwin')
+    const editor = document.createElement('div')
+    const editorKeyDown = vi.fn()
+    editor.addEventListener('keydown', editorKeyDown)
+    document.body.append(editor)
+    window.addEventListener('keydown', listener, true)
+    const { key, code, metaKey, altKey, shiftKey } = chord('down')
+    editor.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key,
+        code,
+        metaKey,
+        altKey,
+        shiftKey,
+        bubbles: true,
+        cancelable: true
+      })
+    )
+    window.removeEventListener('keydown', listener, true)
+    editor.remove()
+    expect(dropUnifiedTab).toHaveBeenCalledTimes(1)
+    expect(editorKeyDown).not.toHaveBeenCalled()
+  })
+
   it('lets the chord fall through when the active tab is alone in its group', () => {
     seed(['a'])
     expect(press('down').defaultPrevented).toBe(false)

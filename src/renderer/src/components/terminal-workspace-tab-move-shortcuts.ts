@@ -44,7 +44,10 @@ export function handleTerminalWorkspaceTabMoveShortcut({
       floatingPanelOwned: floatingWorkspaceFocused
     })
   ) {
+    // Same claim as the tab-switch chords: Monaco ignores defaultPrevented and would also run the chord.
     event.preventDefault()
+    event.stopPropagation()
+    event.stopImmediatePropagation()
     notifyTerminalCapture(split.id)
   }
 }
