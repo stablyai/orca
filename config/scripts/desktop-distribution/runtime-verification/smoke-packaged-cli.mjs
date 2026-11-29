@@ -49,27 +49,18 @@ try {
       timeout: 30_000
     })
 
-  const [
-    ,
-    listResult,
-    orcaCliResult,
-    orcaComputerUseResult,
-    computerUseResult,
-    installResult,
-    updateResult
-  ] = await Promise.all([
-    run(['--help']),
-    run(['skills', 'list', '--json']),
-    run(['skills', 'get', 'kairo-cli']),
-    run(['skills', 'get', 'kairo-computer-use']),
-    run(['skills', 'get', 'computer-use']),
-    run(['skills', 'install', '--skill', 'kairo-cli', '--agent', 'codex', '--dry-run', '--json']),
-    run(['skills', 'update', '--skill', 'kairo-cli', '--dry-run', '--json'])
-  ])
+  const [, listResult, cliResult, computerUseResult, installResult, updateResult] =
+    await Promise.all([
+      run(['--help']),
+      run(['skills', 'list', '--json']),
+      run(['skills', 'get', 'kairo-cli']),
+      run(['skills', 'get', 'kairo-computer-use']),
+      run(['skills', 'install', '--skill', 'kairo-cli', '--agent', 'codex', '--dry-run', '--json']),
+      run(['skills', 'update', '--skill', 'kairo-cli', '--dry-run', '--json'])
+    ])
   const list = JSON.parse(listResult.stdout)
   assert(list.topics.some((topic) => topic.name === 'kairo-cli'))
-  assert.match(orcaCliResult.stdout, /name: kairo-cli/)
-  assert.match(orcaComputerUseResult.stdout, /name: kairo-computer-use/)
+  assert.match(cliResult.stdout, /name: kairo-cli/)
   assert.match(computerUseResult.stdout, /name: kairo-computer-use/)
   const install = JSON.parse(installResult.stdout)
   const update = JSON.parse(updateResult.stdout)

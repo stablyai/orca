@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
 import { describe, expect, it } from 'vitest'
-import { BUNDLED_SKILL_GUIDES } from '../../../cli/skills/bundled-skill-guides'
 import { BUNDLED_SKILL_SOURCES } from './bundled-skill-sources'
 
 const REPO_ROOT = new URL('../../../../', import.meta.url)
@@ -48,11 +47,9 @@ describe('generated bundled skill metadata', () => {
       skills: Record<string, string[]>
     }
     const sourceNames = BUNDLED_SKILL_SOURCES.map((source) => source.name).sort()
-    const guideNames = BUNDLED_SKILL_GUIDES.map((guide) => guide.name).sort()
     const manifestNames = manifest.skills.map((skill) => skill.name).sort()
 
     expect(sourceNames).toEqual(manifestNames)
-    expect(sourceNames).toEqual(guideNames)
     expect(Object.keys(ledger.skills).sort()).toEqual(sourceNames)
     expect(sourceNames.every((name) => name.startsWith('kairo-'))).toBe(true)
     expect(await directories(new URL('skills/', REPO_ROOT))).toEqual(sourceNames)
@@ -68,9 +65,6 @@ describe('generated bundled skill metadata', () => {
       expect(source.releasedDigests.some((digest) => ORCA_RELEASE_DIGESTS.includes(digest))).toBe(
         false
       )
-    }
-    for (const guide of BUNDLED_SKILL_GUIDES) {
-      expect(guide.aliases).toEqual([])
     }
   })
 
