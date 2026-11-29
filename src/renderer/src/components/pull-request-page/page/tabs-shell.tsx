@@ -170,7 +170,8 @@ export function PullRequestPageTabs({
           />
         </TabsContent>
 
-        <TabsContent value="checks" className="mt-0">
+        {/* Why: stay mounted so a Fix checks launch keeps its setup/fallback dialog when the user switches tabs. */}
+        <TabsContent value="checks" forceMount className="mt-0 data-[state=inactive]:hidden">
           <ChecksTab
             item={workItem}
             repoPath={repoPath}

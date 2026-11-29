@@ -114,10 +114,13 @@ function seedGitHub(scenario: Scenario): () => void {
           return [name, () => Promise.resolve(item)]
         }
         if (name === 'setPRFileViewed') {
-          // Why: one file's write fails so the fixture shows the rollback path next to the folding path.
+          // Why: one file's write fails, and every write takes a moment, so in-flight states can be exercised.
           return [
             name,
-            (args: { path: string }) => Promise.resolve(args.path !== FAILING_VIEWED_PATH)
+            (args: { path: string }) =>
+              new Promise((resolve) =>
+                setTimeout(() => resolve(args.path !== FAILING_VIEWED_PATH), 400)
+              )
           ]
         }
         if (name === 'prFileContents') {
@@ -211,6 +214,7 @@ export const longWide = at(900, scenarios.long)
 export const longNarrow = at(420, scenarios.long)
 export const draftNarrow = at(420, scenarios.draft)
 export const failingWide = at(900, scenarios.failing)
+export const failingNarrow = at(420, scenarios.failing)
 export const conflictWide = at(900, scenarios.conflict)
 export const noLocalRepoWide = at(900, scenarios.open, 'files', null)
 export const mergedWide = at(900, scenarios.merged)

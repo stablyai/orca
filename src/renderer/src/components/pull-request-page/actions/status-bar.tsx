@@ -135,12 +135,12 @@ export function PRStatusBar({
             </Button>
           ) : null}
           <DropdownMenu modal={false}>
-            <ButtonGroup>
+            <ButtonGroup className="min-w-0">
               <Button
                 type="button"
                 variant={mergeVariant}
                 size="toolbar"
-                className="min-w-0"
+                className="min-w-0 shrink"
                 disabled={primaryDisabled}
                 onClick={() =>
                   autoMerge
@@ -230,7 +230,7 @@ export function PRStatusBar({
         </span>
       ) : null}
       <span className="min-w-0 flex-1" />
-      <div className="flex shrink-0 items-center gap-2">{trailing}</div>
+      <div className="flex min-w-0 items-center justify-end gap-2">{trailing}</div>
     </div>
   )
 }

@@ -35,7 +35,7 @@ import { githubRepoIdentityKey } from '../../../../../shared/github/repositories
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { prFilesDiffScrollTopCache, prFilesDiffViewStateCache } from '../cache/files-diff-view'
 import { PRFilesDiffToolbar } from './toolbar'
-import { usePRViewedToggleRenderer } from './viewed-toggle'
+import { usePRViewedFold } from './viewed-toggle'
 import { addPullRequestLineComment } from './line-comment'
 import { usePRFileSectionLoader } from './section-loader'
 import { usePRFilesDiffViewPersistence } from './view-restore'
@@ -184,23 +184,37 @@ export function PRFilesCombinedDiffViewer({
     )
   }, [entries, entrySignature, setActiveTreeSectionKey, setSectionHeights, viewStateKey])
 
-  const { loadSection, retrySection, toggleSection, setAllSectionsCollapsed } =
-    usePRFileSectionLoader({
-      sectionsRef,
-      loadedIndicesRef,
-      loadingIndicesRef,
-      generationRef,
-      fileByPath,
-      repoPath,
-      repoId,
-      sourceContext,
-      prNumber,
-      prRepo,
-      headSha,
-      baseSha,
-      setSections,
-      setSectionHeights
-    })
+  const {
+    loadSection,
+    retrySection,
+    toggleSection: toggleLoadedSection,
+    setAllSectionsCollapsed: setAllLoadedSectionsCollapsed
+  } = usePRFileSectionLoader({
+    sectionsRef,
+    loadedIndicesRef,
+    loadingIndicesRef,
+    generationRef,
+    fileByPath,
+    repoPath,
+    repoId,
+    sourceContext,
+    prNumber,
+    prRepo,
+    headSha,
+    baseSha,
+    setSections,
+    setSectionHeights
+  })
+  const { renderViewedCheckbox, toggleSection, setAllSectionsCollapsed } = usePRViewedFold({
+    fileByPath,
+    pendingViewedPaths,
+    onViewedChange,
+    sectionsRef,
+    generationRef,
+    toggleSection: toggleLoadedSection,
+    setAllSectionsCollapsed: setAllLoadedSectionsCollapsed,
+    scrollContainerRef
+  })
 
   const allSectionsCollapsed = sections.length > 0 && sections.every((section) => section.collapsed)
   const sectionIndexByKey = useCombinedDiffSectionIndexMap({ entrySignature, sections })
@@ -299,15 +313,6 @@ export function PRFilesCombinedDiffViewer({
       }),
     [headSha, onCommentAdded, prNumber, prRepo, repoId, repoPath, sourceContext]
   )
-
-  const renderViewedCheckbox = usePRViewedToggleRenderer({
-    fileByPath,
-    pendingViewedPaths,
-    onViewedChange,
-    sectionsRef,
-    toggleSection,
-    scrollContainerRef
-  })
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
