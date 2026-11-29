@@ -2209,6 +2209,8 @@ jobs:
 
       # Why: SignPath Foundation production certificates require manual review,
       # so the release job waits while the signing request is approved in UI.
+      # Why windows-inner-binaries-zip: github-actions-windows-installer only matches orca-windows-setup.exe
+      # and passes orca-windows-setup-arm64.exe through unsigned; windows-inner-binaries-zip signs every .exe in the zip.
       - name: Submit Windows installer signing request (x64 + ARM64)
         id: submit-signing-request
         if: steps.rerun-gate.outputs.run_signing == 'true' && steps.mac-signing-gate.outcome == 'success' && steps.upload-unsigned-windows-installer.outcome == 'success'
@@ -2218,7 +2220,7 @@ jobs:
           organization-id: c37aa192-a27a-4377-9c90-5d6c95912dc0
           project-slug: orca
           signing-policy-slug: release-signing
-          artifact-configuration-slug: github-actions-windows-installer
+          artifact-configuration-slug: windows-inner-binaries-zip
           github-artifact-id: ${{ steps.upload-unsigned-windows-installer.outputs.artifact-id }}
           wait-for-completion: false
 
