@@ -4,7 +4,10 @@ import { PanelsTopLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { FloatingTerminalIconContextMenu } from './FloatingTerminalIconContextMenu'
-import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import {
+  useFloatingWorkspaceShortcutLabel,
+  withShortcutHint
+} from '@/lib/keyboard/with-shortcut-hint'
 import { useAppStore } from '@/store/index'
 import { selectFloatingWorkspaceHasUnread } from '@/store/workspaces/floating/floating-workspace-unread-selector'
 import {
@@ -12,6 +15,7 @@ import {
   clampFloatingTerminalTriggerPosition,
   getDefaultFloatingTerminalTriggerCommittedPosition,
   getDefaultFloatingTerminalTriggerPosition,
+  keepFloatingTerminalTriggerClear,
   persistFloatingTerminalTriggerPosition,
   readPersistedFloatingTerminalTriggerPosition,
   resolveFloatingTerminalTriggerCommittedPosition,
@@ -21,6 +25,7 @@ import {
   type FloatingTerminalTriggerPosition,
   type FloatingTerminalTriggerPositionSource
 } from './floating-terminal-trigger-position'
+import { useFloatingTerminalTriggerKeepClearRects } from './floating-terminal-trigger-keep-clear'
 import { useTranslate } from '@/i18n/use-translate'
 
 const FLOATING_TERMINAL_TRIGGER_DRAG_THRESHOLD = 4
@@ -67,7 +72,7 @@ export function FloatingTerminalToggleButton({
   const t = useTranslate()
   // Memoized: subscribe so a language change still repaints its labels.
   useTranslation()
-  const shortcutLabel = useShortcutLabel('floatingTerminal.toggle')
+  const shortcutLabel = useFloatingWorkspaceShortcutLabel('floatingTerminal.toggle')
   // Read shared unread state so engaging with or closing a tab clears its minimized-panel attention dot.
   const hasFloatingUnread = useAppStore(selectFloatingWorkspaceHasUnread)
   const showAttentionDot = !open && hasFloatingUnread
@@ -82,6 +87,10 @@ export function FloatingTerminalToggleButton({
     initialPositionState.current.committedPosition
   )
   const [position, setPosition] = useState(initialPositionState.current.position)
+  const keepClear = useFloatingTerminalTriggerKeepClearRects()
+  const [dragging, setDragging] = useState(false)
+  // A drag follows the pointer; once dropped, the button shows, and saves, clear of the comment box.
+  const shown = dragging ? position : keepFloatingTerminalTriggerClear(position, keepClear)
   const dragRef = useRef<{
     pointerId: number
     startX: number
@@ -145,8 +154,8 @@ export function FloatingTerminalToggleButton({
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
-      left: position.left,
-      top: position.top,
+      left: shown.left,
+      top: shown.top,
       moved: false
     }
     event.currentTarget.setPointerCapture(event.pointerId)
@@ -162,7 +171,10 @@ export function FloatingTerminalToggleButton({
     if (!drag.moved && Math.hypot(dx, dy) < FLOATING_TERMINAL_TRIGGER_DRAG_THRESHOLD) {
       return
     }
-    drag.moved = true
+    if (!drag.moved) {
+      drag.moved = true
+      setDragging(true)
+    }
     previewPosition({
       left: drag.left + dx,
       top: drag.top + dy
@@ -176,9 +188,10 @@ export function FloatingTerminalToggleButton({
     }
     suppressClickRef.current = drag.moved
     if (drag.moved && stagedPositionRef.current) {
-      commitPosition(stagedPositionRef.current)
+      commitPosition(keepFloatingTerminalTriggerClear(stagedPositionRef.current, keepClear))
     }
     dragRef.current = null
+    setDragging(false)
   }
 
   const handleClick = (event: React.MouseEvent<HTMLButtonElement>): void => {
@@ -196,7 +209,7 @@ export function FloatingTerminalToggleButton({
       currentLocation="floating-button"
       // Keep the toggle above the panel so overlapping areas remain clickable.
       className="fixed z-[46]"
-      style={{ left: position.left, top: position.top }}
+      style={{ left: shown.left, top: shown.top }}
     >
       <Tooltip>
         <TooltipTrigger asChild>
@@ -242,10 +255,17 @@ export function FloatingTerminalToggleButton({
           </Button>
         </TooltipTrigger>
         <TooltipContent side="left" sideOffset={6}>
-          {t(
-            'auto.components.floating.terminal.FloatingTerminalToggleButton.bfe7809a70',
-            '{{value0}} floating workspace ({{value1}})',
-            { value0: open ? 'Minimize' : 'Show', value1: shortcutLabel }
+          {withShortcutHint(
+            open
+              ? t(
+                  'auto.components.floating.terminal.FloatingTerminalToggleButton.5785dd9148',
+                  'Minimize floating workspace'
+                )
+              : t(
+                  'auto.components.floating.terminal.FloatingTerminalToggleButton.3b04b065b5',
+                  'Show floating workspace'
+                ),
+            shortcutLabel
           )}
         </TooltipContent>
       </Tooltip>

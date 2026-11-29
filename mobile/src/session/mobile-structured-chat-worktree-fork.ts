@@ -9,14 +9,17 @@ import { translate } from '../i18n/mobile-i18n'
 import { triggerError } from '../platform/haptics/haptics'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import type { TuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent'
-import type { StructuredAgentSessionForkSource } from '../../../src/shared/agent-session/lifecycle/operations/structured-agent-session-create'
+import type {
+  StructuredAgentSessionFirstMessage,
+  StructuredAgentSessionForkSource
+} from '../../../src/shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { getRepoIdFromWorktreeId } from '../../../src/shared/worktree/id'
 import { slugifyForWorkspaceName } from '../../../src/shared/workspace/naming/workspace-name'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { sessionWorktreeRecordRead } from '../worktree/catalog/session-worktree-record-operations'
 import { createWorktreeWithNameRetry } from '../new-workspace/creation/worktree-create-retry'
 import type { WorktreeCreateIdempotencyProbe } from '../new-workspace/creation/worktree-create-idempotency-policy'
-import { createMobileStructuredAgentSession } from './native-chat/agent-session/mobile-structured-agent-session-launch'
+import { forkMobileStructuredAgentSession } from './native-chat/agent-session/mobile-structured-agent-session-launch'
 import { sessionTabCreateTerminal } from './tabs/mobile-session-tab-write-operations'
 import { randomV4Uuid } from '../platform/random-v4-uuid'
 
@@ -62,12 +65,24 @@ function askMobileSubagentTask(): Promise<string | null> {
 }
 
 /** The subagent's first message: its task, and the chat it reports back to. */
-function subagentFirstMessage(task: string, sourceSessionId: string, label: string): string {
+function subagentTaskText(task: string, sourceSessionId: string, label: string): string {
   if (!isOrcaSessionId(sourceSessionId)) {
     return task
   }
   const address = formatOrcaSessionAddress(sourceSessionId)
   return `${task}\n\nWork on this on your own. When you are done, report what you did and found to the chat you were forked from.\n${agentReferenceNote(label, address)}`
+}
+
+function subagentFirstMessage(
+  task: string,
+  sourceSessionId: string,
+  label: string
+): StructuredAgentSessionFirstMessage {
+  const text = subagentTaskText(task, sourceSessionId, label)
+  return {
+    clientMessageId: randomV4Uuid(),
+    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] }
+  }
 }
 
 /** Where the fork's new worktree branches from: the project's main branch, or the source's own branch. */
@@ -209,7 +224,7 @@ export async function forkMobileStructuredChatIntoWorktree(input: {
     }
     return
   }
-  const result = await createMobileStructuredAgentSession(
+  const result = await forkMobileStructuredAgentSession(
     client,
     created.worktreeId,
     input.agent,

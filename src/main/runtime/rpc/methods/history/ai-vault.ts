@@ -1,6 +1,7 @@
 import { copyTerminalChatForkCut } from '../../../../ai-vault/terminal-chat-fork-cut'
 import { prepareStructuredChatCliFork } from '../../../../ai-vault/structured-sessions/structured-chat-cli-fork'
 import { writeAiVaultSessionHandoffSnapshot } from '../../../../ai-vault/session-handoff-snapshot'
+import { prepareAiVaultSessionHandoffPrompts } from '../../../../ai-vault/session-handoff-prompt'
 import {
   AiVaultSearchRequestSchema,
   AiVaultSearchStatusRequestSchema,
@@ -12,6 +13,7 @@ import {
   sessionSearchServiceStatus
 } from '../../../../ai-vault-search/session-search-service-registry'
 import { defineMethod } from '../../core'
+import { AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY } from '../../../../../shared/ai-vault/contracts/ai-vault-runtime-capabilities'
 import { conditionalAiVaultListResult } from '../../../../ai-vault/listing/session-list-fingerprint'
 import { restampAiVaultListResult } from '../../../../ai-vault/listing/session-list-results'
 import { copyStructuredChatConversation } from '../../../../ai-vault/structured-sessions/structured-chat-conversation-copy'
@@ -25,7 +27,7 @@ import {
   searchWithStructuredOwners
 } from '../../../../ai-vault/structured-sessions/structured-session-ownership'
 import {
-  ensureStructuredAgentSessionHostUnlessRefused,
+  ensurePersistedStructuredAgentSessionHostUnlessRefused,
   tryEnsureStructuredAgentSessionHostForResume
 } from '../../../agent-session/installation/structured-agent-session-host-refusal'
 import {
@@ -36,6 +38,7 @@ import {
   AiVaultDeleteSessionParams,
   AiVaultListSessionsParams,
   AiVaultPrepareSessionHandoffParams,
+  AiVaultPrepareSessionHandoffPromptParams,
   AiVaultPrepareSessionResumeParams,
   AiVaultSessionTitlesParams
 } from '../../../../../shared/rpc-contract/ai-vault/ai-vault-params'
@@ -52,7 +55,10 @@ export const AI_VAULT_METHODS = [
       // A client that reads no structured sessions keeps the transcript hit, as before.
       return supportsStructuredAgentSessions(context)
         ? searchWithStructuredOwners(response, {
-            ensureHost: () => context.runtime.ensureStructuredAgentSessionHost(),
+            ensureHost: () =>
+              ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
+                context.runtime.ensureStructuredAgentSessionHost()
+              ),
             transport,
             opensChat: (agent) => clientOpensStructuredChatFromHistory(context, agent)
           })
@@ -99,7 +105,7 @@ export const AI_VAULT_METHODS = [
     permission: 'workspace',
     params: AiVaultListSessionsParams,
     handler: async (params, { runtime, clientKind, clientCapabilities, signal }) => {
-      await ensureStructuredAgentSessionHostUnlessRefused(() =>
+      await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
         runtime.ensureStructuredAgentSessionHost()
       )
       let result
@@ -123,8 +129,11 @@ export const AI_VAULT_METHODS = [
         throw new Error(describeAiVaultScanError(String(error)))
       }
       // Web clients have no parent retagging, so stamp sessions with the runtime host they addressed.
-      const projected = projectStructuredAiVaultSessions(result, (agent) =>
-        clientOpensStructuredChatFromHistory({ clientKind, clientCapabilities }, agent)
+      const projected = projectStructuredAiVaultSessions(
+        result,
+        (agent) => clientOpensStructuredChatFromHistory({ clientKind, clientCapabilities }, agent),
+        // Others keep a row per conversation: old Show more counts rows; plugin resume guards match by id.
+        clientCapabilities?.includes(AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY) === true
       )
       return conditionalAiVaultListResult(
         params.executionHostId
@@ -162,10 +171,13 @@ export const AI_VAULT_METHODS = [
         return cut
       }
       if (!isWslUncPath(args.filePath)) {
-        const ensureHost = () => runtime.ensureStructuredAgentSessionHost()
+        const ensureHost = () =>
+          ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
+            runtime.ensureStructuredAgentSessionHost()
+          )
         await (args.codexHome === null && !args.fork
           ? tryEnsureStructuredAgentSessionHostForResume(ensureHost)
-          : ensureStructuredAgentSessionHostUnlessRefused(ensureHost))
+          : ensureHost())
         assertLegacyAiVaultResumeAllowed(args)
       }
       return (
@@ -178,6 +190,12 @@ export const AI_VAULT_METHODS = [
     permission: 'workspace',
     params: AiVaultPrepareSessionHandoffParams,
     handler: (params) => writeAiVaultSessionHandoffSnapshot(params)
+  }),
+  defineMethod({
+    name: 'aiVault.prepareSessionHandoffPrompt',
+    permission: 'workspace',
+    params: AiVaultPrepareSessionHandoffPromptParams,
+    handler: (params) => prepareAiVaultSessionHandoffPrompts(params)
   }),
   defineMethod({
     name: 'aiVault.deleteSession',

@@ -1,36 +1,42 @@
 // @vitest-environment happy-dom
-
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { cleanup, render } from '@testing-library/react'
+import { afterEach, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import type { BotItemNoteView } from '../../../../../shared/bots/bot-item-note'
+import { NativeChatMentionNamesContext } from '../native-chat-markdown-mentions'
 import { NativeChatBotItemNoteRow } from './NativeChatBotItemNoteRow'
 
-const added = (uid: string, title: string) =>
-  ({ uid, number: 1, title, status: 'planned', event: 'made' }) as const
+afterEach(cleanup)
 
-function note(...entries: ReturnType<typeof added>[]): BotItemNoteView {
-  return { noteId: 'n1', by: 'bot', entries }
-}
+const ROOM = ['Maya']
 
-describe('a bot item line in chat', () => {
-  it('keeps its line, and the chip in it, when another item joins it mid-turn', () => {
-    const { rerender } = render(
-      <TooltipProvider>
-        <NativeChatBotItemNoteRow note={note(added('a', 'Share dialog'))} />
-      </TooltipProvider>
-    )
-    const chip = screen.getByRole('button', { name: 'Share dialog, Planned' })
-
-    rerender(
-      <TooltipProvider>
+it("draws the owner's item comment as chat draws their message: mention chips and Markdown", () => {
+  const { container } = render(
+    <TooltipProvider>
+      <NativeChatMentionNamesContext.Provider value={ROOM}>
         <NativeChatBotItemNoteRow
-          note={note(added('a', 'Share dialog'), added('b', 'Release notes'))}
+          note={{
+            noteId: 'n1',
+            by: 'owner',
+            entries: [
+              {
+                uid: 'item-1',
+                number: 1,
+                title: 'Share links',
+                status: 'working',
+                event: 'commented',
+                text: 'ask [Bot: Layout owner](bot:b-1) and @Maya about **the default**'
+              }
+            ]
+          }}
         />
-      </TooltipProvider>
-    )
-
-    expect(screen.getByRole('button', { name: 'Release notes, Planned' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Share dialog, Planned' })).toBe(chip)
-  })
+      </NativeChatMentionNamesContext.Provider>
+    </TooltipProvider>
+  )
+  const chips = [...container.querySelectorAll('[data-orca-mention]')].map(
+    (chip) => chip.textContent
+  )
+  expect(chips).toEqual(['@Layout owner', '@Maya'])
+  expect(container.querySelector('strong')?.textContent).toBe('the default')
+  expect(container.textContent).not.toContain('](bot:')
+  expect(container.textContent).not.toContain('**')
 })

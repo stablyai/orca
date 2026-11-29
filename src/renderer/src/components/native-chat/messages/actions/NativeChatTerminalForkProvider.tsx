@@ -1,4 +1,4 @@
-import { NativeChatForkContext, NativeChatForkSlotContext } from './native-chat-fork-context'
+import { NativeChatForkContext } from './native-chat-fork-context'
 import { NativeChatWorktreeForkDialogHost } from './NativeChatWorktreeForkDialog'
 import { useNativeChatWorktreeForkRequest } from './native-chat-worktree-fork-requests'
 import { useNativeChatTerminalFork } from './use-native-chat-terminal-fork'
@@ -34,22 +34,20 @@ export function NativeChatTerminalForkProvider({
   useNativeChatWorktreeForkRequest(terminalTabId, fork?.openWorktreeForkLatest)
   return (
     <NativeChatForkContext.Provider value={fork}>
-      <NativeChatForkSlotContext.Provider value={fork !== undefined}>
-        {children}
-        {fork && worktreeId ? (
-          <NativeChatWorktreeForkDialogHost
-            dialog={fork.worktreeForkDialog}
-            sourceWorktreeId={worktreeId}
-            agent="claude"
-            request={fork.request}
-            source={{
-              target: target ?? { kind: 'local' },
-              sessionId: sessionId ?? '',
-              label: agent
-            }}
-          />
-        ) : null}
-      </NativeChatForkSlotContext.Provider>
+      {children}
+      {fork && worktreeId ? (
+        <NativeChatWorktreeForkDialogHost
+          dialog={fork.worktreeForkDialog}
+          sourceWorktreeId={worktreeId}
+          agent="claude"
+          request={fork.request}
+          source={{
+            target: target ?? { kind: 'local' },
+            sessionId: sessionId ?? '',
+            label: agent
+          }}
+        />
+      ) : null}
     </NativeChatForkContext.Provider>
   )
 }

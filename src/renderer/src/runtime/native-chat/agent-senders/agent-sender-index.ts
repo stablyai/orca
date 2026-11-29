@@ -5,7 +5,11 @@ import type {
 } from '../../../../../shared/orchestration/mailbox/agent-sender-associations'
 import { structuredAgentSessionOwnerInputs } from '../session-ownership/structured-agent-session-owner'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { agentSenderAliasParts, assembleAgentSenderAliases } from './agent-sender-alias-projection'
+import {
+  agentSenderAliasParts,
+  assembleAgentSenderAliases,
+  type AgentSenderAliasState
+} from './agent-sender-alias-projection'
 import {
   HostPartDraft,
   merge,
@@ -48,11 +52,10 @@ const hostParts = new WeakMap<object, BuiltPart>()
 const latestParts = new Map<string, BuiltPart>()
 const indexes = new WeakMap<object, { aliases: Aliases; index: SenderIndex }>()
 let joins = 0
-let claims = 0
-/** Rows joined to panes and identity claims resolved. */
-export const agentSenderIndexWorkForTest = () => ({ joins, claims })
 
-function senderAliases(state: AppState): Aliases {
+type AgentSenderIndexState = AgentSenderAliasState & Pick<AppState, 'agentSenderPublicationsByHost'>
+
+function senderAliases(state: AgentSenderAliasState): Aliases {
   const inputs = [
     state.unifiedTabsByWorktree,
     state.tabsByWorktree,
@@ -177,7 +180,7 @@ function editedHostPart(
   return draft.finish()
 }
 
-function senderIndex(state: AppState): SenderIndex {
+function senderIndex(state: AgentSenderIndexState): SenderIndex {
   const aliases = senderAliases(state)
   const source = state.agentSenderPublicationsByHost ?? EMPTY
   const cached = indexes.get(source)
@@ -199,7 +202,6 @@ function senderIndex(state: AppState): SenderIndex {
 
 /** A host's claim for an identity: its own rows, then every row a peer runs for its principals. */
 function claim(index: SenderIndex, host: string, identity: string): Located | undefined {
-  claims++
   const part = index.parts.get(host)
   let value = part?.identities.get(identity)
   for (const principal of part?.principals.keys() ?? []) {
@@ -274,7 +276,10 @@ function sameLocation(a: Located | undefined, b: Located | undefined): boolean {
 }
 
 /** Hosts starting or stopping publication move every sender on them; that is not keyed. */
-export function samePublishingHosts(a: AppState, b: AppState): boolean {
+export function samePublishingHosts(
+  a: Pick<AppState, 'agentSenderPublicationsByHost'>,
+  b: Pick<AppState, 'agentSenderPublicationsByHost'>
+): boolean {
   const before = a.agentSenderPublicationsByHost ?? EMPTY
   const after = b.agentSenderPublicationsByHost ?? EMPTY
   const hosts = Object.keys(before)
@@ -285,8 +290,8 @@ export function samePublishingHosts(a: AppState, b: AppState): boolean {
 
 /** Subscribed sender channels whose answer moved between two states sharing tabs and owners. */
 export function movedAgentSenderChannels(
-  previous: AppState,
-  state: AppState,
+  previous: AgentSenderIndexState,
+  state: AgentSenderIndexState,
   channels: Iterable<string>
 ): string[] {
   let pair: [SenderIndex, SenderIndex] | undefined

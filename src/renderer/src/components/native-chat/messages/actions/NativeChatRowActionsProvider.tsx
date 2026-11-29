@@ -1,10 +1,11 @@
+import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { useMemo } from 'react'
+import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { selectNativeChatForkSourceOpenable } from './native-chat-fork-source-openable'
 import { openDesktopStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import {
   NativeChatForkContext,
   NativeChatForkedFromContext,
-  NativeChatForkSlotContext,
   NativeChatSideChatForkPointContext
 } from '@/components/native-chat/messages/actions/native-chat-fork-context'
 import { NativeChatRewindContext } from '@/components/native-chat/messages/actions/native-chat-rewind-context'
@@ -33,9 +34,14 @@ function openChatWorkspaceId(sessionId: string, fallback: string): string {
       ?.worktreeId ?? fallback
   )
 }
+import {
+  NativeChatWaitingAgentMailContext,
+  NativeChatWaitingAgentMailRowsContext,
+  type NativeChatWaitingAgentMail
+} from '@/components/native-chat/queue/NativeChatWaitingAgentMailActions'
 
-/** What the pane's transcript rows offer: rewind on prompts, fork on responses, and the chat a
- *  "Forked from" divider opens. */
+/** What the pane's transcript rows offer: rewind on prompts, fork on responses, the chat a
+ *  "Forked from" divider opens, and Steer and Delete on other agents' waiting mail. */
 export function NativeChatRowActionsProvider({
   pane,
   chat,
@@ -43,7 +49,11 @@ export function NativeChatRowActionsProvider({
   children
 }: {
   pane: Pick<NativeChatStructuredViewProps, 'tabId' | 'agent' | 'target' | 'sessionId'>
-  chat: { rewind: { surface: NativeChatRewindSurface | undefined } }
+  chat: {
+    rewind: { surface: NativeChatRewindSurface | undefined }
+    waitingAgentMail: NativeChatWaitingAgentMail
+    waitingAgentRows: readonly NativeChatMessage[]
+  }
   /** The session's fork, shared with its `/fork` and `/btw` commands. */
   forks: NativeChatPaneForks
   children: React.ReactNode
@@ -52,8 +62,9 @@ export function NativeChatRowActionsProvider({
   const { agent, target } = pane
   useNativeChatWorktreeForkRequest(pane.tabId, forks.fork?.openWorktreeForkLatest)
   // An unreachable host cannot open the source, so its divider shows plain words until it returns.
-  const sourceOpenable = useAppStore(
-    (state) => worktreeId !== null && selectNativeChatForkSourceOpenable(state, worktreeId, target)
+  const sourceOpenable = useAppStoreWithHostStatuses(
+    (state, statuses) =>
+      worktreeId !== null && selectNativeChatForkSourceOpenable(state, statuses, worktreeId, target)
   )
   // A fork and its source share a host; a fork into a new worktree has its source open elsewhere.
   const openSource = useMemo(
@@ -69,7 +80,7 @@ export function NativeChatRowActionsProvider({
                 },
                 agent
               },
-              target
+              { target, retry: 'open' }
             )
         : undefined,
     [agent, target, worktreeId, sourceOpenable]
@@ -79,22 +90,24 @@ export function NativeChatRowActionsProvider({
       <NativeChatForkContext.Provider value={forks.fork}>
         <NativeChatSideChatForkPointContext.Provider value={forks.sideChat?.reportForkPoint}>
           <NativeChatForkedFromContext.Provider value={openSource}>
-            <NativeChatForkSlotContext.Provider value>
-              {children}
-              {forks.fork && worktreeId && isTuiAgent(agent) ? (
-                <NativeChatWorktreeForkDialogHost
-                  dialog={forks.fork.worktreeForkDialog}
-                  sourceWorktreeId={worktreeId}
-                  agent={agent}
-                  request={forks.fork.request}
-                  source={{
-                    target,
-                    sessionId: pane.sessionId,
-                    label: chatTabLabel(pane.tabId, worktreeId) ?? agent
-                  }}
-                />
-              ) : null}
-            </NativeChatForkSlotContext.Provider>
+            <NativeChatWaitingAgentMailContext.Provider value={chat.waitingAgentMail}>
+              <NativeChatWaitingAgentMailRowsContext.Provider value={chat.waitingAgentRows}>
+                {children}
+              </NativeChatWaitingAgentMailRowsContext.Provider>
+            </NativeChatWaitingAgentMailContext.Provider>
+            {forks.fork && worktreeId && isTuiAgent(agent) ? (
+              <NativeChatWorktreeForkDialogHost
+                dialog={forks.fork.worktreeForkDialog}
+                sourceWorktreeId={worktreeId}
+                agent={agent}
+                request={forks.fork.request}
+                source={{
+                  target,
+                  sessionId: pane.sessionId,
+                  label: chatTabLabel(pane.tabId, worktreeId) ?? agent
+                }}
+              />
+            ) : null}
           </NativeChatForkedFromContext.Provider>
         </NativeChatSideChatForkPointContext.Provider>
       </NativeChatForkContext.Provider>

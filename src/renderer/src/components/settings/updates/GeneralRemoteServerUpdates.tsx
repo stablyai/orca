@@ -7,7 +7,7 @@ import {
   getUpdateCheckClickOptions,
   getUpdateCheckHint
 } from '@/app-shell/updates/update-check-click-options'
-import { getRemoteServerNewerThanClientVersion } from '@/runtime/hosts/updates/remote-server-version-skew'
+import { getRemoteServerNewerThanClientVersion } from '../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 
 export function GeneralRemoteServerUpdates(): React.JSX.Element | null {
@@ -127,7 +127,7 @@ export function GeneralRemoteServerUpdates(): React.JSX.Element | null {
             ? t('auto.components.settings.GeneralRemoteServerUpdates.updating', 'Updating servers…')
             : t(
                 'auto.components.settings.GeneralRemoteServerUpdates.e4e5937469',
-                'Check for server updates'
+                'Check for updates'
               )}
         </Button>
       </div>

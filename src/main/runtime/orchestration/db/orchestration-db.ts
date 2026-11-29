@@ -1,5 +1,6 @@
 import { CrewChanges } from '../crew/crew-changes'
 import Database from '../../../sqlite/sync-database'
+import { SqliteIdleShrinkTimer } from '../../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { attachOrchestrationDbMethods } from './attach-orchestration-db-methods'
 import type { MailHandBack } from './messages/helper-mailbox-hand-back'
 import { hardenOrchestrationDatabaseFiles } from './database-file-permissions'
@@ -24,10 +25,18 @@ import { refreshOutstandingDeliveryTrigger } from './schema/migrate-v41'
 import { revokeAgentSessionPublicationFences } from '../../agent-session/agent-session-publication-fence'
 import { RUN_PANE_KEY_MATCH_SUFFIX_SQL } from './pane-key-match'
 import { installWorkerTerminalPriorOwnerIndex } from './worker-terminal/worker-terminal-prior-owner-index'
+import { STARTING_WORKER_TERMINAL_INDEX_SQL } from './worker-dispatch/worker-terminal-claim'
+import { WORKER_DISPATCH_WORKTREE_INDEX_SQL } from './worker-dispatch/worker-created-worktrees'
+import { UNRELEASED_MINTED_WORKER_TERMINAL_SQL } from './worker-terminal/worker-terminal-release'
+import { installWorkerDockSchema } from './schema/worker-dock-schema'
+import { WorkerDockSourcePresence } from './worker-dock-source-presence'
 
 class OrchestrationDbCore {
   readonly crewChanges = new CrewChanges()
   db: Database.Database
+  private readonly idleShrink = new SqliteIdleShrinkTimer()
+  private readonly getShrinkableDb = (): Database.Database | null => (this.closed ? null : this.db)
+  readonly workerDockSources: WorkerDockSourcePresence
 
   // Cache Dispatch emptiness to skip per-terminal queries on 16ms graph ticks for users without orchestration.
   hasAnyDispatchContextsCache: boolean | undefined
@@ -36,27 +45,38 @@ class OrchestrationDbCore {
   pendingMailHandBacks: MailHandBack[] = []
   /** The runtime's wake for mail a settlement handed to a Run, called once the transaction ends. */
   mailHandBackListener: ((handBack: MailHandBack) => void) | undefined
+  /** Told which mailboxes mail was read from, after the consuming write commits. */
+  mailReadListener: ((mailboxes: string[]) => void) | undefined
+  /** Whether that listener wants reads now; false skips reading which mailboxes they came from. */
+  mailReadWanted: () => boolean = () => true
   /** The runtime's auto-release timer, re-armed whenever a deadline moves. */
   workerTerminalAutoReleaseListener: (() => void) | undefined
   /** Told, with its id, of every change to what places or shows a Dispatch (see worker-status-notice),
    *  by any writer; bots' chats trees and Activity re-read on it. */
   workerStatusListener: ((dispatchId: string | null, change: DispatchRowChange) => void) | undefined
+  /** Set by a crew-notified mutation while it runs, to learn which Dispatches it wrote. */
+  crewDispatchNotice: ((dispatchId: string | null, change: DispatchRowChange) => void) | undefined
   /** Told of the creating chat session whenever one of its Dispatches or workers is written. */
   sessionWorkersListener: ((sessionId: string) => void) | undefined
   /** Told when a paired server's answer for these Dispatches' workers changed; no row was written. */
   federatedWorkersListener: ((dispatchIds: readonly string[]) => void) | undefined
   private closed = false
+  private readonly closeListeners = new Set<() => void>()
   private changedDispatchIds: Set<string> | null = null
+  private workerStatusNoticeSuppressedDepth = 0
   /** The user's auto-close switch; this runtime's choice also governs the remote workers it coordinates. */
   workerAutoReleaseEnabled: (() => boolean) | undefined
+  /** PTYs whose pointers were released this session; title edges skip the release write for them. */
+  readonly releasedPointerPtyIds = new Set<string>()
 
   constructor(dbPath: (string & {}) | ':memory:') {
     this.db = new Database(dbPath)
+    // First, so opening beside another connection's checkpoint waits rather than failing.
+    this.db.pragma('busy_timeout = 5000')
     // Before WAL and any table, so a new file returns free pages in bounded steps; an existing one needs a VACUUM.
     this.db.pragma('auto_vacuum = INCREMENTAL')
     this.db.pragma('journal_mode = WAL')
     this.db.pragma('synchronous = NORMAL')
-    this.db.pragma('busy_timeout = 5000')
     // Truncate the WAL back to 8 MiB after a checkpoint, as the other app databases do; otherwise it stays at its high-water size.
     this.db.pragma('journal_size_limit = 8388608')
     // Savepoint journals otherwise need a temp file; a full or unwritable temp dir then aborts the whole transaction (#38123).
@@ -65,11 +85,16 @@ class OrchestrationDbCore {
     // Read before migrate, which drops the capture triggers it may need to rebuild around.
     const removedWorkCaptureWasIntact = isRemovedWorkCaptureIntact(this.db)
     migrate.call(this as unknown as OrchestrationDb)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attached schema methods are installed before any DB instance is constructed.
+    installWorkerDockSchema.call(this as unknown as OrchestrationDb)
+    this.workerDockSources = new WorkerDockSourcePresence(this.db)
     refreshOutstandingDeliveryTrigger(this.db)
     installWorkerTerminalPriorOwnerIndex(this)
     for (const [table, columns] of [
-      ['messages', ['answer_sender_snapshot']],
-      ['federation_relay_items', ['answer_sender_report']]
+      // reply_to: the message a reply answers, when its sender named one.
+      ['messages', ['answer_sender_snapshot', 'reply_to']],
+      ['federation_relay_items', ['answer_sender_report']],
+      ['message_dispatch_provenance', ['sender_snapshot']]
     ] as const) {
       const existing = new Set(
         this.db
@@ -95,14 +120,22 @@ class OrchestrationDbCore {
       CREATE INDEX IF NOT EXISTS idx_question_threads_run ON question_threads(run_id);
       CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_origin
         ON worker_terminal_resources(origin_dispatch_id);
+      CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_unreleased_minted
+        ON worker_terminal_resources(owner_dispatch_id) WHERE ${UNRELEASED_MINTED_WORKER_TERMINAL_SQL};
       CREATE INDEX IF NOT EXISTS idx_attempt_observation_facts_task
         ON attempt_observation_facts(task_id);
       CREATE INDEX IF NOT EXISTS idx_message_dispatch_provenance_dispatch
         ON message_dispatch_provenance(dispatch_id);
+      CREATE INDEX IF NOT EXISTS idx_peer_questions_out_thread
+        ON peer_questions_out(conversation_id, COALESCE(thread_id, message_id), awaiting);
       CREATE INDEX IF NOT EXISTS idx_remote_run_links_run ON remote_run_links(run_id);
       CREATE INDEX IF NOT EXISTS idx_remote_placements_run ON remote_placements(run_id);
       CREATE INDEX IF NOT EXISTS idx_worker_dispatches_agent_terminal_handle
         ON worker_dispatches(agent_terminal_handle) WHERE agent_terminal_handle IS NOT NULL;
+      ${STARTING_WORKER_TERMINAL_INDEX_SQL};
+      ${WORKER_DISPATCH_WORKTREE_INDEX_SQL};
+      CREATE INDEX IF NOT EXISTS idx_remote_dispatch_attachments_worktree
+        ON remote_dispatch_attachments(worktree_id) WHERE worktree_id IS NOT NULL;
       CREATE INDEX IF NOT EXISTS idx_attempt_observation_facts_liveness
         ON attempt_observation_facts(dispatch_id) WHERE facet = 'liveness';
       CREATE INDEX IF NOT EXISTS idx_dispatch_creator_mailbox_work
@@ -127,15 +160,34 @@ class OrchestrationDbCore {
     createCoordinatorMailRoutingTrigger.call(this as unknown as OrchestrationDb)
     rememberCurrentRunCoordinatorHandles.call(this as unknown as OrchestrationDb)
     installWorkerStatusNotice(this.db, (dispatchId, change) => {
+      this.idleShrink.schedule(this.getShrinkableDb)
+      if (this.workerStatusNoticeSuppressedDepth > 0) {
+        return
+      }
       if (dispatchId) {
         revokeAgentSessionPublicationFences([JSON.stringify(['worker', dispatchId])])
       }
       this.workerStatusListener?.(dispatchId, change)
+      this.crewDispatchNotice?.(dispatchId, change)
       if (dispatchId) {
         this.noteWorkerChanged(dispatchId)
       }
     })
     hardenOrchestrationDatabaseFiles(dbPath)
+    this.idleShrink.schedule(this.getShrinkableDb)
+  }
+
+  /** Runs a write without firing worker-status triggers (used for heartbeat-only timestamp updates). */
+  withoutWorkerStatusNotice<T>(operation: () => T): T {
+    this.workerStatusNoticeSuppressedDepth += 1
+    try {
+      return operation()
+    } finally {
+      this.workerStatusNoticeSuppressedDepth -= 1
+      if (!this.closed) {
+        this.idleShrink.schedule(this.getShrinkableDb)
+      }
+    }
   }
 
   /** After the writes that fired it, so the read sees committed rows and never runs inside a trigger;
@@ -169,13 +221,27 @@ class OrchestrationDbCore {
     })
   }
 
+  /** Runs once, just before the connection closes; returns its removal. */
+  onClose(listener: () => void): () => void {
+    this.closeListeners.add(listener)
+    return () => this.closeListeners.delete(listener)
+  }
+
   close(): void {
     this.closed = true
+    this.idleShrink.clear()
+    for (const listener of this.closeListeners) {
+      listener()
+    }
+    this.closeListeners.clear()
     this.db.close()
   }
 }
 
 export type OrchestrationDb = OrchestrationDbCore & OrchestrationDbMethods
+
+/** Only the connection: what read queries need, so a reader thread's read-only one runs them too. */
+export type OrchestrationDbConnection = Pick<OrchestrationDb, 'db'>
 
 attachOrchestrationDbMethods(OrchestrationDbCore)
 

@@ -30,6 +30,9 @@ import { useMobileRegisteredAgent } from '../agent-session/use-mobile-registered
 /** The fork a response offers: none, an empty held slot, drawn disabled, or pressable. */
 export type MobileNativeChatForkOffer = 'hidden' | 'reserved' | 'disabled' | 'available'
 
+/** What `/fork` did: opened a fork, waited on one already opening, or found no response to copy. */
+export type MobileNativeChatForkLatestOutcome = 'started' | 'pending' | 'working' | 'none'
+
 export type MobileNativeChatFork = {
   subscribe: (listener: () => void) => () => void
   offerFor: (message: NativeChatMessage) => MobileNativeChatForkOffer
@@ -40,6 +43,10 @@ export type MobileNativeChatFork = {
   /** Forks the newest response that can fork into a new worktree; false when none can. */
   forkLatestToWorktree: (mode?: MobileWorktreeForkMode) => boolean
   hostCapabilities: () => readonly string[] | undefined
+  /** Whether `/fork` is Orca's here: the host and agent confirmed they can fork, as on desktop. */
+  commandOffered: () => boolean
+  /** `/fork`: copies through the newest response that offers a fork, as desktop's command does. */
+  forkLatest: () => MobileNativeChatForkLatestOutcome
 }
 
 /** Fixed by the row's own kind, never by support or turn state, so the meta row never shifts. */
@@ -234,11 +241,28 @@ export function useMobileNativeChatFork(input: {
     },
     [createWorktreeFork, messages, offerFor, start, worktreeForkSupported]
   )
+  const commandOffered = useCallback(
+    () => support.kind === 'known' && !!sessionId && isTuiAgent(agent ?? ''),
+    [agent, sessionId, support]
+  )
+  const forkLatest = useCallback((): MobileNativeChatForkLatestOutcome => {
+    if (inFlight.current) {
+      return 'pending'
+    }
+    const through = messages.findLast((message) => offerFor(message) === 'available')
+    if (!through) {
+      return agentWorking ? 'working' : 'none'
+    }
+    fork(through)
+    return 'started'
+  }, [agentWorking, fork, messages, offerFor])
   // One stable value: each button re-renders only when its own offer changes, not on every
   // streamed revision of the transcript.
   const latest = useRef({
     offerFor,
     fork,
+    commandOffered,
+    forkLatest,
     forkToWorktree,
     forkLatestToWorktree,
     worktreeForkSupported,
@@ -249,6 +273,8 @@ export function useMobileNativeChatFork(input: {
     latest.current = {
       offerFor,
       fork,
+      commandOffered,
+      forkLatest,
       forkToWorktree,
       forkLatestToWorktree,
       worktreeForkSupported,
@@ -260,6 +286,8 @@ export function useMobileNativeChatFork(input: {
   }, [
     offerFor,
     fork,
+    commandOffered,
+    forkLatest,
     forkToWorktree,
     forkLatestToWorktree,
     worktreeForkSupported,
@@ -273,6 +301,8 @@ export function useMobileNativeChatFork(input: {
       },
       offerFor: (message) => latest.current.offerFor(message),
       fork: (message) => latest.current.fork(message),
+      commandOffered: () => latest.current.commandOffered(),
+      forkLatest: () => latest.current.forkLatest(),
       worktreeForkOffered: () => latest.current.worktreeForkSupported,
       forkToWorktree: (message, mode) => latest.current.forkToWorktree(message, mode),
       forkLatestToWorktree: (mode) => latest.current.forkLatestToWorktree(mode),
