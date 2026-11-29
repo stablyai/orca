@@ -1,4 +1,5 @@
-import { getAppEnvironment, type AppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import os from 'node:os'
+import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import type {
   AppMemory,
   MemorySnapshot,
@@ -9,7 +10,9 @@ import type {
 import { ORPHAN_WORKTREE_ID } from '../../shared/terminal/pty/orphan-worktree-id'
 import { listRegisteredPtys } from './pty-registry'
 import { collectHostMemory } from './host-memory'
-import { getLocalDaemonPid } from './local-daemon-pid'
+import { resolveAccountedDaemonPid } from './local-daemon-pid'
+import { accountAppProcesses } from './app-process-memory'
+import type { FootprintSample } from './darwin-process-footprint'
 import { enumerateHostProcesses } from './host-process-index'
 import { claimProcessTree, claimPtyProcessTrees } from './pty-process-trees'
 import {
@@ -18,7 +21,7 @@ import {
   listAgentProcessRoots,
   readAgentProcessChat
 } from './agent-process-registry'
-import type { ProcIndex, ProcRow } from './process-index'
+import { measuredMemory, type ProcRow } from './process-index'
 import { recordPairedReplyParts } from './memory-snapshot-paired-reply'
 import {
   hasChatSeries,
@@ -26,6 +29,7 @@ import {
   recordWorkspaceMemorySeries
 } from './workspace-memory-series'
 import {
+  alignMemoryHistoryMetric,
   createEmptyWorktreeMemoryBucket,
   pushAppMemoryHistory,
   readAppMemoryHistory,
@@ -63,71 +67,20 @@ export async function collectMemorySnapshot(store: MemorySnapshotStore): Promise
   return inflight
 }
 
-type AppBucketsRaw = Omit<AppMemory, 'history'>
+const BASIS_RECOVERY_MS = 30_000
+let footprintBasis = true
+let firstHealthyCapture: number | undefined
 
-function electronMetricMemoryBytes(
-  proc: ReturnType<AppEnvironment['getAppMetrics']>[number],
-  processIndex: ProcIndex
-): number {
-  const hostMemory = processIndex.byPid.get(proc.pid)?.memory
-  if (typeof hostMemory === 'number' && Number.isFinite(hostMemory) && hostMemory > 0) {
-    return hostMemory
+function admitFootprint(sample: FootprintSample | null): boolean {
+  if (!sample) {
+    footprintBasis = false
+    firstHealthyCapture = undefined
+  } else if (!footprintBasis) {
+    // Recovery is measured across observed captures. A missing sample starts the streak over.
+    firstHealthyCapture ??= sample.capturedAtMono
+    footprintBasis = sample.capturedAtMono - firstHealthyCapture >= BASIS_RECOVERY_MS
   }
-  // Prefer host RSS over shared macOS Electron mappings; retain Electron fallback for vanished processes.
-  return clampMemoryMetric(proc.memory?.workingSetSize) * 1024
-}
-
-function bucketElectronMetrics(processIndex: ProcIndex): AppBucketsRaw {
-  const main = { cpu: 0, memory: 0, privateMemory: 0 }
-  const renderer = { cpu: 0, memory: 0, privateMemory: 0 }
-  const other = { cpu: 0, memory: 0, privateMemory: 0 }
-
-  const electronPids = new Set<number>()
-  for (const proc of getAppEnvironment().getAppMetrics()) {
-    electronPids.add(proc.pid)
-    const cpu = clampMemoryMetric(proc.cpu?.percentCPUUsage)
-    const memoryBytes = electronMetricMemoryBytes(proc, processIndex)
-    // Electron does not report helper-process commit; reuse the host sweep.
-    const privateBytes = clampMemoryMetric(processIndex.byPid.get(proc.pid)?.privateMemory)
-
-    const type = (typeof proc.type === 'string' ? proc.type : '').toLowerCase()
-    let target = other
-    if (type === 'browser') {
-      target = main
-    } else if (type === 'renderer' || type === 'tab') {
-      target = renderer
-    }
-
-    target.cpu += cpu
-    target.memory += memoryBytes
-    target.privateMemory += privateBytes
-  }
-
-  // The terminal daemon is detached from Electron, so getAppMetrics omits it; its PTY children stay with their worktrees.
-  const daemonPid = getLocalDaemonPid()
-  const daemon = daemonPid === null ? undefined : processIndex.byPid.get(daemonPid)
-  if (daemon && !electronPids.has(daemon.pid)) {
-    other.cpu += daemon.cpu
-    other.memory += daemon.memory
-    other.privateMemory += clampMemoryMetric(daemon.privateMemory)
-  }
-
-  const usage = (bucket: typeof main): UsageValues => ({
-    cpu: bucket.cpu,
-    memory: bucket.memory,
-    ...optionalCommitField(processIndex.hasPrivateMemory, bucket.privateMemory)
-  })
-
-  return {
-    main: usage(main),
-    renderer: usage(renderer),
-    other: usage(other),
-    ...usage({
-      cpu: main.cpu + renderer.cpu + other.cpu,
-      memory: main.memory + renderer.memory + other.memory,
-      privateMemory: main.privateMemory + renderer.privateMemory + other.privateMemory
-    })
-  }
+  return footprintBasis
 }
 
 type RowTotals = { cpu: number; memory: number; privateMemory: number }
@@ -160,12 +113,28 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   const projectGroupName = createProjectGroupNameLookup(store)
   const agentMark = agentRegistrationMark()
   const [processIndex, host] = await Promise.all([
-    enumerateHostProcesses({ withStartTimes: hasAgentProcessRegistrations() }),
+    enumerateHostProcesses({ withStartTimes: hasAgentProcessRegistrations(), admitFootprint }),
     collectHostMemory()
   ])
   const { hasPrivateMemory } = processIndex
-  const appBuckets = bucketElectronMetrics(processIndex)
-  const claimed = new Set<number>()
+  const daemonPid = resolveAccountedDaemonPid(os.platform())
+  const app = accountAppProcesses({
+    metrics: getAppEnvironment().getAppMetrics(),
+    memoryOf: (pid) => measuredMemory(processIndex, pid),
+    psRowOf: (pid) => processIndex.byPid.get(pid),
+    allowElectronFallback: processIndex.memoryMetric !== 'footprint',
+    daemonPid
+  })
+  const appBuckets: Omit<AppMemory, 'history'> = {
+    ...usageOf(app.total, hasPrivateMemory),
+    main: usageOf(app.main, hasPrivateMemory),
+    renderer: usageOf(app.renderer, hasPrivateMemory),
+    other: usageOf(app.other, hasPrivateMemory)
+  }
+  const claimed = new Set(app.electronPids)
+  if (app.daemonIncluded && daemonPid !== null) {
+    claimed.add(daemonPid)
+  }
   const ptyTrees = claimPtyProcessTrees(processIndex, listRegisteredPtys(), claimed)
   const agentTrees = listAgentProcessRoots(agentMark).map((root) => ({
     ...root,
@@ -277,6 +246,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
 
   // Write before reading history to include this sample and refresh active-worktree retention.
   const now = Date.now()
+  alignMemoryHistoryMetric(processIndex.memoryMetric)
   pushAppMemoryHistory(appBuckets.memory, now)
   const terminalSeries = recordWorkspaceMemorySeries(bucketList, terminalUsage, now, hasChats)
 

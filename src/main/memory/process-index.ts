@@ -1,4 +1,5 @@
 import type { ProcessMemoryMetric } from '../../shared/diagnostics/process-stats-types'
+import type { FootprintSample } from './darwin-process-footprint'
 import {
   getProcessOutputFields,
   iterateProcessOutputLines
@@ -25,21 +26,22 @@ export type ProcIndex = {
   /** Missing commit counters must not look like measured zero. */
   hasPrivateMemory: boolean
   memoryMetric: ProcessMemoryMetric
+  footprints: ReadonlyMap<number, number> | null
 }
 
 /** Index one host process sweep; macOS footprints replace RSS so shared framework pages are not summed per process. */
 export function buildProcessIndex(
   rows: ProcRow[],
-  footprints: ReadonlyMap<number, number> | null,
+  sample: FootprintSample | null,
   fallbackMetric: ProcessMemoryMetric
 ): ProcIndex {
   const byPid = new Map<number, ProcRow>()
   const childrenOf = new Map<number, number[]>()
+  const footprints = sample?.footprints ?? null
   let hasPrivateMemory = false
   for (const row of rows) {
-    const footprint = footprints?.get(row.pid)
-    if (footprint !== undefined) {
-      row.memory = footprint
+    if (footprints) {
+      row.memory = footprints.get(row.pid) ?? 0
     }
     byPid.set(row.pid, row)
     hasPrivateMemory ||= row.privateMemory !== undefined
@@ -54,8 +56,17 @@ export function buildProcessIndex(
     byPid,
     childrenOf,
     hasPrivateMemory,
+    footprints,
     memoryMetric: footprints ? 'footprint' : fallbackMetric
   }
+}
+
+export function measuredMemory(index: ProcIndex, pid: number): number | undefined {
+  if (index.footprints) {
+    return index.footprints.get(pid)
+  }
+  const memory = index.byPid.get(pid)?.memory
+  return memory !== undefined && Number.isFinite(memory) && memory > 0 ? memory : undefined
 }
 
 export function parsePsOutput(stdout: string, withName = false): ProcRow[] {

@@ -42,7 +42,11 @@ export function installDaemonProvider(
   spawner = newSpawner
   replaceDaemonProvider(newAdapter)
   setLocalDaemonPidReader(() => readDaemonPidRecord()?.pid ?? null)
-  setKnownLocalDaemonPidReader(getCurrentDaemonPid)
+  setKnownLocalDaemonPidReader(() =>
+    adapter && !(adapter instanceof DegradedDaemonPtyProvider)
+      ? getCurrentDaemonAdapter(adapter).getConnectedDaemonPid()
+      : null
+  )
 }
 
 export function getDaemonSpawner(): DaemonSpawner | null {

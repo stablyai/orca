@@ -1,6 +1,10 @@
 import { basename } from 'node:path'
 import { splitWorktreeIdForFilesystem } from '../../shared/worktree/id'
-import type { ChatAgentMemory, SessionMemory } from '../../shared/diagnostics/process-stats-types'
+import type {
+  ChatAgentMemory,
+  ProcessMemoryMetric,
+  SessionMemory
+} from '../../shared/diagnostics/process-stats-types'
 import type { Store } from '../persistence/loading-store/store'
 import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
 import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -22,6 +26,14 @@ type HistoryRing = {
 }
 
 const historyByKey = new Map<string, HistoryRing>()
+let historyMetric: ProcessMemoryMetric | undefined
+
+export function alignMemoryHistoryMetric(metric: ProcessMemoryMetric): void {
+  if (historyMetric !== metric) {
+    historyByKey.clear()
+    historyMetric = metric
+  }
+}
 
 export function pushMemoryHistorySample(key: string, memoryBytes: number, now: number): void {
   let ring = historyByKey.get(key)

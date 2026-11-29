@@ -1,0 +1,144 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { ProcessResult, ProcessSpec } from '@orca/process-host/process-spec'
+
+const tabPid = process.pid + 1
+const gpuPid = process.pid + 2
+const daemonPid = process.pid + 3
+const stalePid = process.pid + 4
+const absentPid = process.pid + 5
+const MB = 1024 ** 2
+const store = { getRepo: () => undefined, getWorktreeMeta: () => undefined }
+let exitListeners = process.listeners('exit')
+let psTimeout: boolean
+let ps: string
+let footprints: string
+let helperBadExit: boolean
+
+vi.mock(import('node:fs/promises'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  access: () => Promise.resolve()
+}))
+vi.mock(import('node:os'), async (importOriginal) => {
+  const real = await importOriginal()
+  return { ...real, default: { ...real.default, platform: () => 'darwin' } }
+})
+vi.mock('../../shared/app-lifecycle/app-environment', () => ({
+  hasAppEnvironment: () => false,
+  getAppEnvironment: () => ({
+    getAppMetrics: () => [
+      { pid: process.pid, type: 'Browser', memory: { workingSetSize: 900 } },
+      { pid: tabPid, type: 'Tab', memory: { workingSetSize: 800 } },
+      { pid: tabPid, type: 'Tab', memory: { workingSetSize: 800 } },
+      { pid: gpuPid, type: 'GPU', memory: { workingSetSize: 700 } }
+    ]
+  })
+}))
+vi.mock('@orca/process-host', () => ({
+  runProcess: async (spec: ProcessSpec): Promise<ProcessResult> => {
+    const result: ProcessResult = { code: 0, signal: null, stdout: '', stderr: '', timedOut: false }
+    spec.onChildTerminated?.()
+    if (spec.program === 'ps') {
+      if (psTimeout) {
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 5_000)
+        })
+        return { ...result, code: null, signal: 'SIGTERM', timedOut: true }
+      }
+      return { ...result, stdout: ps }
+    }
+    if (spec.program.endsWith('/orca-process-footprint')) {
+      return { ...result, code: helperBadExit ? 1 : 0, stdout: footprints }
+    }
+    return { ...result, stdout: 'System-wide memory free percentage: 30%' }
+  }
+}))
+
+beforeEach(() => {
+  vi.resetModules()
+  vi.useFakeTimers({ toFake: ['performance', 'Date', 'setTimeout', 'clearTimeout'] })
+  exitListeners = process.listeners('exit')
+  psTimeout = false
+  helperBadExit = false
+  ps = `${process.pid} 1 2 900\n${tabPid} ${process.pid} 1 800\n${gpuPid} ${process.pid} 1 700\n`
+  footprints = `${process.pid} ${5 * MB}\n${tabPid} ${4 * MB}\n${gpuPid} ${3 * MB}\n`
+})
+
+afterEach(() => {
+  for (const listener of process.listeners('exit')) {
+    if (!exitListeners.includes(listener)) {
+      process.removeListener('exit', listener)
+    }
+  }
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+})
+
+it('uses footprint bytes, including a measured daemon, when ps times out', async () => {
+  const { collectMemorySnapshot } = await import('./collector')
+  const { setKnownLocalDaemonPidReader } = await import('./local-daemon-pid')
+  setKnownLocalDaemonPidReader(() => daemonPid)
+  footprints += `${daemonPid} ${MB}\n`
+  psTimeout = true
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const pending = collectMemorySnapshot(store)
+  await vi.advanceTimersByTimeAsync(6_000)
+  const snapshot = await pending
+  expect(snapshot.processMemoryMetric).toBe('footprint')
+  expect(snapshot.app.memory).toBe(13_631_488)
+  expect(snapshot.app.other.cpu).toBe(0)
+})
+
+it('keeps daemon CPU when its footprint is absent and omits an unmeasured PID', async () => {
+  const { collectMemorySnapshot } = await import('./collector')
+  const { setKnownLocalDaemonPidReader } = await import('./local-daemon-pid')
+  setKnownLocalDaemonPidReader(() => daemonPid)
+  ps += `${daemonPid} 1 7 61440\n`
+  footprints = `${process.pid} ${5 * MB}\n${gpuPid} ${3 * MB}\n`
+  const snapshot = await collectMemorySnapshot(store)
+  expect(snapshot.app.memory).toBe(8_388_608)
+  expect(snapshot.app.renderer.memory).toBe(0)
+  expect(snapshot.app.other).toEqual({ cpu: 7, memory: 3_145_728 })
+
+  setKnownLocalDaemonPidReader(() => absentPid)
+  const next = await collectMemorySnapshot(store)
+  expect(next.app.other).toEqual({ cpu: 0, memory: 3_145_728 })
+})
+
+it('attributes memory to the authenticated macOS daemon instead of a reused PID file', async () => {
+  const { collectMemorySnapshot } = await import('./collector')
+  const { setKnownLocalDaemonPidReader, setLocalDaemonPidReader } =
+    await import('./local-daemon-pid')
+  setKnownLocalDaemonPidReader(() => daemonPid)
+  setLocalDaemonPidReader(() => stalePid)
+  footprints += `${daemonPid} ${MB}\n${stalePid} ${9 * MB}\n`
+  ps += `${daemonPid} 1 3 1024\n${stalePid} 1 5 9216\n`
+  const snapshot = await collectMemorySnapshot(store)
+  expect(snapshot.app.other).toEqual({ cpu: 3, memory: 4_194_304 })
+})
+
+it('resets history on basis changes and restarts recovery after a missing observation', async () => {
+  const { collectMemorySnapshot } = await import('./collector')
+  const initial = await collectMemorySnapshot(store)
+  expect(initial.app.history).toEqual([12_582_912])
+  await vi.advanceTimersByTimeAsync(3_000)
+  expect((await collectMemorySnapshot(store)).app.history).toEqual([12_582_912, 12_582_912])
+
+  const take = async (seconds: number, badExit = false) => {
+    helperBadExit = badExit
+    await vi.advanceTimersByTimeAsync(seconds * 1_000)
+    return collectMemorySnapshot(store)
+  }
+  const fallback = await take(15, true)
+  expect(fallback.processMemoryMetric).toBe('rss')
+  expect(fallback.app.history).toEqual([2_457_600])
+  expect((await take(5)).processMemoryMetric).toBe('rss')
+  expect((await take(7)).processMemoryMetric).toBe('rss')
+  const interrupted = await take(14, true)
+  expect(interrupted.app.history).toEqual([2_457_600, 2_457_600, 2_457_600, 2_457_600])
+  expect((await take(5)).processMemoryMetric).toBe('rss')
+  expect((await take(10)).processMemoryMetric).toBe('rss')
+  expect((await take(12)).processMemoryMetric).toBe('rss')
+  const recovered = await take(12)
+  expect(recovered.processMemoryMetric).toBe('footprint')
+  expect(recovered.app.history).toEqual([12_582_912])
+})

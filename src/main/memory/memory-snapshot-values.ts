@@ -4,15 +4,11 @@ import type {
 } from '../../shared/diagnostics/process-stats-types'
 import { fallbackHostMemory } from './host-memory'
 import { getProcessMemoryMetric } from './process-memory-metric'
+import { clampMemoryMetric } from './memory-metric-clamp'
+
+export { clampMemoryMetric } from './memory-metric-clamp'
 
 const PROCESS_COMMIT_METRIC: ProcessCommitMetric = 'private-bytes'
-
-export function clampMemoryMetric(value: unknown): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    return 0
-  }
-  return Math.max(0, value)
-}
 
 /** Omit unmeasured commit values; zero must mean measured zero. */
 export function optionalCommitField(
