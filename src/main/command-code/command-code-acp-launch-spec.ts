@@ -6,13 +6,19 @@ import { agentSessionAccountHomePath } from '../../shared/agent-session/lifecycl
 import { GENERIC_ACP_DIALECT } from '../acp/acp-dialects/acp-dialect'
 import { deliverCommandCodeInstructions } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
-import type { StructuredAgentSessionHistory } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
+import {
+  resumeInvocationFromOptions,
+  type StructuredAgentSessionHistory
+} from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 
 // Session History does not read Command Code's store, so no row links a chat to a terminal session.
 const COMMAND_CODE_SESSION_HISTORY: StructuredAgentSessionHistory = {
   rowAgents: [],
+  // No rows to read, but its own resume still cannot join a conversation a chat owns.
+  resumeBinaries: ['command-code'],
   rowSessionId: (link) => link.handle.nativeId,
-  parseResumeArgs: () => null
+  parseResumeArgs: (args) =>
+    resumeInvocationFromOptions(args, { targetless: [], markers: ['--resume'] })
 }
 
 // Command Code keeps its sign-in and sessions in ~/.commandcode and reads no variable to move them,

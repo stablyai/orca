@@ -13,6 +13,7 @@ import { BOT_AGENTS } from '../../shared/bots/bot-record-schemas'
 import { getNativeChatAgentProfile } from '../../shared/native-chat/input/commands/native-chat-agent-profiles'
 import { RESUMABLE_TUI_AGENTS } from '../../shared/agent-session/lifecycle/agent-session-resume'
 import { getAgentResumeArgv } from '../../shared/agent-launch/startup/agent-resume-argv'
+import { sessionHistoryBinaryNames } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 
 /** Every surface a chat-capable agent must register on; adding one to the spec alone is not enough. */
 describe('Command Code registration', () => {
@@ -66,6 +67,14 @@ describe('Command Code registration', () => {
     expect(spec?.account.environment(home!, { USERPROFILE: 'C:\\Users\\someone' })).toEqual({
       USERPROFILE: '/home/someone'
     })
+  })
+
+  it('lets a terminal resume be traced to the chat that owns the conversation', () => {
+    const history = acpLaunchSpecFor('command-code')?.sessionHistory
+
+    expect(sessionHistoryBinaryNames(history!)).toEqual(['command-code', 'command-code.exe'])
+    expect(history?.parseResumeArgs(['--resume', 'abc-1'])).toEqual({ target: 'abc-1' })
+    expect(history?.parseResumeArgs(['--help'])).toBeNull()
   })
 
   it('refuses a folder whose only instructions file is a link', async () => {

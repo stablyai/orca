@@ -90,8 +90,10 @@ export function directoryTranscriptImport(directories: {
 export type StructuredAgentResumeInvocation = { target: string | null }
 
 export type StructuredAgentSessionHistory = {
-  /** One CLI may own rows under several names; these also identify terminal-resume binaries. */
+  /** One CLI may own rows under several names. */
   rowAgents: readonly AiVaultAgent[]
+  /** Programs that resume this agent's conversations; defaults to the `rowAgents` programs. */
+  resumeBinaries?: readonly string[]
   rowSessionId: (link: AgentSessionProviderHandleLink) => string
   parseResumeArgs: (args: readonly string[]) => StructuredAgentResumeInvocation | null
   /** Defaults to case-insensitive rowSessionId equality. */
@@ -105,8 +107,11 @@ export type StructuredAgentCliConversations = {
 
 /** Match binary basenames case-insensitively, with or without .exe. */
 export function sessionHistoryBinaryNames(history: StructuredAgentSessionHistory): string[] {
-  return history.rowAgents.flatMap((agent) => {
-    const binary = TUI_AGENT_CONFIG[agent].expectedProcess.toLowerCase()
+  const programs =
+    history.resumeBinaries ??
+    history.rowAgents.map((agent) => TUI_AGENT_CONFIG[agent].expectedProcess)
+  return programs.flatMap((program) => {
+    const binary = program.toLowerCase()
     return [binary, `${binary}.exe`]
   })
 }
