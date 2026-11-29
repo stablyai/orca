@@ -34,6 +34,28 @@
       ]
     },
     {
+      "name": "@xterm/headless",
+      "version": "6.1.0-beta.338",
+      "packageDir": "headless",
+      "sourceDir": ".",
+      "$note": "@xterm/headless publishes lib-headless/ without src/; its source lives at the repo root src/common/.",
+      "sourcePatch": "config/patches/xterm-src/@xterm__headless@6.1.0-beta.338.src.patch",
+      "patch": "config/patches/@xterm__headless@6.1.0-beta.338.patch",
+      "generatedPaths": ["lib-headless/"],
+      "build": [
+        {
+          "cwd": "..",
+          "command": "npm",
+          "args": ["run", "build"]
+        },
+        {
+          "cwd": "..",
+          "command": "npm",
+          "args": ["run", "package-headless"]
+        }
+      ]
+    },
+    {
       "name": "@xterm/addon-webgl",
       "version": "0.20.0-beta.333",
       "packageDir": "addons/addon-webgl",
