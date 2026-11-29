@@ -26497,6 +26497,8 @@
     },
     "resources": "리소스",
     "ptys": "PTY",
+    "memory": "메모리",
+    "trackedMemoryOfCapacity": "물리 RAM {{capacity}} 중 {{tracked}}가 집계됨",
     "countUnavailable": "터미널 수를 사용할 수 없음",
     "openToObserve": "리소스를 열어 터미널 세션을 관찰하세요.",
     "refresh": "새로고침",

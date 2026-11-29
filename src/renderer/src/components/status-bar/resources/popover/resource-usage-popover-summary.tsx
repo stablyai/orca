@@ -147,7 +147,7 @@ function safeBytes(value: number | undefined): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
 }
 
-export function getResourceMemoryBar(split: ResourceOwnerSplit, hostTotalMemory?: number) {
+function getResourceMemoryBar(split: ResourceOwnerSplit, hostTotalMemory?: number) {
   const orca = safeBytes(split.orca.memory)
   const agents = safeBytes(split.agents.memory)
   const yourProcesses = safeBytes(split.yourProcesses.memory)

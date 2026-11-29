@@ -26146,6 +26146,8 @@
     },
     "resources": "リソース",
     "ptys": "PTY",
+    "memory": "メモリ",
+    "trackedMemoryOfCapacity": "物理メモリ {{capacity}} のうち {{tracked}} を集計",
     "countUnavailable": "ターミナル数を取得できません",
     "openToObserve": "リソースを開いてターミナルセッションを監視します。",
     "refresh": "更新",

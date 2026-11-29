@@ -26741,6 +26741,8 @@
     },
     "resources": "Ressourcen",
     "ptys": "PTYs",
+    "memory": "Arbeitsspeicher",
+    "trackedMemoryOfCapacity": "{{tracked}} von {{capacity}} physischem Arbeitsspeicher erfasst",
     "countUnavailable": "Terminal-Anzahl nicht verfügbar",
     "openToObserve": "Ressourcen öffnen, um Terminal-Sitzungen zu beobachten.",
     "refresh": "Aktualisieren",

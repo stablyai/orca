@@ -22,9 +22,9 @@ const lightOwnerSplit = {
 }
 
 const overRamOwnerSplit = {
-  orca: { memory: Math.round(8.4 * GiB) },
-  agents: { memory: Math.round(29.8 * GiB) },
-  yourProcesses: { memory: Math.round(2.6 * GiB) }
+  orca: { memory: 8 * GiB },
+  agents: { memory: 29 * GiB },
+  yourProcesses: { memory: 3 * GiB }
 }
 
 const longLabelOverrides: Record<string, string> = {

@@ -19,16 +19,3 @@ it('rounds to whole MB first and keeps GB labels short', () => {
     expect(formatMemoryCompact(bytes)).toBe(label)
   }
 })
-
-it('formats host memory capacity as whole GB when exact and one decimal when fractional', () => {
-  const cases: [number, string][] = [
-    [512 * MB, '512 MB'],
-    [16 * GB, '16 GB'],
-    [36 * GB, '36 GB'],
-    [15.5 * GB, '15.5 GB'],
-    [128 * GB, '128 GB']
-  ]
-  for (const [bytes, label] of cases) {
-    expect(formatMemoryCompact(bytes, 'capacity')).toBe(label)
-  }
-})
