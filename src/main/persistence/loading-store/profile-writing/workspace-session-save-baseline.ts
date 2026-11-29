@@ -132,7 +132,7 @@ export class WorkspaceSessionSaveBaseline {
   ): { patch?: ProfileStateDomainPatch; candidate: WorkspaceSessionSaveCandidate } {
     const depth = PROFILE_STATE_SPLIT_DOMAIN_DEPTHS.get(domain) ?? 0
     const node = isPlainContainer(value) ? snapshot(value, depth) : undefined
-    if (node && process.env.VITEST) {
+    if (import.meta.env.MODE === 'test' && node && process.env.VITEST) {
       recordEntryJson(node)
     }
     const candidate = { domain, epoch: this.epoch, node }

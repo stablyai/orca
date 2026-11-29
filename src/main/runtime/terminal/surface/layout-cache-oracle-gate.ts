@@ -9,9 +9,13 @@ import {
   LayoutCacheOracleError
 } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 
-/** Active only when explicitly enabled in the env on the main-owned path. Call sites also gate on e2e/test mode. */
+/** Active only in e2e/test builds when explicitly enabled in the env on the main-owned path. */
 export function isMainLayoutCacheOracleEnabled(): boolean {
-  return ORCA_LAYOUT_OWNER_IS_MAIN && process.env[LAYOUT_CACHE_ORACLE_ENV] === '1'
+  return (
+    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+    ORCA_LAYOUT_OWNER_IS_MAIN &&
+    process.env[LAYOUT_CACHE_ORACLE_ENV] === '1'
+  )
 }
 
 export function failMainLayoutCacheOracle(

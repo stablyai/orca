@@ -14,8 +14,11 @@ import {
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
 } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 
-/** Active only when explicitly enabled on the main-owned path. Call sites also gate on e2e/test mode. */
+/** Active only in e2e/test builds when explicitly enabled on the main-owned path. */
 export function isRendererLayoutCacheOracleEnabled(): boolean {
+  if (import.meta.env.MODE !== 'e2e' && import.meta.env.MODE !== 'test') {
+    return false
+  }
   if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
     return false
   }
