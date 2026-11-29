@@ -7,6 +7,7 @@ import {
 import { useHostProfile } from '../../host-catalog/use-host-profile'
 import { useHostDisplay } from '../../host-descriptors/use-host-display'
 import { useAddProjectFlow } from '../../project-admission/use-add-project-flow'
+import { useAddProjectBackClaim } from '../../project-admission/use-add-project-back-claim'
 import { useProjectAdmissionHosts } from '../../project-admission/use-project-admission-hosts'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -56,8 +57,9 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
     // `tag` is the item that started this add, even when a clone left running lands after another opens.
     onAdded: (repo, host, tag, current) => {
       // Added: the Not in Orca drawer closes, and the item's create runs once the project lists.
+      // Only the prompt for the item that started this add closes; a later item's stays.
       if (current) {
-        setProjectRepoNotInOrca(null)
+        setProjectRepoNotInOrca((prompt) => (prompt && prompt.row?.id === tag?.id ? null : prompt))
       }
       if (tag) {
         pending.current = { row: tag, repoId: repo.id, executionHost: host.executionHost }
@@ -69,6 +71,8 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
     // Back from the first view shows the Not in Orca prompt again, in the same drawer.
     onExit: () => undefined
   })
+
+  useAddProjectBackClaim(flow)
 
   // The reread lists the new project and resolves its GitHub identity before the item can match it.
   useEffect(() => {
