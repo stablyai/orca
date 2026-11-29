@@ -11,6 +11,8 @@ import { getStructuredAgentSessionHost } from '../../../native-chat/agent-sessio
 const HOURLY_SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000
 // Chats left for later are retried alone once conversion has copied them and gone quiet, never on a timer.
 const COPIES_SETTLE_MS = 30 * 1000
+// Each retry re-proves the catalog, so copies that trickle in share one retry per gap.
+const MIN_RETRY_GAP_MS = 10 * 60 * 1000
 
 type SubscribeCopied = (listener: (sessionId: string) => void) => (() => void) | null
 
@@ -29,6 +31,7 @@ export class ChatHistorySweepSchedule {
   // A sweep supersedes a retry that overlaps it: its result is the fresher one.
   private generation = 0
   private sweeping = false
+  private lastAttemptAt = Number.NEGATIVE_INFINITY
 
   constructor(
     private readonly store: RuntimeStore,
@@ -93,6 +96,7 @@ export class ChatHistorySweepSchedule {
         transcripts,
         elapsedMs: performance.now() - started
       })
+      this.lastAttemptAt = performance.now()
       this.leaveSkipped(orcaChats.skipped ?? [])
       return {
         deleted: transcripts.deleted + orcaChats.deleted,
@@ -128,10 +132,14 @@ export class ChatHistorySweepSchedule {
   // A pass copies chats one after another: one retry once they stop, not one per chat.
   private armSettle(): void {
     this.clearSettle()
-    this.settleTimer = setTimeout(() => {
-      this.settleTimer = null
-      void this.retryCopied()
-    }, COPIES_SETTLE_MS)
+    const gap = this.lastAttemptAt + MIN_RETRY_GAP_MS - performance.now()
+    this.settleTimer = setTimeout(
+      () => {
+        this.settleTimer = null
+        void this.retryCopied()
+      },
+      Math.max(COPIES_SETTLE_MS, gap)
+    )
     this.settleTimer.unref?.()
   }
 
@@ -149,6 +157,7 @@ export class ChatHistorySweepSchedule {
     const ids = this.copied
     const generation = this.generation
     this.copied = new Set()
+    this.lastAttemptAt = performance.now()
     try {
       const started = performance.now()
       const { transcripts, orcaChats } = await deleteChatHistoryOfDeletedWorkspaces(
