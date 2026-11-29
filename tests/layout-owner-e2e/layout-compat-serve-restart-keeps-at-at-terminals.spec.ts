@@ -14,7 +14,7 @@ import {
   sessionTabsBaseline
 } from './helpers/layout-compat-baseline'
 import type { RuntimeTerminalCreate } from '../../src/shared/terminal/runtime/runtime-terminal-create-contract'
-import { knownSwitchOnFailure } from './helpers/layout-owner-known-failure'
+import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
 
 const PANE = '.pane[data-leaf-id]:visible'
 const TAB = '[data-testid="sortable-tab"]'
@@ -37,8 +37,6 @@ test('serve-restart-keeps-@@-terminals: desktop, CLI and serve terminals survive
   testRepoPath
 }, testInfo) => {
   test.setTimeout(240_000)
-  // The switch-on output drifted from the Linux baseline; darwin has no baseline at all.
-  knownSwitchOnFailure('C6 (L311)')
   const host = await launchHeadlessPairedRuntimeHost({ pinnedServePort: true })
   try {
     await host.client.call('repo.add', { path: testRepoPath, kind: 'git' })
@@ -138,7 +136,11 @@ test('serve-restart-keeps-@@-terminals: desktop, CLI and serve terminals survive
         }
       }
 
-      await expectLayoutCompatBaseline(testInfo, 'serve-restart-keeps-@@-terminals', {
+      // Main names an untitled terminal by its ordinal ("Terminal 1"), in rows and terminal.list alike.
+      const scenario = LAYOUT_OWNER_SWITCH_ON
+        ? 'serve-restart-keeps-@@-terminals.layout-owner'
+        : 'serve-restart-keeps-@@-terminals'
+      await expectLayoutCompatBaseline(testInfo, scenario, {
         created: {
           cli: labels.pty(cli.result.terminal.ptyId),
           serve: labels.label('tab', served.result.tab.parentTabId)

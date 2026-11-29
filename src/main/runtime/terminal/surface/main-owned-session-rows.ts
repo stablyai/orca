@@ -12,10 +12,15 @@ function sameInputs(left: readonly unknown[], right: readonly unknown[]): boolea
 }
 
 export class MainOwnedSessionRows {
-  /** Per workspace: what its held rows were last projected from, and the rows stored then. */
+  /** Per workspace: what its held rows were last projected from, the rows stored then, and
+   *  whether no client view was reported for them (the host's own view). */
   private rowsFrom = new Map<
     string,
-    { inputs: readonly unknown[]; held: RuntimeMobileSessionTabsSnapshot | undefined }
+    {
+      inputs: readonly unknown[]
+      held: RuntimeMobileSessionTabsSnapshot | undefined
+      unreported: boolean
+    }
   >()
 
   constructor(
@@ -53,8 +58,11 @@ export class MainOwnedSessionRows {
       if (changedOnly && last && last.held === previous && sameInputs(last.inputs, inputs)) {
         continue
       }
-      this.rowsFrom.set(worktreeId, { inputs, held: previous })
-      const projected = this.index.lastSessionTabsOf(worktreeId, report?.view)
+      const unreported = !report
+      this.rowsFrom.set(worktreeId, { inputs, held: previous, unreported })
+      // The host's own view keeps the tab it showed; a departed client's pick is not kept.
+      const shown = unreported && last?.unreported ? previous : undefined
+      const projected = this.index.lastSessionTabsOf(worktreeId, report?.view, shown)
       if (!projected || (!previous && projected.tabs.length === 0)) {
         continue
       }
@@ -80,7 +88,7 @@ export class MainOwnedSessionRows {
       if (!previous || !mobileSnapshotUnchanged(previous, next)) {
         this.host.replaceHeldRows(worktreeId, next)
       }
-      this.rowsFrom.set(worktreeId, { inputs, held: held.get(worktreeId) })
+      this.rowsFrom.set(worktreeId, { inputs, held: held.get(worktreeId), unreported })
     }
   }
 }
