@@ -256,8 +256,11 @@ export async function rig(
     )
     return replies
   }
-  const create = (deviceId: string, where = worktree, tabPlacement?: { afterTabId: string }) =>
-    createChatAs(call, deviceId, where, tabPlacement)
+  const create = (deviceId: string, where = worktree, tabPlacement?: { afterTabId: string }) => {
+    // The agent's runtime home is made under the app's data folder: the test's own.
+    stubUserData()
+    return createChatAs(call, deviceId, where, tabPlacement)
+  }
   return {
     ...opened,
     home,

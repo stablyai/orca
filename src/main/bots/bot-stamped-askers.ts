@@ -4,7 +4,11 @@ import type { ConnectorMessageAsker } from '../../shared/connector-message-asker
 import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { storedConnectorAsker } from '../../shared/connector-message-asker'
 import type { ConversationOpener } from '../external-conversations/external-conversation-bots'
-import { workspaceOf } from '../runtime/rpc/methods/orchestration/messaging/bot-recipient'
+
+// Every source's conversation id starts with its workspace (the cloud's botConversationId).
+export function workspaceOf(externalId: string): string | null {
+  return externalId.split(':')[0] || null
+}
 
 export function stampedPerson(
   asker: ConnectorMessageAsker,
