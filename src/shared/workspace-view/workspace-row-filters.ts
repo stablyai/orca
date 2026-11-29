@@ -64,7 +64,7 @@ export type WorkspaceRowFactReader<Row> = {
   isInHiddenProject: (row: Row) => boolean
   /** Every copy of the project is hidden; a filter naming it selects nothing visible, so it is ignored. */
   isProjectHidden: (repoId: string) => boolean
-  /** A folder workspace follows only the host and other-client filters (useSidebarHostVisibleScope). */
+  /** A folder workspace follows only the host, other-client and status filters (useSidebarHostVisibleScope). */
   isFolderWorkspace: (row: Row) => boolean
   repoId: (row: Row) => string
   /** Null when the row's host cannot be resolved; a host filter then hides it. */
