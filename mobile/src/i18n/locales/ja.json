@@ -960,6 +960,11 @@
       "action": "引用",
       "hint": "選択したテキストを引用としてメッセージに追加します"
     },
+    "promptSuggestion": {
+      "use": "プロンプトの提案: {{text}}",
+      "useHint": "メッセージに入れて編集できます。送信はされません",
+      "dismiss": "プロンプトの提案を閉じる"
+    },
     "botCards": {
       "request": {
         "notSentTo": "未送信の依頼先",
@@ -4283,7 +4288,9 @@
     },
     "nativeChatSettingsScreen": {
       "defaultViewFooter": "個々のセッションは、長押しメニューで切り替えられます。",
-      "openInChat": "Agent セッションをチャットで開く"
+      "openInChat": "Agent セッションをチャットで開く",
+      "promptSuggestions": "プロンプトの提案",
+      "promptSuggestionsDescription": "返信のあと、空のメッセージ欄の上に、次に送りそうなメッセージを Agent が予想して表示します。タップすると下書きに入り編集できます。送信をタップするまで何も送信されません。"
     },
     "menuScreen": {
       "privacyPolicy": "プライバシーポリシー",

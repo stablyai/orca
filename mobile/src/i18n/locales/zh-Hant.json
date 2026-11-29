@@ -960,6 +960,11 @@
       "action": "引用",
       "hint": "將所選文字作為引用加入訊息"
     },
+    "promptSuggestion": {
+      "use": "建議的提示詞：{{text}}",
+      "useHint": "放入訊息中供你編輯，不會傳送",
+      "dismiss": "關閉建議的提示詞"
+    },
     "botCards": {
       "request": {
         "notSentTo": "未傳送給",
@@ -4283,7 +4288,9 @@
     },
     "nativeChatSettingsScreen": {
       "defaultViewFooter": "長按單一工作階段，即可從選單切換。",
-      "openInChat": "在聊天中開啟代理程式工作階段"
+      "openInChat": "在聊天中開啟代理程式工作階段",
+      "promptSuggestions": "建議的提示詞",
+      "promptSuggestionsDescription": "回覆後，在空白的訊息輸入框上方顯示代理猜測你接下來要傳送的訊息。點一下即可在草稿中編輯；點「傳送」前不會傳送任何內容。"
     },
     "menuScreen": {
       "privacyPolicy": "隱私權政策",

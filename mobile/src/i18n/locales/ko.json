@@ -1299,6 +1299,11 @@
       "action": "인용",
       "hint": "선택한 텍스트를 메시지에 인용으로 추가합니다"
     },
+    "promptSuggestion": {
+      "use": "추천 프롬프트: {{text}}",
+      "useHint": "메시지에 넣어 편집할 수 있으며 전송되지 않습니다",
+      "dismiss": "추천 프롬프트 닫기"
+    },
     "eventRow": {
       "running": "실행 중",
       "failed": "실패"
@@ -4306,7 +4311,9 @@
     },
     "nativeChatSettingsScreen": {
       "defaultViewFooter": "세션 하나만 전환하려면 해당 세션을 길게 눌러 나오는 메뉴를 사용하세요.",
-      "openInChat": "채팅에서 에이전트 세션 열기"
+      "openInChat": "채팅에서 에이전트 세션 열기",
+      "promptSuggestions": "추천 프롬프트",
+      "promptSuggestionsDescription": "답장 후 비어 있는 메시지 입력란 위에 에이전트가 예상한 다음 메시지를 보여 줍니다. 탭하면 초안에 넣어 편집할 수 있으며, 보내기를 탭하기 전에는 아무것도 전송되지 않습니다."
     },
     "menuScreen": {
       "privacyPolicy": "개인정보 처리방침",

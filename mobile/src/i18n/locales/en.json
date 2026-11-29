@@ -84,7 +84,9 @@
     },
     "nativeChatSettingsScreen": {
       "defaultViewFooter": "Switch one session from its long-press menu.",
-      "openInChat": "Open agent sessions in chat"
+      "openInChat": "Open agent sessions in chat",
+      "promptSuggestions": "Suggested prompts",
+      "promptSuggestionsDescription": "After a reply, show the agent's guess at your next message above an empty message box. Tap it to edit it in your draft; nothing is sent until you tap Send."
     },
     "nativeChatText": {
       "heading": "Text",
@@ -4307,6 +4309,11 @@
     "selectionQuote": {
       "action": "Quote",
       "hint": "Adds the selected text to your message as a quote"
+    },
+    "promptSuggestion": {
+      "use": "Suggested prompt: {{text}}",
+      "useHint": "Puts it in your message to edit; nothing is sent",
+      "dismiss": "Dismiss suggested prompt"
     },
     "botCards": {
       "request": {

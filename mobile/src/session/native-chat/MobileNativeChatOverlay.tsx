@@ -34,6 +34,7 @@ import { useMobileAntigravityChatAccountSheet } from './transcript/notices/Mobil
 import type { MobileNativeChatImageSource } from './visual/mobile-native-chat-image-preview'
 import type { MobileNativeChatHostOutage } from './status/mobile-native-chat-host-outage'
 import { MobileMarkdownLinksContext } from '../../components/markdown/links/mobile-markdown-links-context'
+import { MobileNativeChatPromptSuggestionProvider } from './composer/suggestions/MobileNativeChatPromptSuggestionProvider'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
@@ -392,7 +393,9 @@ export function MobileNativeChatOverlayContent({
   )
   return (
     <MobileMarkdownSlackPeopleContext.Provider value={slackPeople}>
-      {chat}
+      <MobileNativeChatPromptSuggestionProvider controller={controller}>
+        {chat}
+      </MobileNativeChatPromptSuggestionProvider>
       {agySheet.sheet}
     </MobileMarkdownSlackPeopleContext.Provider>
   )

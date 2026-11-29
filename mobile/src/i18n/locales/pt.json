@@ -1005,6 +1005,11 @@
       "action": "Citar",
       "hint": "Adiciona o texto selecionado à mensagem como citação"
     },
+    "promptSuggestion": {
+      "use": "Prompt sugerido: {{text}}",
+      "useHint": "Coloca na sua mensagem para editar; nada é enviado",
+      "dismiss": "Dispensar prompt sugerido"
+    },
     "botCards": {
       "request": {
         "notSentTo": "Não enviado para",
@@ -4421,7 +4426,9 @@
     },
     "nativeChatSettingsScreen": {
       "defaultViewFooter": "Para mudar a visualização de uma sessão, mantenha-a pressionada e use o menu.",
-      "openInChat": "Abrir sessões de agentes no chat"
+      "openInChat": "Abrir sessões de agentes no chat",
+      "promptSuggestions": "Prompts sugeridos",
+      "promptSuggestionsDescription": "Depois de uma resposta, mostra acima da caixa de mensagem vazia o que o agente acha que você vai escrever em seguida. Toque para editar no seu rascunho; nada é enviado até você tocar em Enviar."
     },
     "menuScreen": {
       "privacyPolicy": "Política de privacidade",

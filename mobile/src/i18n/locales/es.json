@@ -947,6 +947,11 @@
       "action": "Citar",
       "hint": "Añade el texto seleccionado al mensaje como cita"
     },
+    "promptSuggestion": {
+      "use": "Prompt sugerido: {{text}}",
+      "useHint": "Lo pone en tu mensaje para editarlo; no se envía nada",
+      "dismiss": "Descartar prompt sugerido"
+    },
     "botCards": {
       "request": {
         "notSentTo": "No enviado a",
@@ -4421,7 +4426,9 @@
     },
     "nativeChatSettingsScreen": {
       "defaultViewFooter": "Para cambiar una sola sesión, mantenla pulsada y usa su menú.",
-      "openInChat": "Abrir sesiones de agentes en el chat"
+      "openInChat": "Abrir sesiones de agentes en el chat",
+      "promptSuggestions": "Prompts sugeridos",
+      "promptSuggestionsDescription": "Después de una respuesta, muestra sobre el cuadro de mensaje vacío lo que el agente cree que escribirás a continuación. Tócalo para editarlo en tu borrador; no se envía nada hasta que toques Enviar."
     },
     "menuScreen": {
       "privacyPolicy": "Política de privacidad",

@@ -40,6 +40,7 @@ import type { MobileStructuredMcpPanel } from './mcp/use-mobile-structured-mcp-p
 import type { MobileStructuredAccountUsage } from './usage/use-mobile-structured-account-usage'
 import type { MobileNativeChatVisualSource } from './visual/mobile-native-chat-visual-read'
 import type { NativeChatContextUsageSummary } from '../../../../src/shared/native-chat/native-chat-context-usage-summary'
+import type { MobileNativeChatPromptSuggestion } from './composer/suggestions/use-mobile-native-chat-prompt-suggestion-offer'
 import type { useMobileStructuredSessionCommands } from './composer/commands/use-mobile-structured-session-commands'
 import type { MobileNativeChatUsageLimit } from './status/use-mobile-native-chat-usage-limit'
 
@@ -150,4 +151,6 @@ export type MobileNativeChatController = {
   nativeChatUsageLimit: MobileNativeChatUsageLimit | null
   /** Rows whose failure no later successful turn resolved. */
   nativeChatUnresolvedFailureRows: ReadonlySet<string>
+  /** The agent's suggested next prompt, while the chat is on screen and suggestions are on. */
+  nativeChatPromptSuggestion: MobileNativeChatPromptSuggestion | null
 }

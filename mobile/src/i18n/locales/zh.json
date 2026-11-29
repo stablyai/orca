@@ -1010,6 +1010,11 @@
       "action": "引用",
       "hint": "将所选文本作为引用添加到消息中"
     },
+    "promptSuggestion": {
+      "use": "建议的提示词：{{text}}",
+      "useHint": "放入消息中供你编辑，不会发送",
+      "dismiss": "关闭建议的提示词"
+    },
     "botCards": {
       "request": {
         "notSentTo": "未发送给",
@@ -4268,7 +4273,9 @@
     },
     "nativeChatSettingsScreen": {
       "defaultViewFooter": "可在单个会话的长按菜单中切换",
-      "openInChat": "在聊天中打开智能体会话"
+      "openInChat": "在聊天中打开智能体会话",
+      "promptSuggestions": "建议的提示词",
+      "promptSuggestionsDescription": "回复后，在空白的消息输入框上方显示代理猜测你接下来要发送的消息。点一下即可在草稿中编辑；点“发送”前不会发送任何内容。"
     },
     "menuScreen": {
       "privacyPolicy": "隐私政策",
