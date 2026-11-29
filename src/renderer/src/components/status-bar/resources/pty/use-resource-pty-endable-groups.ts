@@ -76,7 +76,12 @@ export function useResourcePtyEndableGroups(
   groups: readonly ResourcePtyGroup[],
   ending: ResourcePtyEndingSource
 ) {
-  const store = useMemo(() => new ResourcePtyEndabilityStore(groups), [groups])
+  // Count endings already in flight before the first render, so a rebuilt group never shows End all early.
+  const store = useMemo(() => {
+    const next = new ResourcePtyEndabilityStore(groups)
+    next.rebase(ending)
+    return next
+  }, [groups, ending])
   useLayoutEffect(() => store.connect(ending), [ending, store])
   return store
 }

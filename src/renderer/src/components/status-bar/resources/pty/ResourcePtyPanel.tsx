@@ -19,7 +19,7 @@ import { ResourcePtyEndAnnouncements } from './ResourcePtyEndAnnouncements'
 import type { useResourceSessionInventory } from '../inventory/use-resource-session-inventory'
 import { canEndResourcePty, type useResourcePtyActions } from './use-resource-pty-actions'
 import { useResourcePtyEndableGroups } from './use-resource-pty-endable-groups'
-import { useResourcePtyWorkspaceCheck } from './resource-pty-running-work'
+import { countEndAllRunningWork, useResourcePtyWorkspaceCheck } from './resource-pty-running-work'
 
 const EMPTY_PTY_ROWS: ReturnType<typeof buildResourcePtyRows> = []
 const subscribeInactive = (): (() => void) => () => {}
@@ -250,20 +250,11 @@ export function ResourcePtyPanel({
         return !!current && canEndResourcePty(current) && status.isSelectable(row.identity)
       })
       const protectAgents = group.kind === 'unbound'
-      let runningCount = 0
-      let unverifiableCount = 0
-      for (const row of rows) {
-        // The host refuses a known agent's terminal here, so its work never needs confirming.
-        if (protectAgents && row.session.agentOwnership === 'present') {
-          continue
-        }
-        const observation = observations.get(row.identity)
-        if (observation === 'running') {
-          runningCount += 1
-        } else if (observation !== 'idle') {
-          unverifiableCount += 1
-        }
-      }
+      const { runningCount, unverifiableCount } = countEndAllRunningWork(
+        rows,
+        observations,
+        protectAgents
+      )
       if (runningCount > 0 || unverifiableCount > 0) {
         onConfirmEndAll({ rows, runningCount, unverifiableCount, protectAgents })
       } else {

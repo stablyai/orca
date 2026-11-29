@@ -111,3 +111,30 @@ export function useResourcePtyWorkspaceCheck(
   )
   return { checkingGroup, start }
 }
+
+/** What an End all must confirm. A protected agent's terminal is refused for its owner instead, unless its
+ * older host can't take the idle fence; then it counts as unchecked so the group goes to the confirm path. */
+export function countEndAllRunningWork(
+  rows: readonly ResourcePtyRow[],
+  observations: ReadonlyMap<string, PtyRunningWorkObservation>,
+  protectAgents: boolean
+): { runningCount: number; unverifiableCount: number } {
+  let runningCount = 0
+  let unverifiableCount = 0
+  for (const row of rows) {
+    if (
+      protectAgents &&
+      row.session.agentOwnership === 'present' &&
+      row.session.idleFencedTermination !== false
+    ) {
+      continue
+    }
+    const observation = observations.get(row.identity)
+    if (observation === 'running') {
+      runningCount += 1
+    } else if (observation !== 'idle') {
+      unverifiableCount += 1
+    }
+  }
+  return { runningCount, unverifiableCount }
+}

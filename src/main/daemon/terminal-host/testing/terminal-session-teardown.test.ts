@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TerminalSessionTeardown } from '../terminal-session-teardown'
 import { disposeTerminalHostSessions } from '../terminal-host-disposal'
+import { TerminalHostTombstones } from '../terminal-host-tombstones'
 import type { Session } from '../../sessions/session'
 import type { DescendantSnapshot } from '../../../pty/process-retirement/pty-descendant-termination'
 
@@ -109,5 +110,32 @@ describe('TerminalSessionTeardown plain-shell teardown', () => {
     await Promise.all([guarded, disposing])
     expect(stopWorker).toHaveBeenCalledOnce()
     expect(sessions.size).toBe(0)
+  })
+  it('ends the terminal when a tab close joins a guarded teardown that then refuses', async () => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
+    const capture = Promise.withResolvers<DescendantSnapshot>()
+    const session = createPlainShellSession({ cancelTermination: vi.fn() })
+    const teardown = new TerminalSessionTeardown(new Map([['s1', session]]))
+    const tombstones = new TerminalHostTombstones(8)
+    killWithDescendantSweepMock
+      .mockImplementationOnce(async (_pid, _killRoot, deps) => {
+        deps.verifySnapshot(await capture.promise)
+      })
+      .mockResolvedValueOnce(undefined)
+    const guarded = teardown.kill(
+      's1',
+      { immediate: true, idleGuard: { shellPids: new Set([4242]), verifyIdle: () => {} } },
+      tombstones
+    )
+    const closing = teardown.kill('s1', { immediate: false }, tombstones)
+    capture.resolve({
+      root: { pid: 4242, startedAt: 'root' },
+      rootPgid: 4242,
+      descendants: [{ pid: 4243, ppid: 4242, pgid: 4243, startedAt: 'worker' }],
+      capturedAtMs: 1_000
+    })
+    await Promise.all([guarded.catch(() => {}), closing])
+    expect(session.forceKillAndWaitForExit).toHaveBeenCalledOnce()
+    expect(tombstones.has('s1')).toBe(true)
   })
 })

@@ -19,6 +19,8 @@ type TeardownOperation = {
   session: Session
   descendantVerification: Promise<unknown> | null
   immediatePromise: Promise<void> | null
+  /** An automatic end that refuses if work starts; an explicit close joining it must still end the terminal. */
+  guarded: boolean
 }
 
 /** Retain teardown ownership across descendant capture, root exit, and Session reaping. */
@@ -32,9 +34,13 @@ export class TerminalSessionTeardown {
     { immediate, idleGuard }: TerminalKillOptions,
     killedTombstones: TerminalHostTombstones
   ): Promise<void> {
-    const pending = this.get(sessionId)
+    const pending = this.operations.get(sessionId)
     if (pending) {
-      return immediate && !idleGuard ? (this.requestImmediate(sessionId) ?? pending) : pending
+      if (idleGuard || !(immediate || pending.guarded)) {
+        return pending.promise
+      }
+      killedTombstones.record(sessionId)
+      return this.requestImmediate(sessionId) ?? pending.promise
     }
     const session = getAliveTerminalHostSession(this.sessions, sessionId)
     if (idleGuard) {
@@ -127,6 +133,7 @@ export class TerminalSessionTeardown {
     }
     // Track the async probe so a concurrent create waits instead of treating the terminating ID as absent (#18046).
     return this.track(sessionId, session, immediate, async (entry) => {
+      entry.guarded = idleGuard !== undefined
       try {
         await this.forceKillPlainShellSession(sessionId, session, idleGuard)
       } catch (error) {
@@ -152,7 +159,8 @@ export class TerminalSessionTeardown {
       rootCompletion: Promise.resolve(),
       session,
       descendantVerification: null,
-      immediatePromise: null
+      immediatePromise: null,
+      guarded: false
     }
     const operation = run(entry)
     entry.promise = operation

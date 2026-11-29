@@ -159,8 +159,12 @@ export async function inspectTerminalHostProcess(args: {
     evidence = unverifiableEvidence(args, session, 'incarnation_mismatch')
   } else if (process.platform === 'win32') {
     if (decidingRunningWork) {
-      // A job can miss guest work and the children of packaged shells.
-      if (!session.wslDistro && !/(?:^|[\\/])WindowsApps[\\/]/i.test(session.shellPath ?? '')) {
+      // A job can miss guest work and packaged shells' children; a Git Bash census accepts any bash chain.
+      if (
+        !session.wslDistro &&
+        !/(?:^|[\\/])(?:WindowsApps[\\/].*|wsl\.exe)$/i.test(session.shellPath ?? '') &&
+        !mayBeGitBashLauncher(session)
+      ) {
         childProcessEvidence = await session.inspectChildProcesses(
           true,
           args.ignoreDetached === true,
