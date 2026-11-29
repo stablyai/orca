@@ -8,7 +8,7 @@ import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import type { ProviderProcessExit } from '../provider-process/managed-provider-process'
 import type { ArchiveDigest } from './runtime-archive-download'
-import { runtimeReleaseInUse } from './managed-runtime-release-users'
+import { runtimeReleasesUse } from './managed-runtime-release-liveness'
 
 export type ManagedRuntimeMember = { path: string; sha256: string; bytes: number }
 
@@ -232,12 +232,35 @@ export async function reclaimRuntimeReleases(
   )
   const candidates = names.filter((name) => !keep.includes(name))
   // A live terminal or chat may still run a release launches no longer resolve to.
-  const used = await Promise.all(
-    candidates.map((name) => runtimeReleaseInUse(join(root, name), { identity: true }))
+  const use = await runtimeReleasesUse(
+    candidates.map((name) => join(root, name)),
+    { identity: true }
   )
   // Kept releases only shed records of processes that exited, without a process table read.
-  await Promise.all(keep.map((name) => runtimeReleaseInUse(join(root, name), { identity: false })))
-  const stale = candidates.filter((_, index) => !used[index])
+  await runtimeReleasesUse(
+    keep.map((name) => join(root, name)),
+    { identity: false }
+  )
+  // With no previous release named (launch), the newest other one stays when nothing ever recorded
+  // its users: terminals opened before Orca recorded them may still have it on PATH.
+  const newest =
+    keep.length < 2
+      ? candidates
+          .filter((name) => !name.startsWith('.'))
+          .sort((a, b) => VERSION_ORDER.compare(b, a))[0]
+      : undefined
+  const previous =
+    newest &&
+    (await lstat(join(root, newest, RUNTIME_RELEASE_RECEIPT)).then(
+      (receipt) => receipt.isFile(),
+      () => false
+    ))
+      ? newest
+      : undefined
+  const stale = candidates.filter(
+    (name, index) =>
+      use[index] === 'unused' || (use[index] === 'never-recorded' && name !== previous)
+  )
   const results = await Promise.allSettled(
     stale.map((name) => rm(join(root, name), { recursive: true, force: true }))
   )

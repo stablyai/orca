@@ -800,7 +800,7 @@
 1 src/main/network/macos-tailscale-dns-diagnostic.ts
 3 src/main/node-runtime/managed-runtime-installation.ts
 1 src/main/node-runtime/managed-runtime-release-install.ts
-1 src/main/node-runtime/managed-runtime-release-users.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check); read only when reclaim finds a live record in a stale release
+1 src/main/node-runtime/managed-runtime-release-liveness.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check); read only when reclaim finds a live record in a stale release
 1 src/main/node-runtime/managed-runtime-release.ts
 9 src/main/notebook/python-environments.ts
 4 src/main/observability/bundle.ts

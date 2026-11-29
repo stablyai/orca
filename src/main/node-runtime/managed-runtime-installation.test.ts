@@ -4,7 +4,10 @@ import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { ManagedRuntimeInstallation } from './managed-runtime-installation'
+import { noteRuntimeReleaseUser } from './managed-runtime-release-users'
 import {
   ManagedRuntimeStartError,
   resolveInstalledRuntimeRelease,
@@ -152,7 +155,11 @@ it('keeps the release running chats use until Orca next starts', async () => {
   await settled(subject)
   // A chat started before the update still runs 1.5.0 from its folder.
   expect(await readFile(join(root, '1.5.0', 'server'))).toEqual(OLD.bytes)
-  // The next start reclaims it, since launches now resolve to 1.5.2.
+  // Once that chat has exited, the next start reclaims it, since launches now resolve to 1.5.2.
+  const chat = spawn(process.execPath, ['-e', ''])
+  await once(chat, 'exit')
+  await noteRuntimeReleaseUser([join(root, '1.5.0', 'server')], chat.pid)
+  expect(await readdir(join(root, '1.5.0', '.orca-users'))).toEqual([String(chat.pid)])
   installation(serve())
   await vi.waitFor(() => expect(existsSync(join(root, '1.5.0'))).toBe(false))
   expect(await readdir(root)).toEqual(['1.5.2'])
