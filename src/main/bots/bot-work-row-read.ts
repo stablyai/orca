@@ -1,11 +1,25 @@
-import type { BotWorkCloseReason, BotWorkHost, BotWorkRow } from './bot-work-store'
+import type { BotWorkCloseReason, BotWorkHost, BotWorkRef, BotWorkRow } from './bot-work-store'
+import { ownPullRequest } from './bot-work-pr-match'
 import type { BotWorkCheck, BotWorkRecordDeps, BotWorkWorker } from './bot-work-types'
 
-export type BotWorkRowRead = BotWorkCheck | { row: BotWorkRow; closeReason: BotWorkCloseReason }
+export type BotWorkReadMode = 'all' | 'active'
+
+export type BotWorkCloseEntry = { ref: BotWorkRef; reason: BotWorkCloseReason }
+
+export type BotWorkHostReadDeps = Pick<BotWorkRecordDeps, 'workers'> & {
+  closeBatch: (entries: readonly BotWorkCloseEntry[]) => Promise<void>
+}
 
 type WorkerRead =
   | { row: BotWorkRow; worker: BotWorkWorker | null }
   | { row: BotWorkRow; closeReason: BotWorkCloseReason }
+
+type CandidateOutcome =
+  | { kind: 'live'; check: BotWorkCheck }
+  | { kind: 'close'; entry: BotWorkCloseEntry }
+  | { kind: 'skip' }
+
+const WORKSPACE_READ_CONCURRENCY = 8
 
 /** The proof a row's work is over from its worker as read, or the worker to read on with. */
 function judge(
@@ -26,40 +40,121 @@ function judge(
   return worker.startFailed ? { row, closeReason: 'start_failed' } : { row, worker }
 }
 
-/** Each row's worker and workspace as they are now, or the proof that its work is over. One worker
- *  read per host covers its rows, since each read walks the machine's whole agent fleet; per host, so
- *  a slow paired server never holds up this machine's rows. Proofs come first, while the read is
- *  fresh: a workspace wait could outlive it (a follow-up revives a stopped worker). */
-export async function* readBotWorkRows(
-  deps: Pick<BotWorkRecordDeps, 'workers' | 'workspaces'>,
+/** Groups rows by host in first-seen host order, preserving each host's row order. */
+export function groupBotWorkRowsByHost(
   rows: readonly BotWorkRow[]
-): AsyncGenerator<BotWorkRowRead> {
-  const workspace = deps.workspaces()
-  const hosts = new Map<BotWorkHost, Map<BotWorkRow, WorkerRead>>()
+): Map<BotWorkHost, BotWorkRow[]> {
+  const byHost = new Map<BotWorkHost, BotWorkRow[]>()
   for (const row of rows) {
-    let reads = hosts.get(row.host)
-    if (!reads) {
-      const batch = rows.filter((entry) => entry.host === row.host)
-      const workers = await deps.workers(batch.map((entry) => entry.dispatchId)).catch(() => null)
-      reads = new Map(batch.map((entry) => [entry, judge(entry, workers)]))
-      hosts.set(row.host, reads)
-      for (const read of reads.values()) {
-        if ('closeReason' in read) {
-          yield read
-        }
-      }
+    const group = byHost.get(row.host)
+    if (group) {
+      group.push(row)
+    } else {
+      byHost.set(row.host, [row])
     }
-    const read = reads.get(row)
-    if (!read || 'closeReason' in read) {
-      continue
-    }
-    if (!read.worker) {
-      yield { row, worker: null, workspace: null }
-      continue
-    }
-    const found = await workspace(read.worker).catch(() => null)
-    yield found === 'gone'
-      ? { row, closeReason: 'workspace_gone' }
-      : { row, worker: read.worker, workspace: found }
   }
+  return byHost
+}
+
+async function mapConcurrent<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results: R[] = []
+  let next = 0
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const index = next
+      next += 1
+      results[index] = await fn(items[index])
+    }
+  })
+  await Promise.all(workers)
+  return results
+}
+
+async function resolveCandidate(
+  candidate: { row: BotWorkRow; worker: BotWorkWorker | null },
+  workspace: ReturnType<BotWorkRecordDeps['workspaces']>,
+  mode: BotWorkReadMode
+): Promise<CandidateOutcome> {
+  const { row, worker } = candidate
+  if (!worker) {
+    return { kind: 'live', check: { row, worker: null, workspace: null } }
+  }
+  if (mode === 'active') {
+    if (worker.host !== 'local') {
+      // Remote workspaces never prove 'gone' and never carry a PR; active work ignores workspace name.
+      return worker.state === 'working' || worker.state === 'unverifiable'
+        ? { kind: 'live', check: { row, worker, workspace: null } }
+        : { kind: 'skip' }
+    }
+    if (worker.state === 'failed') {
+      return { kind: 'skip' }
+    }
+    if (worker.state === 'completed') {
+      if (!worker.worktreeId) {
+        return { kind: 'skip' }
+      }
+      const found = await workspace(worker, { openPrOnly: true }).catch(() => null)
+      if (found === 'gone') {
+        return { kind: 'close', entry: { ref: row, reason: 'workspace_gone' } }
+      }
+      const pr = found ? ownPullRequest(found) : null
+      return pr && (pr.state === 'open' || pr.state === 'draft')
+        ? { kind: 'live', check: { row, worker, workspace: found } }
+        : { kind: 'skip' }
+    }
+  }
+  const found = await workspace(worker).catch(() => null)
+  return found === 'gone'
+    ? { kind: 'close', entry: { ref: row, reason: 'workspace_gone' } }
+    : { kind: 'live', check: { row, worker, workspace: found } }
+}
+
+/** Validates one host's rows with one worker read and batched closes. Worker-level proofs close
+ *  before any workspace wait, while the read is fresh (a follow-up revives a stopped worker). */
+export async function readBotWorkHostRows(
+  deps: BotWorkHostReadDeps,
+  hostRows: readonly BotWorkRow[],
+  workspace: ReturnType<BotWorkRecordDeps['workspaces']>,
+  mode: BotWorkReadMode = 'all'
+): Promise<BotWorkCheck[]> {
+  if (hostRows.length === 0) {
+    return []
+  }
+  const workers = await deps.workers(hostRows.map((entry) => entry.dispatchId)).catch(() => null)
+  const workerCloses: BotWorkCloseEntry[] = []
+  const candidates: { row: BotWorkRow; worker: BotWorkWorker | null }[] = []
+  for (const row of hostRows) {
+    const judged = judge(row, workers)
+    if ('closeReason' in judged) {
+      workerCloses.push({ ref: row, reason: judged.closeReason })
+    } else {
+      candidates.push(judged)
+    }
+  }
+  if (workerCloses.length > 0) {
+    await deps.closeBatch(workerCloses)
+  }
+  if (candidates.length === 0) {
+    return []
+  }
+  const outcomes = await mapConcurrent(candidates, WORKSPACE_READ_CONCURRENCY, (candidate) =>
+    resolveCandidate(candidate, workspace, mode)
+  )
+  const workspaceCloses: BotWorkCloseEntry[] = []
+  const live: BotWorkCheck[] = []
+  for (const outcome of outcomes) {
+    if (outcome.kind === 'close') {
+      workspaceCloses.push(outcome.entry)
+    } else if (outcome.kind === 'live') {
+      live.push(outcome.check)
+    }
+  }
+  if (workspaceCloses.length > 0) {
+    await deps.closeBatch(workspaceCloses)
+  }
+  return live
 }
