@@ -23,7 +23,12 @@ function createDefaultCollapsedSections(): Set<string> {
 
 // Preserve per-worktree disclosure across sidebar-tab unmounts for this renderer session.
 const collapsedSectionsByWorktree = new BoundedMap<string, Set<string>>({ maxEntries: 512 })
+// Keyed by owner too: the same worktree id can exist on several hosts.
 const collapsedTreeDirsByWorktree = new BoundedMap<string, Set<string>>({ maxEntries: 512 })
+
+function collapsedTreeDirsKey(worktreeId: string, owner: string): string {
+  return JSON.stringify([owner, worktreeId])
+}
 
 function readCollapsedSections(worktreeId: string | null): Set<string> {
   return (
@@ -32,8 +37,12 @@ function readCollapsedSections(worktreeId: string | null): Set<string> {
   )
 }
 
-function readCollapsedTreeDirs(worktreeId: string | null): Set<string> {
-  return (worktreeId ? collapsedTreeDirsByWorktree.get(worktreeId) : undefined) ?? new Set()
+function readCollapsedTreeDirs(worktreeId: string | null, owner: string): Set<string> {
+  return (
+    (worktreeId
+      ? collapsedTreeDirsByWorktree.get(collapsedTreeDirsKey(worktreeId, owner))
+      : undefined) ?? new Set()
+  )
 }
 
 export function useSourceControlPanelViewState({
@@ -70,7 +79,7 @@ export function useSourceControlPanelViewState({
   const sourceControlViewMode = persistedSourceControlViewMode
   const sourceControlGroupOrder = resolveSourceControlGroupOrder(settings?.sourceControlGroupOrder)
   const [collapsedTreeDirs, setCollapsedTreeDirs] = useState<Set<string>>(() =>
-    readCollapsedTreeDirs(activeWorktreeId)
+    readCollapsedTreeDirs(activeWorktreeId, owner)
   )
   const [baseRefDialogOpen, setBaseRefDialogOpen] = useState(false)
   const [filterQuery, setFilterQuery] = useState('')
@@ -108,7 +117,7 @@ export function useSourceControlPanelViewState({
     setViewStateWorktreeId(viewIdentity)
     setFilterExpanded(false)
     setCollapsedSections(readCollapsedSections(activeWorktreeId))
-    setCollapsedTreeDirs(readCollapsedTreeDirs(activeWorktreeId))
+    setCollapsedTreeDirs(readCollapsedTreeDirs(activeWorktreeId, owner))
     setBaseRefDialogOpen(false)
     // Preserve repo-scoped defaultBaseRef and per-worktree in-flight commits so switches cannot clobber defaults or enable duplicate commits.
     setFilterQuery('')
@@ -145,10 +154,10 @@ export function useSourceControlPanelViewState({
       }
       setCollapsedTreeDirs(next)
       if (activeWorktreeId) {
-        collapsedTreeDirsByWorktree.set(activeWorktreeId, next)
+        collapsedTreeDirsByWorktree.set(collapsedTreeDirsKey(activeWorktreeId, owner), next)
       }
     },
-    [activeWorktreeId, collapsedTreeDirs]
+    [activeWorktreeId, collapsedTreeDirs, owner]
   )
 
   return {
