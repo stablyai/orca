@@ -25,21 +25,31 @@ test('a runtime client colors and pins an editor and a browser tab of a desktop 
       (await phone.call<RuntimeMobileSessionTabsResult>('session.tabs.list', { worktree })).tabs
     let editorId = ''
     let browserId = ''
+    let browserWorkspaceId = ''
     await expect
       .poll(
         async () => {
           const tabs = await rows()
           editorId = tabs.find((tab) => tab.type === 'markdown' || tab.type === 'file')?.id ?? ''
-          browserId = tabs.find((tab) => tab.type === 'browser')?.id ?? ''
-          return Boolean(editorId && browserId)
+          const browser = tabs.find((tab) => tab.type === 'browser')
+          browserId = browser?.id ?? ''
+          browserWorkspaceId = browser?.type === 'browser' ? browser.browserWorkspaceId : ''
+          return Boolean(editorId && browserId && browserWorkspaceId)
         },
         { timeout: 30_000 }
       )
       .toBe(true)
-    for (const tabId of [editorId, browserId]) {
-      await client.call('session.tabs.setTabProps', { worktree, tabId, color: '#ef4444' })
-      await client.call('session.tabs.setTabProps', { worktree, tabId, isPinned: true })
-    }
+    await client.call('session.tabs.setTabProps', { worktree, tabId: editorId, color: '#ef4444' })
+    await client.call('session.tabs.setTabProps', { worktree, tabId: editorId, isPinned: true })
+    await client.call('session.tabs.setTabProps', {
+      worktree,
+      tabId: browserWorkspaceId,
+      color: '#ef4444'
+    })
+    await client.call('session.tabs.setTabProps', { worktree, tabId: browserId, isPinned: true })
+    await expect(
+      client.call('session.tabs.setTabProps', { worktree, tabId: editorId, viewMode: 'chat' })
+    ).rejects.toThrow('invalid_params')
     const windowTab = (tabId: string) =>
       orcaPage.evaluate(
         ([id, tab]) => {

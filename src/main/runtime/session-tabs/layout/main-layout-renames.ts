@@ -11,6 +11,8 @@ import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-a
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { paneTitlesForDesktopWindow } from '../publication/desktop-pane-title-forwarding'
+import { botHomeChatPinRefusal, botHomeSessionId } from '../chat/bot-home-snapshot'
+import { renameStructuredSessionConversation } from '../chat/structured-session-tab-rename'
 
 type MainOwnedPane = {
   worktreeId: string
@@ -127,8 +129,9 @@ export abstract class OrcaRuntimeWithMainLayoutRenames extends OrcaRuntimeWithMa
     return { handle, tabId: pane.tabId, leafId: pane.leafId, title: normalizedTitle }
   }
 
-  /** A phone's tab props for a tab main owns: any kind's color, pin and view mode, a terminal tab's
-   *  name. False when main holds no such tab, or for another kind's name, which keeps its own route. */
+  /** A phone's tab props for a tab main owns: any kind's color and pin, a terminal tab's view mode
+   *  and name, and a chat tab's name. False when main holds no such tab; viewMode on a non-terminal
+   *  tab is refused with invalid_params. */
   protected async setMainTabProps(
     worktreeId: string,
     tabId: string,
@@ -139,40 +142,56 @@ export abstract class OrcaRuntimeWithMainLayoutRenames extends OrcaRuntimeWithMa
       customTitle?: string | null
     }
   ): Promise<boolean> {
-    const { customTitle, ...tabProps } = props
-    const panes = this.mainOwnedTabPanes(worktreeId, tabId)
-    const ownedTabId = panes
-      ? tabId
-      : customTitle === undefined
-        ? (startedMainTerminalSurfaces(this)?.ownedTabIdOf(worktreeId, tabId) ?? null)
-        : null
-    if (!ownedTabId) {
+    const surfaces = startedMainTerminalSurfaces(this)
+    const ownedTab = surfaces?.ownedTabOf(worktreeId, tabId) ?? null
+    if (!surfaces || !ownedTab) {
       return false
     }
-    if (Object.values(tabProps).some((value) => value !== undefined)) {
+    if (ownedTab.kind === 'agent-session') {
+      const pinRefusal = botHomeChatPinRefusal(
+        botHomeSessionId(this.store, worktreeId),
+        ownedTab.entityId,
+        props.isPinned
+      )
+      if (pinRefusal) {
+        throw Object.assign(new Error(pinRefusal), { code: 'capability_unsupported' })
+      }
+    }
+    const tabProps = {
+      ...(props.color !== undefined ? { color: props.color } : {}),
+      ...(props.isPinned !== undefined ? { isPinned: props.isPinned } : {}),
+      ...(props.viewMode !== undefined ? { viewMode: props.viewMode } : {})
+    }
+    if (Object.keys(tabProps).length > 0) {
       await this.applyMainRename({
         type: 'setTabProps',
         workspace: worktreeId,
-        tabId: ownedTabId,
+        tabId: ownedTab.id,
         ...tabProps
       })
     }
-    if (panes && customTitle !== undefined) {
-      // Why by tab: a sleeping or starting pane has no handle for terminal.rename to name (#29975).
-      const title = customTitle?.trim() || null
-      for (const { ptyId } of panes) {
-        const pty = ptyId ? this.ptysById.get(ptyId) : undefined
-        if (pty) {
-          this.stampManualTitle(pty, title)
+    if (props.customTitle !== undefined) {
+      if (ownedTab.kind === 'terminal') {
+        // Why by tab: a sleeping or starting pane has no handle for terminal.rename to name (#29975).
+        const title = props.customTitle?.trim() || null
+        for (const { ptyId } of surfaces.panesOfTab(ownedTab.entityId)) {
+          const pty = ptyId ? this.ptysById.get(ptyId) : undefined
+          if (pty) {
+            this.stampManualTitle(pty, title)
+          }
         }
+        await this.applyMainRename({
+          type: 'renameTab',
+          workspace: worktreeId,
+          tabId: ownedTab.id,
+          kind: 'custom',
+          title
+        })
+      } else if (ownedTab.kind === 'agent-session') {
+        await renameStructuredSessionConversation(ownedTab.entityId, props.customTitle, () =>
+          this.ensureStructuredAgentSessionHost()
+        )
       }
-      await this.applyMainRename({
-        type: 'renameTab',
-        workspace: worktreeId,
-        tabId,
-        kind: 'custom',
-        title
-      })
     }
     return true
   }

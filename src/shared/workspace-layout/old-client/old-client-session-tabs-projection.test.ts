@@ -406,6 +406,25 @@ describe('projectSessionTabs', () => {
     expect(resolveSessionTabRow(ws, `${api!.tabId!}::not-a-pane`)).toBeNull()
   })
 
+  it('resolves browser tabs by browserWorkspaceId and browserPageId, including client-hosted rows', () => {
+    const ctx = testContext()
+    const { model } = build(ctx, [
+      {
+        type: 'openBrowserTab',
+        workspace: WS,
+        tabId: 'tab-browser',
+        browserTabId: 'browser-ws-1',
+        pageId: 'browser-page-1',
+        clientHost: { browserHostClientId: 'host-a', desktopOnly: true, savedAt: 1 }
+      }
+    ])
+    const ws = model.workspaces[WS]!
+    expect(resolveSessionTabRow(ws, 'tab-browser')?.tab.id).toBe('tab-browser')
+    expect(resolveSessionTabRow(ws, 'browser-ws-1')?.tab.id).toBe('tab-browser')
+    expect(resolveSessionTabRow(ws, 'browser-page-1')?.tab.id).toBe('tab-browser')
+    expect(resolveSessionTabRow(ws, 'browser-page-missing')).toBeNull()
+  })
+
   it("lists no row for a desktop-hosted browser tab: that desktop's rows show it", () => {
     const ctx = testContext()
     const { model } = build(ctx, [

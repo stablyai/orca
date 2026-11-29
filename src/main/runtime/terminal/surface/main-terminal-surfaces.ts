@@ -4,6 +4,7 @@ import { captureMainTerminalPaneLookup, findMainTerminalPane } from './pty-pane-
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import type { LayoutTab } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { MainPaneBinding } from './main-pane-verdict'
 import type {
   RuntimeSyncWindowGraph,
@@ -125,14 +126,10 @@ class MainSurfacePublisher {
     return this.index.surfaces().worktreeIds.has(worktreeId)
   }
 
-  /** The id of any tab main's layout holds in a workspace it owns, named by its id or a browser tab's record id. */
-  ownedTabIdOf(worktreeId: string, tabId: string): string | null {
+  /** Any tab main's layout holds in a workspace it owns, named by tab id or published session row id. */
+  ownedTabOf(worktreeId: string, tabId: string): LayoutTab | null {
     this.index.surfaces()
-    const tabs = this.index.lastOwnedProjectionOf(worktreeId)?.workspace.tabs ?? []
-    const tab =
-      tabs.find((entry) => entry.id === tabId) ??
-      tabs.find((entry) => entry.kind === 'browser' && entry.entityId === tabId)
-    return tab?.id ?? null
+    return this.index.ownedTabOf(worktreeId, tabId)
   }
 
   /** Every pane of a tab main owns, in pane order. */
