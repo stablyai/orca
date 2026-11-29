@@ -20305,6 +20305,8 @@
       },
       "agentSurface": {
         "chat": {
+          "shortLabel": "チャット",
+          "shortDescription": "整形されたメッセージと差分",
           "label": "チャット UI",
           "description": "Agent がチャットで返信し、メッセージや差分がレンダリングされて表示されます。",
           "recommended": "おすすめ",
@@ -20312,6 +20314,7 @@
           "noneDetected": "検出された Agent はいずれもチャット UI に対応していません。"
         },
         "terminal": {
+          "shortDescription": "各 Agent 専用の CLI",
           "label": "ターミナル",
           "description": "各 Agent 独自の CLI を、提供されているそのままの形で使用します。すべての CLI Agent で使えます。"
         },

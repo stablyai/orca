@@ -1,0 +1,106 @@
+.agent-surface-treatment-card[data-state='checked'] {
+  border-color: color-mix(in srgb, var(--foreground) 55%, transparent);
+  box-shadow: none;
+}
+
+.dark .agent-surface-treatment-card {
+  background: color-mix(in srgb, var(--card) 75%, var(--accent));
+  border-color: rgb(255 255 255 / 15%);
+}
+
+.dark .agent-surface-treatment-card[data-state='checked'] {
+  border-color: rgb(255 255 255 / 70%);
+  box-shadow: 0 0 0 0.5px rgb(255 255 255 / 70%);
+}
+
+/* Static treatment of the orca-site ocean background. */
+.agent-surface-treatment-well {
+  position: relative;
+  height: clamp(7.5rem, 23vw, 15rem);
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% -25%, #b5e2df, transparent 66%),
+    radial-gradient(ellipse at 0% 70%, #d6efed, transparent 55%),
+    radial-gradient(ellipse at 100% 85%, #d3edeb, transparent 50%), #eef6f6;
+}
+
+.dark .agent-surface-treatment-well {
+  background: radial-gradient(
+    130% 105% at 50% 0%,
+    hsl(186 44% 35%) 0%,
+    hsl(188 46% 24%) 55%,
+    hsl(192 50% 14%) 100%
+  );
+}
+
+.agent-surface-treatment-well::before {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: conic-gradient(
+    from 145deg at 52% -15%,
+    transparent 0deg,
+    rgb(13 122 120 / 5%) 9deg,
+    transparent 15deg 22deg,
+    rgb(13 122 120 / 7%) 28deg,
+    transparent 36deg 44deg,
+    rgb(13 122 120 / 4%) 49deg,
+    transparent 56deg
+  );
+  mask-image: linear-gradient(black, transparent 85%);
+}
+
+.dark .agent-surface-treatment-well::before {
+  opacity: 0.6;
+  background: conic-gradient(
+    from 145deg at 52% -15%,
+    transparent 0deg,
+    rgb(112 210 206 / 3.5%) 9deg,
+    transparent 15deg 22deg,
+    rgb(112 210 206 / 5.5%) 28deg,
+    transparent 36deg 44deg,
+    rgb(112 210 206 / 2.5%) 49deg,
+    transparent 56deg
+  );
+}
+
+.agent-surface-treatment-shot {
+  position: absolute;
+  inset: 1.375rem 1rem -7px;
+  border: 1px solid rgb(0 0 0 / 14%);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background-size: 100% auto;
+  background-position: top center;
+  background-repeat: no-repeat;
+  box-shadow: 0 12px 28px rgb(16 40 44 / 22%);
+}
+
+.agent-surface-treatment-shot[data-surface='chat'] {
+  background-color: var(--card);
+  background-image: url('./assets/agent-surface-chat-light.webp');
+}
+
+.dark .agent-surface-treatment-shot[data-surface='chat'] {
+  background-color: #151515;
+  background-image: url('./assets/agent-surface-chat-dark.webp');
+}
+
+.agent-surface-treatment-shot[data-surface='terminal'] {
+  background-color: #0a0a0a;
+  background-image: url('./assets/agent-surface-term-dark.webp');
+}
+
+.dark .agent-surface-treatment-shot {
+  border-color: rgb(255 255 255 / 12%);
+  box-shadow: 0 22px 30px -14px rgb(0 0 0 / 60%);
+}
+
+.agent-surface-treatment-card[data-state='checked'] .agent-surface-treatment-shot {
+  transform: translateY(-6px);
+}
+
+@media (max-height: 560px) {
+  .agent-surface-treatment-well {
+    height: clamp(3.25rem, 15vh, 8rem);
+  }
+}

@@ -22610,6 +22610,8 @@
       },
       "agentSurface": {
         "chat": {
+          "shortLabel": "聊天",
+          "shortDescription": "格式化消息与差异",
           "label": "聊天界面",
           "description": "智能体在聊天中回复，消息和差异会渲染显示",
           "recommended": "推荐",
@@ -22617,6 +22619,7 @@
           "noneDetected": "已检测的智能体都不支持聊天界面"
         },
         "terminal": {
+          "shortDescription": "各智能体自己的 CLI",
           "label": "终端",
           "description": "使用各智能体原生的 CLI，与官方发布版本完全一致，支持所有 CLI 智能体"
         },

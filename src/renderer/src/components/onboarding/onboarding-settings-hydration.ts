@@ -1,3 +1,9 @@
+import { useCallback, useState } from 'react'
+import { useAppStore } from '@/store/index'
+import {
+  isTelemetryInstallId,
+  parseOnboardingAgentSurfaceCohort
+} from '../../../../shared/telemetry/telemetry-settings-types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 
@@ -43,4 +49,23 @@ export function resolveOnboardingSettingsHydration({
   }
 
   return update
+}
+
+export function useOnboardingSettingsGate(settings: GlobalSettings | null) {
+  const telemetry = settings?.telemetry
+  const hydratedTreatment =
+    isTelemetryInstallId(telemetry?.installId) &&
+    parseOnboardingAgentSurfaceCohort(telemetry?.onboardingAgentSurfaceCohort) === 'treatment'
+  const [lastHydratedTreatment, setLastHydratedTreatment] = useState(hydratedTreatment)
+  if (settings && lastHydratedTreatment !== hydratedTreatment) {
+    setLastHydratedTreatment(hydratedTreatment)
+  }
+  const isTreatment = settings ? hydratedTreatment : lastHydratedTreatment
+  const waitingForSettings = isTreatment && !settings
+  // Check the store at action time in case the previous confirmation is still mounted.
+  const canNavigate = useCallback(
+    () => !isTreatment || useAppStore.getState().settings != null,
+    [isTreatment]
+  )
+  return { isTreatment, waitingForSettings, canNavigate }
 }

@@ -8,7 +8,7 @@ export async function chooseOnboardingAgentSurface(
     page.getByRole('heading', { name: 'How do you want to work with agents?', exact: true })
   ).toBeVisible({ timeout: 30_000 })
   const option = page.getByRole('radio', {
-    name: surface === 'chat' ? /^Chat UI/ : /^Terminal/
+    name: surface === 'chat' ? /^Chat\b/ : /^Terminal/
   })
   await option.click()
   await expect(option).toHaveAttribute('aria-checked', 'true')
