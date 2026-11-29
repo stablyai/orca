@@ -78,8 +78,12 @@ export const ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY =
 /** `orchestration.taskUpdate` accepts worker-only passive `--note` updates on `dispatch_contexts`. */
 export const ORCHESTRATION_TASK_UPDATE_NOTE_RUNTIME_CAPABILITY =
   'orchestration.task-update-note.v1' as const
+/** A paired Orca's retry (`reuseRetainedSession`) runs in the retried Dispatch's retained session here. */
+export const ORCHESTRATION_RETRY_IN_RETAINED_SESSION_RUNTIME_CAPABILITY =
+  'orchestration.retry-in-retained-session.v1' as const
 
 export const ORCHESTRATION_RUNTIME_CAPABILITIES = [
+  ORCHESTRATION_RETRY_IN_RETAINED_SESSION_RUNTIME_CAPABILITY,
   ORCHESTRATION_TASK_UPDATE_NOTE_RUNTIME_CAPABILITY,
   ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY,
   ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY,

@@ -49,7 +49,10 @@ export const WorkerStartParams = lazyZodSchema(() =>
       crossStoreParent: CrossStoreParentRefSchema.optional(),
       /** Only from the paired Orca coordinating this Run: the start is in a chat lineage there, so it and
        *  the workers it starts start as chats here too. */
-      chatLineage: z.literal(true).optional()
+      chatLineage: z.literal(true).optional(),
+      /** With --on and --retry-of: the server starts the retry in the retried Dispatch's own retained
+       *  session, which it resolves itself; no handle crosses machines. */
+      reuseRetainedSession: z.literal(true).optional()
     })
     .superRefine((params, ctx) => {
       if (!params.task && !params.spec) {
@@ -73,6 +76,18 @@ export const WorkerStartParams = lazyZodSchema(() =>
           path: ['retryOf'],
           message:
             '--retry-of needs --task <task_id> naming the failed Task; --spec creates a new one'
+        })
+      }
+      // The retained session keeps its own agent, so nothing may name another.
+      if (
+        params.reuseRetainedSession &&
+        (!params.retryOf || params.terminal || params.agent || params.model || params.effort)
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['reuseRetainedSession'],
+          message:
+            '--same-session needs --retry-of and keeps the retained agent, so it takes no --terminal, --agent, --model or --effort'
         })
       }
     })
