@@ -2942,6 +2942,28 @@ html.native-shell .app-layout {
   animation: settings-shell-enter 180ms ease-out;
 }
 
+/* A capped list flush with its card's rounded corner keeps the square thumb out of the curve,
+   directly in the card or inside a setting's wrapper row (search can leave that row alone). */
+[data-settings-group-body]
+  > [data-settings-scroll-rows]:first-child
+  > [data-settings-scroller]::-webkit-scrollbar-track,
+[data-settings-group-body]
+  > :first-child
+  > [data-settings-scroll-rows]:first-child
+  > [data-settings-scroller]::-webkit-scrollbar-track {
+  margin-top: var(--radius-xl);
+}
+
+[data-settings-group-body]
+  > [data-settings-scroll-rows]:last-child
+  > [data-settings-scroller]::-webkit-scrollbar-track,
+[data-settings-group-body]
+  > :last-child
+  > [data-settings-scroll-rows]:last-child
+  > [data-settings-scroller]::-webkit-scrollbar-track {
+  margin-bottom: var(--radius-xl);
+}
+
 /* Shared row primitives also render outside Settings; their density stays local to this page. */
 .settings-view-shell > :not(aside) [data-slot='label'],
 .settings-view-shell > :not(aside) [data-source-title] {

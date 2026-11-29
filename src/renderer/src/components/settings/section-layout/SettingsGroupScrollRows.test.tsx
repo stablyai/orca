@@ -19,7 +19,9 @@ function renderRows(count: number): HTMLElement {
   ))
   const { container } = render(
     <SettingsGroup title="List">
-      <SettingsGroupScrollRows rowCount={rows.length}>{rows}</SettingsGroupScrollRows>
+      <SettingsGroupScrollRows rowCount={rows.length} label="List">
+        {rows}
+      </SettingsGroupScrollRows>
     </SettingsGroup>
   )
   return container
@@ -39,6 +41,31 @@ it('caps six or more rows in a scroller that keeps every row', () => {
   expect(scroller?.className).toContain('overflow-y-auto')
   expect(scroller?.className).toContain('scrollbar-sleek')
   expect(wrapper?.querySelectorAll('[data-settings-row]')).toHaveLength(8)
+})
+
+it('makes a capped list keyboard-scrollable only when its rows have nothing to focus', async () => {
+  const list = (interactive: boolean): React.JSX.Element => (
+    <SettingsGroup title="List">
+      <SettingsGroupScrollRows rowCount={6} label="Agents list">
+        {Array.from({ length: 6 }, (_, index) => (
+          <div key={index} data-settings-row="">
+            {interactive ? <button type="button">Row {index + 1}</button> : `Row ${index + 1}`}
+          </div>
+        ))}
+      </SettingsGroupScrollRows>
+    </SettingsGroup>
+  )
+  const { container, rerender } = render(list(false))
+  const scroller = container.querySelector<HTMLElement>('[data-settings-scroller]')
+  await waitFor(() => expect(scroller?.getAttribute('tabindex')).toBe('0'))
+  expect(scroller?.getAttribute('role')).toBe('group')
+  expect(scroller?.getAttribute('aria-label')).toBe('Agents list')
+
+  // Rows that gain a control hand Tab back to it, so the scroller leaves the tab order.
+  rerender(list(true))
+  await waitFor(() => expect(scroller?.hasAttribute('tabindex')).toBe(false))
+  expect(scroller?.hasAttribute('role')).toBe(false)
+  expect(scroller?.hasAttribute('aria-label')).toBe(false)
 })
 
 // Layout stub: each list row is as tall as its data-height and sits below its earlier siblings.
@@ -123,7 +150,7 @@ it('caps the scroller where the sixth row starts as rows resize or are replaced'
   ]
   const view = (heights: [string, number][]): React.JSX.Element => (
     <SettingsGroup title="List">
-      <SettingsGroupScrollRows rowCount={heights.length}>
+      <SettingsGroupScrollRows rowCount={heights.length} label="List">
         {sizedRows(heights)}
       </SettingsGroupScrollRows>
     </SettingsGroup>

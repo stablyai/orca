@@ -784,6 +784,7 @@
     "chat": {
       "permissionsAgentsLink": "Ayarlar → Ajanlar",
       "permissionsTitle": "Yeni sohbetlerin izinleri",
+      "permissionsAgentList": "Yeni sohbetlerin izinleri, ajana göre",
       "permissionsDescription": "Yalnızca yeni sohbetler için geçerlidir. Ajana özel varsayılanlar Ayarlar → Ajanlar bölümündedir.",
       "description": "Sohbetlerin görünümünü ve davranışını seçin.",
       "names": {

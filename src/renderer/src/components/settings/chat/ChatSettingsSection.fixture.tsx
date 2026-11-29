@@ -1,6 +1,8 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store/index'
 import { ChatSettingsSection } from './ChatSettingsSection'
+import { getChatPermissionSearchEntry } from './chat-permission-search'
+import type { SettingsSearchEntry } from '../search/settings-search'
 import { ActiveSettingsSectionProvider } from '../section-layout/SettingsSection'
 import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
@@ -8,7 +10,7 @@ import {
   forgetHostStructuredAgents,
   loadHostStructuredAgents
 } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
-import { refreshLocalRuntimeCapabilities } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
+import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { AGENT_SESSION_AGENTS_METHOD } from '../../../../../shared/agent-session/agent-discovery/agent-session-registered-agents'
 import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
@@ -21,9 +23,15 @@ const FIXTURE_CAPABILITIES = [
   AGENT_SESSION_PERMISSION_OWN_RUNTIME_CAPABILITY
 ] as const
 
+const NO_SEARCH_ENTRIES: SettingsSearchEntry[] = []
+
 let baseRuntime: typeof window.api.runtime | null = null
 
-function ChatSettingsPreview(): React.JSX.Element | null {
+function ChatSettingsPreview({
+  searchEntries = NO_SEARCH_ENTRIES
+}: {
+  searchEntries?: SettingsSearchEntry[]
+}): React.JSX.Element | null {
   const settings = useAppStore((state) => state.settings)
   const updateSettings = useAppStore((state) => state.updateSettings)
   return settings ? (
@@ -32,7 +40,7 @@ function ChatSettingsPreview(): React.JSX.Element | null {
         settings={settings}
         updateSettings={updateSettings}
         writeSourceControlAiSettings={async () => {}}
-        searchEntries={[]}
+        searchEntries={searchEntries}
         showDesktopOnlySettings
         hostScope={LOCAL_SETTINGS_HOST_SCOPE}
         isMounted
@@ -45,11 +53,15 @@ export const desktop = defineFixture({ width: 820, render: () => <ChatSettingsPr
 export const narrow = defineFixture({ width: 390, render: () => <ChatSettingsPreview /> })
 
 // The real page density: Settings shell rows are 44px minimum, which sets the five-row caps.
-function InSettingsShell(): React.JSX.Element {
+function InSettingsShell({
+  searchEntries
+}: {
+  searchEntries?: SettingsSearchEntry[]
+}): React.JSX.Element {
   return (
     <div className="settings-view-shell bg-background text-foreground">
       <div className="p-6">
-        <ChatSettingsPreview />
+        <ChatSettingsPreview searchEntries={searchEntries} />
       </div>
     </div>
   )
@@ -115,7 +127,9 @@ function seedChatAgents(count: number | null, pendingInstallIndex: number | null
       return runtime.subscribe(request, callback)
     }
   })
-  void refreshLocalRuntimeCapabilities()
+  // Why: the web preload's getStatus has no paired runtime to ask and rejects, which leaves the
+  // capabilities unknown and holds the pending agent's install line back; seed them directly.
+  setLocalRuntimeCapabilitiesForTests(FIXTURE_CAPABILITIES)
   void loadHostStructuredAgents(LOCAL_EXECUTION_HOST_ID, FIXTURE_CAPABILITIES, null)
   useAppStore.setState((state) =>
     state.settings
@@ -165,6 +179,15 @@ export const shellManyAgentsScrolled = defineFixture({
   width: 820,
   setup: () => seedChatAgents(null, 2),
   render: () => <InSettingsShell />,
+  interact: scrollListsToBottom
+})
+
+// Search leaves only the Permissions setting in its card, so its list meets the card's bottom corner.
+export const shellManyAgentsSearchPermissions = defineFixture({
+  width: 820,
+  store: { settingsSearchQuery: 'Permissions for new chats' },
+  setup: () => seedChatAgents(null, 2),
+  render: () => <InSettingsShell searchEntries={[getChatPermissionSearchEntry(true)]} />,
   interact: scrollListsToBottom
 })
 

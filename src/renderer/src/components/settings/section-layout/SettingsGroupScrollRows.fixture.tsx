@@ -60,7 +60,7 @@ function Lists({
     <div className="settings-view-shell bg-background text-foreground">
       <div className="space-y-8 p-6">
         <SettingsGroup title="Default launch mode per agent" description="Opens new sessions as.">
-          <SettingsGroupScrollRows rowCount={agents.length}>
+          <SettingsGroupScrollRows rowCount={agents.length} label="Default launch mode per agent">
             {agents.map((agent, index) => (
               <LaunchModeRow
                 key={agent}
@@ -77,7 +77,10 @@ function Lists({
               label="Permissions for new chats"
               control={<span>Settings → Agents</span>}
             />
-            <SettingsGroupScrollRows rowCount={agents.length}>
+            <SettingsGroupScrollRows
+              rowCount={agents.length}
+              label="Permissions for new chats, by agent"
+            >
               {agents.map((agent) => (
                 <SettingsRow
                   key={agent}
