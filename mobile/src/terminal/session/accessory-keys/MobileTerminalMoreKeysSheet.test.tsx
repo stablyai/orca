@@ -3,6 +3,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
 import { TERMINAL_RAIL_KEY_IDS } from '../../key-input/terminal-accessory-layout'
+import { NO_STICKY_MODIFIERS } from '../../key-input/terminal-sticky-modifiers'
 import { MobileTerminalMoreKeysSheet } from './MobileTerminalMoreKeysSheet'
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
@@ -22,32 +23,53 @@ afterEach(() => {
   tree = null
 })
 
-const fake = {
+// Every controller field the sheet wrapper reads, typed as the controller types it.
+type SheetFields = Pick<
+  MobileSessionController,
+  | 'activeHandle'
+  | 'activeSessionTab'
+  | 'customKeys'
+  | 'setShowCustomKeyModal'
+  | 'setDeleteKeyTarget'
+  | 'visibleBuiltInAccessoryKeys'
+  | 'terminalModes'
+  | 'canPaste'
+  | 'canSend'
+  | 'isAttaching'
+  | 'attachImage'
+  | 'toggleDisplayMode'
+  | 'handleAccessoryKey'
+  | 'dockKeys'
+  | 'handlePaste'
+>
+type DockKeys = MobileSessionController['dockKeys']
+
+const fields: SheetFields = {
   activeHandle: 'term-1',
   activeSessionTab: null,
   customKeys: [],
-  setShowCustomKeyModal: vi.fn(),
-  setDeleteKeyTarget: vi.fn(),
+  setShowCustomKeyModal: vi.fn<SheetFields['setShowCustomKeyModal']>(),
+  setDeleteKeyTarget: vi.fn<SheetFields['setDeleteKeyTarget']>(),
   visibleBuiltInAccessoryKeys: [],
   terminalModes: new Map(),
   canPaste: true,
   canSend: true,
   isAttaching: false,
-  attachImage: vi.fn(),
-  toggleDisplayMode: vi.fn(),
-  handleAccessoryKey: vi.fn(),
-  dockKeys: { sendKey: vi.fn() },
-  handlePaste: vi.fn()
+  attachImage: vi.fn<SheetFields['attachImage']>(),
+  toggleDisplayMode: vi.fn<SheetFields['toggleDisplayMode']>(),
+  handleAccessoryKey: vi.fn<SheetFields['handleAccessoryKey']>(),
+  dockKeys: {
+    modifiers: NO_STICKY_MODIFIERS,
+    tapModifier: vi.fn<DockKeys['tapModifier']>(),
+    takeModifiers: vi.fn<DockKeys['takeModifiers']>(() => NO_STICKY_MODIFIERS),
+    chordInput: vi.fn<DockKeys['chordInput']>(() => null),
+    sendKey: vi.fn<DockKeys['sendKey']>(),
+    interceptTypedCharacter: vi.fn<DockKeys['interceptTypedCharacter']>(() => false)
+  },
+  handlePaste: vi.fn<SheetFields['handlePaste']>()
 }
-
-// The sheet wrapper reads only the fields above; check those rather than assert the whole controller.
-function isSheetController(value: object): value is MobileSessionController {
-  return 'visibleBuiltInAccessoryKeys' in value && 'dockKeys' in value && 'handlePaste' in value
-}
-if (!isSheetController(fake)) {
-  throw new Error('the fake controller is missing fields the sheet reads')
-}
-const controller = fake
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `fields` is annotated with, so type-checked against, every controller member MobileTerminalMoreKeysSheet reads; it reads no other member, and the key row it embeds is mocked, so nothing else reaches the controller.
+const controller = fields as MobileSessionController
 
 function sheetProps(besideRail: boolean, phoneBar: boolean) {
   act(() => {

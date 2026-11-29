@@ -39,32 +39,54 @@ afterEach(() => {
   tree = null
 })
 
+// Every controller field the key row reads, typed as the controller types it.
+type KeyRowFields = Pick<
+  MobileSessionController,
+  | 'customKeys'
+  | 'setDeleteKeyTarget'
+  | 'canPaste'
+  | 'canSend'
+  | 'handleAccessoryKey'
+  | 'stopAccessoryRepeat'
+  | 'cancelAccessoryRepeat'
+  | 'prepareAccessoryPress'
+  | 'handlePaste'
+  | 'dockKeys'
+  | 'activeSessionTab'
+  | 'terminals'
+  | 'smartRailEnabled'
+  | 'activeHandleRef'
+>
+type DockKeys = MobileSessionController['dockKeys']
+
 function fakeController(
-  overrides: Partial<MobileSessionController> = {},
+  overrides: Partial<KeyRowFields> = {},
   modifiers: StickyModifiers = NO_STICKY_MODIFIERS
 ) {
   const sent: string[] = []
-  const fake = {
-    customKeys: [{ id: 'k1', label: 'ls', bytes: 'ls\r', visible: true }],
-    setDeleteKeyTarget: vi.fn(),
+  const fields: KeyRowFields = {
+    customKeys: [{ id: 'k1', label: 'ls', bytes: 'ls\r', enter: false, visible: true }],
+    setDeleteKeyTarget: vi.fn<KeyRowFields['setDeleteKeyTarget']>(),
     canPaste: true,
     canSend: true,
-    handleAccessoryKey: vi.fn(),
-    stopAccessoryRepeat: vi.fn(),
-    cancelAccessoryRepeat: vi.fn(),
-    prepareAccessoryPress: (input: { bytes: string }) => ({
+    handleAccessoryKey: vi.fn<KeyRowFields['handleAccessoryKey']>(),
+    stopAccessoryRepeat: vi.fn<KeyRowFields['stopAccessoryRepeat']>(),
+    cancelAccessoryRepeat: vi.fn<KeyRowFields['cancelAccessoryRepeat']>(),
+    prepareAccessoryPress: vi.fn<KeyRowFields['prepareAccessoryPress']>((input) => ({
       tap: async () => {
         sent.push(input.bytes)
         return true
       },
       hold: () => {}
-    }),
-    handlePaste: vi.fn(async () => {}),
+    })),
+    handlePaste: vi.fn<KeyRowFields['handlePaste']>(),
     dockKeys: {
       modifiers,
-      chordInput: () => null,
-      takeModifiers: () => modifiers,
-      tapModifier: vi.fn()
+      tapModifier: vi.fn<DockKeys['tapModifier']>(),
+      takeModifiers: vi.fn<DockKeys['takeModifiers']>(() => modifiers),
+      chordInput: vi.fn<DockKeys['chordInput']>(() => null),
+      sendKey: vi.fn<DockKeys['sendKey']>(),
+      interceptTypedCharacter: vi.fn<DockKeys['interceptTypedCharacter']>(() => false)
     },
     activeSessionTab: null,
     terminals: [],
@@ -72,15 +94,8 @@ function fakeController(
     activeHandleRef: { current: 'term-1' },
     ...overrides
   }
-  if (!isKeyRowController(fake)) {
-    throw new Error('the fake controller is missing fields the key row reads')
-  }
-  return { controller: fake, sent }
-}
-
-// The key row reads only the fields fakeController sets; check those rather than assert the whole controller.
-function isKeyRowController(value: object): value is MobileSessionController {
-  return 'dockKeys' in value && 'prepareAccessoryPress' in value && 'canSend' in value
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `fields` is annotated with, so type-checked against, every controller member MobileSessionAccessoryKeys reads (its destructure plus activeHandleRef); it reads no other member in any variant, and its children get only these values.
+  return { controller: fields as MobileSessionController, sent }
 }
 
 function render(controller: MobileSessionController, variant: TerminalAccessoryKeysVariant) {
@@ -169,7 +184,7 @@ it('keeps the Paste slot, disabled, when the clipboard reports nothing to paste'
 })
 
 it('pastes without sending Enter', () => {
-  const handlePaste = vi.fn(async () => {})
+  const handlePaste = vi.fn<KeyRowFields['handlePaste']>()
   const { controller, sent } = fakeController({ handlePaste })
   tap(byLabel(render(controller, 'phoneBar'), 'Paste from clipboard'))
   expect(handlePaste).toHaveBeenCalledTimes(1)
