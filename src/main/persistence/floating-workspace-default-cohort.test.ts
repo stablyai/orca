@@ -205,7 +205,7 @@ describe('floating workspace default cohort', () => {
   it('seeds a provably empty SQLite authority', () => {
     // A fresh startup leaves an empty revision-zero database before its first write.
     openProfileStateDatabase(profileStateDatabaseFile(testState.dir), 'persistence-test').db.close()
-    updateAgentHookSettingsInProfileState(offlineLocation(), true)
+    updateAgentHookSettingsFromProfileState(offlineLocation(), true)
     const store = createStore()
     expect(store.getSettings().floatingWorkspaceInSettings).toBe(false)
     expect(store.getSettings().floatingTerminalEnabled).toBe(false)
@@ -266,10 +266,10 @@ describe('floating workspace default cohort', () => {
           settings: { ...newProfileSeededState().settings, theme: 'light' }
         })
       )
-    expect(() => updateAgentHookSettingsInProfileState(offlineLocation(), true)).toThrow(
+    expect(() => updateAgentHookSettingsFromProfileState(offlineLocation(), true)).toThrow(
       ProfileStateRevisionConflictError
     )
-    updateAgentHookSettingsInProfileState(offlineLocation(), true)
+    updateAgentHookSettingsFromProfileState(offlineLocation(), true)
     const settings = createStore().getSettings()
     expect(settings.floatingWorkspaceInSettings).toBe(false)
     expect(settings.floatingTerminalEnabled).toBe(false)
