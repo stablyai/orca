@@ -309,6 +309,14 @@ export function useBotGroupItems(
     return map
   }, [reads])
   const botById = useMemo(() => new Map(members.map((bot) => [bot.id, bot])), [members])
+  // Stable while the reads are, so the open walk's owners are remembered only as they change.
+  const botOfUid = useCallback(
+    (uid: string): Bot | null => {
+      const owner = pagedOwners.current.get(uid)
+      return botByUid.get(uid) ?? (owner ? (botById.get(owner) ?? null) : null)
+    },
+    [botByUid, botById]
+  )
   const needs = useMemo(() => shownReads.flatMap((read) => read.needs), [shownReads])
   const needBots = useMemo(
     () => new Map(shownReads.flatMap((read) => read.needs.map((need) => [need.key, read.bot]))),
@@ -357,10 +365,7 @@ export function useBotGroupItems(
     // Built from the same asks and items: every one listed is a member's own.
     needBot: (need) => needBots.get(need.key)!,
     botOf: (item) => botById.get(item.owner.botId)!,
-    botOfUid: (uid) => {
-      const owner = pagedOwners.current.get(uid)
-      return botByUid.get(uid) ?? (owner ? (botById.get(owner) ?? null) : null)
-    },
+    botOfUid,
     seenOf,
     needsYou: reads.reduce((sum, read) => sum + read.needsYou, 0),
     working: reads.reduce((sum, read) => sum + read.working, 0),
