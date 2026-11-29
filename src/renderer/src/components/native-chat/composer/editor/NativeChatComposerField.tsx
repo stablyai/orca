@@ -171,7 +171,8 @@ export function NativeChatComposerField({
     }
     if (imeEnterGesture.isComposing()) {
       // Remember async send clears during composition so sent text cannot leak into the next message; other drafts still yield to IME.
-      droppedDraftClearRef.current ||= draft === '' && textarea.value !== ''
+      droppedDraftClearRef.current =
+        droppedDraftClearRef.current || (draft === '' && textarea.value !== '')
       return
     }
     droppedDraftClearRef.current = false
@@ -185,16 +186,18 @@ export function NativeChatComposerField({
   const focusComposer = useCallback(() => textareaRef.current?.focus(), [textareaRef])
   // A launch prompt sits in a popover, so it takes the app's surface instead of the chat's.
   const launch = launchPrompt !== undefined
+  // A queued-message edit sits inside its queue row, so it skips the dock's strip, gutter and column.
+  const docked = !launch && !editSession
   const card = useRef<HTMLDivElement>(null)
 
   return (
     <div
       data-composer-field={launch ? undefined : ''}
-      className={launch ? undefined : '@container/composer-field shrink-0 bg-chat-pane'}
+      className={cn(!launch && '@container/composer-field shrink-0', docked && 'bg-chat-pane')}
     >
-      <div className={launch ? undefined : 'native-chat-composer-gutter pt-2 pb-4'}>
+      <div className={docked ? 'native-chat-composer-gutter pt-2 pb-4' : undefined}>
         <div
-          className={cn('relative w-full', !launch && 'mx-auto max-w-(--chat-content-max-width)')}
+          className={cn('relative w-full', docked && 'mx-auto max-w-(--chat-content-max-width)')}
         >
           <NativeChatComposerMenus
             autocomplete={autocomplete}
@@ -226,7 +229,9 @@ export function NativeChatComposerField({
             data-native-chat-dock-pinned={launch ? undefined : ''}
             className={cn(
               // Use a constant container border so focus changes cannot flash it.
-              'group/composer rounded-xl border p-1.5 shadow-xs',
+              'group/composer border p-1.5 shadow-xs',
+              // Inside the queue card, no rounder than the card around it.
+              editSession ? 'rounded-lg' : 'rounded-xl',
               !launch && 'native-chat-composer-card',
               launch
                 ? 'border-foreground/10 bg-background dark:bg-foreground/[0.04]'
@@ -288,13 +293,17 @@ export function NativeChatComposerField({
                         idleHint ??
                         nativeChatComposerPlaceholder(hasPty, canSend, afterStop, t))
               }
-              // Let layout handle wrapping and touch targets; scroll after eight lines (a launch prompt: one line growing to six) without JavaScript measurement.
+              // Let layout handle wrapping and touch targets; scroll after eight lines (a launch prompt: one line growing to six; a queued edit: one line growing to eight) without JavaScript measurement.
               // An empty launch prompt also grows to fit a wrapping placeholder: a paragraph-wide float that keeps its height, with a zero-width margin box so the caret line stays put.
               className={cn(
                 'w-full bg-transparent px-2 py-1 text-sm outline-none',
                 launch
                   ? 'min-h-7 max-h-[calc(6lh+0.5rem)] text-foreground placeholder:text-muted-foreground [&_p.is-editor-empty:only-child]:before:!h-auto [&_p.is-editor-empty:only-child]:before:w-full [&_p.is-editor-empty:only-child]:before:mr-[-100%]'
-                  : 'min-h-12 max-h-[calc(8lh+0.5rem)] text-chat-foreground-strong placeholder:text-chat-foreground-faint pointer-coarse:min-h-14 [[data-native-chat-dock-fit~=composer]_[data-native-chat-dock]:has([data-native-chat-question-card])_&]:max-h-[calc(3lh+0.5rem)]',
+                  : 'max-h-[calc(8lh+0.5rem)] text-chat-foreground-strong placeholder:text-chat-foreground-faint [[data-native-chat-dock-fit~=composer]_[data-native-chat-dock]:has([data-native-chat-question-card])_&]:max-h-[calc(3lh+0.5rem)]',
+                !launch &&
+                  (editSession
+                    ? 'min-h-7 pointer-coarse:min-h-11'
+                    : 'min-h-12 pointer-coarse:min-h-14'),
                 'overflow-y-auto scrollbar-sleek',
                 // Why: the editor is a contenteditable, which `:disabled` never matches.
                 '[&[contenteditable=false]]:cursor-not-allowed [&[contenteditable=false]]:opacity-50'

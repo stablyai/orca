@@ -1,11 +1,9 @@
 // `bots.chatTree`: a bot's chats with the workers each started, built on the bot's host from its own records.
-import { structuredAgentSessionStatusPaneKey } from '../../shared/agent-session/view/structured-agent-session-tab'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentListVerdict } from '../../shared/agent-status/presentation/agent-list-status'
 import { handedAgentRows } from '../../shared/bots/bot-activity-handed-agents'
 import type { BotChatTreeRead, BotChatTreeWorker } from '../../shared/bots/bot-chat-tree'
 import {
-  botChatTreeDispatchIds,
   buildBotChatTree,
   placeBotChatDispatches,
   type BotChatTreeExtra
@@ -17,9 +15,9 @@ import {
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { readDispatchWorkers } from '../runtime/rpc/methods/orchestration/worker/session-workers-method'
 import type { BotBackgroundRuns } from './bot-background-run-records'
 import { buildBotChatBase, orderedBaseChats, readBotChatInputs } from './bot-chat-tree-base'
+import { workerRecordDispatchIds } from './bot-chat-dispatches'
 import { createBotChatTreeIndex, type BotChatTreeIndex } from './bot-chat-tree-index'
 import { overlayBotChats } from './bot-chat-tree-overlay'
 import type { BotChatTreeWorkerCache } from './bot-chat-tree-worker-cache'
@@ -32,7 +30,9 @@ import {
 } from './bot-activity-host'
 import type { BotChatTreeParams } from '../../shared/rpc-contract/bots-params'
 import type { Bot } from '../../shared/bot-types'
+import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import { hasPairedServerCards } from '../runtime/orchestration/db/federation/paired-server-asks-store'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 export type BotChatTreeHost = BotActivityHost & {
   /** The chat records, which live in the chat host that opens lazily. */
@@ -48,6 +48,8 @@ export type BotChatTreeHost = BotActivityHost & {
   workerCache?: BotChatTreeWorkerCache
   /** Whether a paired server's agent waits on a person to message the bot: its Home row needs you. */
   pairedServerCards?: (botId: string) => boolean
+  /** Whether the user deleted the chat this session was part of. */
+  chatDeleted?: (sessionId: string) => boolean
 }
 
 function handedWorker(row: ReturnType<typeof handedAgentRows>[number]): BotChatTreeWorker {
@@ -165,7 +167,11 @@ export async function readBotChatTreeParts(
       )
     )
   })
-  const placed = placeBotChatDispatches(chats, build.placement.dispatches())
+  const everyPlaced = placeBotChatDispatches(chats, build.placement.dispatches())
+  // A deleted chat's worker row could open nothing; the workspace it ran in stays where it was.
+  const placed = everyPlaced.filter(
+    ({ dispatch }) => !(dispatch.workerSessionId && host.chatDeleted?.(dispatch.workerSessionId))
+  )
   const page =
     params.chatId !== undefined
       ? {
@@ -176,7 +182,7 @@ export async function readBotChatTreeParts(
   // Handed-over agents, under Home.
   const extras: BotChatTreeExtra[] = []
   // Unreadable worker records must not hide the chats.
-  const dispatchIds = botChatTreeDispatchIds(chats, placed, extras, page)
+  const dispatchIds = workerRecordDispatchIds(chats, placed, extras, page)
   const workers: OrchestrationSessionWorker[] = await (
     host.workerCache
       ? host.workerCache.read(
@@ -205,7 +211,7 @@ export async function readBotChatTreeParts(
     const placedPanes = new Set([
       ...workers.flatMap((worker) => (worker.paneKey ? [worker.paneKey] : [])),
       ...own.panes,
-      ...own.sessions.map(structuredAgentSessionStatusPaneKey)
+      ...own.sessions.map(chatPaneKey)
     ])
     const handedAgents = await readBotHandedAgents(host, bot, rowByPaneKey, handedWorkspaces)
     extras.push(
@@ -220,6 +226,7 @@ export async function readBotChatTreeParts(
     workers: new Map(
       workers.map((worker): [string, OrchestrationSessionWorker] => [worker.dispatchId, worker])
     ),
+    workspacePlaced: everyPlaced,
     extras,
     homeWorkspaceIds: [...handedWorkspaces],
     page
@@ -256,13 +263,18 @@ export function runtimeBotChatTreeHost(runtime: OrcaRuntimeService): BotChatTree
       return readAgentSessionRecordStore()
     },
     db: () => runtime.getOrchestrationDb(),
-    dispatchWorkers: (dispatchIds) =>
-      readDispatchWorkers(runtime, dispatchIds, { lostTerminalsEnded: true }),
+    dispatchWorkers: async (dispatchIds) => {
+      const { readDispatchWorkers } =
+        await import('../runtime/rpc/methods/orchestration/worker/session-workers-method')
+      return readDispatchWorkers(runtime, dispatchIds, { lostTerminalsEnded: true })
+    },
     backgroundRuns: runtime.lookAround,
     agentListVerdicts: () => runtime.readAgentListPublication()?.verdicts,
     ...(runtime.botChatTreeIndex ? { index: runtime.botChatTreeIndex } : {}),
     workerCache: runtime.botChatTreeWorkers,
-    pairedServerCards: (botId) => hasPairedServerCards(runtime.getOrchestrationDb(), botId)
+    pairedServerCards: (botId) => hasPairedServerCards(runtime.getOrchestrationDb(), botId),
+    chatDeleted: (sessionId) =>
+      getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) ?? false
   }
 }
 

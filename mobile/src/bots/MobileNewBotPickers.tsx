@@ -4,23 +4,30 @@ import { Shuffle } from 'lucide-react-native'
 import type { BotAgent } from '../../../src/shared/bot-types'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { HostKindIcon } from '../components/icons/HostKindIcon'
-import { COMPOSER_LINE_HEIGHT } from '../components/composer-input/composer-input-styles'
-import { LIST_ROW_PADDING, ListRow } from '../components/list/ListGroup'
+import { ListGroup, ListRow } from '../components/list/ListGroup'
+import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { colors, radii, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { radii, spacing } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { RpcRefusedError } from '../transport/rpc/rpc-refused-error'
+import { refusedForOlderHostPurposeLimit } from '../../../src/shared/bots/bot-proposal'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
 import { botAgentLabel } from './mobile-bot-sheet-copy'
 import { MobileBotAvatar } from './MobileBotAvatar'
-import type { NewBotComputer } from './new-bot-computers'
-import { readBotAgentChoices, readSignedInEmail } from './new-bot-host-reads'
+import { botComputerUpdateTarget, type NewBotComputer } from './new-bot-computers'
+import {
+  readNewBotAgentChoices,
+  readSignedInEmail,
+  type NewBotAgentChoices
+} from './new-bot-host-reads'
 
 /** New bot's picture, with Another picture's shuffle on its corner. */
 export function NewBotPicture(props: { avatar: MobileBotAvatarSource; onShuffle: () => void }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   return (
     <View>
@@ -39,23 +46,25 @@ export function NewBotPicture(props: { avatar: MobileBotAvatarSource; onShuffle:
 }
 
 /** The chosen computer's agent choices; null until it answers. */
-export function useNewBotAgentChoices(client: RpcClient | null): BotAgent[] | null {
-  const [answer, setAnswer] = useState<{ client: RpcClient; agents: BotAgent[] } | null>(null)
+export function useNewBotAgentChoices(client: RpcClient | null): NewBotAgentChoices | null {
+  const [answer, setAnswer] = useState<{ client: RpcClient; choices: NewBotAgentChoices } | null>(
+    null
+  )
   useEffect(() => {
     if (!client) {
       return
     }
     let live = true
-    void readBotAgentChoices(client).then((agents) => {
+    void readNewBotAgentChoices(client).then((choices) => {
       if (live) {
-        setAnswer({ client, agents })
+        setAnswer({ client, choices })
       }
     })
     return () => {
       live = false
     }
   }, [client])
-  return answer && answer.client === client ? answer.agents : null
+  return answer && answer.client === client ? answer.choices : null
 }
 
 /** A server signed in to another Orca account than the paired computer's: that account's email. */
@@ -109,7 +118,7 @@ export function NewBotAgentRow(props: {
   loading: boolean
   onPick: () => void
 }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { agent } = props
   return (
@@ -202,7 +211,7 @@ export function NewBotAgentSheet(props: {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   shuffle: {
     position: 'absolute',
     right: -spacing.sm,
@@ -215,21 +224,27 @@ const styles = themedStyleSheet(() => ({
   pressed: { opacity: 0.7 }
 }))
 
-const ROW_HEIGHT = 48
-// The phone's own text fields drawn as rows of a group: no edge, fill or ring, the text on the row inset.
-const unframed = {
-  borderWidth: 0,
-  borderRadius: 0,
-  backgroundColor: 'transparent',
-  outlineWidth: 0
-} as const
+/** The computer refused a purpose over 200 characters because its Orca is older. */
+export function NewBotPurposeUpdateNotice(props: { computer: NewBotComputer }) {
+  const t = useMobileTranslation()
+  return (
+    <ListGroup>
+      <HostUpdateNotice
+        variant="row"
+        feature={t(
+          'bots.new.longerPurposeNeedsNewerOrca',
+          'What it’s for is over 200 characters. Shorten it, or update for longer ones.'
+        )}
+        {...botComputerUpdateTarget(props.computer)}
+      />
+    </ListGroup>
+  )
+}
 
-export const groupFieldStyles = themedStyleSheet(() => ({
-  line: { ...unframed, minHeight: ROW_HEIGHT, paddingHorizontal: LIST_ROW_PADDING },
-  // The message text pads itself 6 across and 2 down; its first line sits where a one-line row's does.
-  lines: {
-    ...unframed,
-    paddingHorizontal: LIST_ROW_PADDING - 6,
-    paddingVertical: (ROW_HEIGHT - COMPOSER_LINE_HEIGHT) / 2 - spacing.xxs
-  }
-}))
+/** The computer refused the purpose for its length because its Orca is older than the 200-character cap. */
+export function isOlderHostPurposeRefusal(error: unknown, purpose: string): boolean {
+  return (
+    error instanceof RpcRefusedError &&
+    refusedForOlderHostPurposeLimit(error.code, error.message, purpose)
+  )
+}

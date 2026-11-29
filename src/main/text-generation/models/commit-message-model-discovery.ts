@@ -1,3 +1,4 @@
+import { StringDecoder } from 'node:string_decoder'
 import { isMissingProviderExecutable } from '../../provider-process/provider-executable-missing'
 import { mergeCommandEnvironment } from '../../../shared/shell/launch/command-environment'
 import type { CommandTemplateBackslash } from '../../../shared/source-control/ai/generation/commit-message-prompt'
@@ -183,7 +184,9 @@ async function discoverModelsOnce(
         })
       }, SOURCE_CONTROL_GENERATION_TIMEOUT_MS)
 
-      const onData = (chunk: Buffer, append: (text: string) => void): void => {
+      const stdoutDecoder = new StringDecoder('utf8')
+      const stderrDecoder = new StringDecoder('utf8')
+      const onData = (chunk: Buffer, append: (bytes: Buffer) => void): void => {
         outputBytes += chunk.byteLength
         if (outputBytes > MAX_SOURCE_CONTROL_AGENT_OUTPUT_BYTES) {
           outputLimitExceeded = true
@@ -191,13 +194,14 @@ async function discoverModelsOnce(
           finish({ success: false, error: `${spec.label} returned too much model data.` })
           return
         }
-        append(chunk.toString('utf-8'))
+        append(chunk)
       }
       const onStdoutData = (chunk: Buffer): void =>
         listing
           ? onData(chunk, () => listing?.receive(chunk))
-          : onData(chunk, (text) => (stdout += text))
-      const onStderrData = (chunk: Buffer): void => onData(chunk, (text) => (stderr += text))
+          : onData(chunk, (bytes) => (stdout += stdoutDecoder.write(bytes)))
+      const onStderrData = (chunk: Buffer): void =>
+        onData(chunk, (bytes) => (stderr += stderrDecoder.write(bytes)))
       const onError = (error: Error): void => {
         if (!child.pid) {
           markProcessClosed()
@@ -220,6 +224,8 @@ async function discoverModelsOnce(
           finish({ success: false, ...agentHostFailure(spec.label) })
           return
         }
+        stdout += stdoutDecoder.end()
+        stderr += stderrDecoder.end()
         if (!settled && !outputLimitExceeded) {
           failedExit = { exitCode: code, stdout, stderr }
         }

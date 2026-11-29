@@ -3,6 +3,7 @@ import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/rout
 import { applyClaudeEnvPatch } from '../../../claude-accounts/runtime-auth/environment'
 import type { ResolvedLaunchAccount } from '../../../../shared/agent-accounts/launch-account-ref'
 import { claudeConfigDirEnvPatch } from './claude-config-dir-pin'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { resolveStructuredClaudeAccountHomePath } from '../../../runtime/agent-session/environment/structured-agent-account-home'
 
 /** The account a launch runs under is the one it requests, else the current selection; the
@@ -58,4 +59,28 @@ export async function withClaudeLaunchAccountPin(
         })
       : recordHome
   return { ...env, ...claudeConfigDirEnvPatch(home, { env }) }
+}
+
+export type ClaudeAccountResolver = (
+  record: AgentSessionRecord
+) => Promise<ResolvedLaunchAccount | null>
+
+export type ClaudeRequestedAccountDeps = {
+  /** The account this session launches under instead of the host's selection; null follows it. */
+  resolveRequestedAccount?: ClaudeAccountResolver
+}
+
+/** Asks once which account a session launches under, then pins and prepares as that account. */
+export async function claudeLaunchAccountFor(
+  router: ClaudeProfileRouter | undefined,
+  resolve: ClaudeAccountResolver | undefined,
+  record: AgentSessionRecord
+) {
+  const requested = router ? ((await resolve?.(record)) ?? null) : null
+  return {
+    pin: (env: Record<string, string>, recordHome: string) =>
+      withClaudeLaunchAccountPin(router, env, recordHome, requested),
+    prepare: (env: Record<string, string>, recordHome: string) =>
+      prepareClaudeLaunchAccount(router, env, recordHome, requested)
+  }
 }

@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import type { ClaudeManagedAccount } from './managed-account-types'
 import {
   getManagedAccountDisplayName,
@@ -14,12 +15,14 @@ export const LAUNCH_ACCOUNT_SYSTEM = 'system'
  * Free text on purpose: it is matched at launch, so a stale value refuses the launch (or, with
  * `accountFallback: 'host'`, follows the host's selection) instead of voiding the record that holds it.
  */
-export const AgentAccountRefSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(200)
-  .refine((value) => !/\p{Cc}/u.test(value), 'Account names cannot contain control characters')
+export const AgentAccountRefSchema = lazyZodSchema(() =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .refine((value) => !/\p{Cc}/u.test(value), 'Account names cannot contain control characters')
+)
 
 export type AgentAccountRef = z.infer<typeof AgentAccountRefSchema>
 
@@ -29,13 +32,13 @@ export type LaunchAccountSource = (typeof LAUNCH_ACCOUNT_SOURCES)[number]
 
 /** `accountFallback` on a bot or automation: `host` lets a requested account that cannot be resolved
  *  follow the host's selection (with a warning) instead of refusing the launch. */
-export const AccountFallbackSchema = z.literal('host')
+export const AccountFallbackSchema = lazyZodSchema(() => z.literal('host'))
 
 /** The account fields of an automation's create and update params. */
-export const AutomationAccountFields = {
+export const automationAccountFields = () => ({
   account: AgentAccountRefSchema.optional(),
   accountFallback: AccountFallbackSchema.optional()
-}
+})
 
 export type ResolvedLaunchAccount = (
   | { kind: 'managed'; accountId: string } /** A saved account. */

@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
 import { AutomationCreate } from '../../shared/rpc-contract/automations/automation-params'
 import { RUNTIME_AUTOMATION_PATCH_KEYS } from '../runtime/integrations/automations/runtime-automation-patch-keys'
-import { BotAccountPatchFields } from '../../shared/bots/bot-launch'
+import { botAccountPatchFields } from '../../shared/bots/bot-launch'
 import { z } from 'zod'
 
-const patch = z.object(BotAccountPatchFields)
+const patch = z.object(botAccountPatchFields())
 
 describe('accountFallback', () => {
   it('is set to host or cleared with an empty string on a bot update', () => {
