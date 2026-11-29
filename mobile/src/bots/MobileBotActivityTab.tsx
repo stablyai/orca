@@ -1,4 +1,5 @@
-import { ActivityIndicator } from 'react-native'
+import { useMemo, useState } from 'react'
+import { ActivityIndicator, ScrollView } from 'react-native'
 import { Activity } from 'lucide-react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { SheetActivity } from './bot-sheet-operations'
@@ -10,9 +11,50 @@ import {
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { MobileBotUpNext, type UpNextActions } from './MobileBotUpNext'
-import { MobileBotChatTree, type BotChatTreeActions } from './MobileBotChatTree'
+import { BottomSearchBar } from '../components/nav-bar/BottomSearchBar'
+import {
+  MobileBotChatTree,
+  botChatTreeSearchable,
+  type BotChatTreeActions
+} from './MobileBotChatTree'
 import type { PhoneBotChatTree } from './use-phone-bot-chat-tree'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+
+type ActivityTabProps = Omit<Parameters<typeof MobileBotActivityTab>[0], 'chatQuery'>
+
+/** The bot panel's Chats tab: the chats, with their search in the bottom bar. Holds the query, so
+ *  typing redraws only this tab. */
+export function MobileBotChatsTab(props: ActivityTabProps) {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const [query, setQuery] = useState('')
+  const [barHeight, setBarHeight] = useState(0)
+  const chats = props.tree.kind === 'tree' ? props.tree.chats : null
+  // Only Home has nothing to search.
+  const searchable = useMemo(() => chats !== null && botChatTreeSearchable(chats), [chats])
+  return (
+    <>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={{ paddingBottom: (searchable ? barHeight : 0) + spacing.lg }}
+        keyboardDismissMode="on-drag"
+        showsVerticalScrollIndicator={false}
+      >
+        <MobileBotActivityTab {...props} chatQuery={searchable ? query : ''} />
+      </ScrollView>
+      {searchable ? (
+        <BottomSearchBar
+          value={query}
+          onChangeText={setQuery}
+          placeholder={t('bots.chats.search', 'Search chats and workers')}
+          bottomInset={0}
+          inSheet
+          onCoveredHeightChange={setBarHeight}
+        />
+      ) : null}
+    </>
+  )
+}
 
 /** The desktop's Activity panel: Up next, then the bot's chats with their workers. */
 export function MobileBotActivityTab({
@@ -27,6 +69,7 @@ export function MobileBotActivityTab({
   onRetry,
   online,
   hostName,
+  chatQuery,
   withoutUpNext = false
 }: {
   bot: { id: string; name: string }
@@ -41,6 +84,8 @@ export function MobileBotActivityTab({
   onRetry?: () => void
   online: boolean
   hostName: string
+  /** The panel's search bar's text, which the chats are filtered by. */
+  chatQuery: string
   /** The bot panel shows Up next at the end of Items instead, as the desktop does. */
   withoutUpNext?: boolean
 }) {
@@ -90,6 +135,7 @@ export function MobileBotActivityTab({
           chats={tree.chats}
           loadMore={tree.loadMore}
           search={tree.search}
+          query={chatQuery}
           actions={treeActions}
         />
       </>
@@ -108,5 +154,6 @@ export function MobileBotActivityTab({
 }
 
 const stylesSheet = themedStyleSheet(() => ({
-  loading: { paddingTop: spacing.xl }
+  loading: { paddingTop: spacing.xl },
+  scroll: { flex: 1 }
 }))
