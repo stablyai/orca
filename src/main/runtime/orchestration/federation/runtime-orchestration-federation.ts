@@ -18,6 +18,7 @@ import type {
 } from './environment-transport'
 import { OrchestrationError } from '../orchestration-error'
 import { UnsentRequestError } from './unsent-request-error'
+import { refuseMissingRequiredCapability, sendOnCapableRuntime } from './capable-runtime-send'
 import {
   clearFederationAckCheckpoints,
   releaseFederationAckCheckpoint
@@ -114,8 +115,11 @@ export class RuntimeOrchestrationFederation {
           readyOnly: internal?.readyOnly
         }
       )
-    const response =
-      isOrchestrationMutation(method, params) && !internal?.contractVerified
+    const response = internal?.requiredCapability
+      ? await sendOnCapableRuntime(send, () =>
+          this.verifyWorkerServerContract(transport, selector, timeoutMs, internal)
+        )
+      : isOrchestrationMutation(method, params) && !internal?.contractVerified
         ? await this.sendOnContractVerifiedRuntime(transport, selector, send, timeoutMs, internal)
         : await send()
     if (response.ok === false) {
@@ -173,6 +177,7 @@ export class RuntimeOrchestrationFederation {
         orchestrationMigrationData('runtime_capability_missing')
       )
     }
+    refuseMissingRequiredCapability(status, internal?.requiredCapability)
     this.contractVerifiedRuntimeIds.set(selector, statusResponse._meta.runtimeId)
     return statusResponse._meta.runtimeId
   }

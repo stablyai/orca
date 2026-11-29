@@ -68,6 +68,29 @@ export function requireRetainedWorkerTerminal(
   }
 }
 
+/** The exact retained session a `--same-session` retry was admitted for: its row and live process. */
+export type RetainedSessionPin = RetainedWorkerAuthority & { worktreeId: string }
+
+/** Retained rows a retry may take: kept open by a person, never one retained for recovery or takeover. */
+const RETRY_REUSABLE_RETAINED_REASONS: readonly (string | null)[] = ['user_requested', 'user_kept']
+
+/** Under the caller's write transaction: the pinned row is still the retried Dispatch's, unreleased,
+ *  with the same pane and process, so a retry never takes a released, closing or replaced session. */
+export function requireRetainedSessionOfRetry(db: OrchestrationDb, pin: RetainedSessionPin): void {
+  requireRetainedWorkerTerminal(db, pin, pin.worktreeId)
+  const row = db.getWorkerTerminalResource(pin.resourceId)
+  if (
+    row?.release_state === 'retained' &&
+    !RETRY_REUSABLE_RETAINED_REASONS.includes(row.retained_reason)
+  ) {
+    throw new OrchestrationError(
+      'worker_identity_changed',
+      `Terminal ${pin.handle} is retained for ${row.retained_reason ?? 'recovery'}, not kept open for reuse. No effects were applied.`,
+      { effectsApplied: false }
+    )
+  }
+}
+
 // Finds an owned, settled, exact-match resource for an explicitly reused terminal.
 export function findTransferableWorkerTerminalResource(
   this: OrchestrationDb,

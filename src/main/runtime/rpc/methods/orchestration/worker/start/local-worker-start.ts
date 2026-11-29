@@ -254,7 +254,8 @@ export async function startLocalWorker(args: {
         effects,
         setupState: setupReceipt.state,
         terminalOwnership: external ? 'external' : 'created',
-        sleptProcessIncarnation: sleptIncarnation
+        sleptProcessIncarnation: sleptIncarnation,
+        retainedSessionOfRetry: params.retainedSessionOfRetry
       })
     }
     const handOver = async (deliveryDeadline = readinessDeadline): Promise<unknown> => {

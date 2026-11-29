@@ -14,7 +14,9 @@ import {
   takeFollowUpMail
 } from '../dispatch-context/worker-follow-up-lineage'
 import {
+  requireRetainedSessionOfRetry,
   requireRetainedWorkerTerminal,
+  type RetainedSessionPin,
   type RetainedWorkerAuthority
 } from '../worker-terminal/worker-terminal-transfer'
 import { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from './restart-cut-worker-start'
@@ -58,6 +60,8 @@ export function createStartingWorkerDispatch(
     /** The settled Dispatch whose worker this follow-up continues; only one follow-up claims it. */
     followUpOf?: string
     retainedChat?: { authority: RetainedWorkerAuthority; worktreeId: string; effects: unknown[] }
+    /** A `--same-session` retry's pinned session, rechecked in this transaction before the Dispatch exists. */
+    retainedSessionOfRetry?: RetainedSessionPin
     /** Another mutation's pending receipt (a send's follow-up), told what this start accepted. */
     acceptedBy?: { callerFingerprint: string; requestId: string }
     /** The Dispatch whose unread mail this follow-up's Task tells it to check, moved to it in the claim. */
@@ -78,6 +82,9 @@ export function createStartingWorkerDispatch(
     const retained = params.retainedChat
     if (retained) {
       requireRetainedWorkerTerminal(this, retained.authority, retained.worktreeId)
+    }
+    if (params.retainedSessionOfRetry) {
+      requireRetainedSessionOfRetry(this, params.retainedSessionOfRetry)
     }
     if (params.mutationReceipt) {
       const receipt = params.mutationReceipt

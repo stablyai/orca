@@ -36,6 +36,8 @@ export async function callRemoteOwnedServer(
     timeoutMs: number
     requestId?: string
     whileLink: readonly RemoteRunLinkRow['state'][]
+    /** Sent only to a server incarnation that advertises it when the request leaves. */
+    requiredCapability?: string
   }
 ): Promise<unknown> {
   const db = runtime.getOrchestrationDb()
@@ -116,7 +118,8 @@ export async function callRemoteOwnedServer(
     },
     {
       expectedEnvironmentPairingRevision: link.pairing_revision ?? undefined,
-      prepareGuard
+      prepareGuard,
+      ...(call.requiredCapability ? { requiredCapability: call.requiredCapability } : {})
     }
   )
 }

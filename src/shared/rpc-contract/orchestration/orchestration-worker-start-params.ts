@@ -78,16 +78,28 @@ export const WorkerStartParams = lazyZodSchema(() =>
             '--retry-of needs --task <task_id> naming the failed Task; --spec creates a new one'
         })
       }
-      // The retained session keeps its own agent, so nothing may name another.
+      // The retained session keeps its own agent and workspace, so nothing may name another.
       if (
         params.reuseRetainedSession &&
-        (!params.retryOf || params.terminal || params.agent || params.model || params.effort)
+        (!params.retryOf ||
+          params.terminal ||
+          params.agent ||
+          params.model ||
+          params.effort ||
+          params.worktree === 'new-child' ||
+          params.worktree === 'new-top-level' ||
+          params.name ||
+          params.repo ||
+          params.baseBranch ||
+          params.displayName ||
+          params.comment ||
+          params.setup)
       ) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['reuseRetainedSession'],
           message:
-            '--same-session needs --retry-of and keeps the retained agent, so it takes no --terminal, --agent, --model or --effort'
+            '--same-session needs --retry-of and keeps the retained agent and its workspace, so it takes no --terminal, --agent, --model, --effort, new worktree or creation option'
         })
       }
     })

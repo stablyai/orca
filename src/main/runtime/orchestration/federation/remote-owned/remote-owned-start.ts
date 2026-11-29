@@ -1,6 +1,6 @@
 import { coordinatorKeepOpenByDefault } from '../../../rpc/methods/orchestration/worker/start/worker-keep-open-default'
 import { botOfSession } from '../../../../bots/bot-session-tabs'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import {
@@ -40,7 +40,7 @@ import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
 import { callRemoteOwnedServer } from './remote-owned-calls'
 import { resolveCrossMachineChildParent } from '../cross-machine-child-parent'
-import { remoteForwardKey } from './remote-forward-caller'
+import { adoptedTaskId, remoteForwardKey } from './remote-forward-caller'
 import { resolveDispatchCreator } from '../../../rpc/methods/orchestration/runs/dispatch-creator'
 import {
   answeredWorktreeId,
@@ -50,7 +50,7 @@ import {
   serverNeverAnswered
 } from './remote-owned-answers'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
-import { refuseRetainedSessionRetryOn } from '../../../rpc/methods/orchestration/worker/start/retained-session-retry'
+import { admitRetainedSessionRetryOn } from '../../../rpc/methods/orchestration/worker/start/retained-session-retry'
 
 type StartParams = z.infer<typeof WorkerStartParams>
 type StartContext = Pick<
@@ -121,11 +121,6 @@ export function serverStartOptions(params: WorkerStartInput) {
   return options
 }
 
-/** One ID for the Task here and the start there, from the start's retry key, so a retry finds both. */
-function adoptedTaskId(key: string): string {
-  return `task_${createHash('sha256').update(`task\n${key}`).digest('hex').slice(0, 12)}`
-}
-
 const StartedOnServer = lazyZodSchema(() =>
   z.object({
     dispatchId: z.string().min(1),
@@ -160,8 +155,8 @@ export async function startRemoteOwnedWorker(
     await prepareWorkerStart(startParams, ctx)
   const server = await runtime.resolveOrchestrationWorkerServer(params.on!)
   // Before any reservation: an older server would drop --same-session and start a fresh agent.
-  await refuseRetainedSessionRetryOn(params, server.name, attemptHere, (capability) =>
-    serverSupports(runtime, server, capability)
+  const sameSessionSend = await admitRetainedSessionRetryOn(params, server.name, attemptHere, (c) =>
+    serverSupports(runtime, server, c)
   )
   const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
@@ -239,7 +234,9 @@ export async function startRemoteOwnedWorker(
           params: { ...baseParams, model, effort },
           timeoutMs: budgets.attachDeadlineMs,
           requestId: forward.key,
-          whileLink: ['open']
+          whileLink: ['open'],
+          // A restart onto an older server between the check above and the send drops the flag.
+          ...sameSessionSend
         })
     })
     receipt = called.result
