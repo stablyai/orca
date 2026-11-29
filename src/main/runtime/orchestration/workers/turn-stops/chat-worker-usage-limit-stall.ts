@@ -30,7 +30,6 @@ type UsageLimitStall = {
   since: number
   due: number
   error: string
-  resetsAt?: number
 }
 
 const isoMs = (value: unknown): number | undefined => {
@@ -74,7 +73,6 @@ export function readUsageLimitStall(
     return null
   }
   const promised = isoMs(report.payload.continuesAt) ?? isoMs(report.payload.resetsAt)
-  const resetsAt = isoMs(report.payload.resetsAt)
   return {
     dispatch,
     from,
@@ -84,8 +82,7 @@ export function readUsageLimitStall(
       promised !== undefined
         ? promised + USAGE_LIMIT_STALL_MARGIN_MS
         : since + USAGE_LIMIT_UNKNOWN_RESET_STALL_MS,
-    error: typeof report.payload.error === 'string' ? report.payload.error : 'Usage limit reached',
-    ...(resetsAt !== undefined ? { resetsAt } : {})
+    error: typeof report.payload.error === 'string' ? report.payload.error : 'Usage limit reached'
   }
 }
 
@@ -95,7 +92,7 @@ export function sendUsageLimitStall(
   stall: UsageLimitStall,
   deps: WorkerTurnStopReportDeps
 ): boolean {
-  const { dispatch, error, since, resetsAt } = stall
+  const { dispatch, error, since } = stall
   return sendWorkerReport(
     db,
     { kind: 'local', dispatch },
@@ -106,13 +103,12 @@ export function sendUsageLimitStall(
       requestError: {
         text: error,
         kind: 'usageLimitReached',
-        usageLimit: { stalledSince: since, ...(resetsAt !== undefined ? { resetsAt } : {}) },
+        usageLimit: { stalledSince: since },
         facts: {
           // Keeps a repeat limit quiet: the coordinator now knows Orca could not continue it.
           failureKind: 'usageLimitReached',
           error,
-          stalledSince: new Date(since).toISOString(),
-          ...(resetsAt !== undefined ? { resetsAt: new Date(resetsAt).toISOString() } : {})
+          stalledSince: new Date(since).toISOString()
         }
       }
     },

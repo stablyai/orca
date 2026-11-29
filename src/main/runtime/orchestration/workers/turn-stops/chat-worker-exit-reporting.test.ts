@@ -405,10 +405,7 @@ it('wakes the coordinator once when a usage-limit hold outlasts the continue Orc
   worker.advanceTo(due)
   const reports = await worker.readReports()
   expect(reports).toHaveLength(2)
-  expect(reports[1]).toMatchObject({
-    failureKind: 'usageLimitReached',
-    resetsAt: new Date(NOW + 60_000).toISOString()
-  })
+  expect(reports[1]).toMatchObject({ failureKind: 'usageLimitReached' })
   expect(reports[1]).toHaveProperty('stalledSince')
   expect(reports[1]).not.toHaveProperty('orcaContinues')
 
@@ -425,6 +422,7 @@ it('wakes the coordinator once when a usage-limit hold outlasts the continue Orc
 it('sends no stall wake when the worker resumes before the deadline', async () => {
   const worker = await startWorker({ autoContinue: { enabled: true } })
   await worker.finishAtUsageLimit()
+  expect(await worker.readReports()).toHaveLength(1)
   observeChatWorkerWorking(SESSION, worker.deps)
   worker.advanceTo(NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS + 60 * 60_000)
   worker.restart()
@@ -434,25 +432,22 @@ it('sends no stall wake when the worker resumes before the deadline', async () =
 it('re-arms a stall deadline the restart found still pending, and wakes once when it passes', async () => {
   const worker = await startWorker({ autoContinue: { enabled: true } })
   await worker.finishAtUsageLimit()
+  expect(await worker.readReports()).toHaveLength(1)
   // The app went down before the deadline; the restarted app arms it from its records.
   worker.restart()
   worker.advanceTo(NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS)
   expect(await worker.readReports()).toHaveLength(2)
 })
 
-it('bounds the wake for a usage limit with no reset time', async () => {
+it('owes no stall wake for a usage limit with no reset time: its one escalation already says to act', async () => {
   const worker = await startWorker({ autoContinue: { enabled: true } })
-  const before = Date.now()
-  // Its deadline counts from when the limit was reported, on the real clock.
-  worker.advanceTo(before)
   await worker.finishAtUsageLimit('work', {})
   const [first] = await worker.readReports()
-  expect(first).toMatchObject({ failureKind: 'usageLimitReached', orcaContinues: true })
-  expect(first).not.toHaveProperty('continuesAt')
-  worker.advanceTo(before + USAGE_LIMIT_UNKNOWN_RESET_STALL_MS - 60_000)
+  expect(first).toMatchObject({ failureKind: 'usageLimitReached' })
+  expect(first).not.toHaveProperty('orcaContinues')
+  worker.restart()
+  worker.advanceTo(Date.now() + 2 * USAGE_LIMIT_UNKNOWN_RESET_STALL_MS)
   expect(await worker.readReports()).toHaveLength(1)
-  worker.advanceTo(Date.now() + USAGE_LIMIT_UNKNOWN_RESET_STALL_MS)
-  expect(await worker.readReports()).toHaveLength(2)
 })
 
 it('fails the Dispatch and tells the coordinator once when a person closes a running chat worker', async () => {

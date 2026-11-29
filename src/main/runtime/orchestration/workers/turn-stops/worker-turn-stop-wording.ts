@@ -68,7 +68,7 @@ function describeUsageLimitNextStep(
   const move = `stop the worker with your Orca CLI's \`orchestration worker-stop --dispatch ${context.dispatchId}\` and retry the task on another agent with \`orchestration worker-start --task ${context.taskId} --retry-of ${context.dispatchId} --agent <other>\``
   if (limit?.stalledSince !== undefined) {
     return [
-      `Orca has not been able to continue this worker since ${at(limit.stalledSince)}; it is still on the usage limit${limit.resetsAt !== undefined ? ` (the limit reported a reset at ${at(limit.resetsAt)})` : ''}. Stop and retry it on another agent, or wait. To retry, ${move}.`,
+      `Orca has not been able to continue this worker since ${at(limit.stalledSince)}; it is still on the usage limit. Stop and retry it on another agent, or wait. To retry, ${move}.`,
       'This is the last message about this limit: if you wait, arm your own check.'
     ]
   }

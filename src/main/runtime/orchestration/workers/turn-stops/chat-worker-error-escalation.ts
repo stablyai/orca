@@ -84,7 +84,11 @@ export function lastUsageLimitReport(
     // A background task's wake is no new work.
     .get(`dispatch:${dispatch.id}`, row.sequence, BACKGROUND_WAKE_SENDER)
   return sentSince === undefined
-    ? { id: String(row.id), createdAt: String(row.created_at), payload: JSON.parse(row.payload) }
+    ? {
+        id: String(row.id),
+        createdAt: String(row.created_at),
+        payload: JSON.parse(String(row.payload))
+      }
     : null
 }
 
