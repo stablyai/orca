@@ -14,6 +14,7 @@ import {
   type StructuredAgentSessionMutationCallResult
 } from './mobile-structured-agent-session-rpc'
 import { actionableStructuredPrompts } from '../input/prompts/mobile-structured-actionable-prompt'
+import { awaitingCurrentRequestsAuthority } from '../../../../../src/shared/agent-session/requests/agent-session-current-requests'
 
 type PromptIdentity = { itemId: string; expectedRevision: number }
 
@@ -46,6 +47,19 @@ export async function requestMobileStructuredAgentSessionCancel(args: {
   const turnId = runningStructuredAgentSessionTurnId(current)
   // Check the capability before fields enter the fingerprint.
   const prompt = args.prompt && args.promptCancelSupported === true ? args.prompt : undefined
+  // While the host has not answered its marker, a card is cancelled by name at the revision
+  // pressed, and only while still shown, never by stopping its turn.
+  if (
+    args.prompt &&
+    awaitingCurrentRequestsAuthority(current) &&
+    (!prompt ||
+      !actionableStructuredPrompts(current).some(
+        (item) => item.itemId === prompt.itemId && item.revision === prompt.expectedRevision
+      ))
+  ) {
+    onSendError('Stop not sent')
+    return false
+  }
   // Conversation Stop also covers un-echoed sends; card Cancel must still name its originating turn.
   const unnamed = args.hostStopsConversation === true && !args.prompt
   // A card with no running turn names only itself; the host routes it.

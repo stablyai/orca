@@ -6,6 +6,7 @@ import {
   type StructuredAgentSessionAction,
   type StructuredAgentSessionState
 } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+import { currentRequestsRetained } from '../../../../../../src/shared/agent-session/requests/agent-session-current-requests'
 import {
   MAX_RETAINED_ITEMS,
   MAX_RETAINED_OWN_ITEMS
@@ -244,10 +245,15 @@ export function reduceStructuredChatState(
     savedAt !== undefined && live
       ? { ...previous, working: undefined, latestTurn: undefined, actionablePromptIds: undefined }
       : previous
-  const next = reduceStructuredAgentSession(base, action, receivedAt)
-  if (next === base) {
+  const reduced = reduceStructuredAgentSession(base, action, receivedAt)
+  if (reduced === base) {
     return previous
   }
+  // Rows restored from disk were never confirmed by this host: they never stand in for its list.
+  const next =
+    savedAt !== undefined && live && currentRequestsRetained(reduced)
+      ? { ...reduced, currentRequests: [] }
+      : reduced
   if (savedAt !== undefined && !live) {
     unconfirmedStates.set(next, savedAt)
   }

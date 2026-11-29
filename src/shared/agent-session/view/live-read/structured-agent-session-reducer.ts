@@ -1,5 +1,4 @@
 import { trimStructuredAgentSessionHistory } from './structured-agent-session-history-retention'
-import type { AgentSessionCurrentRequestsMarker } from '../../requests/agent-session-current-requests-wire'
 import {
   hostClockField,
   replacePage,
@@ -11,7 +10,10 @@ import {
 import {
   currentRequestsAfterEvent,
   currentRequestsState,
-  applyCurrentRequestsMarker,
+  currentRequestsAfterAction,
+  isAgentSessionCurrentRequestsAction,
+  withCurrentRequestsRetention,
+  type AgentSessionCurrentRequestsAction,
   type AgentSessionCurrentRequestsState
 } from '../../requests/agent-session-current-requests'
 import type { AgentJournalCursor } from '../../journal/agent-session-journal-identity'
@@ -110,12 +112,7 @@ export type StructuredAgentSessionState = AgentSessionCurrentRequestsState & {
 export type StructuredAgentSessionAction =
   | { type: 'loading' }
   | { type: 'trim-history' }
-  | { type: 'requests-marker'; marker: AgentSessionCurrentRequestsMarker }
-  | {
-      type: 'requests-complete'
-      marker: AgentSessionCurrentRequestsMarker
-      items: AgentJournalRenderItem[]
-    }
+  | AgentSessionCurrentRequestsAction
   | { type: 'error'; message: string; refusal?: AgentSessionRefusalReference }
   /** First subscription frame restates the roster even on cursor resume; an old host omitting it has no running children. */
   | {
@@ -148,16 +145,22 @@ export function reduceStructuredAgentSession(
   action: StructuredAgentSessionAction,
   receivedAt: number = Date.now()
 ): StructuredAgentSessionState {
+  if (isAgentSessionCurrentRequestsAction(action)) {
+    const requests = currentRequestsAfterAction(state, action)
+    return requests ? { ...state, ...requests } : state
+  }
+  const next = reduceStructuredAgentSessionFrame(state, action, receivedAt)
+  // Rows a page or frame brings in while history stands in for the host's list must qualify too.
+  return next === state ? next : withCurrentRequestsRetention(next)
+}
+
+function reduceStructuredAgentSessionFrame(
+  state: StructuredAgentSessionState,
+  action: Exclude<StructuredAgentSessionAction, AgentSessionCurrentRequestsAction>,
+  receivedAt: number
+): StructuredAgentSessionState {
   if (action.type === 'trim-history') {
     return trimStructuredAgentSessionHistory(state)
-  }
-  if (action.type === 'requests-marker') {
-    return { ...state, ...applyCurrentRequestsMarker(state, action.marker) }
-  }
-  if (action.type === 'requests-complete') {
-    return action.marker.version === state.requestMarker?.version
-      ? { ...state, currentRequests: action.items, requestAuthority: action.marker }
-      : state
   }
   if (action.type === 'loading') {
     // Keep the last transcript visible while a reconnect rehydrates the stream.

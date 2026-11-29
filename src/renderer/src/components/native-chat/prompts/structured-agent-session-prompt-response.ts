@@ -7,8 +7,16 @@ import {
   type AgentSessionPromptResponse
 } from '../../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import type { AgentSessionPromptResult } from '../../../../../shared/agent-session/agent-session-wire'
-import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
+import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  pendingStructuredSessionPrompts,
+  type StructuredPromptItem
+} from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import type { StructuredAgentSessionAction } from '../session/structured/writes/use-structured-agent-session-mutate'
+import {
+  awaitingCurrentRequestsAuthority,
+  type AgentSessionCurrentRequestsState
+} from '../../../../../shared/agent-session/requests/agent-session-current-requests'
 
 export async function respondToStructuredAgentSessionPrompt({
   item,
@@ -49,14 +57,38 @@ export async function respondToStructuredAgentSessionPrompt({
 export async function cancelStructuredAgentSessionPrompt(
   action: StructuredAgentSessionAction | null,
   turnId: string | undefined,
-  prompt?: { itemId: string; expectedRevision: number }
+  prompt?: { itemId: string; expectedRevision: number },
+  /** The reader's current state. While its marker awaits the host's answer, a card is cancelled
+   *  by name at the revision pressed, and only while still shown, or not at all. */
+  readState?: () => CancelReadState
 ) {
   if (!action) {
     return null
   }
   const promptTarget = prompt && { ...prompt }
-  const promptSupported =
-    promptTarget !== undefined && (await supportsStructuredAgentSessionPromptCancel(action.target))
+  const awaitingAtPress = readState !== undefined && awaitingCurrentRequestsAuthority(readState())
+  let promptSupported = false
+  if (promptTarget) {
+    try {
+      promptSupported = await supportsStructuredAgentSessionPromptCancel(action.target)
+    } catch (error) {
+      // An unknown capability never stops the turn for an unconfirmed card; elsewhere, as before.
+      if (awaitingAtPress) {
+        return null
+      }
+      throw error
+    }
+  }
+  if (promptTarget && readState) {
+    // The probe awaited: read again, so an answer or a new marker that landed meanwhile counts.
+    const now = readState()
+    if (
+      (awaitingAtPress || awaitingCurrentRequestsAuthority(now)) &&
+      (!promptSupported || !stillPending(now, promptTarget))
+    ) {
+      return null
+    }
+  }
   // Naming neither the card nor a turn would stop the whole chat.
   if (promptTarget && !promptSupported && !turnId) {
     return null
@@ -65,4 +97,21 @@ export async function cancelStructuredAgentSessionPrompt(
     ...(turnId ? { turnId } : {}),
     ...(promptSupported ? { prompt: promptTarget } : {})
   })
+}
+
+type CancelReadState = AgentSessionCurrentRequestsState & {
+  items: readonly AgentJournalRenderItem[]
+  actionablePromptIds?: readonly string[]
+}
+
+function stillPending(
+  state: CancelReadState,
+  target: { itemId: string; expectedRevision: number }
+): boolean {
+  const { items, currentRequests, actionablePromptIds } = state
+  return pendingStructuredSessionPrompts({
+    journalItems: items,
+    currentRequests,
+    actionablePromptIds
+  }).some((item) => item.itemId === target.itemId && item.revision === target.expectedRevision)
 }

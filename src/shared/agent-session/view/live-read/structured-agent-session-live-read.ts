@@ -13,7 +13,7 @@ import {
 } from '../../failures/structured-agent-session-read-refusal'
 import type { AgentSessionRefusalReference } from '../../failures/agent-session-wire-refusals'
 import { readAgentSessionErrorRefusal } from '../../failures/agent-session-write-failure'
-import { createAgentSessionCurrentRequestsReader } from '../../requests/agent-session-current-requests-reader'
+import * as requests from '../../requests/agent-session-current-requests-reader'
 import type {
   AgentSessionCurrentRequestsPiece,
   AgentSessionCurrentRequestsRead
@@ -122,10 +122,9 @@ export function startStructuredAgentSessionLiveRead(args: {
     return () =>
       !isCurrentOpenGeneration(readOpenGeneration) || readStateGeneration !== stateGeneration
   }
-  const requestReader = createAgentSessionCurrentRequestsReader({
+  const requestReader = requests.createAgentSessionCurrentRequestsReader({
     read: args.readCurrentRequests,
-    complete: (marker, items) => args.applyRequests?.({ type: 'requests-complete', marker, items }),
-    replaceMarker: (marker) => args.applyRequests?.({ type: 'requests-marker', marker }),
+    apply: args.applyRequests,
     error: reportReadFailure
   })
   /** Resume from the last applied cursor on a new stream, which starts with whole items. */
@@ -153,7 +152,8 @@ export function startStructuredAgentSessionLiveRead(args: {
     ) {
       return
     }
-    const event = readTextAppends ? readTextAppends(received) : received
+    const read = readTextAppends ? readTextAppends(received) : received
+    const event = requests.withoutForeignRequestMarker(read, args.sessionId)
     if (!event) {
       replaceStream(eventOpenGeneration)
       return
@@ -194,7 +194,7 @@ export function startStructuredAgentSessionLiveRead(args: {
     }
     shouldStopCoalescedEvent = captureHistoryReadGuard()
     coalescer.push(event)
-    if (event.type !== 'end' && event.currentRequests?.sessionId === args.sessionId) {
+    if (event.type !== 'end' && event.currentRequests) {
       requestReader.observe(event.currentRequests)
     }
   }
