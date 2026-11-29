@@ -8,11 +8,11 @@ import { assertOperationRunIdentity, readOperationRunIdentity } from './operatio
 import { createConflictingRebaseRepo } from './rebase-real-git.test-fixture'
 
 // Rewrites bigint stats of the rebase state to look like a filesystem with no birth time that
-// reuses inodes: the dir reads as inode 7 (unless dirIno is null) and head-name as inode 11, with
+// reuses inodes: the dir reads as inode dirIno (7) and head-name as inode 11, with
 // head-name's ctime a fixed offset from the mtime the test sets, so utimes alone decides each reading.
 const fsView = vi.hoisted<{
   birthtimeNs: bigint | null
-  dirIno: bigint | null
+  dirIno: bigint
   ctimeOffsetNs: bigint
   failMergeDir: boolean
   afterDirStat: (() => void) | null
@@ -38,10 +38,12 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       const ctimeNs = real.mtimeNs + fsView.ctimeOffsetNs
       return { ...real, ino: 11n, birthtimeNs: fsView.birthtimeNs, ctimeNs }
     }
+    const reading = { ...real, ino: fsView.dirIno, birthtimeNs: fsView.birthtimeNs }
+    // Runs after this reading is taken, so the caller's next stat sees what the hook changed.
     const afterDirStat = fsView.afterDirStat
     fsView.afterDirStat = null
     afterDirStat?.()
-    return { ...real, ino: fsView.dirIno ?? real.ino, birthtimeNs: fsView.birthtimeNs }
+    return reading
   })
   return { ...actual, stat, default: { ...actual, stat } }
 })
@@ -141,13 +143,16 @@ describe('paused rebase run identity without a birth time', () => {
 
   it('refuses when the run is swapped between reading the dir and head-name', async () => {
     fsView.birthtimeNs = 0n
-    fsView.dirIno = null
     const { repoPath, restart } = startPausedRebase()
-    const armed = await readOperationRunIdentity(repoPath, 'rebase')
-    expect(armed).not.toBeNull()
-    // Run 2 replaces run 1 right after the check reads run 1's dir; its head-name reads the same.
-    fsView.afterDirStat = () => restart(RUN_1_START)
-    await expect(assertOperationRunIdentity(repoPath, 'rebase', armed!)).rejects.toThrow(
+    const armed = 'rebase-merge:7:head-name:11:1700000000250000003:1700000000250000000'
+    expect(await readOperationRunIdentity(repoPath, 'rebase')).toBe(armed)
+    // Run 2 replaces run 1 right after the check reads run 1's dir: a new dir inode, but a
+    // head-name that reuses run 1's inode and reads the same times.
+    fsView.afterDirStat = () => {
+      restart(RUN_1_START)
+      fsView.dirIno = 8n
+    }
+    await expect(assertOperationRunIdentity(repoPath, 'rebase', armed)).rejects.toThrow(
       /changed after Abort was chosen/
     )
   })
