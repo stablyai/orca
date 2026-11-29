@@ -21,6 +21,7 @@ import {
   SummaryList
 } from './perforce-copy-delete-sections'
 import { summarizeCopyRemoval } from './perforce-copy-removal-summary'
+import { blockCopyDeleteForUnsavedFiles } from './perforce-copy-delete-request'
 import type { PerforceCopyDeleteTarget } from './perforce-copy-target'
 import { runPerforceCopyOperation } from '../../runtime/runtime-perforce-client'
 import { perforceProjectTarget } from '@/lib/perforce-workspace-target'
@@ -99,7 +100,8 @@ export function PerforceCopyDeleteDialog({ target, onClose, onDeleted }: Props) 
     (endable.length > 0 && !endHolders)
 
   const confirm = async (): Promise<void> => {
-    if (!target || blocked) {
+    // Re-checked here: tabs may have been edited since the dialog opened.
+    if (!target || blocked || blockCopyDeleteForUnsavedFiles(target)) {
       return
     }
     setPending(true)

@@ -17,6 +17,7 @@ import type {
   WorkspaceCopyListResult
 } from '../../../../shared/perforce/workspace-copy/workspace-copy-types'
 import { PerforceCopyRequirement } from './PerforceCopyRequirement'
+import { requestPerforceCopyDelete } from './perforce-copy-delete-request'
 import { findRepoForHost } from '@/store/repos/repo-host-identity'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { runPerforceCopyOperation } from '../../runtime/runtime-perforce-client'
@@ -43,7 +44,6 @@ export function copyProblem(copy: WorkspaceCopyListEntry, serverChecked: boolean
 export default function PerforceCopiesModal() {
   const modalData = useAppStore((s) => s.modalData)
   const closeModal = useAppStore((s) => s.closeModal)
-  const openModal = useAppStore((s) => s.openModal)
   const repos = useAppStore((s) => s.repos)
   const settings = useAppStore((s) => s.settings)
   const repo =
@@ -83,7 +83,7 @@ export default function PerforceCopiesModal() {
 
   const remove = (copy: WorkspaceCopyListEntry): void => {
     if (repo) {
-      openModal('delete-perforce-copy', {
+      requestPerforceCopyDelete({
         repoId: repo.id,
         hostId: getRepoExecutionHostId(repo),
         sourcePath: repo.path,

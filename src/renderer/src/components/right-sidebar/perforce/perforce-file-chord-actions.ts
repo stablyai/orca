@@ -5,7 +5,9 @@ import { normalizePerforceSettings } from '../../../../../shared/perforce/perfor
 import type { PerforceChordAction } from '../../../../../shared/perforce/perforce-file-chord'
 import { refreshPerforceOpenedFiles } from './perforce-opened-files'
 import { isKnownPerforceWorkspace } from '@/lib/perforce-workspace-detection'
-import { perforceTargetForWorktree } from '@/lib/perforce-workspace-target'
+import { perforceTargetForWorktreeRow } from '@/lib/perforce-workspace-target'
+import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
+import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import {
   runPerforceOperation,
   type PerforceWorkspaceTarget
@@ -26,12 +28,19 @@ export function readActivePerforceFile(): PerforceChordFile | null {
   const file = state.openFiles.find((candidate) => candidate.id === state.activeFileId)
   const isFileTab =
     file?.mode === 'edit' || (file?.mode === 'diff' && file.diffSource === 'unstaged')
-  const worktree = file ? state.getKnownWorktreeById(file.worktreeId) : null
-  const repo = worktree ? state.repos.find((candidate) => candidate.id === worktree.repoId) : null
+  // Why the file's host: a same-id workspace on a paired server must not receive this tab's revert.
+  const hostId = file ? getOpenFileExecutionHostId(file) : null
+  const found = file && hostId ? state.getKnownWorktreeById(file.worktreeId, hostId) : null
+  const worktree = found && hostId ? { ...found, hostId: found.hostId ?? hostId } : null
+  const repo = worktree
+    ? state.repos.find((candidate) =>
+        repoMatchesHostIdentity(candidate, worktree.repoId, worktree.hostId)
+      )
+    : null
   if (!file || !isFileTab || !worktree || !repo || !isFolderRepo(repo)) {
     return null
   }
-  const target = perforceTargetForWorktree(worktree.id, worktree.path, repo.connectionId)
+  const target = perforceTargetForWorktreeRow(worktree, repo.connectionId)
   return isKnownPerforceWorkspace(target)
     ? { target, relativePath: file.relativePath.replaceAll('\\', '/') }
     : null

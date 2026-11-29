@@ -29,12 +29,21 @@ export async function p4OrThrow(
   return result.stdout
 }
 
+// Messages p4 exits non-zero with that still mean "nothing to list".
+const EMPTY_ANSWER = /no such file|file\(s\) not (on|in) client|has no parent/i
+
+/** Throws when p4 fails: a failed query read as empty would say a client is gone and skip removal's checks. */
 export async function p4Tagged(
   host: WorkspaceCopyHost,
   args: readonly string[],
   cwd: string
 ): Promise<P4Record[]> {
-  return parseTaggedOutput((await host.p4(['-ztag', ...args], { cwd })).stdout)
+  const result = await host.p4(['-ztag', ...args], { cwd })
+  if (result.code !== 0 && !EMPTY_ANSWER.test(result.stderr)) {
+    const detail = [result.stderr.trim(), result.stdout.trim()].filter(Boolean).join(' ')
+    throw new WorkspaceCopyError('perforce', `p4 ${args.join(' ')} failed: ${detail}`)
+  }
+  return parseTaggedOutput(result.stdout)
 }
 
 export async function findClient(

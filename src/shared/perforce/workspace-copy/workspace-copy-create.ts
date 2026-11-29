@@ -29,6 +29,7 @@ import {
 } from './workspace-copy-restore'
 import type { CopySource } from './workspace-copy-source'
 import { createCopyClient, createCopyStream } from './workspace-copy-specs'
+import { sourceChangesToUndo } from './workspace-copy-unopened'
 import { resolveStreamChoice, type ResolvedStreamChoice } from './workspace-copy-stream-choice'
 import type {
   WorkspaceCopyCreateOptions,
@@ -77,7 +78,7 @@ async function createLocked(
   const names = copyNamesFor(source, options.name)
   await assertNameFree(host, names, source.root)
   const choice = await resolveStreamChoice(host, source, names, options.stream ?? { kind: 'child' })
-  const sourceOpened = await openedRecords(host, source.client, source.root)
+  const openedBefore = await openedRecords(host, source.client, source.root)
   const projects = await findUnityProjects(source.root)
   for (const project of await unityProjectsOpenInEditor(host, projects)) {
     warnings.push(
@@ -106,6 +107,7 @@ async function createLocked(
       throw new WorkspaceCopyError('copy', copy.message)
     }
     const freeAfter = await host.freeBytes(names.copiesDir)
+    const sourceOpened = await sourceChangesToUndo(host, source, openedBefore, warnings)
     seconds.copy = elapsed(mark)
     mark = Date.now()
     await createClientAndAdopt(host, source, names, choice, created, onProgress)

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { P4CommandResult } from '../../p4-command'
 
@@ -89,6 +89,21 @@ export function missingFilesCommand(client: FakeClient): P4CommandResult {
     .map((file) => join(client.root, ...file.rel.split('/')))
     .filter((path) => !existsSync(path))
   return ok(missing.map((path) => `${path}\n`).join(''))
+}
+
+/** `reconcile -n -e -d`: unopened have-list files changed or missing on disk, by local path. */
+export function unopenedChangesCommand(client: FakeClient): P4CommandResult {
+  const records = [...client.have.entries()]
+    .filter(([key]) => !client.opened.has(key))
+    .flatMap(([, file]) => {
+      const path = join(client.root, ...file.rel.split('/'))
+      if (!existsSync(path)) {
+        return [tag({ clientFile: path, action: 'delete' })]
+      }
+      const changed = readFileSync(path, 'utf8') !== depotContent(file.rel, file.rev)
+      return changed ? [tag({ clientFile: path, action: 'edit' })] : []
+    })
+  return records.length > 0 ? ok(records.join('')) : fail('//... - no file(s) to reconcile.')
 }
 
 export function openedCommand(client: FakeClient): P4CommandResult {

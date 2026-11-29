@@ -11,6 +11,7 @@ import {
   openedCommand,
   syncCommand,
   tag,
+  unopenedChangesCommand,
   writeRev,
   type FakeClient,
   type FileRev
@@ -182,6 +183,8 @@ export class FakePerforceServer {
           : fail('no client')
       case 'sync':
         return client ? syncCommand(client, stdinSpecs) : fail('no client')
+      case 'reconcile':
+        return client ? unopenedChangesCommand(client) : fail('no client')
       case 'diff':
         return client ? missingFilesCommand(client) : fail('no client')
       case 'revert':

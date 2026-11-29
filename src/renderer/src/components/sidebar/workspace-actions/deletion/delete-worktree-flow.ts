@@ -60,7 +60,7 @@ export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOpt
   const perforceCopy = getPerforceCopyDeleteTarget(state, target)
   if (perforceCopy) {
     // Why: deleting a copy also deletes its Perforce client and maybe shelves, so it always confirms with the full list.
-    requestPerforceCopyDelete(target, perforceCopy)
+    requestPerforceCopyDelete(perforceCopy)
     return
   }
   if (target.hostId) {
@@ -153,7 +153,7 @@ export function runWorktreeBatchDelete(
   if (perforceCopies.length > 0) {
     // Why: each copy's deletion reaches the Perforce server, so it is reviewed on its own.
     if (targets.length === 1) {
-      return requestPerforceCopyDelete(targets[0], perforceCopies[0])
+      return requestPerforceCopyDelete(perforceCopies[0])
     }
     toast.error(
       translate('perforce.copies.deleteOneAtATime', 'Delete Perforce copies one at a time'),

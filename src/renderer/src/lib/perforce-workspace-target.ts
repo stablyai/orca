@@ -63,6 +63,25 @@ export function perforceTargetForWorktree(
   )
 }
 
+/** Same as `perforceTargetForWorktree`, routed by the row's own host so a same-id twin elsewhere is never used. */
+export function perforceTargetForWorktreeRow(
+  worktree: Pick<Worktree, 'id' | 'path' | 'hostId'>,
+  connectionId: string | null | undefined
+): PerforceWorkspaceTarget {
+  const state = useAppStore.getState()
+  return buildTarget(
+    worktree.id,
+    worktree.path,
+    connectionId,
+    runtimeEnvironmentIdOfRow(state, worktree),
+    {
+      perforce: state.settings?.perforce,
+      agentCmdOverrides: state.settings?.agentCmdOverrides,
+      defaultTuiAgent: state.settings?.defaultTuiAgent
+    }
+  )
+}
+
 /** Same as `perforceTargetForWorktree`, kept stable across renders while its inputs are. */
 export function usePerforceWorkspaceTarget(
   worktreeId: string | null | undefined,

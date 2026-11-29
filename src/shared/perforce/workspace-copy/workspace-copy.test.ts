@@ -65,6 +65,7 @@ describe('createWorkspaceCopy (same stream)', () => {
     source?.opened.set('new.txt', { rel: 'new.txt', action: 'add' })
     await writeFile(join(ws, 'a.txt'), 'my unsubmitted edit')
     await writeFile(join(ws, 'new.txt'), 'brand new')
+    await writeFile(join(ws, 'sub', 'b.txt'), 'edited without p4 edit')
     const host = createFakeCopyHost(server, base)
     const phases: string[] = []
 
@@ -87,6 +88,9 @@ describe('createWorkspaceCopy (same stream)', () => {
     // Open files go back to the depot version; adds are not carried over.
     expect(await readFile(join(copyRoot, 'a.txt'), 'utf8')).toBe(depotContent('a.txt', 3))
     expect(existsSync(join(copyRoot, 'new.txt'))).toBe(false)
+    expect(await readFile(join(copyRoot, 'sub', 'b.txt'), 'utf8')).toBe(
+      depotContent('sub/b.txt', 1)
+    )
     expect(await readFile(join(ws, 'a.txt'), 'utf8')).toBe('my unsubmitted edit')
     // Editor runtime state stays behind; tracked files under it come back from the depot.
     expect(existsSync(join(copyRoot, 'Game', 'Library', 'ArtifactDB-lock'))).toBe(false)
@@ -114,7 +118,7 @@ describe('createWorkspaceCopy (same stream)', () => {
     )
     expect(result.unityProjects).toEqual(['Game'])
     expect(result.unityVersionControlBinding).toContain('"src_wt_one"')
-    expect(result.openFilesRestored).toBe(1)
+    expect(result.openFilesRestored).toBe(2)
     expect(result.addsRemoved).toBe(1)
     const marker = JSON.parse(await readFile(join(base, 'ws.wt', 'one.p4-worktree.json'), 'utf8'))
     expect(marker).toMatchObject({
@@ -322,6 +326,17 @@ describe('removeWorkspaceCopy', () => {
     expect(existsSync(join(base, 'ws.wt', 'one'))).toBe(false)
     expect(existsSync(join(base, 'ws.wt', 'one.p4-worktree.json'))).toBe(false)
     expect(existsSync(join(ws, 'a.txt'))).toBe(true)
+  })
+
+  it('refuses removal when the client lookup fails instead of treating the client as gone', async () => {
+    const host = createFakeCopyHost(server, base)
+    await createWorkspaceCopy(host, ws, { name: 'one' })
+    server.client('src_wt_one')?.opened.set('a.txt', { rel: 'a.txt', action: 'edit' })
+    server.failWhen = (args) => args.includes('clients')
+
+    await expect(removeWorkspaceCopy(host, ws, 'one')).rejects.toThrow(/p4 clients/)
+    expect(server.client('src_wt_one')).toBeDefined()
+    expect(existsSync(join(base, 'ws.wt', 'one'))).toBe(true)
   })
 
   it('refuses shelves until the user chooses to delete them', async () => {
