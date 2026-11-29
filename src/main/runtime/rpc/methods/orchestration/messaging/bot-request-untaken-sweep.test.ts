@@ -651,10 +651,13 @@ it('a paused chat keeps a decided word for when its bot resumes', async () => {
 })
 
 it('resuming a bot wakes the sweep for the requests its pause held', () => {
-  const live = { ...(runtime() as object), redriveStructuredSessionMail: () => {} }
+  const owner = {
+    getOrchestrationDb: () => db,
+    bots: { list: () => [] },
+    notifyMessageArrived: () => {},
+    redriveStructuredSessionMail: () => {}
+  }
   const wake = vi.fn()
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resume reads only these members before it finds no session records
-  const owner = live as never
   registerUntakenBotRequestSweep(owner, wake)
   releaseHeldBotMail(owner, { id: 'helper' })
   expect(wake).toHaveBeenCalled()
