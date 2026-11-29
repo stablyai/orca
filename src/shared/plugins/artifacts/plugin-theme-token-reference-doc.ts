@@ -28,6 +28,9 @@ const TOKEN_ROLES: Record<PluginAppThemeToken, string> = {
   '--accent': 'Hover and selected fills',
   '--accent-foreground': 'Text on `--accent`',
   '--border': 'Borders and separators',
+  '--floating-border':
+    'Outlines of menus, popovers, select lists, hover cards, dialogs, sheets and the command palette',
+  '--menu-separator': 'Separator lines inside menus and menu-style command lists',
   '--input': 'Input borders',
   '--ring': 'Focus rings',
   '--chart-1': 'Chart series 1',

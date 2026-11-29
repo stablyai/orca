@@ -2,7 +2,10 @@
 // soonest continue, said in the text; once a worker isn't stopped, Orca's own wait goes back to In
 // progress. Driven by the chat host's status feed (the same stops the sidebar shows), worker and item
 // changes, and the automation scheduler's existing minute tick for a reset that passes unannounced.
-import type { AgentSessionStatusSummary } from '../../shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionStatusEvent,
+  AgentSessionStatusSummary
+} from '../../shared/agent-session/agent-session-wire'
 import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
 import { isLiveBotItemWorker } from '../../shared/bots/bot-items'
 import { AUTO_CONTINUE_GRACE_MS, usageLimitStopOf } from '../../shared/bots/bot-usage-limit-stop'
@@ -177,13 +180,7 @@ export class BotItemUsageLimitWaits {
     this.clearState()
   }
 
-  saw(
-    event:
-      | { type: 'snapshot'; sessions: AgentSessionStatusSummary[] }
-      | { type: 'status'; session: AgentSessionStatusSummary }
-      | { type: 'end' },
-    now = Date.now()
-  ): void {
+  saw(event: AgentSessionStatusEvent, now = Date.now()): void {
     if (event.type === 'snapshot') {
       this.clearState()
       event.sessions.forEach((session) => this.recordSummary(session))
@@ -203,6 +200,19 @@ export class BotItemUsageLimitWaits {
       )
       const expired = now >= this.nextCutExpiryAt && this.reconcileActiveCuts(now, false)
       if (rootChanged || prevChanged || expired) {
+        this.refreshNextCutExpiry()
+        this.run()
+      }
+      return
+    }
+    if (event.type === 'removed') {
+      // A deleted chat's sessions: their roots' cuts are read again without them.
+      let changed = false
+      for (const sessionId of event.sessionIds) {
+        const root = this.dropSession(sessionId)
+        changed = (root !== undefined && this.reconcileRoot(root, now)) || changed
+      }
+      if (changed) {
         this.refreshNextCutExpiry()
         this.run()
       }
@@ -245,17 +255,28 @@ export class BotItemUsageLimitWaits {
     const root = this.deps.root(session.sessionId)
     const previousRoot = this.rootBySession.get(session.sessionId)
     if (previousRoot && previousRoot !== root) {
-      const previousGroup = this.summariesByRoot.get(previousRoot)
-      previousGroup?.delete(session.sessionId)
-      if (previousGroup?.size === 0) {
-        this.summariesByRoot.delete(previousRoot)
-      }
+      this.dropSession(session.sessionId)
     }
     this.rootBySession.set(session.sessionId, root)
     const group = this.summariesByRoot.get(root) ?? new Map<string, AgentSessionStatusSummary>()
     group.set(session.sessionId, session)
     this.summariesByRoot.set(root, group)
     return { root, previousRoot }
+  }
+
+  /** Forgets a session's summary, returning the root it was under. */
+  private dropSession(sessionId: string): string | undefined {
+    const root = this.rootBySession.get(sessionId)
+    if (root === undefined) {
+      return undefined
+    }
+    this.rootBySession.delete(sessionId)
+    const group = this.summariesByRoot.get(root)
+    group?.delete(sessionId)
+    if (group?.size === 0) {
+      this.summariesByRoot.delete(root)
+    }
+    return root
   }
 
   // A lineage's newest session speaks for it: a running continuation clears an older one's stop.

@@ -1646,6 +1646,7 @@ jobs:
           command: ${{ matrix.release_command }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
 
       - name: Load packaged node-pty on the Linux floor
         if: matrix.platform == 'linux-x64' || matrix.platform == 'linux-arm64'
@@ -1882,7 +1883,7 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
-          git checkout "$WORKFLOW_SHA" -- config/scripts/release/publication/assert-github-release-is-draft.mjs config/scripts/release/operations/run-release-mac-build-workflow.mjs .github/actions/install-signpath-module .github/actions/wait-for-run-artifact
+          git checkout "$WORKFLOW_SHA" -- config/scripts/release/publication/assert-github-release-is-draft.mjs config/scripts/release/operations/run-release-mac-build-workflow.mjs config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs .github/actions/install-signpath-module .github/actions/wait-for-run-artifact
 
       - name: Setup pnpm
         if: steps.rerun-gate.outputs.run_signing == 'true'
@@ -2686,7 +2687,8 @@ jobs:
       needs.cut.outputs.should_release == 'true' &&
       needs.build-mac.result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 95
+    # Outlast the 110m dispatch deadline so the script, not the runner, reports a late build.
+    timeout-minutes: 120
     permissions:
       actions: read
       contents: read

@@ -756,6 +756,7 @@
     "chat": {
       "permissionsAgentsLink": "設定 → 代理程式",
       "permissionsTitle": "新聊天的權限",
+      "permissionsAgentList": "新聊天的權限（依代理程式）",
       "permissionsDescription": "僅適用於新聊天。各代理程式的預設設定位於「設定 → 代理程式」。",
       "description": "選擇聊天的外觀和行為方式。",
       "names": {
@@ -6343,9 +6344,7 @@
                   "sessionsGroupedByWorkspace": "終端機工作階段依工作區分組。",
                   "noTerminalSessions": "暫無終端機工作階段。",
                   "ariaLabel": "資源管理員，{{sessions}}",
-                  "ariaLabelWithSpaceScan": "資源管理員，{{sessions}}，{{spaceScan}}",
-                  "appMemory": "Orca 應用程式記憶體：{{memory}}",
-                  "appMemoryAndSessions": "Orca 應用程式記憶體 {{memory}}（Orca 本身的行程，不含終端機或代理程式 CLI），{{sessions}}"
+                  "ariaLabelWithSpaceScan": "資源管理員，{{sessions}}，{{spaceScan}}"
                 }
               }
             }
@@ -11222,7 +11221,7 @@
             "4355f18ac6": "記憶體",
             "9c4d5f0894": "管理員",
             "c690a15849": "資源",
-            "81ef5abc2f": "在狀態列中顯示 CPU、記憶體、終端機工作階段和工作區磁碟用量。",
+            "81ef5abc2f": "從狀態列開啟資源管理員，即可檢視 CPU、記憶體、終端機工作階段和工作區磁碟用量。",
             "fe192b060e": "主機",
             "f4997e0f8a": "連線",
             "a278406ed5": "遠端",
@@ -11336,11 +11335,7 @@
             "c29089716e": "Kimi 用量",
             "96e32c1118": "MiniMax 用量",
             "e8d2710689": "Muse 用量",
-            "aff6e6afdf": "IDE 字型",
-            "statusBarMemory": {
-              "title": "在狀態列中顯示記憶體",
-              "description": "在資源管理員圖示旁顯示 Orca 應用程式記憶體。視窗處於焦點狀態時，每 30 秒更新一次。"
-            }
+            "aff6e6afdf": "IDE 字型"
           }
         },
         "auto": {
@@ -13781,8 +13776,6 @@
           "rcDescription": "穩定版發行前提供的候選版本。",
           "hourlyLabel": "每小時版",
           "hourlyDescription": "每小時從 main 分支封裝一次。",
-          "dailyLabel": "每日版",
-          "dailyDescription": "每天從 main 分支封裝一次。",
           "adhocLabel": "分支版",
           "adhocDescription": "從個別分支封裝，可試用尚未合併的變更。",
           "devChannelPlatforms": "macOS 和 Windows",
@@ -15153,10 +15146,6 @@
             "653c105ecc": "更多 PR 操作",
             "f316a8ca2b": "未選擇未解決的留言。",
             "d00ebdc402": "使用 AI 解決 {{value0}} 留言",
-            "5eb2163b6b": "啟動代理程式前請檢查提示詞。提示詞送達後，Orca 會將代管平台上選取的討論串標記為已解決，並回覆無法標記為已解決的留言。",
-            "f273f2271c": "已啟動代理程式。已標記 {{value0}} 個為已解決，回覆 {{value1}} 個，跳過 {{value2}} 個，失敗 {{value3}} 個。{{value4}}",
-            "aa95b81a3a": "已啟動代理程式。已標記 {{value0}} 個為已解決，回覆 {{value1}} 個，跳過 {{value2}} 個，失敗 {{value3}} 個。",
-            "495b2f8c4b": "已啟動代理程式，但無法解決或回覆選取的留言。",
             "review": {
               "auto_retry": "Orca 將在 {{time}} 重試。",
               "open_review": "開啟審查",
@@ -15166,12 +15155,16 @@
               "pending": "同步中…",
               "branch": "同步分支"
             },
-            "7e4b2a19c0": "無法確定要回覆的 GitHub PR。",
             "430f1a62d4": "無法在主機上解決選取的討論串。",
             "updateReactionFailed": "無法更新反應。",
             "gitlabMoreActions": "更多 MR 動作",
             "gitlabLinkAnother": "連結另一個 MR",
-            "reviewUpdatedAt": "{{review}} 更新於 {{time}}"
+            "reviewUpdatedAt": "{{review}} 更新於 {{time}}",
+            "5c1e8f0a7d": "啟動代理程式前請檢查提示詞。提示詞送達後，Orca 會將代管平台上選取的討論串標記為已解決。",
+            "3b7d0e95c2": "已啟動代理程式。已解決討論串 {{value0}} 個，失敗 {{value1}} 個。{{value2}}",
+            "9e41c7a6d8": "已啟動代理程式。已解決討論串 {{value0}} 個。",
+            "6f2a8d13b4": "已啟動代理程式。",
+            "d84c2f0e61": "已啟動代理程式，但無法解決選取的討論串。"
           },
           "CreateHostedReviewComposer": {
             "741ff8a0d2": "推送並建立 {{value0}}"
@@ -19637,8 +19630,12 @@
           "failed": "此自動化操作未完成。"
         },
         "externalScope": {
-          "uncheckedHost": "無法檢查 {{hostLabel}} 上的外部自動化管理器。",
-          "uncheckedHostCount_other": "無法檢查 {{count}} 台主機上的外部自動化管理工具。"
+          "uncheckedHost": "無法檢查 {{host}}",
+          "uncheckedHostCount_other": "無法檢查 {{count}} 台主機",
+          "retryUncheckedHosts": "重試",
+          "uncheckedHostActions": "主機操作",
+          "removeNamedUncheckedHost": "移除 {{host}}…",
+          "removeUncheckedHost": "移除主機…"
         },
         "enablement": {
           "paused": "已暫停"
@@ -28669,7 +28666,9 @@
     "usageLimit": {
       "continuesAt": "將於 {{time}} 繼續",
       "continuesShort": "{{time}} 繼續",
-      "rowLine": "使用上限 · {{time}}",
+      "reachedTitle": "已達使用上限",
+      "resumesDetail": "恢復時間：{{time}}",
+      "resetsDetail": "重設時間：{{time}}",
       "continuesTip": "將於 {{time}} 自動繼續",
       "hitLimit": "已達上限 · {{time}} 重設",
       "hitShort": "已達上限",

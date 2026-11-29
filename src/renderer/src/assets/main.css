@@ -101,6 +101,9 @@
   --color-editor-surface: var(--editor-surface);
   --color-floating-surface: var(--floating-surface);
   --color-dialog-surface: var(--dialog-surface);
+  --color-floating-border: var(--floating-border, var(--floating-border-default));
+  --color-menu-border: var(--floating-border, var(--menu-border-default));
+  --color-menu-separator: var(--menu-separator, var(--menu-separator-default));
   --color-agent-question: var(--agent-question);
   --color-agent-working: var(--agent-working);
   --color-agent-question-text: var(--agent-question-text);
@@ -110,6 +113,7 @@
   --color-unread: var(--unread);
   --color-unread-inverse: var(--unread-inverse);
   --color-unread-bell: var(--unread-bell);
+  --color-activity-bell-dot: var(--activity-bell-dot);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -312,6 +316,10 @@
   /* Glass tints for menus and dialogs; a plugin theme replaces both with its --popover. */
   --floating-surface: rgba(255, 255, 255, 0.82);
   --dialog-surface: color-mix(in srgb, var(--background) 96%, transparent);
+  /* Built-in floating outlines and menu separators; app themes override via --floating-border / --menu-separator. */
+  --floating-border-default: rgb(0 0 0 / 0.14);
+  --menu-border-default: rgb(0 0 0 / 0.07);
+  --menu-separator-default: rgb(0 0 0 / 0.07);
   --primary: #171717;
   --primary-foreground: #fafafa;
   --secondary: #f5f5f5;
@@ -340,6 +348,8 @@
   --unread-inverse: var(--color-blue-500);
   /* The amber unread bell, shared by both themes. */
   --unread-bell: var(--color-amber-500);
+  /* The sidebar activity bell's dot: a muted blue so a standing hint never shouts. */
+  --activity-bell-dot: hsl(215 40% 55%);
   /* Keep PR-state hues stable across theme changes. */
   --workspace-status-done: #c7a594;
   --workspace-status-review: #16a34a;
@@ -471,6 +481,9 @@
   --popover-foreground: #f0f0f0;
   --floating-surface: rgba(0, 0, 0, 0.72);
   --dialog-surface: rgba(23, 23, 23, 0.96);
+  --floating-border-default: rgb(255 255 255 / 0.14);
+  --menu-border-default: rgb(255 255 255 / 0.09);
+  --menu-separator-default: rgb(255 255 255 / 0.1);
   --primary: #e5e5e5;
   --primary-foreground: #171717;
   --secondary: #262626;
@@ -489,6 +502,7 @@
   --question-card-border-mix: 16%;
   --question-option-border-mix: 12%;
   --unread: var(--color-blue-400);
+  --activity-bell-dot: hsl(215 40% 62%);
   --workspace-status-done: #c7a594;
   --workspace-status-review: #16a34a;
   --workspace-status-progress: #d4a300;
@@ -659,6 +673,8 @@
   /* A plugin theme copies its --popover into these, so trust dialogs would paint on it. */
   --floating-surface: var(--orca-security-floating-surface);
   --dialog-surface: var(--orca-security-dialog-surface);
+  --floating-border: var(--floating-border-default);
+  --menu-separator: var(--menu-separator-default);
 }
 
 .linear-priority-bars {
@@ -1828,6 +1844,12 @@ html.native-shell .app-layout {
   -webkit-app-region: no-drag;
 }
 
+/* The resize band at the panel's edge outranks row and button cursors under it. */
+[data-right-sidebar-seam-hover],
+[data-right-sidebar-seam-hover] * {
+  cursor: col-resize !important;
+}
+
 /* Reserve the fixed window-controls overlay width so the right-sidebar close button stays reachable. */
 .right-sidebar-header-inset {
   padding-right: var(--window-controls-width, 0px);
@@ -2930,6 +2952,28 @@ html.native-shell .app-layout {
 
 .settings-view-shell {
   animation: settings-shell-enter 180ms ease-out;
+}
+
+/* A capped list flush with its card's rounded corner keeps the square thumb out of the curve,
+   directly in the card or inside a setting's wrapper row (search can leave that row alone). */
+[data-settings-group-body]
+  > [data-settings-scroll-rows]:first-child
+  > [data-settings-scroller]::-webkit-scrollbar-track,
+[data-settings-group-body]
+  > :first-child
+  > [data-settings-scroll-rows]:first-child
+  > [data-settings-scroller]::-webkit-scrollbar-track {
+  margin-top: var(--radius-xl);
+}
+
+[data-settings-group-body]
+  > [data-settings-scroll-rows]:last-child
+  > [data-settings-scroller]::-webkit-scrollbar-track,
+[data-settings-group-body]
+  > :last-child
+  > [data-settings-scroll-rows]:last-child
+  > [data-settings-scroller]::-webkit-scrollbar-track {
+  margin-bottom: var(--radius-xl);
 }
 
 /* Shared row primitives also render outside Settings; their density stays local to this page. */
@@ -4597,19 +4641,6 @@ body:has([data-contextual-tour-target='tab-create-menu'][data-state='open'])
   position: absolute;
   top: -8px;
   right: -5px;
-}
-
-.icon-superscript-count {
-  z-index: 3;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 11px;
-  color: var(--worktree-sidebar-foreground);
-  text-shadow: 0px 1px 1px var(--background);
-}
-
-.icon-superscript-count[data-multiple-digits='true'] {
-  letter-spacing: -0.02em;
 }
 
 /* HoverScrollText: the outer span clips; the middle shifts right by the clip width, the inner back by

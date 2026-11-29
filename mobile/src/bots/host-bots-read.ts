@@ -68,6 +68,12 @@ export function hostBotsKey(
   return `${pairedHostId}\n${executionHostId}`
 }
 
+/** The paired host a `hostBotsKey` names; a bare id (one paired computer's own screen) is undefined. */
+export function pairedHostIdOfBotsKey(key: string): string | undefined {
+  const newline = key.indexOf('\n')
+  return newline === -1 ? undefined : key.slice(0, newline)
+}
+
 // Readers that ask while a list is out join it instead of sending their own.
 const botListFlights = new WeakMap<RpcClient, Map<string, Promise<RpcResponse>>>()
 

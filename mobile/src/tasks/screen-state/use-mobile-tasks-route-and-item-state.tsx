@@ -213,6 +213,8 @@ export function useMobileTasksRouteAndItemState() {
     router,
     insets,
     client,
+    desktopClient,
+    hostCapabilities,
     connState,
     reconnectAttempts,
     lastConnectedAt,

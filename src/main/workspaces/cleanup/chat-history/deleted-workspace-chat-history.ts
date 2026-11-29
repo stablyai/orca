@@ -33,6 +33,11 @@ export type { ChatHistorySweepResult }
 
 export type ChatHistoryTarget = Pick<AiVaultSession, 'agent' | 'filePath'>
 
+type SweptSession = Pick<
+  AiVaultSession,
+  'agent' | 'filePath' | 'cwd' | 'modifiedAt' | 'executionHostId'
+>
+
 export type ChatHistorySweepDeps = {
   store: RuntimeStore
   now: number
@@ -66,7 +71,7 @@ export type ChatHistorySweepDeps = {
  */
 const SWEPT_AGENTS: ReadonlySet<AiVaultAgent> = new Set(['claude', 'codex'])
 
-function isSweepableSession(session: AiVaultSession, now: number): boolean {
+function isSweepableSession(session: SweptSession, now: number): boolean {
   const modifiedAt = Date.parse(session.modifiedAt)
   return (
     normalizeExecutionHostId(session.executionHostId) === LOCAL_EXECUTION_HOST_ID &&
@@ -83,12 +88,16 @@ function isSweepableSession(session: AiVaultSession, now: number): boolean {
 async function listInScope(
   deps: ChatHistorySweepDeps,
   scopePaths: string[]
-): Promise<AiVaultSession[]> {
-  const sessions = new Map<string, AiVaultSession>()
+): Promise<SweptSession[]> {
+  // Only the fields the sweep reads: a batch's full rows (previews, titles) are let go right away.
+  const sessions = new Map<string, SweptSession>()
   for (let start = 0; start < scopePaths.length; start += AI_VAULT_SCOPE_PATHS_MAX_COUNT) {
     const batch = scopePaths.slice(start, start + AI_VAULT_SCOPE_PATHS_MAX_COUNT)
-    for (const session of await deps.listSessions(batch, deps.signal)) {
-      sessions.set(session.filePath, session)
+    for (const { agent, filePath, cwd, modifiedAt, executionHostId } of await deps.listSessions(
+      batch,
+      deps.signal
+    )) {
+      sessions.set(filePath, { agent, filePath, cwd, modifiedAt, executionHostId })
     }
   }
   return [...sessions.values()]
