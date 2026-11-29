@@ -13,6 +13,7 @@ import { invalidateSessionParseCacheEntry } from '../parse-cache/session-parse-c
 import { SessionScannerServiceSearch } from './session-scanner-service-search'
 import {
   AI_VAULT_SERVICE_PROTOCOL_VERSION,
+  AI_VAULT_SERVICE_SESSIONS_PAGE_SIZE,
   aiVaultServiceLane,
   cacheServiceTitle,
   isAiVaultServiceRequest,
@@ -55,6 +56,38 @@ let interactiveLane = Promise.resolve()
 
 function send(message: AiVaultServiceChildMessage): void {
   process.send?.(message)
+}
+
+// Waits for the channel to take each page, so the history is never queued whole on either side.
+function sendAndDrain(message: AiVaultServiceChildMessage): Promise<void> {
+  return new Promise((resolve) => {
+    if (!process.send) {
+      resolve()
+      return
+    }
+    process.send(message, () => resolve())
+  })
+}
+
+async function sendResult(id: number, value: AiVaultServiceResultValue): Promise<void> {
+  if (value.operation !== 'scan') {
+    send({ type: 'result', id, ...value })
+    return
+  }
+  const { sessions } = value.value.result
+  for (let start = 0; start < sessions.length; start += AI_VAULT_SERVICE_SESSIONS_PAGE_SIZE) {
+    await sendAndDrain({
+      type: 'sessions',
+      id,
+      sessions: sessions.slice(start, start + AI_VAULT_SERVICE_SESSIONS_PAGE_SIZE)
+    })
+  }
+  send({
+    type: 'result',
+    id,
+    operation: 'scan',
+    value: { ...value.value, result: { ...value.value.result, sessions: [] } }
+  })
 }
 
 function titleKey(request: { agent: string; sessionId: string }): string {
@@ -147,8 +180,7 @@ async function executeRequest(request: AiVaultServiceRequest): Promise<AiVaultSe
 
 async function handleRequest(request: AiVaultServiceRequest): Promise<void> {
   try {
-    const value = await executeRequest(request)
-    send({ type: 'result', id: request.id, ...value })
+    await sendResult(request.id, await executeRequest(request))
   } catch (error) {
     send({
       type: 'error',
