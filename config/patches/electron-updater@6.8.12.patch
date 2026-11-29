@@ -1,0 +1,12 @@
+diff --git a/out/windowsExecutableCodeSignatureVerifier.js b/out/windowsExecutableCodeSignatureVerifier.js
+index c9a579eb3a7a21504ad89e663afc0f97399ac169..f1eefdb02d03049f7fa24c8344747f534ecc9ccb 100644
+--- a/out/windowsExecutableCodeSignatureVerifier.js
++++ b/out/windowsExecutableCodeSignatureVerifier.js
+@@ -16,6 +16,7 @@ function preparePowerShellExec(command, timeout) {
+     const options = {
+         shell: true,
+         timeout,
++        windowsHide: true,
+     };
+     return [executable, args, options];
+ }

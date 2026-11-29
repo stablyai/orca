@@ -219,6 +219,7 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'config/vitest.config.',
   'config/scripts/vitest-',
   'config/scripts/test-runtime/environment/vitest-',
+  'config/scripts/test-runtime/environment/inherited-git-env-setup.ts',
   'config/scripts/test-runtime/execution-policy/vitest-',
   'config/scripts/test-runtime/dom/vitest-',
   'config/scripts/test-runtime/module-cache/vitest-',
