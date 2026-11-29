@@ -27,7 +27,9 @@ import {
 import { admitOrchestrationPeerCall } from '../orchestration/callers/orchestration-peer-caller'
 import { waitForRestoredWorkerCallerIdentity } from '../orchestration/callers/worker-caller-identity-restore-wait'
 import { admitBotShareCall } from './bot-share-call-admission'
-import { reachesHostWindow } from '../../../bots/team-share/teammate-rules'
+import { browserTarget, reachesHostWindow } from '../../../bots/team-share/teammate-rules'
+import { withOwnTabList } from '../../browser/tabs/teammate-own-tab-list'
+import { teammateBrowserBucket } from '../../../bots/team-share/teammate-browser-methods'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { admitTeammateCall } from '../../../bots/team-share/teammate-call-admission'
 import { rpcCallContext } from '../rpc-call-context'
@@ -105,32 +107,54 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
       return admitted
     }
     // Every teammate call, either tier: nothing it opens, focuses or drives lands on the host's window.
-    if (
-      reachesHostWindow(method.name, admitted.params, {
-        pairedDeviceId: options?.pairedDeviceId,
-        pageDeviceOf: (page) => getRuntimeBrowserPageRegistry(runtime).getPage(page)?.pairedDeviceId
-      })
-    ) {
+    // A browser call's bucket (`TEAMMATE_BROWSER_METHODS`) and list are decided once, here.
+    const admitTeammate = (ownList: string | undefined, answersOwnList: boolean) => {
+      const inOwnList = ownList !== undefined
+      if (
+        reachesHostWindow(method.name, admitted.params, {
+          pairedDeviceId: options?.pairedDeviceId,
+          pageDeviceOf: (page) =>
+            getRuntimeBrowserPageRegistry(runtime).getPage(page)?.pairedDeviceId,
+          teammate: callerScope,
+          terminalHolderOf: (handle) => runtime.terminalHolderOfHandle(handle),
+          inOwnList
+        })
+      ) {
+        reportAgentShareFailure({ stage: 'admission_refused', reason: 'host_window' })
+        return reject(errorResponse(request.id, meta, 'forbidden', HOST_WINDOW_REFUSAL))
+      }
+      const answered = callerScope.workspaceTier
+        ? admitTeammateCall(
+            rpcCallContext(runtime, request, options, pinnedCallerScope, caller, admitted.params),
+            callerScope,
+            admitted
+          )
+        : admitBotShareCall(runtime, callerScope, method.share, admitted.params).then((answer) =>
+            'refusal' in answer ? answer : { ...admitted, params: answer.params }
+          )
+      return answered.then(
+        (answer) => {
+          if (!('refusal' in answer)) {
+            return answersOwnList
+              ? { ...answer, method: withOwnTabList(answer.method, runtime, ownList ?? null) }
+              : answer
+          }
+          reportAgentShareFailure({ stage: 'admission_refused', reason: answer.refusal })
+          return reject(errorResponse(request.id, meta, 'not_found', answer.refusal))
+        },
+        (error) => reject(mapDispatcherError(request, meta, error))
+      )
+    }
+    const bucket = teammateBrowserBucket(method.name)
+    if (bucket === undefined) {
+      return admitTeammate(undefined, false)
+    }
+    if (bucket === 'refused') {
       reportAgentShareFailure({ stage: 'admission_refused', reason: 'host_window' })
       return reject(errorResponse(request.id, meta, 'forbidden', HOST_WINDOW_REFUSAL))
     }
-    const answered = callerScope.workspaceTier
-      ? admitTeammateCall(
-          rpcCallContext(runtime, request, options, pinnedCallerScope, caller, admitted.params),
-          callerScope,
-          admitted
-        )
-      : admitBotShareCall(runtime, callerScope, method.share, admitted.params).then((answer) =>
-          'refusal' in answer ? answer : { ...admitted, params: answer.params }
-        )
-    return answered.then(
-      (answer) => {
-        if (!('refusal' in answer)) {
-          return answer
-        }
-        reportAgentShareFailure({ stage: 'admission_refused', reason: answer.refusal })
-        return reject(errorResponse(request.id, meta, 'not_found', answer.refusal))
-      },
+    return runtime.browserTabListOf(browserTarget(admitted.params), callerScope).then(
+      (ownList) => admitTeammate(ownList, bucket === 'ownList'),
       (error) => reject(mapDispatcherError(request, meta, error))
     )
   }

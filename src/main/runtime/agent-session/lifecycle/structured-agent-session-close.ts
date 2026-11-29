@@ -22,15 +22,15 @@ export type StructuredSessionSurfaceRuntime = Pick<
   | 'captureStructuredAgentSessionPresentation'
   | 'retireStructuredAgentSessionTabFromSnapshot'
   | 'removeCapturedStructuredSessionSavedTabs'
-  | 'chatTabPerson'
+  | 'chatTabPersonOf'
   | 'chatTabPeople'
   | 'closeChatTabs'
 >
 
 export type StructuredSessionSurface = {
   tableId: string | null
-  /** Landed in a teammate's own list: the host's tab is not this write's. */
-  personList?: true
+  /** The teammate's own workspace it landed in: the host's tab is not this write's. */
+  personList?: string
   presentation?: ReturnType<
     StructuredSessionSurfaceRuntime['captureStructuredAgentSessionPresentation']
   >
@@ -221,11 +221,15 @@ async function retireClosedChatTabs(
   runtime: StructuredSessionSurfaceRuntime | undefined,
   chatGone: true | undefined
 ): Promise<void> {
+  // Whose it is can go unknown once its starter is gone (a teammate's closed terminal): it closes in
+  // every list that holds it, as a gone chat does.
+  const person = runtime && !chatGone ? runtime.chatTabPersonOf(sessionId) : 'no-one'
   const closed = !runtime
     ? { hostList: true }
-    : chatGone
-      ? runtime.closeChatTabs({ people: runtime.chatTabPeople(sessionId), sessionId })
-      : runtime.closeChatTabs({ people: [runtime.chatTabPerson(sessionId)], sessionId })
+    : await runtime.closeChatTabs({
+        people: person === 'no-one' ? runtime.chatTabPeople(sessionId) : [person],
+        sessionId
+      })
   if (closed.hostList) {
     await retireCapturedStructuredSessionSurface(host, sessionId, surface, runtime)
   }

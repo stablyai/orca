@@ -3,6 +3,7 @@ import type { RuntimeTerminalCreate } from '../../../../../../../../shared/termi
  * Keep worker lineage/effects and background presentation in factories; caller passes the pre-decided mode.
  * Structured create refusals fail start through the worker error contract instead of silently downgrading. */
 
+import { workerTabPerson } from '../../../../../../../bots/team-share/chat-tab-person'
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { executeAgentLaunch } from '../../../../../../../agent-launch/agent-launch-executor'
@@ -263,7 +264,12 @@ function workerSurfaceFactory(
         agent,
         dispatchId: args.dispatchId,
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
-        effects: args.effects
+        effects: args.effects,
+        person: workerTabPerson(
+          args.runtime.bots.list(),
+          args.db.getDispatchContextById(args.dispatchId),
+          worktreeId
+        )
       })
       onStructuredSession(session)
       return {
@@ -280,7 +286,12 @@ function workerSurfaceFactory(
         agent,
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
         taskId: args.taskId,
-        effects: args.effects
+        effects: args.effects,
+        person: workerTabPerson(
+          args.runtime.bots.list(),
+          args.db.getDispatchContextById(args.dispatchId),
+          worktreeId
+        )
       })
       onTerminalCreation(terminal)
       return {

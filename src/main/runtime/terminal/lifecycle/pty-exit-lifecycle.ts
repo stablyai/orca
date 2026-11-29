@@ -18,6 +18,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { exitedSplitPaneFacts } from './exited-split-pane-rule'
 
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import { isOwnerPty } from '../records/pty-audience'
 
 export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerModelWait {
   protected abstract pruneDisconnectedPtyRecords(): void
@@ -159,8 +160,10 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       const recorded = closedPane ?? this.paneOfPty(pty)
       const parsedPaneKey = parsePaneKey(recorded.paneKey ?? '')
       if (pty && recorded.tabId && parsedPaneKey) {
-        exactSurfaceByKey.set(`${pty.worktreeId}\0${recorded.tabId}\0${parsedPaneKey.leafId}`, {
-          worktreeId: pty.worktreeId,
+        // The tab list its pane is in: a teammate's own workspace for theirs.
+        const list = pty.worktreeId
+        exactSurfaceByKey.set(`${list}\0${recorded.tabId}\0${parsedPaneKey.leafId}`, {
+          worktreeId: list,
           parentTabId: recorded.tabId,
           leafId: parsedPaneKey.leafId
         })
@@ -227,7 +230,9 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
 
       if (this.terminalFitOverrides.has(ptyId)) {
         this.terminalFitOverrides.delete(ptyId)
-        this.notifier?.terminalFitOverrideChanged(ptyId, 'desktop-fit', 0, 0)
+        if (isOwnerPty(ptyId, pty)) {
+          this.notifier?.terminalFitOverrideChanged(ptyId, 'desktop-fit', 0, 0)
+        }
         this.notifyFitOverrideListeners(ptyId, 'desktop-fit', 0, 0)
       }
       // Clear and notify driver state so dead panes cannot retain mobile lock banners.
@@ -255,15 +260,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
         this.resolvePtyExitWaiters(pty, ptyId)
         this.pruneDisconnectedPtyTranscript(pty)
       }
-      if (pty?.holder) {
-        // A teammate's terminal is in their own list alone, so its exit leaves that list (a sleep's
-        // too) and no host list; a recoverable loss keeps it there for the reconnect.
-        if (!preservesAbnormalSshSurface && options.hostLost !== true) {
-          this.forgetPersonSurface(
-            (surface) => surface.kind === 'terminal' && surface.ptyId === ptyId
-          )
-        }
-      } else if (
+      if (
         preservesIntentionallyStoppedSurface ||
         preservesAbnormalSshSurface ||
         options.hostLost === true

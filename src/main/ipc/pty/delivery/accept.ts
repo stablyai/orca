@@ -21,6 +21,7 @@ import { clearFlushTimerIfIdle } from './flush'
 import { advancePtyEscapeBoundary, escapeBoundaryFields } from './pty-escape-boundary'
 import type { PtyIpcSession } from '../session'
 import type { PendingPtyData } from './pty-pending-data-drain-contract'
+import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
 export function rendererPtyIsKnownHidden(id: string): boolean {
   return rendererVisibilityKnownPtys.has(id) && !visibleRendererPtys.has(id)
@@ -90,7 +91,7 @@ export function acceptPtyDataForRenderer(
     session.clearDispatcherReadyWatchdog()
     return
   }
-  if (session.rendererExitingPtyIds.has(payload.id)) {
+  if (session.rendererExitingPtyIds.has(payload.id) || !windowHearsPty(payload.id)) {
     return
   }
   if (shouldDropHiddenRendererPtyData(payload.id, session.getSettings?.())) {

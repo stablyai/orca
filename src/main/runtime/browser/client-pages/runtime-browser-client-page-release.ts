@@ -1,4 +1,4 @@
-import type { TabListRef } from '../../../bots/team-share/teammate-rules'
+import type { ClientPageList } from './runtime-browser-client-page'
 import {
   sameRuntimeBrowserPlacement,
   type RuntimeBrowserClientPlacement
@@ -7,7 +7,7 @@ import { getRuntimeBrowserPageRegistry } from './runtime-browser-page-registry'
 
 export type RuntimeBrowserClientPageReleaseHost = {
   /** See `notifyBrowserPageList`: only the list that holds the page hears. */
-  notifyBrowserPageList(page: TabListRef): void
+  notifyBrowserPageList(page: ClientPageList): void
   retireRuntimeOwnedBrowserSessionTab?(workspaceId: string, browserPageId: string): void
 }
 

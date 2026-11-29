@@ -5,12 +5,13 @@
 // keep the share guard every teammate has, so the tier only ever adds to what a teammate may do.
 import type { RpcContext, RpcMethod, RpcStreamingMethod } from '../../runtime/rpc/core'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
-import { teammateMethodClass, writesHostTabList } from './teammate-rules'
+import { teammateMethodClass, writesHostTabList, writesNamedTabList } from './teammate-rules'
 import {
   admitBotShareCall,
   type BotShareRefusal
 } from '../../runtime/rpc/dispatch/bot-share-call-admission'
 import { withTeammateLists } from './teammate-workspace-lists'
+import { withWireWorkspaces } from './teammate-wire-workspaces'
 
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
@@ -35,23 +36,24 @@ function namedWorktree(params: unknown): { worktree: string } | 'new' | 'none' {
   return worktree !== undefined ? { worktree } : named?.target ? 'new' : 'none'
 }
 
-/** Rule 4: in their own Home a teammate's list is their own (their terminals, pages and files open
- *  there through it), so nothing they call opens, moves or reshapes a tab of the host's list there;
- *  and a teammate never opens one in whatever workspace the host's window shows, so a call naming none
- *  is refused. */
+/** Rule 4: in their own Home a teammate's tab writes land in their own workspace; the host's list
+ *  methods still refuse it there. Rule 3: a teammate never opens a tab in whatever workspace the host's
+ *  window shows, so a tab-list write naming none is refused. */
 async function writesHostTabsInOwnHome(
   context: RpcContext,
   scope: BotShareCallerScope,
   methodName: string,
   params: unknown
 ): Promise<boolean> {
-  if (!writesHostTabList(methodName)) {
+  if (!writesNamedTabList(methodName)) {
     return false
   }
   const named = namedWorktree(params)
   return (
     named === 'none' ||
-    (named !== 'new' && (await context.runtime.namesTeammateHome(named.worktree, scope)))
+    (writesHostTabList(methodName) &&
+      named !== 'new' &&
+      (await context.runtime.namesTeammateHome(named.worktree, scope)))
   )
 }
 
@@ -64,11 +66,14 @@ export async function admitTeammateCall<A extends Admitted>(
   // The shared agent itself, its views, and the caller's own connection: as for any teammate.
   if (method.share !== 'not-shared' && ['bot', 'scoped', 'self'].includes(method.share.kind)) {
     const answer = await admitBotShareCall(context.runtime, scope, method.share, params)
-    return 'refusal' in answer ? answer : { ...admitted, params: answer.params }
+    return 'refusal' in answer
+      ? answer
+      : { ...admitted, method: withWireWorkspaces(method), params: answer.params }
   }
   const kind = teammateMethodClass(method.name)
   if (kind === 'refused' || (await writesHostTabsInOwnHome(context, scope, method.name, params))) {
     return { refusal: 'method_not_found' }
   }
-  return kind === 'filtered' ? { ...admitted, method: withTeammateLists(method) } : admitted
+  const listed = kind === 'filtered' ? withTeammateLists(method) : method
+  return { ...admitted, method: withWireWorkspaces(listed) }
 }

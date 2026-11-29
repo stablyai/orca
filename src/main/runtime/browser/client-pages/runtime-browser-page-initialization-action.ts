@@ -1,4 +1,4 @@
-import type { TabListRef } from '../../../bots/team-share/teammate-rules'
+import type { ClientPageList } from './runtime-browser-client-page'
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
@@ -49,7 +49,7 @@ export function actOnRuntimeBrowserInitialization(input: {
   action: BrowserPageInitializationAction
   explicitUrl?: boolean
   resolveExecutionHostKey(workspaceId: string): Promise<BrowserExecutionHostKeyResolution>
-  notifyPageList(page: TabListRef): void
+  notifyPageList(page: ClientPageList): void
 }): Promise<string | undefined> {
   const { pages, authority, page, action } = input
   const url = action.type === 'navigate' ? normalizeBrowserNavigationUrl(action.url) : undefined

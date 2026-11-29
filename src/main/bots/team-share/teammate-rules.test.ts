@@ -8,6 +8,8 @@ import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
 import { TEAMMATE_METHOD_CLASS_TABLE, TEAMMATE_METHOD_CLASSES } from './teammate-rules'
 import { TEAMMATE_HANDLER_FILTERED, TEAMMATE_LISTED_METHODS } from './teammate-workspace-lists'
 import { TEAMMATE_CLIENT_EVENT_DECISIONS } from './teammate-client-events'
+import { TEAMMATE_BROWSER_METHODS, teammateBrowserBucket } from './teammate-browser-methods'
+import { OWN_LIST_ANSWERED } from '../../runtime/browser/tabs/teammate-own-tab-list'
 
 const classified = TEAMMATE_METHOD_CLASSES.flatMap((kind) =>
   TEAMMATE_METHOD_CLASS_TABLE[kind].map((name: string) => ({ name, kind }))
@@ -116,13 +118,13 @@ function paramKeys(schema: unknown): string[] {
 }
 
 describe('a teammate’s own Home tab list (rule 4)', () => {
-  const { person, hostList, none } = TEAMMATE_METHOD_CLASS_TABLE.homeTabs
+  const { person, ownWorkspace, hostList, none } = TEAMMATE_METHOD_CLASS_TABLE.homeTabs
   const byName = new Map<string, (typeof ALL_RPC_METHODS)[number]>(
     ALL_RPC_METHODS.map((method) => [method.name, method])
   )
 
   it('classifies every session.tabs method a teammate reaches, and nothing else twice', () => {
-    const named = [...person, ...hostList, ...none]
+    const named = [...person, ...ownWorkspace, ...hostList, ...none]
     expect(named.filter((name, index) => named.indexOf(name) !== index)).toEqual([])
     expect(named.filter((name) => !byName.has(name))).toEqual([])
     const unclassified = ALL_RPC_METHODS.filter(
@@ -139,7 +141,7 @@ describe('a teammate’s own Home tab list (rule 4)', () => {
   it('reads the workspace of every host-list writer it refuses early in a teammate’s Home', () => {
     // A chats-only teammate reaches none of them; the workspace tier's call names its workspace
     // (`worktree`, or a launch's `target.worktree`). One naming none is refused at admission.
-    for (const name of hostList) {
+    for (const name of [...ownWorkspace, ...hostList]) {
       const method = byName.get(name)!
       expect(method.share, name).toBe('not-shared')
       expect(
@@ -159,20 +161,28 @@ describe('a teammate’s own Home tab list (rule 4)', () => {
         file: file.replaceAll('\\', '/'),
         text: readFileSync(join(src, file), 'utf8')
       }))
-    // The Home tab write API: each takes the person (`person`, `personOf` or `people`) as a required field.
+    // The Home tab write API: each takes the person (`person` or `people`) as a required field.
     const writes =
-      /\b(publishStructuredAgentSessionTab|activateMobileSessionTab|closeMobileSessionTab|refuseUnattributedMobileSessionTabClose|closeChatTabs|commitStructuredAgentSessionCreate|createMobileSessionTerminal|createSessionBrowserTab|openPersonFile)\(/g
+      /\b(publishStructuredAgentSessionTab|activateMobileSessionTab|closeMobileSessionTab|refuseUnattributedMobileSessionTabClose|closeChatTabs|commitStructuredAgentSessionCreate|createStructuredAgentSessionForWorktree|createStructuredWorkerSession(ForWorktree)?|createMobileSessionTerminal|openPersonFile)\(/g
     // Sources: the caller's scope at a handler, a chat's stamp, the host's own state, the list a close
-    // names (`sessionTabCloseTarget`, which reads one of those); or the field of a function that took
-    // one of those (its own callers are in this census too).
+    // names (`sessionTabCloseTarget`, which reads one of those), the teammate the list resolved from
+    // the caller's scope at admission names (`listHolder`, `browserTabListOf`); or the field of a function that took
+    // one of those (its own callers are in this census too). A create names its person from its
+    // creator before the chat exists (whom a bot chat acts for, a worker's Run), never the new
+    // chat's own stamp, and no one when the creator cannot say.
     const source =
-      /^(callerTabPerson\(\w+\.callerScope\)|closeTarget\.person|callerTabPerson\(callerScope\)|\(?\w*\)? => callerTabPerson\(ctx\.callerScope\)|(\w+\.)?runtime\.chatTab(Person|People)\(|(\(\w+\) => )?args\.runtime\.chatTabPerson\(|HOST_STATE_PERSON|args\.personOf\(|input\.person|options\.person|opts\.person|caller\.person)/
+      /^(callerTabPerson\(\w+\.callerScope\)|closeTarget\.person|callerTabPerson\(callerScope\)|(\w+\.)?runtime\.chatTab(Person|People)\(|HOST_STATE_PERSON|'no-one'|workerTabPerson\(|person === 'no-one' \? runtime\.chatTabPeople\(sessionId\) : \[person$|chatPerson$|input\.background \? 'no-one' : actsForTabPerson\(|(prepared\.)?tab\.person|args\.person|input\.person|options\.person|opts\.person|caller\.person|listHolder)/
     const calls = files.flatMap(({ file, text }) =>
       [...text.matchAll(writes)].flatMap((match) => {
         const at = match.index + match[0].length
-        // A declaration (`name(` after `async`, a method head) names no person.
+        // A declaration (`name(` after `async`, a method head) names no person; an override's
+        // forward to `super` passes on its own caller's, and those callers are in this census.
         const head = text.slice(text.lastIndexOf('\n', match.index) + 1, match.index)
-        if (/^\s*(async |protected |private |public )*$/.test(head) || /function\s+$/.test(head)) {
+        if (
+          /^\s*(async |protected |private |public |abstract |override )*$/.test(head) ||
+          /function\s+$/.test(head) ||
+          /\bsuper\.$/.test(head)
+        ) {
           return []
         }
         let depth = 1
@@ -182,8 +192,7 @@ describe('a teammate’s own Home tab list (rule 4)', () => {
           end += 1
         }
         const call = text.slice(at, end)
-        const named =
-          /\b(?:person|personOf|people): \[?([^,\n}\]]+)/.exec(call)?.[1]?.trim() ?? '(none)'
+        const named = /\b(?:person|people):\s+\[?([^,\n}\]]+)/.exec(call)?.[1]?.trim() ?? '(none)'
         return [{ at: `${file} ${match[1]}`, named }]
       })
     )
@@ -211,5 +220,40 @@ describe('a teammate’s own Home tab list (rule 4)', () => {
     const ambient =
       /getActiveTeammate|runWithActiveTeammate|TeammateHostTabWriteError|admitWritesBy/
     expect(files.filter(({ text }) => ambient.test(text)).map(({ file }) => file)).toEqual([])
+  })
+})
+
+describe('a teammate’s browser methods', () => {
+  const bucketed: string[] = Object.values(TEAMMATE_BROWSER_METHODS).flat()
+
+  it('puts every registered browser method in exactly one bucket, and nothing else', () => {
+    const registered: string[] = ALL_RPC_METHODS.map((method) => method.name).filter((name) =>
+      name.startsWith('browser.')
+    )
+    expect(
+      registered.filter((name) => !bucketed.includes(name)),
+      'bucket these in teammate-browser-methods.ts'
+    ).toEqual([])
+    expect(bucketed.filter((name) => !registered.includes(name))).toEqual([])
+    expect(new Set(bucketed).size).toBe(bucketed.length)
+  })
+
+  it('refuses a browser method the table does not name', () => {
+    expect(teammateBrowserBucket('browser.notYetBucketed')).toBe('refused')
+    expect(teammateBrowserBucket('terminal.list')).toBeUndefined()
+  })
+
+  it('answers every own-list method from the list alone, unary, and refuses what the table does', () => {
+    const ownList: readonly string[] = TEAMMATE_BROWSER_METHODS.ownList
+    expect([...OWN_LIST_ANSWERED].sort()).toEqual([...ownList].sort())
+    const streaming = ALL_RPC_METHODS.filter(
+      (method) => ownList.includes(method.name) && 'stream' in method && method.stream === true
+    )
+    expect(streaming).toEqual([])
+    // Whatever the workspace tier refuses, the browser table refuses too.
+    const refused: readonly string[] = TEAMMATE_BROWSER_METHODS.refused
+    expect(
+      bucketed.filter((name) => classOf.get(name) === 'refused' && !refused.includes(name))
+    ).toEqual([])
   })
 })

@@ -27,6 +27,36 @@ const OWNERS_STAMP_SQL = `(creator.stamp IS NULL OR CASE
     ELSE 0
   END)`
 
+/** Whose work a new Dispatch is (`dispatchStarterOf`), stamped once: a retry the owner makes is his
+ *  own work; else a continued worker's (a retry, a follow-up), else its creating Dispatch's, else the
+ *  starting caller's. An earlier row's null (made before starters were stamped) is copied as it is.
+ *  Bound to the retried Dispatch id and the caller's starter, the continued Dispatch id (twice), the
+ *  creator's Dispatch id (twice), then the caller's starter. */
+const STARTER_SQL = `CASE
+    WHEN ? IS NOT NULL AND ? IS 'owner' THEN 'owner'
+    WHEN ? IS NOT NULL THEN (SELECT prior.starter_person FROM dispatch_contexts prior WHERE prior.id = ?)
+    WHEN ? IS NOT NULL THEN (SELECT parent.starter_person FROM dispatch_contexts parent WHERE parent.id = ?)
+    ELSE ?
+  END`
+
+function starterArgs(params: {
+  retryOfDispatchId?: string | null
+  followUpOfDispatchId?: string | null
+  creatorDispatchId?: string | null
+  creatorStarter?: string | null
+}): (string | null)[] {
+  const continued = params.retryOfDispatchId ?? params.followUpOfDispatchId ?? null
+  return [
+    params.retryOfDispatchId ?? null,
+    params.creatorStarter ?? null,
+    continued,
+    continued,
+    params.creatorDispatchId ?? null,
+    params.creatorDispatchId ?? null,
+    params.creatorStarter ?? null
+  ]
+}
+
 function creatorStampArgs(params: {
   creatorDispatchId?: string | null
   creatorOrcaSessionId?: OrcaSessionId | null
@@ -42,10 +72,10 @@ export const DISPATCH_CONTEXT_CLAIM_SQL = `INSERT INTO dispatch_contexts (
   id, run_id, task_id, contract_version, launch_token_hash,
   assignee_handle, assignee_pane_key, assignee_orca_session_id, process_incarnation,
   creator_dispatch_id, creator_handle, creator_pane_key, creator_orca_session_id,
-  creator_turn_source, status, failure_count, depth, dispatched_at, acts_for
+  creator_turn_source, status, failure_count, depth, dispatched_at, acts_for, starter_person
 )
 SELECT ?, run_id, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'dispatched', ?, ?, datetime('now'),
-  ${CREATOR_STAMP_SQL}
+  ${CREATOR_STAMP_SQL}, ${STARTER_SQL}
 FROM tasks
 WHERE id = ? AND status = 'ready'
   AND NOT EXISTS (
@@ -74,13 +104,14 @@ const STARTING_DISPATCH_CONTEXT_SQL = `INSERT INTO dispatch_contexts (
    id, run_id, task_id, contract_version, launch_token_hash, retry_of_dispatch_id,
    creator_dispatch_id, creator_handle, creator_pane_key, creator_orca_session_id,
    creator_turn_source, depth, status, failure_count, dispatched_at, follow_up_of_dispatch_id,
-   origin_ref, for_message_id, chat_lineage, acts_for
+   origin_ref, for_message_id, chat_lineage, acts_for, starter_person
  )
  SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, datetime('now'), ?, ?, ?, ?,
    -- A retry or follow-up the owner makes keeps the narrower stamp of the worker it continues.
    CASE WHEN ${OWNERS_STAMP_SQL}
      THEN COALESCE((SELECT prior.acts_for FROM dispatch_contexts prior WHERE prior.id = ?), creator.stamp)
-     ELSE creator.stamp END
+     ELSE creator.stamp END,
+   ${STARTER_SQL}
  FROM (SELECT ${CREATOR_STAMP_SQL} AS stamp) creator`
 
 const REMOTE_DISPATCH_ATTACHMENT_SQL = `INSERT INTO remote_dispatch_attachments (
@@ -112,6 +143,7 @@ export function claimDispatchContextRow(
     creatorPaneKey?: string | null
     creatorOrcaSessionId?: OrcaSessionId | null
     creatorTurnSource?: DispatchCreatorTurnSource | null
+    creatorStarter?: string | null
     priorFailures: number
     depth: number
     taskId: string
@@ -119,31 +151,33 @@ export function claimDispatchContextRow(
   }
 ): { changes: number | bigint } {
   assertStampedDepth(params.depth)
-  return db
-    .prepare(DISPATCH_CONTEXT_CLAIM_SQL)
-    .run(
-      params.id,
-      params.contractVersion,
-      params.launchTokenHash,
-      params.assigneeHandle,
-      params.assigneePaneKey,
-      params.assigneeOrcaSessionId ?? null,
-      params.processIncarnation,
-      params.creatorDispatchId ?? null,
-      params.creatorHandle ?? null,
-      params.creatorPaneKey ?? null,
-      params.creatorOrcaSessionId ?? null,
-      params.creatorTurnSource ?? null,
-      params.priorFailures,
-      params.depth,
-      ...creatorStampArgs(params),
-      params.taskId,
-      params.assigneeHandle,
-      params.assigneePaneKey,
-      params.assigneePaneKey,
-      params.paneSuffix,
-      params.paneSuffix
-    )
+  return db.prepare(DISPATCH_CONTEXT_CLAIM_SQL).run(
+    params.id,
+    params.contractVersion,
+    params.launchTokenHash,
+    params.assigneeHandle,
+    params.assigneePaneKey,
+    params.assigneeOrcaSessionId ?? null,
+    params.processIncarnation,
+    params.creatorDispatchId ?? null,
+    params.creatorHandle ?? null,
+    params.creatorPaneKey ?? null,
+    params.creatorOrcaSessionId ?? null,
+    params.creatorTurnSource ?? null,
+    params.priorFailures,
+    params.depth,
+    ...creatorStampArgs(params),
+    ...starterArgs({
+      creatorDispatchId: params.creatorDispatchId,
+      creatorStarter: params.creatorStarter
+    }),
+    params.taskId,
+    params.assigneeHandle,
+    params.assigneePaneKey,
+    params.assigneePaneKey,
+    params.paneSuffix,
+    params.paneSuffix
+  )
 }
 
 /** Supervised `worker-start`, including every retry and the federated home side. */
@@ -162,6 +196,7 @@ export function insertStartingDispatchContextRow(
     creatorPaneKey?: string | null
     creatorOrcaSessionId?: OrcaSessionId | null
     creatorTurnSource?: DispatchCreatorTurnSource | null
+    creatorStarter?: string | null
     priorFailures: number
     followUpOfDispatchId?: string | null
     originRef?: string | null
@@ -189,6 +224,8 @@ export function insertStartingDispatchContextRow(
     params.forMessageId ?? null,
     params.chatLineage ? 1 : null,
     params.retryOfDispatchId ?? params.followUpOfDispatchId ?? null,
+    // Bound in the statement's order: the starter's CASE comes before the creator subquery.
+    ...starterArgs(params),
     ...creatorStampArgs(params)
   )
 }

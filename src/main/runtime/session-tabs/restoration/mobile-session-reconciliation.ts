@@ -1,3 +1,6 @@
+import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
+import { withOwnSurfacesOnly } from '../person/teammate-workspace-surfaces'
+import { readerOfTabList, windowOwns } from '../person/person-workspace-target'
 import { reconcileChatTabIdentities } from '../chat/agent-session-tab-identity'
 import { botHomeSessionId, placeBotHomeInSnapshot } from '../chat/bot-home-snapshot'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -30,10 +33,12 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
     const existing = this.mobileSessionTabsByWorktree.get(worktreeId)
     snapshot = reconcileChatTabIdentities(snapshot, existing)
     // Only a windowless host places Home; an attached window's own placer already did, and main-owned layouts are not yet covered.
+    // A teammate's own workspace has no window placer and places its reader's Home.
+    const { home, reader } = readerOfTabList(worktreeId)
     const homeSessionId =
-      ORCA_LAYOUT_OWNER_IS_MAIN || this.hasAuthoritativeWindow()
+      ORCA_LAYOUT_OWNER_IS_MAIN || (windowOwns(worktreeId) && this.hasAuthoritativeWindow())
         ? null
-        : botHomeSessionId(this.store, worktreeId)
+        : botHomeSessionId(this.store, home, reader)
     if (homeSessionId) {
       snapshot = placeBotHomeInSnapshot(
         snapshot,
@@ -54,7 +59,14 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
       }
       snapshot = merged
     }
-    snapshot = preserveTerminalRetirementProofs(this.withoutPersonSurfaces(snapshot), existing)
+    // Rule 4: a list shows only its own terminals and pages, whichever projection made it.
+    const pages = getRuntimeBrowserPageRegistry(this)
+    snapshot = withOwnSurfacesOnly(
+      snapshot,
+      (ptyId) => this.ptysById.get(ptyId),
+      (pageId) => pages.getPage(pageId)
+    )
+    snapshot = preserveTerminalRetirementProofs(snapshot, existing)
     const stamped = stampMobileSnapshotVersion(snapshot, existing)
     this.mobileSessionTabsByWorktree.set(worktreeId, stamped)
     return stamped
@@ -275,7 +287,8 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
       })
     }
     for (const [worktreeId, existing] of Array.from(this.mobileSessionTabsByWorktree)) {
-      if (!nextWorktrees.has(worktreeId)) {
+      // The window's graph names only its own workspaces; a teammate's is not its to drop.
+      if (!nextWorktrees.has(worktreeId) && windowOwns(worktreeId)) {
         const preserved = this.buildPreservedHeadlessMobileSessionSnapshot(existing)
         if (preserved) {
           // Equal publisher epoch and identical retained tab objects mean no content change; keep the entry to avoid no-op fanout.

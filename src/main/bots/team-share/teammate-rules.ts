@@ -26,9 +26,11 @@
 //     list or window reads it (the host's snapshot store, pane admission, orphan adoption, restored
 //     placement, exit retirement, the page selection). Every reader that lists or acts on a
 //     workspace's terminals or pages for someone takes that list (`ptyInList`, `pagesOf`); only work
-//     on the workspace itself reads them all. Other `homeTabs.hostList` methods (incl. stopping,
-//     closing or sleeping all of a workspace's terminals) are refused at admission when they name
-//     the teammate's Home.
+//     on the workspace itself reads them all. A `homeTabs.ownWorkspace` write there lands in the
+//     teammate's own workspace (`person:`, `resolveTabListTarget`). Stopping, closing or sleeping
+//     all of a Home's terminals takes the caller's own list (a sleep keyed, told and recorded as
+//     their own workspace's); other `homeTabs.hostList` methods (incl. sleeping the workspace) are
+//     refused at admission when they name the teammate's Home.
 //     Reads and streams use the device's list (`tabOwnerOf`), or the list a read names
 //     (`viewedTabListOf`): anyone may watch anyone's list in the Home; watching writes nothing, and
 //     closing a tab there names that list's person. The census test checks every write's person source.
@@ -47,6 +49,10 @@ import type { Bot } from '../../../shared/bot-types'
 import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { parsePersonWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
+import { botShareUsable } from '../../../shared/bots/bot-team-shares'
+import { botHomeOfActsFor, type BotHomeOf } from '../../../shared/bots/bot-home-of'
+import type { BotRequestAsker } from '../../../shared/bots/bot-acts-for'
 
 // ── 1. Methods ──────────────────────────────────────────────────────────────────────────────────
 
@@ -82,6 +88,12 @@ export type HostWindowCondition = keyof typeof classes.hostWindow.conditional
 export type HostWindowCaller = {
   pairedDeviceId?: string
   pageDeviceOf: (browserPageId: string) => string | undefined
+  /** The caller's own tab list (theirs in their agent's Home), and the list a terminal handle's PTY
+   *  is stamped with (`holder`). */
+  teammate?: TabTeammate
+  terminalHolderOf?: (handle: string) => TeammateTabListKey | undefined
+  /** Whether a browser call lands in the caller's own list (`browserTabListOf`). */
+  inOwnList?: boolean
 }
 
 // Each field on its own: a method whose key of the same name has another shape (agent.launch's
@@ -93,6 +105,8 @@ const HostWindowParams = lazyZodSchema(() =>
     runHooks: z.boolean().optional().catch(undefined),
     focus: z.boolean().optional().catch(undefined),
     page: z.string().optional().catch(undefined),
+    terminal: z.string().optional().catch(undefined),
+    worktree: z.string().optional().catch(undefined),
     placement: z.looseObject({ kind: z.string() }).optional().catch(undefined)
   })
 )
@@ -117,7 +131,17 @@ export const HOST_WINDOW_CONDITIONS: Record<
   callerNavigation: (params) => params.navigation === 'caller',
   clientPlacement: (params) => params.placement?.kind === 'client',
   ownClientPage,
-  unfocusedOwnClientPage: (params, caller) => params.focus !== true && ownClientPage(params, caller)
+  // Their own list's selection, which no window shows (pages and indices both read that list).
+  unfocusedInOwnList: (params, caller) =>
+    params.focus !== true && (caller.inOwnList === true || ownClientPage(params, caller)),
+  inOwnListOrOwnClientPage: (params, caller) =>
+    caller.inOwnList === true || ownClientPage(params, caller),
+  // A terminal of the caller's own workspace has no window: its split stays there. Anyone else's
+  // (a worker workspace's, the owner's) is in the host's window.
+  ownWorkspaceTerminal: (params, caller) =>
+    params.terminal !== undefined &&
+    caller.teammate !== undefined &&
+    caller.terminalHolderOf?.(params.terminal) === teammateTabListKey(caller.teammate)
 }
 
 const HOST_WINDOW_REFUSED = new Set(classes.hostWindow.refused)
@@ -128,6 +152,12 @@ const CONDITION_OF = new Map(
     isCondition(condition) ? methods.map((method) => [method, condition] as const) : []
   )
 )
+
+/** The workspace a browser call names, whose list `inOwnList` is (`browserTabListOf`). */
+export function browserTarget(rawParams: unknown): { worktree?: string } {
+  const { worktree } = HostWindowParams.safeParse(rawParams).data ?? {}
+  return worktree ? { worktree } : {}
+}
 
 export function reachesHostWindow(
   methodName: string,
@@ -163,6 +193,13 @@ export type TabListRef = {
   readonly holder: TeammateTabListKey | undefined
 }
 
+/** Whose a list is: a teammate's own workspace (`person:`), or a surface a teammate holds in the
+ *  Home, is that teammate's; the host's list is the owner's. */
+export function tabListPerson(list: TabListRef): TabPerson {
+  const own = parsePersonWorkspaceKey(list.workspaceId)
+  return own ? teammateTabListKey(own) : (list.holder ?? HOST_STATE_PERSON)
+}
+
 export function teammateTabListKey(teammate: TabTeammate): TeammateTabListKey {
   // Encoded so no bot id and account id pair spells another's.
   return `teammate:${encodeURIComponent(teammate.botId)}:${encodeURIComponent(teammate.accountId)}`
@@ -177,9 +214,6 @@ export function tabListTeammate(key: TeammateTabListKey): TabTeammate {
 export function isTeammateTabList(owner: string): owner is TeammateTabListKey {
   return owner.startsWith('teammate:')
 }
-
-/** The saved row of Homes whose older-build host tabs were moved to their teammates' lists. */
-export const TEAMMATE_MOVED_HOMES_ROW = 'teammate-moves'
 
 /** Whose tab list a caller reads and writes in a workspace; see rule 4. `teammate` is null for the
  *  host's window, the owner's devices, the CLI and anyone else who is not a share's teammate. */
@@ -209,6 +243,23 @@ export function callerTabPerson(scope: RpcCallerScope | undefined): TabPerson {
   return scope?.kind === 'bot-share' ? teammateTabListKey(scope) : 'owner'
 }
 
+/** Whom a new chat's tab is for, named by its creator before the chat exists: a person, or no one
+ *  (no tab row in any list) when the creator cannot say whose it is. Never read back from the chat. */
+export type NewChatTabPerson = TabPerson | 'no-one'
+
+/** A bot chat's person, from whom it acts for: the teammate it acts for alone, else the owner. */
+export function actsForTabPerson(
+  bot: Pick<Bot, 'id' | 'shares'>,
+  actsFor: readonly BotRequestAsker[]
+): TabPerson {
+  return botHomeTabPerson(bot.id, botHomeOfActsFor(bot, actsFor))
+}
+
+/** The person whose Home of an agent a chat falls under. */
+export function botHomeTabPerson(botId: string, of: BotHomeOf): TabPerson {
+  return of === 'owner' ? 'owner' : teammateTabListKey({ botId, accountId: of.accountId })
+}
+
 /** The list a person's write lands in: their own in their agent's Home, the host's (the owner's,
  *  or a worker workspace's one shared list) everywhere else. */
 export function homeTabListOf(
@@ -226,26 +277,40 @@ export function homeTabListOf(
 }
 
 const HOME_TAB_HOST_LIST: ReadonlySet<string> = new Set(classes.homeTabs.hostList)
+const HOME_TAB_OWN_WORKSPACE: ReadonlySet<string> = new Set(classes.homeTabs.ownWorkspace)
 
 /** Rule 4: a call that writes the host's tab list of a workspace, refused in a teammate's own Home. */
 export function writesHostTabList(methodName: string): boolean {
   return HOME_TAB_HOST_LIST.has(methodName)
 }
 
+/** Rule 3: a call that writes the tab list of the workspace it names (in a teammate's own Home, their
+ *  own workspace's); naming none, the host's window would pick one, so a teammate's is refused. */
+export function writesNamedTabList(methodName: string): boolean {
+  return HOME_TAB_HOST_LIST.has(methodName) || HOME_TAB_OWN_WORKSPACE.has(methodName)
+}
+
 /** A tab list read names: `'owner'` or a teammate by account. Absent, the caller's own (`tabOwnerOf`). */
 export type TabListPerson = 'owner' | { accountId: string }
 
-/** The list a read of `person`'s tabs names in a workspace: a teammate's own in the agent's Home, the
- *  host's for the owner and everywhere else (one shared list). */
+/** The list a read of `person`'s tabs names in a workspace: the host's for the owner, a teammate's own
+ *  in the Home of an agent shared with them, unless they declined. Null for anyone else: a teammate
+ *  has no list outside that Home, and the caller is refused rather than shown another list under
+ *  their name. */
 export function viewedTabListOf(
   worktreeId: string,
   person: TabListPerson,
-  bots: readonly Pick<Bot, 'id' | 'folderWorkspaceId'>[]
-): 'host' | TeammateTabListKey {
+  bots: readonly Pick<Bot, 'id' | 'folderWorkspaceId' | 'shares'>[]
+): 'host' | TeammateTabListKey | null {
+  if (person === 'owner') {
+    return 'host'
+  }
   const home = bots.find((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === worktreeId)
-  return home && person !== 'owner'
-    ? teammateTabListKey({ botId: home.id, accountId: person.accountId })
-    : 'host'
+  const shared = home?.shares?.some(
+    (share) =>
+      share.kind === 'account' && share.accountId === person.accountId && botShareUsable(share)
+  )
+  return home && shared ? teammateTabListKey({ botId: home.id, accountId: person.accountId }) : null
 }
 
 // ── 6. Read marks ───────────────────────────────────────────────────────────────────────────────

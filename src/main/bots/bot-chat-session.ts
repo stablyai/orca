@@ -1,7 +1,8 @@
 // An agent's sessions are native chats in its home folder; each person it works with has one ongoing
 // Home Chat: the owner's, shared with its direct messages, and one per teammate it is shared with.
 import { opensHostTab, type AutomationTriggeredBy } from '../../shared/bots/bot-acts-for'
-import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
+import { actsForTabPerson } from './team-share/teammate-rules'
+import type { BotSessionStart } from './bot-session-start'
 import { randomUUID } from 'node:crypto'
 import {
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
@@ -11,7 +12,6 @@ import type { AgentMessageSource } from '../../shared/agent-session/journal/agen
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import { botOnSetup } from '../../shared/bots/bot-agent-setup'
 import type { StructuredAgentSessionFirstMessage } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
-import type { StructuredAgentSessionCreateOptions } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-create-options'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { botHomeRootOf, type BotHomeHost } from './bot-home-chat-name'
@@ -255,11 +255,9 @@ export async function requireStructuredHost(
   runtime: OrcaRuntimeService
 ): Promise<StructuredAgentSessionHost> {
   await runtime.ensureStructuredAgentSessionHost()
-  const installed = getStructuredAgentSessionHost()
-  if (!installed) {
-    throw new Error('structured_sessions_unavailable')
-  }
-  return installed
+  return (
+    getStructuredAgentSessionHost() ?? Promise.reject(new Error('structured_sessions_unavailable'))
+  )
 }
 
 /** A new native chat in the bot's home, through native chat's own create, on the bot's agent (and its
@@ -269,13 +267,7 @@ export async function requireStructuredHost(
 export async function startBotSession(
   runtime: OrcaRuntimeService,
   bot: Bot,
-  input: {
-    sessionId?: string
-    message?: { text: string; clientMessageId: string; run?: BotRunFields }
-    background?: true
-    /** Whom the conversation acts for, recorded before it starts; unrecorded, its first message says. */
-    actsFor?: BotConversationActsFor
-  } & Pick<StructuredAgentSessionCreateOptions, 'beforeFirstMessage' | 'beforeDelivery'> = {}
+  input: BotSessionStart
 ): Promise<string> {
   const sessionId = input.sessionId ?? randomUUID()
   if (input.actsFor) {
@@ -313,6 +305,8 @@ export async function startBotSession(
     },
     worktree: botWorkspaceSelector(bot),
     agent: bot.agent,
+    // Whom it acts for names its tab's person; background work has none.
+    person: input.background ? 'no-one' : actsForTabPerson(bot, input.actsFor.actsFor),
     // A picked model replaces the default selection, so a default effort for another model never rides along.
     // Background work always replaces it: the chat defaults hold the owner's last pick in any chat.
     ...(launch.model || input.background

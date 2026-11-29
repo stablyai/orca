@@ -1,15 +1,15 @@
-import { OrcaRuntimeWithTeammateHomeTabMove } from '../person/teammate-home-tab-move-on-start'
+import { OrcaRuntimeWithTeammateWorkspaceFrame } from '../person/teammate-workspace-frame'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { StructuredConversationLabelChanges } from './structured-conversation-label-changes'
 import { retitleStructuredConversationTabs } from './structured-conversation-tab-title'
 import { savedWorkspaceCatalog } from '../../../persistence/profile-save-domains'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { structuredChatDisplayName } from '../../../../shared/agent-session/view/structured-chat-row-name'
-import { agentSessionRecordShownName } from '../../agent-session/records/agent-session-record-shown-name'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { agentSessionRecordShownNameIn } from '../../agent-session/records/agent-session-record-shown-name'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
-export abstract class OrcaRuntimeWithSavedConversationTitlePublication extends OrcaRuntimeWithTeammateHomeTabMove {
+export abstract class OrcaRuntimeWithSavedConversationTitlePublication extends OrcaRuntimeWithTeammateWorkspaceFrame {
   private labelChangesTracker?: StructuredConversationLabelChanges
   private titleRoutesDirty = false
   private titleWorktrees?: WeakRef<object>
@@ -22,7 +22,7 @@ export abstract class OrcaRuntimeWithSavedConversationTitlePublication extends O
     ))
   }
 
-  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithTeammateHomeTabMove>) {
+  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithTeammateWorkspaceFrame>) {
     super(...args)
     const worktrees = ORCA_LAYOUT_OWNER_IS_MAIN ? this.resolvedWorktrees.peek()?.worktrees : null
     if (worktrees) {
@@ -55,7 +55,7 @@ export abstract class OrcaRuntimeWithSavedConversationTitlePublication extends O
     super.notifyMobileSessionTabsRemoved(workspaceId)
   }
 
-  private refreshSavedConversationTitles(hostId: ExecutionHostId | null): void {
+  private refreshSavedConversationTitles(hostId: WorkspaceSessionPartitionId | null): void {
     const nameStore = getStructuredAgentSessionHost()?.deps?.store ?? null
     const sourceChanged = nameStore !== this.titleNameStore
     this.titleNameStore = nameStore
@@ -88,10 +88,7 @@ export abstract class OrcaRuntimeWithSavedConversationTitlePublication extends O
       const names = new Map<string, string | null>()
       for (const [sessionId, alias] of aliases) {
         const record = nameStore?.getConversation(sessionId)
-        const name =
-          nameStore && record?.location.workspaceId === workspaceId
-            ? agentSessionRecordShownName(nameStore, record)
-            : null
+        const name = agentSessionRecordShownNameIn(nameStore, record, workspaceId)
         names.set(sessionId, structuredChatDisplayName(alias, name, '') || null)
       }
       const next = retitleStructuredConversationTabs(

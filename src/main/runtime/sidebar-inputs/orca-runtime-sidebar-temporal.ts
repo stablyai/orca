@@ -106,7 +106,8 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithDete
           this.agentTransitions.noteTerminalSideEffects(event.batch)
         }
       },
-      { consumesTerminalSideEffects: true }
+      // Every list's: the detector feeds orchestration, and splits the owner's feeds itself.
+      { consumesTerminalSideEffects: true, tabLists: 'every' }
     )
     // A Done may re-tier.
     this.onWorkspaceRecordsWritten(() => this.sortStamps.noteRecordsWritten())

@@ -1,15 +1,15 @@
-import type { TabListRef } from '../../../bots/team-share/teammate-rules'
+import type { ClientPageList } from './runtime-browser-client-page'
 
 /** Collect synchronous admission output, once per list; later real transitions publish immediately. */
 export function batchBrowserPageInitializationNotifications<T>(
-  notify: (page: TabListRef) => void,
-  admit: (notify: (page: TabListRef) => void) => T
+  notify: (page: ClientPageList) => void,
+  admit: (notify: (page: ClientPageList) => void) => T
 ): T {
   let collecting = true
-  const lists = new Map<string, TabListRef>()
-  const changed = (page: TabListRef): void => {
+  const lists = new Map<string, ClientPageList>()
+  const changed = (page: ClientPageList): void => {
     if (collecting) {
-      lists.set(`${page.holder ?? 'host'}\0${page.workspaceId}`, page)
+      lists.set(page.workspaceId, page)
     } else {
       notify(page)
     }

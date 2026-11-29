@@ -1,4 +1,4 @@
-import type { TabListRef } from '../../../bots/team-share/teammate-rules'
+import type { ClientPageList } from '../client-pages/runtime-browser-client-page'
 import type { AgentBrowserBridge } from '../../../browser/agent-browser/agent-browser-bridge'
 import type { RuntimeBrowserPageRegistry } from '../client-pages/runtime-browser-page-registry'
 import {
@@ -30,7 +30,7 @@ export type BrowserTabCreatePublicationHost = {
     options: BrowserSessionTabSelectionOptions
   ): Promise<void>
   notifyHeadlessBrowserSessionTabsChanged?(worktreeId: string): void
-  notifyBrowserPageList(page: TabListRef): void
+  notifyBrowserPageList(page: ClientPageList): void
 }
 
 /** A client page's tab changed: the list that holds the page hears; an engine tab's, its workspace. */

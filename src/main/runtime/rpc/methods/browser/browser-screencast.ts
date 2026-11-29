@@ -148,12 +148,20 @@ export const BROWSER_SCREENCAST_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: ScreencastUnsubscribe,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime, callerScope, connectionId }) => {
       if (!runtimeBrowserCommandsFactoryIsAvailable()) {
         throw new BrowserError(
           BROWSER_UNAVAILABLE_ERROR_CODE,
           'Browser automation is unavailable on this host.'
         )
+      }
+      // A teammate ends only their own connection's subscriptions, never the owner's live ones.
+      if (callerScope?.kind === 'bot-share') {
+        return {
+          unsubscribed:
+            connectionId !== undefined &&
+            runtime.cleanupSubscriptionIfOwnedByConnection(params.subscriptionId, connectionId)
+        }
       }
       runtime.cleanupSubscription(params.subscriptionId)
       return { unsubscribed: true }

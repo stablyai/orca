@@ -1,3 +1,4 @@
+import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 import {
   actOnRuntimeBrowserInitialization,
   captureRuntimeBrowserInitializationAction
@@ -26,21 +27,9 @@ import { runtimeBrowserCommandsFactoryIsAvailable } from '../installation/runtim
 import { hasPairedPageHost } from './browser-client-page-opening'
 import { resolveRemoteCliBrowserScopeSelector } from '../../desktop-browser-bridge/remote-cli-browser-scope'
 import type { RpcContext } from '../../rpc/core'
-import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import { buildRuntimeClientBrowserTabs } from '../../session-lifecycle/projection/build-runtime-client-browser-tabs'
 import { OrcaRuntimeWithTransitionGraphReloadToTerminalState } from '../../session-graph/session-graph-authority'
 
 export abstract class OrcaRuntimeWithBrowserWorkspaceRouting extends OrcaRuntimeWithTransitionGraphReloadToTerminalState {
-  protected clientBrowserPageRow(
-    worktreeId: string,
-    browserPageId: string
-  ): RuntimeMobileSessionBrowserTab | null {
-    const page = getRuntimeBrowserPageRegistry(this).getPage(browserPageId)
-    return page?.workspaceId === worktreeId
-      ? (buildRuntimeClientBrowserTabs([page], getBrowserHostLeaseRegistry(this))[0] ?? null)
-      : null
-  }
-
   async actOnClientPageInitialization(
     params: z.infer<typeof BrowserPageInitializationActionParams>
   ): Promise<void> {
@@ -54,7 +43,7 @@ export abstract class OrcaRuntimeWithBrowserWorkspaceRouting extends OrcaRuntime
     )
     const workspace = await this.resolveBrowserWorkspace(params.worktree)
     const page = current()
-    if (page.workspaceId !== workspace.id) {
+    if (toWireWorkspaceId(page.workspaceId) !== workspace.id) {
       throw new Error('browser_page_workspace_mismatch')
     }
     const completion = actOnRuntimeBrowserInitialization({

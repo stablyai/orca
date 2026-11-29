@@ -23,6 +23,7 @@ import type {
 } from '../../../../../../shared/bots/bot-acts-for'
 import { botRequestActsFor } from './bot-request-record'
 import { readFirstMessageActsFor } from './bot-first-message-acts-for'
+import { workspaceOf } from '../../../../../bots/bot-stamped-askers'
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
@@ -180,11 +181,6 @@ export function creatorSession(
     dispatchId,
     terminalCreated: dispatch.creator_orca_session_id === null && dispatch.creator_handle !== null
   }
-}
-
-// Every source's conversation id starts with its workspace (the cloud's botConversationId).
-export function workspaceOf(externalId: string): string | null {
-  return externalId.split(':')[0] || null
 }
 
 export type ActingMail = {

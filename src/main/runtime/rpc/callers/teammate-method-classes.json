@@ -1215,14 +1215,11 @@
   "hostWindow": {
     "refused": [
       "browser.fileChooserAnswer",
-      "browser.openUrl",
       "browser.pagePromptAnswer",
       "browser.screencast",
-      "browser.tabProfileClone",
       "files.open",
       "files.openDiff",
-      "terminal.reveal",
-      "terminal.split"
+      "terminal.reveal"
     ],
     "conditional": {
       "activatesOnlyForCaller": ["worktree.create"],
@@ -1309,8 +1306,8 @@
         "browser.storage.session.clear",
         "browser.storage.session.get",
         "browser.storage.session.set",
-        "browser.tabAnnotations",
         "browser.tabClose",
+        "browser.tabProfileClone",
         "browser.tabProfileShow",
         "browser.tabSetProfile",
         "browser.tabShow",
@@ -1320,7 +1317,9 @@
         "browser.wait",
         "browser.zoom"
       ],
-      "unfocusedOwnClientPage": ["browser.tabSwitch"]
+      "unfocusedInOwnList": ["browser.tabSwitch"],
+      "inOwnListOrOwnClientPage": ["browser.tabAnnotations"],
+      "ownWorkspaceTerminal": ["terminal.split"]
     },
     "none": [
       "agent.launch",
@@ -1414,6 +1413,7 @@
       "browser.clientHost.pageMetadata",
       "browser.clientHost.requestResult",
       "browser.downloadCopyStream",
+      "browser.openUrl",
       "browser.readPrintPdf",
       "browser.releaseDownloadCopy",
       "browser.releasePrintPdf",
@@ -1740,7 +1740,9 @@
       "agentSession.close",
       "agentSession.create",
       "agentSession.reveal",
+      "browser.openUrl",
       "browser.tabCreate",
+      "browser.tabProfileClone",
       "session.tabs.activate",
       "session.tabs.close",
       "session.tabs.createTerminal",
@@ -1750,28 +1752,25 @@
       "session.tabs.subscribe",
       "session.tabs.subscribeAll",
       "session.tabs.unsubscribe",
-      "session.tabs.unsubscribeAll"
+      "session.tabs.unsubscribeAll",
+      "terminal.closeAll",
+      "terminal.sleep",
+      "terminal.stop"
     ],
-    "hostList": [
+    "ownWorkspace": [
       "agent.launch",
       "agent.launchReplay",
-      "browser.openUrl",
       "markdown.readTab",
       "markdown.saveTab",
-      "session.tabs.closeLifecycle",
       "session.tabs.move",
       "session.tabs.movePaneToNewTab",
       "session.tabs.setTabProps",
       "session.tabs.updatePaneLayout",
-      "terminal.adoptOrphans",
-      "terminal.closeAll",
       "terminal.create",
       "terminal.createAgentSession",
-      "terminal.ensureAgentSession",
-      "terminal.sleep",
-      "terminal.stop",
-      "worktree.sleep"
+      "terminal.ensureAgentSession"
     ],
+    "hostList": ["session.tabs.closeLifecycle", "terminal.adoptOrphans", "worktree.sleep"],
     "none": ["session.tabs.terminalShellChoices"]
   }
 }

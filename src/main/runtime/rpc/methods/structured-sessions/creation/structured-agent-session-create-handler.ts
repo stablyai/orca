@@ -1,6 +1,6 @@
 import type { StructuredSessionSurface } from '../../../../agent-session/lifecycle/structured-agent-session-close'
 import { callerTabPerson } from '../../../../../bots/team-share/teammate-rules'
-import { stampTeammateHomeChat } from '../../../../../bots/team-share/bot-share-chats'
+import { withAttachPerson } from './structured-agent-session-create-tab-person'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import type { z } from 'zod'
 import { agentSessionRefusalError } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
@@ -60,7 +60,10 @@ export async function attachClientSuppliedLocation(
   ctx: RpcContext
 ): Promise<unknown> {
   const { host, attachParams } = await resolveClientSuppliedAttach(params, ctx)
-  return projectReceiptDeviceAttach(await host.attach(callerFor(ctx), attachParams), ctx)
+  const workspaceId = attachParams.location.workspaceId
+  const person = callerTabPerson(ctx.callerScope)
+  const attach = withAttachPerson(ctx.runtime, attachParams, workspaceId, person, true)
+  return projectReceiptDeviceAttach(await host.attach(callerFor(ctx), attach), ctx)
 }
 
 export async function handleStructuredAgentSessionCreate(
@@ -138,16 +141,14 @@ async function resolveAndCommitStructuredAgentSessionCreate(
     ) {
       return { ok: false, refusal: structuredAgentSessionClosedBeforeCreateRefusal() }
     }
-    if ('worktree' in params) {
-      await stampTeammateHomeChat(ctx, params.worktree, params.envelope.sessionId)
-    }
     return projectReceiptDeviceAttach(
       await commitStructuredAgentSessionCreate({
         runtime: ctx.runtime,
         caller: callerFor(ctx),
         prepared,
         activate: true,
-        personOf: () => callerTabPerson(ctx.callerScope),
+        person: callerTabPerson(ctx.callerScope),
+        stampsActsFor: true,
         placedByWindow: ctx.caller?.kind === 'desktop',
         ...(capture ? { capture } : {}),
         ...('tabPlacement' in params && params.tabPlacement

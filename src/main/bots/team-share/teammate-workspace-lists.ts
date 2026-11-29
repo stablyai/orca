@@ -10,7 +10,7 @@ import { teammateWorkspaceLists, type TeammateWorkspaceLists } from './teammate-
 type Row = Record<string, unknown>
 type ListScope = {
   /** The answer, kept to the agent's workspaces. */
-  after: (result: unknown, lists: TeammateWorkspaceLists) => unknown
+  after: (result: unknown, lists: TeammateWorkspaceLists, context: RpcContext) => unknown
   /** The page's `limit` param, applied after filtering so the owner's rows never use it up. */
   limited?: string
 }
@@ -87,7 +87,10 @@ const TEAMMATE_LISTS: Readonly<Record<string, ListScope>> = {
       keepRows(result, 'folderWorkspaces', (row) => has(`folder:${text(row.id)}`))
   },
   'projectGroup.list': { after: (result, { set }) => groupsAbove(result, set.groupIds) },
-  'terminal.list': byWorktreeId('terminals', 'terminals'),
+  'terminal.list': {
+    after: (result, { has }) => keepRows(result, 'terminals', (row) => has(text(row.worktreeId))),
+    limited: 'terminals'
+  },
   'browser.tabList': byWorktreeId('tabs'),
   'agent.list': byWorktreeId('agents'),
   'session.tabs.listAll': {
@@ -130,7 +133,7 @@ export function withTeammateLists<M extends RpcMethod | RpcStreamingMethod>(meth
       isRow(params) && typeof limit === 'number'
         ? { ...params, limit: Number.MAX_SAFE_INTEGER }
         : params
-    const kept = scope.after(await method.handler(widened, context), lists)
+    const kept = scope.after(await method.handler(widened, context), lists, context)
     return typeof limit === 'number' && scope.limited ? firstRows(kept, scope.limited, limit) : kept
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only a unary method's handler is replaced, with one of the same signature.

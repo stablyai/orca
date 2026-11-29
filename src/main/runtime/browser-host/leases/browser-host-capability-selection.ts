@@ -19,7 +19,9 @@ export class BrowserHostAmbiguousError extends Error {
 export function selectBrowserHostLease<T extends BrowserHostCapabilityLease>(
   leasesByClientId: ReadonlyMap<string, BrowserHostLeaseStateView<T>>,
   browserHostClientId?: string,
-  requiredCapabilities: readonly string[] = []
+  requiredCapabilities: readonly string[] = [],
+  /** Leases of the caller's own device alone, a teammate's computer among them. */
+  options: { ownDevice?: boolean } = {}
 ): T {
   if (browserHostClientId) {
     const exact = leasesByClientId.get(browserHostClientId)
@@ -31,10 +33,14 @@ export function selectBrowserHostLease<T extends BrowserHostCapabilityLease>(
     }
     return exact.lease
   }
-  // A host no caller named is never a teammate's computer.
+  // A host no caller named is never a teammate's computer, but for that computer's own device.
   const capable = [...leasesByClientId.values()]
     .map((state) => state.lease)
-    .filter((lease) => !lease.teammate && hasCapabilities(lease, requiredCapabilities))
+    .filter(
+      (lease) =>
+        (options.ownDevice === true || !lease.teammate) &&
+        hasCapabilities(lease, requiredCapabilities)
+    )
   if (capable.length > 1) {
     throw new BrowserHostAmbiguousError(capable.map((lease) => lease.browserHostClientId))
   }
@@ -55,11 +61,21 @@ function hasCapabilities(
 export function selectActiveBrowserHostLease(
   leasesByClientId: ReadonlyMap<string, BrowserHostLeaseState>,
   browserHostClientId?: string,
-  requiredCapabilities: readonly string[] = []
+  requiredCapabilities: readonly string[] = [],
+  /** The one computer that paired device hosts on, as a page it opens for itself is placed. */
+  options: { ofDevice?: string } = {}
 ): BrowserHostLease {
+  const { ofDevice } = options
   return selectBrowserHostLease(
-    new Map([...leasesByClientId].filter(([, state]) => state.status === 'active')),
+    new Map(
+      [...leasesByClientId].filter(
+        ([, state]) =>
+          state.status === 'active' &&
+          (ofDevice === undefined || state.lease.pairedDeviceId === ofDevice)
+      )
+    ),
     browserHostClientId,
-    requiredCapabilities
+    requiredCapabilities,
+    { ownDevice: ofDevice !== undefined }
   )
 }

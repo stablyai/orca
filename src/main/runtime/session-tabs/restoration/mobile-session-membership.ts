@@ -1,3 +1,5 @@
+import { tabListOfPty, toWireTabList } from '../person/person-workspace-target'
+import type { SessionTabListName } from '../../client/navigation/client-session-tab-selection'
 import type { MobileSessionTabSubscription } from '../../construction/runtime-identity-state'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as SessionTabsPublication } from '../publication/session-tabs-change-publication'
 import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout as SessionTabsProjection } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
@@ -17,7 +19,10 @@ import type { TabListRef } from '../../../bots/team-share/teammate-rules'
 import { mobileTerminalTabPaneKey } from '../../session-lifecycle/projection/runtime-mobile-session-projection'
 import { structuredAgentSessionIdOfTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import {
+  type RuntimePtyWorktreeRecord,
+  teammateOfPty
+} from '../../terminal/records/runtime-terminal-state-records'
 
 export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends OrcaRuntimeWithPublishPtyBackedMobileSessionTerminal {
   protected abstract createMobileSessionTabsDelivery(): ReturnType<
@@ -31,7 +36,8 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
   protected abstract selectMobileSessionTabsListeners(
     worktree?: string,
     clientNavigationId?: string,
-    candidates?: Iterable<MobileSessionTabSubscription>
+    candidates?: Iterable<MobileSessionTabSubscription>,
+    list?: SessionTabListName
   ): MobileSessionTabSubscription[]
 
   abstract getTerminalPtyIdForHandle(handle: string): string | null
@@ -59,7 +65,15 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
         this.mobileSessionTabsByWorktree.keys()
       )
       for (const worktreeId of changed) {
-        if (this.selectMobileSessionTabsListeners(worktreeId, undefined, listeners).length > 0) {
+        // A teammate's own workspace is listened to as their Home, by their devices.
+        const wire = toWireTabList({ worktree: worktreeId })
+        const heard = this.selectMobileSessionTabsListeners(
+          wire.frame.worktree,
+          undefined,
+          listeners,
+          wire.list
+        )
+        if (heard.length > 0) {
           // Sender scope is carried by the host's snapshot frames alone.
           this.touchSessionTabList({ workspaceId: worktreeId, holder: undefined })
         }
@@ -71,11 +85,7 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
    *  host's bumps snapshotVersion before emitting (coalesced and owed until a client frame unless
    *  immediate), and clients discard re-emits at the same version. */
   touchSessionTabList(list: TabListRef, options: { immediate?: boolean } = {}): void {
-    if (list.holder) {
-      this.schedulePersonListRedraw(list.holder, list.workspaceId)
-      return
-    }
-    const worktreeId = list.workspaceId
+    const worktreeId = tabListOfPty({ worktreeId: list.workspaceId, holder: list.holder })
     const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
     if (!snapshot) {
       return
@@ -154,23 +164,12 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
     const handlePtyId = identity.terminalHandle
       ? this.getTerminalPtyIdForHandle(identity.terminalHandle)
       : null
-    const held = pane
-      ? this.personSessionTabs.holderOfSurface(
-          (surface) =>
-            surface.kind === 'terminal' &&
-            surface.parentTabId === pane.tabId &&
-            surface.leafId === pane.leafId
-        )
-      : null
     const pty =
       (handlePtyId ? this.ptysById.get(handlePtyId) : undefined) ??
       this.getPtyRecordForPaneKey(identity.paneKey) ??
       undefined
-    if (held && !pty?.holder) {
-      return { workspaceId: held.worktreeId, holder: held.person }
-    }
     if (pty) {
-      return { workspaceId: pty.worktreeId, holder: pty.holder }
+      return { workspaceId: pty.worktreeId, holder: teammateOfPty(pty) }
     }
     const hostPane = sessionId
       ? null

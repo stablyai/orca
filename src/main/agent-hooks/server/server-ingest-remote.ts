@@ -108,7 +108,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       opensTurn,
       hostTurnEnd,
       compactTrigger,
-      worktreeId,
+      worktreeId: reportedWorktreeId,
       promptInteractionKey,
       toolUseId,
       claudeSettledRequests,
@@ -117,6 +117,10 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       toolAgentType,
       providerSession
     } = normalizeRemoteEnvelopeFields(envelope)
+    const worktreeId = this.filedHookWorkspace(paneKey, reportedWorktreeId, trimmedConnectionId)
+    if (worktreeId === null) {
+      return
+    }
     if (envelope.statusUnavailable === true && envelope.payload === null) {
       const previous = this.state.lastStatusByPaneKey.get(paneKey)
       if (

@@ -32,6 +32,7 @@ import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-
 import type { TerminalProcessInspection as PtyProcessInspection } from '../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 import { isReopenedChatTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
+import { windowOwns } from '../person/person-workspace-target'
 
 export type AgentLaunchScope = Parameters<
   OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce['getAgentLaunchPlatformForWorkspace']
@@ -88,7 +89,9 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
         if (!savedOrders.has(session.workspaceId)) {
           savedOrders.set(
             session.workspaceId,
-            ORCA_LAYOUT_OWNER_IS_MAIN || !this.hasAuthoritativeWindow()
+            ORCA_LAYOUT_OWNER_IS_MAIN ||
+              !windowOwns(session.workspaceId) ||
+              !this.hasAuthoritativeWindow()
               ? this.savedStructuredSessionTabOrder(session.workspaceId)
               : undefined
           )
@@ -101,6 +104,7 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
         })
       }
     }
+    this.personChatTabs.restore()
     const wasUnverifiable = this.structuredAgentSessionInventoryUnverifiable
     // No host means no one can say which chats exist; with none on disk, empty is the answer.
     this.structuredAgentSessionInventoryUnverifiable =
@@ -115,7 +119,7 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
    *  in their own Home goes to their own list, any other to the host's (teammate-rules.ts, rule 4). */
   async publishStructuredAgentSessionTab(input: PersonChatTabPublication): Promise<void> {
     input.workspaceAuthority?.check()
-    if (await this.publishPersonChatTab(input)) {
+    if (this.publishPersonChatTab(input)) {
       return
     }
     const { tabId, current, eligible } = await admitStructuredSessionTabPublication(input, () =>
@@ -129,7 +133,9 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
     let savedOrder: MainSessionTabRows | undefined
     // Window creates retain the window's own placement decision.
     if (
-      (ORCA_LAYOUT_OWNER_IS_MAIN || !this.hasAuthoritativeWindow()) &&
+      (ORCA_LAYOUT_OWNER_IS_MAIN ||
+        !windowOwns(input.workspaceId) ||
+        !this.hasAuthoritativeWindow()) &&
       !(ORCA_LAYOUT_OWNER_IS_MAIN && input.placedByWindow)
     ) {
       const saving = this.saveWindowlessAgentSessionTab(input.workspaceId, {
@@ -177,7 +183,9 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
     const savedOrder =
       'savedOrder' in input
         ? input.savedOrder
-        : (ORCA_LAYOUT_OWNER_IS_MAIN || !this.hasAuthoritativeWindow()) &&
+        : (ORCA_LAYOUT_OWNER_IS_MAIN ||
+              !windowOwns(input.workspaceId) ||
+              !this.hasAuthoritativeWindow()) &&
             !(ORCA_LAYOUT_OWNER_IS_MAIN && input.placedByWindow)
           ? this.savedStructuredSessionTabOrder(input.workspaceId)
           : undefined

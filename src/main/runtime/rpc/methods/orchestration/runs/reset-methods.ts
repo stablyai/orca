@@ -1,6 +1,7 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { ResetParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { structuredWorkerIdentities } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { listLiveRemoteRunLinkEnvironments } from '../../../../orchestration/db/remote-owned/remote-run-links'
 
 export const ORCHESTRATION_RESET_METHODS = [
@@ -18,17 +19,22 @@ export const ORCHESTRATION_RESET_METHODS = [
         runtime.withdrawStaleChatMail()
         return result
       }
+      // Workers' records go with their Dispatches: a kept-open worker chat is then read by its stamp.
+      const resettingWork = <T>(result: T): T => {
+        structuredWorkerIdentities.clear()
+        return resetting(result)
+      }
       if (params.all) {
         runtime.stopOrchestrationFederationRelay()
         db.resetAll()
         resumeOwedCancels(runtime)
-        return resetting({ reset: 'all' })
+        return resettingWork({ reset: 'all' })
       }
       if (params.tasks) {
         runtime.stopOrchestrationFederationRelay()
         const removed = db.resetTasks()
         resumeOwedCancels(runtime)
-        return resetting(removed ? { reset: 'tasks', removed } : { reset: 'tasks' })
+        return resettingWork(removed ? { reset: 'tasks', removed } : { reset: 'tasks' })
       }
       if (params.messages) {
         db.resetMessages()

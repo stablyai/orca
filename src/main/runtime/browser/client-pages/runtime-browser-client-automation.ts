@@ -1,4 +1,4 @@
-import type { TabListRef } from '../../../bots/team-share/teammate-rules'
+import type { ClientPageList } from './runtime-browser-client-page'
 import { actOnRuntimeBrowserInitialization } from './runtime-browser-page-initialization-action'
 import { isSameBrowserUrl } from '../../../../shared/browser/client-hosting/browser-expected-url'
 import type { BrowserExecutionHostKeyResolution } from './runtime-browser-client-page-adoption'
@@ -29,7 +29,7 @@ type ClientAutomationRoute = {
   pages: RuntimeBrowserPageRegistry
   leases: BrowserHostLeaseRegistry
   resolveExecutionHostKey?(workspaceId: string): Promise<BrowserExecutionHostKeyResolution>
-  notifyPageList?(page: TabListRef): void
+  notifyPageList?(page: ClientPageList): void
   resolveWorkspace(selector: string): Promise<{ id: string }>
 }
 
@@ -175,7 +175,7 @@ async function resolveTargetPage(
     return undefined
   }
   const workspace = await resolveWorkspace(params.worktree)
-  return pages.pagesOf('host', workspace.id).find((page) => page.active)
+  return pages.pagesOf(workspace.id).find((page) => page.active)
 }
 
 // Relative paths (older CLIs, paired callers) stay inside the workspace; absolute ones are this host's.

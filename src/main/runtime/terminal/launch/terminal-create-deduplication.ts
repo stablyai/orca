@@ -24,7 +24,13 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { resolveWorktreeLaunchHost } from '../../workspaces/catalog/worktree-launch-host-repo'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import {
+  paneSize,
+  resolvePtyFirstSize,
+  type PtyGridSize
+} from '../../../ipc/pty/delivery/pty-first-size'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 
 export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRuntimeWithCreateAgentSession {
   /** A create's scope: its `wslUserAct` lets the folder check start a stopped WSL distro (E9). */
@@ -40,6 +46,25 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
       resolvedWorktree,
       resolvedFolder
     )
+  }
+
+  /** The grid a new terminal starts at, from what its own tab list last measured. */
+  protected terminalCreateFirstSize(
+    list: string,
+    pane: { tabId?: string; leafId?: string; initialSize?: PtyGridSize },
+    targetGroupId: string | undefined
+  ): PtyGridSize {
+    const session = this.getWorkspaceSessionForWorktree(list)
+    // The window's latest published active group is where its reveal places the tab.
+    const groupId =
+      targetGroupId ??
+      this.mobileSessionTabsByWorktree.get(list)?.activeGroupId ??
+      session?.activeGroupIdByWorktree?.[list]
+    // Unshown workspaces have no measured group; a single group can use the common workspace geometry.
+    const singleGroup =
+      (session?.tabGroups?.[list]?.length ?? 0) <= 1 ? this.singleGroupWorkspaceGridSize : undefined
+    const group = groupId ? this.terminalGroupGridSizes?.[groupId] : undefined
+    return resolvePtyFirstSize({ pane: paneSize(session, pane), group, singleGroup })
   }
 
   async dedupeTerminalCreate(
@@ -117,8 +142,8 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
     if (matches.length === 0) {
       const sameWorktreeHasUnknownIdentity = listed.value.some(
         (session) =>
-          (session.worktreeId ?? inferWorktreeIdFromPtyId(session.id)) === worktreeId &&
-          !session.terminalHandle
+          physicalWorkspaceOf(session.worktreeId ?? inferWorktreeIdFromPtyId(session.id) ?? '') ===
+            worktreeId && !session.terminalHandle
       )
       if (sameWorktreeHasUnknownIdentity) {
         // Why: older retained providers may list the first shell without its handle; absence is not authoritative in that shape.
@@ -127,13 +152,14 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
       return null
     }
     const session = matches[0]
+    // A teammate's own terminal is filed under their key and runs in the Home it is created in.
     const authoritativeWorktreeId = session.worktreeId ?? inferWorktreeIdFromPtyId(session.id)
-    if (authoritativeWorktreeId !== worktreeId) {
+    if (physicalWorkspaceOf(authoritativeWorktreeId ?? '') !== worktreeId) {
       // Why: a reused address or forged provider record must never adopt a PTY from another workspace.
       throw new Error('terminal_create_identity_conflict')
     }
     this.adoptControllerTerminalHandle(session.id, terminalHandle)
-    const pty = this.recordPtyWorktree(session.id, worktreeId, {
+    const pty = this.recordPtyWorktree(session.id, authoritativeWorktreeId ?? worktreeId, {
       connected: true,
       title: session.title,
       ...(session.incarnationId ? { incarnationId: session.incarnationId } : {}),

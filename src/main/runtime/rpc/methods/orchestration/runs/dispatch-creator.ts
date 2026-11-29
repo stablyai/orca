@@ -1,4 +1,6 @@
 import type { DispatchCreator } from '../../../../orchestration/db/dispatch-depth'
+import type { RpcCallerScope } from '../../../callers/rpc-caller-scope'
+import { dispatchStarterOf } from '../../../../../bots/team-share/dispatch-starter'
 import {
   sessionCallerOf,
   type OrchestrationEntryCaller
@@ -6,6 +8,21 @@ import {
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { orchestrationCallerIdentity } from './run-scope'
 import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
+
+/** The creator a new Dispatch or coordinator Run is made from, with whose work it is
+ *  (`dispatchStarterOf`), stamped on the row once: the one place a Run's starter is decided. */
+export function startingDispatchCreator(
+  runtime: OrcaRuntimeService,
+  callerHandle: string | undefined,
+  callerSession: OrchestrationEntryCaller | undefined,
+  callerScope: RpcCallerScope | undefined
+): DispatchCreator {
+  const creator = resolveDispatchCreator(runtime, callerHandle, callerSession)
+  return {
+    ...creator,
+    starter: dispatchStarterOf(runtime, runtime.bots.list(), creator, callerScope)
+  }
+}
 
 /** Use runtime-attested pane/incarnation for nesting identity; remote attachment matching requires the exact process and params are untrusted. */
 export function resolveDispatchCreator(

@@ -1,3 +1,4 @@
+import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 import { activeRpcBrowserPagePicker } from '../../../browser/agent-browser/session-routing/person-pick-hold'
 import { BrowserError } from '../../../browser/browser-error'
 import type {
@@ -7,7 +8,7 @@ import type {
   BrowserTabSwitchResult
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { publishSwitchedBrowserSessionTab } from '../tabs/browser-tab-create-publication'
-import { pageListOf, type RuntimeBrowserClientPage } from './runtime-browser-page-registry'
+import type { RuntimeBrowserClientPage } from './runtime-browser-page-registry'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
 
 type BrowserProfileLabel = { id: string; label: string }
@@ -42,6 +43,17 @@ export class BrowserClientPageQueries {
     private readonly engine: BrowserEngineTabs | null
   ) {}
 
+  /** A teammate's own list's rows (`withOwnTabList`): its client pages alone, no engine tab. */
+  async browserOwnListTabs(list: string): Promise<BrowserTabListResult> {
+    const pages = this.host.getRuntimeBrowserPageRegistry().pagesOf(list)
+    return {
+      tabs: pages.map((page, index) => ({
+        ...clientPageTabRow(page, this.profileFor(page.browserProfileId)),
+        index
+      }))
+    }
+  }
+
   async browserTabList(params: { worktree?: string }): Promise<BrowserTabListResult> {
     return this.tabsOf({ worktree: params.worktree })
   }
@@ -56,7 +68,7 @@ export class BrowserClientPageQueries {
       : undefined
     const registry = this.host.getRuntimeBrowserPageRegistry()
     const named = params.page ? registry.getPage(params.page) : undefined
-    const pages = registry.pagesOf(named ? pageListOf(named) : 'host', workspaceId)
+    const pages = registry.pagesNamed(named, workspaceId)
     const clientPageActive = pages.some((page) => page.active)
     const engineTabs = this.engine
       ? (await this.engine.list({ worktree: params.worktree })).tabs.map((tab) => ({
@@ -90,7 +102,8 @@ export class BrowserClientPageQueries {
 
   async browserTabShow(params: { page: string; worktree?: string }): Promise<BrowserTabShowResult> {
     const page = this.host.getRuntimeBrowserPageRegistry().getPage(params.page)
-    const worktree = params.worktree ?? (page ? `id:${page.workspaceId}` : undefined)
+    const worktree =
+      params.worktree ?? (page ? `id:${toWireWorkspaceId(page.workspaceId)}` : undefined)
     const tab = (await this.tabsOf({ worktree, page: params.page })).tabs.find(
       (candidate) => candidate.browserPageId === params.page
     )
@@ -155,7 +168,7 @@ function clientPageTabRow(
     active: page.active,
     loadError: null,
     certificateFailure: null,
-    worktreeId: page.workspaceId,
+    worktreeId: toWireWorkspaceId(page.workspaceId),
     profileId: profile.id,
     profileLabel: profile.label
   }
@@ -175,7 +188,7 @@ export async function yieldClientPageSelection(
     return
   }
   pages.deactivateGlobal()
-  for (const workspaceId of new Set(pages.pagesOf('host').map((page) => page.workspaceId))) {
+  for (const workspaceId of new Set(pages.pagesOf().map((page) => page.workspaceId))) {
     pages.yieldSelection(workspaceId)
   }
 }

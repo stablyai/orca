@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../workspace-session/teammate-homes-session-partition'
 import type {
   RemovedSshTargetTombstone,
   SshPtyConsumerRecovery,
@@ -8,7 +8,6 @@ import type {
 import type { Automation } from '../automations/automation-definition'
 import type { AutomationRun } from '../automations/history/automation-run'
 import type { Bot } from '../bot-types'
-import type { PersistedPersonTab } from './persisted-person-tab'
 import type { MigrationUnsupportedPtyEntry } from '../agent-status/contracts/agent-status-ipc-payload'
 import type { FeatureInteractionTelemetryBucketState } from '../feature-education/interactions/feature-interactions'
 import type { CodexResetCreditAttemptLedger } from '../agent-accounts/codex/codex-reset-credit-attempt-ledger'
@@ -53,14 +52,9 @@ export type PersistedMobileClientTabSelection = {
   activeTabIdByGroupId: Readonly<Record<string, string>>
   /** Top-level tabs the client showed, most recent last. */
   recentTabIds?: string[]
-  /** Under a teammate's tab list key only: the chats of their own list there, in order. */
-  personTabs?: string[]
-  /** Under a teammate's tab list key only: their whole list there (chats, terminals, pages, files),
-   *  in order. Rows saved before it have `personTabs` alone. */
-  personTabList?: PersistedPersonTab[]
 }
 
-/** deviceId (or a teammate's tab list key) → worktreeId → selection. */
+/** deviceId → worktreeId → selection. */
 export type PersistedMobileClientTabSelections = Record<
   string,
   Record<string, PersistedMobileClientTabSelection>
@@ -105,7 +99,7 @@ export type PersistedState = {
   /** Legacy single-blob session, kept as the canonical 'local' host partition so an app downgrade still reads its workspace. */
   workspaceSession: WorkspaceSessionState
   /** Per-execution-host session partitions for non-'local' hosts (ssh:/runtime:); 'local' stays in workspaceSession so pre-partition builds keep working. */
-  workspaceSessionsByHostId?: Partial<Record<ExecutionHostId, WorkspaceSessionState>>
+  workspaceSessionsByHostId?: Partial<Record<WorkspaceSessionPartitionId, WorkspaceSessionState>>
   /** Paired server’s last display layout, keyed by environment and written only by the snapshot recorder;
    * separate from runtime:<env> partitions that older builds overwrite. */
   remoteLayoutSnapshots?: Record<string, RemoteLayoutSnapshot>

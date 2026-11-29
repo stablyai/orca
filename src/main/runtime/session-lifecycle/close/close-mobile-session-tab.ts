@@ -1,5 +1,5 @@
 import { OrcaRuntimeWithCloseMobileRowInMainLayout } from './close-mobile-row-in-main-layout'
-import { isTeammateTabList } from '../../../bots/team-share/teammate-rules'
+import { toWireWorkspaceId, windowOwns } from '../../session-tabs/person/person-workspace-target'
 import { findAddressedSessionTab } from '../../session-tabs/layout/addressed-session-tab'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import {
@@ -53,12 +53,6 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
     const explicitWorktreeId = this.getExplicitSessionWorktreeIdSelector(worktreeSelector)
     const worktreeId =
       explicitWorktreeId ?? (await this.resolveWorkspaceSelector(worktreeSelector)).id
-    const owner = this.homeTabListOf(options.person, worktreeId)
-    if (isTeammateTabList(owner)) {
-      // Closed already, or now: a teammate's own list is theirs alone to close from.
-      this.closePersonSessionTab(owner, worktreeId, tabId)
-      return committedMobileSessionTabClose(this.clientSessionTabSelections, worktreeId, [])
-    }
     this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId)
     const observedPtyIds = await this.refreshMobileSessionPtyRecords()
     if (graphFence !== undefined) {
@@ -180,10 +174,10 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
             (options.reason === undefined || options.reason === 'user'),
           ...(ptyCloseAuthority ? { authorizedPty: ptyCloseAuthority.pty } : {})
         })
-        this.notifyRendererOfHeadlessTerminalClose(tab.parentTabId)
+        this.notifyRendererOfHeadlessTerminalClose(worktreeId, tab.parentTabId)
         return finishCommittedClose()
       }
-      if (closingWholeParent && this.notifier?.closeTerminalTab) {
+      if (closingWholeParent && windowOwns(worktreeId) && this.notifier?.closeTerminalTab) {
         // Commit the acknowledged identity even if renderer flush rebased its omission.
         const acknowledgeRetirement = this.captureTerminalTabRetirement(worktreeId, tab.parentTabId)
         // Await renderer pin guard, retirement and forced session flush.
@@ -198,13 +192,13 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
             : () => {}
         try {
           await (options.localPtyTeardownOwnedExternally
-            ? this.notifier.closeTerminalTab(tab.parentTabId, {
+            ? this.notifier.closeTerminalTab(tab.parentTabId, worktreeId, {
                 localPtyTeardownOwnedExternally: true,
                 ...(options.force ? { force: true } : {})
               })
             : options.force
-              ? this.notifier.closeTerminalTab(tab.parentTabId, { force: true })
-              : this.notifier.closeTerminalTab(tab.parentTabId))
+              ? this.notifier.closeTerminalTab(tab.parentTabId, worktreeId, { force: true })
+              : this.notifier.closeTerminalTab(tab.parentTabId, worktreeId))
         } finally {
           releasePublicationThrottle()
         }
@@ -233,7 +227,7 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
             force: options.force,
             ...(remainingPtyCloseAuthority ? { authorizedPty: remainingPtyCloseAuthority.pty } : {})
           })
-          this.notifyRendererOfHeadlessTerminalClose(tab.parentTabId)
+          this.notifyRendererOfHeadlessTerminalClose(worktreeId, tab.parentTabId)
         } else if (retirement.hasPersistedTab) {
           // Cover acknowledged tabs absent from renderer inventory; concurrent durable removal is idempotent.
           await this.closeTerminalSurface(
@@ -259,10 +253,10 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
             force: options.force,
             ...(ptyCloseAuthority ? { authorizedPty: ptyCloseAuthority.pty } : {})
           })
-          this.notifyRendererOfHeadlessTerminalClose(tab.parentTabId)
+          this.notifyRendererOfHeadlessTerminalClose(worktreeId, tab.parentTabId)
           return finishCommittedClose()
         }
-        this.notifier.closeTerminal(tab.parentTabId)
+        this.notifier.closeTerminal(tab.parentTabId, worktreeId)
         this.clearRuntimeSessionOwnershipForMobileTab(worktreeId, snapshot, tab.parentTabId)
         return delegatedMobileSessionTabClose()
       }
@@ -274,15 +268,16 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
         ? getRuntimeBrowserPageRegistry(this).getPage(tab.browserPageId)
         : undefined
       if (clientPage) {
+        // The workspace the page runs in: a teammate's page runs in the Home.
         await this.browserTabClose({
-          worktree: `id:${worktreeId}`,
+          worktree: `id:${toWireWorkspaceId(clientPage.workspaceId)}`,
           page: clientPage.browserPageId
         })
       } else if (this.isOffscreenMobileSessionBrowserTab(snapshot, tab)) {
         await this.offscreenBrowserBackend!.closeTab(tab.browserPageId!).catch(() => {})
         this.retireRuntimeOwnedBrowserSessionTab(worktreeId, tab.browserPageId!)
       } else {
-        if (!this.notifier?.closeSessionTab) {
+        if (!windowOwns(worktreeId) || !this.notifier?.closeSessionTab) {
           throw new Error('runtime_unavailable')
         }
         await this.notifier.closeSessionTab(tab.id, worktreeId)
@@ -294,13 +289,13 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
         reason: options.reason,
         local: () => this.workspaceSessions.tryGetHostId(worktreeId) === LOCAL_EXECUTION_HOST_ID,
         rows: () => this.mobileSessionTabsByWorktree.get(worktreeId)?.tabs,
-        notifier: this.notifier,
+        notifier: this.windowNotifierFor(worktreeId),
         runtime: this
       })
       if (!committed) {
         return delegatedMobileSessionTabClose()
       }
-    } else if (!this.notifier?.closeSessionTab) {
+    } else if (!windowOwns(worktreeId) || !this.notifier?.closeSessionTab) {
       // Headless editors retire through the host-owned session.
       if (!retireHeadlessMobileSessionEditorTab(this, worktreeId, tab, options.force)) {
         throw new Error('runtime_unavailable')

@@ -1,3 +1,4 @@
+import { holderOfTabList } from '../../session-tabs/person/person-workspace-target'
 import {
   CLIENT_NAVIGATION_PUBLICATION_EPOCH_SUFFIX,
   type RuntimeMobileSessionTabsResult
@@ -11,7 +12,6 @@ import type { StoredClientSessionTabSelection } from './client-session-tab-close
 import { normalizePersistedMobileClientTabSelections } from './client-session-tab-selection-persistence'
 import {
   isTeammateTabList,
-  TEAMMATE_MOVED_HOMES_ROW,
   type TabOwner,
   type TeammateTabListKey
 } from '../../../bots/team-share/teammate-rules'
@@ -46,9 +46,11 @@ export class ClientSessionTabSelectionStore {
   }
 
   private seesList(worktreeId: string, list: SessionTabListName): (client: string) => boolean {
+    // A teammate's own workspace holds one list only, theirs, whichever list a caller names.
+    const seen = holderOfTabList(worktreeId).holder ?? list
     return (client) => {
       const owner = this.listOf(client, worktreeId)
-      return owner !== null && sessionTabListName(owner) === list
+      return owner !== null && sessionTabListName(owner) === seen
     }
   }
 
@@ -57,13 +59,6 @@ export class ClientSessionTabSelectionStore {
     for (const [clientNavigationId, selectionsByWorktree] of Object.entries(
       normalizePersistedMobileClientTabSelections(persisted)
     )) {
-      // A teammate's own tab list, not a device: `PersonSessionTabLists` reads it.
-      if (
-        isTeammateTabList(clientNavigationId) ||
-        clientNavigationId === TEAMMATE_MOVED_HOMES_ROW
-      ) {
-        continue
-      }
       const statesByWorktree = this.getStatesByWorktree(clientNavigationId)
       for (const [worktreeId, selection] of Object.entries(selectionsByWorktree)) {
         statesByWorktree.set(worktreeId, {

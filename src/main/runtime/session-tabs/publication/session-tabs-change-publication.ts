@@ -7,15 +7,12 @@ import type {
   RuntimeMobileSessionTabsSnapshot
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import {
-  getRuntimeBrowserPageRegistry,
-  pageListOf,
-  type PageList
-} from '../../browser/client-pages/runtime-browser-page-registry'
+import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { readCreatedWorkspaceLaunch } from '../../../agent-launch/agent-launch-created-workspace'
 import type { AgentSenderRevision } from '../../../../shared/orchestration/mailbox/agent-sender-associations'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import type { SessionTabListName } from '../../client/navigation/client-session-tab-selection'
+import { toWireTabList, toWireWorkspaceId, windowOwns } from '../person/person-workspace-target'
 
 export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab {
   protected scheduleMobileSessionTabsChanged(worktreeId: string): void {
@@ -62,16 +59,32 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
     }
   }
 
-  /** Delivers frames of one tab list (the host's, or a teammate's own) to that list's listeners only. */
+  /** Delivers frames of one tab list (the host's, or a teammate's own) to that list's listeners only.
+   *  A teammate's own workspace is projected and given its senders as it is, then goes out as their
+   *  Home (`toWireTabList`), to their devices alone. */
   protected createMobileSessionTabsDelivery(list: SessionTabListName = 'host') {
     return createMobileSessionTabsDelivery({
       senders: this.agentProjections.senders,
-      listeners: (worktree, navigation, candidates) =>
-        this.selectMobileSessionTabsListeners(worktree, navigation, candidates, list),
+      listeners: (worktree, navigation, candidates) => {
+        const wire = toWireTabList({ worktree })
+        return wire.list === 'host'
+          ? this.selectMobileSessionTabsListeners(worktree, navigation, candidates, list)
+          : this.selectMobileSessionTabsListeners(
+              wire.frame.worktree,
+              navigation,
+              candidates,
+              wire.list
+            )
+      },
       subscribed: (subscription) => this.mobileSessionTabListeners.has(subscription),
       project: (frame, navigation) => this.projectMobileSessionTabsForClient(frame, navigation),
       deliver: (subscription, frame, sequence, delivery) =>
-        this.deliverMobileSessionTabsFrame(subscription, frame, sequence, delivery),
+        this.deliverMobileSessionTabsFrame(
+          subscription,
+          toWireTabList(frame).frame,
+          sequence,
+          delivery
+        ),
       source: (worktree) => this.sessionTabListDeliverySource(list, worktree),
       epoch: () => this.getAuthoritativeSessionTabsInventoryEpoch(),
       releaseHistory: () => this.releaseAgentSenderHistoryIfUnobserved()
@@ -149,10 +162,11 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
       const own = this.ownSessionTabListFrame(
         worktreeId,
         clientNavigationId,
-        options?.includeAgentSenders
+        options?.includeAgentSenders,
+        true
       )
       if (own) {
-        return this.projectMobileSessionTabsForClient(own, clientNavigationId)
+        return own
       }
       const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
       if (!snapshot) {
@@ -268,18 +282,16 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
   }
 
   /** Every browser tab clients see: running pages and saved tabs whose page starts on first consume. */
-  protected getListedBrowserTabsByPageId(worktreeId: string): Map<string, BrowserTabInfo> {
+  protected getListedBrowserTabsByPageId(list: string): Map<string, BrowserTabInfo> {
+    // A teammate's own workspace's pages run in its Home and are listed under it, after no engine tab.
+    const worktreeId = toWireWorkspaceId(list)
     const liveTabs = this.agentBrowserBridge?.tabList?.(worktreeId).tabs ?? []
     const byPageId = new Map(liveTabs.map((tab) => [tab.browserPageId, tab]))
-    // Looked up by id from each list's own tabs; a page's index is the one its own list gives it.
-    const listed = new Map<PageList, number>()
-    for (const page of getRuntimeBrowserPageRegistry(this).everyPage(worktreeId)) {
-      const list = pageListOf(page)
-      const index = listed.get(list) ?? (list === 'host' ? liveTabs.length : 0)
-      listed.set(list, index + 1)
+    let index = windowOwns(list) ? liveTabs.length : 0
+    for (const page of getRuntimeBrowserPageRegistry(this).everyPage(list)) {
       byPageId.set(page.browserPageId, {
         browserPageId: page.browserPageId,
-        index,
+        index: index++,
         url: page.url,
         title: page.title,
         active: page.active,
