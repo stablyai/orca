@@ -11,7 +11,7 @@ import { WorkerDockGlyph } from './WorkerDockGlyph'
 import { workerDockGlyph } from './worker-dock-card-order'
 import { useNow, useNowSnapshot } from '@/lib/window-activity/use-now'
 import { formatShortTimeAgo } from '../../../../../../../shared/time-format/short-time-ago'
-import { localizedProgressNote } from '@/lib/orchestration-progress-note-label'
+import { localizedProgressNoteAge } from '@/lib/orchestration-progress-note-label'
 import {
   NativeChatEventIcon,
   type NativeChatEventBadge
@@ -105,7 +105,10 @@ export const WorkerDockRow = memo(function WorkerDockRow({
         )
       : ''
   const intlLocale = useIntlLocale()
-  const now = useNow(60_000, visible && Boolean(row?.progressNote))
+  const now = useNow(
+    60_000,
+    visible && Boolean(row?.progressNote) && row?.progressUpdatedAt !== undefined
+  )
   const progress =
     row &&
     !row.retired &&
@@ -113,13 +116,17 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     row.state !== 'unexpected' &&
     row.state !== 'stopping' &&
     row.progressNote
-      ? localizedProgressNote(t, intlLocale, {
-          note: row.progressNote,
-          updatedAt: row.progressUpdatedAt,
-          midTurn: row.state === 'running',
-          turnStartedAt: row.turnStartedAt,
-          now
-        })
+      ? [
+          row.progressNote,
+          localizedProgressNoteAge(t, intlLocale, {
+            updatedAt: row.progressUpdatedAt,
+            midTurn: row.state === 'running',
+            turnStartedAt: row.turnStartedAt,
+            now
+          })
+        ]
+          .filter(Boolean)
+          .join(' ')
       : ''
   const label = [
     mixed && row ? workerDockKindLabel(t, row.kind) : '',

@@ -147,7 +147,9 @@ describe('worker dock lifecycle projection', () => {
       prompt: 'Fix the beachball',
       connectionId: null,
       receivedAt: 1794657600000,
-      stateStartedAt: 100
+      stateStartedAt: 100,
+      // A resume after a permission prompt restarts the state, not the turn.
+      turnStartedAt: 50
     }
     const runtime: Parameters<typeof refreshWorkerDockActivity>[2] = {
       readAgentStatusOfPanes: () => [status],
@@ -163,7 +165,7 @@ describe('worker dock lifecycle projection', () => {
     refreshWorkerDockActivity(db, party, runtime)
     const before = read()
     // The turn start is the agent's own, not when this process first saw the episode.
-    expect(before.rows[0]).toMatchObject({ dispatchId: id, state: 'running', turnStartedAt: 100 })
+    expect(before.rows[0]).toMatchObject({ dispatchId: id, state: 'running', turnStartedAt: 50 })
     const changes = () => db.db.prepare('SELECT total_changes() AS n').get()?.n
     const changed = changes()
     const writes: string[] = []

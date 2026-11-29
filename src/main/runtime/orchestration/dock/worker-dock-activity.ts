@@ -19,7 +19,7 @@ export type WorkerDockActivity = {
   episode: string
   state: WorkerDockEntry['state']
   changedAt: number
-  /** The agent's own turn start while running; survives an Orca restart, unlike changedAt. */
+  /** The host's turn stamp while running (older hosts: the state's start); survives a restart, unlike changedAt. */
   turnStartedAt?: number
 }
 type WorkerDockActivityStore = {
@@ -226,7 +226,9 @@ export function deriveActivity(
         episode,
         state,
         changedAt: now,
-        ...(fresh && state === 'running' ? { turnStartedAt: status.stateStartedAt } : {})
+        ...(fresh && state === 'running'
+          ? { turnStartedAt: status.turnStartedAt ?? status.stateStartedAt }
+          : {})
       })
       changed = true
     }

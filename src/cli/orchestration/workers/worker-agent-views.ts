@@ -1,7 +1,11 @@
 import { renderOrchestrationArgv, type OrchestrationAgentView } from '../agent-view'
 import type { WorkerListRunScope } from './worker-list-run-scope'
 import { isActionableOrchestrationFleetAttention } from '../../../shared/orchestration/fleet/orchestration-fleet-attention'
-import { progressNoteText } from '../../../shared/orchestration/progress-note-age'
+import {
+  progressNoteAgeText,
+  progressNoteText,
+  type ProgressNoteAgeParams
+} from '../../../shared/orchestration/progress-note-age'
 import { formatPrCommentRelativeTime } from '../../../shared/source-control/review-comments/pr-comment-time'
 import type {
   RemoteWorkerServer,
@@ -21,6 +25,8 @@ type WorkerShowFields = {
   activity?: string
   lastActivity?: string
   progress?: string
+  /** Present when the note is not current activity, e.g. `note from 15:01, 4m ago`. */
+  progressAge?: string
   progressUpdatedAt?: string
   terminal?: string
   terminalState?: string
@@ -53,7 +59,8 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
       liveness: livenessField(value.projection),
       activity: knownActivity(value.projection),
       lastActivity: lastActivity(value.projection),
-      progress: workerProgressText(value),
+      progress: value.dispatch?.progressNote ?? undefined,
+      progressAge: workerProgressAge(value),
       progressUpdatedAt: value.dispatch?.progressUpdatedAt ?? undefined,
       // Handoff keeps the predecessor's recorded handle; that terminal is the follow-up's now.
       terminal: value.handedOnTo
@@ -200,14 +207,21 @@ function nonEmpty<T>(values: T[] | undefined): T[] | undefined {
 /** The note, labeled with its age unless its agent is mid-turn and wrote it recently. */
 export function workerProgressText(value: WorkerShowResult): string | undefined {
   const note = value.dispatch?.progressNote
-  return note
-    ? progressNoteText({
-        note,
-        updatedAt: value.dispatch?.progressUpdatedAt,
-        midTurn: knownActivity(value.projection) === 'working',
-        now: Date.now()
-      })
+  return note ? progressNoteText({ note, ...workerProgressAgeParams(value) }) : undefined
+}
+
+function workerProgressAge(value: WorkerShowResult): string | undefined {
+  return value.dispatch?.progressNote
+    ? (progressNoteAgeText(workerProgressAgeParams(value)) ?? undefined)
     : undefined
+}
+
+function workerProgressAgeParams(value: WorkerShowResult): ProgressNoteAgeParams {
+  return {
+    updatedAt: value.dispatch?.progressUpdatedAt,
+    midTurn: knownActivity(value.projection) === 'working',
+    now: Date.now()
+  }
 }
 
 /** Name what could not be verified, so a lost host never reads like a stuck worker. */

@@ -5,7 +5,7 @@ const now = Date.parse('2026-11-29T20:07:00Z')
 const clock = (at: number): string =>
   new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
 
-function line(progressUpdatedAt: number, idle: boolean): string {
+function line(progressUpdatedAt: number | null, idle: boolean): string {
   const item: BotWorkerSummary = {
     id: 'row_1',
     title: 'Fix the dock',
@@ -31,5 +31,7 @@ describe('bot work list progress note', () => {
     expect(line(old, true)).toContain(` · ${aged} · `)
     expect(line(old, false)).toContain(` · ${aged} · `)
     expect(line(now - 60_000, false)).toContain(' · running checks · ')
+    // An older host sent no time: its age can't be proved, even mid-turn.
+    expect(line(null, false)).toContain(' · running checks (earlier note) · ')
   })
 })

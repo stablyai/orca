@@ -16,11 +16,12 @@ export type ProgressNoteAgeParams = {
 }
 
 /** When a note must carry its age so it never reads as live: its epoch ms, `unknown` when an older
- *  host sent no time, or null while its agent is mid-turn and wrote it in this turn, recently. */
+ *  host sent no time (even mid-turn: its age can't be proved), or null while its agent is mid-turn
+ *  and wrote it in this turn, recently. */
 export function progressNoteAge(params: ProgressNoteAgeParams): number | 'unknown' | null {
   const at = typeof params.updatedAt === 'string' ? Date.parse(params.updatedAt) : params.updatedAt
   if (at === null || at === undefined || !Number.isFinite(at)) {
-    return params.midTurn ? null : 'unknown'
+    return 'unknown'
   }
   const current =
     params.midTurn &&
@@ -44,15 +45,21 @@ export function progressNoteClock(at: number, now: number, locale?: string): str
     : `${date.toLocaleDateString(locale, { month: 'short', day: 'numeric' })} ${time}`
 }
 
-/** The note as the CLI prints it, e.g. `running checks (note from 08:13, 11h ago)`. */
-export function progressNoteText(params: ProgressNoteAgeParams & { note: string }): string {
+/** A note's age in English, e.g. `note from 08:13, 11h ago`; null while it reads as current. */
+export function progressNoteAgeText(params: ProgressNoteAgeParams): string | null {
   const at = progressNoteAge(params)
   if (at === null) {
-    return params.note
+    return null
   }
   if (at === 'unknown') {
-    return `${params.note} (earlier note)`
+    return 'earlier note'
   }
   const ago = formatShortTimeAgo(at, params.now)
-  return `${params.note} (note from ${progressNoteClock(at, params.now)}, ${ago === 'now' ? 'just now' : `${ago} ago`})`
+  return `note from ${progressNoteClock(at, params.now)}, ${ago === 'now' ? 'just now' : `${ago} ago`}`
+}
+
+/** The note as the CLI prints it, e.g. `running checks (note from 08:13, 11h ago)`. */
+export function progressNoteText(params: ProgressNoteAgeParams & { note: string }): string {
+  const age = progressNoteAgeText(params)
+  return age ? `${params.note} (${age})` : params.note
 }

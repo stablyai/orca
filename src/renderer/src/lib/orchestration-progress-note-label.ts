@@ -6,24 +6,23 @@ import {
   type ProgressNoteAgeParams
 } from '../../../shared/orchestration/progress-note-age'
 
-/** A worker's progress note in the UI language, with its age unless it reads as current. */
-export function localizedProgressNote(
+/** A progress note's age suffix in the UI language, e.g. "(note from 15:01, 4 minutes ago)";
+ *  null while the note reads as current. Kept apart from the note so a row can truncate the note, never the age. */
+export function localizedProgressNoteAge(
   t: Translate,
   intlLocale: string,
-  params: ProgressNoteAgeParams & { note: string }
-): string {
+  params: ProgressNoteAgeParams
+): string | null {
   const at = progressNoteAge(params)
   if (at === null) {
-    return params.note
+    return null
   }
   if (at === 'unknown') {
-    return t('orchestration.progressNote.earlier', '{{note}} (earlier note)', {
-      note: params.note
-    })
+    return t('orchestration.progressNote.earlierSuffix', '(earlier note)')
   }
-  return t('orchestration.progressNote.aged', '{{note}} (note from {{clock}}, {{ago}})', {
-    note: params.note,
+  return t('orchestration.progressNote.agedSuffix', '(note from {{clock}}, {{ago}})', {
     clock: progressNoteClock(at, params.now, intlLocale),
-    ago: formatUiRelativeTime(at - params.now, intlLocale)
+    // Never in the future: a remote host's clock can run ahead, and a just-enabled clock can lag.
+    ago: formatUiRelativeTime(Math.min(0, at - params.now), intlLocale)
   })
 }

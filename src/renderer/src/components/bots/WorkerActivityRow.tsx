@@ -26,7 +26,7 @@ import {
   sessionWorkerIsWorking,
   type OrchestrationSessionWorker
 } from '../../../../shared/orchestration-session-workers'
-import { localizedProgressNote } from '@/lib/orchestration-progress-note-label'
+import { localizedProgressNoteAge } from '@/lib/orchestration-progress-note-label'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 
 export type WorkerActivityRowProps = {
@@ -117,16 +117,18 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
   const look = worker ? sessionWorkerLook(worker) : null
   const showsNote = Boolean(worker?.progressNote && sessionWorkerIsRunning(worker))
   const intlLocale = useIntlLocale()
-  const now = useNow(60_000, showsNote)
-  const progressNote =
-    worker?.progressNote && showsNote
-      ? localizedProgressNote(t, intlLocale, {
-          note: worker.progressNote,
+  // A note with no time never changes its label, so it needs no clock.
+  const now = useNow(60_000, showsNote && typeof worker?.progressUpdatedAt === 'number')
+  const progressNote = worker?.progressNote && showsNote ? worker.progressNote : undefined
+  const progressAge =
+    worker && progressNote
+      ? localizedProgressNoteAge(t, intlLocale, {
           updatedAt: worker.progressUpdatedAt,
           midTurn: sessionWorkerIsWorking(worker),
           now
         })
-      : undefined
+      : null
+  const where = workspace ?? props.origin
   const placement = useBotRowCardPlacement()
   return (
     <HoverCard openDelay={400} closeDelay={100} {...placement.root}>
@@ -166,8 +168,12 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
               props.detail !== undefined ? (
                 props.detail
               ) : (
-                <span className="block truncate text-2xs text-muted-foreground">
-                  {[progressNote, workspace ?? props.origin].filter(Boolean).join(' · ')}
+                <span className="flex min-w-0 text-2xs whitespace-pre text-muted-foreground">
+                  {progressNote ? <span className="truncate">{progressNote}</span> : null}
+                  {progressAge ? <span className="shrink-0">{` ${progressAge}`}</span> : null}
+                  {where ? (
+                    <span className="truncate">{progressNote ? ` · ${where}` : where}</span>
+                  ) : null}
                 </span>
               )
             }
@@ -200,7 +206,9 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
       <HoverCardContent {...placement.content} variant="workspace-details">
         <WorkerActivityDetails
           agent={worker?.agent ?? props.agent}
-          progressNote={progressNote}
+          progressNote={
+            progressNote ? [progressNote, progressAge].filter(Boolean).join(' ') : undefined
+          }
           summary={worker?.summary ?? props.summary}
           chat={props.chat}
           workspaceId={props.workspaceId}
