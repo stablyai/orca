@@ -14,7 +14,8 @@ import {
 import { executeAgentLaunch } from '../../../../agent-launch/agent-launch-executor'
 import { trackTerminalSpawnDispatch } from '../../../../agent-launch/agent-launch-not-started'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { defineMethod, type RpcContext } from '../../core'
+import type { RpcContext } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   admitAgentLaunchOperation,
   agentLaunchOperationCallerKey,
@@ -258,7 +259,7 @@ function runReplaySafeAgentLaunch(
 }
 
 export const AGENT_LAUNCH_METHODS = [
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'agent.launchReplay',
     requires: agentLaunchFeatureRequirement,
     permission: 'workspace',
@@ -290,7 +291,7 @@ export const AGENT_LAUNCH_METHODS = [
       }
     }
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'agent.launch',
     requires: agentLaunchFeatureRequirement,
     permission: 'workspace',

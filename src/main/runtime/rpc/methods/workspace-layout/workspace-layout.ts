@@ -15,6 +15,7 @@ import {
 import { LayoutReopenHeldPanesParams } from '../../../../../shared/rpc-contract/workspace-layout/workspace-layout-held-panes-params'
 import type { WorkspaceLayoutStreamFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { defineMethod, defineStreamingMethod } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
 import { listEnvironments } from '../../../../../shared/remote-runtime/host-store/runtime-environment-store'
 
@@ -120,7 +121,7 @@ function withCallerClientHost<T extends { type: string; clientHost?: BrowserTabC
 
 /** Layout-owner builds only: main mints ids except those already drawn by the window (tabs and startup-split panes). */
 export const LAYOUT_APPLY_METHODS = [
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'layout.apply',
     permission: 'workspace',
     params: LayoutApplyParams,

@@ -327,16 +327,18 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
         { ...this.layoutCommandRun(command), ...run }
       )
     // Order sleep/wake after previously accepted hook statuses.
-    const reply = await (ORCA_LAYOUT_OWNER_IS_MAIN && ['sleep', 'wake'].includes(command.type)
-      ? this.inResumeRecordOrder(apply)
-      : (placing?.then(apply) ?? apply()))
-    // The frame precedes the reply so the window can wait for its visible change.
-    return { ...reply, frameSeq: this.workspaceLayoutStream.settledSeq() }
+    return this.answerLayoutWrite(() =>
+      ORCA_LAYOUT_OWNER_IS_MAIN && ['sleep', 'wake'].includes(command.type)
+        ? this.inResumeRecordOrder(apply)
+        : (placing?.then(apply) ?? apply())
+    )
   }
 
-  /** The layout stream position that holds every write so far; a reply carries it so the caller waits for its frame. */
-  settledLayoutFrameSeq(): number {
-    return this.workspaceLayoutStream.settledSeq()
+  /** Answers a layout-changing request once the writes it queued commit, naming the frame that shows them. */
+  answerLayoutWrite<T extends object>(
+    request: () => Promise<T>
+  ): Promise<T & { frameSeq: number }> {
+    return this.workspaceLayoutStream.replyAfterCommit(request)
   }
 
   /** Display-only copies of paired-server layouts. */

@@ -15,8 +15,7 @@ async function advertisesLayoutIntents(
   serverSetting: string
 ): Promise<boolean> {
   const host = await startHeadlessOracleHost(kind, {
-    ...DESKTOP_ON_ENV,
-    ORCA_SERVER_LAYOUT_OWNER: serverSetting
+    extraEnv: { ...DESKTOP_ON_ENV, ORCA_SERVER_LAYOUT_OWNER: serverSetting }
   })
   try {
     const status = await cliClient(host).call<{ capabilities?: string[] }>('status.get')
