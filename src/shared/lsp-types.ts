@@ -101,6 +101,15 @@ export type LspDiagnosticsEvent = {
   diagnostics: LspDiagnostic[]
 }
 
+export type LspStartupFailureEvent = {
+  worktreePath: string
+  languageId: string
+  reason: string
+  failedAt: number
+  connectionId?: string
+  runtimeEnvironmentId?: string
+}
+
 export type LspReferenceRequestContext = LspRequestContext & {
   includeDeclaration: boolean
 }

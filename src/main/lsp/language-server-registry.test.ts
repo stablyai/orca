@@ -59,7 +59,7 @@ describe('language-server-registry', () => {
 
     await expect(resolveLanguageServerCommand('rust')).resolves.toEqual({
       ok: true,
-      command: { command: commandPath, args: [] }
+      command: { name: 'rust-analyzer', command: commandPath, args: [] }
     })
   })
 
@@ -67,7 +67,7 @@ describe('language-server-registry', () => {
     const commandPath = createFakeCommand(dir, 'kotlin-lsp')
     await expect(resolveLanguageServerCommand('kotlin')).resolves.toEqual({
       ok: true,
-      command: { command: commandPath, args: ['--stdio'] }
+      command: { name: 'kotlin-lsp', command: commandPath, args: ['--stdio'] }
     })
     resetLanguageServerDiscoveryCache()
     createFakeCommand(dir, 'kotlin-lsp', 1)
@@ -81,8 +81,8 @@ describe('language-server-registry', () => {
     await expect(
       Promise.all([resolveLanguageServerCommand('rust'), resolveLanguageServerCommand('rust')])
     ).resolves.toEqual([
-      { ok: true, command: { command: commandPath, args: [] } },
-      { ok: true, command: { command: commandPath, args: [] } }
+      { ok: true, command: { name: 'rust-analyzer', command: commandPath, args: [] } },
+      { ok: true, command: { name: 'rust-analyzer', command: commandPath, args: [] } }
     ])
     expect(readInvocationCount(counterPath)).toBe(1)
   })
@@ -111,7 +111,7 @@ describe('language-server-registry', () => {
     now.mockReturnValue(2_001)
     await expect(resolveLanguageServerCommand('rust')).resolves.toEqual({
       ok: true,
-      command: { command: commandPath, args: [] }
+      command: { name: 'rust-analyzer', command: commandPath, args: [] }
     })
   })
 

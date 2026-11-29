@@ -13,6 +13,7 @@ import {
   type JsonRpcRequest,
   type JsonRpcResponse
 } from './lsp-jsonrpc-framing'
+import { LspStderrTail, LspTransportExitError } from './lsp-startup-failure'
 
 export type { JsonRpcId, JsonRpcNotification, JsonRpcRequest, JsonRpcResponse }
 
@@ -35,6 +36,7 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 8_000
 const SHUTDOWN_REQUEST_TIMEOUT_MS = 1_500
 const DISPOSE_EXIT_TIMEOUT_MS = 500
 const DISPOSE_KILL_TIMEOUT_MS = 500
+const STDERR_FLUSH_GRACE_MS = 100
 
 function toError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error))
@@ -87,6 +89,8 @@ export class LspJsonRpcTransport {
   private disposePromise: Promise<void> | null = null
   private requestCount = 0
   private notificationCount = 0
+  private readonly stderrTail = new LspStderrTail()
+  private exitSettled = false
 
   constructor(options: LspJsonRpcTransportOptions) {
     this.command = options.command
@@ -125,15 +129,51 @@ export class LspJsonRpcTransport {
       this.decoder.push(chunk, (message) => this.handleMessage(message))
     })
     child.stderr.on('data', (chunk: Buffer) => {
-      const text = chunk.toString('utf-8').trim()
+      const text = this.stderrTail.push(chunk).trim()
       if (text) {
         console.debug(`[lsp:${this.label}] ${text}`)
       }
     })
+    child.stderr.on('end', () => this.stderrTail.flush())
     child.on('error', (error) => this.fail(error))
     child.stdin.on('error', (error) => this.fail(error))
-    child.on('exit', () => {
-      this.fail(new Error(`${this.command} exited`))
+    child.on('exit', (code, signal) => {
+      this.disposed = true
+      let flushTimer: ReturnType<typeof setTimeout> | undefined
+      const finish = (): void => {
+        if (this.exitSettled) {
+          return
+        }
+        this.exitSettled = true
+        clearTimeout(flushTimer)
+        this.stderrTail.flush()
+        this.fail(
+          new LspTransportExitError({
+            command: this.command,
+            exitCode: code,
+            signal,
+            stdoutOutput: this.decoder.getNonProtocolOutput(),
+            lastStderrLine: this.stderrTail.getLastLine()
+          })
+        )
+      }
+      const streamsEnded = (): boolean =>
+        (child.stderr.readableEnded || child.stderr.destroyed) &&
+        (child.stdout.readableEnded || child.stdout.destroyed)
+      if (streamsEnded()) {
+        finish()
+        return
+      }
+      const maybeFinish = (): void => {
+        if (streamsEnded()) {
+          finish()
+        }
+      }
+      flushTimer = setTimeout(finish, STDERR_FLUSH_GRACE_MS)
+      flushTimer.unref?.()
+      child.stderr.once('end', maybeFinish)
+      child.stdout.once('end', maybeFinish)
+      child.once('close', finish)
     })
   }
 

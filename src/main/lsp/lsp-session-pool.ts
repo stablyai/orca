@@ -1,16 +1,22 @@
-import { BrowserWindow } from 'electron'
-import { createHash } from 'node:crypto'
-import { join } from 'node:path'
-import type { LspDiagnosticsEvent, LspDocumentContext } from '../../shared/lsp-types'
-import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import type { LspDocumentContext } from '../../shared/lsp-types'
 import {
   resolveLanguageServerCommand,
   type LanguageServerCommand
 } from './language-server-registry'
 import type { LspDocumentTracker } from './lsp-document-tracker'
 import { LspProcessSession, type LspProcessStats } from './lsp-process-session'
+import {
+  assertLocalHost,
+  publishDiagnostics,
+  publishStartupFailure,
+  sessionKey,
+  unsupportedHostReason,
+  workspaceDataDirFor,
+  type SessionKey
+} from './lsp-session-host'
+import { LspStartupFailureTracker, type LspStartupFailure } from './lsp-startup-failure'
 
-export type SessionKey = string
+export { assertLocalHost, sessionKey, unsupportedHostReason, type SessionKey }
 
 export type ManagedSession = {
   key: SessionKey
@@ -34,67 +40,27 @@ export type LspServiceStats = {
 }
 
 const IDLE_SESSION_TTL_MS = 60_000
-const UNSUPPORTED_HOST_REASON = 'Language servers run only for local workspaces'
-const UNSUPPORTED_RUNTIME_REASON = 'LSP is not available for runtime environments yet'
-
-export function sessionKey(args: {
-  worktreePath: string
-  languageId: string
-  connectionId?: string
-  runtimeEnvironmentId?: string
-}): SessionKey {
-  return `${args.connectionId ?? 'local'}\0${args.runtimeEnvironmentId ?? 'default'}\0${args.worktreePath}\0${args.languageId}`
-}
-
-export function unsupportedHostReason(args: {
-  runtimeEnvironmentId?: string
-  connectionId?: string
-}): string | null {
-  if (args.connectionId) {
-    return UNSUPPORTED_HOST_REASON
-  }
-  return args.runtimeEnvironmentId ? UNSUPPORTED_RUNTIME_REASON : null
-}
-
-export function assertLocalHost(args: {
-  runtimeEnvironmentId?: string
-  connectionId?: string
-}): void {
-  const reason = unsupportedHostReason(args)
-  if (reason) {
-    throw new Error(reason)
-  }
-}
-
-// One index per worktree and language under Orca's data, so a server never writes into the repository.
-function workspaceDataDirFor(
-  server: LanguageServerCommand,
-  args: { worktreePath: string; languageId: string }
-): string | undefined {
-  if (!server.workspaceDataFlag) {
-    return undefined
-  }
-  const rootHash = createHash('sha256').update(args.worktreePath).digest('hex').slice(0, 16)
-  return join(getCanonicalUserDataPath(), 'language-servers', args.languageId, rootHash)
-}
-
-function publishDiagnostics(event: LspDiagnosticsEvent): void {
-  for (const win of BrowserWindow.getAllWindows()) {
-    if (!win.isDestroyed()) {
-      win.webContents.send('lsp:diagnostics', event)
-    }
-  }
-}
 
 export class LspSessionPool {
   private readonly sessions = new Map<SessionKey, ManagedSession>()
   private readonly pendingSessions = new Map<SessionKey, Promise<ManagedSession>>()
+  private readonly initializingSessions = new Set<LspProcessSession>()
+  private readonly disposingSessions = new Map<SessionKey, Promise<void>>()
+  private readonly startupFailures = new LspStartupFailureTracker()
   private disposed = false
 
   constructor(private readonly documents: LspDocumentTracker) {}
 
   get(key: SessionKey): ManagedSession | undefined {
     return this.sessions.get(key)
+  }
+
+  getStartupFailure(command: string, worktreePath: string): LspStartupFailure | null {
+    return this.startupFailures.getActive(command, worktreePath)
+  }
+
+  clearStartupFailure(command: string, worktreePath: string): void {
+    this.startupFailures.clear(command, worktreePath)
   }
 
   async getOrCreate(args: LspDocumentContext): Promise<ManagedSession> {
@@ -138,7 +104,15 @@ export class LspSessionPool {
         return
       }
       this.sessions.delete(entry.key)
-      void entry.session.dispose()
+      const disposing = entry.session
+        .dispose()
+        .catch(() => undefined)
+        .finally(() => {
+          if (this.disposingSessions.get(entry.key) === disposing) {
+            this.disposingSessions.delete(entry.key)
+          }
+        })
+      this.disposingSessions.set(entry.key, disposing)
     }, IDLE_SESSION_TTL_MS)
     entry.idleTimer.unref?.()
   }
@@ -167,23 +141,42 @@ export class LspSessionPool {
   async disposeAll(): Promise<void> {
     this.disposed = true
     const sessions = Array.from(this.sessions.values())
+    const initializing = Array.from(this.initializingSessions)
+    const pending = Array.from(this.pendingSessions.values())
+    const disposing = Array.from(this.disposingSessions.values())
     this.sessions.clear()
+    this.initializingSessions.clear()
     this.pendingSessions.clear()
+    this.disposingSessions.clear()
+    this.startupFailures.clearAll()
     this.documents.clear()
-    await Promise.allSettled(
-      sessions.map(async (entry) => {
+    await Promise.allSettled([
+      ...sessions.map(async (entry) => {
         if (entry.idleTimer) {
           clearTimeout(entry.idleTimer)
         }
         await entry.session.dispose()
+      }),
+      ...initializing.map((session) => session.dispose()),
+      ...disposing,
+      ...pending.map(async (promise) => {
+        const entry = await promise
+        await entry.session.dispose()
       })
-    )
+    ])
   }
 
   private async createLocalSession(
     key: SessionKey,
     args: LspDocumentContext
   ): Promise<ManagedSession> {
+    if (this.disposed) {
+      throw new Error('LSP service is shutting down')
+    }
+    const pendingDispose = this.disposingSessions.get(key)
+    if (pendingDispose) {
+      await pendingDispose
+    }
     if (this.disposed) {
       throw new Error('LSP service is shutting down')
     }
@@ -194,6 +187,33 @@ export class LspSessionPool {
     if (!resolved.ok) {
       throw new Error(resolved.reason)
     }
+    const activeFailure = this.startupFailures.getActive(
+      resolved.command.command,
+      args.worktreePath
+    )
+    if (activeFailure) {
+      throw new Error(activeFailure.reason)
+    }
+    const entry = await this.startSession(key, args, resolved.command)
+    this.sessions.set(key, entry)
+    try {
+      await this.reopenTrackedDocuments(entry)
+      if (this.disposed) {
+        throw new Error('LSP service is shutting down')
+      }
+    } catch (error) {
+      this.sessions.delete(key)
+      await entry.session.dispose().catch(() => undefined)
+      throw error
+    }
+    return entry
+  }
+
+  private async startSession(
+    key: SessionKey,
+    args: LspDocumentContext,
+    server: LanguageServerCommand
+  ): Promise<ManagedSession> {
     const entry: ManagedSession = {
       key,
       worktreePath: args.worktreePath,
@@ -203,8 +223,8 @@ export class LspSessionPool {
       session: new LspProcessSession({
         rootPath: args.worktreePath,
         languageId: args.languageId,
-        server: resolved.command,
-        workspaceDataDir: workspaceDataDirFor(resolved.command, args),
+        server,
+        workspaceDataDir: workspaceDataDirFor(server, args),
         connectionId: args.connectionId,
         onDiagnostics: (event) => {
           publishDiagnostics({
@@ -219,18 +239,33 @@ export class LspSessionPool {
       }),
       idleTimer: null
     }
-    this.sessions.set(key, entry)
+    this.initializingSessions.add(entry.session)
     try {
-      await this.reopenTrackedDocuments(entry)
+      await entry.session.initialize()
       if (this.disposed) {
         throw new Error('LSP service is shutting down')
       }
+      this.startupFailures.clear(server.command, args.worktreePath)
+      return entry
     } catch (error) {
-      this.sessions.delete(key)
       await entry.session.dispose().catch(() => undefined)
-      throw error
+      if (this.disposed) {
+        throw new Error('LSP service is shutting down')
+      }
+      const failure = await this.startupFailures.recordFromError(server, args.worktreePath, error)
+      console.warn(`[lsp:${args.languageId}] ${failure.reason}`)
+      publishStartupFailure({
+        worktreePath: args.worktreePath,
+        languageId: args.languageId,
+        reason: failure.reason,
+        failedAt: failure.failedAt,
+        connectionId: args.connectionId,
+        runtimeEnvironmentId: args.runtimeEnvironmentId
+      })
+      throw new Error(failure.reason)
+    } finally {
+      this.initializingSessions.delete(entry.session)
     }
-    return entry
   }
 
   private async reopenTrackedDocuments(entry: ManagedSession): Promise<void> {

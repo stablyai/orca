@@ -11,7 +11,8 @@ import type {
   LspLocation,
   LspReferenceRequestContext,
   LspRequestContext,
-  LspServerStatus
+  LspServerStatus,
+  LspStartupFailureEvent
 } from '../../../shared/lsp-types'
 
 function deferred<T>(): {
@@ -49,6 +50,7 @@ function installWindowApi(lsp: unknown): void {
 function createLspApi(
   overrides: Partial<{
     getStatus: (args: LspDocumentIdentity) => Promise<LspServerStatus>
+    retryServer: (args: LspDocumentIdentity) => Promise<void>
     openDocument: (args: LspDocumentContext) => Promise<LspServerStatus>
     changeDocument: (args: LspDocumentChange) => Promise<void>
     closeDocument: (args: Omit<LspDocumentChange, 'content'>) => Promise<void>
@@ -58,6 +60,7 @@ function createLspApi(
     definition: (args: LspRequestContext) => Promise<LspLocation[]>
     getStats: () => Promise<{ activeSessions: number; sessions: Record<string, unknown>[] }>
     onDiagnostics: (callback: (event: LspDiagnosticsEvent) => void) => () => void
+    onStartupFailure: (callback: (event: LspStartupFailureEvent) => void) => () => void
   }> = {}
 ) {
   const api = {
@@ -65,6 +68,7 @@ function createLspApi(
       state: 'available' as const,
       languageId: args.languageId
     })),
+    retryServer: vi.fn(async () => undefined),
     openDocument: vi.fn(async (args: LspDocumentContext) => ({
       state: 'available' as const,
       languageId: args.languageId
@@ -76,7 +80,8 @@ function createLspApi(
     definition: vi.fn(async () => []),
     references: vi.fn(async () => []),
     getStats: vi.fn(async () => ({ activeSessions: 0, sessions: [] })),
-    onDiagnostics: vi.fn((_callback: (event: LspDiagnosticsEvent) => void) => () => {})
+    onDiagnostics: vi.fn((_callback: (event: LspDiagnosticsEvent) => void) => () => {}),
+    onStartupFailure: vi.fn((_callback: (event: LspStartupFailureEvent) => void) => () => {})
   }
   return { ...api, ...overrides }
 }
