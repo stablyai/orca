@@ -16,7 +16,7 @@ import { BotItemActivityList } from './BotItemActivityList'
 import { botItemHeldAnswersScope } from './bot-item-held-answers'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 
-// A body's height follows its text: a question's long context overflows its 8-line cut, a reply does not.
+// A body's height follows its text, as a cut would measure it: long text would overflow 8 lines, a reply would not.
 const sizes = ['scrollHeight', 'clientHeight'] as const
 const saved = sizes.map((key) => Object.getOwnPropertyDescriptor(HTMLElement.prototype, key))
 function tall(node: HTMLElement): number {
@@ -246,4 +246,23 @@ it("shows an open ask's long context whole over its reply rows", () => {
   expect(shownWhole('q1')).toBe(true)
   const card = document.querySelector('[data-bot-item-comment-id="q1"]')!
   expect(card.querySelector('.line-clamp-2')).toBeNull()
+})
+
+it('opens an answered ask whole from its answer line, with no Show more', () => {
+  const asked: BotItemEvent = {
+    ...askOf('q1', ['Merge it now?'], 1),
+    data: {
+      text: 'q1',
+      ask: {
+        context: `Why it waited.\n${'Context line.\n'.repeat(20)}`,
+        questions: [{ prompt: 'Merge it now?', options: [{ label: 'Yes' }, { label: 'No' }] }]
+      }
+    }
+  }
+  render(<Activity item={asking(null)} events={[asked, reply('r1', 'q1', 2)]} />)
+  fireEvent.click(screen.getByRole('button', { name: /^Answered/ }))
+  expect(toggles()).toHaveLength(0)
+  expect(shownWhole('q1')).toBe(true)
+  const card = document.querySelector('[data-bot-item-comment-id="q1"]')!
+  expect(card.querySelector('[class*="max-h-[152px]"]')).toBeNull()
 })

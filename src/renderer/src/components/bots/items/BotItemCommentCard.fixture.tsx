@@ -256,7 +256,7 @@ const LONG_CONTEXT: BotItemAsk = {
   ].join('\n')
 }
 
-// Answered while the item is open: whole, as every comment is.
+// Answered while the item is open: it folds to its answer line, which opens it again.
 function AnsweredWhileOpen(): React.JSX.Element {
   const [waiting, setWaiting] = useState(true)
   useEffect(() => setWaiting(false), [])
@@ -288,8 +288,13 @@ export const longContext = defineFixture({
     </Feed>
   )
 })
+// Answered, then opened from its answer line: the long context shows whole, with no Show more.
 export const answeredLongContext = defineFixture({
   width: 340,
+  interact: async (frame) => {
+    frame.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')?.click()
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  },
   render: () => (
     <Feed>
       <Card event={ask('q1', LONG_CONTEXT)} waiting={false} answers={[answer]} />
