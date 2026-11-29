@@ -62,9 +62,14 @@ export type ServerTabIdOf = (key: string, desktopTabId: string) => string | null
 
 export function createServerViewReport(
   environmentId: string,
-  serverTabId: ServerTabIdOf,
-  /** The server's layout of a workspace, whose ids the view takes: a new one rebuilds the view. */
-  serverLayoutOf: (key: string) => unknown = () => undefined
+  {
+    serverTabId,
+    serverLayout: serverLayoutOf = () => undefined
+  }: {
+    serverTabId: ServerTabIdOf
+    /** The server's layout of a workspace, whose ids the view takes: a new one rebuilds the view. */
+    serverLayout?: (key: string) => unknown
+  }
 ): ServerViewReport {
   // The view names tabs as the frames drew them; the server knows them by its own ids.
   const serverIds = (key: string): SelectionIds => ({

@@ -14,9 +14,9 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
 describe('paired desktop view report', () => {
   it("names tabs and terminal panes by the server's ids, not the frames' drawn ids", () => {
     const terminal = toWebTerminalSurfaceTabId('server-terminal')
-    const report = createServerViewReport('env-1', (_key, desktopTabId) =>
-      desktopTabId === terminal ? 'server-tab' : null
-    )
+    const report = createServerViewReport('env-1', {
+      serverTabId: (_key, desktopTabId) => (desktopTabId === terminal ? 'server-tab' : null)
+    })
     report.update(
       {
         activeGroupIdByWorktree: { ws: 'group-1' },
@@ -50,7 +50,7 @@ describe('paired desktop view report', () => {
 
   it('resends a workspace whose pane focus changed, and nothing when only other records did', () => {
     calls.length = 0
-    const report = createServerViewReport('env-1', () => null)
+    const report = createServerViewReport('env-1', { serverTabId: () => null })
     const drawn = new Set(['ws'])
     const tabs = { ws: [{ id: 'tab' }] }
     const state = {
