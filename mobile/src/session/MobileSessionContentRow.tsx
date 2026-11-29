@@ -20,6 +20,8 @@ import {
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
 import { useMobileDictationLive } from '../dictation/use-mobile-dictation-live'
 import { useThemedStyles } from '../theme/themed-styles'
+import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
+import { createdSetupNeedsNewerHost } from '../new-workspace/creation/created-worktree-setup-review'
 import { ComposerUsageSheetHost } from '../composer-usage/ComposerUsageSheetHost'
 import {
   ComposerUsageClientContext,
@@ -67,7 +69,30 @@ export function MobileSessionContentRow({ controller }: { controller: MobileSess
       onLayout={handleSessionContentRowLayout}
     >
       <View ref={swipeOpensSidebar} style={styles.sessionContentMain}>
-        {createWarning ? (
+        {createWarning && createdSetupNeedsNewerHost(createWarning, t) ? (
+          <View style={[styles.createWarningNotice, sideStripMargin(strip.main)]}>
+            <View style={styles.createWarningNoticeRow}>
+              <HostUpdateNotice
+                variant="row"
+                feature={t(
+                  'session.contentRow.setupNeedsNewerOrca',
+                  'Setup was approved. Running it here needs a newer version.'
+                )}
+              />
+            </View>
+            <Pressable
+              style={({ pressed }) => [styles.createWarningDismiss, pressed && pressedStyle]}
+              onPress={() => setCreateWarningState(dismissMobileSessionCreateWarningState)}
+              accessibilityLabel={t(
+                'session.contentRow.dismissCreationWarning',
+                'Dismiss workspace creation warning'
+              )}
+              hitSlop={8}
+            >
+              <X size={16} color={colors.textMuted} strokeWidth={2.2} />
+            </Pressable>
+          </View>
+        ) : createWarning ? (
           <View style={[styles.createWarningBanner, sideStripMargin(strip.main)]}>
             <AlertTriangle size={16} color={colors.statusAmber} strokeWidth={2.2} />
             <Text style={styles.createWarningText}>{createWarning}</Text>

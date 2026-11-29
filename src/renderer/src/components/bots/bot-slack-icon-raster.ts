@@ -46,19 +46,24 @@ export async function drawBotSlackIcon(
   const canvas = document.createElement('canvas')
   canvas.width = BOT_AVATAR_SIZE
   canvas.height = BOT_AVATAR_SIZE
-  const context = canvas.getContext('2d')
-  if (!context) {
-    return null
+  try {
+    const context = canvas.getContext('2d')
+    if (!context) {
+      return null
+    }
+    context.imageSmoothingQuality = 'high'
+    context.drawImage(mascot, 0, 0, BOT_AVATAR_SIZE, BOT_AVATAR_SIZE)
+    if (worn && layer) {
+      const [x, y, width, height] = layer.at.map((v) => (v / TILE) * BOT_AVATAR_SIZE)
+      context.drawImage(worn, x, y, width, height)
+    }
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+    if (!blob) {
+      return null
+    }
+    return encodeBase64Bytes(new Uint8Array(await blob.arrayBuffer()))
+  } finally {
+    canvas.width = 0
+    canvas.height = 0
   }
-  context.imageSmoothingQuality = 'high'
-  context.drawImage(mascot, 0, 0, BOT_AVATAR_SIZE, BOT_AVATAR_SIZE)
-  if (worn && layer) {
-    const [x, y, width, height] = layer.at.map((v) => (v / TILE) * BOT_AVATAR_SIZE)
-    context.drawImage(worn, x, y, width, height)
-  }
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
-  if (!blob) {
-    return null
-  }
-  return encodeBase64Bytes(new Uint8Array(await blob.arrayBuffer()))
 }

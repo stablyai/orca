@@ -189,13 +189,24 @@
     ${endIf}
     ; The `orca` command's PATH entry (Settings → Command line) would otherwise outlive the app.
     !insertmacro ORCA_REMOVE_USER_PATH_ENTRY "$INSTDIR\resources\bin"
+    ; Remove relocated daemon-host mirrors only when no other install remains for this user.
+    ; Under per-machine ($installMode == "all"), switch to current so $LOCALAPPDATA resolves to
+    ; AppData\Local instead of C:\ProgramData.
+    ${if} $1 == "none"
+      ; Give the OS a moment to release the image lock before removing the tree.
+      Sleep 500
+      ${if} $installMode == "all"
+        SetShellVarContext current
+      ${endIf}
+      RMDir /r "$LOCALAPPDATA\Orca\daemon-host"
+      RMDir /r "$LOCALAPPDATA\Orca\daemon-host-profiles"
+      ${if} $installMode == "all"
+        SetShellVarContext all
+      ${endIf}
+    ${endIf}
     Pop $2
     Pop $1
     Pop $0
-    ; Give the OS a moment to release the image lock before removing the tree.
-    Sleep 500
-    RMDir /r "$LOCALAPPDATA\Orca\daemon-host"
-    RMDir /r "$LOCALAPPDATA\Orca\daemon-host-profiles"
   ${endIf}
   ; customInstall rewrites associations on every update, so remove them during uninstallOldVersion too.
   DeleteRegKey SHELL_CONTEXT "Software\Classes\${MARKDOWN_PROGID}"
