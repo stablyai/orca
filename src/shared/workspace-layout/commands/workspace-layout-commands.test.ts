@@ -441,4 +441,43 @@ describe('layout command effects', () => {
     expect(entities).toContain('/w/c.ts')
     expect(entities).not.toContain('/w/b.ts')
   })
+
+  it('refuses viewMode on non-terminal tabs with invalid_params and accepts it on terminal tabs', () => {
+    const { model, tabA, editor, ctx } = setup()
+    const withMore = build(
+      ctx,
+      [
+        {
+          type: 'openBrowserTab',
+          workspace: WS,
+          tabId: 'tab-browser',
+          browserTabId: 'browser-ws-1',
+          pageId: 'page-1'
+        },
+        {
+          type: 'openAgentSessionTab',
+          workspace: WS,
+          tabId: 'tab-chat',
+          sessionId: 'sess-1',
+          agent: 'claude'
+        }
+      ],
+      model
+    ).model
+    for (const tabId of [editor, 'tab-browser', 'tab-chat']) {
+      expect(
+        applyLayoutCommand(
+          withMore,
+          { type: 'setTabProps', workspace: WS, tabId, viewMode: 'chat', color: '#ef4444' },
+          ctx
+        )
+      ).toEqual({ ok: false, code: 'invalid_params' })
+    }
+    const terminalResult = applyLayoutCommand(
+      withMore,
+      { type: 'setTabProps', workspace: WS, tabId: tabA, viewMode: 'chat' },
+      ctx
+    )
+    expect(terminalResult.ok && terminalTab(terminalResult.model, tabA).viewMode).toBe('chat')
+  })
 })
