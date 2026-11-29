@@ -30,7 +30,8 @@ async function findExistingCheckoutsOnHost(
     target,
     'projectHostSetup.findExistingCheckouts',
     args,
-    { timeoutMs: 20_000 }
+    // The host's own budget: a 6 s root scan, 3 s of checkout checks, up to 30 s of remote probes.
+    { timeoutMs: 45_000 }
   )
   return result.suggestions
 }
