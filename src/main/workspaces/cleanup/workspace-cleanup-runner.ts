@@ -77,7 +77,7 @@ export class WorkspaceCleanupRunner {
 
   constructor(deps: WorkspaceCleanupRunnerDeps) {
     this.deps = deps
-    this.chatHistory = new ChatHistorySweepSchedule(deps.store)
+    this.chatHistory = new ChatHistorySweepSchedule(deps.store, this.abort.signal)
   }
 
   start(): void {

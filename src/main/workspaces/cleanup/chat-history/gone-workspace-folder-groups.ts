@@ -18,7 +18,8 @@ export type ChatHistorySweepResult = {
   failed: number
   freedBytes: number
   /** Chats left for a later sweep, neither deleted nor failed. */
-  skipped?: number
+  /** Chats left for a later try: an older Orca's copy of each is still being converted. */
+  skipped?: string[]
 }
 
 export type GoneFolderSweepScope = {
@@ -121,7 +122,7 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
     result.failed += removed.failed
     result.freedBytes += removed.freedBytes
     if (removed.skipped) {
-      result.skipped = (result.skipped ?? 0) + removed.skipped
+      result.skipped = [...(result.skipped ?? []), ...removed.skipped]
     }
   }
   return result

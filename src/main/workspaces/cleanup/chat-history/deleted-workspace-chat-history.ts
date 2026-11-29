@@ -158,7 +158,8 @@ export async function sweepDeletedWorkspaceChatHistory(
 /** The sweep against this host's real session history: AI Vault's listing and its validated delete. */
 export function deleteChatHistoryOfDeletedWorkspaces(
   store: RuntimeStore,
-  signal: AbortSignal
+  signal: AbortSignal,
+  onlyOrcaChats?: ReadonlySet<string>
 ): Promise<ChatHistorySweepParts> {
   // One fork index for the whole sweep, in its own worker: each gone folder's batch reuses it.
   const references = createCodexRolloutHistoryReferencesClient(signal)
@@ -198,9 +199,13 @@ export function deleteChatHistoryOfDeletedWorkspaces(
         freedBytes: swept.freedBytes + rollouts.freedBytes
       }
     },
-    listNativeChats: listHostNativeChats,
+    // A retry of chats left for later lists no transcripts and checks only those chats.
+    listNativeChats: onlyOrcaChats
+      ? () => listHostNativeChats().filter((chat) => onlyOrcaChats.has(chat.sessionId))
+      : listHostNativeChats,
     forgetNativeChats: forgetHostNativeChats,
-    isEnabled: () => store.getSettings().deleteAgentTranscriptsWithWorkspace === true,
+    isEnabled: () =>
+      !onlyOrcaChats && store.getSettings().deleteAgentTranscriptsWithWorkspace === true,
     isOrcaChatsEnabled: () => store.getSettings().deleteOrcaChatsWithWorkspace === true
   }).finally(async () => {
     await references.save()

@@ -5,6 +5,7 @@ import {
   capJournalToolOutput,
   withSavedCutOutput
 } from '../../../native-chat/agent-session-journal/journal-tool-output-cap'
+import { codexItemBody } from '../../structured/items/codex-structured-item-translation'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
 import { constrainSavedHistoryItem } from './codex-history-saved-constraints'
 import { retainedSize } from './codex-history-workspace'
@@ -78,4 +79,28 @@ it('holds the saved cut copy of a failed MCP call, whose output is its error', (
   const kept = constrainSavedHistoryItem(saved, failed)
   expect(kept?.error).toEqual({ message: head })
   expect(retainedSize(kept, saved)).toBeLessThan(4 * 1024)
+})
+
+it('holds the saved cut copy of a helper result, and rebuilds the saved output from it', () => {
+  const helperCall = (message: string): CodexThreadItem => ({
+    type: 'collabAgentToolCall',
+    id: 'cmd-1',
+    tool: 'wait',
+    status: 'completed',
+    prompt: null,
+    receiverThreadIds: ['helper-1'],
+    agentsStates: { 'helper-1': { status: 'completed', message } }
+  })
+  const rebuilt = codexItemBody(helperCall(whole))
+  if (rebuilt?.kind !== 'tool-call') {
+    throw new Error('helper call is not a tool call')
+  }
+  const saved = capJournalToolOutput(
+    { itemId: 'cmd-1', revision: 1, sequence: 1, observedAt: 0, body: rebuilt },
+    undefined
+  )
+  const kept = constrainSavedHistoryItem(saved, helperCall(whole))
+  expect(retainedSize(kept, saved)).toBeLessThan(4 * 1024)
+  const again = codexItemBody(kept!)
+  expect(again && withSavedCutOutput(again, saved)).toEqual(saved.body)
 })

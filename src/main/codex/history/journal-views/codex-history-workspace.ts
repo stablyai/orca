@@ -47,7 +47,12 @@ export function retainedSize(value: unknown, saved: AgentJournalRenderItem | nul
     if (entry === undefined) {
       return 0
     }
-    if (entry === borrowed && borrowed !== undefined) {
+    if (
+      borrowed !== undefined &&
+      (entry === borrowed ||
+        // A helper's message held as its part of the cut copy, which ends the saved text.
+        (typeof entry === 'string' && entry.length > 1024 && borrowed.endsWith(entry)))
+    ) {
       return 8
     }
     if (savedValues.has(entry)) {

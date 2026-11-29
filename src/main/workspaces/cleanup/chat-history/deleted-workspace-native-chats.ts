@@ -85,9 +85,8 @@ export async function forgetHostNativeChats(
       result.failed += 1
     }
     result.deleted += forgotten === true ? 1 : 0
-    // Left for a later sweep: an older Orca's copy of it is still being converted.
     if (forgotten === 'uncopied') {
-      result.skipped = (result.skipped ?? 0) + 1
+      ;(result.skipped ??= []).push(sessionId)
     }
   }
   return result

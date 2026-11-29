@@ -48,7 +48,7 @@ function bytesBucket(bytes: number): EventProps<'deleted_chats_discard'>['bytes_
 }
 
 export function reportDeletedChatsSweep(sweep: {
-  trigger: WorkspaceCleanupRunTrigger
+  trigger: WorkspaceCleanupRunTrigger | 'retry'
   orcaChatsOn: boolean
   transcriptsOn: boolean
   orcaChats: ChatHistorySweepResult
@@ -61,7 +61,7 @@ export function reportDeletedChatsSweep(sweep: {
     transcripts_on: sweep.transcriptsOn,
     orca_chats_bucket: countBucket(sweep.orcaChats.deleted),
     orca_failed_bucket: countBucket(sweep.orcaChats.failed),
-    orca_skipped_bucket: countBucket(sweep.orcaChats.skipped ?? 0),
+    orca_skipped_bucket: countBucket(sweep.orcaChats.skipped?.length ?? 0),
     transcripts_bucket: countBucket(sweep.transcripts.deleted),
     transcripts_failed_bucket: countBucket(sweep.transcripts.failed),
     elapsed_ms_bucket: durationBucket(sweep.elapsedMs)
