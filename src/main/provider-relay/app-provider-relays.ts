@@ -42,6 +42,7 @@ import {
   KeptProviderRelayUnreachableError,
   providerRelayRebinding
 } from './provider-relay-kept-rebind'
+import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 export { KeptProviderRelayEndedError, KeptProviderRelayUnreachableError }
 export { withProviderRelayRebind } from './provider-relay-kept-rebind'
 import type { ManagedProviderProcess } from '../provider-process/managed-provider-process'
@@ -178,7 +179,7 @@ async function reattachListed(launch: ProviderRelayLaunch): Promise<RelayedProvi
     return null
   }
   const { channel, info } = relay
-  let endedSince = false
+  let [endedSince, newerRefused] = [false, false]
   if (keptProviderRelayAttachable(info) && (await connected(channel.client))) {
     const child = relayedChild(channel, info.relayId, info.pid, launch, launch.passWhileHeld)
     const attach = await child.start(info.ackedSeq).catch(() => null)
@@ -211,6 +212,8 @@ async function reattachListed(launch: ProviderRelayLaunch): Promise<RelayedProvi
     }
     // Nothing takes this attach's held output: it goes, so the channel keeps none of it.
     channel.release(info.relayId)
+    // A newer Orca's daemon that lists the relay but won't attach it needs that Orca.
+    newerRefused = !endedSince && isNewerDaemonRelayClient(channel.client)
   }
   // A failed attach asks the run's daemon start again; only its word (or proof) ends the run.
   const verdict =
@@ -218,7 +221,7 @@ async function reattachListed(launch: ProviderRelayLaunch): Promise<RelayedProvi
       ? await providerRelayRunGate(launch.chatKey, 'unknown')
       : 'gone'
   if (verdict !== 'gone') {
-    throw new KeptProviderRelayUnreachableError(launch.chatKey)
+    throw new KeptProviderRelayUnreachableError(launch.chatKey, newerRefused && verdict === 'kept')
   }
   forgetKeptProviderRelay(launch.chatKey, relay)
   // A failed attach never drops unread output.
