@@ -2,7 +2,12 @@ import { unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { rolloutTwinPath } from '../rollouts/codex-rollout-compressed-twin'
 import { originalHoldsCopy } from './codex-account-copy-content'
-import { keptKey, readKeptCopies, writeKeptCopies } from './codex-account-copies-kept'
+import {
+  keptKey,
+  readKeptCopies,
+  writeKeptCopies,
+  type KeptCopies
+} from './codex-account-copies-kept'
 import { emptyTally, type CopiesTally, type KeptReason } from './codex-account-copies-tally'
 
 type PutBackReason = KeptReason | 'deferred'
@@ -35,6 +40,18 @@ export function putBack(
     } catch (error) {
       tally[busyOnWindows(error) ? 'open' : 'error'] += 1
     }
+  }
+}
+
+// Copies found to differ, noted once per home when its batches are done, not once per batch.
+const keptThisRun = new Map<string, KeptCopies>()
+
+/** Adds the home's newly differing copies to its kept-copies record, in one write. */
+export function saveKeptCopies(accountHome: string): void {
+  const noted = keptThisRun.get(accountHome)
+  keptThisRun.delete(accountHome)
+  if (noted) {
+    writeKeptCopies(accountHome, { ...readKeptCopies(accountHome), ...noted })
   }
 }
 
@@ -117,15 +134,13 @@ export function compareTrashedCopies(
     }
   }
   putBack(accountHome, back, tally)
-  if (differs.length > 0) {
-    const kept = readKeptCopies(accountHome)
-    for (const { copy, originalKey } of differs) {
-      const there = lstatOrNull(join(accountHome, ...copy.from.split('/')))
-      if (there) {
-        kept[copy.from] = keptKey(fileKey(there), copy.original, originalKey)
-      }
+  for (const { copy, originalKey } of differs) {
+    const there = lstatOrNull(join(accountHome, ...copy.from.split('/')))
+    if (there) {
+      const noted = keptThisRun.get(accountHome) ?? {}
+      noted[copy.from] = keptKey(fileKey(there), copy.original, originalKey)
+      keptThisRun.set(accountHome, noted)
     }
-    writeKeptCopies(accountHome, kept)
   }
   return { passed, tally, bytesRead: read.bytes }
 }

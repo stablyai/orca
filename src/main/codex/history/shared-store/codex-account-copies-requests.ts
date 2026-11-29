@@ -1,5 +1,9 @@
 import { listCodexAccountCopies } from './codex-account-copies'
-import { compareTrashedCopies, finishTrashedCopies } from './codex-account-copies-delete'
+import {
+  compareTrashedCopies,
+  finishTrashedCopies,
+  saveKeptCopies
+} from './codex-account-copies-delete'
 import { moveCopiesToTrash } from './codex-account-copies-trash'
 import { removeEmptiedCopyFolders } from './codex-account-copy-roots'
 import type {
@@ -32,6 +36,7 @@ export async function runCodexAccountCopiesRequest(
         tally: finishTrashedCopies(request.accountHome, request.remove, request.back)
       }
     case 'prune':
+      saveKeptCopies(request.accountHome)
       removeEmptiedCopyFolders(request.accountHome, request.storeHome)
       return { ok: true, op: 'prune' }
   }

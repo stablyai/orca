@@ -25,7 +25,7 @@ export type CodexAccountCopiesRequest =
   | { op: 'compare'; accountHome: string; copies: TrashedCopy[]; deadline: number }
   /** `remove`: compared copies the open and ACL checks cleared; `back`: the ones they didn't. */
   | { op: 'finish'; accountHome: string; remove: ComparedCopy[]; back: TrashedCopy[] }
-  /** Removes the folders this run emptied, once per home after its batches. */
+  /** Once per home after its batches: saves newly differing copies, removes emptied folders. */
   | { op: 'prune'; accountHome: string; storeHome: string }
 
 export type CodexAccountCopiesResponse =
