@@ -8699,6 +8699,16 @@
             "description": "配置相同的 Codex 聊天共用一个后台进程，而不是每个聊天各启动一个",
             "copy": "占用更少内存，新聊天启动更快。如果共享进程崩溃，它的所有聊天都会重新连接。仅对更改后在这台电脑上开始的聊天生效；远程主机和 WSL 主机仍为每个聊天使用一个进程",
             "toggleLabel": "切换共享 Codex 服务器"
+          },
+          "activityCenter": {
+            "title": "活动中心",
+            "description": "应用栏上的统一收件箱，汇集需要你关注的智能体和 bot",
+            "copy": "在应用栏中添加“活动”收件箱，汇集等待你处理的智能体、未读的完成通知和 bot 请求。需要启用应用栏",
+            "toggleLabel": "切换活动中心",
+            "confirmAppRailTitle": "要为活动中心开启应用栏吗？",
+            "confirmAppRailDescription": "活动中心位于应用栏上。开启它会同时开启“应用栏”实验性功能",
+            "confirmAppRailCancel": "取消",
+            "confirmAppRailConfirm": "同时开启"
           }
         },
         "FloatingWorkspacePane": {
@@ -10867,6 +10877,16 @@
               "description": "配置相同的 Codex 聊天共用一个后台进程，而不是每个聊天各启动一个",
               "codex": "codex",
               "memory": "内存"
+            },
+            "activityCenter": {
+              "title": "活动中心",
+              "description": "应用栏上的统一收件箱，汇集需要你关注的智能体和 bot",
+              "activity": "活动",
+              "activityCenter": "活动中心",
+              "inbox": "收件箱",
+              "notifications": "通知",
+              "agents": "智能体",
+              "bots": "bot"
             }
           }
         },
