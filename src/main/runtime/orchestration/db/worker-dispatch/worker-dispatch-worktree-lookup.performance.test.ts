@@ -1,4 +1,4 @@
-// Fleet-scale stall fix: workspaceMadeForWorker previously scanned all worker_dispatches rows with
+// Fleet-scale stall fix (#51980): workspaceMadeForWorker previously scanned all worker_dispatches rows with
 // json_valid/json_extract on the Electron main thread. Guards that both branches seek via index.
 import { afterEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
