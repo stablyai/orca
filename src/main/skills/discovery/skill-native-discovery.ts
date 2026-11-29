@@ -121,10 +121,11 @@ async function scanRoot(
       const directoryPath = dirname(skillFilePath)
       let read = summaryReads.get(canonicalSkillFilePath)
       if (!read) {
-        read = readSkillSummary(skillFilePath)
+        read = readSkillSummary(canonicalSkillFilePath)
         summaryReads.set(canonicalSkillFilePath, read)
       }
-      const summary = await read
+      // A failed shared read is no proof for this root: it reads through its own path.
+      const summary = (await read) ?? (await readSkillSummary(skillFilePath))
       if (!summary) {
         return null
       }

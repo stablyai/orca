@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -29,13 +29,24 @@ describe.skipIf(process.platform === 'win32')('WSL skill discovery script round-
       join(presentRoot, 'plan', 'SKILL.md'),
       '---\nname: planner\ndescription: Plan the work.\n---\n'
     )
-    const roots = [root('present', presentRoot), root('missing', join(base, 'absent'))]
+    // A second root linking the same library gets each file's text once and still parses it.
+    const linkedRoot = join(base, 'linked')
+    await symlink(presentRoot, linkedRoot)
+    const roots = [
+      root('present', presentRoot),
+      root('missing', join(base, 'absent')),
+      root('linked', linkedRoot)
+    ]
 
     const { stdout } = await run('bash', ['-c', buildWslSkillDiscoveryCommand(roots)], {
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024
     })
     const result = parseWslSkillDiscoveryOutput(stdout, roots, 42)
+    const reviewText = Buffer.from(
+      '---\nname: code-review\ndescription: Review code changes.\n---\n'
+    ).toString('base64')
+    expect(stdout.split(reviewText).length - 1).toBe(1)
 
     expect(result.skills.map((skill) => skill.name).sort()).toEqual(['code-review', 'planner'])
     expect(result.skills.map((skill) => skill.description).sort()).toEqual([
@@ -44,6 +55,7 @@ describe.skipIf(process.platform === 'win32')('WSL skill discovery script round-
     ])
     expect(result.sources.find((source) => source.id === 'present')?.exists).toBe(true)
     expect(result.sources.find((source) => source.id === 'missing')?.exists).toBe(false)
+    expect(result.sources.find((source) => source.id === 'linked')?.exists).toBe(true)
     for (const skill of result.skills) {
       expect(skill.skillFilePath.endsWith('/SKILL.md')).toBe(true)
       expect(skill.directoryPath).toBe(skill.skillFilePath.slice(0, -'/SKILL.md'.length))
