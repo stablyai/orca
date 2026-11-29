@@ -1,4 +1,4 @@
-// A frame that adds panes paints before the next frame applies, so a terminal's binding frame never delays its pane's first paint.
+// A frame that adds panes paints, and its terminal draws, before the next frame applies: a binding frame never delays the new pane.
 import type { AppState } from '@/store/types'
 import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 
@@ -17,7 +17,7 @@ export function panePaintGate(flushNow: () => void): {
         return
       }
       waiting = true
-      afterNextPaint(() => {
+      afterPaneFirstFrames(() => {
         waiting = false
         flushNow()
       })
@@ -43,10 +43,10 @@ function framesAddedPanes(before: Layouts, after: Layouts): boolean {
 }
 
 // A hidden window may never paint: the wait ends anyway.
-const PAINT_WAIT_MS = 50
+const PAINT_WAIT_MS = 100
 
-/** Runs `then` once the next paint is done, or at once in a window that cannot paint. */
-function afterNextPaint(then: () => void): void {
+/** Runs `then` once the pane's first two frames painted, or at once in a window that cannot paint. */
+function afterPaneFirstFrames(then: () => void): void {
   if (
     typeof requestAnimationFrame !== 'function' ||
     typeof document === 'undefined' ||
@@ -64,13 +64,16 @@ function afterNextPaint(then: () => void): void {
     }
   }
   const fallback = setTimeout(run, PAINT_WAIT_MS)
-  requestAnimationFrame(() => {
-    // A task posted from the animation frame runs after that frame paints.
-    const channel = new MessageChannel()
-    channel.port1.onmessage = () => {
-      channel.port1.close()
-      run()
-    }
-    channel.port2.postMessage(null)
-  })
+  // Two frames: the one that paints the pane, then the one its terminal draws its first rows in.
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      // A task posted from the animation frame runs after that frame paints.
+      const channel = new MessageChannel()
+      channel.port1.onmessage = () => {
+        channel.port1.close()
+        run()
+      }
+      channel.port2.postMessage(null)
+    })
+  )
 }
