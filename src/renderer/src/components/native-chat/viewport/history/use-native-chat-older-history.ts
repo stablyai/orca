@@ -1,7 +1,9 @@
 import {
   useCallback,
   useLayoutEffect,
+  useMemo,
   useRef,
+  useState,
   type RefObject,
   type Dispatch,
   type SetStateAction
@@ -72,7 +74,9 @@ export function useNativeChatOlderHistory({
   useLayoutEffect(() => {
     heldRef.current = read
   }, [read, olderHistoryGeneration])
-  return useCallback((): Promise<NativeChatOlderPageResult> => {
+  // Older pages that added rows, counted in the same batch as the read that applies each.
+  const [olderPages, setOlderPages] = useState(0)
+  const loadEarlier = useCallback((): Promise<NativeChatOlderPageResult> => {
     // A callback from before a trim, snapshot or rebind holds a base that has since moved.
     if (transcriptEpochRef.current !== olderHistoryGeneration) {
       return Promise.resolve('superseded')
@@ -90,7 +94,6 @@ export function useNativeChatOlderHistory({
     const nextLimit = nextNativeChatLimit(limitRef.current)
     const requestEpoch = transcriptEpochRef.current
     const lifecycleRevision = transcriptLifecycleControl.revision()
-    const loadedCount = read.messages.length
     const isCurrent = (): boolean =>
       latestEnabled.current &&
       latestSessionId.current === sessionId &&
@@ -109,13 +112,20 @@ export function useNativeChatOlderHistory({
             return 'failed'
           }
           limitRef.current = nextLimit
+          // Measured against the base this read replaces, so a response applied twice (a retained
+          // callback, a repeated read) grows it, and counts, once.
+          const held = heldRef.current
+          const grew = result.messages.length > (held.phase === 'ready' ? held.messages.length : 0)
           // Replace the ordered base tail to prepend history; preserve separate live appends.
           heldRef.current = { phase: 'ready', messages: result.messages }
           setRead(heldRef.current)
+          if (grew) {
+            setOlderPages((count) => count + 1)
+          }
           transcriptLifecycleControl.replaceFromPagination(result.lifecycle, lifecycleRevision)
           const more = hasMoreNativeChatHistory(result.messages.length, nextLimit)
           setHasMore(more)
-          return result.messages.length > loadedCount ? 'applied' : more ? 'unchanged' : 'exhausted'
+          return grew ? 'applied' : more ? 'unchanged' : 'exhausted'
         })
 
     // Reads one page strictly before the oldest held row, so cost stays flat with depth.
@@ -148,6 +158,9 @@ export function useNativeChatOlderHistory({
           // A rewrite racing this page is corrected by the replacement frame that follows it.
           heldRef.current = { phase: 'ready', messages: [...page, ...held.messages] }
           setRead(heldRef.current)
+          if (page.length > 0) {
+            setOlderPages((count) => count + 1)
+          }
           limitRef.current = Math.max(limitRef.current, held.messages.length + page.length)
           const more = result.hasMore ?? page.length >= NATIVE_CHAT_PAGE
           setHasMore(more)
@@ -196,4 +209,5 @@ export function useNativeChatOlderHistory({
     setRead,
     setHasMore
   ])
+  return useMemo(() => ({ loadEarlier, olderPages }), [loadEarlier, olderPages])
 }

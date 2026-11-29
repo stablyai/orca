@@ -3,7 +3,7 @@ import {
   nativeChatMarkdownImageSources,
   nativeChatVisualMarkdownImageSources
 } from '../../markdown/native-chat-markdown-image-sources'
-import { useContext, useMemo, useState } from 'react'
+import { useContext, useLayoutEffect, useMemo, useState } from 'react'
 import {
   nativeChatLiveLine,
   type NativeChatLiveLine
@@ -22,6 +22,12 @@ import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-
 import { nativeChatUsageLimitNoticeDraws } from './native-chat-usage-limit-notice-row'
 import { useNativeChatOrcaStopView } from '../../messages/notices/native-chat-orca-stop-context'
 import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-chat-usage-limit-dock-state'
+import { openNativeChatExpandedKeys } from '../../messages/disclosure/native-chat-expanded-keys'
+import {
+  NO_HEAD_TRACK,
+  nativeChatHeadTrackStep,
+  type NativeChatHeadTrack
+} from './native-chat-head-track'
 import {
   NO_LEAVING_TURNS,
   useNativeChatQuietTurnLeave
@@ -36,8 +42,16 @@ export function useNativeChatTranscriptSlots({
   line,
   structureMessages,
   agentName,
+  openTurns,
+  paging,
   ...input
 }: Omit<NativeChatTranscriptSlotsInput, 'liveReasoningId' | 'workers' | 'usageLimitNoticeDraws'> & {
+  /** Opens turns in the reader's expanded turns, under their cap: turns an older page would have
+   *  folded while the reader was looking at their work. */
+  openTurns: (turnKeys: ReadonlySet<string>) => void
+  /** Whose transcript this is and its older-history generation (either changing starts over),
+   *  and how many older-history pages (including the mount prefetch) added rows. */
+  paging?: { transcript: string; generation: number; pages: number }
   /** `messages` as of their last change other than a streaming reply's text, row for row. */
   structureMessages?: readonly NativeChatMessage[]
   agentName?: string
@@ -182,6 +196,15 @@ export function useNativeChatTranscriptSlots({
   const [leavingTurnKeys, setLeavingTurnKeys] = useState(NO_LEAVING_TURNS)
   // Built from the saved rows, so a live window that only grows a reply rebuilds no structure.
   const saved = structureRows
+  const [head, setHead] = useState<NativeChatHeadTrack>(NO_HEAD_TRACK)
+  // A held turn draws as the reader's own expanded turn (under the same cap) until theirs hold it.
+  const drawnExpandedTurnKeys = useMemo(
+    () =>
+      head.held.size === 0
+        ? expandedTurnKeys
+        : openNativeChatExpandedKeys(expandedTurnKeys, head.held),
+    [expandedTurnKeys, head.held]
+  )
   const buildInput = useMemo(
     () => ({
       imageSources,
@@ -193,7 +216,7 @@ export function useNativeChatTranscriptSlots({
       turnStatuses,
       turnDiffs,
       openedPullRequests,
-      expandedTurnKeys,
+      expandedTurnKeys: drawnExpandedTurnKeys,
       isWorking,
       lifecycleWorking,
       subagentHeads,
@@ -209,7 +232,7 @@ export function useNativeChatTranscriptSlots({
       leavingTurnKeys,
       usageLimitNoticeDraws,
       workers,
-      expandedTurnKeys,
+      drawnExpandedTurnKeys,
       imageSources,
       forkOffer,
       isWorking,
@@ -231,6 +254,19 @@ export function useNativeChatTranscriptSlots({
     () => streamedTranscript(buildInput, saved, messages),
     [streamedTranscript, buildInput, saved, messages]
   )
+  // Only an applied older page can hold a turn; anything else keeps the window the next page
+  // lands on current. Stored during render, so the page's own commit draws the held turn.
+  const nextHead = nativeChatHeadTrackStep(head, {
+    transcript: paging?.transcript,
+    generation: paging?.generation,
+    pages: paging?.pages ?? 0,
+    input: { ...buildInput, messages, expandedTurnKeys },
+    structure: saved,
+    slots
+  })
+  if (nextHead !== head) {
+    setHead(nextHead)
+  }
   useNativeChatQuietTurnLeave({
     quietTurnKeys,
     liveTurnKey,
@@ -238,5 +274,10 @@ export function useNativeChatTranscriptSlots({
     leaving: leavingTurnKeys,
     setLeaving: setLeavingTurnKeys
   })
+  useLayoutEffect(() => {
+    if (head.held.size > 0) {
+      openTurns(head.held)
+    }
+  }, [head.held, openTurns])
   return { slots, forkPoint, liveLine }
 }

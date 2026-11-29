@@ -32,7 +32,8 @@ export function createStructuredAgentSessionReadSnapshotStore({
     snapshot = next
     emit()
   }
-  const apply = (action: StructuredAgentSessionAction): void => {
+  /** `olderPage`: one the reader paged in, counted in the same snapshot when it added items. */
+  const publish = (action: StructuredAgentSessionAction, olderPage: boolean): void => {
     const state = reduceStructuredAgentSession(snapshot.state, action, Date.now())
     if (
       state.submissions !== snapshot.state.submissions ||
@@ -46,8 +47,9 @@ export function createStructuredAgentSessionReadSnapshotStore({
       (action.type === 'event' &&
         action.event.type !== 'end' &&
         !(action.event.type === 'batch' && action.event.hasNewer))
+    const paged = olderPage && state.items.length > snapshot.state.items.length ? 1 : 0
     if (state !== snapshot.state || current !== snapshot.current) {
-      setSnapshot({ ...snapshot, state, current })
+      setSnapshot({ ...snapshot, state, current, olderPages: (snapshot.olderPages ?? 0) + paged })
     }
   }
   const markStale = (): void => {
@@ -88,7 +90,9 @@ export function createStructuredAgentSessionReadSnapshotStore({
   return {
     getSnapshot: () => snapshot,
     setSnapshot,
-    apply,
+    apply: (action: StructuredAgentSessionAction): void => publish(action, false),
+    /** Applies an older page the reader asked for. */
+    applyOlderPage: (action: StructuredAgentSessionAction): void => publish(action, true),
     markStale,
     setProviderSession,
     invalidateOlderPages,
