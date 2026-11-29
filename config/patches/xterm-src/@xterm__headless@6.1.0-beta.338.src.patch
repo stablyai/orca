@@ -1,3 +1,20 @@
+diff --git a/src/common/buffer/Buffer.ts b/src/common/buffer/Buffer.ts
+index b3ad14ee041fac933a7f90bf66fe7985eef4beed..80699cbe254eef12987035541511d9b3bceb7182 100644
+--- a/src/common/buffer/Buffer.ts
++++ b/src/common/buffer/Buffer.ts
+@@ -270,6 +270,12 @@ export class Buffer extends Disposable implements IBuffer {
+           dirtyMemoryLines += +this.lines.get(i)!.resize(newCols, nullCell);
+         }
+       }
++
++      // Orca: re-compact scrollback lines after reflow/resize so unpacked or sliced
++      // lines do not retain full-width backing arrays.
++      for (let i = 0; i < this.ybase; i++) {
++        (this.lines.get(i) as BufferLine | undefined)?.compact();
++      }
+     }
+ 
+     this._cols = newCols;
 diff --git a/src/common/buffer/BufferLine.ts b/src/common/buffer/BufferLine.ts
 index d21032f31175f9f6d738b5724e4365e85a2e2a54..f159ad493223df63851ef1f6ff18fcee5a1b69df 100644
 --- a/src/common/buffer/BufferLine.ts

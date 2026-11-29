@@ -2142,7 +2142,7 @@ index b37c1550887d467d8af0c46da96defa296ede197..9569755e6d6b112c4403f424b5d2f394
    }
  }
 diff --git a/src/common/buffer/Buffer.ts b/src/common/buffer/Buffer.ts
-index b3ad14ee041fac933a7f90bf66fe7985eef4beed..a0a645c42b3c8a08a699b32a46def5ed50478aad 100644
+index b3ad14ee041fac933a7f90bf66fe7985eef4beed..3e1b4e3f83231d810d633d3bd9991185da52568a 100644
 --- a/src/common/buffer/Buffer.ts
 +++ b/src/common/buffer/Buffer.ts
 @@ -170,9 +170,9 @@ export class Buffer extends Disposable implements IBuffer {
@@ -2157,6 +2157,19 @@ index b3ad14ee041fac933a7f90bf66fe7985eef4beed..a0a645c42b3c8a08a699b32a46def5ed
        this.lines.maxLength = newMaxLength;
      }
  
+@@ -270,6 +270,12 @@ export class Buffer extends Disposable implements IBuffer {
+           dirtyMemoryLines += +this.lines.get(i)!.resize(newCols, nullCell);
+         }
+       }
++
++      // Orca: re-compact scrollback lines after reflow/resize so unpacked or sliced
++      // lines do not retain full-width backing arrays.
++      for (let i = 0; i < this.ybase; i++) {
++        (this.lines.get(i) as BufferLine | undefined)?.compact();
++      }
+     }
+ 
+     this._cols = newCols;
 diff --git a/src/common/buffer/BufferLine.ts b/src/common/buffer/BufferLine.ts
 index d21032f31175f9f6d738b5724e4365e85a2e2a54..f159ad493223df63851ef1f6ff18fcee5a1b69df 100644
 --- a/src/common/buffer/BufferLine.ts
