@@ -25,6 +25,26 @@ type UsageApiKeyCredentialsConfig<S extends { apiKeyConfigured: boolean }> = {
   onMutationFailed: (action: UsageApiKeyMutation, error: Error) => void
 }
 
+type UsageApiKeyMutationResult<S> = { ok: true; status: S } | { ok: false; error: Error }
+
+// Kept out of the hook so the React compiler can compile the hook around the try/catch.
+async function runUsageApiKeyMutation<S extends { apiKeyConfigured: boolean }>(
+  config: Pick<UsageApiKeyCredentialsConfig<S>, 'call' | 'isStatus' | 'hostCannotStoreMessage'>,
+  owner: RuntimeClientTarget,
+  action: UsageApiKeyMutation,
+  value: string
+): Promise<UsageApiKeyMutationResult<S>> {
+  try {
+    const next = await config.call(owner, action, value)
+    if (!config.isStatus(next)) {
+      throw new Error(config.hostCannotStoreMessage)
+    }
+    return { ok: true, status: next }
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error : new Error(String(error)) }
+  }
+}
+
 /** One API key credential on the selected host; key the caller by owner so switching hosts resets drafts. */
 export function useUsageApiKeyCredentials<S extends { apiKeyConfigured: boolean }>({
   owner,
@@ -90,24 +110,25 @@ export function useUsageApiKeyCredentials<S extends { apiKeyConfigured: boolean 
     readGeneration.current += 1
     mutationPending.current = true
     setBusy(true)
-    try {
-      const next = await call(owner, action, action === 'saveApiKey' ? draft.trim() : '')
-      if (!isStatus(next)) {
-        throw new Error(hostCannotStoreMessage)
-      }
-      setStatus(next)
+    const result = await runUsageApiKeyMutation(
+      { call, isStatus, hostCannotStoreMessage },
+      owner,
+      action,
+      action === 'saveApiKey' ? draft.trim() : ''
+    )
+    mutationPending.current = false
+    setBusy(false)
+    if (result.ok) {
+      setStatus(result.status)
       setDraft('')
       recordFeatureInteraction('usage-tracking')
       onMutated?.(action)
-    } catch (error) {
-      if (error instanceof UsageCredentialsHostOutdatedError) {
-        setAccess('outdated')
-      }
-      onMutationFailed(action, error instanceof Error ? error : new Error(String(error)))
-    } finally {
-      mutationPending.current = false
-      setBusy(false)
+      return
     }
+    if (result.error instanceof UsageCredentialsHostOutdatedError) {
+      setAccess('outdated')
+    }
+    onMutationFailed(action, result.error)
   }
 
   return {
