@@ -90,9 +90,9 @@ export function useNewWorkspaceRepositories(args: {
   // Opened for one host's folder: every picker offers only that host, whose store holds the folder.
   const repos = useMemo(() => {
     // Hidden projects drop out as on desktop, except the one this form was opened for or just added.
-    const eligible = pickerRepos(
-      getNewWorkspaceDialogEligibleRepos(allRepos),
-      initialRepoId ?? admittedId
+    const candidates = getNewWorkspaceDialogEligibleRepos(allRepos)
+    const eligible = candidates.filter(
+      (repo) => repo.id === admittedId || pickerRepos([repo], initialRepoId).length > 0
     )
     return initialRepoHost
       ? eligible.filter((repo) => getRepoExecutionHostId(repo) === initialRepoHost)

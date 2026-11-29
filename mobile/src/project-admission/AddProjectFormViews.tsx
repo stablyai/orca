@@ -10,6 +10,7 @@ import { MobileStateView } from '../components/feedback/MobileStateView'
 import { ListGroup, ListRow } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { hostHomeRelativePath } from '../host-folders/host-folder-paths'
+import { joinHostBrowsePath } from '../../../src/shared/file-access/host-browse-paths'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsNote } from '../settings/settings-screen-frame'
 import { spacing, typography } from '../theme/mobile-theme'
@@ -58,6 +59,11 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
   const shown = (path: string) => hostHomeRelativePath(path, home)
   const elapsed = useElapsed(job.status === 'cloning' ? job.startedAt : null)
   const free = check?.status === 'checked' && check.check.status === 'free'
+  // Where the clone lands, spelled as the computer spells paths.
+  const clonePath =
+    form.into && check?.status === 'checked' && flow.hostPlaces
+      ? joinHostBrowsePath(form.into, check.check.folderName, flow.hostPlaces.pathFlavor)
+      : null
   if (job.status === 'cloning' || job.status === 'lost') {
     return (
       <>
@@ -181,15 +187,15 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
         <SettingsNote error>{flow.placesError}</SettingsNote>
       ) : check?.status === 'error' ? (
         <SettingsNote error>{check.error}</SettingsNote>
-      ) : check?.status === 'checked' && check.check.status === 'taken' && form.path ? (
+      ) : check?.status === 'checked' && check.check.status === 'taken' && clonePath ? (
         <SettingsNote error>
           {t('projectAdmission.cloneTargetTaken', '{{path}} already exists. Change the name.', {
-            path: shown(form.path)
+            path: shown(clonePath)
           })}
         </SettingsNote>
-      ) : form.path ? (
+      ) : clonePath ? (
         <SettingsNote>
-          {t('projectAdmission.clonesTo', 'Clones to {{path}}', { path: shown(form.path) })}
+          {t('projectAdmission.clonesTo', 'Clones to {{path}}', { path: shown(clonePath) })}
         </SettingsNote>
       ) : null}
     </>
@@ -204,6 +210,10 @@ export function NewRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; subti
   const form = flow.createForm
   const home = flow.hostPlaces?.home ?? null
   const ready = form.name.trim() !== '' && form.parent !== null
+  const createPath =
+    form.parent && form.name.trim() && flow.hostPlaces
+      ? joinHostBrowsePath(form.parent, form.name.trim(), flow.hostPlaces.pathFlavor)
+      : null
   return (
     <>
       <SheetHeader
@@ -250,10 +260,10 @@ export function NewRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; subti
         <SettingsNote error>{flow.placesError}</SettingsNote>
       ) : form.error ? (
         <SettingsNote error>{form.error}</SettingsNote>
-      ) : form.path ? (
+      ) : createPath ? (
         <SettingsNote>
           {t('projectAdmission.createsWithGit', 'Creates {{path}} with Git.', {
-            path: hostHomeRelativePath(form.path, home)
+            path: hostHomeRelativePath(createPath, home)
           })}
         </SettingsNote>
       ) : null}

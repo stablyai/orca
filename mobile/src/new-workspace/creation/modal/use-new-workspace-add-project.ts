@@ -77,7 +77,10 @@ export function useNewWorkspaceAddProject(args: {
   const flow = useAddProjectFlow({
     hosts,
     onAdded: (repo, host, _tag, current) => {
-      admitRepo(repo, host.executionHost)
+      // A clone that lands after another add opened doesn't take the pick from what the user chose since.
+      if (current) {
+        admitRepo(repo, host.executionHost)
+      }
       // The host list's projects; a relayed server's list has no change signal to reread it.
       if (hostId) {
         void queryClient.invalidateQueries({ queryKey: ['orca', hostId, 'repo.list'] })

@@ -155,3 +155,8 @@ export async function readHostPlaces(host: { client: RpcClient }): Promise<HostP
   ])
   return { home: home.resolvedPath, pathFlavor: home.pathFlavor, defaultParent }
 }
+
+/** The host's own words for a refused add, clone or create. */
+export function admissionErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}

@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { joinHostBrowsePath } from '../../../src/shared/file-access/host-browse-paths'
 import type { MobileWorkspaceRepo } from '../new-workspace/creation/forms/new-worktree-modal-types'
 import type { HostFolder } from '../host-folders/HostFolderBrowserPage'
 import {
   addHostProject,
-  readHostPlaces,
+  admissionErrorMessage,
   type CloneTarget,
-  type HostPlaces,
   cloneHostProject,
   createHostProject
 } from './project-admission-operations'
@@ -14,14 +12,11 @@ import type { AddProjectPage, CloneJob, HostPath } from './add-project-flow-type
 import type { ProjectAdmissionHost } from './use-project-admission-hosts'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { useCloneTargetCheck } from './use-clone-target-check'
+import { useHostPlaces } from './use-host-places'
 
 // Read when Clone is pressed, never during render.
 function cloneStartTime(): number {
   return Date.now()
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 export function useAddProjectFlow<Tag = undefined>(args: {
@@ -57,6 +52,8 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   const [start, setStart] = useState<AddProjectPage>('choose')
   // Counts openings, so a clone left running knows whether the sheets showing are still its own.
   const opening = useRef(0)
+  // The item a failed clone was started for, so Retry continues that one.
+  const failedCloneTag = useRef<Tag | undefined>(undefined)
   const [tag, setTag] = useState<Tag | undefined>(undefined)
   const [hostKey, setHostKey] = useState<string | null>(null)
   // A chosen computer that drops out leaves none chosen: never quietly another, with its paths.
@@ -68,9 +65,6 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     picked && host && picked.hostKey === host.key ? picked.path : null
 
   // Read once per computer for this flow; at most one entry per computer it offers.
-  const [places, setPlaces] = useState<ReadonlyMap<string, HostPlaces>>(() => new Map())
-  const hostPlaces = host ? (places.get(host.key) ?? null) : null
-  const [placesError, setPlacesError] = useState<string | null>(null)
 
   const [adding, setAdding] = useState(false)
   const [addError, setAddError] = useState<string | null>(null)
@@ -96,9 +90,9 @@ export function useAddProjectFlow<Tag = undefined>(args: {
 
   function open(way: AddProjectPage, options: { cloneUrl?: string; tag?: Tag } = {}): void {
     opening.current += 1
-    // A computer that dropped out while chosen isn't kept into a new opening.
-    if (hostKey !== null && !hosts.some((candidate) => candidate.key === hostKey)) {
-      setHostKey(null)
+    // The computer is fixed for the opening (one that dropped out isn't kept): it never shifts under a view.
+    if (hostKey === null || !hosts.some((candidate) => candidate.key === hostKey)) {
+      setHostKey(hosts[0]?.key ?? null)
     }
     setStart(way)
     setTag(options.tag)
@@ -139,22 +133,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     }
   }
 
-  // Each host's home and default parent, read once a Clone or New repository sheet needs them.
-  const needsPlaces = page === 'clone' || page === 'create'
-  useEffect(() => {
-    if (!needsPlaces || !host || places.has(host.key)) {
-      return
-    }
-    let live = true
-    setPlacesError(null)
-    readHostPlaces(host).then(
-      (read) => live && setPlaces((known) => new Map(known).set(host.key, read)),
-      (error: unknown) => live && setPlacesError(messageOf(error))
-    )
-    return () => {
-      live = false
-    }
-  }, [host, needsPlaces, places])
+  const { hostPlaces, placesError } = useHostPlaces(host, page === 'clone' || page === 'create')
 
   const into = onHost(cloneInto) ?? hostPlaces?.defaultParent ?? null
   const parent = onHost(createIn) ?? hostPlaces?.defaultParent ?? null
@@ -176,6 +155,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     }
     setAdding(true)
     setAddError(null)
+    const startedIn = opening.current
     try {
       // The button said which: a Git checkout, or a plain folder (no worktrees or source control).
       const repo = await addHostProject(
@@ -183,10 +163,9 @@ export function useAddProjectFlow<Tag = undefined>(args: {
         folder.path,
         folder.isGitRepo ? 'git' : 'folder'
       )
-      close()
-      onAddedRef.current(repo, host, tag, true)
+      landed(repo, host, tag, startedIn)
     } catch (error) {
-      setAddError(messageOf(error))
+      setAddError(admissionErrorMessage(error))
     } finally {
       setAdding(false)
     }
@@ -212,12 +191,35 @@ export function useAddProjectFlow<Tag = undefined>(args: {
 
   async function retryClone(): Promise<void> {
     if (cloneJob.status === 'failed') {
-      await runClone(cloneJob.retry.host, cloneJob.name, cloneJob.retry.target)
+      await runClone(
+        cloneJob.retry.host,
+        cloneJob.name,
+        cloneJob.retry.target,
+        failedCloneTag.current
+      )
     }
   }
 
-  async function runClone(cloneHost: ProjectAdmissionHost, name: string, target: CloneTarget) {
-    const cloneTag = tag
+  /** Added: close the views only if this opening still owns them, and hand the project to the opener. */
+  function landed(
+    repo: MobileWorkspaceRepo,
+    on: ProjectAdmissionHost,
+    landedTag: Tag | undefined,
+    startedIn: number
+  ) {
+    const current = startedIn === opening.current
+    if (current) {
+      close()
+    }
+    onAddedRef.current(repo, on, landedTag, current)
+  }
+
+  async function runClone(
+    cloneHost: ProjectAdmissionHost,
+    name: string,
+    target: CloneTarget,
+    cloneTag: Tag | undefined = tag
+  ) {
     const startedIn = opening.current
     setCloneJob({ status: 'cloning', name, startedAt: cloneStartTime() })
     try {
@@ -225,17 +227,19 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       setCloneJob({ status: 'idle' })
       setUrl('')
       setCloneName('')
-      const current = startedIn === opening.current
-      if (current) {
-        close()
-      }
-      onAddedRef.current(repo, cloneHost, cloneTag, current)
+      landed(repo, cloneHost, cloneTag, startedIn)
     } catch (error) {
+      failedCloneTag.current = cloneTag
       // Git may still be writing there, so Retry would only find the folder taken.
       setCloneJob(
         isRpcDeliveryUnknown(error)
           ? { status: 'lost', name }
-          : { status: 'failed', name, error: messageOf(error), retry: { host: cloneHost, target } }
+          : {
+              status: 'failed',
+              name,
+              error: admissionErrorMessage(error),
+              retry: { host: cloneHost, target }
+            }
       )
     }
   }
@@ -247,13 +251,13 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     }
     setCreating(true)
     setCreateError(null)
+    const startedIn = opening.current
     try {
       const repo = await createHostProject(host.client, parent, name)
       setCreateName('')
-      close()
-      onAddedRef.current(repo, host, tag, true)
+      landed(repo, host, tag, startedIn)
     } catch (error) {
-      setCreateError(messageOf(error))
+      setCreateError(admissionErrorMessage(error))
     } finally {
       setCreating(false)
     }
@@ -279,16 +283,8 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     }
     setHostKey(key)
     setAddError(null)
+    leaveSettledClone()
   }
-
-  const clonePath =
-    into && cloneCheck?.status === 'checked' && hostPlaces
-      ? joinHostBrowsePath(into, cloneCheck.check.folderName, hostPlaces.pathFlavor)
-      : null
-  const createPath =
-    parent && createName.trim() && hostPlaces
-      ? joinHostBrowsePath(parent, createName.trim(), hostPlaces.pathFlavor)
-      : null
 
   /** Out of the flow from any sheet, as Back from the first one is. */
   function exit(): void {
@@ -324,7 +320,6 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       },
       into,
       check: cloneCheck,
-      path: clonePath,
       job: cloneJob,
       clone,
       retry: retryClone
@@ -336,7 +331,6 @@ export function useAddProjectFlow<Tag = undefined>(args: {
         setCreateError(null)
       },
       parent,
-      path: createPath,
       creating,
       error: createError,
       create

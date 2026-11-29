@@ -13,6 +13,7 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { getRuntimePathBasename } from '../../../src/shared/file-access/cross-platform-path'
 import { readHostDirectory, type HostDirectory } from './host-directory-read'
+import { useBackClaim } from '../navigation/use-back-claim'
 import {
   hostChildPath,
   hostHomeRelativePath,
@@ -112,6 +113,15 @@ export function HostFolderBrowserPage(props: {
       props.onBack()
     }
   }
+  // Android Back walks folder history as the header does; at the first folder the owner's Back takes over.
+  useBackClaim(
+    stack.length > 1
+      ? () => {
+          back()
+          return true
+        }
+      : null
+  )
   // `replace` starts the stack over at `path`, so going up never piles listings behind it.
   const open = async (path: string, rowKey: string, mode: 'push' | 'replace' = 'push') => {
     if (!client || !current || busy) {
