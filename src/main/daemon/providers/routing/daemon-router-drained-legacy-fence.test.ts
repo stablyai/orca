@@ -10,7 +10,10 @@ import { DaemonPtyRouter } from './daemon-pty-router'
 function fakeAdapter(protocolVersion: number, overrides: Record<string, unknown> = {}) {
   const adapter = {
     protocolVersion,
-    spawn: vi.fn(async () => ({ id: 'restored', exitedBeforeSpawnReply: false })),
+    spawn: vi.fn(async (opts: { sessionId?: string }) => ({
+      id: opts.sessionId ?? 'fresh',
+      exitedBeforeSpawnReply: false
+    })),
     probePtyLiveness: vi.fn(async () => false),
     listProcesses: vi.fn(async () => []),
     listSessionsAndRelays: vi.fn(async () => ({ sessions: [], liveRelays: 0 })),
@@ -51,6 +54,7 @@ describe('a reattach during a legacy daemon retirement decision', () => {
         deciding = true
         return decision.promise
       }),
+      pendingIdleRetirement: vi.fn(() => (deciding && !retired ? decision.promise : null)),
       probePtyLiveness: vi.fn((): Promise<boolean> =>
         deciding ? closing() : Promise.resolve(false)
       ),
@@ -64,14 +68,15 @@ describe('a reattach during a legacy daemon retirement decision', () => {
     const reattach = router
       .spawn({ sessionId: 'restored', cwd: '/tmp', cols: 80, rows: 24 })
       .finally(() => (settled = true))
-    await Promise.resolve()
+    // A new terminal never waits for the decision.
+    await router.spawn({ sessionId: 'new-1', isNewSession: true, cwd: '/tmp', cols: 80, rows: 24 })
+    expect(current.spawn).toHaveBeenCalledTimes(1)
     expect(settled).toBe(false)
-    expect(current.spawn).not.toHaveBeenCalled()
 
     retired = true
     decision.resolve({ state: 'retiring' })
     await expect(reattach).resolves.toMatchObject({ id: 'restored' })
-    expect(current.spawn).toHaveBeenCalledTimes(1)
+    expect(current.spawn).toHaveBeenCalledTimes(2)
     expect(legacy.probePtyLiveness).not.toHaveBeenCalledWith('restored')
     expect(router.getLegacyAdapters()).toEqual([])
     router.dispose()

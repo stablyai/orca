@@ -1,4 +1,5 @@
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import type { DaemonPtyAdapterSubscriptionFanout } from './daemon-pty-adapter-subscription-fanout'
 import type { DaemonRouterRetirement } from './daemon-router-retirement'
@@ -22,8 +23,6 @@ export class DaemonDrainedLegacyRetirement {
   private readonly relayMonitored = new Set<DaemonPtyAdapter>()
   private readonly relayRecheckTimers = new Map<DaemonPtyAdapter, ReturnType<typeof setTimeout>>()
   private readonly relayRecheckDelays = new Map<DaemonPtyAdapter, number>()
-  /** Retirement decisions in flight; a reattach waits them out instead of probing a closing daemon. */
-  private readonly decisions = new Map<DaemonPtyAdapter, Promise<unknown>>()
   private disposed = false
 
   constructor(
@@ -48,21 +47,26 @@ export class DaemonDrainedLegacyRetirement {
   }
 
   /**
-   * Before a spawn that may reach a legacy daemon: waits out any retirement decision in flight, then
-   * returns the legacy daemons it may find its session on (one that accepted retirement owns none).
+   * Before a spawn: a reattach with no route yet, which may probe legacy daemons for its owner, waits
+   * out their retirement decisions in flight. Returns the legacy daemons it may find its session on
+   * (one that accepted retirement owns none).
    */
-  async legacyForSpawn(sessionId: string | undefined): Promise<DaemonPtyAdapter[]> {
-    if (
-      sessionId !== undefined &&
-      this.decisions.size > 0 &&
-      this.sessionAdapters.get(sessionId) !== this.current
-    ) {
+  async legacyForSpawn(
+    opts: Pick<PtySpawnOptions, 'sessionId' | 'isNewSession'>
+  ): Promise<DaemonPtyAdapter[]> {
+    const pending =
+      opts.sessionId === undefined ||
+      opts.isNewSession === true ||
+      this.sessionAdapters.has(opts.sessionId)
+        ? []
+        : this.legacy.flatMap((adapter) => adapter.pendingIdleRetirement?.() ?? [])
+    if (pending.length > 0) {
       let timer: ReturnType<typeof setTimeout> | undefined
       const bound = new Promise<void>((resolve) => {
         timer = setTimeout(resolve, DECISION_FENCE_MAX_MS)
         timer.unref?.()
       })
-      await Promise.race([Promise.allSettled(this.decisions.values()), bound])
+      await Promise.race([Promise.allSettled(pending), bound])
       clearTimeout(timer)
     }
     return this.legacy.filter((adapter) => adapter.hasRetiredForIdle?.() !== true)
@@ -227,10 +231,8 @@ export class DaemonDrainedLegacyRetirement {
         return
       }
       // Server-side shutdownIfIdle atomically re-verifies 0 PTYs, 0 relays, 0 in-flight spawns, and 1 client.
-      // Recorded in the same turn as the spawnInFlight check above, so a later spawn sees it.
-      const decision = adapter.requestIdleRetirement()
-      this.decisions.set(adapter, decision)
-      const result = await decision
+      // The adapter records it in this same turn, so a spawn that starts after the check above sees it.
+      const result = await adapter.requestIdleRetirement()
       if (result.state !== 'retiring') {
         return
       }
@@ -246,7 +248,6 @@ export class DaemonDrainedLegacyRetirement {
     } catch {
       // Transient IPC/probe errors must never break routing or disconnect a potentially live daemon.
     } finally {
-      this.decisions.delete(adapter)
       this.inFlight.delete(adapter)
       if (!retired) {
         this.maybeRescheduleRelayRecheck(adapter)

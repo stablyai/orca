@@ -94,7 +94,7 @@ export class DaemonPtyRouter implements IPtyProvider {
     // Retirement census must account for spawns that have not published their sessions yet.
     this.retirement.spawnInFlight++
     try {
-      const legacy = await this.drainedLegacy.legacyForSpawn(opts.sessionId)
+      const legacy = await this.drainedLegacy.legacyForSpawn(opts)
       if (opts.attachOnly && opts.sessionId) {
         return await this.ownerResolver.spawnAttachOnly({ ...opts, sessionId: opts.sessionId })
       }

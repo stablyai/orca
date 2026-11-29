@@ -154,6 +154,11 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     }
   }
 
+  /** The retirement decision in flight, if any; every router holding this adapter sees it. */
+  pendingIdleRetirement(): Promise<DaemonIdleRetirementResult> | null {
+    return this.idleRetirementPromise
+  }
+
   /** True once this daemon accepted idle retirement: it is leaving and never serves again. */
   hasRetiredForIdle(): boolean {
     return this.idleRetirementState === 'retiring'
