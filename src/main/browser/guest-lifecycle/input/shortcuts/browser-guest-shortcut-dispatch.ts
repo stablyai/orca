@@ -5,7 +5,7 @@ import {
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import { hasModifier } from '../../../../../shared/keybindings/parser'
 import type { KeybindingOverrides } from '../../../../../shared/keybindings/types'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/constants'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import type { BrowserPageZoomDirection } from '../../../../../shared/browser/site-settings/browser-page-zoom'
 import type { BrowserFindTarget } from '../../../../../shared/browser/guest-lifecycle/browser-find-source'
 import type { BrowserPageTabShortcut } from '../../../../../shared/browser/guest-lifecycle/browser-page-command-target'
@@ -29,6 +29,8 @@ export type GuestShortcutForwardContext = {
   shouldForwardDictationShortcut?: ShouldForwardDictationShortcut
   isMobileEmulatorEnabled?: IsMobileEmulatorEnabled
   getKeybindings?: () => KeybindingOverrides | undefined
+  /** Read per key; absent = the floating chords stay with the page. */
+  getFloatingWorkspaceShortcutsActive?: () => boolean
   resolveWorktreeId?: (browserTabId: string) => string | null
   resolveWorkspaceId?: (browserTabId: string) => string | null
   forwardBrowserPageZoom: (event: Electron.Event, direction: BrowserPageZoomDirection) => void
@@ -41,7 +43,9 @@ export function forwardGuestShortcutInput(
   ctx: GuestShortcutForwardContext,
   event: Electron.Event,
   input: GuestShortcutInput,
-  action = resolveWindowShortcutAction(input, process.platform, ctx.getKeybindings?.())
+  action = resolveWindowShortcutAction(input, process.platform, ctx.getKeybindings?.(), {
+    floatingWorkspaceShortcutsActive: ctx.getFloatingWorkspaceShortcutsActive?.() === true
+  })
 ): boolean {
   const {
     browserTabId,

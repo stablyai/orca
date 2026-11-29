@@ -36,7 +36,7 @@
 
 Следите за агентами и направляйте их работу с телефона — получайте уведомления о завершении задач и отправляйте дополнительные указания откуда угодно.
 
-[App Store для iOS](https://apps.apple.com/us/app/orca-ide/id6766130217) · [APK для Android](https://orca.dev/download/android) · [Документация →](https://orca.dev/docs/mobile)
+[App Store для iOS](https://apps.apple.com/us/app/orca-ide/id6766130217) · [Google Play](https://play.google.com/store/apps/details?id=dev.orca.app) · [APK для Android](https://orca.dev/download/android) · [Документация →](https://orca.dev/docs/mobile)
 
 </td>
 <td width="50%">
@@ -185,7 +185,7 @@
   <a href="https://mimo.xiaomi.com/coder"><kbd><img src="https://www.google.com/s2/favicons?domain=mimo.xiaomi.com&sz=64" alt="Логотип MiMo Code" width="16" valign="middle" /> MiMo Code</kbd></a> &nbsp;
   <a href="https://ampcode.com/manual#install"><kbd><img src="https://www.google.com/s2/favicons?domain=ampcode.com&sz=64" alt="Логотип Amp" width="16" valign="middle" /> Amp</kbd></a> &nbsp;
   <a href="https://openclaude.gitlawb.com/"><kbd><img src="../../resources/openclaude-logo.png" alt="Логотип OpenClaude" width="16" valign="middle" /> OpenClaude</kbd></a> &nbsp;
-  <a href="https://antigravity.google/docs/cli-overview"><kbd><img src="https://www.google.com/s2/favicons?domain=antigravity.google&sz=64" alt="Логотип Antigravity" width="16" valign="middle" /> Antigravity</kbd></a> &nbsp;
+  <a href="https://antigravity.google/docs/getting-started?tab=cli"><kbd><img src="https://www.google.com/s2/favicons?domain=antigravity.google&sz=64" alt="Логотип Antigravity" width="16" valign="middle" /> Antigravity</kbd></a> &nbsp;
   <a href="https://pi.dev"><kbd><img src="https://pi.dev/favicon.svg" alt="Логотип Pi" width="16" valign="middle" /> Pi</kbd></a> &nbsp;
   <a href="https://omp.sh"><kbd><img src="https://omp.sh/favicon.svg" alt="Логотип oh-my-pi" width="16" valign="middle" /> oh-my-pi</kbd></a> &nbsp;
   <a href="https://hermes-agent.nousresearch.com/docs/"><kbd><img src="https://www.google.com/s2/favicons?domain=nousresearch.com&sz=64" alt="Логотип Hermes Agent" width="16" valign="middle" /> Hermes Agent</kbd></a> &nbsp;
@@ -237,7 +237,7 @@ yay -S stably-orca-bin
 Подключите его к настольному приложению, чтобы следить за агентами и направлять их работу с телефона.
 
 - **iOS:** [Скачать в App Store](https://apps.apple.com/us/app/orca-ide/id6766130217)
-- **Android:** [Скачать APK](https://orca.dev/download/android) · [Руководство по установке](https://orca.dev/docs/android-apk)
+- **Android:** [Google Play](https://play.google.com/store/apps/details?id=dev.orca.app) · [Скачать APK](https://orca.dev/download/android) · [Руководство по установке](https://orca.dev/docs/android-apk)
 
 ---
 

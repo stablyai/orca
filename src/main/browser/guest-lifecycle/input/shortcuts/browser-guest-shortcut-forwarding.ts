@@ -24,54 +24,66 @@ import {
 
 // Focused guest key events do not reach renderer shortcut handlers.
 export function setupGuestShortcutForwarding(args: {
-  browserTabId: string
+  /** A function for a guest that acts for whichever page it sits beside (extension side panels). */
+  browserTabId: string | (() => string | null)
   guest: Electron.WebContents
   resolveRenderer: ResolveRenderer
   isLocalRenderer?: (renderer: Electron.WebContents) => boolean
   shouldForwardDictationShortcut?: ShouldForwardDictationShortcut
   isMobileEmulatorEnabled?: IsMobileEmulatorEnabled
   getKeybindings?: () => KeybindingOverrides | undefined
+  getFloatingWorkspaceShortcutsActive?: () => boolean
   resolveWorktreeId?: (browserTabId: string) => string | null
   resolveWorkspaceId?: (browserTabId: string) => string | null
   /** False for plugin frames (see GuestShortcutForwardContext). */
   browserPage?: boolean
 }): () => void {
   const {
-    browserTabId,
+    browserTabId: browserTabIdSource,
     guest,
     resolveRenderer,
     isLocalRenderer,
     shouldForwardDictationShortcut,
     isMobileEmulatorEnabled,
     getKeybindings,
+    getFloatingWorkspaceShortcutsActive,
     resolveWorktreeId,
     resolveWorkspaceId,
     browserPage
   } = args
+  const floatingWorkspaceShortcutsActive = (): boolean =>
+    getFloatingWorkspaceShortcutsActive?.() === true
   let ctrlTabSwitching = false
   const doubleTapDetector = new ModifierDoubleTapDetector()
   const resetDoubleTapDetector = (): void => doubleTapDetector.reset()
 
-  const forwardBrowserPageZoom = (
-    event: Electron.Event,
-    direction: BrowserPageZoomDirection
-  ): void => {
-    event.preventDefault()
-    const renderer = resolveRenderer(browserTabId)
-    renderer?.send('ui:zoomBrowserPage', { browserPageId: browserTabId, direction })
-  }
-
-  const forwardContext: GuestShortcutForwardContext = {
+  const makeForwardContext = (browserTabId: string): GuestShortcutForwardContext => ({
     browserTabId,
     resolveRenderer,
     isLocalRenderer,
     shouldForwardDictationShortcut,
     isMobileEmulatorEnabled,
     getKeybindings,
+    getFloatingWorkspaceShortcutsActive,
     resolveWorktreeId,
     resolveWorkspaceId,
-    forwardBrowserPageZoom,
+    forwardBrowserPageZoom: (event: Electron.Event, direction: BrowserPageZoomDirection) => {
+      event.preventDefault()
+      resolveRenderer(browserTabId)?.send('ui:zoomBrowserPage', {
+        browserPageId: browserTabId,
+        direction
+      })
+    },
     browserPage
+  })
+  const fixedContext =
+    typeof browserTabIdSource === 'string' ? makeForwardContext(browserTabIdSource) : null
+  const currentContext = (): GuestShortcutForwardContext | null => {
+    if (fixedContext) {
+      return fixedContext
+    }
+    const browserTabId = typeof browserTabIdSource === 'function' ? browserTabIdSource() : null
+    return browserTabId ? makeForwardContext(browserTabId) : null
   }
 
   const handler = (event: Electron.Event, input: Electron.Input): void => {
@@ -79,6 +91,11 @@ export function setupGuestShortcutForwarding(args: {
     if (isAgentInjectingInput(guest)) {
       return
     }
+    const forwardContext = currentContext()
+    if (!forwardContext) {
+      return
+    }
+    const { browserTabId } = forwardContext
     const keybindings = getKeybindings?.()
     if (
       input.type === 'keyDown' &&
@@ -122,7 +139,8 @@ export function setupGuestShortcutForwarding(args: {
           event,
           doubleTapInput,
           resolveWindowShortcutAction(doubleTapInput, process.platform, keybindings, {
-            context: 'app'
+            context: 'app',
+            floatingWorkspaceShortcutsActive: floatingWorkspaceShortcutsActive()
           })
         )
         return
@@ -133,7 +151,9 @@ export function setupGuestShortcutForwarding(args: {
       return
     }
     // Resolve Alt+Arrow history shortcuts before dispatch applies its chord gate.
-    const action = resolveWindowShortcutAction(input, process.platform, keybindings)
+    const action = resolveWindowShortcutAction(input, process.platform, keybindings, {
+      floatingWorkspaceShortcutsActive: floatingWorkspaceShortcutsActive()
+    })
     forwardGuestShortcutInput(forwardContext, event, input, action)
   }
 
@@ -152,7 +172,7 @@ export function setupGuestShortcutForwarding(args: {
     if (!nativeZoomCommandMatchesKeybindings(zoomDirection, process.platform, getKeybindings?.())) {
       return
     }
-    forwardBrowserPageZoom(event, zoomDirection)
+    currentContext()?.forwardBrowserPageZoom(event, zoomDirection)
   }
 
   guest.on('before-input-event', handler)
