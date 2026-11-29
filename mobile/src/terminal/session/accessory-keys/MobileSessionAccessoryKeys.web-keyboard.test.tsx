@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
 import { NO_STICKY_MODIFIERS } from '../../key-input/terminal-sticky-modifiers'
+import { createTerminalAccessoryRepeatController } from '../../key-input/terminal-accessory-repeat'
 import { MobileSessionAccessoryKeys } from './MobileSessionAccessoryKeys'
 
 // The page build's react-native; untyped here, so loaded by name.
@@ -49,20 +50,27 @@ afterEach(() => {
   container?.remove()
   root = null
   container = null
+  vi.useRealTimers()
 })
 
 // Each write the terminal would receive. Like the real press, a hold sends at once and then repeats,
-// and a tap after a hold on the same press sends nothing.
-function renderBar(variant: 'phoneBar' | 'row' = 'phoneBar') {
+// and a tap after a hold on the same press sends nothing. With `repeating`, a hold runs the real
+// repeat timer until the bar stops or cancels it.
+function renderBar(variant: 'phoneBar' | 'row' = 'phoneBar', { repeating = false } = {}) {
   const sent: string[] = []
+  const repeat = createTerminalAccessoryRepeatController<{ bytes: string }>()
+  const send = async ({ bytes }: { bytes: string }) => {
+    sent.push(bytes)
+    return true
+  }
   const fields: KeyRowFields = {
     customKeys: [],
     setDeleteKeyTarget: vi.fn<KeyRowFields['setDeleteKeyTarget']>(),
     canPaste: true,
     canSend: true,
     handleAccessoryKey: vi.fn<KeyRowFields['handleAccessoryKey']>(),
-    stopAccessoryRepeat: vi.fn<KeyRowFields['stopAccessoryRepeat']>(),
-    cancelAccessoryRepeat: vi.fn<KeyRowFields['cancelAccessoryRepeat']>(),
+    stopAccessoryRepeat: vi.fn<KeyRowFields['stopAccessoryRepeat']>(() => repeat.stop()),
+    cancelAccessoryRepeat: vi.fn<KeyRowFields['cancelAccessoryRepeat']>(() => repeat.cancel()),
     prepareAccessoryPress: vi.fn<KeyRowFields['prepareAccessoryPress']>((input) => {
       let held = false
       return {
@@ -73,9 +81,13 @@ function renderBar(variant: 'phoneBar' | 'row' = 'phoneBar') {
           sent.push(input.bytes)
           return true
         },
-        hold: () => {
+        hold: (firstRepeatDelayMs) => {
           held = true
-          sent.push(input.bytes)
+          if (repeating) {
+            repeat.start(input, send, firstRepeatDelayMs)
+          } else {
+            sent.push(input.bytes)
+          }
         }
       }
     }),
@@ -108,7 +120,7 @@ function renderBar(variant: 'phoneBar' | 'row' = 'phoneBar') {
       })
     )
   })
-  return { sent }
+  return { sent, stopAccessoryRepeat: fields.stopAccessoryRepeat }
 }
 
 function key(label: string): HTMLElement {
@@ -261,4 +273,144 @@ it('keeps every bar key named for assistive tech', () => {
   ]) {
     expect(key(label)).toBeTruthy()
   }
+})
+
+// A held key's repeats while time passes; each repeat's send settles before the next is timed.
+async function holdFor(ms: number) {
+  for (let elapsed = 0; elapsed < ms; elapsed += 50) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50)
+    })
+  }
+}
+
+function keyDown(target: HTMLElement, key: ' ' | 'Enter') {
+  act(() => {
+    target.focus()
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+  })
+}
+
+function outsideField(): HTMLInputElement {
+  const field = document.createElement('input')
+  document.body.append(field)
+  return field
+}
+
+it('repeats a key held with Space until its release on the key', async () => {
+  vi.useFakeTimers()
+  const { sent } = renderBar('phoneBar', { repeating: true })
+  const backspace = key('Backspace')
+  keyDown(backspace, ' ')
+  await holdFor(1000)
+  const whileHeld = sent.length
+  expect(whileHeld).toBeGreaterThan(5)
+  act(() => {
+    backspace.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true }))
+    keyboardClick(backspace)
+  })
+  await holdFor(1000)
+  expect(sent).toHaveLength(whileHeld)
+})
+
+it.each(HELD_KEYS)(
+  'stops repeating %s when focus moves off it before Space comes up',
+  async (label) => {
+    vi.useFakeTimers()
+    const { sent } = renderBar('phoneBar', { repeating: true })
+    const field = outsideField()
+    keyDown(key(label), ' ')
+    await holdFor(100)
+    act(() => {
+      field.focus()
+    })
+    act(() => {
+      field.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true }))
+    })
+    const atRelease = sent.length
+    await holdFor(2000)
+    expect(sent).toHaveLength(atRelease)
+    field.remove()
+  }
+)
+
+it('stops a Space hold whose release comes up outside the key', async () => {
+  vi.useFakeTimers()
+  const { sent } = renderBar('phoneBar', { repeating: true })
+  keyDown(key('Backspace'), ' ')
+  await holdFor(100)
+  act(() => {
+    document.body.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true }))
+  })
+  const atRelease = sent.length
+  await holdFor(2000)
+  expect(sent).toHaveLength(atRelease)
+})
+
+it.each([' ', 'Enter'] as const)(
+  'stops a keyboard hold (%j) when the window loses focus, release unseen',
+  async (pressed) => {
+    vi.useFakeTimers()
+    const { sent } = renderBar('phoneBar', { repeating: true })
+    keyDown(key('Backspace'), pressed)
+    await holdFor(100)
+    act(() => {
+      window.dispatchEvent(new Event('blur'))
+    })
+    const atBlur = sent.length
+    await holdFor(2000)
+    expect(sent).toHaveLength(atBlur)
+  }
+)
+
+it('stops a tablet row Enter hold when the window loses focus', async () => {
+  vi.useFakeTimers()
+  const { sent } = renderBar('row', { repeating: true })
+  keyDown(key('Backspace'), 'Enter')
+  await holdFor(600)
+  expect(sent.length).toBeGreaterThan(1)
+  act(() => {
+    window.dispatchEvent(new Event('blur'))
+  })
+  const atBlur = sent.length
+  await holdFor(2000)
+  expect(sent).toHaveLength(atBlur)
+})
+
+it('sends a key once again for a Space press after a hold lost its release', async () => {
+  vi.useFakeTimers()
+  const { sent } = renderBar('phoneBar', { repeating: true })
+  const backspace = key('Backspace')
+  const field = outsideField()
+  keyDown(backspace, ' ')
+  act(() => {
+    field.focus()
+    field.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true }))
+  })
+  await holdFor(1000)
+  sent.length = 0
+  act(() => {
+    backspace.focus()
+    backspace.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }))
+  })
+  act(() => {
+    backspace.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true }))
+    keyboardClick(backspace)
+  })
+  await holdFor(1000)
+  expect(sent).toEqual(['\x7f'])
+  field.remove()
+})
+
+it('leaves nothing listening for a release once a keyboard hold ends', async () => {
+  vi.useFakeTimers()
+  const { stopAccessoryRepeat } = renderBar('phoneBar', { repeating: true })
+  pressSpaceKey(key('Backspace'))
+  await holdFor(100)
+  const stops = vi.mocked(stopAccessoryRepeat).mock.calls.length
+  act(() => {
+    window.dispatchEvent(new Event('blur'))
+    document.body.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true }))
+  })
+  expect(vi.mocked(stopAccessoryRepeat).mock.calls.length).toBe(stops)
 })
