@@ -8,7 +8,7 @@ const OUTFITS = join(__dirname, '../bot-mascots/outfits')
 
 type OutfitSheetFile = {
   sheet?: number[]
-  layers?: Record<string, { rect?: number[]; faceRect?: number[]; at?: number[] }>
+  layers?: Record<string, { rect?: number[]; faceRect?: number[]; at?: number[]; face?: string }>
 }
 
 // A picture draws one sprite by scaling the whole sheet down, which blends each sprite's edge with what
@@ -75,7 +75,7 @@ describe('outfit art', () => {
         )
         for (const [index, { id, rect }] of sprites.entries()) {
           const [x, y, w, h] = rect
-          if (x < 0 || y < 0 || x + w > width || y + h > height) {
+          if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > width || y + h > height) {
             wrong.push(`${size}/${outfit}/${id} leaves the sheet`)
           }
           for (const other of sprites.slice(index + 1)) {
@@ -93,5 +93,25 @@ describe('outfit art', () => {
       }
     }
     expect(wrong).toEqual([])
+  })
+
+  it('has the redrawn mascot at both sizes wherever an outfit changes the face', () => {
+    const missing: string[] = []
+    for (const outfit of BOT_AVATAR_OUTFITS) {
+      const small = art(`${outfit}.json`)
+      const large = art(`large/${outfit}.json`)
+      for (const [id, layer] of Object.entries(small.layers ?? {})) {
+        if (!layer.face) {
+          continue
+        }
+        if (layer.faceRect?.length !== 4) {
+          missing.push(`${outfit}/${id} small`)
+        }
+        if (large.layers?.[id]?.faceRect?.length !== 4) {
+          missing.push(`${outfit}/${id} large`)
+        }
+      }
+    }
+    expect(missing).toEqual([])
   })
 })
