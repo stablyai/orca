@@ -1,5 +1,7 @@
 // A calm one-line row of a bot's right panel: its state as the leading icon, then its name. Details sit in
 // a hover card beside the panel, which keyboard focus opens too, and in the row's accessible description.
+// Its actions stay in the Tab order after the name and say whose they are; a focused row that leaves hands
+// focus to its place.
 import { Fragment, useId, useRef } from 'react'
 import { CircleAlert, CircleX, MoreHorizontal, Pause } from 'lucide-react'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
@@ -22,7 +24,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { upcomingAt, upcomingShort } from './bot-upcoming-copy'
-import { BOT_ITEM_ROW_HOVER_ACTIONS } from './items/bot-item-row-hover-actions'
+import { BotRowNameId, useRowActionName } from './bot-row-action-name'
+import { isRowMenuKey, openRowMenuFromKeyboard } from './bot-row-keyboard-menu'
+import { BOT_ITEM_ROW_TABBABLE_ACTIONS } from './items/bot-item-row-hover-actions'
+import { useBotPanelRowLeaveFocus } from './use-bot-panel-row-leave-focus'
 import { useBotRowCardPlacement } from './use-bot-row-card-placement'
 
 type BotRowHoverCardProps = {
@@ -108,7 +113,8 @@ export function BotPanelRow({
   next = null,
   actions,
   actionsShown = false,
-  contextMenu
+  contextMenu,
+  leaveFocusOwned = false
 }: {
   /** Names the row for focus that moves to it after another leaves. */
   rowKey?: string
@@ -131,9 +137,13 @@ export function BotPanelRow({
   next?: { at: number; now: number } | null
   /** Its right-click menu; none without. */
   contextMenu?: readonly BotRowMenuItem[]
+  /** True while another owner places focus when it leaves, such as a pending delete; the row only steps
+   *  in if focus is still lost a frame later. */
+  leaveFocusOwned?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const descriptionId = useId()
+  const nameId = useId()
   const label = [
     title,
     state,
@@ -143,12 +153,13 @@ export function BotPanelRow({
   ]
     .filter(Boolean)
     .join(', ')
+  const rowRef = useBotPanelRowLeaveFocus(rowKey, leaveFocusOwned)
   const keyboardTitle = useRef<HTMLButtonElement | null>(null)
   const restoreOnEscape = useRef(false)
   const hasContextMenu = Boolean(contextMenu?.length)
   const canOpenContextMenu = contextMenu?.some((item) => !item.disabled)
   const openKeyboardMenu = (event: React.KeyboardEvent<HTMLButtonElement>): void => {
-    if (event.key !== 'F10' || !event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) {
+    if (!isRowMenuKey(event)) {
       return
     }
     event.preventDefault()
@@ -156,19 +167,8 @@ export function BotPanelRow({
       return
     }
     const titleButton = event.currentTarget
-    const anchor = titleButton.closest('[data-bot-panel-row]') ?? titleButton
-    const { left, bottom } = anchor.getBoundingClientRect()
     keyboardTitle.current = titleButton
-    // Use the existing Radix trigger so keyboard and pointer share menu ownership and positioning.
-    titleButton.dispatchEvent(
-      new MouseEvent('contextmenu', {
-        bubbles: true,
-        cancelable: true,
-        button: 2,
-        clientX: left,
-        clientY: bottom
-      })
-    )
+    openRowMenuFromKeyboard(titleButton, titleButton.closest('[data-bot-panel-row]') ?? titleButton)
   }
   const closeContextMenu = (event: Event): void => {
     const titleButton = keyboardTitle.current
@@ -185,6 +185,7 @@ export function BotPanelRow({
   }
   const row = (
     <div
+      ref={rowRef}
       data-bot-panel-row={rowKey}
       className={cn(
         'group/item relative flex min-w-0 items-center gap-2 rounded-sm px-2 py-1 hover:bg-accent has-[:focus-visible]:bg-accent has-[[data-state=open]]:bg-accent',
@@ -203,7 +204,7 @@ export function BotPanelRow({
           aria-label={label === title ? undefined : label}
           aria-describedby={card ? descriptionId : undefined}
           aria-disabled={onOpen ? undefined : true}
-          aria-keyshortcuts={canOpenContextMenu ? 'Shift+F10' : undefined}
+          aria-keyshortcuts={canOpenContextMenu ? 'Shift+F10 ContextMenu' : undefined}
           data-bot-row-open={onOpen ? '' : undefined}
           className={cn(
             'min-w-0 flex-1 truncate rounded-sm text-left text-[13px] leading-5 focus-visible:outline-none',
@@ -237,15 +238,20 @@ export function BotPanelRow({
         </span>
       ) : null}
       {actions ? (
-        <span
-          className={cn(
-            BOT_ITEM_ROW_HOVER_ACTIONS,
-            'gap-0.5 has-[[data-state=open]]:flex',
-            actionsShown && 'flex'
-          )}
-        >
-          {actions}
-        </span>
+        <>
+          <span id={nameId} hidden>
+            {title}
+          </span>
+          <span
+            className={cn(
+              BOT_ITEM_ROW_TABBABLE_ACTIONS,
+              'gap-0.5',
+              actionsShown && 'pointer-events-auto opacity-100'
+            )}
+          >
+            <BotRowNameId value={nameId}>{actions}</BotRowNameId>
+          </span>
+        </>
       ) : null}
     </div>
   )
@@ -344,6 +350,7 @@ export function BotRowIconButton({
   onClick: () => void
   children: React.ReactNode
 }): React.JSX.Element {
+  const name = useRowActionName(label)
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -351,10 +358,12 @@ export function BotRowIconButton({
           variant="ghost"
           size="icon-xs"
           aria-label={label}
+          aria-labelledby={name.labelledBy}
           disabled={disabled}
           onClick={onClick}
         >
           {children}
+          {name.labelNode}
         </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom" sideOffset={4}>
@@ -379,11 +388,14 @@ export function BotRowMoreMenu({
   groups: readonly (readonly BotRowMenuItem[])[]
 }): React.JSX.Element {
   const t = useTranslate()
+  const label = t('bots.items.row.more', 'More')
+  const name = useRowActionName(label)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-xs" aria-label={t('bots.items.row.more', 'More')}>
+        <Button variant="ghost" size="icon-xs" aria-label={label} aria-labelledby={name.labelledBy}>
           <MoreHorizontal className="size-3.5" />
+          {name.labelNode}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">

@@ -140,7 +140,10 @@ export function NeedRow({
           <span className="min-w-0 flex-1">{body}</span>
         )}
       </BotRowHoverCard>
+      {/* All the hover card says, for focus that doesn't open it: a named action leaves out the title. */}
       <span id={descriptionId} hidden>
+        {action?.named ? `${title}. ` : null}
+        {host}
         {facts}
       </span>
       {action || skip ? (

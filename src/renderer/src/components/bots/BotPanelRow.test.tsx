@@ -1,0 +1,335 @@
+// @vitest-environment happy-dom
+import { act } from 'react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import { Pause } from 'lucide-react'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { BotPanelSection } from './BotPanelSection'
+import { BotPanelRow, BotRowIconButton, BotRowMoreMenu } from './BotPanelRow'
+import { BotPanelRowLeaveAction } from './use-bot-panel-row-leave-focus'
+
+afterEach(cleanup)
+
+const wait = (ms: number): Promise<void> =>
+  act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)))
+
+const openCard = (): Element | null =>
+  document.querySelector('[data-slot="hover-card-content"][data-state="open"]')
+
+function Row({
+  name,
+  pauseDisabled = false,
+  leaveFocusOwned
+}: {
+  name: string
+  pauseDisabled?: boolean
+  leaveFocusOwned?: boolean
+}): React.JSX.Element {
+  return (
+    <BotPanelRow
+      rowKey={name}
+      icon={null}
+      title={name}
+      card={{ state: null, facts: [{ text: `${name} runs daily` }] }}
+      onOpen={vi.fn()}
+      leaveFocusOwned={leaveFocusOwned}
+      contextMenu={[{ icon: null, label: `Delete ${name}`, onSelect: vi.fn() }]}
+      actions={
+        <>
+          <BotRowIconButton label="Pause" disabled={pauseDisabled} onClick={vi.fn()}>
+            <Pause />
+          </BotRowIconButton>
+          <BotRowMoreMenu
+            groups={[[{ icon: null, label: `Run ${name} now`, onSelect: vi.fn() }]]}
+          />
+        </>
+      }
+    />
+  )
+}
+
+function List({
+  rows,
+  pendingDelete = null,
+  section = true,
+  leaveAction = null
+}: {
+  rows: readonly { key: string; name: string }[]
+  pendingDelete?: string | null
+  section?: boolean
+  leaveAction?: (() => boolean) | null
+}): React.JSX.Element {
+  return (
+    <TooltipProvider>
+      <div data-bot-items-scroller="" data-bot-home-panel="" tabIndex={-1}>
+        <button type="button" data-bot-panel-gear="">
+          Settings
+        </button>
+        {section ? (
+          <BotPanelRowLeaveAction value={leaveAction}>
+            <BotPanelSection title="Automations" fold={{ open: true, onOpenChange: vi.fn() }}>
+              {rows.map((row) => (
+                <Row key={row.key} name={row.name} leaveFocusOwned={row.name === pendingDelete} />
+              ))}
+            </BotPanelSection>
+          </BotPanelRowLeaveAction>
+        ) : null}
+      </div>
+      <button type="button">Outside</button>
+    </TooltipProvider>
+  )
+}
+
+const rowsOf = (...names: string[]) => names.map((name) => ({ key: name, name }))
+const title = (name: string): HTMLElement => screen.getByRole('button', { name })
+
+it('does not open the row card when code moves focus to the title', async () => {
+  render(<List rows={rowsOf('Digest')} />)
+  act(() => title('Digest').focus())
+  await wait(500)
+  expect(openCard()).toBeNull()
+})
+
+it('opens the row card when keyboard navigation focuses the title', async () => {
+  render(<List rows={rowsOf('Digest')} />)
+  act(() => {
+    fireEvent.keyDown(document.body, { key: 'Tab' })
+    title('Digest').focus()
+  })
+  await wait(500)
+  expect(openCard()?.textContent).toContain('Digest runs daily')
+})
+
+it.each([
+  ['a modified key', () => fireEvent.keyDown(document.body, { key: 'Tab', ctrlKey: true })],
+  [
+    'a key then a press',
+    () => {
+      fireEvent.keyDown(document.body, { key: 'ArrowDown' })
+      fireEvent.pointerDown(document.body)
+    }
+  ]
+])('does not count focus after %s as keyboard navigation', async (_name, before) => {
+  render(<List rows={rowsOf('Digest')} />)
+  act(() => {
+    before()
+    title('Digest').focus()
+  })
+  await wait(500)
+  expect(openCard()).toBeNull()
+})
+
+it('keeps the row actions laid out so Tab can move from the title to them', () => {
+  render(<List rows={rowsOf('Digest')} />)
+  // Named for their row, since they are in the accessibility tree while hidden too.
+  const pause = screen.getByRole('button', { name: 'Pause Digest' })
+  const more = screen.getByRole('button', { name: 'More Digest' })
+  // `hidden` is display:none, which makes them unfocusable the moment the title blurs.
+  expect(pause.closest('.hidden')).toBeNull()
+  expect(more.closest('.hidden')).toBeNull()
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-bot-panel-row] button')]
+  expect(buttons).toEqual([title('Digest'), pause, more])
+})
+
+it('skips a disabled Pause but keeps More in the Tab order', () => {
+  render(
+    <TooltipProvider>
+      <section>
+        <Row name="Digest" pauseDisabled />
+      </section>
+    </TooltipProvider>
+  )
+  expect((screen.getByRole('button', { name: 'Pause Digest' }) as HTMLButtonElement).disabled).toBe(
+    true
+  )
+  expect(screen.getByRole('button', { name: 'More Digest' }).tabIndex).toBe(0)
+})
+
+it('opens the More menu with Enter', async () => {
+  render(<List rows={rowsOf('Digest')} />)
+  const more = screen.getByRole('button', { name: 'More Digest' })
+  act(() => more.focus())
+  fireEvent.keyDown(more, { key: 'Enter' })
+  expect(await screen.findByRole('menuitem', { name: 'Run Digest now' })).toBeTruthy()
+})
+
+it('moves focus to the next row when a focused row leaves', async () => {
+  const view = render(<List rows={rowsOf('A', 'B', 'C')} />)
+  act(() => title('B').focus())
+  view.rerender(<List rows={rowsOf('A', 'C')} />)
+  await act(async () => {})
+  expect(document.activeElement).toBe(title('C'))
+})
+
+it('moves focus to the previous row when the last focused row leaves', async () => {
+  const view = render(<List rows={rowsOf('A', 'B')} />)
+  act(() => title('B').focus())
+  view.rerender(<List rows={rowsOf('A')} />)
+  await act(async () => {})
+  expect(document.activeElement).toBe(title('A'))
+})
+
+it('moves focus to the section header when the only row leaves', async () => {
+  const view = render(<List rows={rowsOf('A')} />)
+  act(() => title('A').focus())
+  view.rerender(<List rows={[]} />)
+  await act(async () => {})
+  expect(document.activeElement?.getAttribute('aria-expanded')).toBe('true')
+})
+
+it('keeps focus on a row that comes back under a new key', async () => {
+  const view = render(<List rows={rowsOf('A', 'B', 'C')} />)
+  act(() => title('B').focus())
+  view.rerender(
+    <List
+      rows={[
+        { key: 'A', name: 'A' },
+        { key: 'B-repaired', name: 'B' },
+        { key: 'C', name: 'C' }
+      ]}
+    />
+  )
+  await act(async () => {})
+  expect(document.activeElement).toBe(title('B'))
+})
+
+it('moves focus from a focused row action too', async () => {
+  const view = render(<List rows={rowsOf('A', 'B', 'C')} />)
+  act(() => screen.getByRole('button', { name: 'Pause B' }).focus())
+  view.rerender(<List rows={rowsOf('A', 'C')} />)
+  await act(async () => {})
+  expect(document.activeElement).toBe(title('C'))
+})
+
+it('never moves focus that is outside the leaving row', async () => {
+  const view = render(<List rows={rowsOf('A', 'B', 'C')} />)
+  const outside = screen.getByRole('button', { name: 'Outside' })
+  act(() => outside.focus())
+  view.rerender(<List rows={rowsOf('A', 'C')} />)
+  await act(async () => {})
+  expect(document.activeElement).toBe(outside)
+})
+
+const nextFrame = (): Promise<void> =>
+  act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
+
+it('lets the delete flow place focus first while a delete is pending', async () => {
+  const view = render(<List rows={rowsOf('A', 'B', 'C')} pendingDelete="B" />)
+  act(() => title('B').focus())
+  view.rerender(<List rows={rowsOf('A', 'C')} pendingDelete="B" />)
+  // The delete flow hands focus off after the commit (here: to the previous row); its choice stands.
+  act(() => title('A').focus())
+  await nextFrame()
+  expect(document.activeElement).toBe(title('A'))
+})
+
+it('still places focus when a pending-delete row leaves and nothing else does', async () => {
+  const view = render(<List rows={rowsOf('A', 'B', 'C')} pendingDelete="B" />)
+  act(() => title('B').focus())
+  view.rerender(<List rows={rowsOf('A', 'C')} pendingDelete="B" />)
+  await nextFrame()
+  expect(document.activeElement).toBe(title('C'))
+})
+
+it('scans past neighbours that left with it', async () => {
+  const view = render(<List rows={rowsOf('A', 'B', 'C', 'D')} />)
+  act(() => title('B').focus())
+  view.rerender(<List rows={rowsOf('A', 'D')} />)
+  await act(async () => {})
+  expect(document.activeElement).toBe(title('D'))
+})
+
+const keyboardFocus = (element: HTMLElement): void =>
+  act(() => {
+    fireEvent.keyDown(document.body, { key: 'Tab' })
+    element.focus()
+  })
+
+it('closes the row card when the row is pressed, so a menu never opens beside it', async () => {
+  render(<List rows={rowsOf('Digest')} />)
+  keyboardFocus(title('Digest'))
+  await wait(500)
+  expect(openCard()).not.toBeNull()
+  fireEvent.pointerDown(screen.getByRole('button', { name: 'More Digest' }))
+  await wait(50)
+  expect(openCard()).toBeNull()
+})
+
+it('closes the row card with Escape and leaves focus on the row', async () => {
+  render(<List rows={rowsOf('Digest')} />)
+  keyboardFocus(title('Digest'))
+  await wait(500)
+  expect(openCard()).not.toBeNull()
+  fireEvent.keyDown(title('Digest'), { key: 'Escape' })
+  await wait(50)
+  expect(openCard()).toBeNull()
+  expect(document.activeElement).toBe(title('Digest'))
+})
+
+it.each([
+  ['Shift+F10', { key: 'F10', shiftKey: true }],
+  ['the ContextMenu key', { key: 'ContextMenu' }]
+])('opens the row menu with %s and closes its card', async (_name, key) => {
+  render(<List rows={rowsOf('Digest')} />)
+  keyboardFocus(title('Digest'))
+  await wait(500)
+  fireEvent.keyDown(title('Digest'), key)
+  expect(await screen.findByRole('menuitem', { name: 'Delete Digest' })).toBeTruthy()
+  expect(openCard()).toBeNull()
+})
+
+it('asks the section for its action before the header when the last row leaves', async () => {
+  const outside = (): boolean => {
+    screen.getByRole('button', { name: 'Outside' }).focus()
+    return true
+  }
+  const action = vi.fn(outside)
+  const view = render(<List rows={rowsOf('A')} leaveAction={action} />)
+  act(() => title('A').focus())
+  view.rerender(<List rows={[]} leaveAction={action} />)
+  await act(async () => {})
+  expect(action).toHaveBeenCalledOnce()
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Outside' }))
+})
+
+it('puts focus back on the same control of a row that comes back', async () => {
+  const view = render(<List rows={rowsOf('A', 'B')} />)
+  const moreOf = (name: string): HTMLElement =>
+    title(name)
+      .closest<HTMLElement>('[data-bot-panel-row]')!
+      .querySelector<HTMLElement>('button[aria-label="More"]')!
+  act(() => moreOf('B').focus())
+  view.rerender(
+    <List
+      rows={[
+        { key: 'A', name: 'A' },
+        { key: 'B-repaired', name: 'B' }
+      ]}
+    />
+  )
+  await act(async () => {})
+  expect(document.activeElement).toBe(moreOf('B'))
+})
+
+it('moves focus on when a row leaves while its More menu has focus', async () => {
+  const view = render(<List rows={rowsOf('A', 'B', 'C')} />)
+  const more = title('B')
+    .closest<HTMLElement>('[data-bot-panel-row]')!
+    .querySelector<HTMLElement>('button[aria-label="More"]')!
+  act(() => more.focus())
+  fireEvent.keyDown(more, { key: 'Enter' })
+  const item = await screen.findByRole('menuitem', { name: 'Run B now' })
+  act(() => item.focus())
+  view.rerender(<List rows={rowsOf('A', 'C')} />)
+  await act(async () => {})
+  expect(screen.queryByRole('menuitem', { name: 'Run B now' })).toBeNull()
+  expect(document.activeElement).toBe(title('C'))
+})
+
+it('falls back to the panel gear when the whole section goes', async () => {
+  const view = render(<List rows={rowsOf('A')} />)
+  act(() => title('A').focus())
+  view.rerender(<List rows={rowsOf('A')} section={false} />)
+  await act(async () => {})
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Settings' }))
+})

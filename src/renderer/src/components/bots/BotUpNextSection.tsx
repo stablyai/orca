@@ -159,6 +159,8 @@ function UpNextRow({
   // The panel's fieldset already disables Start and Dismiss; this says why, and their variants keep them readable.
   const offline = useBotHostOffline(bot.hostId)
   const offlineId = useId()
+  // What the hover card says, for focus that doesn't open it.
+  const detailsId = useId()
   const offlineText = t('bots.upNext.hostOffline', '{{bot}}’s computer is offline', {
     bot: bot.name
   })
@@ -214,7 +216,7 @@ function UpNextRow({
             link ? 'cursor-pointer' : 'cursor-default'
           )}
           aria-disabled={link ? undefined : true}
-          aria-describedby={offline ? offlineId : undefined}
+          aria-describedby={offline ? `${detailsId} ${offlineId}` : detailsId}
           onClick={
             link
               ? (event) =>
@@ -237,6 +239,9 @@ function UpNextRow({
           ) : null}
         </button>
       </BotRowHoverCard>
+      <span id={detailsId} hidden>
+        {link ? `${item.why} ${suggestionLinkLabel(link)}` : item.why}
+      </span>
       {/* Over the row's end on hover or focus; the fade hides the text it covers. Only the buttons take
           the pointer, so a click on the backdrop around them still opens the row's link. */}
       <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center rounded-r-sm bg-accent pr-1.5 pl-1 text-accent-foreground opacity-0 transition-opacity before:absolute before:inset-y-0 before:right-full before:w-6 before:bg-linear-to-r before:from-transparent before:to-accent group-hover/upnext:opacity-100 [[class~='group/upnext']:has(:focus-visible)_&]:opacity-100">

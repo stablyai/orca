@@ -16,6 +16,7 @@ import {
   useBotAvatarBadgeSleeping
 } from './bot-avatar-status-badge'
 import { BotSidebarRowMenuContent } from './BotRowContextMenu'
+import { isRowMenuKey, openRowMenuFromKeyboard } from './bot-row-keyboard-menu'
 
 /** One row of the Bots section, a bot's or a group's: picture, name and time, then its newest line. */
 export type BotSidebarRowProps = {
@@ -109,8 +110,23 @@ export function BotSidebarRow({
           )}
           onClick={onOpen}
           onContextMenu={() => setHoverOpen(false)}
-          // The title is the row's focus stop; its rename input keeps its own keys.
+          // The title is the row's focus stop; its rename input keeps its own keys. Shift+F10 opens
+          // the right-click menu at the row.
           onKeyDown={(event) => {
+            if (isRowMenuKey(event)) {
+              // The rename input keeps its keys.
+              if (
+                event.target instanceof Element &&
+                event.target.closest('input, textarea, [contenteditable="true"]')
+              ) {
+                return
+              }
+              event.preventDefault()
+              if (!event.repeat) {
+                openRowMenuFromKeyboard(event.currentTarget, event.currentTarget)
+              }
+              return
+            }
             // The unread bell is a button of its own.
             if (event.target instanceof Element && event.target.closest('button')) {
               return

@@ -42,6 +42,7 @@ import {
   useBotAutomationDeleteFocus,
   type BotAutomationFocusIntent
 } from './use-bot-automation-delete-focus'
+import { BotPanelRowLeaveAction } from './use-bot-panel-row-leave-focus'
 
 type DeleteTarget = Omit<BotAutomationFocusIntent, 'admittedAsTrouble' | 'saved'>
 
@@ -134,6 +135,35 @@ export function BotUpcomingSection({
       panelFallback,
       troubleCleared: (intent) => troubleCleared(intent, rows)
     })
+  // After its last row leaves, focus goes to New automation, as after deleting the last one.
+  const focusNewWhenShown = useRef(false)
+  const focusNewAfterLeave = (): boolean => {
+    if (!fold.open || deletion.offline || !newButton.current) {
+      return false
+    }
+    if (newShown) {
+      newButton.current.focus()
+      return document.activeElement === newButton.current
+    }
+    focusNewWhenShown.current = true
+    setNewShown(true)
+    return true
+  }
+  useLayoutEffect(() => {
+    if (!newShown || !focusNewWhenShown.current) {
+      return
+    }
+    focusNewWhenShown.current = false
+    const active = document.activeElement
+    if (active && active !== document.body) {
+      return
+    }
+    newButton.current?.focus()
+    if (document.activeElement !== newButton.current) {
+      setNewShown(false)
+      section.current?.querySelector<HTMLElement>('button[aria-expanded]')?.focus()
+    }
+  }, [newShown, section, newButton, setNewShown])
   const admit = (route: DeleteTarget, dialog?: number): boolean => {
     const current = deletion.currentReadFor(route)
     const card =
@@ -244,7 +274,7 @@ export function BotUpcomingSection({
     />
   )
   return (
-    <>
+    <BotPanelRowLeaveAction value={focusNewAfterLeave}>
       <BotPanelSection
         ref={section}
         title={t('bots.automations.title', 'Automations')}
@@ -334,6 +364,6 @@ export function BotUpcomingSection({
             : null
         }
       />
-    </>
+    </BotPanelRowLeaveAction>
   )
 }
