@@ -25,6 +25,7 @@ type NavBarButtonProps = {
   icon: ComponentType<IconProps>
   accessibilityLabel: string
   onPress: () => void
+  size?: number
   /** Replaces the session-list long press. Tap still uses onPress. */
   onLongPress?: () => void
   /** The screen or panel this button opens is showing. */
@@ -42,6 +43,7 @@ export function NavBarButton({
   icon: Icon,
   accessibilityLabel,
   onPress,
+  size = NAV_BAR_BUTTON_SIZE,
   onLongPress,
   active = false,
   disabled = false,
@@ -58,6 +60,7 @@ export function NavBarButton({
       ref={ref}
       style={({ pressed }) => [
         styles.button,
+        size !== NAV_BAR_BUTTON_SIZE && { width: size, height: size },
         onSheet && styles.onSheet,
         active && styles.active,
         pressed && styles.pressed,

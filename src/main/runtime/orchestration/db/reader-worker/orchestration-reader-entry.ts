@@ -3,6 +3,7 @@
 // arrives, so it sees every commit main finished before sending it.
 import { parentPort } from 'node:worker_threads'
 import Database from '../../../../sqlite/sync-database'
+import { SqliteIdleShrinkTimer } from '../../../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { installWorkerSendLedger } from '../../../../worker-threads/worker-send-ledger'
 import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
 import type { OrchestrationDbConnection } from '../orchestration-db'
@@ -17,6 +18,7 @@ installWorkerSendLedger('orca-orchestration-reader')
 const BUSY_TIMEOUT_MS = 5000
 
 let opened: { path: string; connection: OrchestrationDbConnection } | null = null
+const idleShrink = new SqliteIdleShrinkTimer()
 
 function connectionFor(path: string): OrchestrationDbConnection {
   if (opened?.path !== path) {
@@ -62,6 +64,7 @@ function runRead(
 }
 
 export function closeOrchestrationReader(): void {
+  idleShrink.clear()
   const closing = opened
   opened = null
   try {
@@ -74,7 +77,9 @@ export function closeOrchestrationReader(): void {
 const port = parentPort
 if (port) {
   port.on('message', (request: OrchestrationReaderRequest) => {
+    idleShrink.clear()
     port.postMessage(handleOrchestrationRead(request))
+    idleShrink.schedule(() => opened?.connection.db ?? null)
   })
   port.on('close', closeOrchestrationReader)
 }

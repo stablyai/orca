@@ -209,18 +209,49 @@ export function workerTerminalResourceHasIdentityConflict(
   )
 }
 
+const WORKER_TERMINAL_INCARNATION_PREFIX_SQL = `SELECT * FROM worker_terminal_resources
+  WHERE process_incarnation >= ? AND process_incarnation < ? ORDER BY updated_at DESC`
+
+function incarnationPrefixUpperBound(prefix: string): string | null {
+  if (prefix.length === 0) {
+    return null
+  }
+  const lastCode = prefix.charCodeAt(prefix.length - 1)
+  // Stay below UTF-16 surrogates so +1 is a valid UTF-8 code point in SQLite BINARY collation.
+  if (lastCode >= 0xd7ff) {
+    return null
+  }
+  return `${prefix.slice(0, -1)}${String.fromCharCode(lastCode + 1)}`
+}
+
 /** Every resource whose process incarnation starts with `prefix`, newest first. */
 export function listWorkerTerminalResourcesByIncarnationPrefix(
   this: OrchestrationDb,
   prefix: string
 ): WorkerTerminalResourceRow[] {
+  if (prefix.length === 0) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table is exactly its row shape.
+    return this.db
+      .prepare(
+        `SELECT * FROM worker_terminal_resources
+          WHERE process_incarnation IS NOT NULL ORDER BY updated_at DESC`
+      )
+      .all() as WorkerTerminalResourceRow[]
+  }
+  const upperBound = incarnationPrefixUpperBound(prefix)
+  if (upperBound !== null) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table is exactly its row shape.
+    return this.db
+      .prepare(WORKER_TERMINAL_INCARNATION_PREFIX_SQL)
+      .all(prefix, upperBound) as WorkerTerminalResourceRow[]
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table is exactly its row shape.
   return this.db
     .prepare(
       `SELECT * FROM worker_terminal_resources
         WHERE substr(process_incarnation, 1, ?) = ? ORDER BY updated_at DESC`
     )
-    .all(prefix.length, prefix) as WorkerTerminalResourceRow[]
+    .all([...prefix].length, prefix) as WorkerTerminalResourceRow[]
 }
 
 const IDENTITY_COHORT_SQL =
