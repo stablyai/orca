@@ -29498,7 +29498,9 @@
     "usageLimit": {
       "continuesAt": "Reprend à {{time}}",
       "continuesShort": "Reprend {{time}}",
-      "rowLine": "Limite d'utilisation · {{time}}",
+      "reachedTitle": "Limite d'utilisation atteinte",
+      "resumesDetail": "Reprise : {{time}}",
+      "resetsDetail": "Réinitialisation : {{time}}",
       "continuesTip": "Reprend automatiquement à {{time}}",
       "hitLimit": "Limite atteinte · réinitialisation à {{time}}",
       "hitShort": "Limite atteinte",

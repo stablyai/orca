@@ -29849,7 +29849,9 @@
     "usageLimit": {
       "continuesAt": "Continua às {{time}}",
       "continuesShort": "Continua {{time}}",
-      "rowLine": "Limite de uso · {{time}}",
+      "reachedTitle": "Limite de uso atingido",
+      "resumesDetail": "Retomada: {{time}}",
+      "resetsDetail": "Redefinição: {{time}}",
       "continuesTip": "Continua automaticamente às {{time}}",
       "hitLimit": "Limite atingido · reinicia às {{time}}",
       "hitShort": "Limite atingido",

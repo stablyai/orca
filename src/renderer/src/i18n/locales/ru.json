@@ -29569,7 +29569,9 @@
     "usageLimit": {
       "continuesAt": "Продолжит в {{time}}",
       "continuesShort": "Продолжит {{time}}",
-      "rowLine": "Лимит использования · {{time}}",
+      "reachedTitle": "Достигнут лимит использования",
+      "resumesDetail": "Возобновится: {{time}}",
+      "resetsDetail": "Сбросится: {{time}}",
       "continuesTip": "Автоматически продолжит в {{time}}",
       "hitLimit": "Лимит исчерпан · сброс в {{time}}",
       "hitShort": "Лимит исчерпан",

@@ -30973,7 +30973,9 @@
       "continuesTip": "Continues automatically at {{time}}",
       "hitTip": "{{agent}} hit its usage limit · resets {{time}}",
       "continuesShort": "Continues {{time}}",
-      "rowLine": "Usage limit · {{time}}",
+      "reachedTitle": "Usage limit reached",
+      "resumesDetail": "Resumes {{time}}",
+      "resetsDetail": "Resets {{time}}",
       "hitShort": "Hit limit",
       "stoppedCount": "{{count}} stopped"
     },
