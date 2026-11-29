@@ -3957,7 +3957,16 @@
           "linearViewRestoreFailed": "恢复已保存的 Linear 视图失败"
         },
         "gitlabLoadFailed": "无法加载 GitLab 工作项，请刷新重试",
-        "giteaSourceLabel": "Gitea"
+        "giteaSourceLabel": "Gitea",
+        "giteaEmptyNoProjects": "未选择项目",
+        "giteaEmptyTitle": "没有 Gitea 工作项",
+        "giteaEmptyNoProjectsDescription": "选择托管在 Gitea 上的项目以查看其议题和拉取请求。",
+        "giteaEmptyDescription": "所选项目中没有符合此筛选条件的内容。",
+        "giteaTypePr": "PR",
+        "startWorkspaceFromPr": "从 PR {{number}} 启动工作区",
+        "openInGitea": "在 Gitea 中打开",
+        "giteaLoadFailed": "无法加载 Gitea 工作项。请刷新后重试。",
+        "giteaCreateIssueFailed": "无法创建议题。"
       },
       "Terminal": {
         "73768427cf": "关闭",
@@ -14480,7 +14489,8 @@
               "d0b31b4845": "断开 {{value0}}",
               "f47924e554": "每个服务器在本地保存一个令牌，并在运行时存储支持的情况下加密。"
             }
-          }
+          },
+          "disconnectFailed": "无法断开此服务器的连接。"
         }
       },
       "right": {
@@ -20185,7 +20195,8 @@
         "c29b657be3": "复制网址",
         "ca242eaf5d": "没有提供描述。",
         "0fee3f06ff": "添加评论…",
-        "d3e0033e0f": "评论"
+        "d3e0033e0f": "评论",
+        "commentRefreshFailed": "评论已添加。刷新后即可查看。"
       },
       "GiteaPullRequestWorkspace": {
         "f5cf34ed40": "添加评论失败。",
@@ -20202,7 +20213,8 @@
         "9813b44d73": "在 Gitea 中打开",
         "ddc99ed766": "添加评论…",
         "d646ddef48": "评论",
-        "c2d3e4f5a6": "无法加载 PR 检查。"
+        "c2d3e4f5a6": "无法加载 PR 检查。",
+        "commentRefreshFailed": "评论已添加。刷新后即可查看。"
       },
       "gitea": {
         "issue": {
@@ -20225,7 +20237,8 @@
         "pr": {
           "checks": {
             "bed82a55cd": "此 PR 没有状态检查报告。",
-            "448c6113a4": "打开检查详细信息"
+            "448c6113a4": "打开检查详细信息",
+            "loading": "正在加载状态检查…"
           },
           "file": {
             "diff": {
@@ -20256,7 +20269,8 @@
               "1fe3a05742": "没有提供描述。",
               "413feaa83a": "内联",
               "5372c28376": "并排",
-              "53ab0c5a49": "没有更改的文件。"
+              "53ab0c5a49": "没有更改的文件。",
+              "truncatedFiles": "显示 {{total}} 个已更改文件中的 {{shown}} 个。请在 Gitea 中打开拉取请求查看其余文件。"
             }
           }
         },

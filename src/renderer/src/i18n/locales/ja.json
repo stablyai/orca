@@ -3944,7 +3944,16 @@
           "linearViewNotFound": "保存された Linear ビューが見つかりませんでした。",
           "linearViewRestoreFailed": "保存された Linear ビューを復元できませんでした。"
         },
-        "giteaSourceLabel": "Gitea"
+        "giteaSourceLabel": "Gitea",
+        "giteaEmptyNoProjects": "プロジェクトが選択されていません",
+        "giteaEmptyTitle": "Giteaの項目はありません",
+        "giteaEmptyNoProjectsDescription": "Giteaでホストされているプロジェクトを選択すると、そのIssueとプルリクエストが表示されます。",
+        "giteaEmptyDescription": "選択したプロジェクトに、このフィルターに一致する項目はありません。",
+        "giteaTypePr": "PR",
+        "startWorkspaceFromPr": "PR {{number}} からワークスペースを開始",
+        "openInGitea": "Giteaで開く",
+        "giteaLoadFailed": "Giteaの作業項目を読み込めませんでした。更新してもう一度お試しください。",
+        "giteaCreateIssueFailed": "Issueを作成できませんでした。"
       },
       "Terminal": {
         "73768427cf": "閉じる",
@@ -14352,7 +14361,8 @@
               "d0b31b4845": "{{value0}} の接続を解除",
               "f47924e554": "各サーバーのトークンはローカルに保存され、実行環境のストレージが対応している場合は暗号化されます。"
             }
-          }
+          },
+          "disconnectFailed": "このサーバーの接続を解除できませんでした。"
         }
       },
       "right": {
@@ -20054,7 +20064,8 @@
         "c29b657be3": "URLをコピー",
         "ca242eaf5d": "説明はありません。",
         "0fee3f06ff": "コメントを追加…",
-        "d3e0033e0f": "コメント"
+        "d3e0033e0f": "コメント",
+        "commentRefreshFailed": "コメントを追加しました。更新すると表示されます。"
       },
       "GiteaPullRequestWorkspace": {
         "f5cf34ed40": "コメントの追加に失敗しました。",
@@ -20071,7 +20082,8 @@
         "9813b44d73": "Giteaで開く",
         "ddc99ed766": "コメントを追加…",
         "d646ddef48": "コメント",
-        "c2d3e4f5a6": "PRのチェックを読み込めませんでした。"
+        "c2d3e4f5a6": "PRのチェックを読み込めませんでした。",
+        "commentRefreshFailed": "コメントを追加しました。更新すると表示されます。"
       },
       "gitea": {
         "issue": {
@@ -20094,7 +20106,8 @@
         "pr": {
           "checks": {
             "bed82a55cd": "このPRのステータスチェックはありません。",
-            "448c6113a4": "オープンチェックの詳細"
+            "448c6113a4": "オープンチェックの詳細",
+            "loading": "ステータスチェックを読み込んでいます…"
           },
           "file": {
             "diff": {
@@ -20125,7 +20138,8 @@
               "1fe3a05742": "説明はありません。",
               "413feaa83a": "インライン",
               "5372c28376": "左右に並べる",
-              "53ab0c5a49": "変更されたファイルはありません。"
+              "53ab0c5a49": "変更されたファイルはありません。",
+              "truncatedFiles": "変更されたファイル {{total}} 件中 {{shown}} 件を表示しています。残りはGiteaでプルリクエストを開いて確認してください。"
             }
           }
         },
