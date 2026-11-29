@@ -16381,7 +16381,9 @@
             "crossRepoDifferentTaskSource": "GitHub URL이 선택한 작업 소스와 다른 {{repo}} 저장소를 가리킵니다.",
             "crossRepoDifferentProject": "GitHub URL이 선택한 프로젝트와 다른 {{repo}} 저장소를 가리킵니다.",
             "useAsWorkspaceName": "<name>\"{{name}}\"</name>을(를) 워크스페이스 이름으로 사용",
-            "createNewBranchNamed": "새 브랜치 <name>{{name}}</name> 만들기"
+            "createNewBranchNamed": "새 브랜치 <name>{{name}}</name> 만들기",
+            "searchGitea": "Gitea 풀 리퀘스트와 이슈 검색",
+            "giteaMode": "Gitea"
           },
           "ProjectCombobox": {
             "empty": "검색과 일치하는 프로젝트가 없습니다.",
@@ -16421,7 +16423,8 @@
                   "b1418294ea": "입력을 시작해 GitLab MR과 이슈를 검색하세요.",
                   "80e7791c93": "일치하는 브랜치가 없습니다.",
                   "b4e65d98a6": "입력을 시작해 Linear 이슈를 검색하세요.",
-                  "5ba5d3e516": "입력을 시작해 Jira 이슈를 검색하거나 이슈 URL을 붙여넣으세요."
+                  "5ba5d3e516": "입력을 시작해 Jira 이슈를 검색하거나 이슈 URL을 붙여넣으세요.",
+                  "gitea": "입력하여 Gitea 풀 리퀘스트와 이슈를 검색하세요."
                 }
               }
             }
@@ -20385,7 +20388,22 @@
             "more": "풀 리퀘스트 추가 작업",
             "markReady": "리뷰 준비 완료로 표시",
             "close": "풀 리퀘스트 닫기",
-            "reopen": "풀 리퀘스트 다시 열기"
+            "reopen": "풀 리퀘스트 다시 열기",
+            "runs": {
+              "loadingLog": "로그 불러오는 중",
+              "truncatedLog": "… 이전 출력 생략됨",
+              "emptyLog": "로그 출력이 없습니다.",
+              "rerunJob": "다시 실행",
+              "openJob": "Gitea에서 작업 열기",
+              "loading": "워크플로 실행 불러오는 중…",
+              "failed": "워크플로 실행을 불러오지 못했습니다.",
+              "retry": "다시 시도",
+              "heading": "워크플로 실행",
+              "refresh": "워크플로 실행 새로 고침",
+              "rerunAll": "모든 작업 다시 실행",
+              "openRun": "Gitea에서 실행 열기",
+              "rerunFailed": "다시 실행하지 못했습니다."
+            }
           },
           "title": {
             "label": "풀 리퀘스트 제목",
@@ -31819,7 +31837,10 @@
       "warning": "경고",
       "merge": "병합",
       "squash": "스쿼시 및 병합",
-      "rebase": "리베이스 후 병합"
+      "rebase": "리베이스 후 병합",
+      "cancelled": "취소됨",
+      "skipped": "건너뜀",
+      "running": "실행 중"
     },
     "errors": {
       "loadPullRequest": "일부 풀 리퀘스트 데이터를 불러오지 못했습니다."

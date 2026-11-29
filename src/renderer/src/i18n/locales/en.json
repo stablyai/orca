@@ -17722,7 +17722,9 @@
             "crossRepoDifferentTaskSource": "The GitHub URL points to {{repo}}, which is different from the selected task source.",
             "crossRepoDifferentProject": "The GitHub URL points to {{repo}}, which is different from the selected project.",
             "useAsWorkspaceName": "Use <name>\"{{name}}\"</name> as workspace name",
-            "createNewBranchNamed": "Create new branch <name>{{name}}</name>"
+            "createNewBranchNamed": "Create new branch <name>{{name}}</name>",
+            "searchGitea": "Search Gitea pull requests and issues",
+            "giteaMode": "Gitea"
           },
           "ProjectCombobox": {
             "empty": "No projects match your search.",
@@ -17753,7 +17755,8 @@
                   "b1418294ea": "Start typing to search GitLab MRs and issues.",
                   "80e7791c93": "No matching branches.",
                   "b4e65d98a6": "Start typing to search Linear issues.",
-                  "5ba5d3e516": "Start typing to search Jira issues, or paste an issue URL."
+                  "5ba5d3e516": "Start typing to search Jira issues, or paste an issue URL.",
+                  "gitea": "Start typing to search Gitea pull requests and issues."
                 }
               }
             }
@@ -21758,7 +21761,22 @@
             "more": "More pull request actions",
             "markReady": "Mark ready for review",
             "close": "Close pull request",
-            "reopen": "Reopen pull request"
+            "reopen": "Reopen pull request",
+            "runs": {
+              "loadingLog": "Loading log",
+              "truncatedLog": "… earlier output omitted",
+              "emptyLog": "No log output.",
+              "rerunJob": "Re-run",
+              "openJob": "Open job in Gitea",
+              "loading": "Loading workflow runs…",
+              "failed": "Failed to load workflow runs.",
+              "retry": "Retry",
+              "heading": "Workflow runs",
+              "refresh": "Refresh workflow runs",
+              "rerunAll": "Re-run all jobs",
+              "openRun": "Open run in Gitea",
+              "rerunFailed": "Failed to re-run."
+            }
           },
           "title": {
             "label": "Pull request title",
@@ -32962,7 +32980,10 @@
       "warning": "Warning",
       "merge": "Merge",
       "squash": "Squash and merge",
-      "rebase": "Rebase and merge"
+      "rebase": "Rebase and merge",
+      "cancelled": "Cancelled",
+      "skipped": "Skipped",
+      "running": "Running"
     },
     "errors": {
       "loadPullRequest": "Some pull request data could not be loaded."

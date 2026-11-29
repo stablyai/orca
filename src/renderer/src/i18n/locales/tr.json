@@ -17154,7 +17154,9 @@
             "crossRepoDifferentTaskSource": "GitHub URL'si, seçili görev kaynağından farklı olan {{repo}} reposunu gösteriyor.",
             "crossRepoDifferentProject": "GitHub URL'si, seçili projeden farklı olan {{repo}} reposunu gösteriyor.",
             "useAsWorkspaceName": "Çalışma alanı adı olarak <name>\"{{name}}\"</name> kullan",
-            "createNewBranchNamed": "<name>{{name}}</name> adlı yeni branch oluştur"
+            "createNewBranchNamed": "<name>{{name}}</name> adlı yeni branch oluştur",
+            "searchGitea": "Gitea pull request’lerini ve issue’larını ara",
+            "giteaMode": "Gitea"
           },
           "ProjectCombobox": {
             "empty": "Aramanızla eşleşen proje yok.",
@@ -17185,7 +17187,8 @@
                   "b1418294ea": "GitLab merge request'lerini ve sorunlarını aramak için yazmaya başlayın.",
                   "80e7791c93": "Eşleşen branch yok.",
                   "b4e65d98a6": "Linear’daki iş kayıtlarını aramak için yazmaya başlayın.",
-                  "5ba5d3e516": "Jira sorunlarını aramak için yazmaya başlayın veya bir sorun URL'si yapıştırın."
+                  "5ba5d3e516": "Jira sorunlarını aramak için yazmaya başlayın veya bir sorun URL'si yapıştırın.",
+                  "gitea": "Gitea pull request’lerini ve issue’larını aramak için yazmaya başlayın."
                 }
               }
             }
@@ -21133,7 +21136,22 @@
             "more": "Diğer pull request işlemleri",
             "markReady": "İncelemeye hazır olarak işaretle",
             "close": "Pull request'i kapat",
-            "reopen": "Pull request'i yeniden aç"
+            "reopen": "Pull request'i yeniden aç",
+            "runs": {
+              "loadingLog": "Günlük yükleniyor",
+              "truncatedLog": "… önceki çıktı atlandı",
+              "emptyLog": "Günlük çıktısı yok.",
+              "rerunJob": "Yeniden çalıştır",
+              "openJob": "İşi Gitea’da aç",
+              "loading": "İş akışı çalıştırmaları yükleniyor…",
+              "failed": "İş akışı çalıştırmaları yüklenemedi.",
+              "retry": "Yeniden dene",
+              "heading": "İş akışı çalıştırmaları",
+              "refresh": "İş akışı çalıştırmalarını yenile",
+              "rerunAll": "Tüm işleri yeniden çalıştır",
+              "openRun": "Çalıştırmayı Gitea’da aç",
+              "rerunFailed": "Yeniden çalıştırılamadı."
+            }
           },
           "title": {
             "label": "Pull request başlığı",
@@ -31885,7 +31903,10 @@
       "warning": "Uyarı",
       "merge": "Merge",
       "squash": "Squash et ve merge et",
-      "rebase": "Rebase et ve merge et"
+      "rebase": "Rebase et ve merge et",
+      "cancelled": "İptal edildi",
+      "skipped": "Atlandı",
+      "running": "Çalışıyor"
     },
     "errors": {
       "loadPullRequest": "Bazı pull request verileri yüklenemedi."

@@ -16353,7 +16353,9 @@
             "crossRepoDifferentTaskSource": "GitHub URL 指向 {{repo}}，与所选任务来源不同",
             "crossRepoDifferentProject": "GitHub URL 指向 {{repo}}，与所选项目不同",
             "useAsWorkspaceName": "使用 <name>“{{name}}”</name> 作为工作区名称",
-            "createNewBranchNamed": "创建新分支 <name>{{name}}</name>"
+            "createNewBranchNamed": "创建新分支 <name>{{name}}</name>",
+            "searchGitea": "搜索 Gitea 拉取请求和议题",
+            "giteaMode": "Gitea"
           },
           "ProjectCombobox": {
             "empty": "没有匹配搜索的项目",
@@ -16393,7 +16395,8 @@
                   "b1418294ea": "开始输入以搜索 GitLab MR 和议题",
                   "80e7791c93": "没有匹配的分支",
                   "b4e65d98a6": "开始输入以搜索 Linear 议题",
-                  "5ba5d3e516": "开始输入以搜索 Jira 议题，或粘贴议题 URL"
+                  "5ba5d3e516": "开始输入以搜索 Jira 议题，或粘贴议题 URL",
+                  "gitea": "开始输入以搜索 Gitea 拉取请求和议题。"
                 }
               }
             }
@@ -20305,7 +20308,22 @@
             "more": "更多拉取请求操作",
             "markReady": "标记为可供审查",
             "close": "关闭拉取请求",
-            "reopen": "重新打开拉取请求"
+            "reopen": "重新打开拉取请求",
+            "runs": {
+              "loadingLog": "正在加载日志",
+              "truncatedLog": "… 已省略较早的输出",
+              "emptyLog": "没有日志输出。",
+              "rerunJob": "重新运行",
+              "openJob": "在 Gitea 中打开作业",
+              "loading": "正在加载工作流运行…",
+              "failed": "无法加载工作流运行。",
+              "retry": "重试",
+              "heading": "工作流运行",
+              "refresh": "刷新工作流运行",
+              "rerunAll": "重新运行所有作业",
+              "openRun": "在 Gitea 中打开运行",
+              "rerunFailed": "重新运行失败。"
+            }
           },
           "title": {
             "label": "拉取请求标题",
@@ -31676,7 +31694,10 @@
       "warning": "警告",
       "merge": "合并",
       "squash": "压缩合并",
-      "rebase": "变基并合并"
+      "rebase": "变基并合并",
+      "cancelled": "已取消",
+      "skipped": "已跳过",
+      "running": "运行中"
     },
     "errors": {
       "loadPullRequest": "无法加载部分拉取请求数据。"
