@@ -21,6 +21,8 @@ import {
 export const SERVER_ROUTED_LAYOUT_COMMANDS = [
   'moveTab',
   'splitGroup',
+  'createEmptyGroup',
+  'closeEmptyGroup',
   'setGroupRatios',
   'setPaneRatios',
   'equalizePanes',
@@ -95,8 +97,15 @@ export function serverLayoutApplyFor(
   if (!route) {
     return null
   }
+  if (!route.holdsEmptyGroups && namesWindowEmptyGroup(command, drawn, worktreeId)) {
+    // An older server holds none of the window's empty groups and would refuse, redrawing the pane
+    // away: they stay the window's, as today.
+    return null
+  }
   if (
     command.type === 'setGroupRatios' ||
+    command.type === 'createEmptyGroup' ||
+    command.type === 'closeEmptyGroup' ||
     command.type === 'setDefaultTabsApplied' ||
     command.type === 'openBrowserTab' ||
     command.type === 'openBrowserPage' ||
@@ -132,6 +141,28 @@ export function serverLayoutApplyFor(
         command: { ...command, tabId, windowDetach: { ...command.windowDetach, ptyId: null } }
       }
     : { route, command: { ...command, tabId } }
+}
+
+function namesWindowEmptyGroup(
+  command: WindowLayoutCommand,
+  drawn: ServerMoveDrawnTabs,
+  worktreeId: string
+): boolean {
+  if (command.type === 'createEmptyGroup' || command.type === 'closeEmptyGroup') {
+    return true
+  }
+  const groupId =
+    command.type === 'moveTab'
+      ? command.toGroupId
+      : command.type === 'splitGroup'
+        ? command.besideGroupId
+        : undefined
+  return (
+    groupId !== undefined &&
+    (drawn.groupsByWorktree?.[worktreeId] ?? []).some(
+      (group) => group.id === groupId && group.tabOrder.length === 0
+    )
+  )
 }
 
 type EditorOpen = Extract<WindowLayoutCommand, { type: 'openEditorTab' }>

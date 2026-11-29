@@ -12,7 +12,7 @@ import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persist
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceLayoutModel } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { PartitionEditorViews } from '../../loading-store/workspace-sessions/layout-editor-views'
+import type { PartitionHeldLayout } from '../../loading-store/workspace-sessions/held-layouts'
 import { patchSlicedSession } from './pane-admission-change'
 import { loadPaneCommandSlice, type PaneCommandIds } from './pane-admission-slice-load'
 import { isReplayingFullSlicedOracle, noteSliceUsedForOracle } from './sliced-command-load-oracle'
@@ -41,7 +41,15 @@ function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
     case 'splitGroup':
       return { workspace, tabIds: [command.tabId], leafIds: [], groupIds: [command.besideGroupId] }
     case 'setGroupRatios':
+    case 'closeEmptyGroup':
       return { workspace, tabIds: [], leafIds: [] }
+    case 'createEmptyGroup':
+      return {
+        workspace,
+        tabIds: [],
+        leafIds: [],
+        groupIds: [command.groupId, command.split.besideGroupId, command.split.besideLastGroupId]
+      }
     case 'createTerminalTab':
       return command.adopt
         ? null
@@ -93,8 +101,16 @@ export function loadLayoutCommand(
   const forceFull =
     (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
     isReplayingFullSlicedOracle()
-  const ids = ORCA_LAYOUT_OWNER_IS_MAIN && !forceFull ? layoutCommandSliceIds(command) : null
-  const slice = ids ? loadPaneCommandSlice(hostId, session, ids, context) : null
+  // A lone chooser's workspace has no saved record for a slice to name; others' slices never load one.
+  const ids =
+    ORCA_LAYOUT_OWNER_IS_MAIN &&
+    !forceFull &&
+    !context.emptyGroupKeys?.().includes(command.workspace)
+      ? layoutCommandSliceIds(command)
+      : null
+  const slice = ids
+    ? loadPaneCommandSlice(hostId, session, ids, { ...context, emptyGroupKeys: () => [] })
+    : null
   if ((import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') && slice) {
     noteSliceUsedForOracle()
   }
@@ -114,11 +130,11 @@ export function slicedRecords(
 
 /** The partition's views with the sliced workspaces' replaced by the command's. */
 export function withSliceViews(
-  views: PartitionEditorViews,
+  views: PartitionHeldLayout,
   slice: WorkspaceLayoutModel,
-  changed: PartitionEditorViews
-): PartitionEditorViews {
-  const next: Record<string, PartitionEditorViews[string]> = { ...views }
+  changed: PartitionHeldLayout
+): PartitionHeldLayout {
+  const next: Record<string, PartitionHeldLayout[string]> = { ...views }
   for (const key of Object.keys(slice.workspaces)) {
     delete next[key]
   }

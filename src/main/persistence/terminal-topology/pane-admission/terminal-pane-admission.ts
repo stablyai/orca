@@ -32,9 +32,10 @@ import { closedIds, heldTabAdmission, takenIds } from './held-tab-pane-admission
 import { loadPaneChange } from './pane-admission-change'
 import { loadLayoutCommand, slicedRecords, withSliceViews } from './layout-command-slice'
 import {
-  editorViewsOfModel,
-  type PartitionEditorViews
-} from '../../loading-store/workspace-sessions/layout-editor-views'
+  heldLayoutLoadContext,
+  heldLayoutOfModel,
+  type PartitionHeldLayout
+} from '../../loading-store/workspace-sessions/held-layouts'
 import {
   oracleMintId,
   oracleMintLeafId,
@@ -54,7 +55,7 @@ export type TerminalPaneAdmissionOutcome = 'admitted' | 'exists' | LayoutRefusal
 export type PaneLayoutChange<T> = {
   value: T
   session: WorkspaceSessionState | null
-  views?: PartitionEditorViews
+  views?: PartitionHeldLayout
   /** Run after persistence; never expose effects in replies. */
   effects?: LayoutEffects
   /** The workspaces whose layout the change replaced; absent means any. */
@@ -141,7 +142,7 @@ export function applyCommandToSession(
   session: WorkspaceSessionState,
   command: LayoutCommand,
   /** In-memory views absent from saved sessions. */
-  views?: PartitionEditorViews,
+  views?: PartitionHeldLayout,
   live: LayoutLiveContext = {}
 ): PaneLayoutChange<LayoutApplyOutcome> {
   if (
@@ -153,7 +154,7 @@ export function applyCommandToSession(
     )
   }
   const context = views
-    ? { ...nameBasedLoadContext(), editorViewsOf: (key: string) => views[key] }
+    ? { ...nameBasedLoadContext(), ...heldLayoutLoadContext(views) }
     : nameBasedLoadContext()
   const { loaded, sliced } = loadLayoutCommand(hostId, session, command, context)
   const taken = takenIds(loaded.layout, command)
@@ -243,7 +244,7 @@ function applyToSession(
         session: changed ? write(saveWorkspaceLayout({ ...loaded, layout: applied.model })) : null,
         effects: applied.effects,
         workspaces: replacedWorkspaces(loaded.layout, applied.model),
-        ...(keepsViews && changed ? { views: editorViewsOfModel(applied.model) } : {})
+        ...(keepsViews && changed ? { views: heldLayoutOfModel(applied.model) } : {})
       }
     : { value: { ok: false, code: applied.code }, session: null }
 }

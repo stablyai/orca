@@ -15,6 +15,7 @@ import {
 } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { heldLayoutLoadContext } from '../../../persistence/loading-store/workspace-sessions/held-layouts'
 import {
   loadWholePartition,
   reloadWorkspaces,
@@ -30,7 +31,7 @@ export type ProjectionStore = Pick<
   | 'getWorkspaceSession'
   | 'getWorkspaceSessionHostIds'
   | 'getPtyBindingGeneration'
-  | 'getLayoutEditorViews'
+  | 'getHeldLayouts'
 >
 
 export type DirtyPartitions = Set<ExecutionHostId> | 'all'
@@ -40,7 +41,7 @@ type StaleWorkspaces = Map<ExecutionHostId, Set<string> | 'whole'> | 'all'
 
 /** Carry binding generations on leaves and in-memory editor views on workspaces. */
 export function runtimeLayoutLoadContext(
-  store: Pick<RuntimeStore, 'getPtyBindingGeneration' | 'getLayoutEditorViews'> | null,
+  store: Pick<RuntimeStore, 'getPtyBindingGeneration' | 'getHeldLayouts'> | null,
   hostId: ExecutionHostId
 ): WorkspaceLayoutLoadContext {
   // Window-owned builds retain name-based loading without views or generations.
@@ -48,14 +49,14 @@ export function runtimeLayoutLoadContext(
     return nameBasedLoadContext()
   }
   const generationOf = store.getPtyBindingGeneration
-  const views = store.getLayoutEditorViews?.(hostId)
+  const views = store.getHeldLayouts?.(hostId)
   return {
     ...nameBasedLoadContext(),
     ...(generationOf
       ? { ptyGenerationOf: (leafId: string) => generationOf.call(store, hostId, leafId) }
       : {}),
     // No saved views still means known-empty views.
-    ...(store.getLayoutEditorViews ? { editorViewsOf: (key: string) => views?.[key] } : {})
+    ...(store.getHeldLayouts ? heldLayoutLoadContext(views) : {})
   }
 }
 

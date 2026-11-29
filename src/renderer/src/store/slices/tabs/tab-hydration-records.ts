@@ -14,14 +14,17 @@ export function getPersistedEditFileIdsByWorktree(
 
 export function selectHydratedActiveGroupId(
   groups: TabGroup[],
-  persistedActiveGroupId?: string
+  persistedActiveGroupId?: string,
+  /** A frame build: main's empty split groups may hold focus. */
+  keepsEmptyGroups = false
 ): string | undefined {
   const preferredGroups = groups.filter((group) => group.tabOrder.length > 0)
-  const candidates = preferredGroups.length > 0 ? preferredGroups : groups
+  const candidates = keepsEmptyGroups || preferredGroups.length === 0 ? groups : preferredGroups
   if (persistedActiveGroupId && candidates.some((group) => group.id === persistedActiveGroupId)) {
     return persistedActiveGroupId
   }
-  return candidates[0]?.id
+  // Only a group already focused keeps focus while empty.
+  return (preferredGroups[0] ?? groups[0])?.id
 }
 
 /** Hydration must remove duplicate IDs left by editor-owner migration; repeated React keys otherwise strand ghost rows. */

@@ -174,7 +174,8 @@ export function moveGroupLeafBesideBranch(
   groupId: string,
   fromGroupId: string,
   toGroupId: string,
-  side: 'left' | 'right' | 'up' | 'down'
+  side: 'left' | 'right' | 'up' | 'down',
+  ratio = 0.5
 ): TabGroupLayoutNode | null {
   const leaf: TabGroupLayoutNode = { type: 'leaf', groupId }
   const direction = side === 'left' || side === 'right' ? 'horizontal' : 'vertical'
@@ -198,7 +199,7 @@ export function moveGroupLeafBesideBranch(
       direction,
       first: leafFirst ? leaf : node,
       second: leafFirst ? node : leaf,
-      ratio: 0.5
+      ratio
     }
   }
   const rest = removeGroupLayoutLeaf(root, groupId)
