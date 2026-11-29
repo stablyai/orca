@@ -13726,8 +13726,6 @@
           "rcDescription": "Versiones candidatas que se publican antes de una versión estable.",
           "hourlyLabel": "Cada hora",
           "hourlyDescription": "Se compila cada hora desde main.",
-          "dailyLabel": "Diario",
-          "dailyDescription": "Se compila una vez al día desde main.",
           "adhocLabel": "Puntual",
           "adhocDescription": "Versiones puntuales de una rama para probar cambios antes de integrarlos.",
           "devChannelPlatforms": "macOS y Windows",

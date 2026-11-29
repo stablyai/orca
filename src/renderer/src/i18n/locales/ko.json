@@ -13307,8 +13307,6 @@
           "rcDescription": "안정 버전이 나오기 전에 배포하는 출시 후보 버전입니다.",
           "hourlyLabel": "매시간",
           "hourlyDescription": "main에서 매시간 새 버전을 만듭니다.",
-          "dailyLabel": "매일",
-          "dailyDescription": "main에서 하루에 한 번 새 버전을 만듭니다.",
           "adhocLabel": "브랜치 버전",
           "adhocDescription": "병합 전 변경 사항을 시험할 수 있도록 브랜치에서 별도로 만든 버전입니다.",
           "devChannelPlatforms": "macOS 및 Windows",

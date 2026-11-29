@@ -9079,8 +9079,6 @@
           "rcDescription": "Versões candidatas publicadas antes de uma versão estável.",
           "hourlyLabel": "Por hora",
           "hourlyDescription": "Versão gerada a cada hora a partir de main.",
-          "dailyLabel": "Diário",
-          "dailyDescription": "Versão gerada uma vez por dia a partir de main.",
           "adhocLabel": "Pontual",
           "adhocDescription": "Versões pontuais de uma branch para experimentar alterações antes de integrá-las.",
           "devChannelPlatforms": "macOS e Windows",

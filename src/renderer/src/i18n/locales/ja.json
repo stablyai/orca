@@ -13127,8 +13127,6 @@
           "rcDescription": "安定版の公開前に提供されるリリース候補版です。",
           "hourlyLabel": "毎時",
           "hourlyDescription": "main から 1 時間ごとに作成されます。",
-          "dailyLabel": "毎日",
-          "dailyDescription": "main から毎日 1 回作成されます。",
           "adhocLabel": "ブランチ版",
           "adhocDescription": "マージ前の変更を試すため、ブランチから個別に作成したバージョンです。",
           "devChannelPlatforms": "macOS と Windows",

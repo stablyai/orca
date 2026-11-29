@@ -13141,8 +13141,6 @@
           "rcDescription": "稳定版发布前提供的候选版本",
           "hourlyLabel": "每小时版",
           "hourlyDescription": "每小时从 main 分支打包一次",
-          "dailyLabel": "每日版",
-          "dailyDescription": "每天从 main 分支打包一次",
           "adhocLabel": "分支版",
           "adhocDescription": "从分支单独打包，可试用尚未合并的改动",
           "devChannelPlatforms": "macOS 和 Windows",
