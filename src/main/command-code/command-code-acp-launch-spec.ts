@@ -17,8 +17,14 @@ const COMMAND_CODE_SESSION_HISTORY: StructuredAgentSessionHistory = {
   // No rows to read, but its own resume still cannot join a conversation a chat owns.
   resumeBinaries: ['command-code'],
   rowSessionId: (link) => link.handle.nativeId,
-  parseResumeArgs: (args) =>
-    resumeInvocationFromOptions(args, { targetless: [], markers: ['--resume'] })
+  // Everything after `--` is prompt text, so a `--resume` there is no resume.
+  parseResumeArgs: (args) => {
+    const terminator = args.indexOf('--')
+    return resumeInvocationFromOptions(terminator === -1 ? args : args.slice(0, terminator), {
+      targetless: [],
+      markers: ['--resume']
+    })
+  }
 }
 
 // Command Code keeps its sign-in and sessions in ~/.commandcode and reads no variable to move them,

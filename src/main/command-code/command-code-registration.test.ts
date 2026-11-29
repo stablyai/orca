@@ -75,6 +75,8 @@ describe('Command Code registration', () => {
     expect(sessionHistoryBinaryNames(history!)).toEqual(['command-code', 'command-code.exe'])
     expect(history?.parseResumeArgs(['--resume', 'abc-1'])).toEqual({ target: 'abc-1' })
     expect(history?.parseResumeArgs(['--help'])).toBeNull()
+    // A prompt that mentions the flag is not a resume of anything.
+    expect(history?.parseResumeArgs(['--', '--resume'])).toBeNull()
   })
 
   it('refuses a folder whose only instructions file is a link', async () => {
