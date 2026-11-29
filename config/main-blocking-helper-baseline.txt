@@ -1127,6 +1127,7 @@
 6 src/main/runtime/orchestration/db/remote-owned/remote-owned-import.ts
 16 src/main/runtime/orchestration/db/remote-owned/remote-placements.ts
 10 src/main/runtime/orchestration/db/remote-owned/remote-run-links.ts
+2 src/main/runtime/orchestration/db/remote-owned/remote-start-answer.ts # recordRemoteStart moved here from remote-owned-start.ts, in one savepoint with the failed-start settle; both were already synchronous orchestration DB writes
 4 src/main/runtime/orchestration/db/reset/orchestration-reset.ts
 3 src/main/runtime/orchestration/db/reset/removed-orchestration-work-read.ts
 1 src/main/runtime/orchestration/db/runs/retired-coordinator-runs.ts # one savepoint when a deleted chat or an ended coordinator terminal retires its Runs, around orchestration DB writes that were already synchronous
@@ -1157,7 +1158,7 @@
 1 src/main/runtime/orchestration/federation/remote-owned/remote-owed-actions.ts
 1 src/main/runtime/orchestration/federation/remote-owned/remote-owned-calls.ts
 2 src/main/runtime/orchestration/federation/remote-owned/remote-owned-route.ts
-5 src/main/runtime/orchestration/federation/remote-owned/remote-owned-start.ts
+4 src/main/runtime/orchestration/federation/remote-owned/remote-owned-start.ts # its recordRemoteStart call moved into remote-start-answer.ts
 15 src/main/runtime/orchestration/legacy-remote-home/federated-worker-start-reconcile.ts
 1 src/main/runtime/orchestration/legacy-remote-home/legacy-remote-home-db-methods.ts
 5 src/main/runtime/orchestration/legacy-remote/federated-dispatch-observation-fence.ts

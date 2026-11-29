@@ -103,7 +103,7 @@ export function importRemoteOwnedItem(
       return importWorkerMail(db, link, parsed.value, options.deletedChat)
     }
     crewChanged = !parsed.value.progress
-    return applyRemoteWorkerState(db, link, parsed.value)
+    return importWorkerState(db, link, parsed.value)
   })
   if (crewChanged) {
     db.crewChanges.notify()
@@ -231,28 +231,32 @@ function importWorkerMail(
   return { to, type: mail.message.type }
 }
 
-/** The server's state for one Dispatch and its Task, applied here. Called inside its caller's
- *  transaction, after the caller re-read the link as open. */
-export function applyRemoteWorkerState(
+function importWorkerState(
   db: OrchestrationDb,
   link: RemoteRunLinkRow,
-  state: Pick<
-    RemoteOwnedWorkerState,
-    'dispatch' | 'task' | 'correctedUnobservedPrompt' | 'removed' | 'progress'
-  >
+  state: RemoteOwnedWorkerState
 ): undefined {
   const { dispatch, task } = state
   if (state.progress) {
     recordRemoteDispatchProgress(db, link, dispatch, state.progress)
     return undefined
   }
-  adoptRemoteAttempt(db, link, {
+  const known = adoptRemoteAttempt(db, link, {
     taskId: dispatch.taskId,
     dispatchId: dispatch.id,
     agent: dispatch.agent,
     worktreeId: dispatch.worktreeId,
     earlierDispatchId: dispatch.followUpOf ?? dispatch.creatorDispatchId
   })
+  // The server's Dispatch and worker never leave a terminal state, so an item behind one already
+  // recorded (as a failed start's answer records it) is older, Task and all: it changes nothing.
+  if (
+    !state.removed &&
+    isRemoteDispatchTerminal(known) &&
+    !isRemoteDispatchTerminal({ status: dispatch.status, worker_state: dispatch.workerState })
+  ) {
+    return undefined
+  }
   const record = recordRemoteDispatchState(
     db,
     dispatch.id,
@@ -274,6 +278,10 @@ export function applyRemoteWorkerState(
   if (state.removed) {
     // No stop there can prove anything about a Dispatch its reset deleted, so nothing is owed for it.
     abandonRemoteDispatchStop(db, dispatch.id)
+  } else if (dispatch.status === 'pending' && dispatch.workerState === null) {
+    // Queued as the server inserted a worker's Dispatch, before its Task moved to dispatched: the
+    // Task status it carries is an earlier attempt's result, never this one's.
+    return undefined
   }
   // The Task here follows the server's Task through the ordinary owner's Task half, unless this
   // Orca already settled it for this attempt: the first result stands.

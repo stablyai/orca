@@ -11,9 +11,15 @@ import {
   isStartReceipt,
   type WorkerReleaseFixture
 } from '../../../rpc/methods/orchestration/worker/release/worker-release.test-fixture'
-import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
+import {
+  getRemoteDispatch,
+  listRemoteDispatches
+} from '../../db/remote-owned/remote-dispatch-records'
 import { importRemoteOwnedItem } from '../../db/remote-owned/remote-owned-import'
-import { remoteServerPin } from '../../db/remote-owned/remote-run-links'
+import { getRemoteRunLink, remoteServerPin } from '../../db/remote-owned/remote-run-links'
+import { settleRemoteAttemptHere } from '../../db/remote-owned/remote-placements'
+import { transitionLifecycleWithDb } from '../../db/lifecycle-transition'
+import type { RemoteOwnedWorkerState } from '../../../../../shared/orchestration/remote-owned-wire'
 import type { OrchestrationWorkerServer } from '../environment-transport'
 import { OrchestrationError } from '../../orchestration-error'
 import { startRemoteOwnedWorker } from './remote-owned-start'
@@ -35,7 +41,14 @@ type PairedServer = {
   /** Stops the attempt on the server and imports what its queue sends home. */
   stopOnServer: (dispatchId: string) => void
   refuseNextStart: () => void
+  /** Imports the server's queue in order, as the relay does, stopping before the first item
+   *  `holdBack` names, as a page that ends there would. */
+  deliver: (conversationId: string, holdBack?: (item: QueuedState) => boolean) => void
+  /** Runs once the server has answered the next start, before that answer reaches this Orca. */
+  beforeAnswer: (hook: (conversationId: string) => void) => void
 }
+
+type QueuedState = Pick<RemoteOwnedWorkerState, 'dispatch' | 'task'>
 
 async function withPairedServer(test: (paired: PairedServer) => Promise<void>): Promise<void> {
   const home = createWorkerReleaseFixture()
@@ -44,6 +57,7 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
     vi.spyOn(home.runtime, 'ensureOrchestrationFederationRelay').mockImplementation(() => {})
     vi.spyOn(home.runtime, 'resolveOrchestrationWorkerServer').mockResolvedValue(SERVER)
     let refuseNext = false
+    let answerHook: ((conversationId: string) => void) | undefined
     vi.spyOn(home.runtime, 'callOrchestrationWorkerServer').mockImplementation(
       async (_env, method, payload, _timeout, meta) => {
         if (method === 'status.get') {
@@ -65,10 +79,14 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
             peerRun: meta!.orchestrationPeerRun!
           })
         )
-        return startWorker(WorkerStartParams.parse({ ...Object(payload), from: caller.address }), {
-          runtime: server.runtime,
-          orchestrationCaller: caller
-        })
+        const answer = await startWorker(
+          WorkerStartParams.parse({ ...Object(payload), from: caller.address }),
+          { runtime: server.runtime, orchestrationCaller: caller }
+        )
+        const hook = answerHook
+        answerHook = undefined
+        hook?.(meta!.orchestrationPeerRun!.conversationId)
+        return answer
       }
     )
 
@@ -85,11 +103,16 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
         requestId
       )
 
-    const stopOnServer = (dispatchId: string) => {
-      server.db.beginWorkerStop(dispatchId, 'epoch')
-      server.db.settleWorkerStop(dispatchId)
-      const conversationId = getRemoteDispatch(home.db, dispatchId)!.conversation_id
+    const deliver = (conversationId: string, holdBack?: (item: QueuedState) => boolean) => {
+      const imported = getRemoteRunLink(home.db, conversationId)!.last_imported_sequence
       for (const item of server.db.listPendingFederationRelay(conversationId, 'to_home')) {
+        if (
+          item.sequence > imported &&
+          item.kind === 'worker_state' &&
+          holdBack?.(JSON.parse(item.payload))
+        ) {
+          return
+        }
         importRemoteOwnedItem(home.db, remoteServerPin(SERVER), {
           conversationId,
           sequence: item.sequence,
@@ -100,6 +123,12 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
       }
     }
 
+    const stopOnServer = (dispatchId: string) => {
+      server.db.beginWorkerStop(dispatchId, 'epoch')
+      server.db.settleWorkerStop(dispatchId)
+      deliver(getRemoteDispatch(home.db, dispatchId)!.conversation_id)
+    }
+
     await test({
       home,
       server,
@@ -107,6 +136,10 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
       stopOnServer,
       refuseNextStart: () => {
         refuseNext = true
+      },
+      deliver,
+      beforeAnswer: (hook) => {
+        answerHook = hook
       }
     })
   } finally {
@@ -251,29 +284,139 @@ it('moves a retry back to the server after a server attempt and a stopped retry 
   })
 })
 
-it("settles the Task here from a server's failed-start answer, so the same Task can be retried", async () => {
-  await withPairedServer(async ({ home, server, startOnServer }) => {
-    vi.mocked(server.runtime.createTerminal).mockRejectedValueOnce(
-      new Error('ENOSPC: no space left on device')
-    )
-    // The server's queue never comes home: only its answer to the start settles anything here.
-    const failed = await startOnServer({ spec: 'fails there', agent: 'codex' }, 'req_fail')
-    if (!isStartReceipt(failed) || !('taskId' in failed) || typeof failed.taskId !== 'string') {
-      throw new Error('expected a start receipt from the server')
-    }
-    expect(failed).toMatchObject({ state: 'failed' })
-    expect(getRemoteDispatch(home.db, failed.dispatchId)).toMatchObject({
-      status: 'failed',
-      worker_state: 'failed',
-      last_failure: expect.stringContaining('ENOSPC')
-    })
-    expect(home.db.getTask(failed.taskId)?.status).toBe('failed')
+/** A start the server answers as failed, its worktree creation having failed there. */
+async function failOnServer(
+  { server, startOnServer }: PairedServer,
+  requestId: string
+): Promise<{ taskId: string; dispatchId: string }> {
+  vi.mocked(server.runtime.createTerminal).mockRejectedValueOnce(
+    new Error('ENOSPC: no space left on device')
+  )
+  const failed = await startOnServer({ spec: 'fails there', agent: 'codex' }, requestId)
+  if (!isStartReceipt(failed) || !('taskId' in failed) || typeof failed.taskId !== 'string') {
+    throw new Error('expected a start receipt from the server')
+  }
+  expect(failed).toMatchObject({ state: 'failed' })
+  return { taskId: failed.taskId, dispatchId: failed.dispatchId }
+}
 
-    const retried = await startOnServer(
+const isTerminal = ({ dispatch }: QueuedState) =>
+  dispatch.workerState === null
+    ? !['pending', 'dispatched'].includes(dispatch.status)
+    : ['succeeded', 'failed', 'stopped', 'abandoned'].includes(dispatch.workerState)
+
+function expectSettledFailed(
+  home: WorkerReleaseFixture,
+  failed: { taskId: string; dispatchId: string }
+) {
+  expect(getRemoteDispatch(home.db, failed.dispatchId)).toMatchObject({
+    status: 'failed',
+    worker_state: 'failed',
+    last_failure: expect.stringContaining('ENOSPC')
+  })
+  expect(home.db.getTask(failed.taskId)?.status).toBe('failed')
+}
+
+it("settles the Task here from a server's failed-start answer, so the same Task can be retried", async () => {
+  await withPairedServer(async (paired) => {
+    // The server's queue never comes home: only its answer to the start settles anything here.
+    const failed = await failOnServer(paired, 'req_fail')
+    expectSettledFailed(paired.home, failed)
+
+    const retried = await paired.startOnServer(
       { task: failed.taskId, retryOf: failed.dispatchId },
       'req_retry_failed'
     )
     expect(retried).toMatchObject({ state: 'ready', taskId: failed.taskId })
+    expect(paired.home.db.getTask(failed.taskId)?.status).toBe('dispatched')
+  })
+})
+
+it("keeps a failed-start answer's settlement when the server's earlier queue items come home after it", async () => {
+  await withPairedServer(async (paired) => {
+    const { home } = paired
+    const failed = await failOnServer(paired, 'req_fail')
+    const conversationId = getRemoteDispatch(home.db, failed.dispatchId)!.conversation_id
+
+    // Only the items from before the failure arrive: they are older than the answer.
+    paired.deliver(conversationId, isTerminal)
+    expect(getRemoteRunLink(home.db, conversationId)!.last_imported_sequence).toBeGreaterThan(0)
+    expectSettledFailed(home, failed)
+
+    const retried = await paired.startOnServer(
+      { task: failed.taskId, retryOf: failed.dispatchId },
+      'req_retry_failed'
+    )
+    if (!isStartReceipt(retried)) {
+      throw new Error('expected a start receipt from the server')
+    }
+    expect(retried).toMatchObject({ state: 'ready', taskId: failed.taskId })
+
+    // The failed attempt's own result arrives last, and the Task still waits on its retry.
+    paired.deliver(conversationId)
+    expect(getRemoteDispatch(home.db, failed.dispatchId)).toMatchObject({
+      worker_state: 'failed'
+    })
+    expect(home.db.getTask(failed.taskId)?.status).toBe('dispatched')
+    expect(getRemoteDispatch(home.db, retried.dispatchId)).toMatchObject({ worker_state: 'ready' })
+  })
+})
+
+it("settles the Task from a failed-start answer when a page brought the Dispatch's failure but not the Task's", async () => {
+  await withPairedServer(async (paired) => {
+    const { home } = paired
+    paired.beforeAnswer((conversationId) => {
+      // The page ends before the server's Task item: the Dispatch failed here, its Task did not.
+      paired.deliver(conversationId, ({ task }) => task.status === 'failed')
+      const [record] = listRemoteDispatches(home.db, { limit: 1 })
+      expect(record).toMatchObject({ conversation_id: conversationId, worker_state: 'failed' })
+      expect(home.db.getTask(record.task_id)?.status).toBe('dispatched')
+    })
+    const failed = await failOnServer(paired, 'req_fail')
+    expectSettledFailed(home, failed)
+
+    const retried = await paired.startOnServer(
+      { task: failed.taskId, retryOf: failed.dispatchId },
+      'req_retry_failed'
+    )
+    expect(retried).toMatchObject({ state: 'ready', taskId: failed.taskId })
+
+    // The rest of the queue then changes nothing: the Task waits on its retry.
+    paired.deliver(getRemoteDispatch(home.db, failed.dispatchId)!.conversation_id)
     expect(home.db.getTask(failed.taskId)?.status).toBe('dispatched')
   })
 })
+
+const SETTLED_HERE: Record<string, (home: WorkerReleaseFixture, dispatchId: string) => void> = {
+  'settled here by an abandon the server did not answer': (home, dispatchId) =>
+    settleRemoteAttemptHere(home.db, dispatchId, 'abandoned'),
+  'blocked here': (home, dispatchId) => {
+    transitionLifecycleWithDb(home.db.db, {
+      entity: 'task',
+      id: getRemoteDispatch(home.db, dispatchId)!.task_id,
+      from: 'dispatched',
+      to: 'blocked'
+    })
+  }
+}
+
+it.each(Object.keys(SETTLED_HERE))(
+  'leaves a Task %s when the failed-start answer comes home after it',
+  async (how) => {
+    await withPairedServer(async (paired) => {
+      const { home } = paired
+      paired.beforeAnswer((conversationId) => {
+        paired.deliver(conversationId, ({ task }) => task.status === 'failed')
+        const [record] = listRemoteDispatches(home.db, { limit: 1 })
+        expect(record).toMatchObject({ conversation_id: conversationId, worker_state: 'failed' })
+        SETTLED_HERE[how]!(home, record.dispatch_id)
+      })
+      const failed = await failOnServer(paired, 'req_fail')
+
+      expect(getRemoteDispatch(home.db, failed.dispatchId)).toMatchObject({
+        worker_state: 'failed'
+      })
+      expect(home.db.getTask(failed.taskId)?.status).toBe('blocked')
+    })
+  }
+)
