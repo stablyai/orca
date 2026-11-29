@@ -1,0 +1,212 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import SyncDatabase from '../sync-database'
+import type { WorkerRequestTransport } from '../../worker-threads/worker-thread-transport'
+import { KeyedJsonRowCache, parseKeyedJsonRows } from './keyed-json-row-cache'
+import { RowCacheWalCheckpoints, spawnRowCacheCheckpointWorker } from './row-cache-wal-checkpoints'
+
+type Reply = { id: number; ok: boolean; catchUp?: boolean; unsupported?: boolean }
+
+const cleanups: (() => Promise<void> | void)[] = []
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) {
+    await cleanup()
+  }
+})
+
+function tempPath(): string {
+  const directory = mkdtempSync(join(tmpdir(), 'orca-row-cache-checkpoints-'))
+  cleanups.push(() => rmSync(directory, { recursive: true, force: true }))
+  return join(directory, 'cache.db')
+}
+
+/** The real checkpoint worker, with every request and reply it handles recorded. */
+function realWorker() {
+  const replies: Reply[] = []
+  let posted = 0
+  const workers: WorkerRequestTransport[] = []
+  const checkpoints = new RowCacheWalCheckpoints(() => {
+    const worker = spawnRowCacheCheckpointWorker()
+    const post = worker.postMessage.bind(worker)
+    worker.postMessage = (message: unknown) => {
+      posted++
+      post(message)
+    }
+    worker.on('message', (reply: Reply) => replies.push(reply))
+    workers.push(worker)
+    return worker
+  })
+  cleanups.push(async () => {
+    // Resolves once the thread has exited, so its file handles are closed before removal.
+    for (const worker of workers) {
+      await worker.terminate()
+    }
+  })
+  return {
+    checkpoints,
+    replies,
+    posted: () => posted,
+    /** Every posted checkpoint answered, and no catch-up posted another for a while after. */
+    async quiet(): Promise<void> {
+      for (let stable = 0; stable < 3; ) {
+        await delay(100)
+        stable = replies.length === posted ? stable + 1 : 0
+      }
+    }
+  }
+}
+
+function openCache(path: string, checkpoints: RowCacheWalCheckpoints): KeyedJsonRowCache {
+  const cache = new KeyedJsonRowCache(path, {
+    schemaVersion: 1,
+    busyTimeoutMs: 0,
+    walCheckpoints: checkpoints
+  })
+  cleanups.push(() => cache.close())
+  return cache
+}
+
+const row = (key: string, value: string) => ({ key, json: JSON.stringify(value) })
+const rowsOf = (count: number, step = 1) =>
+  Array.from({ length: Math.ceil(count / step) }, (_, i) =>
+    row(`k${i * step}`, `${i * step}:${'x'.repeat(1000)}`)
+  )
+
+function inspect(path: string): { free: number; walFrames: number; walPending: number } {
+  const db = new SyncDatabase(path)
+  try {
+    const free = Number(db.pragma('freelist_count', { simple: true }))
+    const wal = db.prepare('PRAGMA wal_checkpoint(NOOP)').get()
+    const log = Number(wal?.log)
+    return { free, walFrames: log, walPending: log - Number(wal?.checkpointed) }
+  } finally {
+    db.close()
+  }
+}
+
+/** The rows a restart would load, after SQLite confirms the file is intact. */
+function storedValues(path: string): unknown[] {
+  const db = new SyncDatabase(path)
+  try {
+    expect(db.pragma('integrity_check', { simple: true })).toBe('ok')
+  } finally {
+    db.close()
+  }
+  const loaded = new KeyedJsonRowCache(path, { schemaVersion: 1, holdConnection: false }).load(
+    () => null
+  )
+  if (loaded.kind !== 'rows') {
+    throw new Error(`unexpected load: ${loaded.kind}`)
+  }
+  return parseKeyedJsonRows(loaded.rows).map(({ value }) => value)
+}
+
+// Seeding and checkpointing a few megabytes on a loaded CI host can outlast the default timeout.
+describe('row-cache checkpoint worker', { timeout: 60_000 }, () => {
+  it('leaves free pages alone, so the next patch keeps its keyed fast path', async () => {
+    const path = tempPath()
+    const worker = realWorker()
+    const cache = openCache(path, worker.checkpoints)
+    cache.write(rowsOf(5000))
+    // Deleting nine rows in ten leaves hundreds of free pages behind.
+    const kept = rowsOf(5000, 10)
+    cache.write(kept)
+    await worker.quiet()
+    const before = inspect(path)
+
+    const full = vi.fn(() => kept)
+    cache.patch(new Map([['k0', JSON.stringify('patched')]]), full)
+    await worker.quiet()
+
+    // A reclaim from the worker's connection would change data_version: a full main-thread rescan.
+    expect(full).not.toHaveBeenCalled()
+    expect(before.free).toBeGreaterThanOrEqual(64)
+    expect(inspect(path).free).toBe(before.free)
+    expect(worker.replies.every((reply) => reply.ok)).toBe(true)
+    expect(storedValues(path)).toEqual([
+      'patched',
+      ...kept.slice(1).map(({ json }) => JSON.parse(json))
+    ])
+  })
+
+  it('checkpoints beside a writer that holds the lock, then reconciles its commit', async () => {
+    const path = tempPath()
+    const worker = realWorker()
+    const cache = openCache(path, worker.checkpoints)
+    cache.write(rowsOf(5000))
+    const kept = rowsOf(5000, 10)
+    cache.write(kept)
+    await worker.quiet()
+
+    const writer = new SyncDatabase(path)
+    cleanups.push(() => writer.close())
+    writer.pragma('busy_timeout = 0')
+    writer.pragma('wal_autocheckpoint = 0')
+    // Enough external frames that the worker's next request runs a real PASSIVE checkpoint.
+    for (let pass = 0; pass < 8; pass++) {
+      writer.exec('UPDATE rows SET seq = seq + 1')
+    }
+    writer.exec('BEGIN IMMEDIATE')
+    writer.prepare('UPDATE rows SET value = ? WHERE key = ?').run(JSON.stringify('theirs'), 'k10')
+    // The lock is held before the worker sees the request, so nothing here depends on timing.
+    const probe = worker.checkpoints.attach(path, () => {})
+    if (probe === null) {
+      throw new Error('the checkpoint worker should accept a registration')
+    }
+    cleanups.push(() => worker.checkpoints.detach(probe))
+    const before = inspect(path)
+    expect(before.walPending).toBeGreaterThanOrEqual(1000)
+    worker.checkpoints.request(probe)
+    await worker.quiet()
+
+    // It checkpointed every committed frame and committed nothing itself.
+    const after = inspect(path)
+    expect(after).toEqual({ free: before.free, walFrames: before.walFrames, walPending: 0 })
+    expect(before.free).toBeGreaterThanOrEqual(64)
+    expect(worker.replies.every((reply) => reply.ok)).toBe(true)
+    expect(worker.checkpoints.available(path)).toBe(true)
+    writer.exec('COMMIT')
+
+    // The external commits changed data_version, so the next patch reconciles every row.
+    const full = vi.fn(() => [row('k0', 'mine'), ...kept.slice(1)])
+    cache.patch(new Map([['k0', JSON.stringify('mine')]]), full)
+    expect(full).toHaveBeenCalledOnce()
+    expect(storedValues(path)).toEqual([
+      'mine',
+      ...kept.slice(1).map(({ json }) => JSON.parse(json))
+    ])
+  })
+
+  it('asks for one catch-up behind a pinned reader, then stops on its final reply', async () => {
+    const path = tempPath()
+    const worker = realWorker()
+    const cache = openCache(path, worker.checkpoints)
+    cache.write([row('seed', 'seed')])
+    await worker.quiet()
+
+    const reader = new SyncDatabase(path)
+    cleanups.push(() => reader.close())
+    reader.exec('BEGIN')
+    reader.prepare('SELECT count(*) AS n FROM rows').get()
+    const rows = rowsOf(5000)
+    cache.write(rows)
+    await worker.quiet()
+
+    // The reader pins the tail: one checkpoint plus one forced catch-up that cannot progress.
+    expect(worker.replies.slice(-2).map(({ catchUp }) => catchUp)).toEqual([true, false])
+    expect(inspect(path).walPending).toBeGreaterThan(0)
+
+    reader.exec('ROLLBACK')
+    cache.patch(new Map([['k0', JSON.stringify('after reader')]]), () => rows)
+    await worker.quiet()
+    expect(worker.replies.every((reply) => reply.ok)).toBe(true)
+    expect(inspect(path).walPending).toBe(0)
+    expect(storedValues(path)).toEqual([
+      'after reader',
+      ...rows.slice(1).map(({ json }) => JSON.parse(json))
+    ])
+  })
+})
