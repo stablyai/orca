@@ -312,6 +312,7 @@ export function MobileSourceControlPanel({
           <MobileSourceControlContent
             state={state}
             stageAllInBar={nextStep.view.kind === 'composer' && primaryAction.kind === 'stage'}
+            visible={activeTab === 'changes'}
             bottomInset={barInset}
             onOpenCommits={openCommitsScreen}
           />
@@ -344,6 +345,7 @@ export function MobileSourceControlPanel({
           primaryAction={primaryAction}
           keyboardLift={state.keyboardLift}
           bottomInset={insets.bottom}
+          onGroupedPage={activeTab === 'pr'}
           onHeightChange={setBarHeight}
         />
       ) : null}
