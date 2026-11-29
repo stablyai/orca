@@ -96,6 +96,7 @@ describe.skipIf(process.platform === 'win32')('check:changed slot queue recovery
     const holder = spawnPinnedHolder('await next()', { initialAgeMs: 60_000 })
     await holder.waitFor('held')
     const messages = []
+    const firstMessage = Promise.withResolvers()
     const exec = DatabaseSync.prototype.exec
     const busy = vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(function (sql) {
       if (this.location() === queueFileFor(file) && sql === 'BEGIN IMMEDIATE') {
@@ -105,12 +106,21 @@ describe.skipIf(process.platform === 'win32')('check:changed slot queue recovery
     })
     let waiter
     try {
-      waiter = observe(runWithFreshHolder({ log: (message) => messages.push(message) }))
+      waiter = observe(
+        runWithFreshHolder({
+          log: (message) => {
+            messages.push(message)
+            firstMessage.resolve()
+          }
+        })
+      )
       expect(messages).toEqual([])
     } finally {
       busy.mockRestore()
     }
-    await until(() => messages.length > 0, 'first wait message')
+    // Only the first report sees the pinned holder as fresh; the waiter's next poll, one timer later,
+    // rightly prints it unnamed. Resolving from the printing poll checks before that timer can run.
+    await within(firstMessage.promise, 'first wait message')
     expect(waiter.settled).toBe(false)
     expect(messages).toHaveLength(1)
     expect(messages[0]).toMatch(
