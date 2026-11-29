@@ -9,7 +9,8 @@ import type { ChatMailAdmitFacts } from '../../../../orchestration/mailbox/deliv
 import { PeerMailRelayPayload } from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import { settlePeerQuestionsOut } from '../../../../orchestration/federation/peer-mail/peer-questions-out'
 import {
-  selectUntakenBotRequests,
+  OPEN_REQUESTS_SQL,
+  readOpenBotRequests,
   startBotRequestUntakenSweep,
   sweepUntakenBotRequests,
   UNTAKEN_START_LOOK_MS,
@@ -46,13 +47,13 @@ beforeEach(() => {
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: testOrcaSessionId('00000000-0000-4000-8000-00000000a5c0')
   }).id
-  // This database has had pending words for a month.
-  setFloor('-30 days')
 })
 
-/** When this database first had pending words, relative to now. */
-function setFloor(ago: string): void {
-  db.db.prepare(`UPDATE bot_request_pending_floor SET since = datetime('now', ?)`).run(ago)
+/** This database, as an older Orca left it, opened by the first Orca with pending words. */
+function upgrade(): void {
+  db.db.exec('DROP TABLE bot_request_pending_start')
+  db.close()
+  db = new OrchestrationDb(join(directory, 'orchestration.db'))
 }
 afterEach(() => {
   db.close()
@@ -135,7 +136,7 @@ const reads = (
 
 const sweep = (read: UntakenSweepReads = reads()) => sweepUntakenBotRequests(runtime(), db, read)
 
-const untaken = (): string[] => selectUntakenBotRequests(db).ids
+const untaken = (): string[] => readOpenBotRequests(db).due
 
 const askerMail = (): { body: string; thread: unknown }[] =>
   db.db
@@ -206,8 +207,9 @@ it('says nothing while the chat works, while its bot is paused, or while its fac
 })
 
 it('looks only at open, unread, owed questions and handoffs to a chat, sent since pending words began', async () => {
+  request('before pending words began')
+  upgrade()
   request('too new', { minutesAgo: 14 })
-  request('before pending words began', { minutesAgo: 31 * 24 * 60 })
   request('status', { purpose: 'status' })
   request('a room request', { group: true })
   request('to a Run', { to: `run:${runId}` })
@@ -225,15 +227,13 @@ it('looks only at open, unread, owed questions and handoffs to a chat, sent sinc
   expect(untaken()).toEqual([owed])
 })
 
-it('reads every page, so requests passed over never hide later ones', async () => {
-  // A full page and more to a paused bot's chat, then one to a chat that is idle.
+it('reads every open request, so requests passed over never hide later ones', async () => {
+  // Many to a paused bot's chat, then one to a chat that is idle.
   for (let index = 0; index < 51; index += 1) {
     request(`paused ${index}`, { to: OTHER_CHAT })
   }
   const r1 = request('idle')
-  const first = selectUntakenBotRequests(db)
-  expect(first.full).toBe(true)
-  expect(selectUntakenBotRequests(db, first.last ?? 0).ids).toContain(r1)
+  expect(untaken()).toHaveLength(52)
 
   await sweep({
     paused: (sessionId) => OTHER_CHAT.endsWith(sessionId),
@@ -526,14 +526,65 @@ it('a request waiting longer than a day is still told once its chat can be read'
 })
 
 it('the first database with pending words never tells requests sent before them', async () => {
-  setFloor('-0 seconds')
   request('sent before the upgrade', { minutesAgo: 60 })
+  upgrade()
   expect(untaken()).toEqual([])
+  const r2 = request('sent after it')
+  expect(untaken()).toEqual([r2])
   // The floor is written once: opening the database again keeps it.
-  const floor = db.db.prepare('SELECT since FROM bot_request_pending_floor').get()?.since
+  const floor = () =>
+    db.db.prepare('SELECT after_sequence FROM bot_request_pending_start').get()?.after_sequence
+  const kept = floor()
   db.close()
   db = new OrchestrationDb(join(directory, 'orchestration.db'))
-  expect(db.db.prepare('SELECT since FROM bot_request_pending_floor').get()?.since).toBe(floor)
+  expect(floor()).toBe(kept)
+})
+
+it('a request sent in the same second as the upgrade, just before it, is never told or saved', async () => {
+  const r1 = request('the same second', { minutesAgo: 0 })
+  upgrade()
+  // A decided word for it would be due at once; it is neither saved nor told.
+  owePendingNotice(db, r1, JSON.stringify({ kind: 'not-started', card: true }))
+  expect(owedPendingNoticeWhy(db, r1)).toBeUndefined()
+  expect(untaken()).toEqual([])
+  await sweep()
+  expect(askerMail()).toEqual([])
+})
+
+it('reads the open requests once per pass, whatever their number, with no sort', async () => {
+  await withFakeTimers(async () => {
+    for (let index = 0; index < 120; index += 1) {
+      request(`waiting ${index}`, { to: OTHER_CHAT })
+    }
+    request('not yet due', { minutesAgo: 1 })
+    const prepare = db.db.prepare.bind(db.db)
+    const reads_: string[] = []
+    const spy = vi.spyOn(db.db, 'prepare').mockImplementation((sql: string) => {
+      if (sql.includes('JOIN bot_requests r')) {
+        reads_.push(sql)
+      }
+      return prepare(sql)
+    })
+    try {
+      const stop = startBotRequestUntakenSweep(
+        runtime(),
+        db,
+        () => true,
+        reads(IDLE, { working: true })
+      )
+      await vi.advanceTimersByTimeAsync(UNTAKEN_START_LOOK_MS)
+      expect(reads_).toHaveLength(1)
+      stop()
+    } finally {
+      spy.mockRestore()
+    }
+    const plan = db.db
+      .prepare(`EXPLAIN QUERY PLAN ${OPEN_REQUESTS_SQL}`)
+      .all()
+      .map((row) => String(row.detail))
+    expect(plan.join('\n')).not.toContain('TEMP B-TREE')
+    expect(plan.join('\n')).toContain('idx_messages_unread_current_inbox')
+  })
 })
 
 it('a restart after a long downtime looks at requests from before it, even with newer mail first', async () => {

@@ -12,17 +12,21 @@ CREATE TABLE IF NOT EXISTS bot_request_pending_owed (
   message_id  TEXT PRIMARY KEY,
   why         TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS bot_request_pending_floor (
-  id     INTEGER PRIMARY KEY CHECK(id = 1),
-  since  TEXT NOT NULL DEFAULT (datetime('now'))
+CREATE TABLE IF NOT EXISTS bot_request_pending_start (
+  id              INTEGER PRIMARY KEY CHECK(id = 1),
+  after_sequence  INTEGER NOT NULL
 );
-INSERT OR IGNORE INTO bot_request_pending_floor (id) VALUES (1);
+INSERT OR IGNORE INTO bot_request_pending_start (id, after_sequence)
+  SELECT 1, COALESCE(MAX(sequence), 0) FROM messages;
 `
 
-/** When this database first had pending words: requests sent before it are never told one, and
- *  every request sent since stays in view until it ends, however long Orca was down or asleep.
- *  Written once, with its table. */
-export const BOT_REQUEST_PENDING_FLOOR_SQL = '(SELECT since FROM bot_request_pending_floor)'
+/** Whether mail `m` may have a pending word: sent after the last mail this database held when it
+ *  first had pending words (written once, with its table). Requests sent before are never told or
+ *  saved one; every request since stays in view until it ends, however long Orca was down or
+ *  asleep. A message sequence, so no request sent in the same second as the upgrade crosses it.
+ *  The sweep, the claim and a saved word all test it here. */
+export const PENDING_WORD_SCOPE_SQL =
+  'm.sequence > (SELECT after_sequence FROM bot_request_pending_start)'
 
 /** Mail `m` its chat's lane still owes: never offered, or offered under a send it still holds. A
  *  pointer handover leaves the mail unread with no send, and its agent may already have it. */
@@ -41,7 +45,8 @@ export function owePendingNotice(
 ): void {
   db.db
     .prepare(
-      `INSERT INTO bot_request_pending_owed (message_id, why) VALUES (?, ?)
+      `INSERT INTO bot_request_pending_owed (message_id, why)
+         SELECT m.id, ?2 FROM messages m WHERE m.id = ?1 AND ${PENDING_WORD_SCOPE_SQL}
        ON CONFLICT(message_id) DO UPDATE SET why = excluded.why`
     )
     .run(messageId, why)
@@ -82,7 +87,8 @@ export function claimBotRequestPendingNotice(
       .prepare(
         `INSERT OR IGNORE INTO bot_request_pending_notices (message_id, why)
          SELECT ?1, ?2
-         WHERE EXISTS (SELECT 1 FROM messages m WHERE m.id = ?1 AND m.read = 0 AND ${LANE_OWED_SQL})
+         WHERE EXISTS (SELECT 1 FROM messages m WHERE m.id = ?1 AND m.read = 0
+                         AND ${PENDING_WORD_SCOPE_SQL} AND ${LANE_OWED_SQL})
            AND NOT EXISTS (SELECT 1 FROM bot_request_outcomes o WHERE o.message_id = ?1)`
       )
       .run(messageId, why).changes > 0

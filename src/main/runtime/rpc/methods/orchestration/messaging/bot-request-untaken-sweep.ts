@@ -18,8 +18,8 @@ import {
 import { pausedBotChatHoldsMail } from '../../../../../bots/bot-paused-mail'
 import type { BotRequestPendingWhy } from '../../../../../bots/bot-request-pending-view'
 import {
-  BOT_REQUEST_PENDING_FLOOR_SQL,
   LANE_OWED_SQL,
+  PENDING_WORD_SCOPE_SQL,
   owedPendingNoticeWhy,
   pruneOwedPendingNotices
 } from '../../../../orchestration/db/bot-requests/bot-request-pending-notices'
@@ -32,8 +32,6 @@ import {
   wakeUntakenBotRequestSweep
 } from './bot-request-untaken-wake'
 
-/** Requests are read this many at a time; a pass reads every page. */
-const SWEEP_PAGE = 50
 /** A request still open while its chat works is looked at again after this, doubling to the cap. */
 const RECHECK_FIRST_MS = 5 * 60_000
 const RECHECK_MAX_MS = 60 * 60_000
@@ -41,53 +39,45 @@ const RECHECK_MAX_MS = 60 * 60_000
 export const UNTAKEN_START_LOOK_MS = 60_000
 
 /** Open questions and handoffs to a chat's own mailbox with no outcome and no pending word yet,
- *  sent since this database first had pending words: nothing older is ever told, and nothing since
- *  ages out, however long Orca was down or asleep. A request leaves this set once it is told, read,
- *  ended, or no longer owed by its chat's lane, so a pass reads only requests still waiting.
- *  Repeats the partial index's own predicate (read = 0, current delivery) so the planner can use
- *  it; GLOB, unlike LIKE, is an exact prefix the index can seek. */
-const OPEN_REQUESTS = `FROM messages m
+ *  in pending words' scope: nothing sent before this database first had them is ever told, and
+ *  nothing since ages out, however long Orca was down or asleep. A request leaves this set once it
+ *  is told, read, ended, or no longer owed by its chat's lane. Repeats the partial index's own
+ *  predicate (read = 0, current delivery) so the planner can use it; GLOB, unlike LIKE, is an exact
+ *  prefix the index can seek. No ORDER BY: the set is read whole, in the index's own order. */
+export const OPEN_REQUESTS_SQL = `SELECT m.id AS id,
+    CAST((julianday(r.created_at) - julianday('now')) * 86400000 AS INTEGER)
+      + ${BOT_REQUEST_UNTAKEN_AFTER_MS} AS due_in,
+    EXISTS (SELECT 1 FROM bot_request_pending_owed w WHERE w.message_id = m.id) AS decided
+  FROM messages m
   JOIN bot_requests r ON r.message_id = m.id
   WHERE m.read = 0 AND m.delivery_contract = 'current_delivery'
     AND m.to_handle GLOB 'orca_session_id:*'
+    AND ${PENDING_WORD_SCOPE_SQL}
     AND r.purpose IN ('question', 'handoff')
     AND json_extract(r.record, '$.group') IS NULL
-    AND r.created_at >= ${BOT_REQUEST_PENDING_FLOOR_SQL}
     AND NOT EXISTS (SELECT 1 FROM bot_request_outcomes o WHERE o.message_id = m.id)
     AND NOT EXISTS (SELECT 1 FROM bot_request_pending_notices p WHERE p.message_id = m.id)
     AND ${LANE_OWED_SQL}`
 
-/** A word already decided for the request: due at once. */
-const DECIDED = 'EXISTS (SELECT 1 FROM bot_request_pending_owed w WHERE w.message_id = m.id)'
-
-/** One page of open requests already untaken, or with a decided word, after `afterSequence`. */
-const UNTAKEN_SQL = `SELECT m.id, m.sequence ${OPEN_REQUESTS}
-    AND (r.created_at <= datetime('now', '-15 minutes') OR ${DECIDED})
-    AND m.sequence > ?
-  ORDER BY m.sequence
-  LIMIT ${SWEEP_PAGE}`
-
-/** Milliseconds until the next open request turns untaken; null when none is waiting to. */
-const NEXT_DUE_SQL = `SELECT CAST(
-    (julianday(MIN(r.created_at)) - julianday('now')) * 86400000 AS INTEGER
-  ) + ${BOT_REQUEST_UNTAKEN_AFTER_MS} AS due_in ${OPEN_REQUESTS}
-    AND r.created_at > datetime('now', '-15 minutes')
-    AND NOT ${DECIDED}`
-
-export function nextUntakenDueInMs(db: OrchestrationDb): number | null {
-  const dueIn = db.db.prepare(NEXT_DUE_SQL).get()?.due_in
-  return typeof dueIn === 'number' ? Math.max(0, dueIn) : null
-}
-
-/** One page of untaken request ids after `afterSequence`, with the last sequence read. */
-export function selectUntakenBotRequests(
-  db: OrchestrationDb,
-  afterSequence = 0
-): { ids: string[]; last: number | null; full: boolean } {
-  const rows = db.db.prepare(UNTAKEN_SQL).all(afterSequence)
-  const ids = rows.flatMap((row) => (typeof row.id === 'string' ? [row.id] : []))
-  const last = rows.at(-1)?.sequence
-  return { ids, last: typeof last === 'number' ? last : null, full: rows.length === SWEEP_PAGE }
+/** Every open request, read once: those due now (untaken, or with a word already decided), and
+ *  how long until the next of the rest turns untaken (null when none is waiting to). */
+export function readOpenBotRequests(db: OrchestrationDb): {
+  due: string[]
+  nextDueInMs: number | null
+} {
+  const due: string[] = []
+  let nextDueInMs: number | null = null
+  for (const row of db.db.prepare(OPEN_REQUESTS_SQL).all()) {
+    if (typeof row.id !== 'string' || typeof row.due_in !== 'number') {
+      continue
+    }
+    if (row.decided === 1 || row.due_in <= 0) {
+      due.push(row.id)
+    } else {
+      nextDueInMs = nextDueInMs === null ? row.due_in : Math.min(nextDueInMs, row.due_in)
+    }
+  }
+  return { due, nextDueInMs }
 }
 
 /** What a pass reads of a chat; real readers unless a test supplies them. */
@@ -108,14 +98,15 @@ function holdWords(bot: string, admit: ChatMailAdmitFacts): string | undefined {
   return words.startsWith(QUEUED_PREFIX) ? words.slice(QUEUED_PREFIX.length) : words
 }
 
-/** One pass over every page: each untaken request whose chat runs nothing for it gets its one
- *  pending word. Returns how many are still open for a later look: their chat works or can't be
+/** One pass over the open requests read once: each untaken request whose chat runs nothing for it
+ *  gets its one pending word. Returns how many are still open for a later look: their chat works or can't be
  *  read now, their sender isn't verified yet, or looking at them failed. A request passed over, or
  *  one that fails, never hides later ones. Each chat is read once per pass. */
 export async function sweepUntakenBotRequests(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
-  reads: UntakenSweepReads
+  reads: UntakenSweepReads,
+  open: { due: readonly string[] } = readOpenBotRequests(db)
 ): Promise<number> {
   pruneOwedPendingNotices(db)
   const chats = new Map<string, ReturnType<UntakenSweepReads['facts']>>()
@@ -131,22 +122,15 @@ export async function sweepUntakenBotRequests(
     }
   }
   let waiting = 0
-  let after = 0
-  for (;;) {
-    const page = selectUntakenBotRequests(db, after)
-    for (const id of page.ids) {
-      try {
-        waiting += await lookAtRequest(runtime, db, passReads, id)
-      } catch (error) {
-        console.warn('[bots] could not check an untaken request', error)
-        waiting += 1
-      }
+  for (const id of open.due) {
+    try {
+      waiting += await lookAtRequest(runtime, db, passReads, id)
+    } catch (error) {
+      console.warn('[bots] could not check an untaken request', error)
+      waiting += 1
     }
-    if (!page.full || page.last === null) {
-      return waiting
-    }
-    after = page.last
   }
+  return waiting
 }
 
 /** 1 when the request is still open for a later look, else 0. */
@@ -280,22 +264,19 @@ export function startBotRequestUntakenSweep(
     }
     running = true
     let waiting = 0
+    let next: number | null = null
     try {
-      waiting = await sweepUntakenBotRequests(runtime, db, reads)
+      // One read of the open requests serves the pass and its next due time.
+      const open = readOpenBotRequests(db)
+      next = open.nextDueInMs
+      waiting = await sweepUntakenBotRequests(runtime, db, reads, open)
     } catch (error) {
+      // A failed pass, or a read that failed (a database closing under shutdown stops at the next
+      // wake), is looked at again, like a chat that couldn't be read.
       console.warn('[bots] could not check untaken requests', error)
-      // A failed pass is looked at again, like a chat that couldn't be read.
       waiting = 1
     } finally {
       running = false
-    }
-    let next: number | null = null
-    try {
-      next = nextUntakenDueInMs(db)
-    } catch (error) {
-      // Unreadable now (a database closing under shutdown stops at the next wake): look again.
-      console.warn('[bots] could not read when untaken requests are due', error)
-      waiting += 1
     }
     if (waiting > 0) {
       wake(recheckMs)

@@ -634,3 +634,21 @@ it('an unverified sender among several requests in one send keeps no other sende
     db.db.prepare('SELECT why FROM bot_request_pending_owed WHERE message_id = ?').get(r1)?.why
   ).toEqual(expect.stringContaining('"card":true'))
 })
+
+it('a never-started request sent before pending words began is neither told nor saved', async () => {
+  const r1 = request('before the upgrade', 'question')
+  const r2 = request('before the upgrade, from a chat', 'question')
+  fromUnverified(r2)
+  // The first Orca with pending words opened this database after both were sent.
+  db.db
+    .prepare(
+      'UPDATE bot_request_pending_start SET after_sequence = (SELECT MAX(sequence) FROM messages)'
+    )
+    .run()
+  refuse('m1', [r1, r2], HOST_STOPPED, { keptAs: 'card-1' })
+
+  await settleBotRequestFailure(runtime(), refusedSend('m1'))
+  expect(askerMail()).toEqual([])
+  expect(db.db.prepare('SELECT message_id FROM bot_request_pending_owed').all()).toEqual([])
+  expect([r1, r2].map((id) => db.getBotRequestOutcome(id))).toEqual([null, null])
+})
