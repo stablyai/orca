@@ -1,7 +1,7 @@
 // Upgrade accumulation fix: DaemonPtyRouter previously kept authenticated sockets open to every
 // discovered legacy terminal-host daemon even after it had 0 live PTYs and 0 live chat relays,
 // preventing the legacy daemon's idle retirement from ever firing across upgrades.
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   CLEAN_DISCONNECT_PROTOCOL_VERSION,
   PROTOCOL_VERSION
@@ -24,6 +24,7 @@ function createFakeAdapter(options: {
   sessions?: string[]
   liveRelays?: number
   retirementResult?: DaemonIdleRetirementResult
+  onSpawn?: () => Promise<{ id: string; exitedBeforeSpawnReply?: boolean }>
 }): FakeLegacyAdapter {
   let sessions = [...(options.sessions ?? [])]
   let liveRelays = options.liveRelays ?? 0
@@ -40,6 +41,9 @@ function createFakeAdapter(options: {
 
   const adapter = {
     protocolVersion: options.protocolVersion,
+    spawn: vi.fn(async () =>
+      options.onSpawn ? options.onSpawn() : { id: 'pty-new', exitedBeforeSpawnReply: false }
+    ),
     listProcesses: vi.fn(async () =>
       sessions.map((id) => ({
         id,
@@ -84,15 +88,19 @@ function createFakeAdapter(options: {
     disconnectOnlyMock
   }
 
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- test double implementing the adapter surface exercised by DaemonPtyRouter
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implementing the adapter surface exercised by DaemonPtyRouter.
   return adapter as unknown as FakeLegacyAdapter
 }
 
 async function flushMicrotasks(): Promise<void> {
-  for (let i = 0; i < 6; i += 1) {
+  for (let i = 0; i < 8; i += 1) {
     await Promise.resolve()
   }
 }
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 describe('DaemonPtyRouter drained legacy daemon retirement contract', () => {
   it('retires empty legacy generations after discovery while keeping generations with live PTYs or relays untouched', async () => {
@@ -127,6 +135,7 @@ describe('DaemonPtyRouter drained legacy daemon retirement contract', () => {
     expect(relayLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(0)
     expect(router.getLegacyAdapters()).toEqual([ptyLegacy, relayLegacy])
     expect(router.getAllAdapters()).toEqual([current, ptyLegacy, relayLegacy])
+    router.dispose()
   })
 
   it('retires a legacy generation once its last PTY exits and no relays remain', async () => {
@@ -159,6 +168,72 @@ describe('DaemonPtyRouter drained legacy daemon retirement contract', () => {
     expect(legacy.requestIdleRetirementMock).toHaveBeenCalledTimes(1)
     expect(legacy.disconnectOnlyMock).toHaveBeenCalledTimes(1)
     expect(router.getLegacyAdapters()).toEqual([])
+    router.dispose()
+  })
+
+  it('retries legacy retirement after an overlapping spawn completes', async () => {
+    const releaseSpawn = Promise.withResolvers<{ id: string; exitedBeforeSpawnReply: boolean }>()
+    const current = createFakeAdapter({
+      protocolVersion: PROTOCOL_VERSION,
+      onSpawn: () => releaseSpawn.promise
+    })
+    const legacy = createFakeAdapter({
+      protocolVersion: CLEAN_DISCONNECT_PROTOCOL_VERSION,
+      sessions: ['pty-1'],
+      liveRelays: 0
+    })
+
+    const router = new DaemonPtyRouter({ current, legacy: [legacy] })
+    router.onExit(() => {})
+    await router.discoverLegacySessions()
+
+    const spawnPromise = router.spawn({ cwd: '/tmp', cols: 80, rows: 24 })
+    await flushMicrotasks()
+
+    // Last legacy PTY exits while a current-generation spawn is still in flight.
+    legacy.setSessions([])
+    legacy.emitExit({ id: 'pty-1', code: 0 })
+    await flushMicrotasks()
+    expect(legacy.requestIdleRetirementMock).toHaveBeenCalledTimes(0)
+
+    // Once the spawn finishes, the deferred legacy retirement runs automatically.
+    releaseSpawn.resolve({ id: 'pty-new', exitedBeforeSpawnReply: false })
+    await spawnPromise
+    await flushMicrotasks()
+    expect(legacy.requestIdleRetirementMock).toHaveBeenCalledTimes(1)
+    expect(legacy.disconnectOnlyMock).toHaveBeenCalledTimes(1)
+    expect(router.getLegacyAdapters()).toEqual([])
+    router.dispose()
+  })
+
+  it('retires a relay-only legacy generation on its bounded recheck after its last relay ends', async () => {
+    vi.useFakeTimers()
+    const current = createFakeAdapter({ protocolVersion: PROTOCOL_VERSION })
+    const relayLegacy = createFakeAdapter({
+      protocolVersion: CLEAN_DISCONNECT_PROTOCOL_VERSION,
+      sessions: [],
+      liveRelays: 1
+    })
+
+    const router = new DaemonPtyRouter({ current, legacy: [relayLegacy] })
+    await router.discoverLegacySessions()
+    await flushMicrotasks()
+
+    expect(relayLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(0)
+    expect(router.getLegacyAdapters()).toEqual([relayLegacy])
+
+    // Relay is still live on the first recheck: stays mounted and unfenced.
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(relayLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(0)
+    expect(router.getLegacyAdapters()).toEqual([relayLegacy])
+
+    // Relay ends: the next bounded recheck retires and removes the legacy daemon.
+    relayLegacy.setLiveRelays(0)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(relayLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(1)
+    expect(relayLegacy.disconnectOnlyMock).toHaveBeenCalledTimes(1)
+    expect(router.getLegacyAdapters()).toEqual([])
+    router.dispose()
   })
 
   it('does not retire a legacy generation when router disposal hands it off during restart', async () => {

@@ -105,6 +105,9 @@ export class DaemonPtyRouter implements IPtyProvider {
       return result
     } finally {
       this.retirement.spawnInFlight--
+      if (this.retirement.spawnInFlight === 0) {
+        this.drainedLegacy.noteSpawnsDrained()
+      }
     }
   }
 
