@@ -42,6 +42,7 @@ import { useMobileNativeChatOrcaCommands } from './commands/use-mobile-native-ch
 import type { MobileNativeChatComposerProps } from './mobile-native-chat-composer-props'
 import { MobileNativeChatMcpTray } from '../mcp/MobileNativeChatMcpTray'
 import { MobileNativeChatQuoteTab } from './quotes/MobileNativeChatQuoteTab'
+import { MobileNativeChatPromptSuggestionTab } from './suggestions/MobileNativeChatPromptSuggestionTab'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
@@ -266,6 +267,19 @@ export function MobileNativeChatComposer({
         {orca.usageSheet}
         {goal.strip}
         {editSession ? null : <MobileNativeChatQuoteTab {...{ value, onChangeText, fieldRef }} />}
+        <MobileNativeChatPromptSuggestionTab
+          offerable={
+            !(value || attachmentCount || isAttaching || sending || micLive) &&
+            !(editSession || picker || disabled || offline || goal.placeholder)
+          }
+          {...{ getComposerEditGeneration, getSendCompletionGeneration }}
+          fill={(text) => {
+            onChangeText(text)
+            menu.placeCaret(text.length)
+            // In the tap itself: iOS opens the keyboard only for a focus the gesture made.
+            fieldRef.current?.focus()
+          }}
+        />
         <Animated.View style={[styles.bar, collapse.frame]} testID="native-chat-composer">
           <View
             style={[styles.barContent, collapsed && styles.barContentPill]}

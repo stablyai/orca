@@ -16,6 +16,11 @@ import {
   type NativeChatFont
 } from '../session/native-chat/preferences/native-chat-text-settings'
 import { useMobileDefaultSessionViewPreference } from '../session/use-mobile-default-session-view-preference'
+import { SwitchRow } from '../host-screen/workspace-options/workspace-option-rows'
+import {
+  setNativeChatPromptSuggestionsShown,
+  useNativeChatPromptSuggestionsShown
+} from '../session/native-chat/preferences/native-chat-prompt-suggestions-preference'
 import {
   nativeChatLineSpacingSegments,
   NativeChatTextSizeSlider,
@@ -62,6 +67,7 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
   const { defaultView, setDefaultView } = useMobileDefaultSessionViewPreference()
   const chatDefault = defaultView === 'chat'
   const label = t('settings.nativeChatSettingsScreen.openInChat', 'Open agent sessions in chat')
+  const suggestionsShown = useNativeChatPromptSuggestionsShown()
 
   // The slider's gesture needs a root here, as Terminal settings has.
   return (
@@ -143,6 +149,19 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
                 onValueChange={(next) => setDefaultView(next ? 'chat' : 'terminal')}
               />
             }
+          />
+        </SettingsSection>
+
+        <SettingsSection
+          footer={t(
+            'settings.nativeChatSettingsScreen.promptSuggestionsDescription',
+            "After a reply, show the agent's guess at your next message above an empty message box. Tap it to edit it in your draft; nothing is sent until you tap Send."
+          )}
+        >
+          <SwitchRow
+            label={t('settings.nativeChatSettingsScreen.promptSuggestions', 'Suggested prompts')}
+            value={suggestionsShown}
+            onChange={setNativeChatPromptSuggestionsShown}
           />
         </SettingsSection>
 

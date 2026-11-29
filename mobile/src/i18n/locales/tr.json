@@ -890,6 +890,11 @@
       "action": "Alıntıla",
       "hint": "Seçili metni mesaja alıntı olarak ekler"
     },
+    "promptSuggestion": {
+      "use": "Önerilen istem: {{text}}",
+      "useHint": "Düzenlemek için mesajına ekler; hiçbir şey gönderilmez",
+      "dismiss": "Önerilen istemi kapat"
+    },
     "messageTime": {
       "today": "Bugün {{time}}",
       "yesterday": "Dün {{time}}"
@@ -4240,7 +4245,9 @@
     },
     "nativeChatSettingsScreen": {
       "defaultViewFooter": "Uzun basma menüsünden tek bir oturumu değiştirin.",
-      "openInChat": "Ajan oturumlarını sohbette aç"
+      "openInChat": "Ajan oturumlarını sohbette aç",
+      "promptSuggestions": "Önerilen istemler",
+      "promptSuggestionsDescription": "Bir yanıttan sonra, boş mesaj kutusunun üstünde ajanın bir sonraki mesajın için tahminini gösterir. Taslağında düzenlemek için dokun; Gönder'e dokunana kadar hiçbir şey gönderilmez."
     },
     "menuScreen": {
       "privacyPolicy": "Gizlilik politikası",
