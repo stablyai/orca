@@ -330,7 +330,7 @@ export function WorktreeCardStatusSlot({
                 <span className="sr-only">{actionLabel}</span>
               )
             ) : showsUnreadBell ? (
-              <FilledBellIcon className="size-[13px] text-unread-bell drop-shadow-sm" />
+              <FilledBellIcon className="size-[13px] text-unread drop-shadow-sm" />
             ) : showStatus ? (
               <>
                 {vmState ? (
@@ -347,7 +347,7 @@ export function WorktreeCardStatusSlot({
                 )}
                 {isUnread ? (
                   <>
-                    <FilledBellIcon className="absolute size-[13px] text-unread-bell opacity-0 drop-shadow-sm transition-opacity group-hover/unread:opacity-100 group-focus-within/unread:opacity-100" />
+                    <FilledBellIcon className="absolute size-[13px] text-unread opacity-0 drop-shadow-sm transition-opacity group-hover/unread:opacity-100 group-focus-within/unread:opacity-100" />
                     <span
                       data-worktree-unread-alert=""
                       className={cn(

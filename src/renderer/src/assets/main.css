@@ -109,7 +109,6 @@
   --color-chat-focus-ring: var(--chat-focus-ring);
   --color-unread: var(--unread);
   --color-unread-inverse: var(--unread-inverse);
-  --color-unread-bell: var(--unread-bell);
   --color-activity-bell-dot: var(--activity-bell-dot);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
@@ -339,8 +338,6 @@
   --unread: var(--color-blue-500);
   /* The unread dot on an inverted surface (tips): blue-500 keeps 3:1 on both the near-black and near-white inverse. */
   --unread-inverse: var(--color-blue-500);
-  /* The amber unread bell, shared by both themes. */
-  --unread-bell: var(--color-amber-500);
   /* The sidebar activity bell's dot: a muted blue so a standing hint never shouts. */
   --activity-bell-dot: hsl(215 40% 55%);
   /* Keep PR-state hues stable across theme changes. */
