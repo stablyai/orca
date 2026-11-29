@@ -28,7 +28,6 @@ import {
 } from './helpers/layout-compat-baseline'
 import type { RuntimeTerminalCreate } from '../../src/shared/terminal/runtime/runtime-terminal-create-contract'
 import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
-import { knownSwitchOnFailure } from './helpers/layout-owner-known-failure'
 
 /** A switched-on server answers old clients through main's layout, so it keeps its own baseline. */
 const scenario = (name: string, kind: HeadlessHostKind): string =>
@@ -74,8 +73,6 @@ test.describe('layout compat: released desktop and CLI on the current server', (
       testRepoPath
     }, testInfo) => {
       test.skip(server.kind === 'orcad' && !orcadNodeExecutable(), 'out/orcad is not built')
-      // C6: the server's own view loses its active tab once the desktop opens it; the baseline holds the old server's tab1.
-      knownSwitchOnFailure('C6 (L311)')
       test.setTimeout(300_000)
       const host = await startServer(server.kind)
       try {

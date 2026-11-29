@@ -152,12 +152,9 @@ export class TerminalSurfaceIndex {
     }
     this.assembledFrom = null
     const next = this.project(hostIds, loaded)
-    const json = JSON.stringify({
-      worktreeIds: [...next.worktreeIds],
-      tabs: next.tabs,
-      leaves: next.leaves,
-      paneFacts: [...next.paneFacts]
-    })
+    // The workspaces count too: one that holds no terminal is still main's.
+    const key = [[...next.worktreeIds], next.tabs, next.leaves, [...next.paneFacts]]
+    const json = JSON.stringify(key)
     // The same object when nothing changed, so a write that moves no pane installs nothing.
     if (!this.current || json !== this.currentJson) {
       this.current = next
@@ -277,7 +274,8 @@ export class TerminalSurfaceIndex {
   /** Main-owned rows from the partitions last projected: reads no session. */
   lastSessionTabsOf(
     worktreeId: string,
-    reported?: ReportedWorkspaceView
+    reported?: ReportedWorkspaceView,
+    shown?: Pick<ProjectedSessionTabs, 'tabGroups'>
   ): ProjectedSessionTabs | null {
     const found = this.current?.worktreeIds.has(worktreeId)
       ? this.projectedWorkspaces.get(worktreeId)
@@ -289,7 +287,8 @@ export class TerminalSurfaceIndex {
           found.desktopView,
           found.facts,
           this.deps.generatedTitlesEnabled(),
-          reported
+          reported,
+          shown
         )
       : null
   }
