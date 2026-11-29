@@ -8,7 +8,7 @@ import {
   forgetHostStructuredAgents,
   loadHostStructuredAgents
 } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
-import { refreshLocalRuntimeCapabilities } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
+import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { AGENT_SESSION_AGENTS_METHOD } from '../../../../../shared/agent-session/agent-discovery/agent-session-registered-agents'
 import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
@@ -115,7 +115,9 @@ function seedChatAgents(count: number | null, pendingInstallIndex: number | null
       return runtime.subscribe(request, callback)
     }
   })
-  void refreshLocalRuntimeCapabilities()
+  // Why: the web preload's getStatus has no paired runtime to ask and rejects, which leaves the
+  // capabilities unknown and holds the pending agent's install line back; seed them directly.
+  setLocalRuntimeCapabilitiesForTests(FIXTURE_CAPABILITIES)
   void loadHostStructuredAgents(LOCAL_EXECUTION_HOST_ID, FIXTURE_CAPABILITIES, null)
   useAppStore.setState((state) =>
     state.settings

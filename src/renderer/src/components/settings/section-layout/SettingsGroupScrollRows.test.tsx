@@ -19,7 +19,9 @@ function renderRows(count: number): HTMLElement {
   ))
   const { container } = render(
     <SettingsGroup title="List">
-      <SettingsGroupScrollRows rowCount={rows.length}>{rows}</SettingsGroupScrollRows>
+      <SettingsGroupScrollRows rowCount={rows.length} label="List">
+        {rows}
+      </SettingsGroupScrollRows>
     </SettingsGroup>
   )
   return container
@@ -123,7 +125,7 @@ it('caps the scroller where the sixth row starts as rows resize or are replaced'
   ]
   const view = (heights: [string, number][]): React.JSX.Element => (
     <SettingsGroup title="List">
-      <SettingsGroupScrollRows rowCount={heights.length}>
+      <SettingsGroupScrollRows rowCount={heights.length} label="List">
         {sizedRows(heights)}
       </SettingsGroupScrollRows>
     </SettingsGroup>
