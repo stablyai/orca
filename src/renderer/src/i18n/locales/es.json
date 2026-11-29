@@ -10735,7 +10735,7 @@
             "4355f18ac6": "memoria",
             "9c4d5f0894": "administrador",
             "c690a15849": "recurso",
-            "81ef5abc2f": "Muestra el uso de CPU, memoria, sesiones de terminal y disco del espacio de trabajo en la barra de estado.",
+            "81ef5abc2f": "Abre el Administrador de recursos desde la barra de estado para consultar el uso de CPU, memoria y disco del espacio de trabajo, así como las sesiones de terminal.",
             "fe192b060e": "anfitrión",
             "f4997e0f8a": "conexión",
             "a278406ed5": "remoto",

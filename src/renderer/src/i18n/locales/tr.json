@@ -11382,7 +11382,7 @@
             "4355f18ac6": "bellek",
             "9c4d5f0894": "yönetici",
             "c690a15849": "kaynak",
-            "81ef5abc2f": "Durum çubuğunda CPU, bellek, terminal oturumları ve çalışma alanı disk kullanımını gösterin.",
+            "81ef5abc2f": "CPU ve bellek kullanımını, terminal oturumlarını ve çalışma alanı disk kullanımını görmek için durum çubuğundan Kaynak Yöneticisini açın.",
             "fe192b060e": "sunucu",
             "f4997e0f8a": "bağlantı",
             "a278406ed5": "uzak",

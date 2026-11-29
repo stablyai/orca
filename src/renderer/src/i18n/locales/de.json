@@ -11379,7 +11379,7 @@
             "4355f18ac6": "Arbeitsspeicher",
             "9c4d5f0894": "Verwaltung",
             "c690a15849": "Ressource",
-            "81ef5abc2f": "CPU- und Arbeitsspeichernutzung, Terminal-Sitzungen und Speicherplatzbelegung der Arbeitsbereiche in der Statusleiste anzeigen.",
+            "81ef5abc2f": "Öffne die Ressourcenverwaltung über die Statusleiste, um CPU- und Arbeitsspeichernutzung, Terminalsitzungen und die Speicherplatzbelegung der Arbeitsbereiche zu sehen.",
             "fe192b060e": "Host",
             "f4997e0f8a": "Verbindung",
             "a278406ed5": "entfernt",
