@@ -8,6 +8,8 @@ import { forcesAntigravityFileStore } from './native-file-credentials'
 
 const SETTLE_MS = 500
 const REWATCH_MS = 1000
+// Every app's passwords share the login keychain, so its writes are read at most this often.
+const KEYCHAIN_READ_MS = 3000
 
 let loginRevision = 0
 // By store folder. A folder agy hasn't created yet is waited for from its nearest existing parent.
@@ -19,6 +21,7 @@ const seen = new Map<string, { contents: string; uncertain: boolean }>()
 // Stores to check once changes settle, by folder.
 const pending = new Map<string, AgyLoginStore>()
 let settle: ReturnType<typeof setTimeout> | null = null
+let keychainReadAt = 0
 const followers = new Set<(loginRevision: number) => void>()
 // Moves when the last follower leaves, so checks begun before then publish nothing.
 let generation = 0
@@ -102,6 +105,9 @@ async function publishChanges(): Promise<void> {
   pending.clear()
   let moved = false
   for (const store of stores) {
+    if (store.keychain) {
+      keychainReadAt = Date.now()
+    }
     const next = await storeContents(store)
     if (at !== generation) {
       return
@@ -130,10 +136,14 @@ function changed(store: AgyLoginStore): void {
   if (settle) {
     clearTimeout(settle)
   }
+  const keychain = [...pending.values()].some((pended) => pended.keychain)
+  const wait = keychain
+    ? Math.max(SETTLE_MS, keychainReadAt + KEYCHAIN_READ_MS - Date.now())
+    : SETTLE_MS
   settle = setTimeout(() => {
     settle = null
     check()
-  }, SETTLE_MS)
+  }, wait)
   settle.unref?.()
 }
 
