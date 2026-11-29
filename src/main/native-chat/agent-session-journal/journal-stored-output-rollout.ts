@@ -10,7 +10,10 @@ export function loadJournalStoredOutputRollout(): Promise<void> {
   return hasAppEnvironment() ? loadCachedRolloutConfig() : Promise.resolve()
 }
 
-/** Compressed tool-output writes for this launch: on unless the rollout block turned them off. */
+/**
+ * Compressed tool-output writes for this launch: on unless the rollout block turned them off. Only
+ * the desktop receives that block, so a remote host's store follows its build default.
+ */
 export function journalStoredOutputWritesForLaunch(): boolean {
   if (!hasAppEnvironment()) {
     return true
