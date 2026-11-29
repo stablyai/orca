@@ -325,7 +325,8 @@
       "chat": "Chat",
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminals",
-      "upToDate": "Up to date"
+      "upToDate": "Up to date",
+      "alreadyCurrent": "Orca is up to date"
     },
     "updateNotice": {
       "toast": "Needs a newer Orca on {{host}}",

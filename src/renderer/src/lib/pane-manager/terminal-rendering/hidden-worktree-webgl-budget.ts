@@ -1,6 +1,6 @@
 // Keep the most recently used hidden terminal surfaces warm so switching within an active working
 // set stays allocation-free, while bounding GPU Metal/WebGL drawing buffers across visited worktrees.
-export const WARM_HIDDEN_WORKTREE_SURFACE_LIMIT = 4
+export const WARM_HIDDEN_WORKTREE_SURFACE_LIMIT = 8
 export const COLD_HIDDEN_WORKTREE_RELEASE_DELAY_MS = 5 * 60_000
 
 const hiddenSurfaces = new Map<Element, number>()
