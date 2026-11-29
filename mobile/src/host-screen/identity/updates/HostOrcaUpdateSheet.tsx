@@ -60,7 +60,7 @@ export function HostOrcaUpdateSheet(props: {
   }, [props.visible, phase, onClose])
 
   const restarting = phase === 'restarting'
-  const ended = phase === 'failed' || phase === 'updated'
+  const ended = phase === 'failed' || phase === 'updated' || phase === 'current'
   const leading = restarting
     ? t('host.updates.hide', 'Hide')
     : ended
@@ -105,6 +105,13 @@ export function HostOrcaUpdateSheet(props: {
             title={t('host.updates.updatedTo', 'Updated to {{version}}', {
               version: entry?.currentVersion ?? target ?? ''
             })}
+          />
+        ) : phase === 'current' ? (
+          // Another client (or the computer itself) installed it first: nothing to restart here.
+          <MobileStateView
+            icon={CircleCheck}
+            title={t('host.updates.alreadyCurrent', 'Orca is up to date')}
+            message={entry?.currentVersion ?? null}
           />
         ) : timedOut ? (
           <MobileStateView

@@ -6,6 +6,7 @@ import { triggerSelection } from '../../platform/haptics/haptics'
 import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { MiddleEllipsisText } from '../text/MiddleEllipsisText'
 
 export const LIST_ROW_PADDING = spacing.lg
 export const LIST_LEADING_SLOT = 24
@@ -132,6 +133,9 @@ type ListRowProps = {
   title: string
   /** The title is a sentence (a fact, a message) and wraps rather than cutting off. */
   wrapTitle?: boolean
+  /** A long title loses its middle, not its end; 'email' keeps the name before "@" whole, since that
+   *  is what tells accounts on one domain apart. */
+  titleEllipsis?: 'middle' | 'email'
   subtitle?: string
   /** The subtitle is code, e.g. a command, and is set in the monospace face. */
   subtitleMono?: boolean
@@ -177,6 +181,8 @@ type ListRowProps = {
   disabled?: boolean
   /** Working on a press: stops taking taps without the disabled dimming. */
   busy?: boolean
+  /** Groups a non-pressable row into one accessible element with `accessibilityLabel`; omit when children carry independent content or controls. */
+  accessible?: boolean
   accessibilityLabel?: string
   accessibilityRole?: 'button' | 'link' | 'radio' | 'checkbox' | 'switch'
   testID?: string
@@ -186,6 +192,7 @@ type ListRowProps = {
 export function ListRow({
   title,
   wrapTitle = false,
+  titleEllipsis,
   subtitle,
   subtitleMono = false,
   subtitleColor,
@@ -211,6 +218,7 @@ export function ListRow({
   onLongPress,
   disabled = false,
   busy = false,
+  accessible,
   accessibilityLabel,
   accessibilityRole,
   testID
@@ -223,23 +231,25 @@ export function ListRow({
     subtitle !== undefined && listRowStyles.rowTwoLine,
     disabled && listRowStyles.disabled
   ]
+  const titleStyle = [
+    listRowStyles.title,
+    subtitle !== undefined && listRowStyles.titleEmphasis,
+    strong && listRowStyles.titleStrong,
+    destructive && listRowStyles.titleDestructive,
+    accent && listRowStyles.titleAccent
+  ]
   const main = (
     <View style={listRowStyles.main}>
-      <Text
-        style={[
-          listRowStyles.title,
-          subtitle !== undefined && listRowStyles.titleEmphasis,
-          strong && listRowStyles.titleStrong,
-          destructive && listRowStyles.titleDestructive,
-          accent && listRowStyles.titleAccent
-        ]}
-        numberOfLines={wrapTitle ? undefined : 1}
-      >
-        {titlePrefix !== undefined ? (
-          <Text style={listRowStyles.titlePrefix}>{`${titlePrefix} `}</Text>
-        ) : null}
-        {title}
-      </Text>
+      {titleEllipsis && !wrapTitle && titlePrefix === undefined ? (
+        <MiddleEllipsisText style={titleStyle} text={title} email={titleEllipsis === 'email'} />
+      ) : (
+        <Text style={titleStyle} numberOfLines={wrapTitle ? undefined : 1}>
+          {titlePrefix !== undefined ? (
+            <Text style={listRowStyles.titlePrefix}>{`${titlePrefix} `}</Text>
+          ) : null}
+          {title}
+        </Text>
+      )}
       {subtitle !== undefined ? (
         <WithIcon icon={subtitleIcon}>
           <Text
@@ -297,7 +307,13 @@ export function ListRow({
   )
   if (onPress === undefined) {
     return (
-      <View style={rowStyle} testID={testID}>
+      <View
+        style={rowStyle}
+        accessible={accessible}
+        accessibilityLabel={accessible ? accessibilityLabel : undefined}
+        accessibilityState={accessible && disabled ? { disabled: true } : undefined}
+        testID={testID}
+      >
         {content}
       </View>
     )

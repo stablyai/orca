@@ -157,7 +157,8 @@ function dispatchOf(link: DispatchCreatorLink, chatId: string | null): BotChatTr
     worktreeId: link.worktreeId,
     ...(link.title ? { title: link.title } : {}),
     ...(link.serverEnvironmentId ? { serverEnvironmentId: link.serverEnvironmentId } : {}),
-    ...(link.serverAgent ? { agent: link.serverAgent } : {})
+    ...(link.serverAgent ? { agent: link.serverAgent } : {}),
+    ...(link.assigneeOrcaSessionId ? { workerSessionId: link.assigneeOrcaSessionId } : {})
   }
 }
 

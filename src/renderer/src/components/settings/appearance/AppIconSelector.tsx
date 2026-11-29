@@ -3,8 +3,8 @@ import type React from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { toast } from 'sonner'
 import classicIconUrl from '../../../../../../resources/icon.png?url'
-import watercolorIconUrl from '../../../../../../resources/app-icons/orca-watercolor.png?url'
-import blueIconUrl from '../../../../../../resources/app-icons/orca-blue.png?url'
+import watercolorIconUrl from '../../../assets/app-icons/orca-watercolor-preview.webp?url'
+import blueIconUrl from '../../../assets/app-icons/orca-blue-preview.webp?url'
 import {
   APP_ICON_OPTIONS,
   CUSTOM_APP_ICON_ID,
