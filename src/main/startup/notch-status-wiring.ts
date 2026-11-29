@@ -186,12 +186,16 @@ export function installNotchStatus(options: { openMainWindow: () => Promise<Brow
   installNotchQuitHandlers()
 }
 
-/** First macOS presence once the main window is up: the menu-bar icon, then the notch. */
-export function startMacSystemPresence(
-  settings: { showMenuBarIcon?: boolean; showNotchStatus?: boolean },
-  syncMenuBarIcon: (visible: boolean, onCreated?: () => void) => void,
-  onMenuBarIconCreated?: () => void
-): void {
-  syncMenuBarIcon(settings.showMenuBarIcon !== false, onMenuBarIconCreated)
-  syncNotchStatus(settings.showNotchStatus === true)
+
+/** Brings the notch up with the deferred tray, once the main window is ready to show. */
+export function withNotchStatusStart(createTray: () => void): () => void {
+  let started = false
+  return () => {
+    createTray()
+    if (started || process.platform !== 'darwin' || state.isQuitting || !state.store) {
+      return
+    }
+    started = true
+    syncNotchStatus(state.store.getSettings().showNotchStatus === true)
+  }
 }

@@ -22,6 +22,7 @@ import {
 } from '../../window/visibility/main-window-visibility'
 import { setTrayAttention } from '../../tray/system-tray'
 import { createSystemTrayDeferred, showRendererRecoveryPrompt } from './main-window-actions'
+import { withNotchStatusStart } from '../notch-status-wiring'
 import { attachMainWindowCoreServices } from './main-window-core-services'
 import {
   clearMainWindowAgentStatusListeners,
@@ -177,7 +178,9 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   })
   recordCrashBreadcrumb('main_window_created')
   logStartupMilestone('window-created')
-  const createTray = createSystemTrayDeferred(window, () => logStartupMilestone('tray-created'))
+  const createTray = withNotchStatusStart(
+    createSystemTrayDeferred(window, () => logStartupMilestone('tray-created'))
+  )
   window.once('ready-to-show', () => {
     logStartupMilestone('ready-to-show')
     setImmediate(createTray)
