@@ -27,7 +27,7 @@ import {
  *  claimed ones, each steer's), and whether one names this conversation. Null when they can't say:
  *  its row or its opener unread, so no message by position stands in for them. */
 export function ownDeliveries(turn: EndedChatTurn, link: ExternalConversationLink): OwnDeliveries {
-  if (!turn.turnItemId || turn.opener === undefined) {
+  if (!turn.turnItemId || turn.opener === undefined || !turn.answeredRows) {
     return null
   }
   const named = (conversation: { source: string; externalId: string }) =>
@@ -40,8 +40,19 @@ export function ownDeliveries(turn: EndedChatTurn, link: ExternalConversationLin
     deliveryIds: (turn.stamps ?? []).flatMap((stamp) => [
       stamp.deliveryId,
       ...(stamp.carried ?? [])
-    ])
+    ]),
+    rows: turn.answeredRows
   }
+}
+
+/** An owed end whose rows can't say whom it answered: no route may speak for it (its mirror, an
+ *  adopted thread, the reply outbox, the thread), so it only lets its thread leave go. */
+export function endUnattributedTurn(
+  deps: Pick<ChatTurnsDeps, 'leaveLines'>,
+  turnEnd: TurnEndFacts
+): void {
+  const { linked, ended, live } = turnEnd
+  turnLeave(linked.link, ended.turnId, deps.leaveLines, live).settle()
 }
 
 /** The ended turn as ChatTurns closed it: its pane, link, end event, and whether it is still current. */

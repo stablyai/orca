@@ -49,6 +49,8 @@ export type EndedChatTurn = {
    *  provider took into it) name: whose delivery each is, or, a continuation's, whose requests it
    *  claims. A message naming none names no conversation. */
   connectorMessages?: { conversation: { source: string; externalId: string } }[]
+  /** The journal keys of the messages the turn answered (its opener, each steer). */
+  answeredRows?: string[]
 }
 
 export async function endedTurn(
@@ -148,6 +150,7 @@ function outboxTurn(
   | 'turnAnsweredOthers'
   | 'typedByAnother'
   | 'connectorMessages'
+  | 'answeredRows'
 > {
   const turnItemId = endedChatTurnRow(items, turnId)?.itemId
   if (!turnItemId) {
@@ -164,6 +167,7 @@ function outboxTurn(
   return {
     turnItemId,
     ...(connectorMessages.length ? { connectorMessages } : {}),
+    answeredRows: answered.map((item) => item.itemId),
     stamps: connectorReplyStampsOf(opener, answered),
     turnProse: prose,
     turnBotProse: botProse,

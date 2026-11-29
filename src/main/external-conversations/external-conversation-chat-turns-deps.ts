@@ -6,6 +6,7 @@ import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/
 import type { ConnectorTurnOrigin } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { OwnRows } from './external-conversation-delivery-custody'
 import type { LinkedConversation } from './external-conversation-links'
 import type { ConversationWorkersDeps } from './external-conversation-workers'
 import type { LeaveLines } from './external-conversation-leave-lines'
@@ -48,9 +49,10 @@ export type ChatTurnsDeps = ConversationWorkersDeps &
     leaveLines?: Pick<LeaveLines, 'owed' | 'post' | 'ending' | 'afterTurnEnd'>
   }
 
-/** Whom an owed end's own rows say it answered: the deliveries they name, and whether one names
- *  its conversation. Null when they can't say. */
-export type OwnDeliveries = { answered: boolean; deliveryIds: readonly string[] } | null
+/** Whom an owed end's own rows say it answered: the deliveries they name (by id, and by the
+ *  journal messages they answered), and whether one names its conversation. Null when they can't
+ *  say. */
+export type OwnDeliveries = (NonNullable<OwnRows> & { answered: boolean }) | null
 
 /** Settles an owed end once its rows are read: its origin, and whether the owed send's delivery
  *  went back to the turn it opens. */
@@ -66,4 +68,6 @@ export type ChatTurnOrigins = {
   /** Read once, in its end's tick, for an end told with a send owed behind it; settled once its
    *  rows are read. */
   chatTurnOwedEnd: (sessionId: string, turnAt: number | null) => OwedTurnEndSettle
+  /** Settled once the chat's owed ends have read their rows: a later end reads its origin then. */
+  chatTurnSettling: (sessionId: string) => Promise<void> | undefined
 }

@@ -64,6 +64,7 @@ async function endLeftTurn(
     pendingPrompt: () => null,
     chatTurnOrigin: () => 'delivery',
     chatTurnOwedEnd: () => () => ({ origin: 'delivery', returned: false }),
+    chatTurnSettling: () => undefined,
     chatTurnDelivered: () => true,
     chatTurnDelivery: () => undefined,
     chatTurnWaiting: () => false,

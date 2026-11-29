@@ -4,19 +4,28 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalConnectorClaim } from '../../shared/agent-session/journal/agent-journal-bot-message-fields'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import { setConnectorClaimSource } from '../native-chat/agent-session-wire/recovery/structured-agent-session-connector-claims'
 import { continuationEnvelopeOf } from '../native-chat/agent-session-wire/recovery/structured-agent-session-restart-continuation-envelope'
 import { usageLimitContinueMutation } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue-message'
 import type { ChatNews, ConversationChat } from './external-conversation-chat'
 import { ChatDeliveries } from './external-conversation-chat-delivery'
 import { ChatTurns } from './external-conversation-chat-turns'
+import type { ChatTurnsDeps } from './external-conversation-chat-turns-deps'
 import { endedTurn, type EndedChatTurn } from './external-conversation-ended-turn'
 import type { ConversationEvent } from './external-conversation-events'
 
-// The chat takes every delivery: its admission is all ChatDeliveries reads of the send.
+// The chat takes every delivery, writing its message as `msg-<delivery id>`; a gated one's send
+// returns only once its gate opens.
+const { gates } = vi.hoisted(() => ({ gates: new Map<string, Promise<void>>() }))
 vi.mock('./external-conversation-chat-send', () => ({
-  deliverToChat: async (_chat: unknown, _link: unknown, delivery: { admitted?: () => void }) => {
-    delivery.admitted?.()
+  deliverToChat: async (
+    _chat: unknown,
+    _link: unknown,
+    delivery: { deliveryId?: string; admitted?: (clientMessageId: string) => void }
+  ) => {
+    delivery.admitted?.(`msg-${delivery.deliveryId}`)
+    await gates.get(delivery.deliveryId ?? '')
     return { outcome: 'accepted' }
   }
 }))
@@ -59,15 +68,39 @@ const said = (text: string, extra: Record<string, unknown> = {}) => ({
 const localOpener = row('local', said('Summarize my private notes.'))
 const connectorOpener = row('thread', said('What broke?', { origin: 'connector' }))
 const workerMail = row('mail', said('Setup succeeded.'))
+/** The journal message a delivery wrote, as a turn's rows name it. */
+const rowOf = (deliveryId: string) => agentJournalSubmissionKey(`msg-${deliveryId}`)
+/** A turn's rows: its opener, its words, and the deliveries it answered (by stamp and by row). */
+const turnOf = (
+  opener: AgentJournalRenderItem,
+  words: string,
+  turnItemId: string,
+  answered: string[] = [],
+  extra: Partial<EndedChatTurn> = {}
+): EndedChatTurn => ({
+  opener,
+  lastAssistantMessage: words,
+  turnItemId,
+  stamps: answered.map((deliveryId) => stamp(deliveryId)),
+  answeredRows: answered.length ? answered.map(rowOf) : [opener.itemId],
+  ...extra
+})
 
-function harness() {
+function harness(
+  options: {
+    link?: ExternalConversationLink
+    mirrorTurn?: ChatTurnsDeps['mirrorTurn']
+    turnOpener?: ChatTurnsDeps['turnOpener']
+  } = {}
+) {
+  const linked = options.link ?? link
   const deliveries = new ChatDeliveries(() => {})
   const events: Extract<ConversationEvent, { kind: 'turn-ended' }>[] = []
   const turns = new ChatTurns({
     setTimer: () => ({ cancel: () => {} }),
     now: () => 10,
     workerActivities: async () => null,
-    linkedFor: () => ({ link, workspace: { worktreeId: 'wt', sshHostId: null } }),
+    linkedFor: () => ({ link: linked, workspace: { worktreeId: 'wt', sshHostId: null } }),
     emit: (event) => {
       if (event.kind === 'turn-ended') {
         events.push(event)
@@ -77,14 +110,16 @@ function harness() {
     pendingPrompt: () => null,
     chatTurnOrigin: (sessionId, turnAt) => deliveries.origin(sessionId, turnAt),
     chatTurnOwedEnd: (sessionId, turnAt) => deliveries.owedEnd(sessionId, turnAt),
+    chatTurnSettling: (sessionId) => deliveries.settling(sessionId),
     chatTurnDelivered: (sessionId) => deliveries.pending(sessionId),
     chatTurnDelivery: () => undefined,
     chatTurnWaiting: () => false,
     runningTurnReported: () => false,
     workLinks: async () => [],
     promptsAudience: () => true,
-    turnOpener: () => null,
-    keepAdoptedTurn: () => {}
+    turnOpener: options.turnOpener ?? (() => null),
+    keepAdoptedTurn: () => {},
+    ...(options.mirrorTurn ? { mirrorTurn: options.mirrorTurn } : {})
   })
   /** The thread's message the chat took, as the connector sends it. */
   const deliver = (deliveryId: string) =>
@@ -121,32 +156,28 @@ function harness() {
     }
   }
   const end = (turn: EndedChatTurn, owed: boolean) => endWith(async () => turn, owed).told()
-  return { deliveries, deliver, end, endWith }
+  /** A read that resolves (or refuses) only when the test says. */
+  const heldRead = () => {
+    let resolve: (turn: EndedChatTurn) => void = () => {}
+    let reject: (error: Error) => void = () => {}
+    const read = new Promise<EndedChatTurn>((ok, fail) => {
+      resolve = ok
+      reject = fail
+    })
+    return { read: () => read, resolve, reject }
+  }
+  return { deliveries, turns, deliver, end, endWith, heldRead }
 }
 
 describe('a turn that ended with a send owed behind it', () => {
   it('never posts a local turn’s answer for the connector message queued behind it', async () => {
     const { deliveries, deliver, end } = harness()
     await deliver('d2')
-    const local = await end(
-      {
-        opener: localOpener,
-        lastAssistantMessage: 'Your notes say…',
-        turnItemId: 't1',
-        stamps: []
-      },
-      true
-    )
-    expect(local).toEqual([])
+    expect(await end(turnOf(localOpener, 'Your notes say…', 't1'), true)).toEqual([])
     // The queued message's mark goes back to the turn it opens, which posts its own answer.
     expect(deliveries.pending(link.sessionId)).toBe(true)
     const answer = await end(
-      {
-        opener: connectorOpener,
-        lastAssistantMessage: 'The deploy key expired.',
-        turnItemId: 't2',
-        stamps: [stamp('d2')]
-      },
+      turnOf(connectorOpener, 'The deploy key expired.', 't2', ['d2']),
       false
     )
     expect(answer).toMatchObject([
@@ -158,49 +189,21 @@ describe('a turn that ended with a send owed behind it', () => {
   it('posts a connector turn’s answer now, and the mail behind it stays in Orca', async () => {
     const { deliver, end } = harness()
     await deliver('d1')
-    const answer = await end(
-      {
-        opener: connectorOpener,
-        lastAssistantMessage: 'Starting a worker.',
-        turnItemId: 't1',
-        stamps: [stamp('d1')]
-      },
-      true
-    )
+    const answer = await end(turnOf(connectorOpener, 'Starting a worker.', 't1', ['d1']), true)
     expect(answer).toMatchObject([
       { origin: 'delivery', lastAssistantMessage: 'Starting a worker.' }
     ])
-    const mail = await end(
-      { opener: workerMail, lastAssistantMessage: 'Noted in Orca.', turnItemId: 't2' },
-      false
-    )
-    expect(mail).toEqual([])
+    expect(await end(turnOf(workerMail, 'Noted in Orca.', 't2'), false)).toEqual([])
   })
 
   it('takes only its own mark when another thread message is owed behind it', async () => {
     const { deliveries, deliver, end } = harness()
     await deliver('d1')
     await deliver('d2')
-    const first = await end(
-      {
-        opener: connectorOpener,
-        lastAssistantMessage: 'First answer.',
-        turnItemId: 't1',
-        stamps: [stamp('d1')]
-      },
-      true
-    )
+    const first = await end(turnOf(connectorOpener, 'First answer.', 't1', ['d1']), true)
     expect(first).toMatchObject([{ origin: 'delivery', lastAssistantMessage: 'First answer.' }])
     expect(deliveries.pending(link.sessionId)).toBe(true)
-    const second = await end(
-      {
-        opener: connectorOpener,
-        lastAssistantMessage: 'Second answer.',
-        turnItemId: 't2',
-        stamps: [stamp('d2')]
-      },
-      false
-    )
+    const second = await end(turnOf(connectorOpener, 'Second answer.', 't2', ['d2']), false)
     expect(second).toMatchObject([{ origin: 'delivery', lastAssistantMessage: 'Second answer.' }])
   })
 
@@ -208,65 +211,104 @@ describe('a turn that ended with a send owed behind it', () => {
     const { deliveries, deliver, end } = harness()
     await deliver('d1')
     await deliver('d3')
-    const answer = await end(
-      {
-        opener: connectorOpener,
-        lastAssistantMessage: 'Both answered.',
-        turnItemId: 't1',
-        stamps: [stamp('d1'), stamp('d3')]
-      },
-      true
-    )
+    const answer = await end(turnOf(connectorOpener, 'Both answered.', 't1', ['d1', 'd3']), true)
     expect(answer).toMatchObject([{ origin: 'delivery', lastAssistantMessage: 'Both answered.' }])
     expect(deliveries.pending(link.sessionId)).toBe(false)
-    const mail = await end(
-      { opener: workerMail, lastAssistantMessage: 'Private reply.', turnItemId: 't2' },
+    expect(await end(turnOf(workerMail, 'Private reply.', 't2'), false)).toEqual([])
+  })
+
+  it('takes a legacy delivery by the message it wrote, though no stamp names it', async () => {
+    const { deliveries, deliver, end } = harness()
+    // Admitted without the reply outbox: its rows name no delivery id, only its message.
+    await deliver('d1')
+    const legacy = turnOf(connectorOpener, 'Legacy answer.', 't1', [], {
+      answeredRows: [rowOf('d1')],
+      connectorMessages: [{ conversation: thread }]
+    })
+    expect(await end(legacy, true)).toMatchObject([
+      { origin: 'delivery', lastAssistantMessage: 'Legacy answer.' }
+    ])
+    expect(deliveries.pending(link.sessionId)).toBe(false)
+    expect(await end(turnOf(workerMail, 'Private reply.', 't2'), false)).toEqual([])
+  })
+
+  it('holds a steer whose send returns after the end, until its rows say it was theirs', async () => {
+    const { deliveries, deliver, end, endWith, heldRead } = harness()
+    await deliver('d1')
+    let open = () => {}
+    gates.set('d3', new Promise<void>((resolve) => (open = resolve)))
+    const steer = deliver('d3')
+    const read = heldRead()
+    const first = endWith(read.read, true)
+    // The steer's send returns while the first turn's rows are still being read.
+    open()
+    await steer
+    gates.delete('d3')
+    expect(deliveries.pending(link.sessionId)).toBe(false)
+    read.resolve(turnOf(connectorOpener, 'Both answered.', 't1', ['d1', 'd3']))
+    expect(await first.told()).toMatchObject([{ origin: 'delivery' }])
+    expect(await end(turnOf(workerMail, 'Private reply.', 't2'), false)).toEqual([])
+  })
+
+  it('lets the queued message’s turn that ends first post once the rows are read', async () => {
+    const { deliver, endWith, heldRead } = harness()
+    await deliver('d1')
+    await deliver('d2')
+    const read = heldRead()
+    const first = endWith(read.read, true)
+    // The queued message's turn ends before the first turn's rows are read.
+    const second = endWith(
+      async () => turnOf(connectorOpener, 'Second answer.', 't2', ['d2']),
       false
     )
-    expect(mail).toEqual([])
+    read.resolve(turnOf(connectorOpener, 'First answer.', 't1', ['d1']))
+    await second.told()
+    // In order: the first turn's answer, then the queued message's own.
+    expect(await first.told()).toMatchObject([
+      { origin: 'delivery', lastAssistantMessage: 'First answer.' },
+      { origin: 'delivery', lastAssistantMessage: 'Second answer.' }
+    ])
+  })
+
+  it('gives the queued message its mark though its turn’s start was seen first', async () => {
+    const { deliveries, deliver, end, endWith, heldRead } = harness()
+    await deliver('d1')
+    await deliver('d2')
+    const read = heldRead()
+    const first = endWith(read.read, true)
+    // The next turn's start is seen before the first turn's rows are read: it takes both waiting
+    // deliveries and, sent before it, names neither.
+    expect(deliveries.started(link.sessionId, Number.MAX_SAFE_INTEGER)).toBeUndefined()
+    expect(deliveries.waiting(link.sessionId)).toBe(false)
+    read.resolve(turnOf(connectorOpener, 'First answer.', 't1', ['d1']))
+    await first.told()
+    const second = await end(turnOf(connectorOpener, 'Second answer.', 't2', ['d2']), false)
+    expect(second).toMatchObject([{ origin: 'delivery', lastAssistantMessage: 'Second answer.' }])
   })
 
   it('hides its marks from the mail’s turn while its own rows are still being read', async () => {
-    const { deliveries, deliver, end, endWith } = harness()
+    const { deliveries, deliver, endWith, heldRead } = harness()
     await deliver('d1')
-    let read: (turn: EndedChatTurn) => void = () => {}
-    const first = endWith(
-      () =>
-        new Promise<EndedChatTurn>((resolve) => {
-          read = resolve
-        }),
-      true
-    )
+    const read = heldRead()
+    const first = endWith(read.read, true)
     // The mail's turn ends before the first turn's rows are read.
-    const mail = await end(
-      { opener: workerMail, lastAssistantMessage: 'Private reply.', turnItemId: 't2' },
-      false
-    )
-    expect(mail).toEqual([])
-    read({
-      opener: connectorOpener,
-      lastAssistantMessage: 'The answer.',
-      turnItemId: 't1',
-      stamps: [stamp('d1')]
-    })
+    const mail = endWith(async () => turnOf(workerMail, 'Private reply.', 't2'), false)
+    read.resolve(turnOf(connectorOpener, 'The answer.', 't1', ['d1']))
+    await mail.told()
+    // The first turn's answer is all either end told.
     expect(await first.told()).toMatchObject([
       { origin: 'delivery', lastAssistantMessage: 'The answer.' }
     ])
+    expect(await first.told()).toHaveLength(1)
     expect(deliveries.pending(link.sessionId)).toBe(false)
   })
 
   it('reads another conversation’s message as not this one’s', async () => {
     const { end } = harness()
-    const elsewhere = await end(
-      {
-        opener: connectorOpener,
-        lastAssistantMessage: 'For the other thread.',
-        turnItemId: 't1',
-        stamps: [stamp('dx', otherThread)]
-      },
-      true
-    )
-    expect(elsewhere).toEqual([])
+    const elsewhere = turnOf(connectorOpener, 'For the other thread.', 't1', [], {
+      stamps: [stamp('dx', otherThread)]
+    })
+    expect(await end(elsewhere, true)).toEqual([])
   })
 
   it('an unreadable turn proves nothing: it posts nothing and gives the mail no mark', async () => {
@@ -278,11 +320,51 @@ describe('a turn that ended with a send owed behind it', () => {
     const rejected = endWith(() => Promise.reject(new Error('journal gone')), true)
     expect(await rejected.told()).toEqual([])
     expect(deliveries.pending(link.sessionId)).toBe(false)
-    const mail = await end(
-      { opener: workerMail, lastAssistantMessage: 'Private reply.', turnItemId: 't3' },
-      false
-    )
-    expect(mail).toEqual([])
+    expect(await end(turnOf(workerMail, 'Private reply.', 't3'), false)).toEqual([])
+  })
+
+  it('an unreadable turn releases nothing to a Slack mirror', async () => {
+    const release = vi.fn()
+    const { endWith } = harness({ mirrorTurn: () => ({ release }) })
+    const rejected = endWith(() => Promise.reject(new Error('journal gone')), true)
+    expect(await rejected.told()).toEqual([])
+    expect(release).not.toHaveBeenCalled()
+  })
+
+  it('an unreadable turn tells an adopted thread nothing', async () => {
+    const adopted = { ...link, adoptedTurn: { itemId: 'op', at: 5 } }
+    const { turns, endWith } = harness({
+      link: adopted,
+      turnOpener: () => row('op', said('Orca asked.'))
+    })
+    // The thread adopted the running turn (its prompt was shown there).
+    expect(turns.hears(adopted)).toBe(true)
+    const rejected = endWith(() => Promise.reject(new Error('journal gone')), true)
+    expect(await rejected.told()).toEqual([])
+  })
+
+  it('a reset while its rows are read gives the restarted chat none of its marks', async () => {
+    const { deliveries, turns, deliver, endWith, heldRead } = harness()
+    await deliver('d2')
+    const read = heldRead()
+    const first = endWith(read.read, true)
+    turns.reset()
+    read.resolve(turnOf(localOpener, 'Your notes say…', 't1'))
+    expect(await first.told()).toEqual([])
+    expect(deliveries.pending(link.sessionId)).toBe(false)
+  })
+
+  it('a watch gap while its rows are read leaves the next delivery as it was', async () => {
+    const { deliveries, deliver, endWith, heldRead } = harness()
+    await deliver('d1')
+    const read = heldRead()
+    const first = endWith(read.read, true)
+    deliveries.clear()
+    await deliver('d5')
+    read.resolve(turnOf(connectorOpener, 'Old answer.', 't1', ['d5']))
+    expect(await first.told()).toEqual([])
+    expect(deliveries.pending(link.sessionId)).toBe(true)
+    expect(deliveries.waiting(link.sessionId)).toBe(true)
   })
 })
 
@@ -325,6 +407,7 @@ describe('an owed end’s rows', () => {
     const owed = await endedTurn(chatOf, 'chat', TURN, CURSOR, { ownWords: true })
     expect(owed.lastAssistantMessage).toBe('Fixed it.')
     expect(owed.connectorMessages).toEqual([{ conversation: thread }])
+    expect(owed.answeredRows).toEqual(['u1'])
     // Read as any other end reads it, the owed send's row hides the answer.
     const latest = await endedTurn(chatOf, 'chat', TURN, CURSOR)
     expect(latest.lastAssistantMessage).toBeUndefined()

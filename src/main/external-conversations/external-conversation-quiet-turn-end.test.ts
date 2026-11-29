@@ -40,6 +40,7 @@ async function endTurn(
     // The thread's delivery is still marked on the chat: its answering end was held, never told.
     chatTurnOrigin: () => 'delivery',
     chatTurnOwedEnd: () => () => ({ origin: 'delivery', returned: false }),
+    chatTurnSettling: () => undefined,
     chatTurnDelivered: () => true,
     chatTurnDelivery: () => undefined,
     chatTurnWaiting: () => false,
