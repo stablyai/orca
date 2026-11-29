@@ -21,19 +21,12 @@ import { giteaApiUrl, resolveGiteaAuth } from './requests/gitea-request'
 
 const CREATE_REQUEST_TIMEOUT_MS = 60_000
 
-/** True when this repo has a token: ORCA_GITEA_TOKEN for the configured server, or a server saved in Settings. */
+/** True when creation would send a token for this repo's host: a scoped ORCA_GITEA_TOKEN or a saved server. */
 export async function isGiteaReviewCreationAuthenticated(
   repoPath: string,
   connectionId?: string | null,
   localGitOptions: GiteaLocalGitOptions = {}
 ): Promise<boolean> {
-  const config = getGiteaAuthConfig()
-  if (
-    config.apiBaseUrl !== null &&
-    Object.keys(giteaAuthHeadersForBaseUrl(config.apiBaseUrl, config)).length > 0
-  ) {
-    return true
-  }
   const repo = await getGiteaRepoRef(repoPath, connectionId, localGitOptions)
   return repo ? (await resolveGiteaAuth(repo)).token !== null : false
 }
