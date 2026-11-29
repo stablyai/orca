@@ -2,6 +2,7 @@ import type { z } from 'zod'
 import type { WorkerTaskWorkspacePreviewParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import type { TaskWorkspacePlan } from '../../../../../../shared/rpc-contract/orchestration/task-workspace-routing-params'
 import { isOpenBotItemStatus } from '../../../../../../shared/bots/bot-items'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { folderIdOfSelector } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { selectBotTaskReference } from '../../../../../bots/bot-task-workspace-reference'
 import { resolveBotTaskWorkspace } from '../../../../../bots/bot-task-workspace-placement'
@@ -10,6 +11,7 @@ import { sessionCallerOf } from '../../../../orchestration/addressing/orchestrat
 import { findBotTaskWorkspaceDelivery } from '../../../../orchestration/db/worker-dispatch/bot-task-workspace-delivery'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { resolveWorkerLineage } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
+import { hostQualifiedRepoSelector } from '../../../../workspaces/catalog/runtime-repo-selector'
 import type { RpcContext } from '../../../core'
 import { BOT_ITEM_ORIGIN_PREFIX } from '../../bots-items-worker-origin'
 import { itemsWriter } from '../../bots-items-caller'
@@ -106,14 +108,19 @@ async function resolvePlan(
   ) {
     refuse(`This delivery already belongs to task Folder ${placement.folder.selector}.`)
   }
-  if (
-    params.repo &&
-    params.repo !== selectors?.repo &&
-    (!workspace.repoId || params.repo !== `id:${workspace.repoId}`)
-  ) {
-    refuse(
-      `This delivery already uses ${workspace.repoId ? `repo id:${workspace.repoId}` : 'Folder scope'}.`
-    )
+  if (params.repo) {
+    const repo = workspace.repoId
+      ? await ctx.runtime.showRepo(hostQualifiedRepoSelector(params.repo, placement.group.hostId))
+      : undefined
+    if (
+      !repo ||
+      repo.id !== workspace.repoId ||
+      getRepoExecutionHostId(repo) !== placement.group.hostId
+    ) {
+      refuse(
+        `This delivery already uses ${workspace.repoId ? `repo id:${workspace.repoId}` : 'Folder scope'}.`
+      )
+    }
   }
   if (
     params.worktree &&
@@ -140,8 +147,8 @@ async function resolvePlan(
   }
   const latest = resolveWorkerLineage(db, delivery.row.dispatch_id)?.latest
   const continuation = latest && db.getWorkerDispatch(latest.id)
-  const origin =
-    task.origin ?? db.getDispatchContextById(delivery.row.dispatch_id)?.origin_ref ?? null
+  // Follow-ups inherit the delivery's origin even when a replay names the task differently.
+  const origin = db.getDispatchContextById(delivery.row.dispatch_id)?.origin_ref
   const worker =
     continuation &&
     continuation.worktree_id === delivery.row.worktree_id &&
@@ -211,7 +218,7 @@ export async function dispatchBotTaskWorkspace(
       taskWorkspaceDelivery: {
         key: task.key,
         placement: plan,
-        selectors: { repo: params.repo, worktree: params.worktree }
+        selectors: { worktree: params.worktree }
       }
     })
     return { ...(started && typeof started === 'object' ? started : {}), taskWorkspacePlan: plan }

@@ -9,7 +9,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 export type BotTaskWorkspaceDelivery = {
   key: string
   placement: TaskWorkspacePlacement
-  selectors?: { repo?: string; worktree?: string }
+  selectors?: { worktree?: string }
 }
 
 const taskWorkspaceDeliveryKeySql = `CASE WHEN json_valid(start_options)
@@ -25,9 +25,7 @@ const StartOptions = lazyZodSchema(() =>
   z.object({
     taskWorkspaceDelivery: z.object({
       placement: TaskWorkspacePlacementSchema,
-      selectors: z
-        .object({ repo: z.string().optional(), worktree: z.string().optional() })
-        .optional()
+      selectors: z.object({ worktree: z.string().optional() }).optional()
     })
   })
 )

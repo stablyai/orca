@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BotSchema } from '../../../../../../shared/bots/bot-record-schemas'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
@@ -14,6 +15,7 @@ import {
   selectBotTaskReference
 } from '../../../../../bots/bot-task-workspace-reference'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import type { RuntimeRepoSelector } from '../../../../workspaces/catalog/runtime-repo-selector'
 import { resolveWorkerWorktreeCreationTarget } from './start/placement/worker-worktree-creation'
 import type { WorkerStartInput } from './start/worker-start-input'
 import { dispatchBotTaskWorkspace, previewBotTaskWorkspace } from './bot-task-workspace-routing'
@@ -118,17 +120,19 @@ function fixture(folders = [folder], children: Child[] = []) {
     db.close()
   }
   const repos = [repo('docs'), repo('delivery')]
-  const item = items.add(
-    {
-      ownerBotId: 'bot-1',
-      chatId: 'home',
-      title: 'Ship the story',
-      status: 'planned',
-      source: { kind: 'home', title: null },
-      links: [{ kind: 'url', ref: ISSUE }]
-    },
-    { kind: 'bot', botId: 'bot-1', chatId: 'home' }
-  )
+  const addItem = (url: string) =>
+    items.add(
+      {
+        ownerBotId: 'bot-1',
+        chatId: 'home',
+        title: 'Ship the story',
+        status: 'planned',
+        source: { kind: 'home', title: null },
+        links: [{ kind: 'url', ref: url }]
+      },
+      { kind: 'bot', botId: 'bot-1', chatId: 'home' }
+    )
+  addItem(ISSUE)
   const row = (selector: string) => {
     const id = selector.replace(/^id:/, '')
     const match = children.find((entry) => entry.id === id || selector === `path:${entry.path}`)
@@ -153,7 +157,20 @@ function fixture(folders = [folder], children: Child[] = []) {
         listVisibleProjectGroups: () => [group],
         listVisibleFolderWorkspaces: () => folders,
         listVisibleRepos: () => repos,
-        showRepo: async (selector: string) => repos.find((entry) => `id:${entry.id}` === selector),
+        showRepo: async (target: RuntimeRepoSelector) => {
+          const selector = typeof target === 'string' ? target : target.selector
+          const matches = repos.filter(
+            (entry) =>
+              (typeof target === 'string' || target.hostId === getRepoExecutionHostId(entry)) &&
+              [`id:${entry.id}`, `name:${entry.displayName}`, `path:${entry.path}`].includes(
+                selector
+              )
+          )
+          if (matches.length !== 1) {
+            throw new Error(matches.length ? 'selector_ambiguous' : 'repo_not_found')
+          }
+          return matches[0]
+        },
         listWorkspaceLineage: async () =>
           Object.fromEntries(
             children.map((entry) => [
@@ -195,7 +212,7 @@ function fixture(folders = [folder], children: Child[] = []) {
     db.markWorkerDispatchReady(dispatch.id)
     return { dispatchId: dispatch.id, state: 'ready' }
   })
-  return { context, start, item }
+  return { context, start, db, repos, addItem }
 }
 
 const request = (
@@ -323,6 +340,95 @@ describe('bot task-workspace routing', () => {
       workspace: { selector: 'id:delivery::/worktrees/right' }
     })
   })
+
+  it('replays equivalent repo selectors on the delivery host and refuses a reused name', async () => {
+    const folders = [folder]
+    const { context, start, repos } = fixture(folders, [child('right')])
+    const home = context('home')
+    const params = request('repo')
+    await dispatchBotTaskWorkspace({ ...params, repo: 'name:delivery' }, home, start)
+    const { dispatchId } = await start.mock.results[0]!.value
+
+    repos.push({ ...repo('delivery'), executionHostId: 'ssh:other' })
+    const expected = {
+      action: 'continue',
+      dispatchId,
+      workspace: { repoId: 'delivery', selector: 'id:delivery::/worktrees/right' }
+    }
+    for (const selector of ['id:delivery', 'name:delivery', 'path:/projects/delivery']) {
+      await expect(
+        previewBotTaskWorkspace({ ...params, repo: selector }, home)
+      ).resolves.toMatchObject(expected)
+    }
+    await expect(
+      dispatchBotTaskWorkspace({ ...params, repo: 'path:/projects/delivery' }, home, start)
+    ).resolves.toMatchObject({ dispatchId, taskWorkspacePlan: expected })
+    await expect(previewBotTaskWorkspace({ ...params, repo: 'id:docs' }, home)).rejects.toThrow(
+      /already uses repo id:delivery/
+    )
+
+    repos[0] = { ...repo('docs'), displayName: 'delivery' }
+    repos[1] = { ...repo('delivery'), displayName: 'renamed' }
+    await expect(
+      previewBotTaskWorkspace({ ...params, repo: 'name:delivery' }, home)
+    ).rejects.toThrow(/already uses repo id:delivery/)
+
+    repos.splice(0)
+    folders[0] = { ...folder, isArchived: true }
+    await expect(previewBotTaskWorkspace(params, home)).resolves.toMatchObject(expected)
+  })
+
+  it.each([false, true])(
+    'replays URL and Item references across a failed follow-up (different Item: %s)',
+    async (differentItem) => {
+      const { context, start, db, addItem } = fixture()
+      const home = context('home')
+      const itemRequest = request('folder')
+      const urlRequest = {
+        ...itemRequest,
+        origin: undefined,
+        taskWorkspace: { ...itemRequest.taskWorkspace, reference: ISSUE }
+      }
+      await dispatchBotTaskWorkspace(urlRequest, home, start)
+      const { dispatchId } = await start.mock.results[0]!.value
+      db.completeDispatch(dispatchId)
+      const otherItem = addItem('https://github.com/owner/delivery/issues/8')
+      const { dispatch } = db.createStartingWorkerDispatch({
+        creator: { kind: 'system' },
+        maxDepth: 5,
+        taskRunId: 'run_legacy_local',
+        taskSpec: 'Continue work in the Folder',
+        startOptions: {},
+        followUpOf: dispatchId,
+        originRef: differentItem ? `bot-item:${otherItem.uid}` : undefined
+      })
+      db.recordWorkerStage({
+        dispatchId: dispatch.id,
+        stage: 'worktree_created',
+        worktreeId: 'folder:story'
+      })
+      db.failWorkerStart(dispatch.id, 'dispatch_input', 'Agent launch refused')
+
+      const expected = differentItem
+        ? { action: 'continue', dispatchId, state: 'abandoned' }
+        : {
+            action: 'continue',
+            dispatchId: dispatch.id,
+            state: 'failed',
+            lastError: 'Agent launch refused'
+          }
+      for (const input of [urlRequest, itemRequest]) {
+        await expect(previewBotTaskWorkspace(input, home)).resolves.toMatchObject(expected)
+      }
+      await expect(dispatchBotTaskWorkspace(itemRequest, home, start)).resolves.toMatchObject({
+        dispatchId: expected.dispatchId,
+        taskWorkspacePlan: expected
+      })
+      await expect(
+        previewBotTaskWorkspace({ ...itemRequest, origin: `bot-item:${otherItem.uid}` }, home)
+      ).rejects.toThrow(/No task Folder/)
+    }
+  )
 
   it('refuses competing Folder candidates and reports a missing Folder with its Group', async () => {
     const folders = [folder, { ...folder, id: 'other' }]
