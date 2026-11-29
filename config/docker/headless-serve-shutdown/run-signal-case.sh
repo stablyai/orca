@@ -101,7 +101,7 @@ if [[ "$entrypoint_kind" == appimage ]]; then
     exit 1
   fi
   # Pre-lease builds prune every generation under sha256(AppImage path); this build must not extract there.
-  installed_target=$(readlink "$XDG_CACHE_HOME/orca/appimage/launcher/installed" 2>/dev/null || true)
+  installed_target=$(readlink "$XDG_CACHE_HOME/kairo/appimage/launcher/installed" 2>/dev/null || true)
   installed_namespace=$(basename "$(dirname "$(dirname "$(dirname "$(dirname "$installed_target")")")")")
   legacy_namespace=$(printf '%s' /input/orca.AppImage | sha256sum | cut -c1-24)
   if [[ ! -x "$installed_target" || "$installed_namespace" == "$legacy_namespace" ]]; then

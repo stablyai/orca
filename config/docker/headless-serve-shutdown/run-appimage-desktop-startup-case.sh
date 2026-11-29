@@ -258,7 +258,7 @@ if ! identity_alive "$launcher_pid" "$launcher_start_ticks"; then
 fi
 
 collect_process_tree
-shim="$profile/linux-orca-cli-shim/orca"
+shim="$profile/linux-kairo-cli-shim/kairo"
 [[ -x "$shim" ]] || { echo 'FAIL: first-use desktop shim was not written' >&2; exit 1; }
 bundled_cli=$(sed -n "s/^launcher='\([^']*\)'$/\1/p" "$shim")
 [[ "$bundled_cli" == */resources/bin/kairo && -x "$bundled_cli" ]]

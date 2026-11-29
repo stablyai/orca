@@ -41,10 +41,10 @@ case "$case_name" in
     ;;
   # Direct binaries must hand off before Ozone initializes.
   nofuse-nosandbox-direct-binary-skills)
-    command=("/kairo" --no-sandbox skills --help)
+    command=("$extracted_root/kairo" --no-sandbox skills --help)
     ;;
   stale-display-nosandbox-direct-binary-gui)
-    command=("/kairo" --no-sandbox)
+    command=("$extracted_root/kairo" --no-sandbox)
     ;;
   *)
     echo "UNKNOWN_CASE $case_name"
