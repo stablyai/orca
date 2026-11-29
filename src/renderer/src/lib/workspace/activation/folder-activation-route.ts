@@ -2,7 +2,6 @@ import { readBots } from '@/lib/bot-catalog-snapshot'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import type { AppState } from '@/store/types'
 import {
-  parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
@@ -26,27 +25,16 @@ export function folderActivationRouteHostId(
     : undefined
 }
 
-/** The runtime the picked copy is reached through, for its path check and its wake. The caller's
- *  runtime is used only when it fits that copy's host: its own runtime, or none (this computer,
- *  and SSH on desktop) for a copy that isn't on a runtime. Otherwise the copy's own wins, so a
- *  conflicting pair never checks a twin on another host. */
+/** The runtime the picked copy is reached through, for its path check and its wake: always that
+ *  copy's own (its runtime; on a paired web client, its server; none for this computer and desktop
+ *  SSH). A caller's runtime only steered which copy was picked, so it can't send the check to
+ *  another twin or skip the server a web client needs. */
 export function folderActivationTransport(
   state: FolderWorkspaceRuntimeOwnerState,
   folderWorkspaceId: string,
-  folderHostId: ExecutionHostId,
-  opts: FolderWorkspaceActivationOptions | undefined
+  folderHostId: ExecutionHostId
 ): string | null {
-  const own = getRuntimeEnvironmentIdForFolderWorkspace(state, folderWorkspaceId, folderHostId)
-  if (!opts || !('runtimeEnvironmentId' in opts)) {
-    return own
-  }
-  const requested = opts.runtimeEnvironmentId ?? null
-  const host = parseExecutionHostId(folderHostId)
-  const fits =
-    host?.kind === 'runtime'
-      ? requested === host.environmentId
-      : requested === null || requested === own
-  return fits ? requested : own
+  return getRuntimeEnvironmentIdForFolderWorkspace(state, folderWorkspaceId, folderHostId)
 }
 
 /** Whether this folder, on this host, is a bot's Home; with bots off a Home is a plain folder. */

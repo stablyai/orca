@@ -73,14 +73,9 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
     return { refused: { reason: 'workspace-missing', failureNotified: false } }
   }
   // The copy picked above, the host it is on, and the runtime it is reached through: its path check,
-  // notice and wake all follow this one copy.
+  // notice, selection, visit, gate, reveal and wake all follow this one copy, named or inferred.
   const folderHostId = routeHostId ?? getFolderWorkspaceHostId(folderWorkspace, state.projectGroups)
-  const runtimeEnvironmentId = folderActivationTransport(
-    state,
-    folderWorkspaceId,
-    folderHostId,
-    opts
-  )
+  const runtimeEnvironmentId = folderActivationTransport(state, folderWorkspaceId, folderHostId)
   const pathStatus = state.getFreshFolderWorkspacePathStatus(
     {
       scope: 'folder-workspace',
@@ -101,12 +96,12 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   }
 
   const previousActive = readPreviousActive(state)
-  state.setActiveFolderWorkspace(folderWorkspaceId, routeHostId)
+  state.setActiveFolderWorkspace(folderWorkspaceId, folderHostId)
 
   const workspaceKey = folderWorkspaceKey(folderWorkspaceId)
   const providesInitialSurface = activationProvidesInitialSurface(opts)
   const seedUserDefaultSurface = activationSeedsUserDefaultSurface(opts)
-  markVisited(state, workspaceKey, previousActive, routeHostId, opts?.navigationIntent)
+  markVisited(state, workspaceKey, previousActive, folderHostId, opts?.navigationIntent)
   if (!state.isNavigatingHistory) {
     state.recordWorktreeVisit(workspaceKey)
   }
@@ -126,7 +121,7 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
     gateAndReseedEmptyWorkspace(workspaceKey, {
       callerProvidesSurface: opts?.providesInitialSurface === true,
       seedUserDefaultSurface,
-      ...(routeHostId ? { executionHostId: routeHostId } : {})
+      executionHostId: folderHostId
     })
   }
   const primaryTabId = shouldGateAgentActivation

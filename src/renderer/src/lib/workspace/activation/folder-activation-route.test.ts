@@ -80,6 +80,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  delete (globalThis as { __ORCA_WEB_CLIENT__?: boolean }).__ORCA_WEB_CLIENT__
   useAppStore.setState(initialState, true)
   bots.list = []
   vi.mocked(toast.error).mockReset()
@@ -178,5 +179,50 @@ describe('folder activation route', () => {
     activateAndRevealFolderWorkspaceWithOutcome(FOLDER_ID, { executionHostId: 'ssh:box' })
     expect(pathChecks).toEqual([null, null])
     expect(lastNotice().id).toBe(`folder-path-blocked:ssh:box:${FOLDER_ID}`)
+  })
+
+  it('opens the selected twin with its host carried through, when the caller names none', () => {
+    for (const [selected, transport] of [
+      ['local', null],
+      ['runtime:env-a', 'env-a']
+    ] as const) {
+      // Only the selected twin's path passes; the other twin's is missing.
+      openTransports = new Set([transport])
+      pathChecks.length = 0
+      const setActive = vi.fn(useAppStore.getState().setActiveFolderWorkspace)
+      const recordVisit = vi.fn()
+      useAppStore.setState({
+        activeWorkspaceExecutionHostId: selected,
+        setActiveFolderWorkspace: setActive,
+        recordWorktreeVisit: recordVisit
+      } as unknown as Partial<AppState>)
+      const outcome = activateAndRevealFolderWorkspaceWithOutcome(FOLDER_ID, {
+        revealInSidebar: false,
+        providesInitialSurface: true
+      })
+      expect(pathChecks).toEqual([transport])
+      expect('opened' in outcome).toBe(true)
+      expect(setActive).toHaveBeenCalledWith(FOLDER_ID, selected)
+      expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(selected)
+      expect(recordVisit).toHaveBeenCalledWith(folderWorkspaceKey(FOLDER_ID))
+    }
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it("checks a paired web client's local and SSH folders through its server, even when told none", () => {
+    ;(globalThis as { __ORCA_WEB_CLIENT__?: boolean }).__ORCA_WEB_CLIENT__ = true
+    useAppStore.setState({
+      runtimeEnvironments: [{ id: 'env-web', name: 'Server' }],
+      folderWorkspaces: [folder('local', 'group-local')],
+      projectGroups: [group('group-local', 'local')],
+      activeWorkspaceExecutionHostId: null
+    } as unknown as Partial<AppState>)
+    activateAndRevealFolderWorkspaceWithOutcome(FOLDER_ID, { runtimeEnvironmentId: null })
+    useAppStore.setState({
+      folderWorkspaces: [{ ...folder('ssh:box', 'group-ssh'), connectionId: 'box' }],
+      projectGroups: [{ ...group('group-ssh', 'ssh:box'), connectionId: 'box' }]
+    } as unknown as Partial<AppState>)
+    activateAndRevealFolderWorkspaceWithOutcome(FOLDER_ID, { runtimeEnvironmentId: null })
+    expect(pathChecks).toEqual(['env-web', 'env-web'])
   })
 })
