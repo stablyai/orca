@@ -1,6 +1,5 @@
-/* eslint-disable max-lines -- Why: this file exercises the Monaco LSP adapter's
-provider registration, document lifecycle, diagnostics, and retry sequencing in
-one module so module-level provider state can be reset consistently per test. */
+// @vitest-environment happy-dom
+import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
   LspCompletionResult,
@@ -15,35 +14,6 @@ import type {
   LspServerStatus
 } from '../../../shared/lsp-types'
 
-type CompletionProvider = {
-  provideCompletionItems: (
-    model: ModelMock,
-    position: { lineNumber: number; column: number }
-  ) => Promise<{ suggestions: Record<string, unknown>[] }>
-}
-
-type DefinitionProvider = {
-  provideDefinition: (
-    model: ModelMock,
-    position: { lineNumber: number; column: number }
-  ) => Promise<unknown[]>
-}
-
-type ReferenceProvider = {
-  provideReferences: (
-    model: ModelMock,
-    position: { lineNumber: number; column: number },
-    context: { includeDeclaration: boolean },
-    token: { isCancellationRequested: boolean }
-  ) => Promise<unknown[]>
-}
-
-type ModelMock = {
-  uri: { toString: () => string }
-  getValue: () => string
-  getWordUntilPosition: () => { startColumn: number; endColumn: number }
-}
-
 function deferred<T>(): {
   promise: Promise<T>
   resolve: (value: T) => void
@@ -55,28 +25,22 @@ function deferred<T>(): {
   return { promise, resolve }
 }
 
-async function waitForAssertion(assertion: () => void): Promise<void> {
-  const startedAt = Date.now()
-  let lastError: unknown
-  while (Date.now() - startedAt < 1_000) {
-    try {
-      assertion()
-      return
-    } catch (error) {
-      lastError = error
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    }
+function cancellationToken(cancelled: boolean): monaco.CancellationToken {
+  return {
+    isCancellationRequested: cancelled,
+    onCancellationRequested: () => ({ dispose: () => {} })
   }
-  throw lastError
+}
+
+function completionContext(): monaco.languages.CompletionContext {
+  return { triggerKind: monaco.languages.CompletionTriggerKind.Invoke }
 }
 
 function installWindowApi(lsp: unknown): void {
-  Object.defineProperty(globalThis, 'window', {
+  Object.defineProperty(window, 'api', {
     value: {
-      api: {
-        lsp,
-        fs: { readFile: vi.fn(async () => ({ content: 'fun caller() {}', isBinary: false })) }
-      }
+      lsp,
+      fs: { readFile: vi.fn(async () => ({ content: 'fun caller() {}', isBinary: false })) }
     },
     configurable: true
   })
@@ -117,128 +81,62 @@ function createLspApi(
   return { ...api, ...overrides }
 }
 
-function createMonacoMock(
+function setupMonacoHarness(
   modelUri = 'file:///tmp/project/main.c',
-  content = 'struct Foo foo;'
-): {
-  monaco: never
-  model: ModelMock
-  completionProviders: Map<string, CompletionProvider>
-  referenceProviders: Map<string, ReferenceProvider>
-  definitionProviders: Map<string, DefinitionProvider>
-  addModel: (uri: string, modelContent?: string) => ModelMock
-  setModelContent: (value: string) => void
-} {
-  let modelContent = content
-  const createModel = (uri: string, getContent: () => string): ModelMock => ({
-    uri: { toString: () => uri },
-    getValue: vi.fn(getContent),
-    getWordUntilPosition: () => ({ startColumn: 4, endColumn: 7 })
-  })
-  const model: ModelMock = {
-    uri: { toString: () => modelUri },
-    getValue: vi.fn(() => modelContent),
-    getWordUntilPosition: () => ({ startColumn: 4, endColumn: 7 })
-  }
-  const models = new Map([[modelUri, model]])
-  const completionProviders = new Map<string, CompletionProvider>()
-  const referenceProviders = new Map<string, ReferenceProvider>()
-  const definitionProviders = new Map<string, DefinitionProvider>()
-  class Range {
-    constructor(
-      readonly startLineNumber: number,
-      readonly startColumn: number,
-      readonly endLineNumber: number,
-      readonly endColumn: number
-    ) {}
-  }
-  const monaco = {
-    Range,
-    Uri: {
-      parse: (value: string) => {
-        const uri = new URL(value)
-        return {
-          scheme: uri.protocol.slice(0, -1),
-          authority: uri.host,
-          path: decodeURIComponent(uri.pathname),
-          toString: () => value,
-          with: ({ query }: { query: string }) => ({ toString: () => `${value}?${query}` })
-        }
-      }
-    },
-    MarkerSeverity: {
-      Error: 8,
-      Warning: 4,
-      Info: 2,
-      Hint: 1
-    },
-    languages: {
-      CompletionItemKind: {
-        Text: 1,
-        Method: 2,
-        Function: 3,
-        Constructor: 4,
-        Field: 5,
-        Variable: 6,
-        Class: 7,
-        Interface: 8,
-        Module: 9,
-        Property: 10,
-        Unit: 11,
-        Value: 12,
-        Enum: 13,
-        Keyword: 14,
-        Snippet: 15,
-        Color: 16,
-        File: 17,
-        Reference: 18,
-        Folder: 19,
-        EnumMember: 20,
-        Constant: 21,
-        Struct: 22,
-        Event: 23,
-        Operator: 24,
-        TypeParameter: 25
-      },
-      CompletionItemInsertTextRule: {
-        InsertAsSnippet: 4
-      },
-      registerCompletionItemProvider: vi.fn((language: string, provider: CompletionProvider) => {
+  content = 'struct Foo foo;',
+  languageId = 'c'
+) {
+  const completionProviders = new Map<string, monaco.languages.CompletionItemProvider>()
+  const referenceProviders = new Map<string, monaco.languages.ReferenceProvider>()
+  const definitionProviders = new Map<string, monaco.languages.DefinitionProvider>()
+
+  vi.spyOn(monaco.languages, 'registerCompletionItemProvider').mockImplementation(
+    (language, provider) => {
+      if (typeof language === 'string') {
         completionProviders.set(language, provider)
-        return { dispose: vi.fn() }
-      }),
-      registerHoverProvider: vi.fn(() => ({ dispose: vi.fn() })),
-      registerReferenceProvider: vi.fn((language: string, provider: ReferenceProvider) => {
-        referenceProviders.set(language, provider)
-        return { dispose: vi.fn() }
-      }),
-      registerDefinitionProvider: vi.fn((language: string, provider: DefinitionProvider) => {
-        definitionProviders.set(language, provider)
-        return { dispose: vi.fn() }
-      })
-    },
-    editor: {
-      getModel: vi.fn((uri: { toString: () => string }) => models.get(uri.toString()) ?? null),
-      setModelMarkers: vi.fn(),
-      createModel: vi.fn(() => ({ dispose: vi.fn() })),
-      registerEditorOpener: vi.fn(() => ({ dispose: vi.fn() }))
+      }
+      return { dispose: vi.fn() }
     }
-  }
+  )
+  vi.spyOn(monaco.languages, 'registerHoverProvider').mockImplementation(() => ({
+    dispose: vi.fn()
+  }))
+  vi.spyOn(monaco.languages, 'registerReferenceProvider').mockImplementation(
+    (language, provider) => {
+      if (typeof language === 'string') {
+        referenceProviders.set(language, provider)
+      }
+      return { dispose: vi.fn() }
+    }
+  )
+  vi.spyOn(monaco.languages, 'registerDefinitionProvider').mockImplementation(
+    (language, provider) => {
+      if (typeof language === 'string') {
+        definitionProviders.set(language, provider)
+      }
+      return { dispose: vi.fn() }
+    }
+  )
+  vi.spyOn(monaco.editor, 'registerEditorOpener').mockImplementation(() => ({
+    dispose: vi.fn()
+  }))
+  const setModelMarkers = vi.spyOn(monaco.editor, 'setModelMarkers')
+
+  const addModel = (
+    uri: string,
+    modelContent = content,
+    modelLanguage = languageId
+  ): monaco.editor.ITextModel =>
+    monaco.editor.createModel(modelContent, modelLanguage, monaco.Uri.parse(uri))
+
+  const model = addModel(modelUri, content, languageId)
   return {
-    monaco: monaco as never,
     model,
     completionProviders,
     definitionProviders,
     referenceProviders,
-    addModel: (uri, value = content) => {
-      let addedModelContent = value
-      const addedModel = createModel(uri, () => addedModelContent)
-      models.set(uri, addedModel)
-      return addedModel
-    },
-    setModelContent: (value: string) => {
-      modelContent = value
-    }
+    setModelMarkers,
+    addModel
   }
 }
 
@@ -259,8 +157,11 @@ function documentArgs(
 
 afterEach(() => {
   vi.useRealTimers()
+  for (const model of monaco.editor.getModels()) {
+    model.dispose()
+  }
   vi.restoreAllMocks()
-  Reflect.deleteProperty(globalThis, 'window')
+  Reflect.deleteProperty(window, 'api')
 })
 
 describe('monaco-lsp', () => {
@@ -268,25 +169,25 @@ describe('monaco-lsp', () => {
     vi.resetModules()
     const api = createLspApi()
     installWindowApi(api)
-    const { monaco } = createMonacoMock()
+    setupMonacoHarness()
     const { registerMonacoLspDocument } = await import('./monaco-lsp')
 
     const disposeFirst = registerMonacoLspDocument(monaco, documentArgs())
-    await waitForAssertion(() => expect(api.openDocument).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(api.openDocument).toHaveBeenCalledTimes(1))
     const disposeSecond = registerMonacoLspDocument(monaco, documentArgs())
 
     disposeSecond()
     expect(api.closeDocument).not.toHaveBeenCalled()
 
     disposeFirst()
-    await waitForAssertion(() => expect(api.closeDocument).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(api.closeDocument).toHaveBeenCalledTimes(1))
   })
 
   it('does not register external providers for Monaco-owned TypeScript languages', async () => {
     vi.resetModules()
     const api = createLspApi()
     installWindowApi(api)
-    const { monaco, completionProviders } = createMonacoMock()
+    const { completionProviders } = setupMonacoHarness()
     const { ensureMonacoLspProviders } = await import('./monaco-lsp')
 
     ensureMonacoLspProviders(monaco)
@@ -299,7 +200,7 @@ describe('monaco-lsp', () => {
     vi.resetModules()
     const api = createLspApi()
     installWindowApi(api)
-    const { monaco } = createMonacoMock('file:///tmp/project/main.ts', 'const x = 1')
+    setupMonacoHarness('file:///tmp/project/main.ts', 'const x = 1', 'typescript')
     const { registerMonacoLspDocument } = await import('./monaco-lsp')
 
     const dispose = registerMonacoLspDocument(
@@ -320,11 +221,11 @@ describe('monaco-lsp', () => {
     vi.resetModules()
     const api = createLspApi()
     installWindowApi(api)
-    const { monaco } = createMonacoMock()
+    setupMonacoHarness()
     const { registerMonacoLspDocument } = await import('./monaco-lsp')
 
     const dispose = registerMonacoLspDocument(monaco, documentArgs('large content'))
-    await waitForAssertion(() => expect(api.getStatus).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(api.getStatus).toHaveBeenCalledTimes(1))
 
     expect(api.getStatus).toHaveBeenCalledWith(
       expect.not.objectContaining({ content: 'large content' })
@@ -344,17 +245,17 @@ describe('monaco-lsp', () => {
       })
     })
     installWindowApi(api)
-    const { monaco } = createMonacoMock()
+    setupMonacoHarness()
     const { registerMonacoLspDocument } = await import('./monaco-lsp')
 
     const dispose = registerMonacoLspDocument(monaco, documentArgs())
-    await waitForAssertion(() => expect(api.openDocument).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(api.openDocument).toHaveBeenCalledTimes(1))
 
     dispose()
     expect(api.closeDocument).not.toHaveBeenCalled()
     openDeferred.resolve({ state: 'available', languageId: 'c' })
 
-    await waitForAssertion(() => expect(api.closeDocument).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(api.closeDocument).toHaveBeenCalledTimes(1))
   })
 
   it('flushes edits that arrive while the initial open is still pending', async () => {
@@ -369,17 +270,17 @@ describe('monaco-lsp', () => {
       })
     })
     installWindowApi(api)
-    const { monaco, model } = createMonacoMock()
+    const { model } = setupMonacoHarness()
     const { registerMonacoLspDocument, updateMonacoLspDocumentContent } =
       await import('./monaco-lsp')
 
     const dispose = registerMonacoLspDocument(monaco, documentArgs('before'))
-    await waitForAssertion(() => expect(api.openDocument).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(api.openDocument).toHaveBeenCalledTimes(1))
 
     updateMonacoLspDocumentContent(model.uri.toString(), 'after')
     openDeferred.resolve({ state: 'available', languageId: 'c' })
 
-    await waitForAssertion(() =>
+    await vi.waitFor(() =>
       expect(api.changeDocument).toHaveBeenCalledWith(expect.objectContaining({ content: 'after' }))
     )
     expect(api.openDocument).toHaveBeenCalledWith(expect.objectContaining({ content: 'before' }))
@@ -398,12 +299,12 @@ describe('monaco-lsp', () => {
       })
     })
     installWindowApi(api)
-    const { monaco, model } = createMonacoMock()
+    const { model } = setupMonacoHarness()
     const { registerMonacoLspDocument, updateMonacoLspDocumentContent } =
       await import('./monaco-lsp')
 
     const dispose = registerMonacoLspDocument(monaco, documentArgs('initial'))
-    await waitForAssertion(() => expect(api.openDocument).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(api.openDocument).toHaveBeenCalledTimes(1))
     vi.useFakeTimers()
 
     updateMonacoLspDocumentContent(model.uri.toString(), 'first')
@@ -430,12 +331,12 @@ describe('monaco-lsp', () => {
       changeDocument: vi.fn(() => change.promise)
     })
     installWindowApi(api)
-    const { monaco, model } = createMonacoMock()
+    const { model } = setupMonacoHarness()
     const { registerMonacoLspDocument, updateMonacoLspDocumentContent } =
       await import('./monaco-lsp')
 
     const dispose = registerMonacoLspDocument(monaco, documentArgs('initial'))
-    await waitForAssertion(() => expect(api.openDocument).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(api.openDocument).toHaveBeenCalledTimes(1))
     vi.useFakeTimers()
 
     updateMonacoLspDocumentContent(model.uri.toString(), 'edited')
@@ -456,21 +357,21 @@ describe('monaco-lsp', () => {
     vi.resetModules()
     const api = createLspApi()
     installWindowApi(api)
-    const { monaco } = createMonacoMock()
+    setupMonacoHarness()
     const { registerMonacoLspDocument } = await import('./monaco-lsp')
 
     const disposeFirst = registerMonacoLspDocument(monaco, documentArgs('first'))
-    await waitForAssertion(() => expect(api.openDocument).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(api.openDocument).toHaveBeenCalledTimes(1))
     const openDocumentMock = vi.mocked(api.openDocument)
     const firstDocumentId = openDocumentMock.mock.calls[0][0].documentId
 
     disposeFirst()
     const disposeSecond = registerMonacoLspDocument(monaco, documentArgs('second'))
-    await waitForAssertion(() => expect(api.openDocument).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(api.openDocument).toHaveBeenCalledTimes(2))
     const secondDocumentId = openDocumentMock.mock.calls[1][0].documentId
 
     expect(secondDocumentId).not.toBe(firstDocumentId)
-    await waitForAssertion(() =>
+    await vi.waitFor(() =>
       expect(api.closeDocument).toHaveBeenCalledWith(
         expect.objectContaining({ documentId: firstDocumentId })
       )
@@ -504,30 +405,36 @@ describe('monaco-lsp', () => {
       }))
     })
     installWindowApi(api)
-    const { monaco, model, completionProviders } = createMonacoMock()
+    const { model, completionProviders } = setupMonacoHarness()
+    const getValueSpy = vi.spyOn(model, 'getValue')
     const { registerMonacoLspDocument, updateMonacoLspDocumentContent } =
       await import('./monaco-lsp')
 
     const dispose = registerMonacoLspDocument(monaco, documentArgs())
-    await waitForAssertion(() => expect(api.openDocument).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(api.openDocument).toHaveBeenCalledTimes(1))
 
     const provider = completionProviders.get('c')
     if (!provider) {
       throw new Error('expected C completion provider to be registered')
     }
     updateMonacoLspDocumentContent(model.uri.toString(), 'struct Alpha alpha;')
-    const result = await provider.provideCompletionItems(model, { lineNumber: 1, column: 7 })
+    const result = await provider.provideCompletionItems(
+      model,
+      new monaco.Position(1, 7),
+      completionContext(),
+      cancellationToken(false)
+    )
 
-    expect(model.getValue).not.toHaveBeenCalled()
+    expect(getValueSpy).not.toHaveBeenCalled()
     expect(api.changeDocument).toHaveBeenCalledWith(
       expect.objectContaining({ content: 'struct Alpha alpha;' })
     )
     expect(api.completion).toHaveBeenCalledWith(
       expect.not.objectContaining({ content: expect.any(String) })
     )
-    expect(result.suggestions[0]).toMatchObject({
+    expect(result?.suggestions[0]).toMatchObject({
       label: 'alpha',
-      kind: 22,
+      kind: monaco.languages.CompletionItemKind.Struct,
       insertText: 'alpha()',
       range: {
         startLineNumber: 1,
@@ -553,15 +460,15 @@ describe('monaco-lsp', () => {
 
   it('keeps diagnostics scoped to the matching runtime environment', async () => {
     vi.resetModules()
-    let onDiagnostics: ((event: LspDiagnosticsEvent) => void) | null = null
+    const diagnosticsListeners: ((event: LspDiagnosticsEvent) => void)[] = []
     const api = createLspApi({
       onDiagnostics: vi.fn((callback: (event: LspDiagnosticsEvent) => void) => {
-        onDiagnostics = callback
+        diagnosticsListeners.push(callback)
         return () => {}
       })
     })
     installWindowApi(api)
-    const { monaco, addModel } = createMonacoMock('file:///runtime-a/main.c')
+    const { addModel, setModelMarkers } = setupMonacoHarness('file:///runtime-a/main.c')
     const runtimeBModel = addModel('file:///runtime-b/main.c')
     const { registerMonacoLspDocument } = await import('./monaco-lsp')
 
@@ -579,9 +486,9 @@ describe('monaco-lsp', () => {
         runtimeEnvironmentId: 'runtime-b'
       })
     )
-    await waitForAssertion(() => expect(api.openDocument).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(api.openDocument).toHaveBeenCalledTimes(2))
 
-    const emitDiagnostics = onDiagnostics as ((event: LspDiagnosticsEvent) => void) | null
+    const emitDiagnostics = diagnosticsListeners[0]
     if (!emitDiagnostics) {
       throw new Error('expected diagnostics listener to be registered')
     }
@@ -598,11 +505,8 @@ describe('monaco-lsp', () => {
       ]
     })
 
-    const monacoMock = monaco as unknown as {
-      editor: { setModelMarkers: ReturnType<typeof vi.fn> }
-    }
-    expect(monacoMock.editor.setModelMarkers).toHaveBeenCalledTimes(1)
-    expect(monacoMock.editor.setModelMarkers).toHaveBeenCalledWith(
+    expect(setModelMarkers).toHaveBeenCalledTimes(1)
+    expect(setModelMarkers).toHaveBeenCalledWith(
       runtimeBModel,
       'orca-lsp',
       expect.arrayContaining([expect.objectContaining({ message: 'runtime-b diagnostic' })])
@@ -624,28 +528,39 @@ describe('monaco-lsp', () => {
       completion: vi.fn(async () => [{ label: 'ready' }])
     })
     installWindowApi(api)
-    const { monaco, model, completionProviders } = createMonacoMock()
+    const { model, completionProviders } = setupMonacoHarness()
     const { registerMonacoLspDocument } = await import('./monaco-lsp')
 
     const dispose = registerMonacoLspDocument(monaco, documentArgs())
-    await waitForAssertion(() => expect(api.getStatus).toHaveBeenCalledTimes(1))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(api.getStatus).toHaveBeenCalledTimes(1)
     const provider = completionProviders.get('c')
     if (!provider) {
       throw new Error('expected C completion provider to be registered')
     }
 
     await expect(
-      provider.provideCompletionItems(model, { lineNumber: 1, column: 7 })
+      provider.provideCompletionItems(
+        model,
+        new monaco.Position(1, 7),
+        completionContext(),
+        cancellationToken(false)
+      )
     ).resolves.toEqual({ suggestions: [] })
     expect(api.openDocument).not.toHaveBeenCalled()
 
     await vi.advanceTimersByTimeAsync(2_001)
-    const result = await provider.provideCompletionItems(model, { lineNumber: 1, column: 7 })
+    const result = await provider.provideCompletionItems(
+      model,
+      new monaco.Position(1, 7),
+      completionContext(),
+      cancellationToken(false)
+    )
 
     expect(api.getStatus).toHaveBeenCalledTimes(2)
     expect(api.openDocument).toHaveBeenCalledTimes(1)
     expect(api.completion).toHaveBeenCalledTimes(1)
-    expect(result.suggestions[0]).toMatchObject({ label: 'ready' })
+    expect(result?.suggestions[0]).toMatchObject({ label: 'ready' })
 
     dispose()
   })
@@ -659,14 +574,14 @@ describe('monaco-lsp', () => {
         .mockResolvedValue([{ label: 'ready' }])
     })
     installWindowApi(api)
-    const { monaco, model, completionProviders } = createMonacoMock()
+    const { model, completionProviders } = setupMonacoHarness()
     const { registerMonacoLspDocument } = await import('./monaco-lsp')
 
     const dispose = registerMonacoLspDocument(
       monaco,
       documentArgs('int main(void);', { connectionId: 'ssh-1' })
     )
-    await waitForAssertion(() => expect(api.openDocument).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(api.openDocument).toHaveBeenCalledTimes(1))
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-05-15T12:00:00Z'))
     const provider = completionProviders.get('c')
@@ -675,15 +590,25 @@ describe('monaco-lsp', () => {
     }
 
     await expect(
-      provider.provideCompletionItems(model, { lineNumber: 1, column: 7 })
+      provider.provideCompletionItems(
+        model,
+        new monaco.Position(1, 7),
+        completionContext(),
+        cancellationToken(false)
+      )
     ).resolves.toEqual({ suggestions: [] })
 
     await vi.advanceTimersByTimeAsync(2_001)
-    const result = await provider.provideCompletionItems(model, { lineNumber: 1, column: 7 })
+    const result = await provider.provideCompletionItems(
+      model,
+      new monaco.Position(1, 7),
+      completionContext(),
+      cancellationToken(false)
+    )
 
     expect(api.getStatus).toHaveBeenCalledTimes(2)
     expect(api.openDocument).toHaveBeenCalledTimes(2)
-    expect(result.suggestions[0]).toMatchObject({ label: 'ready' })
+    expect(result?.suggestions[0]).toMatchObject({ label: 'ready' })
 
     dispose()
   })
@@ -699,17 +624,25 @@ describe('monaco-lsp', () => {
       ])
     })
     installWindowApi(api)
-    const { monaco, model, definitionProviders } = createMonacoMock()
+    const { model, definitionProviders } = setupMonacoHarness()
     const { registerMonacoLspDocument } = await import('./monaco-lsp')
 
     const dispose = registerMonacoLspDocument(monaco, documentArgs())
-    await waitForAssertion(() => expect(api.openDocument).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(api.openDocument).toHaveBeenCalledTimes(1))
     const provider = definitionProviders.get('c')
     if (!provider) {
       throw new Error('expected C definition provider to be registered')
     }
 
-    const definitions = await provider.provideDefinition(model, { lineNumber: 1, column: 7 })
+    const definitions = await provider.provideDefinition(
+      model,
+      new monaco.Position(1, 7),
+      cancellationToken(false)
+    )
+    expect(Array.isArray(definitions)).toBe(true)
+    if (!Array.isArray(definitions)) {
+      throw new Error('expected array of definitions')
+    }
     expect(definitions).toHaveLength(1)
     expect(definitions[0]).toMatchObject({
       range: {
@@ -738,18 +671,25 @@ describe('monaco-lsp', () => {
       ])
     })
     installWindowApi(api)
-    const { monaco, model, definitionProviders } = createMonacoMock()
+    const { model, definitionProviders } = setupMonacoHarness()
     const { registerMonacoLspDocument } = await import('./monaco-lsp')
 
     const dispose = registerMonacoLspDocument(monaco, documentArgs())
-    await waitForAssertion(() => expect(api.openDocument).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(api.openDocument).toHaveBeenCalledTimes(1))
     const provider = definitionProviders.get('c')
     if (!provider) {
       throw new Error('expected C definition provider to be registered')
     }
 
-    const definitions = await provider.provideDefinition(model, { lineNumber: 1, column: 7 })
-
+    const definitions = await provider.provideDefinition(
+      model,
+      new monaco.Position(1, 7),
+      cancellationToken(false)
+    )
+    expect(Array.isArray(definitions)).toBe(true)
+    if (!Array.isArray(definitions)) {
+      throw new Error('expected array of definitions')
+    }
     expect(definitions).toHaveLength(2)
     expect(definitions[0]).toMatchObject({
       range: {
@@ -762,6 +702,7 @@ describe('monaco-lsp', () => {
 
     dispose()
   })
+
   it('syncs Kotlin edits before finding usages and preserves SSH ownership and positions', async () => {
     vi.resetModules()
     const api = createLspApi({
@@ -773,9 +714,10 @@ describe('monaco-lsp', () => {
       ])
     })
     installWindowApi(api)
-    const { monaco, model, referenceProviders, definitionProviders } = createMonacoMock()
+    const { model, referenceProviders, definitionProviders } = setupMonacoHarness()
     const { registerMonacoLspDocument, updateMonacoLspDocumentContent } =
       await import('./monaco-lsp')
+
     const dispose = registerMonacoLspDocument(
       monaco,
       documentArgs('fun expire() {}', {
@@ -784,15 +726,18 @@ describe('monaco-lsp', () => {
         connectionId: 'ssh-1'
       })
     )
-    await waitForAssertion(() => expect(api.openDocument).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(api.openDocument).toHaveBeenCalledTimes(1))
     expect(definitionProviders.has('kotlin')).toBe(true)
     updateMonacoLspDocumentContent(model.uri.toString(), 'fun expire(id: Long) {}')
-    const provider = referenceProviders.get('kotlin')!
+    const provider = referenceProviders.get('kotlin')
+    if (!provider) {
+      throw new Error('expected Kotlin reference provider to be registered')
+    }
     const result = await provider.provideReferences(
       model,
-      { lineNumber: 2, column: 5 },
+      new monaco.Position(2, 5),
       { includeDeclaration: false },
-      { isCancellationRequested: false }
+      cancellationToken(false)
     )
     expect(api.references).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -808,14 +753,14 @@ describe('monaco-lsp', () => {
     expect(api.changeDocument).toHaveBeenCalledWith(
       expect.objectContaining({ content: 'fun expire(id: Long) {}' })
     )
-    expect(result[0]).toMatchObject({
+    expect(result?.[0]).toMatchObject({
       range: { startLineNumber: 9, startColumn: 4, endLineNumber: 9, endColumn: 10 }
     })
     await provider.provideReferences(
       model,
-      { lineNumber: 2, column: 5 },
+      new monaco.Position(2, 5),
       { includeDeclaration: true },
-      { isCancellationRequested: true }
+      cancellationToken(true)
     )
     expect(api.references).toHaveBeenCalledTimes(1)
     dispose()

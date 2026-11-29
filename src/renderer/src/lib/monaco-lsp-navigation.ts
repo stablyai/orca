@@ -29,7 +29,7 @@ export function resolveLspNavigationPath(
 }
 
 export function registerLspEditorOpener(
-  monaco: typeof monacoTypes,
+  monaco: Pick<typeof monacoTypes, 'editor'>,
   contextForModel: (model: monacoTypes.editor.ITextModel) => LspDocumentContext | undefined
 ): monacoTypes.IDisposable {
   return monaco.editor.registerEditorOpener({
