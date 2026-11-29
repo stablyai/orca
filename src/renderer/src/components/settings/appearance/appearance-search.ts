@@ -13,6 +13,7 @@ import { getStatusBarMemoryEntry } from './appearance-status-bar-memory-search'
 import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
 import { getAppIconEntries } from './appearance-app-icon-search'
+import { getZoomEntries } from './appearance-zoom-search'
 
 export const getThemeEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
@@ -103,21 +104,6 @@ export const getLanguageEntries = createLocalizedCatalog((): SettingsSearchEntry
         'auto.components.settings.appearance.search.language.translation',
         'translation'
       )
-    ]
-  }
-])
-
-export const getZoomEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
-  {
-    title: translate('auto.components.settings.appearance.search.37e6b58b0e', 'UI zoom'),
-    description: translate(
-      'auto.components.settings.appearance.search.adddb91a3d',
-      'Scale the entire application interface.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.appearance.search.3ae5de6101', 'zoom'),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.0952091186', 'scale'),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.0c83659f48', 'shortcut')
     ]
   }
 ])

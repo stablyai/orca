@@ -2,6 +2,7 @@ import type React from 'react'
 
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { UIZoomControl } from './UIZoomControl'
+import { SidebarZoomControl } from './SidebarZoomControl'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { ReduceVisualEffectsSetting } from './ReduceVisualEffectsSetting'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
@@ -18,9 +19,9 @@ import {
   getCodeEditorThemeEntries,
   getThemeEntries,
   getTitlebarEntries,
-  getTypographyEntries,
-  getZoomEntries
+  getTypographyEntries
 } from './appearance-search'
+import { getZoomEntries } from './appearance-zoom-search'
 import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
 import { SHOW_UI_LANGUAGE_SETTING } from '@/i18n/supported-languages'
 import { useTranslate } from '@/i18n/use-translate'
@@ -101,7 +102,7 @@ export function AppearanceInterfaceSection({
   const themeLabel = t('auto.components.settings.AppearancePane.932ff1fbff', 'Theme')
   const titlebarEntry = getTitlebarEntries()[0]
   const typographyEntry = getTypographyEntries()[0]
-  const zoomEntry = getZoomEntries()[0]
+  const [zoomEntry, sidebarZoomEntry] = getZoomEntries()
   const reduceVisualEffectsEntry = getReduceVisualEffectsEntries()[0]
   const advancedEntries = [
     ...getTitlebarEntries(),
@@ -267,6 +268,19 @@ export function AppearanceInterfaceSection({
             </>
           }
           control={<UIZoomControl />}
+        />
+      </SearchableSetting>
+
+      <SearchableSetting
+        title={t('settings.appearance.sidebarZoom.title', 'Sidebar zoom')}
+        description={sidebarZoomEntry?.description}
+        keywords={sidebarZoomEntry?.keywords ?? ['zoom', 'scale', 'sidebar']}
+        forceVisible={forceVisiblePrimary}
+      >
+        <SettingsRow
+          label={t('settings.appearance.sidebarZoom.title', 'Sidebar zoom')}
+          description={sidebarZoomEntry?.description}
+          control={<SidebarZoomControl />}
         />
       </SearchableSetting>
 

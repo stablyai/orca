@@ -1022,6 +1022,10 @@
       "uiZoom": {
         "zoomOut": "Zoom out",
         "zoomIn": "Zoom in"
+      },
+      "sidebarZoom": {
+        "title": "Sidebar zoom",
+        "description": "Scale the workspace sidebar separately. It follows UI zoom until you change it."
       }
     },
     "browser": {
