@@ -172,7 +172,8 @@ export const BotGroupTurn = memo(function BotGroupTurn({
         turnDiffs: new Map(),
         isWorking: scope.working,
         lifecycleWorking: scope.working,
-        subagentHeads
+        subagentHeads,
+        botAnswers: true
       }),
     [
       scopeMessages,

@@ -55,6 +55,10 @@ export function integer(row: SqliteRow, column: string): number | null {
 // Builds before 'chat' skip its rows here, as any build skips a source it doesn't know.
 const BOT_WORK_SOURCES = [...CONNECTOR_SOURCES, 'chat'] as const
 
+export function isKnownBotWorkSource(value: unknown): boolean {
+  return BOT_WORK_SOURCES.some((entry) => entry === value)
+}
+
 export function rowOf(row: SqliteRow): BotWorkRow | null {
   const source = BOT_WORK_SOURCES.find((entry) => entry === row.source)
   const reason = BOT_WORK_CLOSE_REASONS.find((entry) => entry === row.close_reason) ?? null

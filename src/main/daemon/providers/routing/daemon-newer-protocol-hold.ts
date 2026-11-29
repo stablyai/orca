@@ -116,28 +116,27 @@ export function newerDaemonStopping(protocolVersion: number): boolean {
 export function reopenNewerDaemonTerminals(
   runtimeDir = getDaemonRuntimeDir()
 ): Promise<NewerDaemonReopenResult> {
+  // Cleared on the stored promise: a pass that never awaits (every daemon relaying) must not stay cached.
   reopenInFlight ??= (async () => {
-    try {
-      const remaining: number[] = []
-      for (const protocolVersion of heldProtocols) {
-        // Fenced before the check: an attach can't slip in while the stop inspects the process.
-        stopping.add(protocolVersion)
-        try {
-          if (
-            relayingChats(protocolVersion) ||
-            !(await stopNewerProtocolDaemon(runtimeDir, protocolVersion))
-          ) {
-            remaining.push(protocolVersion)
-          }
-        } finally {
-          stopping.delete(protocolVersion)
+    const remaining: number[] = []
+    for (const protocolVersion of heldProtocols) {
+      // Fenced before the check: an attach can't slip in while the stop inspects the process.
+      stopping.add(protocolVersion)
+      try {
+        if (
+          relayingChats(protocolVersion) ||
+          !(await stopNewerProtocolDaemon(runtimeDir, protocolVersion))
+        ) {
+          remaining.push(protocolVersion)
         }
+      } finally {
+        stopping.delete(protocolVersion)
       }
-      heldProtocols = remaining
-      return { reopened: remaining.length === 0 }
-    } finally {
-      reopenInFlight = null
     }
-  })()
+    heldProtocols = remaining
+    return { reopened: remaining.length === 0 }
+  })().finally(() => {
+    reopenInFlight = null
+  })
   return reopenInFlight
 }
