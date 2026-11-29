@@ -57,3 +57,28 @@ describe('answerFor', () => {
     )
   })
 })
+
+describe('answerFor replaying a turn end saved before it was scrubbed', () => {
+  const link = "[draft](https://x.dev/(it's)/Users/ada/r.html)"
+  const saved = (source: 'slack' | 'github'): ConnectorEvent => ({
+    kind: 'turn-ended',
+    conversation:
+      source === 'slack' ? { source, externalId: 'T1:C1:1.0' } : { source, externalId: 'o/r#1' },
+    paneKey: 'pane-1',
+    turnId: 3,
+    at: 1,
+    stopReason: null,
+    lastAssistantMessage: `${link} is at /Users/ada/reports/r.html`
+  })
+
+  it('shortens the Slack answer’s path and keeps its complete remote link as written', () => {
+    expect(answerFor(saved('slack'), new Set(['answers.long']))).toMatchObject({
+      lastAssistantMessage: `${link} is at r.html`
+    })
+  })
+
+  it('sends any other source’s answer as written, as the same event', () => {
+    const event = saved('github')
+    expect(answerFor(event, new Set(['answers.long']))).toBe(event)
+  })
+})

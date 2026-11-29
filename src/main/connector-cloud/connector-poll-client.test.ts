@@ -725,6 +725,30 @@ describe('Slack-bound words from the client', () => {
     client.stop()
   })
 
+  it('keeps a complete remote link and a quoted URL as written beside a shortened path, folded or not', async () => {
+    const { client, machine } = startClient()
+    await settle()
+    const link = "[draft](https://x.dev/(it's)/Users/ada/r.html 'at /Users/ada/r.html')"
+    const text = `${link} and 'https://x.dev/a','/Users/ada/b.md'`
+    const shown =
+      "[draft](https://x.dev/(it's)/Users/ada/r.html 'at r.html') and 'https://x.dev/a','b.md'"
+    const notes = { comments: [{ path: '/Users/ada/src/a.ts', line: 3, body: `See ${link}` }] }
+    const note = "See [draft](https://x.dev/(it's)/Users/ada/r.html 'at r.html')"
+    await client.reply({ replyId: 'r1', conversation, turnId: 7, text, review: notes })
+    expect(h.fake.replies.get('r1')).toMatchObject({ text: `${shown}\n\na.ts:3: ${note}` })
+
+    h.fake.features = ['review']
+    machine.botList = [FAKE_BOT]
+    client.sayChanged()
+    await settle()
+    await client.reply({ replyId: 'r2', conversation, turnId: 7, text, review: notes })
+    expect(h.fake.replies.get('r2')).toMatchObject({
+      text: shown,
+      review: { comments: [{ path: 'a.ts', line: 3, body: note }] }
+    })
+    client.stop()
+  })
+
   it("keeps a Slack note's line when its path is the home folder, folded or not", async () => {
     const { client, machine } = startClient()
     await settle()

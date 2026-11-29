@@ -203,11 +203,11 @@ it('uploads eligible pages with their original bytes and distinct title-based na
   expect(inline).toEqual([])
 })
 
-it('uploads a page whose tag attributes quote > or | around a private path', async () => {
+it('still uploads a page whose private path sits in tag markup, custom elements too', async () => {
   const { send, uploads, bytes, inline } = slackThread()
   const page = html(
     'Build notes',
-    `<a title="Build > notes | v1" href="${PRIVATE_PATH}">Source</a><img alt='a|b' src="${PRIVATE_PATH}">`
+    `<my-widget data="${PRIVATE_PATH}"></my-widget><img alt='chart' src="${PRIVATE_PATH}">`
   )
 
   await send(fence(page))
@@ -217,9 +217,10 @@ it('uploads a page whose tag attributes quote > or | around a private path', asy
   expect(inline).toEqual([])
 })
 
-it('sends a page inline and shortened when a path sits outside a known tag', async () => {
+it('still sends a page inline and shortened when a quoted > splits its tag', async () => {
   const { send, uploads, inline, formatted } = slackThread()
-  const page = (path: string) => html('Build notes', `<note path="${path}">Source</note>`)
+  const page = (path: string) =>
+    html('Build notes', `<a title="Build > notes" href="${path}">Source</a>`)
 
   await send(fence(page(PRIVATE_PATH)))
 
