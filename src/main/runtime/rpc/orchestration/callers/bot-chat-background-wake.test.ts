@@ -3,6 +3,7 @@ import { makeTestBot } from '../../../../bots/bot.test-fixture'
 import { sessionsOf } from '../../methods/orchestration/messaging/bot-recipient.test-fixture'
 import {
   createSessionCallerHarness,
+  idOf,
   orchestrationRequest,
   resultOf,
   SESSION_X,
@@ -56,16 +57,15 @@ describe("a background job's exit wake to the bot chat that started it", () => {
     vi.spyOn(h.runtime.bots, 'enabled').mockReturnValue(true)
     wakes = []
     vi.spyOn(h.runtime, 'notifyMessageArrived').mockImplementation((to) => void wakes.push(to))
-    const created = resultOf(
-      await h.dispatch(
-        orchestrationRequest(
-          'orchestration.runCreate',
-          { objective: 'work' },
-          { sessionId: SESSION_X }
-        )
+    vi.spyOn(h.runtime, 'listAutomationRuns').mockReturnValue([])
+    await h.dispatch(
+      orchestrationRequest(
+        'orchestration.runCreate',
+        { objective: 'work' },
+        { sessionId: SESSION_X }
       )
     )
-    run = `run:${(created.run as { id: string }).id}`
+    run = `run:${h.db.listRuns().runs.find((entry) => entry.legacy === 0)?.id}`
   })
 
   afterEach(() => {
@@ -84,16 +84,16 @@ describe("a background job's exit wake to the bot chat that started it", () => {
     )
 
   const delivered = async (response: Promise<unknown>) => {
-    const message = resultOf(await response).message as { id: string; to_handle: string }
-    expect(message.to_handle).toBe(run)
-    expect(h.db.getBotRequest(message.id)).toBeUndefined()
+    const id = idOf(resultOf(await response).message)
+    expect(h.db.getMessageById(id)?.to_handle).toBe(run)
+    expect(h.db.getBotRequest(id)).toBeUndefined()
     expect(wakes).toEqual([run])
-    return message
+    return id
   }
 
   it('wakes the chat once, as ordinary mail, when sent as that chat', async () => {
-    const message = await delivered(wake({ from: 'orca:background-tasks' }, SESSION_X))
-    expect(h.db.getMessageById(message.id)?.from_handle).toBe('orca:background-tasks')
+    const id = await delivered(wake({ from: 'orca:background-tasks' }, SESSION_X))
+    expect(h.db.getMessageById(id)?.from_handle).toBe('orca:background-tasks')
   })
 
   it("takes the helper's own name as the same wake", async () => {
@@ -105,7 +105,10 @@ describe("a background job's exit wake to the bot chat that started it", () => {
   })
 
   it('still refuses the chat mailing itself', async () => {
-    expect(await wake({}, SESSION_X)).toMatchObject({ ok: false, error: { code: 'bot_self' } })
+    expect(await wake({}, SESSION_X)).toMatchObject({
+      ok: false,
+      error: { code: 'bot_self', message: expect.stringContaining('already in that chat') }
+    })
     expect(wakes).toEqual([])
   })
 })
