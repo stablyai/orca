@@ -1,23 +1,19 @@
 // Reads which managed runtime releases a live process recorded itself in, for reclaim only.
 
-import { readdir, readFile, unlink } from 'node:fs/promises'
+import { readdir, readFile, unlink, writeFile } from 'node:fs/promises'
+import { uptime } from 'node:os'
 import { join } from 'node:path'
 import { captureProcessTable } from '../../shared/process-observation/tables/process-table-ps-capture'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { readWindowsProcessIdentityTableFresh } from '../windows/windows-process-table'
-import { linuxProcessStartTicks, RELEASE_USERS_DIRECTORY } from './managed-runtime-release-users'
+import {
+  linuxProcessStartTicks,
+  processExists,
+  RELEASE_USERS_DIRECTORY
+} from './managed-runtime-release-users'
 
 // Windows creation times are exact; macOS ps start times count whole seconds.
 const START_TIME_SLACK_MS = process.platform === 'win32' ? 0 : 1_000
-
-function processExists(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (error) {
-    return error instanceof Error && 'code' in error && error.code === 'EPERM'
-  }
-}
 
 /** Wall-clock start times of `pids` in ms; a pid missing from the map has exited, and null means unknown. */
 async function processStartTimes(pids: number[]): Promise<Map<number, number> | null> {
@@ -74,7 +70,7 @@ async function sameProcess(
 }
 
 type LiveRecord = { users: string; pid: number; recordedAt: number; ticks?: string }
-type ReleaseUsage = { records: LiveRecord[]; recorded: boolean } | 'unknown'
+type ReleaseUsage = { records: LiveRecord[] } | 'unknown'
 
 /** Records of processes that still exist; drops the rest. */
 async function readUsage(folder: string): Promise<ReleaseUsage> {
@@ -83,7 +79,7 @@ async function readUsage(folder: string): Promise<ReleaseUsage> {
   try {
     names = await readdir(users)
   } catch (error) {
-    return isDefinitiveAbsence(error) ? { records: [], recorded: false } : 'unknown'
+    return isDefinitiveAbsence(error) ? { records: [] } : 'unknown'
   }
   const records: LiveRecord[] = []
   for (const name of names) {
@@ -101,11 +97,10 @@ async function readUsage(folder: string): Promise<ReleaseUsage> {
       await unlink(join(users, name)).catch(() => undefined)
     }
   }
-  return { records, recorded: true }
+  return { records }
 }
 
-/** `never-recorded`: nothing launched by a build that records has used it, so its users are unknown. */
-export type ReleaseUse = 'used' | 'unused' | 'never-recorded'
+export type ReleaseUse = 'used' | 'unused'
 
 /**
  * Whether a live process recorded itself in each folder, dropping records of exited processes.
@@ -128,9 +123,6 @@ export async function runtimeReleasesUse(
         // Unreadable records keep the release; removing one in use loses the user's agent.
         return 'used'
       }
-      if (!entry.recorded) {
-        return 'never-recorded'
-      }
       if (entry.records.length === 0) {
         return 'unused'
       }
@@ -148,4 +140,20 @@ export async function runtimeReleasesUse(
       return used ? 'used' : 'unused'
     })
   )
+}
+
+const RECORDING_SINCE = '.release-users-since'
+
+/**
+ * When a build that records release users first ran here, or null while processes from before
+ * then may still run: those recorded nothing, until the machine restarts after that time.
+ */
+export async function unrecordedUsersSince(runtimesRoot: string): Promise<number | null> {
+  const file = join(runtimesRoot, RECORDING_SINCE)
+  let since = Number(await readFile(file, 'utf8').catch(() => ''))
+  if (!Number.isFinite(since) || since <= 0) {
+    since = Date.now()
+    await writeFile(file, String(since)).catch(() => undefined)
+  }
+  return Date.now() - uptime() * 1000 < since ? since : null
 }

@@ -1,10 +1,9 @@
 // Processes launched from a managed runtime release record their pid inside it, so reclaim
 // skips releases a live terminal, chat or sign-in still runs, and records die with their process.
 
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
 import { delimiter, isAbsolute, join } from 'node:path'
 import { parseLinuxProcStatStartTime } from '../../shared/process-observation/tables/process-table-snapshot-reader'
-import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 
 export const RELEASE_USERS_DIRECTORY = '.orca-users'
 // Written last when a release is published (managed-runtime-release.ts).
@@ -42,54 +41,16 @@ export function noteTerminalRuntimeReleaseUser(
   void noteRuntimeReleaseUser([program, ...(folders ?? [])], pid)
 }
 
-type ReleaseScan = { releases: string[]; recorded: Set<number> }
-let releaseScan: Promise<ReleaseScan> | null = null
-// Pids this process recorded, so a terminal spawned and reattached in one run isn't taken for an old one.
-const recordedHere = new Set<number>()
-
-// One read per app run: which releases exist, and which pids a recording build already recorded.
-async function scanReleases(): Promise<ReleaseScan> {
-  const root = join(getProfileUserDataPath(), 'agent-runtimes')
-  const list = (path: string) => readdir(path).catch((): string[] => [])
-  const runtimes = (await list(root)).filter((name) => !name.startsWith('.'))
-  const releases = (
-    await Promise.all(
-      runtimes.map(async (runtime) =>
-        (await list(join(root, runtime)))
-          .filter((name) => !name.startsWith('.'))
-          .map((name) => join(root, runtime, name))
-      )
-    )
-  ).flat()
-  const recorded = new Set(
-    (await Promise.all(releases.map((folder) => list(join(folder, RELEASE_USERS_DIRECTORY)))))
-      .flat()
-      .map(Number)
-  )
-  return { releases, recorded }
-}
-
-/**
- * A terminal reattached with no record was opened by an Orca that didn't record, so its PATH is
- * unknown: it holds every release present now, once, until it exits.
- */
-export async function noteReattachedTerminalRuntimeReleaseUser(
-  pid: number | null | undefined
-): Promise<void> {
-  if (!pid) {
-    return
+export function processExists(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return error instanceof Error && 'code' in error && error.code === 'EPERM'
   }
-  releaseScan ??= scanReleases().catch(() => ({ releases: [], recorded: new Set<number>() }))
-  const { releases, recorded } = await releaseScan
-  if (recorded.has(pid) || recordedHere.has(pid)) {
-    return
-  }
-  recorded.add(pid)
-  await recordUsers(releases, pid)
 }
 
 async function recordUsers(folders: readonly string[], pid: number): Promise<void> {
-  recordedHere.add(pid)
   await Promise.all(
     folders.map((folder) =>
       recordUser(folder, pid).catch((error: unknown) => {
@@ -119,4 +80,23 @@ async function recordUser(folder: string, pid: number): Promise<void> {
   // The record's time (and on Linux the process's start ticks) tells a reused pid from the user.
   const ticks = process.platform === 'linux' ? await linuxProcessStartTicks(pid) : null
   await writeFile(join(users, String(pid)), ticks ? `${Date.now()} ${ticks}` : String(Date.now()))
+  await pruneExitedUsers(users)
+}
+
+const writesSincePrune = new Map<string, number>()
+const PRUNE_EVERY_WRITES = 256
+
+// Reclaim prunes too, but only at startup and installs; many launches between them would pile up.
+async function pruneExitedUsers(users: string): Promise<void> {
+  const writes = (writesSincePrune.get(users) ?? 0) + 1
+  writesSincePrune.set(users, writes % PRUNE_EVERY_WRITES)
+  if (writes < PRUNE_EVERY_WRITES) {
+    return
+  }
+  for (const name of await readdir(users).catch((): string[] => [])) {
+    const pid = Number(name)
+    if (!(Number.isSafeInteger(pid) && pid > 0 && processExists(pid))) {
+      await unlink(join(users, name)).catch(() => undefined)
+    }
+  }
 }
