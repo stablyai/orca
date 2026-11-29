@@ -140,7 +140,7 @@ export const BOT_TEMPLATES_PERSONAL: readonly BotTemplate[] = [
         what: 'Emails that need you',
         rrule: '0 9 * * 1-5',
         prompt:
-          'List emails since yesterday afternoon that need a reply from my owner, newest first, one line each. Mark each one reply today or this week, and quote the email any deadline comes from. Skip newsletters and notifications. Never send email.'
+          'List emails since yesterday afternoon that need a reply from my owner, newest first, one line each. Skip newsletters and notifications. Never send email.'
       },
       {
         id: 'afternoon',
@@ -148,7 +148,7 @@ export const BOT_TEMPLATES_PERSONAL: readonly BotTemplate[] = [
         what: 'Emails that need you',
         rrule: '0 14 * * 1-5',
         prompt:
-          'List emails since this morning that need a reply from my owner, newest first, one line each. Mark each one reply today or this week, and quote the email any deadline comes from. Skip newsletters and notifications. Never send email.'
+          'List emails since this morning that need a reply from my owner, newest first, one line each. Skip newsletters and notifications. Never send email.'
       }
     ],
     events: [],
