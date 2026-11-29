@@ -307,6 +307,33 @@ describe('LspService', () => {
     expect(mocks.instances).toHaveLength(0)
   })
 
+  it('awaits every active session teardown during disposeAll even if one rejects', async () => {
+    const service = new LspService()
+    await service.openDocument(documentArgs({ worktreePath: '/repo-a', filePath: '/repo-a/a.c' }))
+    await service.openDocument(documentArgs({ worktreePath: '/repo-b', filePath: '/repo-b/b.c' }))
+    const [first, second] = mocks.instances
+    const secondDone = deferred<void>()
+    first.dispose.mockRejectedValueOnce(new Error('kill failed'))
+    second.dispose.mockImplementationOnce(async () => {
+      await secondDone.promise
+      second.disposed = true
+    })
+
+    let settled = false
+    const disposing = service.disposeAll().then(() => {
+      settled = true
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(settled).toBe(false)
+
+    secondDone.resolve(undefined)
+    await disposing
+    expect(settled).toBe(true)
+    expect(second.disposed).toBe(true)
+    expect(service.getStats().activeSessions).toBe(0)
+  })
+
   it('never spawns a language server for SSH or runtime-environment documents', async () => {
     const service = new LspService()
 
