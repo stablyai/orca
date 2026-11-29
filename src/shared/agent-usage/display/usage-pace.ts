@@ -44,6 +44,9 @@ const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
 const DAY_MS = 24 * HOUR_MS
 
+/** The flat 30 days providers report for a billing month. */
+const FLAT_MONTH_MINUTES = 43_200
+
 type WindowTiming = {
   durationMs: number
   remainingMs: number
@@ -65,7 +68,7 @@ function resolveWindowTiming(window: RateLimitWindow, now: number): WindowTiming
   if (!Number.isFinite(windowMinutes) || windowMinutes <= 0) {
     return null
   }
-  const durationMs = windowMinutes * MINUTE_MS
+  const durationMs = windowDurationMs(windowMinutes, resetsAt)
   const remainingMs = resetsAt - now
   if (remainingMs <= 0 || remainingMs > durationMs) {
     return null
@@ -77,6 +80,25 @@ function resolveWindowTiming(window: RateLimitWindow, now: number): WindowTiming
     elapsedMs,
     expectedUsedPercent: (elapsedMs / durationMs) * 100
   }
+}
+
+// Why: a flat 30 days misplaces the even burn by up to two days in a billing month; measure the calendar month that ends at the reset.
+function windowDurationMs(windowMinutes: number, resetsAt: number): number {
+  if (windowMinutes !== FLAT_MONTH_MINUTES) {
+    return windowMinutes * MINUTE_MS
+  }
+  const end = new Date(resetsAt)
+  const year = end.getUTCFullYear()
+  const month = end.getUTCMonth()
+  const timeOfDayMs = resetsAt - Date.UTC(year, month, end.getUTCDate())
+  // A reset on the 29th–31st starts on the last day of a shorter previous month.
+  const startDay = Math.min(end.getUTCDate(), new Date(Date.UTC(year, month, 0)).getUTCDate())
+  return resetsAt - (Date.UTC(year, month - 1, startDay) + timeOfDayMs)
+}
+
+/** Bounded but unrounded: run-out reads the provider's fraction, so 99.6% is not taken as spent. */
+function exactUsedPercent(usedPercent: number): number {
+  return Number.isFinite(usedPercent) ? Math.max(0, Math.min(100, usedPercent)) : 0
 }
 
 /**
@@ -109,7 +131,7 @@ export function getUsagePace(window: RateLimitWindow, now: number): UsagePace | 
     displayDeltaPercent,
     expectedUsedPercent,
     usedPercent,
-    ...projectRunOut(usedPercent, elapsedMs, remainingMs)
+    ...projectRunOut(exactUsedPercent(window.usedPercent), elapsedMs, remainingMs)
   }
 }
 
@@ -171,12 +193,13 @@ export function getUsagePaceNextChangeAt(window: RateLimitWindow, now: number): 
   delays.push((deltaPercent - (Math.ceil(deltaPercent - 0.5) - 0.5)) * msPerPercent)
 
   // Spend projected forward grows at this rate per elapsed millisecond.
-  const burnRatio = usedPercent > 0 && usedPercent < 100 ? (100 - usedPercent) / usedPercent : 0
+  const exactUsed = exactUsedPercent(window.usedPercent)
+  const burnRatio = exactUsed > 0 && exactUsed < 100 ? (100 - exactUsed) / exactUsed : 0
   if (burnRatio > 0) {
     // Why: the same expression projectRunOut uses, so the boundary this lands on
     // is the one the reading is actually computed from — the two disagreed in the
     // last float bit, and a floor either side of it returned a wake worth nothing.
-    const projectedMs = projectSpendToEmpty(usedPercent, elapsedMs)
+    const projectedMs = projectSpendToEmpty(exactUsed, elapsedMs)
     // The projection climbs while the time left falls; the lasts/runs-out
     // verdict flips where they meet.
     delays.push((remainingMs - projectedMs) / (1 + burnRatio))

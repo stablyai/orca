@@ -26,17 +26,20 @@ describe('useResetCountdownClock planned wakes', () => {
     expect(result.current).toBe(START + 5 * MIN)
   })
 
-  it('reschedules when the planner names a new instant without the reset moving', () => {
+  it('reschedules from the refresh time when the planner names a new instant between ticks', () => {
     let plannedAt = START + 50 * MIN
     const { result, rerender } = renderHook(() =>
       useResetCountdownClock([RESET_AT], () => [plannedAt])
     )
 
+    act(() => {
+      vi.advanceTimersByTime(4 * MIN)
+    })
     plannedAt = START + 5 * MIN
     rerender()
 
     act(() => {
-      vi.advanceTimersByTime(5 * MIN)
+      vi.advanceTimersByTime(1 * MIN)
     })
     expect(result.current).toBe(START + 5 * MIN)
   })
