@@ -244,7 +244,8 @@ function replaceFailedHelperTray(failed: MacMenuBarTray, reason: 'fallback' | 'o
   }
   void failed.destroy()
   if (reason === 'off') {
-    tray = null
+    // Nothing shows an icon for the rest of this launch; also stops the appearance watch that fed it.
+    void destroySystemTray()
     return
   }
   tray = createNativeTray(baseTrayImage, trayOptions)
