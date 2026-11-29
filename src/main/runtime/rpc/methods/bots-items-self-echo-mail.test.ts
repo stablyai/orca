@@ -693,7 +693,7 @@ async function withdraw(
   rig: Rig,
   store: BotItemsRemote,
   uid: string,
-  by: typeof HOME_ACTOR | typeof THREAD_ACTOR
+  by: typeof HOME_ACTOR | typeof THREAD_ACTOR | typeof SIBLING_ACTOR
 ): Promise<void> {
   const item = (await store.get(uid))!
   const bot = rig.runtime.bots.list().find((entry) => entry.id === BOT_ID)!
@@ -717,6 +717,15 @@ async function persisted(rig: Rig, id: number) {
   } finally {
     items.dispose()
   }
+}
+
+/** The notice woke Home Chat alone, went there with the work handed to it, and nothing stays owed,
+ *  read back from disk. */
+async function expectHandedToHome(rig: Rig, id: number): Promise<void> {
+  expect(rig.wakes).toEqual([{ to: `orca_session_id:${HOME}`, type: 'status' }])
+  const { owed, mail } = await persisted(rig, id)
+  expect({ owed, to: mail?.to_handle }).toEqual({ owed: 0, to: `orca_session_id:${HOME}` })
+  expect(mail?.body).toContain(HANDED_OVER)
 }
 
 describe('sendBotItemMail for a withdrawn question', () => {
@@ -788,10 +797,7 @@ describe('sendBotItemMail for a withdrawn question', () => {
     rig.closeTab(THREAD)
     await host.sendOwedMail()
 
-    expect(rig.wakes).toEqual([{ to: `orca_session_id:${HOME}`, type: 'status' }])
-    const { owed: left, mail } = await persisted(rig, owed!.id)
-    expect(left).toBe(0)
-    expect(mail?.to_handle).toBe(`orca_session_id:${HOME}`)
+    await expectHandedToHome(rig, owed!.id)
   })
 
   // Unknown is not closed: each of these at the withdrawal leaves its mail news for Home Chat.
@@ -850,11 +856,7 @@ describe('sendBotItemMail for a withdrawn question', () => {
 
       await host.sendOwedMail()
 
-      expect(rig.wakes).toEqual([{ to: `orca_session_id:${HOME}`, type: 'status' }])
-      const { owed: left, mail } = await persisted(rig, owed!.id)
-      expect(left).toBe(0)
-      expect(mail?.to_handle).toBe(`orca_session_id:${HOME}`)
-      expect(mail?.body).toContain(HANDED_OVER)
+      await expectHandedToHome(rig, owed!.id)
     }
   )
 
@@ -886,13 +888,26 @@ describe('sendBotItemMail for a withdrawn question', () => {
 
       await host.sendOwedMail()
 
-      expect(rig.wakes).toEqual([{ to: `orca_session_id:${HOME}`, type: 'status' }])
-      const { owed: left, mail } = await persisted(rig, owed!.id)
-      expect(left).toBe(0)
-      expect(mail?.to_handle).toBe(`orca_session_id:${HOME}`)
-      expect(mail?.body).toContain(HANDED_OVER)
+      await expectHandedToHome(rig, owed!.id)
     }
   )
+
+  // The saved closed flag silences only the chat that withdrew it: here another chat did.
+  it('wakes Home Chat when another chat withdrew a question whose chat was confirmed closed', async () => {
+    const rig = await createRig()
+    const { host, store } = drainOn(rig)
+    const uid = await askIn(store, THREAD_ACTOR)
+    rig.closeTab(THREAD)
+    await withdraw(rig, store, uid, SIBLING_ACTOR)
+
+    const withdrawal = (await store.events(uid, 0, 50)).at(-1)!
+    expect(withdrawal.data).toMatchObject({ cause: 'withdrawn', itemChatClosed: true })
+    const [owed] = (await store.owedMail(0)).mails
+
+    await host.sendOwedMail()
+
+    await expectHandedToHome(rig, owed!.id)
+  })
 
   it('stays silent when every hop of the closed lineage reads back', async () => {
     const rig = await createRig()
