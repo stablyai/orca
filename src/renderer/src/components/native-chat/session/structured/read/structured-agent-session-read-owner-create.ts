@@ -205,9 +205,12 @@ export function createReadOwner(
 
   let owner: StructuredAgentSessionReadOwner
   let retained = 0
+  const isUnused = (): boolean =>
+    activations.size + listeners.size + commandListeners.size === 0 &&
+    retained === 0 &&
+    !activity.retained()
   const deleteIfUnused = (): void => {
-    const subscriptions = activations.size + listeners.size + commandListeners.size
-    if (subscriptions === 0 && retained === 0 && !activity.retained()) {
+    if (isUnused()) {
       const keepWarm = !disposed && shownAsTranscript && snapshot.state.epoch !== null
       if (keepWarm) {
         // Kept without a reader: only the initial window, so each kept chat stays small.
@@ -301,7 +304,13 @@ export function createReadOwner(
       const reader = Symbol('history-reader')
       historyReaders.add(reader)
       return () => {
-        if (historyReaders.delete(reader) && !snapshot.initialHistoryAutoLoad) {
+        if (!historyReaders.delete(reader)) {
+          return
+        }
+        if (isUnused()) {
+          // The view went before its last history reader: trim this kept chat to its first page now.
+          trimUnusedHistory(NATIVE_CHAT_INITIAL_LIMIT)
+        } else if (!snapshot.initialHistoryAutoLoad) {
           trimUnusedHistory()
         }
       }
