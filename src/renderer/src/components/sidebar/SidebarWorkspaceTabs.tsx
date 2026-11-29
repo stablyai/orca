@@ -18,16 +18,31 @@ export function SidebarWorkspaceTabs({
   const setSelected = useAppStore((s) => s.setSidebarWorkspaceTab)
 
   useEffect(() => {
-    const revealTab = () => {
+    const revealTab = (event: Event) => {
+      const detail: unknown = event instanceof CustomEvent ? event.detail : undefined
+      const target =
+        typeof detail === 'object' && detail !== null && 'target' in detail ? detail.target : null
+      // Explicit project rows already select Projects through revealSidebarRow.
+      if (
+        typeof target === 'object' &&
+        target !== null &&
+        'type' in target &&
+        target.type === 'sidebar-row'
+      ) {
+        return
+      }
       const { section } = readSidebarRevealTarget()
-      if ((section === 'bots' || section === 'projects') && section !== selected) {
+      if (
+        (section === 'bots' || section === 'projects') &&
+        section !== useAppStore.getState().sidebarWorkspaceTab
+      ) {
         setSelected(section)
       }
     }
     window.addEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, revealTab)
     return () =>
       window.removeEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, revealTab)
-  }, [selected, setSelected])
+  }, [setSelected])
 
   return (
     <Tabs
