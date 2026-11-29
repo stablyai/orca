@@ -502,4 +502,66 @@ describe('useFileExplorerPaste undo/redo op', () => {
 
     await expect(op.undo()).rejects.toBeInstanceOf(FileWriteRefusedError)
   })
+
+  it('keeps a cancelled permanent-delete item on disk and never replays it', async () => {
+    readClipboardContentMock.mockResolvedValue(
+      clipboardSnapshot({ filePaths: ['/os/a.png', '/os/b.png'] })
+    )
+    runImportMock.mockResolvedValueOnce([
+      importedResult('/os/a.png', '/repo/a.png'),
+      importedResult('/os/b.png', '/repo/b.png')
+    ])
+    // Trash deletion of a.png fails and the user refuses the permanent fallback.
+    deleteWithPermanentFallbackMock.mockImplementation(async ({ name }: { name: string }) =>
+      name === 'a.png' ? null : { permanent: false }
+    )
+    const { result } = renderPasteHook()
+
+    await result.current.pasteInto('/repo')
+    const op = commitOpMock.mock.calls[0][0]
+
+    await act(async () => {
+      await op.undo()
+    })
+
+    runImportMock.mockResolvedValueOnce([importedResult('/os/b.png', '/repo/b-1.png')])
+    await act(async () => {
+      await op.redo()
+    })
+
+    expect(runImportMock.mock.calls[1][0].sourcePaths).toEqual(['/os/b.png'])
+
+    // The next undo tracks only the replayed set, so the kept item never re-enters history.
+    await act(async () => {
+      await op.undo()
+    })
+    expect(deleteWithPermanentFallbackMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: 'b-1.png' })
+    )
+  })
+
+  it('redoes only the sources that the original import actually imported', async () => {
+    readClipboardContentMock.mockResolvedValue(
+      clipboardSnapshot({ filePaths: ['/os/a.png', '/os/b.png'] })
+    )
+    runImportMock.mockResolvedValueOnce([
+      importedResult('/os/a.png', '/repo/a.png'),
+      { sourcePath: '/os/b.png', status: 'failed', reason: 'copy failed' }
+    ])
+    const { result } = renderPasteHook()
+
+    await result.current.pasteInto('/repo')
+    const op = commitOpMock.mock.calls[0][0]
+
+    await act(async () => {
+      await op.undo()
+    })
+
+    runImportMock.mockResolvedValueOnce([importedResult('/os/a.png', '/repo/a-1.png')])
+    await act(async () => {
+      await op.redo()
+    })
+
+    expect(runImportMock.mock.calls[1][0].sourcePaths).toEqual(['/os/a.png'])
+  })
 })
