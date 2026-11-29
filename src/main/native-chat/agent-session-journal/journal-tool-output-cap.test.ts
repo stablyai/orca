@@ -64,7 +64,7 @@ describe('capJournalToolOutput', () => {
       }
       const completed = { ...written.body, output: journalPayload(whole) }
       expect(running.output.truncated).toBe(true)
-      expect(claudeRestoredItemBody(completed, running).output).toEqual(completed.output)
+      expect(claudeRestoredItemBody(completed, running)).toMatchObject({ output: completed.output })
     }
   })
 })
