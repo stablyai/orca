@@ -11,6 +11,7 @@ import type { WorkspaceLayoutModel } from '../../../../shared/workspace-layout/w
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import {
+  heldEmptyGroupsFit,
   heldEmptyGroupsOf,
   type HeldEmptyGroups
 } from '../../../../shared/workspace-layout/tab-groups/held-empty-groups'
@@ -101,6 +102,17 @@ export function refileHeldLayouts(
   for (const [hostId, partition] of runtime.heldLayouts) {
     const session = sessionOf(runtime, hostId)
     for (const [key, held] of Object.entries(partition)) {
+      // Empty groups another write no longer fits (their source closed, an older build's save) go.
+      if (
+        held.emptyGroups &&
+        !heldEmptyGroupsFit(
+          held.emptyGroups,
+          (session?.tabGroups?.[key] ?? []).map((group) => group.id),
+          session?.tabGroupLayouts?.[key]
+        )
+      ) {
+        delete editable(hostId)[key]!.emptyGroups
+      }
       for (const [tabId, view] of Object.entries(held.views ?? {})) {
         if (!holdsEditorTab(session, key, tabId)) {
           strays.push([tabId, view])

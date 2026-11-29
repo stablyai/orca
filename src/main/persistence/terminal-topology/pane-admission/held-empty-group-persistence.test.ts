@@ -113,4 +113,33 @@ describe('empty split groups', () => {
     expect(groups).toHaveLength(2)
     expect(groups.every((group) => group.tabOrder.length > 0)).toBe(true)
   })
+
+  it('keep a lone chooser once the last tab beside it closes', () => {
+    const { session, groupId } = sessionWithTerminals(1)
+    const created = applyCommandToSession(
+      LOCAL_EXECUTION_HOST_ID,
+      session,
+      {
+        type: 'createEmptyGroup',
+        workspace: WS,
+        groupId: 'empty-1',
+        split: { besideGroupId: groupId, direction: 'right' }
+      },
+      {}
+    )
+    const closed = applyCommandToSession(
+      LOCAL_EXECUTION_HOST_ID,
+      created.session ?? session,
+      { type: 'closeTabs', workspace: WS, tabIds: ['tab-0'] },
+      created.views
+    )
+    expect(closed.value.ok).toBe(true)
+    const saved = closed.session!
+    expect(savedGroups(saved).groups).toEqual([])
+    const loaded = loadWorkspaceLayoutWithoutReport(LOCAL_EXECUTION_HOST_ID, saved, {
+      ...nameBasedLoadContext(),
+      ...heldLayoutLoadContext(closed.views)
+    })
+    expect(loaded.layout.workspaces[WS]?.groups).toEqual([{ id: 'empty-1', tabOrder: [] }])
+  })
 })

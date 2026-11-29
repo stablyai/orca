@@ -14,17 +14,23 @@ export function heldEmptyGroupsOf(workspace: WorkspaceLayout): HeldEmptyGroups |
   const groupIds = workspace.groups
     .filter((group) => group.tabOrder.length === 0)
     .map((group) => group.id)
-  return groupIds.length > 0 && workspace.groupLayout
-    ? { groupIds, groupLayout: workspace.groupLayout }
-    : undefined
+  const groupLayout = workspace.groupLayout ?? leafOf(workspace.groups[0]?.id)
+  return groupIds.length > 0 && groupLayout ? { groupIds, groupLayout } : undefined
+}
+
+function leafOf(groupId: string | undefined): TabGroupLayoutNode | undefined {
+  return groupId ? { type: 'leaf', groupId } : undefined
 }
 
 function sameTree(
   left: TabGroupLayoutNode | undefined,
   right: TabGroupLayoutNode | undefined
 ): boolean {
-  if (!left || !right || left.type === 'leaf' || right.type === 'leaf') {
-    return left?.type === 'leaf' && right?.type === 'leaf' && left.groupId === right.groupId
+  if (!left || !right) {
+    return left === right
+  }
+  if (left.type === 'leaf' || right.type === 'leaf') {
+    return left.type === 'leaf' && right.type === 'leaf' && left.groupId === right.groupId
   }
   return (
     left.direction === right.direction &&
@@ -33,22 +39,28 @@ function sameTree(
   )
 }
 
-/** Puts back the held empty groups when the saved groups are still the ones they were split from;
- *  any other write since (a close, an older build's save) wins and they are dropped. */
+/** Whether held empty groups still fit the saved groups: none of them was saved, and the held tree
+ *  without them is the saved tree. A lone chooser fits a workspace with no saved group. */
+export function heldEmptyGroupsFit(
+  held: HeldEmptyGroups,
+  savedGroupIds: readonly string[],
+  savedTree: TabGroupLayoutNode | undefined
+): boolean {
+  const saved = new Set(savedGroupIds)
+  return (
+    !held.groupIds.some((id) => saved.has(id)) &&
+    sameTree(pruneGroupLayout(held.groupLayout, saved), savedTree ?? leafOf(savedGroupIds[0]))
+  )
+}
+
+/** Puts back the held empty groups while they fit the saved groups; any other write since (a close,
+ *  an older build's save) wins and they are dropped. */
 export function withHeldEmptyGroups(
   workspace: WorkspaceLayout,
   held: HeldEmptyGroups | undefined
 ): WorkspaceLayout {
-  const first = workspace.groups[0]
-  if (!held || !first) {
-    return workspace
-  }
-  const saved = new Set(workspace.groups.map((group) => group.id))
-  if (held.groupIds.some((id) => saved.has(id))) {
-    return workspace
-  }
-  const current = workspace.groupLayout ?? { type: 'leaf' as const, groupId: first.id }
-  if (!sameTree(pruneGroupLayout(held.groupLayout, saved), current)) {
+  const savedIds = workspace.groups.map((group) => group.id)
+  if (!held || !heldEmptyGroupsFit(held, savedIds, workspace.groupLayout)) {
     return workspace
   }
   return {
