@@ -85,7 +85,8 @@ function repoHasOpenPr(repo: Repo, openKeys: readonly string[]): boolean {
     return false
   }
   const prefixes = getGitHubPRCacheKeyCandidates(repo, '')
-  const active = !repo.connectionId && !repo.executionHostId ? prefixes : prefixes.slice(0, 1)
+  const active =
+    getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID ? prefixes : prefixes.slice(0, 1)
   return openKeys.some((key) => active.some((prefix) => key.startsWith(prefix)))
 }
 
@@ -188,8 +189,9 @@ function isLocalWorkspaceGone(
   return (
     getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
     !parseWslUncPath(parsed.worktreePath) &&
-    existsOnce(`repo:${repo.path}`, () => existsSync(repo.path), exists) &&
-    !existsOnce(`worktree:${parsed.worktreePath}`, () => existsSync(parsed.worktreePath), exists)
+    !existsOnce(`worktree:${parsed.worktreePath}`, () => existsSync(parsed.worktreePath), exists) &&
+    // Probe the repo path fresh on a missing worktree so a volume lost mid-batch never closes rows.
+    existsSync(repo.path)
   )
 }
 

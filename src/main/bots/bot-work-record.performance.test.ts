@@ -349,4 +349,80 @@ describe('bot_work open-row storm performance contract', () => {
     resolveWorkers!()
     await retry
   })
+
+  it('yields fast PR links in pullRequests without waiting for a slower workspace on the same host', async () => {
+    const { store } = openCountedWorkerStore()
+    const address = { source: 'slack' as const, externalId: 'T1:C1:fast-slow' }
+    await store.makeCurrent(
+      { botId: 'bot-1', address, taskId: 'task-slow', dispatchId: 'slow', host: 'local' },
+      1_000
+    )
+    await store.makeCurrent(
+      { botId: 'bot-1', address, taskId: 'task-fast', dispatchId: 'fast', host: 'local' },
+      2_000
+    )
+
+    vi.useFakeTimers()
+    const record = new BotWorkRecord({
+      store: () => store,
+      workers: async (ids) =>
+        new Map(
+          ids.map((id) => [id, makeWorker(id, { state: 'completed', worktreeId: `r::/${id}` })])
+        ),
+      workspaces: () => (worker) =>
+        new Promise((resolve) => {
+          if (worker.dispatchId === 'fast') {
+            setTimeout(() => resolve(makeWorkspace({ pullRequest: OPEN_PR })), 10)
+          } else {
+            setTimeout(() => resolve(makeWorkspace()), 3_000)
+          }
+        }),
+      conversationTitle: () => 'Slack thread',
+      turnAddress: async () => null
+    })
+
+    const prsPromise = record.pullRequests('bot-1', address, 3)
+    await vi.advanceTimersByTimeAsync(1_600)
+    const prs = await prsPromise
+    expect(prs).toEqual([OPEN_PR])
+    await vi.advanceTimersByTimeAsync(2_000)
+  })
+
+  it('does not treat a missing worktree as gone if the repo volume disappears mid-batch', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'bot-work-lost-vol-'))
+    dirs.push(root)
+    const repoPath = join(root, 'repo-vol')
+    const presentWt = join(root, 'wt-present')
+    const missingWt = join(root, 'wt-missing')
+    mkdirSync(repoPath)
+    mkdirSync(presentWt)
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: workspaceReader touches only linkStore and showManagedTerminalWorkspace.
+    const runtime = {
+      linkStore: () => ({
+        getRepos: () => [{ id: 'repo-vol', path: repoPath }],
+        getGitHubCache: () => ({ pr: {}, issue: {} })
+      }),
+      showManagedTerminalWorkspace: async (): Promise<
+        Pick<Worktree, 'displayName' | 'branch' | 'head' | 'linkedPR' | 'suppressedGitHubPR'>
+      > => ({
+        displayName: 'wt',
+        branch: 'feat',
+        head: 'sha-1',
+        linkedPR: null,
+        suppressedGitHubPR: null
+      })
+    } as unknown as BotWorkRuntime
+
+    const read = workspaceReader(runtime)
+    await expect(
+      read(makeWorker('d-present', { worktreeId: `repo-vol::${presentWt}` }))
+    ).resolves.not.toBe('gone')
+
+    // Simulate the repo volume unmounting mid-batch before a missing worktree is probed.
+    rmSync(repoPath, { recursive: true, force: true })
+    await expect(
+      read(makeWorker('d-missing', { worktreeId: `repo-vol::${missingWt}` }))
+    ).resolves.not.toBe('gone')
+  })
 })

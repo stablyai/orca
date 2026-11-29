@@ -74,6 +74,31 @@ async function mapConcurrent<T, R>(
   return results
 }
 
+async function* streamConcurrent<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T) => Promise<R>
+): AsyncGenerator<R> {
+  type Tracked = Promise<readonly [Tracked, R]>
+  const pending = new Set<Tracked>()
+  let next = 0
+  const enqueue = (): void => {
+    while (pending.size < limit && next < items.length) {
+      const item = items[next]!
+      next += 1
+      const tracked: Tracked = fn(item).then((value) => [tracked, value] as const)
+      pending.add(tracked)
+    }
+  }
+  enqueue()
+  while (pending.size > 0) {
+    const [done, value] = await Promise.race(pending)
+    pending.delete(done)
+    enqueue()
+    yield value
+  }
+}
+
 async function resolveCandidate(
   candidate: { row: BotWorkRow; worker: BotWorkWorker | null },
   workspace: ReturnType<BotWorkRecordDeps['workspaces']>,
@@ -113,14 +138,10 @@ async function resolveCandidate(
     : { kind: 'live', check: { row, worker, workspace: found } }
 }
 
-/** Validates one host's rows with one worker read and batched closes. Worker-level proofs close
- *  before any workspace wait, while the read is fresh (a follow-up revives a stopped worker). */
-export async function readBotWorkHostRows(
+async function prepareHostCandidates(
   deps: BotWorkHostReadDeps,
-  hostRows: readonly BotWorkRow[],
-  workspace: ReturnType<BotWorkRecordDeps['workspaces']>,
-  mode: BotWorkReadMode = 'all'
-): Promise<BotWorkCheck[]> {
+  hostRows: readonly BotWorkRow[]
+): Promise<{ row: BotWorkRow; worker: BotWorkWorker | null }[]> {
   if (hostRows.length === 0) {
     return []
   }
@@ -138,6 +159,43 @@ export async function readBotWorkHostRows(
   if (workerCloses.length > 0) {
     await deps.closeBatch(workerCloses)
   }
+  return candidates
+}
+
+/** Validates one host's rows and yields each live or close outcome as its workspace finishes,
+ *  so a slow workspace on the same host never hides an already-ready PR past a caller timeout. */
+export async function* streamBotWorkHostRows(
+  deps: BotWorkHostReadDeps,
+  hostRows: readonly BotWorkRow[],
+  workspace: ReturnType<BotWorkRecordDeps['workspaces']>,
+  mode: BotWorkReadMode = 'all'
+): AsyncGenerator<BotWorkCheck> {
+  const candidates = await prepareHostCandidates(deps, hostRows)
+  if (candidates.length === 0) {
+    return
+  }
+  for await (const outcome of streamConcurrent(
+    candidates,
+    WORKSPACE_READ_CONCURRENCY,
+    (candidate) => resolveCandidate(candidate, workspace, mode)
+  )) {
+    if (outcome.kind === 'close') {
+      await deps.closeBatch([outcome.entry])
+    } else if (outcome.kind === 'live') {
+      yield outcome.check
+    }
+  }
+}
+
+/** Validates one host's rows with one worker read and batched closes. Worker-level proofs close
+ *  before any workspace wait, while the read is fresh (a follow-up revives a stopped worker). */
+export async function readBotWorkHostRows(
+  deps: BotWorkHostReadDeps,
+  hostRows: readonly BotWorkRow[],
+  workspace: ReturnType<BotWorkRecordDeps['workspaces']>,
+  mode: BotWorkReadMode = 'all'
+): Promise<BotWorkCheck[]> {
+  const candidates = await prepareHostCandidates(deps, hostRows)
   if (candidates.length === 0) {
     return []
   }
