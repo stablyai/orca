@@ -11,7 +11,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import { feedback, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useDrawerReducedMotion } from '../bottom-drawer/bottom-drawer-constants'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { SHEET_CURVE } from '../motion/sheet-motion-values'
 
 // The width an action uncovers; a swipe past half of it settles open.
@@ -54,7 +54,7 @@ export function SwipeRowActions({
   ) => ReactNode
 }) {
   const styles = useThemedStyles(stylesSheet)
-  const reducedMotion = useDrawerReducedMotion()
+  const reducedMotion = useReduceMotion()
   const offset = useSharedValue(0)
   const start = useSharedValue(0)
   // When the last drag ended: on the web, releasing a mouse drag also clicks the row.

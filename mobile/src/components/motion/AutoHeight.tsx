@@ -7,15 +7,13 @@ import Animated, {
   withTiming,
   type SharedValue
 } from 'react-native-reanimated'
-import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { BOTTOM_DRAWER_EASING } from '../bottom-drawer/bottom-drawer-constants'
 // The same 200 ms as Reduce Motion's cross-fade: content fades while its box eases.
-import {
-  REDUCED_MOTION_FADE_MS as CONTENT_FADE_MS,
-  SHEET_HEIGHT_DURATION_MS as BOTTOM_DRAWER_HEIGHT_DURATION_MS
-} from './sheet-motion-values'
+import { REDUCED_MOTION_FADE_MS as CONTENT_FADE_MS, CONTENT_RESIZE_MS } from './sheet-motion-values'
 
-const HEIGHT_TIMING = { duration: BOTTOM_DRAWER_HEIGHT_DURATION_MS, easing: BOTTOM_DRAWER_EASING }
+// DisclosureChevron turns on the same timing, so a disclosure's box and chevron move together.
+const HEIGHT_TIMING = { duration: CONTENT_RESIZE_MS, easing: BOTTOM_DRAWER_EASING }
 
 type AutoHeightProps = {
   children: ReactNode
@@ -33,7 +31,7 @@ type AutoHeightProps = {
  * and shrinks instead of jumping. The first measurement lands without motion.
  */
 export function AutoHeight({ children, maxHeight, open = true }: AutoHeightProps) {
-  const reducedMotion = useReducedMotionEnabled()
+  const reducedMotion = useReduceMotion()
   const [measured, setMeasured] = useState(false)
   const [contentMounted, setContentMounted] = useState(open)
   if (open && !contentMounted) {
@@ -109,12 +107,16 @@ export function Presence({
   }
   const opacity = useSharedValue(shown ? 1 : 0)
   useEffect(() => {
+    // Mounting shown, or settled after leaving: nothing to fade, so no frames run.
+    if (opacity.value === (shown ? 1 : 0) && present === shown) {
+      return
+    }
     opacity.value = withTiming(shown ? 1 : 0, { duration: CONTENT_FADE_MS }, (finished) => {
       if (finished && !shown) {
         runOnJS(setPresent)(false)
       }
     })
-  }, [opacity, shown])
+  }, [opacity, shown, present])
   // The page bundle has no worklet plugin, so web mappers read only the dependency list.
   const fadeStyle = useAnimatedStyle(() => ({ opacity: opacity.value }), [opacity])
   const content = <Animated.View style={fadeStyle}>{shown ? children : last}</Animated.View>
@@ -127,10 +129,11 @@ export function Presence({
 function easeHeight(
   height: SharedValue<number>,
   next: number,
-  reducedMotion: boolean | null,
+  reducedMotion: boolean,
   onDone?: () => void
 ): void {
-  if (reducedMotion === true) {
+  // Already there (a first measurement, an unchanged layout): the write stops any motion, no frames run.
+  if (reducedMotion || height.value === next) {
     height.value = next
     onDone?.()
     return
