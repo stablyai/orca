@@ -1,3 +1,4 @@
+import { renameSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,6 +9,9 @@ import { setAgentSessionAttachmentStore } from '../../../native-chat/agent-sessi
 import { nativeChatScratchFolderFor } from '../../../native-chat/conversation-files/native-chat-scratch-folder'
 import { readRecord, readString } from '../../app-server/codex-item-field-readers'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import { codexAcquisitionNotificationHandler } from '../acquisition/codex-structured-acquisition-notification'
+import { CodexAcquisitionWindow } from '../acquisition/codex-structured-acquisition-window'
+import { createCodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
 import { createCodexStructuredNotificationRetry } from '../session-lifecycle/codex-structured-notification-retry'
 
 const RED_PNG =
@@ -26,6 +30,8 @@ it('preserves each viewed image when a chat reuses and then removes the original
   setAgentSessionAttachmentStore(store)
   try {
     await mkdir(scope, { recursive: true })
+    const pauseReading = vi.fn()
+    const resumeReading = vi.fn()
     const connection: CodexAppServerConnection = {
       pid: undefined,
       closed: false,
@@ -33,6 +39,8 @@ it('preserves each viewed image when a chat reuses and then removes the original
       notify: () => {},
       respond: () => {},
       respondWithError: () => {},
+      pauseReading,
+      resumeReading,
       close: async () => true
     }
     const translated = vi.fn(
@@ -44,13 +52,25 @@ it('preserves each viewed image when a chat reuses and then removes the original
       sessionFor: () => ({ connection, ended: false }),
       translate: translated
     })
-    const capture = async (id: string, png: string): Promise<string> => {
-      await writeFile(original, Buffer.from(png, 'base64'))
+    const receive = codexAcquisitionNotificationHandler({
+      acquisition: new CodexAcquisitionWindow(),
+      sessionId,
+      dispatchEchoes: createCodexDispatchEchoes(),
+      primaryThreadId: () => null,
+      notificationRetries: notifications,
+      deliver: (_, __, event) => {
+        event()
+      },
+      now: Date.now
+    })
+    const capture = async (id: string, rewrite?: () => void): Promise<string | null> => {
       translated.mockClear()
-      notifications.handle(sessionId, 'item/completed', {
+      receive('item/completed', {
         item: { id, type: 'imageView', path: original }
       })
-      notifications.handle(sessionId, 'turn/completed', { turn: { id } })
+      expect(pauseReading).toHaveBeenCalled()
+      rewrite?.()
+      receive('turn/completed', { turn: { id } })
       await vi.waitFor(() => {
         expect(translated.mock.calls.map(([, , method]) => method)).toEqual([
           'item/completed',
@@ -58,15 +78,24 @@ it('preserves each viewed image when a chat reuses and then removes the original
         ])
       })
       const params = translated.mock.calls[0]?.[3]
-      const path = readString(readRecord(readRecord(params).item), 'path')
-      if (!path) {
-        throw new Error('Image capture did not produce a path')
-      }
-      return path
+      expect(resumeReading).toHaveBeenCalled()
+      pauseReading.mockClear()
+      resumeReading.mockClear()
+      return readString(readRecord(readRecord(params).item), 'path')
     }
 
-    const first = await capture('first', RED_PNG)
-    const second = await capture('second', BLUE_PNG)
+    await writeFile(original, Buffer.from(RED_PNG, 'base64'))
+    const first = await capture('first')
+    await writeFile(original, Buffer.from(BLUE_PNG, 'base64'))
+    const second = await capture('second')
+    if (!first || !second) {
+      throw new Error('Image capture did not produce both attachment paths')
+    }
+    const replacement = join(scope, 'replacement.png')
+    await writeFile(replacement, Buffer.from(RED_PNG, 'base64'))
+    expect(
+      await capture('replaced-during-capture', () => renameSync(replacement, original))
+    ).toBeNull()
     await rm(original)
 
     expect(first).not.toBe(second)

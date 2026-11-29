@@ -1,3 +1,4 @@
+import { snapshotCodexViewedImage } from '../items/codex-viewed-image-snapshot'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import type { CodexAppServerConnectionHandlers } from '../../app-server/codex-app-server-connection-types'
 import type { CodexAcquisitionWindow } from './codex-structured-acquisition-window'
@@ -42,6 +43,7 @@ export function codexAcquisitionNotificationHandler(input: {
         input.acquisition.appliedSettings.observe(settings)
       }
     }
+    const preparation = snapshotCodexViewedImage(input.sessionId, method, params)
     input.deliver(
       input.acquisition,
       input.sessionId,
@@ -51,7 +53,8 @@ export function codexAcquisitionNotificationHandler(input: {
           method,
           params,
           observedAt,
-          dispatchSequenceAtReceipt
+          dispatchSequenceAtReceipt,
+          preparation
         ),
       Buffer.byteLength(JSON.stringify(params ?? null), 'utf8')
     )

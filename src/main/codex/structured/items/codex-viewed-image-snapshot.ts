@@ -1,3 +1,4 @@
+import { lstatSync, type Stats } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { openAuthorizedDocPreviewTarget } from '../../../../shared/document-preview/doc-preview-file-access'
@@ -45,8 +46,18 @@ export function snapshotCodexViewedImage(
     return Promise.resolve(withPath(null))
   }
 
+  let observed: Stats | undefined
+  try {
+    observed = lstatSync(targetPath, { throwIfNoEntry: false })
+  } catch {
+    return Promise.resolve(withPath(null))
+  }
+  if (!observed?.isFile() || observed.size > LOCAL_PREVIEWABLE_BINARY_MAX_BYTES) {
+    return Promise.resolve(withPath(null))
+  }
+
   activeSnapshots += 1
-  return readViewedImage(stateDirectory, scope, targetPath)
+  return readViewedImage(stateDirectory, scope, targetPath, observed)
     .then(({ buffer, extension }) => withPath(store.storeContent(buffer, extension)))
     .catch(() => withPath(null))
     .finally(() => {
@@ -54,7 +65,12 @@ export function snapshotCodexViewedImage(
     })
 }
 
-async function readViewedImage(stateDirectory: string, scope: string, targetPath: string) {
+async function readViewedImage(
+  stateDirectory: string,
+  scope: string,
+  targetPath: string,
+  observed: Stats
+) {
   const { handle, canonicalTarget, stats } = await openAuthorizedDocPreviewTarget({
     boundaryPath: stateDirectory,
     entryPath: targetPath,
@@ -64,8 +80,8 @@ async function readViewedImage(stateDirectory: string, scope: string, targetPath
   })
   try {
     const expectedRoot = join(await realpath(stateDirectory), relative(stateDirectory, scope))
-    if (!isDescendantOrEqualExact(canonicalTarget, expectedRoot)) {
-      throw new Error('Image path escaped the chat storage directory')
+    if (!isDescendantOrEqualExact(canonicalTarget, expectedRoot) || !sameVersion(observed, stats)) {
+      throw new Error('The viewed image moved or changed before opening')
     }
     const { buffer } = await readNodeFileHandleWithinLimit(
       handle,
@@ -73,12 +89,7 @@ async function readViewedImage(stateDirectory: string, scope: string, targetPath
     )
     const current = await handle.stat()
     const signature = detectImageFileSignature(buffer)
-    if (
-      !signature ||
-      buffer.length !== stats.size ||
-      stats.mtimeMs !== current.mtimeMs ||
-      stats.ctimeMs !== current.ctimeMs
-    ) {
+    if (!signature || buffer.length !== stats.size || !sameVersion(stats, current)) {
       throw new Error('Could not capture a stable image')
     }
     assertRasterImagePreviewWithinLimits(buffer, signature.mimeType)
@@ -86,4 +97,14 @@ async function readViewedImage(stateDirectory: string, scope: string, targetPath
   } finally {
     await handle.close()
   }
+}
+
+function sameVersion(first: Stats, second: Stats): boolean {
+  return (
+    first.dev === second.dev &&
+    first.ino === second.ino &&
+    first.size === second.size &&
+    first.mtimeMs === second.mtimeMs &&
+    first.ctimeMs === second.ctimeMs
+  )
 }

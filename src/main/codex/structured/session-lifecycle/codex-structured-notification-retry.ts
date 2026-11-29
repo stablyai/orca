@@ -1,5 +1,4 @@
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
-import { snapshotCodexViewedImage } from '../items/codex-viewed-image-snapshot'
 import type { CodexJournalTranslationAdmission } from '../journal/codex-structured-journal-contracts'
 import type { CodexSession } from './codex-structured-session-state'
 
@@ -20,6 +19,7 @@ type RetryState = {
   bytes: number
   timer: ReturnType<typeof setTimeout> | null
   running: boolean
+  pausedForPreparation: boolean
   failed: boolean
 }
 
@@ -51,7 +51,12 @@ export function createCodexStructuredNotificationRetry<
     try {
       while (state.events.length > 0) {
         const pending = state.events[0]
-        if (!pending || pending.preparing) {
+        if (!pending) {
+          break
+        }
+        if (pending.preparing) {
+          state.pausedForPreparation = true
+          connection.pauseReading?.()
           break
         }
         const session = deps.sessionFor(sessionId)
@@ -69,6 +74,7 @@ export function createCodexStructuredNotificationRetry<
         )
         if (!admission.accepted) {
           if (admission.reason === 'backpressure') {
+            state.pausedForPreparation = false
             connection.pauseReading?.()
             state.timer = setTimeout(() => {
               state.timer = null
@@ -83,11 +89,14 @@ export function createCodexStructuredNotificationRetry<
         state.events.shift()
         state.bytes = Math.max(0, state.bytes - pending.bytes)
       }
-      if (state.events.length === 0) {
-        states.delete(sessionId)
-      }
     } finally {
       state.running = false
+    }
+    if (state.events.length === 0 && states.get(sessionId) === state) {
+      states.delete(sessionId)
+      if (state.pausedForPreparation) {
+        connection.resumeReading?.()
+      }
     }
   }
 
@@ -123,7 +132,15 @@ export function createCodexStructuredNotificationRetry<
     const bytes = Buffer.byteLength(JSON.stringify({ method, params }), 'utf8')
     let state = states.get(sessionId)
     if (!state || state.connection !== connection) {
-      state = { connection, events: [], bytes: 0, timer: null, running: false, failed: false }
+      state = {
+        connection,
+        events: [],
+        bytes: 0,
+        timer: null,
+        running: false,
+        pausedForPreparation: false,
+        failed: false
+      }
       states.set(sessionId, state)
     }
     if (state.events.length >= MAX_RETRY_EVENTS) {
@@ -140,9 +157,7 @@ export function createCodexStructuredNotificationRetry<
     }
     state.events.push(pending)
     state.bytes += bytes
-    if (!state.events[0]?.preparing) {
-      connection.pauseReading?.()
-    }
+    connection.pauseReading?.()
     if (preparation) {
       void preparation.then((resolved) => {
         if (states.get(sessionId) !== state) {
@@ -161,14 +176,14 @@ export function createCodexStructuredNotificationRetry<
       method: string,
       params: unknown,
       observedAt?: number,
-      dispatchSequenceAtReceipt?: number
+      dispatchSequenceAtReceipt?: number,
+      preparation: Promise<unknown> | null = null
     ): CodexJournalTranslationAdmission => {
       const session = deps.sessionFor(sessionId)
       if (!session) {
         return { accepted: true }
       }
       const state = states.get(sessionId)
-      const preparation = snapshotCodexViewedImage(sessionId, method, params)
       if (preparation || state?.events.length) {
         const connection = session.connection
         enqueue(
