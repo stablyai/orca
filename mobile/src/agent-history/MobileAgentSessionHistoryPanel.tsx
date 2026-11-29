@@ -103,6 +103,11 @@ function MobileAgentSessionHistoryPanelContent({
   } = useMobileAgentHistoryState({ hostId, worktreeId, worktrees, worktreesLoaded, projectSetups })
 
   const sessions = screenState.kind === 'ready' ? screenState.sessions : EMPTY_SESSIONS
+  // The filter sheet keeps the last loaded sessions' agents while a newly picked scope loads.
+  const [sheetSessions, setSheetSessions] = useState(sessions)
+  if (screenState.kind === 'ready' && sheetSessions !== sessions) {
+    setSheetSessions(sessions)
+  }
   const issues = screenState.kind === 'ready' ? screenState.issues : EMPTY_ISSUES
   const sessionsById = useMemo(
     () => new Map(sessions.map((session) => [session.id, session])),
@@ -250,7 +255,7 @@ function MobileAgentSessionHistoryPanelContent({
           onQueryChange={setQuery}
           bottomInset={insets.bottom}
           onCoveredHeightChange={setSearchBarHeight}
-          sessions={sessions}
+          sessions={sheetSessions}
           scope={scope}
           agents={agents}
           sort={sort}
