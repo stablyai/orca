@@ -96,7 +96,7 @@ async function startRuntime(release: (request: Request) => unknown) {
       runtimeId,
       pid: process.pid,
       authToken: 'fixture',
-      startedAt: Date.now(),
+      startedAt: 1,
       transports: [{ kind: windows ? 'named-pipe' : 'unix', endpoint }]
     }),
     { mode: 0o600 }
@@ -120,7 +120,7 @@ function captureDeps(): {
     exitCode: () => code,
     deps: {
       signals: { on: () => {}, off: () => {} },
-      now: () => Date.now(),
+      now: () => 0,
       newRequestId: randomUUID,
       stdout: async (text) => {
         out.push(text)
@@ -136,6 +136,7 @@ function captureDeps(): {
   }
 }
 
+// Waits out a real 1 s client timeout over a socket, and transforms the client graph.
 test('a real client timeout stops the run with its request id and no retry hint for the bulk command', async () => {
   const runtime = await startRuntime(() => undefined)
   // The real client records this argv as the recovery command; none of it may reach the output.
@@ -173,6 +174,7 @@ test('a real client timeout stops the run with its request id and no retry hint 
   }
 }, 120_000)
 
+// Loads the whole CLI entry graph, which is slow to transform on loaded runners.
 test('the CLI entry writes exactly one JSON document on success, failures and refusals', async () => {
   const runtime = await startRuntime((request) =>
     request.params?.dispatch === 'ctx_b'

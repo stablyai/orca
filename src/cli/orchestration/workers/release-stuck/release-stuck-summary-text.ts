@@ -186,7 +186,13 @@ function stopMessage(
         '',
         ''
       )
-    default:
+    case 'limit':
+    case 'interrupted':
+    case 'listing_incomplete':
+    case 'remote_requires_run':
+    case 'target_placeholder':
+    case 'target_mismatch':
+    case 'invalid_argument':
       return []
   }
 }

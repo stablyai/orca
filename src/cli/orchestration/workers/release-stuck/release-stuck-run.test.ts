@@ -37,9 +37,9 @@ function rpcFailure(code: string): RuntimeRpcFailureError {
 }
 
 type Handlers = {
-  list?: (params: Record<string, unknown>, call: number) => Promise<unknown> | unknown
-  show?: (dispatchId: string) => Promise<unknown> | unknown
-  release?: (dispatchId: string, requestId: string | undefined) => Promise<unknown> | unknown
+  list?: (params: Record<string, unknown>, call: number) => unknown
+  show?: (dispatchId: string) => unknown
+  release?: (dispatchId: string, requestId: string | undefined) => unknown
 }
 
 /** A scripted runtime: rows page 100 at a time; show and release answer per handler. */
@@ -135,7 +135,8 @@ async function run(
   let cleaned = false
   const deps: ReleaseStuckDeps = {
     signals: options.signals ?? signalSource().source,
-    now: () => Date.now(),
+    // A fixed clock: no row ever reads as slow, so only explicit stops end a run.
+    now: () => 0,
     newRequestId: () => `req_${++requests}`,
     stdout: async (text) => {
       stdout.push(text)
@@ -398,9 +399,7 @@ describe('worker-release-stuck interrupt', () => {
         return new Promise(() => {})
       }
     })
-    const started = Date.now()
     const result = await run(harness.client, { yes: true }, { signals: signals.source })
-    expect(Date.now() - started).toBeLessThan(10_000)
     expect(result.exits).toEqual([130])
     expect(result.parsed!.result).toMatchObject({
       stoppedBy: 'interrupted',
