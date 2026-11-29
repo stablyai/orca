@@ -14,6 +14,9 @@ const RETRY_COUNTDOWN_RE = /^\s*\u23BF\s.*(?:retrying in \d+|attempt \d+\/\d+)/i
 // Claude does not draw ("✻ Zigzagging… (10m 8s · ↓ 1.2k tokens)").
 const RECEIVED_TOKENS_RE = /\u2193\s*([\d.,]+k?)\s*tokens/u
 
+// Full-width horizontal divider rules (above and below Claude's composer) change length on resize.
+const RULE_ONLY_RE = /^\s*[\u2500-\u257F]+\s*$/u
+
 /** The screen without what moves when no reply does; the spinner keeps only its received tokens. */
 export function claudeReplyScreen(lines: readonly string[]): string {
   return lines
@@ -22,7 +25,10 @@ export function claudeReplyScreen(lines: readonly string[]): string {
         const tokens = RECEIVED_TOKENS_RE.exec(line)?.[1]
         return tokens ? [`\u2193 ${tokens}`] : []
       }
-      return FOOTER_RE.test(line) || TOOL_RUNNING_RE.test(line) || RETRY_COUNTDOWN_RE.test(line)
+      return FOOTER_RE.test(line) ||
+        TOOL_RUNNING_RE.test(line) ||
+        RETRY_COUNTDOWN_RE.test(line) ||
+        RULE_ONLY_RE.test(line)
         ? []
         : [line.trimEnd()]
     })
@@ -46,4 +52,16 @@ export function claudeCompactingOnScreen(lines: readonly string[]): boolean {
 
 export function claudeToolRunsOnScreen(lines: readonly string[]): boolean {
   return lines.some((line) => TOOL_RUNNING_RE.test(line))
+}
+
+/** True when no new reply text appeared; strips whitespace so hard-wrapped reflow stays equal. */
+export function replyScreenUnchanged(before: string, after: string, resized: boolean): boolean {
+  const prev = before.replace(/\s+/g, '')
+  const next = after.replace(/\s+/g, '')
+  if (prev === next) {
+    return true
+  }
+  return (
+    resized && prev.length > 0 && next.length > 0 && (prev.endsWith(next) || next.endsWith(prev))
+  )
 }
