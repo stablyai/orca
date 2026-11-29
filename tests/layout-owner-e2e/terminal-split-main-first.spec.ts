@@ -1,5 +1,6 @@
 // In-tab splits draw from main's frame: quick, refused and interrupted splits leave the window, main and
 // main's terminals agreeing, with no pane left without a terminal and no terminal left without a pane.
+import path from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
 import { REQUEST_ACTIVE_TERMINAL_PANE_SPLIT_EVENT } from '../../src/renderer/src/constants/terminal'
 import { expect, test } from './helpers/orca-app'
@@ -103,6 +104,61 @@ test.describe('in-tab split drawn from main', () => {
       await expect
         .poll(() => splitState(page, worktreeId, tabId), { timeout: 30_000 })
         .toEqual(settled(3))
+    } finally {
+      await session.dispose(app)
+    }
+  })
+
+  test('a file opened right after a split is the selected tab', async ({
+    testRepoPath
+  }, testInfo) => {
+    const session = createRestartSession(testInfo, { ORCA_LAYOUT_CACHE_ORACLE: '1' })
+    const { app, page } = await session.launch()
+    try {
+      const { worktreeId, tabId } = await openFreshWorkspace(page, testRepoPath)
+      const filePath = path.join(testRepoPath, 'README.md')
+      // The split's frame adds a pane; the file opens while the window waits for that pane to paint.
+      await page.evaluate(
+        async ({ event, tabId, filePath, worktreeId }) => {
+          window.dispatchEvent(new CustomEvent(event, { detail: { tabId, direction: 'vertical' } }))
+          const manager = window.__paneManagers!.get(tabId)!
+          const before = manager.getPanes().length
+          while (manager.getPanes().length <= before) {
+            await new Promise((resolve) => setTimeout(resolve, 0))
+          }
+          window.__store!.getState().openFile({
+            filePath,
+            relativePath: 'README.md',
+            worktreeId,
+            language: 'markdown',
+            mode: 'edit'
+          })
+        },
+        { event: SPLIT, tabId, filePath, worktreeId }
+      )
+      await expect
+        .poll(
+          () =>
+            page.evaluate(
+              ({ worktreeId, filePath }) => {
+                const s = window.__store!.getState()
+                const file = s.openFiles.find((f) => f.id === s.activeFileId)
+                const groupId = s.activeGroupIdByWorktree[worktreeId]
+                const group = (s.groupsByWorktree[worktreeId] ?? []).find((g) => g.id === groupId)
+                const selected = (s.unifiedTabsByWorktree[worktreeId] ?? []).find(
+                  (tab) => tab.id === group?.activeTabId
+                )
+                return {
+                  activeFile: file?.filePath === filePath && s.activeTabType === 'editor',
+                  groupSelects:
+                    selected?.contentType === 'editor' ? selected.entityId === file?.id : false
+                }
+              },
+              { worktreeId, filePath }
+            ),
+          { timeout: 15_000 }
+        )
+        .toEqual({ activeFile: true, groupSelects: true })
     } finally {
       await session.dispose(app)
     }
