@@ -1,4 +1,4 @@
-import { bumpWorktreeScanGeneration } from '../catalog/worktree-scan-cache'
+import { bumpPreparationWorktreeScanGeneration } from '../catalog/worktree-scan-cache'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import { lstat, readFile, realpath } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -305,6 +305,6 @@ export async function discardPreparedWorktree(
       )
     )
   } finally {
-    bumpWorktreeScanGeneration(repoPath)
+    bumpPreparationWorktreeScanGeneration(repoPath)
   }
 }

@@ -1,3 +1,4 @@
+import { basename } from 'node:path'
 import {
   normalizeRuntimePathForComparison,
   relativePathInsideRoot
@@ -106,10 +107,9 @@ function matchingBaseRepoIds(
   return repoIds
 }
 
-// Primary metadata affects checkout state; config.worktree changes only listing structure, while packed-refs can move any head.
+// Primary config.worktree changes listing structure (e.g. core.sparseCheckout); HEAD writes and
+// packed-refs only move refs/heads and patch spawn-free on standard `.git` common directories.
 const GIT_COMMON_PRIMARY_STRUCTURAL_SCOPES = new Map<string, WorktreeHeadIdentityScope>([
-  ['HEAD', PRIMARY_HEAD_IDENTITY_SCOPE],
-  ['packed-refs', FULL_HEAD_IDENTITY_SCOPE],
   ['config.worktree', EMPTY_HEAD_IDENTITY_SCOPE]
 ])
 const GIT_COMMON_LINKED_STRUCTURAL_FILES = new Set(['gitdir', 'locked', 'config.worktree'])
@@ -208,6 +208,17 @@ function classifyGitCommonEvent(
     if (parts[0] === 'worktrees') {
       // Admin-root replacement invalidates the watcher's view of every entry.
       return structuralChange(repoIds, FULL_HEAD_IDENTITY_SCOPE)
+    }
+    if (parts[0] === 'HEAD') {
+      // Bare/separate-git-dir checkouts have no inferred primary checkout in head-identity reads.
+      return event.type === 'delete' || basename(target.path) !== '.git'
+        ? structuralChange(repoIds, PRIMARY_HEAD_IDENTITY_SCOPE)
+        : headIdentityChange(repoIds, PRIMARY_HEAD_IDENTITY_SCOPE, repoIds)
+    }
+    if (parts[0] === 'packed-refs') {
+      return basename(target.path) !== '.git'
+        ? structuralChange(repoIds, FULL_HEAD_IDENTITY_SCOPE)
+        : headIdentityChange(repoIds, FULL_HEAD_IDENTITY_SCOPE, repoIds)
     }
     const primaryScope = GIT_COMMON_PRIMARY_STRUCTURAL_SCOPES.get(parts[0])
     if (primaryScope) {

@@ -10,8 +10,8 @@ import { isSafeGitRefName } from '../../../../shared/git/status/git-status-upstr
 import { isRemoteHeadRef } from '../../../../shared/source-control/hosted-review/hosted-review-refs'
 import { runSearchBaseRefsGit } from './repo-ref-search-command'
 
-import { gitExecOptions, type LocalGitExecOptions } from './repo-default-base-ref'
-import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import type { LocalGitExecOptions } from './repo-default-base-ref'
+import { listCachedRemoteNames } from '../../remotes/remote-name-listing'
 import { isQualifiedBaseRef, resolveBaseRefSearchSelector } from './base-ref-search-selector'
 
 type RefSearchPatternGroup = 'all' | 'segmented' | 'branchRoot'
@@ -82,15 +82,7 @@ export async function listRemoteNames(
   path: string,
   options: LocalGitExecOptions = {}
 ): Promise<string[]> {
-  try {
-    const { stdout } = await gitExecFileAsync(['remote'], gitExecOptions(path, options))
-    return stdout
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
-  } catch {
-    return []
-  }
+  return (await listCachedRemoteNames(path, null, options)) ?? []
 }
 
 export function parseAndFilterSearchRefDetails(
@@ -141,8 +133,7 @@ export async function searchLegacyRemoteRefPage(
   query: string,
   limit: number
 ): Promise<{ refDetails: BaseRefSearchResult[]; truncated: boolean }> {
-  const { stdout } = await gitExecFileAsync(['remote'], { cwd: path })
-  const remoteNames = stdout.split('\n').filter(Boolean)
+  const remoteNames = await listRemoteNames(path)
   const normalized = normalizeRefSearchQuery(query)
   const groups: ('segmented' | 'branchRoot' | 'all')[] =
     normalized.split('/').filter(Boolean).length > 1 ? ['segmented', 'branchRoot'] : ['all']

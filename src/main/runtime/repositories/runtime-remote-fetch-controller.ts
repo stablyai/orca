@@ -10,6 +10,7 @@ import {
 } from '../../git/refs/maintenance/local-repo-ref-maintenance'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { setBoundedMapEntry } from './remote-fetch-cache'
+import { listCachedRemoteNames } from '../../git/remotes/remote-name-listing'
 import { withRepositoryGitCause } from '../../git/repository-git-cause'
 
 export type RemoteFetchResult = { ok: true } | { ok: false; errorKind: 'git_error' }
@@ -277,14 +278,8 @@ export class RuntimeRemoteFetchController {
     if (shortBaseBranch.indexOf('/') <= 0 || shortBaseBranch.endsWith('/')) {
       return null
     }
-    let remotes: string[]
-    try {
-      const { stdout } = await gitExecFileAsync(['remote'], { cwd: repoPath, ...gitOptions })
-      remotes = stdout
-        .split('\n')
-        .map((line) => line.trim())
-        .filter(Boolean)
-    } catch {
+    const remotes = await listCachedRemoteNames(repoPath, null, gitOptions)
+    if (!remotes) {
       return null
     }
     const remote = remotes
@@ -311,10 +306,16 @@ export class RuntimeRemoteFetchController {
     gitOptions: LocalGitExecOptions = {}
   ): Promise<boolean> {
     try {
-      await gitExecFileAsync(['rev-parse', '--verify', `${base.ref}^{commit}`], {
-        cwd: repoPath,
-        ...gitOptions
-      })
+      await withRepositoryGitCause(
+        repoPath,
+        gitOptions,
+        { family: 'refs', reason: 'remote-probe', cache: 'uncached' },
+        () =>
+          gitExecFileAsync(['rev-parse', '--verify', `${base.ref}^{commit}`], {
+            cwd: repoPath,
+            ...gitOptions
+          })
+      )
       return true
     } catch {
       return false

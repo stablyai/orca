@@ -1,4 +1,5 @@
 import type { GitWorktreeInfo, WorktreeHeadIdentity } from '../../../shared/worktree/types'
+import { parseWorktreePreparationPathOwnerPid } from '../../../shared/worktree/creation/create-preparation'
 import type { NativeLocalWorktreeMetadataScanExpectation } from '../../persistence/tracking-repos/missing-local-worktree-metadata-pruning'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 
@@ -94,7 +95,12 @@ export function patchWorktreeObservationHeads(
   }
   const updates = new Map<string, { identity: WorktreeHeadIdentity; required: boolean }>()
   for (const identity of changed) {
-    updates.set(canonicalWorktreePath(identity.worktreePath), { identity, required: true })
+    // Hidden `.orca-preparing/<pid>-<uuid>` checkouts are filtered out of visible catalog rows,
+    // so HEAD moves inside them patch only if listed rather than failing as a structural mismatch.
+    updates.set(canonicalWorktreePath(identity.worktreePath), {
+      identity,
+      required: parseWorktreePreparationPathOwnerPid(identity.worktreePath) === null
+    })
   }
   for (const identity of fresh) {
     const key = canonicalWorktreePath(identity.worktreePath)
@@ -134,6 +140,11 @@ export function patchWorktreeObservationHeads(
   }
 }
 
+export type PendingWorktreeHeadPatch = {
+  readonly changed: readonly WorktreeHeadIdentity[]
+  readonly fresh: readonly WorktreeHeadIdentity[]
+}
+
 const headsPatchedListeners = new Set<(repoId: string) => void>()
 
 export function onWorktreeCatalogHeadsPatched(listener: (repoId: string) => void): () => void {
@@ -141,32 +152,133 @@ export function onWorktreeCatalogHeadsPatched(listener: (repoId: string) => void
   return () => headsPatchedListeners.delete(listener)
 }
 
+export function notifyWorktreeCatalogHeadsPatched(repoId: string): void {
+  for (const listener of headsPatchedListeners) {
+    listener(repoId)
+  }
+}
+
+/**
+ * Applies HEAD patches queued while a catalog scan was in flight. Returns the patched observation
+ * when every queued patch matched the settled rows, or calls `onMismatch` so callers rescan.
+ */
+export function applyPendingFlightHeadPatches(
+  observation: WorktreeCatalogObservation,
+  patches: readonly PendingWorktreeHeadPatch[],
+  isCurrentObservation: boolean,
+  onMismatch: () => void
+): { observation: WorktreeCatalogObservation; patched: boolean } {
+  if (patches.length === 0 || !isCurrentObservation) {
+    return { observation, patched: false }
+  }
+  let current = observation
+  for (const patch of patches) {
+    const next = patchWorktreeObservationHeads(current, patch.changed, patch.fresh)
+    if (!next) {
+      onMismatch()
+      return { observation, patched: false }
+    }
+    current = next
+  }
+  return { observation: current, patched: current !== observation }
+}
+
+export function releaseWorktreeObservationWitness(
+  observation: WorktreeCatalogObservation | null
+): void {
+  const witness = observation?.witness
+  if (witness) {
+    observation.witness = undefined
+    witness.release()
+  }
+}
+
+export function isWorktreeObservationAcceptable(
+  observation: WorktreeCatalogObservation,
+  requirement: WorktreeCatalogRequirement,
+  now: number
+): boolean {
+  if (requirement.needsHygieneClaim?.() && !observation.witness?.hygieneDue) {
+    return false
+  }
+  // Runtime verifier readers trust rows from their confirmation; desktop keeps its completion-timed
+  // window, which a verifier answer can only extend.
+  const basis = !requirement.verifier
+    ? observation.completedAt
+    : requirement.kind === 'runtime'
+      ? observation.confirmedAt
+      : Math.max(observation.completedAt, observation.confirmedAt)
+  // A completion-timed reuse must not outlive the verifier's full-list ceiling, which runs from scan start.
+  const withinCeiling =
+    !requirement.verifier || now - observation.startedAt < requirement.verifier.ceilingMs
+  return withinCeiling && now - basis <= requirement.maxAgeMs
+}
+
+export function publishWorktreeCatalogObservation(
+  entry: {
+    success: WorktreeCatalogObservation | null
+    failure: WorktreeCatalogObservation | null
+  },
+  observation: WorktreeCatalogObservation,
+  plan: WorktreeCatalogFlightPlan,
+  live: boolean,
+  isCurrentObservation: boolean
+): void {
+  if (observation.outcome.kind === 'failed') {
+    // Like the evidence gate's own claim, a failed pass is not retried on every read (#17775); new evidence re-arms it.
+    observation.witness = undefined
+    if (live && (entry.failure?.startedAt ?? -1) <= observation.startedAt) {
+      entry.failure = observation
+    }
+    return
+  }
+  // An obsolete route or a newer published observation keeps late completions out.
+  if (!live || (entry.success?.startedAt ?? -1) > observation.startedAt) {
+    releaseWorktreeObservationWitness(observation)
+    return
+  }
+  releaseWorktreeObservationWitness(entry.success)
+  entry.success = observation
+  if (entry.failure && entry.failure.startedAt <= observation.startedAt) {
+    entry.failure = null
+  }
+  if (isCurrentObservation) {
+    plan.observed?.(observation)
+  }
+}
+
 export function patchMatchingCatalogEntries<
   TEntry extends {
     repoId: string
-    flight: unknown
+    flight: { pendingHeadPatches: PendingWorktreeHeadPatch[] } | null
     success: WorktreeCatalogObservation | null
   }
 >(
   entries: Iterable<TEntry>,
   repoId: string,
-  {
-    changed,
-    fresh
-  }: { changed: readonly WorktreeHeadIdentity[]; fresh: readonly WorktreeHeadIdentity[] },
+  { changed, fresh }: PendingWorktreeHeadPatch,
   isLiveEntry: (entry: TEntry) => boolean,
   isCurrentEntry: (entry: TEntry, observation: WorktreeCatalogObservation) => boolean,
+  isCurrentFlight: (entry: TEntry) => boolean,
   onCommit: (entry: TEntry, patched: WorktreeCatalogObservation) => void
 ): boolean {
   if (changed.length === 0 && fresh.length === 0) {
     return true
   }
   const pending: [TEntry, WorktreeCatalogObservation][] = []
+  const pendingFlights: { pendingHeadPatches: PendingWorktreeHeadPatch[] }[] = []
   for (const entry of entries) {
     if (entry.repoId !== repoId || !isLiveEntry(entry)) {
       continue
     }
-    if (entry.flight !== null || !entry.success || !isCurrentEntry(entry, entry.success)) {
+    if (entry.flight !== null) {
+      if (!isCurrentFlight(entry)) {
+        return false
+      }
+      pendingFlights.push(entry.flight)
+      continue
+    }
+    if (!entry.success || !isCurrentEntry(entry, entry.success)) {
       return false
     }
     const patched = patchWorktreeObservationHeads(entry.success, changed, fresh)
@@ -177,6 +289,9 @@ export function patchMatchingCatalogEntries<
       pending.push([entry, patched])
     }
   }
+  for (const flight of pendingFlights) {
+    flight.pendingHeadPatches.push({ changed, fresh })
+  }
   for (const [entry, patched] of pending) {
     if (entry.success) {
       entry.success.witness = undefined
@@ -185,9 +300,7 @@ export function patchMatchingCatalogEntries<
     onCommit(entry, patched)
   }
   if (pending.length > 0) {
-    for (const listener of headsPatchedListeners) {
-      listener(repoId)
-    }
+    notifyWorktreeCatalogHeadsPatched(repoId)
   }
   return true
 }

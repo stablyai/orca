@@ -1,4 +1,4 @@
-import { gitExecFileAsync } from '../command-runner/git-exec-file'
+import { readRemoteUrl } from './remote-url-probe'
 import { reviewHeadRemoteRefComponent } from '../../../shared/worktree/hosted-review/review-head-tracking-ref'
 
 type LocalGitExecOptions = {
@@ -13,8 +13,14 @@ export async function getReviewHeadRemoteComponent(
 ): Promise<string> {
   let remoteUrl: string
   try {
-    const { stdout } = await gitExecFileAsync(['remote', 'get-url', remote], localGitExecOptions)
-    remoteUrl = stdout.trim()
+    const stdout = await readRemoteUrl(
+      {
+        repoPath: localGitExecOptions.cwd,
+        ...(localGitExecOptions.wslDistro ? { wslDistro: localGitExecOptions.wslDistro } : {})
+      },
+      remote
+    )
+    remoteUrl = stdout?.trim() ?? ''
   } catch {
     remoteUrl = ''
   }

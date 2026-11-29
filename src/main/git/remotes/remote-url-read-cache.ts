@@ -4,6 +4,7 @@ import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-contr
 import { readLocalGitConfigSignature } from '../../github/repositories/local-git-config-signature'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { routeLocalGitOptions } from '../command-runner/host-routing/local-git-runtime-route'
+import { withRepositoryGitCause } from '../repository-git-cause'
 import { runCoalescedProbe, type CoalescedProbes } from './coalesced-probe'
 import { REMOTE_URL_PROBE_TIMEOUT_MS } from './remote-git-probe-timeout'
 import { isRemoteListedAbsent } from './remote-name-listing'
@@ -19,11 +20,12 @@ export type RemoteUrlProbeContext = {
 }
 
 const SIGNED_REMOTE_URL_CACHE_TTL_MS = 5 * 60_000
+const UNSIGNED_REMOTE_URL_CACHE_TTL_MS = 30_000
 const REMOTE_URL_CACHE_MAX_ENTRIES = 512
 
 type CachedRemoteUrl =
-  | { kind: 'url'; stdout: string; configSignature: string; expiresAt: number }
-  | { kind: 'missing'; configSignature: string; expiresAt: number }
+  | { kind: 'url'; stdout: string; configSignature?: string; expiresAt: number }
+  | { kind: 'missing'; configSignature?: string; expiresAt: number }
 
 const remoteUrlCache = new Map<string, CachedRemoteUrl>()
 const remoteUrlInFlight: CoalescedProbes<string> = new Map()
@@ -138,7 +140,11 @@ async function readSignedRemoteUrl(
     : (providedSignature ?? (await readLocalGitConfigSignature(context)))
   const cached = remoteUrlCache.get(cacheKey)
   if (cached && cached.expiresAt > now) {
-    if (configSignatureBefore !== undefined && configSignatureBefore === cached.configSignature) {
+    const signatureMatches =
+      configSignatureBefore === undefined
+        ? cached.configSignature === undefined
+        : cached.configSignature === configSignatureBefore
+    if (signatureMatches) {
       if (cached.kind === 'missing') {
         throw missingRemoteError(remoteName)
       }
@@ -147,42 +153,39 @@ async function readSignedRemoteUrl(
     remoteUrlCache.delete(cacheKey)
   }
 
-  if (configSignatureBefore === undefined) {
-    return readUncachedRemoteUrl(context, remoteName)
-  }
-
   // Key in-flight coalescing by observed signature and admission tier so callers seeing newer config
   // or running interactively never join an older or background probe.
-  const inFlightKey = `${cacheKey}\0${configSignatureBefore}\0${context.admissionTier ?? ''}`
+  const inFlightKey = `${cacheKey}\0${configSignatureBefore ?? ''}\0${context.admissionTier ?? ''}`
+  const rememberIfCoherent = async (
+    entry: { kind: 'url'; stdout: string } | { kind: 'missing' }
+  ): Promise<void> => {
+    const configSignature =
+      configSignatureBefore === undefined ? undefined : await readLocalGitConfigSignature(context)
+    if (configSignatureBefore !== undefined && configSignature !== configSignatureBefore) {
+      return
+    }
+    const cachedAt = Date.now()
+    const ttlMs =
+      configSignature !== undefined
+        ? SIGNED_REMOTE_URL_CACHE_TTL_MS
+        : UNSIGNED_REMOTE_URL_CACHE_TTL_MS
+    remoteUrlCache.set(cacheKey, {
+      ...entry,
+      ...(configSignature !== undefined ? { configSignature } : {}),
+      expiresAt: cachedAt + ttlMs
+    })
+    pruneRemoteUrlCache(cachedAt)
+  }
   return runCoalescedProbe(remoteUrlInFlight, inFlightKey, async (ownsKey) => {
     try {
       const stdout = await readUncachedRemoteUrl(context, remoteName)
       if (ownsKey()) {
-        const configSignatureAfter = await readLocalGitConfigSignature(context)
-        if (configSignatureAfter === configSignatureBefore) {
-          const cachedAt = Date.now()
-          remoteUrlCache.set(cacheKey, {
-            kind: 'url',
-            stdout,
-            configSignature: configSignatureAfter,
-            expiresAt: cachedAt + SIGNED_REMOTE_URL_CACHE_TTL_MS
-          })
-          pruneRemoteUrlCache(cachedAt)
-        }
+        await rememberIfCoherent({ kind: 'url', stdout })
       }
       return stdout
     } catch (error) {
       if (ownsKey() && isStableMissingGitRemoteError(error)) {
-        const configSignatureAfter = await readLocalGitConfigSignature(context)
-        if (configSignatureAfter === configSignatureBefore) {
-          const cachedAt = Date.now()
-          remoteUrlCache.set(cacheKey, {
-            kind: 'missing',
-            configSignature: configSignatureAfter,
-            expiresAt: cachedAt + SIGNED_REMOTE_URL_CACHE_TTL_MS
-          })
-          pruneRemoteUrlCache(cachedAt)
-        }
+        await rememberIfCoherent({ kind: 'missing' })
       }
       throw error
     }
@@ -204,11 +207,17 @@ async function readUncachedRemoteUrl(
   ) {
     throw missingRemoteError(remoteName)
   }
-  const { stdout } = await gitExecFileAsync(['remote', 'get-url', remoteName], {
-    cwd: context.repoPath,
-    timeout: REMOTE_URL_PROBE_TIMEOUT_MS,
-    ...(context.wslDistro ? { wslDistro: context.wslDistro } : {}),
-    ...(context.admissionTier ? { admissionTier: context.admissionTier } : {})
-  })
+  const { stdout } = await withRepositoryGitCause(
+    context.repoPath,
+    context,
+    { family: 'refs', reason: 'remote-probe', cache: 'miss' },
+    () =>
+      gitExecFileAsync(['remote', 'get-url', remoteName], {
+        cwd: context.repoPath,
+        timeout: REMOTE_URL_PROBE_TIMEOUT_MS,
+        ...(context.wslDistro ? { wslDistro: context.wslDistro } : {}),
+        ...(context.admissionTier ? { admissionTier: context.admissionTier } : {})
+      })
+  )
   return stdout
 }

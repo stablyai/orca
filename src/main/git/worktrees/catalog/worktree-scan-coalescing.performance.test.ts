@@ -25,6 +25,7 @@ vi.mock('./worktree-listing', async (importOriginal) => {
 
 import {
   _resetWorktreeScanCacheForTests,
+  bumpPreparationWorktreeScanGeneration,
   bumpWorktreeScanGeneration,
   listWorktreeGraph,
   listWorktreeGraphSharedStrict,
@@ -151,6 +152,151 @@ describe('worktree scan coalescing & catalog head-patching contract', () => {
     ])
     expect((await first)[0]?.head).toBe('1'.repeat(40))
     expect((await second)[0]?.head).toBe('2'.repeat(40))
+  })
+
+  it('fences preparation-only raw scans without invalidating settled visible catalog owners', async () => {
+    const resolvers: ((rows: GitWorktreeInfo[]) => void)[] = []
+    readTranslatedWorktreeGraph.mockImplementation(
+      () =>
+        new Promise<GitWorktreeInfo[]>((resolve) => {
+          resolvers.push(resolve)
+        })
+    )
+    const repoPath = '/repos/prep-fence'
+    const repo: Repo = {
+      id: 'prep-fence-repo',
+      path: repoPath,
+      displayName: 'prep-fence',
+      badgeColor: 'blue',
+      addedAt: 0,
+      kind: 'git'
+    }
+    invalidateWorktreeCatalogForRepo(repo.id)
+    let catalogScans = 0
+    const row = {
+      path: repoPath,
+      head: '1'.repeat(40),
+      branch: 'refs/heads/main',
+      isBare: false,
+      isMainWorktree: true
+    }
+    await readWorktreeCatalog(
+      repo,
+      'local:default',
+      { kind: 'runtime', maxAgeMs: 60_000 },
+      {
+        scan: async () => {
+          catalogScans += 1
+          return { kind: 'rows' as const, worktrees: [row] }
+        }
+      }
+    )
+
+    const rawFirst = listWorktreeGraphSharedStrict(repoPath)
+    bumpPreparationWorktreeScanGeneration(repoPath)
+    const rawSecond = listWorktreeGraphSharedStrict(repoPath)
+    expect(readTranslatedWorktreeGraph).toHaveBeenCalledTimes(2)
+
+    // Visible catalog owner remained current despite the preparation-only bump.
+    const catalogRead = await readWorktreeCatalog(
+      repo,
+      'local:default',
+      { kind: 'runtime', maxAgeMs: 60_000 },
+      {
+        scan: async () => {
+          catalogScans += 1
+          return { kind: 'rows' as const, worktrees: [row] }
+        }
+      }
+    )
+    expect(catalogScans).toBe(1)
+    expect(catalogRead.superseded).toBe(false)
+
+    resolvers[0]([row])
+    resolvers[1]([row])
+    await Promise.all([rawFirst, rawSecond])
+  })
+
+  it('queues head patches arriving mid-flight and treats .orca-preparing paths as optional', async () => {
+    const repo: Repo = {
+      id: 'inflight-head-patch-repo',
+      path: '/repos/inflight-head-patch',
+      displayName: 'inflight-head-patch',
+      badgeColor: 'blue',
+      addedAt: 0,
+      kind: 'git'
+    }
+    invalidateWorktreeCatalogForRepo(repo.id)
+
+    let releaseFlight!: (outcome: { kind: 'rows'; worktrees: GitWorktreeInfo[] }) => void
+    let scans = 0
+    const patchedRepos: string[] = []
+    const unsub = onWorktreeCatalogHeadsPatched((id) => patchedRepos.push(id))
+    try {
+      const firstRead = readWorktreeCatalog(
+        repo,
+        'local:default',
+        { kind: 'runtime', maxAgeMs: 60_000 },
+        {
+          scan: () => {
+            scans += 1
+            return new Promise((resolve) => {
+              releaseFlight = resolve
+            })
+          }
+        }
+      )
+
+      // Patch arrives while the scan flight is in progress, including an optional `.orca-preparing` checkout.
+      const queued = patchWorktreeCatalogHeads(repo.id, [
+        { worktreePath: repo.path, head: 'a'.repeat(40), branch: 'refs/heads/updated' },
+        {
+          worktreePath: '/repos/.orca-preparing/123-11111111-1111-4111-8111-111111111111',
+          head: 'b'.repeat(40),
+          branch: 'refs/heads/prep'
+        }
+      ])
+      expect(queued).toBe(true)
+
+      releaseFlight({
+        kind: 'rows',
+        worktrees: [
+          {
+            path: repo.path,
+            head: '0'.repeat(40),
+            branch: 'refs/heads/main',
+            isBare: false,
+            isMainWorktree: true
+          }
+        ]
+      })
+      const settled = await firstRead
+      expect(settled.superseded).toBe(false)
+      expect(settled.observation?.outcome).toMatchObject({
+        kind: 'rows',
+        worktrees: [{ path: repo.path, head: 'a'.repeat(40), branch: 'refs/heads/updated' }]
+      })
+      expect(patchedRepos).toEqual([repo.id])
+
+      const cachedRead = await readWorktreeCatalog(
+        repo,
+        'local:default',
+        { kind: 'runtime', maxAgeMs: 60_000 },
+        {
+          scan: async () => {
+            scans += 1
+            return { kind: 'true-empty' as const }
+          }
+        }
+      )
+      expect(scans).toBe(1)
+      expect(cachedRead.observation?.outcome).toMatchObject({
+        kind: 'rows',
+        worktrees: [{ path: repo.path, head: 'a'.repeat(40), branch: 'refs/heads/updated' }]
+      })
+    } finally {
+      unsub()
+    }
   })
 
   it('patches cached catalog heads in place without triggering a rescan and lets desktop reuse runtime scans for hygiene', async () => {

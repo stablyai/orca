@@ -7,7 +7,6 @@ import {
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { getLocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
@@ -86,15 +85,7 @@ export async function forceDeletePreservedBranch(
       import('../../ipc/worktrees/worktree-remote')
     ]
   )
-  await (Object.keys(options).length > 0
-    ? forceDeleteLocalBranch(
-        repo.path,
-        target.branchName,
-        target.head,
-        (argv, cwd) => gitExecFileAsync(argv, { cwd, ...options }),
-        options
-      )
-    : forceDeleteLocalBranch(repo.path, target.branchName, target.head))
+  await forceDeleteLocalBranch(repo.path, target.branchName, target.head, undefined, options)
   await cleanupUnusedWorktreePushTargetRemote(
     repo.path,
     removalTarget.id,

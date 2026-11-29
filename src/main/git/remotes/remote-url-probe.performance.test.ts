@@ -7,9 +7,20 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as gitRunner from '../command-runner/git-exec-file'
+import * as gitConfigSignature from '../../github/repositories/local-git-config-signature'
+import {
+  getReviewBranchSource,
+  getTrackedUpstreamBranch
+} from '../../github/client/lookup/tracked-upstream-branch'
+import { trackedUpstreamSnapshotCache } from '../../github/client/lookup/tracked-upstream-cache'
+import { RuntimeRemoteFetchController } from '../../runtime/repositories/runtime-remote-fetch-controller'
+import { setActiveSink } from '../../observability/tracer'
+import { _resetGitSpanSamplingForTests } from '../../observability/git-execution-spans'
 import { resolveOriginWithStandIn } from './origin-stand-in-remote'
+import { _resetRemoteNameListingCache, listCachedRemoteNames } from './remote-name-listing'
 import { readRemoteUrl } from './remote-url-probe'
-import { getRemoteUrl } from './repo-remote-queries'
+import { getDefaultRemote, getRemoteUrl } from './repo-remote-queries'
+import { getReviewHeadRemoteComponent } from './review-head-remote-identity'
 
 const roots: string[] = []
 
@@ -55,9 +66,14 @@ beforeEach(() => {
   vi.stubEnv('GIT_CONFIG_GLOBAL', join(tmpdir(), `orca-no-global-gitconfig-${process.pid}`))
   vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
   vi.useFakeTimers({ shouldAdvanceTime: true })
+  _resetRemoteNameListingCache()
+  _resetGitSpanSamplingForTests()
+  trackedUpstreamSnapshotCache.clear()
 })
 
 afterEach(async () => {
+  setActiveSink(null)
+  _resetGitSpanSamplingForTests()
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
   vi.useRealTimers()
@@ -161,5 +177,104 @@ describe('signed remote URL and stand-in probe caching', () => {
     expect(firstUrl?.trim()).toBe('https://github.com/stablyai/orca-old.git')
     expect(secondUrl?.trim()).toBe('https://github.com/stablyai/orca-new.git')
     expect(calls).toBe(2)
+  })
+
+  it('coalesces and caches getReviewHeadRemoteComponent and resolveRemoteTrackingBase', async () => {
+    const repoPath = await createRepo()
+    git(repoPath, ['remote', 'add', 'origin', 'https://github.com/stablyai/orca.git'])
+
+    const original = gitRunner.gitExecFileAsync
+    let getUrlCount = 0
+    let remoteListCount = 0
+    vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation(async (args, options) => {
+      if (args[0] === 'remote' && args[1] === 'get-url') {
+        getUrlCount += 1
+      } else if (args.length === 1 && args[0] === 'remote') {
+        remoteListCount += 1
+      }
+      return original(args, options)
+    })
+
+    const [c1, c2] = await Promise.all([
+      getReviewHeadRemoteComponent('origin', { cwd: repoPath }),
+      getReviewHeadRemoteComponent('origin', { cwd: repoPath })
+    ])
+    const c3 = await getReviewHeadRemoteComponent('origin', { cwd: repoPath })
+    expect(c1).toBe(c2)
+    expect(c2).toBe(c3)
+    expect(getUrlCount).toBe(1)
+
+    const controller = new RuntimeRemoteFetchController()
+    const base1 = await controller.resolveRemoteTrackingBase(repoPath, 'origin/main')
+    const base2 = await controller.resolveRemoteTrackingBase(repoPath, 'origin/main')
+    expect(base1).toMatchObject({ remote: 'origin', branch: 'main' })
+    expect(base2).toEqual(base1)
+    expect(remoteListCount).toBe(1)
+  })
+
+  it('coalesces and caches unsigned remote URL and stand-in probes across the 30s TTL', async () => {
+    const repoPath = await createRepo()
+    git(repoPath, ['remote', 'add', 'github', 'https://github.com/stablyai/orca.git'])
+    vi.spyOn(gitConfigSignature, 'readLocalGitConfigSignature').mockResolvedValue(undefined)
+
+    const spawns = spyRemoteSpawns()
+    const [u1, u2] = await Promise.all([
+      readRemoteUrl({ repoPath }, 'github'),
+      readRemoteUrl({ repoPath }, 'github')
+    ])
+    expect(u1?.trim()).toBe('https://github.com/stablyai/orca.git')
+    expect(u2).toBe(u1)
+    expect(await readRemoteUrl({ repoPath }, 'github')).toBe(u1)
+    expect(spawns.getUrlCount()).toBe(1)
+
+    const resolve = (name: string) => Promise.resolve(name === 'origin' ? null : `resolved:${name}`)
+    const [s1, s2] = await Promise.all([
+      resolveOriginWithStandIn(repoPath, null, {}, resolve),
+      resolveOriginWithStandIn(repoPath, null, {}, resolve)
+    ])
+    expect(s1).toBe('resolved:github')
+    expect(s2).toBe('resolved:github')
+    expect(spawns.remoteVerboseCount()).toBe(1)
+  })
+
+  it('attributes all remote and tracked-upstream git spans with zero unattributed callers', async () => {
+    const repoPath = await createRepo()
+    git(repoPath, ['config', 'user.email', 'test@example.com'])
+    git(repoPath, ['config', 'user.name', 'Test User'])
+    git(repoPath, ['commit', '--allow-empty', '--quiet', '-m', 'init'])
+    git(repoPath, ['checkout', '--quiet', '-b', 'feature'])
+    git(repoPath, ['remote', 'add', 'origin', 'https://github.com/stablyai/orca.git'])
+
+    const spans: unknown[] = []
+    setActiveSink({
+      push(record) {
+        spans.push(record)
+      },
+      flush() {},
+      close() {}
+    })
+
+    await listCachedRemoteNames(repoPath)
+    await readRemoteUrl({ repoPath }, 'origin')
+    await getReviewHeadRemoteComponent('origin', { cwd: repoPath })
+    await getDefaultRemote(repoPath)
+    await getTrackedUpstreamBranch(repoPath, 'feature')
+    await getReviewBranchSource(repoPath, 'feature')
+    await new RuntimeRemoteFetchController().resolveRemoteTrackingBase(repoPath, 'origin/main')
+
+    const isGitSpan = (
+      record: unknown
+    ): record is { name: string; attributes?: Record<string, unknown> } =>
+      typeof record === 'object' &&
+      record !== null &&
+      'name' in record &&
+      record.name === 'git.exec'
+    const gitSpans = spans.filter(isGitSpan)
+    expect(gitSpans.length).toBeGreaterThan(0)
+    const unattributed = gitSpans.filter((s) => {
+      const attrs = typeof s.attributes === 'object' && s.attributes !== null ? s.attributes : null
+      return !attrs || attrs['git.caller'] === 'unattributed'
+    })
+    expect(unattributed).toEqual([])
   })
 })
