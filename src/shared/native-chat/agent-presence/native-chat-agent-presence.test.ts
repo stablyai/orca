@@ -31,6 +31,10 @@ describe('nextNativeChatAgentPresence', () => {
     const restarted = nextNativeChatAgentPresence(exited, { ...gone, agentRunning: true, now: 20 })
     expect(restarted.exit).toBeNull()
     expect(nextNativeChatAgentPresence(restarted, { ...gone, now: 30 })).toBe(restarted)
+    // Another exit code is another return to the shell, even with no report in between.
+    expect(nextNativeChatAgentPresence(restarted, { ...gone, exitCode: 1, now: 35 }).exit?.at).toBe(
+      35
+    )
     const shellLeft = nextNativeChatAgentPresence(restarted, { ...gone, agentGone: false, now: 40 })
     expect(nextNativeChatAgentPresence(shellLeft, { ...gone, now: 50 }).exit?.at).toBe(50)
   })
