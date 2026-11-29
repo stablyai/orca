@@ -11,7 +11,10 @@ import {
 } from './bot-group-member-agent'
 import { BotGroupStore } from './bot-group-store'
 
-const { closeChat, readJournal, getConversation } = vi.hoisted(() => ({
+const { startChat, closeChat, readJournal, getConversation } = vi.hoisted(() => ({
+  startChat: vi.fn(
+    async (_runtime: unknown, _bot: Bot, options: { sessionId: string }) => options.sessionId
+  ),
   closeChat: vi.fn(),
   readJournal: vi.fn(),
   getConversation: vi.fn()
@@ -19,8 +22,7 @@ const { closeChat, readJournal, getConversation } = vi.hoisted(() => ({
 
 vi.mock('./bot-mail-chat', () => ({ closeMemberChat: closeChat }))
 vi.mock('./bot-chat-session', () => ({
-  startBotSession: async (_runtime: unknown, _bot: unknown, options: { sessionId: string }) =>
-    options.sessionId,
+  startBotSession: startChat,
   requireStructuredHost: async () => ({
     deps: { store: { readOnly: false, getConversation } },
     journalReads: async (sessionId: string) => ({ operationWindow: () => readJournal(sessionId) })
@@ -193,6 +195,29 @@ describe("moving a bot's agent through its rooms", () => {
     expect(current.threads?.[0].members).toEqual(GROUP.threads?.[0].members)
     await retryMismatchedGroupMembers(groups)
     expect(groups.store.get(GROUP.id)).toEqual(current)
+  })
+
+  it('restarts a pending replacement with the latest saved launch, then uses it for later rooms', async () => {
+    let model = 'first'
+    const groups = rooms()
+    vi.spyOn(groups.runtime.bots, 'list').mockImplementation(() => [
+      { ...UPDATED_BOT, launch: { model } }
+    ])
+    startChat.mockClear()
+    closeChat.mockReset().mockResolvedValue(undefined)
+    readJournal.mockReset().mockImplementation(async () => {
+      model = 'updated'
+      return { snapshot: { items: [], submissions: [] } }
+    })
+    await rebuildGroupMembersForAgent(groups, UPDATED_BOT)
+    const starts = startChat.mock.calls
+    expect(starts.map(([, bot]) => bot.launch?.model)).toEqual(['first', 'updated', 'updated'])
+    expect(closeChat.mock.calls.map(([, member]) => member.sessionId)).toContain(
+      starts[0][2].sessionId
+    )
+    const saved = groups.store.get(GROUP.id)
+    expect(saved.members[0].sessionId).toBe(starts[1][2].sessionId)
+    expect(saved.threads?.[0].members[0].sessionId).toBe(starts[2][2].sessionId)
   })
 
   it('discards a candidate if the saved agent changes while its journal is read', async () => {

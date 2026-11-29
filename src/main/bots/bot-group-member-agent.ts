@@ -2,6 +2,7 @@
 // bot's agent leaves that chat on the old agent, and the old agent keeps sending the old provider's
 // model, so a room post comes back "Unknown model ID". Rebuild each room's member on the bot's agent.
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import type { Bot } from '../../shared/bot-types'
 import type { BotGroup, BotGroupMember } from '../../shared/bots/bot-group'
 import { botGroupRoom, indexBotGroupJournal } from '../../shared/bots/bot-group'
@@ -24,14 +25,28 @@ export async function rebuildGroupMembersForAgent(
   bot: Bot,
   rooms: readonly Room[] = roomsNeedingAgent(groups, bot.id)
 ): Promise<void> {
-  const isCurrentAgent = (): boolean =>
-    groups.runtime.bots.list().find(({ id }) => id === bot.id)?.agent === bot.agent
+  const readSavedBot = (): Bot | undefined =>
+    groups.runtime.bots.list().find(({ id }) => id === bot.id)
   const failures: Error[] = []
   for (const { groupId, threadId, expectedSessionId } of rooms) {
     try {
-      await runKeyedSerializedOperation(groups.queues, groupId, () =>
-        replaceRoomMember(groups, groupId, threadId, bot, isCurrentAgent, expectedSessionId)
-      )
+      await runKeyedSerializedOperation(groups.queues, groupId, async () => {
+        let saved = readSavedBot()
+        while (saved?.agent === bot.agent) {
+          const changed = await replaceRoomMember(
+            groups,
+            groupId,
+            threadId,
+            saved,
+            readSavedBot,
+            expectedSessionId
+          )
+          if (changed !== 'launchChanged') {
+            return
+          }
+          saved = readSavedBot()
+        }
+      })
     } catch (cause) {
       failures.push(new Error(`Could not replace member in room ${threadId ?? groupId}`, { cause }))
     }
@@ -137,12 +152,9 @@ async function replaceRoomMember(
   groupId: string,
   threadId: string | undefined,
   bot: Bot,
-  isCurrentAgent: () => boolean,
+  readSavedBot: () => Bot | undefined,
   expectedSessionId?: string
-): Promise<void> {
-  if (!isCurrentAgent()) {
-    return
-  }
+): Promise<'launchChanged' | void> {
   const previous = groups.store.get(groupId)
   const room =
     threadId === undefined ? previous : previous.threads?.find((thread) => thread.id === threadId)
@@ -169,8 +181,15 @@ async function replaceRoomMember(
     )
     const { snapshot } = await (await host.journalReads(leaving)).operationWindow({ operationIds })
     const frozen = indexBotGroupJournal(snapshot)
-    if (!isCurrentAgent()) {
+    const saved = readSavedBot()
+    if (saved?.agent !== bot.agent) {
       return
+    }
+    if (
+      !isDeepStrictEqual(saved.launch, bot.launch) ||
+      saved.permissionMode !== bot.permissionMode
+    ) {
+      return 'launchChanged'
     }
     groups.store.transaction(() => {
       groups.store.put(next)
