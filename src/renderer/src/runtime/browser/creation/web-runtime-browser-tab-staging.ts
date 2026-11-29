@@ -11,7 +11,6 @@ import {
   markRemoteBrowserPendingInitialOpen,
   transferRemoteBrowserPendingInitialOpen
 } from '@/components/browser-pane/stream-remote/remote-browser-initial-open'
-import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 
 /** Local rows minted for a browser tab whose host create RPC has not answered yet. */
 export type StagedWebRuntimeBrowserTab = {
@@ -145,13 +144,9 @@ export function rehomeStagedWebRuntimeBrowserTab(
   }
   const mirrored = findWorkspaceIdForRemotePage(args)
   if (mirrored !== null && mirrored !== staged.workspaceId) {
-    const mirroredPage = useAppStore.getState().browserPagesByWorkspace[mirrored]?.[0]
-    if (mirroredPage) {
-      transferRemoteBrowserPendingInitialOpen(
-        staged.pageId,
-        mirroredPage.id,
-        isBlankBrowserUrl(mirroredPage.url)
-      )
+    const mirroredPageId = useAppStore.getState().browserPagesByWorkspace[mirrored]?.[0]?.id
+    if (mirroredPageId) {
+      transferRemoteBrowserPendingInitialOpen(staged.pageId, mirroredPageId)
     }
     // Snapshot already mirrored this page under host IDs; keeping staging would duplicate it.
     discardStagedWebRuntimeBrowserTab(staged)
@@ -255,7 +250,8 @@ export function discardStagedWebRuntimeBrowserTab(staged: StagedWebRuntimeBrowse
   if (state.remoteBrowserPageHandlesByPageId[staged.pageId]?.staged !== true) {
     return
   }
-  clearRemoteBrowserPendingInitialOpen(staged.pageId)
+  // An open already handed to the row replacing this one stays with that row.
+  clearRemoteBrowserPendingInitialOpen(staged.pageId, { followTransfer: false })
   // Drop handle first to prevent cleanup dispatching a duplicate browser.tabClose.
   state.removeRemoteBrowserPageHandle(staged.pageId)
   useAppStore.getState().closeBrowserTab(staged.workspaceId, { reason: 'cleanup' })

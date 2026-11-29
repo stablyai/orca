@@ -123,7 +123,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     )
     context.createdPageId = created.browserPageId
     if (navigateAfterCreate) {
-      void context
+      const goto = context
         .callEnvironment({
           method: 'browser.goto',
           params: {
@@ -134,13 +134,14 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
           timeoutMs: 15_000
         })
         .then((response) => unwrapRuntimeRpcResult(response))
+      void pendingInitialOpen
+        .followRemoteBrowserInitialOpenGoto(stagedPageId, goto)
         .catch((error) => {
           console.warn(
             '[web-runtime-session] created browser tab navigation failed:',
             browserCreateErrorForLog(args.failureLogMode, error)
           )
         })
-        .finally(() => pendingInitialOpen.settleRemoteBrowserPendingInitialOpen(stagedPageId))
     }
     await pauseAfterE2eWebRuntimeBrowserCreate(created.browserPageId)
     // Staged X removes only local rows; catch must retire the host page once create returns its ID.

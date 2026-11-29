@@ -1,41 +1,52 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useAppStore } from '@/store/index'
-import { markHydratedBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
-import {
-  discardStagedWebRuntimeBrowserTab,
-  restageWebRuntimeBrowserTabHostingIntent,
-  stageWebRuntimeBrowserTab
-} from '@/runtime/browser/creation/web-runtime-browser-tab-staging'
-import {
-  clearRemoteBrowserPendingInitialOpen,
+
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
+  callRuntimeRpc: vi.fn(async () => ({ browserPageId: 'host-port-page' }))
+}))
+vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
+  assertRuntimeEnvironmentCapability: vi.fn(async () => {})
+}))
+
+const { useAppStore } = await import('@/store/index')
+const { markHydratedBrowserPageHandles } =
+  await import('@/store/slices/browser/hosts/browser-initialization-presentation-ownership')
+const staging = await import('@/runtime/browser/creation/web-runtime-browser-tab-staging')
+const { noteFramesTakingOverStagedBrowserTabs } =
+  await import('@/store/workspace-layout/frames/workspace-layout-frame-browser-handover')
+const { openWorkspacePortInStreamedBrowser } =
+  await import('@/lib/workspace-ports/workspace-port-remote-browser-open')
+const { createHarness } = await import('./remote-browser-stream-lifecycle-test-harness')
+const initialOpen = await import('./remote-browser-initial-open')
+
+const {
+  clearRemoteBrowserPendingInitialOpen: clear,
+  followRemoteBrowserInitialOpenGoto,
   isRemoteBrowserInitialOpenUrl,
-  isRemoteBrowserPendingInitialOpen,
-  markRemoteBrowserPendingInitialOpen,
-  settleRemoteBrowserPendingInitialOpen,
+  isRemoteBrowserPendingInitialOpen: isPending,
+  markRemoteBrowserPendingInitialOpen: mark,
+  settleRemoteBrowserPendingInitialOpen: settle,
   shouldShowRemoteBrowserNewTabPage,
-  transferRemoteBrowserPendingInitialOpen
-} from './remote-browser-initial-open'
+  transferRemoteBrowserPendingInitialOpen: transfer
+} = initialOpen
 
+const ENV = 'env-1'
+const WT = 'wt-1'
 const MALFORMED_UNC = '\\\\bad%host\\share'
+const LONE_SURROGATE_PATH = '/tmp/\uD800'
 const initialState = useAppStore.getState()
-const marked: string[] = []
+const touched = new Set<string>()
 
-function mark(pageId: string): void {
-  marked.push(pageId)
-  markRemoteBrowserPendingInitialOpen(pageId)
-}
-
-function stage(url: string, clientHosted = false) {
-  const staged = stageWebRuntimeBrowserTab({
-    environmentId: 'env-1',
-    worktreeId: 'wt-1',
-    remotePageId: `remote-${marked.length}`,
+function stage(url: string, remotePageId: string, clientHosted = false) {
+  const staged = staging.stageWebRuntimeBrowserTab({
+    environmentId: ENV,
+    worktreeId: WT,
+    remotePageId,
     url,
     activate: true,
     clientHosted
   })
   if (staged) {
-    marked.push(staged.pageId)
+    touched.add(staged.pageId)
   }
   return staged
 }
@@ -51,14 +62,29 @@ function setPageUrl(pageId: string, url: string): void {
   }))
 }
 
+/** A row the host already mirrors under its own page id, as a snapshot would add it. */
+function mirrorRow(pageId: string, url = 'about:blank'): string {
+  const workspace = useAppStore.getState().createBrowserTab(WT, url, {
+    activate: false,
+    browserPageId: pageId,
+    browserRuntimeEnvironmentId: ENV
+  })
+  useAppStore
+    .getState()
+    .setRemoteBrowserPageHandle(pageId, { environmentId: ENV, remotePageId: pageId })
+  touched.add(pageId)
+  return workspace.id
+}
+
 describe('remote browser pending initial open', () => {
   beforeEach(() => {
     vi.useFakeTimers()
   })
   afterEach(() => {
-    for (const pageId of marked.splice(0)) {
-      clearRemoteBrowserPendingInitialOpen(pageId)
+    for (const pageId of touched) {
+      clear(pageId)
     }
+    touched.clear()
     // Handle records are replaced only through the ownership annotation the store checks.
     useAppStore.setState(
       {
@@ -72,94 +98,187 @@ describe('remote browser pending initial open', () => {
     vi.useRealTimers()
   })
 
-  it('only marks http(s) addresses and never throws on unparsable input', () => {
+  it('only marks http(s) addresses and never throws on input that fails to normalize or parse', () => {
     expect(isRemoteBrowserInitialOpenUrl('https://example.com/docs')).toBe(true)
-    expect(isRemoteBrowserInitialOpenUrl('http://localhost:3000')).toBe(true)
-    expect(isRemoteBrowserInitialOpenUrl(undefined)).toBe(false)
     expect(isRemoteBrowserInitialOpenUrl('about:blank')).toBe(false)
     expect(isRemoteBrowserInitialOpenUrl('data:text/html,')).toBe(false)
     expect(isRemoteBrowserInitialOpenUrl('javascript:alert(1)')).toBe(false)
     expect(isRemoteBrowserInitialOpenUrl('file:///etc/hosts')).toBe(false)
     expect(isRemoteBrowserInitialOpenUrl(MALFORMED_UNC)).toBe(false)
+    expect(isRemoteBrowserInitialOpenUrl(LONE_SURROGATE_PATH)).toBe(false)
   })
 
-  it('holds 60s before settle, 20s after it, and leaves no timer once cleared', () => {
+  it('stages and restages malformed addresses without throwing, stranding or marking', () => {
+    for (const url of [MALFORMED_UNC, LONE_SURROGATE_PATH]) {
+      const staged = stage(url, `remote-${url.length}`, true)!
+      expect(useAppStore.getState().remoteBrowserPageHandlesByPageId[staged.pageId]?.staged).toBe(
+        true
+      )
+      staging.restageWebRuntimeBrowserTabHostingIntent(staged, {
+        environmentId: ENV,
+        worktreeId: WT,
+        remotePageId: staged.pageId,
+        clientHosted: false,
+        url
+      })
+      expect(isPending(staged.pageId)).toBe(false)
+      expect(stage(url, `server-${url.length}`)).not.toBeNull()
+    }
+  })
+
+  it('holds 60s before settle and 20s after it, leaving no timer once cleared', () => {
+    touched.add('page-1')
     mark('page-1')
     vi.advanceTimersByTime(59_999)
-    expect(isRemoteBrowserPendingInitialOpen('page-1')).toBe(true)
-    settleRemoteBrowserPendingInitialOpen('page-1')
+    expect(isPending('page-1')).toBe(true)
+    settle('page-1')
     vi.advanceTimersByTime(19_999)
-    expect(isRemoteBrowserPendingInitialOpen('page-1')).toBe(true)
+    expect(isPending('page-1')).toBe(true)
     vi.advanceTimersByTime(1)
-    expect(isRemoteBrowserPendingInitialOpen('page-1')).toBe(false)
-
-    mark('page-1')
-    mark('page-1')
-    clearRemoteBrowserPendingInitialOpen('page-1')
-    expect(isRemoteBrowserPendingInitialOpen('page-1')).toBe(false)
+    expect(isPending('page-1')).toBe(false)
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('moves a discarded staging open to its blank mirror row, and settles through it', () => {
-    mark('staging-page')
-    transferRemoteBrowserPendingInitialOpen('staging-page', 'mirror-page', true)
-    marked.push('mirror-page')
-    expect(isRemoteBrowserPendingInitialOpen('staging-page')).toBe(false)
-    expect(isRemoteBrowserPendingInitialOpen('mirror-page')).toBe(true)
-    settleRemoteBrowserPendingInitialOpen('staging-page')
-    vi.advanceTimersByTime(20_000)
-    expect(isRemoteBrowserPendingInitialOpen('mirror-page')).toBe(false)
+  it('keeps the original deadline when the open moves to another row, before and after settle', () => {
+    touched.add('from').add('to')
+    mark('from')
+    vi.advanceTimersByTime(50_000)
+    transfer('from', 'to')
+    vi.advanceTimersByTime(9_999)
+    expect(isPending('to')).toBe(true)
+    vi.advanceTimersByTime(1)
+    expect(isPending('to')).toBe(false)
 
-    mark('staging-page')
-    transferRemoteBrowserPendingInitialOpen('staging-page', 'committed-mirror', false)
-    expect(isRemoteBrowserPendingInitialOpen('committed-mirror')).toBe(false)
+    mark('from')
+    settle('from')
+    vi.advanceTimersByTime(15_000)
+    transfer('from', 'to')
+    vi.advanceTimersByTime(4_999)
+    expect(isPending('to')).toBe(true)
+    vi.advanceTimersByTime(1)
+    expect(isPending('to')).toBe(false)
   })
 
-  it('hides the New Tab page only while a blank page is still opening', () => {
-    expect(shouldShowRemoteBrowserNewTabPage(true, true)).toBe(false)
-    expect(shouldShowRemoteBrowserNewTabPage(true, false)).toBe(true)
-    expect(shouldShowRemoteBrowserNewTabPage(false, false)).toBe(false)
-  })
-
-  it('marks a staged server open and ends it on the host commit that follows its blank report', () => {
-    const staged = stage('https://example.com/docs')!
-    expect(isRemoteBrowserPendingInitialOpen(staged.pageId)).toBe(true)
-    setPageUrl(staged.pageId, 'about:blank')
-    expect(isRemoteBrowserPendingInitialOpen(staged.pageId)).toBe(true)
-    setPageUrl(staged.pageId, 'https://example.com/docs')
-    expect(isRemoteBrowserPendingInitialOpen(staged.pageId)).toBe(false)
-  })
-
-  it('follows placement: client-hosted stays unmarked, restage to the server marks, back clears, discard clears', () => {
-    const staged = stage('https://example.com/', true)!
-    expect(isRemoteBrowserPendingInitialOpen(staged.pageId)).toBe(false)
-    const target = { environmentId: 'env-1', worktreeId: 'wt-1', remotePageId: 'remote-x' }
-    const onServer = restageWebRuntimeBrowserTabHostingIntent(staged, {
-      ...target,
-      clientHosted: false,
-      url: 'https://example.com/'
+  it('keeps a duplicate-mirror discard on the mirror row, settles it through the old id, and ends it on commit', () => {
+    mirrorRow('host-page')
+    const staged = stage('https://example.com/docs', 'provisional-page')!
+    expect(isPending(staged.pageId)).toBe(true)
+    staging.rehomeStagedWebRuntimeBrowserTab(staged, {
+      environmentId: ENV,
+      worktreeId: WT,
+      remotePageId: 'host-page'
     })
-    expect(isRemoteBrowserPendingInitialOpen(staged.pageId)).toBe(true)
-    const onClient = restageWebRuntimeBrowserTabHostingIntent(onServer, {
-      ...target,
-      clientHosted: true
-    })
-    expect(isRemoteBrowserPendingInitialOpen(staged.pageId)).toBe(false)
-    const backOnServer = restageWebRuntimeBrowserTabHostingIntent(onClient, {
-      ...target,
-      clientHosted: false,
-      url: 'https://example.com/'
-    })
-    discardStagedWebRuntimeBrowserTab(backOnServer)
-    expect(isRemoteBrowserPendingInitialOpen(staged.pageId)).toBe(false)
+    expect(useAppStore.getState().remoteBrowserPageHandlesByPageId[staged.pageId]).toBeUndefined()
+    expect(isPending('host-page')).toBe(true)
+    settle(staged.pageId)
+    vi.advanceTimersByTime(19_999)
+    expect(isPending('host-page')).toBe(true)
+    setPageUrl('host-page', 'https://example.com/docs')
+    expect(isPending('host-page')).toBe(false)
   })
 
-  it('stages a malformed address without throwing or marking it', () => {
-    const staged = stage(MALFORMED_UNC)
-    expect(staged).not.toBeNull()
-    expect(useAppStore.getState().remoteBrowserPageHandlesByPageId[staged!.pageId]?.staged).toBe(
-      true
+  it('follows a frame handover to the server page id', () => {
+    const staged = stage('https://example.com/', 'provisional')!
+    staging.rehomeStagedWebRuntimeBrowserTab(staged, {
+      environmentId: ENV,
+      worktreeId: WT,
+      remotePageId: 'server-page'
+    })
+    noteFramesTakingOverStagedBrowserTabs(
+      useAppStore.getState(),
+      { browserPagesByWorkspace: { 'frame-tab': [{ id: 'server-page' }] } },
+      [staged.workspaceId],
+      new Set(['frame-tab'])
     )
-    expect(isRemoteBrowserPendingInitialOpen(staged!.pageId)).toBe(false)
+    touched.add('server-page')
+    expect(isPending(staged.pageId)).toBe(false)
+    expect(isPending('server-page')).toBe(true)
+    mirrorRow('server-page')
+    settle(staged.pageId)
+    vi.advanceTimersByTime(19_999)
+    expect(isPending('server-page')).toBe(true)
+    setPageUrl('server-page', 'https://example.com/')
+    expect(isPending('server-page')).toBe(false)
+  })
+
+  it('ends on an authoritative commit without a blank report, and never on the staged address', () => {
+    const staged = stage('https://example.com/docs', 'remote-b')!
+    useAppStore.getState().updateBrowserPageState(staged.pageId, { loading: true })
+    expect(isPending(staged.pageId)).toBe(true)
+    useAppStore.getState().setRemoteBrowserPageHandle(staged.pageId, {
+      environmentId: ENV,
+      remotePageId: 'remote-b'
+    })
+    setPageUrl(staged.pageId, 'https://example.com/docs/')
+    expect(isPending(staged.pageId)).toBe(false)
+    setPageUrl(staged.pageId, 'about:blank')
+    expect(shouldShowRemoteBrowserNewTabPage(true, isPending(staged.pageId))).toBe(true)
+  })
+
+  it('marks a port opened in a streamed browser and ends it on the host report, not its own write', async () => {
+    await openWorkspacePortInStreamedBrowser({
+      environmentId: ENV,
+      worktreeId: WT,
+      url: 'http://localhost:3000/',
+      createBrowserTab: useAppStore.getState().createBrowserTab,
+      setRemoteBrowserPageHandle: useAppStore.getState().setRemoteBrowserPageHandle
+    })
+    const pageId = Object.keys(useAppStore.getState().remoteBrowserPageHandlesByPageId).find(
+      (id) =>
+        useAppStore.getState().remoteBrowserPageHandlesByPageId[id]?.remotePageId ===
+        'host-port-page'
+    )!
+    touched.add(pageId)
+    expect(isPending(pageId)).toBe(true)
+    useAppStore.getState().updateBrowserPageState(pageId, { loading: true })
+    expect(isPending(pageId)).toBe(false)
+  })
+
+  it('does not re-arm from the old address when handle-less navigation creates the page', async () => {
+    const harness = createHarness()
+    touched.add(harness.identity.tabId)
+    const token = harness.lifecycle.tokens.createOperationToken()!
+    await harness.lifecycle.session.resolveNavigationPage(token)
+    expect(harness.rpcLog).toContain('browser.tabCreate')
+    expect(isPending(harness.identity.tabId)).toBe(false)
+
+    harness.seedStoredHandle(null)
+    await harness.lifecycle.session.ensureRemotePage(
+      harness.lifecycle.tokens.createOperationToken()!
+    )
+    expect(isPending(harness.identity.tabId)).toBe(true)
+  })
+
+  it('clears on a failed owner-pinned goto and settles on a successful one', async () => {
+    touched.add('split-page')
+    mark('split-page')
+    await expect(
+      followRemoteBrowserInitialOpenGoto('split-page', Promise.reject(new Error('net')))
+    ).rejects.toThrow('net')
+    expect(isPending('split-page')).toBe(false)
+
+    mark('split-page')
+    await followRemoteBrowserInitialOpenGoto('split-page', Promise.resolve('ok'))
+    vi.advanceTimersByTime(19_999)
+    expect(isPending('split-page')).toBe(true)
+    vi.advanceTimersByTime(1)
+    expect(isPending('split-page')).toBe(false)
+  })
+
+  it('ends on a load error and when the page is pruned, leaving no timer', () => {
+    const errored = stage('https://example.com/a', 'remote-e')!
+    useAppStore.getState().updateBrowserPageState(errored.pageId, {
+      loadError: {
+        code: -105,
+        description: 'ERR_NAME_NOT_RESOLVED',
+        validatedUrl: 'https://example.com/a'
+      }
+    })
+    expect(isPending(errored.pageId)).toBe(false)
+
+    const pruned = stage('https://example.com/b', 'remote-p')!
+    useAppStore.getState().closeBrowserTab(pruned.workspaceId, { reason: 'cleanup' })
+    expect(isPending(pruned.pageId)).toBe(false)
+    expect(vi.getTimerCount()).toBe(0)
   })
 })

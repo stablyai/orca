@@ -167,7 +167,8 @@ export class RemoteBrowserPageSession {
       this.deps.tokens.setRemotePage(handle.remotePageId)
       return handle.remotePageId
     }
-    return this.ensureRemotePage(token)
+    // The command that asked has its own target, so this page is not opening the row's old address.
+    return this.ensureRemotePage(token, true)
   }
 
   private async readTabInfo(token: RemoteBrowserOperationToken): Promise<BrowserTabInfo | null> {
@@ -183,7 +184,10 @@ export class RemoteBrowserPageSession {
     return shown.tab
   }
 
-  async ensureRemotePage(token: RemoteBrowserOperationToken): Promise<string | null> {
+  async ensureRemotePage(
+    token: RemoteBrowserOperationToken,
+    navigating = false
+  ): Promise<string | null> {
     const { tokens } = this.deps
     if (!tokens.isCurrent(token)) {
       return null
@@ -197,7 +201,7 @@ export class RemoteBrowserPageSession {
           return adopted
         }
       }
-      return this.createRemotePage(token)
+      return this.createRemotePage(token, navigating)
     }
     tokens.setRemotePage(existingHandle.remotePageId)
     try {
@@ -281,13 +285,17 @@ export class RemoteBrowserPageSession {
     return provisional
   }
 
-  private async createRemotePage(token: RemoteBrowserOperationToken): Promise<string | null> {
+  private async createRemotePage(
+    token: RemoteBrowserOperationToken,
+    navigating: boolean
+  ): Promise<string | null> {
     const target: RuntimeClientTarget = { kind: 'environment', environmentId: token.environmentId }
     const worktree = this.deps.getWorktreeSelector()
     const currentUrl = this.deps.getCurrentUrl()
     const initialUrl =
       currentUrl === ORCA_BROWSER_BLANK_URL ? 'about:blank' : currentUrl || 'about:blank'
-    const created = await pending.trackRemoteBrowserInitialOpen(token.tabId, initialUrl, () =>
+    const openingUrl = navigating ? '' : initialUrl
+    const created = await pending.trackRemoteBrowserInitialOpen(token.tabId, openingUrl, () =>
       this.deps.callRpc<{ browserPageId: string }>(
         target,
         'browser.tabCreate',
