@@ -116,12 +116,8 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const { groupPick } = addProject
   // A picked group's workspace opens its folder on the group's computer: a name, no source, no repo setup.
   const group = groupPick.selected
-  const { repoServer, client } = resolveFormHost({
-    group,
-    selectedRepo,
-    serverClients,
-    desktopClient
-  })
+  const formHost = resolveFormHost({ group, selectedRepo, serverClients, desktopClient })
+  const { repoServer, client } = formHost
   // Kept per desktop until a create succeeds, and read only once the form shows. The host is in the key
   // because the tablet sidebar's native host list has no shell to bind it.
   const [note, setNote] = useDurableDraftField(
