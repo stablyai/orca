@@ -40,7 +40,8 @@ export function terminalLayoutsWithFrameBindings(
     }
     const current = layouts[tab.entityId]
     const bound = current?.ptyIdsByLeafId ?? {}
-    if (panes.every((pane) => bound[pane.leafId] === pane.ptyId)) {
+    // A layout whose last binding cleared has no map; the full build writes an empty one.
+    if (current?.ptyIdsByLeafId && panes.every((pane) => bound[pane.leafId] === pane.ptyId)) {
       continue
     }
     const leafIds = new Set(panes.map((pane) => pane.leafId))
