@@ -13,5 +13,15 @@ export async function preserveStateBeforeUpdateRestart({
   store: Pick<Store, 'flushPendingOrThrowAsync'>
 }): Promise<void> {
   await preserveAgentAuthBeforeRestart({ codexRuntimeHome, store })
-  await store.flushPendingOrThrowAsync({ fullCheckpoint: true })
+  // A failed checkpoint must not abort the update: quit-and-install callers treat any
+  // rejection as "abort the install", which restarts the old build and loops the update.
+  try {
+    await store.flushPendingOrThrowAsync({ fullCheckpoint: true })
+  } catch (error) {
+    console.warn(
+      `[agent-auth-restart] Store checkpoint failed (${
+        error instanceof Error ? error.name || 'Error' : typeof error
+      }); continuing restart/update`
+    )
+  }
 }
