@@ -136,15 +136,19 @@ export async function windowsGitWorktreeVerdict(
   if (found === null || found === 'windows-git-dir') {
     return found ?? 'ok'
   }
-  // Listing the common directory proves it readable, so a missing records folder means none.
-  // The share is case-sensitive, and Git reads only this spelling.
-  const names = found.names ?? (await readdir(found.commonDir))
-  if (!names.includes('worktrees')) {
+  const admin = join(found.commonDir, 'worktrees')
+  // A drvfs folder matches names in any case; a folder only one spelling opens refuses below.
+  if (found.names && !found.names.some((name) => name.toLowerCase() === 'worktrees')) {
     return 'ok'
   }
-  signal?.throwIfAborted()
-  const admin = join(found.commonDir, 'worktrees')
-  const entries = await readdir(admin)
+  const entries = await readdir(admin).catch((error: unknown) => {
+    // Only a listable common directory makes a missing folder a repo without linked worktrees.
+    if (found.names || !isMissing(error)) {
+      throw error
+    }
+    signal?.throwIfAborted()
+    return readdir(found.commonDir).then(() => [])
+  })
   for (let start = 0; start < entries.length; start += RECORD_READS_AT_ONCE) {
     signal?.throwIfAborted()
     // An unreadable record fails the check: it may be one the host's prune would delete.
