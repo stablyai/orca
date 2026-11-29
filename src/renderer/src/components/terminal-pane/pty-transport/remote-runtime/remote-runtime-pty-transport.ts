@@ -1,4 +1,4 @@
-import { isHostSleptTerminal } from './attachment/host-slept-terminals'
+import { forgetHostSleptTerminal, isHostSleptTerminal } from './attachment/host-slept-terminals'
 import type { TerminalOutputCadence } from '../../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
 import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { webTerminalPlacementParentTabId } from '@/runtime/hosted-terminals/placement/web-session-terminal-placement'
@@ -452,7 +452,8 @@ export function createRemoteRuntimePtyTransport(
     inputReadySubscription = null
     const leftLatchForRetry = previousRecoveryPhase === 'disconnected' && recovery.isActive
     previousRecoveryPhase = recovery.currentPhase
-    if (recovery.currentPhase === 'idle' || recovery.currentPhase === 'disposed') {
+    // Why: a wake belongs to the attempt it started; a failed or parked one must not wake a later reconnect.
+    if (recovery.currentPhase !== 'recovering' || recovery.awaitingExternalTrigger) {
       clearUserWake()
     }
     if (recovery.currentPhase === 'disposed') {
@@ -2075,7 +2076,13 @@ export function createRemoteRuntimePtyTransport(
     if (handle && isHostSleptTerminal(currentRuntimeEnvironmentId, handle)) {
       sleptWakeHandle = handle
     }
-    recovery.retryNow()
+    // Why: with no attempt to carry it, a wake would linger until some reconnect much later.
+    if (
+      !recovery.retryNow() &&
+      (recovery.currentPhase !== 'recovering' || recovery.awaitingExternalTrigger)
+    ) {
+      clearUserWake()
+    }
   }
 
   function settleBindExpectation(boundHandle: string): void {
@@ -3285,6 +3292,7 @@ export function createRemoteRuntimePtyTransport(
             recordSameHandleEndReuse(subscribedHandle)
           }
           subscriptionAttached = true
+          forgetHostSleptTerminal(currentRuntimeEnvironmentId, subscribedHandle)
           setAttachmentReady(true)
           connecting = false
           markRecoveryHealthy({
