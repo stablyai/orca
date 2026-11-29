@@ -10,6 +10,7 @@ import {
   type ManagedServerUpdateStatus
 } from './host-managed-server-operations'
 import { createKeyedUpdateListeners } from './keyed-update-listeners'
+import { triggerError } from '../../../platform/haptics/haptics'
 
 /** One SSH-managed server's update, as the phone follows it through the computer that runs it. */
 export type ManagedServerUpdate = {
@@ -145,6 +146,9 @@ export async function runManagedServerUpdate(
             }
           : { phase: 'failed', reason: outcome.reason }
       }))
+      if (!confirmation) {
+        triggerError()
+      }
     }
   } catch (error) {
     // A lost reply proves nothing: the desktop may still have updated it, so the read below decides.

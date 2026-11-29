@@ -18,6 +18,7 @@ import {
 import { PrioritySemaphore } from '../../../../../src/shared/concurrency/priority-semaphore'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { agentCliUpdateRun, agentCliUpdatesCheck } from './agent-cli-update-operations'
+import { triggerError } from '../../../platform/haptics/haptics'
 
 /** A computer's CLIs as Edit computer shows them; `done` keeps "Updated to" rows until the screen opens again. */
 export type HostAgentCliUpdates = AgentCliUpdateHost & {
@@ -229,6 +230,10 @@ export async function runHostAgentCliUpdate(
       .then((reply) => agentCliUpdateRun.interpret(reply))
   ).finally(release)
   const settled = settleRun(hostId, entry, agent, result, target)
+  // A late or unanswered run isn't a failure yet; the rows say so when it is.
+  if (settled && answered && !late) {
+    triggerError()
+  }
   if (late && settled) {
     // The ceiling only means the answer is late: a check can already read the CLI, and a later
     // answer from the host still decides the row unless something replaced it.

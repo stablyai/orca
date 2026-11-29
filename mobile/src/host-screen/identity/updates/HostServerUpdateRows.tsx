@@ -43,6 +43,7 @@ import { HostOrcaUpdateSheet } from './HostOrcaUpdateSheet'
 import { hostOrcaUpdateKey, hostOrcaUpdateKeyOwnedBy } from './host-orca-update-transport'
 import { offeredOrcaVersion } from './host-orca-update-snapshot'
 import { useDueHostOrcaUpdateKeys, useHostOrcaUpdate } from './use-host-orca-update'
+import { triggerSelection } from '../../../platform/haptics/haptics'
 
 /** A failed update the server has since reached (updated some other way): only the offer counts. */
 function failureReached(update: HostOrcaUpdate): boolean {
@@ -218,6 +219,7 @@ function ManagedServerRow(props: {
   const leading = <Server size={18} color={colors.textPrimary} />
   const update = (pastLiveTerminals?: Parameters<typeof runManagedServerUpdate>[3]) => {
     if (props.client) {
+      triggerSelection()
       void runManagedServerUpdate(
         props.client,
         props.updateKey,

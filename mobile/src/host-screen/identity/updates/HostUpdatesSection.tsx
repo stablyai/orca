@@ -49,6 +49,7 @@ import {
   runHostAgentCliUpdate,
   useHostAgentCliUpdates
 } from './host-agent-cli-updates'
+import { triggerSelection } from '../../../platform/haptics/haptics'
 
 type ListedCli = { row: AgentCliUpdateHostRow; updatedTo: string | undefined }
 
@@ -146,6 +147,11 @@ export function HostUpdatesSection(props: {
     if (client) {
       void runHostAgentCliUpdate(hostId, client, agent)
     }
+  }
+  // One tick per tap as the send starts, Update all included.
+  const startRun = (agent: AgentCliUpdateAgent) => {
+    triggerSelection()
+    run(agent)
   }
   const copy = (command: string) => {
     void clipboard.writeText(command).then(
@@ -256,7 +262,10 @@ export function HostUpdatesSection(props: {
                 accent
                 label={t('host.updates.updateAll', 'Update all')}
                 disabled={!online}
-                onPress={() => startable.forEach((row) => run(row.agent))}
+                onPress={() => {
+                  triggerSelection()
+                  startable.forEach((row) => run(row.agent))
+                }}
               />
             </View>
           ) : undefined
@@ -304,7 +313,7 @@ export function HostUpdatesSection(props: {
             row={row}
             updatedTo={updatedTo}
             online={online}
-            onUpdate={() => run(row.agent)}
+            onUpdate={() => startRun(row.agent)}
             onCopy={copy}
             onOpenFailure={() => setFailureAgent(row.agent)}
           />
@@ -320,7 +329,7 @@ export function HostUpdatesSection(props: {
         onCopy={copy}
         onTryAgain={(agent) => {
           setFailureAgent(null)
-          run(agent)
+          startRun(agent)
         }}
       />
     </>
