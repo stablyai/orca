@@ -24,9 +24,11 @@ import { providerRelayRoute } from './provider-relay-route'
 import { watchProviderRelayClient } from './provider-relay-instance-signals'
 import { agentProvenGone, provenGone } from './provider-relay-exit-probes'
 import { noteKeptProviderRelayUnderNewerOrca } from './provider-relay-kept-rebind'
-import { newerDaemonRelayClientInstance } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
+import {
+  isNewerDaemonRelayClient,
+  newerDaemonRelayClientInstance
+} from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import { providerRelayRequirementsMet } from '../daemon/protocol/daemon-provider-relay-protocol'
-import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 
 /** `kept`: its daemon start holds it. `gone`: proven ended. `unknown`: its daemon can't say yet. */
 export type ProviderRelayRunLiveness = 'kept' | 'gone' | 'unknown'
