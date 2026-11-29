@@ -19,6 +19,7 @@ import { remarkChatMath } from './chat-markdown-math'
 import { copyChatMathSelection } from './chat-markdown-math-selection'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize, { type Options as SanitizeSchema } from 'rehype-sanitize'
+import { rehypeTextDirection } from '@/lib/markdown/rehype-text-direction'
 import remend from 'remend'
 import { cn } from '@/lib/class-names'
 import {
@@ -76,7 +77,11 @@ const unknownHtmlRendersAsText = (html: string): boolean =>
   htmlRendersAsText(html, commentMarkdownAllowedTagNames)
 
 // GitHub comments use raw HTML; parse it then sanitize before rendering.
-const rehypePlugins: MarkdownPlugins = [rehypeRaw, [rehypeSanitize, commentMarkdownSanitizeSchema]]
+const rehypePlugins: MarkdownPlugins = [
+  rehypeRaw,
+  [rehypeSanitize, commentMarkdownSanitizeSchema],
+  rehypeTextDirection
+]
 
 /** Keep extensions stable per surface; new objects rebuild components and remount their contents. */
 export type CommentMarkdownExtension = {
@@ -100,7 +105,11 @@ function extensionRehypePlugins(
   if (trackCodeFences) {
     attributes.code = [...(attributes.code ?? []), MARKDOWN_CLOSING_FENCE]
   }
-  return [rehypeRaw, [rehypeSanitize, { ...commentMarkdownSanitizeSchema, attributes }]]
+  return [
+    rehypeRaw,
+    [rehypeSanitize, { ...commentMarkdownSanitizeSchema, attributes }],
+    rehypeTextDirection
+  ]
 }
 
 type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {

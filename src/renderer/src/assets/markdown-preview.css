@@ -529,14 +529,14 @@
 
 .markdown-body details.orca-details {
   margin: 0.85em 0;
-  padding-left: 0.75em;
+  padding-inline-start: 0.75em;
 }
 
 .markdown-body details.orca-details > summary {
   position: relative;
   list-style: none;
   min-height: 1.6em;
-  padding-left: 1.35em;
+  padding-inline-start: 1.35em;
   cursor: pointer;
   font-weight: 600;
   line-height: 1.35;
@@ -545,7 +545,7 @@
 .markdown-body details.orca-details > summary::before {
   position: absolute;
   top: 0.12em;
-  left: 0;
+  inset-inline-start: 0;
   color: var(--muted-foreground);
   content: '\203A';
   font-size: 1.25em;
@@ -745,7 +745,7 @@
 .markdown-body ul,
 .markdown-body ol {
   margin: 0.75em 0;
-  padding-left: 1.5em;
+  padding-inline-start: 1.5em;
 }
 
 /* Restore native markdown list markers removed by the navigation reset; scope to preview. */
@@ -780,7 +780,7 @@
   appearance: none;
   width: 16px;
   height: 16px;
-  margin-right: 0.5em;
+  margin-inline-end: 0.5em;
   border: 1.5px solid color-mix(in srgb, var(--foreground) 55%, transparent);
   border-radius: 4px;
   background: transparent;
@@ -812,8 +812,9 @@
 .markdown-body blockquote {
   margin: 0.75em 0;
   padding: 0.5em 1em;
-  border-left: 3px solid var(--border);
-  border-radius: 0 6px 6px 0;
+  border-inline-start: 3px solid var(--border);
+  border-start-end-radius: 6px;
+  border-end-end-radius: 6px;
 }
 
 .markdown-dark .markdown-body blockquote {
@@ -845,7 +846,7 @@
 .markdown-body td {
   padding: 8px 14px;
   border: 1px solid var(--border);
-  text-align: left;
+  text-align: start;
 }
 
 /* Why: --border is ~7% white in dark mode, so table grid lines are nearly invisible;
