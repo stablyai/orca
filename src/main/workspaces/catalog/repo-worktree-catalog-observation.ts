@@ -1,5 +1,6 @@
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import type { GitWorktreeInfo, WorktreeHeadIdentity } from '../../../shared/worktree/types'
 import type { NativeLocalWorktreeMetadataScanExpectation } from '../../persistence/tracking-repos/missing-local-worktree-metadata-pruning'
+import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 
 /** One `git worktree list`; a confirmed missing/non-repo stays distinct from a failed run. */
 export type WorktreeCatalogOutcome =
@@ -14,6 +15,8 @@ export type WorktreeCatalogWitness = {
   rootsRevision: number
   readonly hygieneDue: boolean
   readonly expectation?: NativeLocalWorktreeMetadataScanExpectation
+  /** Marks the prune gate started when a non-claiming scan's witness is later claimed by a pruning reader. */
+  readonly claimPruneStart?: () => void
   /** Returns an unconsumed claim so the evidence gate can re-arm. */
   readonly release: () => void
 }
@@ -72,4 +75,119 @@ export type WorktreeCatalogRead = {
   observation: WorktreeCatalogObservation | null
   /** Invalidations kept overtaking scans; callers must not treat these rows as authoritative. */
   superseded: boolean
+}
+
+/**
+ * Immutably patches `head`/`branch` on an existing rows observation from spawn-free head identity
+ * reads. Returns `null` if any changed path is absent from the observation (structural mismatch),
+ * signaling the caller to fall back to a full catalog invalidation. `fresh` heads (re-read but not
+ * necessarily moved) patch only rows the observation already lists, e.g. not filtered preparations.
+ * Returns the same observation when no row differs.
+ */
+export function patchWorktreeObservationHeads(
+  observation: WorktreeCatalogObservation,
+  changed: readonly WorktreeHeadIdentity[],
+  fresh: readonly WorktreeHeadIdentity[] = []
+): WorktreeCatalogObservation | null {
+  if (observation.outcome.kind !== 'rows') {
+    return null
+  }
+  const updates = new Map<string, { identity: WorktreeHeadIdentity; required: boolean }>()
+  for (const identity of changed) {
+    updates.set(canonicalWorktreePath(identity.worktreePath), { identity, required: true })
+  }
+  for (const identity of fresh) {
+    const key = canonicalWorktreePath(identity.worktreePath)
+    // Fresh reads are at least as new as moves absorbed by an earlier pass.
+    updates.set(key, { identity, required: updates.get(key)?.required ?? false })
+  }
+  let required = 0
+  for (const update of updates.values()) {
+    required += update.required ? 1 : 0
+  }
+  let matchedRequired = 0
+  let modified = false
+  const worktrees = observation.outcome.worktrees.map((worktree) => {
+    const update = updates.get(canonicalWorktreePath(worktree.path))
+    if (!update) {
+      return worktree
+    }
+    matchedRequired += update.required ? 1 : 0
+    const nextBranch = update.identity.branch ?? ''
+    if (worktree.head === update.identity.head && worktree.branch === nextBranch) {
+      return worktree
+    }
+    modified = true
+    return { ...worktree, head: update.identity.head, branch: nextBranch }
+  })
+  if (matchedRequired < required) {
+    return null
+  }
+  if (!modified) {
+    return observation
+  }
+  return {
+    ...observation,
+    outcome: { kind: 'rows', worktrees },
+    // Old pre-scan admin fingerprint no longer matches the moved HEAD; rely on adaptive TTL until next scan.
+    adminFingerprint: null
+  }
+}
+
+const headsPatchedListeners = new Set<(repoId: string) => void>()
+
+export function onWorktreeCatalogHeadsPatched(listener: (repoId: string) => void): () => void {
+  headsPatchedListeners.add(listener)
+  return () => headsPatchedListeners.delete(listener)
+}
+
+export function patchMatchingCatalogEntries<
+  TEntry extends {
+    repoId: string
+    flight: unknown
+    success: WorktreeCatalogObservation | null
+  }
+>(
+  entries: Iterable<TEntry>,
+  repoId: string,
+  {
+    changed,
+    fresh
+  }: { changed: readonly WorktreeHeadIdentity[]; fresh: readonly WorktreeHeadIdentity[] },
+  isLiveEntry: (entry: TEntry) => boolean,
+  isCurrentEntry: (entry: TEntry, observation: WorktreeCatalogObservation) => boolean,
+  onCommit: (entry: TEntry, patched: WorktreeCatalogObservation) => void
+): boolean {
+  if (changed.length === 0 && fresh.length === 0) {
+    return true
+  }
+  const pending: [TEntry, WorktreeCatalogObservation][] = []
+  for (const entry of entries) {
+    if (entry.repoId !== repoId || !isLiveEntry(entry)) {
+      continue
+    }
+    if (entry.flight !== null || !entry.success || !isCurrentEntry(entry, entry.success)) {
+      return false
+    }
+    const patched = patchWorktreeObservationHeads(entry.success, changed, fresh)
+    if (!patched) {
+      return false
+    }
+    if (patched !== entry.success) {
+      pending.push([entry, patched])
+    }
+  }
+  for (const [entry, patched] of pending) {
+    if (entry.success) {
+      entry.success.witness = undefined
+    }
+    entry.success = patched
+    onCommit(entry, patched)
+  }
+  if (pending.length > 0) {
+    for (const listener of headsPatchedListeners) {
+      listener(repoId)
+    }
+  }
+  return true
 }

@@ -27,7 +27,7 @@ export type CodexFrameRowPlace = {
   /** Names an ordinary frame's row. */
   fallbackKey: string
   /** The journal turn a provider turn belongs to: a command's own turn when one carries it. */
-  stopTurnId?: (providerTurnId: string) => string
+  stopTurnId?: (threadId: string, providerTurnId: string) => string
   receivedAt: number
 }
 
@@ -120,7 +120,7 @@ export function writeCodexFrameRow(
   }
   const identity = codexTerminalRowIdentity(place.threadId, terminalTurnId)
   const stop = {
-    turnId: place.stopTurnId?.(terminalTurnId) ?? terminalTurnId,
+    turnId: place.stopTurnId?.(place.threadId, terminalTurnId) ?? terminalTurnId,
     endedAt: observedAt ?? place.receivedAt
   }
   const unlessItemId = ifAbsent ? agentJournalItemKey(identity) : undefined
