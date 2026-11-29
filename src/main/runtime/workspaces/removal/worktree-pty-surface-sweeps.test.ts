@@ -53,12 +53,12 @@ describe('independent local backend teardown', () => {
     const standard = owner(standardId)
     const rex = owner(rexId)
     const missing = [worktreeId, 'repo::/other']
-    vi.mocked(standard.listProcesses).mockResolvedValue(
-      missing.map((id) => ({ id: id.concat('@@standard'), cwd: '', title: '', worktreeId: id }))
-    )
-    vi.mocked(rex.listProcesses).mockResolvedValue(
-      missing.map((id) => ({ id: id.concat('@@rex-fixture'), cwd: '', title: '', worktreeId: id }))
-    )
+    const census = (suffix: string) => async (opts?: { worktreeId?: string }) =>
+      missing
+        .filter((id) => !opts?.worktreeId || id === opts.worktreeId)
+        .map((id) => ({ id: id.concat(suffix), cwd: '', title: '', worktreeId: id }))
+    vi.mocked(standard.listProcesses).mockImplementation(census('@@standard'))
+    vi.mocked(rex.listProcesses).mockImplementation(census('@@rex-fixture'))
     const runtime = new OrcaRuntimeService(null)
     vi.spyOn(runtime, 'stopTerminalsForWorktree').mockResolvedValue({ stopped: 0 })
     const result = await stopMissingWorktreeTerminals(
