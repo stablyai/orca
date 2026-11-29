@@ -26,7 +26,7 @@ it('keeps an unreadable follow-up plan apart from a proven refusal', () => {
     undefined,
     new Error('lineage unreadable')
   )
-  expect(followUpOf(db, 'ctx_1', cache)).toBe('available')
+  expect(followUpOf(db, 'ctx_1', cache)).toBe('planned')
   expect(followUpOf(db, 'ctx_1', cache)).toBe('refused')
   expect(followUpOf(db, 'ctx_1', cache)).toBe('refused')
   expect(followUpOf(db, 'ctx_1', cache)).toBe('unknown')

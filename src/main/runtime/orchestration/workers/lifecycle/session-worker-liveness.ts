@@ -207,8 +207,9 @@ export function launchAccountOf(
   return changed === true ? 'changed' : changed === false ? 'same' : 'unknown'
 }
 
-/** The report's follow-up answer: mail would start one, a read plan refuses one, or no plan could
- *  be read (no database or Dispatch, one still active, or a lineage read that failed). */
+/** The report's follow-up plan: it would start one (the send still runs its own checks), it
+ *  refuses one, or no plan could be read (no database or Dispatch, one still active, or a lineage
+ *  read that failed). */
 export function followUpOf(
   db: OrchestrationDb | null | undefined,
   dispatchId: string | undefined,
@@ -219,7 +220,7 @@ export function followUpOf(
   }
   try {
     const action = reportFollowUpAction(db, dispatchId, lineageCache)
-    return !action ? 'unknown' : action.kind === 'send' && !action.active ? 'available' : 'refused'
+    return !action ? 'unknown' : action.kind === 'send' && !action.active ? 'planned' : 'refused'
   } catch {
     return 'unknown'
   }

@@ -38,7 +38,7 @@ const resumable: FleetSessionObservation = {
     provider: 'antigravity',
     endReason: 'idle',
     accountAtLastLaunch: 'same',
-    followUp: 'available'
+    followUp: 'planned'
   }
 }
 
@@ -52,7 +52,7 @@ describe('a settled worker whose retained chat ended but stays resumable', () =>
       history: 'saved',
       endReason: 'idle',
       accountAtLastLaunch: 'same',
-      followUp: 'available',
+      followUp: 'planned',
       argv: [
         'orchestration',
         'send',

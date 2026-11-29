@@ -748,7 +748,7 @@ it('proves saved history apart from a follow-up, read only for a retained chat',
     native: { endReason: 'unknown', accountAtLastLaunch: 'unknown', followUp: 'unknown' }
   })
   worker.database.completeDispatch(worker.dispatch.id)
-  expect(observe('retained')).toMatchObject({ native: { followUp: 'available' } })
+  expect(observe('retained')).toMatchObject({ native: { followUp: 'planned' } })
   // A chat nobody retained reports no continuation, so its lineage is never read.
   expect(observe()).toMatchObject({ native: { followUp: 'unknown' } })
 })

@@ -118,7 +118,7 @@ export function describeWorkerContinuation(
     return undefined
   }
   const command =
-    continuation.followUp === 'available' && continuation.argv
+    continuation.followUp === 'planned' && continuation.argv
       ? renderOrchestrationArgv(continuation.argv)
       : undefined
   const ended = CHAT_END_WORDS[continuation.endReason] ?? CHAT_END_WORDS.unknown
@@ -132,7 +132,7 @@ export function describeWorkerContinuation(
   return [
     `history saved (chat ended: ${ended}${account})`,
     command
-      ? `; to give it more work: ${command}`
+      ? `; to try giving it more work (the send still checks your Run access and its workspace): ${command}`
       : continuation.followUp === 'refused'
         ? '; Orca starts no follow-up for this Dispatch'
         : "; Orca couldn't read whether it starts a follow-up"

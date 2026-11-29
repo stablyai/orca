@@ -105,9 +105,10 @@ export type FleetNativeContinuation = {
   followUp: FleetFollowUp
 }
 
-/** Whether mail to the Dispatch would start a follow-up (in that chat when Orca can reopen it):
- *  its plan says so, its plan refuses one, or no plan could be read. */
-export type FleetFollowUp = 'available' | 'refused' | 'unknown'
+/** What the Dispatch's follow-up plan says about mail to it: `planned` (a follow-up, in that chat
+ *  when Orca can reopen it, if the send's own checks of the caller's Run and the workspace pass),
+ *  refused, or no plan could be read. */
+export type FleetFollowUp = 'planned' | 'refused' | 'unknown'
 
 /** The structured host's verdict on a chat-mode worker, which has no terminal hook stream. */
 export type FleetSessionObservation =
@@ -122,7 +123,7 @@ export type FleetContinuation = {
   history: 'saved'
   endReason: FleetChatEndReason
   accountAtLastLaunch: FleetLaunchAccount
-  /** How to give it more work; absent unless the follow-up is `available`. */
+  /** The send to try, which still runs its own checks; absent unless the follow-up is `planned`. */
   followUp: FleetFollowUp
   argv?: string[]
 }

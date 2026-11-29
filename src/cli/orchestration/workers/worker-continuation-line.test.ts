@@ -13,19 +13,19 @@ const argv = [
 ]
 
 it("says the chat ended, in words, so Orca's own stop never reads as a provider failure", () => {
-  const line = (endReason: string, accountAtLastLaunch = 'same', followUp = 'available') =>
+  const line = (endReason: string, accountAtLastLaunch = 'same', followUp = 'planned') =>
     describeWorkerContinuation({
       history: 'saved',
       endReason,
       accountAtLastLaunch,
       followUp,
-      ...(followUp === 'available' ? { argv } : {})
+      ...(followUp === 'planned' ? { argv } : {})
     })
   expect(line('idle')).toMatch(
-    /^history saved \(chat ended: idle\); to give it more work: .*orchestration send --to dispatch:ctx_neon/
+    /^history saved \(chat ended: idle\); to try giving it more work \(the send still checks your Run access and its workspace\): .*orchestration send --to dispatch:ctx_neon/
   )
   expect(line('account-switch', 'changed')).toMatch(
-    /^history saved \(chat ended: account switch; account changed at its last launch\); to give it more work: /
+    /^history saved \(chat ended: account switch; account changed at its last launch\); to try giving it more work \(the send still checks your Run access and its workspace\): /
   )
   // Same and unknown never print alike.
   expect(line('idle', 'same')).toContain('(chat ended: idle);')

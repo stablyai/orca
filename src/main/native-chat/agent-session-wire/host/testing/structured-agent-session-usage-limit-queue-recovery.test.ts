@@ -94,20 +94,22 @@ async function relaunchedChat(reset: number | null = RESET) {
       lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
     )
   }
-  const relaunch = async () => {
+  // Each launch resumes the conversation's history, so it records whether the account moved.
+  const relaunch = async (accountChanged: boolean) => {
     const previous = fence()
     await rest()
     expect(await attach(fence())).toMatchObject({ ok: true })
     await ready()
     expect(store.getRecord(SESSION)?.launchedAccount).toEqual({
       fence: fence(),
-      accountHome: accountHome()
+      accountHome: accountHome(),
+      accountChanged
     })
     expect(fence()).toBeGreaterThan(previous)
   }
 
   homePath = nextHome
-  await relaunch()
+  await relaunch(true)
   expect(await journal.reads.usageLimitCut()).toMatchObject({
     fence: cutFence,
     ...(reset === null ? {} : { resetsAt: reset })
@@ -175,7 +177,7 @@ it('discards stale quota when the chat relaunches while its account is being res
   const resolve = host.deps.launchAccountHome!
   host.deps.launchAccountHome = async (...args) => {
     host.deps.launchAccountHome = resolve
-    await relaunch()
+    await relaunch(false)
     return resolve(...args)
   }
   expect(await pass(20_000, stale)).toEqual([])
@@ -191,7 +193,7 @@ it('discards stale quota when the chat relaunches before the retry is admitted',
   const send = host.send
   host.send = async (...args) => {
     host.send = send
-    await relaunch()
+    await relaunch(false)
     return send(...args)
   }
   expect(await pass(20_000, stale)).toEqual([])
