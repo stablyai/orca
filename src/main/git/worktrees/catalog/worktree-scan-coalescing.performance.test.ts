@@ -165,9 +165,10 @@ describe('worktree scan coalescing & catalog head-patching contract', () => {
       expect(isLocalWorktreeMetadataPruneDue(repo.id)).toBe(true)
 
       const fakeExpectation = { repoId: repo.id, candidateIds: new Set<string>() }
+      const settings = {}
       let expectationCaptures = 0
       const store = {
-        getSettings: () => ({}),
+        getSettings: () => settings,
         getRepos: () => [repo],
         getAllWorktreeMeta: () => ({}),
         getWorktreeMeta: () => undefined,

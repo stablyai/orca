@@ -32,6 +32,9 @@ export type WorktreeCatalogHygieneClaim = Readonly<{
 type UnclaimedExpectationCacheEntry = {
   generation: number
   store: Store
+  settings: unknown
+  repoPath: string
+  repoHostId: string
   expectation: NativeLocalWorktreeMetadataScanExpectation
 }
 
@@ -62,8 +65,17 @@ export function worktreeCatalogHygienePlan(
       // WSL/UNC aliases cannot establish native destructive expectations.
       let expectation: NativeLocalWorktreeMetadataScanExpectation | undefined
       if (hygieneDue && !gitOptions.wslDistro) {
+        const settings = store.getSettings?.()
+        const repoHostId = getRepoExecutionHostId(repo)
         const cached = !claimsHygiene ? unclaimedExpectationByRepo.get(repo.id) : undefined
-        if (cached && cached.generation === capturedGeneration && cached.store === store) {
+        if (
+          cached &&
+          cached.generation === capturedGeneration &&
+          cached.store === store &&
+          cached.settings === settings &&
+          cached.repoPath === repo.path &&
+          cached.repoHostId === repoHostId
+        ) {
           expectation = cached.expectation
         } else {
           expectation = store.captureNativeLocalWorktreeMetadataScanExpectation?.(repo)
@@ -71,6 +83,9 @@ export function worktreeCatalogHygienePlan(
             unclaimedExpectationByRepo.set(repo.id, {
               generation: capturedGeneration,
               store,
+              settings,
+              repoPath: repo.path,
+              repoHostId,
               expectation
             })
           }
