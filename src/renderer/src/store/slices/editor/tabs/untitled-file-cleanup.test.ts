@@ -35,9 +35,11 @@ function storeWithNote() {
 }
 
 describe('closing a file-backed untitled note', () => {
-  it.each([false, true])('keeps the note reopenable (close all: %s)', (closeAll) => {
+  it.each(['file', 'all', 'tab'])('keeps the note reopenable through %s close', (mode) => {
     const store = storeWithNote()
-    if (closeAll) {
+    if (mode === 'tab') {
+      store.getState().closeUnifiedTab('note-tab')
+    } else if (mode === 'all') {
       store.getState().closeAllFiles()
     } else {
       store.getState().closeFile(note.id)
@@ -48,6 +50,10 @@ describe('closing a file-backed untitled note', () => {
       { reopenId: note.id, filePath: note.filePath }
     ])
     expect(closed.recentlyClosedTabKindsByWorktree[worktreeId]).toEqual(['editor'])
+    expect(closed.reopenClosedEditorTab(worktreeId)).toBe(true)
+    expect(store.getState().openFiles).toContainEqual(
+      expect.objectContaining({ filePath: note.filePath })
+    )
   })
 
   it('honors history suppression on a single close', () => {

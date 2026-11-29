@@ -46,10 +46,7 @@ export function editorTabsRetirement(
       let kinds = state.recentlyClosedTabKindsByWorktree
       const counts = new Map<string, number>()
       for (const { tab, file, position } of closed) {
-        if (
-          file.mode === 'markdown-preview' ||
-          (file.isUntitled && !file.isDirty && !before.editorDrafts[file.id])
-        ) {
+        if (file.mode === 'markdown-preview') {
           continue
         }
         const { id, isDirty: _dirty, mirroredFromRuntimeSession: _mirrored, ...snapshot } = file
