@@ -8,7 +8,7 @@ import {
   type BrowserMemorySaverPolicy
 } from '../../../shared/browser/guest-lifecycle/browser-memory-saver'
 import { getSystemAwakeClock } from '../../power/awake-clock'
-import { onPreGoneHostMemorySample } from '../../crash-reporting/memory/pre-gone-host-memory'
+import { onHostMemorySample } from '../../memory/host-memory-sample-tick'
 import { readSystemMemoryLevel, type SystemMemoryLevel } from '../../memory/system-memory-pressure'
 import { createBrowserPageUrgentDiscard, URGENT_HIDDEN_MS } from './browser-page-urgent-discard'
 import { isWaitingHiddenEpisode, type IdleDiscardEpisode } from './browser-page-idle-episode'
@@ -281,6 +281,6 @@ export function getBrowserPageIdleDiscard(): ReturnType<typeof createBrowserPage
       return subscribeSystemPowerLifecycle({ onSuspend: changed, onResume: changed })
     },
     memoryLevel: () => readSystemMemoryLevel(),
-    subscribeMemorySamples: onPreGoneHostMemorySample
+    subscribeMemorySamples: onHostMemorySample
   }))
 }

@@ -3,9 +3,6 @@ import type { BrowserGuestIdleDiscardRequest } from '../../../shared/browser/gue
 import type { SystemMemoryLevel } from '../../memory/system-memory-pressure'
 
 vi.mock('../../power/awake-clock', () => ({ getSystemAwakeClock: () => ({ now: () => 0 }) }))
-vi.mock('../../crash-reporting/memory/pre-gone-host-memory', () => ({
-  onPreGoneHostMemorySample: () => () => {}
-}))
 vi.mock('../../power/system-power-lifecycle', () => ({
   getSystemPowerState: () => 'awake',
   subscribeSystemPowerLifecycle: () => () => {}
