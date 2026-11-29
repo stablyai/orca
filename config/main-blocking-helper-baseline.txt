@@ -417,13 +417,14 @@
 8 src/main/daemon/launch/daemon-launched-child.ts
 19 src/main/daemon/launch/daemon-out-of-process-launcher.ts
 5 src/main/daemon/launch/daemon-protocol-cleanup.ts
-13 src/main/daemon/launch/daemon-replacement-preflight.ts # startup preflight verifies daemon ownership before legacy scope migration
+14 src/main/daemon/launch/daemon-replacement-preflight.ts # startup preflight verifies daemon ownership before legacy scope migration; the +1 approves that one-shot startup migration, which reuses the launch-path sync systemd probes (reviewer-signed exception)
 6 src/main/daemon/launch/daemon-spawner.ts
 8 src/main/daemon/launch/daemon-stale-kill.ts
 4 src/main/daemon/launch/local-terminal-daemon-stop.ts
 1 src/main/daemon/observability/daemon-file-log.ts
 2 src/main/daemon/permissions/daemon-tcc-attribution.ts
 7 src/main/daemon/process-scopes/daemon-cgroup-scope.ts
+3 src/main/daemon/process-scopes/daemon-legacy-scope-migration.ts # one-shot startup migration reuses the launch-path sync systemd probes; only reachable once the verified daemon is proven to sit in a legacy app scope (reviewer-signed exception)
 1 src/main/daemon/process-scopes/daemon-rttime-limit.ts
 3 src/main/daemon/process-scopes/terminal-scopes-runtime.ts
 2 src/main/daemon/process-scopes/terminal-scopes.ts

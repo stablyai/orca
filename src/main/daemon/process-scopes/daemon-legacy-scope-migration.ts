@@ -168,11 +168,13 @@ export async function migrateVerifiedLegacyDaemonScope(
         stdio: 'ignore'
       })
   } = deps
-  if (platform !== 'linux' || !isDurableDaemonScopeSupported(deps)) {
+  if (platform !== 'linux') {
     return false
   }
+  // Cheap async evidence first: the launch-path scope probes below block main, and most adoptions
+  // find an already-migrated daemon.
   const legacy = await readProcesses(pid)
-  if (!legacy) {
+  if (!legacy || !isDurableDaemonScopeSupported(deps)) {
     return false
   }
   try {

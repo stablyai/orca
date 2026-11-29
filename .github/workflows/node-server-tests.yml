@@ -265,6 +265,10 @@ jobs:
         with:
           name: orcad-mobile-web-bundle
           path: out/mobile-web
+      # The artifact is listed before its archive is downloadable; settle before the one retry.
+      - name: Wait for the artifact store to publish the bundle
+        if: steps.mobile-web-artifact.outcome == 'failure'
+        run: sleep 10
       - name: Retry mobile web artifact download
         if: steps.mobile-web-artifact.outcome == 'failure'
         uses: actions/download-artifact@v8
