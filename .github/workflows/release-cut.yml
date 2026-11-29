@@ -2025,19 +2025,20 @@ jobs:
           New-Item -ItemType Directory -Path signed-inner -Force
           Expand-Archive -Path signed-inner.zip -DestinationPath signed-inner -Force
 
+      # Why path: dist: upload-artifact strips the shared dist/ prefix from dist/win*-unpacked/** and dist/latest*.yml.
       - name: Download unpacked Windows x64 app
         if: github.run_attempt == 1 && steps.download-signed-inner.outcome == 'success'
         uses: actions/download-artifact@v8
         with:
           name: orca-windows-unpacked-${{ needs.cut.outputs.tag }}-x64
-          path: .
+          path: dist
 
       - name: Download unpacked Windows ARM64 app
         if: github.run_attempt == 1 && steps.download-signed-inner.outcome == 'success'
         uses: actions/download-artifact@v8
         with:
           name: orca-windows-unpacked-${{ needs.cut.outputs.tag }}-arm64
-          path: .
+          path: dist
 
       # Copy back staged paths, reseal orcad-template, restore signed uninstaller, swap cached elevate.exe, and rebuild both NSIS installers.
       - name: Restore signed inner binaries and rebuild NSIS installers (x64 + ARM64)
@@ -2050,6 +2051,12 @@ jobs:
         run: |
           $requireValid = $env:SIGNING_POLICY -ne 'test-signing'
           New-Item -ItemType Directory -Force -Path 'unsigned-installers' | Out-Null
+
+          foreach ($expected in @('dist/win-unpacked/Orca.exe', 'dist/latest.yml', 'dist/win-arm64-unpacked/Orca.exe', 'dist/latest-arm64.yml')) {
+            if (-not (Test-Path -LiteralPath $expected -PathType Leaf)) {
+              throw "Expected downloaded Windows artifact file missing: $expected"
+            }
+          }
 
           $targets = @(
             @{ Arch = 'x64'; Unpacked = 'dist/win-unpacked'; Installer = 'orca-windows-setup.exe'; Arm64Env = ''; BuilderArgs = @() },
