@@ -141,8 +141,8 @@ function ChatRowLive({ chat }: { chat: BotChatTreeChat }): React.JSX.Element | n
 
 const META = 'flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground tabular-nums'
 
-/** The preview line's end while workers wait or run: "N needs you" with its dot and "N running"
- *  with its spinner (their glyphs alone when narrow), and how many stopped on a usage limit. */
+/** The preview line's end while workers wait or run: "N needs you" with its dot, how many stopped on
+ *  a usage limit, and "N running" with its spinner (glyphs alone when narrow); the folded line's order. */
 function ChatRowWork({ chat }: { chat: BotChatTreeChat }): React.JSX.Element | null {
   const t = useTranslate()
   const { byWorkspace } = useBotUsageLimitStopIndex()
@@ -156,15 +156,6 @@ function ChatRowWork({ chat }: { chat: BotChatTreeChat }): React.JSX.Element | n
     const runningLabel = t('bots.chats.runningCount', '{{count}} running', { count: running })
     return (
       <span className="flex shrink-0 items-center gap-2">
-        {stopped.length > 0 ? (
-          <span className={cn(META, 'text-status-warning-text')}>
-            <UsageLimitStopMark stop={stopped[0]!} />
-            <span aria-hidden>{stopped.length}</span>
-            <span className="sr-only">
-              {t('bots.usageLimit.stoppedCount', '{{count}} stopped', { count: stopped.length })}
-            </span>
-          </span>
-        ) : null}
         {waiting > 0 ? (
           <span className={META}>
             <span
@@ -174,6 +165,15 @@ function ChatRowWork({ chat }: { chat: BotChatTreeChat }): React.JSX.Element | n
             />
             <span aria-hidden className="text-agent-question-text @max-[240px]:hidden">
               {waitingLabel}
+            </span>
+          </span>
+        ) : null}
+        {stopped.length > 0 ? (
+          <span className={cn(META, 'text-status-warning-text')}>
+            <UsageLimitStopMark stop={stopped[0]!} />
+            <span aria-hidden>{stopped.length}</span>
+            <span className="sr-only">
+              {t('bots.usageLimit.stoppedCount', '{{count}} stopped', { count: stopped.length })}
             </span>
           </span>
         ) : null}
