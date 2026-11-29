@@ -11,6 +11,7 @@ import type {
 import {
   encodedRepoPath,
   giteaRepoGet,
+  giteaRepoGetAllPages,
   giteaRepoGetText,
   giteaRepoWrite
 } from './requests/gitea-request'
@@ -195,6 +196,8 @@ export async function mergeGiteaPullRequest(
 
 type RawGiteaReview = { id?: number; comments_count?: number }
 
+const MAX_REVIEW_PAGES = 10
+
 type RawGiteaReviewComment = {
   id?: number
   body?: string | null
@@ -214,16 +217,14 @@ export async function listGiteaPullRequestReviewComments(
     return []
   }
   const base = `/repos/${encodedRepoPath(repo)}/pulls/${encodeURIComponent(String(prNumber))}/reviews`
-  const reviews = await giteaRepoGet<RawGiteaReview[]>(repo, base, {}, true)
-  if (!Array.isArray(reviews)) {
-    return []
-  }
+  const reviews = await giteaRepoGetAllPages<RawGiteaReview>(repo, base, MAX_REVIEW_PAGES)
   const withComments = reviews.filter(
     (review) => typeof review.id === 'number' && (review.comments_count ?? 0) > 0
   )
   const groups = await Promise.all(
     withComments.map((review) =>
-      giteaRepoGet<RawGiteaReviewComment[]>(repo, `${base}/${review.id}/comments`)
+      // A failed review read must reject; dropping it would hide that review's comments.
+      giteaRepoGet<RawGiteaReviewComment[]>(repo, `${base}/${review.id}/comments`, {}, true)
     )
   )
   return groups.flat().flatMap((comment) => {
