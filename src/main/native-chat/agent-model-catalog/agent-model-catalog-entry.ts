@@ -8,7 +8,11 @@ import {
   type AgentModelCatalogConfiguredChoice,
   type AgentModelCatalogConfiguredDefault
 } from './agent-model-catalog-configured-row'
-export type { AgentModelCatalogConfiguredChoice, AgentModelCatalogConfiguredDefault }
+export {
+  unpickedSessionConfiguredChoice,
+  type AgentModelCatalogConfiguredChoice,
+  type AgentModelCatalogConfiguredDefault
+} from './agent-model-catalog-configured-row'
 import { withSeenRows, type SeenAgentModelRows } from './agent-model-catalog-seen-rows'
 import * as modelCatalogOwnership from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { fillUnknownModelEfforts } from '../../../shared/agent-session/options/model-catalog/agent-session-model-efforts'
@@ -54,33 +58,6 @@ export type AgentModelCatalogLiveListing = {
   configuredDefault?: AgentModelCatalogConfiguredChoice | null
 }
 
-/** Report defaults only for config-resolved launches; undefined is unknown, null is unlisted. */
-export function unpickedSessionConfiguredChoice(session: {
-  resolvesConfig: boolean
-  picked?: ReadonlySet<string>
-  models: readonly { id: string }[]
-  current: { model?: string; effort?: string }
-}): AgentModelCatalogConfiguredChoice | null | undefined {
-  const { models, current } = session
-  // Empty/signed-out listings cannot establish catalog membership.
-  if (
-    !session.resolvesConfig ||
-    session.picked?.has('model') ||
-    !current.model ||
-    models.length === 0
-  ) {
-    return undefined
-  }
-  if (!models.some((model) => model.id === current.model)) {
-    return null
-  }
-  return {
-    modelId: current.model,
-    // Session effort picks do not establish configured defaults.
-    ...(session.picked?.has('effort') ? {} : { effort: current.effort ?? null })
-  }
-}
-
 export function withLiveCatalogListing<
   T extends Pick<AgentModelCatalogLiveListing, 'models' | 'fastModeSupport'>
 >(
@@ -109,6 +86,8 @@ export type AgentModelCatalogEntry = {
   fetchedAt: number
   /** Launch/config stamp observed when this entry's discovery ran. */
   inputStamp?: string
+  /** True when the last discovery reported the account/CLI unavailable despite listing models. */
+  unavailable?: true
   /** In memory only: rows listed in this process that the listings may lack. */
   seen?: SeenAgentModelRows
 }
@@ -137,7 +116,8 @@ export function agentModelCatalogEntry(
   discovered: AgentModelCatalogListing | null,
   live: AgentModelCatalogListing | null,
   configured: AgentModelCatalogConfiguredDefault | null,
-  inputStamp?: string
+  inputStamp?: string,
+  unavailable?: true
 ): AgentModelCatalogEntry | null {
   const newer = live && (!discovered || live.at >= discovered.at) ? live : discovered
   if (!newer) {
@@ -164,7 +144,8 @@ export function agentModelCatalogEntry(
     ...(fastModeSupport ? { fastModeSupport } : {}),
     origin: newer.origin,
     fetchedAt: newer.at,
-    ...(inputStamp !== undefined ? { inputStamp } : {})
+    ...(inputStamp !== undefined ? { inputStamp } : {}),
+    ...(unavailable ? { unavailable } : {})
   }
 }
 
@@ -174,13 +155,27 @@ export function agentModelCatalogEntryWithSuccess(
   success: AgentModelCatalogSuccess,
   source: AgentModelCatalogSource,
   at: number,
-  inputStamp?: string
+  inputStamp?: string,
+  accountKnown = true
 ): AgentModelCatalogEntry | null {
   const stamp = source === 'discovery' ? (inputStamp ?? previous?.inputStamp) : previous?.inputStamp
+  const unavailable =
+    source === 'discovery'
+      ? success.unavailable
+        ? true
+        : accountKnown
+          ? undefined
+          : previous?.unavailable
+      : previous?.unavailable
   const entry = buildEntryWithSuccess(previous, identity, success, source, at)
-  return entry && stamp !== undefined && entry !== previous
-    ? { ...entry, inputStamp: stamp }
-    : entry
+  if (!entry || entry === previous) {
+    return entry
+  }
+  return {
+    ...entry,
+    ...(stamp !== undefined ? { inputStamp: stamp } : {}),
+    ...(unavailable ? { unavailable } : {})
+  }
 }
 
 function buildEntryWithSuccess(
@@ -283,7 +278,8 @@ export function entryWithConfiguredDefault(
     discovered,
     live && models && models !== live.models ? { ...live, models } : live,
     samePolicy ? entry.configured : next && { ...next, at },
-    entry.inputStamp
+    entry.inputStamp,
+    entry.unavailable
   )
   return withSeenRows(rebuilt, entry.seen)
 }

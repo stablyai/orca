@@ -75,14 +75,15 @@ export class AgentModelCatalogInputs {
     for (const fingerprint of fingerprints) {
       const entry = this.state.entries.get(fingerprint)
       if (entry) {
-        const { agent, discovered, live, configured, inputStamp } = entry
+        const { agent, discovered, live, configured, inputStamp, unavailable } = entry
         const unseen = agentModelCatalogEntry(
           agent,
           fingerprint,
           discovered,
           live,
           configured,
-          inputStamp
+          inputStamp,
+          unavailable
         )
         if (unseen) {
           this.state.entries.set(fingerprint, unseen)

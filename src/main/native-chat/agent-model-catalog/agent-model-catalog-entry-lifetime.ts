@@ -32,7 +32,7 @@ export function isPersistedAgentModelCatalogEntryFresh(
   ttlMs: number = AGENT_MODEL_CATALOG_PERSISTENCE_TTL_MS
 ): boolean {
   const { discovered } = entry
-  if (!discovered || discovered.models.length === 0) {
+  if (!discovered || discovered.models.length === 0 || entry.unavailable) {
     return false
   }
   if (
@@ -163,7 +163,8 @@ export function createAgentModelCatalogEntryFactory(
     fingerprint: string,
     agent: string,
     success: AgentModelCatalogSuccess,
-    source: AgentModelCatalogSource
+    source: AgentModelCatalogSource,
+    accountKnown = true
   ) => {
     const previous = retiredObservations.has(fingerprint) ? undefined : entries.get(fingerprint)
     // A later write is newer even within one millisecond, so an equally long probe replaces a chat's.
@@ -176,7 +177,8 @@ export function createAgentModelCatalogEntryFactory(
         success,
         source,
         at,
-        source === 'discovery' ? inputStampFor?.(fingerprint) : undefined
+        source === 'discovery' ? inputStampFor?.(fingerprint) : undefined,
+        accountKnown
       ),
       // The retry is 5 minutes of the clock, whatever order the listings were stamped in.
       seenAgentModelRows(agent, previous?.seen, success.models, source, clock)
@@ -192,6 +194,7 @@ function writeAgentModelCatalogSuccess(
     failures: AgentModelCatalogFailures
     efforts: ReturnType<typeof createAgentModelEffortDiscovery>
     now: () => number
+    persistenceTtlMs: number
     inputStampFor: (fingerprint: string) => string | undefined
     persistence: AgentModelCatalogPersistence | null
     evict: () => void
@@ -212,7 +215,7 @@ function writeAgentModelCatalogSuccess(
   )
   const entry =
     (unchanged ? state.entries.get(fingerprint) : undefined) ??
-    entryFromSuccess(fingerprint, agent, success, source)
+    entryFromSuccess(fingerprint, agent, success, source, accountKnown)
   if (!entry) {
     if (settled && source === 'discovery' && independentAgentModelCatalog(agent)) {
       state.failures.probeFailed(fingerprint, agent, new Error('agent listed no models'))
@@ -238,11 +241,22 @@ function writeAgentModelCatalogSuccess(
   const sizeBeforeEvict = state.entries.size
   state.evict()
   const evicted = state.entries.size < sizeBeforeEvict
-  // Unchanged per-turn listings need no disk write; newly observed inputStamps still persist.
+  const clock = state.now()
+  const renewedDiscovery =
+    source === 'discovery' &&
+    previous !== undefined &&
+    isPersistedAgentModelCatalogEntryFresh(entry, clock, state.persistenceTtlMs) &&
+    (!isPersistedAgentModelCatalogEntryFresh(previous, clock, state.persistenceTtlMs) ||
+      (previous.discovered !== null &&
+        entry.discovered !== null &&
+        entry.discovered.at - previous.discovered.at >= state.persistenceTtlMs / 2))
+  // Unchanged per-turn listings need no disk write; stamp, availability, and TTL renewals persist.
   if (
     previous !== entry &&
     (!previous ||
       previous.inputStamp !== entry.inputStamp ||
+      previous.unavailable !== entry.unavailable ||
+      renewedDiscovery ||
       agentModelCatalogListingKey(previous) !== agentModelCatalogListingKey(entry))
   ) {
     state.persistence?.save(() => [...state.entries.values()], evicted ? undefined : [entry])

@@ -21,8 +21,18 @@ import {
 
 const HOME = { variable: 'CODEX_HOME', path: '/account' }
 
-const models = (ids: readonly string[]): AgentModelCatalogSuccess['models'] =>
-  ids.map((id, index) => ({ id, label: id, isDefault: index === 0, efforts: [] }))
+const models = (ids: readonly string[], withEfforts = false): AgentModelCatalogSuccess['models'] =>
+  ids.map((id, index) => ({
+    id,
+    label: id,
+    isDefault: index === 0,
+    efforts: withEfforts
+      ? [
+          { value: 'low', label: 'Low' },
+          { value: 'high', label: 'High' }
+        ]
+      : []
+  }))
 
 function createTempStateDir(): Promise<string> {
   return mkdtemp(join(tmpdir(), 'orca-catalog-ttl-')).then((dir) => {
@@ -32,37 +42,40 @@ function createTempStateDir(): Promise<string> {
 }
 
 function createHarness(options: {
-  agent: 'codex' | 'antigravity'
+  agent: 'claude' | 'codex' | 'antigravity'
   now: () => number
   persistenceTtlMs?: number
   inputStamp?: () => string | undefined
   complete?: () => boolean
   listedModels?: readonly string[]
+  withEfforts?: boolean
+  configured?: AgentModelCatalogSuccess['configured']
+  unavailable?: () => AgentModelCatalogSuccess['unavailable']
 }) {
   const { agent, now, persistenceTtlMs } = options
   const store = new AgentModelCatalogStore({ now, persistenceTtlMs })
   const listed = options.listedModels ?? ['model-a', 'model-b']
+  const independent = agent === 'claude' || agent === 'codex'
   const runs: string[] = []
+  const buildSuccess = (): AgentModelCatalogSuccess => {
+    const unavailable = options.unavailable?.()
+    return {
+      origin: 'probe',
+      models: models(listed, options.withEfforts),
+      ...(independent ? { complete: options.complete ? options.complete() : true } : {}),
+      ...(options.configured ? { configured: options.configured } : {}),
+      ...(unavailable ? { unavailable } : {})
+    }
+  }
   const resolve = vi.fn<NonNullable<AgentModelCatalogProbe['resolve']>>(async (_home, cwd) => ({
     identity: { command: agent, cwd },
     ...(options.inputStamp ? { inputStamp: options.inputStamp() } : {}),
     run: async () => {
       runs.push(cwd)
-      return {
-        origin: 'probe',
-        models: models(listed),
-        ...(agent === 'codex' ? { complete: options.complete ? options.complete() : true } : {})
-      }
+      return buildSuccess()
     }
   }))
-  const probe: AgentModelCatalogProbe = Object.assign(
-    async () => ({
-      origin: 'probe' as const,
-      models: models(listed),
-      ...(agent === 'codex' ? { complete: options.complete ? options.complete() : true } : {})
-    }),
-    { resolve }
-  )
+  const probe: AgentModelCatalogProbe = Object.assign(async () => buildSuccess(), { resolve })
   const record = agentSessionRecordFixture({
     sessionId: 'chat-1',
     provider: agent,
@@ -87,10 +100,9 @@ function createHarness(options: {
   onTestFinished(() => service.stop())
   const base = agentModelCatalogFingerprint({ agent, accountHome: HOME, wslDistro: null })
   const listIn = resolveHiddenProbeCwd()
-  const fingerprint =
-    agent === 'codex'
-      ? agentModelCatalogScopeFingerprint(base, listIn, { command: agent, cwd: listIn })
-      : base
+  const fingerprint = independent
+    ? agentModelCatalogScopeFingerprint(base, listIn, { command: agent, cwd: listIn })
+    : base
   return { store, service, runs, resolve, base, fingerprint }
 }
 
@@ -324,4 +336,148 @@ it('legacy persisted row without inputStamp refreshes once, persists inputStamp,
   expect(secondRestart.store.get(fingerprint)?.inputStamp).toBe('stamp-v1')
   await secondRestart.service.prewarm()
   expect(secondRestart.runs).toHaveLength(0)
+})
+
+it('preserves configured model, effort, and declaredDefaultEffort for Claude and Codex across warm restart', async () => {
+  for (const agent of ['claude', 'codex'] as const) {
+    const dir = await createTempStateDir()
+    const clock = { now: 1_000_000 }
+
+    const first = createHarness({
+      agent,
+      now: () => clock.now,
+      inputStamp: () => `${agent}-stamp-1`,
+      withEfforts: true,
+      configured: { model: 'model-b', effort: 'high' }
+    })
+    await first.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
+    await first.service.prewarm()
+    expect(first.runs).toHaveLength(1)
+    await first.store.flushPersistence()
+
+    clock.now += 60_000
+    const second = createHarness({
+      agent,
+      now: () => clock.now,
+      inputStamp: () => `${agent}-stamp-1`,
+      withEfforts: true
+    })
+    await second.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
+    await second.service.prewarm()
+    expect(second.runs).toHaveLength(0)
+
+    const loaded = second.store.get(second.fingerprint)
+    expect(loaded?.configured).toMatchObject({ modelId: 'model-b', effort: 'high' })
+
+    const read = await second.service.read({ agent, waitForListing: true })
+    expect(read.origin).toBe('probe')
+    if (read.origin !== 'unknown') {
+      expect(read.listingNamesConfiguredModel).toBe(true)
+      const picked = read.models.find((m) => m.id === 'model-b')
+      expect(picked?.isDefault).toBe(true)
+      expect(picked?.defaultEffort).toBe('high')
+      expect(picked?.declaredDefaultEffort).toBe('high')
+      expect(read.models.find((m) => m.id === 'model-a')?.isDefault).toBe(false)
+    }
+  }
+})
+
+it('persists renewed discovery timestamp when an expired catalog refreshes with unchanged models and inputStamp', async () => {
+  const dir = await createTempStateDir()
+  const clock = { now: 1_000_000 }
+
+  const first = createHarness({
+    agent: 'codex',
+    now: () => clock.now,
+    inputStamp: () => 'stamp-v1'
+  })
+  await first.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
+  await first.service.prewarm()
+  expect(first.runs).toHaveLength(1)
+  await first.store.flushPersistence()
+
+  clock.now += AGENT_MODEL_CATALOG_PERSISTENCE_TTL_MS
+  const renewedAt = clock.now
+  const second = createHarness({
+    agent: 'codex',
+    now: () => clock.now,
+    inputStamp: () => 'stamp-v1'
+  })
+  await second.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
+  expect(second.store.shouldRefresh(second.fingerprint)).toBe(true)
+  await second.service.prewarm()
+  expect(second.runs).toHaveLength(1)
+  await second.store.flushPersistence()
+
+  clock.now += 1_000
+  const third = createHarness({
+    agent: 'codex',
+    now: () => clock.now,
+    inputStamp: () => 'stamp-v1'
+  })
+  await third.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
+  expect(third.store.get(third.fingerprint)?.fetchedAt).toBe(renewedAt)
+  expect(third.store.shouldRefresh(third.fingerprint)).toBe(false)
+  await third.service.prewarm()
+  expect(third.runs).toHaveLength(0)
+})
+
+it('signed-out catalogs with complete model lists are not treated as verified after restart and recheck sign-in state', async () => {
+  const dir = await createTempStateDir()
+  const clock = { now: 1_000_000 }
+  let signedOut = true
+
+  const first = createHarness({
+    agent: 'codex',
+    now: () => clock.now,
+    inputStamp: () => 'stamp-v1',
+    unavailable: () => (signedOut ? { reason: 'notSignedIn', account: 'system' } : undefined)
+  })
+  await first.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
+  await first.service.prewarm()
+  expect(first.runs).toHaveLength(1)
+  expect(first.store.get(first.fingerprint)?.unavailable).toBe(true)
+  await first.store.flushPersistence()
+
+  clock.now += 1_000
+  const second = createHarness({
+    agent: 'codex',
+    now: () => clock.now,
+    inputStamp: () => 'stamp-v1',
+    unavailable: () => (signedOut ? { reason: 'notSignedIn', account: 'system' } : undefined)
+  })
+  await second.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
+  const loaded = second.store.get(second.fingerprint)
+  expect(loaded?.unavailable).toBe(true)
+  expect(second.store.verified(loaded!)).toBe(false)
+  expect(second.store.shouldRefresh(second.fingerprint)).toBe(true)
+  expect(second.store.probeDue(second.fingerprint)).toBe(true)
+
+  const verifiedOnlyBeforeProbe = await second.service.read({
+    agent: 'codex',
+    savedOnly: true,
+    verifiedOnly: true
+  })
+  expect(verifiedOnlyBeforeProbe.origin).toBe('unknown')
+
+  signedOut = false
+  await second.service.prewarm()
+  expect(second.runs).toHaveLength(1)
+  const recovered = second.store.get(second.fingerprint)!
+  expect(recovered.unavailable).toBeUndefined()
+  expect(second.store.verified(recovered)).toBe(true)
+  await second.store.flushPersistence()
+
+  clock.now += 1_000
+  const third = createHarness({
+    agent: 'codex',
+    now: () => clock.now,
+    inputStamp: () => 'stamp-v1'
+  })
+  await third.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
+  expect(third.store.get(third.fingerprint)?.unavailable).toBeUndefined()
+  expect(third.store.shouldRefresh(third.fingerprint)).toBe(false)
+  expect(third.store.verified(third.store.get(third.fingerprint)!)).toBe(true)
+  await third.service.prewarm()
+  expect(third.runs).toHaveLength(0)
 })

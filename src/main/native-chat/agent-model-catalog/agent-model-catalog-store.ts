@@ -237,6 +237,7 @@ export class AgentModelCatalogStore {
     failures: this.failures,
     efforts: this.efforts,
     now: this.now,
+    persistenceTtlMs: this.persistenceTtlMs,
     inputStampFor: (fingerprint: string) => this.inputs.stampFor(fingerprint),
     hydrateStamp: (fingerprint: string, stamp: string) =>
       this.inputs.hydrateStamp(fingerprint, stamp),
@@ -303,6 +304,7 @@ export class AgentModelCatalogStore {
   verified(entry: AgentModelCatalogEntry): boolean {
     return (
       !this.isStale(entry) &&
+      !entry.unavailable &&
       (!independentAgentModelCatalog(entry.agent) || entry.discovered?.complete === true) &&
       !this.hasActiveFailure(entry.fingerprint) &&
       !this.failure(entry.fingerprint)?.unavailable
