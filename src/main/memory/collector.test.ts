@@ -1,6 +1,7 @@
 import { basename } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ProcessResult, ProcessSpec } from '@orca/process-host/process-spec'
+import type { AppProcessMetric } from '../../shared/app-lifecycle/app-environment'
 
 const tabPid = process.pid + 1
 const gpuPid = process.pid + 2
@@ -14,6 +15,7 @@ let psTimeout: ReturnType<typeof Promise.withResolvers<void>> | undefined
 let ps: string
 let footprints: string
 let helperBadExit: boolean
+let appMetrics: AppProcessMetric[]
 
 vi.mock(import('node:fs/promises'), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -26,12 +28,7 @@ vi.mock(import('node:os'), async (importOriginal) => {
 vi.mock('../../shared/app-lifecycle/app-environment', () => ({
   hasAppEnvironment: () => false,
   getAppEnvironment: () => ({
-    getAppMetrics: () => [
-      { pid: process.pid, type: 'Browser', memory: { workingSetSize: 900 } },
-      { pid: tabPid, type: 'Tab', memory: { workingSetSize: 800 } },
-      { pid: tabPid, type: 'Tab', memory: { workingSetSize: 800 } },
-      { pid: gpuPid, type: 'GPU', memory: { workingSetSize: 700 } }
-    ]
+    getAppMetrics: () => appMetrics
   })
 }))
 vi.mock('@orca/process-host', () => ({
@@ -58,6 +55,12 @@ beforeEach(() => {
   exitListeners = process.listeners('exit')
   psTimeout = undefined
   helperBadExit = false
+  appMetrics = [
+    { pid: process.pid, type: 'Browser', memory: { workingSetSize: 900 } },
+    { pid: tabPid, type: 'Tab', memory: { workingSetSize: 800 } },
+    { pid: tabPid, type: 'Tab', memory: { workingSetSize: 800 } },
+    { pid: gpuPid, type: 'GPU', memory: { workingSetSize: 700 } }
+  ]
   ps = `${process.pid} 1 2 900\n${tabPid} ${process.pid} 1 800\n${gpuPid} ${process.pid} 1 700\n`
   footprints = `${process.pid} ${5 * MB}\n${tabPid} ${4 * MB}\n${gpuPid} ${3 * MB}\n`
 })
@@ -72,11 +75,18 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('uses footprint bytes, including a measured daemon, when ps times out', async () => {
+it('preserves measured app and daemon footprint without reporting unknown trees when ps times out', async () => {
   const { collectMemorySnapshot } = await import('./collector')
+  const { registerPty } = await import('./pty-registry')
+  const { noteAgentProcessChat, registerAgentProcess } = await import('./agent-process-registry')
   const { setConnectedLocalDaemonPidReader } = await import('./local-daemon-pid')
+  const shellPid = process.pid + 6
+  const agentPid = process.pid + 7
   setConnectedLocalDaemonPidReader(() => daemonPid)
-  footprints += `${daemonPid} ${MB}\n`
+  registerPty({ ptyId: 'shell', pid: shellPid, worktreeId: null, sessionId: null, paneKey: null })
+  registerAgentProcess(agentPid)
+  noteAgentProcessChat(agentPid, 'agent-chat')
+  footprints += `${daemonPid} ${MB}\n${shellPid} ${MB}\n${agentPid} ${MB}\n`
   psTimeout = Promise.withResolvers<void>()
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   const pending = collectMemorySnapshot(store)
@@ -86,22 +96,39 @@ it('uses footprint bytes, including a measured daemon, when ps times out', async
   expect(snapshot.processMemoryMetric).toBe('footprint')
   expect(snapshot.app.memory).toBe(13_631_488)
   expect(snapshot.app.other.cpu).toBe(0)
+  expect(snapshot.worktrees).toEqual([])
+  expect(snapshot.agentProcesses).toBeUndefined()
 })
 
-it('keeps daemon CPU when its footprint is absent and omits an unmeasured PID', async () => {
+it('uses RSS for the whole snapshot when the accounted daemon has no footprint', async () => {
   const { collectMemorySnapshot } = await import('./collector')
   const { setConnectedLocalDaemonPidReader } = await import('./local-daemon-pid')
   setConnectedLocalDaemonPidReader(() => daemonPid)
   ps += `${daemonPid} 1 7 61440\n`
-  footprints = `${process.pid} ${5 * MB}\n${gpuPid} ${3 * MB}\n`
   const snapshot = await collectMemorySnapshot(store)
-  expect(snapshot.app.memory).toBe(8_388_608)
-  expect(snapshot.app.renderer.memory).toBe(0)
-  expect(snapshot.app.other).toEqual({ cpu: 7, memory: 3_145_728 })
+  expect(snapshot.processMemoryMetric).toBe('rss')
+  expect(snapshot.app.memory).toBe(65_372_160)
+  expect(snapshot.app.other).toEqual({ cpu: 7, memory: 63_631_360 })
 
   setConnectedLocalDaemonPidReader(() => absentPid)
   const next = await collectMemorySnapshot(store)
-  expect(next.app.other).toEqual({ cpu: 0, memory: 3_145_728 })
+  expect(next.app.other).toEqual({ cpu: 0, memory: 716_800 })
+})
+
+it('uses RSS after a renderer starts after capture and accepts a measured zero beforehand', async () => {
+  const { collectMemorySnapshot } = await import('./collector')
+  const latePid = process.pid + 8
+  footprints = `${process.pid} ${5 * MB}\n${tabPid} 0\n${gpuPid} ${3 * MB}\n`
+  const covered = await collectMemorySnapshot(store)
+  expect(covered.processMemoryMetric).toBe('footprint')
+  expect(covered.app.renderer.memory).toBe(0)
+
+  appMetrics.push({ pid: latePid, type: 'Tab', memory: { workingSetSize: 360_000 } })
+  ps += `${latePid} ${process.pid} 3 307200\n`
+  const snapshot = await collectMemorySnapshot(store)
+  expect(snapshot.processMemoryMetric).toBe('rss')
+  expect(snapshot.app.renderer.memory).toBe(315_392_000)
+  expect(snapshot.app.memory).toBe(317_030_400)
 })
 
 it('excludes a disconnected daemon from macOS resources while preserving known identity and other platforms', async () => {
@@ -177,10 +204,18 @@ it('uses RSS across Resources, the server ceiling and crash reports when a late 
   expect(measured.processMemoryMetric).toBe('footprint')
   expect(measured.totalMemory).toBe(12_582_912)
 
+  registerPty({
+    ptyId: 'unsampled',
+    pid: process.pid + 9,
+    worktreeId: null,
+    sessionId: null,
+    paneKey: null
+  })
   ps += `${childPid} ${shellPid} 0 204800 codex\n`
   const fallback = await collectMemorySnapshot(store)
   expect(fallback.processMemoryMetric).toBe('rss')
   expect(fallback.app.memory).toBe(2_457_600)
+  expect(fallback.worktrees[0]?.sessions).toHaveLength(1)
   expect(fallback.worktrees[0]?.sessions[0]?.memory).toBe(210_763_776)
   expect(fallback.totalMemory).toBe(213_221_376)
 

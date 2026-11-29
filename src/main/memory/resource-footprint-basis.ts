@@ -1,25 +1,29 @@
 import { isFootprintSampleFresh, type FootprintSample } from './darwin-process-footprint'
-import { hasProcessFootprintCoverage, type ProcRow } from './process-index'
 
 const BASIS_RECOVERY_MS = 30_000
 let footprintBasis = true
 let firstHealthyCapture: number | undefined
 
-type ProcessTree = { rows: readonly ProcRow[] }
+function coversAccountedPids(
+  footprints: ReadonlyMap<number, number>,
+  pids: ReadonlySet<number>
+): boolean {
+  for (const pid of pids) {
+    if (!footprints.has(pid)) {
+      return false
+    }
+  }
+  return true
+}
 
 export function selectResourceFootprints(
   sample: FootprintSample | null,
-  terminals: readonly ProcessTree[],
-  agents: readonly ProcessTree[]
+  accountedPids: ReadonlySet<number>
 ): ReadonlyMap<number, number> | undefined {
-  const footprints = sample?.footprints
-  const missing = ({ rows }: ProcessTree): boolean =>
-    !footprints || !hasProcessFootprintCoverage(rows, footprints)
   if (
     !sample ||
-    terminals.some(missing) ||
-    agents.some(missing) ||
-    !isFootprintSampleFresh(sample)
+    !isFootprintSampleFresh(sample) ||
+    !coversAccountedPids(sample.footprints, accountedPids)
   ) {
     footprintBasis = false
     firstHealthyCapture = undefined
@@ -30,5 +34,5 @@ export function selectResourceFootprints(
     firstHealthyCapture ??= sample.capturedAtMono
     footprintBasis = sample.capturedAtMono - firstHealthyCapture >= BASIS_RECOVERY_MS
   }
-  return footprintBasis ? footprints : undefined
+  return footprintBasis ? sample.footprints : undefined
 }

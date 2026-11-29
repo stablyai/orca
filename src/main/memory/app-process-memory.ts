@@ -29,9 +29,12 @@ export function accountAppProcesses({
     const bucket =
       type === 'browser' ? main : type === 'renderer' || type === 'tab' ? renderer : other
     bucket.cpu += clampMemoryMetric(proc.cpu?.percentCPUUsage)
-    bucket.memory +=
-      memoryOf(proc.pid) ??
-      (allowElectronFallback ? clampMemoryMetric(proc.memory?.workingSetSize) * 1024 : 0)
+    const memory = memoryOf(proc.pid)
+    if (memory !== undefined) {
+      bucket.memory += memory
+    } else if (allowElectronFallback) {
+      bucket.memory += clampMemoryMetric(proc.memory?.workingSetSize) * 1024
+    }
     bucket.privateMemory += clampMemoryMetric(psRowOf(proc.pid)?.privateMemory)
   }
 
@@ -39,7 +42,9 @@ export function accountAppProcesses({
     const row = psRowOf(daemonPid)
     const memory = memoryOf(daemonPid)
     other.cpu += row?.cpu ?? 0
-    other.memory += memory ?? 0
+    if (memory !== undefined) {
+      other.memory += memory
+    }
     other.privateMemory += clampMemoryMetric(row?.privateMemory)
   }
   const total = {

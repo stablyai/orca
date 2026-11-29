@@ -105,7 +105,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   ])
   const { hasPrivateMemory, footprintSample } = processIndex
   const platform = os.platform()
-  const daemonPid = resolveAccountedDaemonPid(platform)
+  const candidateDaemonPid = resolveAccountedDaemonPid(platform)
   const metrics = new Map<number, AppProcessMetric>()
   for (const metric of getAppEnvironment().getAppMetrics()) {
     if (!metrics.has(metric.pid)) {
@@ -113,20 +113,33 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     }
   }
   const claimed = new Set(metrics.keys())
-  if (
-    daemonPid !== null &&
-    (processIndex.byPid.has(daemonPid) || footprintSample?.footprints.has(daemonPid))
-  ) {
+  const daemonPid =
+    candidateDaemonPid !== null &&
+    (processIndex.byPid.has(candidateDaemonPid) ||
+      footprintSample?.footprints.has(candidateDaemonPid))
+      ? candidateDaemonPid
+      : null
+  if (daemonPid !== null) {
     claimed.add(daemonPid)
   }
-  const ptyTrees = claimPtyProcessTrees(processIndex, listRegisteredPtys(), claimed)
-  const agentTrees = listAgentProcessRoots(agentMark).map((root) => ({
-    ...root,
-    // An agent's tree outlives its starting process, so a reused parent PID is ruled out by start order.
-    rows: claimProcessTree(processIndex, root.pid, claimed, true)
-  }))
+  // A footprint capture has no parent links to attribute terminals or agents without ps.
+  const canAttributeTrees = platform !== 'darwin' || processIndex.byPid.size > 0
+  const observedTree = (pid: number | null, rows: readonly ProcRow[]): boolean =>
+    platform !== 'darwin' || rows.length > 0 || (pid !== null && processIndex.byPid.has(pid))
+  const ptyTrees = canAttributeTrees
+    ? claimPtyProcessTrees(processIndex, listRegisteredPtys(), claimed).filter(({ pty, rows }) =>
+        observedTree(pty.pid, rows)
+      )
+    : []
+  const agentTrees = (canAttributeTrees ? listAgentProcessRoots(agentMark) : [])
+    .map((root) => ({
+      ...root,
+      // An agent's tree outlives its starting process, so a reused parent PID is ruled out by start order.
+      rows: claimProcessTree(processIndex, root.pid, claimed, true)
+    }))
+    .filter(({ pid, rows }) => observedTree(pid, rows))
 
-  const footprints = selectResourceFootprints(footprintSample, ptyTrees, agentTrees)
+  const footprints = selectResourceFootprints(footprintSample, claimed)
   const memoryMetric = footprints ? 'footprint' : processIndex.residentMemoryMetric
   const rowMemory = (row: ProcRow): number => readProcessRowMemory(row, footprints)
   const app = accountAppProcesses({
