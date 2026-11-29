@@ -2,8 +2,10 @@ import { AgentModelCatalogInputs } from './agent-model-catalog-inputs'
 import { createAgentModelEffortDiscovery } from './agent-model-catalog-effort-discovery'
 import { createAgentModelCatalogFences } from './agent-model-catalog-fences'
 import {
+  AGENT_MODEL_CATALOG_PERSISTENCE_TTL_MS,
   evictAgentModelCatalogEntries,
-  createAgentModelCatalogEntryFactory,
+  hydratePersistedAgentModelCatalogEntries,
+  recordAgentModelCatalogConfiguredDefault,
   createAgentModelCatalogSuccessWriter,
   retireAgentModelCatalogObservations,
   agentModelCatalogLaunchAgents,
@@ -12,13 +14,11 @@ import {
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 export type { AgentModelCatalogProbe } from './agent-model-catalog-discovery'
 import type { AgentModelCatalogPersistence } from './agent-model-catalog-persistence'
-import {
-  agentModelCatalogListingKey,
-  entryWithConfiguredDefault,
-  type AgentModelCatalogConfiguredChoice,
-  type AgentModelCatalogEntry,
-  type AgentModelCatalogSource,
-  type AgentModelCatalogSuccess
+import type {
+  AgentModelCatalogConfiguredChoice,
+  AgentModelCatalogEntry,
+  AgentModelCatalogSource,
+  AgentModelCatalogSuccess
 } from './agent-model-catalog-entry'
 
 export type {
@@ -39,7 +39,11 @@ import {
   AgentModelCatalogListingWaiters
 } from './agent-model-catalog-listing-waiters'
 
-export { AGENT_MODEL_CATALOG_FAILURE_TTL_MS, AGENT_MODEL_CATALOG_PICKER_WAIT_MS }
+export {
+  AGENT_MODEL_CATALOG_FAILURE_TTL_MS,
+  AGENT_MODEL_CATALOG_PERSISTENCE_TTL_MS,
+  AGENT_MODEL_CATALOG_PICKER_WAIT_MS
+}
 export type { AgentModelCatalogFailure }
 
 export const AGENT_MODEL_CATALOG_MAX_ENTRIES = 256
@@ -72,9 +76,11 @@ export class AgentModelCatalogStore {
   private persistence: AgentModelCatalogPersistence | null = null
   readonly efforts: ReturnType<typeof createAgentModelEffortDiscovery>
   private readonly now: () => number
+  private readonly persistenceTtlMs: number
 
-  constructor(options?: { now?: () => number }) {
+  constructor(options?: { now?: () => number; persistenceTtlMs?: number }) {
     this.now = options?.now ?? Date.now
+    this.persistenceTtlMs = options?.persistenceTtlMs ?? AGENT_MODEL_CATALOG_PERSISTENCE_TTL_MS
     this.failures = new AgentModelCatalogFailures(this.now)
     this.inputs = new AgentModelCatalogInputs({
       entries: this.entries,
@@ -100,13 +106,11 @@ export class AgentModelCatalogStore {
   /** In-process listings take precedence over hydrated entries. */
   async attachPersistence(persistence: AgentModelCatalogPersistence): Promise<void> {
     this.persistence = persistence
-    for (const entry of await persistence.load()) {
-      if (!this.entries.has(entry.fingerprint)) {
-        this.entries.set(entry.fingerprint, entry)
-        this.dueEntries.add(entry.fingerprint)
-      }
-    }
-    this.evictOverCap()
+    hydratePersistedAgentModelCatalogEntries(
+      this.lifetimeState(),
+      await persistence.load(),
+      this.persistenceTtlMs
+    )
   }
 
   flushPersistence(): Promise<void> {
@@ -226,11 +230,20 @@ export class AgentModelCatalogStore {
     return entry
   }
 
-  private readonly entryFromSuccess = createAgentModelCatalogEntryFactory(
-    this.entries,
-    this.retiredObservations,
-    () => this.now()
-  )
+  private readonly lifetimeState = () => ({
+    entries: this.entries,
+    retiredObservations: this.retiredObservations,
+    dueEntries: this.dueEntries,
+    failures: this.failures,
+    efforts: this.efforts,
+    now: this.now,
+    inputStampFor: (fingerprint: string) => this.inputs.stampFor(fingerprint),
+    hydrateStamp: (fingerprint: string, stamp: string) =>
+      this.inputs.hydrateStamp(fingerprint, stamp),
+    persistence: this.persistence,
+    evict: () => this.evictOverCap(),
+    notify: (fingerprint: string) => this.listingWaiters.notify(fingerprint)
+  })
 
   /** Learn defaults only for existing catalogs; null clears facts the next chat no longer resolves. */
   recordConfiguredDefault(
@@ -238,28 +251,10 @@ export class AgentModelCatalogStore {
     choice: AgentModelCatalogConfiguredChoice | null,
     source?: AgentModelCatalogEntry['live']
   ): void {
-    const previous = this.entries.get(fingerprint)
-    const entry = previous && entryWithConfiguredDefault(previous, choice, this.now(), source)
-    if (!previous || !entry) {
-      return
-    }
-    this.entries.set(fingerprint, entry)
-    if (agentModelCatalogListingKey(previous) !== agentModelCatalogListingKey(entry)) {
-      this.persistence?.save(() => [...this.entries.values()], [entry])
-    }
-    this.listingWaiters.notify(fingerprint)
+    recordAgentModelCatalogConfiguredDefault(this.lifetimeState(), fingerprint, choice, source)
   }
 
-  private readonly writeSuccess = createAgentModelCatalogSuccessWriter(() => ({
-    entries: this.entries,
-    retiredObservations: this.retiredObservations,
-    dueEntries: this.dueEntries,
-    failures: this.failures,
-    efforts: this.efforts,
-    entryFromSuccess: this.entryFromSuccess,
-    persistence: this.persistence,
-    evict: () => this.evictOverCap()
-  }))
+  private readonly writeSuccess = createAgentModelCatalogSuccessWriter(this.lifetimeState)
 
   refresh(
     fingerprint: string,

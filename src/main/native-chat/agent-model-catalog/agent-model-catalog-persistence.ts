@@ -142,6 +142,7 @@ function parseEntry(
   if (!row || !isStructuredAgentId(row.agent) || typeof row.fingerprint !== 'string') {
     return null
   }
+  const inputStamp = typeof row.inputStamp === 'string' ? row.inputStamp : undefined
   const entry =
     row.agent === 'claude' || row.agent === 'codex'
       ? agentModelCatalogEntry(
@@ -149,7 +150,8 @@ function parseEntry(
           row.fingerprint,
           parseListing(row.discovered, pool) ?? parseListing(row.live, pool),
           null,
-          null
+          null,
+          inputStamp
         )
       : (() => {
           const configured = asRecord(row.configured)
@@ -170,7 +172,8 @@ function parseEntry(
                   ...(configuredEffort ? { effort: configuredEffort } : {}),
                   at: configured.at
                 }
-              : null
+              : null,
+            inputStamp
           )
         })()
   return entry ? { ...entry, models: pool.internModelList(entry.models) } : null
@@ -183,7 +186,8 @@ function persistedEntry(entry: AgentModelCatalogEntry): unknown {
     fingerprint: entry.fingerprint,
     discovered: serializedAgentModelCatalogListing(entry.discovered),
     live: serializedAgentModelCatalogListing(entry.live),
-    ...(entry.configured ? { configured: entry.configured } : {})
+    ...(entry.configured ? { configured: entry.configured } : {}),
+    ...(entry.inputStamp !== undefined ? { inputStamp: entry.inputStamp } : {})
   }
 }
 

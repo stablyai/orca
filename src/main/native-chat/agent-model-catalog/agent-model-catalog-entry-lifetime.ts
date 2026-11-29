@@ -9,10 +9,14 @@ import type { createAgentModelEffortDiscovery } from './agent-model-catalog-effo
 import {
   agentModelCatalogEntryWithSuccess,
   agentModelCatalogListingKey,
+  entryWithConfiguredDefault,
+  type AgentModelCatalogConfiguredChoice,
   type AgentModelCatalogEntry,
   type AgentModelCatalogSuccess,
   type AgentModelCatalogSource
 } from './agent-model-catalog-entry'
+
+export const AGENT_MODEL_CATALOG_PERSISTENCE_TTL_MS = 6 * 60 * 60_000
 
 export function agentModelCatalogEntryIsStale(
   entry: AgentModelCatalogEntry,
@@ -20,6 +24,58 @@ export function agentModelCatalogEntryIsStale(
   now: number
 ): boolean {
   return due || !entry.discovered || now >= (entry.seen?.relistAfter ?? Infinity)
+}
+
+export function isPersistedAgentModelCatalogEntryFresh(
+  entry: AgentModelCatalogEntry,
+  now: number,
+  ttlMs: number = AGENT_MODEL_CATALOG_PERSISTENCE_TTL_MS
+): boolean {
+  const { discovered } = entry
+  if (!discovered || discovered.models.length === 0) {
+    return false
+  }
+  if (
+    independentAgentModelCatalog(entry.agent)
+      ? discovered.complete !== true
+      : discovered.complete === false
+  ) {
+    return false
+  }
+  const at = Math.min(entry.fetchedAt, discovered.at)
+  return Number.isFinite(at) && now - at < ttlMs
+}
+
+export function hydratePersistedAgentModelCatalogEntries(
+  state: {
+    entries: Map<string, AgentModelCatalogEntry>
+    dueEntries: Set<string>
+    hydrateStamp: (fingerprint: string, stamp: string) => void
+    evict: () => void
+    now: () => number
+  },
+  loaded: readonly AgentModelCatalogEntry[],
+  persistenceTtlMs: number
+): void {
+  const hydratedStamps: [string, string][] = []
+  const clock = state.now()
+  for (const entry of loaded) {
+    if (!state.entries.has(entry.fingerprint)) {
+      state.entries.set(entry.fingerprint, entry)
+      if (!isPersistedAgentModelCatalogEntryFresh(entry, clock, persistenceTtlMs)) {
+        state.dueEntries.add(entry.fingerprint)
+      }
+      if (entry.inputStamp !== undefined) {
+        hydratedStamps.push([entry.fingerprint, entry.inputStamp])
+      }
+    }
+  }
+  state.evict()
+  for (const [fingerprint, stamp] of hydratedStamps) {
+    if (state.entries.has(fingerprint)) {
+      state.hydrateStamp(fingerprint, stamp)
+    }
+  }
 }
 
 export function recordAgentModelCatalogPartialAttempt(
@@ -100,7 +156,8 @@ export function agentModelCatalogLaunchAgents(
 export function createAgentModelCatalogEntryFactory(
   entries: ReadonlyMap<string, AgentModelCatalogEntry>,
   retiredObservations: ReadonlySet<string>,
-  now: () => number
+  now: () => number,
+  inputStampFor?: (fingerprint: string) => string | undefined
 ) {
   return (
     fingerprint: string,
@@ -113,7 +170,14 @@ export function createAgentModelCatalogEntryFactory(
     const clock = now()
     const at = Math.max(clock, seenRowsTiebreak(agent, previous))
     return withSeenRows(
-      agentModelCatalogEntryWithSuccess(previous, { agent, fingerprint }, success, source, at),
+      agentModelCatalogEntryWithSuccess(
+        previous,
+        { agent, fingerprint },
+        success,
+        source,
+        at,
+        source === 'discovery' ? inputStampFor?.(fingerprint) : undefined
+      ),
       // The retry is 5 minutes of the clock, whatever order the listings were stamped in.
       seenAgentModelRows(agent, previous?.seen, success.models, source, clock)
     )
@@ -127,7 +191,8 @@ function writeAgentModelCatalogSuccess(
     dueEntries: Set<string>
     failures: AgentModelCatalogFailures
     efforts: ReturnType<typeof createAgentModelEffortDiscovery>
-    entryFromSuccess: ReturnType<typeof createAgentModelCatalogEntryFactory>
+    now: () => number
+    inputStampFor: (fingerprint: string) => string | undefined
     persistence: AgentModelCatalogPersistence | null
     evict: () => void
   },
@@ -139,9 +204,15 @@ function writeAgentModelCatalogSuccess(
   accountKnown = settled,
   unchanged = false
 ): AgentModelCatalogEntry | null {
+  const entryFromSuccess = createAgentModelCatalogEntryFactory(
+    state.entries,
+    state.retiredObservations,
+    state.now,
+    state.inputStampFor
+  )
   const entry =
     (unchanged ? state.entries.get(fingerprint) : undefined) ??
-    state.entryFromSuccess(fingerprint, agent, success, source)
+    entryFromSuccess(fingerprint, agent, success, source)
   if (!entry) {
     if (settled && source === 'discovery' && independentAgentModelCatalog(agent)) {
       state.failures.probeFailed(fingerprint, agent, new Error('agent listed no models'))
@@ -167,14 +238,39 @@ function writeAgentModelCatalogSuccess(
   const sizeBeforeEvict = state.entries.size
   state.evict()
   const evicted = state.entries.size < sizeBeforeEvict
-  // Unchanged per-turn listings need no disk write.
+  // Unchanged per-turn listings need no disk write; newly observed inputStamps still persist.
   if (
     previous !== entry &&
-    (!previous || agentModelCatalogListingKey(previous) !== agentModelCatalogListingKey(entry))
+    (!previous ||
+      previous.inputStamp !== entry.inputStamp ||
+      agentModelCatalogListingKey(previous) !== agentModelCatalogListingKey(entry))
   ) {
     state.persistence?.save(() => [...state.entries.values()], evicted ? undefined : [entry])
   }
   return entry
+}
+
+export function recordAgentModelCatalogConfiguredDefault(
+  state: {
+    entries: Map<string, AgentModelCatalogEntry>
+    persistence: AgentModelCatalogPersistence | null
+    notify: (fingerprint: string) => void
+    now: () => number
+  },
+  fingerprint: string,
+  choice: AgentModelCatalogConfiguredChoice | null,
+  source?: AgentModelCatalogEntry['live']
+): void {
+  const previous = state.entries.get(fingerprint)
+  const entry = previous && entryWithConfiguredDefault(previous, choice, state.now(), source)
+  if (!previous || !entry) {
+    return
+  }
+  state.entries.set(fingerprint, entry)
+  if (agentModelCatalogListingKey(previous) !== agentModelCatalogListingKey(entry)) {
+    state.persistence?.save(() => [...state.entries.values()], [entry])
+  }
+  state.notify(fingerprint)
 }
 
 export function createAgentModelCatalogSuccessWriter(

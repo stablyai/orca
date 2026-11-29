@@ -2,7 +2,13 @@ import {
   configuredDeclarationModels,
   mergedAgentModelCatalogModels
 } from './agent-model-catalog-models'
-import { configuredCatalogChoice } from './agent-model-catalog-configured-row'
+import {
+  configuredCatalogChoice,
+  configuredDefaultFacts,
+  type AgentModelCatalogConfiguredChoice,
+  type AgentModelCatalogConfiguredDefault
+} from './agent-model-catalog-configured-row'
+export type { AgentModelCatalogConfiguredChoice, AgentModelCatalogConfiguredDefault }
 import { withSeenRows, type SeenAgentModelRows } from './agent-model-catalog-seen-rows'
 import * as modelCatalogOwnership from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { fillUnknownModelEfforts } from '../../../shared/agent-session/options/model-catalog/agent-session-model-efforts'
@@ -46,21 +52,6 @@ export type AgentModelCatalogLiveListing = {
   launchOnlyModelId?: string
   /** null invalidates a stale default; absent means the session cannot resolve one. */
   configuredDefault?: AgentModelCatalogConfiguredChoice | null
-}
-
-/** null effort means config sets none; absent means a session pick obscured config. */
-export type AgentModelCatalogConfiguredChoice = {
-  modelId: string
-  sameModelIds?: string[]
-  effort?: string | null
-}
-
-/** CLI-resolved account default from a workspace without project overrides. */
-export type AgentModelCatalogConfiguredDefault = {
-  modelId: string
-  sameModelIds?: string[]
-  effort?: string
-  at: number
 }
 
 /** Report defaults only for config-resolved launches; undefined is unknown, null is unlisted. */
@@ -116,6 +107,8 @@ export type AgentModelCatalogEntry = {
   fastModeSupport?: AgentSessionFastModeSupport
   origin: 'live-session' | 'probe'
   fetchedAt: number
+  /** Launch/config stamp observed when this entry's discovery ran. */
+  inputStamp?: string
   /** In memory only: rows listed in this process that the listings may lack. */
   seen?: SeenAgentModelRows
 }
@@ -143,7 +136,8 @@ export function agentModelCatalogEntry(
   fingerprint: string,
   discovered: AgentModelCatalogListing | null,
   live: AgentModelCatalogListing | null,
-  configured: AgentModelCatalogConfiguredDefault | null
+  configured: AgentModelCatalogConfiguredDefault | null,
+  inputStamp?: string
 ): AgentModelCatalogEntry | null {
   const newer = live && (!discovered || live.at >= discovered.at) ? live : discovered
   if (!newer) {
@@ -169,11 +163,27 @@ export function agentModelCatalogEntry(
     ),
     ...(fastModeSupport ? { fastModeSupport } : {}),
     origin: newer.origin,
-    fetchedAt: newer.at
+    fetchedAt: newer.at,
+    ...(inputStamp !== undefined ? { inputStamp } : {})
   }
 }
 
 export function agentModelCatalogEntryWithSuccess(
+  previous: AgentModelCatalogEntry | undefined,
+  identity: { agent: string; fingerprint: string },
+  success: AgentModelCatalogSuccess,
+  source: AgentModelCatalogSource,
+  at: number,
+  inputStamp?: string
+): AgentModelCatalogEntry | null {
+  const stamp = source === 'discovery' ? (inputStamp ?? previous?.inputStamp) : previous?.inputStamp
+  const entry = buildEntryWithSuccess(previous, identity, success, source, at)
+  return entry && stamp !== undefined && entry !== previous
+    ? { ...entry, inputStamp: stamp }
+    : entry
+}
+
+function buildEntryWithSuccess(
   previous: AgentModelCatalogEntry | undefined,
   identity: { agent: string; fingerprint: string },
   success: AgentModelCatalogSuccess,
@@ -249,27 +259,6 @@ export function agentModelCatalogEntryWithSuccess(
     : agentModelCatalogEntry(agent, fingerprint, previous?.discovered ?? null, listing, configured)
 }
 
-/** Preserve effort for the same model when a session pick obscures its configured value. */
-function configuredDefaultFacts(
-  choice: AgentModelCatalogConfiguredChoice | null,
-  previous: AgentModelCatalogConfiguredDefault | null = null
-): Omit<AgentModelCatalogConfiguredDefault, 'at'> | null {
-  if (!choice) {
-    return null
-  }
-  const effort =
-    choice.effort === undefined
-      ? previous?.modelId === choice.modelId
-        ? previous.effort
-        : undefined
-      : (choice.effort ?? undefined)
-  return {
-    modelId: choice.modelId,
-    ...(choice.sameModelIds?.length ? { sameModelIds: [...choice.sameModelIds] } : {}),
-    ...(effort ? { effort } : {})
-  }
-}
-
 export function entryWithConfiguredDefault(
   entry: AgentModelCatalogEntry,
   choice: AgentModelCatalogConfiguredChoice | null,
@@ -293,7 +282,8 @@ export function entryWithConfiguredDefault(
     fingerprint,
     discovered,
     live && models && models !== live.models ? { ...live, models } : live,
-    samePolicy ? entry.configured : next && { ...next, at }
+    samePolicy ? entry.configured : next && { ...next, at },
+    entry.inputStamp
   )
   return withSeenRows(rebuilt, entry.seen)
 }

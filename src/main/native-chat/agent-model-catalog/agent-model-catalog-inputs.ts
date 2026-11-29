@@ -20,15 +20,24 @@ export class AgentModelCatalogInputs {
     }
   ) {}
 
-  observeInputs(fingerprint: string, stamp: string): void {
-    const previous = this.inputStamps.get(fingerprint)
+  stampFor(fingerprint: string): string | undefined {
+    return this.inputStamps.get(fingerprint)
+  }
+
+  /** Hydrate a persisted stamp without triggering scope expiration on startup. */
+  hydrateStamp(fingerprint: string, stamp: string): void {
     this.inputStamps.delete(fingerprint)
     this.inputStamps.set(fingerprint, stamp)
-    if (previous !== stamp && (previous !== undefined || this.state.entries.has(fingerprint))) {
-      this.expireScope(fingerprint)
-    }
     if (this.inputStamps.size > this.state.cap) {
       this.inputStamps.delete(this.inputStamps.keys().next().value!)
+    }
+  }
+
+  observeInputs(fingerprint: string, stamp: string): void {
+    const previous = this.inputStamps.get(fingerprint)
+    this.hydrateStamp(fingerprint, stamp)
+    if (previous !== stamp && (previous !== undefined || this.state.entries.has(fingerprint))) {
+      this.expireScope(fingerprint)
     }
   }
 
@@ -66,8 +75,15 @@ export class AgentModelCatalogInputs {
     for (const fingerprint of fingerprints) {
       const entry = this.state.entries.get(fingerprint)
       if (entry) {
-        const { agent, discovered, live, configured } = entry
-        const unseen = agentModelCatalogEntry(agent, fingerprint, discovered, live, configured)
+        const { agent, discovered, live, configured, inputStamp } = entry
+        const unseen = agentModelCatalogEntry(
+          agent,
+          fingerprint,
+          discovered,
+          live,
+          configured,
+          inputStamp
+        )
         if (unseen) {
           this.state.entries.set(fingerprint, unseen)
         }
