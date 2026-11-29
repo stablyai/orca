@@ -112,23 +112,25 @@ describe('WorkspaceSleepCoordinator admission', () => {
     vi.restoreAllMocks()
   })
 
-  const routes: [string, string, 'stop' | 'terminal.sleep', 'own'?][] = [
-    ['an explicit local workspace', A, 'stop'],
-    ['a paired environment workspace', ENV, 'terminal.sleep'],
-    ['a workspace found by lookup', LOOKED_UP, 'stop'],
-    ['a phone sleep answered on acceptance', A, 'stop', 'own']
-  ]
+  type Coordinator = Awaited<ReturnType<typeof coordinator>>['sleeps']
+  const sleepBatch = (sleeps: Coordinator, worktreeId: string) =>
+    sleeps.sleep({ targets: [target(worktreeId)] })
+  const sleepFromPhone = (sleeps: Coordinator, worktreeId: string) =>
+    sleeps.sleepOwnWorktree(worktreeId, { replyOnAcceptance: true })
+  const routes = [
+    ['an explicit local workspace', A, 'stop', sleepBatch],
+    ['a paired environment workspace', ENV, 'terminal.sleep', sleepBatch],
+    ['a workspace found by lookup', LOOKED_UP, 'stop', sleepBatch],
+    ['a phone sleep answered on acceptance', A, 'stop', sleepFromPhone]
+  ] as const
 
   it.each(routes)(
     'a later wake of %s waits behind the earlier sleep, cold and warm',
-    async (_route, worktreeId, stop, own) => {
+    async (_route, worktreeId, stop, launch) => {
       const { sleeps, log, resolveLookups } = await coordinator()
       // Building the coordinator leaves the execution graph unloaded until a sleep runs.
       expect(loadsStarted).toBe(0)
-      const sleep = () =>
-        own
-          ? sleeps.sleepOwnWorktree(worktreeId, { replyOnAcceptance: true })
-          : sleeps.sleep({ targets: [target(worktreeId)] })
+      const sleep = () => launch(sleeps, worktreeId)
       const sleptCold = sleep()
       const wokeCold = sleeps.wake(worktreeId)
       const wokeOther = sleeps.wake(B)

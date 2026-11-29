@@ -7,7 +7,8 @@ import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-sess
 import type { WorkspaceSleepDeps, WorkspaceSleepQueue } from './workspace-sleep-execution'
 
 /** Queue each workspace separately; cancelled/refused/paused targets must release the batch VM wait.
- *  Every target joins its queue before this returns, so a later wake or reopen stays later. */
+ *  With a lifecycle queue, each target takes its place before this returns (a reserved sequence
+ *  when its key is looked up), so a later wake or reopen of it stays later. */
 export async function sleepWorkspaces(
   deps: WorkspaceSleepDeps,
   queue: WorkspaceSleepQueue,
