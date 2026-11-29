@@ -3,7 +3,7 @@ import type { PluginAgentStatusChangedPayload } from '../../../shared/plugins/ev
 import type { WorktreeMetaIdentitySource } from '../../persistence/worktree-meta-host-identity'
 import { pluginAgentWorkspaceListId } from './plugin-event-workspace-id'
 import { pluginAgentSessionId } from '../workers/host-api/plugin-workspace-projection'
-import { isOwnerFiled } from '../../runtime/terminal/records/pty-audience'
+import { toWireWorkspaceId } from '../../runtime/session-tabs/person/person-workspace-target'
 
 /** Exclude restored rows from live automation triggers; optional mainAgent preserves old-host compatibility.
  *  `store` names each worktree by the id `workspace.list` gives it. */
@@ -20,17 +20,18 @@ export function projectPluginAgentStatusChangedPayload(
   >,
   store: WorktreeMetaIdentitySource | null | undefined
 ): PluginAgentStatusChangedPayload | null {
-  // A teammate's own agent is theirs, not the owner's plugins'.
-  if (enriched.restoredUnconfirmed || !isOwnerFiled(enriched.worktreeId)) {
+  if (enriched.restoredUnconfirmed) {
     return null
   }
+  // A teammate's agent on this host reaches plugins as a paired computer's does: in its Home.
+  const worktreeId = enriched.worktreeId ? toWireWorkspaceId(enriched.worktreeId) : undefined
   const mainAgent = enriched.payload.mainAgent
   const sessionId = pluginAgentSessionId(enriched.providerSession)
-  const listId = enriched.worktreeId
-    ? pluginAgentWorkspaceListId(store, enriched.worktreeId, enriched.connectionId)
+  const listId = worktreeId
+    ? pluginAgentWorkspaceListId(store, worktreeId, enriched.connectionId)
     : undefined
   return {
-    workspaceId: enriched.worktreeId ?? null,
+    workspaceId: worktreeId ?? null,
     ...(listId ? { workspaceListId: listId } : {}),
     paneKey: enriched.paneKey,
     state: enriched.payload.state,

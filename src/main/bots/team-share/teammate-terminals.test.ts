@@ -305,7 +305,7 @@ it('lists each person’s own terminals alone in the Home', async () => {
   expect(await listed(r, 'owner-desk')).toEqual([owners.ptyId])
 })
 
-it('keeps a finished agent in a teammate’s terminal off the owner’s sidebar and notification feeds', async () => {
+it('keeps a finished agent in a teammate’s terminal off the owner’s sidebar and notification feeds; his plugins see it in the Home', async () => {
   const r = await rig()
   const { owners, mates } = await bothTerminals(r)
   const hooks = await agentHooks(r)
@@ -320,7 +320,7 @@ it('keeps a finished agent in a teammate’s terminal off the owner’s sidebar 
     hooks.server.subscribeEnrichedStatus((row) => {
       const event = projectPluginAgentStatusChangedPayload(row, null)
       if (event) {
-        pluginsFeed.push(event.paneKey)
+        pluginsFeed.push(`${event.paneKey} in ${event.workspaceId}`)
       }
     })
   ]
@@ -356,7 +356,10 @@ it('keeps a finished agent in a teammate’s terminal off the owner’s sidebar 
     await chatTabCommandsSettled()
     expect(everyPane).toContain(matesPane)
     expect(ownersFeed).toEqual([])
-    expect(pluginsFeed).toEqual([])
+    // As a paired computer's agent would: named by the Home, never their own workspace's key.
+    expect(pluginsFeed).toContain(`${matesPane} in ${r.workspace}`)
+    expect(pluginsFeed.every((event) => event.endsWith(` in ${r.workspace}`))).toBe(true)
+    pluginsFeed.length = 0
     expect(probe.relays.filter((relay) => relay.via !== 'window')).toEqual([])
     expect(await probe.ownerState()).toBe(before)
 
@@ -367,7 +370,10 @@ it('keeps a finished agent in a teammate’s terminal off the owner’s sidebar 
     expect(ownersFeed).toEqual([])
     const ownersPane = runAgent(owners.id)
     expect(ownersFeed).toContain(ownersPane)
-    expect(pluginsFeed).toEqual([ownersPane, ownersPane])
+    expect(pluginsFeed).toEqual([
+      `${ownersPane} in ${r.workspace}`,
+      `${ownersPane} in ${r.workspace}`
+    ])
   } finally {
     probe.close()
     for (const stop of stops) {
