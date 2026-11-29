@@ -14,7 +14,7 @@ import {
   windowShortcutActionCapturesTerminal,
   type WindowShortcutAction
 } from '../../../shared/keybindings/window-shortcut-policy'
-import type { Store } from '../../persistence/loading-store/store'
+import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import type { CreateMainWindowOptions } from './main-window-contracts'
 import type { MainWindowFocusLifecycle } from './main-window-focus-lifecycle'
 import { sendResolvedWindowShortcutAction } from './main-window-shortcut-actions'
@@ -29,9 +29,9 @@ export function installMainWindowShortcutRouting(args: {
   focus: MainWindowFocusLifecycle
   mainWindow: BrowserWindow
   opts?: CreateMainWindowOptions
-  store: Store | null
+  nativeSettings: NativeSettingsProjection | null
 }): void {
-  const { focus, mainWindow, opts, store } = args
+  const { focus, mainWindow, opts, nativeSettings } = args
   const doubleTapDetector = new ModifierDoubleTapDetector()
 
   const dispatchResolvedWindowShortcutAction = (
@@ -72,7 +72,7 @@ export function installMainWindowShortcutRouting(args: {
 
     // Hold and Auto need renderer keyup; consume only single-keydown toggles in main.
     if (action.type === 'dictationKeyDown') {
-      const voiceSettings = store?.getSettings().voice
+      const voiceSettings = nativeSettings?.getSettings().voice
       // No model still forwards: the renderer's startDictation shows the setup toast.
       if (!voiceSettings?.enabled || textInputOwnsComposition(options.input)) {
         return false
@@ -144,13 +144,15 @@ export function installMainWindowShortcutRouting(args: {
           ? 'terminal'
           : 'app',
       terminalShortcutPolicy: normalizeTerminalShortcutPolicy(
-        store?.getSettings().terminalShortcutPolicy
+        nativeSettings?.getSettings().terminalShortcutPolicy
       )
     }
     const appShortcutContext: KeybindingMatchOptions = {
       context: 'app',
       terminalShortcutPolicy: terminalShortcutContext.terminalShortcutPolicy
     }
+    // Read after getKeybindings so predicate and map come from the same committed snapshot.
+    const floatingWorkspaceShortcutsActive = opts?.getFloatingWorkspaceShortcutsActive?.() === true
 
     if (textInputOwnsComposition(input)) {
       doubleTapDetector.reset()
@@ -176,7 +178,7 @@ export function installMainWindowShortcutRouting(args: {
           { type: 'keyDown', doubleTapModifier: detected.modifier },
           process.platform,
           keybindings,
-          appShortcutContext
+          { ...appShortcutContext, floatingWorkspaceShortcutsActive }
         )
         if (
           doubleTapAction &&
@@ -215,12 +217,10 @@ export function installMainWindowShortcutRouting(args: {
     }
 
     // Allowlist interception so readline control chords reach the PTY.
-    const action = resolveWindowShortcutAction(
-      input,
-      process.platform,
-      keybindings,
-      terminalShortcutContext
-    )
+    const action = resolveWindowShortcutAction(input, process.platform, keybindings, {
+      ...terminalShortcutContext,
+      floatingWorkspaceShortcutsActive
+    })
     if (!action) {
       return
     }
@@ -255,7 +255,7 @@ export function installMainWindowShortcutRouting(args: {
               ? 'terminal'
               : 'app',
           terminalShortcutPolicy: normalizeTerminalShortcutPolicy(
-            store?.getSettings().terminalShortcutPolicy
+            nativeSettings?.getSettings().terminalShortcutPolicy
           )
         }
       )
