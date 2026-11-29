@@ -51,8 +51,8 @@ export async function runReleaseStuck(
   const interrupt = new ReleaseStuckInterrupt(deps.signals)
   try {
     await execute(ctx, deps, report, interrupt)
-    // A Ctrl-C whose release answered within the grace still ends the run as interrupted.
-    if (interrupt.interrupted && (!report.stoppedBy || report.stoppedBy === 'limit')) {
+    // Ctrl-C wins the exit code even when its in-flight release answered (or refused) within the grace.
+    if (interrupt.interrupted) {
       report.stoppedBy = 'interrupted'
     }
   } catch (error) {
@@ -90,6 +90,8 @@ async function execute(
   report.limit = getOptionalPositiveIntegerFlag(flags, 'limit')
   // An empty --run (an unset shell variable) must not widen the scope to every Run.
   report.run = getPresentStringFlag(flags, 'run')
+  // A bare --expect-runtime would otherwise disable the pin it names.
+  getPresentStringFlag(flags, 'expect-runtime')
   const refusal = refusePlaceholderPairingCode(ctx.flags)
   if (refusal) {
     report.stoppedBy = refusal.code

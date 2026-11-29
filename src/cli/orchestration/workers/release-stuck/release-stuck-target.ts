@@ -112,7 +112,7 @@ export function refuseOtherRuntime(
   runtimeId: string | null
 ): TargetRefusal | null {
   const expected = flags.get('expect-runtime')
-  return typeof expected === 'string' && expected !== runtimeId
+  return flags.has('expect-runtime') && (typeof expected !== 'string' || expected !== runtimeId)
     ? {
         code: 'target_mismatch',
         message:

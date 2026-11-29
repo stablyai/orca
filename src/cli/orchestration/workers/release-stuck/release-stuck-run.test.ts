@@ -471,6 +471,31 @@ describe('worker-release-stuck interrupt', () => {
     expect(human.stdout).not.toContain('Run the same command again to continue.')
   })
 
+  it('exits 130 when the interrupted release is refused within the grace, and 1 without Ctrl-C', async () => {
+    const signals = signalSource()
+    const refusing = (press: boolean) =>
+      scriptedClient([stuckRow('ctx_a'), stuckRow('ctx_b')], {
+        release: () =>
+          new Promise((_resolve, reject) =>
+            setTimeout(() => {
+              if (press) {
+                signals.press()
+              }
+              reject(rpcFailure('forbidden'))
+            }, 0)
+          )
+      }).client
+    const interrupted = await run(refusing(true), { yes: true }, { signals: signals.source })
+    expect(interrupted.exits).toEqual([130])
+    expect(interrupted.parsed!.result.results).toMatchObject([
+      { dispatchId: 'ctx_a', outcome: 'failed', errorCode: 'forbidden', requestId: 'req_1' }
+    ])
+    const plain = await run(refusing(false), { yes: true })
+    expect(plain.exits).toEqual([])
+    expect(plain.exitCode).toBe(1)
+    expect(plain.parsed!.result.stoppedBy).toBe('forbidden')
+  })
+
   it('still exits 130 when the last release answers within the grace', async () => {
     const signals = signalSource()
     const harness = scriptedClient([stuckRow('ctx_a'), stuckRow('ctx_b')], {
@@ -561,6 +586,23 @@ describe('worker-release-stuck target', () => {
         expect(result.stdout + result.stderr).not.toContain('SECRET-7f3a')
       }
     }
+  })
+
+  it('refuses a bare --expect-runtime before any request', async () => {
+    const paired = scriptedClient(
+      [stuckRow('ctx_a')],
+      {},
+      { isRemote: true, environmentSelector: null }
+    )
+    const result = await run(paired.client, {
+      'pairing-code': 'orca://pair?code=X1',
+      'expect-paired': true,
+      'expect-runtime': true,
+      run: 'run_x',
+      yes: true
+    })
+    expect(result.parsed!.result.stoppedBy).toBe('invalid_argument')
+    expect(paired.calls).toHaveLength(0)
   })
 
   it('pins a paired confirm line to the previewed Orca start and refuses any other before releasing', async () => {
