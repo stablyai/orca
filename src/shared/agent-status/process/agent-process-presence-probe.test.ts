@@ -1,0 +1,48 @@
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { probeAgentProcessPresence } from './agent-process-presence-probe'
+
+const addon = vi.hoisted(() => ({ available: true, creationTimes: new Map<number, number>() }))
+vi.mock('../../../main/windows/windows-process-table', () => ({
+  isWindowsProcessStartTimeAvailable: () => addon.available,
+  readWindowsProcessCreationTime: (pid: number) => addon.creationTimes.get(pid) ?? null
+}))
+
+describe('probeAgentProcessPresence on Windows', () => {
+  let platform: PropertyDescriptor | undefined
+  beforeEach(() => {
+    platform = Object.getOwnPropertyDescriptor(process, 'platform')
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+    addon.available = true
+    addon.creationTimes.clear()
+  })
+  afterEach(() => {
+    if (platform) {
+      Object.defineProperty(process, 'platform', platform)
+    }
+  })
+
+  it('proves the hook-reported agent live only while that same process runs', async () => {
+    const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+      stdio: 'ignore'
+    })
+    const pid = child.pid!
+    addon.creationTimes.set(pid, 1_704_067_200_123)
+    const identity = { pid, platform: 'win32' as const, startTime: '1704067200123' }
+    try {
+      expect(await probeAgentProcessPresence(identity)).toBe('live')
+      // Another process now holds the PID: its creation time differs from the hook's.
+      expect(await probeAgentProcessPresence({ ...identity, startTime: '1704067100000' })).toBe(
+        'exited'
+      )
+      addon.available = false
+      expect(await probeAgentProcessPresence(identity)).toBe('unverifiable')
+      addon.available = true
+    } finally {
+      child.kill()
+      await once(child, 'exit')
+    }
+    expect(await probeAgentProcessPresence(identity)).toBe('exited')
+  })
+})

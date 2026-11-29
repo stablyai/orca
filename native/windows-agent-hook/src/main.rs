@@ -9,6 +9,7 @@
 //! contract replaces the Electron-as-Node reader that src/main/antigravity/hook-script.ts
 //! falls back to; that script prints agy's reply and discards this program's stdout.
 
+mod agent_process;
 mod bounded_stdin;
 
 use bounded_stdin::{read_json_payload, Limits};
@@ -134,6 +135,10 @@ fn run(agent: &Agent) {
     ];
     if let Some(event_var) = agent.event_var {
         form.push(("hook_event_name", var(event_var)));
+    }
+    // Lets the host tell this agent's exit, or a process that reused its PID, from a live owner.
+    if let Some(identity) = agent_process::capture() {
+        form.push(("agentProcess", identity));
     }
     post(agent.source, &port, &token, &form, &payload);
 }

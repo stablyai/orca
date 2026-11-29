@@ -1,6 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
 import { runPsInProcess } from '../../process-observation/darwin/libproc-process-table'
+import {
+  isWindowsProcessStartTimeAvailable,
+  readWindowsProcessCreationTime
+} from '../../../main/windows/windows-process-table'
 import type { AgentProcessIdentity, AgentProcessVerdict } from './agent-process-presence'
 
 export type AgentProcessObservation =
@@ -74,11 +78,33 @@ export async function readAgentProcess(pid: number): Promise<AgentProcessObserva
         }
       }
     }
+    if (process.platform === 'win32') {
+      return readWindowsAgentProcess(pid)
+    }
   } catch {
     return { verdict: 'unverifiable' }
   }
-  // Windows hooks capture no comparable process identity yet.
   return { verdict: 'unverifiable' }
+}
+
+/** The hook exe's startTime: creation time in Unix ms, which the process-tree addon reads alike. */
+function readWindowsAgentProcess(pid: number): AgentProcessObservation {
+  if (!isWindowsProcessStartTimeAvailable()) {
+    return { verdict: 'unverifiable' }
+  }
+  // Signal 0 checks the exit code, so an exited agent whose handle is still held reads as gone.
+  try {
+    process.kill(pid, 0)
+  } catch (error) {
+    if (isMissing(error)) {
+      return { verdict: 'exited' }
+    }
+  }
+  // Read after the liveness check: a PID reused in between carries a later creation time.
+  const created = readWindowsProcessCreationTime(pid)
+  return created === null
+    ? { verdict: 'unverifiable' }
+    : { verdict: 'live', startTime: String(created), zombie: false }
 }
 
 export async function probeAgentProcessPresence(
