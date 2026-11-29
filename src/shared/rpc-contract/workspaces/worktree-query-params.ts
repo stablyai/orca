@@ -126,6 +126,9 @@ export const WorktreeSelector = lazyZodSchema(() =>
 /** Opt-in: path: and name: also match folder workspaces. Absent keeps older clients' repo-only meaning. */
 export const MatchFolderWorkspaces = lazyZodSchema(() => z.literal(true).optional())
 
+/** Repositories inside one workspace, read on the host that owns it (plugin `git.workspaceRepos`). */
+export const WorktreeScanRepos = lazyZodSchema(() => WorktreeSelector)
+
 export const WorktreeShow = lazyZodSchema(() =>
   WorktreeSelector.extend({
     matchFolderWorkspaces: MatchFolderWorkspaces
