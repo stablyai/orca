@@ -21,12 +21,15 @@ import { textInputOwnsComposition } from '../../../../../../shared/keybindings/t
 import { useWorkspaceNeighborPrewarm } from './use-neighbor-prewarm'
 import {
   activateAndRevealCycledRow,
+  clearCycledRowSectionOnProjectsClick,
   clearPendingBotGroupCycleRow,
   matchSidebarCycleShortcut,
   readActiveSidebarCycleSection,
   readGlobalSidebarCycleOptions,
   readPendingBotGroupCycleRow,
-  recordLastActiveSectionWorkspace
+  recordLastActiveSectionWorkspace,
+  revealCycledRowPreview,
+  syncCycledRowSection
 } from './cycled-workspace-activation'
 import { useSidebarWorkspacePreview } from './use-sidebar-workspace-preview'
 
@@ -67,6 +70,10 @@ export function useWorktreeListKeyboardNavigation(args: {
   })
   const lastActiveWorkspaceRef = useRef<LastActiveCycleWorkspace | null>(null)
   useEffect(() => {
+    syncCycledRowSection({
+      worktreeId: activeWorktreeId,
+      executionHostId: activeWorkspaceExecutionHostId
+    })
     // Closing the last tab clears both selection and host; history retains only the id.
     if (activeWorktreeId !== null) {
       const activeWorkspace = {
@@ -110,7 +117,7 @@ export function useWorktreeListKeyboardNavigation(args: {
         pinnedDisplayPolicy,
         ...globalOptions,
         scope,
-        activeSection: anchorRow?.section ?? globalOptions?.activeSection,
+        activeSection: anchorRow ? (anchorRow.section ?? 'projects') : globalOptions?.activeSection,
         activeWorktreeId: anchorRow?.worktree.id ?? focused?.id ?? activeWorktreeId,
         activeWorkspaceExecutionHostId: anchorRow
           ? getWorktreeExecutionHostId(anchorRow.worktree, anchorRow.repo)
@@ -133,13 +140,7 @@ export function useWorktreeListKeyboardNavigation(args: {
       const executionHostId = getWorktreeExecutionHostId(nextWorktree, nextRow.repo)
       if (isRepeat) {
         startPreview(nextRow, executionHostId)
-        if (nextRow.section !== 'bots') {
-          useAppStore.getState().revealWorktreeInSidebar(nextWorktree.id, {
-            behavior: 'auto',
-            executionHostId,
-            rowKey: nextRow.rowKey
-          })
-        }
+        revealCycledRowPreview(nextRow, executionHostId)
       } else {
         dropPreview()
         activateAndRevealCycledRow(nextRow)
@@ -218,10 +219,11 @@ export function useWorktreeListKeyboardNavigation(args: {
       }
     }
     // Why every press: a click on a row or agent row hands keys back to the workspace; modifier selection reclaims them on click.
-    const handlePointerDown = () => {
+    const handlePointerDown = (event: PointerEvent) => {
       endListNavigation()
       resetDeleteGesture()
       dropPreview()
+      clearCycledRowSectionOnProjectsClick(event)
     }
     const handleFocusOut = (event: FocusEvent) => {
       if (event.target === scrollRef.current) {

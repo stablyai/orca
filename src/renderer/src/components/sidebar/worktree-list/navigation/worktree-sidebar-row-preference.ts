@@ -60,6 +60,8 @@ export function getPreferredWorktreeRows(
 export type RenderedWorkspaceRow = Pick<WorktreeRow, 'worktree' | 'repo' | 'rowKey'> & {
   section?: 'bots' | 'projects'
   botGroup?: BotGroup
+  /** The Bots list entry a Bots-section row renders under, so a reveal can scroll to it. */
+  botsEntryKey?: string
 }
 
 /** Resolve host ownership like activation does; raw local rows omit hostId and would fail identity matching. */

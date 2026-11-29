@@ -29,7 +29,11 @@ import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useBotWorkspaceOrder } from './use-bot-workspace-order'
 import { selectIsSleepingWorktree } from '@/components/sidebar/workspace-actions/sleep/use-worktree-sleep-state'
-import { useBotWorkerWorkspaces, useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
+import {
+  useBotWorkerWorkspaces,
+  useLaneNeedsYouPredicate,
+  useLiveWorkspaceStatuses
+} from './use-bot-worker-statuses'
 import { observeBotActiveLine } from './bot-auto-unfold-memory'
 import { setBotSidebarChildren } from './bot-sidebar-child-presence'
 import { useBotSidebarPaging } from './bot-sidebar-paging'
@@ -245,6 +249,7 @@ function BotSidebarList({
           : capBotWorkspaceLines(workspaces, activeLine),
     [chatTree.state, chatTree.chats.length, workspaces, showAllWorkspaces, activeLine]
   )
+  const laneNeedsYou = useLaneNeedsYouPredicate(lineageChildrenByParentIdentity)
   useLayoutEffect(() => {
     if (chatTree.state === 'loading') {
       setBotSidebarCycleWorkers(entryKey, [])
@@ -255,7 +260,12 @@ function BotSidebarList({
     }
     setBotSidebarCycleWorkers(
       entryKey,
-      collectVisibleBotWorkerWorktrees(shown, lineageChildrenByParentIdentity, collapsedGroups)
+      collectVisibleBotWorkerWorktrees(
+        shown,
+        lineageChildrenByParentIdentity,
+        collapsedGroups,
+        laneNeedsYou
+      )
     )
   }, [
     entryKey,
@@ -263,6 +273,7 @@ function BotSidebarList({
     chatTree.chats.length,
     shown,
     lineageChildrenByParentIdentity,
+    laneNeedsYou,
     collapsedGroups
   ])
   if (chatTree.state === 'loading') {

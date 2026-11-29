@@ -1,5 +1,5 @@
 import type { BotGroup } from '../../../../shared/bots/bot-group'
-import { botLineLanes } from '../../../../shared/bots/bot-line-lanes'
+import { botLineLanes, lanesNeedingYouFirst } from '../../../../shared/bots/bot-line-lanes'
 import type { BotSidebarEntry } from '../../../../shared/bots/bot-sidebar-entries'
 import { botListsUnderRow } from '../../../../shared/bots/bot-sidebar-tree'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -52,7 +52,8 @@ export function setBotSidebarCycleWorkers(entryKey: string, worktrees: readonly 
 export function collectVisibleBotWorkerWorktrees(
   roots: readonly Worktree[],
   lineageChildrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>,
-  collapsedGroups: ReadonlySet<string>
+  collapsedGroups: ReadonlySet<string>,
+  needsYou?: (worktree: Worktree) => boolean
 ): Worktree[] {
   const visible: Worktree[] = []
   for (const root of roots) {
@@ -60,13 +61,13 @@ export function collectVisibleBotWorkerWorktrees(
     if (collapsedGroups.has(getWorktreeLineageGroupKey(root))) {
       continue
     }
-    visible.push(
-      ...botLineLanes(
-        root,
-        (line) => lineageChildrenByParentIdentity.get(getWorktreeHostIdentity(line)) ?? [],
-        getWorktreeHostIdentity
-      )
+    const lanes = botLineLanes(
+      root,
+      (line) => lineageChildrenByParentIdentity.get(getWorktreeHostIdentity(line)) ?? [],
+      getWorktreeHostIdentity
     )
+    // AttachedWorktreeCards lists lanes waiting on the owner first; the cycle visits that order.
+    visible.push(...(needsYou ? lanesNeedingYouFirst(lanes, needsYou) : lanes))
   }
   return visible
 }
@@ -92,6 +93,7 @@ export function buildBotSidebarCycleRows<B extends { hostId: ExecutionHostId }>(
       worktree: homeWorktree,
       repo: undefined,
       rowKey: composeWorktreeHostIdentity(hostId, homeWorktree.id),
+      botsEntryKey: entry.id,
       ...(entry.kind === 'group' ? { botGroup: entry.group } : {})
     })
 
@@ -107,7 +109,8 @@ export function buildBotSidebarCycleRows<B extends { hostId: ExecutionHostId }>(
         section: 'bots',
         worktree: worker,
         repo: repoMap.get(worker.repoId),
-        rowKey: botWorkerLineRowKey(getWorktreeHostIdentity(worker))
+        rowKey: botWorkerLineRowKey(getWorktreeHostIdentity(worker)),
+        botsEntryKey: entry.id
       })
     }
   }

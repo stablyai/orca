@@ -10,6 +10,7 @@ import {
   type SidebarWorkspacePreview
 } from './worktree-keyboard-cycle'
 import type { RenderedWorkspaceRow } from './worktree-sidebar-row-preference'
+import { setSidebarKeyboardPreview } from './sidebar-keyboard-preview'
 
 const PREVIEW_COMMIT_FIRST_REPEAT_MS = 120
 const PREVIEW_COMMIT_MIN_MS = 50
@@ -37,6 +38,7 @@ export function useSidebarWorkspacePreview(args: {
   const dropPreview = useCallback(() => {
     clearPreviewCommitTimer()
     lastRepeatAtRef.current = null
+    setSidebarKeyboardPreview(null)
     if (previewRef.current !== null) {
       previewRef.current = null
       setKeyboardPreview(null)
@@ -52,7 +54,13 @@ export function useSidebarWorkspacePreview(args: {
     }
   }, [dropPreview])
 
-  useEffect(() => clearPreviewCommitTimer, [clearPreviewCommitTimer])
+  useEffect(
+    () => () => {
+      clearPreviewCommitTimer()
+      setSidebarKeyboardPreview(null)
+    },
+    [clearPreviewCommitTimer]
+  )
 
   const readActivePreviewRow = useCallback((): RenderedWorkspaceRow | null => {
     const previewState = previewRef.current
@@ -77,6 +85,7 @@ export function useSidebarWorkspacePreview(args: {
         executionHostId,
         ...origin
       })
+      setSidebarKeyboardPreview({ worktreeId: nextRow.worktree.id, executionHostId, ...origin })
       const now = performance.now()
       const repeatIntervalMs =
         lastRepeatAtRef.current === null ? null : now - lastRepeatAtRef.current

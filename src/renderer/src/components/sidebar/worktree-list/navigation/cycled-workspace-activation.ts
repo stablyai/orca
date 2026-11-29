@@ -6,6 +6,7 @@ import type { AppState } from '@/store/types'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import {
   getWorktreeExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
@@ -16,6 +17,7 @@ import type {
 import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { getActiveSidebarWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { readBotSidebarCycleRows } from '@/components/bots/bot-sidebar-cycle-entries'
+import { scrollBotSidebarCycleRowIntoView } from '@/components/bots/bot-sidebar-cycle-reveal'
 import { readSidebarRevealTarget } from '../../sidebar-reveal-target-state'
 import type {
   LastActiveCycleWorkspace,
@@ -54,7 +56,70 @@ export function matchSidebarCycleShortcut(
 let cycleActivationEpoch = 0
 const lastActiveBySection: LastActiveSectionWorkspaces = {}
 
+/** The section a cycled row activated from, while that workspace stays open. */
+let cycledRowSection: {
+  worktreeId: string
+  executionHostId: ExecutionHostId | null
+  section: SidebarCycleSection
+} | null = null
+
+function sameCycleHost(a: ExecutionHostId | null, b: ExecutionHostId | null): boolean {
+  // An activation that names no host owns the local one.
+  return (a ?? LOCAL_EXECUTION_HOST_ID) === (b ?? LOCAL_EXECUTION_HOST_ID)
+}
+
+/** Record the section a row was activated from, so a duplicate listed in both sections keeps cycling there. */
+export function recordCycledRowSection(
+  row: Pick<RenderedWorkspaceRow, 'worktree' | 'repo' | 'section'>
+): void {
+  cycledRowSection = {
+    worktreeId: row.worktree.id,
+    executionHostId: getWorktreeExecutionHostId(row.worktree, row.repo),
+    section: row.section === 'bots' ? 'bots' : 'projects'
+  }
+}
+
+/** Forget the recorded section, e.g. when a pointer input picks a row in Projects. */
+export function clearCycledRowSection(): void {
+  cycledRowSection = null
+}
+
+/** Forget the recorded section when a pointer down lands inside the Projects sidebar list. */
+export function clearCycledRowSectionOnProjectsClick(event: PointerEvent): void {
+  if (event.target instanceof Element && event.target.closest('[data-worktree-sidebar]')) {
+    clearCycledRowSection()
+  }
+}
+
+/** Drop the recorded section if the active workspace changed externally without cycling. */
+export function syncCycledRowSection(current: {
+  worktreeId: string | null
+  executionHostId: ExecutionHostId | null
+}): void {
+  if (readCycledRowSection(current) === null) {
+    cycledRowSection = null
+  }
+}
+
+/** The recorded section while it still names the open workspace, else null. */
+export function readCycledRowSection(current: {
+  worktreeId: string | null
+  executionHostId: ExecutionHostId | null
+}): SidebarCycleSection | null {
+  const selection = cycledRowSection
+  return selection !== null &&
+    selection.worktreeId === current.worktreeId &&
+    sameCycleHost(selection.executionHostId, current.executionHostId)
+    ? selection.section
+    : null
+}
+
 export function readActiveSidebarCycleSection(): SidebarCycleSection | null {
+  // A worker listed in both Bots and Projects (Hide bot workspaces off) keeps the section cycling chose.
+  const remembered = readCycledRowSection(readCurrentSidebarWorkspace())
+  if (remembered !== null) {
+    return remembered
+  }
   const section = readSidebarRevealTarget().section
   return section === 'bots' || section === 'projects' ? section : null
 }
@@ -157,6 +222,7 @@ export function readGlobalSidebarCycleOptions() {
 export function activateAndRevealCycledRow(row: RenderedWorkspaceRow): void {
   const epoch = ++cycleActivationEpoch
   const targetExecutionHostId = getWorktreeExecutionHostId(row.worktree, row.repo)
+  recordCycledRowSection(row)
   recordLastActiveSectionWorkspace(row.section === 'bots' ? 'bots' : 'projects', {
     worktreeId: row.worktree.id,
     executionHostId: targetExecutionHostId
@@ -185,14 +251,24 @@ export function activateAndRevealCycledRow(row: RenderedWorkspaceRow): void {
     revealInSidebar: false
   })
   if (row.section === 'bots') {
-    if (readSidebarRevealTarget().section === 'bots') {
-      requestScrollToCurrentWorkspaceReveal({ highlight: false })
-    } else {
-      useAppStore.getState().revealWorktreeInSidebar(row.worktree.id, {
-        behavior: 'auto',
-        executionHostId
-      })
-    }
+    // Reveal the Bots row itself; with Hide bot workspaces off the Projects twin must not win.
+    scrollBotSidebarCycleRowIntoView(row)
+    return
+  }
+  useAppStore.getState().revealWorktreeInSidebar(row.worktree.id, {
+    behavior: 'auto',
+    executionHostId,
+    rowKey: row.rowKey
+  })
+}
+
+/** A held cycle key scrolls its pending row into view without activating it. */
+export function revealCycledRowPreview(
+  row: RenderedWorkspaceRow,
+  executionHostId: ExecutionHostId
+): void {
+  if (row.section === 'bots') {
+    scrollBotSidebarCycleRowIntoView(row)
     return
   }
   useAppStore.getState().revealWorktreeInSidebar(row.worktree.id, {

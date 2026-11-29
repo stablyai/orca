@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { useAppStore } from '@/store'
 import type { BotGroup } from '../../../../../../shared/bots/bot-group'
 import type { BotSidebarEntry } from '../../../../../../shared/bots/bot-sidebar-entries'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -9,7 +10,10 @@ import {
   getLineageGroupKey,
   getWorktreeLineageGroupKey
 } from '../../../../../../shared/sidebar-list/sections/group-keys'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import {
+  folderWorkspaceKey,
+  worktreeWorkspaceKey
+} from '../../../../../../shared/workspace/identity/workspace-scope'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
@@ -19,7 +23,19 @@ import {
   setBotSidebarCycleEntries,
   setBotSidebarCycleWorkers
 } from '@/components/bots/bot-sidebar-cycle-entries'
-import { resolveCycledWorkspaceRow } from './worktree-keyboard-cycle'
+import {
+  clearCycledRowSection,
+  readActiveSidebarCycleSection,
+  recordCycledRowSection,
+  syncCycledRowSection
+} from './cycled-workspace-activation'
+import {
+  readSidebarKeyboardPreview,
+  resolveSidebarKeyboardPreviewIdentity,
+  setSidebarKeyboardPreview,
+  subscribeSidebarKeyboardPreview
+} from './sidebar-keyboard-preview'
+import { resolveCycledWorkspaceRow, withKeyboardPreview } from './worktree-keyboard-cycle'
 import { resolveSwitchedSectionRow } from './sidebar-section-switch'
 
 type TestBot = { hostId: ExecutionHostId }
@@ -512,5 +528,220 @@ describe('worktree keyboard cycling across Bots and Projects', () => {
       navHistoryIndex: -1
     })
     expect(blockedWhenCollapsed).toBeNull()
+  })
+
+  describe('Greptile review regressions', () => {
+    afterEach(() => {
+      clearCycledRowSection()
+      setSidebarKeyboardPreview(null)
+      useAppStore.setState(useAppStore.getInitialState(), true)
+    })
+
+    it('stays in Bots on a duplicate worker with Hide bot workspaces off and toggles sections cleanly', () => {
+      const botsRows = buildBotSidebarCycleRows({
+        entries: [botEntry, groupEntry],
+        workersByEntryKey: new Map([[botEntry.id, [botWorker]]]),
+        collapsedGroups: new Set(),
+        repoMap,
+        isHostOffline: () => false
+      })
+      const rowsWithDuplicate: HostSectionRow[] = [
+        makeProjectRow(botWorker, localRepo),
+        makeProjectRow(projectWt, localRepo)
+      ]
+      const workerBotsRow = botsRows.find(
+        (row) => row.section === 'bots' && row.worktree.id === botWorker.id
+      )!
+      const projectRow = {
+        worktree: projectWt,
+        repo: localRepo,
+        rowKey: `row:local:${projectWt.id}`
+      }
+
+      // Store has Hide bot workspaces off, so reveal target alone would say 'projects' for botWorker.
+      useAppStore.setState({
+        hideBotCreatedWorkspaces: false,
+        repos: [localRepo],
+        worktreesByRepo: { [localRepo.id]: [botWorker, projectWt] },
+        activeView: 'terminal',
+        activeWorkspaceKey: worktreeWorkspaceKey(botWorker.id),
+        activeWorktreeId: botWorker.id,
+        activeWorkspaceExecutionHostId: 'local'
+      })
+      expect(readActiveSidebarCycleSection()).toBe('projects')
+
+      // Cycling onto the Bots worker row remembers 'bots' for the active workspace identity.
+      recordCycledRowSection(workerBotsRow)
+      expect(readActiveSidebarCycleSection()).toBe('bots')
+
+      const nextInBots = resolveCycledWorkspaceRow({
+        rows: rowsWithDuplicate,
+        pinnedDisplayPolicy: 'single-location',
+        botsRows,
+        activeSection: readActiveSidebarCycleSection(),
+        activeWorktreeId: botWorker.id,
+        activeWorkspaceExecutionHostId: 'local',
+        lastActiveWorkspace: null,
+        navHistory: [],
+        navHistoryIndex: -1,
+        direction: 'down'
+      })
+      expect(nextInBots?.worktree.id).toBe(folderWorkspaceKey(groupHome.id))
+
+      // Switching from Bots (on duplicate worker) moves to Projects, and switching back returns to Bots.
+      const lastActiveBySection = {
+        bots: { worktreeId: botWorker.id, executionHostId: 'local' as const },
+        projects: { worktreeId: projectWt.id, executionHostId: 'local' as const }
+      }
+      const switchedToProjects = resolveSwitchedSectionRow({
+        rows: rowsWithDuplicate,
+        pinnedDisplayPolicy: 'single-location',
+        botsRows,
+        activeSection: readActiveSidebarCycleSection(),
+        activeWorktreeId: botWorker.id,
+        activeWorkspaceExecutionHostId: 'local',
+        lastActiveWorkspace: null,
+        lastActiveBySection,
+        navHistory: [],
+        navHistoryIndex: -1
+      })
+      expect(switchedToProjects?.worktree.id).toBe(projectWt.id)
+
+      recordCycledRowSection(projectRow)
+      useAppStore.setState({
+        activeWorkspaceKey: worktreeWorkspaceKey(projectWt.id),
+        activeWorktreeId: projectWt.id,
+        activeWorkspaceExecutionHostId: 'local'
+      })
+      expect(readActiveSidebarCycleSection()).toBe('projects')
+
+      const switchedBackToBots = resolveSwitchedSectionRow({
+        rows: rowsWithDuplicate,
+        pinnedDisplayPolicy: 'single-location',
+        botsRows,
+        activeSection: readActiveSidebarCycleSection(),
+        activeWorktreeId: projectWt.id,
+        activeWorkspaceExecutionHostId: 'local',
+        lastActiveWorkspace: null,
+        lastActiveBySection,
+        navHistory: [],
+        navHistoryIndex: -1
+      })
+      expect(switchedBackToBots?.worktree.id).toBe(botWorker.id)
+      expect(switchedBackToBots?.section).toBe('bots')
+
+      // Re-entering Bots worker via cycling restores 'bots'; external switch invalidates it even upon return.
+      recordCycledRowSection(workerBotsRow)
+      useAppStore.setState({
+        activeWorkspaceKey: worktreeWorkspaceKey(botWorker.id),
+        activeWorktreeId: botWorker.id,
+        activeWorkspaceExecutionHostId: 'local'
+      })
+      expect(readActiveSidebarCycleSection()).toBe('bots')
+
+      syncCycledRowSection({ worktreeId: projectWt.id, executionHostId: 'local' })
+      expect(readActiveSidebarCycleSection()).toBe('projects')
+
+      // Clicking a Projects row clears the remembered Bots section.
+      recordCycledRowSection(workerBotsRow)
+      expect(readActiveSidebarCycleSection()).toBe('bots')
+      clearCycledRowSection()
+      expect(readActiveSidebarCycleSection()).toBe('projects')
+    })
+
+    it('orders descendant bot workers with permission-needing lanes first, matching AttachedWorktreeCards', () => {
+      const childIdle = makeWorktree('wt-child-idle')
+      const grandChildNeedsYou = makeWorktree('wt-grandchild-permission')
+      const childSecond = makeWorktree('wt-child-second')
+      const lineage = new Map<string, Worktree[]>([
+        [getWorktreeHostIdentity(botWorker), [childIdle, childSecond]],
+        [getWorktreeHostIdentity(childIdle), [grandChildNeedsYou]]
+      ])
+
+      const visible = collectVisibleBotWorkerWorktrees(
+        [botWorker],
+        lineage,
+        new Set(),
+        (wt) => wt.id === grandChildNeedsYou.id
+      )
+      expect(visible.map((w) => w.id)).toEqual([
+        botWorker.id,
+        grandChildNeedsYou.id,
+        childIdle.id,
+        childSecond.id
+      ])
+
+      const botsRows = buildBotSidebarCycleRows({
+        entries: [botEntry],
+        workersByEntryKey: new Map([[botEntry.id, visible]]),
+        collapsedGroups: new Set(),
+        repoMap,
+        isHostOffline: () => false
+      })
+      expect(botsRows.map((row) => row.worktree.id)).toEqual([
+        folderWorkspaceKey(botHome.id),
+        botWorker.id,
+        grandChildNeedsYou.id,
+        childIdle.id,
+        childSecond.id
+      ])
+    })
+
+    it('tracks and invalidates held-key preview state for Bots rows', () => {
+      const updates: (string | null)[] = []
+      const unsubscribe = subscribeSidebarKeyboardPreview(() => {
+        updates.push(readSidebarKeyboardPreview()?.worktreeId ?? null)
+      })
+      try {
+        const origin = {
+          fromWorktreeId: folderWorkspaceKey(botHome.id),
+          fromExecutionHostId: 'local' as const
+        }
+        setSidebarKeyboardPreview({
+          worktreeId: botWorker.id,
+          executionHostId: 'local',
+          ...origin
+        })
+        expect(updates).toEqual([botWorker.id])
+        expect(
+          resolveSidebarKeyboardPreviewIdentity(
+            readSidebarKeyboardPreview(),
+            origin.fromWorktreeId,
+            origin.fromExecutionHostId
+          )
+        ).toEqual({ worktreeId: botWorker.id, executionHostId: 'local' })
+
+        // Previewing another Bots row (e.g. Group Home) updates subscribers and withKeyboardPreview.
+        setSidebarKeyboardPreview({
+          worktreeId: folderWorkspaceKey(groupHome.id),
+          executionHostId: 'local',
+          ...origin
+        })
+        const resolved = resolveSidebarKeyboardPreviewIdentity(
+          readSidebarKeyboardPreview(),
+          origin.fromWorktreeId,
+          origin.fromExecutionHostId
+        )
+        expect(
+          withKeyboardPreview(
+            { activeWorktreeId: origin.fromWorktreeId, activeWorkspaceExecutionHostId: 'local' },
+            resolved
+          )
+        ).toEqual({
+          activeWorktreeId: folderWorkspaceKey(groupHome.id),
+          activeWorkspaceExecutionHostId: 'local'
+        })
+
+        // Origin guard drops the preview when another input switches the active workspace.
+        expect(
+          resolveSidebarKeyboardPreviewIdentity(readSidebarKeyboardPreview(), projectWt.id, 'local')
+        ).toBeNull()
+
+        setSidebarKeyboardPreview(null)
+        expect(updates).toEqual([botWorker.id, folderWorkspaceKey(groupHome.id), null])
+      } finally {
+        unsubscribe()
+      }
+    })
   })
 })

@@ -118,7 +118,7 @@ export function switchAndRevealSidebarSection(args: {
     rows: args.rows,
     pinnedDisplayPolicy: args.pinnedDisplayPolicy,
     ...globalOptions,
-    activeSection: anchorRow?.section ?? globalOptions.activeSection,
+    activeSection: anchorRow ? (anchorRow.section ?? 'projects') : globalOptions.activeSection,
     activeWorktreeId: anchorRow?.worktree.id ?? args.activeWorktreeId,
     activeWorkspaceExecutionHostId: anchorRow
       ? getWorktreeExecutionHostId(anchorRow.worktree, anchorRow.repo)
