@@ -4,15 +4,18 @@
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
 export function botChatAutoCloseMarksFile(userDataPath: string): string {
   return join(userDataPath, 'bot-chat-auto-close.json')
 }
 
-const MarksSchema = z.object({
-  kept: z.record(z.string(), z.string()).catch({}),
-  closed: z.record(z.string(), z.number()).catch({})
-})
+const MarksSchema = lazyZodSchema(() =>
+  z.object({
+    kept: z.record(z.string(), z.string()).catch({}),
+    closed: z.record(z.string(), z.number()).catch({})
+  })
+)
 
 type Marks = z.infer<typeof MarksSchema>
 

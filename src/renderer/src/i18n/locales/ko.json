@@ -29529,7 +29529,6 @@
       "kindAutomation": "자동화 실행",
       "kindSide": "사이드 채팅",
       "waiting": "내 응답 대기 중",
-      "closedOn": "{{date}}에 닫힘",
       "sayHi": "{{name}}에게 인사하세요",
       "home": "Home Chat",
       "handedOverInline": "넘겨받음",

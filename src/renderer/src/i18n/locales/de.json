@@ -28938,7 +28938,6 @@
       "kindAutomation": "Automatisierungslauf",
       "kindSide": "Nebenchat",
       "waiting": "Wartet auf dich",
-      "closedOn": "geschlossen {{date}}",
       "sayHi": "{{name}} Hallo sagen",
       "home": "Home Chat",
       "handedOverInline": "übergeben",

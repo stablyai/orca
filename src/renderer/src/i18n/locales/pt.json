@@ -29774,7 +29774,6 @@
       "kindAutomation": "Execução de automação",
       "kindSide": "Chat lateral",
       "waiting": "Aguardando você",
-      "closedOn": "fechado {{date}}",
       "sayHi": "Diga oi para {{name}}",
       "unread": "Não lido",
       "fold": "Recolher {{name}}",

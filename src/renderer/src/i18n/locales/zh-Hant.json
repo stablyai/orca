@@ -28585,7 +28585,6 @@
       "kindAutomation": "自動化執行",
       "kindSide": "旁支聊天",
       "waiting": "等待你處理",
-      "closedOn": "{{date}} 已關閉",
       "sayHi": "向 {{name}} 打招呼",
       "home": "Home Chat",
       "handedOverInline": "已移交",

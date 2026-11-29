@@ -64,14 +64,18 @@ export const BotChatsSeen = lazyZodSchema(() =>
 export const BotChat = lazyZodSchema(() => z.object({ botId: requiredString('Missing bot id') }))
 
 /** A bot chat's auto-close, named by any session of its lineage on the bot's host. */
-export const BotChatAutoCloseTarget = z.object({ sessionId: requiredString('Missing session id') })
+export const BotChatAutoCloseTarget = lazyZodSchema(() =>
+  z.object({ sessionId: requiredString('Missing session id') })
+)
 
 /** A desktop window has the chat open or an unsent message in it (`hold`), or no longer does. */
-export const BotChatAutoCloseHold = z.object({
-  sessionId: requiredString('Missing session id'),
-  holder: requiredString('Missing holder'),
-  hold: z.boolean()
-})
+export const BotChatAutoCloseHold = lazyZodSchema(() =>
+  z.object({
+    sessionId: requiredString('Missing session id'),
+    holder: requiredString('Missing holder'),
+    hold: z.boolean()
+  })
+)
 
 /** New Home Chat. `orca bot new-chat` from a bot's own chat names it by that chat instead. */
 export const BotChatReset = lazyZodSchema(() =>

@@ -29665,7 +29665,6 @@
       "kindAutomation": "Ejecución de automatización",
       "kindSide": "Chat lateral",
       "waiting": "Esperándote",
-      "closedOn": "cerrado el {{date}}",
       "sayHi": "Saluda a {{name}}",
       "home": "Home Chat",
       "handedOverInline": "traspasado",

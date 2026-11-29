@@ -29412,7 +29412,6 @@
       "kindAutomation": "Exécution d’automatisation",
       "kindSide": "Chat annexe",
       "waiting": "En attente de votre réponse",
-      "closedOn": "fermé le {{date}}",
       "sayHi": "Dire bonjour à {{name}}",
       "home": "Home Chat",
       "handedOverInline": "transmis",

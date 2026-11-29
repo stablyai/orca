@@ -28835,7 +28835,6 @@
       "kindAutomation": "オートメーションの実行",
       "kindSide": "サイドチャット",
       "waiting": "あなたの操作待ち",
-      "closedOn": "{{date}} にクローズ",
       "sayHi": "{{name}} に挨拶する",
       "home": "Home Chat",
       "handedOverInline": "引き渡し済み",
