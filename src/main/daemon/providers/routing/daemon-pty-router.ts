@@ -94,21 +94,21 @@ export class DaemonPtyRouter implements IPtyProvider {
     // Retirement census must account for spawns that have not published their sessions yet.
     this.retirement.spawnInFlight++
     try {
-      if (opts.attachOnly && opts.sessionId) {
-        await this.drainedLegacy.fenceLegacyLookup(opts)
-        return await this.ownerResolver.spawnAttachOnly({ ...opts, sessionId: opts.sessionId })
-      }
-      // Runs only once the current daemon does not own the session, so its live terminals never wait.
-      const fence = () => this.drainedLegacy.fenceLegacyLookup(opts)
-      const adapter =
-        (opts.sessionId ? this.sessionAdapters.get(opts.sessionId) : undefined) ??
-        (await findLegacySessionOwner(opts, this.current, this.legacy, this.legacyExitProof, fence))
-      const target = await routeSpawnOrHold(opts, adapter, this.current, this.ownerResolver)
-      const result = await target.spawn(opts)
-      if (!result.exitedBeforeSpawnReply) {
-        this.ownerResolver.recordRoute(result.id, target, result.incarnationId)
-      }
-      return result
+      // A spawn refused by a legacy daemon closing for retirement is retried once it has left.
+      return await this.drainedLegacy.retryAfterRetirement(async () => {
+        if (opts.attachOnly && opts.sessionId) {
+          return await this.ownerResolver.spawnAttachOnly({ ...opts, sessionId: opts.sessionId })
+        }
+        const adapter =
+          (opts.sessionId ? this.sessionAdapters.get(opts.sessionId) : undefined) ??
+          (await findLegacySessionOwner(opts, this.current, this.legacy, this.legacyExitProof))
+        const target = await routeSpawnOrHold(opts, adapter, this.current, this.ownerResolver)
+        const result = await target.spawn(opts)
+        if (!result.exitedBeforeSpawnReply) {
+          this.ownerResolver.recordRoute(result.id, target, result.incarnationId)
+        }
+        return result
+      })
     } finally {
       this.retirement.spawnInFlight--
       // A no-op while other spawns are still in flight.

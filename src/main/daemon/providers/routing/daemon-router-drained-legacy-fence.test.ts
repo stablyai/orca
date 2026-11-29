@@ -38,8 +38,8 @@ function fakeAdapter(protocolVersion: number, overrides: Record<string, unknown>
   return adapter as unknown as DaemonPtyAdapter & typeof adapter
 }
 
-describe('a reattach during a legacy daemon retirement decision', () => {
-  it('waits for the decision and lands on the current daemon instead of probing the closing one', async () => {
+describe('a spawn refused by a legacy daemon closing for retirement', () => {
+  it('is retried once the decision settles and lands on the current daemon; healthy spawns never wait', async () => {
     const decision = Promise.withResolvers<DaemonIdleRetirementResult>()
     let deciding = false
     let retired = false
@@ -83,12 +83,11 @@ describe('a reattach during a legacy daemon retirement decision', () => {
     decision.resolve({ state: 'retiring' })
     await expect(reattach).resolves.toMatchObject({ id: 'restored' })
     expect(current.spawn).toHaveBeenCalledTimes(3)
-    expect(legacy.probePtyLiveness).not.toHaveBeenCalledWith('restored')
     expect(router.getLegacyAdapters()).toEqual([])
     router.dispose()
   })
 
-  it('holds in a router built by a restart, for an attach-only reattach too', async () => {
+  it('is retried in a router built by a restart, for an attach-only reattach too', async () => {
     const decision = Promise.withResolvers<DaemonIdleRetirementResult>()
     let deciding = false
     let retired = false
@@ -128,5 +127,35 @@ describe('a reattach during a legacy daemon retirement decision', () => {
     expect(current.spawn).toHaveBeenCalledTimes(1)
     expect(after.getLegacyAdapters()).toEqual([])
     after.dispose()
+  })
+
+  it('never retries a failure from a spawn that reached a daemon, or one unrelated to retirement', async () => {
+    const decision = Promise.withResolvers<DaemonIdleRetirementResult>()
+    let deciding = false
+    const current = fakeAdapter(PROTOCOL_VERSION, {
+      spawn: vi.fn(async () => {
+        throw new Error('spawn failed after reaching the daemon')
+      })
+    })
+    const legacy = fakeAdapter(CLEAN_DISCONNECT_PROTOCOL_VERSION, {
+      requestIdleRetirement: vi.fn(() => {
+        deciding = true
+        return decision.promise
+      }),
+      pendingIdleRetirement: vi.fn(() => (deciding ? decision.promise : null))
+    })
+    const router = new DaemonPtyRouter({ current, legacy: [legacy] })
+    const fresh = { sessionId: 'new-1', isNewSession: true, cwd: '/tmp', cols: 80, rows: 24 }
+    // No retirement in flight: nothing is retried.
+    await expect(router.spawn(fresh)).rejects.toThrow('spawn failed after reaching the daemon')
+    expect(current.spawn).toHaveBeenCalledTimes(1)
+
+    await router.discoverLegacySessions()
+    await vi.waitFor(() => expect(legacy.requestIdleRetirement).toHaveBeenCalledTimes(1))
+    // A decision is in flight, but this failure came after the spawn was sent: never sent twice.
+    await expect(router.spawn(fresh)).rejects.toThrow('spawn failed after reaching the daemon')
+    expect(current.spawn).toHaveBeenCalledTimes(2)
+    decision.resolve({ state: 'busy', liveSessions: 0 })
+    router.dispose()
   })
 })

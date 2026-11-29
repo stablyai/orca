@@ -1,5 +1,5 @@
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
-import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
+import { TerminalSessionOwnerUnverifiedError } from '../../protocol/daemon-errors'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import type { DaemonPtyAdapterSubscriptionFanout } from './daemon-pty-adapter-subscription-fanout'
 import type { DaemonRouterRetirement } from './daemon-router-retirement'
@@ -8,7 +8,7 @@ import type { DaemonSessionOwnerResolver } from './daemon-session-owner-resoluti
 // Relay-only legacy daemons emit no PTY exit when their last chat relay ends; recheck, backing off.
 const RELAY_ONLY_RECHECK_MS = 60_000
 const RELAY_ONLY_RECHECK_MAX_MS = 30 * 60_000
-/** A hung decision must not hold reattaches; the daemon's own admission still refuses them. */
+/** A hung decision must not hold a refused spawn's retry for long. */
 const DECISION_FENCE_MAX_MS = 2_000
 
 /**
@@ -47,29 +47,33 @@ export class DaemonDrainedLegacyRetirement {
   }
 
   /**
-   * Before a reattach with no route yet probes legacy daemons for its owner: waits out their
-   * retirement decisions in flight, then detaches any that retired (they own nothing).
+   * Runs a spawn and, if it was refused by a legacy daemon closing for retirement, retries it once
+   * after that decision settles (at most 2 s) and the retired daemon is detached. Healthy spawns never
+   * wait. Only refusals raised before anything was sent are retried, so a retry cannot duplicate a
+   * terminal: owner-unverified (no spawn was attempted) and an adapter's decommissioning admission.
    */
-  async fenceLegacyLookup(
-    opts: Pick<PtySpawnOptions, 'sessionId' | 'isNewSession'>
-  ): Promise<void> {
-    const pending =
-      opts.sessionId === undefined ||
-      opts.isNewSession === true ||
-      this.sessionAdapters.has(opts.sessionId)
-        ? []
-        : this.legacy.flatMap((adapter) => adapter.pendingIdleRetirement?.() ?? [])
-    if (pending.length > 0) {
-      let timer: ReturnType<typeof setTimeout> | undefined
-      const bound = new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, DECISION_FENCE_MAX_MS)
-        timer.unref?.()
-      })
-      await Promise.race([Promise.allSettled(pending), bound])
-      clearTimeout(timer)
+  async retryAfterRetirement<T>(attempt: () => Promise<T>): Promise<T> {
+    try {
+      return await attempt()
+    } catch (error) {
+      const pending = this.legacy.flatMap((adapter) => adapter.pendingIdleRetirement?.() ?? [])
+      const retiring =
+        pending.length > 0 || this.legacy.some((adapter) => adapter.hasRetiredForIdle?.() === true)
+      if (this.disposed || this.retirement.admissionClosed || !retiring || !isRefusedUnsent(error)) {
+        throw error
+      }
+      if (pending.length > 0) {
+        let timer: ReturnType<typeof setTimeout> | undefined
+        const bound = new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, DECISION_FENCE_MAX_MS)
+          timer.unref?.()
+        })
+        await Promise.race([Promise.allSettled(pending), bound])
+        clearTimeout(timer)
+      }
+      this.dropAlreadyRetired()
+      return await attempt()
     }
-    // Detached so this router's resolver (attach-only) skips it too, even after a restart handoff.
-    this.dropAlreadyRetired()
   }
 
   /** Drop legacy adapters whose retirement already completed (including from a handed-off router). */
@@ -257,4 +261,12 @@ export class DaemonDrainedLegacyRetirement {
       }
     }
   }
+}
+
+/** Refusals raised before a spawn reached any daemon, so retrying cannot create a second terminal. */
+function isRefusedUnsent(error: unknown): boolean {
+  return (
+    error instanceof TerminalSessionOwnerUnverifiedError ||
+    (error instanceof Error && error.message === 'Terminal daemon is decommissioning')
+  )
 }
