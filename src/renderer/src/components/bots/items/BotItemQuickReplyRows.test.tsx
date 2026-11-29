@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { BotItemQuickReply } from '../../../../../shared/bots/bot-item-ask'
 import { BotItemQuickReplyRows } from './BotItemQuickReplyRows'
@@ -66,4 +67,32 @@ it('still answers a single-pick question on the first click', () => {
   )
   fireEvent.click(rowButton(container, 'B'))
   expect(onPick).toHaveBeenCalledWith(replies[1], false)
+})
+
+it('shows a reopened pick-several answer\u2019s picks as checks and replaces them, not appends', () => {
+  const onMultiPick = vi.fn()
+  function Held(): React.JSX.Element {
+    const [checked, setChecked] = useState<ReadonlySet<string>>(new Set(['A', 'C']))
+    return (
+      <BotItemQuickReplyRows
+        question="Which workspaces should I remove?"
+        quickReplies={replies}
+        multi
+        checked={checked}
+        onCheckedChange={setChecked}
+        onPick={() => {}}
+        onMultiPick={onMultiPick}
+        onOther={() => {}}
+        onAnswerInBox={() => {}}
+      />
+    )
+  }
+  const { container } = render(<Held />)
+  expect(rowButton(container, 'A').getAttribute('aria-pressed')).toBe('true')
+  expect(rowButton(container, 'C').getAttribute('aria-pressed')).toBe('true')
+  // Unticking A and ticking B leaves C, so the answer replaces the held picks.
+  fireEvent.click(rowButton(container, 'A'))
+  fireEvent.click(rowButton(container, 'B'))
+  fireEvent.keyDown(container.querySelector('input')!, { key: 'Enter' })
+  expect(onMultiPick).toHaveBeenCalledWith('B, C')
 })

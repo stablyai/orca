@@ -168,6 +168,38 @@ export function botItemDecisionText(
     : words
 }
 
+/** A pick-several question's checked labels, kept as the answer's text: the labels the agent offered,
+ *  in its own order, joined by ", ", so a held answer reads back as checks however it was clicked. */
+export function botItemPicksText(replies: readonly BotItemQuickReply[], checked: ReadonlySet<string>): string {
+  return replies
+    .filter((reply) => checked.has(reply.label))
+    .map((reply) => reply.label)
+    .join(', ')
+}
+
+/** The labels a held answer picked: each of `replies`, in the agent's order, that `answer` names, as a
+ *  label may hold ", " itself. Null once it carries any words of its own, which the Other… field keeps. */
+export function botItemPickedLabels(
+  replies: readonly BotItemQuickReply[],
+  answer: string
+): Set<string> | null {
+  const picked = new Set<string>()
+  let rest = answer.trim()
+  while (rest) {
+    const next = replies.find(
+      (reply) =>
+        !picked.has(reply.label) &&
+        (rest === reply.label || rest.startsWith(`${reply.label}, `))
+    )
+    if (!next) {
+      return null
+    }
+    picked.add(next.label)
+    rest = rest === next.label ? '' : rest.slice(next.label.length + 2)
+  }
+  return picked
+}
+
 // Each ask's heads, worked out once: matching runs per line, per option, per question.
 const headsByAsk = new WeakMap<readonly BotItemDecision[], readonly (readonly string[])[]>()
 

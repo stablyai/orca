@@ -122,6 +122,11 @@ function Card({
         )
       )
     },
+    pickMany: (answers) => {
+      const next = picks.map((held, at) => answers[at] ?? held)
+      setPicks(next)
+      return lines.every((at) => next[at]) ? 'posted' : 'held'
+    },
     bind: () => {},
     reopened,
     reopen: setReopened,

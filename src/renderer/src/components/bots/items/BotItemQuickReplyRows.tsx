@@ -11,6 +11,7 @@ import { cn } from '@/lib/class-names'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { BotItemQuickReply } from '../../../../../shared/bots/bot-item-ask'
+import { botItemPicksText } from '../../../../../shared/bots/bot-item-ask'
 import { BOT_ITEM_CHOICES_ATTRIBUTE } from './bot-item-comment-typing'
 
 // Bleeds 4px past the column so the key column stays on the body's edge and the tint clears the card's hairline.
@@ -39,6 +40,8 @@ export function BotItemQuickReplyRows({
   multi = false,
   onPick,
   onMultiPick,
+  checked: heldPicks,
+  onCheckedChange,
   onOther,
   onAnswerInBox,
   current,
@@ -56,6 +59,10 @@ export function BotItemQuickReplyRows({
   /** A pick-several question's answer: every checked row's label, in the agent's order, joined by
    *  ", ", with any words typed after them. One comment, as the phone's card sends its picks. */
   onMultiPick: (words: string) => void
+  /** The checked rows, when the caller keeps them (so a Send outside these rows posts them too). */
+  checked?: ReadonlySet<string>
+  /** A check toggled here, for a caller keeping `checked` itself. */
+  onCheckedChange?: (checked: ReadonlySet<string>) => void
   onOther: (words: string) => void
   /** Answer in the comment box instead, which can attach files: it names this question again. The
    *  only way for a question with no replies; Shift- or Alt-Enter in Other… otherwise. */
@@ -70,7 +77,15 @@ export function BotItemQuickReplyRows({
   const t = useTranslate()
   const [ownOther, setOwnOther] = useState('')
   // A pick-several question's checked rows, by label, until they post.
-  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
+  const [ownChecked, setOwnChecked] = useState<ReadonlySet<string>>(new Set())
+  const checked = heldPicks ?? ownChecked
+  const setChecked = (next: ReadonlySet<string>): void => {
+    if (onCheckedChange) {
+      onCheckedChange(next)
+    } else {
+      setOwnChecked(next)
+    }
+  }
   const other = draft ?? ownOther
   const setOther = onOtherChange ?? setOwnOther
   const ownRows = useRef<HTMLDivElement | null>(null)
@@ -85,20 +100,18 @@ export function BotItemQuickReplyRows({
       onPick(reply, false)
       return
     }
-    setChecked((previous) => {
-      const next = new Set(previous)
-      if (next.has(reply.label)) {
-        next.delete(reply.label)
-      } else {
-        next.add(reply.label)
-      }
-      return next
-    })
+    const next = new Set(checked)
+    if (next.has(reply.label)) {
+      next.delete(reply.label)
+    } else {
+      next.add(reply.label)
+    }
+    setChecked(next)
   }
   // Every checked row, and any words typed, in the agent's order: one reply.
   const sendChecked = (words = other.trim()): void => {
-    const picked = replies.filter((reply) => checked.has(reply.label))
-    if (!picked.length) {
+    const picked = botItemPicksText(quickReplies, checked)
+    if (!picked) {
       if (words) {
         setOther('')
         onOther(words)
@@ -107,7 +120,7 @@ export function BotItemQuickReplyRows({
     }
     setOther('')
     setChecked(new Set())
-    onMultiPick([...picked.map((reply) => reply.label), words].filter(Boolean).join(', '))
+    onMultiPick([picked, words].filter(Boolean).join(', '))
   }
   const sendOther = (): void => {
     const words = other.trim()
@@ -177,9 +190,12 @@ export function BotItemQuickReplyRows({
       className="mt-1.5 flex flex-col"
     >
       {replies.map((reply, index) => {
-        // A pick-several question checks rows in this render; the caller's `current` is a line's
-        // held answer.
-        const on = current === undefined ? checked.has(reply.label) : reply.label === current
+        // A pick-several question checks rows; a line reopened shows the picks it held.
+        const on = multi
+          ? checked.has(reply.label)
+          : current === undefined
+            ? false
+            : reply.label === current
         return (
           <button
             key={reply.label}

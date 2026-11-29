@@ -67,6 +67,10 @@ export type BotItemQuestionSteps = {
    *  `holdOnly`: held without posting, though it fills the last open line (another line is about to
    *  reopen). */
   pick: (index: number, words: string, holdOnly?: boolean) => void
+  /** Several lines' answers held at once, as Send posts the checks waiting on each: every line's
+   *  answer goes in one write, so the comment they fill never posts half of them. `posted` once they
+   *  fill every open line; `held` while one waits for its own answer. */
+  pickMany: (answers: readonly (BotItemHeldAnswer | null)[]) => 'posted' | 'held' | 'none'
   /** Editing a line in the comment box takes it over: its pick goes, and the box answers it. */
   bind: (index: number) => void
   /** The picked line shown open to change: the box answers it, its pick kept until a new answer. */
@@ -238,14 +242,37 @@ export function useBotItemQuestionSteps(
       }
     }
   })
-  const reopen = useLatestHandler((index: number) => {
-    setReopenedAt({ askId, index })
+  const reopen = useLatestHandler((index: number) => {    setReopenedAt({ askId, index })
     // A draft keeps the line it started on; an empty box names the reopened line, "Replying to" shown.
     if (boxEmpty) {
       target.bind(`${askId}:${index}`)
       target.show()
     }
   })
+  // Send's checks: every line's answer held in one write, and posted once they fill every open line.
+  const pickMany = useLatestHandler(
+    (answers: readonly (BotItemHeldAnswer | null)[]): 'posted' | 'held' | 'none' => {
+      const next = picks.map((pick, at) => answers[at] ?? pick)
+      const given = next.some((answer, at) => answer && answer !== picks[at])
+      if (!given) {
+        return 'none'
+      }
+      // A line a comment answered by name loses its held pick, as one pick at a time does.
+      hold(
+        next.map((answer, at) =>
+          waiting?.answers[at] && !waiting.byOrder[at] ? null : (answer ?? held[at] ?? null)
+        )
+      )
+      const drafting = boxEmpty || target.hidden ? null : target.line?.id
+      const settled = (at: number): boolean =>
+        (at !== reopened || answers[at] !== null) && drafting !== `${askId}:${at}`
+      if (lines.every((at) => next[at] && settled(at))) {
+        post(botItemHeldAnswersComment(shape, next))
+        return 'posted'
+      }
+      return 'held'
+    }
+  )
   const bind = useLatestHandler((index: number) => {
     setReopenedAt(null)
     target.bind(`${askId}:${index}`)
@@ -336,6 +363,7 @@ export function useBotItemQuestionSteps(
         picks,
         lines,
         pick,
+        pickMany,
         bind,
         reopened,
         reopen,

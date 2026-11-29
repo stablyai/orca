@@ -1,8 +1,53 @@
 import { describe, expect, it } from 'vitest'
-import { botItemQuestionLine } from './bot-item-ask'
+import { botItemPickedLabels, botItemPicksText, botItemQuestionLine } from './bot-item-ask'
+
+const replies = [
+  { label: 'A', recommended: false },
+  { label: 'C', recommended: true },
+  { label: 'B', recommended: false }
+]
 
 describe('botItemQuestionLine', () => {
   it('skips a leading line that is only a Markdown mark', () => {
     expect(botItemQuestionLine('##\n\n**Merge** `__init__` now?')).toBe('Merge __init__ now?')
+  })
+})
+
+describe('botItemPicksText', () => {
+  it('joins checked labels in the agent order, not the check order', () => {
+    expect(botItemPicksText(replies, new Set(['C', 'A']))).toBe('A, C')
+  })
+
+  it('is empty when nothing is checked', () => {
+    expect(botItemPicksText(replies, new Set())).toBe('')
+  })
+})
+
+describe('botItemPickedLabels', () => {
+  it('reads a held answer back as its checks, in the agent order', () => {
+    expect([...botItemPickedLabels(replies, 'A, C')!]).toEqual(['A', 'C'])
+  })
+
+  it('round-trips whatever botItemPicksText wrote', () => {
+    const checked = new Set(['B', 'C'])
+    expect([...botItemPickedLabels(replies, botItemPicksText(replies, checked))!]).toEqual([
+      'C',
+      'B'
+    ])
+  })
+
+  it('takes a label that itself holds ", "', () => {
+    const odd = [
+      { label: 'Retry, then skip', recommended: false },
+      { label: 'Stop', recommended: false }
+    ]
+    expect([...botItemPickedLabels(odd, 'Retry, then skip, Stop')!]).toEqual([
+      'Retry, then skip',
+      'Stop'
+    ])
+  })
+
+  it('is null once the answer carries words of its own', () => {
+    expect(botItemPickedLabels(replies, 'A, also rename it')).toBeNull()
   })
 })

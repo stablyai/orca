@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
@@ -26,6 +26,7 @@ import { readNativeChatDraftCache } from '../../native-chat/drafts/native-chat-d
 import { botItemCommentDraftScope } from './bot-item-comment-draft'
 import { botItemHeldAnswersScope, returnBotItemHeldAnswer } from './bot-item-held-answers'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
+import { BotItemQuickReplyRows } from './BotItemQuickReplyRows'
 
 afterEach(cleanup)
 
@@ -632,4 +633,72 @@ it('restores the exact freeform draft after a refused send with a held answer', 
   expect(botItemRefusedReplyText(post!.intent!, post!.text, readNativeChatDraftCache(scope))).toBe(
     text
   )
+})
+
+const MULTI = 'Which hosts?'
+const multiAsk = {
+  questions: [
+    { prompt: 'Name?', options: [{ label: 'Keep' }, { label: 'Rename' }] },
+    { prompt: MULTI, multi: true, options: [{ label: 'A' }, { label: 'B' }, { label: 'C' }] }
+  ]
+}
+const multiAsking: BotItemEvent = {
+  id: 'e2',
+  kind: 'commented',
+  actor: { kind: 'bot', botId: 'agent', chatId: 'chat' },
+  data: { text: botItemAskText(multiAsk), ask: multiAsk },
+  at: NOW
+}
+
+it('holds several lines’ checks at once and posts them as one comment', () => {
+  const uid = 'pick-many'
+  const { hook, posted } = steps(uid, multiAsking, { ...item, uid })
+  act(() => hook.result.current.steps!.pick(0, 'Keep'))
+  let outcome = ''
+  act(() => {
+    outcome = hook.result.current.steps!.pickMany([null, botItemHeldAnswer('A, C')])
+  })
+  expect(outcome).toBe('posted')
+  expect(posted.map(({ text }) => text)).toEqual([`Name? → Keep\n${MULTI} → A, C`])
+  expect(hook.result.current.steps!.picks[1]?.words).toBe('A, C')
+})
+
+it('holds a check with its words alone when another line still waits', () => {
+  const uid = 'pick-many-held'
+  const { hook, posted } = steps(uid, multiAsking, { ...item, uid })
+  let outcome = ''
+  act(() => {
+    outcome = hook.result.current.steps!.pickMany([null, botItemHeldAnswer('B')])
+  })
+  expect(outcome).toBe('held')
+  expect(posted).toEqual([])
+  expect(hook.result.current.steps!.picks[1]?.words).toBe('B')
+})
+
+it('posts a pick-several line’s checks in the agent’s order, not the recommended first', () => {
+  const uid = 'picks-order'
+  const { hook } = steps(uid, multiAsking, { ...item, uid })
+  const rows = render(
+    <BotItemQuickReplyRows
+      question={MULTI}
+      quickReplies={[
+        { label: 'A', recommended: false },
+        { label: 'B', recommended: true },
+        { label: 'C', recommended: false }
+      ]}
+      multi
+      onPick={() => {}}
+      onMultiPick={(words) => hook.result.current.steps!.pick(1, words)}
+      onOther={() => {}}
+      onAnswerInBox={() => {}}
+    />
+  )
+  const row = (label: string): HTMLButtonElement =>
+    [...rows.container.querySelectorAll('button')].find((candidate) =>
+      candidate.textContent?.endsWith(label)
+    ) as HTMLButtonElement
+  fireEvent.click(row('C'))
+  fireEvent.click(row('A'))
+  fireEvent.keyDown(rows.container.querySelector('input')!, { key: 'Enter' })
+  expect(hook.result.current.steps!.picks[1]?.words).toBe('A, C')
 })
