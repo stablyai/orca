@@ -102,7 +102,7 @@ export function MobileSessionAccessoryKeys({
   })
   const smartKeys = touch.shown
   const keepsKeyboard = useKeyboardPersistingTaps('always')
-  const deleteFit = usePhoneBarDeleteFit(cancelAccessoryRepeat)
+  const deleteFit = usePhoneBarDeleteFit(cancelAccessoryRepeat, keyboardPresses.end)
   // An unmounting Pressable never fires onPressOut, so a held key would outlive its row.
   useEffect(() => cancelAccessoryRepeat, [cancelAccessoryRepeat])
   const keyStyle = ({ pressed }: { pressed: boolean }) => [

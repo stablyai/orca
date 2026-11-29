@@ -35,7 +35,10 @@ export function phoneBarFitsDelete(barWidth: number, words: PhoneBarWordWidths):
  * copies that nothing on the bar changes, and the bar spans the dock, so neither measurement depends
  * on the answer: it settles on the first layout and changes only when the width, text or language do.
  */
-export function usePhoneBarDeleteFit(cancelAccessoryRepeat: () => void) {
+export function usePhoneBarDeleteFit(
+  cancelAccessoryRepeat: () => void,
+  endKeyboardPress: (id: string) => void
+) {
   // Unmeasured, ⌫ shows: most phones fit it, so they never see the bar change on mount.
   const [barWidth, setBarWidth] = useState<number | null>(null)
   const [words, setWords] = useState<PhoneBarWordWidths>({ paste: 0, enter: 0, more: 0 })
@@ -44,8 +47,9 @@ export function usePhoneBarDeleteFit(cancelAccessoryRepeat: () => void) {
   useEffect(() => {
     if (!showDelete) {
       cancelAccessoryRepeat()
+      endKeyboardPress('backspace')
     }
-  }, [showDelete, cancelAccessoryRepeat])
+  }, [showDelete, cancelAccessoryRepeat, endKeyboardPress])
   return {
     showDelete,
     onBarLayout: (event: LayoutChangeEvent) => setBarWidth(event.nativeEvent.layout.width),

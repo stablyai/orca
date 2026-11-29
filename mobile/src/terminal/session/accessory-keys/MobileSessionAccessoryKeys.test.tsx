@@ -248,6 +248,26 @@ it('moves ⌫ to ⋯ on a bar too narrow for six full-size keys, and back when i
   expect(controller.cancelAccessoryRepeat).toHaveBeenCalled()
 })
 
+it('ends only a keyboard hold of ⌫ that leaves the bar, so an assistive click sends after it returns', () => {
+  const { controller, sent } = fakeController()
+  const root = render(controller, 'phoneBar')
+  const keydown = { type: 'keydown', nativeEvent: {} }
+  const assistiveClick = { type: 'click', nativeEvent: { detail: 0 } }
+  act(() => {
+    byLabel(root, 'Backspace').props.onPressIn(keydown)
+    byLabel(root, 'Arrow Up').props.onPressIn(keydown)
+  })
+  layOut(root, 320)
+  expect(labels(root)).not.toContain('Backspace')
+  layOut(root, 375)
+  act(() => {
+    // The arrow's press is still down: its button's click mustn't send again.
+    byLabel(root, 'Arrow Up').props.onPress(assistiveClick)
+    byLabel(root, 'Backspace').props.onPress(assistiveClick)
+  })
+  expect(sent).toEqual(['\x7f'])
+})
+
 it('keeps ⌫ in ⋯ when long words would be cut short beside it', () => {
   const root = render(fakeController().controller, 'phoneBar')
   // Turkish Yapıştır and Daha fazla.

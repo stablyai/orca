@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 
 /**
  * The phone bar's held keys are <button>s on the page. A keyboard press sends at keydown and repeats
@@ -21,7 +21,12 @@ export function useKeyboardButtonPresses() {
       presses.clear()
     }
   }, [])
+  // Stable, so an effect can depend on it: a key that unmounts mid-press never gets its release.
+  const end = useCallback((id: string) => {
+    pressesRef.current.delete(id)
+  }, [])
   return {
+    end,
     start: (id: string) => {
       tokenRef.current += 1
       pressesRef.current.set(id, tokenRef.current)
