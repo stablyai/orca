@@ -59,7 +59,7 @@ export class CensusUnsure extends Error {}
 /**
  * Orca's own processes Electron doesn't list, for one copy: those running its Electron binary (the terminal
  * daemon, which hosts the chat relays, and other Node children) and each chat's native provider processes
- * (`orca-provider-exec` from its app folder: supervisor and watcher). A process with one of those executables is
+ * (the `orca-provider-exec` the app launches: supervisor and watcher). A process with one of those executables is
  * this copy's when its parent chain reaches main, or, when its parent exited or its parent pid was reused
  * mid-scan, when it carries the copy's own HOME; another copy of the same build fails both and is skipped.
  * Orca never makes its processes undumpable, so a process never counted that answers EACCES isn't Orca's
@@ -108,7 +108,7 @@ export class LinuxOrcaCensus {
   }
 
   /** This copy's unlisted processes as { pid, type, start }. */
-  discover({ mainPid, listed, appPath, home }) {
+  discover({ mainPid, listed, providerExe, home }) {
     const electronExe = this.live(mainPid) ? this.proc.exe(mainPid) : null
     if (!electronExe) {
       throw new CensusUnsure(`main ${String(mainPid)} is not readable`)
@@ -141,8 +141,7 @@ export class LinuxOrcaCensus {
           ? null
           : path === electronExe
             ? 'Node'
-            : path.startsWith(`${appPath}/`) &&
-                path.split('/').pop().startsWith('orca-provider-exec')
+            : path === providerExe
               ? 'ProviderExec'
               : null
       if (!type) {
@@ -178,11 +177,11 @@ export class LinuxOrcaCensus {
  * (start time) as when it was found, so a pid freed and reused mid-sample can't stand in for an Orca process.
  * Null with a reason when the sample can't be trusted.
  */
-export function measureSample({ proc = linuxProc, census, mainPid, appPath, home, metrics }) {
+export function measureSample({ proc = linuxProc, census, mainPid, providerExe, home, metrics }) {
   const listed = new Set(metrics.map(({ pid }) => pid))
   let processes
   try {
-    const found = census.discover({ mainPid, listed, appPath, home })
+    const found = census.discover({ mainPid, listed, providerExe, home })
     processes = [
       ...metrics.map(({ pid, type }) => ({ pid, type, start: proc.stat(pid)?.start })),
       ...found
@@ -204,7 +203,15 @@ export function measureSample({ proc = linuxProc, census, mainPid, appPath, home
         dropped: `memory of ${String(entry.pid)} unreadable: ${String(error?.code ?? error)}`
       }
     }
-    if (mb === null || proc.stat(entry.pid)?.start !== entry.start) {
+    let after
+    try {
+      after = proc.stat(entry.pid)
+    } catch (error) {
+      return {
+        dropped: `identity of ${String(entry.pid)} unreadable: ${String(error?.code ?? error)}`
+      }
+    }
+    if (mb === null || after?.start !== entry.start) {
       return { dropped: `process ${String(entry.pid)} exited or was replaced mid-sample` }
     }
     byType[entry.type] = (byType[entry.type] ?? 0) + mb

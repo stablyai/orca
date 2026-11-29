@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { showChat } from './fleet-gate-app-memory-soak.mjs'
+import { followUpReceipts, showChat, soakCoverageGaps } from './fleet-gate-app-memory-soak.mjs'
 import {
   CensusUnsure,
   LinuxOrcaCensus,
@@ -60,7 +60,7 @@ function fakeProc() {
 
 const discovered = (census, listed = [10, 11]) =>
   census
-    .discover({ mainPid: 10, listed: new Set(listed), appPath: APP, home: HOME })
+    .discover({ mainPid: 10, listed: new Set(listed), providerExe: PROVIDER_EXEC, home: HOME })
     .map(({ pid }) => pid)
     .sort()
 
@@ -74,6 +74,19 @@ describe('LinuxOrcaCensus', () => {
     proc.table.delete(40)
     proc.table.set(50, { ppid: 1, exe: PROVIDER_EXEC, home: HOME, mb: 5 })
     expect(discovered(new LinuxOrcaCensus(proc))).toEqual([20, 30, 50])
+  })
+
+  it('counts a packaged build whose provider runs from resources/bin, outside the app folder', () => {
+    const packaged = '/opt/Orca/resources/bin/orca-provider-exec'
+    const proc = fakeProc()
+    proc.table.set(30, { ppid: 20, exe: packaged, home: HOME, mb: 5 })
+    proc.table.set(50, { ppid: 40, exe: packaged, home: HOME, mb: 5 })
+    const census = new LinuxOrcaCensus(proc)
+    const found = census
+      .discover({ mainPid: 10, listed: new Set([10, 11]), providerExe: packaged, home: HOME })
+      .map(({ pid }) => pid)
+      .sort()
+    expect(found).toEqual([20, 30, 50])
   })
 
   it('skips an unreadable process that was never counted, like a same-user ssh-agent', () => {
@@ -129,7 +142,7 @@ describe('LinuxOrcaCensus', () => {
 })
 
 describe('measureSample', () => {
-  const state = { mainPid: 10, appPath: APP, home: HOME }
+  const state = { mainPid: 10, providerExe: PROVIDER_EXEC, home: HOME }
   const metrics = [
     { pid: 10, type: 'Browser' },
     { pid: 11, type: 'Tab' }
@@ -141,6 +154,18 @@ describe('measureSample', () => {
     expect(result.sample?.totalMb).toBe(300 + 200 + 100 + 5 + 5)
   })
 
+  it('drops the sample, rather than ending the soak, when the identity re-read after the memory read fails', () => {
+    const proc = fakeProc()
+    proc.afterPss = (pid) => {
+      if (pid === 30) {
+        proc.faults.set('30:stat', 'EIO')
+      }
+    }
+    const result = measureSample({ proc, census: new LinuxOrcaCensus(proc), ...state, metrics })
+    expect(result.sample).toBeUndefined()
+    expect(result.dropped).toMatch(/30/)
+  })
+
   it('drops the sample when a pid is freed and reused by another process between finding it and reading it', () => {
     const proc = fakeProc()
     proc.afterPss = (pid) => {
@@ -150,6 +175,43 @@ describe('measureSample', () => {
     }
     const result = measureSample({ proc, census: new LinuxOrcaCensus(proc), ...state, metrics })
     expect(result.sample).toBeUndefined()
+  })
+})
+
+describe('soak coverage', () => {
+  const line = (chat) =>
+    JSON.stringify({ text: `fleet gate soak turn, long-reply, chat ${String(chat)}` })
+  const all = Array.from({ length: 200 }, (_, chat) => chat)
+  const run = (overrides) =>
+    soakCoverageGaps({
+      turns: 400,
+      sendMissed: 0,
+      showMissed: 0,
+      shownChats: new Set(all),
+      receipts: followUpReceipts([...all, ...all].map(line)),
+      chats: 200,
+      ...overrides
+    })
+
+  it('accepts a run where every chat was shown and reached by a follow-up', () => {
+    expect(run({})).toEqual([])
+  })
+
+  it("doesn't count startup prompts as follow-ups", () => {
+    const start = JSON.stringify({ text: 'fleet gate soak start, long-reply' })
+    expect(followUpReceipts([start, start, line(3)]).total).toBe(1)
+  })
+
+  it('judges lost follow-ups against the soak turns alone', () => {
+    const received = followUpReceipts([...all, ...all.slice(0, 170)].map(line))
+    expect(run({ receipts: received }).some((gap) => gap.includes('follow-ups'))).toBe(true)
+  })
+
+  it('flags a chat that was never shown, or never reached, even when totals are within tolerance', () => {
+    const shown = new Set(all.filter((chat) => chat !== 7))
+    expect(run({ shownChats: shown }).some((gap) => gap.includes('199 of 200 chats'))).toBe(true)
+    const reached = followUpReceipts([...all, ...all].filter((chat) => chat !== 9).map(line))
+    expect(run({ receipts: reached }).some((gap) => gap.includes('199 of 200 chats'))).toBe(true)
   })
 })
 

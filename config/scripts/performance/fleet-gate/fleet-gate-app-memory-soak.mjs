@@ -31,7 +31,10 @@ const SHOW_POLL_MS = 200
 const IDLE_POLL_MS = 10_000
 // More misses than this means the workload didn't run, so the reading isn't judged.
 const MAX_MISSED_SHARE = 0.05
-const SOAK_PROMPT = 'fleet gate soak turn, long-reply'
+const START_PROMPT = 'fleet gate soak start, long-reply'
+// Each follow-up names its chat, so the agents' input log shows which chats a soak turn reached.
+const followUpPrompt = (chat) => `fleet gate soak turn, long-reply, chat ${String(chat)}`
+const FOLLOW_UP = /fleet gate soak turn, long-reply, chat (\d+)/
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -55,7 +58,12 @@ async function sampleAppMb(electronApp, page, census) {
   while (Date.now() < deadline) {
     const state = await electronApp.evaluate(({ app }) => ({
       mainPid: process.pid,
-      appPath: app.getAppPath(),
+      // The path the app launches it from, as resolveProviderExecPath (provider-exec-path.ts) picks it.
+      providerExe: !app.isPackaged
+        ? `${app.getAppPath()}/native/provider-exec/.build/${process.platform}-${process.arch}/orca-provider-exec`
+        : process.resourcesPath
+          ? `${process.resourcesPath}/bin/orca-provider-exec`
+          : `${app.getAppPath()}/bin/orca-provider-exec`,
       home: process.env.HOME ?? '',
       metrics: app.getAppMetrics().map((metric) => ({
         pid: metric.pid,
@@ -305,7 +313,7 @@ export async function appMemorySoakOnce({
     }
     const sessions = []
     const start = async (count, offset) => {
-      const batch = await createChatBurst(copy.page, count, offset, SOAK_PROMPT)
+      const batch = await createChatBurst(copy.page, count, offset, START_PROMPT)
       sessions.push(...batch.sessions)
       if (batch.requested !== count || batch.refused.length > 0) {
         result.incomplete.push(
@@ -339,32 +347,39 @@ export async function appMemorySoakOnce({
     const pageOrigin = () => copy.page.evaluate(() => performance.timeOrigin)
     const checkpoint = async (name) => {
       await sleep(options.chatSettleMs)
+      const before = await pageOrigin()
       const reading = await sampleAppMb(copy.app, copy.page, census)
       const origin = await pageOrigin()
       result.checkpoints.push({ name, at: Date.now(), origin, ...reading })
       console.log(`[fleet-gate] ${label} ${name}: ${JSON.stringify(reading)}`)
       if (reading === null) {
         result.incomplete.push(`soak: no readable memory sample at ${name}`)
+      } else if (origin !== before) {
+        result.incomplete.push(`soak: the window reloaded during the ${name} reading`)
       } else if (result.baseline && reading.mainPid !== result.baseline.mainPid) {
         result.incomplete.push(`soak: main restarted before ${name}`)
       } else if (result.baselineOrigin !== undefined && origin !== result.baselineOrigin) {
         result.incomplete.push(`soak: the window reloaded before ${name}`)
       }
-      return reading
+      return reading === null || origin !== before ? null : { ...reading, origin }
     }
 
     if (!(await start(SOAK_LOW, 0))) {
       return result
     }
+    // The baseline must have all ten chats on screen once, or it isn't the state the bar starts from.
     for (const session of sessions) {
-      await showChat(copy.page, session)
+      if (!(await showChat(copy.page, session))) {
+        result.incomplete.push(`soak: baseline chat ${session.sessionId} never came on screen`)
+        return result
+      }
       await sleep(2_000)
     }
     result.baseline = await checkpoint('10 chats')
-    result.baselineOrigin = await pageOrigin()
     if (result.baseline === null) {
       return result
     }
+    result.baselineOrigin = result.baseline.origin
     if (!(await start(SOAK_HIGH - SOAK_LOW, SOAK_LOW))) {
       return result
     }
@@ -374,11 +389,16 @@ export async function appMemorySoakOnce({
     let nextCheckpoint = Date.now() + CHECKPOINT_EVERY_MS
     const counts = { turns: 0, sendMissed: 0, showMissed: 0 }
     const sendRefusals = new Set()
+    const shownChats = new Set()
     while (Date.now() < soakEnd) {
       const tickStart = Date.now()
-      const session = sessions[counts.turns % sessions.length]
-      counts.showMissed += (await showChat(copy.page, session)) ? 0 : 1
-      const refused = await sendTurn(copy.page, session.sessionId, SOAK_PROMPT)
+      const chat = counts.turns % sessions.length
+      if (await showChat(copy.page, sessions[chat])) {
+        shownChats.add(chat)
+      } else {
+        counts.showMissed += 1
+      }
+      const refused = await sendTurn(copy.page, sessions[chat].sessionId, followUpPrompt(chat))
       if (refused !== null) {
         counts.sendMissed += 1
         if (sendRefusals.size < 5) {
@@ -395,35 +415,15 @@ export async function appMemorySoakOnce({
       await sleep(Math.max(0, tickStart + TURN_EVERY_MS - Date.now()))
     }
     Object.assign(result, counts, sendRefusals.size ? { sendRefusals: [...sendRefusals] } : {})
-    // A soak too short to show and load every chat at least once hasn't tested the fleet.
-    if (counts.turns < SOAK_HIGH) {
-      result.incomplete.push(
-        `soak: ${String(counts.turns)} turns, fewer than one per chat (${String(SOAK_HIGH)}); run longer`
-      )
-    }
-    for (const [key, missed] of [
-      ['sends', counts.sendMissed],
-      ['shows', counts.showMissed]
-    ]) {
-      if (missed > counts.turns * MAX_MISSED_SHARE) {
-        result.incomplete.push(`soak: ${String(missed)} of ${String(counts.turns)} ${key} failed`)
-      }
-    }
-    // Accepted sends prove nothing on their own: count the soak turns the agents actually received.
+    // Accepted sends prove nothing on their own: count the follow-ups the agents actually received.
     const inputs = stub.launchLog.replace(/\.jsonl$/, '-inputs.jsonl')
-    const received = fs.existsSync(inputs)
-      ? fs
-          .readFileSync(inputs, 'utf8')
-          .split('\n')
-          .filter((line) => line.includes(SOAK_PROMPT)).length
-      : 0
-    result.received = received
-    const expected = SOAK_HIGH + counts.turns
-    if (received < expected * (1 - MAX_MISSED_SHARE)) {
-      result.incomplete.push(
-        `soak: agents received ${String(received)} of ${String(expected)} turns`
-      )
-    }
+    const receipts = followUpReceipts(
+      fs.existsSync(inputs) ? fs.readFileSync(inputs, 'utf8').split('\n') : []
+    )
+    result.received = receipts.total
+    result.incomplete.push(
+      ...soakCoverageGaps({ ...counts, shownChats, receipts, chats: sessions.length })
+    )
     if (!(await waitIdle(SOAK_HIGH))) {
       return result
     }
@@ -443,6 +443,51 @@ export async function appMemorySoakOnce({
     console.log(`[fleet-gate] ${label}: ${JSON.stringify(result)}`)
   }
   return result
+}
+
+/** The soak follow-ups in the agents' input log: how many arrived, and which chats they reached. */
+export function followUpReceipts(lines) {
+  const chats = new Set()
+  let total = 0
+  for (const line of lines) {
+    const match = FOLLOW_UP.exec(line)
+    if (match) {
+      total += 1
+      chats.add(Number(match[1]))
+    }
+  }
+  return { total, chats }
+}
+
+/**
+ * Why a soak's workload doesn't count as having run: every chat must have been on screen and have received a
+ * follow-up, and misses or lost follow-ups past the tolerance are judged against the soak's own turns.
+ */
+export function soakCoverageGaps({ turns, sendMissed, showMissed, shownChats, receipts, chats }) {
+  const gaps = []
+  if (turns < chats) {
+    gaps.push(
+      `soak: ${String(turns)} turns, fewer than one per chat (${String(chats)}); run longer`
+    )
+  }
+  for (const [key, missed] of [
+    ['sends', sendMissed],
+    ['shows', showMissed]
+  ]) {
+    if (missed > turns * MAX_MISSED_SHARE) {
+      gaps.push(`soak: ${String(missed)} of ${String(turns)} ${key} failed`)
+    }
+  }
+  if (receipts.total < turns * (1 - MAX_MISSED_SHARE)) {
+    gaps.push(`soak: agents received ${String(receipts.total)} of ${String(turns)} follow-ups`)
+  }
+  const covered = [...shownChats].filter((chat) => receipts.chats.has(chat)).length
+  if (covered < chats) {
+    gaps.push(
+      `soak: ${String(covered)} of ${String(chats)} chats were both shown and reached by a follow-up`
+    )
+  }
+  return gaps
 }
 
 /**
