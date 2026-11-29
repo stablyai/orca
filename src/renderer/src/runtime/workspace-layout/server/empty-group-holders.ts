@@ -35,8 +35,8 @@ export function heldWithLocalEmptyGroups(
   }
   return {
     ...held,
+    // Only the groups: the frame's tree still draws, with them laid over it.
     isTabHeld: (workspace, id) =>
-      held.isTabHeld(workspace, id) || local.get(workspace)?.has(id) === true,
-    isGroupLayoutHeld: (workspace) => held.isGroupLayoutHeld(workspace) || local.has(workspace)
+      held.isTabHeld(workspace, id) || local.get(workspace)?.has(id) === true
   }
 }

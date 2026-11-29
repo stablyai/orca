@@ -386,10 +386,23 @@ test('a chooser outlives a window reload (main holds it), and a reloaded window 
     await page.reload()
     await page.waitForFunction(() => Boolean(window.__store), null, { timeout: 30_000 })
     await waitForSessionReady(page)
+    // The reloaded window lists the workspace only once its catalog loads: activate it after that.
+    await expect
+      .poll(
+        () =>
+          page.evaluate((id) => {
+            const state = window.__store!.getState()
+            if (state.activeWorktreeId !== id) {
+              state.setActiveWorktree(id)
+            }
+            return window.__store!.getState().activeWorktreeId === id
+          }, worktreeId),
+        { timeout: 30_000 }
+      )
+      .toBe(true)
     await page.evaluate(
       ([id, filePath]) => {
         const state = window.__store!.getState()
-        state.setActiveWorktree(id)
         state.openFile({
           filePath,
           relativePath: 'README.md',

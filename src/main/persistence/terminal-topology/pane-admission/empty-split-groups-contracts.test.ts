@@ -538,6 +538,27 @@ describe('a reloaded or second window opening into a workspace whose only pane i
     expect(opened.views?.[WS]?.emptyGroups).toBeUndefined()
   })
 
+  it('lands a file opened before the window drew main’s frame in the chooser, not refused', () => {
+    const { session, views } = workspaceWithLoneChooser()
+    // A reloaded window that has not drawn the workspace yet sends its own root group.
+    const opened = applyCommandToSession(
+      LOCAL_EXECUTION_HOST_ID,
+      session,
+      {
+        type: 'openEditorTab',
+        workspace: WS,
+        tabId: 'ed-early',
+        fileId: '/workspace/README.md',
+        contentType: 'editor',
+        groupId: 'window-root',
+        file: { filePath: '/workspace/README.md', relativePath: 'README.md', language: 'markdown' }
+      },
+      views
+    )
+    expect(opened.value.ok).toBe(true)
+    expect(framedGroups(opened.session!, opened.views)).toEqual(['empty-a'])
+  })
+
   it('places a reloaded or second window terminal tab in the chooser it draws', () => {
     const { session, views } = workspaceWithLoneChooser()
     expect(framedGroups(session, views)).toEqual(['empty-a'])

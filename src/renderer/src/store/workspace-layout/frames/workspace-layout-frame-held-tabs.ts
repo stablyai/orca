@@ -6,6 +6,7 @@ import { isAgentSessionSlotTabId } from '../../../../../shared/agent-session/vie
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
 import { heldTabsInMainGroups } from './workspace-layout-frame-held-tab-groups'
+import { frameTreeWithHeldEmptyGroups } from './held-empty-group-tree'
 import type { LayoutFrameSlices } from './workspace-layout-frame-slices'
 import type { LayoutFrameStoreState } from './workspace-layout-frame-store-patch'
 
@@ -211,8 +212,18 @@ export function withHeldTabsAsDrawn(
         .map((group) => group.id)
         .sort()
         .join('\0')
-    const layout =
-      layoutHeld || groupIds(groups) !== groupIds(next.groupsByWorktree[key] ?? [])
+    const regrouped = groupIds(groups) !== groupIds(next.groupsByWorktree[key] ?? [])
+    const overFrame =
+      regrouped && !layoutHeld
+        ? frameTreeWithHeldEmptyGroups(
+            { groups: drawnGroups, tree: state.layoutByWorktree[key] },
+            { groups: next.groupsByWorktree[key] ?? [], tree: next.layoutByWorktree[key] },
+            groups
+          )
+        : null
+    const layout = overFrame
+      ? overFrame.tree
+      : layoutHeld || regrouped
         ? state.layoutByWorktree[key]
         : next.layoutByWorktree[key]
     const terminals = entityIds(heldTabs, (tab) => tab.contentType === 'terminal')
