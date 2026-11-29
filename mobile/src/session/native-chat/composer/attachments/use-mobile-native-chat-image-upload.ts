@@ -1,5 +1,6 @@
 import {
   mobileNativeChatDraftDestination,
+  readMobileNativeChatDraftInputs,
   updateMobileNativeChatDraftInputs,
   type MobileNativeChatDraftDestination
 } from '../drafts/mobile-native-chat-draft-inputs'
@@ -22,7 +23,11 @@ import {
   type MobilePastedImages
 } from './mobile-native-chat-composer-paste'
 import { useClipboardReader } from '../../../../platform/clipboard/clipboard'
-import { fitMobileAgentImages } from '../../../../files/attachments/mobile-agent-image-fit'
+import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../../../../../src/shared/agent-session/agent-session-attachments'
+import {
+  fitMobileAgentImages,
+  MobileImageCountError
+} from '../../../../files/attachments/mobile-agent-image-fit'
 
 type CurrentRef<T> = { readonly current: T }
 type UploadedNativeChatImage = Omit<PendingNativeChatImage, 'id'>
@@ -84,7 +89,7 @@ export function useMobileNativeChatImageUpload(args: {
         pending: (inputs.pending ?? 0) + 1
       }))
       let started = false
-      const uploadedImages: UploadedNativeChatImage[] = []
+      let addedPhoto = false
       let uploadError: unknown = null
       try {
         await uploadMobileNativeChatImages(source, {
@@ -95,7 +100,13 @@ export function useMobileNativeChatImageUpload(args: {
             typeof from === 'string'
               ? picker.pickImages(from)
               : readMobilePastedImages(from, clipboard),
-          onImageUploaded: (image) => uploadedImages.push(image),
+          remainingImageSlots: () =>
+            AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT -
+            readMobileNativeChatDraftInputs(scope).images.length,
+          onPhotoUploaded: (images) => {
+            onImagesUploaded(destination, images)
+            addedPhoto = true
+          },
           onUploadStart: () => {
             started = true
             attachingCount.current += 1
@@ -113,8 +124,7 @@ export function useMobileNativeChatImageUpload(args: {
           }
         }
       }
-      if (uploadedImages.length > 0) {
-        onImagesUploaded(destination, uploadedImages)
+      if (addedPhoto) {
         onAttachSuccess?.()
       }
       updateMobileNativeChatDraftInputs(destination, (inputs) => ({
@@ -135,6 +145,17 @@ export function useMobileNativeChatImageUpload(args: {
           showToast(
             translate('chat.useImageUpload.permissionDenied', 'Photo permission denied'),
             1500
+          )
+          return
+        }
+        if (uploadError instanceof MobileImageCountError) {
+          showToast(
+            translate(
+              'chat.useImageUpload.imageCountLimit',
+              'Up to {{max}} images per message. Remove other images or split the screenshot.',
+              { max: AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT }
+            ),
+            3000
           )
           return
         }

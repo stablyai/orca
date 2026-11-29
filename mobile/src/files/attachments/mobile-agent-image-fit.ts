@@ -7,7 +7,10 @@ import {
   encodeClipboardImageWithinLimit,
   type ClipboardImageDimensions
 } from '../../../../src/shared/clipboard/clipboard-image'
-import { base64DecodedByteLength } from '../../../../src/shared/agent-session/agent-session-attachments'
+import {
+  AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
+  base64DecodedByteLength
+} from '../../../../src/shared/agent-session/agent-session-attachments'
 import { detectImageFileSignature } from '../../../../src/shared/file-content/image-file-signature'
 import {
   longImageTileIsLegible,
@@ -57,15 +60,6 @@ function drawJpegBase64(
   return encoded
 }
 
-/** The whole image as one tile: the path every non-tall image keeps. */
-function wholeImageTile(size: ClipboardImageDimensions): LongImageTile {
-  return { x: 0, y: 0, ...size }
-}
-
-function encodeJpegBase64(image: HTMLImageElement, size: ClipboardImageDimensions): string {
-  return drawJpegBase64(image, size, wholeImageTile(size))
-}
-
 /** Fit one long-image tile inside both the edge and byte budget, cropping only that slice. */
 async function encodeTileBase64(image: HTMLImageElement, tile: LongImageTile): Promise<string> {
   if (tile.width * tile.height > CLIPBOARD_IMAGE_MAX_PIXELS) {
@@ -74,7 +68,12 @@ async function encodeTileBase64(image: HTMLImageElement, tile: LongImageTile): P
   const size = clipboardImageSizeWithinEdge(tile, AGENT_IMAGE_MAX_LONG_EDGE)
   return encodeClipboardImageWithinLimit(
     size,
-    (target) => drawJpegBase64(image, target, tile),
+    (target) => {
+      if (!longImageTileIsLegible(target)) {
+        throw new Error(CLIPBOARD_IMAGE_TOO_LARGE_ERROR)
+      }
+      return drawJpegBase64(image, target, tile)
+    },
     base64DecodedByteLength,
     AGENT_IMAGE_MAX_BYTES
   )
@@ -85,9 +84,11 @@ async function encodeTileBase64(image: HTMLImageElement, tile: LongImageTile): P
  * A tall screenshot is cut into overlapping, readable tiles instead of being scaled down until its
  * width collapses (#52258), and comes back in source order.
  */
-export async function fitMobileAgentImageBase64Sources(
+async function fitSources(
   data: string,
-  mimeHint?: string
+  mimeHint: string | undefined,
+  mode: 'split' | 'whole' | 'rejectTall',
+  maxImages = AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT
 ): Promise<string[]> {
   const base64 = data.replace(DATA_URL_PREFIX_RE, '')
   const signature = detectImageFileSignature(
@@ -110,17 +111,24 @@ export async function fitMobileAgentImageBase64Sources(
   if (unchanged && signature !== null && base64DecodedByteLength(base64) <= AGENT_IMAGE_MAX_BYTES) {
     return [base64]
   }
-  const tiles = longImageTiles(source, AGENT_IMAGE_MAX_LONG_EDGE)
+  const whole = { x: 0, y: 0, ...source }
+  const tiles = mode === 'whole' ? [whole] : longImageTiles(source, AGENT_IMAGE_MAX_LONG_EDGE)
   // One tile is the old path exactly; several mean the width survived instead of collapsing.
   if (tiles.length === 1) {
     return [
       await encodeClipboardImageWithinLimit(
         size,
-        (target) => encodeJpegBase64(image, target),
+        (target) => drawJpegBase64(image, target, whole),
         base64DecodedByteLength,
         AGENT_IMAGE_MAX_BYTES
       )
     ]
+  }
+  if (mode === 'rejectTall') {
+    throw new Error(CLIPBOARD_IMAGE_TOO_LARGE_ERROR)
+  }
+  if (tiles.length > maxImages) {
+    throw new MobileImageCountError()
   }
   if (!tiles.every(longImageTileIsLegible)) {
     throw new Error(CLIPBOARD_IMAGE_TOO_LARGE_ERROR)
@@ -132,12 +140,24 @@ export async function fitMobileAgentImageBase64Sources(
   return encoded
 }
 
+export class MobileImageCountError extends Error {}
+
+export function fitMobileAgentImageBase64Sources(
+  data: string,
+  mimeHint?: string
+): Promise<string[]> {
+  return fitSources(data, mimeHint, 'split')
+}
+
 /** One picked photo may become several tiles, so callers get them in source order. */
-export async function fitMobileAgentImages(image: PickedMobileImage): Promise<PickedMobileImage[]> {
+export async function fitMobileAgentImages(
+  image: PickedMobileImage,
+  maxImages = AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT
+): Promise<PickedMobileImage[]> {
   if (image.fileName !== undefined) {
     return [image]
   }
-  const sources = await fitMobileAgentImageBase64Sources(image.base64, image.mime)
+  const sources = await fitSources(image.base64, image.mime, 'split', maxImages)
   return sources.map((base64, index) => ({
     ...image,
     base64,
@@ -146,14 +166,29 @@ export async function fitMobileAgentImages(image: PickedMobileImage): Promise<Pi
   }))
 }
 
-/** Older callers expect one image; a tall screenshot keeps its first tile so nothing is dropped silently. */
+/** A single terminal paste always includes the whole image. */
 export async function fitMobileAgentImageBase64(data: string, mimeHint?: string): Promise<string> {
-  const [first] = await fitMobileAgentImageBase64Sources(data, mimeHint)
-  return first
+  const [whole] = await fitSources(data, mimeHint, 'whole')
+  return whole
 }
 
-/** A pick from a photo library: plain shrink, or tiles when the image is a tall screenshot. */
-export async function fitMobileAgentImage(image: PickedMobileImage): Promise<PickedMobileImage> {
-  const [first] = await fitMobileAgentImages(image)
-  return first
+/** Terminal photo picks have one destination; a bot draft can instead decline an unreadable single image. */
+async function fitSinglePick(
+  image: PickedMobileImage,
+  mode: 'whole' | 'rejectTall'
+): Promise<PickedMobileImage> {
+  if (image.fileName !== undefined) {
+    return image
+  }
+  const [base64] = await fitSources(image.base64, image.mime, mode)
+  return { ...image, base64 }
+}
+
+export function fitMobileAgentImage(image: PickedMobileImage): Promise<PickedMobileImage> {
+  return fitSinglePick(image, 'whole')
+}
+
+/** One bot-draft chip represents one complete photo. Decline a screenshot that needs multiple tiles. */
+export function fitMobileBotDraftImage(image: PickedMobileImage): Promise<PickedMobileImage> {
+  return fitSinglePick(image, 'rejectTall')
 }

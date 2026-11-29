@@ -1,3 +1,5 @@
+import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../../../../../src/shared/agent-session/agent-session-attachments'
+import { MobileImageCountError } from '../../../../files/attachments/mobile-agent-image-fit'
 import { saveMobileClipboardImageAsTempFile } from '../../../../files/attachments/mobile-clipboard-image'
 import type { MobileClipboardImageRpcSender } from '../../../../files/attachments/mobile-clipboard-image-operations'
 // Keep picker dependencies type-only so this upload module stays free of Expo/React Native at runtime.
@@ -41,9 +43,10 @@ export type UploadNativeChatImagesDeps<S = MobileImageSource> = {
   /** Injected so this module stays free of Expo/React Native at runtime. */
   readonly fitImage?: (image: PickedMobileImage) => Promise<PickedMobileImage>
   /** Splits a tall screenshot into the tiles an agent can still read; falls back to `fitImage`. */
-  readonly fitImages?: (image: PickedMobileImage) => Promise<PickedMobileImage[]>
-  /** Retains each completed upload if a later image in the same selection fails. */
-  readonly onImageUploaded?: (image: Omit<PendingNativeChatImage, 'id'>) => void
+  readonly fitImages?: (image: PickedMobileImage, maxImages: number) => Promise<PickedMobileImage[]>
+  /** Read the current draft again after uploading in case another picker finished first. */
+  readonly remainingImageSlots?: () => number
+  readonly onPhotoUploaded?: (images: Omit<PendingNativeChatImage, 'id'>[]) => void
 }
 
 // Upload without pasting: chat holds composer chips until submit so visible attachments cannot diverge from agent input.
@@ -57,11 +60,17 @@ export async function uploadMobileNativeChatImages<S>(
     onUploadStart,
     fitImage,
     fitImages,
-    onImageUploaded
+    remainingImageSlots,
+    onPhotoUploaded
   }: UploadNativeChatImagesDeps<S>
 ): Promise<Omit<PendingNativeChatImage, 'id'>[]> {
   const picked = await pickImages(source)
   const uploaded: Omit<PendingNativeChatImage, 'id'>[] = []
+  const slots = (): number =>
+    Math.min(
+      AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT - uploaded.length,
+      remainingImageSlots?.() ?? Infinity
+    )
   let connectionId: string | null = null
   if (canContinue?.() === false) {
     return uploaded
@@ -77,13 +86,20 @@ export async function uploadMobileNativeChatImages<S>(
     if (canContinue?.() === false) {
       break
     }
+    if (slots() < 1) {
+      throw new MobileImageCountError()
+    }
     const fitted =
       fitImages !== undefined
-        ? await fitImages(pickedImage)
+        ? await fitImages(pickedImage, slots())
         : [fitImage ? await fitImage(pickedImage) : pickedImage]
+    if (fitted.length > slots()) {
+      throw new MobileImageCountError()
+    }
+    const photo: Omit<PendingNativeChatImage, 'id'>[] = []
     for (const image of fitted) {
       if (canContinue?.() === false) {
-        break
+        return uploaded
       }
       const path = await saveMobileClipboardImageAsTempFile(client, image.base64, { connectionId })
       const previewUri = image.uri ?? `data:image/png;base64,${image.base64}`
@@ -91,12 +107,16 @@ export async function uploadMobileNativeChatImages<S>(
         path,
         previewUri
       }
-      uploaded.push(result)
-      onImageUploaded?.(result)
+      photo.push(result)
     }
     if (canContinue?.() === false) {
       break
     }
+    if (photo.length > slots()) {
+      throw new MobileImageCountError()
+    }
+    uploaded.push(...photo)
+    onPhotoUploaded?.(photo)
   }
   return uploaded
 }

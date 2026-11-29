@@ -105,16 +105,37 @@ describe('fitMobileAgentImageBase64Sources', () => {
     const sources = await fitMobileAgentImageBase64Sources(PNG_BASE64)
     expect(sources).toHaveLength(1)
     expect(draws).toHaveLength(1)
-    expect(draws[0]).toMatchObject({ sx: 0, sy: 0 })
+    expect(draws[0]).toMatchObject({ sx: 0, sy: 0, sw: 1170, sh: 2532, dw: 924, dh: 2000 })
     naturalSize = { width: 1080, height: 9200 }
   })
 
-  it('the old single-image export no longer reports a 235 px wide strip', async () => {
+  it('scales the entire tall screenshot for terminal paste and photos', async () => {
     installPageStubs()
-    const { fitMobileAgentImageBase64 } = await import('./mobile-agent-image-fit')
+    const { fitMobileAgentImageBase64, fitMobileAgentImage } =
+      await import('./mobile-agent-image-fit')
     await fitMobileAgentImageBase64(PNG_BASE64)
-    // Before the fix this drew one 235x2000 image; the first tile now keeps all 1080 px.
-    expect(draws[0]).toMatchObject({ sx: 0, sy: 0, sw: 1080 })
-    expect(draws[0].dw).toBeGreaterThanOrEqual(LONG_IMAGE_TILE_MIN_WIDTH_PX)
+    await fitMobileAgentImage({ base64: PNG_BASE64 })
+    expect(draws).toHaveLength(2)
+    for (const draw of draws) {
+      expect(draw).toMatchObject({ sx: 0, sy: 0, sw: 1080, sh: 9200, dw: 235, dh: 2000 })
+    }
+  })
+
+  it('declines a 1080x9200 bot draft photo that cannot fit one readable chip', async () => {
+    installPageStubs()
+    const { fitMobileBotDraftImage } = await import('./mobile-agent-image-fit')
+    await expect(fitMobileBotDraftImage({ base64: PNG_BASE64 })).rejects.toThrow(
+      'Clipboard image is too large'
+    )
+    expect(draws).toHaveLength(0)
+  })
+
+  it('checks the remaining message slots before encoding tiles', async () => {
+    installPageStubs()
+    const { fitMobileAgentImages, MobileImageCountError } = await import('./mobile-agent-image-fit')
+    await expect(fitMobileAgentImages({ base64: PNG_BASE64 }, 4)).rejects.toBeInstanceOf(
+      MobileImageCountError
+    )
+    expect(draws).toHaveLength(0)
   })
 })

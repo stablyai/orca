@@ -8,7 +8,7 @@ import { imageReferenceInsertion } from '../../../src/shared/native-chat/attachm
 import { queuedEditTextForKeptImages } from '../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import { imageReferencesToPromptMarkers } from '../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { uploadMobileAgentSessionAttachment } from '../files/attachments/mobile-agent-session-attachment-upload'
-import { fitMobileAgentImage } from '../files/attachments/mobile-agent-image-fit'
+import { fitMobileBotDraftImage } from '../files/attachments/mobile-agent-image-fit'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useMediaPicker } from '../platform/media-picking/media-picker'
 import {
@@ -123,7 +123,7 @@ export function useBotDraftImages({
     id: string,
     picked: PickedMobileImage
   ) => {
-    const fitted = await fitMobileAgentImage(picked)
+    const fitted = await fitMobileBotDraftImage(picked)
     const format = imageFormat(fitted.base64)
     const { path } = await uploadMobileAgentSessionAttachment(target, {
       sessionId: session,

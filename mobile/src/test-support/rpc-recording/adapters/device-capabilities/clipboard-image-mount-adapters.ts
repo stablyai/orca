@@ -94,7 +94,8 @@ export function clipboardImageMountAdapters(
                   ? [{ base64: IMAGE_BASE64 }, { base64: IMAGE_BASE64, uri: 'file:///b.png' }]
                   : [{ base64: IMAGE_BASE64, uri: 'file:///a.png' }],
               onUploadStart: () => effect('upload-start', {}),
-              onImageUploaded: (image) => effect('image-uploaded', image)
+              onPhotoUploaded: (images) =>
+                images.forEach((image) => effect('image-uploaded', image))
             })
           ).then(
             (value: unknown) => {
