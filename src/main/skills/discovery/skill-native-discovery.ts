@@ -100,10 +100,14 @@ function readLastKnownRootScan(key: string): ScannedSkill[] {
 
 type ScannedSkill = DiscoveredSkill & { canonicalSkillFilePath: string }
 
+// Provider roots often link one shared library: read each file once per discovery, not once per root.
+type SkillSummaryReads = Map<string, ReturnType<typeof readSkillSummary>>
+
 async function scanRoot(
   root: SkillScanRoot,
   signal: AbortSignal,
-  rejectUnreadableRoot: boolean
+  rejectUnreadableRoot: boolean,
+  summaryReads: SkillSummaryReads
 ): Promise<ScannedSkill[]> {
   const maxDepth = skillDirectoryMaxDepth(root.sourceKind)
   const skillFiles = await findSkillFiles(root.path, maxDepth, signal, { rejectUnreadableRoot })
@@ -115,7 +119,12 @@ async function scanRoot(
       // Canonicalize on the scanning host so symlinked roots cannot duplicate picker rows.
       const canonicalSkillFilePath = await realpath(skillFilePath).catch(() => skillFilePath)
       const directoryPath = dirname(skillFilePath)
-      const summary = await readSkillSummary(skillFilePath)
+      let read = summaryReads.get(canonicalSkillFilePath)
+      if (!read) {
+        read = readSkillSummary(skillFilePath)
+        summaryReads.set(canonicalSkillFilePath, read)
+      }
+      const summary = await read
       if (!summary) {
         return null
       }
@@ -149,7 +158,8 @@ function rootScanKey(root: SkillScanRoot): string {
 
 async function scanRootShared(
   root: SkillScanRoot,
-  refresh: boolean
+  refresh: boolean,
+  summaryReads: SkillSummaryReads
 ): Promise<SkillScanOutcome<RootScan>> {
   const key = rootScanKey(root)
   try {
@@ -160,7 +170,7 @@ async function scanRootShared(
         // Why: only a root still serving retained skills reads strictly, so a permanently unreadable root cannot leave install checks unverifiable.
         const strict = readLastKnownRootScan(key).length > 0
         const exists = await skillRootExists(root.path, strict)
-        return { exists, skills: exists ? await scanRoot(root, signal, strict) : [] }
+        return { exists, skills: exists ? await scanRoot(root, signal, strict, summaryReads) : [] }
       }
     )
     recordLastKnownRootScan(key, outcome.value)
@@ -266,8 +276,9 @@ export async function discoverSkills(args: {
     await waitForPromiseWithSignal(withoutLinkedDefaultHomes(readable), args.signal)
   ).filter((root) => rootMayContainSourceKind(root, args.sourceKinds))
   args.signal?.throwIfAborted()
+  const summaryReads: SkillSummaryReads = new Map()
   const scans = await waitForPromiseWithSignal(
-    Promise.all(roots.map((root) => scanRootShared(root, refresh))),
+    Promise.all(roots.map((root) => scanRootShared(root, refresh, summaryReads))),
     args.signal
   )
   const sources: SkillDiscoverySource[] = [
