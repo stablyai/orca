@@ -10,9 +10,20 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 // Outside React, so a run and its output survive the transcript unmounting its block.
 const runs = new Map<string, CodeBlockRunState>()
 const listeners = new Set<() => void>()
+// Finished runs past this many, oldest first, give their output back; running ones always stay.
+const KEPT_RUNS_MAX = 100
 
 function setRun(key: string, state: CodeBlockRunState): void {
+  runs.delete(key)
   runs.set(key, state)
+  for (const [oldKey, old] of runs) {
+    if (runs.size <= KEPT_RUNS_MAX) {
+      break
+    }
+    if (old.status !== 'running') {
+      runs.delete(oldKey)
+    }
+  }
   for (const listener of listeners) {
     listener()
   }

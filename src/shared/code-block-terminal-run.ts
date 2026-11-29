@@ -53,10 +53,11 @@ export function codeBlockRunOutput(
 ): { output: string; exitCode: number | null; started: boolean } {
   const trimmed = lines.map((line) => line.trimEnd())
   const startAt = trimmed.lastIndexOf(`${mark}_start`)
-  if (startAt === -1 && !started) {
+  const donePattern = new RegExp(`^${mark}_done_(\\d+)$`)
+  // A done mark proves the run started even when its output pushed the start mark out of the read.
+  if (startAt === -1 && !started && !trimmed.some((line) => donePattern.test(line))) {
     return { output: '', exitCode: null, started }
   }
-  const donePattern = new RegExp(`^${mark}_done_(\\d+)$`)
   const doneAt = trimmed.findIndex((line, index) => index > startAt && donePattern.test(line))
   const shown = trimmed.slice(startAt + 1, doneAt === -1 ? undefined : doneAt)
   const match = doneAt === -1 ? null : donePattern.exec(trimmed[doneAt] ?? '')
@@ -96,7 +97,16 @@ export async function runCodeBlockScript(args: {
     const terminal = created.terminal.handle
     handle = terminal
     const input: CodeBlockRunInput = {
-      send: (line) => call('terminal.send', { terminal, text: line, enter: true }).then(() => {}),
+      // A reply after the block finished would run at the shell prompt, so it is checked first.
+      send: async (line) => {
+        const read = await call<TerminalRead>('terminal.read', { terminal, limit: 50 })
+        if (
+          read.terminal.status !== 'exited' &&
+          codeBlockRunOutput(read.terminal.tail, mark, true).exitCode === null
+        ) {
+          await call('terminal.send', { terminal, text: line, enter: true })
+        }
+      },
       interrupt: () => call('terminal.send', { terminal, interrupt: true }).then(() => {})
     }
     const deadline = Date.now() + TIMEOUT_MS
