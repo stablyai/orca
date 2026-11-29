@@ -10,7 +10,6 @@ import { middleClipName } from '../components/list/MiddleClippedText'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { HostFolderBrowserPage, type HostFolder } from '../host-folders/HostFolderBrowserPage'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { getRuntimePathBasename } from '../../../src/shared/file-access/cross-platform-path'
 import { AddProjectChoices } from './AddProjectChoices'
 import { CloneRepositoryView, NewRepositoryView } from './AddProjectFormViews'
 import type { AddProjectPage } from './add-project-flow-types'
@@ -59,7 +58,7 @@ export function AddProjectView<Tag>({ flow }: { flow: AddProjectFlow<Tag> }) {
   }
   if (addProjectViewFills(page)) {
     const addLabel = (folder: HostFolder) => {
-      const name = middleClipName(getRuntimePathBasename(folder.path) || folder.path)
+      const name = middleClipName(folder.baseName)
       return folder.isGitRepo
         ? t('projectAdmission.addRepo', 'Add “{{name}}”', { name })
         : t('projectAdmission.addAsFolder', 'Add “{{name}}” as a folder', { name })

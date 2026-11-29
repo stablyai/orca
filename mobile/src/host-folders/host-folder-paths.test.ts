@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { HostDirectory } from './host-directory-read'
 import {
   hostChildPath,
+  hostFolderName,
   hostHomeRelativePath,
   hostParentPath,
   isHostDriveList
@@ -40,5 +41,8 @@ describe('host folder paths', () => {
     expect(hostChildPath(dir('C:\\Users\\k', 'win32'), 'repos')).toBe('C:\\Users\\k\\repos')
     expect(hostChildPath(dir('/home/k', 'posix'), 'repos')).toBe('/home/k/repos')
     expect(isHostDriveList(dir('/', 'posix'))).toBe(false)
+    // A POSIX name may hold a backslash; a Windows path splits on it.
+    expect(hostFolderName(dir('/home/k/a\\b', 'posix'))).toBe('a\\b')
+    expect(hostFolderName(dir('C:\\Users\\k\\repos', 'win32'))).toBe('repos')
   })
 })

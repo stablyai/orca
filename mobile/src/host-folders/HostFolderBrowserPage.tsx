@@ -11,11 +11,11 @@ import { feedback, radii, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { getRuntimePathBasename } from '../../../src/shared/file-access/cross-platform-path'
 import { readHostDirectory, type HostDirectory } from './host-directory-read'
 import { useBackClaim } from '../navigation/use-back-claim'
 import {
   hostChildPath,
+  hostFolderName,
   hostHomeRelativePath,
   hostParentPath,
   isHostDriveList
@@ -24,7 +24,10 @@ import {
 /** A folder picked on the computer: its path there, how it reads with `~`, and what's in it. */
 export type HostFolder = {
   path: string
+  /** As the header names it: `~` for home. */
   name: string
+  /** The folder's own name, even for home. */
+  baseName: string
   shown: string
   count: number
   /** Unknown (undefined) unless the browser asked the host to mark Git folders. */
@@ -163,7 +166,8 @@ export function HostFolderBrowserPage(props: {
     current && !isHostDriveList(current)
       ? {
           path: current.resolvedPath,
-          name: current.resolvedPath === home ? '~' : getRuntimePathBasename(current.resolvedPath),
+          name: current.resolvedPath === home ? '~' : hostFolderName(current),
+          baseName: hostFolderName(current),
           shown: hostHomeRelativePath(current.resolvedPath, home),
           count: entries.length,
           ...(current.isGitRepo !== undefined ? { isGitRepo: current.isGitRepo } : {})

@@ -1,4 +1,7 @@
-import { relativePathInsideRoot } from '../../../src/shared/file-access/cross-platform-path'
+import {
+  getRuntimePathBasename,
+  relativePathInsideRoot
+} from '../../../src/shared/file-access/cross-platform-path'
 import {
   joinHostBrowsePath,
   parentHostBrowsePath
@@ -7,6 +10,14 @@ import type { HostDirectory } from './host-directory-read'
 
 export function hostChildPath(directory: HostDirectory, name: string): string {
   return joinHostBrowsePath(directory.resolvedPath, name, directory.pathFlavor)
+}
+
+/** The folder's own name; on POSIX a backslash is part of a name, not a separator. */
+export function hostFolderName(directory: HostDirectory): string {
+  if (directory.pathFlavor === 'posix') {
+    return directory.resolvedPath.replace(/\/+$/, '').split('/').pop() || directory.resolvedPath
+  }
+  return getRuntimePathBasename(directory.resolvedPath) || directory.resolvedPath
 }
 
 /** A Windows host's `/` is its drive list, not a folder: nothing there can be picked. */
