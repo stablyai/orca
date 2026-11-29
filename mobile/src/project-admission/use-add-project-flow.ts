@@ -5,12 +5,12 @@ import type { HostFolder } from '../host-folders/HostFolderBrowserPage'
 import {
   addHostProject,
   readHostPlaces,
+  type CloneTarget,
   type HostPlaces,
   cloneHostProject,
   createHostProject
 } from './project-admission-operations'
 import type { AddProjectPage, CloneJob, HostPath } from './add-project-flow-types'
-import type { CloneTarget } from './project-admission-operations'
 import type { ProjectAdmissionHost } from './use-project-admission-hosts'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { useCloneTargetCheck } from './use-clone-target-check'
