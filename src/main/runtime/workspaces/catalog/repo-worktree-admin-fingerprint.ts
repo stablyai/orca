@@ -4,6 +4,10 @@ import path from 'node:path'
 import { resolveGitCommonDirectory } from '../../../../shared/git/metadata/git-common-directory'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import {
+  BACKGROUND_WORKTREE_FS_CONCURRENCY,
+  withBackgroundWorktreeFsSlot
+} from '../../../lib/worktree-background-fs-semaphore'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type {
   WorktreeAdminProbeResult,
@@ -50,8 +54,11 @@ function decodeTrimmedUtf8(buf: Buffer): string {
   const text = buf.toString('utf8', start, end)
   return buf[start] >= 0x80 || buf[end - 1] >= 0x80 ? text.trim() : text
 }
-// Bound per-repo filesystem probes so hundreds of worktrees cannot flood the polling threadpool.
-const LINKED_WORKTREE_PROBE_CONCURRENCY = 8
+// Bound per-repo filesystem probes through the shared background semaphore so large repos cannot saturate libuv.
+const LINKED_WORKTREE_PROBE_CONCURRENCY = BACKGROUND_WORKTREE_FS_CONCURRENCY
+// Above this threshold, per-worktree stat/readFile probing (5+ ops/worktree) costs more than Git itself and
+// risks timing out into `null` anyway; rely on native watchers + adaptive TTL instead.
+const MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES = 512
 
 const inFlightAdminFingerprintProbes = new Map<string, Promise<WorktreeAdminProbeResult>>()
 const lastFingerprintUnknownWarnAt = new Map<string, number>()
@@ -118,6 +125,9 @@ export async function readRepoWorktreeAdminFingerprint(repoPath: string): Promis
     }
     const adminDir = path.join(commonDir, 'worktrees')
     const names = await readLinkedWorktreeNames(adminDir)
+    if (names.length > MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES) {
+      return null
+    }
     const [mainHead, mainExists, packedRefs, reftable] = await Promise.all([
       readHeadStamp(commonDir, commonDir),
       readExistenceStamp(repoPath),
@@ -128,7 +138,11 @@ export async function readRepoWorktreeAdminFingerprint(repoPath: string): Promis
     const linked = await mapWithConcurrency(
       names,
       LINKED_WORKTREE_PROBE_CONCURRENCY,
-      async (name) => await readLinkedWorktreeStamp(commonDir, adminDir, name, reftable !== MISSING)
+      async (name) =>
+        await withBackgroundWorktreeFsSlot(
+          () => readLinkedWorktreeStamp(commonDir, adminDir, name, reftable !== MISSING),
+          { scopeKey: commonDir }
+        )
     )
     const hash = createHash('sha256')
     hash.update(mainHead).update(FIELD_SEPARATOR)
@@ -152,16 +166,19 @@ async function readLinkedWorktreeStamp(
   reftable: boolean
 ): Promise<string> {
   const entryDir = joinLeaf(adminDir, name)
+  // Run leaf probes sequentially inside one semaphore slot so each slot consumes at most 1 libuv thread.
   // `gitdir` holds "<worktree>/.git"; its contents follow `git worktree move` and `git worktree repair`.
   const gitdirTarget = await readTrimmedFile(joinLeaf(entryDir, 'gitdir'))
-  const [head, locked, worktreeExists, worktreeRefs] = await Promise.all([
-    readHeadStamp(commonDir, entryDir),
-    readFileStamp(joinLeaf(entryDir, 'locked')),
-    // Deleting a worktree directory outside Orca flips its `prunable` row without touching the admin dir.
-    gitdirTarget ? readExistenceStamp(path.dirname(gitdirTarget)) : MISSING,
-    // Reftable keeps a linked HEAD in its own stack (HEAD file is a fixed stub); every update renames tables.
-    reftable ? readTrimmedFile(path.join(entryDir, 'reftable', 'tables.list')) : null
-  ])
+  const head = await readHeadStamp(commonDir, entryDir)
+  const locked = await readFileStamp(joinLeaf(entryDir, 'locked'))
+  // Deleting a worktree directory outside Orca flips its `prunable` row without touching the admin dir.
+  const worktreeExists = gitdirTarget
+    ? await readExistenceStamp(path.dirname(gitdirTarget))
+    : MISSING
+  // Reftable keeps a linked HEAD in its own stack (HEAD file is a fixed stub); every update renames tables.
+  const worktreeRefs = reftable
+    ? await readTrimmedFile(path.join(entryDir, 'reftable', 'tables.list'))
+    : null
   return `${name}${FIELD_SEPARATOR}${gitdirTarget ?? MISSING}${FIELD_SEPARATOR}${head}${FIELD_SEPARATOR}${locked}${FIELD_SEPARATOR}${worktreeExists}${FIELD_SEPARATOR}${worktreeRefs ?? MISSING}`
 }
 

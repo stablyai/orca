@@ -1,10 +1,12 @@
 import { accessSync, constants, readFileSync, readdirSync, statSync } from 'node:fs'
-import { access, open, readdir, readFile, stat } from 'node:fs/promises'
+import { access, readdir, readFile, stat } from 'node:fs/promises'
 import {
   hasNativeExecutableMagic,
   isNativeExecutable,
-  NATIVE_EXECUTABLE_HEAD_BYTES
+  NATIVE_EXECUTABLE_HEAD_BYTES,
+  readFileHead
 } from '../launch/cli-runtime-pairing-inputs'
+import { isRunnableWindowsAppExecutionAlias } from './windows-app-execution-alias'
 
 /** One filesystem read a CLI lookup needs; lookups yield these so sync and async callers share one walk. */
 export type CliFsRead =
@@ -18,6 +20,7 @@ export type CliFsRead =
 export type CliFsReadResult = boolean | string | string[] | null
 export type CliFsReads<T> = Generator<CliFsRead, T, CliFsReadResult>
 
+/** Skips the WindowsApps alias fallback on purpose to avoid sync I/O, so sync resolvers keep walking PATH and may pick a later binary than async ones. */
 export function isRunnableCommand(platform: NodeJS.Platform, candidate: string): boolean {
   try {
     if (!statSync(candidate).isFile()) {
@@ -46,8 +49,8 @@ export async function isRunnableCommandAsync(
       await access(candidate, constants.X_OK)
     }
     return true
-  } catch {
-    return false
+  } catch (error) {
+    return platform === 'win32' ? isRunnableWindowsAppExecutionAlias(candidate, error) : false
   }
 }
 
@@ -71,14 +74,7 @@ function readSync(read: CliFsRead): CliFsReadResult {
 }
 
 async function isNativeExecutableAsync(path: string): Promise<boolean> {
-  const file = await open(path, 'r')
-  try {
-    const head = Buffer.alloc(NATIVE_EXECUTABLE_HEAD_BYTES)
-    const { bytesRead } = await file.read(head, 0, head.length, 0)
-    return hasNativeExecutableMagic(head.subarray(0, bytesRead))
-  } finally {
-    await file.close().catch(() => {})
-  }
+  return hasNativeExecutableMagic(await readFileHead(path, NATIVE_EXECUTABLE_HEAD_BYTES))
 }
 
 async function readAsync(read: CliFsRead): Promise<CliFsReadResult> {
