@@ -20273,7 +20273,6 @@
         "6b3c5a3144": "이슈 닫기",
         "63cbb99973": "Gitea에서 열기",
         "c29b657be3": "URL 복사",
-        "ca242eaf5d": "설명이 제공되지 않았습니다.",
         "0fee3f06ff": "댓글 추가…",
         "d3e0033e0f": "댓글",
         "commentRefreshFailed": "댓글이 추가되었습니다. 새로고침하면 표시됩니다."
@@ -20294,7 +20293,8 @@
         "ddc99ed766": "댓글 추가…",
         "d646ddef48": "댓글",
         "c2d3e4f5a6": "PR 검사를 불러오지 못했습니다.",
-        "commentRefreshFailed": "댓글이 추가되었습니다. 새로고침하면 표시됩니다."
+        "commentRefreshFailed": "댓글이 추가되었습니다. 새로고침하면 표시됩니다.",
+        "detailRefreshFailed": "저장되었습니다. 새로고침하면 변경 사항이 표시됩니다."
       },
       "gitea": {
         "issue": {
@@ -20346,12 +20346,30 @@
           },
           "tab": {
             "body": {
-              "1fe3a05742": "설명이 제공되지 않았습니다.",
               "413feaa83a": "인라인",
               "5372c28376": "나란히",
               "53ab0c5a49": "변경된 파일이 없습니다.",
               "truncatedFiles": "변경된 파일 {{total}}개 중 {{shown}}개를 표시합니다. 나머지는 Gitea에서 풀 리퀘스트를 열어 확인하세요."
             }
+          },
+          "actions": {
+            "updateFailed": "풀 리퀘스트를 업데이트하지 못했습니다.",
+            "reviewFailed": "리뷰를 제출하지 못했습니다.",
+            "review": "리뷰",
+            "reviewPlaceholder": "리뷰 댓글 남기기",
+            "comment": "댓글",
+            "requestChanges": "변경 요청",
+            "approve": "승인",
+            "more": "풀 리퀘스트 추가 작업",
+            "markReady": "리뷰 준비 완료로 표시",
+            "close": "풀 리퀘스트 닫기",
+            "reopen": "풀 리퀘스트 다시 열기"
+          },
+          "title": {
+            "label": "풀 리퀘스트 제목",
+            "cancel": "취소",
+            "save": "제목 저장",
+            "edit": "제목 수정"
           }
         },
         "connect": {
@@ -20379,6 +20397,15 @@
               "032fd2ed27": "취소",
               "5e1d23a112": "이슈 생성"
             }
+          }
+        },
+        "item": {
+          "description": {
+            "placeholder": "설명",
+            "cancel": "취소",
+            "save": "저장",
+            "empty": "설명이 없습니다.",
+            "edit": "설명 수정"
           }
         }
       },

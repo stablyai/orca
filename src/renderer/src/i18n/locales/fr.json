@@ -20972,7 +20972,6 @@
         "6b3c5a3144": "Fermer l'issue",
         "63cbb99973": "Ouvrir dans Gitea",
         "c29b657be3": "Copier l'URL",
-        "ca242eaf5d": "Aucune description fournie.",
         "0fee3f06ff": "Ajouter un commentaire…",
         "d3e0033e0f": "Commentaire",
         "commentRefreshFailed": "Commentaire ajouté. Actualisez pour l’afficher."
@@ -20993,7 +20992,8 @@
         "ddc99ed766": "Ajouter un commentaire…",
         "d646ddef48": "Commentaire",
         "c2d3e4f5a6": "Impossible de charger les vérifications de la PR.",
-        "commentRefreshFailed": "Commentaire ajouté. Actualisez pour l’afficher."
+        "commentRefreshFailed": "Commentaire ajouté. Actualisez pour l’afficher.",
+        "detailRefreshFailed": "Enregistré. Actualisez pour voir la modification."
       },
       "gitea": {
         "issue": {
@@ -21045,12 +21045,30 @@
           },
           "tab": {
             "body": {
-              "1fe3a05742": "Aucune description fournie.",
               "413feaa83a": "En ligne",
               "5372c28376": "Côte à côte",
               "53ab0c5a49": "Aucun fichier modifié.",
               "truncatedFiles": "Affichage de {{shown}} fichiers modifiés sur {{total}}. Ouvrez la pull request dans Gitea pour voir le reste."
             }
+          },
+          "actions": {
+            "updateFailed": "Impossible de mettre à jour la pull request.",
+            "reviewFailed": "Impossible d’envoyer la revue.",
+            "review": "Revue",
+            "reviewPlaceholder": "Laisser un commentaire de revue",
+            "comment": "Commenter",
+            "requestChanges": "Demander des modifications",
+            "approve": "Approuver",
+            "more": "Autres actions de la pull request",
+            "markReady": "Marquer comme prête pour la revue",
+            "close": "Fermer la pull request",
+            "reopen": "Rouvrir la pull request"
+          },
+          "title": {
+            "label": "Titre de la pull request",
+            "cancel": "Annuler",
+            "save": "Enregistrer le titre",
+            "edit": "Modifier le titre"
           }
         },
         "connect": {
@@ -21078,6 +21096,15 @@
               "032fd2ed27": "Annuler",
               "5e1d23a112": "Créer un ticket"
             }
+          }
+        },
+        "item": {
+          "description": {
+            "placeholder": "Description",
+            "cancel": "Annuler",
+            "save": "Enregistrer",
+            "empty": "Aucune description fournie.",
+            "edit": "Modifier la description"
           }
         }
       },

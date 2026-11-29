@@ -21053,7 +21053,6 @@
         "6b3c5a3144": "Sorunu kapat",
         "63cbb99973": "Gitea'da aç",
         "c29b657be3": "URL'yi kopyala",
-        "ca242eaf5d": "Açıklama girilmemiş.",
         "0fee3f06ff": "Yorum ekleyin...",
         "d3e0033e0f": "Yorum",
         "commentRefreshFailed": "Yorum eklendi. Görmek için yenileyin."
@@ -21074,7 +21073,8 @@
         "ddc99ed766": "Yorum ekleyin...",
         "d646ddef48": "Yorum",
         "c2d3e4f5a6": "PR kontrolleri yüklenemedi.",
-        "commentRefreshFailed": "Yorum eklendi. Görmek için yenileyin."
+        "commentRefreshFailed": "Yorum eklendi. Görmek için yenileyin.",
+        "detailRefreshFailed": "Kaydedildi. Değişikliği görmek için yenileyin."
       },
       "gitea": {
         "issue": {
@@ -21126,12 +21126,30 @@
           },
           "tab": {
             "body": {
-              "1fe3a05742": "Açıklama girilmemiş.",
               "413feaa83a": "Satır İçi",
               "5372c28376": "Yan Yana",
               "53ab0c5a49": "Değiştirilen dosya yok.",
               "truncatedFiles": "Değiştirilen {{total}} dosyadan {{shown}} tanesi gösteriliyor. Geri kalanı için pull request'i Gitea'da açın."
             }
+          },
+          "actions": {
+            "updateFailed": "Pull request güncellenemedi.",
+            "reviewFailed": "İnceleme gönderilemedi.",
+            "review": "İncele",
+            "reviewPlaceholder": "Bir inceleme yorumu bırakın",
+            "comment": "Yorum yap",
+            "requestChanges": "Değişiklik iste",
+            "approve": "Onayla",
+            "more": "Diğer pull request işlemleri",
+            "markReady": "İncelemeye hazır olarak işaretle",
+            "close": "Pull request'i kapat",
+            "reopen": "Pull request'i yeniden aç"
+          },
+          "title": {
+            "label": "Pull request başlığı",
+            "cancel": "İptal",
+            "save": "Başlığı kaydet",
+            "edit": "Başlığı düzenle"
           }
         },
         "connect": {
@@ -21159,6 +21177,15 @@
               "032fd2ed27": "İptal",
               "5e1d23a112": "Sorun oluştur"
             }
+          }
+        },
+        "item": {
+          "description": {
+            "placeholder": "Açıklama",
+            "cancel": "İptal",
+            "save": "Kaydet",
+            "empty": "Açıklama sağlanmadı.",
+            "edit": "Açıklamayı düzenle"
           }
         }
       },

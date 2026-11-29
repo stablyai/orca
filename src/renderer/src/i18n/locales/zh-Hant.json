@@ -20790,7 +20790,6 @@
         "6b3c5a3144": "關閉議題",
         "63cbb99973": "在 Gitea 中開啟",
         "c29b657be3": "複製網址",
-        "ca242eaf5d": "沒有提供描述。",
         "0fee3f06ff": "新增留言...",
         "d3e0033e0f": "留言",
         "commentRefreshFailed": "已新增留言。請重新整理以查看。"
@@ -20811,7 +20810,8 @@
         "ddc99ed766": "新增留言...",
         "d646ddef48": "留言",
         "c2d3e4f5a6": "無法載入 PR 檢查項目。",
-        "commentRefreshFailed": "已新增留言。請重新整理以查看。"
+        "commentRefreshFailed": "已新增留言。請重新整理以查看。",
+        "detailRefreshFailed": "已儲存。請重新整理以查看變更。"
       },
       "gitea": {
         "issue": {
@@ -20863,12 +20863,30 @@
           },
           "tab": {
             "body": {
-              "1fe3a05742": "沒有提供描述。",
               "413feaa83a": "行內",
               "5372c28376": "並排",
               "53ab0c5a49": "沒有變更的檔案。",
               "truncatedFiles": "顯示 {{total}} 個變更檔案中的 {{shown}} 個。請在 Gitea 中開啟 PR 查看其餘檔案。"
             }
+          },
+          "actions": {
+            "updateFailed": "無法更新 PR。",
+            "reviewFailed": "無法提交審查。",
+            "review": "審查",
+            "reviewPlaceholder": "留下審查留言",
+            "comment": "留言",
+            "requestChanges": "要求變更",
+            "approve": "核准",
+            "more": "更多 PR 動作",
+            "markReady": "標示為可供審查",
+            "close": "關閉 PR",
+            "reopen": "重新開啟 PR"
+          },
+          "title": {
+            "label": "PR 標題",
+            "cancel": "取消",
+            "save": "儲存標題",
+            "edit": "編輯標題"
           }
         },
         "connect": {
@@ -20896,6 +20914,15 @@
               "032fd2ed27": "取消",
               "5e1d23a112": "建立議題"
             }
+          }
+        },
+        "item": {
+          "description": {
+            "placeholder": "描述",
+            "cancel": "取消",
+            "save": "儲存",
+            "empty": "未提供描述。",
+            "edit": "編輯描述"
           }
         }
       },

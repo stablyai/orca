@@ -20193,7 +20193,6 @@
         "6b3c5a3144": "关闭议题",
         "63cbb99973": "在 Gitea 中打开",
         "c29b657be3": "复制网址",
-        "ca242eaf5d": "没有提供描述。",
         "0fee3f06ff": "添加评论…",
         "d3e0033e0f": "评论",
         "commentRefreshFailed": "评论已添加。刷新后即可查看。"
@@ -20214,7 +20213,8 @@
         "ddc99ed766": "添加评论…",
         "d646ddef48": "评论",
         "c2d3e4f5a6": "无法加载 PR 检查。",
-        "commentRefreshFailed": "评论已添加。刷新后即可查看。"
+        "commentRefreshFailed": "评论已添加。刷新后即可查看。",
+        "detailRefreshFailed": "已保存。刷新后即可查看更改。"
       },
       "gitea": {
         "issue": {
@@ -20266,12 +20266,30 @@
           },
           "tab": {
             "body": {
-              "1fe3a05742": "没有提供描述。",
               "413feaa83a": "内联",
               "5372c28376": "并排",
               "53ab0c5a49": "没有更改的文件。",
               "truncatedFiles": "显示 {{total}} 个已更改文件中的 {{shown}} 个。请在 Gitea 中打开拉取请求查看其余文件。"
             }
+          },
+          "actions": {
+            "updateFailed": "无法更新拉取请求。",
+            "reviewFailed": "无法提交审查。",
+            "review": "审查",
+            "reviewPlaceholder": "留下审查评论",
+            "comment": "评论",
+            "requestChanges": "请求更改",
+            "approve": "批准",
+            "more": "更多拉取请求操作",
+            "markReady": "标记为可供审查",
+            "close": "关闭拉取请求",
+            "reopen": "重新打开拉取请求"
+          },
+          "title": {
+            "label": "拉取请求标题",
+            "cancel": "取消",
+            "save": "保存标题",
+            "edit": "编辑标题"
           }
         },
         "connect": {
@@ -20299,6 +20317,15 @@
               "032fd2ed27": "取消",
               "5e1d23a112": "创建议题"
             }
+          }
+        },
+        "item": {
+          "description": {
+            "placeholder": "描述",
+            "cancel": "取消",
+            "save": "保存",
+            "empty": "未提供描述。",
+            "edit": "编辑描述"
           }
         }
       },

@@ -21916,7 +21916,6 @@
         "6b3c5a3144": "Close issue",
         "63cbb99973": "Open in Gitea",
         "c29b657be3": "Copy URL",
-        "ca242eaf5d": "No description provided.",
         "0fee3f06ff": "Add a comment...",
         "d3e0033e0f": "Comment",
         "commentRefreshFailed": "Comment added. Refresh to see it."
@@ -21937,7 +21936,8 @@
         "ddc99ed766": "Add a comment...",
         "d646ddef48": "Comment",
         "c2d3e4f5a6": "Failed to load PR checks.",
-        "commentRefreshFailed": "Comment added. Refresh to see it."
+        "commentRefreshFailed": "Comment added. Refresh to see it.",
+        "detailRefreshFailed": "Saved. Refresh to see the change."
       },
       "gitea": {
         "issue": {
@@ -21989,12 +21989,30 @@
           },
           "tab": {
             "body": {
-              "1fe3a05742": "No description provided.",
               "413feaa83a": "Inline",
               "5372c28376": "Side by side",
               "53ab0c5a49": "No changed files.",
               "truncatedFiles": "Showing {{shown}} of {{total}} changed files. Open the pull request in Gitea for the rest."
             }
+          },
+          "actions": {
+            "updateFailed": "Failed to update pull request.",
+            "reviewFailed": "Failed to submit review.",
+            "review": "Review",
+            "reviewPlaceholder": "Leave a review comment",
+            "comment": "Comment",
+            "requestChanges": "Request changes",
+            "approve": "Approve",
+            "more": "More pull request actions",
+            "markReady": "Mark ready for review",
+            "close": "Close pull request",
+            "reopen": "Reopen pull request"
+          },
+          "title": {
+            "label": "Pull request title",
+            "cancel": "Cancel",
+            "save": "Save title",
+            "edit": "Edit title"
           }
         },
         "connect": {
@@ -22022,6 +22040,15 @@
               "032fd2ed27": "Cancel",
               "5e1d23a112": "Create issue"
             }
+          }
+        },
+        "item": {
+          "description": {
+            "placeholder": "Description",
+            "cancel": "Cancel",
+            "save": "Save",
+            "empty": "No description provided.",
+            "edit": "Edit description"
           }
         }
       },

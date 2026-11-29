@@ -22251,7 +22251,6 @@
         "6b3c5a3144": "Fechar issue",
         "63cbb99973": "Abrir no Gitea",
         "c29b657be3": "Copiar URL",
-        "ca242eaf5d": "Nenhuma descrição fornecida.",
         "0fee3f06ff": "Adicione um comentário...",
         "d3e0033e0f": "Comentário",
         "commentRefreshFailed": "Comentário adicionado. Atualize para vê-lo."
@@ -22272,7 +22271,8 @@
         "ddc99ed766": "Adicione um comentário...",
         "d646ddef48": "Comentário",
         "c2d3e4f5a6": "Falha ao carregar as verificações do PR.",
-        "commentRefreshFailed": "Comentário adicionado. Atualize para vê-lo."
+        "commentRefreshFailed": "Comentário adicionado. Atualize para vê-lo.",
+        "detailRefreshFailed": "Salvo. Atualize para ver a alteração."
       },
       "gitea": {
         "issue": {
@@ -22324,12 +22324,30 @@
           },
           "tab": {
             "body": {
-              "1fe3a05742": "Nenhuma descrição fornecida.",
               "413feaa83a": "Inline",
               "5372c28376": "Lado a lado",
               "53ab0c5a49": "Nenhum arquivo alterado.",
               "truncatedFiles": "Exibindo {{shown}} de {{total}} arquivos alterados. Abra o pull request no Gitea para ver o restante."
             }
+          },
+          "actions": {
+            "updateFailed": "Falha ao atualizar o pull request.",
+            "reviewFailed": "Falha ao enviar a revisão.",
+            "review": "Revisar",
+            "reviewPlaceholder": "Deixe um comentário de revisão",
+            "comment": "Comentar",
+            "requestChanges": "Solicitar alterações",
+            "approve": "Aprovar",
+            "more": "Mais ações do pull request",
+            "markReady": "Marcar como pronto para revisão",
+            "close": "Fechar pull request",
+            "reopen": "Reabrir pull request"
+          },
+          "title": {
+            "label": "Título do pull request",
+            "cancel": "Cancelar",
+            "save": "Salvar título",
+            "edit": "Editar título"
           }
         },
         "connect": {
@@ -22357,6 +22375,15 @@
               "032fd2ed27": "Cancelar",
               "5e1d23a112": "Criar issue"
             }
+          }
+        },
+        "item": {
+          "description": {
+            "placeholder": "Descrição",
+            "cancel": "Cancelar",
+            "save": "Salvar",
+            "empty": "Nenhuma descrição fornecida.",
+            "edit": "Editar descrição"
           }
         }
       },
