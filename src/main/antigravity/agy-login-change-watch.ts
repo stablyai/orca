@@ -6,13 +6,14 @@ import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { getAntigravityWindowsHome } from './native-windows-credentials'
 import { readAntigravityMacOSCredentialRevision } from './native-macos-credentials'
 import { forcesAntigravityFileStore } from './native-file-credentials'
-import { noteAgyLoginChanged } from './antigravity-chat-route'
+import { lastAntigravityAgySignedOut, noteAgyLoginChanged } from './antigravity-chat-route'
 import { forgetAntigravityHostAcpChecks } from './antigravity-host-acp'
 
 const SETTLE_MS = 500
 const REWATCH_MS = 1000
 // Every app's passwords share the login keychain, so its writes are read at most this often.
 const KEYCHAIN_READ_MS = 3000
+const UNSETTLED_MS = 1000
 
 let loginRevision = 0
 // By store folder. A folder agy hasn't created yet is waited for from its nearest existing parent.
@@ -77,7 +78,12 @@ async function storeContents(
       ? { contents: 'unreadable', uncertain: false }
       : revision === null
         ? { contents: 'none', uncertain: false }
-        : { contents: revision.fingerprint, uncertain: !revision.settled }
+        : {
+            contents: revision.fingerprint,
+            // Only within agy's write second: an item whose time can't be read, or that is dated
+            // ahead of this clock, would otherwise never settle.
+            uncertain: !revision.settled && revision.stableFrom - Date.now() <= UNSETTLED_MS
+          }
   }
   const file = await stat(join(store.dir, store.file)).catch(() => null)
   return { contents: file ? `${file.ino}:${file.size}:${file.mtimeMs}` : 'none', uncertain: false }
@@ -124,19 +130,22 @@ async function publishChanges(): Promise<void> {
       moved = true
     }
     seen.set(store.dir, next)
-    if (next.uncertain) {
+    if (next.uncertain && !last?.uncertain) {
       unsettled.push(store)
     }
   }
-  // The read after an unsettled one is taken once agy's write settles, not left to the next
+  // The read after an unsettled one is taken once agy's write settles, once, not left to the next
   // write by any app, which would count as a change hours later.
   for (const store of unsettled) {
     changed(store)
   }
   if (moved) {
-    // The cached sign-in answers vouched for the login agy held before.
-    noteAgyLoginChanged()
-    forgetAntigravityHostAcpChecks()
+    // A cached signed-out answer would keep the rows saying Expired for minutes after a terminal
+    // sign-in; a signed-in one is asked again on its usual schedule, not on every token refresh.
+    if (lastAntigravityAgySignedOut()) {
+      noteAgyLoginChanged()
+      forgetAntigravityHostAcpChecks()
+    }
     loginRevision += 1
     for (const follower of followers) {
       follower(loginRevision)

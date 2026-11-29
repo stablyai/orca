@@ -211,7 +211,15 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       if (intent === 'changeAccount') {
         const accounts = await getAntigravityAccountService({ runtime: 'host' })
         let replacing: string | null = null
-        if ((await accounts.listAccounts()).currentAccount) {
+        const current = (await accounts.listAccounts()).currentAccount
+        // One Google won't name that expired with nothing to renew it can't sign in again: kept, it
+        // would only be a row that never works.
+        const dead =
+          current &&
+          !current.identityKnown &&
+          current.cannotRefresh &&
+          current.expiredAt !== undefined
+        if (current && !dead) {
           const held = await accounts.addCurrentAccount({ keepUnidentified: true })
           if (held.activeAccountId && held.activeAccountId === held.selectedAccountId) {
             replacing = held.activeAccountId
