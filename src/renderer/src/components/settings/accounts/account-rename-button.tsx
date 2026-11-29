@@ -1,9 +1,9 @@
-import { Loader2, Pencil } from 'lucide-react'
+import { Pencil } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { Button } from '../../ui/button'
 import type { ProviderAccountRuntimeView } from '../../provider-accounts/provider-account-visibility'
 import type { RenameAccountTarget } from './accounts-pane-types'
+import { AccountRowActionButton } from './provider-account-list'
 
 export function renameTargetFor(
   provider: RenameAccountTarget['provider'],
@@ -33,18 +33,15 @@ export function AccountRenameButton({
   t?: Translate
 }): React.JSX.Element {
   return (
-    <Button
-      variant="ghost"
-      size="xs"
+    <AccountRowActionButton
+      icon={<Pencil className="size-3.5" />}
+      label={t('accounts.rename.action', 'Rename')}
       onClick={(event) => {
         event.stopPropagation()
         onRename()
       }}
-      disabled={disabled || pending}
-      className="h-6 px-2 text-muted-foreground hover:text-foreground"
-    >
-      {pending ? <Loader2 className="size-3 animate-spin" /> : <Pencil className="size-3" />}
-      {t('accounts.rename.action', 'Rename')}
-    </Button>
+      disabled={disabled}
+      pending={pending}
+    />
   )
 }

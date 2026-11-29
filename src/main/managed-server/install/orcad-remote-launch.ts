@@ -118,6 +118,9 @@ export function orcadLaunchCommand(
     'orcad_login_umask=$(umask);',
     // Pairing-token artifacts need umask 077 from creation; semicolon also covers the external PID write.
     'umask 077;',
+    // A failed write must not leave the previous run's PID to be judged instead (#51014). Not in the
+    // && chain: nohup backgrounds that whole chain, where this would race the PID write below.
+    `rm -f ${pidFile};`,
     // Tighten existing artifacts best-effort; umask cannot repair their modes.
     `{ chmod 700 ${privateDirs.map(quotePosixShell).join(' ')} 2>/dev/null || :; } &&`,
     `cd ${dir} &&`,
@@ -128,8 +131,6 @@ export function orcadLaunchCommand(
     `chmod 600 ${readiness} &&`,
     `{ chmod 600 ${pidFile} ${log} 2>/dev/null || :; } &&`,
     `rm -f ${quotePosixShell(ORCAD_STOP_REQUEST_FILENAME)} &&`,
-    // A failed write must not leave the previous run's PID to be judged instead (#51014).
-    `rm -f ${pidFile} &&`,
     ...(detach === 'setsid'
       ? setsidLaunchTail(entry, spec, readiness, log, pidFile, launchEnv, hostEnv)
       : [

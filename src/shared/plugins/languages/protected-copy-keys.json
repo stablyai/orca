@@ -1,6 +1,5 @@
 {
   "keys": [
-    "accounts.managedData.active",
     "accounts.managedData.add",
     "accounts.managedData.cancel",
     "accounts.managedData.copied",
@@ -9,7 +8,6 @@
     "accounts.managedData.remove",
     "accounts.managedData.removeDescription",
     "accounts.managedData.removeTitle",
-    "accounts.managedData.select",
     "accounts.managedData.system",
     "accounts.managedData.upgrade",
     "auto.components.TaskPageJiraSavedFilters.0ab71bb840",

@@ -41,13 +41,24 @@ export type HostRemoveDialogProps = {
   label: string
   /** `wsl`: a WSL host, removed in place (Settings → Orca servers → WSL hosts). */
   target: NonNullable<HostRemovalTarget> | { kind: 'wsl'; environmentId: string }
+  /** Opened from a menu item there is no dialog trigger to refocus; the caller names one. */
+  onCloseAutoFocus?: (event: Event) => void
+  /**
+   * False hides "Also remove these workspaces". Main checks a plain host removal atomically, but workspace cleanup runs
+   * here first and cannot be undone if main then refuses the host; callers that may hold a stale host view opt out.
+   */
+  allowWorkspaceCleanup?: boolean
 }
 
 export function HostRemoveDialog(props: HostRemoveDialogProps): React.JSX.Element {
   const [busy, setBusy] = useState(false)
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent surface="security" className="sm:max-w-md">
+      <DialogContent
+        surface="security"
+        className="sm:max-w-md"
+        onCloseAutoFocus={props.onCloseAutoFocus}
+      >
         <HostRemoveDialogBody {...props} busy={busy} setBusy={setBusy} />
       </DialogContent>
     </Dialog>
@@ -61,6 +72,7 @@ function HostRemoveDialogBody({
   hostId,
   label,
   target,
+  allowWorkspaceCleanup = true,
   busy,
   setBusy
 }: HostRemoveDialogProps & {
@@ -129,7 +141,7 @@ function HostRemoveDialogBody({
     await runWithFinally(
       async () => {
         try {
-          if (target.kind === 'ssh' && deleteWorkspaces && sshResolution) {
+          if (target.kind === 'ssh' && allowWorkspaceCleanup && deleteWorkspaces && sshResolution) {
             const { failedIds } = await clearSshHostWorkspaces(
               sshResolution,
               confirmUnsavedDiscard(useAppStore.getState, unsavedTargets)
@@ -218,7 +230,7 @@ function HostRemoveDialogBody({
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
 
-      {target.kind === 'ssh' && hasWorkspaces ? (
+      {target.kind === 'ssh' && hasWorkspaces && allowWorkspaceCleanup ? (
         <div>
           <Button
             type="button"

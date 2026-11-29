@@ -68,7 +68,6 @@ export function ResourceUsageStatusSegment(): React.JSX.Element {
     sessionsOnlyError,
     resourceManagerTooltipLines,
     resourceManagerAriaLabel,
-    appMemoryLabel,
     toggleRepo,
     toggleWorktree,
     navigateToWorktree,
@@ -103,8 +102,7 @@ export function ResourceUsageStatusSegment(): React.JSX.Element {
           commitToneClass,
           triggerSessionCount,
           orphanCount,
-          resourceManagerTooltipLines,
-          appMemoryLabel
+          resourceManagerTooltipLines
         },
         t
       )}
@@ -178,6 +176,7 @@ export function ResourceUsageStatusSegment(): React.JSX.Element {
                 {renderResourceUsageSummary(
                   {
                     ownerSplit,
+                    hostTotalMemory: resourceSnapshot?.host.totalMemory,
                     commitBadgeLabel,
                     commitToneClass,
                     orphanCount
