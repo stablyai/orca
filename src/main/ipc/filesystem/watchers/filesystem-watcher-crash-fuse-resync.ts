@@ -12,10 +12,15 @@ const resyncs = new Set<() => void>()
 let timer: ReturnType<typeof setTimeout> | null = null
 let stopWaitingForShow: (() => void) | null = null
 
-function anyWindowVisible(): boolean {
-  const windows = BrowserWindow.getAllWindows()
-  // A window that never existed has no show signal to wait for.
-  return windows.length === 0 || windows.some(isMainWindowVisible)
+let windowHasBeenVisible = false
+
+// Why only once shown: a background or never-shown window has no show signal to wait for.
+function shouldResyncNow(): boolean {
+  if (BrowserWindow.getAllWindows().some(isMainWindowVisible)) {
+    windowHasBeenVisible = true
+    return true
+  }
+  return !windowHasBeenVisible
 }
 
 function runAll(): void {
@@ -27,7 +32,7 @@ function runAll(): void {
 function schedule(): void {
   timer = setTimeout(() => {
     timer = null
-    if (!anyWindowVisible()) {
+    if (!shouldResyncNow()) {
       // Hidden windows read nothing; resync once on show instead of every interval.
       stopWaitingForShow = onMainWindowBecameVisible(() => {
         stopWaitingForShow?.()
