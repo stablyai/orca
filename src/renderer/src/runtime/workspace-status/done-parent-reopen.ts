@@ -4,6 +4,10 @@ import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/
 import { buildRowsByHostIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-records'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { selectWorkspaceStatusesForHost } from '@/store/workspaces/status/host-workspace-status-columns'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { workspaceKeyOfRow } from '../../../../shared/worktree/lineage/lineage-row-identity'
@@ -76,7 +80,7 @@ function collectChildren(
   idCount: Map<string, number>
   listedHosts: Set<string>
 } {
-  const rows = buildRowsByHostIdentity(state.worktreesByRepo, state.folderWorkspaces)
+  const rows = buildRowsByHostIdentity(selectWorktreesByRepo(state), selectFolderWorkspaces(state))
   const idCount = new Map<string, number>()
   const listedHosts = new Set<string>()
   for (const row of rows.values()) {
@@ -160,7 +164,7 @@ export function followDoneParentReopen(): void {
       state.worktreeLineageById !== previous.worktreeLineageById ||
       state.workspaceLineageByChildKey !== previous.workspaceLineageByChildKey ||
       state.crossStoreLineageByStoreKey !== previous.crossStoreLineageByStoreKey ||
-      state.worktreesByRepo !== previous.worktreesByRepo
+      selectWorktreesByRepo(state) !== selectWorktreesByRepo(previous)
     ) {
       onLineageOrAgentChange(state, work, false)
     }
