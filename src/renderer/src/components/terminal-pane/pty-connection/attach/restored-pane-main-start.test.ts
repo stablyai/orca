@@ -1,0 +1,437 @@
+// Switch-on invariants: restored panes, reloaded in-place restarts, sleep wakes and initial
+// activation tabs start through main and never fall back to a window-owned fresh spawn.
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { resetPaneStartOwnersForTests } from '@/store/terminals/tabs/creation/pane-start-owner'
+import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { ColdRestoreAgentResumeStartup } from '../startup/fresh-spawn-types'
+import type { AppState } from '@/store/types'
+
+const mocks = vi.hoisted(() => {
+  const layoutApplyCalls: { worktreeId: string; command: unknown }[] = []
+  const runtimeRpcCalls: { target: unknown; method: string; params: unknown }[] = []
+  const reportedErrors: { paneId: number; message: string }[] = []
+  const storeSubscribers = new Set<() => void>()
+  const storeState = {
+    activeWorktreeId: 'wt-1',
+    tabsByWorktree: {} as Record<
+      string,
+      { id: string; ptyId: string | null; generation?: number }[]
+    >,
+    ptyIdsByTabId: {} as Record<string, string[]>,
+    terminalLayoutsByTabId: {} as Record<
+      string,
+      { root?: unknown; ptyIdsByLeafId?: Record<string, string> }
+    >,
+    terminalPaneStartsByPaneKey: {} as Record<string, { status: string; reason?: string }>,
+    sleepingAgentSessionsByPaneKey: {} as Record<string, unknown>,
+    agentStatusByPaneKey: new Map<string, unknown>(),
+    deleteStateByWorktreeId: {} as Record<string, unknown>,
+    pendingWorktreeCreations: [] as unknown[],
+    clearSleepingAgentSession: vi.fn(),
+    consumeSuppressedPtyExit: () => false,
+    isPtyShutdownPending: () => false,
+    reconcileWorktreeTabModel: () => ({ renderableTabCount: 0 })
+  }
+  return {
+    layoutApplyCalls,
+    runtimeRpcCalls,
+    reportedErrors,
+    storeSubscribers,
+    storeState
+  }
+})
+
+vi.mock('@/store/index', () => ({
+  useAppStore: {
+    getState: () => mocks.storeState,
+    subscribe: (listener: () => void) => {
+      mocks.storeSubscribers.add(listener)
+      return () => {
+        mocks.storeSubscribers.delete(listener)
+      }
+    }
+  }
+}))
+
+vi.mock('@/store', () => ({
+  useAppStore: {
+    getState: () => mocks.storeState,
+    subscribe: (listener: () => void) => {
+      mocks.storeSubscribers.add(listener)
+      return () => {
+        mocks.storeSubscribers.delete(listener)
+      }
+    }
+  }
+}))
+
+vi.mock('@/lib/workspace/ownership/resolve-owner', () => ({
+  runtimeEnvironmentIdUnlessTwin: () => null
+}))
+
+vi.mock('@/runtime/workspace-layout/commands/layout-apply-send', () => ({
+  sendLayoutApply: (
+    _state: unknown,
+    worktreeId: string,
+    command: unknown,
+    handlers: { apply?: () => void }
+  ) => {
+    mocks.layoutApplyCalls.push({ worktreeId, command })
+    if (
+      command &&
+      typeof command === 'object' &&
+      'type' in command &&
+      (command.type === 'startPane' || command.type === 'restartPane') &&
+      'paneKey' in command &&
+      typeof command.paneKey === 'string'
+    ) {
+      // Main publishes the pane as starting before its layout.apply reply fires apply().
+      mocks.storeState.terminalPaneStartsByPaneKey[command.paneKey] = { status: 'starting' }
+    }
+    handlers.apply?.()
+    return true
+  }
+}))
+
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
+  callRuntimeRpc: (target: unknown, method: string, params: unknown) => {
+    mocks.runtimeRpcCalls.push({ target, method, params })
+    if (method === 'layout.apply' && params && typeof params === 'object' && 'command' in params) {
+      const command = params.command as { tabId?: string; leafId?: string }
+      return Promise.resolve({
+        ok: true,
+        frameSeq: 1,
+        result: { tabId: command.tabId, leafId: command.leafId }
+      })
+    }
+    const tabParams =
+      params && typeof params === 'object' ? (params as { tabId?: string; leafId?: string }) : {}
+    return Promise.resolve({
+      frameSeq: 1,
+      tabId: tabParams.tabId,
+      leafId: tabParams.leafId,
+      terminal: { id: 'pty-main-initial', ptyId: 'pty-main-initial' }
+    })
+  }
+}))
+
+vi.mock('@/runtime/workspace-layout/frames/layout-frame-position', () => ({
+  afterLayoutFrame: (_frameSeq: unknown, fn: () => void) => fn()
+}))
+
+vi.mock('@/runtime/workspace-layout/intents/layout-owner-pane-intents', () => ({
+  expectTabRowFields: () => () => {}
+}))
+
+vi.mock('@/runtime/sync-runtime-graph/graph-sync-scheduler', () => ({
+  scheduleRuntimeGraphSync: () => {}
+}))
+
+vi.mock('@/hooks/ipc-events/agent-status/agent-status-startup-snapshot', () => ({
+  isAgentStatusStartupSnapshotReady: () => true,
+  awaitAgentStatusStartupSnapshot: () => Promise.resolve()
+}))
+
+vi.mock('../../../../../../shared/workspace-layout/layout-owner-switch', () => ({
+  ORCA_LAYOUT_OWNER_IS_MAIN: true
+}))
+
+import { runDeferredSessionAttach } from '../deferred-session-attach'
+import { attachToMainResumedSleepPane } from '../spawn/main-resumed-sleep-pane'
+import { createInitialTerminalThroughLayoutOwner } from '@/store/terminals/tabs/creation/terminal-tab-create-through-layout-owner'
+
+const WORKTREE_ID = 'wt-1'
+const TAB_ID = 'tab-restored-1'
+const LEAF_ID = '22222222-2222-4222-8222-222222222222'
+const PANE_KEY = `${TAB_ID}:${LEAF_ID}`
+
+function makeSession(overrides: Partial<ConnectPanePtySession> = {}): ConnectPanePtySession {
+  const tabId = overrides.deps?.tabId ?? TAB_ID
+  const leafId = overrides.pane?.leafId ?? LEAF_ID
+  const cacheKey = `${tabId}:${leafId}`
+  const pane = { id: 1, leafId }
+  const transport = {
+    connect: vi.fn((options?: { attachPane?: { onReply: (reply: unknown) => void } }) => {
+      const starting = mocks.storeState.terminalPaneStartsByPaneKey[cacheKey]?.status === 'starting'
+      options?.attachPane?.onReply({ state: starting ? 'unknown' : 'sleeping' })
+      return Promise.resolve(null)
+    }),
+    attach: vi.fn(() => Promise.resolve(null)),
+    getPtyId: () => null
+  }
+  const deps = {
+    tabId,
+    worktreeId: WORKTREE_ID,
+    restoredLeafId: leafId,
+    restoredPtyIdByLeafId: {},
+    isVisibleRef: { current: true },
+    paneTransportsRef: { current: new Map([[1, transport]]) },
+    onPtyErrorRef: {
+      current: (paneId: number, message: string) => {
+        mocks.reportedErrors.push({ paneId, message })
+      }
+    },
+    clearTabPtyId: () => {},
+    ...overrides.deps
+  }
+  let replaced = overrides.pendingReplacedPtyId ?? null
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests exercise only the connect/attach/sleep session surface.
+  return {
+    pane,
+    deps,
+    cacheKey,
+    cols: 80,
+    rows: 24,
+    tabGeneration: 0,
+    disposed: false,
+    runtimeEnvironmentId: null,
+    unservedSshTargetId: null,
+    legacyRelayBridgePtyId: null,
+    hadExistingPaneTransportAtConnect: false,
+    mountFollowsTerminalPark: false,
+    transport,
+    transportStreamGeneration: 1,
+    waitTeardowns: [],
+    pendingReplacedPtyId: replaced,
+    claimPendingReplacedPtyId: () => {
+      const value = replaced
+      replaced = null
+      return value
+    },
+    getSleepingRecordForPane: () => undefined,
+    buildColdRestoreAgentResumeStartup: () => null,
+    captureTransportOutputCallbacks: () => ({
+      generation: 1,
+      launchContext: null,
+      callbacks: {}
+    }),
+    beginReattachLiveDataDeferral: () => {},
+    finishReattachLiveDataDeferral: () => {},
+    shouldDeclareHiddenAtSpawn: () => false,
+    resetFreshSpawnFollowOutput: () => {},
+    showSessionRestoredBanner: () => {},
+    settlePaneAttachAttempt: () => {},
+    handleReattachResult: vi.fn(() => Promise.resolve(true)),
+    applyInitialAgentStatus: vi.fn(),
+    settlePaneSerializerAfterReplay: vi.fn(() => Promise.resolve()),
+    enterSpawnDeferredSleep: vi.fn(),
+    reportError: (message: string) => {
+      mocks.reportedErrors.push({ paneId: 1, message })
+    },
+    startFreshSpawn: vi.fn(() => Promise.resolve(null)),
+    startFreshColdRestoreAgentResume: vi.fn(() => Promise.resolve(null)),
+    ...overrides
+  } as unknown as ConnectPanePtySession
+}
+
+function makeSleepStartup(): ColdRestoreAgentResumeStartup {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal workspace-sleep resume startup matching attachToMainResumedSleepPane inputs.
+  return {
+    agent: 'codex',
+    command: 'codex resume s1',
+    env: {},
+    launchConfig: { agentCommand: 'codex', agentArgs: '', agentEnv: {} },
+    resumeProviderSession: { key: 'session_id', id: 's1' },
+    resumeOrigin: 'saved',
+    resumeSource: { cancelled: false },
+    launchToken: 'wake-token-1',
+    useLiveEntry: false,
+    hasSleepingRecord: true,
+    sleepingRecordEntry: {
+      paneKey: PANE_KEY,
+      record: {
+        paneKey: PANE_KEY,
+        worktreeId: WORKTREE_ID,
+        agent: 'codex',
+        providerSession: { key: 'session_id', id: 's1' },
+        origin: 'worktree-sleep',
+        state: 'working'
+      }
+    }
+  } as unknown as ColdRestoreAgentResumeStartup
+}
+
+async function flushAsync(): Promise<void> {
+  await Promise.resolve()
+  await Promise.resolve()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+}
+
+describe('restored panes and initial activation tabs start in main, never through window fresh spawn', () => {
+  const resumeSleptPane =
+    vi.fn<
+      (
+        pane: { worktreeId: string; tabId: string; leafId: string },
+        automatic?: boolean
+      ) => Promise<boolean>
+    >()
+
+  beforeEach(() => {
+    resetPaneStartOwnersForTests()
+    mocks.layoutApplyCalls.length = 0
+    mocks.runtimeRpcCalls.length = 0
+    mocks.reportedErrors.length = 0
+    mocks.storeSubscribers.clear()
+    mocks.storeState.tabsByWorktree = {
+      [WORKTREE_ID]: [{ id: TAB_ID, ptyId: null, generation: 0 }]
+    }
+    mocks.storeState.ptyIdsByTabId = { [TAB_ID]: [] }
+    mocks.storeState.terminalLayoutsByTabId = {
+      [TAB_ID]: { root: { type: 'leaf', leafId: LEAF_ID }, ptyIdsByLeafId: {} }
+    }
+    mocks.storeState.terminalPaneStartsByPaneKey = {}
+    mocks.storeState.sleepingAgentSessionsByPaneKey = {}
+    mocks.storeState.deleteStateByWorktreeId = {}
+    mocks.storeState.clearSleepingAgentSession.mockReset()
+    resumeSleptPane.mockReset()
+    vi.stubGlobal('window', {
+      api: {
+        pty: {
+          declarePendingPaneSerializer: async () => 1,
+          clearPendingPaneSerializer: async () => {},
+          settlePaneSerializer: async () => {}
+        },
+        worktrees: {
+          resumeSleptPane
+        }
+      }
+    })
+  })
+
+  it('starts an unbound restored pane through main startPane instead of window startFreshSpawn', async () => {
+    // After app relaunch, paneStartOwner is empty and an unbound restored pane has no ptyId or sleeping mark.
+    const session = makeSession()
+
+    runDeferredSessionAttach(session)
+    await flushAsync()
+
+    expect(session.startFreshSpawn).not.toHaveBeenCalled()
+    expect(mocks.layoutApplyCalls).toContainEqual({
+      worktreeId: WORKTREE_ID,
+      command: { type: 'startPane', tabId: TAB_ID, paneKey: PANE_KEY }
+    })
+  })
+
+  it('routes an in-place Restart of a restored/reloaded pane through main restartPane, never window startFreshSpawn', async () => {
+    // After relaunch or window reload, paneStartOwner is undefined for the live restored pane.
+    const liveRestartSession = makeSession({
+      pendingReplacedPtyId: 'pty-restored-old',
+      deps: {
+        ...makeSession().deps,
+        restartsPane: true
+      }
+    })
+
+    runDeferredSessionAttach(liveRestartSession)
+    await flushAsync()
+
+    expect(liveRestartSession.startFreshSpawn).not.toHaveBeenCalled()
+    expect(mocks.layoutApplyCalls).toContainEqual({
+      worktreeId: WORKTREE_ID,
+      command: { type: 'restartPane', tabId: TAB_ID, paneKey: PANE_KEY }
+    })
+
+    mocks.layoutApplyCalls.length = 0
+    const diedRestartSession = makeSession({
+      pendingReplacedPtyId: null,
+      deps: {
+        ...makeSession().deps,
+        restartsPane: true
+      }
+    })
+
+    runDeferredSessionAttach(diedRestartSession)
+    await flushAsync()
+
+    expect(diedRestartSession.startFreshSpawn).not.toHaveBeenCalled()
+    expect(mocks.layoutApplyCalls).toContainEqual({
+      worktreeId: WORKTREE_ID,
+      command: { type: 'restartPane', tabId: TAB_ID, paneKey: PANE_KEY }
+    })
+  })
+
+  it('sleep-wake attach never falls back to window startFreshSpawn, on success or failure', async () => {
+    const pane = { worktreeId: WORKTREE_ID, tabId: TAB_ID, leafId: LEAF_ID }
+
+    // Visible pane where main's resumeSleptPane returns false: must never fall back to window fresh spawn.
+    resumeSleptPane.mockResolvedValueOnce(false)
+    const failedWakeSession = makeSession()
+    await attachToMainResumedSleepPane(failedWakeSession, pane, makeSleepStartup(), {}, false)
+    expect(failedWakeSession.startFreshSpawn).not.toHaveBeenCalled()
+
+    // Happy path: main resumes the pane, and the window attaches attach-only without startFreshSpawn.
+    resumeSleptPane.mockResolvedValueOnce(true)
+    const okWakeSession = makeSession()
+    await attachToMainResumedSleepPane(okWakeSession, pane, makeSleepStartup(), {}, false)
+    expect(okWakeSession.startFreshSpawn).not.toHaveBeenCalled()
+  })
+
+  it('starts an initial activation tab in main so its mounted pane never calls window startFreshSpawn', async () => {
+    mocks.storeState.tabsByWorktree = { [WORKTREE_ID]: [] }
+    const fallbackCreate = vi.fn()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal AppState slice read by createInitialTerminalThroughLayoutOwner.
+    const started = createInitialTerminalThroughLayoutOwner(
+      () => mocks.storeState as unknown as AppState,
+      WORKTREE_ID,
+      fallbackCreate
+    )
+    expect(started).toBe(true)
+    await flushAsync()
+    expect(fallbackCreate).not.toHaveBeenCalled()
+
+    // Extract the tabId and leafId created via either terminal.create or layout.apply createTerminalTab.
+    const createCall = mocks.runtimeRpcCalls.find(
+      (call) =>
+        call.method === 'terminal.create' ||
+        (call.method === 'layout.apply' &&
+          typeof call.params === 'object' &&
+          call.params !== null &&
+          'command' in call.params &&
+          (call.params as { command?: { type?: string } }).command?.type === 'createTerminalTab')
+    )
+    expect(createCall).toBeDefined()
+    const payload =
+      createCall!.method === 'terminal.create'
+        ? (createCall!.params as { tabId: string; leafId: string })
+        : (createCall!.params as { command: { tabId: string; leafId: string } }).command
+    const { tabId, leafId } = payload
+    expect(tabId).toBeTruthy()
+    expect(leafId).toBeTruthy()
+
+    // Main's frame draws the newly created initial tab, then its pane connects.
+    mocks.storeState.tabsByWorktree = {
+      [WORKTREE_ID]: [{ id: tabId, ptyId: null, generation: 0 }]
+    }
+    mocks.storeState.ptyIdsByTabId = { [tabId]: [] }
+    mocks.storeState.terminalLayoutsByTabId = {
+      [tabId]: { root: { type: 'leaf', leafId }, ptyIdsByLeafId: {} }
+    }
+
+    const session = makeSession({
+      pane: { id: 2, leafId } as unknown as ConnectPanePtySession['pane'],
+      deps: {
+        ...makeSession().deps,
+        tabId,
+        restoredLeafId: leafId,
+        restoredPtyIdByLeafId: {}
+      }
+    })
+
+    runDeferredSessionAttach(session)
+    await flushAsync()
+
+    expect(session.startFreshSpawn).not.toHaveBeenCalled()
+    const mainStartedIt =
+      mocks.runtimeRpcCalls.some((call) => call.method === 'terminal.create') ||
+      mocks.layoutApplyCalls.some(
+        (call) =>
+          call.worktreeId === WORKTREE_ID &&
+          typeof call.command === 'object' &&
+          call.command !== null &&
+          'type' in call.command &&
+          (call.command as { type: string }).type === 'startPane' &&
+          (call.command as { tabId?: string }).tabId === tabId
+      )
+    expect(mainStartedIt).toBe(true)
+  })
+})
