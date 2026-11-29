@@ -8,14 +8,14 @@ import type { Bot, BotMember } from '../../../../../shared/bot-types'
 import { BotSharesSchema } from '../../../../../shared/bots/bot-team-shares'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { SharedBotInviteDialog } from '../sharing/SharedBotInviteDialog'
-import { addBotTeamShare, removeBotTeamShare } from './bot-team-share-rpc'
+import { addBotTeamShare, removeBotTeamShare, resendBotTeamShare } from './bot-team-share-rpc'
 import { BotTeamShareDialogHost } from './BotTeamShareDialogHost'
 import { useRemoveTeammateAccess } from './use-remove-teammate-access'
 
 vi.mock('./bot-team-share-rpc', () => ({
   addBotTeamShare: vi.fn(async () => ({})),
   removeBotTeamShare: vi.fn(async () => ({})),
-  resendBotTeamShare: vi.fn()
+  resendBotTeamShare: vi.fn(async () => ({ emailed: true }))
 }))
 vi.mock('@/lib/bot-host-orca-account', () => ({
   useBotHostOrcaAccount: () => ({ state: 'signed-in', email: 'jo@acme.co', displayName: 'Jo' }),
@@ -54,6 +54,15 @@ const shares = BotSharesSchema.parse([
     name: 'Alice Chen',
     addedAt: 1,
     acceptedAt: 2
+  },
+  {
+    kind: 'account',
+    shareId: 's-eli',
+    accountId: 'a3',
+    email: 'eli@acme.co',
+    name: 'Eli Ross',
+    addedAt: 1,
+    declinedAt: 2
   },
   {
     kind: 'account',
@@ -128,6 +137,7 @@ afterEach(() => {
   cleanup()
   vi.mocked(addBotTeamShare).mockClear()
   vi.mocked(removeBotTeamShare).mockClear()
+  vi.mocked(resendBotTeamShare).mockClear()
 })
 
 describe('the Share dialog', () => {
@@ -181,6 +191,51 @@ describe('the Share dialog', () => {
     ])
     expect(onClose).toHaveBeenCalledTimes(1)
     expect(screen.queryByText('Discard invite?')).toBeNull()
+  })
+
+  it('stays on Give access, busy, until the share is saved, then closes from it', async () => {
+    let settle!: () => void
+    vi.mocked(addBotTeamShare).mockImplementationOnce(
+      () => new Promise((resolve) => (settle = () => resolve({ bot: agent() })))
+    )
+    const onClose = await open()
+    await pick('priya@acme.co')
+    await press('Share')
+    await press('Give access')
+    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Give access' }).hasAttribute('disabled')).toBe(true)
+    expect(onClose).not.toHaveBeenCalled()
+    await act(async () => settle())
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks Give access before Share again re-asks a declined person', async () => {
+    await open()
+    await act(async () => {
+      fireEvent.pointerDown(screen.getByRole('button', { name: 'Actions for Eli Ross' }), {
+        button: 0,
+        ctrlKey: false
+      })
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Share again' }))
+    })
+    expect(screen.getByText('Give Eli Ross access to Ivy on your computer?')).toBeTruthy()
+    expect(resendBotTeamShare).not.toHaveBeenCalled()
+    await press('Give access')
+    expect(resendBotTeamShare).toHaveBeenCalledWith(expect.anything(), 's-eli')
+  })
+
+  it('saves Don’t ask again only on Remove access, never on Back', async () => {
+    await open()
+    await press('Remove Alice Chen')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('checkbox'))
+    })
+    await press('Back')
+    expect(useAppStore.getState().settings?.skipRemoveAccessConfirm).toBeUndefined()
+    await press('Remove Alice Chen')
+    expect(screen.getByText('Remove Alice Chen’s access?')).toBeTruthy()
   })
 
   it('asks before × removes, in place, until Don’t ask again is ticked', async () => {

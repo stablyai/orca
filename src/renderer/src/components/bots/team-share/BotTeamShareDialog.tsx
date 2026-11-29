@@ -81,8 +81,24 @@ export function BotTeamShareDialog({
       backToForm()
     }
   }
+  // Esc, ✕ or a press outside on a confirm step answers Back; only the form closes the dialog.
+  const dismiss = (): void => {
+    if (list.giveAsk) {
+      if (!sharing) {
+        list.answerGive(false)
+      }
+    } else if (step.kind === 'remove') {
+      backToForm()
+    } else {
+      onClose()
+    }
+  }
+  const shareAgain = (person: Extract<TeamSharePerson, { kind: 'account' }>): void => {
+    pin()
+    list.onShareAgain(person)
+  }
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()}>
+    <Dialog open onOpenChange={(next) => !next && dismiss()}>
       <DialogContent
         ref={contentRef}
         size="flush"
@@ -120,7 +136,7 @@ export function BotTeamShareDialog({
               othersListed={othersListed}
               sharing={sharing}
               inputRef={inputRef}
-              list={{ ...list, onRemove }}
+              list={{ ...list, onRemove, onShareAgain: shareAgain }}
               onDone={onClose}
               onShare={() => void share()}
             />

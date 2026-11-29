@@ -36,7 +36,7 @@ export type BotTeamShareList = {
   onUnstage: (suggestion: TeamShareSuggestion) => void
   /** Asks Give access, then saves the picks; true once added, false (picks kept) if declined or failed. */
   onShare: () => Promise<boolean>
-  /** Give access waiting for its answer in place (`asksInPlace`): who it is for. */
+  /** Give access in place (`asksInPlace`), for whom; it stays up until the grant settles. */
   giveAsk: readonly string[] | null
   answerGive: (give: boolean) => void
   /** Share is saving; its buttons wait until it settles. */
@@ -95,25 +95,40 @@ export function useBotTeamShareList(
       confirmVariant: 'destructive'
     })
   }
-  const share = async (): Promise<boolean> => {
-    if (staged.length === 0 || !(await askGive(staged.map(stagedName)))) {
+  // Every grant, a first share or Share again, asks Give access, then saves. In place, the ask stays
+  // up (busy) until the save settles, so the dialog closes straight from it.
+  const grant = async (
+    names: readonly string[],
+    save: () => Promise<unknown>
+  ): Promise<boolean> => {
+    if (!(await askGive(names))) {
       return false
     }
     setSharing(true)
-    const saved = await addBotTeamShare(
-      bot,
-      staged.map((suggestion) => suggestion.email)
-    ).then(
+    const saved = await save().then(
       () => true,
       (error: unknown) => {
         failed(error)
         return false
       }
     )
+    setSharing(false)
+    setGiveAsk(null)
+    return saved
+  }
+  const share = async (): Promise<boolean> => {
+    if (staged.length === 0) {
+      return false
+    }
+    const saved = await grant(staged.map(stagedName), () =>
+      addBotTeamShare(
+        bot,
+        staged.map((suggestion) => suggestion.email)
+      )
+    )
     if (saved) {
       setStaged([])
     }
-    setSharing(false)
     return saved
   }
   const people = teamSharePeople(bot.shares)
@@ -135,7 +150,11 @@ export function useBotTeamShareList(
     onShare: share,
     giveAsk,
     answerGive: (give) => {
-      setGiveAsk(null)
+      if (give) {
+        setSharing(true)
+      } else {
+        setGiveAsk(null)
+      }
       answerRef.current?.(give)
       answerRef.current = null
     },
@@ -154,6 +173,8 @@ export function useBotTeamShareList(
           }
         })
         .catch(failed),
-    onShareAgain: (person) => void resendBotTeamShare(bot, person.key).catch(failed)
+    // A declined person is asked again under a new share id: a new grant once they accept.
+    onShareAgain: (person) =>
+      void grant([teamSharePersonName(person)], () => resendBotTeamShare(bot, person.key))
   }
 }

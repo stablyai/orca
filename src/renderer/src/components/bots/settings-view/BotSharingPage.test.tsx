@@ -11,14 +11,15 @@ import type { LinkRead } from '../sharing/use-bot-share-link'
 import { BotSharedFromLine } from './BotSharedFromLine'
 import { BotSharingPage } from './BotSharingPage'
 
-const { addBotTeamShare, removeBotTeamShare } = vi.hoisted(() => ({
+const { addBotTeamShare, removeBotTeamShare, resendBotTeamShare } = vi.hoisted(() => ({
   addBotTeamShare: vi.fn(async () => {}),
-  removeBotTeamShare: vi.fn(async () => {})
+  removeBotTeamShare: vi.fn(async () => {}),
+  resendBotTeamShare: vi.fn(async () => ({ emailed: true }))
 }))
 vi.mock('../team-share/bot-team-share-rpc', () => ({
   addBotTeamShare,
   removeBotTeamShare,
-  resendBotTeamShare: vi.fn()
+  resendBotTeamShare
 }))
 vi.mock('@/lib/bot-host-orca-account', () => ({
   useBotHostOrcaAccount: () => ({ state: 'signed-in', email: 'jo@acme.co', displayName: 'Jo' })
@@ -79,6 +80,7 @@ afterEach(() => {
   cleanup()
   removeBotTeamShare.mockClear()
   addBotTeamShare.mockClear()
+  resendBotTeamShare.mockClear()
 })
 
 describe('Settings › Sharing and the Share dialog', () => {
@@ -133,6 +135,39 @@ describe('Settings › Sharing and the Share dialog', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Give access' }))
     })
     expect(addBotTeamShare).toHaveBeenCalledWith(bot, ['priya@acme.co'])
+  })
+
+  it('asks Give access before Share again re-asks a declined person', async () => {
+    const declined = {
+      ...bot,
+      shares: BotSharesSchema.parse([
+        {
+          kind: 'account',
+          shareId: 's3',
+          accountId: 'a3',
+          name: 'Eli Ross',
+          email: 'eli@acme.co',
+          addedAt: 1,
+          declinedAt: 2
+        }
+      ])
+    }
+    render(<BotSharingPage bot={declined} />, { wrapper: Providers })
+    await act(async () => {
+      fireEvent.pointerDown(screen.getByRole('button', { name: 'Actions for Eli Ross' }), {
+        button: 0,
+        ctrlKey: false
+      })
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Share again' }))
+    })
+    expect(screen.getByText('Give Eli Ross access to Ada on your computer?')).toBeTruthy()
+    expect(resendBotTeamShare).not.toHaveBeenCalled()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Give access' }))
+    })
+    expect(resendBotTeamShare).toHaveBeenCalledWith(declined, 's3')
   })
 
   it('names a copied agent by where it was copied from', () => {

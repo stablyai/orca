@@ -3,19 +3,7 @@
 // answers through that computer; accepted, the agent's own row takes its place once the computer pairs it.
 import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native'
-import {
-  Eye,
-  KeyRound,
-  Laptop,
-  Lock,
-  LogOut,
-  Mail,
-  MessageSquare,
-  Moon,
-  UserRound,
-  Users,
-  type LucideIcon
-} from 'lucide-react-native'
+import { Eye, Laptop, Mail, Moon, UserRound, Users, type LucideIcon } from 'lucide-react-native'
 import type { SharedBotPhoneRequest } from '../../../../src/shared/bots/bot-share-phone'
 import type { AgentCardService } from '../../../../src/shared/bots/agent-card-contract'
 import { agentCardAvatar, agentCardServices } from '../../../../src/shared/bots/shared-agent-card'
@@ -64,27 +52,24 @@ export function useSharedAgentRequests(hostIds: readonly string[]): readonly Hos
   }, [byHost, key])
 }
 
-const FACT_ICONS: readonly LucideIcon[] = [Laptop, MessageSquare, Lock, Eye, KeyRound, Moon, LogOut]
+const FACT_ICONS: readonly LucideIcon[] = [Laptop, Eye, Moon]
 
 /** What accepting means, in the desktop invite dialog's plain lines. */
-function inviteFacts(t: ReturnType<typeof useMobileTranslation>, owner: string): string[] {
+function inviteFacts(
+  t: ReturnType<typeof useMobileTranslation>,
+  owner: string,
+  agent: string
+): string[] {
   return [
-    t('bots.share.invite.runsOn', '{{owner}}’s agent. It runs on {{owner}}’s computer.', { owner }),
-    t('bots.share.invite.chatFrom', 'You chat with it from your Orca and your phone.'),
-    t('bots.share.invite.ownChats', 'You see only your own chats.'),
-    t('bots.share.invite.ownerSees', '{{owner}} can see your chats with it.', { owner }),
     t(
-      'bots.share.invite.actsAs',
-      'It can act on {{owner}}’s computer, with {{owner}}’s accounts.',
-      {
-        owner
-      }
+      'bots.share.invite.ownWorkspace',
+      'You get your own chats, terminals and browser tabs on {{owner}}’s computer, using {{owner}}’s accounts.',
+      { owner }
     ),
-    `${t('bots.share.invite.pauses', 'It pauses while {{owner}}’s computer is off.', { owner })} ${t(
-      'bots.share.invite.messagesWait',
-      'Messages wait until it’s back.'
-    )}`,
-    t('bots.share.invite.leave', 'You can leave anytime.')
+    t('bots.share.invite.everyoneSeesChats', 'Everyone with access sees all of {{name}}’s chats.', {
+      name: agent
+    }),
+    t('bots.share.invite.pausesThere', 'It pauses while that computer is off.')
   ]
 }
 
@@ -119,7 +104,7 @@ function InviteSheetContent({
             </Text>
           ) : null}
           <ListGroup>
-            {inviteFacts(t, owner).map((fact, index) => {
+            {inviteFacts(t, owner, request.botName).map((fact, index) => {
               const Icon = FACT_ICONS[index] ?? Laptop
               return (
                 <ListRow
