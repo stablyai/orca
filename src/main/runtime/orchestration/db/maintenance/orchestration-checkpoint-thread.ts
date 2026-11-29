@@ -14,6 +14,8 @@ const CHECKPOINT_BATCH_FRAMES = 1000
 const WAL_SPAWN_THRESHOLD_BYTES = 32 + CHECKPOINT_BATCH_FRAMES * (4096 + 24)
 const WAL_WATCH_POLL_MS = 5000
 const WORKER_IDLE_RETIRE_MS = 10_000
+// Pages returned per short write transaction; only while no other connection commits.
+const RECLAIM_PAGES_PER_STEP = 64
 // Main checkpoints only if the thread falls this far behind (~40 MiB of 4 KiB pages).
 export const MAIN_CHECKPOINT_BACKSTOP_PAGES = 10_000
 
@@ -36,7 +38,25 @@ db.exec('PRAGMA busy_timeout = 1000;');
 const frames = db.prepare('PRAGMA wal_checkpoint(NOOP)');
 const checkpoint = db.prepare('PRAGMA wal_checkpoint(PASSIVE)');
 const version = db.prepare('PRAGMA data_version');
+const freePages = db.prepare('PRAGMA freelist_count');
 frames.get();
+// Free pages main asked this thread to return to disk.
+let reclaimOwed = false;
+parentPort?.on('message', (message) => {
+  if (message?.type === 'reclaim') reclaimOwed = true;
+});
+// One short write transaction that never waits: a busy writer skips this tick.
+const reclaimStep = () => {
+  db.exec('PRAGMA busy_timeout = 0');
+  try {
+    db.exec('PRAGMA incremental_vacuum(' + workerData.reclaimPages + ')');
+  } catch {
+    return;
+  } finally {
+    db.exec('PRAGMA busy_timeout = 1000');
+  }
+  if (freePages.get().freelist_count === 0) reclaimOwed = false;
+};
 let failures = 0;
 let interval = workerData.busyMs;
 let seen = version.get().data_version;
@@ -56,7 +76,7 @@ const run = (before) => {
   last = after;
 };
 const retireIfIdle = (paused, pending) => {
-  if (!paused || owed || pending >= workerData.batchFrames) {
+  if (!paused || owed || reclaimOwed || pending >= workerData.batchFrames) {
     idleSince = null;
     return false;
   }
@@ -99,8 +119,9 @@ const tick = () => {
     } else if (retireIfIdle(paused, pending)) {
       return;
     }
+    if (reclaimOwed) reclaimStep();
     failures = 0;
-    interval = owed ? workerData.catchUpMs : !paused ? workerData.busyMs : Math.min(interval * 2, workerData.idleMs);
+    interval = owed || reclaimOwed ? workerData.catchUpMs : !paused ? workerData.busyMs : Math.min(interval * 2, workerData.idleMs);
     seen = current;
   } catch (error) {
     // Exiting hands checkpoints back to main rather than letting the WAL grow.
@@ -117,9 +138,17 @@ setTimeout(tick, interval);
  * a busy disk and turned single-row status writes into half-second stalls. Main keeps only a far
  * backstop. The worker spawns lazily once the WAL reaches a checkpointable size and retires after
  * quiet periods; a worker that fails or exits unexpectedly hands checkpoints back to main at once.
- * Returns the undo, which resolves once every thread, and with it its connection, is gone.
+ * The same thread returns free pages to disk in short steps when asked, so no vacuum runs on main.
  */
-export function checkpointOffMainThread(orchestrationDb: OrchestrationDb): () => Promise<void> {
+export type OrchestrationCheckpointThread = {
+  /** Resolves once every thread, and with it its connection, is gone. */
+  stop(): Promise<void>
+  reclaimFreePages(): void
+}
+
+export function checkpointOffMainThread(
+  orchestrationDb: OrchestrationDb
+): OrchestrationCheckpointThread {
   const { db } = orchestrationDb
   const main = db
     .prepare('PRAGMA database_list')
@@ -127,7 +156,7 @@ export function checkpointOffMainThread(orchestrationDb: OrchestrationDb): () =>
     .find((row) => row.name === 'main')
   const filename = typeof main?.file === 'string' ? main.file : ''
   if (!filename) {
-    return () => Promise.resolve()
+    return { stop: () => Promise.resolve(), reclaimFreePages: () => {} }
   }
   const walPath = `${filename}-wal`
   const previous = Number(db.pragma('wal_autocheckpoint', { simple: true }))
@@ -186,7 +215,8 @@ export function checkpointOffMainThread(orchestrationDb: OrchestrationDb): () =>
           idleMs: CHECKPOINT_IDLE_INTERVAL_MS,
           batchFrames: CHECKPOINT_BATCH_FRAMES,
           catchUpMs: CHECKPOINT_CATCH_UP_INTERVAL_MS,
-          idleRetireMs: WORKER_IDLE_RETIRE_MS
+          idleRetireMs: WORKER_IDLE_RETIRE_MS,
+          reclaimPages: RECLAIM_PAGES_PER_STEP
         }
       })
     } catch {
@@ -272,7 +302,11 @@ export function checkpointOffMainThread(orchestrationDb: OrchestrationDb): () =>
     }
     return exited
   }
+  const reclaimFreePages = (): void => {
+    spawnWorker()
+    worker?.postMessage({ type: 'reclaim' })
+  }
   // The thread's connection must not outlive this one, which a reopen would then contend with.
   const forget = orchestrationDb.onClose(stop)
-  return stop
+  return { stop, reclaimFreePages }
 }
