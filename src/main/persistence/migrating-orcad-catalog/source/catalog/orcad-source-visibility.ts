@@ -126,7 +126,7 @@ export function visibleFolderWorkspaces(
   return folderWorkspaces.filter((workspace) => !hiddenIds.has(workspace.id))
 }
 
-/** One listed folder by id: a keyed read, with the full listing pass only while a retained source is hidden. */
+/** One listed folder by id: a keyed read that resolves only this row's host, never the whole catalog's. */
 export function visibleFolderWorkspace(
   store: CatalogStore & Pick<Store, 'getFolderWorkspace' | 'getSshTargets'>,
   folderWorkspaceId: string,
@@ -136,12 +136,18 @@ export function visibleFolderWorkspace(
   if (!row || withoutWslMovedFolderWorkspaces([row]).length === 0) {
     return null
   }
-  if (hiddenRetainedSourceTargetIds(getUserDataPath, store.getSshTargets()).length === 0) {
+  const hidden = hiddenRetainedSourceTargetIds(getUserDataPath, store.getSshTargets())
+  if (hidden.length === 0) {
     return row
   }
-  return (
-    visibleFolderWorkspaces(store, getUserDataPath).find((w) => w.id === folderWorkspaceId) ?? null
-  )
+  const state = {
+    repos: store.getRepos(),
+    projectGroups: store.getProjectGroups(),
+    folderWorkspaces: [row]
+  }
+  return hidden.some((targetId) => orcadSourceFolderWorkspaceIds(state, targetId).has(row.id))
+    ? null
+    : row
 }
 
 /** Hide setups with their source repo rows so managed server listings do not duplicate same-id setups (#30859). */

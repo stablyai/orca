@@ -21,6 +21,9 @@ import { getRepoExecutionHostId } from '../../../../shared/execution-host/execut
 import type { ProjectRemovalFailure, RepoSlice } from '../repos/repo-state'
 import { mergeProjectCompatibilityForHostRepoChange } from '../repos/repo-catalog-identity'
 import { applyProjectGroupDeleteCascade } from './project-group-removal-state'
+import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { forgetDiffCommentFailureOwners } from '../slices/diff-comments/diff-comment-failure-owners'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -121,7 +124,14 @@ export function createProjectGroupMutationActions(
         if (!deleted) {
           return false
         }
+        const before = selectFolderWorkspaces(get())
         set((s) => applyProjectGroupDeleteCascade(s, groupId, ownerHostId))
+        const remaining = new Set(selectFolderWorkspaces(get()).map((workspace) => workspace.id))
+        forgetDiffCommentFailureOwners(
+          before
+            .filter((workspace) => !remaining.has(workspace.id))
+            .map((workspace) => folderWorkspaceKey(workspace.id))
+        )
         return true
       } catch (err) {
         console.error('Failed to delete project group:', err)
