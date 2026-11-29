@@ -69,4 +69,13 @@ export class LazyRuntimeGiteaCommands implements GiteaSurface {
 
   addGiteaRepoPullRequestReviewComment: GiteaSurface['addGiteaRepoPullRequestReviewComment'] =
     async (...args) => (await this.load()).addGiteaRepoPullRequestReviewComment(...args)
+
+  listGiteaRepoActionRuns: GiteaSurface['listGiteaRepoActionRuns'] = async (...args) =>
+    (await this.load()).listGiteaRepoActionRuns(...args)
+
+  getGiteaRepoActionJobLog: GiteaSurface['getGiteaRepoActionJobLog'] = async (...args) =>
+    (await this.load()).getGiteaRepoActionJobLog(...args)
+
+  rerunGiteaRepoAction: GiteaSurface['rerunGiteaRepoAction'] = async (...args) =>
+    (await this.load()).rerunGiteaRepoAction(...args)
 }

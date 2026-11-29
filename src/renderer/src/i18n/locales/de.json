@@ -17155,7 +17155,9 @@
             "crossRepoDifferentTaskSource": "Die GitHub-URL verweist auf {{repo}} und damit auf eine andere als die ausgewählte Aufgabenquelle.",
             "crossRepoDifferentProject": "Die GitHub-URL verweist auf {{repo}} und damit auf ein anderes als das ausgewählte Projekt.",
             "useAsWorkspaceName": "<name>„{{name}}“</name> als Namen für den Arbeitsbereich verwenden",
-            "createNewBranchNamed": "Neuen Branch <name>{{name}}</name> erstellen"
+            "createNewBranchNamed": "Neuen Branch <name>{{name}}</name> erstellen",
+            "searchGitea": "Gitea-Pull-Requests und -Issues durchsuchen",
+            "giteaMode": "Gitea"
           },
           "ProjectCombobox": {
             "empty": "Keine Projekte entsprechen der Suche.",
@@ -17186,7 +17188,8 @@
                   "b1418294ea": "Tippe, um GitLab-MRs und -Issues zu durchsuchen.",
                   "80e7791c93": "Keine passenden Branches.",
                   "b4e65d98a6": "Tippe, um Linear-Issues zu durchsuchen.",
-                  "5ba5d3e516": "Tippe, um Jira-Issues zu durchsuchen, oder füge eine Issue-URL ein."
+                  "5ba5d3e516": "Tippe, um Jira-Issues zu durchsuchen, oder füge eine Issue-URL ein.",
+                  "gitea": "Tippe, um Gitea-Pull-Requests und -Issues zu durchsuchen."
                 }
               }
             }
@@ -21134,7 +21137,22 @@
             "more": "Weitere Pull-Request-Aktionen",
             "markReady": "Als bereit für Review markieren",
             "close": "Pull Request schließen",
-            "reopen": "Pull Request erneut öffnen"
+            "reopen": "Pull Request erneut öffnen",
+            "runs": {
+              "loadingLog": "Log wird geladen",
+              "truncatedLog": "… frühere Ausgabe ausgelassen",
+              "emptyLog": "Keine Log-Ausgabe.",
+              "rerunJob": "Erneut ausführen",
+              "openJob": "Job in Gitea öffnen",
+              "loading": "Workflow-Läufe werden geladen…",
+              "failed": "Workflow-Läufe konnten nicht geladen werden.",
+              "retry": "Erneut versuchen",
+              "heading": "Workflow-Läufe",
+              "refresh": "Workflow-Läufe aktualisieren",
+              "rerunAll": "Alle Jobs erneut ausführen",
+              "openRun": "Lauf in Gitea öffnen",
+              "rerunFailed": "Erneute Ausführung fehlgeschlagen."
+            }
           },
           "title": {
             "label": "Titel des Pull Requests",
@@ -31538,7 +31556,10 @@
       "warning": "Warnung",
       "merge": "Mergen",
       "squash": "Squashen und mergen",
-      "rebase": "Rebasen und mergen"
+      "rebase": "Rebasen und mergen",
+      "cancelled": "Abgebrochen",
+      "skipped": "Übersprungen",
+      "running": "Läuft"
     },
     "errors": {
       "loadPullRequest": "Einige Pull-Request-Daten konnten nicht geladen werden."

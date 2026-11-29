@@ -16957,7 +16957,9 @@
             "crossRepoDifferentTaskSource": "GitHub URL 指向 {{repo}}，與所選的任務來源不同。",
             "crossRepoDifferentProject": "GitHub URL 指向 {{repo}}，與所選的專案不同。",
             "useAsWorkspaceName": "以 <name>「{{name}}」</name> 作為工作區名稱",
-            "createNewBranchNamed": "建立新分支 <name>{{name}}</name>"
+            "createNewBranchNamed": "建立新分支 <name>{{name}}</name>",
+            "searchGitea": "搜尋 Gitea 拉取請求與議題",
+            "giteaMode": "Gitea"
           },
           "ProjectCombobox": {
             "empty": "沒有符合搜尋的專案。",
@@ -16988,7 +16990,8 @@
                   "b1418294ea": "開始輸入以搜尋 GitLab MR 和議題。",
                   "80e7791c93": "沒有符合的分支。",
                   "b4e65d98a6": "開始輸入以搜尋 Linear 議題。",
-                  "5ba5d3e516": "開始輸入以搜尋 Jira 議題，或貼上議題 URL。"
+                  "5ba5d3e516": "開始輸入以搜尋 Jira 議題，或貼上議題 URL。",
+                  "gitea": "開始輸入以搜尋 Gitea 拉取請求與議題。"
                 }
               }
             }
@@ -20880,7 +20883,22 @@
             "more": "更多 PR 動作",
             "markReady": "標示為可供審查",
             "close": "關閉 PR",
-            "reopen": "重新開啟 PR"
+            "reopen": "重新開啟 PR",
+            "runs": {
+              "loadingLog": "正在載入記錄",
+              "truncatedLog": "… 已省略較早的輸出",
+              "emptyLog": "沒有記錄輸出。",
+              "rerunJob": "重新執行",
+              "openJob": "在 Gitea 中開啟作業",
+              "loading": "正在載入工作流程執行…",
+              "failed": "無法載入工作流程執行。",
+              "retry": "重試",
+              "heading": "工作流程執行",
+              "refresh": "重新整理工作流程執行",
+              "rerunAll": "重新執行所有作業",
+              "openRun": "在 Gitea 中開啟執行",
+              "rerunFailed": "重新執行失敗。"
+            }
           },
           "title": {
             "label": "PR 標題",
@@ -31125,7 +31143,10 @@
       "warning": "警告",
       "merge": "合併",
       "squash": "壓縮並合併",
-      "rebase": "變基並合併"
+      "rebase": "變基並合併",
+      "cancelled": "已取消",
+      "skipped": "已略過",
+      "running": "執行中"
     },
     "errors": {
       "loadPullRequest": "無法載入部分 PR 資料。"

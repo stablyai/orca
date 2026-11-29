@@ -38,6 +38,7 @@ import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-r
 import {
   buildLinearWorkspaceSource as toLinearLinkedWorkItem,
   buildJiraWorkspaceSource,
+  buildGiteaWorkspaceSource,
   buildWorkspaceSourceSelection,
   shouldApplyWorkspaceSourceAutoName
 } from '../../../../../shared/new-workspace/workspace-source'
@@ -55,6 +56,7 @@ import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-iss
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import type { SmartWorkspaceNameSelection } from '@/components/new-workspace/name-field/smart-workspace-name-field-model'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { SmartWorkspaceGiteaItem } from '../../../../../shared/new-workspace/smart-workspace-source-results'
 
 export function useIssueSourceActions(input: IssueSourceActionsInput) {
   const {
@@ -160,10 +162,9 @@ export function useIssueSourceActions(input: IssueSourceActionsInput) {
     ]
   )
 
-  const handleSmartJiraIssueSelect = useCallback(
-    (issue: JiraIssue, sourceContext: TaskSourceContext): void => {
+  const selectTaskSourceItem = useCallback(
+    (linkedItem: LinkedWorkItemSummary, sourceContext: TaskSourceContext | null): void => {
       smartSourceSelectionRef.current = null
-      const linkedItem: LinkedWorkItemSummary = buildJiraWorkspaceSource(issue)
       setLinkedIssue('')
       setLinkedPR(null)
       setLinkedGitLabIssue(null)
@@ -182,7 +183,7 @@ export function useIssueSourceActions(input: IssueSourceActionsInput) {
       const suggestedName =
         getLinkedWorkItemWorkspaceName(linkedItem, getJiraIssueKeyCasingSeedOptions())?.seedName ??
         getLinkedWorkItemSuggestedName(linkedItem)
-      // Why: the Jira lookup is async, so a name the user typed while it resolved must survive.
+      // Why: the item lookup is async, so a name the user typed while it resolved must survive.
       if (
         suggestedName &&
         shouldApplyWorkspaceSourceAutoName({
@@ -216,6 +217,17 @@ export function useIssueSourceActions(input: IssueSourceActionsInput) {
       setPushTarget,
       smartSourceSelectionRef
     ]
+  )
+
+  const handleSmartJiraIssueSelect = useCallback(
+    (issue: JiraIssue, sourceContext: TaskSourceContext): void =>
+      selectTaskSourceItem(buildJiraWorkspaceSource(issue), sourceContext),
+    [selectTaskSourceItem]
+  )
+  const handleSmartGiteaItemSelect = useCallback(
+    (item: SmartWorkspaceGiteaItem): void =>
+      selectTaskSourceItem(buildGiteaWorkspaceSource(item), item.sourceContext),
+    [selectTaskSourceItem]
   )
 
   const handleClearSmartNameSelection = useCallback((): void => {
@@ -288,6 +300,7 @@ export function useIssueSourceActions(input: IssueSourceActionsInput) {
   return {
     handleSmartLinearIssueSelect,
     handleSmartJiraIssueSelect,
+    handleSmartGiteaItemSelect,
     handleClearSmartNameSelection,
     smartNameSelection
   }

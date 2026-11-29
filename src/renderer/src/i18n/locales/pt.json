@@ -20012,7 +20012,9 @@
             "crossRepoDifferentTaskSource": "A URL do GitHub aponta para {{repo}}, que é diferente da origem de tarefas selecionada.",
             "crossRepoDifferentProject": "A URL do GitHub aponta para {{repo}}, que é diferente do projeto selecionado.",
             "useAsWorkspaceName": "Usar <name>“{{name}}”</name> como nome do espaço de trabalho",
-            "createNewBranchNamed": "Criar nova branch <name>{{name}}</name>"
+            "createNewBranchNamed": "Criar nova branch <name>{{name}}</name>",
+            "searchGitea": "Pesquisar pull requests e issues do Gitea",
+            "giteaMode": "Gitea"
           },
           "ProjectCombobox": {
             "empty": "Nenhum projeto corresponde à sua busca.",
@@ -20043,7 +20045,8 @@
                   "b1418294ea": "Comece a digitar para pesquisar MRs e issues do GitLab.",
                   "80e7791c93": "Nenhuma branch correspondente.",
                   "b4e65d98a6": "Comece a digitar para pesquisar issues do Linear.",
-                  "5ba5d3e516": "Comece a digitar para pesquisar issues do Jira ou cole a URL de uma issue."
+                  "5ba5d3e516": "Comece a digitar para pesquisar issues do Jira ou cole a URL de uma issue.",
+                  "gitea": "Comece a digitar para pesquisar pull requests e issues do Gitea."
                 }
               }
             }
@@ -22341,7 +22344,22 @@
             "more": "Mais ações do pull request",
             "markReady": "Marcar como pronto para revisão",
             "close": "Fechar pull request",
-            "reopen": "Reabrir pull request"
+            "reopen": "Reabrir pull request",
+            "runs": {
+              "loadingLog": "Carregando log",
+              "truncatedLog": "… saída anterior omitida",
+              "emptyLog": "Nenhuma saída no log.",
+              "rerunJob": "Executar novamente",
+              "openJob": "Abrir job no Gitea",
+              "loading": "Carregando execuções do workflow…",
+              "failed": "Falha ao carregar as execuções do workflow.",
+              "retry": "Tentar novamente",
+              "heading": "Execuções do workflow",
+              "refresh": "Atualizar execuções do workflow",
+              "rerunAll": "Executar todos os jobs novamente",
+              "openRun": "Abrir execução no Gitea",
+              "rerunFailed": "Falha ao executar novamente."
+            }
           },
           "title": {
             "label": "Título do pull request",
@@ -32470,7 +32488,10 @@
       "warning": "Aviso",
       "merge": "Merge",
       "squash": "Squash e merge",
-      "rebase": "Rebase e merge"
+      "rebase": "Rebase e merge",
+      "cancelled": "Cancelado",
+      "skipped": "Ignorado",
+      "running": "Em execução"
     },
     "errors": {
       "loadPullRequest": "Não foi possível carregar alguns dados do pull request."

@@ -54,7 +54,8 @@ async function collectAssignedOrCreated(
   repo: GiteaRepoRef,
   filter: 'assigned' | 'created',
   max: number,
-  kind: GiteaWorkItemKind | undefined
+  kind: GiteaWorkItemKind | undefined,
+  query?: string
 ): Promise<RawGiteaIssue[]> {
   const fullName = `${repo.owner}/${repo.repo}`.toLowerCase()
   const matches: RawGiteaIssue[] = []
@@ -69,7 +70,8 @@ async function collectAssignedOrCreated(
           owner: repo.owner,
           limit: max,
           page,
-          ...(kind ? { type: kind } : {})
+          ...(kind ? { type: kind } : {}),
+          ...(query ? { q: query } : {})
         }
       },
       true
@@ -115,7 +117,8 @@ export async function listGiteaWorkItems(
   target: GiteaRepoTarget,
   filter?: GiteaWorkItemFilter,
   limit?: number,
-  kind?: GiteaWorkItemKind
+  kind?: GiteaWorkItemKind,
+  query?: string
 ): Promise<GiteaWorkItem[]> {
   const repo = await resolveGiteaRepoTarget(target)
   if (!repo) {
@@ -125,7 +128,7 @@ export async function listGiteaWorkItems(
   const max = clampLimit(limit)
 
   if (filter === 'assigned' || filter === 'created') {
-    const matches = await collectAssignedOrCreated(repo, filter, max, kind)
+    const matches = await collectAssignedOrCreated(repo, filter, max, kind, query)
     return matches
       .map((entry) => mapGiteaWorkItem(entry, context))
       .filter((item): item is GiteaWorkItem => item !== null)
@@ -139,7 +142,8 @@ export async function listGiteaWorkItems(
         state: filter === 'closed' ? 'closed' : 'open',
         limit: max,
         page: 1,
-        ...(kind ? { type: kind } : {})
+        ...(kind ? { type: kind } : {}),
+        ...(query ? { q: query } : {})
       }
     },
     true

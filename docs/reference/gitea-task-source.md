@@ -59,12 +59,23 @@ version. No administrator token is required.
 3. Start a workspace from the issue and check that it keeps the linked issue.
 4. Open a pull request and inspect its description, comments, files, and checks.
    A failed resource displays an error without discarding successful resources.
-5. Disconnect the server in Settings and reload Tasks.
+   When the server's API exposes Actions runs (recent Gitea and Forgejo), Checks
+   lists the workflow runs for the head commit. Expand a job to read its log, or
+   re-run a job or a whole run; re-running needs the token's repository write
+   permission. Older servers show the commit statuses only.
+5. In the new-workspace composer, pick the Gitea tab (shown when a repo's remote
+   is on a connected server), search by keyword and pick an issue or PR to link
+   it to the new workspace.
+6. Disconnect the server in Settings and reload Tasks.
 
 On the phone, Tasks lists Gitea issues and pull requests with the same views and
-filters, and tapping one starts a workspace linked to it. The phone shows Gitea
-only when its Orca host is new enough to serve that list; issue and PR details
-and edits stay on the desktop and web client for now.
+filters. Tapping one opens its page: description, labels and assignees (issues),
+commit statuses (pull requests) and the discussion, with a comment box, Close or
+Reopen in the ⋯ menu, and Start workspace at the foot. The phone shows Gitea only
+when its Orca host is new enough to serve that list; a host that predates the
+item page sends the tap straight to the workspace form. Editing titles,
+descriptions, labels and assignees, reviews and merges stay on the desktop and
+web client.
 
 ## Link Gitea issues to a workspace
 
@@ -76,4 +87,6 @@ A self-hosted `/<owner>/<repo>/issues/<n>` URL looks the same as a GitHub
 Enterprise one, so the CLI asks the Orca host whether that URL belongs to a
 Gitea server it knows: one connected in Settings, or `ORCA_GITEA_API_BASE_URL`.
 Installs under a subpath (`https://git.example.com/gitea/...`) match only their
-own server. `/pulls/<n>` URLs and Codeberg links need no lookup.
+own server, for issues and pull requests alike. Other `/pulls/<n>` URLs and
+Codeberg links need no lookup. `orca reference remove` matches the URL against
+the workspace's saved links, so it works after the server is disconnected.

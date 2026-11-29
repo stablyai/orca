@@ -16203,7 +16203,9 @@
             "crossRepoDifferentTaskSource": "GitHub URL は、選択したタスクソースとは異なる {{repo}} を指しています。",
             "crossRepoDifferentProject": "GitHub URL は、選択したプロジェクトとは異なる {{repo}} を指しています。",
             "useAsWorkspaceName": "<name>「{{name}}」</name>をワークスペース名に使用",
-            "createNewBranchNamed": "新規ブランチ <name>{{name}}</name> を作成"
+            "createNewBranchNamed": "新規ブランチ <name>{{name}}</name> を作成",
+            "searchGitea": "Gitea のプルリクエストと Issue を検索",
+            "giteaMode": "Gitea"
           },
           "ProjectCombobox": {
             "empty": "検索条件に一致するプロジェクトはありません。",
@@ -16243,7 +16245,8 @@
                   "b1418294ea": "入力を始めると GitLab の MR と Issue を検索できます。",
                   "80e7791c93": "一致するブランチはありません。",
                   "b4e65d98a6": "入力を始めると Linear の Issue を検索できます。",
-                  "5ba5d3e516": "入力を始めると Jira の Issue を検索できます。Issue の URL を貼り付けることもできます。"
+                  "5ba5d3e516": "入力を始めると Jira の Issue を検索できます。Issue の URL を貼り付けることもできます。",
+                  "gitea": "入力して Gitea のプルリクエストと Issue を検索します。"
                 }
               }
             }
@@ -20152,7 +20155,22 @@
             "more": "プルリクエストのその他の操作",
             "markReady": "レビュー可能にする",
             "close": "プルリクエストをクローズ",
-            "reopen": "プルリクエストを再オープン"
+            "reopen": "プルリクエストを再オープン",
+            "runs": {
+              "loadingLog": "ログを読み込み中",
+              "truncatedLog": "… 以前の出力は省略されました",
+              "emptyLog": "ログ出力はありません。",
+              "rerunJob": "再実行",
+              "openJob": "Gitea でジョブを開く",
+              "loading": "ワークフロー実行を読み込み中…",
+              "failed": "ワークフロー実行を読み込めませんでした。",
+              "retry": "再試行",
+              "heading": "ワークフロー実行",
+              "refresh": "ワークフロー実行を更新",
+              "rerunAll": "すべてのジョブを再実行",
+              "openRun": "Gitea で実行を開く",
+              "rerunFailed": "再実行に失敗しました。"
+            }
           },
           "title": {
             "label": "プルリクエストのタイトル",
@@ -31127,7 +31145,10 @@
       "warning": "警告",
       "merge": "マージ",
       "squash": "スカッシュしてマージする",
-      "rebase": "リベースしてマージ"
+      "rebase": "リベースしてマージ",
+      "cancelled": "キャンセル済み",
+      "skipped": "スキップ",
+      "running": "実行中"
     },
     "errors": {
       "loadPullRequest": "プルリクエストの一部のデータを読み込めませんでした。"
