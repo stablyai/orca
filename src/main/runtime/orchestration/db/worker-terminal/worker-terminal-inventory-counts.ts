@@ -1,18 +1,6 @@
-import { deriveWorkerTerminalListState } from '../../terminal-authority/release/worker-terminal-ownership'
-import type {
-  WorkerDispatchListState,
-  WorkerTerminalListState,
-  WorkerTerminalOwnershipState,
-  WorkerTerminalReleaseState
-} from '../../terminal-authority/release/worker-terminal-ownership'
+import type { WorkerTerminalListState } from '../../terminal-authority/release/worker-terminal-ownership'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type { WorkerTerminalListingSnapshot } from './worker-terminal-listing'
-
-export type WorkerTerminalStateRow = {
-  dispatchId: string
-  databaseId: number
-  terminalState: WorkerTerminalListState | null
-}
 
 type WorkerTerminalInventoryParams = {
   runId?: string
@@ -135,53 +123,6 @@ export function selectMatchingTerminalStateRowIds(
     )
     .all(...queryValues) as { database_id: number }[]
   return rows.map((row) => row.database_id)
-}
-
-/** Derive all filtering/counting through the single state machine; newest-first order supports paging. */
-export function scanWorkerTerminalStates(
-  this: OrchestrationDbConnection,
-  where: string[],
-  values: (string | number)[]
-): WorkerTerminalStateRow[] {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this cast is unchanged and matches every other row cast in db/; the gate flags it only because this diff edits the ORDER BY inside its span.
-  const rows = this.db
-    .prepare(
-      `SELECT d.id AS dispatch_id,
-              d.rowid AS database_id,
-              COALESCE(w.state, 'unsupervised') AS worker_state,
-              CASE WHEN ${WORKER_TERMINAL_HANDED_ON_SQL} THEN NULL
-                ELSE COALESCE(w.agent_terminal_handle, d.assignee_handle) END AS agent_terminal_handle,
-              r.id AS resource_id, r.ownership_state, r.release_state
-         FROM dispatch_contexts d
-         LEFT JOIN worker_dispatches w ON w.dispatch_id = d.id
-         LEFT JOIN worker_terminal_resources r ON r.owner_dispatch_id = d.id
-        ${where.length > 0 ? `WHERE ${where.join(' AND ')}` : ''}
-        ORDER BY d.rowid DESC`
-    )
-    .all(...values) as {
-    dispatch_id: string
-    database_id: number
-    worker_state: WorkerDispatchListState
-    agent_terminal_handle: string | null
-    resource_id: string | null
-    ownership_state: WorkerTerminalOwnershipState | null
-    release_state: WorkerTerminalReleaseState | null
-  }[]
-  return rows.map((row) => ({
-    dispatchId: row.dispatch_id,
-    databaseId: row.database_id,
-    terminalState: deriveWorkerTerminalListState({
-      workerState: row.worker_state,
-      agentTerminalHandle: row.agent_terminal_handle,
-      resource:
-        row.resource_id === null
-          ? null
-          : {
-              ownership_state: row.ownership_state as WorkerTerminalOwnershipState,
-              release_state: row.release_state as WorkerTerminalReleaseState
-            }
-    })
-  }))
 }
 
 export function countWorkerTerminalInventory(

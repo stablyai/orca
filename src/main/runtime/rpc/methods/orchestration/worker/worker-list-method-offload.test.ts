@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
-import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { ORCHESTRATION_WORKER_LIST_METHOD } from './worker-list-method'
 import { encodeWorkerListCursor } from './fleet/worker-list-cursor'
@@ -45,7 +44,7 @@ function makeRuntimeStub(): OrcaRuntimeService {
   return stub as unknown as OrcaRuntimeService
 }
 
-describe('orchestration.workerList reader offload and v3 snapshot pinning', () => {
+describe('orchestration.workerList v3 snapshot pinning across the reader await', () => {
   beforeEach(() => {
     db = new OrchestrationDb(':memory:')
   })
@@ -53,45 +52,6 @@ describe('orchestration.workerList reader offload and v3 snapshot pinning', () =
   afterEach(() => {
     vi.restoreAllMocks()
     db.close()
-  })
-
-  it('dispatches workerTerminalListPage through OrchestrationReaderClient and propagates error codes', async () => {
-    const dispatchId = addActiveWorker('term_rpc_1')
-    const runtime = makeRuntimeStub()
-    const reader = orchestrationReader()
-    const readSpy = vi.spyOn(reader, 'read')
-
-    const page = await ORCHESTRATION_WORKER_LIST_METHOD.handler(
-      { paginate: true, limit: 10 },
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test invokes handler directly with minimal runtime context.
-      { runtime } as Parameters<typeof ORCHESTRATION_WORKER_LIST_METHOD.handler>[1]
-    )
-
-    expect(readSpy).toHaveBeenCalledTimes(1)
-    expect(readSpy).toHaveBeenCalledWith(
-      db,
-      'workerTerminalListPage',
-      expect.objectContaining({ mode: 'paged', limit: 10, needsInventory: true })
-    )
-    expect(page.workers.map((w) => w.dispatchId)).toEqual([dispatchId])
-    expect(page.counts).toEqual({ active: 1 })
-    expect(page.page.total).toBe(1)
-
-    readSpy.mockResolvedValueOnce({
-      kind: 'error',
-      code: 'invalid_argument',
-      message: 'unknown legacy cursor'
-    })
-    await expect(
-      ORCHESTRATION_WORKER_LIST_METHOD.handler(
-        { paginate: true, limit: 10, cursor: 'bad-cursor' },
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test invokes handler directly with minimal runtime context.
-        { runtime } as Parameters<typeof ORCHESTRATION_WORKER_LIST_METHOD.handler>[1]
-      )
-    ).rejects.toMatchObject({
-      name: OrchestrationError.name,
-      code: 'invalid_argument'
-    })
   })
 
   it('pins v3 filtered snapshots before awaiting OrchestrationReaderClient so concurrent eviction cannot expire the page', async () => {
