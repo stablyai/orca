@@ -91,9 +91,13 @@ export function dispatchTerminalWebViewNotification(
       handlers.onTextScaleChange?.(scale)
     }
   } else if (msg.type === 'find-results') {
-    const { resultIndex, resultCount } = msg
+    const { resultIndex, resultCount, search } = msg
     if (typeof resultIndex === 'number' && typeof resultCount === 'number') {
-      handlers.onFindResults?.({ resultIndex, resultCount })
+      handlers.onFindResults?.({
+        resultIndex,
+        resultCount,
+        ...(typeof search === 'number' ? { search } : {})
+      })
     }
   } else if (msg.type === 'mobile-clip-cancel-by-pinch') {
     console.warn('[mobile-clip] selection cancelled by pinch')

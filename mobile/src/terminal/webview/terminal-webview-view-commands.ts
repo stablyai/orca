@@ -20,11 +20,11 @@ export function terminalViewCommands(
     doSelectAll() {
       postMessage({ type: 'do-select-all' })
     },
-    find(query, direction, incremental) {
-      postMessage({ type: 'find', query, direction, incremental })
+    find(query, direction, incremental, search) {
+      postMessage({ type: 'find', query, direction, incremental, search })
     },
-    clearFind() {
-      postMessage({ type: 'clear-find' })
+    clearFind(search) {
+      postMessage({ type: 'clear-find', search })
     }
   }
 }

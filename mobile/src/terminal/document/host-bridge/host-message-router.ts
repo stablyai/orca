@@ -156,10 +156,11 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
       scope,
       typeof msg.query === 'string' ? msg.query : '',
       msg.direction === 'previous' ? 'previous' : 'next',
-      msg.incremental === true
+      msg.incremental === true,
+      typeof msg.search === 'number' ? msg.search : 0
     )
   } else if (msg.type === 'clear-find') {
-    clearTerminalFind(scope)
+    clearTerminalFind(scope, typeof msg.search === 'number' ? msg.search : 0)
   } else if (msg.type === 'set-host-settings') {
     applyTerminalHostSettings(scope, msg.scrollbackRows, msg.wordSeparator)
   } else if (msg.type === 'cancel-select') {

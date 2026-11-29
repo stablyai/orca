@@ -27,7 +27,8 @@ export function attachSearchAddon(
       notify(scope, {
         type: 'find-results',
         resultIndex: results.resultIndex,
-        resultCount: results.resultCount
+        resultCount: results.resultCount,
+        search: scope.findSearch
       })
     })
     scope.searchAddon = addon
@@ -38,16 +39,18 @@ export function findInTerminal(
   scope: TerminalDocumentScope,
   query: string,
   direction: TerminalFindDirection,
-  incremental: boolean
+  incremental: boolean,
+  search: number = scope.findSearch
 ) {
   // Kept even without an addon so the engine that init builds replays it.
   scope.findQuery = query
+  scope.findSearch = search
   const addon = scope.searchAddon
   if (!addon) {
     return
   }
   if (!query) {
-    clearTerminalFind(scope)
+    clearTerminalFind(scope, search)
     return
   }
   // A search replaces xterm's selection with its match, so a long-press selection must give up its handles first.
@@ -80,8 +83,9 @@ function startFromViewport(term: TerminalDocumentTerminal | null) {
   } catch {}
 }
 
-export function clearTerminalFind(scope: TerminalDocumentScope) {
+export function clearTerminalFind(scope: TerminalDocumentScope, search: number = scope.findSearch) {
   scope.findQuery = ''
+  scope.findSearch = search
   const addon = scope.searchAddon
   if (!addon) {
     return
@@ -95,7 +99,7 @@ export function clearTerminalFind(scope: TerminalDocumentScope) {
       addon.findNext('')
     }
   } catch {}
-  notify(scope, { type: 'find-results', resultIndex: -1, resultCount: 0 })
+  notify(scope, { type: 'find-results', resultIndex: -1, resultCount: 0, search })
 }
 
 // A replay builds a new engine; carry an open find onto it so highlights and counts survive reflow.

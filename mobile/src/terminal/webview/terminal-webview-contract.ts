@@ -68,7 +68,12 @@ function toNonNegativeInteger(value: unknown): number {
 }
 
 // xterm reports resultIndex -1 when matches exceed its highlight limit.
-export type TerminalFindResults = { resultIndex: number; resultCount: number }
+export type TerminalFindResults = {
+  resultIndex: number
+  resultCount: number
+  /** The search that produced these results, as passed to `find` or `clearFind`. */
+  search?: number
+}
 
 export type TerminalPointerInput = {
   readonly click: boolean
@@ -141,8 +146,13 @@ export type TerminalWebViewHandle = {
   cancelSelect: () => void
   doSelectAll: () => void
   // Highlights every match in the scrollback and scrolls to the next one; results arrive via onFindResults.
-  find: (query: string, direction: TerminalFindDirection, incremental: boolean) => void
-  clearFind: () => void
+  find: (
+    query: string,
+    direction: TerminalFindDirection,
+    incremental: boolean,
+    search?: number
+  ) => void
+  clearFind: (search?: number) => void
   // Await the latest init’s ready notification so follow-up fitting uses its post-layout cell box.
   awaitReady: () => Promise<void>
 }

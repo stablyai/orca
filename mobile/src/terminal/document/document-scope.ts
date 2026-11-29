@@ -51,6 +51,8 @@ export type TerminalDocumentState = {
   // The latest engine's; a replay's engine gets its own, so find follows the buffer the reader sees.
   searchAddon: TerminalDocumentSearchAddon | null
   findQuery: string
+  /** The search the open find belongs to; its results carry it so older ones can be told apart. */
+  findSearch: number
   webglRecoveryTimer: ReturnType<typeof setTimeout> | null
   terminalThemeInput: TerminalDocumentThemeMessage
   // Carry sub-line wheel travel between events; touch scroll resets it.
@@ -181,6 +183,7 @@ function createTerminalDocumentState(): TerminalDocumentState {
     webglAddon: null,
     searchAddon: null,
     findQuery: '',
+    findSearch: 0,
     webglRecoveryTimer: null,
     terminalThemeInput: null,
     defaultTheme: DEFAULT_TERMINAL_THEME,

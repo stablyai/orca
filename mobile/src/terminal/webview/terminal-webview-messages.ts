@@ -43,7 +43,8 @@ export type TerminalWebViewCommand =
       query: string
       direction: TerminalFindDirection
       incremental: boolean
+      search?: number
     }
-  | { type: 'clear-find'; id?: number }
+  | { type: 'clear-find'; id?: number; search?: number }
   | { type: 'set-theme'; id?: number; terminalTheme?: RuntimeMobileTerminalTheme }
   | ({ type: 'set-host-settings'; id?: number } & TerminalHostSettings)

@@ -29,6 +29,8 @@ export function useMobileTerminalFind({
   const [focusKey, setFocusKey] = useState(0)
   const searchedHandleRef = useRef<string | null>(null)
   const searchKeyRef = useRef('')
+  // Each query or pane change is a new search; results of an older one are dropped.
+  const searchRef = useRef(0)
   const target = open && available ? activeHandle : null
   const searchKey = target && query ? JSON.stringify([target, query]) : ''
 
@@ -39,14 +41,15 @@ export function useMobileTerminalFind({
     }
     searchedHandleRef.current = target
     searchKeyRef.current = searchKey
+    const search = ++searchRef.current
     if (!target) {
       return
     }
     const terminal = terminalRefs.current.get(target)
     if (query) {
-      terminal?.find(query, 'next', true)
+      terminal?.find(query, 'next', true, search)
     } else {
-      terminal?.clearFind()
+      terminal?.clearFind(search)
     }
   }, [target, query, searchKey, terminalRefs])
 
@@ -74,15 +77,15 @@ export function useMobileTerminalFind({
     (direction: TerminalFindDirection) => {
       const searched = searchedHandleRef.current
       if (searched && query) {
-        terminalRefs.current.get(searched)?.find(query, direction, false)
+        terminalRefs.current.get(searched)?.find(query, direction, false, searchRef.current)
       }
     },
     [query, terminalRefs]
   )
 
-  // Late results from a terminal find already left must not overwrite the current count.
+  // Late results from a terminal or a search already left must not overwrite the current count.
   const handleFindResults = useCallback((handle: string, next: TerminalFindResults) => {
-    if (handle === searchedHandleRef.current) {
+    if (handle === searchedHandleRef.current && next.search === searchRef.current) {
       setReported({ key: searchKeyRef.current, results: next })
     }
   }, [])
