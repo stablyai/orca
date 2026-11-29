@@ -1,11 +1,17 @@
 // In-tab splits draw from main's frame: quick, refused and interrupted splits leave the window, main and
 // main's terminals agreeing, with no pane left without a terminal and no terminal left without a pane.
+import { mkdirSync } from 'node:fs'
+import path from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
 import { REQUEST_ACTIVE_TERMINAL_PANE_SPLIT_EVENT } from '../../src/renderer/src/constants/terminal'
 import { expect, test } from './helpers/orca-app'
 import { attachRepoAndOpenTerminal, createRestartSession } from './helpers/orca-restart'
 import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
-import { waitForActiveTerminalManager, waitForPaneCount } from './helpers/terminal'
+import {
+  waitForActivePanePtyId,
+  waitForActiveTerminalManager,
+  waitForPaneCount
+} from './helpers/terminal'
 import { leafIdsInOrder } from './helpers/workspace-layout-oracle-model'
 import { readMainLayout } from './helpers/main-terminal-layout'
 import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
@@ -103,6 +109,38 @@ test.describe('in-tab split drawn from main', () => {
       await expect
         .poll(() => splitState(page, worktreeId, tabId), { timeout: 30_000 })
         .toEqual(settled(3))
+    } finally {
+      await session.dispose(app)
+    }
+  })
+
+  test('a split starts in the folder the source pane cd-ed into', async ({
+    testRepoPath
+  }, testInfo) => {
+    const session = createRestartSession(testInfo, { ORCA_LAYOUT_CACHE_ORACLE: '1' })
+    const { app, page } = await session.launch()
+    try {
+      const { worktreeId, tabId } = await openFreshWorkspace(page, testRepoPath)
+      mkdirSync(path.join(testRepoPath, 'split-cwd-probe'), { recursive: true })
+      const sourcePty = await waitForActivePanePtyId(page)
+      await page.evaluate(
+        (id) => window.api.pty.write(id, 'cd split-cwd-probe\r', 'driving'),
+        sourcePty
+      )
+      const cwdOf = (ptyId: string) => page.evaluate((id) => window.api.pty.getCwd(id), ptyId)
+      await expect.poll(() => cwdOf(sourcePty), { timeout: 15_000 }).toMatch(/\/split-cwd-probe$/)
+      await split(page, tabId, ['vertical'])
+      await expect
+        .poll(() => splitState(page, worktreeId, tabId), { timeout: 30_000 })
+        .toEqual(settled(2))
+      const newPty = await page.evaluate(
+        ({ tabId, sourcePty }) =>
+          Object.values(
+            window.__store!.getState().terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId ?? {}
+          ).find((id) => id !== sourcePty) ?? '',
+        { tabId, sourcePty }
+      )
+      await expect.poll(() => cwdOf(newPty), { timeout: 15_000 }).toMatch(/\/split-cwd-probe$/)
     } finally {
       await session.dispose(app)
     }

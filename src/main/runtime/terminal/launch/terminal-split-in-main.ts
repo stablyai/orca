@@ -93,12 +93,16 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
       inherit.ptyId ??
       this.getWorkspaceSessionForWorktree(source.worktreeId)?.terminalLayoutsByTabId?.[source.tabId]
         ?.ptyIdsByLeafId?.[source.leafId]
-    const live = ptyId
-      ? await Promise.race([
-          this.ptyController?.getCwd?.(ptyId).catch(() => null),
-          new Promise<null>((resolve) => setTimeout(() => resolve(null), SPLIT_CWD_LOOKUP_MS))
-        ])
-      : null
+    if (!ptyId) {
+      return inherit.fallback
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const live = await Promise.race([
+      this.ptyController?.getCwd?.(ptyId).catch(() => null),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), SPLIT_CWD_LOOKUP_MS)
+      })
+    ]).finally(() => clearTimeout(timer))
     return live || inherit.fallback
   }
 
@@ -136,7 +140,7 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
     if (!controller?.spawn) {
       return this.keepSplitThatCannotStart(source, opts, new Error('runtime_unavailable'))
     }
-    // The split stays in its parent's partition; the launch lookup must agree once it resolves.
+    // Written into its parent's partition; the terminal runs where the workspace launches, as before.
     const tabHost = parseExecutionHostId(
       this.getWorkspaceSessionHostIdsForTab(source.worktreeId, source.tabId)[0]
     )
@@ -171,9 +175,6 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
           undefined,
           { wslUserAct: opts.wslUserAct === true }
         )
-        if ((workspace.connectionId ?? null) !== connectionId) {
-          throw new Error('worktree_execution_host_unresolved')
-        }
         launch.workspace = workspace
         const cwd = opts.cwd ?? (await this.inheritedSplitCwd(source, opts.inheritCwd))
         return {
@@ -183,6 +184,7 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
             ...opts.env
           }),
           worktreeId: workspace.id,
+          connectionId: workspace.connectionId,
           resolvedWorkspace: workspace
         }
       }
