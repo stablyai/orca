@@ -171,6 +171,7 @@ function MobileAgentSessionHistoryPanelContent({
         <MobileStateView
           loading
           title={t('agentHistory.panel.loading', 'Loading agent sessions…')}
+          bottomInset={searchBarHeight}
         />
       ) : screenState.kind === 'unsupported' ? (
         <HostUpdateNotice
@@ -178,9 +179,13 @@ function MobileAgentSessionHistoryPanelContent({
           feature={t('agentHistory.panel.needsNewerOrca', 'Agent history needs a newer version.')}
         />
       ) : screenState.kind === 'error' && connState !== 'connected' ? (
-        <MobileOfflineState onReconnect={retry} />
+        <MobileOfflineState onReconnect={retry} bottomInset={searchBarHeight} />
       ) : screenState.kind === 'error' ? (
-        <MobileLoadErrorState error={screenState.message} onRetry={retry} />
+        <MobileLoadErrorState
+          error={screenState.message}
+          onRetry={retry}
+          bottomInset={searchBarHeight}
+        />
       ) : (
         <>
           {/* One notice at most: why the list is empty, what just happened, what waits, what the scan found. */}
@@ -236,20 +241,23 @@ function MobileAgentSessionHistoryPanelContent({
               bottomPadding={searchBarHeight}
             />
           )}
-          <AgentHistoryBottomBar
-            query={query}
-            onQueryChange={setQuery}
-            bottomInset={insets.bottom}
-            onCoveredHeightChange={setSearchBarHeight}
-            sessions={sessions}
-            scope={scope}
-            agents={agents}
-            sort={sort}
-            onScopeChange={onSelectScope}
-            onAgentsChange={setAgents}
-            onSortChange={setSort}
-          />
         </>
+      )}
+      {/* Outside the states, so a scope picked in its sheet keeps the sheet while that scope loads or fails. */}
+      {screenState.kind === 'unsupported' ? null : (
+        <AgentHistoryBottomBar
+          query={query}
+          onQueryChange={setQuery}
+          bottomInset={insets.bottom}
+          onCoveredHeightChange={setSearchBarHeight}
+          sessions={sessions}
+          scope={scope}
+          agents={agents}
+          sort={sort}
+          onScopeChange={onSelectScope}
+          onAgentsChange={setAgents}
+          onSortChange={setSort}
+        />
       )}
       <TransientToast message={resume.resumeToast} bottomInset={searchBarHeight} />
       <ActionSheetModal
