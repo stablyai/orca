@@ -238,7 +238,10 @@ const rpmElectronRuntimeDependencies = [
   'xdg-utils',
   'at-spi2-core',
   '(libuuid or libuuid1)',
-  'alsa-lib'
+  'libsecret',
+  // Electron links these but electron-builder's RPM defaults omit them.
+  'alsa-lib',
+  '(mesa-libgbm or libgbm1)'
 ]
 
 // Mirror OS document extensions: CJS packager cannot import TS; keep startup/os-opened-documents.ts and NSIS hooks aligned.
@@ -367,7 +370,8 @@ module.exports = {
     '!node_modules/{transcribe-cpp,@transcribe-cpp,koffi,@koromix}{,/**/*}',
     // CLI shim belongs beside resources/bin/orca.exe; unpacking source creates a second .cmd without its executable (#7351).
     '!resources/win32{,/**/*}',
-    // Linux packaging scripts and ripgrep licenses ship via linux/deb/rpm/extraResources, not app.asar.
+    // Platform CLI launchers/scripts and ripgrep licenses ship via extraResources, not app.asar.
+    '!resources/darwin{,/**/*}',
     '!resources/linux{,/**/*}',
     '!resources/licenses/ripgrep{,/**/*}',
     // Renderer-only assets bundled into out/renderer/assets by Vite (?url) and icon source scripts.

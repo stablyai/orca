@@ -457,12 +457,13 @@ function prunePackagedNodePty(resourcesDir, electronPlatformName, electronArch) 
   if (!existsSync(nodePtyDir)) {
     return
   }
+  const architecture = normalizeElectronArchitecture(electronArch)
 
   // Remove only conpty.node/pdb fallbacks when PE machine proves source addon matches target, preventing silent fallback to unpatched teardown.
   // Keep other prebuilds: source builds omit console-list/winpty binaries, needed for membership probing and Windows <18309.
   // Host/target arch equality is insufficient: foreign or cross-built build/Release contents can differ from host architecture.
-  if (electronPlatformName === 'win32' && conptyTargetsArch(nodePtyDir, electronArch)) {
-    const prebuildDir = join(nodePtyDir, 'prebuilds', `win32-${electronArch}`)
+  if (electronPlatformName === 'win32' && conptyTargetsArch(nodePtyDir, architecture)) {
+    const prebuildDir = join(nodePtyDir, 'prebuilds', `win32-${architecture}`)
     for (const staleFallback of ['conpty.node', 'conpty.pdb']) {
       rmSync(join(prebuildDir, staleFallback), { force: true })
     }
