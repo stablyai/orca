@@ -4,6 +4,13 @@
 import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { AppState } from '../../types'
+import { shownOutside } from './frame-records-shown-outside'
+import { markFullResync } from '../../record-transitions/keyed-record-transitions'
+
+const negate =
+  (test: (id: string) => boolean) =>
+  (id: string): boolean =>
+    !test(id)
 
 export type DroppedTabRecordsState = Pick<
   AppState,
@@ -27,6 +34,8 @@ function retiredOfShownTab(
     return null
   }
   const shownLeafIds = new Set(collectLeafIds(after.root))
+  // A terminal moved to another pane of the same tab is still live.
+  const stillBound = new Set(Object.values(after.ptyIdsByLeafId ?? {}))
   const retired: Retired = { ptyIds: new Set(), leafIds: new Set() }
   for (const leafId of collectLeafIds(before.root)) {
     const ptyId = before.ptyIdsByLeafId?.[leafId]
@@ -34,7 +43,7 @@ function retiredOfShownTab(
     // window binds its own panes before main echoes them.
     if (!shownLeafIds.has(leafId)) {
       retired.leafIds.add(leafId)
-      if (ptyId) {
+      if (ptyId && !stillBound.has(ptyId)) {
         retired.ptyIds.add(ptyId)
       }
     }
@@ -71,13 +80,7 @@ export function droppedTerminalTabRecordsPatch(
   )
   if (dropped.length > 0) {
     // Rare: a tab moved to a workspace this build does not cover keeps its records.
-    const keySet = new Set(keys)
-    const elsewhere = new Set(
-      Object.entries(before.tabsByWorktree).flatMap(([key, tabs]) =>
-        keySet.has(key) ? [] : tabs.map((tab) => tab.id)
-      )
-    )
-    dropped = dropped.filter((tabId) => !elsewhere.has(tabId))
+    dropped = dropped.filter(negate(shownOutside(before.tabsByWorktree, keys)))
   }
   const retiredByTab = new Map<string, Retired>()
   for (const tabId of shownIds) {
@@ -110,7 +113,8 @@ export function droppedTerminalTabRecordsPatch(
     }
   }
   if (ptyIds !== before.ptyIdsByTabId) {
-    patch.ptyIdsByTabId = ptyIds
+    // Cold path: retired against main's frame.
+    patch.ptyIdsByTabId = markFullResync(ptyIds, 'host-mirror-frame')
   }
   if (scrollback !== before.localOnlyScrollbackByTabId) {
     patch.localOnlyScrollbackByTabId = scrollback
@@ -139,7 +143,7 @@ export function droppedTerminalTabRecordsPatch(
   if (before.pendingStartupByTabId) {
     const pending = omitted(before.pendingStartupByTabId, (tabId) => droppedIds.has(tabId))
     if (pending !== before.pendingStartupByTabId) {
-      patch.pendingStartupByTabId = pending
+      patch.pendingStartupByTabId = markFullResync(pending, 'host-mirror-frame')
     }
   }
   if (before.activeTabId && droppedIds.has(before.activeTabId)) {

@@ -162,7 +162,9 @@ export function layoutFrameFlushPatch(
   }
   if (holds.bindsRows) {
     const keys = [...fullBuilt, ...workspaceBuilt, ...rebound.keys()]
-    patch = { ...patch, ...frameRowLiveBindingsPatch({ ...state, ...patch }, cache, keys) }
+    const isHeld = (key: string, tabId: string): boolean =>
+      holds.keepsTerminalLayout(tabId) || holds.held.isTabHeld(key, tabId)
+    patch = { ...patch, ...frameRowLiveBindingsPatch({ ...state, ...patch }, cache, keys, isHeld) }
   }
   return patch
 }

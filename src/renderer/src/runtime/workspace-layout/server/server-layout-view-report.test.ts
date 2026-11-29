@@ -47,4 +47,36 @@ describe('paired desktop view report', () => {
       }
     })
   })
+
+  it('resends a workspace whose pane focus changed, and nothing when only other records did', () => {
+    calls.length = 0
+    const report = createServerViewReport('env-1', () => null)
+    const drawn = new Set(['ws'])
+    const tabs = { ws: [{ id: 'tab' }] }
+    const state = {
+      activeGroupIdByWorktree: { ws: 'group-1' },
+      groupsByWorktree: { ws: [{ id: 'group-1', activeTabId: 'tab' }] },
+      tabsByWorktree: tabs,
+      terminalLayoutsByTabId: { tab: { activeLeafId: 'leaf-1', expandedLeafId: null } }
+    }
+    report.update(state, drawn)
+    report.update(
+      {
+        ...state,
+        terminalLayoutsByTabId: { tab: { activeLeafId: 'leaf-2', expandedLeafId: null } }
+      },
+      drawn
+    )
+    expect(calls).toHaveLength(2)
+    expect(calls[1]).toMatchObject({
+      params: { viewByWorkspace: { ws: { focusedLeafByTab: { tab: 'leaf-2' } } } }
+    })
+
+    const focused = {
+      ...state,
+      terminalLayoutsByTabId: { tab: { activeLeafId: 'leaf-2', expandedLeafId: null } }
+    }
+    report.update({ ...focused, tabsByWorktree: { ...tabs, other: [{ id: 'other-tab' }] } }, drawn)
+    expect(calls).toHaveLength(2)
+  })
 })

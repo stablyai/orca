@@ -54,4 +54,40 @@ describe('buildLayoutFrameStorePatch', () => {
     expect(patch.ptyIdsByTabId).toEqual({ kept: ['pty-kept'], moved: ['pty-moved'] })
     expect(patch.localOnlyScrollbackByTabId).toEqual({})
   })
+
+  // Order matters: a flush builds the destination ([to], new) before the source ([from], shown).
+  it.each([
+    [
+      'a tab moved into a newly shown workspace',
+      { from: [tab('moved', 'from'), tab('stays', 'from')], to: [tab('moved', 'to')] }
+    ],
+    ['a renamed workspace', { from: [tab('moved', 'from')], to: [tab('moved', 'to')] }]
+  ])('keeps the live state of %s when its old workspace builds last', (_name, tabs) => {
+    const layout = {
+      root: { type: 'leaf' as const, leafId: 'leaf' },
+      activeLeafId: 'leaf',
+      expandedLeafId: null,
+      ptyIdsByLeafId: { leaf: 'pty-moved' }
+    }
+    const page = { id: 'page-1', workspaceId: 'browser-moved', url: 'https://example.com' }
+    const browserTab = { id: 'browser-moved', worktreeId: 'from' }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: browser records with only the ids and fields the patch reads.
+    const state = {
+      ...storeState(tabs),
+      terminalLayoutsByTabId: { moved: layout },
+      browserTabsByWorktree: { from: [browserTab], to: [{ ...browserTab, worktreeId: 'to' }] },
+      browserPagesByWorkspace: { 'browser-moved': [page] }
+    } as unknown as LayoutFrameStoreState & DroppedTabRecordsState
+    const fromNow = tabs.from.filter((row) => row.id !== 'moved')
+    const patch = buildLayoutFrameStorePatch(
+      state,
+      frame(fromNow.length > 0 ? { from: fromNow } : {}),
+      ['from']
+    )
+    const after = { ...state, ...patch }
+
+    expect(after.terminalLayoutsByTabId.moved).toEqual(layout)
+    expect(after.ptyIdsByTabId.moved).toEqual(['pty-moved'])
+    expect(after.browserPagesByWorkspace['browser-moved']).toEqual([page])
+  })
 })

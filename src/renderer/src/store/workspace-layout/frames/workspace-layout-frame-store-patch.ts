@@ -16,6 +16,7 @@ import {
 import { markFullResync } from '../../record-transitions/keyed-record-transitions'
 import type { DroppedTabRecordsState } from './frame-dropped-terminal-tab-records'
 import { buildLayoutFrameTerminalPatch, keyedDraft, mergeById } from './frame-terminal-rows'
+import { shownOutside } from './frame-records-shown-outside'
 
 export { terminalLayoutsPatch } from './frame-terminal-rows'
 
@@ -176,9 +177,10 @@ export function buildLayoutFrameStorePatch(
     }
   }
   const closedBrowserTabIds: string[] = []
+  const browserTabElsewhere = shownOutside(state.browserTabsByWorktree, keys)
   for (const key of keys) {
     for (const tab of state.browserTabsByWorktree[key] ?? []) {
-      if (!builtBrowserTabIds.has(tab.id)) {
+      if (!builtBrowserTabIds.has(tab.id) && !browserTabElsewhere(tab.id)) {
         closedBrowserTabIds.push(tab.id)
       }
     }

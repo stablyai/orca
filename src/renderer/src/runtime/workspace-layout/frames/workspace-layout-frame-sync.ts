@@ -60,6 +60,8 @@ export type WorkspaceLayoutFrameSync = LayoutFrameTerminalQueries & {
   receive: (frame: WorkspaceLayoutChangeFrame) => void
   /** These workspaces have just started drawing from frames: each takes the full build. */
   redraw: (keys: Iterable<string>) => void
+  /** The frames stopped drawing every workspace: the next draw of each takes the full build. */
+  release: () => void
 }
 
 export function openWorkspaceLayoutFrameSync(
@@ -107,6 +109,7 @@ export function openWorkspaceLayoutFrameSync(
     selectionsTaken = []
     if (!live) {
       pending.clear()
+      removed.clear()
       return
     }
     const state = store.getState()
@@ -158,7 +161,7 @@ export function openWorkspaceLayoutFrameSync(
       }
     }
     pending.clear()
-    removed.takeInto(cache, workspaceBuilt)
+    removed.takeInto(cache, (source.owns ?? source.draws)(state), workspaceBuilt)
     // One update: a move's or rename's content rekeys with the frame that shows it.
     const rekeyed = shownContentRekeyPatch(state, cache)
     const base: AppState = { ...state, ...rekeyed }
@@ -275,10 +278,16 @@ export function openWorkspaceLayoutFrameSync(
       live = snapshotReceived
       // A re-run restore rebuilt the slices, so every workspace is shown again.
       shown.clear()
+      removed.clear()
       syncUnshownKeys(cache, shown, unshown)
       flush()
     },
     receive,
+    release: () => {
+      shown.clear()
+      removed.clear()
+      syncUnshownKeys(cache, shown, unshown)
+    },
     redraw: (keys) => {
       for (const key of keys) {
         shown.delete(key)

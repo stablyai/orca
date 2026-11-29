@@ -257,4 +257,39 @@ describe('buildLayoutFrameStorePatch server-close and reopen edge cases', () => 
     expect(merged.localOnlyScrollbackByTabId.reused?.['leaf-old']).toBeUndefined()
     expect(merged.tabsByWorktree['ws-a']?.[0]?.ptyId).not.toBe('remote:env:pty-old')
   })
+
+  it('keeps a terminal that moved to another pane of the same tab', () => {
+    const state = baseState({
+      tabsByWorktree: { 'ws-a': [tab('moved-pane', 'ws-a', { ptyId: 'remote:env:pty-1' })] },
+      terminalLayoutsByTabId: {
+        'moved-pane': {
+          root: { type: 'leaf', leafId: 'leaf-old' },
+          activeLeafId: 'leaf-old',
+          expandedLeafId: null,
+          ptyIdsByLeafId: { 'leaf-old': 'remote:env:pty-1' }
+        }
+      },
+      ptyIdsByTabId: { 'moved-pane': ['remote:env:pty-1'] }
+    })
+
+    const patch = buildLayoutFrameStorePatch(
+      state,
+      frameSlices({
+        tabsByWorktree: { 'ws-a': [tab('moved-pane', 'ws-a')] },
+        terminalLayoutsByTabId: {
+          'moved-pane': {
+            root: { type: 'leaf', leafId: 'leaf-new' },
+            activeLeafId: 'leaf-new',
+            expandedLeafId: null,
+            ptyIdsByLeafId: { 'leaf-new': 'remote:env:pty-1' }
+          }
+        }
+      }),
+      ['ws-a']
+    )
+
+    const merged = { ...state, ...patch }
+    expect(merged.ptyIdsByTabId['moved-pane']).toEqual(['remote:env:pty-1'])
+    expect(merged.tabsByWorktree['ws-a']?.[0]?.ptyId).toBe('remote:env:pty-1')
+  })
 })

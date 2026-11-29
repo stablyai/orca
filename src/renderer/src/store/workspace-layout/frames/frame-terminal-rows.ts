@@ -6,6 +6,7 @@ import {
 } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { markFullResync } from '../../record-transitions/keyed-record-transitions'
+import { shownOutside } from './frame-records-shown-outside'
 import type { AppState } from '../../types'
 import {
   droppedTerminalTabRecordsPatch,
@@ -138,7 +139,12 @@ export function buildLayoutFrameTerminalPatch(
   const tabIdsOf = (tabs: Record<string, readonly TerminalTab[]>): Set<string> =>
     new Set(keys.flatMap((key) => (tabs[key] ?? []).map((tab) => tab.id)))
   const layouts = keyedDraft(state.terminalLayoutsByTabId)
-  for (const tabId of new Set([...tabIdsOf(state.tabsByWorktree), ...tabIdsOf(tabsByWorktree)])) {
+  const builtTabIds = tabIdsOf(tabsByWorktree)
+  const elsewhere = shownOutside(state.tabsByWorktree, keys)
+  for (const tabId of new Set([...tabIdsOf(state.tabsByWorktree), ...builtTabIds])) {
+    if (!builtTabIds.has(tabId) && elsewhere(tabId)) {
+      continue
+    }
     if (
       keepsTerminalLayout(tabId) &&
       tabId in state.terminalLayoutsByTabId &&

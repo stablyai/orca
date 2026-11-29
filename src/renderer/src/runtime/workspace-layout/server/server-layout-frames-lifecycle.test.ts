@@ -225,6 +225,27 @@ describe('paired server layout frames lifecycle (C3/C4 edge cases)', () => {
     expect(store.getState().terminalLayoutsByTabId[webTabId]).toBeUndefined()
     expect(store.getState().ptyIdsByTabId[webTabId]).toBeUndefined()
     expect(store.getState().localOnlyScrollbackByTabId[webTabId]).toBeUndefined()
+    // The server took it away: nothing returns to the mirror.
+    expect(mocks.resyncCalls).toEqual([])
+  })
+
+  it('leaves a removed workspace that another owner now shows untouched', async () => {
+    const store = harness.mirroredStore()
+    const webTabId = toWebTerminalSurfaceTabId('host-tab-1')
+    harness.setServers(store, [CAPABLE])
+    harness.install(store)
+
+    const stream = mocks.streams!.openTo(ENV)
+    const sender = mainLayoutFrameSender()
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: SERVER_LAYOUT }, 1))
+    await settle()
+    expect((store.getState().tabsByWorktree[WT] ?? []).map((t) => t.id)).toEqual([webTabId])
+
+    mocks.owners.set(WT, 'another-env')
+    mocks.streams!.send(stream, { type: 'removed', key: WT })
+    await settle()
+
+    expect((store.getState().tabsByWorktree[WT] ?? []).map((t) => t.id)).toEqual([webTabId])
   })
 
   it('rebinds cleanly when the server closes and recreates a tab with the same id across separate frames', async () => {

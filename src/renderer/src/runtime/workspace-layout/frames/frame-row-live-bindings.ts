@@ -32,7 +32,9 @@ function livePanesByTabId(
 export function frameRowLiveBindingsPatch(
   state: RowBindingState,
   cache: WorkspaceLayoutCache,
-  keys: Iterable<string>
+  keys: Iterable<string>,
+  /** A tab the window's own split or close holds as drawn: its bindings stay the window's. */
+  isHeld: (key: string, tabId: string) => boolean = () => false
 ): Partial<RowBindingState> {
   let tabsByWorktree: AppState['tabsByWorktree'] | null = null
   let ptyIdsByTabId: AppState['ptyIdsByTabId'] | null = null
@@ -46,7 +48,7 @@ export function frameRowLiveBindingsPatch(
     let nextRows: TerminalTab[] | null = null
     rows.forEach((row, index) => {
       const panes = live.get(row.id)
-      if (!panes) {
+      if (!panes || isHeld(key, row.id)) {
         return
       }
       const activeLeafId = state.terminalLayoutsByTabId[row.id]?.activeLeafId

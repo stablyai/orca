@@ -26,8 +26,25 @@ function only(
   groups: Readonly<Record<string, string>>,
   drawn: ReadonlySet<string>
 ): Record<string, string> {
-  return Object.fromEntries(Object.entries(groups).filter(([key]) => drawn.has(key)))
+  const shown: Record<string, string> = {}
+  for (const key of drawn) {
+    const group = groups[key]
+    if (group !== undefined) {
+      shown[key] = group
+    }
+  }
+  return shown
 }
+
+/** One workspace's view as last built, with the inputs it was built from. */
+type CachedView = {
+  inputs: unknown[]
+  view: ReportedWorkspaceView
+  json: string
+}
+
+const sameInputs = (a: readonly unknown[], b: readonly unknown[]): boolean =>
+  a.length === b.length && a.every((input, index) => input === b[index])
 
 function partition<Value>(
   groups: Record<string, Value>,
@@ -45,7 +62,9 @@ export type ServerTabIdOf = (key: string, desktopTabId: string) => string | null
 
 export function createServerViewReport(
   environmentId: string,
-  serverTabId: ServerTabIdOf
+  serverTabId: ServerTabIdOf,
+  /** The server's layout of a workspace, whose ids the view takes: a new one rebuilds the view. */
+  serverLayoutOf: (key: string) => unknown = () => undefined
 ): ServerViewReport {
   // The view names tabs as the frames drew them; the server knows them by its own ids.
   const serverIds = (key: string): SelectionIds => ({
@@ -55,6 +74,27 @@ export function createServerViewReport(
   let sent: Record<string, string> = {}
   /** Each drawn workspace's view as last sent, as JSON. */
   let sentViews = new Map<string, string>()
+  /** Each drawn workspace's view, rebuilt only when one of its own inputs changed. */
+  let views = new Map<string, CachedView>()
+  let lastDrawn: ReadonlySet<string> | null = null
+  const viewOf = (state: SelectionState, key: string): CachedView => {
+    const tabs = state.tabsByWorktree[key]
+    const inputs: unknown[] = [
+      state.activeGroupIdByWorktree[key],
+      state.groupsByWorktree[key],
+      tabs,
+      serverLayoutOf(key)
+    ]
+    for (const tab of tabs ?? []) {
+      inputs.push(state.terminalLayoutsByTabId[tab.id])
+    }
+    const cached = views.get(key)
+    if (cached && sameInputs(cached.inputs, inputs)) {
+      return cached
+    }
+    const view = workspaceSelectionView(state, key, serverIds(key))
+    return { inputs, view, json: JSON.stringify(view) }
+  }
   /** Workspaces reported since the last reset: a first report re-establishes, a later one is a change. */
   const reported = new Set<string>()
   // Store slices are replaced, never edited: unchanged inputs have nothing new to send.
@@ -109,24 +149,29 @@ export function createServerViewReport(
       // A workspace that left the frames is not reported as showing none: its server keeps the last.
       const changed = changedActiveGroups(current, only(sent, drawn)) ?? {}
       sent = current
-      const views: Record<string, ReportedWorkspaceView> = {}
-      const nextViews = new Map<string, string>()
+      const changedViews: Record<string, ReportedWorkspaceView> = {}
+      // The same drawn set updates both maps in place; a new one drops the workspaces that left.
+      const sameDrawn = drawn === lastDrawn
+      lastDrawn = drawn
+      const nextViews = sameDrawn ? sentViews : new Map<string, string>()
+      const nextCache = sameDrawn ? views : new Map<string, CachedView>()
       for (const key of drawn) {
-        const view = workspaceSelectionView(state, key, serverIds(key))
-        const json = JSON.stringify(view)
-        nextViews.set(key, json)
-        if (sentViews.get(key) !== json) {
-          views[key] = view
+        const built = viewOf(state, key)
+        nextCache.set(key, built)
+        if (sentViews.get(key) !== built.json) {
+          changedViews[key] = built.view
         }
+        nextViews.set(key, built.json)
       }
       sentViews = nextViews
-      const keys = new Set([...Object.keys(changed), ...Object.keys(views)])
+      views = nextCache
+      const keys = new Set([...Object.keys(changed), ...Object.keys(changedViews)])
       if (keys.size === 0) {
         return
       }
       const isRefresh = (key: string): boolean => fromFrames || !reported.has(key)
       const [refreshed, live] = partition(changed, isRefresh)
-      const [refreshedViews, liveViews] = partition(views, isRefresh)
+      const [refreshedViews, liveViews] = partition(changedViews, isRefresh)
       for (const key of keys) {
         reported.add(key)
       }

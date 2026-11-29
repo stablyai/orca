@@ -75,7 +75,9 @@ function openServerFrames(
   let live = false
   /** Gates `keys`; a workspace leaving the gate that is still this server's returns to the mirror. */
   const gate = (keys: ReadonlySet<string>): void => {
-    const returned = [...gated].filter((key) => !keys.has(key) && owns(key))
+    // One the server removed has nothing to return; its frames already took it away.
+    const listed = new Set(translator.keys())
+    const returned = [...gated].filter((key) => !keys.has(key) && owns(key) && listed.has(key))
     gated = keys
     setFrameDrawnServerWorkspaces(environmentId, keys)
     for (const key of returned) {
@@ -118,16 +120,21 @@ function openServerFrames(
         : []
     )
   }
+  // Bound once the sync exists: a stream refused while opening hands back before then.
+  let releaseShown = (): void => {}
   const handBack = (): void => {
     live = false
     handover.close()
     handover = startHandover()
     gate(new Set())
+    releaseShown()
     showHeld()
   }
   const draws = serverDraws(environmentId)
-  const viewReport = createServerViewReport(environmentId, (key, desktopTabId) =>
-    translator.serverTabId(key, desktopTabId)
+  const viewReport = createServerViewReport(
+    environmentId,
+    (key, desktopTabId) => translator.serverTabId(key, desktopTabId),
+    (key) => translator.serverLayout(key)
   )
   /** The server may hold none of this window's reports: a new stream or control socket. */
   const reportCurrent = (): void => {
@@ -158,6 +165,7 @@ function openServerFrames(
 
   const sync = openWorkspaceLayoutFrameSync(frameStore, {
     target: { kind: 'environment', environmentId },
+    owns: () => owns,
     // Only gated workspaces: a handed-back one is the mirror's, whatever the frozen frames still hold.
     draws: (state) => {
       const ours = draws(state)
@@ -230,6 +238,7 @@ function openServerFrames(
         }
       : null
   )
+  releaseShown = sync.release
   sync.start()
   return {
     gated: () => gated,

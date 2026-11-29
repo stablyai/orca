@@ -36,10 +36,15 @@ export function createRemovedWorkspaces() {
         }
       }
     },
-    /** The removed ones still absent, as builds of this flush. */
-    takeInto(cache: WorkspaceLayoutCache, workspaceBuilt: string[]): void {
-      workspaceBuilt.push(...[...removed].filter((key) => !cache[key]))
+    /** The removed ones still absent that the source owns, as builds of this flush. */
+    takeInto(
+      cache: WorkspaceLayoutCache,
+      owns: (key: string) => boolean,
+      workspaceBuilt: string[]
+    ): void {
+      workspaceBuilt.push(...[...removed].filter((key) => !cache[key] && owns(key)))
       removed.clear()
-    }
+    },
+    clear: (): void => removed.clear()
   }
 }
