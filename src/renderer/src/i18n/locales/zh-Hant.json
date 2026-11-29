@@ -25506,8 +25506,6 @@
       "refresh": "重新整理帳戶",
       "upgrade": "如果帳戶未顯示，請更新或重新啟動 Orca 主機。",
       "system": "系統預設",
-      "active": "目前使用中",
-      "select": "選擇",
       "remove": "移除",
       "removeTitle": "移除受管理的帳戶？",
       "removeDescription": "請先停止使用此設定檔的代理程式。移除將刪除其儲存的憑證和對話資料。系統登入不受影響。",

@@ -7,6 +7,7 @@ import { Label } from '../../../ui/label'
 import { AntigravityChatSignInFlowPanel } from '../../../provider-accounts/AntigravityChatSignInFlowPanel'
 import type { AntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
 import { AccountCard, AccountCardPlaceholder } from '../account-card'
+import { AccountRowActionButton, SavedAccountList } from '../provider-account-list'
 
 export type AntigravityAccountAction = 'List' | 'ReadCurrent' | 'AddCurrent' | 'Select' | 'Remove'
 
@@ -177,35 +178,51 @@ export function AntigravityAgyAccountRows({
       />
     )
   }
-  for (const account of state?.accounts ?? []) {
-    const active = state?.activeAccountId === account.id
-    const note =
-      account.id === launchesUse
-        ? t('accounts.antigravity.launchesUse', 'New agy launches use this account')
-        : launchesUse && active
-          ? t('accounts.antigravity.loginNow', "agy's login right now")
-          : null
+  const savedAccounts = state?.accounts ?? []
+  if (savedAccounts.length > 0) {
     cards.push(
-      <AccountCard
-        key={account.id}
-        title={account.email ?? t('accounts.antigravity.saved', 'Saved Google account')}
-        active={active}
-        detail={note ? <span className="truncate">{note}</span> : undefined}
-        onSelect={() => run('Select', account.id)}
-        selectDisabled={busy}
-        actions={
-          active ? null : (
-            <Button
-              variant="ghost-muted-destructive"
-              size="xs"
-              disabled={busy}
-              onClick={() => run('Remove', account.id)}
-            >
-              <Trash2 />
-              {t('accounts.antigravity.remove', 'Remove')}
-            </Button>
-          )
+      <SavedAccountList
+        key="saved-accounts"
+        accounts={savedAccounts}
+        t={t}
+        getSearchText={(account) =>
+          [account.email, account.subject, t('accounts.antigravity.saved', 'Saved Google account')]
+            .filter(Boolean)
+            .join(' ')
         }
+        renderAccount={(account) => {
+          const active = state?.activeAccountId === account.id
+          const note =
+            account.id === launchesUse
+              ? t('accounts.antigravity.launchesUse', 'New agy launches use this account')
+              : launchesUse && active
+                ? t('accounts.antigravity.loginNow', "agy's login right now")
+                : null
+          return (
+            <AccountCard
+              key={account.id}
+              title={account.email ?? t('accounts.antigravity.saved', 'Saved Google account')}
+              active={active}
+              detail={note ? <span className="truncate">{note}</span> : undefined}
+              onSelect={() => run('Select', account.id)}
+              selectDisabled={busy}
+              actions={
+                active ? null : (
+                  <AccountRowActionButton
+                    icon={<Trash2 className="size-3.5" />}
+                    label={t('accounts.antigravity.remove', 'Remove')}
+                    disabled={busy}
+                    destructive
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      run('Remove', account.id)
+                    }}
+                  />
+                )
+              }
+            />
+          )
+        }}
       />
     )
   }

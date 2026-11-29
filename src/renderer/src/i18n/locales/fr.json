@@ -25893,8 +25893,6 @@
       "refresh": "Actualiser les comptes",
       "upgrade": "Si les comptes n’apparaissent pas, mettez à jour ou redémarrez l’hôte Orca.",
       "system": "Compte système par défaut",
-      "active": "Actif",
-      "select": "Sélectionner",
       "remove": "Supprimer",
       "removeTitle": "Supprimer le compte géré ?",
       "removeDescription": "Arrêtez d’abord les agents utilisant ce profil. Sa suppression efface les identifiants et conversations enregistrés. Votre connexion système reste inchangée.",

@@ -25912,8 +25912,6 @@
       "refresh": "Refresh accounts",
       "upgrade": "If accounts do not appear, update or restart the Orca host.",
       "system": "System default",
-      "active": "Active",
-      "select": "Select",
       "remove": "Remove",
       "removeTitle": "Remove managed account?",
       "removeDescription": "Stop agents using this profile first. Removal deletes its saved credentials and conversation data. Your system login stays unchanged.",
@@ -25956,6 +25954,16 @@
       "cancel": "Cancel",
       "save": "Save",
       "unsupportedHost": "Update Orca on {{host}} to change this setting there."
+    },
+    "lastSignedInTooltip": "Last signed in: {{value0}}",
+    "search": {
+      "placeholder": "Search accounts…",
+      "ariaLabel": "Search accounts",
+      "noMatches": "No accounts match “{{value0}}”",
+      "resultsStatus": "{{value0}} of {{value1}} accounts",
+      "matchCount": "{{value0}} of {{value1}}",
+      "clear": "Clear search",
+      "clearButton": "Clear"
     }
   },
   "fileSearch": {

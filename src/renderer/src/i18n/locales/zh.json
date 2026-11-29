@@ -25121,8 +25121,6 @@
       "refresh": "刷新账户",
       "upgrade": "如果账户未显示，请更新或重启 Orca 主机",
       "system": "系统默认",
-      "active": "当前使用",
-      "select": "选择",
       "remove": "移除",
       "removeTitle": "移除托管账户？",
       "removeDescription": "请先停止使用此配置的代理，移除将删除其保存的凭据和对话数据，系统登录不受影响",
