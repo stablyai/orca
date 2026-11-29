@@ -79,7 +79,9 @@ describe('where a bot automation says its results go', () => {
 
   it("names --agent in the warning's fix, and --json shows the warning but not the host's hint", async () => {
     const withAgent = await create([...TO_CHANNEL, '--agent', 'codex'], IN_THREAD)
-    expect(withAgent.printed).toMatch(/without --runs-in and --results-to and without --agent/)
+    expect(withAgent.printed).toMatch(
+      /without --runs-in, --results-to, --agent, --model and --effort\.$/m
+    )
     const json = await create(TO_CHANNEL, { ...IN_THREAD, json: true })
     const shown = JSON.parse(json.printed) as { result: Record<string, unknown> }
     expect(shown.result.warnings).toEqual([expect.stringMatching(/^Warning: /)])
@@ -102,7 +104,7 @@ describe('where a bot automation says its results go', () => {
       bot: { runsIn: 'chat', resultsTo: 'chat' }
     })
     expect(printed).toContain(
-      "results to: the conversation this chat is replying in; if that chat is closed, the bot's Chat"
+      "results to: the conversation this chat is replying in; if this chat is closed, the bot's Chat"
     )
     expect(printed).not.toContain('Warning:')
   })
@@ -142,10 +144,10 @@ describe('where a bot automation says its results go', () => {
       resultsTo: 'chat' as const
     }
     expect(formatAutomationResultsTo(inChat, 'chat-2')).toBe(
-      'results to: this chat; if that chat is closed, the run fails'
+      'results to: this chat; if this chat is closed, the run fails'
     )
     expect(formatAutomationResultsTo(inChat, 'chat-1')).toBe(
-      'results to: the chat it runs in; if that chat is closed, the run fails'
+      'results to: the chat it runs in; if it is closed, the run fails'
     )
   })
 

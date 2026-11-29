@@ -26,10 +26,10 @@ function placeText(place: ResultsPlace): string {
 }
 
 /** Where a result for a closed chat goes instead: the bot's Chat when Orca chose the chat. */
-function closedChatText(chat: NonNullable<AutomationBotTarget['chat']>): string {
+function closedChatText(chat: NonNullable<AutomationBotTarget['chat']>, named: string): string {
   return chat.homeIfGone
-    ? "; if that chat is closed, the bot's Chat"
-    : '; if that chat is closed, the run fails'
+    ? `; if ${named} is closed, the bot's Chat`
+    : `; if ${named} is closed, the run fails`
 }
 
 /** `results to: ...`: a wait made answering a conversation answers there, and a named place gets a copy. */
@@ -42,7 +42,7 @@ export function formatAutomationResultsTo(
   const thisChat = inChat?.sessionId === caller ? 'this chat' : 'that chat'
   if (inChat?.toConversation) {
     const copy = typeof resultsTo === 'object' ? `, and a copy to ${placeText(resultsTo)}` : ''
-    return `results to: the conversation ${thisChat} is replying in${copy}${closedChatText(inChat)}`
+    return `results to: the conversation ${thisChat} is replying in${copy}${closedChatText(inChat, thisChat)}`
   }
   if (typeof resultsTo === 'object') {
     return `results to: ${placeText(resultsTo)}`
@@ -56,7 +56,9 @@ export function formatAutomationResultsTo(
   if (!inChat) {
     return "results to: the bot's Chat"
   }
-  return `results to: ${thisChat === 'this chat' ? 'this chat' : 'the chat it runs in'}${closedChatText(inChat)}`
+  return thisChat === 'this chat'
+    ? `results to: this chat${closedChatText(inChat, 'this chat')}`
+    : `results to: the chat it runs in${closedChatText(inChat, 'it')}`
 }
 
 /** Said when a wait made while replying in a Slack channel thread posts a new top-level channel
@@ -76,7 +78,7 @@ export function threadMissWarning(
   }
   const where = thread.place ? `the Slack thread in ${thread.place}` : 'the Slack thread'
   const flags = target.agentSetup
-    ? ' and without --agent, --model and --effort (a reply in this chat runs on its agent)'
-    : ''
-  return `Warning: this posts a new top-level message in ${channelName(target.resultsTo)} instead of replying in ${where}. To answer in the thread, remove it (orca automations remove ${automation.id}) and create it again without --runs-in and --results-to${flags}.`
+    ? '--runs-in, --results-to, --agent, --model and --effort'
+    : '--runs-in and --results-to'
+  return `Warning: this posts a new top-level message in ${channelName(target.resultsTo)} instead of replying in ${where}. To answer in the thread, remove it (orca automations remove ${automation.id}) and create it again without ${flags}.`
 }
