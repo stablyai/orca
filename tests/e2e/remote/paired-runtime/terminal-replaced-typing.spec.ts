@@ -100,6 +100,7 @@ async function typeCommand(page: Page, command: string): Promise<void> {
 test('typing reaches the new shell after a paired desktop reopens on a replaced server terminal', async ({
   testRepoPath
 }, testInfo) => {
+  // Two server starts (the first may fetch orcad's pinned Node) and two desktop launches.
   test.setTimeout(600_000)
   const parent = mkdtempSync(path.join(os.tmpdir(), 'orca-e2e-replaced-'))
   const profile = cliServeProfile(parent)
