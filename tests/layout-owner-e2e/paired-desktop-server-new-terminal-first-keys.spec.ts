@@ -12,8 +12,6 @@ import type { RuntimeTerminalRead } from '../../src/shared/terminal/runtime/runt
 import { waitForWorktree } from './helpers/paired-desktop-server-terminal-tab'
 import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
 
-type TypedProbe = { __typedBeforeBind?: string }
-
 test('keys typed before a new server terminal binds reach its shell', async ({
   testRepoPath
 }, testInfo) => {
@@ -68,7 +66,7 @@ test('keys typed before a new server terminal binds reach its shell', async ({
         const fresh = tabs.find((tab) => !knownIds.has(tab.id))
         const pane = fresh ? window.__paneManagers?.get(fresh.id)?.getPanes?.()[0] : undefined
         if (fresh && pane && !pane.container.dataset.ptyId) {
-          ;(window as TypedProbe).__typedBeforeBind = fresh.id
+          document.body.dataset.typedBeforeBind = fresh.id
           pane.terminal.input("echo FIRST''_KEYS\r", true)
           return
         }
@@ -91,7 +89,7 @@ test('keys typed before a new server terminal binds reach its shell', async ({
       .not.toBe('')
     // The oracle needs the race: the keys went in while the pane had no terminal.
     await expect
-      .poll(() => page.evaluate(() => (window as TypedProbe).__typedBeforeBind ?? null), {
+      .poll(() => page.evaluate(() => document.body.dataset.typedBeforeBind ?? null), {
         timeout: 30_000
       })
       .toBe(created)

@@ -6,8 +6,6 @@
 import { expect, test } from './helpers/orca-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 
-type Probe = { __typed?: string }
-
 test('keys typed before a new local terminal binds reach its shell', async ({ orcaPage: page }) => {
   await waitForSessionReady(page)
   const worktreeId = await waitForActiveWorktree(page)
@@ -28,7 +26,7 @@ test('keys typed before a new local terminal binds reach its shell', async ({ or
       )
       const pane = fresh ? window.__paneManagers?.get(fresh.id)?.getPanes?.()[0] : undefined
       if (fresh && pane && !pane.container.dataset.ptyId) {
-        ;(window as Probe).__typed = fresh.id
+        document.body.dataset.typedBeforeBind = fresh.id
         pane.terminal.input("echo LOCAL''_FIRST\r", true)
         return
       }
@@ -50,7 +48,9 @@ test('keys typed before a new local terminal binds reach its shell', async ({ or
     .not.toBe('')
   // The oracle needs the race: the keys went in while the pane had no terminal.
   await expect
-    .poll(() => page.evaluate(() => (window as Probe).__typed ?? null), { timeout: 30_000 })
+    .poll(() => page.evaluate(() => document.body.dataset.typedBeforeBind ?? null), {
+      timeout: 30_000
+    })
     .toBe(created)
   await expect
     .poll(
