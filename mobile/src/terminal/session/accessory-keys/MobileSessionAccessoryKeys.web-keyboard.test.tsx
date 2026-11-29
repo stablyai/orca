@@ -8,7 +8,8 @@ import type { MobileSessionController } from '../../../session/use-mobile-sessio
 import { NO_STICKY_MODIFIERS } from '../../key-input/terminal-sticky-modifiers'
 import { MobileSessionAccessoryKeys } from './MobileSessionAccessoryKeys'
 
-vi.mock('react-native', async () => await import('react-native-web'))
+// The page build's react-native; untyped here, so loaded by name.
+vi.mock('react-native', () => vi.importActual('react-native-web'))
 vi.mock('../../../i18n/use-mobile-translation', () => ({
   useMobileTranslation: () => (_key: string, fallback: string) => fallback
 }))
@@ -132,6 +133,18 @@ it('sends a keyboard-pressed arrow once', () => {
   expect(sent).toEqual(['\x1b[A'])
 })
 
+it('sends a keyboard-pressed ⌫ once', () => {
+  const { sent } = renderBar()
+  pressEnterKey(key('Backspace'))
+  expect(sent).toEqual(['\x7f'])
+})
+
+it('hides the measuring copies of the bar words from assistive tech', () => {
+  renderBar()
+  const hidden = [...(container?.querySelectorAll('[aria-hidden="true"]') ?? [])]
+  expect(hidden.map((node) => node.textContent)).toEqual(['Paste', 'Enter', 'More'])
+})
+
 it('sends the toolbar Enter once from the keyboard', () => {
   const { sent } = renderBar()
   pressEnterKey(key('Enter'))
@@ -152,6 +165,7 @@ it('keeps every bar key named for assistive tech', () => {
     'Arrow Up',
     'Arrow Down',
     'Paste from clipboard',
+    'Backspace',
     'Enter',
     'More keys and actions'
   ]) {

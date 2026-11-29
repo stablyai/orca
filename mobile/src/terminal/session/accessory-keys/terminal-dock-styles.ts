@@ -4,10 +4,14 @@ import { themedStyleSheet } from '../../../theme/themed-styles'
 
 const KEY_HEIGHT = 32
 const KEY_ROW_HEIGHT = 46
-// The native phone's fixed bar: each key's touch box is the key itself, with no hit slop to overlap.
-const PHONE_KEY_SIZE = 48
-const PHONE_ENTER_MIN_WIDTH = 60
 const KEY_GAP = spacing.sm
+// The phone's fixed bar: each key's touch box is the key itself, with no hit slop to overlap.
+export const PHONE_BAR_KEY_SIZE = 48
+export const PHONE_BAR_KEY_PADDING = spacing.sm
+export const PHONE_BAR_PADDING = spacing.sm
+export const PHONE_BAR_GAP = KEY_GAP
+/** The latch outline's width, which More carries so arming a latch doesn't widen it. */
+export const PHONE_BAR_LATCH_BORDER = 1
 // One key holds all four arrows, so they fit on screen next to Esc, Tab, Ctrl and Alt.
 const ARROW_SEGMENT_WIDTH = 28
 const KEY_RADIUS = radii.control
@@ -70,34 +74,33 @@ export const terminalDockStylesSheet = themedStyleSheet((colors) => ({
     minWidth: 0
   },
   phoneBar: {
-    height: PHONE_KEY_SIZE + spacing.sm
+    height: PHONE_BAR_KEY_SIZE + spacing.sm,
+    paddingHorizontal: PHONE_BAR_PADDING,
+    // On a phone too narrow for ⌫, it shows clipped for the first frame, before the bar is measured.
+    overflow: 'hidden'
   },
+  // Every bar key looks alike and shares the spare width, so Enter stays as compact as its neighbours.
   phoneBarKey: {
-    height: PHONE_KEY_SIZE,
-    minWidth: PHONE_KEY_SIZE,
-    paddingHorizontal: spacing.sm
+    height: PHONE_BAR_KEY_SIZE,
+    minWidth: PHONE_BAR_KEY_SIZE,
+    paddingHorizontal: PHONE_BAR_KEY_PADDING,
+    flexGrow: 1
   },
-  phoneBarArrow: {
-    width: PHONE_KEY_SIZE,
-    paddingHorizontal: 0
-  },
-  // Paste and More are as wide as their word, giving way down to a full-size key on a narrow phone.
+  // Paste, Enter and More give way down to a full-size key when even five keys run out of room.
   phoneBarWord: {
     flexShrink: 1
   },
-  // Enter takes the bar's spare width and the filled primary, so it reads as the submit.
-  phoneBarEnter: {
-    flexGrow: 1,
-    minWidth: PHONE_ENTER_MIN_WIDTH,
-    backgroundColor: colors.surfaceBright
+  // The words' hidden copies, laid out at full width so the bar can tell whether ⌫ fits.
+  phoneBarMeasure: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    opacity: 0
   },
   phoneBarLabel: {
     color: colors.textPrimary,
     fontSize: 14,
     fontWeight: '600'
-  },
-  phoneBarEnterText: {
-    color: colors.bgBase
   },
   // The scrolling row inside ⋯ on the phone sits on the sheet, not the dock.
   sheetKeyRow: {
@@ -150,7 +153,7 @@ export const terminalDockStylesSheet = themedStyleSheet((colors) => ({
   // A Shift, Ctrl or Alt latch armed for the next key, and one locked on (the Duo rail's look).
   // A border on every latch, so arming one doesn't widen it.
   keyLatch: {
-    borderWidth: 1,
+    borderWidth: PHONE_BAR_LATCH_BORDER,
     borderColor: 'transparent'
   },
   keyLatched: {

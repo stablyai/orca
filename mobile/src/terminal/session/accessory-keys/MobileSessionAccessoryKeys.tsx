@@ -8,7 +8,6 @@ import {
   type GestureResponderEvent,
   type ScrollViewInstance,
   type StyleProp,
-  type TextStyle,
   type ViewStyle
 } from 'react-native'
 import { ClipboardPaste, Ellipsis } from 'lucide-react-native'
@@ -39,6 +38,7 @@ import { MobileSessionSmartKeys } from './MobileSessionSmartKeys'
 import { MobileSessionLatchKeys } from './MobileSessionLatchKeys'
 import { hasStickyModifier } from '../../key-input/terminal-sticky-modifiers'
 import { isAccessibilityClick, useTerminalKeyRowTouch } from './use-terminal-key-row-touch'
+import { usePhoneBarDeleteFit } from './phone-bar-delete-fit'
 
 type PreparedPress = ReturnType<MobileSessionController['prepareAccessoryPress']>
 
@@ -52,7 +52,8 @@ const ENTER_KEY = builtIn('enter')
 
 /**
  * `row`: the scrolling key row above the live input on tablets, then ⋯ for the rest.
- * `phoneBar`: the installed app's fixed bar on a phone, ↑ ↓ Paste Enter More, each a full-size target.
+ * `phoneBar`: the installed app's fixed bar on a phone, ↑ ↓ Paste ⌫ Enter More, each a full-size
+ * target; ⌫ stays in ⋯ when the six don't fit.
  * `sheet`: the scrolling row inside ⋯ on the phone, without its own ⋯.
  */
 export type TerminalAccessoryKeysVariant = 'row' | 'phoneBar' | 'sheet'
@@ -98,6 +99,13 @@ export function MobileSessionAccessoryKeys({
   })
   const smartKeys = touch.shown
   const keepsKeyboard = useKeyboardPersistingTaps('always')
+  const deleteFit = usePhoneBarDeleteFit()
+  // ⌫ leaving the bar mid-hold (a turn or a text size change) never gets its release.
+  useEffect(() => {
+    if (!deleteFit.showDelete) {
+      cancelAccessoryRepeat()
+    }
+  }, [deleteFit.showDelete, cancelAccessoryRepeat])
   // An unmounting Pressable never fires onPressOut, so a held key would outlive its row.
   useEffect(() => cancelAccessoryRepeat, [cancelAccessoryRepeat])
   const keyStyle = ({ pressed }: { pressed: boolean }) => [
@@ -194,6 +202,7 @@ export function MobileSessionAccessoryKeys({
     </Pressable>
   )
   if (variant === 'phoneBar') {
+    const { showDelete } = deleteFit
     // Press and disabled feedback go last, so no key's own look can hide them.
     const barKeyStyle =
       (look: StyleProp<ViewStyle>, off = !canSend) =>
@@ -204,10 +213,17 @@ export function MobileSessionAccessoryKeys({
         pressed && styles.keyPressed,
         off && styles.disabled
       ]
+    const pasteWord = t('session.terminalMoreKeys.paste', 'Paste')
+    const moreWord = t('session.sheets.more', 'More')
+    const measuredWords = [
+      ['paste', pasteWord],
+      ['enter', ENTER_KEY.label],
+      ['more', moreWord]
+    ] as const
     // A word that runs long in a language, or at a large text size, shrinks to fit its key.
-    const barLabel = (text: string, look?: StyleProp<TextStyle>) => (
+    const barLabel = (text: string) => (
       <Text
-        style={[styles.phoneBarLabel, look]}
+        style={styles.phoneBarLabel}
         numberOfLines={1}
         adjustsFontSizeToFit
         minimumFontScale={0.5}
@@ -215,24 +231,40 @@ export function MobileSessionAccessoryKeys({
         {text}
       </Text>
     )
+    const heldKey = (key: TerminalAccessoryKey) => (
+      <Pressable
+        key={key.id}
+        style={barKeyStyle(undefined)}
+        {...builtInPressProps(key)}
+        // Native screens can call held keys buttons. The page (the installed app's WebView) keeps
+        // them unroled: a role="button" key is a <button>, whose Enter click would send twice.
+        accessibilityRole={Platform.OS === 'web' ? undefined : 'button'}
+      >
+        <Text style={styles.keyText}>{key.label}</Text>
+      </Pressable>
+    )
     return (
       <View
         ref={keepsKeyboard}
         style={[styles.keyRow, styles.phoneBar]}
+        onLayout={deleteFit.onBarLayout}
         {...touch.rowTouchHandlers}
       >
-        {PHONE_BAR_ARROWS.map((key) => (
-          <Pressable
-            key={key.id}
-            style={barKeyStyle(styles.phoneBarArrow)}
-            {...builtInPressProps(key)}
-            // Native screens can call held arrows buttons. The page (the installed app's WebView) keeps
-            // them unroled: a role="button" key is a <button>, whose Enter click would send twice.
-            accessibilityRole={Platform.OS === 'web' ? undefined : 'button'}
+        {/* Each word at its full width, unseen and unread, to tell whether ⌫ fits beside them. */}
+        {measuredWords.map(([word, text]) => (
+          <Text
+            key={word}
+            style={[styles.phoneBarLabel, styles.phoneBarMeasure]}
+            numberOfLines={1}
+            onLayout={deleteFit.onWordLayout(word)}
+            aria-hidden
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
           >
-            <Text style={styles.keyText}>{key.label}</Text>
-          </Pressable>
+            {text}
+          </Text>
         ))}
+        {PHONE_BAR_ARROWS.map(heldKey)}
         {/* The slot stays with nothing to paste; the clipboard's has-content check dims it, never a read. */}
         <Pressable
           style={barKeyStyle(styles.phoneBarWord, !canSend || !canPaste)}
@@ -243,10 +275,11 @@ export function MobileSessionAccessoryKeys({
           accessibilityLabel={t('session.accessoryKeys.pasteFromClipboard', 'Paste from clipboard')}
           accessibilityState={{ disabled: !canSend || !canPaste }}
         >
-          {barLabel(t('session.terminalMoreKeys.paste', 'Paste'))}
+          {barLabel(pasteWord)}
         </Pressable>
-        <Pressable style={barKeyStyle(styles.phoneBarEnter)} {...builtInPressProps(ENTER_KEY)}>
-          {barLabel(ENTER_KEY.label, styles.phoneBarEnterText)}
+        {showDelete ? heldKey(BACKSPACE_KEY) : null}
+        <Pressable style={barKeyStyle(styles.phoneBarWord)} {...builtInPressProps(ENTER_KEY)}>
+          {barLabel(ENTER_KEY.label)}
         </Pressable>
         {/* A Ctrl or Alt held from the sheet outlines More until the next key uses it. */}
         <Pressable
@@ -262,7 +295,7 @@ export function MobileSessionAccessoryKeys({
           accessibilityRole="button"
           accessibilityLabel={t('session.accessoryKeys.moreKeys', 'More keys and actions')}
         >
-          {barLabel(t('session.sheets.more', 'More'))}
+          {barLabel(moreWord)}
         </Pressable>
       </View>
     )
