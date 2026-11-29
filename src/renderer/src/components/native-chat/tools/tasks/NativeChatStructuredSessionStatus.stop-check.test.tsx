@@ -608,29 +608,133 @@ it("leaves focus on the toggle after a Dismiss, even when another dispatch's Ret
   expect(toggle).toHaveFocus()
 })
 
-it('leaves no window release listener when the row unmounts during a held pointer press', () => {
-  // Call-through spies: the window keeps its own listener store, so only the calls are counted.
-  const add = vi.spyOn(window, 'addEventListener')
-  const remove = vi.spyOn(window, 'removeEventListener')
-  // Counted per event type, so one type leaking is caught even if the other was removed.
-  const releaseListeners = (calls: readonly (readonly unknown[])[]) =>
-    calls.filter(([type]) => type === 'pointerup' || type === 'pointercancel')
-  const live = {
-    get size() {
-      const removed = releaseListeners(remove.mock.calls)
-      return releaseListeners(add.mock.calls).filter(
-        ([type, fn]) => !removed.some(([gone, goneFn]) => gone === type && goneFn === fn)
-      ).length
+/** Records registrations on a target through call-through spies, so the target keeps its own
+ *  listener store. `live` lists each registration of the given types not yet removed, matched
+ *  by type, callback and capture flag, one removal per registration. */
+function recordListeners(target: EventTarget, types: readonly string[]) {
+  const add = vi.spyOn(target, 'addEventListener')
+  const remove = vi.spyOn(target, 'removeEventListener')
+  const entries = (calls: readonly (readonly unknown[])[]) =>
+    calls.flatMap(([type, listener, options]) =>
+      typeof type === 'string' && types.includes(type)
+        ? [
+            {
+              type,
+              listener,
+              capture:
+                typeof options === 'boolean'
+                  ? options
+                  : Boolean(
+                      options && typeof options === 'object' && 'capture' in options
+                        ? options.capture
+                        : false
+                    )
+            }
+          ]
+        : []
+    )
+  return {
+    live: () => {
+      const removed = entries(remove.mock.calls)
+      return entries(add.mock.calls).filter((entry) => {
+        const at = removed.findIndex(
+          (gone) =>
+            gone.type === entry.type &&
+            gone.listener === entry.listener &&
+            gone.capture === entry.capture
+        )
+        if (at === -1) {
+          return true
+        }
+        removed.splice(at, 1)
+        return false
+      })
+    },
+    restore: () => {
+      add.mockRestore()
+      remove.mockRestore()
     }
   }
+}
+
+it('removes the window release listeners of a held press when only its row unmounts', () => {
+  const release = recordListeners(window, ['pointerup', 'pointercancel'])
   try {
-    renderDock()
+    hoisted.rows = [worker, builder]
+    const dock = renderDock()
     fireEvent.pointerDown(screen.getByRole('button', { name: STOP }), { button: 0, pointerId: 1 })
-    expect(live.size).toBeGreaterThan(0)
-    cleanup()
-    expect(live.size).toBe(0)
+    const held = release.live()
+    expect(held).toEqual([
+      { type: 'pointerup', listener: expect.any(Function), capture: true },
+      { type: 'pointercancel', listener: expect.any(Function), capture: true }
+    ])
+    // One release callback serves both types.
+    expect(held[0].listener).toBe(held[1].listener)
+    // The worker leaves the feed mid-press; the dock and the other row stay mounted.
+    hoisted.rows = [builder]
+    dock.update()
+    expect(screen.queryByRole('button', { name: STOP })).toBeNull()
+    expect(screen.getByRole('button', { name: STOP_BUILDER })).toBeInTheDocument()
+    expect(release.live()).toEqual([])
   } finally {
-    add.mockRestore()
-    remove.mockRestore()
+    release.restore()
+  }
+})
+
+it('arms a focus claim only for a pressed Retry, and a Dismiss leaves none', async () => {
+  const focus = recordListeners(document, ['focusin'])
+  try {
+    const { toggle, rejectLate } = await retryHeldOpen()
+    // Control: the Retry's attempt holds focus for its next line.
+    expect(focus.live()).toEqual([
+      { type: 'focusin', listener: expect.any(Function), capture: true }
+    ])
+    await rejectLate()
+    expect(focus.live()).toEqual([])
+    const dismiss = screen.getByRole('button', { name: 'Dismiss' })
+    dismiss.focus()
+    fireEvent.click(dismiss)
+    await act(async () => {})
+    expect(screen.queryByText('Connection dropped')).toBeNull()
+    expect(toggle).toHaveFocus()
+    expect(focus.live()).toEqual([])
+  } finally {
+    focus.restore()
+  }
+})
+
+it('leaves no focus claim when a focused final line leaves for another attempt', async () => {
+  const focus = recordListeners(document, ['focusin'])
+  try {
+    hoisted.rows = [worker, builder]
+    hoisted.rpc.mockImplementation(async (_target, method) => {
+      if (method !== 'orchestration.workerDockStop') {
+        return {}
+      }
+      throw new Error(stopCalls().length === 1 ? 'Connection dropped' : 'Host busy')
+    })
+    const dock = renderDock()
+    fireEvent.click(screen.getByRole('button', { name: STOP }))
+    await screen.findByText('Connection dropped')
+    // The worker settles with its detail evicted, so its Retry ends as a final line.
+    hoisted.rows = [builder]
+    hoisted.identities = [
+      identity({ state: 'failed', settlement: 'settled:attempt-1' }),
+      identity({ id: builder.id, dispatchId: builder.dispatchId })
+    ]
+    dock.update()
+    const retry = screen.getByRole('button', { name: 'Retry' })
+    retry.focus()
+    fireEvent.click(retry)
+    expect(await screen.findByText('Already stopped')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Dismiss' })).toHaveFocus()
+    expect(focus.live()).toEqual([])
+    // Another Stop clears the focused final line, which nothing continues.
+    fireEvent.click(screen.getByRole('button', { name: STOP_BUILDER }))
+    await screen.findByText('Host busy')
+    expect(screen.getByRole('button', { expanded: true })).toHaveFocus()
+    expect(focus.live()).toEqual([])
+  } finally {
+    focus.restore()
   }
 })

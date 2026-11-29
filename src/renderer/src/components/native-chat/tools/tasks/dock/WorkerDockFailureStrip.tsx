@@ -4,8 +4,8 @@ import { Button } from '@/components/ui/button'
 import type { WorkerDockAttempt, WorkerDockFailure } from './use-worker-dock-owner-actions'
 
 /** Carries focus from a failure line that leaves with it to the next line of the same attempt.
- *  `park` moves focus to the dock toggle and, given the leaving line's attempt, holds it for that
- *  attempt's next line; `claim` is true only for that attempt, and only if focus has stayed exactly
+ *  `park` moves focus to the dock toggle and, given the attempt a pressed Retry continues, holds
+ *  it for that attempt's next line; `claim` is true only for that attempt, and only if focus has stayed exactly
  *  there since; `release` ends the handoff, for an attempt that finished with no next line. */
 export type WorkerDockFailureFocusHandoff = {
   park: (toggle: HTMLElement | null | undefined, attempt?: WorkerDockAttempt) => void
@@ -77,13 +77,14 @@ export function WorkerDockFailureStrip({
 }) {
   const t = useTranslate()
   const root = useRef<HTMLDivElement>(null)
-  // The attempt this line continues when it leaves; none once it is dismissed, since that ends it.
-  // A line can stay mounted while a same-text failure of another attempt replaces its own.
-  const attempt = useRef(failure.attempt)
+  // The attempt this line hands focus on to when it leaves: set only by its own Retry, which
+  // continues that attempt. A line that leaves any other way (dismissed, a final line, replaced
+  // by another attempt's) moves focus to the toggle with no claim left for a later line.
+  const continues = useRef<WorkerDockAttempt | undefined>(undefined)
   // Claimed on mount and again whenever the line takes another attempt's failure, so an attempt
   // whose next line reuses this one still gets its focus back.
   useLayoutEffect(() => {
-    attempt.current = failure.attempt
+    continues.current = undefined
     const line = root.current
     if (line && focusHandoff?.claim(failure.attempt)) {
       line.querySelector<HTMLElement>('button')?.focus()
@@ -99,7 +100,7 @@ export function WorkerDockFailureStrip({
           line.parentElement?.querySelector<HTMLElement>(
             '[data-native-chat-background-tasks] button[aria-expanded]'
           ),
-          attempt.current
+          continues.current
         )
       }
     }
@@ -109,18 +110,18 @@ export function WorkerDockFailureStrip({
       {/* Space before the buttons, so a focused button's ring clears the message. */}
       <span className="mr-1.5">{failure.message}</span>
       {failure.retry ? (
-        <Button variant="ghost" size="xs" onClick={failure.retry}>
+        <Button
+          variant="ghost"
+          size="xs"
+          onClick={() => {
+            continues.current = failure.attempt
+            failure.retry?.()
+          }}
+        >
           {t('components.native-chat.workerDock.retry', 'Retry')}
         </Button>
       ) : null}
-      <Button
-        variant="ghost"
-        size="xs"
-        onClick={() => {
-          attempt.current = undefined
-          onDismiss()
-        }}
-      >
+      <Button variant="ghost" size="xs" onClick={onDismiss}>
         {t('components.native-chat.workerDock.dismiss', 'Dismiss')}
       </Button>
     </div>
