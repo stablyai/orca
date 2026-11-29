@@ -420,3 +420,21 @@ it.each(Object.keys(SETTLED_HERE))(
     })
   }
 )
+
+it('cannot block a Task here while its start is pending, so an answer before any queue item settles it', async () => {
+  await withPairedServer(async (paired) => {
+    const { home } = paired
+    paired.beforeAnswer(() => {
+      // The server answered, nothing from its queue has come home, and the reservation holds the Task.
+      expect(listRemoteDispatches(home.db, { limit: 1 })).toEqual([])
+      const taskId = Object(lastServerStartPayload(home)).adoptTaskId
+      expect(home.db.getTask(taskId)?.status).toBe('dispatched')
+      expect(() => home.db.updateTaskStatus(taskId, 'blocked')).toThrow(
+        expect.objectContaining({ code: 'task_not_startable' })
+      )
+    })
+    const failed = await failOnServer(paired, 'req_fail')
+
+    expectSettledFailed(home, failed)
+  })
+})
