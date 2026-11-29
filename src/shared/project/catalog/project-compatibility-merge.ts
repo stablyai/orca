@@ -144,18 +144,26 @@ export function projectWithCurrentSourceRepoIds(
     : { ...project, sourceRepoIds }
 }
 
-function getLocalHostRepo(
+function getHostRepo(
   project: Project,
-  reposById: ReadonlyMap<string, readonly Repo[]>
+  reposById: ReadonlyMap<string, readonly Repo[]>,
+  hostId: string
 ): Repo | null {
   for (const repoId of project.sourceRepoIds) {
     for (const repo of reposById.get(repoId) ?? []) {
-      if (getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID) {
+      if (getRepoExecutionHostId(repo) === hostId) {
         return repo
       }
     }
   }
   return null
+}
+
+function getLocalHostRepo(
+  project: Project,
+  reposById: ReadonlyMap<string, readonly Repo[]>
+): Repo | null {
+  return getHostRepo(project, reposById, LOCAL_EXECUTION_HOST_ID)
 }
 
 export function getLocalHostRepoBadgeColor(
@@ -183,6 +191,21 @@ export function projectWithLocalHostRepoDisplayName(
     : { ...project, displayName }
 }
 
+// Why: a host's setup response carries that host's name; this machine's checkout name still owns the shown project name.
+export function upsertProjectKeepingLocalName(
+  projects: readonly Project[],
+  project: Project,
+  repos: readonly Repo[]
+): Project[] {
+  const existing = projects.find((entry) => entry.id === project.id)
+  const sourceRepoIds = [...(existing?.sourceRepoIds ?? []), ...project.sourceRepoIds]
+  const localName = getLocalHostRepoDisplayName({ ...project, sourceRepoIds }, getReposById(repos))
+  const next = localName === null ? project : { ...project, displayName: localName }
+  return existing
+    ? projects.map((entry) => (entry.id === project.id ? next : entry))
+    : [...projects, next]
+}
+
 export function mergePreviousProjectMetadata(
   previous: Project,
   current: Project,
@@ -191,9 +214,12 @@ export function mergePreviousProjectMetadata(
 ): Project {
   const project = mergeProjectCompatibilityProject(previous, current)
   const sourceRepoIds = getMergedSourceRepoIdsForHostRefresh(previous, current, reposById, hostId)
-  const localRepo = getLocalHostRepo({ ...project, sourceRepoIds }, reposById)
-  // Why: name and badge color are per-host repo metadata; a remote host sharing the project must not overwrite what this machine shows.
-  project.displayName = localRepo?.displayName ?? previous.displayName
+  const mergedSources = { ...project, sourceRepoIds }
+  const localRepo = getLocalHostRepo(mergedSources, reposById)
+  // Why: name and color are per-host repo metadata; the local checkout wins, else the refreshing host's repo carries its renames.
+  project.displayName =
+    (localRepo ?? getHostRepo(mergedSources, reposById, hostId))?.displayName ??
+    previous.displayName
   if (localRepo) {
     project.badgeColor = localRepo.badgeColor
   }

@@ -19,8 +19,12 @@ function repo(id: string, displayName: string, executionHostId: Repo['executionH
   }
 }
 
-function foldHosts(repos: readonly Repo[], hostOrder: readonly string[]): ProjectCatalogRows {
-  let rows: ProjectCatalogRows = { projects: [], projectHostSetups: [] }
+function foldHosts(
+  repos: readonly Repo[],
+  hostOrder: readonly string[],
+  start: ProjectCatalogRows = { projects: [], projectHostSetups: [] }
+): ProjectCatalogRows {
+  let rows = start
   for (const hostId of hostOrder) {
     const hostRepos = repos.filter((entry) => (entry.executionHostId ?? 'local') === hostId)
     rows = mergeFetchedHostProjectCatalog({
@@ -52,5 +56,11 @@ describe('project display name across host refreshes', () => {
     expect(
       foldHosts(renamed, [REMOTE_HOST_ID, 'local', REMOTE_HOST_ID]).projects[0]?.displayName
     ).toBe('Renamed')
+
+    const remoteOnly = foldHosts([repos[1]!], [REMOTE_HOST_ID])
+    const renamedOnRemote = [repo('remote-repo', 'Remote renamed', REMOTE_HOST_ID)]
+    expect(foldHosts(renamedOnRemote, [REMOTE_HOST_ID], remoteOnly).projects[0]?.displayName).toBe(
+      'Remote renamed'
+    )
   })
 })
