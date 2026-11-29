@@ -1,10 +1,14 @@
 import { SPECIAL_KEY_LABELS } from '../../key-input/terminal-key-definitions'
-import { TERMINAL_RAIL_KEY_IDS } from '../../key-input/terminal-accessory-layout'
+import {
+  getVisibleTerminalAccessoryKeys,
+  TERMINAL_RAIL_KEY_IDS
+} from '../../key-input/terminal-accessory-layout'
 import { createTerminalLiveAccessoryInput } from '../../live-input/terminal-live-accessory-input'
 import { isTerminalPhoneDisplayMode } from '../pane-layout/terminal-phone-display-mode'
 import { isMobileTerminalTabRunningAgent } from '../../../session/tabs/mobile-terminal-tab-agent'
 import { TerminalMoreKeysSheet } from './TerminalMoreKeysSheet'
 import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
+import { phoneTerminalRowKeyIds, type PhoneTerminalKeyRowsPlan } from './phone-terminal-key-rows'
 
 const ARROW_IDS = ['arrowUp', 'arrowDown', 'arrowLeft', 'arrowRight']
 // Built-in keys the Duo's side rail already shows; the ⋯ sheet offers the rest.
@@ -22,12 +26,15 @@ export function MobileTerminalMoreKeysSheet({
   controller,
   visible,
   besideRail,
+  phoneRows,
   onClose
 }: {
   controller: MobileSessionController
   visible: boolean
   /** Opened from the Duo's side rail, which shows its own set of keys. */
   besideRail: boolean
+  /** The phone's rows, whose keys the sheet leaves out and whose overflow it lists first. */
+  phoneRows: PhoneTerminalKeyRowsPlan | null
   onClose: () => void
 }) {
   const {
@@ -49,6 +56,16 @@ export function MobileTerminalMoreKeysSheet({
   } = controller
   const runsAgent =
     activeSessionTab?.type === 'terminal' && isMobileTerminalTabRunningAgent(activeSessionTab)
+  const rows = besideRail ? null : phoneRows
+  // Keys the phone's rows had no room for come first, whether or not Settings lists them.
+  const overflowIds = new Set<string>(rows?.overflow)
+  const builtInKeys =
+    overflowIds.size > 0
+      ? [
+          ...getVisibleTerminalAccessoryKeys([...overflowIds]),
+          ...visibleBuiltInAccessoryKeys.filter((key) => !overflowIds.has(key.id))
+        ]
+      : visibleBuiltInAccessoryKeys
   return (
     <TerminalMoreKeysSheet
       visible={visible}
@@ -58,9 +75,15 @@ export function MobileTerminalMoreKeysSheet({
       isAttaching={isAttaching}
       phoneDisplay={isTerminalPhoneDisplayMode(activeHandle, terminalModes)}
       rowKeyIds={
-        besideRail ? (runsAgent ? AGENT_ROW_KEY_IDS : SHELL_ROW_KEY_IDS) : TERMINAL_RAIL_KEY_IDS
+        besideRail
+          ? runsAgent
+            ? AGENT_ROW_KEY_IDS
+            : SHELL_ROW_KEY_IDS
+          : rows
+            ? phoneTerminalRowKeyIds(rows)
+            : TERMINAL_RAIL_KEY_IDS
       }
-      builtInKeys={visibleBuiltInAccessoryKeys}
+      builtInKeys={builtInKeys}
       customKeys={customKeys}
       onPaste={() => void handlePaste()}
       onAttachImage={() => void attachImage('library')}

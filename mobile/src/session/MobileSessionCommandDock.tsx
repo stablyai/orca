@@ -1,5 +1,5 @@
-import { useContext, useEffect, useRef, type ReactNode } from 'react'
-import { Platform, View, type HostInstance } from 'react-native'
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Platform, View, useWindowDimensions, type HostInstance } from 'react-native'
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -26,6 +26,8 @@ import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls
 import { useLiveInputCaptureText } from '../terminal/session/input-controls/live-input-capture'
 import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persisting-taps'
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
+import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
+import { planPhoneTerminalKeyRows } from '../terminal/session/accessory-keys/phone-terminal-key-rows'
 
 // Native iOS reports the lift as the keyboard starts its 250 ms move; Android and the page (even on an iPhone) report it once it has landed.
 const IOS_KEYBOARD_MOTION_MS = 250
@@ -51,6 +53,20 @@ export function MobileSessionCommandDock({ controller }: { controller: MobileSes
   const dictationCancelRef = useRef<HostInstance>(null)
   // The mic and attach buttons keep the field focused, like the key row: a closing keyboard ends a held mic.
   const keepsKeyboard = useKeyboardPersistingTaps('always')
+  // Phones get two rows of full-size keys sized to the dock's own width; tablets keep the one row.
+  const windowSize = useWindowDimensions()
+  const phone = !getResponsiveLayoutMetrics(windowSize.width, windowSize.height).isTabletLayout
+  const [dockWidth, setDockWidth] = useState<number | null>(null)
+  const phoneRows = useMemo(
+    () =>
+      phone
+        ? planPhoneTerminalKeyRows({
+            width: dockWidth ?? windowSize.width,
+            fontScale: windowSize.fontScale
+          })
+        : null,
+    [phone, dockWidth, windowSize.width, windowSize.fontScale]
+  )
   const {
     insets,
     dictationMode,
@@ -69,15 +85,24 @@ export function MobileSessionCommandDock({ controller }: { controller: MobileSes
     return null
   }
   return (
-    <Animated.View style={[dockStyles.dock, { paddingBottom: insets.bottom }, liftStyle]}>
+    <Animated.View
+      style={[dockStyles.dock, { paddingBottom: insets.bottom }, liftStyle]}
+      onLayout={(event) => setDockWidth(event.nativeEvent.layout.width)}
+    >
       <MobileTerminalMoreKeysSheet
         controller={controller}
         visible={rail.moreKeysVisible}
         besideRail={rail.keysInRail}
+        phoneRows={phoneRows}
         onClose={rail.closeMoreKeys}
       />
       {rail.keysInRail ? null : (
-        <MobileSessionAccessoryKeys controller={controller} onMoreKeys={rail.openMoreKeys} />
+        <MobileSessionAccessoryKeys
+          controller={controller}
+          phoneRows={phoneRows}
+          moreKeysOpen={rail.moreKeysVisible}
+          onMoreKeys={rail.openMoreKeys}
+        />
       )}
       <View ref={keepsKeyboard} style={dockStyles.inputBar}>
         <MobileTerminalLeadingButton

@@ -1,20 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react'
-import {
-  View,
-  Text,
-  ScrollView,
-  Pressable,
-  type GestureResponderEvent,
-  type ScrollViewInstance
-} from 'react-native'
+import { View, Text, ScrollView, Pressable, type ScrollViewInstance } from 'react-native'
 import { ClipboardPaste, Ellipsis } from 'lucide-react-native'
 import { triggerMediumImpact } from '../../../platform/haptics/haptics'
-import { createTerminalLiveAccessoryInput } from '../../live-input/terminal-live-accessory-input'
-import { TERMINAL_ACCESSORY_REPEAT_DELAY_MS } from '../../key-input/terminal-accessory-repeat'
-import {
-  TERMINAL_ACCESSORY_KEY_DEFINITIONS,
-  terminalAccessoryKeyAccessibilityLabel
-} from '../../key-input/terminal-key-definitions'
+import { TERMINAL_ACCESSORY_KEY_DEFINITIONS } from '../../key-input/terminal-key-definitions'
 import {
   TERMINAL_ARROW_HIT_SLOP,
   TERMINAL_KEY_HIT_SLOP,
@@ -25,17 +13,14 @@ import { useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-persisting-taps'
 import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
-import {
-  AGENT_SMART_KEY_STEP_MS,
-  type AgentSmartKey
-} from '../../../../../src/shared/terminal/input/agent-smart-keys'
 import type { TerminalAccessoryKey } from '../../key-input/terminal-accessory-keys'
 import { resolveMobileTerminalTabSmartKeys } from '../../../session/tabs/mobile-terminal-tab-agent'
 import { MobileSessionSmartKeys } from './MobileSessionSmartKeys'
 import { MobileSessionLatchKeys } from './MobileSessionLatchKeys'
-import { isAccessibilityClick, useTerminalKeyRowTouch } from './use-terminal-key-row-touch'
-
-type PreparedPress = ReturnType<MobileSessionController['prepareAccessoryPress']>
+import { useTerminalKeyRowTouch } from './use-terminal-key-row-touch'
+import { useTerminalDockKeyPresses } from './use-terminal-dock-key-presses'
+import { MobileSessionPhoneKeyRows } from './MobileSessionPhoneKeyRows'
+import type { PhoneTerminalKeyRowsPlan } from './phone-terminal-key-rows'
 
 const BUILT_IN = new Map(TERMINAL_ACCESSORY_KEY_DEFINITIONS.map((key) => [key.id, key]))
 const builtIn = (id: string): TerminalAccessoryKey => BUILT_IN.get(id)!
@@ -46,9 +31,14 @@ const BACKSPACE_KEY = builtIn('backspace')
 // The terminal's key row above the live input: the keys people reach for, then ⋯ for the rest.
 export function MobileSessionAccessoryKeys({
   controller,
+  phoneRows,
+  moreKeysOpen,
   onMoreKeys
 }: {
   controller: MobileSessionController
+  /** The phone's two full-size rows; null keeps the one scrolling row of wider windows. */
+  phoneRows: PhoneTerminalKeyRowsPlan | null
+  moreKeysOpen: boolean
   onMoreKeys: () => void
 }) {
   const styles = useThemedStyles(terminalDockStylesSheet)
@@ -60,16 +50,13 @@ export function MobileSessionAccessoryKeys({
     canPaste,
     canSend,
     handleAccessoryKey,
-    stopAccessoryRepeat,
     cancelAccessoryRepeat,
-    prepareAccessoryPress,
     handlePaste,
     dockKeys,
     activeSessionTab,
     terminals,
     smartRailEnabled
   } = controller
-  const accessoryPresses = useRef(new Map<string, PreparedPress>())
   const scrollRef = useRef<ScrollViewInstance>(null)
   const latestSmartKeys = useMemo(
     () =>
@@ -85,89 +72,28 @@ export function MobileSessionAccessoryKeys({
   const keepsKeyboard = useKeyboardPersistingTaps('always')
   // An unmounting Pressable never fires onPressOut, so a held key would outlive its row.
   useEffect(() => cancelAccessoryRepeat, [cancelAccessoryRepeat])
+  const presses = useTerminalDockKeyPresses(controller, touch)
+  const { sendKeyLabel, sendSmartKey, builtInPressProps } = presses
+  if (phoneRows) {
+    return (
+      <MobileSessionPhoneKeyRows
+        containerRef={keepsKeyboard}
+        controller={controller}
+        plan={phoneRows}
+        touch={touch}
+        scrollRef={scrollRef}
+        smartKeys={smartKeys}
+        moreKeysOpen={moreKeysOpen}
+        onMoreKeys={onMoreKeys}
+        presses={presses}
+      />
+    )
+  }
   const keyStyle = ({ pressed }: { pressed: boolean }) => [
     styles.key,
     pressed && styles.keyPressed,
     !canSend && styles.disabled
   ]
-  const sendKeyLabel = (label: string) =>
-    t('session.accessoryKeys.sendKey', 'Send {{label}}', { label })
-  // Held Shift, Ctrl or Alt turn a key into its combo and are used up when it sends; keys that take none send as they are.
-  const prepareBuiltInPress = (key: TerminalAccessoryKey): PreparedPress => {
-    const chord = dockKeys.chordInput(key.id)
-    const press = prepareAccessoryPress(chord ?? createTerminalLiveAccessoryInput(key))
-    const takeChord = () => {
-      if (chord) {
-        dockKeys.takeModifiers()
-      }
-    }
-    return {
-      tap: () => {
-        takeChord()
-        return press.tap()
-      },
-      hold: (firstRepeatDelayMs) => {
-        takeChord()
-        press.hold(firstRepeatDelayMs)
-      }
-    }
-  }
-  // Later writes belong to the same press, so a scroll after release mustn't drop them; a tab switch does.
-  const sendSmartKey = (key: AgentSmartKey) => {
-    const handle = controller.activeHandleRef.current
-    void (async () => {
-      for (const [index, bytes] of key.writes.entries()) {
-        if (index > 0) {
-          await new Promise((resolve) => setTimeout(resolve, AGENT_SMART_KEY_STEP_MS))
-        }
-        if (controller.activeHandleRef.current !== handle) {
-          return
-        }
-        if (!(await prepareAccessoryPress({ bytes }).tap())) {
-          return
-        }
-      }
-    })()
-  }
-  // A key fires on release; ⌫ and the arrows repeat while held.
-  const builtInPressProps = (key: TerminalAccessoryKey) => ({
-    disabled: !canSend,
-    onPressIn: (event: GestureResponderEvent) => {
-      touch.arm(key.id)
-      if (!key.repeatable) {
-        return
-      }
-      const prepared = prepareBuiltInPress(key)
-      accessoryPresses.current.set(key.id, prepared)
-      if (event.type === 'keydown') {
-        prepared.hold(TERMINAL_ACCESSORY_REPEAT_DELAY_MS)
-      }
-    },
-    onPressOut: () => {
-      if (key.repeatable) {
-        stopAccessoryRepeat()
-      }
-    },
-    onPress: (event: GestureResponderEvent) => {
-      // Accessibility clicks have no touch-down to prepare a sender.
-      const prepared =
-        (key.repeatable && !isAccessibilityClick(event) && accessoryPresses.current.get(key.id)) ||
-        prepareBuiltInPress(key)
-      accessoryPresses.current.delete(key.id)
-      touch.fire(key.id, event, () => void prepared.tap())
-    },
-    onLongPress: key.repeatable
-      ? () => {
-          if (touch.stillArmed(key.id)) {
-            accessoryPresses.current.get(key.id)?.hold()
-          }
-        }
-      : undefined,
-    delayLongPress: TERMINAL_ACCESSORY_REPEAT_DELAY_MS,
-    // A web <button> clicks on Enter keydown as well, which would send a held key twice.
-    accessibilityRole: key.repeatable ? undefined : ('button' as const),
-    accessibilityLabel: terminalAccessoryKeyAccessibilityLabel(key, t) ?? sendKeyLabel(key.label)
-  })
   const builtInKey = (key: TerminalAccessoryKey) => (
     <Pressable
       key={key.id}
@@ -283,6 +209,7 @@ export function MobileSessionAccessoryKeys({
         onPress={onMoreKeys}
         accessibilityRole="button"
         accessibilityLabel={t('session.accessoryKeys.moreKeys', 'More keys and actions')}
+        accessibilityState={{ expanded: moreKeysOpen }}
       >
         <Ellipsis size={16} color={colors.textPrimary} strokeWidth={2.2} />
       </Pressable>

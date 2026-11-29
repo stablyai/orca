@@ -167,7 +167,7 @@ export function TerminalMoreKeysSheet({
       }}
       dragContentToDismiss
     >
-      <SheetHeader title={t('session.terminalMoreKeys.title', 'More keys')} />
+      <SheetHeader title={t('session.terminalMoreKeys.title', 'More keys')} onClose={onClose} />
       <View style={styles.sheetContent}>
         <ListGroup separatorInset={LIST_LEADING_INSET}>
           {canPaste ? (

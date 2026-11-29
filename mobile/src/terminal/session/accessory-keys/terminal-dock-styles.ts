@@ -1,6 +1,7 @@
 import { StyleSheet } from 'react-native'
 import { feedback, radii, spacing, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
+import { PHONE_KEY_LABEL_PADDING, PHONE_KEY_SIZE, PHONE_ROW_GAP } from './phone-terminal-key-rows'
 
 const KEY_HEIGHT = 32
 const KEY_ROW_HEIGHT = 46
@@ -65,6 +66,37 @@ export const terminalDockStylesSheet = themedStyleSheet((colors) => ({
   keyScroll: {
     flex: 1,
     minWidth: 0
+  },
+  // The phone's rows: full-size keys whose touch box is the key itself, so no two overlap.
+  phoneKeys: {
+    gap: PHONE_ROW_GAP,
+    paddingTop: spacing.xs,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderSubtle,
+    backgroundColor: colors.bgPanel
+  },
+  phoneKeyStrip: {
+    height: KEY_ROW_HEIGHT,
+    flexGrow: 0,
+    paddingHorizontal: spacing.sm
+  },
+  phoneKeyRow: {
+    flexDirection: 'row'
+  },
+  phoneKey: {
+    height: PHONE_KEY_SIZE,
+    flexGrow: 1,
+    flexBasis: 0,
+    paddingHorizontal: PHONE_KEY_LABEL_PADDING,
+    borderRadius: KEY_RADIUS,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.bgRaised
+  },
+  // Enter is the row's widest key and filled, so it reads as the submit.
+  phoneEnterKey: {
+    flexGrow: 1.3,
+    backgroundColor: colors.surfaceBright
   },
   keyScrollContent: {
     alignItems: 'center',

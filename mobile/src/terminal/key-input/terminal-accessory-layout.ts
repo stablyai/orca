@@ -6,7 +6,7 @@ import { TERMINAL_ACCESSORY_KEY_DEFINITIONS as TERMINAL_ACCESSORY_KEYS } from '.
 
 export const TERMINAL_ACCESSORY_LAYOUT_STORAGE_KEY = 'orca:terminal-accessory-layout'
 
-/** Built-in keys the phone's key row always shows, so ⋯ and its Settings list leave them out. */
+/** Built-in keys the one-row key layout always shows, so ⋯ and its Settings list leave them out. */
 export const TERMINAL_RAIL_KEY_IDS: ReadonlySet<string> = new Set([
   'escape',
   'tab',
