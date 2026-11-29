@@ -139,7 +139,9 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
 
   protected override notePtyEndedOnItsOwn(pty: RuntimePtyWorktreeRecord): void {
     super.notePtyEndedOnItsOwn(pty)
-    this.paneStarter().noteEndedOnItsOwn(pty.ptyId)
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      this.paneStarter().noteEndedOnItsOwn(pty.ptyId)
+    }
   }
 
   /** The live start facts main lays over each published pane. */

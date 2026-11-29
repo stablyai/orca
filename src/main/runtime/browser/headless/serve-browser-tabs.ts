@@ -344,7 +344,9 @@ export class ServeBrowserTabs {
       session: WorkspaceSessionState
     ) => WorkspaceSessionState | null
   ): boolean {
-    const session = this.deps.windowless() ? this.deps.session(worktreeId) : null
+    // Switch point: switch-off writes only when an offscreen backend runs, never on windowless desktop or orcad.
+    const canWrite = ORCA_LAYOUT_OWNER_IS_MAIN ? this.deps.windowless() : this.deps.backend()
+    const session = canWrite ? this.deps.session(worktreeId) : null
     const next = session ? change(this.deps.hostId(worktreeId), session) : null
     if (!next) {
       return false

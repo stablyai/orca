@@ -11,6 +11,7 @@ import {
 } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import { preserveSidebarWorktreePosition } from './sleep-worktree-sidebar-position'
 import { markWorktreeTabsForActivationSpawn } from '@/store/slices/tabs/worktree-terminal-tab-respawn'
+import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import { toastWorkspaceSleepOutcome } from './sleep-worktree-flow'
 import type { HostTerminalStop } from '@/store/terminals/terminal-actions'
 import type { WorkspaceSleepNotice } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
@@ -100,13 +101,18 @@ export function followWorkspaceSleep(
     const state = useAppStore.getState()
     const reopened = state.activeWorktreeId === worktreeId
     if (notice.slept && reopened) {
-      // Reopened before the sleep committed: its activation saw terminals still listed, so remount now, as a wake does.
-      useAppStore.setState((current) =>
-        markWorktreeTabsForActivationSpawn(current, worktreeId, {
-          isWakeable: () => true,
+      // Reopened before the sleep committed: its activation saw terminals still listed, so remount dead tabs now.
+      useAppStore.setState((current) => {
+        const isWakeable = (tab: { id: string }): boolean =>
+          !tabHasLivePty(current.ptyIdsByTabId, tab.id)
+        if (!(current.tabsByWorktree[worktreeId] ?? []).some(isWakeable)) {
+          return current
+        }
+        return markWorktreeTabsForActivationSpawn(current, worktreeId, {
+          isWakeable,
           bumpGeneration: true
         })
-      )
+      })
     }
     // A failed sleep leaves the workspace awake and retryable; one the user reopened is theirs.
     if (!notice.slept || reopened) {
