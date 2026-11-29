@@ -17,7 +17,13 @@ import {
 /** A strip failure and the retry of the request that failed; no retry when none applies.
  *  `attempt` names the attempt that failed, the same across its Retries, so focus that left with
  *  one of its lines goes only to that attempt's next line. */
-export type WorkerDockFailure = { message: string; retry?: () => void; attempt?: object }
+export type WorkerDockFailure = {
+  message: string
+  retry?: () => void
+  attempt?: WorkerDockAttempt
+}
+/** One owner request and its Retries: the function that runs it, compared only by identity. */
+export type WorkerDockAttempt = () => void
 const NO_PENDING: ReadonlySet<string> = new Set()
 const message = (value: unknown) => (value instanceof Error ? value.message : String(value))
 /** A failure no Retry can change, such as a Stop for a worker that has already settled. */
@@ -43,7 +49,7 @@ export function useWorkerDockOwnerActions(
   )
   const [failedAttempt, setFailedAttempt] = useState<{
     failure: object
-    attempt: object
+    attempt: WorkerDockAttempt
     retry?: () => void
   } | null>(null)
   const failure = useMemo<WorkerDockFailure | null>(

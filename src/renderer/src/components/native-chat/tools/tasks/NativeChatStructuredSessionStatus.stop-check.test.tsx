@@ -552,8 +552,10 @@ async function twoAttemptsHeldOpen() {
     if (stopCalls().length === 1) {
       return Promise.reject(new Error('Connection dropped'))
     }
+    const dispatch =
+      params && typeof params === 'object' && 'dispatch' in params ? String(params.dispatch) : ''
     return new Promise((_resolve, fail) => {
-      held.set((params as { dispatch: string }).dispatch, fail)
+      held.set(dispatch, fail)
     })
   })
   renderDock()
@@ -598,29 +600,17 @@ it("leaves focus on the toggle after a Dismiss, even when another dispatch's Ret
 })
 
 it('leaves no window release listener when the row unmounts during a held pointer press', () => {
-  const live = new Set<EventListenerOrEventListenerObject>()
-  const add = vi.spyOn(window, 'addEventListener').mockImplementation(function (
-    this: Window,
-    type: string,
-    listener: EventListenerOrEventListenerObject | null,
-    options?: boolean | AddEventListenerOptions
-  ) {
-    if ((type === 'pointerup' || type === 'pointercancel') && listener) {
-      live.add(listener)
+  // Call-through spies: the window keeps its own listener store, so only the calls are counted.
+  const add = vi.spyOn(window, 'addEventListener')
+  const remove = vi.spyOn(window, 'removeEventListener')
+  const releaseListeners = (calls: readonly (readonly unknown[])[]) =>
+    calls.filter(([type]) => type === 'pointerup' || type === 'pointercancel').map(([, fn]) => fn)
+  const live = {
+    get size() {
+      const removed = releaseListeners(remove.mock.calls)
+      return releaseListeners(add.mock.calls).filter((fn) => !removed.includes(fn)).length
     }
-    EventTarget.prototype.addEventListener.call(this, type, listener, options)
-  })
-  const remove = vi.spyOn(window, 'removeEventListener').mockImplementation(function (
-    this: Window,
-    type: string,
-    listener: EventListenerOrEventListenerObject | null,
-    options?: boolean | EventListenerOptions
-  ) {
-    if ((type === 'pointerup' || type === 'pointercancel') && listener) {
-      live.delete(listener)
-    }
-    EventTarget.prototype.removeEventListener.call(this, type, listener, options)
-  })
+  }
   try {
     renderDock()
     fireEvent.pointerDown(screen.getByRole('button', { name: STOP }), { button: 0, pointerId: 1 })

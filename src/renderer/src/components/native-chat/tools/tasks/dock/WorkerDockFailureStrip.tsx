@@ -1,21 +1,25 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
-import type { WorkerDockFailure } from './use-worker-dock-owner-actions'
+import type { WorkerDockAttempt, WorkerDockFailure } from './use-worker-dock-owner-actions'
 
 /** Carries focus from a failure line that leaves with it to the next line of the same attempt.
  *  `park` moves focus to the dock toggle and, given the leaving line's attempt, holds it for that
  *  attempt's next line; `claim` is true only for that attempt, and only if focus has stayed exactly
  *  there since; `release` ends the handoff, for an attempt that finished with no next line. */
 export type WorkerDockFailureFocusHandoff = {
-  park: (toggle: HTMLElement | null | undefined, attempt?: object) => void
-  claim: (attempt: object | undefined) => boolean
+  park: (toggle: HTMLElement | null | undefined, attempt?: WorkerDockAttempt) => void
+  claim: (attempt: WorkerDockAttempt | undefined) => boolean
   release: () => void
 }
 
 /** A handoff that lives as long as its owner, for the owner to pass to each line it mounts. */
 export function useWorkerDockFailureFocusHandoff(): WorkerDockFailureFocusHandoff {
-  const parked = useRef<{ at: HTMLElement | null; attempt: object; stop: () => void } | null>(null)
+  const parked = useRef<{
+    at: HTMLElement | null
+    attempt: WorkerDockAttempt
+    stop: () => void
+  } | null>(null)
   const [handoff] = useState<WorkerDockFailureFocusHandoff>(() => {
     const release = () => {
       parked.current?.stop()
