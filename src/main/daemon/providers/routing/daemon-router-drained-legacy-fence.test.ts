@@ -1,0 +1,77 @@
+import { describe, expect, it, vi } from 'vitest'
+import {
+  CLEAN_DISCONNECT_PROTOCOL_VERSION,
+  PROTOCOL_VERSION
+} from '../../protocol/daemon-protocol-version'
+import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
+import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-runtime-state'
+import { DaemonPtyRouter } from './daemon-pty-router'
+
+function fakeAdapter(protocolVersion: number, overrides: Record<string, unknown> = {}) {
+  const adapter = {
+    protocolVersion,
+    spawn: vi.fn(async () => ({ id: 'restored', exitedBeforeSpawnReply: false })),
+    probePtyLiveness: vi.fn(async () => false),
+    listProcesses: vi.fn(async () => []),
+    listSessionsAndRelays: vi.fn(async () => ({ sessions: [], liveRelays: 0 })),
+    hasRetiredForIdle: vi.fn(() => false),
+    requestIdleRetirement: vi.fn(async (): Promise<DaemonIdleRetirementResult> => ({
+      state: 'busy',
+      liveSessions: 1
+    })),
+    releaseIdleRetirementFence: vi.fn(),
+    disconnectOnly: vi.fn(async () => {}),
+    dispose: vi.fn(),
+    onData: vi.fn(() => () => {}),
+    onBackgroundStreamEvent: vi.fn(() => () => {}),
+    onWriteUnavailable: vi.fn(() => () => {}),
+    onReplay: vi.fn(() => () => {}),
+    onExit: vi.fn(() => () => {}),
+    onDisconnected: vi.fn(() => () => {}),
+    getLastAuthenticatedDaemonIdentity: vi.fn(() => null),
+    ...overrides
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implementing the adapter surface the router's spawn and retirement paths read.
+  return adapter as unknown as DaemonPtyAdapter & typeof adapter
+}
+
+describe('a reattach during a legacy daemon retirement decision', () => {
+  it('waits for the decision and lands on the current daemon instead of probing the closing one', async () => {
+    const decision = Promise.withResolvers<DaemonIdleRetirementResult>()
+    let deciding = false
+    let retired = false
+    // While it decides, the old daemon refuses new work, so a probe of it fails.
+    const closing = async (): Promise<never> => {
+      throw new Error('Terminal daemon is decommissioning')
+    }
+    const current = fakeAdapter(PROTOCOL_VERSION)
+    const legacy = fakeAdapter(CLEAN_DISCONNECT_PROTOCOL_VERSION, {
+      hasRetiredForIdle: vi.fn(() => retired),
+      requestIdleRetirement: vi.fn(() => {
+        deciding = true
+        return decision.promise
+      }),
+      probePtyLiveness: vi.fn((): Promise<boolean> => (deciding ? closing() : Promise.resolve(false))),
+      listProcesses: vi.fn((): Promise<never[]> => (deciding ? closing() : Promise.resolve([])))
+    })
+    const router = new DaemonPtyRouter({ current, legacy: [legacy] })
+    await router.discoverLegacySessions()
+    await vi.waitFor(() => expect(legacy.requestIdleRetirement).toHaveBeenCalledTimes(1))
+
+    let settled = false
+    const reattach = router
+      .spawn({ sessionId: 'restored', cwd: '/tmp', cols: 80, rows: 24 })
+      .finally(() => (settled = true))
+    await Promise.resolve()
+    expect(settled).toBe(false)
+    expect(current.spawn).not.toHaveBeenCalled()
+
+    retired = true
+    decision.resolve({ state: 'retiring' })
+    await expect(reattach).resolves.toMatchObject({ id: 'restored' })
+    expect(current.spawn).toHaveBeenCalledTimes(1)
+    expect(legacy.probePtyLiveness).not.toHaveBeenCalledWith('restored')
+    expect(router.getLegacyAdapters()).toEqual([])
+    router.dispose()
+  })
+})

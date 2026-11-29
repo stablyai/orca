@@ -94,12 +94,13 @@ export class DaemonPtyRouter implements IPtyProvider {
     // Retirement census must account for spawns that have not published their sessions yet.
     this.retirement.spawnInFlight++
     try {
+      const legacy = await this.drainedLegacy.legacyForSpawn(opts.sessionId)
       if (opts.attachOnly && opts.sessionId) {
         return await this.ownerResolver.spawnAttachOnly({ ...opts, sessionId: opts.sessionId })
       }
       const adapter =
         (opts.sessionId ? this.sessionAdapters.get(opts.sessionId) : undefined) ??
-        (await findLegacySessionOwner(opts, this.current, this.legacy, this.legacyExitProof))
+        (await findLegacySessionOwner(opts, this.current, legacy, this.legacyExitProof))
       const target = await routeSpawnOrHold(opts, adapter, this.current, this.ownerResolver)
       const result = await target.spawn(opts)
       if (!result.exitedBeforeSpawnReply) {
@@ -108,9 +109,8 @@ export class DaemonPtyRouter implements IPtyProvider {
       return result
     } finally {
       this.retirement.spawnInFlight--
-      if (this.retirement.spawnInFlight === 0) {
-        this.drainedLegacy.noteSpawnsDrained()
-      }
+      // A no-op while other spawns are still in flight.
+      this.drainedLegacy.noteSpawnsDrained()
     }
   }
 
