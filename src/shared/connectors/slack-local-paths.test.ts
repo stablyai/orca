@@ -189,11 +189,6 @@ describe('redactLocalPaths', () => {
     expect(redactLocalPaths('[remote]( https://example.com/(draft))local')).toBe(
       '[remote]( https://example.com/(draft))local'
     )
-    expect(
-      redactLocalPaths(
-        '[remote]( https://example.com/draft\\)/Users/ada/r.html)[local](/Users/ada/report.html)'
-      )
-    ).toBe('[remote]( https://example.com/draft\\)/Users/ada/r.html)local')
   })
 
   it.each([
@@ -312,32 +307,34 @@ describe('redactLocalPaths', () => {
 
   it.each([
     [
+      '[remote]( https://example.com/draft\\)/Users/ada/r.html)[local](/Users/ada/report.html)',
+      '[remote]( https://example.com/draft\\)r.html)local'
+    ],
+    [
       '[remote](https://x.dev/(draft\\"v1)/Users/ada/r.html)[local](/tmp/private/r.md)',
-      '[remote](https://x.dev/(draft\\"v1)/Users/ada/r.html)local'
-    ],
-    [
-      '![remote](https://x.dev/(draft\\"v1)/Users/ada/r.png)[local](/tmp/private/r.md)',
-      '![remote](https://x.dev/(draft\\"v1)/Users/ada/r.png)local'
-    ],
-    [
-      '[remote](https://x.dev/(draft\\`v1)/Users/ada/r.html)[local](/tmp/private/r.md)',
-      '[remote](https://x.dev/(draft\\`v1)/Users/ada/r.html)local'
+      '[remote](https://x.dev/(draft\\"v1)r.html)local'
     ],
     [
       '![remote](https://x.dev/(draft\\`v1)/Users/ada/r.png)[local](/tmp/private/r.md)',
-      '![remote](https://x.dev/(draft\\`v1)/Users/ada/r.png)local'
+      '![remote](https://x.dev/(draft\\`v1)r.png)local'
     ],
     [
       '[remote](https://x.dev/(draft\\<v1)/Users/ada/r.html)[local](/tmp/private/r.md)',
-      '[remote](https://x.dev/(draft\\<v1)/Users/ada/r.html)local'
+      '[remote](https://x.dev/(draft\\<v1)r.html)local'
     ],
-    [
-      '![remote](https://x.dev/(draft\\<v1)/Users/ada/r.png)[local](/tmp/private/r.md)',
-      '![remote](https://x.dev/(draft\\<v1)/Users/ada/r.png)local'
-    ]
-  ])('preserves escaped punctuation in complete remote destinations %#', (input, expected) => {
-    expect(redactLocalPaths(input)).toBe(expected)
-  })
+    ['a](https://e.dev/a)/Users/ada/c', 'a](https://e.dev/a)c'],
+    ["'https://e.dev/a','/Users/ada/b.md'", "'https://e.dev/a','b.md'"],
+    ['https://e.dev/a"/Users/ada/b.md"', 'https://e.dev/a"b.md"'],
+    [String.raw`https://x.dev/(C:\Users\ada\S.md`, 'https://x.dev/(S.md'],
+    [String.raw`https://x.dev/C:\Users\ada\S.md`, 'https://x.dev/S.md'],
+    [String.raw`src/C:\Users\ada\x.md`, 'src/x.md']
+  ])(
+    'ends a URL at a character no URL holds or a bracket it did not open %#',
+    (input, expected) => {
+      expect(redactLocalPaths(input)).toBe(expected)
+      expect(redactLocalPaths(expected)).toBe(expected)
+    }
+  )
 
   it('finds later valid references after a rejected title without changing their destinations', () => {
     expect(
@@ -481,8 +478,6 @@ describe('redactLocalPaths', () => {
   })
 
   it.each([
-    // A `](` with no label before it is prose, so the URL runs on as written.
-    'a](https://e.dev/a)/Users/ada/c',
     // Remote destinations and URLs keep their queries, even ones that look like local paths.
     '[x](https://e.dev/a?p=/Users/ada/b.md)',
     'https://e.dev/a?p=/Users/ada/b.md',
@@ -492,11 +487,11 @@ describe('redactLocalPaths', () => {
   })
 
   it.each([
-    [String.raw`x \](https://e.dev/a)[r](/tmp/b.md)`, String.raw`x \](https://e.dev/a)[r](b.md)`],
-    ['![](\nhttps://e.dev/x]![](~/h.md)', '![](\nhttps://e.dev/x]![](h.md)'],
+    [String.raw`x \](https://e.dev/a)[r](/tmp/b.md)`, String.raw`x \](https://e.dev/a)r`],
+    ['![](\nhttps://e.dev/x]![](~/h.md)', '![](\nhttps://e.dev/x]h.md'],
     ['[a](https://x.dev/p[b](/tmp/c.md))', '[a](https://x.dev/p[b](c.md))'],
     ['https://e.dev/x[r](/tmp/a.md)', 'https://e.dev/x[r](a.md)'],
-    ['[a\n\nb](https://e.dev/a)[r](/tmp/b.md)', '[a\n\nb](https://e.dev/a)[r](b.md)'],
+    ['[a\n\nb](https://e.dev/a)[r](/tmp/b.md)', '[a\n\nb](https://e.dev/a)r'],
     ['<x /tmp/q/g.md>', '<x g.md>']
   ])(
     'reads a local reference that starts inside a remote URL or Slack target %#',
@@ -523,6 +518,105 @@ describe('redactLocalPaths', () => {
   ])('keeps a Windows profile name with spaces out of the result %#', (input, expected) => {
     expect(redactLocalPaths(input)).toBe(expected)
     expect(redactLocalPaths(expected)).toBe(expected)
+  })
+
+  it.each([
+    ['[a] text [b](/Users/ada/c.md) and /Users/ada/m.md', '[a] text b and m.md'],
+    ['[see [a](https://x.dev/a) and](/tmp/b.md)', 'see [a](https://x.dev/a) and'],
+    ['[a](https://x.dev/a [b](/Users/ada/c.md))', '[a](https://x.dev/a b)'],
+    ['[docs](https://x.dev/a) [notes] (/Users/ada/n.md)', '[docs](https://x.dev/a) [notes] (n.md)'],
+    ['[x]: /Users/ada/ref.md', '[x]: ref.md'],
+    ['[![shot](/Users/ada/s.png)](https://x.dev/r)', '[shot](https://x.dev/r)']
+  ])('shortens every private path whatever brackets pair with it %#', (input, expected) => {
+    expect(redactLocalPaths(input)).toBe(expected)
+    expect(redactLocalPaths(expected)).toBe(expected)
+  })
+
+  it.each([
+    [
+      '[a](https://x.dev/r?u=/Users/ada/x.md "at /Users/ada/y.md")',
+      '[a](https://x.dev/r?u=/Users/ada/x.md "at y.md")'
+    ],
+    ['[a](https://x.dev/go?to=[b](/Users/ada/c.md))', '[a](https://x.dev/go?to=[b](c.md))'],
+    [
+      '[![badge](https://img.dev/b.svg)](https://x.dev/Users/ada) /Users/ada/a.md',
+      '[![badge](https://img.dev/b.svg)](https://x.dev/Users/ada) a.md'
+    ],
+    ['https://x.dev/wiki/Foo_(bar) /Users/ada/a.md', 'https://x.dev/wiki/Foo_(bar) a.md'],
+    ['HTTPS://X.DEV/Users/ada/a.md /tmp/b.md', 'HTTPS://X.DEV/Users/ada/a.md b.md']
+  ])('keeps an http(s) URL byte for byte and reads what follows it %#', (input, expected) => {
+    expect(redactLocalPaths(input)).toBe(expected)
+    expect(redactLocalPaths(expected)).toBe(expected)
+  })
+
+  it.each([
+    [String.raw`[r](C:\Users\ada\(draft)\r.md)`, 'r'],
+    [String.raw`![](C:\Users\ada\shots (1)\a.png) next`, 'a.png next'],
+    [String.raw`[r](C:\Users\Ada Lovelace\(x)\r.md) next`, 'r next'],
+    ['[r](file:///C:/Users/ada/(draft)/r.md)', 'r'],
+    [String.raw`[r](C:\Users\ada\proj\) tail`, 'r tail'],
+    [String.raw`see (C:\Users\ada\a.md) and (C:\Users\ada\b (1).md)`, 'see (a.md) and (b (1).md)']
+  ])('reads a Windows target with parentheses whole %#', (input, expected) => {
+    expect(redactLocalPaths(input)).toBe(expected)
+    expect(redactLocalPaths(expected)).toBe(expected)
+  })
+
+  it.each([
+    [String.raw`[a](https://x.dev/(b](C:\Users\ada\c.md))`, '[a](https://x.dev/(b](c.md))'],
+    [String.raw`[a](https://x.dev/[b](C:\Users\ada\c.md))`, '[a](https://x.dev/[b](c.md))'],
+    [
+      String.raw`notes for Ada Lovelace: C:\Users\Ada Lovelace\r.md`,
+      'notes for Ada Lovelace: r.md'
+    ],
+    [String.raw`Ada Lovelace C:\Users\Ada Lovelace\Desktop\r.md`, 'Ada Lovelace r.md'],
+    [String.raw`[C:\Users\Ada Lovelace\r.md](https://x.dev)`, '[r.md](https://x.dev)'],
+    // Up to three words that lead on to a separator are read as the profile's name.
+    [String.raw`C:\Users\ada said a\b`, 'b']
+  ])(
+    'stops a URL at the next reference and keeps prose before a Windows profile %#',
+    (input, expected) => {
+      expect(redactLocalPaths(input)).toBe(expected)
+      expect(redactLocalPaths(expected)).toBe(expected)
+    }
+  )
+
+  it.each([
+    '<a title="a > b" href="/Users/ada/x.ts">',
+    '<a href="/Users/ada/x|y.ts">x</a>',
+    String.raw`<a href="C:\Users\ada\a.html">`,
+    '<A HREF="/Users/ada/x.ts">'
+  ])('keeps a known element tag whole with quoted > or | %#', (input) => {
+    expect(redactLocalPaths(input)).toBe(input)
+  })
+
+  it.each([
+    [String.raw`<x C:\Users\ada\notes.md>`, '<x notes.md>'],
+    [String.raw`<b C:\Users\ada\notes.md>`, '<b notes.md>'],
+    [String.raw`<img src=C:\Users\ada\a.png>`, '<img src=a.png>'],
+    ['<note path="/Users/ada/a.md">', '<note path="a.md">'],
+    ['<my-widget data="/Users/ada/x">', '<my-widget data="x">'],
+    ['<see /Users/ada/a.md>', '<see a.md>'],
+    ['<@U123> <#C1|general> <!here> /tmp/x.md', '<@U123> <#C1|general> <!here> x.md']
+  ])('reads other angle-bracket text as prose %#', (input, expected) => {
+    expect(redactLocalPaths(input)).toBe(expected)
+    expect(redactLocalPaths(expected)).toBe(expected)
+  })
+
+  it.each([
+    ['prose', 'Ordinary words (with notes) and [brackets] here. '.repeat(4000)],
+    ['open brackets', '['.repeat(200_000)],
+    ['open parentheses in a URL', `https://x.dev/${'('.repeat(200_000)}`],
+    ['empty references', '[a]('.repeat(50_000)],
+    ['unclosed local targets', `[x](/tmp/${'a'.repeat(5000)} `.repeat(40)],
+    ['unclosed attributes', '<a x="'.repeat(30_000)],
+    ['unknown tags', '<zz '.repeat(50_000)],
+    ['Slack-shaped roots', '</tmp/'.repeat(30_000)],
+    ['URL starts', 'https://'.repeat(25_000)],
+    ['spaced profiles', String.raw`C:\Users\a b c d `.repeat(12_000)]
+  ])('reads long or unbalanced text (%s) in one pass, stably', (_name, text) => {
+    const once = redactLocalPaths(text)
+    expect(redactLocalPaths(once)).toBe(once)
+    expect(once.length).toBeLessThanOrEqual(text.length)
   })
 
   it('cuts a bare path at a space, leaving a fragment without the user or root', () => {

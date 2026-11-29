@@ -203,6 +203,31 @@ it('uploads eligible pages with their original bytes and distinct title-based na
   expect(inline).toEqual([])
 })
 
+it('uploads a page whose tag attributes quote > or | around a private path', async () => {
+  const { send, uploads, bytes, inline } = slackThread()
+  const page = html(
+    'Build notes',
+    `<a title="Build > notes | v1" href="${PRIVATE_PATH}">Source</a><img alt='a|b' src="${PRIVATE_PATH}">`
+  )
+
+  await send(fence(page))
+
+  expect(uploads).toEqual([{ name: 'build-notes.html', size: Buffer.byteLength(page) }])
+  expect(bytes).toEqual([Buffer.from(page)])
+  expect(inline).toEqual([])
+})
+
+it('sends a page inline and shortened when a path sits outside a known tag', async () => {
+  const { send, uploads, inline, formatted } = slackThread()
+  const page = (path: string) => html('Build notes', `<note path="${path}">Source</note>`)
+
+  await send(fence(page(PRIVATE_PATH)))
+
+  expect(uploads).toEqual([])
+  expect(inline).toMatchObject([{ text: fence(page(PRIVATE_PATH)) }])
+  expect(formatted).toMatchObject([{ text: fence(page('file.ts')) }])
+})
+
 it('uses the original inline reply after a staging failure', async () => {
   const { send, uploads, posts, inline } = slackThread({ failure: 'stage' })
   const text = fence(html('Build notes', '<p>All checks passed.</p>'))
