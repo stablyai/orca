@@ -40,11 +40,14 @@ export function taskExternalOpenLabel(item: TaskItem, t: Translate = translate):
   if (item.provider === 'jira') {
     return t('tasks.itemComments.openInJira', 'Open in Jira')
   }
+  if (item.provider === 'gitea') {
+    return t('tasks.itemComments.openInGitea', 'Open in Gitea')
+  }
   return t('tasks.itemComments.openInLinear', 'Open in Linear')
 }
 
 export function taskStatusActionLabel(item: TaskItem, t: Translate = translate): string {
-  if (item.provider === 'github') {
+  if (item.provider === 'github' || item.provider === 'gitea') {
     const reopen = item.source.state === 'closed'
     if (item.source.type === 'pr') {
       return reopen

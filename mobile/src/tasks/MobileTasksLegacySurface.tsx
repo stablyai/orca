@@ -97,6 +97,7 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
     taskUiReady,
     tasksView,
     toggleGitHubStatus,
+    toggleGiteaStatus,
     toggleGitLabStatus
   } = model
   return (
@@ -366,6 +367,10 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
             if (pendingHostedStateChange.source === 'task') {
               if (pendingHostedStateChange.item.provider === 'gitlab') {
                 void toggleGitLabStatus(pendingHostedStateChange.item)
+                return
+              }
+              if (pendingHostedStateChange.item.provider === 'gitea') {
+                void toggleGiteaStatus(pendingHostedStateChange.item)
                 return
               }
               void toggleGitHubStatus(pendingHostedStateChange.item)

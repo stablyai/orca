@@ -79,6 +79,20 @@ export function mobileTasksItemMenuActions(
       onPress: () => setMergeMethodTaskItem(actionItem)
     })
   }
+  if (actionItem.provider === 'gitea' && actionItem.source.state !== 'merged') {
+    const closing = actionItem.source.state !== 'closed'
+    actions.push({
+      label: taskStatusActionLabel(actionItem),
+      icon: closing ? X : RefreshCw,
+      disabled: mutatingStatus,
+      onPress: () =>
+        setPendingHostedStateChange({
+          source: 'task',
+          item: actionItem,
+          nextState: closing ? 'closed' : 'open'
+        })
+    })
+  }
   if (actionItem.provider === 'linear') {
     actions.push({
       label: t('tasks.itemActions.changeStatus', 'Change status'),
