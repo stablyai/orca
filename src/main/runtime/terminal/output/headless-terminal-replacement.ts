@@ -11,7 +11,9 @@ export class HeadlessTerminalReplacement {
     private readonly providerSnapshotPreferredPtys: Set<string>,
     private readonly providerBuffers: ProviderTerminalBuffers,
     private readonly terminalCwds: TerminalCwdTracker,
-    private readonly getLifecycleGeneration: (ptyId: string) => number
+    private readonly getLifecycleGeneration: (ptyId: string) => number,
+    /** A rebuild changed the model, which no output announces to its readers. */
+    private readonly screenSeeded: (ptyId: string) => void
   ) {}
 
   /** The old model ran under the wrong path rules; rebuild it from the provider's own snapshot. */
@@ -47,6 +49,7 @@ export class HeadlessTerminalReplacement {
             if (!landed) {
               // The provider gave nothing, so trust the live model.
               this.providerSnapshotPreferredPtys.delete(ptyId)
+              this.screenSeeded(ptyId)
             } else {
               // Live bytes moved this model on, so the late image is stale; capture once more.
               this.replace(ptyId, false)
@@ -81,9 +84,12 @@ export class HeadlessTerminalReplacement {
         // Best-effort: live bytes already chain behind this replacement state.
       })
       .finally(() => {
-        // A failed seed leaves a partial model even when the provider answered on time.
-        if (trustLiveModel && this.models.live.get(ptyId) === state) {
-          this.providerSnapshotPreferredPtys.delete(ptyId)
+        if (this.models.live.get(ptyId) === state) {
+          // A failed seed leaves a partial model even when the provider answered on time.
+          if (trustLiveModel) {
+            this.providerSnapshotPreferredPtys.delete(ptyId)
+          }
+          this.screenSeeded(ptyId)
         }
       })
   }

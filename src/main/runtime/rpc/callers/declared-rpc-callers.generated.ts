@@ -1492,6 +1492,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'terminal.submitInput': CALLERS_11,
   'terminal.subscribe': CALLERS_9,
   'terminal.subscribeClaudeAgentViews': CALLERS_0,
+  'terminal.subscribeClaudePromptSuggestion': CALLERS_1,
   'terminal.unsubscribe': CALLERS_21,
   'terminal.updateViewport': CALLERS_9,
   'terminal.viewClaudeAgent': CALLERS_11,
@@ -1635,6 +1636,7 @@ export const STREAMING_RPC_METHODS: readonly string[] = [
   'terminal.multiplex',
   'terminal.subscribe',
   'terminal.subscribeClaudeAgentViews',
+  'terminal.subscribeClaudePromptSuggestion',
   'workspaceCleanup.scanStream',
   'workspaceSpace.analyzeStream'
 ]

@@ -13,6 +13,8 @@ type HeadlessTerminalSeedsHost = {
   recordOutput(ptyId: string, data: string): void
   getTrackedTitle(ptyId: string): string | null
   applySeededTitle(ptyId: string, title: string): void
+  /** A restore changed this model, which no output announces to its readers. */
+  screenSeeded(ptyId: string): void
 }
 
 /** Fills a new headless model with the history a daemon or a mounted renderer still holds. */
@@ -109,6 +111,8 @@ export class HeadlessTerminalSeeds {
       } finally {
         if (this.models.live.get(ptyId) === state) {
           this.host.hydration.set(ptyId, 'done')
+          // Seeded or not, the live bytes queued behind it may have drawn what no new output announces.
+          this.host.screenSeeded(ptyId)
         }
       }
     })
@@ -177,5 +181,6 @@ export class HeadlessTerminalSeeds {
         // Seeding is best-effort; live data will continue to populate the
         // emulator even if the snapshot replay fails.
       })
+    this.host.screenSeeded(ptyId)
   }
 }

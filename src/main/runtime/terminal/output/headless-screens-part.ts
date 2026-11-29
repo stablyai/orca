@@ -17,6 +17,7 @@ import type { HeadlessTerminalModels } from './headless-terminal-models'
 import type { HeadlessTerminalReplacement } from './headless-terminal-replacement'
 import type { HeadlessTerminalRetention } from './headless-terminal-retention'
 import type { HeadlessTerminalSeeds } from './headless-terminal-seeds'
+import type { HeadlessScreenSeedSignals } from './headless-screen-seed-signals'
 import type {
   HeadlessTerminalBuffer,
   HeadlessTerminalSnapshots
@@ -52,6 +53,7 @@ export class HeadlessScreensPart implements HeadlessScreens {
   private readonly providerSnapshotPreferredPtys = new Set<string>()
   private readonly headlessHydrationState = new Map<string, 'pending' | 'done'>()
   private readonly headlessSeeds: HeadlessTerminalSeeds
+  private readonly seedSignals: HeadlessScreenSeedSignals
   private readonly headlessSnapshots: HeadlessTerminalSnapshots
   private readonly bufferSelection: TerminalBufferSelection
 
@@ -69,6 +71,7 @@ export class HeadlessScreensPart implements HeadlessScreens {
     this.headlessModels = models.headlessModels
     this.headlessReplacement = models.headlessReplacement
     this.headlessSeeds = models.headlessSeeds
+    this.seedSignals = models.seedSignals
     this.trustDialogStatus = models.trustDialogStatus
     this.headlessLiveOutput = models.headlessLiveOutput
 
@@ -246,6 +249,11 @@ export class HeadlessScreensPart implements HeadlessScreens {
   }
 
   /** An adopted daemon session's kept history; without it a phone would see an empty terminal. */
+  /** Hears each restore that changes this PTY's screen model, which no output announces. */
+  subscribeToScreenSeeded(ptyId: string, listener: () => void): () => void {
+    return this.seedSignals.subscribe(ptyId, listener)
+  }
+
   seedHeadlessTerminal(...args: Parameters<HeadlessTerminalSeeds['seed']>): void {
     this.headlessSeeds.seed(...args)
   }
