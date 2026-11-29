@@ -23,6 +23,8 @@ export type EnqueueNativeChatPtySendOptions = {
   onCancelUnsubmitted?: () => void
   /** Another sequence cancelled this one before it submitted; the outcome is 'not-submitted'. */
   onPreempted?: () => void
+  /** Cancelled after its write started but before the agent acknowledged it: the outcome is 'uncertain'. */
+  onPreemptedUncertain?: () => void
 }
 
 type PtyQueueState = {
@@ -54,12 +56,16 @@ export function cancelNativeChatPtySends(ptyId: string): void {
   }
 }
 
-export async function waitForNativeChatPtyIdle(ptyId: string): Promise<void> {
+/** Resolves once earlier sends settle; true when one of them may have reached the agent. */
+export async function waitForNativeChatPtyIdle(ptyId: string): Promise<boolean> {
   const state = ptyQueues.get(ptyId)
   if (!state) {
-    return
+    return false
   }
+  const ahead = [...state.handles.keys()]
   await state.tail
+  const outcomes = await Promise.all(ahead.map((handle) => handle.outcome))
+  return outcomes.some((outcome) => outcome !== 'not-submitted')
 }
 
 /** Wait for earlier sends; start synchronously when idle to avoid deferring the body write. */
@@ -186,9 +192,15 @@ export function enqueueNativeChatPtySend(
     if (cancelled || submitted) {
       return
     }
-    result = 'not-submitted'
+    // A started write may already have reached the agent, so it must not read as unsent.
+    const uncertain = writeStarted
+    result = uncertain ? 'uncertain' : 'not-submitted'
     cancel()
-    options?.onPreempted?.()
+    if (uncertain) {
+      options?.onPreemptedUncertain?.()
+    } else {
+      options?.onPreempted?.()
+    }
   }
 
   const handle: NativeChatPtySendQueueHandle = {

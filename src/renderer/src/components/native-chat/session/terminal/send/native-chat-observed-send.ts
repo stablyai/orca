@@ -116,7 +116,8 @@ export function sendNativeChatObservedWrites(
     {
       onCancelUnsubmitted: () => clearUnsubmittedAgentInput(ptyId, options),
       // A session command cancelled the queued send: nothing was submitted, as with a refused write.
-      onPreempted: options.onWriteRejected
+      onPreempted: options.onWriteRejected,
+      onPreemptedUncertain: options.onWriteUnconfirmed
     }
   )
 }

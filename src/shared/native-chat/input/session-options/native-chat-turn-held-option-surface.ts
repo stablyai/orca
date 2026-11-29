@@ -1,6 +1,7 @@
 import type { SessionOptionDescriptor } from '../native-chat-session-options'
 import { setBoundedScopeCacheEntry } from '../composer/native-chat-scope-cache'
 import type { NativeChatPtySessionOptionsSurface } from './native-chat-pty-session-options'
+import { NativeChatHeldPickDeferredError } from './native-chat-session-option-dispatch'
 import {
   markNativeChatTurnOptionPicks,
   NO_NATIVE_CHAT_TURN_OPTION_PICKS,
@@ -156,6 +157,11 @@ export function holdNativeChatOptionPicksDuringTurns(args: {
       try {
         await inner.setOption(id, pick.value)
       } catch (error) {
+        if (error instanceof NativeChatHeldPickDeferredError) {
+          holdAgain(ids.slice(index), picks)
+          publishShown()
+          return
+        }
         args.onHeldPickFailed?.(error)
       } finally {
         if (turn.sending.get(id) === pick) {
