@@ -170,16 +170,46 @@ export function selectAgentsNeedingYou(input: AgentListInput): AgentListRow[] {
     .sort(byStatusThenRecent)
 }
 
-/** Live agents that need the user or are working, workers included: Feed's Active rows. */
-export function selectActiveAgents(input: AgentListInput): AgentListRow[] {
+const isActiveGroup = (state: AgentDotState): boolean => {
+  const group = agentStatusGroup(state)
+  return group === 'needs-you' || group === 'working'
+}
+
+/**
+ * Agents that need the user or are working, workers included: Feed's Active rows. A computer still
+ * reaching (`reaching`) keeps the rows its lost read last showed active, stale, so they hold their place.
+ */
+export function selectActiveAgents(
+  input: AgentListInput,
+  reaching: (hostId: string) => boolean = () => false
+): AgentListRow[] {
   return input.hosts
     .flatMap((host) => everyRow(hostAgents(input, host.id).roots))
-    .filter((row) => {
-      const group = agentStatusGroup(row.dotState)
-      return !row.stale && (group === 'needs-you' || group === 'working')
-    })
+    .filter((row) =>
+      row.stale
+        ? reaching(row.hostId) &&
+          isActiveGroup(
+            listedAgentVerdict(row.entry.agent)?.status ?? agentDotState(row.entry.agent, input.now)
+          )
+        : isActiveGroup(row.dotState)
+    )
     .map(asTopLevel)
     .sort(byStatusThenRecent)
+}
+
+/**
+ * Active rows a computer will likely bring once its first read lands: the workspaces its stored counts
+ * last called active. No agent is stored (K1), so a cold launch keeps only this much room.
+ */
+export function storedActiveCount(
+  input: AgentListInput,
+  reaching: (hostId: string) => boolean
+): number {
+  return input.hosts.reduce((total, host) => {
+    const info = input.worktreeInfo[host.id]
+    const read = info?.agents !== undefined || info?.lastSeenAgents !== undefined
+    return read || !reaching(host.id) ? total : total + (info?.activeCount ?? 0)
+  }, 0)
 }
 
 export function countAgentsNeedingYouByHost(

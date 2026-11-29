@@ -11,6 +11,7 @@ import { warmUpWebShell } from '../../modules/orca-mobile-web-shell/src/index'
 import {
   countAgentsNeedingYouByHost,
   selectActiveAgents,
+  storedActiveCount,
   selectAgentsNeedingYou,
   type AgentListInput
 } from '../agents/agent-list-rows'
@@ -253,7 +254,6 @@ export function useMobileHomeData() {
     [sortedHosts, hostStates, worktreeInfo, now, pendingActivity]
   )
   const agentsNeedingYou = useMemo(() => selectAgentsNeedingYou(agentList), [agentList])
-  const activeAgents = useMemo(() => selectActiveAgents(agentList), [agentList])
   const needsYouByHost = useMemo(
     () => countAgentsNeedingYouByHost(agentsNeedingYou),
     [agentsNeedingYou]
@@ -275,6 +275,15 @@ export function useMobileHomeData() {
   const hostsConnecting = hosts.some(
     (host) => hostStates[host.id] !== 'connected' && !unreachableHosts.has(host.id)
   )
+  const activeAgents = useMemo(
+    () => selectActiveAgents(agentList, (hostId) => !unreachableHosts.has(hostId)),
+    [agentList, unreachableHosts]
+  )
+  // Room Active keeps on a cold launch for the rows a reaching computer will likely bring.
+  const activeRowsExpected = useMemo(
+    () => storedActiveCount(agentList, (hostId) => !unreachableHosts.has(hostId)),
+    [agentList, unreachableHosts]
+  )
   const { bots, botsByHost } = useHomeBots({
     homeHosts,
     hosts: sortedHosts,
@@ -290,6 +299,7 @@ export function useMobileHomeData() {
     accountsByHost,
     applyAgentActivity: agentActivity.apply,
     activeAgents,
+    activeRowsExpected,
     bots,
     botsByHost,
     agentList,

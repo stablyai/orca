@@ -156,7 +156,7 @@ function HostAutomations(props: {
     <Animated.View entering={reducedMotion ? undefined : FadeIn.duration(180)}>
       <MobileHomeSectionHeading
         title={t('home.automationsTab.scheduled', 'Scheduled')}
-        aside={String(catalog.rows.length)}
+        count={catalog.rows.length}
         first={false}
       />
       <View style={list.group}>

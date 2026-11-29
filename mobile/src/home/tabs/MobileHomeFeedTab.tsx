@@ -76,7 +76,7 @@ export function MobileHomeFeedTab(props: {
     void data.refreshAgents().finally(() => setRefreshing(false))
   }
   const hasBots = data.bots.rows.length > 0
-  const hasActiveAgents = data.activeAgents.length > 0
+  const hasActiveAgents = data.activeAgents.length > 0 || data.activeRowsExpected > 0
   return (
     <>
       {title}
@@ -103,6 +103,7 @@ export function MobileHomeFeedTab(props: {
         />
         <MobileHomeActiveAgents
           rows={data.activeAgents}
+          expected={data.activeRowsExpected}
           hosts={data.sortedHosts}
           now={data.agentList.now}
           handlers={props.agentHandlers}

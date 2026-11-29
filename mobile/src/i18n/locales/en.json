@@ -1161,13 +1161,13 @@
     "onboardingPage": {
       "sessionViewTitle": "How should sessions open?",
       "notificationsTitle": "Don’t miss when an agent needs you",
-      "useChatUi": "Use Chat UI",
+      "useChatUi": "Use chat",
       "keepTerminal": "Keep terminal",
       "openInTerminal": "Open sessions in the terminal",
       "enableNotifications": "Enable notifications",
       "notNow": "Not now",
       "skipNotifications": "Skip notifications for now",
-      "sessionViewLine": "You can change this any time in Settings → Chat UI.",
+      "sessionViewLine": "You can change this any time in Settings → Chat.",
       "notificationsLine": "Orca’s push service tells this phone when an agent finishes or needs you while your computer is idle."
     },
     "notificationOnboardingPreview": {

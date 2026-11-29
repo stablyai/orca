@@ -283,7 +283,8 @@ const MobileAgentListRow = memo(function MobileAgentListRow(props: {
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           >
-            <AgentSpinner status={GLYPH_STATUS[row.dotState]} />
+            {/* A stored row's state isn't known yet: its slot stays empty and the dot fades in live. */}
+            <AgentSpinner status={row.stale ? null : GLYPH_STATUS[row.dotState]} />
           </View>
           <View style={[styles.text, row.stale && homeListStyles.rowDisabled]}>
             <View style={styles.titleLine}>
@@ -350,7 +351,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   text: { flex: 1, minWidth: 0, paddingTop: 9, paddingBottom: 10, paddingRight: 14, gap: 3 },
   titleLine: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
   // Opaque so a swipe's actions stay hidden until the row slides off them.
-  row: { backgroundColor: colors.bgPanel },
+  row: { backgroundColor: colors.sheetGroup },
   title: { flex: 1, minWidth: 0, fontSize: 16, lineHeight: 20, color: colors.textPrimary },
   titleUnread: { fontWeight: '600' },
   time: { fontSize: 12, color: colors.textMuted, fontVariant: ['tabular-nums'] },

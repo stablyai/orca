@@ -32,7 +32,7 @@ import {
   PairingProgress,
   waitForBeat
 } from '../src/pairing/pairing-visuals'
-import { triggerSuccess } from '../src/platform/haptics/haptics'
+import { triggerError, triggerSuccess } from '../src/platform/haptics/haptics'
 import { getPairingFailureMessage } from '../src/pairing/pairing-failure-message'
 
 type Status = 'awaiting-confirm' | 'connecting' | 'error'
@@ -167,6 +167,7 @@ function PairConfirmContent({
         return
       }
       console.warn('[pair-confirm] connect failed', err)
+      triggerError()
       setStatus('error')
       setErrorMessage(
         getPairingFailureMessage({
@@ -232,13 +233,16 @@ function PairConfirmContent({
 
   return (
     <View ref={setPairConfirmRootRef} style={[styles.container, { paddingTop: insets.top }]}>
+      {/* While it asks, Cancel under the question is the one way out, so the bar keeps no Back. */}
       <NavBar
         leading={
-          <NavBarButton
-            icon={ChevronLeft}
-            accessibilityLabel={t('common.back', 'Back')}
-            onPress={cancel}
-          />
+          offer && resolvedStatus === 'awaiting-confirm' ? undefined : (
+            <NavBarButton
+              icon={ChevronLeft}
+              accessibilityLabel={t('common.back', 'Back')}
+              onPress={cancel}
+            />
+          )
         }
       />
       {body}
