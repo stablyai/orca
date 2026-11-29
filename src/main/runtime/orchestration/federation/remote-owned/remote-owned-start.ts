@@ -37,6 +37,7 @@ import {
   refuseTaskOfClosedPairing
 } from '../../db/remote-owned/remote-placement-hold'
 import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
+import { recordRemoteStartAnswer } from '../../db/remote-owned/remote-start-answer'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
 import { callRemoteOwnedServer } from './remote-owned-calls'
 import { resolveRemoteOwnedWorktreeLinkage } from '../cross-machine-child-parent'
@@ -132,7 +133,9 @@ const StartedOnServer = lazyZodSchema(() =>
     run: z.object({ id: z.string().min(1) }).optional(),
     agent: z.string().nullable().optional(),
     launch: z.unknown().optional(),
-    state: z.string().optional()
+    state: z.string().optional(),
+    failedStage: z.string().optional(),
+    lastError: z.string().optional()
   })
 )
 
@@ -260,14 +263,15 @@ export async function startRemoteOwnedWorker(
   if (started.success) {
     // The server's receipt names the agent in its launch, as a local start's does.
     const agent = started.data.agent ?? workerLaunchAgent(started.data.launch)
-    const recorded = recordRemoteStart(db, {
+    const recorded = recordRemoteStartAnswer(db, {
       conversationId: link.conversation_id,
       taskId,
       dispatchId: started.data.dispatchId,
       requestKey: forward.key,
       peerRunId: started.data.run?.id,
       agent,
-      worktreeId: answeredWorktreeId(receipt)
+      worktreeId: answeredWorktreeId(receipt),
+      answer: started.data
     })
     if (!recorded) {
       // A reset already removed the reservation; a re-made pairing keeps it, so a later start of the Task there is refused here.

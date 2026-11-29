@@ -103,7 +103,7 @@ export function importRemoteOwnedItem(
       return importWorkerMail(db, link, parsed.value, options.deletedChat)
     }
     crewChanged = !parsed.value.progress
-    return importWorkerState(db, link, parsed.value)
+    return applyRemoteWorkerState(db, link, parsed.value)
   })
   if (crewChanged) {
     db.crewChanges.notify()
@@ -231,10 +231,15 @@ function importWorkerMail(
   return { to, type: mail.message.type }
 }
 
-function importWorkerState(
+/** The server's state for one Dispatch and its Task, applied here. Called inside its caller's
+ *  transaction, after the caller re-read the link as open. */
+export function applyRemoteWorkerState(
   db: OrchestrationDb,
   link: RemoteRunLinkRow,
-  state: RemoteOwnedWorkerState
+  state: Pick<
+    RemoteOwnedWorkerState,
+    'dispatch' | 'task' | 'correctedUnobservedPrompt' | 'removed' | 'progress'
+  >
 ): undefined {
   const { dispatch, task } = state
   if (state.progress) {
