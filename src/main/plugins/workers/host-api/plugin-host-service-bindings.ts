@@ -25,6 +25,7 @@ export type PluginRuntimeDelegate = {
   resolveActiveWorktreeContext(): Promise<{
     worktreeId: string
     identityKey?: string
+    runtimeEnvironmentId?: string
     path: string
     branch: string
     displayName: string
@@ -92,6 +93,9 @@ export function bindPluginHostServices(input: {
       return {
         worktreeId: context.worktreeId,
         ...(context.identityKey ? { identityKey: context.identityKey } : {}),
+        ...(context.runtimeEnvironmentId
+          ? { runtimeEnvironmentId: context.runtimeEnvironmentId }
+          : {}),
         branch: context.branch,
         displayName: context.displayName
       }

@@ -49,6 +49,8 @@ export type PluginWorktreeContext = {
   worktreeId: string
   /** Host-qualified identity key, which `workspace.list` ids carry; absent without one. */
   identityKey?: string
+  /** Set for a paired server's focused workspace; its listed id is the `runtime:` form. */
+  runtimeEnvironmentId?: string
   branch: string
   displayName: string
 }

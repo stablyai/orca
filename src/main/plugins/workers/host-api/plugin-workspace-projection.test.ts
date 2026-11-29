@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   pluginWorkspaceTerminal,
-  projectPluginWorkspaceAgents
+  projectPluginWorkspaceAgents,
+  projectPluginWorkspaceContext
 } from './plugin-workspace-projection'
+import { pluginRuntimeWorkspaceId } from './plugin-runtime-workspace-id'
 
 const restored = {
   handle: 'term_restored',
@@ -31,5 +33,16 @@ describe('projectPluginWorkspaceAgents', () => {
       terminalIds([restored, { ...restored, handle: 'term_shown', tabId: 'tab1', leafId: 'leaf1' }])
     ).toEqual(['term_shown'])
     expect(terminalIds([restored, { ...restored, handle: 'term_other' }])).toEqual([null])
+  })
+})
+
+describe('projectPluginWorkspaceContext workspace id', () => {
+  const context = { worktreeId: 'repo::/srv/wt', branch: 'main', displayName: 'wt' }
+
+  it('gives a paired server workspace its runtime: id, and any other the plain id', () => {
+    expect(
+      projectPluginWorkspaceContext({ ...context, runtimeEnvironmentId: 'env 1' }, [])?.workspaceId
+    ).toBe(pluginRuntimeWorkspaceId('env 1', 'repo::/srv/wt'))
+    expect(projectPluginWorkspaceContext(context, [])?.workspaceId).toBe('repo::/srv/wt')
   })
 })
