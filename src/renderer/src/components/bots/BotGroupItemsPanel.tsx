@@ -35,32 +35,25 @@ function botNames(bots: readonly Bot[], t: Translate): string {
     : t('bots.groups.items.orNames', '{{names}} or {{last}}', { names: names.join(', '), last })
 }
 
-/** Whose the open item is, by the member read that held it. */
-type Held = {
-  uid: string
-  key: string
-  /** Reopened from memory, and no read has held it since. */
-  restored?: true
-}
+/** Whose the open item is: its member's key. */
+type Held = { uid: string; key: string }
 
-// Each group's held open item for the app session, under the walk's own key and dropped as the walk
-// closes: a remount reopens the walk's kept item, and this says whose it is while no read holds it yet.
-const heldByWalk = new Map<string, Held>()
+/** Member keys by item uid. */
+type Owners = ReadonlyMap<string, string>
+
+const NO_OWNERS: Owners = new Map()
+
+// Whose each item of each group's open walk is, as its reads last held them, for the app session under
+// the walk's own key and dropped as the walk closes: a remount reopens the walk's kept item and the
+// items it steps through, and this says whose each is until a read holds it again.
+const ownersByWalk = new Map<string, Owners>()
 
 export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.Element {
   const t = useTranslate()
   const walkKey = `group:${group.id}`
-  const [held, setHeld] = useState<Held | null>(() => {
-    const kept = heldByWalk.get(walkKey)
-    return kept ? { uid: kept.uid, key: kept.key, restored: true } : null
-  })
-  useEffect(() => {
-    if (held) {
-      heldByWalk.set(walkKey, held)
-    } else {
-      heldByWalk.delete(walkKey)
-    }
-  }, [walkKey, held])
+  // The owners kept from before a remount that no read has held since.
+  const [kept, setKept] = useState<Owners>(() => ownersByWalk.get(walkKey) ?? NO_OWNERS)
+  const [held, setHeld] = useState<Held | null>(null)
   const members = useBotGroupMembers(group, held?.key ?? null)
   const [botIds, setBotIds] = useState<readonly string[] | null>(null)
   const [needsYouOnly, setNeedsYouOnly] = useState(false)
@@ -105,25 +98,53 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     ...(filter.needsYou ? [t('bots.items.filter.needsYou', 'Needs you only')] : [])
   ].join(' · ')
   const readBot = walk.uid ? merged.botOfUid(walk.uid) : null
-  // Reopened after a remount before any read holds it (its member's kept list is gone while its
-  // computer is offline, or it sits on a Closed page not read again): the member that held it, so the
-  // item reads itself from its own bot and Back stays a way out. Missing list rows aren't proof it's
-  // someone else's; the item's own read says when it's gone.
-  const heldBot =
-    walk.uid !== null && held?.restored && held.uid === walk.uid
-      ? (members.find((bot) => botRefKey(bot) === held.key) ?? null)
-      : null
+  // Reopened after a remount, or stepped to from there, before any read holds it (its member's kept
+  // list is gone while its computer is offline, or it sits on a Closed page not read again): the member
+  // that held it, so the item reads itself from its own bot and Back stays a way out. Missing list rows
+  // aren't proof it's someone else's; the item's own read says when it's gone.
+  const keptKey = walk.uid !== null && !readBot ? kept.get(walk.uid) : undefined
+  const heldBot = keptKey ? (members.find((bot) => botRefKey(bot) === keptKey) ?? null) : null
   const openBot = readBot ?? heldBot
+  // A read holds it now, so its kept owner is spent: leaving the reads later closes it as any item.
+  // Closing the walk spends them all.
+  if (walk.uid === null ? kept.size > 0 : readBot !== null && kept.has(walk.uid)) {
+    const left = new Map(kept)
+    if (walk.uid === null) {
+      left.clear()
+    } else {
+      left.delete(walk.uid)
+    }
+    setKept(left)
+  }
   // The open item's member stays read if its computer drops, so the item stays up offline.
   const nextHeld =
-    walk.uid === null ? null : readBot ? { uid: walk.uid, key: botRefKey(readBot) } : held
-  if (
-    nextHeld?.uid !== held?.uid ||
-    nextHeld?.key !== held?.key ||
-    nextHeld?.restored !== held?.restored
-  ) {
+    walk.uid === null
+      ? null
+      : readBot
+        ? { uid: walk.uid, key: botRefKey(readBot) }
+        : keptKey
+          ? { uid: walk.uid, key: keptKey }
+          : held
+  if (nextHeld?.uid !== held?.uid || nextHeld?.key !== held?.key) {
     setHeld(nextHeld)
   }
+  const { uid: walkUid, members: walkMembers } = walk
+  const { botOfUid } = merged
+  useEffect(() => {
+    if (walkUid === null) {
+      ownersByWalk.delete(walkKey)
+      return
+    }
+    const owners = new Map<string, string>()
+    for (const uid of [walkUid, ...walkMembers]) {
+      const bot = botOfUid(uid)
+      const key = bot ? botRefKey(bot) : uid === held?.uid ? held.key : kept.get(uid)
+      if (key) {
+        owners.set(uid, key)
+      }
+    }
+    ownersByWalk.set(walkKey, owners)
+  }, [walkKey, walkUid, walkMembers, botOfUid, held, kept])
   useBotItemBackFocus(openBot !== null, scroll)
   // An item no member read holds once every read has landed and no member held it (its owner left
   // or moved hosts, reopened after the panel remounted): back to the list rather than a list under a

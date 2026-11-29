@@ -121,12 +121,18 @@ vi.mock('./items/BotItemPane', () => ({
     bot: Bot
     uid: string
     offline: boolean
-    walk: { markGone: (uid: string) => void }
+    walk: { markGone: (uid: string) => void; step: (direction: 1 | -1) => void }
     onBack: () => void
   }) => (
-    <div data-testid="pane" data-bot={bot.id} data-offline={String(offline)}>
+    <div data-testid="pane" data-bot={bot.id} data-uid={uid} data-offline={String(offline)}>
       <button type="button" onClick={onBack}>
         Back
+      </button>
+      <button type="button" onClick={() => walk.step(1)}>
+        Next
+      </button>
+      <button type="button" onClick={() => walk.step(-1)}>
+        Previous
       </button>
       <button type="button" onClick={() => walk.markGone(uid)}>
         Item read: gone
@@ -304,6 +310,37 @@ it('keeps a reopened deep Closed row its member’s first page leaves out, until
   cleanup()
   mount(group)
   expect(pane()).toBeNull()
+})
+
+it('steps from a reopened deep Closed row to a neighbour no read holds yet, and back', () => {
+  const newer = makeTestBotItem(4, {
+    status: 'done',
+    lastActivityAt: 20,
+    owner: { botId: 'a', name: 'Release bot' },
+    chat: { kind: 'chat', id: 'room-a', title: 'Release crew' }
+  })
+  const older = makeTestBotItem(5, {
+    status: 'done',
+    lastActivityAt: 10,
+    owner: { botId: 'p', name: 'Paired bot' },
+    chat: { kind: 'chat', id: 'room-a', title: 'Release crew' }
+  })
+  read(local, landed([localItem, newer]))
+  read(paired('env-1'), landed([pairedItem, older]))
+  const group = makeGroup()
+  openThenLeave(group, newer.title)
+  // After the remount every first page lands without either row: both are deeper.
+  read(local, landed([localItem], true))
+  read(paired('env-1'), landed([pairedItem], true))
+  mount(group)
+  expect(pane()?.dataset.uid).toBe(newer.uid)
+  // The walk's kept sequence steps onto the other member's row: it stays up, from that member.
+  fireEvent.click(screen.getByText('Next'))
+  expect(pane()?.dataset.uid).toBe(older.uid)
+  expect(pane()?.dataset.bot).toBe('p')
+  fireEvent.click(screen.getByText('Previous'))
+  expect(pane()?.dataset.uid).toBe(newer.uid)
+  expect(pane()?.dataset.bot).toBe('a')
 })
 
 it('closes a reopened item whose member moved computers once every read lands, for good', () => {
