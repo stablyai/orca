@@ -92,13 +92,18 @@ function heldGroups(
   built: readonly TabGroup[],
   heldIds: ReadonlySet<string>,
   /** A held tab the user was on, moved into this group: shown there. */
-  shownTabId?: string
+  shownTabId?: string,
+  /** Groups an empty-group create or close holds: drawn as the window has them. */
+  heldGroupIds: ReadonlySet<string> = new Set()
 ): TabGroup[] {
   const touches = (group: TabGroup | undefined): boolean =>
     group?.tabOrder.some((id) => heldIds.has(id)) ?? false
   const existingById = new Map(existing.map((group) => [group.id, group]))
   const builtIds = new Set(built.map((group) => group.id))
   const reconcile = (main: TabGroup | undefined, drawn: TabGroup | undefined): TabGroup[] => {
+    if (heldGroupIds.has((main ?? drawn)!.id)) {
+      return drawn ? [drawn] : []
+    }
     if (!touches(main) && !touches(drawn)) {
       return main ? [main] : []
     }
@@ -119,7 +124,7 @@ function heldGroups(
   return [
     ...built.flatMap((group) => reconcile(group, existingById.get(group.id))),
     ...existing
-      .filter((group) => !builtIds.has(group.id) && touches(group))
+      .filter((group) => !builtIds.has(group.id) && (touches(group) || heldGroupIds.has(group.id)))
       .flatMap((group) => reconcile(undefined, group))
   ]
 }
@@ -185,7 +190,12 @@ export function withHeldTabsAsDrawn(
     )
     const layoutHeld = held.isGroupLayoutHeld(key)
     const slots = launchSlotIds(state, built, key)
-    if (heldTabs.length === 0 && slots.length === 0 && !layoutHeld) {
+    const heldGroupIds = new Set(
+      [...drawnGroups, ...(next.groupsByWorktree[key] ?? [])]
+        .map((group) => group.id)
+        .filter((id) => held.isTabHeld(key, id))
+    )
+    if (heldTabs.length === 0 && slots.length === 0 && !layoutHeld && heldGroupIds.size === 0) {
       continue
     }
     const heldIds = new Set([...heldTabs.map((tab) => tab.id), ...slots])
@@ -193,7 +203,8 @@ export function withHeldTabsAsDrawn(
       drawnGroups,
       next.groupsByWorktree[key] ?? [],
       heldIds,
-      placement?.shownTabId
+      placement?.shownTabId,
+      heldGroupIds
     )
     const groupIds = (list: readonly TabGroup[]): string =>
       list

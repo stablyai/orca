@@ -1,5 +1,6 @@
 // Read frame view/facts directly from scoped store records instead of serializing the session (E2a); reuse save trimming for editor, group, browser and scrollback state.
 
+import type { TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import {
   BROWSER_TAB_LAYOUT_FIELDS,
@@ -70,6 +71,17 @@ function readPanes(
   }
 }
 
+function focusedEmptyGroups(
+  groupsByWorktree: Record<string, readonly TabGroup[]>,
+  activeGroupIdByWorktree: Record<string, string>
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(activeGroupIdByWorktree).filter(([key, groupId]) =>
+      groupsByWorktree[key]?.some((group) => group.id === groupId && group.tabOrder.length === 0)
+    )
+  )
+}
+
 /** The view and facts the frame slices of `keys` need; other workspaces' are left out. */
 export function layoutViewAndFactsOfStore(
   state: LayoutFrameStoreViewState,
@@ -99,7 +111,11 @@ export function layoutViewAndFactsOfStore(
     activeWorktreeId: state.activeWorktreeId,
     activeTabId: state.activeTabId,
     activeTabIdByWorktree: state.activeTabIdByWorktree,
-    activeGroupIdByWorktree: tabBar.activeGroupIdByWorktree,
+    // A focused empty split group stays focused: main holds it until its first tab.
+    activeGroupIdByWorktree: {
+      ...tabBar.activeGroupIdByWorktree,
+      ...focusedEmptyGroups(groupsByWorktree, activeGroupIdByWorktree)
+    },
     activeFileIdByWorktree: editor.activeFileIdByWorktree,
     activeBrowserTabIdByWorktree: state.activeBrowserTabIdByWorktree,
     activeTabTypeByWorktree: editor.activeTabTypeByWorktree,

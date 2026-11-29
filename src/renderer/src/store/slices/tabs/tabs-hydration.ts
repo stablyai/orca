@@ -217,7 +217,8 @@ export function buildHydratedTabState(
     groupsByWorktree[worktreeId] = hydratedGroups
     const activeGroupId = selectHydratedActiveGroupId(
       hydratedGroups,
-      session.activeGroupIdByWorktree?.[worktreeId]
+      session.activeGroupIdByWorktree?.[worktreeId],
+      keepsEmptyGroups
     )
     if (activeGroupId) {
       activeGroupIdByWorktree[worktreeId] = activeGroupId

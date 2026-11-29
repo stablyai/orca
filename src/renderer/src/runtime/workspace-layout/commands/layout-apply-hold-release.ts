@@ -41,9 +41,11 @@ export function drawnTabHolds(worktreeId: string, command: WindowLayoutCommand):
     case 'createTerminalTab':
       return [{ workspace: worktreeId, ids: [command.tabId] }]
     case 'setGroupRatios':
+      return [{ workspace: worktreeId, ids: [], groupLayout: true }]
+    // The group itself is held: frames keep it as drawn (there, or closed) until the answer.
     case 'createEmptyGroup':
     case 'closeEmptyGroup':
-      return [{ workspace: worktreeId, ids: [], groupLayout: true }]
+      return [{ workspace: worktreeId, ids: [command.groupId], groupLayout: true }]
     // Pane commands hold their drawn tree; records are not frame-drawn. Editor/browser/chat/simulator opens and page changes send before drawing.
     case 'openBrowserTab':
     case 'openBrowserPage':

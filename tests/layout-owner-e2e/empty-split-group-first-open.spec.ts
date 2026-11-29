@@ -1,5 +1,6 @@
-// An empty split group (Source Control, chat split landing) lives only in the window until its first tab;
-// main's frames must keep it, and that tab's open must make main create the group beside its source.
+// An empty split group (Source Control, chat split landing) is main's too: main's frames keep it and its
+// focus, Cmd+W closes it (not the source's tab), and Cmd+T opens into it, beside its source.
+import type { Page } from '@stablyai/playwright-test'
 import { expect, test } from './helpers/orca-app'
 import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
 import { createDesktopMobilePairingOffer } from './helpers/paired-electron-client'
@@ -7,106 +8,126 @@ import { pairMobileClient } from './helpers/paired-mobile-client'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import type { RuntimeMobileSessionTabsResult } from '../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
 
-test('an empty split group survives main frames and its first tab lands beside its source', async ({
+type WindowGroups = { groups: { id: string; tabs: number }[]; active: string | null }
+
+function windowGroups(page: Page, worktreeId: string): Promise<WindowGroups> {
+  return page.evaluate((id) => {
+    const state = window.__store!.getState()
+    return {
+      groups: (state.groupsByWorktree[id] ?? []).map((group) => ({
+        id: group.id,
+        tabs: group.tabOrder.length
+      })),
+      active: state.activeGroupIdByWorktree[id] ?? null
+    }
+  }, worktreeId)
+}
+
+async function splitEmptyGroup(page: Page, worktreeId: string, source: string): Promise<string> {
+  const groupId = await page.evaluate(
+    ([id, from]) =>
+      window.__store!.getState().createEmptySplitGroup(id, from!, 'right', { landing: true }) ?? '',
+    [worktreeId, source]
+  )
+  expect(groupId).not.toBe('')
+  return groupId
+}
+
+test('an empty split group keeps focus through main frames, and Cmd+W / Cmd+T act on it', async ({
   orcaPage
 }) => {
   test.skip(!LAYOUT_OWNER_SWITCH_ON, 'layout-owner path only')
   await waitForSessionReady(orcaPage)
   const worktreeId = await waitForActiveWorktree(orcaPage)
   const worktree = `id:${worktreeId}`
-  const windowGroupIds = () =>
-    orcaPage.evaluate(
-      (id) => (window.__store!.getState().groupsByWorktree[id] ?? []).map((group) => group.id),
-      worktreeId
-    )
   const phone = pairMobileClient(await createDesktopMobilePairingOffer(orcaPage))
   const list = () => phone.call<RuntimeMobileSessionTabsResult>('session.tabs.list', { worktree })
+  // A pin toggle on the source's first tab is a layout write that places no tab: main publishes a frame.
+  let pinned = false
+  const frameFromMain = async (source: string) => {
+    pinned = !pinned
+    await orcaPage.evaluate(
+      ([id, group, pin]) => {
+        const state = window.__store!.getState()
+        const tabId = state.groupsByWorktree[id]!.find((entry) => entry.id === group)!.tabOrder[0]!
+        if (pin) {
+          state.pinTab(tabId, { recordInteraction: false })
+        } else {
+          state.unpinTab(tabId)
+        }
+      },
+      [worktreeId, source, pinned] as const
+    )
+    await orcaPage.waitForTimeout(1_500)
+  }
   try {
-    // The source group must be one main holds, so open a tab first.
     await phone.call('files.open', { worktree, relativePath: 'README.md' })
-    let sourceGroupId = ''
+    let source = ''
     await expect
       .poll(
         async () => {
-          sourceGroupId = (await list()).tabGroups?.[0]?.id ?? ''
-          return sourceGroupId !== '' && (await windowGroupIds()).includes(sourceGroupId)
+          source = (await list()).tabGroups?.[0]?.id ?? ''
+          const drawn = await windowGroups(orcaPage, worktreeId)
+          return source !== '' && drawn.groups.some((group) => group.id === source)
         },
         { timeout: 30_000 }
       )
       .toBe(true)
-    const landingGroupId = await orcaPage.evaluate(
-      ([id, source]) =>
-        window.__store!.getState().createEmptySplitGroup(id, source, 'right', { landing: true }),
-      [worktreeId, sourceGroupId]
-    )
-    // Another layout write makes main publish a frame for the workspace; the window's empty group stays.
-    const before = (await list()).tabs.length
-    await phone.call('files.open', { worktree, relativePath: 'package.json' })
-    await expect.poll(async () => (await list()).tabs.length, { timeout: 30_000 }).toBe(before + 1)
-    await orcaPage.waitForTimeout(1_500)
-    expect(await windowGroupIds()).toContain(landingGroupId)
-    // Clients that predate empty groups never see one, nor have it named active.
-    const listedBefore = await list()
-    expect(listedBefore.tabGroups?.map((group) => group.id)).toEqual([sourceGroupId])
-    expect(listedBefore.activeGroupId).toBe(sourceGroupId)
+    const sourceTabs = (await windowGroups(orcaPage, worktreeId)).groups.find(
+      (group) => group.id === source
+    )!.tabs
 
-    const root = await orcaPage.evaluate(
-      (id) =>
-        Object.values(window.__store!.getState().worktreesByRepo)
-          .flat()
-          .find((entry) => entry.id === id)?.path ?? '',
-      worktreeId
-    )
-    await orcaPage.evaluate(
-      ([id, filePath, group]) =>
-        window.__store!.getState().openDiff(id, filePath, 'README.md', 'markdown', false, {
-          targetGroupId: group
-        }),
-      [worktreeId, `${root}/README.md`, landingGroupId]
-    )
+    const landing = await splitEmptyGroup(orcaPage, worktreeId, source)
+    await frameFromMain(source)
+    expect(await windowGroups(orcaPage, worktreeId)).toEqual({
+      groups: [
+        { id: source, tabs: sourceTabs },
+        { id: landing, tabs: 0 }
+      ],
+      active: landing
+    })
+    // Clients that predate empty groups never see one, nor have it named active.
+    const listed = await list()
+    expect(listed.tabGroups?.map((group) => group.id)).toEqual([source])
+    expect(listed.activeGroupId).toBe(source)
+
+    // Cmd+W on the focused empty pane closes the pane, never the source group's tab.
+    await orcaPage.keyboard.press('ControlOrMeta+w')
+    await expect
+      .poll(() => windowGroups(orcaPage, worktreeId), { timeout: 30_000 })
+      .toEqual({ groups: [{ id: source, tabs: sourceTabs }], active: source })
+    await frameFromMain(source)
+    expect((await windowGroups(orcaPage, worktreeId)).groups.map((group) => group.id)).toEqual([
+      source
+    ])
+
+    // Cmd+T in a focused empty pane opens the terminal there, and main places that group beside its source.
+    const target = await splitEmptyGroup(orcaPage, worktreeId, source)
+    await orcaPage.keyboard.press('ControlOrMeta+t')
+    await expect
+      .poll(
+        async () =>
+          (await windowGroups(orcaPage, worktreeId)).groups.find((group) => group.id === target)
+            ?.tabs ?? -1,
+        { timeout: 30_000 }
+      )
+      .toBe(1)
     await expect
       .poll(
         async () => {
-          const listed = await list()
-          const diff = listed.tabs.find((tab) => tab.type === 'file' && tab.mode === 'diff')
-          const group = listed.tabGroups?.find((entry) => diff && entry.tabOrder.includes(diff.id))
-          const layout = listed.tabGroupLayout
+          const rows = await list()
+          const layout = rows.tabGroupLayout
           return {
-            groups: listed.tabGroups?.length ?? 0,
-            diffAlone: group?.tabOrder.length === 1,
-            split:
-              layout?.type === 'split'
-                ? {
-                    direction: layout.direction,
-                    diffOnRight:
-                      layout.second.type === 'leaf' && layout.second.groupId === group?.id
-                  }
+            groups: rows.tabGroups?.map((group) => group.id),
+            right:
+              layout?.type === 'split' && layout.second.type === 'leaf'
+                ? layout.second.groupId
                 : null
           }
         },
         { timeout: 30_000 }
       )
-      .toEqual({
-        groups: 2,
-        diffAlone: true,
-        split: { direction: 'horizontal', diffOnRight: true }
-      })
-    expect(await windowGroupIds()).toHaveLength(2)
-
-    // An empty group the user closes stays closed through main's next frames.
-    const closingGroupId = await orcaPage.evaluate(
-      ([id, source]) => window.__store!.getState().createEmptySplitGroup(id, source, 'down'),
-      [worktreeId, sourceGroupId]
-    )
-    await expect.poll(windowGroupIds).toHaveLength(3)
-    await orcaPage.evaluate(
-      ([id, group]) => window.__store!.getState().closeEmptyGroup(id, group),
-      [worktreeId, closingGroupId]
-    )
-    await phone.call('files.open', { worktree, relativePath: 'README.md' })
-    await orcaPage.waitForTimeout(1_500)
-    expect(await windowGroupIds()).toHaveLength(2)
-    expect(await windowGroupIds()).not.toContain(closingGroupId)
+      .toEqual({ groups: [source, target], right: target })
   } finally {
     phone.dispose()
   }

@@ -97,6 +97,13 @@ export function serverLayoutApplyFor(
     return null
   }
   if (
+    (command.type === 'createEmptyGroup' || command.type === 'closeEmptyGroup') &&
+    !route.holdsEmptyGroups
+  ) {
+    // An older server refuses them, and its refusal would redraw the pane away: keep today's pane.
+    return null
+  }
+  if (
     command.type === 'setGroupRatios' ||
     command.type === 'createEmptyGroup' ||
     command.type === 'closeEmptyGroup' ||
