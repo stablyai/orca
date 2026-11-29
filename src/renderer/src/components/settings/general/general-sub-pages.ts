@@ -1,4 +1,4 @@
-import { GENERAL_SETTING_OWNERS } from './general-setting-anchors'
+import { GENERAL_SETTING_OWNERS, parseGeneralSubPageEntryTargetId } from './general-setting-anchors'
 import type { Translate } from '@/i18n/use-translate'
 
 export type GeneralSubPage = 'folder' | 'worktrees' | 'open-in' | 'editor'
@@ -17,5 +17,8 @@ export function getGeneralSubPageTitle(page: GeneralSubPage, t: Translate): stri
 }
 
 export function resolveGeneralSubPage(sectionId?: string): GeneralSubPage | null {
-  return sectionId ? (GENERAL_SETTING_OWNERS[sectionId] ?? null) : null
+  if (!sectionId) {
+    return null
+  }
+  return parseGeneralSubPageEntryTargetId(sectionId) ?? GENERAL_SETTING_OWNERS[sectionId] ?? null
 }
