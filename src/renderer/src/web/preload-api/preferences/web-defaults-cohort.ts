@@ -41,12 +41,15 @@ function isExistingWebBrowser(rawStoredSettings: string | null): boolean {
   return existing
 }
 
-/** Existing browsers keep App rail off and the sidebar Mobile item shown unless they chose. */
-export function keepExistingBrowserDefaults(
+export function seedBrowserCohortDefaults(
   settings: Partial<GlobalSettings>,
   rawStoredSettings: string | null
 ): void {
-  if (!isExistingWebBrowser(rawStoredSettings)) {
+  const existing = isExistingWebBrowser(rawStoredSettings)
+  if (typeof settings.nativeChatComposerDetails !== 'boolean') {
+    settings.nativeChatComposerDetails = existing
+  }
+  if (!existing) {
     return
   }
   if (typeof settings.experimentalAppRail !== 'boolean') {
