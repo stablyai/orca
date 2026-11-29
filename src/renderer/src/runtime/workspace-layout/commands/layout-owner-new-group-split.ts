@@ -1,10 +1,14 @@
 import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { NewGroupSplit } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { TabsSlice } from '@/store/slices/tabs/tabs-slice-contract'
+import { removeGroupLayoutLeaf } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
+import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
+import { serverLayoutApplyRoute } from '../server/server-layout-apply-routes'
 
 /** Describe the sole tab’s new group beside its sibling. None for the workspace’s only group. state may predate tab creation, as editor opens do. */
 export function newGroupSplitOf(
-  state: Pick<TabsSlice, 'groupsByWorktree' | 'layoutByWorktree'>,
+  state: Pick<TabsSlice, 'groupsByWorktree' | 'layoutByWorktree'> & WorktreeOperationRouteState,
   worktreeId: string,
   groupId: string,
   tabId: string
@@ -15,8 +19,25 @@ export function newGroupSplitOf(
   if (!group || group.tabOrder.some((id) => id !== tabId) || !layout) {
     return null
   }
-  // Main holds the window's empty split groups too, so they stay in the tree the split names.
-  return splitBeside(layout, groupId)
+  if (mainHoldsEmptyGroups(state, worktreeId)) {
+    return splitBeside(layout, groupId)
+  }
+  // An older server never got the window's empty groups, so the split names none of them.
+  let held: TabGroupLayoutNode | null = layout
+  for (const other of groups) {
+    if (held && other.id !== groupId && other.tabOrder.length === 0) {
+      held = removeGroupLayoutLeaf(held, other.id)
+    }
+  }
+  return held ? splitBeside(held, groupId) : null
+}
+
+/** Local main holds them; a server's only with LAYOUT_EMPTY_GROUPS_CAPABILITY. */
+function mainHoldsEmptyGroups(state: WorktreeOperationRouteState, worktreeId: string): boolean {
+  const environmentId = runtimeEnvironmentIdUnlessTwin(state, worktreeId)
+  return (
+    !environmentId || serverLayoutApplyRoute(environmentId, worktreeId)?.holdsEmptyGroups === true
+  )
 }
 
 function splitBeside(node: TabGroupLayoutNode, groupId: string): { split: NewGroupSplit } | null {

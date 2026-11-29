@@ -87,7 +87,9 @@ export function fullLayoutFrameBuildPatch(
     own,
     nameBasedLoadContext()
   )
-  return patchFromSlices(state, cache, keys, { view: desktopView, facts }, holds)
+  // As the workspace build: the saved focus drops an empty split group main still holds.
+  const view = { ...desktopView, activeGroupIdByWorktree: state.activeGroupIdByWorktree }
+  return patchFromSlices(state, cache, keys, { view, facts }, holds)
 }
 
 export function workspaceLayoutFrameBuildPatch(

@@ -23,7 +23,8 @@ export function selectHydratedActiveGroupId(
   if (persistedActiveGroupId && candidates.some((group) => group.id === persistedActiveGroupId)) {
     return persistedActiveGroupId
   }
-  return candidates[0]?.id
+  // Only a group already focused keeps focus while empty.
+  return (preferredGroups[0] ?? groups[0])?.id
 }
 
 /** Hydration must remove duplicate IDs left by editor-owner migration; repeated React keys otherwise strand ghost rows. */

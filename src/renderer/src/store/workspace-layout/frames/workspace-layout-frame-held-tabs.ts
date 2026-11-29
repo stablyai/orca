@@ -236,6 +236,9 @@ export function withHeldTabsAsDrawn(
     const drawnFiles = new Set(
       state.openFiles.filter((file) => file.worktreeId === key).map((file) => file.id)
     )
+    const activeGroupIdByWorktree = heldGroupIds.size
+      ? withKey(next.activeGroupIdByWorktree, key, heldFocus(state, next, key, groups))
+      : next.activeGroupIdByWorktree
     next = {
       ...next,
       unifiedTabsByWorktree: withKey(
@@ -245,6 +248,7 @@ export function withHeldTabsAsDrawn(
       ),
       groupsByWorktree: withKey(next.groupsByWorktree, key, groups),
       layoutByWorktree: withKey(next.layoutByWorktree, key, layout),
+      activeGroupIdByWorktree,
       tabsByWorktree: withKey(
         next.tabsByWorktree,
         key,
@@ -277,6 +281,19 @@ export function withHeldTabsAsDrawn(
 }
 
 const idOf = (record: { id: string }): string => record.id
+
+/** While a group's create or close is held, focus stays where the window put it. */
+function heldFocus(
+  state: LayoutFrameStoreState,
+  built: LayoutFrameSlices,
+  key: string,
+  groups: readonly TabGroup[]
+): string | undefined {
+  const shown = (id: string | undefined): boolean => groups.some((group) => group.id === id)
+  const drawn = state.activeGroupIdByWorktree[key]
+  const framed = built.activeGroupIdByWorktree[key]
+  return shown(drawn) ? drawn : shown(framed) ? framed : groups[0]?.id
+}
 
 function withKey<T>(map: Record<string, T>, key: string, value: T | undefined): Record<string, T> {
   if (value === undefined) {
