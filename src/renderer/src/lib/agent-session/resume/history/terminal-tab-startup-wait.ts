@@ -11,9 +11,13 @@ type TerminalTabStartupStatus = 'pending' | 'started' | 'gone'
 
 function findTerminalTab(
   state: TerminalTabStartupState,
-  tabId: string
+  tabId: string,
+  worktreeId?: string
 ): { id: string; ptyId: string | null } | undefined {
-  for (const tabs of Object.values(state.tabsByWorktree)) {
+  const groups = worktreeId
+    ? [state.tabsByWorktree[worktreeId] ?? []]
+    : Object.values(state.tabsByWorktree)
+  for (const tabs of groups) {
     const tab = tabs.find((candidate) => candidate.id === tabId)
     if (tab) {
       return tab
@@ -24,9 +28,10 @@ function findTerminalTab(
 
 function terminalTabStartupStatus(
   state: TerminalTabStartupState,
-  tabId: string
+  tabId: string,
+  worktreeId?: string
 ): TerminalTabStartupStatus {
-  const tab = findTerminalTab(state, tabId)
+  const tab = findTerminalTab(state, tabId, worktreeId)
   if (!tab) {
     return 'gone'
   }
@@ -37,12 +42,14 @@ function terminalTabStartupStatus(
 
 export function waitForTerminalTabStartup(args: {
   tabId: string
+  /** The destination tab's own worktree; avoids scanning every open worktree on each store change. */
+  worktreeId?: string
   getState: () => TerminalTabStartupState
   subscribe: (listener: () => void) => () => void
   timeoutMs?: number
 }): Promise<boolean> {
-  const { tabId, getState, subscribe, timeoutMs = 15_000 } = args
-  const current = terminalTabStartupStatus(getState(), tabId)
+  const { tabId, worktreeId, getState, subscribe, timeoutMs = 15_000 } = args
+  const current = terminalTabStartupStatus(getState(), tabId, worktreeId)
   if (current === 'started') {
     return Promise.resolve(true)
   }
@@ -66,7 +73,7 @@ export function waitForTerminalTabStartup(args: {
     }
     timer = setTimeout(() => finish(false), timeoutMs)
     stop = subscribe(() => {
-      const status = terminalTabStartupStatus(getState(), tabId)
+      const status = terminalTabStartupStatus(getState(), tabId, worktreeId)
       if (status === 'started') {
         finish(true)
       } else if (status === 'gone') {
@@ -74,7 +81,7 @@ export function waitForTerminalTabStartup(args: {
       }
     })
     // Close the gap between the first read and the subscription.
-    const afterSubscribe = terminalTabStartupStatus(getState(), tabId)
+    const afterSubscribe = terminalTabStartupStatus(getState(), tabId, worktreeId)
     if (afterSubscribe === 'started') {
       finish(true)
     } else if (afterSubscribe === 'gone') {

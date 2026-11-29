@@ -2,12 +2,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { sessionIdFromFileName } from '../../../ai-vault/parsing/session-scanner-accumulator'
 import { arrayValue, asRecord } from '../../../ai-vault/parsing/session-record-fields'
 import { timestampMs } from '../../../ai-vault/parsing/session-record-time'
-import { extractContentText } from '../../../ai-vault/parsing/session-scanner-text-normalization'
-import type {
-  NativeChatBlock,
-  NativeChatMessage,
-  NativeChatRole
-} from '../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import type { JournalPayloadLimits } from '../item-lifecycle/journal-payload-bounds'
@@ -19,133 +14,7 @@ import { createNewestItemWindow } from './journal-newest-item-window'
 import { replacementItem } from './journal-replacement-items'
 import type { RecordIdImportResult } from './journal-record-id-import'
 import { JCODE_IMPORT_TOO_LARGE, mergeJcodeJournalMessages } from './journal-jcode-replay'
-
-/** Internal display roles and scheduled runs must not seed chat history. */
-function isInjectedContextMessage(message: Record<string, unknown>): boolean {
-  if (message.display_role === 'system' || message.display_role === 'background_task') {
-    return true
-  }
-  if (message.role === 'system') {
-    return true
-  }
-  const content = message.content
-  if (typeof content === 'string') {
-    return isInjectedPrefix(content)
-  }
-  return arrayValue(content).some((raw) => {
-    const block = asRecord(raw)
-    return block?.type === 'text' && isInjectedPrefix(extractString(block.text))
-  })
-}
-
-/** Only text blocks are checked; a tool result can be megabytes and never a reminder. */
-function isInjectedPrefix(text: string | null): boolean {
-  return Boolean(text?.startsWith('[Scheduled task]') || text?.startsWith('<system-reminder>'))
-}
-
-type ImportedBlock = {
-  role: NativeChatRole
-  block: NativeChatBlock
-  /** Appended to the message id, so split blocks keep stable, distinct record ids. */
-  suffix: string
-}
-
-function hasImagePart(value: unknown): boolean {
-  if (Array.isArray(value)) {
-    return value.some(hasImagePart)
-  }
-  const record = asRecord(value)
-  if (!record) {
-    return false
-  }
-  return record.type === 'image' || Object.values(record).some(hasImagePart)
-}
-
-function toolResultOutput(value: unknown): string {
-  if (typeof value === 'string') {
-    return value
-  }
-  const text = extractContentText(value)
-  if (text !== null) {
-    return text
-  }
-  // An image-only result has no text, so the JSON fallback would copy its base64 payload whole.
-  if (hasImagePart(value)) {
-    return '[image omitted]'
-  }
-  try {
-    return JSON.stringify(value)
-  } catch {
-    return String(value)
-  }
-}
-
-/** Jcode keeps arguments as an object, but older snapshots may carry a JSON string. */
-function toolInput(value: unknown): unknown {
-  if (typeof value !== 'string') {
-    return value ?? {}
-  }
-  try {
-    return JSON.parse(value)
-  } catch {
-    return value
-  }
-}
-
-function contentBlocks(
-  content: unknown,
-  messageRole: 'user' | 'assistant' | 'tool'
-): ImportedBlock[] {
-  const blocks =
-    typeof content === 'string' ? [{ type: 'text', text: content }] : arrayValue(content)
-  const imported: ImportedBlock[] = []
-  for (const [index, raw] of blocks.entries()) {
-    const block = asRecord(raw)
-    if (!block) {
-      continue
-    }
-    const suffix = `:${index}`
-    const type = extractString(block.type)
-    if (type === 'text') {
-      const text = extractString(block.text)
-      if (text) {
-        imported.push({ role: messageRole, block: { type: 'text', text }, suffix })
-      }
-    } else if (type === 'reasoning') {
-      const text = extractString(block.text)
-      if (text) {
-        imported.push({ role: 'reasoning', block: { type: 'text', text }, suffix })
-      }
-    } else if (type === 'tool_use') {
-      const callId = extractString(block.id)
-      imported.push({
-        role: 'assistant',
-        block: {
-          type: 'tool-call',
-          name: extractString(block.name) ?? 'tool',
-          input: toolInput(block.input),
-          ...(callId ? { callId } : {})
-        },
-        suffix
-      })
-    } else if (type === 'tool_result') {
-      const callId = extractString(block.tool_use_id)
-      imported.push({
-        role: 'tool',
-        block: {
-          type: 'tool-result',
-          output: toolResultOutput(block.content),
-          ...(block.is_error === true || block.isError === true ? { isError: true } : {}),
-          ...(callId ? { callId } : {})
-        },
-        suffix
-      })
-    }
-    // Images stay out of the journal: Jcode stores base64, which would exceed its row budget.
-    // tool_reference is display metadata for the following tool call.
-  }
-  return imported
-}
+import { contentBlocks, isInjectedContextMessage } from './journal-jcode-message-blocks'
 
 export async function prepareJcodeImport(
   sessionId: string,

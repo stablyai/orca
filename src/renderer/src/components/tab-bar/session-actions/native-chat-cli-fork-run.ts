@@ -41,6 +41,9 @@ import type { TerminalPaneLayoutNode } from '../../../../../shared/workspace-lay
 const pending = new Map<string, AbortController>()
 const listeners = new Set<() => void>()
 const changed = () => listeners.forEach((listener) => listener())
+// A fork normally reports its session within a few seconds. Without a bound, a terminal that
+// never does would pin a store subscription for the rest of the app session.
+const FORK_ORIGIN_BIND_TIMEOUT_MS = 30_000
 type PendingIdentity = Pick<NativeChatCliForkIdentity, 'executionHostScope' | 'sessionId'>
 const keyFor = (subject: PendingIdentity) => `${subject.executionHostScope}\0${subject.sessionId}`
 const subscribe = (listener: () => void) => {
@@ -71,9 +74,19 @@ function rememberForkOrigin(terminalTabId: string, origin: NativeChatCliForkOrig
   if (bind(useAppStore.getState())) {
     return
   }
-  const stop = useAppStore.subscribe((state) => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let stop: (() => void) | null = null
+  const finish = (): void => {
+    if (timer !== undefined) {
+      clearTimeout(timer)
+    }
+    stop?.()
+    stop = null
+  }
+  timer = setTimeout(finish, FORK_ORIGIN_BIND_TIMEOUT_MS)
+  stop = useAppStore.subscribe((state) => {
     if (bind(state)) {
-      stop()
+      finish()
     }
   })
 }
@@ -253,7 +266,7 @@ export async function runNativeChatCliFork(args: {
     if (launched.kind === 'local') {
       // The tab exists before its pane owns a PTY. Closing the chat now would lose it when the
       // terminal never starts; keep the source until the startup command has actually been spent.
-      if (!(await waitForAiVaultTerminalStartup(launched.tabId))) {
+      if (!(await waitForAiVaultTerminalStartup(launched.tabId, subject.workspaceId))) {
         toast.error(
           translate(
             'auto.lib.nativeChatCliFork.terminalDidNotStart',
