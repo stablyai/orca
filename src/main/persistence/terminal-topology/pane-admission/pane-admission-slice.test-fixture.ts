@@ -68,6 +68,45 @@ export function addTerminal(
   session.tabGroupLayouts![workspace] = { type: 'leaf', groupId }
 }
 
+/** An editor tab on `filePath` in the workspace's first group, with its open-file record. */
+export function addEditor(
+  session: WorkspaceSessionState,
+  workspace: string,
+  tabId: string,
+  filePath: string,
+  options: { preview?: boolean } = {}
+): void {
+  const [group] = session.tabGroups![workspace]!
+  session.unifiedTabs![workspace]!.push({
+    id: tabId,
+    entityId: filePath,
+    contentType: 'editor',
+    label: filePath.split('/').pop()!,
+    groupId: group!.id,
+    worktreeId: workspace,
+    executionHostId: LOCAL_EXECUTION_HOST_ID,
+    sortOrder: 1,
+    createdAt: 1_700_000_000_000,
+    customLabel: null,
+    color: null,
+    ...(options.preview ? { isPreview: true } : {})
+  })
+  group!.tabOrder.push(tabId)
+  session.openFilesByWorktree = {
+    ...session.openFilesByWorktree,
+    [workspace]: [
+      ...(session.openFilesByWorktree?.[workspace] ?? []),
+      {
+        filePath,
+        relativePath: filePath.split('/').pop()!,
+        worktreeId: workspace,
+        language: 'typescript',
+        ...(options.preview ? { isPreview: true } : {})
+      }
+    ]
+  }
+}
+
 /** Plain workspaces around the ties the Loader and commands read across workspaces. */
 export function fleet(): WorkspaceSessionState {
   const session: WorkspaceSessionState = {
@@ -126,6 +165,11 @@ export function fleet(): WorkspaceSessionState {
     id: 'orphan',
     entityId: 'orphan'
   })
+  // Editor tabs: a pinned file, and a preview a new preview open replaces.
+  addTerminal(session, key(50), 't50', [leaf(50)])
+  addEditor(session, key(50), 'e50', '/fleet/w50/app.ts')
+  addTerminal(session, key(51), 't51', [leaf(51)])
+  addEditor(session, key(51), 'e51', '/fleet/w51/peek.ts', { preview: true })
   session.closedTerminalTabTombstonesByTabId = {
     'closed-tab': { closedAt: Date.now(), worktreeId: key(5) }
   }
