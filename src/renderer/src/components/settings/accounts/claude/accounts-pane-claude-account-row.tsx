@@ -25,6 +25,7 @@ import {
 } from './claude-sign-in-link-menu'
 import { AccountRenameButton, renameTargetFor } from '../account-rename-button'
 import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
+import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
 
 export function renderClaudeAccountRow(
   account: ClaudeRateLimitAccountsState['accounts'][number],
@@ -59,6 +60,7 @@ export function renderClaudeAccountRow(
   const plan = getObservedAccountPlan(claudeAccountPlans, account.id, accountRuntimeView)
   // A named row keeps its sign-in email visible, most of all when it needs signing in.
   const namedEmail = account.displayName ? account.email : null
+  const organization = getClaudeAccountOrganizationLabel(account, t)
   const reauthenticate = (copyLink: boolean): Promise<void> =>
     runClaudeAccountAction(
       `reauth:${account.id}`,
@@ -124,10 +126,11 @@ export function renderClaudeAccountRow(
               account.needsSignIn
                 ? [
                     namedEmail,
+                    organization,
                     t('accounts.claude.signInRequired', 'Sign in again to use this account')
                   ]
                 : [
-                    account.organizationName,
+                    organization,
                     plan,
                     namedEmail,
                     formatAccountTimestamp(account.lastAuthenticatedAt, intlLocale)

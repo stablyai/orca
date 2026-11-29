@@ -4,6 +4,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { resolvePnpmCliInvocation } from '../../tool-invocation/pnpm-cli-invocation.mjs'
+import { forwardSynchronousChildFailure } from '../../synchronous-child-process-result.mjs'
 
 if (process.platform === 'win32') {
   runNodeScript('config/scripts/native-build/windows/build-windows-cli-launcher.mjs')
@@ -223,10 +224,5 @@ function pipePrefixed(stream, label, target) {
 
 function runNodeScript(scriptPath) {
   const result = spawnSync(process.execPath, [scriptPath], { stdio: 'inherit' })
-  if (result.signal) {
-    process.kill(process.pid, result.signal)
-  }
-  if (result.status !== 0 || result.error) {
-    process.exit(result.status ?? 1)
-  }
+  forwardSynchronousChildFailure(result)
 }
