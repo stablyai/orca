@@ -68,8 +68,8 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
     [activeRepoId, activeWorktree, repos, settings]
   )
   const activeRepoHostIdentity = activeRepo ? getRepoHostIdentity(activeRepo) : null
-  const isDismissed = activeRepoHostIdentity
-    ? isSetupScriptPromptDismissed(activeRepoHostIdentity, dismissedRepoIds)
+  const isDismissed = activeRepo
+    ? isSetupScriptPromptDismissed(activeRepo.id, dismissedRepoIds)
     : false
 
   useSetupScriptPromptInspection({
@@ -167,7 +167,7 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
           })
         )
       }
-      dismissSetupScriptPrompt(activeRepoHostIdentity)
+      dismissSetupScriptPrompt(activeRepo.id)
     }
   }, [activeRepo, activeRepoHostIdentity, dismissSetupScriptPrompt, promptState])
 
