@@ -28,7 +28,10 @@ import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
 } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
-import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  getStructuredAgentSessionHost,
+  setStructuredAgentSessionHost
+} from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
 import { openTestAgentSessionDatabase } from '../../agent-session/records/agent-session-record-store-test-harness'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
@@ -48,6 +51,8 @@ const THREAD = '2b86d615-52cf-490c-9514-563960ec11d0'
 const OTHER_BOT_CHAT = '9745ea23-ea63-43d8-9a38-7ac457e021b7'
 // A chat whose record is gone: its item mail falls back to Home Chat.
 const GONE = '0f4b1c9e-2f6a-4d1b-9c55-7a3e5f0d8b21'
+// The thread chat's /clear successor, whose record has not loaded.
+const THREAD_NEXT = 'd3c2b1a0-7e6f-4a5b-9c8d-1e2f3a4b5c6d'
 
 const BOT_ID = 'repair-bot'
 const OTHER_BOT_ID = 'review-bot'
@@ -123,6 +128,11 @@ async function createRig() {
   let rotateContextOnNextEpochRead = false
   // Chats whose tab a person closed: their record stays, and they take no mail.
   const closedTabs = new Set<string>()
+  // Chats whose record can't be read now: flagged unreadable, or a read that throws (a locked store).
+  const unreadable = new Set<string>()
+  const throwing = new Set<string>()
+  // Chats a /clear moved on, to the successor named.
+  const cleared = new Map<string, string>()
 
   const mountHost = async () => {
     const records = buildRecords()
@@ -171,8 +181,13 @@ async function createRig() {
       store: {
         getRecord: (id: string) => records.get(id)?.record ?? null,
         listRecords: () => [...records.values()].map((entry) => entry.record),
-        getConversation: (id: string) => records.get(id)?.view ?? null,
-        listConversations: () => [...records.values()].map((entry) => entry.view),
+        getConversation: (id: string) => conversationOf(records, id),
+        listConversations: () =>
+          [...records.keys()].flatMap((id) => {
+            const view = throwing.has(id) ? null : conversationOf(records, id)
+            return view ? [view] : []
+          }),
+        isSessionUnreadable: (id: string) => unreadable.has(id),
         replacedRuntime: () => null,
         isSessionTabRetired: (id: string) => closedTabs.has(id)
       }
@@ -197,6 +212,32 @@ async function createRig() {
     } as unknown as StructuredAgentSessionHost)
 
     return openedJournals
+  }
+
+  /** A chat's record as the host reads it now. */
+  function conversationOf(
+    records: Awaited<ReturnType<typeof buildRecords>>,
+    id: string
+  ): ReturnType<typeof agentSessionConversationView> | null {
+    if (throwing.has(id)) {
+      throw new Error('agent-session records are locked')
+    }
+    const entry = unreadable.has(id) ? undefined : records.get(id)
+    const next = cleared.get(id)
+    if (!entry || !next) {
+      return entry?.view ?? null
+    }
+    return agentSessionConversationView({
+      ...entry.record,
+      conversationCommand: {
+        command: 'clear',
+        phase: 'committed',
+        state: 'completed',
+        callerKey: id,
+        operationId: `clear-${id}`,
+        replacementSessionId: next
+      }
+    })
   }
 
   let openedJournals = await mountHost()
@@ -287,6 +328,15 @@ async function createRig() {
     dir,
     closeTab: (sessionId: string) => {
       closedTabs.add(sessionId)
+    },
+    unreadable,
+    throwing,
+    cleared,
+    /** No chat host for a while, as before one is installed; returns the undo. */
+    hideHost: () => {
+      const host = getStructuredAgentSessionHost()
+      setStructuredAgentSessionHost(null)
+      return () => setStructuredAgentSessionHost(host)
     },
     get items() {
       return items
@@ -606,7 +656,7 @@ const REASON = 'Antigravity is signed in again.'
 /** An item made in `chatId`, whose chat asks its owner to sign in. */
 async function askIn(
   store: BotItemsRemote,
-  by: typeof THREAD_ACTOR | typeof GONE_ACTOR | typeof HOME_ACTOR
+  by: typeof THREAD_ACTOR | typeof GONE_ACTOR | typeof HOME_ACTOR | typeof SIBLING_ACTOR
 ): Promise<string> {
   const { uid } = await store.add(
     {
@@ -663,7 +713,7 @@ async function persisted(rig: Rig, id: number) {
 }
 
 describe('sendBotItemMail for a withdrawn question', () => {
-  it("wakes the item's own chat, and nothing when its chat was gone when it was withdrawn", async () => {
+  it("wakes the item's own chat, and nothing when its chat was known closed when it was withdrawn", async () => {
     const rig = await createRig()
     const { host, store } = drainOn(rig)
 
@@ -677,10 +727,13 @@ describe('sendBotItemMail for a withdrawn question', () => {
     )
     expect(rig.wakes).toEqual([{ to: `orca_session_id:${THREAD}`, type: 'status' }])
 
-    // Its chat was already gone when Home Chat withdrew it, so its mail falls back to Home Chat,
-    // the chat that withdrew it: no wake, on the first send and on a replay.
-    const orphan = await askIn(store, GONE_ACTOR)
+    // Its chat's tab was already closed when Home Chat withdrew it, so its mail falls back to Home
+    // Chat, the chat that withdrew it: no wake, on the first send and on a replay.
+    const orphan = await askIn(store, SIBLING_ACTOR)
+    rig.closeTab(SIBLING)
     await withdraw(rig, store, orphan, HOME_ACTOR)
+    const withdrawal = (await store.events(orphan, 0, 50)).at(-1)!
+    expect(withdrawal.data).toMatchObject({ cause: 'withdrawn', itemChatClosed: true })
     const [toHome] = (await store.owedMail(0)).mails
     expect(await sendBotItemMail(rig.runtime, toHome!)).toBe(true)
     expect(await sendBotItemMail(rig.runtime, toHome!)).toBe(true)
@@ -735,6 +788,72 @@ describe('sendBotItemMail for a withdrawn question', () => {
     expect(left).toBe(0)
     expect(mail?.to_handle).toBe(`orca_session_id:${HOME}`)
   })
+
+  // Unknown is not closed: each of these at the withdrawal leaves its mail news for Home Chat.
+  const UNKNOWN_ITEM_CHATS: {
+    state: string
+    asker: typeof THREAD_ACTOR | typeof GONE_ACTOR
+    /** Makes the item's chat unknown while it is withdrawn; returns what undoes it, if it passes. */
+    during: (rig: Rig) => (() => void) | void
+  }[] = [
+    {
+      state: 'flagged unreadable',
+      asker: THREAD_ACTOR,
+      during: (rig) => void rig.unreadable.add(THREAD)
+    },
+    { state: 'whose record never loaded', asker: GONE_ACTOR, during: () => {} },
+    {
+      state: 'whose /clear successor has not loaded',
+      asker: THREAD_ACTOR,
+      during: (rig) => void rig.cleared.set(THREAD, THREAD_NEXT)
+    },
+    {
+      state: 'read while the records are locked',
+      asker: THREAD_ACTOR,
+      during: (rig) => {
+        rig.throwing.add(THREAD)
+        return () => rig.throwing.delete(THREAD)
+      }
+    },
+    {
+      state: 'withdrawn before the chat host is installed',
+      asker: THREAD_ACTOR,
+      during: (rig) => rig.hideHost()
+    }
+  ]
+
+  it.each(UNKNOWN_ITEM_CHATS)(
+    'wakes Home Chat with the work for an item chat $state, never treating it as closed',
+    async ({ asker, during }) => {
+      const rig = await createRig()
+      let undo: (() => void) | void
+      const { host, store } = drainOn(rig, () => {
+        undo?.()
+        undo = undefined
+        rig.closeTab(THREAD)
+      })
+      const uid = await askIn(store, asker)
+      undo = during(rig)
+      await withdraw(rig, store, uid, HOME_ACTOR)
+
+      // The saved withdrawal claims no closed chat.
+      const withdrawal = (await store.events(uid, 0, 50)).at(-1)!
+      expect(withdrawal.data).toMatchObject({ cause: 'withdrawn' })
+      expect(withdrawal.data).not.toHaveProperty('itemChatClosed')
+      const [owed] = (await store.owedMail(0)).mails
+      expect(owed?.chatId).toBe(asker.chatId)
+
+      await host.sendOwedMail()
+
+      expect(rig.wakes).toEqual([{ to: `orca_session_id:${HOME}`, type: 'status' }])
+      const { owed: left, mail } = await persisted(rig, owed!.id)
+      expect(left).toBe(0)
+      expect(mail?.to_handle).toBe(`orca_session_id:${HOME}`)
+      expect(mail?.body).toContain(
+        "[Orca: This item's chat takes no mail now, so the work it held comes to this chat: pick it back up here.]"
+      )
+    }
+  )
 
   it('stays silent when a live chat withdraws its own question', async () => {
     const rig = await createRig()
