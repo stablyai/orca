@@ -6,10 +6,10 @@ import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-id
 export function withFilteredOutAncestors(
   listed: Worktree[],
   all: readonly Worktree[],
-  childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>,
+  childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]> | undefined,
   canList: (row: Worktree) => boolean
 ): Worktree[] {
-  if (childrenByParentIdentity.size === 0 || listed.length === 0) {
+  if (!childrenByParentIdentity || childrenByParentIdentity.size === 0 || listed.length === 0) {
     return listed
   }
   const parentOf = new Map<string, string>()
