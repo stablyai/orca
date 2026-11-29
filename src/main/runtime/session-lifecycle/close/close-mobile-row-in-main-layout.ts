@@ -50,7 +50,8 @@ export abstract class OrcaRuntimeWithCloseMobileRowInMainLayout extends OrcaRunt
         // A terminal-gone lifecycle echo does not authorize termination.
         stopEnded:
           options.localPtyTeardownOwnedExternally !== true &&
-          (options.reason === undefined || options.reason === 'user')
+          (options.reason === undefined || options.reason === 'user'),
+        recordClose: options.reason === undefined || options.reason === 'user' ? 'user' : 'cleanup'
       }
     )
     if (close) {
