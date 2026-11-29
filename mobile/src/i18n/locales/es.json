@@ -1554,7 +1554,6 @@
       "openInSession": "Abrir en sesión",
       "reviewNote": "Nota de revisión",
       "sendNotes": "Enviar notas",
-      "sendNotesLabel": "Enviar notas al agente",
       "viewedFiles_many": "{{count}} archivos vistos",
       "viewedFiles_one": "{{count}} archivo visto",
       "viewedFiles_other": "{{count}} archivos vistos",
@@ -1587,7 +1586,6 @@
       "editFileNote": "Editar nota del archivo",
       "stale": "Desactualizada",
       "untracked": "Sin seguimiento",
-      "notStaged": "Fuera del stage",
       "viewed": "Visto",
       "renamedFrom": "Renombrado desde {{oldPath}}",
       "threadsWhenInSync_many": "Sus {{count}} comentarios de GitHub aparecerán aquí cuando esta rama coincida con la pull request.",
@@ -1645,9 +1643,7 @@
       "dismissNotice": "Descartar aviso"
     },
     "htmlPreview": {
-      "preview": "Vista previa",
       "previewRenderedHtml": "Previsualizar HTML renderizado",
-      "source": "Código fuente",
       "title": "Vista previa de HTML",
       "viewHtmlSource": "Ver el código fuente HTML"
     },
@@ -1924,7 +1920,6 @@
       "title": "Archivos",
       "search": "Ir a un archivo",
       "noMatches": "Ningún archivo coincide",
-      "current": "actual",
       "viewedFile": "{{path}} visto"
     },
     "native-chat": {
@@ -2400,8 +2395,6 @@
       "unconfirmed": "No se pudo confirmar la subida. Revisa la carpeta."
     },
     "fileMarkdownPreview": {
-      "copyLoadedSource": "Copiar código fuente Markdown cargado",
-      "copySource": "Copiar código fuente Markdown",
       "previewMode": "Vista previa",
       "sourceMode": "Código fuente",
       "viewPreview": "Ver vista previa renderizada de Markdown",
@@ -2465,7 +2458,6 @@
       "title": "Vista previa"
     },
     "filePreviewSourceText": {
-      "previewLabel": "Vista previa del archivo",
       "truncatedNote": "Vista previa truncada. Tamaño del archivo: {{size}}."
     },
     "markdownPreviewImage": {
@@ -3438,9 +3430,6 @@
       "branch": "Rama",
       "staged": "En el área de preparación",
       "unstaged": "Fuera del área de preparación",
-      "positionUncommitted": "{{position}} de {{count}} sin confirmar",
-      "positionInCommit": "{{position}} de {{count}} en este commit",
-      "positionViewed": "{{position}} de {{count}} · vistos: {{viewedCount}}",
       "commitFiles_many": "{{count}} archivos",
       "commitFiles_one": "{{count}} archivo",
       "commitFiles_other": "{{count}} archivos",

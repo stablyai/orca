@@ -1504,7 +1504,6 @@
       "openInSession": "세션에서 열기",
       "reviewNote": "리뷰 메모",
       "sendNotes": "메모 보내기",
-      "sendNotesLabel": "에이전트에 메모 보내기",
       "viewedFiles_one": "파일 {{count}}개 확인함",
       "viewedFiles_other": "파일 {{count}}개 확인함",
       "notes_one": "메모 {{count}}개",
@@ -1534,7 +1533,6 @@
       "editFileNote": "파일 메모 편집",
       "stale": "오래됨",
       "untracked": "추적되지 않음",
-      "notStaged": "스테이징되지 않음",
       "viewed": "확인함",
       "renamedFrom": "이름 변경 전: {{oldPath}}",
       "threadsWhenInSync_one": "이 브랜치가 PR과 일치하면 이 파일의 GitHub 댓글이 여기에 표시됩니다.",
@@ -1590,9 +1588,7 @@
       "dismissNotice": "알림 닫기"
     },
     "htmlPreview": {
-      "preview": "미리보기",
       "previewRenderedHtml": "렌더링된 HTML 미리보기",
-      "source": "소스",
       "title": "HTML 미리보기",
       "viewHtmlSource": "HTML 소스 보기"
     },
@@ -1866,7 +1862,6 @@
       "title": "파일",
       "search": "파일로 이동",
       "noMatches": "일치하는 파일 없음",
-      "current": "현재",
       "viewedFile": "{{path}} 확인함"
     },
     "native-chat": {
@@ -2331,8 +2326,6 @@
       "unconfirmed": "업로드를 확인할 수 없습니다. 폴더를 확인하세요."
     },
     "fileMarkdownPreview": {
-      "copyLoadedSource": "불러온 Markdown 소스 복사",
-      "copySource": "Markdown 소스 복사",
       "previewMode": "미리보기",
       "sourceMode": "소스",
       "viewPreview": "렌더링된 Markdown 미리보기 표시",
@@ -2396,7 +2389,6 @@
       "title": "미리보기"
     },
     "filePreviewSourceText": {
-      "previewLabel": "파일 미리보기",
       "truncatedNote": "미리보기가 일부만 표시됩니다. 파일 크기: {{size}}."
     },
     "markdownPreviewImage": {
@@ -3324,9 +3316,6 @@
       "branch": "브랜치",
       "staged": "스테이징됨",
       "unstaged": "스테이징 안 됨",
-      "positionUncommitted": "커밋되지 않은 {{count}}개 중 {{position}}번째",
-      "positionInCommit": "이 커밋의 {{count}}개 중 {{position}}번째",
-      "positionViewed": "{{count}}개 중 {{position}}번째 · {{viewedCount}}개 확인함",
       "commitFiles_one": "파일 {{count}}개",
       "commitFiles_other": "파일 {{count}}개",
       "uncommittedFiles_one": "커밋되지 않은 파일 {{count}}개",

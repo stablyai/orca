@@ -1600,7 +1600,6 @@
       "openInSession": "Открыть в сессии",
       "reviewNote": "Заметка по проверке",
       "sendNotes": "Отправить заметки",
-      "sendNotesLabel": "Отправить заметки агенту",
       "sendUnsentNotes": "Отправить неотправленные заметки",
       "statusUnreadable": "Не удалось получить статус этого сервера. Повторная попытка…",
       "terminal": "Терминал",
@@ -1636,7 +1635,6 @@
       "editFileNote": "Изменить заметку к файлу",
       "stale": "Устарела",
       "untracked": "Не отслеживается",
-      "notStaged": "Не в индексе",
       "viewed": "Просмотрено",
       "renamedFrom": "Переименован из {{oldPath}}",
       "threadsWhenInSync_one": "Здесь появится {{count}} комментарий GitHub, когда эта ветка совпадёт с пул-реквестом.",
@@ -1696,9 +1694,7 @@
       "dismissNotice": "Закрыть сообщение"
     },
     "htmlPreview": {
-      "preview": "Предпросмотр",
       "previewRenderedHtml": "Предпросмотр HTML-страницы",
-      "source": "Исходный код",
       "title": "Предпросмотр HTML",
       "viewHtmlSource": "Показать исходный код HTML"
     },
@@ -2081,7 +2077,6 @@
       "title": "Файлы",
       "search": "Перейти к файлу",
       "noMatches": "Нет подходящих файлов",
-      "current": "текущий",
       "viewedFile": "{{path}} просмотрен"
     },
     "hostOfflineBanner": {
@@ -2464,8 +2459,6 @@
       "unconfirmed": "Не удалось подтвердить загрузку. Проверьте папку."
     },
     "fileMarkdownPreview": {
-      "copyLoadedSource": "Скопировать загруженный исходный код Markdown",
-      "copySource": "Скопировать исходный код Markdown",
       "viewPreview": "Показать предпросмотр Markdown",
       "viewSource": "Показать исходный код Markdown",
       "previewMode": "Просмотр",
@@ -2529,7 +2522,6 @@
       "title": "Предпросмотр"
     },
     "filePreviewSourceText": {
-      "previewLabel": "Предпросмотр файла",
       "truncatedNote": "Показана часть файла. Размер файла: {{size}}."
     },
     "markdownPreviewImage": {
@@ -3550,9 +3542,6 @@
       "branch": "Ветка",
       "staged": "В индексе",
       "unstaged": "Не в индексе",
-      "positionUncommitted": "{{position}} из {{count}} без коммита",
-      "positionInCommit": "{{position}} из {{count}} в этом коммите",
-      "positionViewed": "{{position}} из {{count}} · просмотрено: {{viewedCount}}",
       "commitFiles_one": "{{count}} файл",
       "commitFiles_other": "{{count}} файла",
       "commitFiles_few": "{{count}} файла",

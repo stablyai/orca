@@ -1399,7 +1399,6 @@
       "fileNote": "File note",
       "reviewNote": "Review note",
       "deleteNote": "Delete note",
-      "sendNotesLabel": "Send notes to agent",
       "viewedFiles_one": "{{count}} file viewed",
       "viewedFiles_other": "{{count}} files viewed",
       "notes_one": "{{count}} note",
@@ -1423,7 +1422,6 @@
       "editFileNote": "Edit file note",
       "stale": "Stale",
       "untracked": "Untracked",
-      "notStaged": "Not staged",
       "viewed": "Viewed",
       "renamedFrom": "Renamed from {{oldPath}}",
       "threadsWhenInSync_one": "Its GitHub comment shows here once this branch matches the pull request.",
@@ -1445,6 +1443,7 @@
       "jumpToFile": "{{fileName}}, jump to another file"
     },
     "diffReviewLine": {
+      "fileLine": "Line {{number}}, {{text}}",
       "addedLineNumber": "Added line {{number}}",
       "addedLine": "Added line",
       "deletedLineNumber": "Deleted line {{number}}",
@@ -1468,9 +1467,7 @@
     },
     "htmlPreview": {
       "previewRenderedHtml": "Preview rendered HTML",
-      "preview": "Preview",
       "viewHtmlSource": "View HTML source",
-      "source": "Source",
       "title": "HTML preview"
     },
     "prSidebar": {
@@ -1761,7 +1758,6 @@
       "title": "Files",
       "search": "Jump to file",
       "noMatches": "No files match",
-      "current": "current",
       "viewedFile": "{{path}} viewed"
     },
     "native-chat": {
@@ -2334,8 +2330,6 @@
     "fileMarkdownPreview": {
       "viewSource": "View Markdown source",
       "viewPreview": "View rendered Markdown preview",
-      "copyLoadedSource": "Copy loaded Markdown source",
-      "copySource": "Copy Markdown source",
       "previewMode": "Preview",
       "sourceMode": "Source"
     },
@@ -2352,7 +2346,15 @@
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} editor"
     },
+    "filePreviewActions": {
+      "copyFailed": "Couldn't copy",
+      "copyPath": "Copy path",
+      "pathCopied": "Path copied",
+      "share": "Share",
+      "openInSession": "Open in session"
+    },
     "filePreviewScreen": {
+      "fileActions": "More file actions",
       "loading": "Loading preview...",
       "loadFailed": "Unable to load preview",
       "title": "Preview",
@@ -2381,7 +2383,6 @@
       "tooLargeToSave": "Too large to save from your phone"
     },
     "filePreviewSourceText": {
-      "previewLabel": "File preview",
       "truncatedNote": "Preview truncated. File size: {{size}}."
     },
     "markdownPreviewImage": {
@@ -2822,12 +2823,11 @@
       "inCommit": "In this commit"
     },
     "diffReviewScreenModel": {
+      "commit": "Commit",
+      "position": "{{position}} of {{count}}",
       "branch": "Branch",
       "staged": "Staged",
       "unstaged": "Unstaged",
-      "positionUncommitted": "{{position}} of {{count}} uncommitted",
-      "positionInCommit": "{{position}} of {{count}} in this commit",
-      "positionViewed": "{{position}} of {{count}} · {{viewedCount}} viewed",
       "commitFiles_one": "{{count}} file",
       "commitFiles_other": "{{count}} files",
       "uncommittedFiles_one": "{{count}} uncommitted",

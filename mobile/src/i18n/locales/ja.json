@@ -1504,7 +1504,6 @@
       "openInSession": "セッションで開く",
       "reviewNote": "レビューメモ",
       "sendNotes": "メモを送信",
-      "sendNotesLabel": "Agent にメモを送信",
       "viewedFiles_one": "閲覧済みのファイル {{count}} 件",
       "viewedFiles_other": "閲覧済みのファイル {{count}} 件",
       "notes_one": "メモ {{count}} 件",
@@ -1534,7 +1533,6 @@
       "editFileNote": "ファイルのメモを編集",
       "stale": "古いメモ",
       "untracked": "未追跡",
-      "notStaged": "未ステージ",
       "viewed": "閲覧済み",
       "renamedFrom": "{{oldPath}} から名前を変更",
       "threadsWhenInSync_one": "このブランチが PR と一致すると、GitHub のコメントがここに表示されます。",
@@ -1590,9 +1588,7 @@
       "dismissNotice": "通知を閉じる"
     },
     "htmlPreview": {
-      "preview": "プレビュー",
       "previewRenderedHtml": "レンダリングした HTML をプレビュー",
-      "source": "ソース",
       "title": "HTMLプレビュー",
       "viewHtmlSource": "HTML ソースを表示"
     },
@@ -1866,7 +1862,6 @@
       "title": "ファイル",
       "search": "ファイルに移動",
       "noMatches": "一致するファイルがありません",
-      "current": "現在",
       "viewedFile": "{{path}}、閲覧済み"
     },
     "native-chat": {
@@ -2331,8 +2326,6 @@
       "unconfirmed": "アップロードを確認できませんでした。フォルダを確認してください。"
     },
     "fileMarkdownPreview": {
-      "copyLoadedSource": "読み込み済みの Markdown ソースをコピー",
-      "copySource": "Markdown ソースをコピー",
       "previewMode": "プレビュー",
       "sourceMode": "ソース",
       "viewPreview": "レンダリング済みの Markdown プレビューを表示",
@@ -2396,7 +2389,6 @@
       "title": "プレビュー"
     },
     "filePreviewSourceText": {
-      "previewLabel": "ファイルのプレビュー",
       "truncatedNote": "プレビューは一部省略されています。ファイルサイズ: {{size}}。"
     },
     "markdownPreviewImage": {
@@ -3314,9 +3306,6 @@
       "branch": "ブランチ",
       "staged": "ステージ済み",
       "unstaged": "未ステージ",
-      "positionUncommitted": "未コミット {{count}} 件中 {{position}} 件目",
-      "positionInCommit": "このコミットの {{count}} 件中 {{position}} 件目",
-      "positionViewed": "{{count}} 件中 {{position}} 件目 · {{viewedCount}} 件閲覧済み",
       "commitFiles_one": "{{count}} 件のファイル",
       "commitFiles_other": "{{count}} 件のファイル",
       "uncommittedFiles_one": "未コミット {{count}} 件",

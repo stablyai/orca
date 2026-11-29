@@ -1504,7 +1504,6 @@
       "openInSession": "在会话中打开",
       "reviewNote": "评审备注",
       "sendNotes": "发送备注",
-      "sendNotesLabel": "向智能体发送备注",
       "viewedFiles_one": "已查看 {{count}} 个文件",
       "viewedFiles_other": "已查看 {{count}} 个文件",
       "notes_one": "{{count}} 条备注",
@@ -1534,7 +1533,6 @@
       "editFileNote": "编辑文件备注",
       "stale": "已过时",
       "untracked": "未跟踪",
-      "notStaged": "未暂存",
       "viewed": "已查看",
       "renamedFrom": "重命名自 {{oldPath}}",
       "threadsWhenInSync_one": "此分支与 PR 一致后，它的 GitHub 评论会显示在这里",
@@ -1590,9 +1588,7 @@
       "dismissNotice": "关闭通知"
     },
     "htmlPreview": {
-      "preview": "预览",
       "previewRenderedHtml": "预览渲染后的 HTML",
-      "source": "源码",
       "title": "HTML 预览",
       "viewHtmlSource": "查看 HTML 源码"
     },
@@ -1866,7 +1862,6 @@
       "title": "文件",
       "search": "跳转到文件",
       "noMatches": "没有匹配的文件",
-      "current": "当前",
       "viewedFile": "{{path}} 已查看"
     },
     "native-chat": {
@@ -2332,8 +2327,6 @@
       "unconfirmed": "无法确认上传。请检查文件夹。"
     },
     "fileMarkdownPreview": {
-      "copyLoadedSource": "复制已加载的 Markdown 源码",
-      "copySource": "复制 Markdown 源码",
       "previewMode": "预览",
       "sourceMode": "源码",
       "viewPreview": "查看渲染后的 Markdown 预览",
@@ -2397,7 +2390,6 @@
       "title": "预览"
     },
     "filePreviewSourceText": {
-      "previewLabel": "文件预览",
       "truncatedNote": "预览已截断。文件大小：{{size}}"
     },
     "markdownPreviewImage": {
@@ -3323,9 +3315,6 @@
       "branch": "分支",
       "staged": "已暂存",
       "unstaged": "未暂存",
-      "positionUncommitted": "未提交 {{position}}/{{count}}",
-      "positionInCommit": "此提交中 {{position}}/{{count}}",
-      "positionViewed": "{{position}}/{{count}} · 已查看 {{viewedCount}}",
       "commitFiles_one": "{{count}} 个文件",
       "commitFiles_other": "{{count}} 个文件",
       "uncommittedFiles_one": "{{count}} 个未提交",

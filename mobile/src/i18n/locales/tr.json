@@ -1508,7 +1508,6 @@
       "openInSession": "Oturumda Aç",
       "reviewNote": "İnceleme notu",
       "sendNotes": "Notları Gönder",
-      "sendNotesLabel": "Notları ajana gönder",
       "sendUnsentNotes": "Gönderilmemiş Notları Gönder",
       "statusUnreadable": "Bu sunucunun durumu okunamadı. Yeniden deneniyor…",
       "terminal": "Terminal",
@@ -1538,7 +1537,6 @@
       "editFileNote": "Dosya notunu düzenle",
       "stale": "Güncel Değil",
       "untracked": "İzlenmeyen",
-      "notStaged": "Stage edilmedi",
       "viewed": "Görüntülendi",
       "renamedFrom": "Önceki adı: {{oldPath}}",
       "threadsWhenInSync_one": "Bu branch pull request ile eşleştiğinde GitHub yorumu burada görünür.",
@@ -1594,9 +1592,7 @@
       "dismissNotice": "Bildirimi kapat"
     },
     "htmlPreview": {
-      "preview": "Önizleme",
       "previewRenderedHtml": "İşlenmiş HTML'yi önizle",
-      "source": "Kaynak",
       "title": "HTML önizlemesi",
       "viewHtmlSource": "HTML kaynak kodunu görüntüle"
     },
@@ -1965,7 +1961,6 @@
       "title": "Dosyalar",
       "search": "Dosyaya git",
       "noMatches": "Eşleşen dosya yok",
-      "current": "geçerli",
       "viewedFile": "{{path}} görüntülendi"
     },
     "hostOfflineBanner": {
@@ -2336,8 +2331,6 @@
       "unconfirmed": "Yükleme doğrulanamadı. Klasörü kontrol edin."
     },
     "fileMarkdownPreview": {
-      "copyLoadedSource": "Yüklenen Markdown kaynağını kopyala",
-      "copySource": "Markdown kaynağını kopyala",
       "viewPreview": "İşlenmiş Markdown önizlemesini görüntüle",
       "viewSource": "Markdown kaynağını görüntüle",
       "previewMode": "Önizleme",
@@ -2401,7 +2394,6 @@
       "title": "Önizleme"
     },
     "filePreviewSourceText": {
-      "previewLabel": "Dosya önizlemesi",
       "truncatedNote": "Önizleme kısaltıldı. Dosya boyutu: {{size}}."
     },
     "markdownPreviewImage": {
@@ -3320,9 +3312,6 @@
       "branch": "Branch",
       "staged": "Hazırlanmış",
       "unstaged": "Hazırlanmamış",
-      "positionUncommitted": "Commit edilmemiş {{count}} dosyadan {{position}}. dosya",
-      "positionInCommit": "Bu commit’teki {{count}} dosyadan {{position}}. dosya",
-      "positionViewed": "{{count}} dosyadan {{position}}. dosya · {{viewedCount}} görüntülendi",
       "commitFiles_one": "{{count}} dosya",
       "commitFiles_other": "{{count}} dosya",
       "uncommittedFiles_one": "{{count}} dosya commit edilmedi",
