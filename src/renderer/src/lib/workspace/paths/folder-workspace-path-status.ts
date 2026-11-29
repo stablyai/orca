@@ -5,7 +5,10 @@ import { useAppStore } from '@/store/index'
 import { readBots } from '@/lib/bot-catalog-snapshot'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 
 import type {
   FolderWorkspacePathStatus,
@@ -193,18 +196,13 @@ export function formatFolderWorkspaceCreateError(error: unknown): {
 }
 
 /** The bot whose Home this folder workspace is; with bots off a Home is a plain folder. */
-function botOfBlockedHome(
-  folderWorkspaceId: string,
-  executionHostId: ExecutionHostId | undefined
-): Bot | null {
+function botOfBlockedHome(folderWorkspaceId: string, executionHostId: ExecutionHostId): Bot | null {
   if (!selectBotsEnabled(useAppStore.getState())) {
     return null
   }
   return (
     readBots().find(
-      (bot) =>
-        bot.folderWorkspaceId === folderWorkspaceId &&
-        (executionHostId === undefined || bot.hostId === executionHostId)
+      (bot) => bot.folderWorkspaceId === folderWorkspaceId && bot.hostId === executionHostId
     ) ?? null
   )
 }
@@ -243,10 +241,11 @@ function botHomePathStatusCopy(status: FolderWorkspacePathStatus | null | undefi
   }
 }
 
+/** `executionHostId`: the host the folder lives on; absent means this computer, as everywhere else. */
 export function notifyBlockedFolderWorkspacePath(
   status: FolderWorkspacePathStatus | null | undefined,
   folderWorkspace: { id: string; folderPath: string },
-  executionHostId?: ExecutionHostId
+  executionHostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
 ): void {
   const bot = botOfBlockedHome(folderWorkspace.id, executionHostId)
   const copy = bot
@@ -263,7 +262,7 @@ export function notifyBlockedFolderWorkspacePath(
   // Why a stable id: every open of the same blocked folder (a Home tab and its chat, a Retry) would
   // otherwise stack another copy of this notice behind the first.
   toast.error(copy.title, {
-    id: `folder-path-blocked:${executionHostId ?? ''}:${folderWorkspace.id}`,
+    id: `folder-path-blocked:${executionHostId}:${folderWorkspace.id}`,
     description: copy.description
   })
 }

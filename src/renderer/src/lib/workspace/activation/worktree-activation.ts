@@ -85,7 +85,11 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
     { runtimeEnvironmentId }
   )
   if (blocksFolderWorkspaceActivation(pathStatus)) {
-    notifyBlockedFolderWorkspacePath(pathStatus, folderWorkspace, opts?.executionHostId)
+    notifyBlockedFolderWorkspacePath(
+      pathStatus,
+      folderWorkspace,
+      opts?.executionHostId ?? getFolderWorkspaceHostId(folderWorkspace, state.projectGroups)
+    )
     return { refused: { reason: 'path-blocked', failureNotified: true } }
   }
 

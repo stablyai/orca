@@ -35,9 +35,21 @@ describe('notifyBlockedFolderWorkspacePath', () => {
   it('keeps the folder workspace copy for a plain folder', () => {
     notifyBlockedFolderWorkspacePath(missing, folder)
     expect(toast.error).toHaveBeenCalledWith('Folder not found', {
-      id: 'folder-path-blocked::fw-scout',
+      id: 'folder-path-blocked:local:fw-scout',
       description: `Orca cannot find ${folder.folderPath}. Remove and re-import this folder workspace.`
     })
+  })
+
+  it('keeps a Home on another host apart from this computer', () => {
+    withBot('runtime:env-1')
+    notifyBlockedFolderWorkspacePath(missing, folder, 'runtime:env-1')
+    notifyBlockedFolderWorkspacePath(missing, folder)
+    const calls = vi.mocked(toast.error).mock.calls
+    expect(calls.map(([title]) => title)).toEqual(["Couldn't open Home", 'Folder not found'])
+    expect(calls.map(([, options]) => options?.id)).toEqual([
+      'folder-path-blocked:runtime:env-1:fw-scout',
+      'folder-path-blocked:local:fw-scout'
+    ])
   })
 
   it('treats a Home as a plain folder with bots off, or on another host', () => {
@@ -50,11 +62,14 @@ describe('notifyBlockedFolderWorkspacePath', () => {
     }
   })
 
-  it('replaces, not stacks, a repeated notice for the same folder', () => {
+  it('replaces, not stacks, a repeated notice for the same folder, named with or without its host', () => {
     withBot()
     notifyBlockedFolderWorkspacePath(missing, folder, 'local')
-    notifyBlockedFolderWorkspacePath(missing, folder, 'local')
-    const ids = vi.mocked(toast.error).mock.calls.map(([, options]) => options?.id)
-    expect(new Set(ids).size).toBe(1)
+    notifyBlockedFolderWorkspacePath(missing, folder)
+    const calls = vi.mocked(toast.error).mock.calls
+    expect(calls.map(([title]) => title)).toEqual(["Couldn't open Home", "Couldn't open Home"])
+    expect(new Set(calls.map(([, options]) => options?.id))).toEqual(
+      new Set(['folder-path-blocked:local:fw-scout'])
+    )
   })
 })
