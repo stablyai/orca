@@ -67,11 +67,14 @@ export type AsyncProfileStateAuthority = Omit<
   ): Promise<void>
   writeSerializedAutomationRuns(
     replacements: readonly ProfileStateDomainReplacement[],
-    runs: readonly AutomationRun[]
+    runs: readonly AutomationRun[],
+    patches?: readonly ProfileStateDomainPatch[]
   ): Promise<void>
   writeSerializedState(payload: Buffer): Promise<void>
+  /** Patched session domains are kept and updated in place of a whole payload. */
   writeCompleteSerializedDomains(
-    replacements: readonly ProfileStateDomainReplacement[]
+    replacements: readonly ProfileStateDomainReplacement[],
+    patches?: readonly ProfileStateDomainPatch[]
   ): Promise<void>
   writeJsonExport(targetPath: string): Promise<number>
   writeLatestJsonExport(dataFile: string): Promise<number | undefined>

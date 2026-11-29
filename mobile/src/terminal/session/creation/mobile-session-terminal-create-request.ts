@@ -34,6 +34,7 @@ export function requestMobileSessionTerminalCreate(args: {
   options?: MobileQuickCommandLaunch['options']
   shell?: string
   sourceChatFork?: { sessionId: string; throughEntryId?: string }
+  viewMode?: 'chat'
   /** A fork's session name, for CLIs that take one. */
   forkName?: string
 }) {
@@ -46,6 +47,7 @@ export function requestMobileSessionTerminalCreate(args: {
     options,
     shell,
     sourceChatFork,
+    viewMode,
     forkName
   } = args
   const params = {
@@ -60,6 +62,7 @@ export function requestMobileSessionTerminalCreate(args: {
     ...(agent ? { agent } : {}),
     ...(shell ? { shell } : {}),
     ...(sourceChatFork ? { sourceChatFork } : {}),
+    ...(viewMode ? { viewMode } : {}),
     ...(sourceChatFork && forkName ? { forkName } : {}),
     activate: false,
     select: true,

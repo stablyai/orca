@@ -1,0 +1,901 @@
+diff --git a/src/common/CircularList.ts b/src/common/CircularList.ts
+index b773391f9645e157801aa6d6b1c10a08972fc5f3..f6852e5bdde5b91f1470a1c2a58bcde307e1787f 100644
+--- a/src/common/CircularList.ts
++++ b/src/common/CircularList.ts
+@@ -93,6 +93,11 @@ export class CircularList<T> extends Disposable implements ICircularList<T> {
+       for (let i = this._length; i < newLength; i++) {
+         this._array[i] = undefined;
+       }
++    } else if (newLength < this._length) {
++      // Orca: release vacated tail references so shrunk scrollback buffers can be GC'd immediately.
++      for (let i = newLength; i < this._length; i++) {
++        this._array[this._getCyclicIndex(i)] = undefined;
++      }
+     }
+     this._length = newLength;
+   }
+@@ -162,7 +167,10 @@ export class CircularList<T> extends Disposable implements ICircularList<T> {
+    * @returns The popped value.
+    */
+   public pop(): T | undefined {
+-    return this._array[this._getCyclicIndex(this._length-- - 1)];
++    const idx = this._getCyclicIndex(this._length-- - 1);
++    const value = this._array[idx];
++    this._array[idx] = undefined;
++    return value;
+   }
+ 
+   /**
+@@ -180,6 +188,9 @@ export class CircularList<T> extends Disposable implements ICircularList<T> {
+       for (let i = start; i < this._length - deleteCount; i++) {
+         this._array[this._getCyclicIndex(i)] = this._array[this._getCyclicIndex(i + deleteCount)];
+       }
++      for (let i = Math.max(start, this._length - deleteCount); i < this._length; i++) {
++        this._array[this._getCyclicIndex(i)] = undefined;
++      }
+       this._length -= deleteCount;
+       this.onDeleteEmitter.fire({ index: start, amount: deleteCount });
+     }
+@@ -214,6 +225,10 @@ export class CircularList<T> extends Disposable implements ICircularList<T> {
+     if (count > this._length) {
+       count = this._length;
+     }
++    // Orca: release trimmed scrollback slots immediately (e.g. ED 3 / clear / Cmd+K).
++    for (let i = 0; i < count; i++) {
++      this._array[this._getCyclicIndex(i)] = undefined;
++    }
+     this._startIndex += count;
+     this._length -= count;
+     this.onTrimEmitter.fire(count);
+diff --git a/src/common/buffer/Buffer.ts b/src/common/buffer/Buffer.ts
+index b3ad14ee041fac933a7f90bf66fe7985eef4beed..80699cbe254eef12987035541511d9b3bceb7182 100644
+--- a/src/common/buffer/Buffer.ts
++++ b/src/common/buffer/Buffer.ts
+@@ -270,6 +270,12 @@ export class Buffer extends Disposable implements IBuffer {
+           dirtyMemoryLines += +this.lines.get(i)!.resize(newCols, nullCell);
+         }
+       }
++
++      // Orca: re-compact scrollback lines after reflow/resize so unpacked or sliced
++      // lines do not retain full-width backing arrays.
++      for (let i = 0; i < this.ybase; i++) {
++        (this.lines.get(i) as BufferLine | undefined)?.compact();
++      }
+     }
+ 
+     this._cols = newCols;
+diff --git a/src/common/buffer/BufferLine.ts b/src/common/buffer/BufferLine.ts
+index d21032f31175f9f6d738b5724e4365e85a2e2a54..32ed2c513524d7f1ac7000a8d005a0efc10adba0 100644
+--- a/src/common/buffer/BufferLine.ts
++++ b/src/common/buffer/BufferLine.ts
+@@ -45,6 +45,12 @@ interface IExtendedAttrsExt extends IExtendedAttrs {
+ 
+ export const DEFAULT_ATTR_DATA = Object.freeze(new AttributeData());
+ 
++// Shared empty backing and canonical empty cell content (width = 1, codepoint = 0, fg = 0, bg = 0).
++const EMPTY_LINE_DATA = new Uint32Array(0);
++const DEFAULT_EMPTY_CONTENT = NULL_CELL_WIDTH << Content.WIDTH_SHIFT;
++const EMPTY_COMBINED: {[index: number]: string} = Object.freeze({});
++const EMPTY_EXTENDED: {[index: number]: IExtendedAttrs | undefined} = Object.freeze({});
++
+ // Work variables to avoid garbage collection
+ let $startIndex = 0;
+ const $workCell = new CellData();
+@@ -68,10 +74,14 @@ const $extended = DEFAULT_ATTR_DATA.extended.clone() as IExtendedAttrsExt;
+  */
+ export class BufferLine implements IBufferLine {
+   protected _data: Uint32Array;
+-  /** Sparse cache; only read when `IS_COMBINED_MASK` is set in `_data`. */
+-  protected _combined: {[index: number]: string} = {};
+-  /** Sparse cache; only read when `HAS_EXTENDED` is set in `_data`. */
+-  protected _extendedAttrs: {[index: number]: IExtendedAttrs | undefined} = {};
++  /** Compact 1-byte/cell backing for uniform-attribute Latin-1 scrollback lines. */
++  protected _compactBytes: Uint8Array | null = null;
++  protected _compactFg = 0;
++  protected _compactBg = 0;
++  /** Sparse cache; lazily allocated and only read when `IS_COMBINED_MASK` is set in `_data`. */
++  protected _combined: {[index: number]: string} = EMPTY_COMBINED;
++  /** Sparse cache; lazily allocated and only read when `HAS_EXTENDED` is set in `_data`. */
++  protected _extendedAttrs: {[index: number]: IExtendedAttrs | undefined} = EMPTY_EXTENDED;
+   public length: number;
+ 
+   // INTERNAL - if modifying, use Buffer.setWrapped.
+@@ -92,30 +102,153 @@ export class BufferLine implements IBufferLine {
+     fillCellData?: ICellData,
+     isWrapped: boolean = false
+   ) {
+-    this._data = new Uint32Array(cols * Constants.CELL_INDICIES);
+-    const cell = fillCellData ?? CellData.fromCharData([0, NULL_CELL_CHAR, NULL_CELL_WIDTH, NULL_CELL_CODE]);
+-    for (let i = 0; i < cols; ++i) {
+-      this.setCell(i, cell);
+-    }
+     this.length = cols;
++    this._data = cols === 0 ? EMPTY_LINE_DATA : new Uint32Array(cols * Constants.CELL_INDICIES);
++    if (cols > 0) {
++      const cell = fillCellData ?? CellData.fromCharData([0, NULL_CELL_CHAR, NULL_CELL_WIDTH, NULL_CELL_CODE]);
++      for (let i = 0; i < cols; ++i) {
++        this.setCell(i, cell);
++      }
++    }
+     this._isWrapped = isWrapped;
+   }
+ 
++  /**
++   * Compact a line once it scrolls off the viewport into scrollback:
++   * - Blank lines release `_data` to `EMPTY_LINE_DATA`.
++   * - Uniform-attribute Latin-1 lines pack to 1 byte/cell (`_compactBytes`), cutting memory 12x.
++   * - Mixed/Unicode lines trim trailing default empty cells from `_data`.
++   * Readers handle compacted lines directly in O(1); writers unpack on demand.
++   */
++  public compact(): void {
++    if (this._compactBytes !== null) {
++      const len = Math.min(this.length, this._compactBytes.length);
++      if (len === 0) {
++        this._compactBytes = null;
++        this._compactFg = 0;
++        this._compactBg = 0;
++      } else if (len < this._compactBytes.buffer.byteLength) {
++        this._compactBytes = new Uint8Array(this._compactBytes.subarray(0, len));
++      }
++      this._cache = '';
++      this._cacheValid = false;
++      return;
++    }
++    const storedCols = Math.min(this.length, (this._data.length / Constants.CELL_INDICIES) | 0);
++    let lastUsed = storedCols - 1;
++    while (lastUsed >= 0) {
++      const idx = lastUsed * Constants.CELL_INDICIES;
++      if (
++        this._data[idx + Cell.CONTENT] !== DEFAULT_EMPTY_CONTENT ||
++        this._data[idx + Cell.FG] !== 0 ||
++        this._data[idx + Cell.BG] !== 0
++      ) {
++        break;
++      }
++      lastUsed--;
++    }
++    const usedCols = lastUsed + 1;
++    if (usedCols === 0) {
++      this._data = EMPTY_LINE_DATA;
++      this._combined = EMPTY_COMBINED;
++      this._extendedAttrs = EMPTY_EXTENDED;
++    } else {
++      const firstFg = this._data[Cell.FG];
++      const firstBg = this._data[Cell.BG];
++      let canPackLatin1 = (firstBg & BgFlags.HAS_EXTENDED) === 0;
++      if (canPackLatin1) {
++        for (let i = 0; i < usedCols; i++) {
++          const idx = i * Constants.CELL_INDICIES;
++          if (
++            this._data[idx + Cell.FG] !== firstFg ||
++            this._data[idx + Cell.BG] !== firstBg ||
++            (this._data[idx + Cell.CONTENT] & ~0xFF) !== DEFAULT_EMPTY_CONTENT
++          ) {
++            canPackLatin1 = false;
++            break;
++          }
++        }
++      }
++      if (canPackLatin1) {
++        const bytes = new Uint8Array(usedCols);
++        for (let i = 0; i < usedCols; i++) {
++          bytes[i] = this._data[i * Constants.CELL_INDICIES + Cell.CONTENT] & 0xFF;
++        }
++        this._compactBytes = bytes;
++        this._compactFg = firstFg;
++        this._compactBg = firstBg;
++        this._data = EMPTY_LINE_DATA;
++        this._combined = EMPTY_COMBINED;
++        this._extendedAttrs = EMPTY_EXTENDED;
++      } else if (usedCols * Constants.CELL_INDICIES < this._data.length && usedCols * 4 <= this.length * 3) {
++        this._data = this._data.slice(0, usedCols * Constants.CELL_INDICIES);
++      }
++    }
++    this._cache = '';
++    this._cacheValid = false;
++  }
++
++  /** Expand a compacted scrollback line back to `this.length` cells before mutating it. */
++  private _ensureUnpacked(): void {
++    const target = this.length * Constants.CELL_INDICIES;
++    if (this._compactBytes !== null) {
++      const data = new Uint32Array(target);
++      const bytes = this._compactBytes;
++      const fg = this._compactFg;
++      const bg = this._compactBg;
++      const limit = Math.min(this.length, bytes.length);
++      for (let i = 0; i < limit; i++) {
++        const idx = i * Constants.CELL_INDICIES;
++        data[idx + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT | bytes[i];
++        data[idx + Cell.FG] = fg;
++        data[idx + Cell.BG] = bg;
++      }
++      for (let i = limit * Constants.CELL_INDICIES; i < target; i += Constants.CELL_INDICIES) {
++        data[i + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT;
++      }
++      this._data = data;
++      this._compactBytes = null;
++      this._compactFg = 0;
++      this._compactBg = 0;
++      return;
++    }
++    if (this._data.length >= target) {
++      return;
++    }
++    const data = new Uint32Array(target);
++    data.set(this._data);
++    for (let i = this._data.length; i < target; i += Constants.CELL_INDICIES) {
++      data[i + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT;
++    }
++    this._data = data;
++  }
++
+   /**
+    * Get cell data CharData.
+    * @deprecated
+    */
+   public get(index: number): CharData {
+-    const content = this._data[index * Constants.CELL_INDICIES + Cell.CONTENT];
++    if (this._compactBytes !== null) {
++      if ((index >>> 0) >= this._compactBytes.length) {
++        return [0, '', NULL_CELL_WIDTH, 0];
++      }
++      const cp = this._compactBytes[index];
++      return [this._compactFg, cp ? stringFromCodePoint(cp) : '', NULL_CELL_WIDTH, cp];
++    }
++    const startIndex = index * Constants.CELL_INDICIES;
++    if (startIndex >= this._data.length) {
++      return [0, '', NULL_CELL_WIDTH, 0];
++    }
++    const content = this._data[startIndex + Cell.CONTENT];
+     const cp = content & Content.CODEPOINT_MASK;
+     return [
+-      this._data[index * Constants.CELL_INDICIES + Cell.FG],
++      this._data[startIndex + Cell.FG],
+       (content & Content.IS_COMBINED_MASK)
+-        ? this._combined[index]
++        ? this._combined![index]
+         : (cp) ? stringFromCodePoint(cp) : '',
+       content >> Content.WIDTH_SHIFT,
+       (content & Content.IS_COMBINED_MASK)
+-        ? this._combined[index].charCodeAt(this._combined[index].length - 1)
++        ? this._combined![index].charCodeAt(this._combined![index].length - 1)
+         : cp
+     ];
+   }
+@@ -125,9 +258,13 @@ export class BufferLine implements IBufferLine {
+    * @deprecated
+    */
+   public set(index: number, value: CharData): void {
++    this._ensureUnpacked();
+     this._cacheValid = false;
+     this._data[index * Constants.CELL_INDICIES + Cell.FG] = value[CHAR_DATA_ATTR_INDEX];
+     if (value[CHAR_DATA_CHAR_INDEX].length > 1) {
++      if (this._combined === EMPTY_COMBINED) {
++        this._combined = {};
++      }
+       this._combined[index] = value[1];
+       this._data[index * Constants.CELL_INDICIES + Cell.CONTENT] = index | Content.IS_COMBINED_MASK | (value[CHAR_DATA_WIDTH_INDEX] << Content.WIDTH_SHIFT);
+     } else {
+@@ -140,22 +277,38 @@ export class BufferLine implements IBufferLine {
+    * use these when only one value is needed, otherwise use `loadCell`
+    */
+   public getWidth(index: number): number {
+-    return this._data[index * Constants.CELL_INDICIES + Cell.CONTENT] >> Content.WIDTH_SHIFT;
++    if (this._compactBytes !== null) {
++      return NULL_CELL_WIDTH;
++    }
++    const startIndex = index * Constants.CELL_INDICIES;
++    return startIndex < this._data.length ? this._data[startIndex + Cell.CONTENT] >> Content.WIDTH_SHIFT : NULL_CELL_WIDTH;
+   }
+ 
+   /** Test whether content has width. */
+   public hasWidth(index: number): number {
+-    return this._data[index * Constants.CELL_INDICIES + Cell.CONTENT] & Content.WIDTH_MASK;
++    if (this._compactBytes !== null) {
++      return DEFAULT_EMPTY_CONTENT;
++    }
++    const startIndex = index * Constants.CELL_INDICIES;
++    return startIndex < this._data.length ? this._data[startIndex + Cell.CONTENT] & Content.WIDTH_MASK : DEFAULT_EMPTY_CONTENT;
+   }
+ 
+   /** Get FG cell component. */
+   public getFg(index: number): number {
+-    return this._data[index * Constants.CELL_INDICIES + Cell.FG];
++    if (this._compactBytes !== null) {
++      return (index >>> 0) < this._compactBytes.length ? this._compactFg : 0;
++    }
++    const startIndex = index * Constants.CELL_INDICIES;
++    return startIndex < this._data.length ? this._data[startIndex + Cell.FG] : 0;
+   }
+ 
+   /** Get BG cell component. */
+   public getBg(index: number): number {
+-    return this._data[index * Constants.CELL_INDICIES + Cell.BG];
++    if (this._compactBytes !== null) {
++      return (index >>> 0) < this._compactBytes.length ? this._compactBg : 0;
++    }
++    const startIndex = index * Constants.CELL_INDICIES;
++    return startIndex < this._data.length ? this._data[startIndex + Cell.BG] : 0;
+   }
+ 
+   /**
+@@ -164,7 +317,11 @@ export class BufferLine implements IBufferLine {
+    * from real empty cells.
+    */
+   public hasContent(index: number): number {
+-    return this._data[index * Constants.CELL_INDICIES + Cell.CONTENT] & Content.HAS_CONTENT_MASK;
++    if (this._compactBytes !== null) {
++      return (index >>> 0) < this._compactBytes.length ? this._compactBytes[index] : 0;
++    }
++    const startIndex = index * Constants.CELL_INDICIES;
++    return startIndex < this._data.length ? this._data[startIndex + Cell.CONTENT] & Content.HAS_CONTENT_MASK : 0;
+   }
+ 
+   /**
+@@ -173,23 +330,45 @@ export class BufferLine implements IBufferLine {
+    * a single UTF32 codepoint or the last codepoint of a combined string.
+    */
+   public getCodePoint(index: number): number {
+-    const content = this._data[index * Constants.CELL_INDICIES + Cell.CONTENT];
++    if (this._compactBytes !== null) {
++      return (index >>> 0) < this._compactBytes.length ? this._compactBytes[index] : 0;
++    }
++    const startIndex = index * Constants.CELL_INDICIES;
++    if (startIndex >= this._data.length) {
++      return 0;
++    }
++    const content = this._data[startIndex + Cell.CONTENT];
+     if (content & Content.IS_COMBINED_MASK) {
+-      return this._combined[index].charCodeAt(this._combined[index].length - 1);
++      return this._combined![index].charCodeAt(this._combined![index].length - 1);
+     }
+     return content & Content.CODEPOINT_MASK;
+   }
+ 
+   /** Test whether the cell contains a combined string. */
+   public isCombined(index: number): number {
+-    return this._data[index * Constants.CELL_INDICIES + Cell.CONTENT] & Content.IS_COMBINED_MASK;
++    if (this._compactBytes !== null) {
++      return 0;
++    }
++    const startIndex = index * Constants.CELL_INDICIES;
++    return startIndex < this._data.length ? this._data[startIndex + Cell.CONTENT] & Content.IS_COMBINED_MASK : 0;
+   }
+ 
+   /** Returns the string content of the cell. */
+   public getString(index: number): string {
+-    const content = this._data[index * Constants.CELL_INDICIES + Cell.CONTENT];
++    if (this._compactBytes !== null) {
++      if ((index >>> 0) >= this._compactBytes.length) {
++        return '';
++      }
++      const cp = this._compactBytes[index];
++      return cp ? stringFromCodePoint(cp) : '';
++    }
++    const startIndex = index * Constants.CELL_INDICIES;
++    if (startIndex >= this._data.length) {
++      return '';
++    }
++    const content = this._data[startIndex + Cell.CONTENT];
+     if (content & Content.IS_COMBINED_MASK) {
+-      return this._combined[index];
++      return this._combined![index];
+     }
+     if (content & Content.CODEPOINT_MASK) {
+       return stringFromCodePoint(content & Content.CODEPOINT_MASK);
+@@ -200,7 +379,11 @@ export class BufferLine implements IBufferLine {
+ 
+   /** Get state of protected flag. */
+   public isProtected(index: number): number {
+-    return this._data[index * Constants.CELL_INDICIES + Cell.BG] & BgFlags.PROTECTED;
++    if (this._compactBytes !== null) {
++      return (index >>> 0) < this._compactBytes.length ? this._compactBg & BgFlags.PROTECTED : 0;
++    }
++    const startIndex = index * Constants.CELL_INDICIES;
++    return startIndex < this._data.length ? this._data[startIndex + Cell.BG] & BgFlags.PROTECTED : 0;
+   }
+ 
+   /**
+@@ -208,12 +391,40 @@ export class BufferLine implements IBufferLine {
+    * to GC as it significantly reduced the amount of new objects/references needed.
+    */
+   public loadCell(index: number, cell: ICellData): ICellData {
++    if (this._compactBytes !== null) {
++      if ((index >>> 0) < this._compactBytes.length) {
++        cell.content = DEFAULT_EMPTY_CONTENT | this._compactBytes[index];
++        cell.fg = this._compactFg;
++        cell.bg = this._compactBg;
++      } else {
++        cell.content = DEFAULT_EMPTY_CONTENT;
++        cell.fg = 0;
++        cell.bg = 0;
++      }
++      cell.combinedData = '';
++      $extended._ext = 0;
++      $extended._urlId = 0;
++      $extended.payload = undefined;
++      cell.extended = $extended;
++      return cell;
++    }
+     $startIndex = index * Constants.CELL_INDICIES;
++    if ($startIndex >= this._data.length) {
++      cell.content = DEFAULT_EMPTY_CONTENT;
++      cell.fg = 0;
++      cell.bg = 0;
++      cell.combinedData = '';
++      $extended._ext = 0;
++      $extended._urlId = 0;
++      $extended.payload = undefined;
++      cell.extended = $extended;
++      return cell;
++    }
+     cell.content = this._data[$startIndex + Cell.CONTENT];
+     cell.fg = this._data[$startIndex + Cell.FG];
+     cell.bg = this._data[$startIndex + Cell.BG];
+     if (cell.content & Content.IS_COMBINED_MASK) {
+-      cell.combinedData = this._combined[index];
++      cell.combinedData = this._combined![index];
+     } else {
+       cell.combinedData = '';
+     }
+@@ -238,8 +449,8 @@ export class BufferLine implements IBufferLine {
+ 
+   public getExtended(index: number): IExtendedAttrs {
+     $startIndex = index * Constants.CELL_INDICIES;
+-    if (this._data[$startIndex + Cell.BG] & BgFlags.HAS_EXTENDED) {
+-      return this._extendedAttrs[index]!;
++    if ($startIndex < this._data.length && (this._data[$startIndex + Cell.BG] & BgFlags.HAS_EXTENDED)) {
++      return this._extendedAttrs![index]!;
+     }
+     // Do not mutate cell.extended in place: it may still reference this line's map entry from a
+     // prior loadCell into a reused CellData (e.g. $workCell during insert/delete).
+@@ -255,11 +466,18 @@ export class BufferLine implements IBufferLine {
+    * Set data at `index` to `cell`.
+    */
+   public setCell(index: number, cell: ICellData): void {
++    this._ensureUnpacked();
+     this._cacheValid = false;
+     if (cell.content & Content.IS_COMBINED_MASK) {
++      if (this._combined === EMPTY_COMBINED) {
++        this._combined = {};
++      }
+       this._combined[index] = cell.combinedData;
+     }
+     if (cell.bg & BgFlags.HAS_EXTENDED) {
++      if (this._extendedAttrs === EMPTY_EXTENDED) {
++        this._extendedAttrs = {};
++      }
+       this._extendedAttrs[index] = cell.extended;
+     }
+     this._data[index * Constants.CELL_INDICIES + Cell.CONTENT] = cell.content;
+@@ -273,8 +491,12 @@ export class BufferLine implements IBufferLine {
+    * it gets an optimized access method.
+    */
+   public setCellFromCodepoint(index: number, codePoint: number, width: number, attrs: IAttributeData): void {
++    this._ensureUnpacked();
+     this._cacheValid = false;
+     if (attrs.bg & BgFlags.HAS_EXTENDED) {
++      if (this._extendedAttrs === EMPTY_EXTENDED) {
++        this._extendedAttrs = {};
++      }
+       this._extendedAttrs[index] = attrs.extended;
+     }
+     const $idx = index * Constants.CELL_INDICIES;
+@@ -290,16 +512,23 @@ export class BufferLine implements IBufferLine {
+    * by the previous `setDataFromCodePoint` call, we can omit it here.
+    */
+   public addCodepointToCell(index: number, codePoint: number, width: number): void {
++    this._ensureUnpacked();
+     this._cacheValid = false;
+     let content = this._data[index * Constants.CELL_INDICIES + Cell.CONTENT];
+     if (content & Content.IS_COMBINED_MASK) {
+       // we already have a combined string, simply add
++      if (this._combined === EMPTY_COMBINED) {
++        this._combined = {};
++      }
+       this._combined[index] += stringFromCodePoint(codePoint);
+     } else {
+       if (content & Content.CODEPOINT_MASK) {
+         // normal case for combining chars:
+         //  - move current leading char + new one into combined string
+         //  - set combined flag
++        if (this._combined === EMPTY_COMBINED) {
++          this._combined = {};
++        }
+         this._combined[index] = stringFromCodePoint(content & Content.CODEPOINT_MASK) + stringFromCodePoint(codePoint);
+         content &= ~Content.CODEPOINT_MASK; // set codepoint in buffer to 0
+         content |= Content.IS_COMBINED_MASK;
+@@ -414,10 +643,24 @@ export class BufferLine implements IBufferLine {
+   public resize(cols: number, fillCellData: ICellData): boolean {
+     this._cacheValid = false;
+     if (cols === this.length) {
++      if (this._compactBytes !== null) {
++        return this._compactBytes.length * Constants.CLEANUP_THRESHOLD < this._compactBytes.buffer.byteLength;
++      }
+       return this._data.length * 4 * Constants.CLEANUP_THRESHOLD < this._data.buffer.byteLength;
+     }
+     const uint32Cells = cols * Constants.CELL_INDICIES;
+     if (cols > this.length) {
++      if (
++        (this._compactBytes !== null || this._data.length < this.length * Constants.CELL_INDICIES) &&
++        fillCellData.content === DEFAULT_EMPTY_CONTENT &&
++        fillCellData.fg === 0 &&
++        fillCellData.bg === 0
++      ) {
++        // Widening a compacted scrollback line with default empty cells needs no allocation.
++        this.length = cols;
++        return false;
++      }
++      this._ensureUnpacked();
+       if (this._data.buffer.byteLength >= uint32Cells * 4) {
+         // optimization: avoid alloc and data copy if buffer has enough room
+         this._data = new Uint32Array(this._data.buffer, 0, uint32Cells);
+@@ -430,23 +673,35 @@ export class BufferLine implements IBufferLine {
+       for (let i = this.length; i < cols; ++i) {
+         this.setCell(i, fillCellData);
+       }
++    } else if (this._compactBytes !== null) {
++      if (cols < this._compactBytes.length) {
++        this._compactBytes = this._compactBytes.subarray(0, cols);
++      }
++      this.length = cols;
++      return this._compactBytes.length * Constants.CLEANUP_THRESHOLD < this._compactBytes.buffer.byteLength;
+     } else {
+       // optimization: just shrink the view on existing buffer
+-      this._data = this._data.subarray(0, uint32Cells);
++      if (uint32Cells < this._data.length) {
++        this._data = this._data.subarray(0, uint32Cells);
++      }
+       // Remove any cut off combined data
+-      const keys = Object.keys(this._combined);
+-      for (let i = 0; i < keys.length; i++) {
+-        const key = parseInt(keys[i], 10);
+-        if (key >= cols) {
+-          delete this._combined[key];
++      if (this._combined !== EMPTY_COMBINED) {
++        const keys = Object.keys(this._combined);
++        for (let i = 0; i < keys.length; i++) {
++          const key = parseInt(keys[i], 10);
++          if (key >= cols) {
++            delete this._combined[key];
++          }
+         }
+       }
+       // remove any cut off extended attributes
+-      const extKeys = Object.keys(this._extendedAttrs);
+-      for (let i = 0; i < extKeys.length; i++) {
+-        const key = parseInt(extKeys[i], 10);
+-        if (key >= cols) {
+-          delete this._extendedAttrs[key];
++      if (this._extendedAttrs !== EMPTY_EXTENDED) {
++        const extKeys = Object.keys(this._extendedAttrs);
++        for (let i = 0; i < extKeys.length; i++) {
++          const key = parseInt(extKeys[i], 10);
++          if (key >= cols) {
++            delete this._extendedAttrs[key];
++          }
+         }
+       }
+       // handle fullwidth at line end: reset last cell if it is first cell of a wide char
+@@ -465,6 +720,13 @@ export class BufferLine implements IBufferLine {
+    * Returns 0 or 1 indicating whether a cleanup happened.
+    */
+   public cleanupMemory(): number {
++    if (this._compactBytes !== null) {
++      if (this._compactBytes.length * Constants.CLEANUP_THRESHOLD < this._compactBytes.buffer.byteLength) {
++        this._compactBytes = new Uint8Array(this._compactBytes);
++        return 1;
++      }
++      return 0;
++    }
+     if (this._data.length * 4 * Constants.CLEANUP_THRESHOLD < this._data.buffer.byteLength) {
+       const data = new Uint32Array(this._data.length);
+       data.set(this._data);
+@@ -486,8 +748,21 @@ export class BufferLine implements IBufferLine {
+       }
+       return;
+     }
+-    this._combined = {};
+-    this._extendedAttrs = {};
++    this._combined = EMPTY_COMBINED;
++    this._extendedAttrs = EMPTY_EXTENDED;
++    if (
++      (this._compactBytes !== null || this._data.length < this.length * Constants.CELL_INDICIES) &&
++      fillCellData.content === DEFAULT_EMPTY_CONTENT &&
++      fillCellData.fg === 0 &&
++      fillCellData.bg === 0
++    ) {
++      this._compactBytes = null;
++      this._compactFg = 0;
++      this._compactBg = 0;
++      this._data = EMPTY_LINE_DATA;
++      return;
++    }
++    this._ensureUnpacked();
+     for (let i = 0; i < this.length; ++i) {
+       this.setCell(i, fillCellData);
+     }
+@@ -495,9 +770,25 @@ export class BufferLine implements IBufferLine {
+ 
+   /** alter to a full copy of line  */
+   public copyFrom(line: BufferLine, blank?: boolean): void {
+-    if (this.length !== line.length) {
+-      this._data = new Uint32Array(line._data);
+-    } else {
++    if (line._compactBytes !== null) {
++      this._compactBytes = new Uint8Array(line._compactBytes);
++      this._compactFg = line._compactFg;
++      this._compactBg = line._compactBg;
++      this._data = EMPTY_LINE_DATA;
++      this.length = line.length;
++      this._combined = EMPTY_COMBINED;
++      this._extendedAttrs = EMPTY_EXTENDED;
++      this._cache = '';
++      this._cacheValid = false;
++      this._isWrapped = line._isWrapped;
++      return;
++    }
++    this._compactBytes = null;
++    this._compactFg = 0;
++    this._compactBg = 0;
++    if (this._data.length !== line._data.length) {
++      this._data = line._data.length === 0 ? EMPTY_LINE_DATA : new Uint32Array(line._data);
++    } else if (this._data.length > 0) {
+       // use high speed copy if lengths are equal
+       this._data.set(line._data);
+     }
+@@ -505,8 +796,8 @@ export class BufferLine implements IBufferLine {
+     if (blank) {
+       // a blank line may never hold combined or extended attrs,
+       // thus we can skip handling them
+-      this._combined = {};
+-      this._extendedAttrs = {};
++      this._combined = EMPTY_COMBINED;
++      this._extendedAttrs = EMPTY_EXTENDED;
+     } else {
+       this._copySparseMapsFrom(line);
+     }
+@@ -518,7 +809,16 @@ export class BufferLine implements IBufferLine {
+   /** create a new clone */
+   public clone(blank?: boolean): IBufferLine {
+     const newLine = new BufferLine(0, undefined, false);
+-    newLine._data = new Uint32Array(this._data);
++    if (this._compactBytes !== null) {
++      newLine._compactBytes = new Uint8Array(this._compactBytes);
++      newLine._compactFg = this._compactFg;
++      newLine._compactBg = this._compactBg;
++      newLine._data = EMPTY_LINE_DATA;
++      newLine.length = this.length;
++      newLine._isWrapped = this._isWrapped;
++      return newLine;
++    }
++    newLine._data = this._data.length === 0 ? EMPTY_LINE_DATA : new Uint32Array(this._data);
+     newLine.length = this.length;
+     if (!blank) {
+       // a blank line may never hold combined or extended attrs,
+@@ -530,7 +830,15 @@ export class BufferLine implements IBufferLine {
+   }
+ 
+   public getTrimmedLength(): number {
+-    for (let i = this.length - 1; i >= 0; --i) {
++    if (this._compactBytes !== null) {
++      for (let i = Math.min(this.length, this._compactBytes.length) - 1; i >= 0; --i) {
++        if (this._compactBytes[i]) {
++          return i + 1;
++        }
++      }
++      return 0;
++    }
++    for (let i = Math.min(this.length, (this._data.length / Constants.CELL_INDICIES) | 0) - 1; i >= 0; --i) {
+       if ((this._data[i * Constants.CELL_INDICIES + Cell.CONTENT] & Content.HAS_CONTENT_MASK)) {
+         return i + (this._data[i * Constants.CELL_INDICIES + Cell.CONTENT] >> Content.WIDTH_SHIFT);
+       }
+@@ -539,7 +847,19 @@ export class BufferLine implements IBufferLine {
+   }
+ 
+   public getNoBgTrimmedLength(): number {
+-    for (let i = this.length - 1; i >= 0; --i) {
++    if (this._compactBytes !== null) {
++      const limit = Math.min(this.length, this._compactBytes.length);
++      if (this._compactBg & Attributes.CM_MASK) {
++        return limit;
++      }
++      for (let i = limit - 1; i >= 0; --i) {
++        if (this._compactBytes[i]) {
++          return i + 1;
++        }
++      }
++      return 0;
++    }
++    for (let i = Math.min(this.length, (this._data.length / Constants.CELL_INDICIES) | 0) - 1; i >= 0; --i) {
+       if ((this._data[i * Constants.CELL_INDICIES + Cell.CONTENT] & Content.HAS_CONTENT_MASK) || (this._data[i * Constants.CELL_INDICIES + Cell.BG] & Attributes.CM_MASK)) {
+         return i + (this._data[i * Constants.CELL_INDICIES + Cell.CONTENT] >> Content.WIDTH_SHIFT);
+       }
+@@ -548,21 +868,75 @@ export class BufferLine implements IBufferLine {
+   }
+ 
+   public copyCellsFrom(src: BufferLine, srcCol: number, destCol: number, length: number, applyInReverse: boolean): void {
++    this._ensureUnpacked();
+     this._cacheValid = false;
++    if (src._compactBytes !== null) {
++      const bytes = src._compactBytes;
++      const bytesLen = bytes.length;
++      const fg = src._compactFg;
++      const bg = src._compactBg;
++      if (applyInReverse) {
++        for (let cell = length - 1; cell >= 0; cell--) {
++          const sCol = srcCol + cell;
++          const dIdx = (destCol + cell) * Constants.CELL_INDICIES;
++          if ((sCol >>> 0) < bytesLen) {
++            this._data[dIdx + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT | bytes[sCol];
++            this._data[dIdx + Cell.FG] = fg;
++            this._data[dIdx + Cell.BG] = bg;
++          } else {
++            this._data[dIdx + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT;
++            this._data[dIdx + Cell.FG] = 0;
++            this._data[dIdx + Cell.BG] = 0;
++          }
++        }
++      } else {
++        for (let cell = 0; cell < length; cell++) {
++          const sCol = srcCol + cell;
++          const dIdx = (destCol + cell) * Constants.CELL_INDICIES;
++          if ((sCol >>> 0) < bytesLen) {
++            this._data[dIdx + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT | bytes[sCol];
++            this._data[dIdx + Cell.FG] = fg;
++            this._data[dIdx + Cell.BG] = bg;
++          } else {
++            this._data[dIdx + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT;
++            this._data[dIdx + Cell.FG] = 0;
++            this._data[dIdx + Cell.BG] = 0;
++          }
++        }
++      }
++      return;
++    }
+     const srcData = src._data;
++    const srcLen = srcData.length;
+     if (applyInReverse) {
+       for (let cell = length - 1; cell >= 0; cell--) {
+-        for (let i = 0; i < Constants.CELL_INDICIES; i++) {
+-          this._data[(destCol + cell) * Constants.CELL_INDICIES + i] = srcData[(srcCol + cell) * Constants.CELL_INDICIES + i];
++        const sIdx = (srcCol + cell) * Constants.CELL_INDICIES;
++        const dIdx = (destCol + cell) * Constants.CELL_INDICIES;
++        if (sIdx < srcLen) {
++          this._data[dIdx + Cell.CONTENT] = srcData[sIdx + Cell.CONTENT];
++          this._data[dIdx + Cell.FG] = srcData[sIdx + Cell.FG];
++          this._data[dIdx + Cell.BG] = srcData[sIdx + Cell.BG];
++          this._copyCellMapsFrom(src, srcCol + cell, destCol + cell);
++        } else {
++          this._data[dIdx + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT;
++          this._data[dIdx + Cell.FG] = 0;
++          this._data[dIdx + Cell.BG] = 0;
+         }
+-        this._copyCellMapsFrom(src, srcCol + cell, destCol + cell);
+       }
+     } else {
+       for (let cell = 0; cell < length; cell++) {
+-        for (let i = 0; i < Constants.CELL_INDICIES; i++) {
+-          this._data[(destCol + cell) * Constants.CELL_INDICIES + i] = srcData[(srcCol + cell) * Constants.CELL_INDICIES + i];
++        const sIdx = (srcCol + cell) * Constants.CELL_INDICIES;
++        const dIdx = (destCol + cell) * Constants.CELL_INDICIES;
++        if (sIdx < srcLen) {
++          this._data[dIdx + Cell.CONTENT] = srcData[sIdx + Cell.CONTENT];
++          this._data[dIdx + Cell.FG] = srcData[sIdx + Cell.FG];
++          this._data[dIdx + Cell.BG] = srcData[sIdx + Cell.BG];
++          this._copyCellMapsFrom(src, srcCol + cell, destCol + cell);
++        } else {
++          this._data[dIdx + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT;
++          this._data[dIdx + Cell.FG] = 0;
++          this._data[dIdx + Cell.BG] = 0;
+         }
+-        this._copyCellMapsFrom(src, srcCol + cell, destCol + cell);
+       }
+     }
+   }
+@@ -595,17 +969,33 @@ export class BufferLine implements IBufferLine {
+       outColumns.length = 0;
+     }
+     const cellContents: string[] = [];
+-    while (startCol < endCol) {
+-      const content = this._data[startCol * Constants.CELL_INDICIES + Cell.CONTENT];
+-      const cp = content & Content.CODEPOINT_MASK;
+-      const chars = (content & Content.IS_COMBINED_MASK) ? this._combined[startCol] : (cp) ? stringFromCodePoint(cp) : WHITESPACE_CELL_CHAR;
+-      cellContents.push(chars);
+-      if (outColumns) {
+-        for (let i = 0; i < chars.length; ++i) {
++    if (this._compactBytes !== null) {
++      const bytes = this._compactBytes;
++      const bytesLen = bytes.length;
++      while (startCol < endCol) {
++        const cp = (startCol >>> 0) < bytesLen ? bytes[startCol] : 0;
++        const chars = cp ? String.fromCharCode(cp) : WHITESPACE_CELL_CHAR;
++        cellContents.push(chars);
++        if (outColumns) {
+           outColumns.push(startCol);
+         }
++        startCol += 1;
++      }
++    } else {
++      const dataLen = this._data.length;
++      while (startCol < endCol) {
++        const idx = startCol * Constants.CELL_INDICIES;
++        const content = idx < dataLen ? this._data[idx + Cell.CONTENT] : DEFAULT_EMPTY_CONTENT;
++        const cp = content & Content.CODEPOINT_MASK;
++        const chars = (content & Content.IS_COMBINED_MASK) ? this._combined![startCol] : (cp) ? stringFromCodePoint(cp) : WHITESPACE_CELL_CHAR;
++        cellContents.push(chars);
++        if (outColumns) {
++          for (let i = 0; i < chars.length; ++i) {
++            outColumns.push(startCol);
++          }
++        }
++        startCol += (content >> Content.WIDTH_SHIFT) || 1; // always advance by at least 1
+       }
+-      startCol += (content >> Content.WIDTH_SHIFT) || 1; // always advance by at least 1
+     }
+     if (outColumns) {
+       outColumns.push(startCol);
+@@ -622,19 +1012,32 @@ export class BufferLine implements IBufferLine {
+   /** Copy sparse map entries for a single cell when `_data` flags require them. */
+   private _copyCellMapsFrom(src: BufferLine, srcCol: number, destCol: number): void {
+     const srcStart = srcCol * Constants.CELL_INDICIES;
++    if (srcStart >= src._data.length) {
++      return;
++    }
+     if (src._data[srcStart + Cell.CONTENT] & Content.IS_COMBINED_MASK) {
++      if (this._combined === EMPTY_COMBINED) {
++        this._combined = {};
++      }
+       this._combined[destCol] = src._combined[srcCol];
+     }
+     if (src._data[srcStart + Cell.BG] & BgFlags.HAS_EXTENDED) {
++      if (this._extendedAttrs === EMPTY_EXTENDED) {
++        this._extendedAttrs = {};
++      }
+       this._extendedAttrs[destCol] = src._extendedAttrs[srcCol];
+     }
+   }
+ 
+   /** Rebuild sparse maps from another line, keyed only by `_data` flags. */
+   private _copySparseMapsFrom(line: BufferLine): void {
+-    this._combined = {};
+-    this._extendedAttrs = {};
+-    for (let i = 0; i < line.length; i++) {
++    this._combined = EMPTY_COMBINED;
++    this._extendedAttrs = EMPTY_EXTENDED;
++    if (line._combined === EMPTY_COMBINED && line._extendedAttrs === EMPTY_EXTENDED) {
++      return;
++    }
++    const limit = Math.min(line.length, (line._data.length / Constants.CELL_INDICIES) | 0);
++    for (let i = 0; i < limit; i++) {
+       this._copyCellMapsFrom(line, i, i);
+     }
+   }
+diff --git a/src/common/services/BufferService.ts b/src/common/services/BufferService.ts
+index 3bd1f7e42df645b1a98af7feeb316784f06d754d..72b21a840d909c69635986953a154990f770f555 100644
+--- a/src/common/services/BufferService.ts
++++ b/src/common/services/BufferService.ts
+@@ -110,6 +110,11 @@ export class BufferService extends Disposable implements IBufferService {
+           buffer.ydisp = Math.max(buffer.ydisp - 1, 0);
+         }
+       }
++
++      // Orca: compact the line that just scrolled off the viewport into scrollback.
++      if (buffer.ybase > 0) {
++        (buffer.lines.get(buffer.ybase - 1) as BufferLine | undefined)?.compact();
++      }
+     } else {
+       // scrollTop is non-zero which means no line will be going to the
+       // scrollback, instead we can just shift them in-place.
+@@ -135,6 +140,10 @@ export class BufferService extends Disposable implements IBufferService {
+    * viewport originally.
+    */
+   public scrollLines(disp: number, suppressScrollEvent?: boolean): void {
++    // A NaN ydisp never compares equal to itself, so every later sync would scroll again forever
++    if (!Number.isFinite(disp)) {
++      return;
++    }
+     const buffer = this.buffer;
+     if (disp < 0) {
+       if (buffer.ydisp === 0) {

@@ -75,7 +75,8 @@ async function launchRecapTerminal(
     worktreeId,
     agent,
     surface: 'terminal',
-    prompt: { text: recap, delivery: 'submit' },
+    // Unsent, as on desktop: a fork must not start model work before the person reviews it.
+    prompt: { text: recap, delivery: 'draft' },
     launchSource: 'native_chat'
   })
   switch (launched.kind) {

@@ -1,5 +1,7 @@
+import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import type { NativeChatMessageSlot } from '../../conversation/slots/native-chat-transcript-slots'
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { useNativeChatViewGuard } from '../../pane/ownership/native-chat-view-memory'
 import { useHostStructuredAgent } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import {
@@ -146,17 +148,15 @@ export function useNativeChatFork(input: {
   })
   // Reserved at the click, before any await, so a second click never starts a second fork.
   const inFlight = useRef(false)
-  const [pendingItemId, setPendingItemId] = useState<string | null>(null)
-  const request = useCallback(
-    (
-      throughItemId: string,
-      side?: NativeChatSideChatRequest,
-      destination?: NativeChatForkDestination,
-      draft?: string,
-      name?: string
-    ): Promise<NativeChatForkOutcome | undefined> => {
+  // Kept with the chat tab and its conversation: a view released mid-fork returns still waiting on it.
+  const [pendingItemId, setPendingItemId, readPending] = useNativeChatViewGuard<string | null>(
+    'fork-pending',
+    null
+  )
+  const request = useCallback<NativeChatForkRowAction['request']>(
+    (throughItemId, side, destination, draft, name) => {
       const { agent, sessionId, tabId, target, worktreeId } = latest.current
-      if (inFlight.current || !worktreeId || !isTuiAgent(agent)) {
+      if (inFlight.current || readPending() !== null || !worktreeId || !isTuiAgent(agent)) {
         return Promise.resolve(undefined)
       }
       inFlight.current = true
@@ -196,16 +196,22 @@ export function useNativeChatFork(input: {
           setPendingItemId(null)
         })
     },
-    []
+    [readPending, setPendingItemId]
+  )
+  // The floor and inventory read no reply text, so they hold while a reply streams.
+  const structure = rowsBesideStreamedText(input.items)
+  const clearedThrough = useMemo(
+    () => latestAgentSessionContextClearSequence(structure),
+    [structure]
   )
   const contextFloorSequence = Math.max(
-    latestAgentSessionContextClearSequence(input.items),
+    clearedThrough,
     agentSessionContextFloorSequence(input.contextFloor, input.epoch)
   )
   // Streaming replaces the items array on every commit; keep the set while its members hold, so the
   // context and every offered row's `fork` stay the same objects.
   const forkableRef = useRef<ReadonlySet<string>>(new Set())
-  const inventory = useMemo(() => nativeChatForkInventory(input.items), [input.items])
+  const inventory = useMemo(() => nativeChatForkInventory(structure), [structure])
   const { inheritedThroughSequence } = inventory
   const forkableItemIds = useMemo(() => {
     const next = inventory.forkableItemIds
@@ -217,17 +223,14 @@ export function useNativeChatFork(input: {
   useLayoutEffect(() => {
     forkableRef.current = forkableItemIds
   }, [forkableItemIds])
-  const latestForkItemId = useCallback(
-    (): string | undefined => nativeChatForkPoint(latest.current),
-    []
-  )
+  const latestForkItemId = useCallback(() => nativeChatForkPoint(latest.current), [])
   const forkPointBefore = useCallback(
     (messageItemId: string): string | undefined =>
       nativeChatUserForkPoint(latest.current, messageItemId),
     []
   )
   const forkLatest = useCallback((): NativeChatForkLatestOutcome => {
-    if (inFlight.current) {
+    if (inFlight.current || readPending() !== null) {
       return 'pending'
     }
     const throughItemId = latestForkItemId()
@@ -236,7 +239,7 @@ export function useNativeChatFork(input: {
     }
     request(throughItemId)
     return 'started'
-  }, [latestForkItemId, request])
+  }, [latestForkItemId, readPending, request])
   const worktreeForkOffered = worktreeHost === 'supported'
   const { openWorktreeFork, openWorktreeForkLatest, worktreeForkDialog } =
     useNativeChatWorktreeForkDialog(inFlight, latestForkItemId)

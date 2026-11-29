@@ -1,3 +1,4 @@
+import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
 import {
   sameRuntimeBrowserPlacement,
   type RuntimeBrowserClientPlacement
@@ -24,6 +25,8 @@ export type RuntimeBrowserClientPage = Readonly<{
   loading: boolean
   canGoBack: boolean
   canGoForward: boolean
+  /** Remote-safe icon the hosting desktop reported; null until it reports one. */
+  faviconUrl?: string | null
   active: boolean
   metadataRevision: number
 }>
@@ -52,7 +55,7 @@ type RuntimeBrowserPageUpdate = Partial<
 
 type RuntimeBrowserPageMetadata = Pick<
   RuntimeBrowserClientPage,
-  'url' | 'title' | 'loading' | 'canGoBack' | 'canGoForward' | 'metadataRevision'
+  'url' | 'title' | 'loading' | 'canGoBack' | 'canGoForward' | 'faviconUrl' | 'metadataRevision'
 >
 
 export class RuntimeBrowserPageRegistry {
@@ -328,7 +331,7 @@ export function getRuntimeBrowserPageRegistry(runtime: WeakKey): RuntimeBrowserP
 }
 
 function freezePage(page: RuntimeBrowserClientPage): RuntimeBrowserClientPage {
-  return Object.freeze(page)
+  return Object.freeze(redactBrowserMetadata(page))
 }
 
 function assertIdentity(value: string): void {

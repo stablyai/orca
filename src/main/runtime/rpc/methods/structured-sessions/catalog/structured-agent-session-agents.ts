@@ -9,11 +9,9 @@ import {
   AGENT_SESSION_AVAILABILITY_METHOD,
   type AgentSessionAvailabilityFrame
 } from '../../../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
-import {
-  hostHasManagedRuntime,
-  STRUCTURED_AGENT_RUNTIME_METADATA
-} from '../../../../agent-session/installation/structured-agent-runtime-metadata'
+import { STRUCTURED_AGENT_RUNTIME_METADATA } from '../../../../agent-session/installation/structured-agent-runtime-metadata'
 import { defineMethod, defineStreamingMethod } from '../../../core'
+import { isMcpServersFeatureEnabled } from '../../../../../mcp-servers/mcp-servers-feature'
 import { requireStructuredCapability } from '../creation/structured-agent-session-gate'
 import {
   AgentsParams,
@@ -39,8 +37,12 @@ export const STRUCTURED_AGENT_SESSION_AGENTS_METHODS = [
           clientReadsStructuredSessionAgent(ctx, definition.agent)
         ).map(({ definition }) => ({
           agent: definition.agent,
-          capabilities: { ...definition.capabilities },
-          ...(hostHasManagedRuntime(definition.agent) ? { managedRuntime: true as const } : {})
+          capabilities: {
+            ...definition.capabilities,
+            // Orca lists the servers of an agent with no `/mcp` of its own.
+            ...(isMcpServersFeatureEnabled() ? { mcpServers: true } : {})
+          },
+          ...(definition.managedRuntime?.() ? { managedRuntime: true as const } : {})
         }))
       }
     }

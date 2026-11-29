@@ -42,11 +42,17 @@ function megabytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
+// Cleanup must reach the host after a cancel, or the transfer's slot and staging files wait out their expiry.
+const RELAY_CLEANUP_METHODS = new Set([
+  'aiVault.releaseChatForkExport',
+  'aiVault.cancelChatForkImport'
+])
+
 function relayCall(target: RuntimeClientTarget, signal?: AbortSignal) {
   return (method: string, params: Record<string, unknown>): Promise<unknown> =>
     callRuntimeRpc<unknown>(target, method, params, {
       timeoutMs: HOST_FORK_CALL_TIMEOUT_MS,
-      ...(signal ? { signal } : {})
+      ...(signal && !RELAY_CLEANUP_METHODS.has(method) ? { signal } : {})
     })
 }
 

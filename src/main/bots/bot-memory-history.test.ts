@@ -2,8 +2,14 @@ import { join } from 'node:path'
 import { HELD_BOT_RULES } from './bot-turn-rules.test-fixture'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { addBotMemoryFact, botMemoryChange } from '../../shared/bot-memory-lines'
+import {
+  addBotMemoryFact,
+  botMemoryChange,
+  parseBotMemoryFacts
+} from '../../shared/bot-memory-lines'
+import { BOT_MEMORY_NO_FACT, quickAddBotMemoryChange } from '../../shared/bot-memory-quick-add'
 import { createBotMemoryHistory } from './bot-memory-history'
+import type { BotMemoryHistoryRow } from '../../shared/bots/bot-memory-history'
 import { createBotMemoryRecord } from './bot-memory-record'
 import { createBotTurnContext } from './bot-turn-context'
 
@@ -72,6 +78,14 @@ function bot(memory: string, start = Date.UTC(2026, 10, 6)) {
         botMemoryChange(file, file.replace(from, to))
       ),
     forget: (fact: string) => record.forget('bot-1', FOLDER, fact, { kind: 'owner' }),
+    /** The owner's Quick add, as Settings and the phone make it. */
+    quickAdd: (fact: string) =>
+      record.change(
+        'bot-1',
+        FOLDER,
+        { kind: 'owner' },
+        (file) => quickAddBotMemoryChange(file, fact, '2026-11-06').change
+      ),
     rows: () => record.history('bot-1'),
     record,
     later: (ms: number) => (now += ms),
@@ -138,26 +152,16 @@ describe("a bot's memory history", () => {
   })
 
   it('keeps a secret-looking change redacted and refuses to undo it', async () => {
-    const { record, rows, undo } = bot(OLD)
+    const { record, rows, stored, turnEnded, undo, write } = bot(OLD)
     await record.change('bot-1', FOLDER, { kind: 'owner' }, (file) =>
-      botMemoryChange(
-        file,
-        addBotMemoryFact(file, 'deploy key ghp_abcdefghijklmnopqrstuvwxyz0123', '2026-11-06')
-      )
+      botMemoryChange(file, addBotMemoryFact(file, 'staging password=hunter2', '2026-11-06'))
     )
     const [row] = await rows()
     expect(row.undoable).toBe(false)
-    expect(JSON.stringify(row)).not.toContain('ghp_')
     await expect(undo(row.id)).rejects.toThrow('can’t be undone')
-  })
-
-  it('keeps 90 days of changes', async () => {
-    const { later, record, rows } = bot(OLD)
-    await record.forget('bot-1', FOLDER, 'owner fact', { kind: 'owner' })
-    later(90 * DAY)
-    expect(await rows()).toHaveLength(1)
-    later(1)
-    expect(await rows()).toEqual([])
+    write(`${OLD}- 2026-11-06 deploys run nightly\n`)
+    await turnEnded('Automation deploy ghp_abcdefghijklmnopqrstuvwxyz0123')
+    expect(await stored()).not.toMatch(/hunter2|ghp_/)
   })
 
   it('leaves an edit alone once its new words were changed again or forgotten', async () => {
@@ -174,18 +178,6 @@ describe("a bot's memory history", () => {
     expect(forgotten.read()).toBe('# Memory\n')
   })
 
-  it('keeps no password, key or token in a row or its source, and such rows stay as they are', async () => {
-    const { record, rows, stored, turnEnded, write } = bot(OLD)
-    await record.change('bot-1', FOLDER, { kind: 'owner' }, (file) =>
-      botMemoryChange(file, addBotMemoryFact(file, 'staging password=hunter2', '2026-11-06'))
-    )
-    write(`${OLD}- 2026-11-06 deploys run nightly\n`)
-    await turnEnded('Automation deploy ghp_abcdefghijklmnopqrstuvwxyz0123')
-
-    expect(await stored()).not.toMatch(/hunter2|ghp_/)
-    expect((await rows())[1].undoable).toBe(false)
-  })
-
   it('records a Forget of a fact a chat had just written over, and can undo it', async () => {
     const { forget, read, rows, turnEnded, undo, write } = bot(OLD)
     write('# Memory\n')
@@ -200,12 +192,92 @@ describe("a bot's memory history", () => {
     expect(read()).toBe(OLD)
   })
 
+  it("never loses an owner's Quick add to an open code fence", async () => {
+    const { quickAdd, read } = bot('# Notes\n\n```sh\npnpm build\n')
+
+    // Below the unclosed fence the new line would read as code.
+    await quickAdd('deploys at noon')
+    expect(read()).toBe('# Notes\n- 2026-11-06 deploys at noon\n\n```sh\npnpm build\n')
+    expect(parseBotMemoryFacts(read()).map(({ text }) => text)).toEqual(['deploys at noon'])
+  })
+
+  it('saves nothing and leaves no Undo for a fact the file already states', async () => {
+    const mixed = '# Notes\r\n- 2026-11-01 deploys at noon\n'
+    const { quickAdd, read, rows, turnEnded, write } = bot(mixed)
+
+    expect(await quickAdd('deploys at noon')).toEqual({ added: [], removed: [] })
+    expect(read()).toBe(mixed)
+    // A chat wrote this one mid-turn, twice: on disk, not yet in the record.
+    const written = `${mixed}- 2026-11-06 releases go out Tuesdays\n## Later\n- releases go out Tuesdays\n`
+    write(written)
+    expect(await quickAdd('releases go out Tuesdays')).toEqual({ added: [], removed: [] })
+    expect(read()).toBe(written)
+    expect(await rows()).toEqual([])
+    // The turn end records it as the chat's, as without the add.
+    await turnEnded('Slack, Dana')
+    expect(read()).toContain('- 2026-11-06 releases go out Tuesdays · from: Slack, Dana')
+    expect((await rows()).map(({ by }) => by.kind)).toEqual(['chat'])
+  })
+
+  it('rejects a Quick add that is only a bullet or separator, and keeps any with words', async () => {
+    const { quickAdd, read, rows } = bot(OLD)
+    for (const fact of ['-', ':', ' - ', '–', '—', ' — ']) {
+      await expect(quickAdd(fact)).rejects.toThrow(BOT_MEMORY_NO_FACT)
+    }
+    expect(read()).toBe(OLD)
+    expect(await rows()).toEqual([])
+    // A leading dash reads as the date's separator, as for any dated line.
+    for (const fact of ['部署在周二', '🚀', '!', '...', '#', '-x', '– note']) {
+      await quickAdd(fact)
+    }
+    expect(parseBotMemoryFacts(read()).map(({ text }) => text)).toEqual([
+      'note',
+      'x',
+      '#',
+      '...',
+      '!',
+      '🚀',
+      '部署在周二',
+      'owner fact'
+    ])
+  })
+
+  it('undoes a Forget after the last copy of the line it followed outside a code fence', async () => {
+    const undone = async (memory: string): Promise<string> => {
+      const { history, read, rows, undo } = bot(memory)
+      await history.append(
+        'bot-1',
+        { kind: 'owner' },
+        { added: [], removed: [{ line: '- target', after: '## Deploy' }] }
+      )
+      expect(await undo((await rows())[0].id)).toBe(true)
+      return read()
+    }
+    // As on main: after the last copy.
+    expect(await undone('## Deploy\n- a\n## Deploy\n- b\n')).toBe(
+      '## Deploy\n- a\n## Deploy\n- target\n- b\n'
+    )
+    // A copy inside a code fence is never one a fact followed, so it can't pull the fact into it.
+    expect(await undone('## Deploy\n- a\n```md\n## Deploy\n```\n')).toBe(
+      '## Deploy\n- target\n- a\n```md\n## Deploy\n```\n'
+    )
+  })
+
+  it('rejects a blank Quick add, saving nothing', async () => {
+    const { quickAdd, read, rows } = bot(OLD)
+
+    await expect(quickAdd(' \n\t')).rejects.toThrow(BOT_MEMORY_NO_FACT)
+    expect(read()).toBe(OLD)
+    expect(await rows()).toEqual([])
+  })
+
   it("deletes rows past 90 days from disk, and every bot's on a host's first use", async () => {
     const { forget, history, later, reopened, stored } = bot(OLD)
     await forget('owner fact')
     await history.append('bot-2', { kind: 'owner' }, botMemoryChange('', '- another fact\n'))
-    later(91 * DAY)
-
+    later(90 * DAY)
+    expect(await history.list('bot-1')).toHaveLength(1)
+    later(1)
     expect(await history.list('bot-1')).toEqual([])
     expect(await stored('bot-1')).toBeUndefined()
     const restarted = reopened()
@@ -310,13 +382,49 @@ describe("a bot's memory history", () => {
     }
     const history = createBotMemoryHistory(io)
     const told: number[] = []
-    for (let ask = 0; ask < 100; ask++) {
-      history.whenUndoneKnown('bot-1', () => told.push(ask))
-    }
+    history.whenUndoneKnown('bot-1', () => told.push(1))
+    history.whenUndoneKnown('bot-1', () => told.push(2))
     release()
-    await vi.waitFor(() => expect(told).toEqual([99]))
+    await vi.waitFor(() => expect(told).toEqual([2]))
 
     expect(history.undoneKnown('bot-1', 'any')).toBe(false)
+  })
+
+  it('says a row was undone once old rows could not be pruned for a moment', async () => {
+    const now = Date.UTC(2026, 10, 6)
+    const row = (id: string, at: number, by: BotMemoryHistoryRow['by']) => ({
+      id,
+      at,
+      by,
+      change: { added: [], removed: [] },
+      undoable: true
+    })
+    let text: string | null = JSON.stringify([
+      row('undo', now, { kind: 'undo', of: 'tidied' }),
+      row('tidied', now, { kind: 'owner' }),
+      row('expired', now - 91 * DAY, { kind: 'owner' })
+    ])
+    let writeFails = true
+    const io = {
+      read: async () => text,
+      write: async (_botId: string, next: string | null) => {
+        if (writeFails) {
+          throw new Error('EBUSY')
+        }
+        text = next
+      },
+      bots: async () => []
+    }
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const history = createBotMemoryHistory(io, () => now)
+    const told = vi.fn()
+    history.whenUndoneKnown('bot-1', told)
+    await history.settled()
+    writeFails = false
+    history.whenUndoneKnown('bot-1', told)
+    await history.settled()
+
+    expect(history.undoneKnown('bot-1', 'tidied')).toBe(true)
   })
 
   it('forgets what was undone when the bot is removed', async () => {

@@ -14,11 +14,14 @@ export class ProfileStateWriteWorkerClient extends ProfileStateWriterConnection 
   }
 
   writeCompleteSerializedDomains(
-    replacements: readonly ProfileStateDomainReplacement[]
+    replacements: readonly ProfileStateDomainReplacement[],
+    patches?: readonly ProfileStateDomainPatch[]
   ): Promise<number> {
-    return this.dispatch({ command: 'write-complete', replacements }).then(
-      (response) => response.revision
-    )
+    return this.dispatch({
+      command: 'write-complete',
+      replacements,
+      ...(patches?.length ? { patches } : {})
+    }).then((response) => response.revision)
   }
 
   writeSerializedDomains(
@@ -34,7 +37,8 @@ export class ProfileStateWriteWorkerClient extends ProfileStateWriterConnection 
 
   writeSerializedAutomationRuns(
     replacements: readonly ProfileStateDomainReplacement[],
-    runs: readonly unknown[]
+    runs: readonly unknown[],
+    patches?: readonly ProfileStateDomainPatch[]
   ): Promise<number> {
     try {
       this.assertDispatchable()
@@ -45,9 +49,12 @@ export class ProfileStateWriteWorkerClient extends ProfileStateWriterConnection 
         }
         return payload
       })
-      return this.dispatch({ command: 'write-automation', replacements, runPayloads }).then(
-        (response) => response.revision
-      )
+      return this.dispatch({
+        command: 'write-automation',
+        replacements,
+        runPayloads,
+        ...(patches?.length ? { patches } : {})
+      }).then((response) => response.revision)
     } catch (error) {
       return Promise.reject(error)
     }
