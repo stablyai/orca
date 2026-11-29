@@ -3,7 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatComposerTabStrip } from '../native-chat/composer/controls/NativeChatComposerTabStrip'
 import { botChatAutoCloseStripText } from './bot-chat-auto-close-copy'
 import { useBotChatAutoClose } from './use-bot-chat-auto-close'
-import { useBotForWorkspace } from './bot-workspace'
+import { useBotOfChatView } from './bot-chat-hold-lease'
 
 type StripAction = { label: string; onClick: () => void }
 
@@ -39,16 +39,15 @@ export function BotChatAutoCloseStripView({
 
 /** A bot side chat whose items are all done or canceled: its countdown, Keep open and Close now. */
 export function BotChatAutoCloseComposerStrip({
-  worktreeId,
   sessionId,
   isVisible
 }: {
-  worktreeId: string | undefined
   sessionId: string
   isVisible: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const bot = useBotForWorkspace(worktreeId ?? null)
+  // By the tab's own host: the same workspace id on two hosts never shows the other's countdown.
+  const bot = useBotOfChatView()
   const { view, now, keepOpen, closeNow } = useBotChatAutoClose(bot, sessionId, isVisible)
   if (!view) {
     return null

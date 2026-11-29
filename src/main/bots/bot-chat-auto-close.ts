@@ -1,62 +1,41 @@
-// Closes a bot side chat once every item it drove is done or canceled and nothing in it still runs:
-// after a countdown every device shows, paused while a desktop has it open or holds an unsent message,
-// skipped once the owner keeps it open for that set of items. Each chat's steps run one at a time.
+// Closes a bot side chat once every item it drove is done or canceled, nothing in it still runs and the
+// owner has seen its last reply: after a countdown every device shows, paused while a desktop has it open
+// or holds an unsent message (or an older desktop that can't say so is connected), skipped once the owner
+// keeps it open for that set of items. Each chat's steps run one at a time; a close is admitted inside
+// the session's own lane, so a message or hold that lands while it runs keeps the chat open.
 import {
-  BOT_CHAT_AUTO_CLOSE_HOLD_LEASE_MS,
   BOT_CHAT_AUTO_CLOSE_MS,
   botChatAutoCloseKey,
   botChatCloseBlocker,
   botChatItemStamp,
-  type BotChatAutoCloseView,
   type BotChatCloseFacts
 } from '../../shared/bots/bot-chat-auto-close'
-import type { BotChatAutoCloseMarks } from './bot-chat-auto-close-marks'
+import { KEPT_FOR_NEXT_READ } from './bot-chat-auto-close-marks'
+import {
+  BotChatAutoClosePhases,
+  type BotChatHostFacts,
+  type Phase,
+  warnAutoClose
+} from './bot-chat-auto-close-phases'
+
+export type { BotChatAutoCloseDeps, BotChatHostFacts } from './bot-chat-auto-close-phases'
 
 /** A turn's end is read once its status has settled, so the chat no longer reads as replying. */
 export const BOT_CHAT_TURN_END_SETTLE_MS = 2_000
 
-export type BotChatAutoCloseDeps = {
-  now: () => number
-  setTimer: (run: () => void, ms: number) => unknown
-  clearTimer: (handle: unknown) => void
-  /** Null when the bot has no such chat or it can't be read: it stays as it is. */
-  facts: (botId: string, chatId: string) => Promise<BotChatCloseFacts | null>
-  /** The bot's chats that drove any item. */
-  chatsWithItems: (botId: string) => Promise<readonly string[]>
-  botIds: () => readonly string[]
-  /** `orca`: the countdown ran out, so the chat says why; `owner`: Close now. */
-  close: (botId: string, chatId: string, by: 'orca' | 'owner') => Promise<void>
-  /** Shows the same chat's tab again, so it reads and takes mail as before. */
-  reopen: (botId: string, chatId: string) => Promise<void>
-  marks: BotChatAutoCloseMarks
-  /** Clients re-read the bot's chats. */
-  changed: (botId: string) => void
-}
+/** Change notices come in bursts; a bot's chats are read once per burst. */
+export const BOT_CHAT_NOTICE_COALESCE_MS = 500
 
-type Phase =
-  | { phase: 'counting'; closesAt: number; timer: unknown }
-  | { phase: 'held' }
-  | { phase: 'kept' }
+/** Change kinds that can start, pause or stop a countdown: items, a chat or its status, its workers,
+ *  its waits. */
+const RELEVANT_KINDS = new Set(['items', 'chats', 'status', 'workers', 'automations'])
 
-const warn = (error: unknown): void => console.warn('[bots] chat auto-close', error)
+export class BotChatAutoClose extends BotChatAutoClosePhases {
+  private readonly botTimers = new Map<string, unknown>()
 
-export class BotChatAutoClose {
-  private readonly phases = new Map<string, Phase>()
-  /** Each chat's holders (a desktop window) and when their hold lapses. */
-  private readonly holds = new Map<string, Map<string, number>>()
-  private readonly holdTimers = new Map<string, unknown>()
-  private readonly lanes = new Map<string, Promise<void>>()
-
-  constructor(private readonly deps: BotChatAutoCloseDeps) {}
-
-  view(botId: string, chatId: string): BotChatAutoCloseView | null {
-    const phase = this.phases.get(botChatAutoCloseKey(botId, chatId))
-    if (!phase) {
-      return null
-    }
-    return phase.phase === 'counting'
-      ? { phase: 'counting', closesAt: phase.closesAt }
-      : { phase: phase.phase }
+  /** The marks are read; `autoClosedAt` answers from them only after this. */
+  ready(): Promise<void> {
+    return this.deps.marks.ready()
   }
 
   /** When Orca closed the chat, while it stays closed. */
@@ -66,18 +45,26 @@ export class BotChatAutoClose {
 
   /** Arms the countdown when the chat is quiet with every item closed; never closes at once. */
   evaluate(botId: string, chatId: string): Promise<void> {
-    return this.lane(botId, chatId, () => this.settle(botId, chatId, false))
+    return this.lane(botId, chatId, () => this.settle(botId, chatId, 'arm'))
   }
 
-  /** A turn ended: read the chat once its status settles. */
+  /** A turn ended: its reply is unread until a window shows the chat; read the chat once its status
+   *  settles. */
   turnEnded(botId: string, chatId: string): void {
+    const key = botChatAutoCloseKey(botId, chatId)
+    const at = this.deps.now()
+    void this.lane(botId, chatId, async () => {
+      await this.deps.marks.replyEnded(key, at)
+    })
     this.deps.setTimer(() => void this.evaluate(botId, chatId), BOT_CHAT_TURN_END_SETTLE_MS)
   }
 
-  /** A message reached the chat: anything counting stops, and a chat Orca closed opens again. */
+  /** A message reached the chat: anything counting stops, a close under way is refused, and a chat Orca
+   *  closed opens again. */
   turnStarted(botId: string, chatId: string): Promise<void> {
+    const key = botChatAutoCloseKey(botId, chatId)
+    this.holds.bump(key)
     return this.lane(botId, chatId, async () => {
-      const key = botChatAutoCloseKey(botId, chatId)
       this.drop(key, botId)
       if (this.deps.marks.closedAt(key) !== null) {
         await this.reopenNow(botId, chatId)
@@ -85,17 +72,40 @@ export class BotChatAutoClose {
     })
   }
 
-  /** A change notice covering items (any kind when unnamed) for these bots (all when unnamed), from
-   *  any source: each chat that drove an item is read again. */
-  async itemsChanged(scope: {
-    botIds?: readonly string[]
-    kinds?: readonly string[]
-  }): Promise<void> {
-    if (scope.kinds && !scope.kinds.includes('items')) {
+  /** Mail reached the chat: a close under way is refused, and a chat Orca closed opens again to read it. */
+  mailArrived(botId: string, chatId: string): Promise<void> {
+    const key = botChatAutoCloseKey(botId, chatId)
+    this.holds.bump(key)
+    return this.lane(botId, chatId, async () => {
+      await (this.deps.marks.closedAt(key) !== null
+        ? this.reopenNow(botId, chatId)
+        : this.settle(botId, chatId, 'arm'))
+    })
+  }
+
+  /** A window shows the chat in front of its focused window: what it shows is seen. */
+  shown(botId: string, chatId: string): Promise<void> {
+    const key = botChatAutoCloseKey(botId, chatId)
+    const at = this.deps.now()
+    return this.lane(botId, chatId, async () => {
+      // Already seen up to its last reply: nothing new to record, so nothing is written.
+      if (this.deps.marks.replySeen(key) === 'seen') {
+        return
+      }
+      await this.deps.marks.shown(key, at)
+      await this.settle(botId, chatId, 'arm')
+    })
+  }
+
+  /** A change notice for these bots (all when unnamed) of these kinds (any when unnamed): each bot's
+   *  chats are read again, once per burst. */
+  changesNoticed(scope: { botIds?: readonly string[]; kinds?: readonly string[] }): void {
+    if (scope.kinds && !scope.kinds.some((kind) => RELEVANT_KINDS.has(kind))) {
       return
     }
-    const botIds = scope.botIds ?? this.deps.botIds()
-    await Promise.all(botIds.map((botId) => this.evaluateBot(botId)))
+    for (const botId of scope.botIds ?? this.deps.botIds()) {
+      this.scheduleBot(botId)
+    }
   }
 
   /** After a start: every countdown begins again from the full time. */
@@ -107,98 +117,199 @@ export class BotChatAutoClose {
     await Promise.all(botIds.map((botId) => this.evaluateBot(botId)))
   }
 
-  private async evaluateBot(botId: string): Promise<void> {
-    const chats = await this.deps.chatsWithItems(botId).catch((error: unknown) => {
-      warn(error)
-      return []
-    })
-    await Promise.all(chats.map((chatId) => this.evaluate(botId, chatId)))
+  /** A client connected; one that shows chats but never holds them pauses every countdown. */
+  clientConnected(connectionId: string, capabilities: readonly string[]): void {
+    if (this.holds.clientConnected(connectionId, capabilities)) {
+      this.resettle('counting')
+    }
+  }
+
+  clientDisconnected(connectionId: string): void {
+    if (this.holds.clientDisconnected(connectionId)) {
+      this.resettle('held')
+    }
   }
 
   /** A desktop has the chat open or an unsent message in it (`on`), or no longer does. */
   hold(botId: string, chatId: string, holder: string, on: boolean): Promise<void> {
     const key = botChatAutoCloseKey(botId, chatId)
-    const holders = this.holds.get(key) ?? new Map<string, number>()
-    if (on) {
-      holders.set(holder, this.deps.now() + BOT_CHAT_AUTO_CLOSE_HOLD_LEASE_MS)
-      this.holds.set(key, holders)
-      this.watchHolds(botId, chatId)
-    } else {
-      holders.delete(holder)
-      if (holders.size === 0) {
-        this.holds.delete(key)
+    this.holds.hold(key, holder, on, () => {
+      if (this.phases.get(key)?.phase === 'held') {
+        void this.evaluate(botId, chatId)
       }
-    }
+    })
     const phase = this.phases.get(key)?.phase
     // Holding pauses a countdown; the last hold ending starts it again.
-    return (on && phase === 'counting') || (!on && phase === 'held' && !this.isHeld(key))
+    return (on && phase === 'counting') || (!on && phase === 'held' && !this.holds.isHeld(key))
       ? this.evaluate(botId, chatId)
       : Promise.resolve()
   }
 
   /** Keep open, from any device, for the chat's items as they are now. */
   keepOpen(botId: string, chatId: string): Promise<void> {
+    const key = botChatAutoCloseKey(botId, chatId)
+    this.holds.bump(key)
     return this.lane(botId, chatId, async () => {
-      const facts = await this.deps.facts(botId, chatId)
+      const facts = await this.readFacts(botId, chatId)
       if (!facts || botChatCloseBlocker(facts)) {
         return
       }
-      const key = botChatAutoCloseKey(botId, chatId)
-      this.deps.marks.setKept(key, botChatItemStamp(facts.items))
-      this.set(key, botId, { phase: 'kept' })
+      // A keep that can't be saved is not shown as kept.
+      if (await this.deps.marks.setKept(key, botChatItemStamp(facts.items))) {
+        this.set(key, botId, { phase: 'kept' })
+      }
     })
   }
 
-  /** Close now: the owner's own close, so it reads as theirs. */
-  closeNow(botId: string, chatId: string): Promise<void> {
+  /** Close now: the owner's own close, from the window `holder` (whose own hold doesn't count); refused
+   *  while the chat is busy again or another window holds it. An older client's standing pause is a
+   *  stand-in for a countdown, not a hold on this explicit close. */
+  closeNow(botId: string, chatId: string, holder?: string): Promise<void> {
     return this.lane(botId, chatId, async () => {
       const key = botChatAutoCloseKey(botId, chatId)
       if (!this.phases.has(key)) {
         return
       }
-      this.drop(key, botId)
-      await this.deps.close(botId, chatId, 'owner')
+      const epoch = this.holds.epoch(key)
+      const facts = await this.readFacts(botId, chatId)
+      if (!facts || botChatCloseBlocker(facts) || this.holds.isHeld(key, holder, false)) {
+        return
+      }
+      const closed = await this.deps.close(
+        botId,
+        chatId,
+        'owner',
+        () =>
+          this.holds.epoch(key) === epoch &&
+          !this.holds.isHeld(key, holder, false) &&
+          !this.disposed
+      )
+      if (closed) {
+        this.drop(key, botId)
+      }
     })
   }
 
-  /** The owner reopened a chat Orca closed: the same chat, kept open for its items as they are. */
+  /** The owner reopened a chat Orca closed: the same chat, kept open for its items as they are. Any
+   *  other chat is left alone. */
   reopen(botId: string, chatId: string): Promise<void> {
-    return this.lane(botId, chatId, () => this.reopenNow(botId, chatId))
+    return this.lane(botId, chatId, async () => {
+      if (this.deps.marks.closedAt(botChatAutoCloseKey(botId, chatId)) !== null) {
+        await this.reopenNow(botId, chatId)
+      }
+    })
   }
 
   dispose(): void {
+    this.disposed = true
     for (const phase of this.phases.values()) {
       if (phase.phase === 'counting') {
         this.deps.clearTimer(phase.timer)
       }
     }
-    for (const timer of this.holdTimers.values()) {
+    for (const timer of this.botTimers.values()) {
       this.deps.clearTimer(timer)
     }
+    this.holds.dispose()
     this.phases.clear()
-    this.holds.clear()
-    this.holdTimers.clear()
+    this.botTimers.clear()
+  }
+
+  private scheduleBot(botId: string): void {
+    if (this.disposed || this.botTimers.has(botId)) {
+      return
+    }
+    const timer = this.deps.setTimer(() => {
+      this.botTimers.delete(botId)
+      void this.evaluateBot(botId)
+    }, BOT_CHAT_NOTICE_COALESCE_MS)
+    this.botTimers.set(botId, timer)
+  }
+
+  /** One read for all of the bot's chats; each chat then settles in its own lane. */
+  private async evaluateBot(botId: string): Promise<void> {
+    if (this.disposed) {
+      return
+    }
+    const snapshot = await this.deps.botFacts(botId).catch((error: unknown) => {
+      warnAutoClose(error)
+      return null
+    })
+    if (!snapshot) {
+      return
+    }
+    const settles: Promise<void>[] = []
+    for (const [chatId, facts] of snapshot) {
+      const key = botChatAutoCloseKey(botId, chatId)
+      // A closed chat with nothing showing and no mark to correct has nothing to settle.
+      if (facts.chat.closed && !this.phases.has(key)) {
+        continue
+      }
+      settles.push(this.lane(botId, chatId, () => this.settle(botId, chatId, 'arm', facts)))
+    }
+    // A chat that showed a phase but is no longer read (gone, or no items) settles on its own read.
+    const prefix = botChatAutoCloseKey(botId, '')
+    for (const key of this.phases.keys()) {
+      const chatId = key.slice(prefix.length)
+      if (key.startsWith(prefix) && !snapshot.has(chatId)) {
+        settles.push(this.evaluate(botId, chatId))
+      }
+    }
+    await Promise.all(settles)
+  }
+
+  /** Every chat in `phase` reads again: a change to who can hold applies to them all. */
+  private resettle(phase: Phase['phase']): void {
+    for (const [key, current] of this.phases) {
+      if (current.phase !== phase) {
+        continue
+      }
+      const cut = key.indexOf('\u0000')
+      void this.evaluate(key.slice(0, cut), key.slice(cut + 1))
+    }
+  }
+
+  private async readFacts(botId: string, chatId: string): Promise<BotChatCloseFacts | null> {
+    const raw = await this.deps.facts(botId, chatId)
+    return raw ? this.withReply(botChatAutoCloseKey(botId, chatId), raw) : null
+  }
+
+  private withReply(key: string, raw: BotChatHostFacts): BotChatCloseFacts {
+    const { desktopSaysUnread, ...facts } = raw
+    return { ...facts, reply: desktopSaysUnread ? 'unread' : this.deps.marks.replySeen(key) }
   }
 
   private async reopenNow(botId: string, chatId: string): Promise<void> {
     const key = botChatAutoCloseKey(botId, chatId)
     const facts = await this.deps.facts(botId, chatId)
-    // Kept in the same write that clears the close, so the next read can't re-arm it.
-    this.deps.marks.reopened(key, facts ? botChatItemStamp(facts.items) : '')
+    // Kept in the same write that clears the close, so the next read can't re-arm it; items that can't
+    // be read now are kept as they read next.
+    await this.deps.marks.reopened(key, facts ? botChatItemStamp(facts.items) : KEPT_FOR_NEXT_READ)
     await this.deps.reopen(botId, chatId)
     this.deps.changed(botId)
   }
 
-  private async settle(botId: string, chatId: string, firing: boolean): Promise<void> {
+  private async settle(
+    botId: string,
+    chatId: string,
+    step: 'arm' | 'fire',
+    given?: BotChatHostFacts
+  ): Promise<void> {
     const key = botChatAutoCloseKey(botId, chatId)
-    const facts = await this.deps.facts(botId, chatId)
-    if (!facts) {
+    // Taken before the read, so a message or hold that lands while it runs refuses the close.
+    const epoch = this.holds.epoch(key)
+    const raw = given ?? (await this.deps.facts(botId, chatId))
+    if (!raw) {
+      // Unreadable: nothing counts down, so nothing shows a deadline that will not come.
+      this.drop(key, botId)
       return
     }
+    const facts = this.withReply(key, raw)
     const blocker = botChatCloseBlocker(facts)
+    const stamp = botChatItemStamp(facts.items)
     if (blocker !== 'closed' && this.deps.marks.closedAt(key) !== null) {
       // Opened again some other way: treat it as reopened, so it doesn't close again on its own.
-      this.deps.marks.reopened(key, botChatItemStamp(facts.items))
+      await this.deps.marks.reopened(key, stamp)
       this.drop(key, botId)
       return
     }
@@ -206,22 +317,23 @@ export class BotChatAutoClose {
       this.drop(key, botId)
       return
     }
-    const stamp = botChatItemStamp(facts.items)
     const kept = this.deps.marks.keptStamp(key)
-    if (kept === stamp) {
+    if (kept === stamp || kept === KEPT_FOR_NEXT_READ) {
+      // Also refreshes an old keep, so a keep in use never ages out.
+      await this.deps.marks.setKept(key, stamp)
       this.set(key, botId, { phase: 'kept' })
       return
     }
     if (kept !== null) {
       // Kept for an earlier set of items; new work has finished since.
-      this.deps.marks.setKept(key, null)
+      await this.deps.marks.setKept(key, null)
     }
-    if (this.isHeld(key)) {
+    if (this.holds.isHeld(key)) {
       this.set(key, botId, { phase: 'held' })
       return
     }
     const current = this.phases.get(key)
-    if (!firing) {
+    if (step === 'arm') {
       if (current?.phase !== 'counting') {
         this.arm(key, botId, chatId)
       }
@@ -231,93 +343,28 @@ export class BotChatAutoClose {
     if (current?.phase !== 'counting' || current.closesAt > this.deps.now() + 1_000) {
       return
     }
+    const closed = await this.deps.close(
+      botId,
+      chatId,
+      'orca',
+      () => this.holds.epoch(key) === epoch && !this.holds.isHeld(key) && !this.disposed
+    )
     this.drop(key, botId)
-    this.deps.marks.setClosed(key, this.deps.now())
-    await this.deps.close(botId, chatId, 'orca')
+    if (!closed) {
+      // Refused (a message or hold came in) or failed: the chat stays open and reads again.
+      await this.settle(botId, chatId, 'arm')
+      return
+    }
+    await this.deps.marks.setClosed(key, this.deps.now())
     this.deps.changed(botId)
   }
 
   private arm(key: string, botId: string, chatId: string): void {
     const closesAt = this.deps.now() + BOT_CHAT_AUTO_CLOSE_MS
     const timer = this.deps.setTimer(
-      () => void this.lane(botId, chatId, () => this.settle(botId, chatId, true)),
+      () => void this.lane(botId, chatId, () => this.settle(botId, chatId, 'fire')),
       BOT_CHAT_AUTO_CLOSE_MS
     )
     this.set(key, botId, { phase: 'counting', closesAt, timer })
-  }
-
-  private set(key: string, botId: string, next: Phase): void {
-    const current = this.phases.get(key)
-    if (current?.phase === 'counting' && current !== next) {
-      this.deps.clearTimer(current.timer)
-    }
-    this.phases.set(key, next)
-    if (current?.phase !== next.phase || next.phase === 'counting') {
-      this.deps.changed(botId)
-    }
-  }
-
-  private drop(key: string, botId: string): void {
-    const current = this.phases.get(key)
-    if (!current) {
-      return
-    }
-    if (current.phase === 'counting') {
-      this.deps.clearTimer(current.timer)
-    }
-    this.phases.delete(key)
-    this.deps.changed(botId)
-  }
-
-  private isHeld(key: string): boolean {
-    const holders = this.holds.get(key)
-    if (!holders) {
-      return false
-    }
-    const now = this.deps.now()
-    for (const [holder, until] of holders) {
-      if (until <= now) {
-        holders.delete(holder)
-      }
-    }
-    if (holders.size === 0) {
-      this.holds.delete(key)
-      return false
-    }
-    return true
-  }
-
-  /** A desktop that stops renewing (closed, asleep) lets the countdown start again. */
-  private watchHolds(botId: string, chatId: string): void {
-    const key = botChatAutoCloseKey(botId, chatId)
-    const existing = this.holdTimers.get(key)
-    if (existing !== undefined) {
-      this.deps.clearTimer(existing)
-    }
-    const timer = this.deps.setTimer(() => {
-      this.holdTimers.delete(key)
-      if (this.isHeld(key)) {
-        this.watchHolds(botId, chatId)
-      } else if (this.phases.get(key)?.phase === 'held') {
-        void this.evaluate(botId, chatId)
-      }
-    }, BOT_CHAT_AUTO_CLOSE_HOLD_LEASE_MS)
-    this.holdTimers.set(key, timer)
-  }
-
-  private lane(botId: string, chatId: string, step: () => Promise<void>): Promise<void> {
-    const key = botChatAutoCloseKey(botId, chatId)
-    // Marks are read from disk once; no step reads or writes them before that.
-    const run = (this.lanes.get(key) ?? this.deps.marks.ready())
-      .then(() => this.deps.marks.ready())
-      .then(step)
-      .catch(warn)
-    this.lanes.set(key, run)
-    void run.finally(() => {
-      if (this.lanes.get(key) === run) {
-        this.lanes.delete(key)
-      }
-    })
-    return run
   }
 }

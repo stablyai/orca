@@ -10,30 +10,30 @@ const counting = { phase: 'counting', closesAt: 5 } as const
 describe('botChatAutoCloseHolds', () => {
   it('holds a counting or paused chat in front of a focused window', () => {
     for (const view of [counting, { phase: 'held' } as const]) {
-      expect(botChatAutoCloseHolds({ view, visible: true, focused: true, unsent: false })).toBe(
+      expect(botChatAutoCloseHolds({ view, viewKnown: true, visible: true, focused: true })).toBe(
         true
       )
     }
   })
 
-  it('holds a chat with an unsent message even when it is out of sight', () => {
+  it('holds a chat in front of a focused window whose host could not be read', () => {
     expect(
-      botChatAutoCloseHolds({ view: counting, visible: false, focused: false, unsent: true })
+      botChatAutoCloseHolds({ view: null, viewKnown: false, visible: true, focused: true })
     ).toBe(true)
   })
 
   it('lets a chat count down behind another tab or an unfocused window', () => {
     expect(
-      botChatAutoCloseHolds({ view: counting, visible: false, focused: true, unsent: false })
+      botChatAutoCloseHolds({ view: counting, viewKnown: true, visible: false, focused: true })
     ).toBe(false)
     expect(
-      botChatAutoCloseHolds({ view: counting, visible: true, focused: false, unsent: false })
+      botChatAutoCloseHolds({ view: counting, viewKnown: true, visible: true, focused: false })
     ).toBe(false)
   })
 
-  it('holds nothing when nothing counts down or the chat was kept open', () => {
+  it('holds nothing when the host says nothing counts down or the chat was kept open', () => {
     for (const view of [null, { phase: 'kept' } as const]) {
-      expect(botChatAutoCloseHolds({ view, visible: true, focused: true, unsent: true })).toBe(
+      expect(botChatAutoCloseHolds({ view, viewKnown: true, visible: true, focused: true })).toBe(
         false
       )
     }
@@ -42,11 +42,17 @@ describe('botChatAutoCloseHolds', () => {
 
 describe('botChatItemStamp', () => {
   it('changes when an item is added, reopened or closed again', () => {
-    const base = botChatItemStamp({ total: 2, open: 0, lastClosedAt: 10 })
-    expect(botChatItemStamp({ total: 3, open: 0, lastClosedAt: 10 })).not.toBe(base)
-    expect(botChatItemStamp({ total: 2, open: 1, lastClosedAt: 10 })).not.toBe(base)
-    expect(botChatItemStamp({ total: 2, open: 0, lastClosedAt: 11 })).not.toBe(base)
-    expect(botChatItemStamp({ total: 2, open: 0, lastClosedAt: 10 })).toBe(base)
+    const items = { total: 2, open: 0, lastClosedAt: 10, closeSum: 15 }
+    const base = botChatItemStamp(items)
+    expect(botChatItemStamp({ ...items, total: 3 })).not.toBe(base)
+    expect(botChatItemStamp({ ...items, open: 1 })).not.toBe(base)
+    expect(botChatItemStamp({ ...items, lastClosedAt: 11 })).not.toBe(base)
+    expect(botChatItemStamp({ ...items })).toBe(base)
+  })
+
+  it('tells apart two sets with the same count and latest close', () => {
+    const items = { total: 2, open: 0, lastClosedAt: 10, closeSum: 15 }
+    expect(botChatItemStamp({ ...items, closeSum: 18 })).not.toBe(botChatItemStamp(items))
   })
 })
 

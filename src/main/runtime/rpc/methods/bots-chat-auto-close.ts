@@ -1,5 +1,6 @@
 import {
   BotChatAutoCloseHold,
+  BotChatAutoCloseNow,
   BotChatAutoCloseTarget
 } from '../../../../shared/rpc-contract/bots-params'
 import type { BotChatAutoCloseView } from '../../../../shared/bots/bot-chat-auto-close'
@@ -43,10 +44,20 @@ export const BOT_CHAT_AUTO_CLOSE_METHODS = [
   defineMethod({
     name: 'bots.chat.closeNow',
     permission: 'workspace',
+    params: BotChatAutoCloseNow,
+    handler: (params, { runtime }) =>
+      onChat(runtime, params.sessionId, (botId, chatId) =>
+        runtime.botChatAutoClose!.closeNow(botId, chatId, params.holder)
+      )
+  }),
+  // A window shows the chat in front of it: its last reply is seen.
+  defineMethod({
+    name: 'bots.chat.seen',
+    permission: 'workspace',
     params: BotChatAutoCloseTarget,
     handler: (params, { runtime }) =>
       onChat(runtime, params.sessionId, (botId, chatId) =>
-        runtime.botChatAutoClose!.closeNow(botId, chatId)
+        runtime.botChatAutoClose!.shown(botId, chatId)
       )
   }),
   defineMethod({

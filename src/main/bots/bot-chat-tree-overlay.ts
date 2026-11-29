@@ -31,7 +31,8 @@ export function overlayBotChats(
         title: chat.home ? chat.title : live.tabTitles.get(chat.chatId) || chat.title,
         origin: chat.origin,
         ...(chat.originLabel ? { originLabel: chat.originLabel } : {}),
-        live: chatLive(status),
+        // A closed chat's agent is stopped; a status row it left behind says nothing live.
+        live: chat.closed ? 'idle' : chatLive(status),
         ...(chat.liveSessionId ? { liveSessionId: chat.liveSessionId } : {}),
         lastActiveAt: chat.lastActiveAt,
         // The desktop window's read verdict, so the phone shows what it shows; a desktop re-reads against its own acks.

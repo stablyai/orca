@@ -150,21 +150,23 @@ export class BotItemsReads extends BotItemsTables {
   }
 
   /** Each of the bot's chats that drove an item: how many, how many not done or canceled (a status a
-   *  newer Orca adds counts as open), and the latest close. */
+   *  newer Orca adds counts as open), the latest close, and the sum of close times. */
   chatItemFacts(botId: string): Record<string, BotChatItemFacts> {
     const facts: Record<string, BotChatItemFacts> = {}
     for (const row of this.db
       .prepare(
         `SELECT chat_id, COUNT(*) AS total,
            SUM(CASE WHEN status IN ('done', 'canceled') THEN 0 ELSE 1 END) AS open,
-           MAX(closed_at) AS last_closed
+           MAX(closed_at) AS last_closed,
+           COALESCE(SUM(closed_at), 0) AS close_sum
          FROM items WHERE owner_bot_id = ? GROUP BY chat_id`
       )
       .all(botId)) {
       facts[text(row, 'chat_id')] = {
         total: Number(row.total ?? 0),
         open: Number(row.open ?? 0),
-        lastClosedAt: optionalInteger(row, 'last_closed')
+        lastClosedAt: optionalInteger(row, 'last_closed'),
+        closeSum: Number(row.close_sum ?? 0)
       }
     }
     return facts

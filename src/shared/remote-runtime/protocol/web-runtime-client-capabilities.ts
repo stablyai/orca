@@ -23,6 +23,7 @@ import {
 } from '../../terminal/quick-commands/terminal-quick-command-capabilities'
 import { GOOGLE_TRIGGERS_RUNTIME_CAPABILITY } from '../../google/google-connect-types'
 import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../orchestration/orchestration-runtime-capabilities'
+import { BOT_CHAT_AUTO_CLOSE_HOLDS_CLIENT_CAPABILITY } from '../../bots/bot-chat-auto-close-capability'
 
 /** What the browser client advertises in its handshake with the host it is paired to. */
 export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
@@ -48,5 +49,7 @@ export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
   // History's Show more counts the rows a host hid, so a chat may list once.
   AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY,
   // Browser window driven by the user: worker approvals and dock owner actions count as a person.
-  ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY
+  ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY,
+  // The browser's chats hold a bot chat open as the desktop's do.
+  BOT_CHAT_AUTO_CLOSE_HOLDS_CLIENT_CAPABILITY
 ] as const

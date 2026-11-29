@@ -16,6 +16,7 @@ import { BotItemCommentImages } from '@/components/bots/items/BotItemCommentImag
 import { findBotByWorkspace, useBotForWorkspace } from '@/components/bots/bot-workspace'
 import { openBotSession } from '@/components/bots/bot-session-open'
 import { reopenBotChat } from '@/components/bots/bot-chat-reopen'
+import { useBotOfChatView } from '@/components/bots/bot-chat-hold-lease'
 import { readBots } from '@/lib/bot-catalog'
 import type { BotItemNoteItem, BotItemNoteView } from '../../../../../shared/bots/bot-item-note'
 import { stripSentImagePromptMarkers } from '../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
@@ -327,6 +328,8 @@ function ClosedChatLine({
   chat: NonNullable<BotItemNoteView['closedChat']>
 }): React.JSX.Element {
   const t = useTranslate()
+  // The note's own chat tab names the host, so Reopen reaches the bot whose Home this is.
+  const bot = useBotOfChatView()
   const name = chat.title || t('bots.items.chat.anotherChat', 'Another chat')
   return (
     <p className="pl-6 text-xs text-muted-foreground">
@@ -335,8 +338,8 @@ function ClosedChatLine({
       <button
         type="button"
         className="text-xs text-chat-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        disabled={!bot}
         onClick={() => {
-          const bot = findBotByWorkspace(readBots(), useAppStore.getState().activeWorktreeId)
           if (bot) {
             reopenBotChat(bot, chat.chatId)
           }

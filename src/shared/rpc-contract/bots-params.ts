@@ -1,6 +1,7 @@
 import { botTidyUp, patchTidyUp } from '../bots/bot-tidy-up'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { BOT_CHAT_AUTO_CLOSE_HOLDER_MAX_LENGTH } from '../bots/bot-chat-auto-close'
 import {
   BOT_AGENTS,
   botMemberSource,
@@ -68,12 +69,24 @@ export const BotChatAutoCloseTarget = lazyZodSchema(() =>
   z.object({ sessionId: requiredString('Missing session id') })
 )
 
+/** Which window asks: short, so a client can't grow the host's holds without bound. */
+const BotChatHolder = () =>
+  z.string().min(1, 'Missing holder').max(BOT_CHAT_AUTO_CLOSE_HOLDER_MAX_LENGTH, 'Holder too long')
+
 /** A desktop window has the chat open or an unsent message in it (`hold`), or no longer does. */
 export const BotChatAutoCloseHold = lazyZodSchema(() =>
   z.object({
     sessionId: requiredString('Missing session id'),
-    holder: requiredString('Missing holder'),
+    holder: BotChatHolder(),
     hold: z.boolean()
+  })
+)
+
+/** Close now from a window, whose own hold doesn't stop it; an older client names none. */
+export const BotChatAutoCloseNow = lazyZodSchema(() =>
+  z.object({
+    sessionId: requiredString('Missing session id'),
+    holder: BotChatHolder().optional()
   })
 )
 

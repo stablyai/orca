@@ -25,7 +25,6 @@ export function NativeChatStructuredComposerTabStrips(props: {
     <>
       <NativeChatStructuredGoalStrip {...props} sessionId={props.transport.sessionId} />
       <BotChatAutoCloseComposerStrip
-        worktreeId={props.transport.worktreeId}
         sessionId={props.transport.sessionId}
         isVisible={props.isVisible}
       />

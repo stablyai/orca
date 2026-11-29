@@ -18,6 +18,7 @@ import {
 import { WORKTREE_BACKGROUND_REMOVAL_RUNTIME_CAPABILITY } from './worktree-runtime-capabilities'
 import { AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY } from '../../ai-vault/contracts/ai-vault-runtime-capabilities'
 import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../orchestration/orchestration-runtime-capabilities'
+import { BOT_CHAT_AUTO_CLOSE_HOLDS_CLIENT_CAPABILITY } from '../../bots/bot-chat-auto-close-capability'
 import {
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY
@@ -53,5 +54,7 @@ export const ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES = [
   // The renderer draws an agent's Google setup cards, Connect included.
   GOOGLE_SETUP_CARDS_CLIENT_CAPABILITY,
   // History's Show more counts the rows a host hid, so a chat may list once.
-  AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY
+  AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY,
+  // This window holds a bot chat open while it shows it or has a message unsent there.
+  BOT_CHAT_AUTO_CLOSE_HOLDS_CLIENT_CAPABILITY
 ] as const

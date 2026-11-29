@@ -13,8 +13,8 @@ function knownTime(value: number | undefined): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
 }
 
-/** When a settled chat's outcome is dated: a day of quiet is measured from the latest of its turn, mail
- *  and its workers' settle times. 0 when any worker the read shows finished with no settle time (it exited
+/** When a settled chat's outcome is dated: a day of quiet is measured from the latest of its turn, mail,
+ *  Orca's close and its workers' settle times. 0 when any worker the read shows finished with no settle time (it exited
  *  without reporting, or its record has none and the time shown is its creation): finished workers sort
  *  by start, so an undated exit can sit behind a dated one and nothing proves how long ago it ended. Only
  *  the read's shown finished workers (the newest page) count. */
@@ -27,7 +27,13 @@ function settledChatDatedAt(chat: BotChatTreeChat): number {
     }
     settledAt = Math.max(settledAt, at)
   }
-  return Math.max(knownTime(chat.lastActiveAt), knownTime(chat.turnDone?.at), settledAt)
+  // A chat Orca closed is listed a day from its close, so it never folds away the moment it closes.
+  return Math.max(
+    knownTime(chat.lastActiveAt),
+    knownTime(chat.turnDone?.at),
+    knownTime(chat.autoClosedAt),
+    settledAt
+  )
 }
 
 export type OlderBotChatHolds<T> = {

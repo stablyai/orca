@@ -26,9 +26,11 @@ export function groupBotWorkspacesByChat<T extends { id: string }>(
   keepAutoClosedAfter?: number
 ): BotSidebarChatGroup<T>[] {
   const open = botSidebarListedChats(chats, keepAutoClosedAfter)
+  // Home first, a chat Orca closed last, whatever order the read came in.
   const listed = [
     ...open.filter((chat) => chat.origin === 'home'),
-    ...open.filter((chat) => chat.origin !== 'home')
+    ...open.filter((chat) => chat.origin !== 'home' && !chat.closed),
+    ...open.filter((chat) => chat.origin !== 'home' && chat.closed)
   ]
   const groups = listed.map((chat): BotSidebarChatGroup<T> => ({ chat, workspaces: [] }))
   const byChatId = new Map(groups.map((group) => [group.chat.chatId, group]))

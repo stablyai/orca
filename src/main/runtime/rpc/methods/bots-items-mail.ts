@@ -6,6 +6,7 @@ import { botItemEventId, type BotItemActor } from '../../../../shared/bots/bot-i
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../shared/bots/bot-item-note-runs'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../shared/bots/bot-item-mail-sender'
 import { botMailSession, botMailSessionStillCurrent } from '../../../bots/bot-mail-chat'
+import { itemMailClosedChat } from '../../../bots/bot-item-mail-closed-chat'
 import { ownerCommentAttachmentBody } from '../../../bots/bot-item-comment-attachment-body'
 import { takeAdmittedCommentClaim } from '../../../bots/bot-item-comment-admitted-claims'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -60,16 +61,24 @@ function noteBy(
   return { kind: 'chat', chatId: chat.id, title: chat.title, ...home }
 }
 
-/** The item's chat, when Orca closed it: Home's note names it and offers to reopen it. */
-function closedChatOf(
+async function closedChatOf(
   runtime: OrcaRuntimeService,
-  owed: BotItemMail
-): { chatId: string; title: string | null } | undefined {
+  owed: BotItemMail,
+  sessionId: string
+): Promise<{ chatId: string; title: string | null } | undefined> {
   const item = owed.changes[0]?.item
-  if (!item || runtime.botChatAutoClose?.autoClosedAt(owed.ownerBotId, owed.chatId) == null) {
+  const autoClose = runtime.botChatAutoClose
+  if (!item || !autoClose) {
     return undefined
   }
-  return { chatId: owed.chatId, title: runtime.botItems.owningChat(item).title }
+  // Startup's redrive can run before the marks are read; they name the chat once they are.
+  await autoClose.ready()
+  return itemMailClosedChat({
+    landedRoot: runtime.botItems.chatRootOf(sessionId),
+    owedChatId: owed.chatId,
+    autoClosedAt: autoClose.autoClosedAt(owed.ownerBotId, owed.chatId),
+    title: runtime.botItems.owningChat(item).title
+  })
 }
 
 /** The chat whose conversation's turn asked the question the owner's comment in this write answers. */
@@ -244,7 +253,7 @@ export async function sendBotItemMail(
       links: views.get(change.item.uid)?.links
     }))
     // Mail for a chat Orca closed lands in Home, whose note names that chat and offers to reopen it.
-    const closedChat = sessionId === owed.chatId ? undefined : closedChatOf(runtime, owed)
+    const closedChat = await closedChatOf(runtime, owed, sessionId)
     const noted = await appendBotItemNote(
       sessionId,
       botItemNote(`m${owed.id}`, by, changes, closedChat)

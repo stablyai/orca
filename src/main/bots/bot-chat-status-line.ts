@@ -14,19 +14,27 @@ export function writeInChat(
   body: AgentJournalPlainStatusItem,
   idPrefix: string
 ): void {
-  if (!sessionId) {
-    return
+  if (sessionId) {
+    void writeInChatNow(sessionId, body, idPrefix)
   }
+}
+
+/** `writeInChat`, settled: true once the line is in the chat's journal. */
+export async function writeInChatNow(
+  sessionId: string,
+  body: AgentJournalPlainStatusItem,
+  idPrefix: string
+): Promise<boolean> {
   try {
     const host = getStructuredAgentSessionHost()
-    const destination = host?.captureAgentStartDestination(sessionId)
-    if (host && destination) {
-      const line = { body, messageId: `${idPrefix}:${randomUUID()}` }
-      void destination
-        .then((captured) => captured && host.appendAgentStart(captured, line, Date.now()))
-        .catch((error: unknown) => console.warn('[bots] chat status line failed', error))
+    const captured = await host?.captureAgentStartDestination(sessionId)
+    if (!host || !captured) {
+      return false
     }
+    const line = { body, messageId: `${idPrefix}:${randomUUID()}` }
+    return await host.appendAgentStart(captured, line, Date.now())
   } catch (error) {
     console.warn('[bots] chat status line failed', error)
+    return false
   }
 }

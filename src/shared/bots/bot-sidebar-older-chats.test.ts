@@ -224,3 +224,23 @@ describe('splitOlderBotSidebarChats', () => {
     })
   })
 })
+
+describe('a chat Orca closed', () => {
+  it('folds a day after Orca closed it, not a day after its last activity', () => {
+    const closedAt = NOW - HOUR
+    const times = botSidebarChatFoldTimes(
+      [chat('closed-by-orca', { closed: true, closedAt, autoClosedAt: closedAt })],
+      {
+        focusedAt: new Map(),
+        heldSessionIds: new Set(),
+        heldLineIds: new Set(),
+        readChats: [],
+        workspaces: [] as Line[],
+        workspaceChats: {},
+        childrenOf: () => [],
+        identityOf: (line) => `${line.host}:${line.id}`
+      }
+    )
+    expect(times.get('closed-by-orca')).toBe(closedAt + OLDER_BOT_CHAT_AGE_MS)
+  })
+})

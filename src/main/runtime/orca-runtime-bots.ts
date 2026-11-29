@@ -299,8 +299,8 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
   /** Debounced `botsChanged` for clients showing a bot; every source of change calls it. */
   protected readonly botChangeNotices = new BotChangeNotices({
     emit: (scope) => {
-      // A chat whose items all closed may close: read once per notice, not per item write.
-      void this.botChatAutoClose?.itemsChanged(scope)
+      // A chat whose items all closed, or whose work or waits ended, may close: read once per burst.
+      this.botChatAutoClose?.changesNoticed(scope)
       this.notifier?.botsChanged?.(scope)
       this.emitClientEvent({ type: 'botsChanged', ...scope })
     },

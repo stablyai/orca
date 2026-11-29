@@ -1,5 +1,7 @@
-// A bot chat's countdown as its host keeps it, and this window's hold on it: while the chat is in front
-// of a focused window, or has an unsent message here, the host pauses it; the hold lapses on its own.
+// A bot chat's countdown as its host keeps it, and this window's part in it: while the chat is in front
+// of a focused window the host pauses it (also while this window couldn't read it, so a missed countdown
+// never closes a chat in use), and hears that its last reply was seen. Unsent messages hold from every
+// open tab (BotChatDraftHolds), not only the one in front.
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
@@ -9,23 +11,13 @@ import {
   readBotChatAutoCloseView,
   type BotChatAutoCloseView
 } from '../../../../shared/bots/bot-chat-auto-close'
-import {
-  readNativeChatComposerDraft,
-  subscribeToNativeChatComposerDraft
-} from '../native-chat/drafts/native-chat-composer-draft-store'
-import { structuredAgentSessionDraftScopeKey } from '../native-chat/drafts/native-chat-draft-scope'
-import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
-
-const RPC_OPTIONS = { suppressFeatureInteraction: true }
-
-/** Well inside the host's 30 s lease. */
-const HOLD_RENEW_MS = 10_000
+import { BOT_CHAT_RPC_OPTIONS, VIEW_HOLDER, useBotChatHoldLease } from './bot-chat-hold-lease'
 
 /** Past each whole minute left, so the text has turned over. */
 const MINUTE_TURN_SLACK_MS = 50
 
-/** This window, among every desktop holding the same chat. */
-const HOLDER = `window:${createNonSecureContextUuid()}`
+/** A reply's notices come in a burst; one seen per burst. */
+const SEEN_AFTER_NOTICE_MS = 1_000
 
 function subscribeWindowFocus(listener: () => void): () => void {
   window.addEventListener('focus', listener)
@@ -37,22 +29,6 @@ function subscribeWindowFocus(listener: () => void): () => void {
 }
 
 const readWindowFocus = (): boolean => document.hasFocus()
-
-function useHasUnsentMessage(sessionId: string): boolean {
-  const scope = structuredAgentSessionDraftScopeKey(sessionId)
-  const subscribe = useCallback(
-    (listener: () => void) => subscribeToNativeChatComposerDraft(scope, listener),
-    [scope]
-  )
-  return useSyncExternalStore(subscribe, () => {
-    const draft = readNativeChatComposerDraft(scope)
-    return (
-      draft.text.trim().length > 0 ||
-      draft.images.length > 0 ||
-      Object.keys(draft.pastedTextFiles ?? {}).length > 0
-    )
-  })
-}
 
 type Answer = { autoClose?: unknown }
 
@@ -67,6 +43,8 @@ export function useBotChatAutoClose(
   closeNow: () => void
 } {
   const [view, setView] = useState<BotChatAutoCloseView | null>(null)
+  // Unknown until the host answers, and again after a read fails.
+  const [viewKnown, setViewKnown] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const botId = bot?.id ?? null
   const hostId = bot?.hostId ?? null
@@ -75,9 +53,12 @@ export function useBotChatAutoClose(
       if (!botId || !hostId) {
         return
       }
-      void callBotRpc<Answer>({ hostId }, method, { sessionId, ...extra }, RPC_OPTIONS)
-        .then((answer) => setView(readBotChatAutoCloseView(answer?.autoClose)))
-        .catch(() => undefined)
+      void callBotRpc<Answer>({ hostId }, method, { sessionId, ...extra }, BOT_CHAT_RPC_OPTIONS)
+        .then((answer) => {
+          setView(readBotChatAutoCloseView(answer?.autoClose))
+          setViewKnown(true)
+        })
+        .catch(() => setViewKnown(false))
     },
     [botId, hostId, sessionId]
   )
@@ -85,6 +66,7 @@ export function useBotChatAutoClose(
   useEffect(() => {
     if (!botId || !hostId) {
       setView(null)
+      setViewKnown(false)
       return
     }
     call('bots.chat.autoClose')
@@ -114,28 +96,41 @@ export function useBotChatAutoClose(
   }, [closesAt])
 
   const focused = useSyncExternalStore(subscribeWindowFocus, readWindowFocus)
-  const unsent = useHasUnsentMessage(sessionId)
-  const holding = botChatAutoCloseHolds({ view, visible: isVisible, focused, unsent })
+  const holding =
+    bot !== null && botChatAutoCloseHolds({ view, viewKnown, visible: isVisible, focused })
+  useBotChatHoldLease(hostId, sessionId, VIEW_HOLDER, holding)
+
+  // In front of a focused window, what the chat shows is seen: once when it comes in front, and after
+  // each change while it stays there (a reply that lands while the owner watches).
+  const showing = bot !== null && isVisible && focused
   useEffect(() => {
-    if (!holding) {
+    if (!showing || !botId || !hostId) {
       return
     }
-    call('bots.chat.autoCloseHold', { holder: HOLDER, hold: true })
-    // The lease's heartbeat: it runs only while this window holds the chat, and stops with it.
-    const renew = setInterval(
-      () => call('bots.chat.autoCloseHold', { holder: HOLDER, hold: true }),
-      HOLD_RENEW_MS
+    const seen = (): void =>
+      void callBotRpc({ hostId }, 'bots.chat.seen', { sessionId }, BOT_CHAT_RPC_OPTIONS).catch(
+        () => undefined
+      )
+    seen()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const stop = onBotsChanged(
+      () => {
+        clearTimeout(timer)
+        timer = setTimeout(seen, SEEN_AFTER_NOTICE_MS)
+      },
+      hostId,
+      { botId, kinds: ['chats', 'status'] }
     )
     return () => {
-      clearInterval(renew)
-      call('bots.chat.autoCloseHold', { holder: HOLDER, hold: false })
+      clearTimeout(timer)
+      stop()
     }
-  }, [holding, call])
+  }, [showing, botId, hostId, sessionId])
 
   return {
     view,
     now,
     keepOpen: () => call('bots.chat.keepOpen'),
-    closeNow: () => call('bots.chat.closeNow')
+    closeNow: () => call('bots.chat.closeNow', { holder: VIEW_HOLDER })
   }
 }

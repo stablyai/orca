@@ -38,6 +38,7 @@ import {
   ensureDaemonSocketDir
 } from '../../../daemon/endpoint/publication/daemon-socket-endpoint-path'
 import { errorMessage } from '../../../../shared/errors/error-message'
+import { noteRuntimeClient } from './note-runtime-client'
 import {
   loadHostDescriptor,
   publishHostDescriptor
@@ -302,10 +303,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         }
         // Update capabilities once per socket; only phones send their own later update.
         if (socket.device.scope === 'runtime') {
-          this.runtime.sidebarFacts?.noteRuntimeClient(
-            socket.connectionId,
-            socket.clientCapabilities
-          )
+          noteRuntimeClient(this.runtime, socket.connectionId, socket.clientCapabilities)
         }
       },
       onClose: (socket, hasOtherConnections) => {

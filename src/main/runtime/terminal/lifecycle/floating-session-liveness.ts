@@ -10,6 +10,8 @@ import type {
 import { botGroupOfRoomMailAddress } from '../../../../shared/bots/bot-group-room-mail'
 import { questionAnswerWaitPrefix } from '../../orchestration/mailbox/questions/question-answer-delivery'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { botChatAutoCloseMailArrived } from '../../../bots/bot-chat-auto-close-session'
+
 const DISCONNECTED_PTY_RECORD_MAX = 128
 
 export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInventory {
@@ -263,5 +265,7 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
       reconsiderCreatorRest(handle, this.workerTurnStopReportDeps)
     }
     this.orchestrationMailboxNotifications.notifyMessageArrived(handle, messageType)
+    // Mail for a bot chat Orca closed opens it again, as a message does.
+    botChatAutoCloseMailArrived(this, handle, messageType)
   }
 }
