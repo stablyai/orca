@@ -14,7 +14,7 @@ import {
 import { recordWireScenario, WIRE_SAMPLE_WORKSPACE } from './wire-sample-scenario.test-fixture'
 
 // Append-only: when today's samples change, record a new directory; never edit a recorded one (README.md).
-const RECORDING = 'after-v1.4.280'
+const RECORDING = 'after-v1.4.281'
 const SAMPLES_DIR = join(__dirname, 'samples')
 const KINDS = ['layout-apply', 'layout-frames', 'layout-reads', 'session-tabs'] as const
 

@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 
 import path from 'node:path'
 import os from 'node:os'
 import { prepareDockerSshHostImage } from './helpers/docker-ssh-host-image'
+import { prepareE2ESocketOwnerHelper } from './helpers/e2e-socket-owner-helper'
 
 export const E2E_TEST_REPO_PATH_FILE_ENV = 'ORCA_E2E_TEST_REPO_PATH_FILE'
 const RUN_TEST_REPO_PATH_FILE =
@@ -91,6 +92,8 @@ export default function globalSetup(): void {
     console.error('[e2e] Preparing Docker OpenSSH fixture image...')
     prepareDockerSshHostImage(root)
   }
+
+  prepareE2ESocketOwnerHelper(root)
 
   const testRepoDir = seedTestRepository()
   writeFileSync(TEST_REPO_PATH_FILE, testRepoDir)

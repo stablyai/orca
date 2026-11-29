@@ -30,7 +30,7 @@ export function createTabsLabelActions(
   | 'setTabCustomLabel'
   | 'setUnifiedTabColor'
 > {
-  function setTabViewModeHere(tabId: string, mode: 'terminal' | 'chat'): void {
+  function drawTabViewModeInStore(tabId: string, mode: 'terminal' | 'chat'): void {
     set((state) => {
       const tabPatch = patchTab(state.unifiedTabsByWorktree, tabId, { viewMode: mode })
       const rowPatch = patchTerminalTabRow(state.tabsByWorktree, tabId, { viewMode: mode })
@@ -43,6 +43,10 @@ export function createTabsLabelActions(
         ...rowPatch
       }
     })
+  }
+
+  function setTabViewModeHere(tabId: string, mode: 'terminal' | 'chat'): void {
+    drawTabViewModeInStore(tabId, mode)
     mirrorTabViewModeToHost(get(), tabId, mode)
   }
 
@@ -119,6 +123,7 @@ export function createTabsLabelActions(
         local()
       },
       {
+        drawAhead: () => drawTabViewModeInStore(tabId, mode),
         shown: () => {
           settle()
           shown?.()
@@ -169,19 +174,36 @@ export function createTabsLabelActions(
           }
           reordered = true
           changes.push({ worktreeId, from: group.tabOrder, to: nextTabOrder })
+          const nextGroups = updateGroup(groups, { ...group, tabOrder: nextTabOrder })
           const orderMap = new Map(nextTabOrder.map((id, index) => [id, index]))
+          const unifiedTabs = (state.unifiedTabsByWorktree[worktreeId] ?? []).map((tab) => {
+            const sortOrder = orderMap.get(tab.id)
+            return sortOrder === undefined ? tab : { ...tab, sortOrder }
+          })
+          let nextUnifiedTabs = unifiedTabs
+          if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+            const workspaceOrder = new Map<string, number>()
+            for (const candidate of nextGroups) {
+              for (const id of candidate.tabOrder) {
+                if (!workspaceOrder.has(id)) {
+                  workspaceOrder.set(id, workspaceOrder.size)
+                }
+              }
+            }
+            nextUnifiedTabs = unifiedTabs
+              .map((tab, index) => ({
+                tab,
+                rank: workspaceOrder.get(tab.id) ?? unifiedTabs.length + index
+              }))
+              .sort((a, b) => a.rank - b.rank)
+              .map(({ tab }) => tab)
+          }
           return {
             groupsByWorktree: replaceRecordEntries(state.groupsByWorktree, [
-              [worktreeId, updateGroup(groups, { ...group, tabOrder: nextTabOrder })]
+              [worktreeId, nextGroups]
             ]),
             unifiedTabsByWorktree: replaceTabBuckets(state.unifiedTabsByWorktree, [
-              [
-                worktreeId,
-                (state.unifiedTabsByWorktree[worktreeId] ?? []).map((tab) => {
-                  const sortOrder = orderMap.get(tab.id)
-                  return sortOrder === undefined ? tab : { ...tab, sortOrder }
-                })
-              ]
+              [worktreeId, nextUnifiedTabs]
             ])
           }
         }
