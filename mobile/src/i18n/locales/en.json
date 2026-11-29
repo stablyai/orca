@@ -334,7 +334,8 @@
       "notNow": "Not now",
       "updateAnywayUncounted": "Orca couldn’t count the terminals on this host. The update goes ahead only if no terminal daemon is running there, and any terminals Orca’s server runs itself will end.",
       "updateAnywayCounted": "Terminals are running on this host. They keep running through the update, and their panes reconnect when Orca’s server restarts.",
-      "serverUpdatedTo": "{{server}} updated to {{version}}"
+      "serverUpdatedTo": "{{server}} updated to {{version}}",
+      "sshTerminal": "SSH terminal"
     },
     "updateNotice": {
       "toast": "Needs a newer Orca on {{host}}",

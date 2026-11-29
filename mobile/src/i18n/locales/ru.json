@@ -2733,6 +2733,7 @@
       "impactUnknown": "Не удалось проверить, что там запущено. Агенты и терминалы, запущенные самой Orca, остановятся.",
       "willRestart": "Будут перезапущены",
       "moreRestart": "Ещё {{number}}",
+      "sshTerminal": "SSH-терминал",
       "chat": "Чат",
       "terminals_few": "{{count}} терминала",
       "terminals_many": "{{count}} терминалов",

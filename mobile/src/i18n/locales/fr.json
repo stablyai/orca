@@ -2665,6 +2665,7 @@
       "impactUnknown": "Impossible de vérifier ce qui s'y exécute. Les agents et les terminaux exécutés par Orca lui-même s'arrêteront.",
       "willRestart": "Vont redémarrer",
       "moreRestart": "{{number}} de plus",
+      "sshTerminal": "Terminal SSH",
       "chat": "Chat",
       "terminals_many": "{{count}} terminaux",
       "terminals_one": "{{count}} terminal",

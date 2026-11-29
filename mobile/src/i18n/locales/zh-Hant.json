@@ -2588,6 +2588,7 @@
       "impactUnknown": "無法檢查電腦上正在執行的內容。由 Orca 自行執行的代理程式和終端機將會停止。",
       "willRestart": "將重新啟動",
       "moreRestart": "還有 {{number}} 個",
+      "sshTerminal": "SSH 終端機",
       "chat": "聊天",
       "terminals_other": "{{count}} 個終端機",
       "upToDate": "已是最新"
