@@ -59,8 +59,20 @@ export function BotWorkersSettingsGroup({
     }
     let cancelled = false
     let inFlight = false
+    let queued = false
+    const finish = (): void => {
+      inFlight = false
+      if (!cancelled && queued) {
+        queued = false
+        refresh()
+      }
+    }
     const refresh = (): void => {
-      if (cancelled || inFlight) {
+      if (cancelled) {
+        return
+      }
+      if (inFlight) {
+        queued = true
         return
       }
       inFlight = true
@@ -68,16 +80,16 @@ export function BotWorkersSettingsGroup({
         botId: bot.id
       })
         .then((result) => {
-          inFlight = false
           if (!cancelled) {
             setActiveWorkers(result.workerConcurrency?.active ?? null)
           }
+          finish()
         })
         .catch(() => {
-          inFlight = false
           if (!cancelled) {
             setActiveWorkers(null)
           }
+          finish()
         })
     }
     refresh()

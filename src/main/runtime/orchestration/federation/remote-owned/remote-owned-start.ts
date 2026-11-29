@@ -39,7 +39,8 @@ import {
 } from '../../db/remote-owned/remote-placement-hold'
 import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
-import { callRemoteOwnedServer, wirePeerBotConcurrency } from './remote-owned-calls'
+import { callRemoteOwnedServer } from './remote-owned-calls'
+import { syncRemoteBotConcurrencyAllowances } from './remote-bot-concurrency-sync'
 import { resolveCrossMachineChildParent } from '../cross-machine-child-parent'
 import { adoptedTaskId, remoteForwardKey } from './remote-forward-caller'
 import {
@@ -180,7 +181,6 @@ export async function startRemoteOwnedWorker(
     retryOf: params.retryOf,
     runId: run.id
   })
-  const peerBotConcurrency = wirePeerBotConcurrency(attribution.botConcurrency)
   const { task, nothingSent, sendAttempt } = reserveRemotePlacement(db, {
     link,
     taskId,
@@ -200,6 +200,8 @@ export async function startRemoteOwnedWorker(
           createdByRunGeneration: run.consumer_generation
         }
   })
+  const excludeEnv = { excludeEnvironmentId: server.environmentId }
+  void syncRemoteBotConcurrencyAllowances(runtime, attribution.botConcurrency?.botId, excludeEnv)
   // Its queue has a reader from the start, so mail sent before the answer still comes home.
   runtime.ensureOrchestrationFederationRelay(run.id)
   const { retryOf: _retryOf, ...options } = serverStartOptions(launch.params)
@@ -239,7 +241,7 @@ export async function startRemoteOwnedWorker(
           timeoutMs: budgets.attachDeadlineMs,
           requestId: forward.key,
           whileLink: ['open'],
-          botConcurrency: peerBotConcurrency
+          botPolicy: attribution.botConcurrency
         })
     })
     receipt = called.result
@@ -248,6 +250,7 @@ export async function startRemoteOwnedWorker(
     settleUnansweredStart(
       runtime, link.conversation_id, taskId, forward.key, error, !existingTask, nothingSent, sendAttempt
     )
+    void syncRemoteBotConcurrencyAllowances(runtime, attribution.botConcurrency?.botId, excludeEnv)
     throw nameRefusingComputer(inServerTerms(error, { server: server.name, forward }), server.name)
   }
   const started = StartedOnServer.safeParse(receipt)

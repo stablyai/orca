@@ -24,6 +24,7 @@ import {
   type RemoteRunLinkRow
 } from '../../db/remote-owned/remote-run-links'
 import { callRemoteOwnedServer } from './remote-owned-calls'
+import { withRemoteFollowUpSlotHold } from './remote-bot-concurrency-sync'
 import { remoteForwardKey, type RemoteForwardKey } from './remote-forward-caller'
 import { answeredWorktreeId, inServerTerms, serverNeverAnswered } from './remote-owned-answers'
 import { remoteWorkerShow, remoteServerName } from './remote-owned-reads'
@@ -271,20 +272,21 @@ async function forwardToLink(
   forward?: RemoteForwardKey
 ): Promise<unknown> {
   const { link, dispatchId } = subject
-  const db = runtime.getOrchestrationDb()
   const server = await remoteServerName(runtime, link.environment_id)
   const params = paramsForServer(access, values)
   try {
-    const answer = await callRemoteOwnedServer(runtime, link, {
-      method,
-      params,
-      timeoutMs: isOrchestrationMutation(method, params) ? FORWARD_TIMEOUT_MS : READ_TIMEOUT_MS,
-      ...(forward ? { requestId: forward.key } : {}),
-      botDispatchId: dispatchId,
-      whileLink: ['open']
+    return await withRemoteFollowUpSlotHold(runtime, link, method, dispatchId, async () => {
+      const answer = await callRemoteOwnedServer(runtime, link, {
+        method,
+        params,
+        timeoutMs: isOrchestrationMutation(method, params) ? FORWARD_TIMEOUT_MS : READ_TIMEOUT_MS,
+        ...(forward ? { requestId: forward.key } : {}),
+        botDispatchId: dispatchId,
+        whileLink: ['open']
+      })
+      seedNamedDispatches(runtime.getOrchestrationDb(), subject, answer)
+      return inServerTerms(answer, { server, forward, link })
     })
-    seedNamedDispatches(db, subject, answer)
-    return inServerTerms(answer, { server, forward, link })
   } catch (error) {
     const explained = explainRemoteServerFailure(error, { server, method, params, dispatchId })
     throw nameRefusingComputer(inServerTerms(explained, { server, forward, link }), server)

@@ -94,6 +94,13 @@ export function createTables(this: OrchestrationDb): void {
         ON dispatch_contexts(bot_id) WHERE bot_id IS NOT NULL;
     `)
   }
+  if (this.hasColumn('worker_dispatches', 'replaces_dispatch_id')) {
+    this.db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_worker_dispatches_replaces
+        ON worker_dispatches(replaces_dispatch_id)
+        WHERE replaces_dispatch_id IS NOT NULL AND state IN ('starting', 'start_unknown');
+    `)
+  }
   this.createMailboxDeliveryIndexesIfPossible()
   this.db.exec(DERIVED_DELIVERY_SCHEMA_SQL)
 }

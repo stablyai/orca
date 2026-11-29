@@ -97,6 +97,7 @@ export const WORKER_DISPATCH_COLUMNS = [
   'effects',
   'residual_resources',
   'start_options',
+  'replaces_dispatch_id',
   'last_error',
   'created_at',
   'updated_at'

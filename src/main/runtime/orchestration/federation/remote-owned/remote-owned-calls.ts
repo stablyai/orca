@@ -13,6 +13,12 @@ import {
   remoteServerPin,
   type RemoteRunLinkRow
 } from '../../db/remote-owned/remote-run-links'
+import type { BotWorkerConcurrencyPolicy } from '../../db/worker-dispatch/bot-worker-concurrency'
+import {
+  effectivePeerBotConcurrency,
+  noteSentRemoteBotAllowance,
+  resolveRemoteDispatchBotPolicy
+} from './remote-bot-concurrency'
 
 export type RemoteOwnedRuntime = Pick<
   OrcaRuntimeService,
@@ -39,6 +45,7 @@ export async function callRemoteOwnedServer(
     requestId?: string
     whileLink: readonly RemoteRunLinkRow['state'][]
     botConcurrency?: RemoteOwnedPeerRun['botConcurrency']
+    botPolicy?: BotWorkerConcurrencyPolicy
     botDispatchId?: string
   }
 ): Promise<unknown> {
@@ -105,15 +112,14 @@ export async function callRemoteOwnedServer(
     }
   }
   requireLink(await runtime.resolveOrchestrationWorkerServer(link.environment_id))
-  const botConcurrency =
-    call.botConcurrency ??
+  const resolvedPolicy =
+    call.botPolicy ??
     (call.botDispatchId
-      ? resolveRemoteDispatchBotConcurrency(
-          runtime,
-          getRemoteDispatch(db, call.botDispatchId)?.bot_id
-        )
+      ? resolveRemoteDispatchBotPolicy(runtime, db, getRemoteDispatch(db, call.botDispatchId))
       : undefined)
-  return runtime.callOrchestrationWorkerServer(
+  const botConcurrency =
+    call.botConcurrency ?? effectivePeerBotConcurrency(db, link.environment_id, resolvedPolicy)
+  const result = await runtime.callOrchestrationWorkerServer(
     link.environment_id,
     call.method,
     call.params,
@@ -132,30 +138,15 @@ export async function callRemoteOwnedServer(
       prepareGuard
     }
   )
-}
-
-/** Serialize a resolved Bot concurrency policy onto the optional peer-run wire envelope. */
-export function wirePeerBotConcurrency(
-  policy: { botId: string; botLabel?: string; limit?: number | null } | undefined
-): RemoteOwnedPeerRun['botConcurrency'] {
-  return policy
-    ? { botId: policy.botId, botLabel: policy.botLabel, limit: policy.limit ?? null }
-    : undefined
-}
-
-/** Look up the current Bot concurrency policy for an already-recorded remote dispatch. */
-export function resolveRemoteDispatchBotConcurrency(
-  runtime: { bots?: OrcaRuntimeService['bots'] },
-  botId: string | null | undefined
-): RemoteOwnedPeerRun['botConcurrency'] {
-  const bot = botId ? runtime.bots?.list().find((candidate) => candidate.id === botId) : undefined
-  return bot
-    ? {
-        botId: bot.id,
-        botLabel: bot.name || bot.folder || bot.id,
-        limit: bot.maxConcurrentWorkers ?? null
-      }
-    : undefined
+  if (botConcurrency) {
+    noteSentRemoteBotAllowance(
+      db,
+      link.environment_id,
+      botConcurrency.botId,
+      botConcurrency.limit ?? null
+    )
+  }
+  return result
 }
 
 /** The server sees every caller here as one pairing, so the key is scoped to the caller first: two callers reusing an ID never collide there, and one caller retrying gets its first answer. */

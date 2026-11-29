@@ -60,10 +60,13 @@ export function importRemoteOwnedItem(
     notify?: (handle: string, messageType: string) => void
     /** The Run's coordinating chat when it was deleted, so a new question there is told at once. */
     deletedChat?: (run: RunRow) => string | undefined
+    /** Called after commit when a worker_state item updates a Bot-attributed remote Dispatch. */
+    onWorkerStateImported?: (botId: string) => void
   } = { name: server.environment_id }
 ): ImportedRemoteOwnedMail | undefined {
   const parsed = parseRemoteOwnedItem(item)
-  return runLifecycleWriteTransaction(db.db, 'import_remote_owned_item', () => {
+  let importedWorkerBotId: string | null = null
+  const mail = runLifecycleWriteTransaction(db.db, 'import_remote_owned_item', () => {
     const link = getRemoteRunLink(db, item.conversationId)
     if (!link || link.environment_id !== server.environment_id) {
       throw unreadable(item, `it names no Run this Orca placed on ${server.environment_id}`)
@@ -94,10 +97,16 @@ export function importRemoteOwnedItem(
       )
     }
     noteRemoteRunLinkPeerRun(db, link.conversation_id, parsed.value.peerRunId)
-    return parsed.kind === 'worker_mail'
-      ? importWorkerMail(db, link, parsed.value, options.deletedChat)
-      : importWorkerState(db, link, parsed.value)
+    if (parsed.kind === 'worker_mail') {
+      return importWorkerMail(db, link, parsed.value, options.deletedChat)
+    }
+    importedWorkerBotId = importWorkerState(db, link, parsed.value)
+    return undefined
   })
+  if (importedWorkerBotId) {
+    options.onWorkerStateImported?.(importedWorkerBotId)
+  }
+  return mail
 }
 
 type ParsedItem =
@@ -224,7 +233,7 @@ function importWorkerState(
   db: OrchestrationDb,
   link: RemoteRunLinkRow,
   state: RemoteOwnedWorkerState
-): undefined {
+): string | null {
   const { dispatch, task } = state
   adoptRemoteAttempt(db, link, {
     taskId: dispatch.taskId,
@@ -266,10 +275,10 @@ function importWorkerState(
     currentRemoteAttempt(db, dispatch.taskId)?.dispatch_id === dispatch.id
   ) {
     settleTaskAfterLostWorker(db, dispatch.taskId, 'ready')
-    return undefined
+    return record.bot_id
   }
   if (record.task_settled_here) {
-    return undefined
+    return record.bot_id
   }
   if (state.removed || task.status === 'failed') {
     db.settleRemoteAttemptResult({
@@ -293,5 +302,5 @@ function importWorkerState(
   ) {
     reconcileTaskAfterDispatchInterruption(db, dispatch.taskId, dispatch.id)
   }
-  return undefined
+  return record.bot_id
 }

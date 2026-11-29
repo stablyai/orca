@@ -156,6 +156,7 @@ CREATE TABLE IF NOT EXISTS worker_dispatches (
   effects                TEXT NOT NULL DEFAULT '[]',
   residual_resources     TEXT NOT NULL DEFAULT '[]',
   start_options          TEXT NOT NULL DEFAULT '{}',
+  replaces_dispatch_id   TEXT,
   last_error             TEXT,
   created_at             TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at             TEXT NOT NULL DEFAULT (datetime('now'))

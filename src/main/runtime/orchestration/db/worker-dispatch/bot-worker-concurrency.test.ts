@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import type { OrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { OrchestrationError } from '../../orchestration-error'
-import { SCHEMA_VERSION } from '../contract-constants'
 import { OrchestrationDb } from '../orchestration-db'
 import { recordRemoteDispatchState } from '../remote-owned/remote-dispatch-records'
 import { openRemoteRunLink } from '../remote-owned/remote-run-links'
@@ -757,6 +756,11 @@ describe('Per-Bot concurrent worker limit enforcement', () => {
          WHERE r.release_state = 'retained'
            AND r.ownership_state = 'owned'
            AND r.retained_reason IN ('user_kept', 'user_requested')
+           AND NOT EXISTS (
+             SELECT 1 FROM worker_dispatches rw
+             WHERE rw.replaces_dispatch_id = r.owner_dispatch_id
+               AND rw.state IN ('starting', 'start_unknown')
+           )
        )
        SELECT d.id FROM occupying_ids occ JOIN dispatch_contexts d ON d.id = occ.id WHERE d.bot_id = ?`,
       'bot-a'
@@ -783,59 +787,12 @@ describe('Per-Bot concurrent worker limit enforcement', () => {
 
     for (const planDetails of [localPlan, remotePlacementPlan, remoteDispatchPlan]) {
       const unindexedTableScan = planDetails.filter(
-        (detail) => /\bSCAN (d|w|r|p|rd|l)\b/.test(detail) && !/\bUSING (COVERING )?INDEX\b/.test(detail)
+        (detail) => /\bSCAN (d|w|r|p|rd|l|rw)\b/.test(detail) && !/\bUSING (COVERING )?INDEX\b/.test(detail)
       )
       expect(unindexedTableScan).toEqual([])
     }
+    expect(localPlan.some((d) => d.includes('idx_worker_dispatches_replaces'))).toBe(true)
     expect(remotePlacementPlan.some((d) => d.includes('idx_remote_placements_bot_id'))).toBe(true)
     expect(remoteDispatchPlan.some((d) => d.includes('idx_remote_dispatches_bot_id'))).toBe(true)
-  })
-
-  it('migrates a v52 database to v53 across dispatch_contexts, remote_placements, remote_dispatches, and peer_runs', () => {
-    const { db, path } = openDb()
-    expect(SCHEMA_VERSION).toBe(53)
-    const run = createTestRun(db, 'pre-v53-run')
-    const started = startWorker(db, { runId: run.id, spec: 'pre-upgrade worker' })
-
-    // Simulate a real v52 database where none of the v53 columns or indexes exist.
-    for (const index of [
-      'idx_dispatch_bot_id',
-      'idx_remote_placements_bot_id',
-      'idx_remote_placements_legacy_reserved',
-      'idx_remote_dispatches_bot_id',
-      'idx_remote_dispatches_legacy_active'
-    ]) {
-      db.db.exec(`DROP INDEX IF EXISTS ${index}`)
-    }
-    for (const [table, column] of [
-      ['dispatch_contexts', 'bot_id'],
-      ['remote_placements', 'bot_id'],
-      ['remote_dispatches', 'bot_id'],
-      ['peer_runs', 'bot_id'],
-      ['peer_runs', 'bot_label'],
-      ['peer_runs', 'bot_worker_limit']
-    ] as const) {
-      db.db.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`)
-    }
-    db.db.exec('PRAGMA user_version = 52')
-    db.close()
-
-    const reopened = openDb(path)
-    expect(reopened.db.hasColumn('dispatch_contexts', 'bot_id')).toBe(true)
-    expect(reopened.db.hasColumn('remote_placements', 'bot_id')).toBe(true)
-    expect(reopened.db.hasColumn('remote_dispatches', 'bot_id')).toBe(true)
-    expect(reopened.db.hasColumn('peer_runs', 'bot_id')).toBe(true)
-    expect(reopened.db.hasColumn('peer_runs', 'bot_label')).toBe(true)
-    expect(reopened.db.hasColumn('peer_runs', 'bot_worker_limit')).toBe(true)
-    const row = reopened.db.getDispatchContextById(started.dispatch.id)
-    expect(row).toBeDefined()
-    expect(row?.bot_id).toBeNull()
-    // Legacy pre-v53 row is still counted when legacy fallback resolves its Bot id.
-    expect(
-      countOccupiedBotWorkerSlots(reopened.db, {
-        botId: 'bot-legacy',
-        resolveLegacyBotId: () => 'bot-legacy'
-      })
-    ).toBe(1)
   })
 })

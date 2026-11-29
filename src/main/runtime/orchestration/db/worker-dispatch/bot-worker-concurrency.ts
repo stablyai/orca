@@ -1,5 +1,29 @@
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../orchestration-db'
+import {
+  LOCAL_OCCUPYING_ALL_TAGGED_SQL,
+  LOCAL_OCCUPYING_BY_BOT_SQL,
+  LOCAL_OCCUPYING_LEGACY_SQL,
+  REMOTE_ACTIVE_ALL_TAGGED_SQL,
+  REMOTE_ACTIVE_COUNT_BY_BOT_SQL,
+  REMOTE_ACTIVE_COUNT_OUTSIDE_ENV_SQL,
+  REMOTE_ACTIVE_LEGACY_SQL,
+  REMOTE_RESERVED_ALL_TAGGED_SQL,
+  REMOTE_RESERVED_COUNT_BY_BOT_SQL,
+  REMOTE_RESERVED_COUNT_OUTSIDE_ENV_SQL,
+  REMOTE_RESERVED_LEGACY_SQL
+} from './bot-worker-concurrency-sql'
+import {
+  countRemoteFollowUpSlotHolds,
+  forEachRemoteFollowUpSlotHold
+} from './bot-worker-follow-up-holds'
+import {
+  resolveReuseExcludedDispatchId,
+  type BotWorkerReuseTerminal
+} from './bot-worker-reuse-slot'
+
+export type { BotWorkerReuseTerminal } from './bot-worker-reuse-slot'
+export { resolveReuseExcludedDispatchId } from './bot-worker-reuse-slot'
 
 export const BOT_WORKER_LIMIT_REACHED_CODE = 'bot_worker_limit_reached'
 
@@ -24,12 +48,7 @@ export type BotWorkerConcurrencyPolicy = {
   limit?: number
   resolveLegacyBotId?: (candidate: LegacyBotDispatchCandidate) => string | null
   /** Optional reused retained terminal authority; excluded if verified transferable in-tx. */
-  reuseTerminal?: {
-    terminalHandle: string
-    paneKey: string
-    processIncarnation: string
-    hostScope: string | null
-  }
+  reuseTerminal?: BotWorkerReuseTerminal
 }
 
 export function resolveInheritedBotId(
@@ -57,14 +76,7 @@ function resolveExcludedDispatchId(
   policy: BotWorkerConcurrencyPolicy,
   explicitExcludeDispatchId?: string
 ): string | undefined {
-  if (explicitExcludeDispatchId) {
-    return explicitExcludeDispatchId
-  }
-  if (!policy.reuseTerminal) {
-    return undefined
-  }
-  const transferable = db.findTransferableWorkerTerminalResource(policy.reuseTerminal)
-  return transferable?.owner_dispatch_id
+  return explicitExcludeDispatchId ?? resolveReuseExcludedDispatchId(db, policy.reuseTerminal)
 }
 
 type LocalOccupyingRow = {
@@ -82,101 +94,8 @@ type RemoteOccupyingRow = {
   bot_id: string | null
   run_id: string
   creator_orca_session_id: string | null
+  environment_id: string
 }
-
-const LOCAL_OCCUPYING_CTE_SQL = `
-  WITH occupying_ids(id) AS (
-    SELECT w.dispatch_id AS id
-    FROM worker_dispatches w
-    WHERE w.state IN ('starting', 'ready', 'start_unknown', 'stopping', 'stop_unknown')
-      AND NOT EXISTS (
-        SELECT 1 FROM worker_terminal_resources r
-        WHERE r.owner_dispatch_id = w.dispatch_id
-          AND r.release_state = 'released'
-      )
-    UNION
-    SELECT d.id
-    FROM dispatch_contexts d
-    WHERE d.status IN ('pending', 'dispatched')
-      AND NOT EXISTS (
-        SELECT 1 FROM worker_dispatches w WHERE w.dispatch_id = d.id
-      )
-    UNION
-    SELECT r.owner_dispatch_id AS id
-    FROM worker_terminal_resources r
-    WHERE r.release_state = 'retained'
-      AND r.ownership_state = 'owned'
-      AND r.retained_reason IN ('user_kept', 'user_requested')
-  )
-`
-
-const LOCAL_OCCUPYING_BY_BOT_SQL = `
-  ${LOCAL_OCCUPYING_CTE_SQL}
-  SELECT d.id
-  FROM occupying_ids occ
-  JOIN dispatch_contexts d ON d.id = occ.id
-  WHERE d.bot_id = ?
-`
-
-const LOCAL_OCCUPYING_LEGACY_SQL = `
-  ${LOCAL_OCCUPYING_CTE_SQL}
-  SELECT
-    d.id,
-    d.bot_id,
-    d.run_id,
-    d.creator_dispatch_id,
-    d.creator_handle,
-    d.creator_orca_session_id,
-    d.follow_up_of_dispatch_id,
-    d.retry_of_dispatch_id
-  FROM occupying_ids occ
-  JOIN dispatch_contexts d ON d.id = occ.id
-  WHERE d.bot_id IS NULL
-`
-
-const LOCAL_OCCUPYING_ALL_TAGGED_SQL = `
-  ${LOCAL_OCCUPYING_CTE_SQL}
-  SELECT d.id, d.bot_id
-  FROM occupying_ids occ
-  JOIN dispatch_contexts d ON d.id = occ.id
-  WHERE d.bot_id IS NOT NULL
-`
-
-// Matches REMOTE_LIVE (task_settled_here <> ABANDONED_HERE = 2): unanswered stops keep occupying
-// their slot until the paired server confirms the worker ended or the attempt is abandoned here.
-const REMOTE_ACTIVE_PREDICATE_SQL = `
-  rd.task_settled_here <> 2
-  AND (
-    (rd.worker_state IS NULL AND rd.status IN ('pending', 'dispatched'))
-    OR (
-      rd.worker_state IS NOT NULL
-      AND rd.worker_state NOT IN ('succeeded', 'failed', 'stopped', 'abandoned')
-    )
-  )
-`
-
-const remoteReservedSql = (select: string, predicate: string): string => `
-  SELECT ${select} FROM remote_placements p
-  JOIN remote_run_links l ON l.conversation_id = p.conversation_id AND l.state = 'open'
-  WHERE ${predicate} AND p.state = 'reserved'`
-
-const remoteActiveSql = (select: string, predicate: string): string => `
-  SELECT ${select} FROM remote_dispatches rd
-  JOIN remote_run_links l ON l.conversation_id = rd.conversation_id AND l.state = 'open'
-  WHERE ${predicate} AND ${REMOTE_ACTIVE_PREDICATE_SQL}`
-
-const REMOTE_RESERVED_COUNT_BY_BOT_SQL = remoteReservedSql('COUNT(*) AS count', 'p.bot_id = ?')
-const REMOTE_RESERVED_ALL_TAGGED_SQL = remoteReservedSql('p.bot_id', 'p.bot_id IS NOT NULL')
-const REMOTE_RESERVED_LEGACY_SQL = remoteReservedSql(
-  'p.bot_id, p.run_id, p.creator_orca_session_id',
-  'p.bot_id IS NULL'
-)
-const REMOTE_ACTIVE_COUNT_BY_BOT_SQL = remoteActiveSql('COUNT(*) AS count', 'rd.bot_id = ?')
-const REMOTE_ACTIVE_ALL_TAGGED_SQL = remoteActiveSql('rd.bot_id', 'rd.bot_id IS NOT NULL')
-const REMOTE_ACTIVE_LEGACY_SQL = remoteActiveSql(
-  'rd.bot_id, rd.run_id, rd.creator_orca_session_id',
-  'rd.bot_id IS NULL'
-)
 
 function toLegacyCandidate(row: LocalOccupyingRow): LegacyBotDispatchCandidate {
   return {
@@ -193,7 +112,8 @@ function forEachLegacyOccupyingBot(
   db: OrchestrationDb,
   excludeDispatchId: string | undefined,
   resolveLegacyBotId: (candidate: LegacyBotDispatchCandidate) => string | null,
-  onBotId: (botId: string) => void
+  onBotId: (botId: string) => void,
+  excludeEnvironmentId?: string
 ): void {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SQL projection matches LocalOccupyingRow columns.
   const localLegacy = db.db.prepare(LOCAL_OCCUPYING_LEGACY_SQL).all() as LocalOccupyingRow[]
@@ -210,6 +130,9 @@ function forEachLegacyOccupyingBot(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SQL projection matches RemoteOccupyingRow columns.
     const rows = db.db.prepare(sql).all() as RemoteOccupyingRow[]
     for (const row of rows) {
+      if (excludeEnvironmentId && row.environment_id === excludeEnvironmentId) {
+        continue
+      }
       const resolved = resolveLegacyBotId({
         runId: row.run_id,
         creatorOrcaSessionId: row.creator_orca_session_id
@@ -265,6 +188,7 @@ export function countOccupiedBotWorkerSlotsByBot(
       add(row.bot_id)
     }
   }
+  forEachRemoteFollowUpSlotHold(db, add)
   if (args.resolveLegacyBotId) {
     forEachLegacyOccupyingBot(db, args.excludeDispatchId, args.resolveLegacyBotId, add)
   }
@@ -282,6 +206,7 @@ export function countOccupiedBotWorkerSlots(
   args: {
     botId: string
     excludeDispatchId?: string
+    excludeEnvironmentId?: string
     resolveLegacyBotId?: (candidate: LegacyBotDispatchCandidate) => string | null
   }
 ): number {
@@ -294,17 +219,33 @@ export function countOccupiedBotWorkerSlots(
       count += 1
     }
   }
-  for (const sql of [REMOTE_RESERVED_COUNT_BY_BOT_SQL, REMOTE_ACTIVE_COUNT_BY_BOT_SQL]) {
+  const remoteQueries = args.excludeEnvironmentId
+    ? ([
+        [REMOTE_RESERVED_COUNT_OUTSIDE_ENV_SQL, [args.botId, args.excludeEnvironmentId]],
+        [REMOTE_ACTIVE_COUNT_OUTSIDE_ENV_SQL, [args.botId, args.excludeEnvironmentId]]
+      ] as const)
+    : ([
+        [REMOTE_RESERVED_COUNT_BY_BOT_SQL, [args.botId]],
+        [REMOTE_ACTIVE_COUNT_BY_BOT_SQL, [args.botId]]
+      ] as const)
+  for (const [sql, params] of remoteQueries) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: COUNT(*) always returns one { count } row.
-    const row = db.db.prepare(sql).get(args.botId) as { count: number }
+    const row = db.db.prepare(sql).get(...params) as { count: number }
     count += row.count
   }
+  count += countRemoteFollowUpSlotHolds(db, args.botId, args.excludeEnvironmentId)
   if (args.resolveLegacyBotId) {
-    forEachLegacyOccupyingBot(db, args.excludeDispatchId, args.resolveLegacyBotId, (resolved) => {
-      if (resolved === args.botId) {
-        count += 1
-      }
-    })
+    forEachLegacyOccupyingBot(
+      db,
+      args.excludeDispatchId,
+      args.resolveLegacyBotId,
+      (resolved) => {
+        if (resolved === args.botId) {
+          count += 1
+        }
+      },
+      args.excludeEnvironmentId
+    )
   }
 
   return count

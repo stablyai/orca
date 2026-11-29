@@ -336,5 +336,55 @@ describe('Bot maxConcurrentWorkers persistence and attribution', () => {
     })
     expect(refreshedPolicy?.botLabel).toBe('Alpha Renamed')
     expect(refreshedPolicy?.limit).toBe(3)
+
+    // Propagated remaining quota of 0 (all slots occupied on Home or other servers) blocks new starts.
+    db.admitPeerRun({
+      peerFingerprint: 'fp-home-desktop',
+      peerRun: {
+        runId: 'run-home-2',
+        conversationId: 'peerconv_22222222-2222-4222-8222-222222222222',
+        label: 'Home Desktop',
+        botConcurrency: { botId: 'bot-alpha', botLabel: 'Alpha Renamed', limit: 0 }
+      }
+    })
+    const zeroPolicy = resolveBotWorkerConcurrencyPolicy(pairedRuntime, db, {
+      creator: { kind: 'session', orcaSessionId: helperSession },
+      creatorDispatchId: remoteWorker.dispatch.id,
+      runId: peerRun.run_id
+    })
+    expect(zeroPolicy?.limit).toBe(0)
+    expect(() =>
+      db.createStartingWorkerDispatch({
+        creator: { kind: 'session', orcaSessionId: helperSession },
+        maxDepth: 2,
+        taskRunId: peerRun.run_id,
+        taskSpec: 'blocked at zero remaining quota',
+        startOptions: { mode: 'test' },
+        botConcurrency: zeroPolicy
+      })
+    ).toThrow(OrchestrationError)
+  })
+
+  it('preserves reuseTerminal when a slept terminal reports paneKey without processIncarnation', () => {
+    const db = createDb()
+    const bot = makeBot({ id: 'bot-slept', name: 'Slept Bot', maxConcurrentWorkers: 1 })
+    const runtime = {
+      bots: { list: () => [bot] },
+      getOrchestrationDispatchAuthority: (handle: string) =>
+        handle === 'term_slept_1'
+          ? { paneKey: 'pane_slept_1', processIncarnation: null, hostScope: 'local' }
+          : null
+    }
+    const policy = resolveBotWorkerConcurrencyPolicy(runtime, db, {
+      botId: bot.id,
+      creator: { kind: 'system' },
+      reuseTerminalHandle: 'term_slept_1'
+    })
+    expect(policy?.reuseTerminal).toEqual({
+      terminalHandle: 'term_slept_1',
+      paneKey: 'pane_slept_1',
+      processIncarnation: null,
+      hostScope: 'local'
+    })
   })
 })

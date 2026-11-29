@@ -21,6 +21,7 @@ import { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from './restart-cut-worker-start'
 import {
   assertBotWorkerConcurrencyLimit,
   resolveInheritedBotId,
+  resolveReuseExcludedDispatchId,
   type BotWorkerConcurrencyPolicy
 } from './bot-worker-concurrency'
 
@@ -101,9 +102,15 @@ export function createStartingWorkerDispatch(
           `Mutation ${receipt.requestId} already has a durable acceptance record.`
         )
       }
-      assertBotWorkerConcurrencyLimit(this, params.botConcurrency, {
-        excludeDispatchId: retained?.authority.ownerDispatchId
-      })
+    }
+    const replacesForInsert = retained
+      ? null
+      : (resolveReuseExcludedDispatchId(this, params.botConcurrency?.reuseTerminal) ?? null)
+    assertBotWorkerConcurrencyLimit(this, params.botConcurrency, {
+      excludeDispatchId: retained?.authority.ownerDispatchId ?? replacesForInsert ?? undefined
+    })
+    if (params.mutationReceipt) {
+      const receipt = params.mutationReceipt
       ensureMutationReceiptCapacity(this.db)
       this.db
         .prepare(
@@ -112,10 +119,6 @@ export function createStartingWorkerDispatch(
            ) VALUES (?, ?, ?, ?, 'pending')`
         )
         .run(receipt.callerFingerprint, receipt.requestId, receipt.method, receipt.payloadHash)
-    } else {
-      assertBotWorkerConcurrencyLimit(this, params.botConcurrency, {
-        excludeDispatchId: retained?.authority.ownerDispatchId
-      })
     }
     const adopted = params.adoptTaskId ? this.getTask(params.adoptTaskId) : undefined
     if (adopted && !params.retryOf) {
@@ -219,10 +222,10 @@ export function createStartingWorkerDispatch(
     this.db
       .prepare(
         `INSERT INTO worker_dispatches (
-           dispatch_id, runtime_epoch, state, stage, start_options
-         ) VALUES (?, ?, 'starting', 'accepted', ?)`
+           dispatch_id, runtime_epoch, state, stage, start_options, replaces_dispatch_id
+         ) VALUES (?, ?, 'starting', 'accepted', ?, ?)`
       )
-      .run(id, params.runtimeEpoch ?? null, JSON.stringify(params.startOptions))
+      .run(id, params.runtimeEpoch ?? null, JSON.stringify(params.startOptions), replacesForInsert)
     if (retained) {
       const { authority } = retained
       this.prepareStartingWorkerAuthority({

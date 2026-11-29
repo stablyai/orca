@@ -166,13 +166,13 @@ function resolveReuseTerminalAuthority(
     return undefined
   }
   const authority = runtime.getOrchestrationDispatchAuthority?.(terminalHandle)
-  if (!authority?.paneKey || !authority.processIncarnation) {
+  if (!authority?.paneKey) {
     return undefined
   }
   return {
     terminalHandle,
     paneKey: authority.paneKey,
-    processIncarnation: authority.processIncarnation,
+    processIncarnation: authority.processIncarnation ?? null,
     hostScope:
       typeof authority.hostScope === 'string'
         ? authority.hostScope
@@ -190,6 +190,7 @@ export function resolveBotWorkerConcurrencyPolicy(
   runtime: BotLimitRuntime,
   db: OrchestrationDb,
   args: {
+    botId?: string | null
     creator: DispatchCreator
     callerSession?: OrchestrationEntryCaller
     coordinator?: { terminalHandle?: string | null; orcaSessionId?: string | null } | null
@@ -216,10 +217,13 @@ export function resolveBotWorkerConcurrencyPolicy(
     return undefined
   }
 
+  // 0. Explicit known Bot ID (e.g. a recorded remote dispatch or Bot settings update).
+  let bot: Bot | null = args.botId ? lookup.byId(args.botId) : null
+
   // 1. Nested helper workers inherit the Bot that owns their parent Dispatch.
-  let bot: Bot | null = creatorDispatchId
-    ? resolveBotFromDispatchChain(db, lookup, [creatorDispatchId])
-    : null
+  if (!bot && creatorDispatchId) {
+    bot = resolveBotFromDispatchChain(db, lookup, [creatorDispatchId])
+  }
 
   // 2. Direct caller / creator / coordinator identity (chat session, home workspace, or terminal).
   if (!bot && args.callerSession?.orcaSessionId) {
