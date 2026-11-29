@@ -11,7 +11,10 @@ import {
 } from '../../../../../../shared/source-control/checks/gitlab/gitlab-pipeline-checks'
 import {
   checksPanelAsyncResultKey,
-  checksPanelHostedReviewAsyncResultKey
+  checksPanelHostedReviewAsyncResultKey,
+  issueChecksRead,
+  retireChecksReads,
+  type ChecksReadOrder
 } from './checks-panel-async-result-key'
 import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
 import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
@@ -74,6 +77,11 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
     activeGitLabReview ? hostedReviewCacheKey : prCacheKey
   ])
   const gitLabDetailsLoadingGenerationRef = useRef(0)
+  // Shared with Refresh and the linked-PR refresh, the panel's other GitHub checks reads.
+  const checksReadOrderRef = useRef<ChecksReadOrder>({ issued: 0, confirmed: 0 })
+  useEffect(() => {
+    retireChecksReads(checksReadOrderRef)
+  }, [requestIdentity])
   const fetchChecks = useCallback(
     async ({
       force = false,
@@ -107,6 +115,7 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
         return
       }
       setChecksLoading(true)
+      const read = issueChecksRead(checksReadOrderRef, force)
       await runWithFinally(
         async () => {
           try {
@@ -135,6 +144,7 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
             if (!isCurrentAsyncResult(requestKey)) {
               return
             }
+            read.confirm()
             setChecks(result)
 
             // Unchanged details back off; a changed result restores the selected cadence.
@@ -145,6 +155,7 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
             )
             prevChecksRef.current = signature
           } catch (err) {
+            // A newer forced read already showed fresher checks, so this late failure is stale.
             if (
               !isCurrentAsyncResult(
                 checksPanelAsyncResultKey(
@@ -154,7 +165,8 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
                   pr?.prRepo,
                   pr?.headSha
                 )
-              )
+              ) ||
+              read.isStale()
             ) {
               return
             }
@@ -316,7 +328,7 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
     fetchGitLabDetails
   })
 
-  return { fetchChecks, fetchGitLabDetails }
+  return { fetchChecks, fetchGitLabDetails, checksReadOrderRef }
 }
 
 export type ChecksPanelPollingState = ReturnType<typeof useChecksPanelPolling>

@@ -1297,6 +1297,14 @@ body[data-modal-overlay-open]
   background: var(--border);
 }
 
+/* Keeps scrollbar-sleek's bar visible while a short scroll box overflows, so clipped text reads as scrollable.
+   Why: standard scrollbar-width/color make macOS draw overlay bars hidden at rest and Chromium ignore ::-webkit-scrollbar. */
+.scrollbar-sleek.scrollbar-sleek-visible,
+.scrollbar-sleek-parent:hover .scrollbar-sleek.scrollbar-sleek-visible {
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+
 /* A horizontal rail's 2px thumb in a 4px hit area, clear until hovered, so an overflowing rail reads as scrollable.
    Why webkit-only: standard scrollbar-width/color would override the 4px size in Chromium. */
 .hover-scrollbar-x::-webkit-scrollbar {

@@ -3,7 +3,10 @@ import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/for
 import React, { useCallback } from 'react'
 import { toast } from 'sonner'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
-import { checksPanelAsyncResultKey } from '../refresh/checks-panel-async-result-key'
+import {
+  checksPanelAsyncResultKey,
+  issueChecksRead
+} from '../refresh/checks-panel-async-result-key'
 import { checksPanelLoadErrorMessage } from '../review-data/checks-panel-forge-owner'
 import {
   buildFixBrokenChecksPrompt,
@@ -30,6 +33,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
     asyncResultKeyRef,
     branch,
     checks,
+    checksReadOrderRef,
     fetchHostedReviewForBranch,
     fetchPRCheckDetails,
     fetchPRChecks,
@@ -235,6 +239,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
               return
             }
             asyncResultKeyRef.current = refreshedRequestKey
+            const read = issueChecksRead(checksReadOrderRef, true)
             await Promise.all([
               fetchPRChecks(
                 repo.path,
@@ -254,11 +259,12 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
                 .then(
                   (result) => {
                     if (isCurrentAsyncResult(refreshedRequestKey)) {
+                      read.confirm()
                       setChecks(result)
                     }
                   },
                   (err) => {
-                    if (!isCurrentAsyncResult(refreshedRequestKey)) {
+                    if (!isCurrentAsyncResult(refreshedRequestKey) || read.isStale()) {
                       return
                     }
                     console.warn('Failed to fetch PR checks:', err)
@@ -335,6 +341,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
       repo,
       setChecksLoading,
       asyncResultKeyRef,
+      checksReadOrderRef,
       setCommentsLoading,
       setChecks,
       setChecksError,

@@ -18,7 +18,7 @@ export function ChecksStaleNotice({ error }: { error: string | null }): React.JS
             <p className="font-medium text-foreground">
               {t('checksPanel.staleChecksNotice', 'Checks may be out of date')}
             </p>
-            <p className="max-h-24 overflow-y-auto scrollbar-sleek text-muted-foreground [overflow-wrap:anywhere]">
+            <p className="max-h-24 overflow-y-auto scrollbar-sleek scrollbar-sleek-visible text-muted-foreground [overflow-wrap:anywhere]">
               {error}
             </p>
           </div>

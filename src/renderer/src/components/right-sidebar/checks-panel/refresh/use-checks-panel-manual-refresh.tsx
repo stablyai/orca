@@ -11,7 +11,7 @@ import {
   shouldCommitChecksPanelGitStatusSnapshot
 } from './checks-panel-git-status-snapshot'
 
-import { checksPanelAsyncResultKey } from './checks-panel-async-result-key'
+import { checksPanelAsyncResultKey, issueChecksRead } from './checks-panel-async-result-key'
 import { checksPanelLoadErrorMessage } from '../review-data/checks-panel-forge-owner'
 import { recordChecksPanelPRRefreshBreadcrumb } from './checks-panel-pr-refresh-breadcrumb'
 import { getHostedReviewManualRefreshError } from '../../hosted-review/provider-actions/github-refresh-error-copy'
@@ -63,7 +63,6 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
     setChecksLoading,
     setComments,
     setCommentsLoading,
-    setEligibilityRefreshNonce,
     setGitStatusSnapshot,
     setIsRefreshing,
     updateWorktreeGitIdentity
@@ -255,6 +254,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
             }
             // Forced refresh may discover the number before React repaints; mark these checks current now.
             asyncResultKeyRef.current = prRequestKey
+            const read = issueChecksRead(model.checksReadOrderRef, true)
             // Pass fresh headSha directly; the closure predates force-pushes and PR-number changes.
             const refreshedChecks = fetchPRChecks(
               repo.path,
@@ -274,6 +274,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
                 if (!isCurrentRequest() || !isCurrentAsyncResult(prRequestKey)) {
                   return
                 }
+                read.confirm()
                 setChecks(result)
                 const signature = JSON.stringify(
                   result.map((c) => `${c.name}:${c.status}:${c.conclusion}`)
@@ -285,7 +286,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
                 prevChecksRef.current = signature
               },
               (err) => {
-                if (!isCurrentRequest() || !isCurrentAsyncResult(prRequestKey)) {
+                if (!isCurrentRequest() || !isCurrentAsyncResult(prRequestKey) || read.isStale()) {
                   return
                 }
                 console.warn('Failed to fetch PR checks:', err)
@@ -363,7 +364,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
           refreshInFlightRef.current = false
           setIsRefreshing(false)
           // Rerun eligibility to clear resolved authentication errors even when Git state is unchanged.
-          setEligibilityRefreshNonce((value) => value + 1)
+          model.setEligibilityRefreshNonce((value) => value + 1)
         }
       }
     )
@@ -398,7 +399,6 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
     panelContextKeyRef,
     asyncResultKeyRef,
     setCommentsLoading,
-    setEligibilityRefreshNonce,
     prevChecksRef,
     setIsRefreshing,
     setChecksLoading,
