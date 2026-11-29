@@ -260,7 +260,7 @@ export class LoadedStateParsingOperations {
                 this.cohorts.migrateTelemetry(current, fileExistedOnLoad),
                 parsed
               ),
-              parsed
+              rawSavedProfile
             ),
             rawSavedProfile
           ),

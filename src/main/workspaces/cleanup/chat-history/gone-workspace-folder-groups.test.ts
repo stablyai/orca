@@ -33,8 +33,8 @@ it('re-checks every deletion fresh, rebuilding only what changed', async () => {
     mkdirSync(join(parent, `live-${index}`), { recursive: true })
   }
   // Settled long before the sweep, so its listing may be reused until the folder changes.
-  const hourAgo = new Date(Date.now() - 60 * 60 * 1000)
-  utimesSync(parent, hourAgo, hourAgo)
+  const settledAt = new Date(2020, 0, 1)
+  utimesSync(parent, settledAt, settledAt)
   const gone = join(parent, 'deleted-worktree')
   let written: (domains: readonly string[] | undefined) => void = () => {}
   const raw = {
@@ -76,7 +76,7 @@ it('re-checks every deletion fresh, rebuilding only what changed', async () => {
       }
       if (index === 250) {
         rmSync(join(parent, 'deleted-worktree '), { recursive: true })
-        utimesSync(parent, hourAgo, hourAgo)
+        utimesSync(parent, settledAt, settledAt)
         mkdirSync(gone)
       }
       answers.push((await check()) && (await check()))
