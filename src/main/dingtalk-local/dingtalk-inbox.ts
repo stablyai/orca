@@ -2,8 +2,9 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { writeOwnerOnlyFileDurable } from '../filesystem/owner-only-durable-file-write'
-import { DingTalkOwner } from './dingtalk-message'
+import { stageCredentialFile } from '../credentials/credential-file-io'
+import { DingTalkOwner, parseDingTalkMessage } from './dingtalk-message'
+import { routeDingTalkMessage, type DingTalkPairing } from './dingtalk-pairing'
 
 const MAX_PENDING = 256
 const MAX_RECENT = 2_048
@@ -20,6 +21,13 @@ const State = lazyZodSchema(() =>
     pending: z.array(Pending),
     recent: z.array(z.string()),
     replyAttempt: z.string().optional(),
+    replyProgress: z
+      .object({
+        deliveryId: z.string(),
+        nextPart: z.number().int().nonnegative(),
+        sending: z.boolean()
+      })
+      .optional(),
     replyNeedsReview: z.boolean().optional()
   })
 )
@@ -31,6 +39,7 @@ export class DingTalkInbox {
   private readonly loaded: Promise<void>
   private tail = Promise.resolve()
   private saved: DingTalkState | null = null
+  private corrupt = false
 
   constructor(directory: string) {
     this.file = join(directory, 'dingtalk-local', 'state.json')
@@ -45,24 +54,75 @@ export class DingTalkInbox {
       }
       throw error
     })
-    this.saved = State.nullable().parse(JSON.parse(text))
+    try {
+      this.saved = State.nullable().parse(JSON.parse(text))
+    } catch {
+      this.corrupt = true
+    }
+  }
+
+  async admit(
+    data: string,
+    clientId: string,
+    connectionId: string,
+    pairing: () => DingTalkPairing | undefined,
+    active: (botId?: string) => boolean
+  ): Promise<'pair' | 'queue' | 'ignore'> {
+    if (!active()) {
+      throw new Error('dingtalk_admission_unavailable')
+    }
+    const message = parseDingTalkMessage(data, clientId)
+    if (!message) {
+      return 'ignore'
+    }
+    let outcome: 'pair' | 'queue' | 'ignore' = 'ignore'
+    await this.change((state) => {
+      if (state?.connectionId !== connectionId || !active(state.botId)) {
+        throw new Error('dingtalk_admission_unavailable')
+      }
+      switch (routeDingTalkMessage(state.owner, pairing(), message)) {
+        case 'pair':
+          outcome = 'pair'
+          return { ...state, owner: message.owner }
+        case 'queue': {
+          const next = enqueueDingTalkMessage(state, { id: message.deliveryId, text: message.text })
+          outcome = next === state ? 'ignore' : 'queue'
+          return next
+        }
+        case 'ignore':
+          return state
+      }
+    })
+    return outcome
   }
 
   async read(): Promise<DingTalkState | null> {
     await this.loaded
     await this.tail
+    if (this.corrupt) {
+      throw new Error('dingtalk_state_corrupt')
+    }
     return this.saved
   }
 
   change(
-    change: (state: DingTalkState | null) => DingTalkState | null
+    change: (state: DingTalkState | null) => DingTalkState | null,
+    resetCorrupt = false
   ): Promise<DingTalkState | null> {
     const task = this.tail.then(async () => {
       await this.loaded
+      if (this.corrupt && !resetCorrupt) {
+        throw new Error('dingtalk_state_corrupt')
+      }
       const next = change(this.saved)
-      if (next !== this.saved) {
-        await writeOwnerOnlyFileDurable(this.file, JSON.stringify(next))
+      if (this.corrupt || next !== this.saved) {
+        await stageCredentialFile(this.file, JSON.stringify(next), {
+          durable: true,
+          requirePrivateWindowsFile: true,
+          createDirectory: true
+        })
         this.saved = next
+        this.corrupt = false
       }
       return next
     })

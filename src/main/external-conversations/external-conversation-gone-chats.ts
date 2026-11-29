@@ -1,5 +1,6 @@
 // A linked chat deleted in Orca: its conversation's link goes, and a cloud that frees threads
 // (threads.owner) is told, so the thread's next message starts a new chat.
+import { isLocalConnectorSource } from '../../shared/connectors/external-conversation-link'
 import { CHAT_GONE_REFUSAL } from '../../shared/connectors/connector-cloud-contract'
 import { linkedChat, type LinkableChat } from './external-conversation-chat-delivery'
 import type { ExternalConversationHost } from './external-conversation-host'
@@ -32,6 +33,33 @@ export class GoneChats {
     }
     this.release(key)
     return delivered
+  }
+
+  /** Reopen a deleted local chat within the same queued delivery and receipt. */
+  async start(
+    key: ConversationKey,
+    open: () => Promise<LinkableChat | Delivery>,
+    deliver: (chat: LinkableChat) => Promise<Delivery>,
+    cancelled: () => boolean
+  ): Promise<Delivery> {
+    const chat = await open()
+    if ('outcome' in chat) {
+      return chat
+    }
+    const delivered = await deliver(chat)
+    if (
+      !isLocalConnectorSource(key.source) ||
+      delivered.outcome !== 'refused' ||
+      delivered.reason !== CHAT_GONE_REFUSAL ||
+      cancelled()
+    ) {
+      return delivered
+    }
+    if (findLink(this.deps.store, key)?.link.sessionId === chat.sessionId) {
+      this.release(key)
+    }
+    const replacement = await open()
+    return 'outcome' in replacement ? replacement : deliver(replacement)
   }
 
   /** Drops a conversation's link to its deleted chat. */

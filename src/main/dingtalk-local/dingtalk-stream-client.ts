@@ -1,3 +1,4 @@
+import { performance } from 'node:perf_hooks'
 import { setTimeout as delay } from 'node:timers/promises'
 import WebSocket from 'ws'
 import type { DingTalkCredentials } from './dingtalk-credentials'
@@ -8,6 +9,9 @@ const MAX_CALLBACKS_IN_FLIGHT = 32
 const PROBE_AFTER_IDLE_MS = 20_000
 const PONG_TIMEOUT_MS = 10_000
 const CONNECT_TIMEOUT_MS = 15_000
+const CLOSE_TIMEOUT_MS = 2_000
+const STABLE_CONNECTION_MS = 30_000
+const INITIAL_BACKOFF_MS = 1_000
 
 type StreamHooks = {
   admit: (data: string) => Promise<void>
@@ -19,14 +23,15 @@ export async function runDingTalkStream(
   hooks: StreamHooks,
   signal: AbortSignal
 ): Promise<void> {
-  let backoff = 1_000
+  let backoff = INITIAL_BACKOFF_MS
   while (!signal.aborted) {
+    let openedAt: number | undefined
     let problem: 'credentials' | 'network' = 'network'
     try {
       const endpoint = await openDingTalkStream(credentials, signal)
       if (!signal.aborted) {
         await connectDingTalkSocket(endpoint, hooks, signal, () => {
-          backoff = 1_000
+          openedAt = performance.now()
         })
       }
     } catch (error) {
@@ -37,6 +42,9 @@ export async function runDingTalkStream(
     }
     if (!signal.aborted) {
       hooks.connected(false, problem)
+    }
+    if (openedAt !== undefined && performance.now() - openedAt >= STABLE_CONNECTION_MS) {
+      backoff = INITIAL_BACKOFF_MS
     }
     await delay(backoff + Math.round(Math.random() * backoff * 0.25), undefined, {
       signal,
@@ -59,6 +67,7 @@ export function connectDingTalkSocket(
     })
     let idleProbe: ReturnType<typeof setTimeout> | undefined
     let pongDeadline: ReturnType<typeof setTimeout> | undefined
+    let closeDeadline: ReturnType<typeof setTimeout> | undefined
     let admitting = 0
     const terminate = () => socket.terminate()
     const noteTraffic = () => {
@@ -82,9 +91,13 @@ export function connectDingTalkSocket(
     }
     signal.addEventListener('abort', terminate, { once: true })
     socket.on('error', terminate)
+    if (signal.aborted) {
+      terminate()
+    }
     socket.once('close', () => {
       clearTimeout(idleProbe)
       clearTimeout(pongDeadline)
+      clearTimeout(closeDeadline)
       signal.removeEventListener('abort', terminate)
       resolve()
     })
@@ -110,6 +123,7 @@ export function connectDingTalkSocket(
           send(dingTalkAck(headers, data))
         }
         if (headers.topic === 'disconnect') {
+          closeDeadline ??= setTimeout(terminate, CLOSE_TIMEOUT_MS).unref()
           socket.close()
         }
         return

@@ -18,13 +18,35 @@ type DingTalkRequests = {
   }
 }
 
+class DingTalkHttpError extends Error {
+  constructor(readonly status: number) {
+    super(`dingtalk_http_${status}`)
+  }
+}
+
+const NOT_CONNECTED = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'UND_ERR_CONNECT_TIMEOUT'])
+
+function rejectedBeforeDelivery(error: unknown): boolean {
+  if (error instanceof DingTalkHttpError) {
+    return error.status === 401 || error.status === 403 || error.status === 429
+  }
+  const cause: unknown = error instanceof Error ? error.cause : undefined
+  return (
+    cause instanceof Error &&
+    'code' in cause &&
+    typeof cause.code === 'string' &&
+    NOT_CONNECTED.has(cause.code)
+  )
+}
+
 async function post<Path extends keyof DingTalkRequests>(
   path: Path,
   body: DingTalkRequests[Path],
   signal: AbortSignal,
-  token?: string
+  token?: string,
+  request: typeof fetch = fetch
 ): Promise<Record<string, unknown>> {
-  const response = await fetch(`${API}${path}`, {
+  const response = await request(`${API}${path}`, {
     method: 'POST',
     headers: {
       accept: 'application/json',
@@ -36,8 +58,8 @@ async function post<Path extends keyof DingTalkRequests>(
     signal: AbortSignal.any([signal, AbortSignal.timeout(API_TIMEOUT_MS)])
   })
   if (!response.ok) {
-    await response.body?.cancel()
-    throw new Error(`dingtalk_http_${response.status}`)
+    await response.body?.cancel().catch(() => {})
+    throw new DingTalkHttpError(response.status)
   }
   const bodyJson: unknown = await response.json()
   if (!isResponseObject(bodyJson)) {
@@ -83,7 +105,10 @@ export async function openDingTalkStream(
 export class DingTalkOpenApi {
   private token: { value: string; expires: number } | undefined
 
-  constructor(private readonly credentials: DingTalkCredentials) {}
+  constructor(
+    private readonly credentials: DingTalkCredentials,
+    private readonly request: typeof fetch = fetch
+  ) {}
 
   private async accessToken(signal: AbortSignal): Promise<string> {
     if (this.token && this.token.expires > Date.now()) {
@@ -95,7 +120,9 @@ export class DingTalkOpenApi {
         appKey: this.credentials.clientId,
         appSecret: this.credentials.clientSecret
       },
-      signal
+      signal,
+      undefined,
+      this.request
     )
     if (
       typeof accessToken !== 'string' ||
@@ -109,42 +136,64 @@ export class DingTalkOpenApi {
     return accessToken
   }
 
-  async sendMarkdown(staffId: string, text: string, signal: AbortSignal): Promise<void> {
-    const token = await this.accessToken(signal)
-    try {
-      const reply = await post(
-        '/v1.0/robot/oToMessages/batchSend',
-        {
-          robotCode: this.credentials.clientId,
-          userIds: [staffId],
-          msgKey: 'sampleMarkdown',
-          msgParam: JSON.stringify({ title: 'Orca', text })
-        },
-        signal,
-        token
+  async sendMarkdown(
+    staffId: string,
+    text: string,
+    signal: AbortSignal,
+    attempt: { begin: () => Promise<void>; rejected: () => Promise<void> }
+  ): Promise<void> {
+    for (let tries = 0; ; tries++) {
+      const token = await this.accessToken(signal)
+      signal.throwIfAborted()
+      await attempt.begin()
+      if (signal.aborted) {
+        await attempt.rejected()
+        signal.throwIfAborted()
+      }
+      try {
+        await this.postMarkdown(staffId, text, signal, token)
+        return
+      } catch (error) {
+        if (rejectedBeforeDelivery(error)) {
+          await attempt.rejected()
+        }
+        if (error instanceof DingTalkHttpError && (error.status === 401 || error.status === 403)) {
+          this.token = undefined
+          if (tries === 0) {
+            continue
+          }
+        }
+        throw error
+      }
+    }
+  }
+
+  private async postMarkdown(
+    staffId: string,
+    text: string,
+    signal: AbortSignal,
+    token: string
+  ): Promise<void> {
+    const reply = await post(
+      '/v1.0/robot/oToMessages/batchSend',
+      {
+        robotCode: this.credentials.clientId,
+        userIds: [staffId],
+        msgKey: 'sampleMarkdown',
+        msgParam: JSON.stringify({ title: 'Orca', text })
+      },
+      signal,
+      token,
+      this.request
+    )
+    if (
+      typeof reply.processQueryKey !== 'string' ||
+      !reply.processQueryKey ||
+      ['invalidStaffIdList', 'flowControlledStaffIdList', 'filteredStaffIdList'].some(
+        (key) => reply[key] !== undefined && (!Array.isArray(reply[key]) || reply[key].length)
       )
-      const recipientErrors = [
-        'invalidStaffIdList',
-        'flowControlledStaffIdList',
-        'filteredStaffIdList'
-      ]
-      if (
-        typeof reply.processQueryKey !== 'string' ||
-        !reply.processQueryKey ||
-        recipientErrors.some(
-          (key) => reply[key] !== undefined && (!Array.isArray(reply[key]) || reply[key].length)
-        )
-      ) {
-        throw new Error('dingtalk_recipient_not_delivered')
-      }
-    } catch (error) {
-      if (
-        error instanceof Error &&
-        ['dingtalk_http_401', 'dingtalk_http_403'].includes(error.message)
-      ) {
-        this.token = undefined
-      }
-      throw error
+    ) {
+      throw new Error('dingtalk_recipient_not_confirmed')
     }
   }
 }

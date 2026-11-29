@@ -10,11 +10,14 @@ import {
   unsealDingTalkCredentials,
   type DingTalkCredentials
 } from './dingtalk-credentials'
-import { DingTalkInbox, enqueueDingTalkMessage, type DingTalkState } from './dingtalk-inbox'
-import { parseDingTalkMessage } from './dingtalk-message'
-import { newDingTalkPairing, routeDingTalkMessage, type DingTalkPairing } from './dingtalk-pairing'
+import { DingTalkInbox, type DingTalkState } from './dingtalk-inbox'
+import { newDingTalkPairing, type DingTalkPairing } from './dingtalk-pairing'
 import { DingTalkOpenApi } from './dingtalk-openapi'
 import { DingTalkDelivery } from './dingtalk-delivery'
+import type { runDingTalkStream } from './dingtalk-stream-client'
+
+const runStream: typeof runDingTalkStream = async (...args) =>
+  (await import('./dingtalk-stream-client')).runDingTalkStream(...args)
 
 type Connection = {
   id: string
@@ -38,7 +41,8 @@ export class DingTalkLocalHost implements LocalConnectorHost {
   constructor(
     private readonly runtime: OrcaRuntimeService,
     directory: string,
-    private readonly isFenced: () => boolean
+    private readonly isFenced: () => boolean,
+    private readonly stream: typeof runDingTalkStream = runStream
   ) {
     this.inbox = new DingTalkInbox(directory)
     this.ready = this.restore().catch(() => {
@@ -48,36 +52,33 @@ export class DingTalkLocalHost implements LocalConnectorHost {
 
   private async restore(): Promise<void> {
     const state = await this.inbox.read()
-    if (state) {
-      if (this.runtime.bots.list().some((bot) => bot.id === state.botId)) {
-        this.start(state, unsealDingTalkCredentials(state.sealedCredentials))
-      } else {
-        await this.inbox.change(() => null)
-      }
+    if (state && this.hasBot(state.botId)) {
+      this.start(state, unsealDingTalkCredentials(state.sealedCredentials))
+    } else if (state) {
+      await this.inbox.change(() => null)
     }
   }
 
   async status(botId: string): Promise<BotDingTalkStatus> {
     await this.ready
-    const sealing = dingTalkSealing().kind
     const state = await this.inbox.read().catch(() => null)
-    const link = !state
-      ? this.broken
-        ? 'unavailable'
-        : 'unconfigured'
-      : state.botId !== botId
+    const own = state?.botId === botId ? state : null
+    const link =
+      state && !own
         ? 'another-bot'
         : this.broken
           ? 'unavailable'
-          : state.owner
-            ? 'paired'
-            : 'unpaired'
+          : !own
+            ? 'unconfigured'
+            : own.owner
+              ? 'paired'
+              : 'unpaired'
     return {
       link,
-      sealing,
-      online: this.online && state?.botId === botId,
-      connectionProblem: state?.botId === botId ? this.connectionProblem : null,
-      replyNeedsReview: state?.botId === botId && state.replyNeedsReview === true
+      sealing: dingTalkSealing().kind,
+      online: own !== null && this.online,
+      connectionProblem: own ? this.connectionProblem : null,
+      replyNeedsReview: own?.replyNeedsReview === true
     }
   }
 
@@ -100,12 +101,7 @@ export class DingTalkLocalHost implements LocalConnectorHost {
       recent: []
     }
     await this.inbox.change((prior) => {
-      if (
-        prior ||
-        this.stopped ||
-        this.isFenced() ||
-        !this.runtime.bots.list().some((bot) => bot.id === botId)
-      ) {
+      if (prior || this.stopped || this.isFenced() || !this.hasBot(botId)) {
         throw new Error('dingtalk_connection_unavailable')
       }
       return next
@@ -118,21 +114,21 @@ export class DingTalkLocalHost implements LocalConnectorHost {
 
   async pair(botId: string): Promise<BotDingTalkPairing> {
     await this.ready
-    let result: BotDingTalkPairing | undefined
+    const pairing = newDingTalkPairing()
     await this.inbox.change((state) => {
       if (
         state?.botId !== botId ||
         state.owner ||
         this.connected?.id !== state.connectionId ||
+        !this.runtime.bots.enabled() ||
         this.isFenced()
       ) {
         throw new Error('dingtalk_pairing_unavailable')
       }
-      this.pairing = newDingTalkPairing()
-      result = { code: this.pairing.code, expiresAt: this.pairing.expiresAt }
+      this.pairing = pairing
       return state
     })
-    return result!
+    return { code: pairing.code, expiresAt: pairing.expiresAt }
   }
 
   disconnect(botId: string): Promise<void> {
@@ -148,11 +144,11 @@ export class DingTalkLocalHost implements LocalConnectorHost {
       }
       connectionId = state.connectionId
       return null
-    })
+    }, true)
     if (connectionId && this.connected?.id === connectionId) {
       await this.stopConnection()
     }
-    if (connectionId) {
+    if (connectionId || (this.broken && (await this.inbox.read()) === null)) {
       this.broken = false
       this.changed()
     }
@@ -163,19 +159,39 @@ export class DingTalkLocalHost implements LocalConnectorHost {
   }
 
   botsChanged(): void {
-    if (this.stopped) {
-      return
-    }
-    void this.inbox
-      .read()
-      .then((state) => {
-        if (state && !this.runtime.bots.list().some((bot) => bot.id === state.botId)) {
-          return this.disconnect(state.botId)
+    void this.serialize(async () => {
+      await this.ready
+      if (this.stopped || this.isFenced()) {
+        return
+      }
+      const state = await this.inbox.read()
+      if (!state) {
+        return
+      }
+      if (!this.hasBot(state.botId)) {
+        await this.removeConnection(state.botId)
+      } else if (this.runtime.bots.enabled()) {
+        if (this.connected) {
+          this.repliesFilled()
+        } else {
+          this.start(state, unsealDingTalkCredentials(state.sealedCredentials))
         }
-        this.repliesFilled()
-        return undefined
-      })
-      .catch(() => {})
+      } else if (this.connected) {
+        await this.stopConnection()
+        this.changed()
+      }
+    }).catch(() => {})
+  }
+
+  async dismissReplyReview(botId: string): Promise<BotDingTalkStatus> {
+    await this.ready
+    await this.inbox.change((state) =>
+      state?.botId === botId && state.replyNeedsReview
+        ? { ...state, replyNeedsReview: false }
+        : state
+    )
+    this.changed()
+    return this.status(botId)
   }
 
   rewatch(): void {
@@ -204,7 +220,7 @@ export class DingTalkLocalHost implements LocalConnectorHost {
   }
 
   private start(state: DingTalkState, credentials: DingTalkCredentials): void {
-    if (this.stopped || this.isFenced()) {
+    if (this.stopped || this.isFenced() || !this.runtime.bots.enabled()) {
       return
     }
     const id = state.connectionId
@@ -222,65 +238,56 @@ export class DingTalkLocalHost implements LocalConnectorHost {
       id,
       abort,
       delivery,
-      stream: import('./dingtalk-stream-client')
-        .then(({ runDingTalkStream }) =>
-          runDingTalkStream(
-            credentials,
-            {
-              admit: (data) => this.admit(data, credentials.clientId, id),
-              connected: (online, error) => {
-                const problem = error ?? null
-                if (
-                  this.connected?.id === id &&
-                  (this.online !== online || this.connectionProblem !== problem)
-                ) {
-                  this.online = online
-                  this.connectionProblem = problem
-                  this.changed()
-                }
-              }
-            },
-            abort.signal
-          )
-        )
-        .catch(() => {
-          if (this.connected?.id === id) {
-            this.broken = true
-            this.changed()
+      stream: this.stream(
+        credentials,
+        {
+          admit: (data) => this.admit(data, credentials.clientId, id, abort.signal),
+          connected: (online, error) => {
+            const problem = error ?? null
+            if (
+              !abort.signal.aborted &&
+              (this.online !== online || this.connectionProblem !== problem)
+            ) {
+              this.online = online
+              this.connectionProblem = problem
+              this.changed()
+            }
           }
-        })
+        },
+        abort.signal
+      ).catch(() => {
+        if (!abort.signal.aborted) {
+          this.broken = true
+          this.changed()
+        }
+      })
     }
     delivery.wake()
   }
 
-  private async admit(data: string, clientId: string, id: string): Promise<void> {
-    const message = parseDingTalkMessage(data, clientId)
-    if (!message || !this.runtime.bots.enabled() || this.isFenced()) {
-      return
-    }
-    let paired = false
-    const saved = await this.inbox.change((state) => {
-      if (
-        state?.connectionId !== id ||
-        !this.runtime.bots.list().some((bot) => bot.id === state.botId)
-      ) {
-        return state
-      }
-      switch (routeDingTalkMessage(state.owner, this.pairing, message)) {
-        case 'pair':
-          paired = true
-          return { ...state, owner: message.owner }
-        case 'queue':
-          return enqueueDingTalkMessage(state, { id: message.deliveryId, text: message.text })
-        case 'ignore':
-          return state
-      }
-    })
-    if (paired) {
+  private async admit(
+    data: string,
+    clientId: string,
+    id: string,
+    signal: AbortSignal
+  ): Promise<void> {
+    const outcome = await this.inbox.admit(
+      data,
+      clientId,
+      id,
+      () => this.pairing,
+      (botId) =>
+        !signal.aborted &&
+        !this.stopped &&
+        !this.isFenced() &&
+        this.runtime.bots.enabled() &&
+        (botId === undefined || this.hasBot(botId))
+    )
+    if (outcome === 'pair') {
       this.pairing = undefined
       this.changed()
     }
-    if (saved?.connectionId === id && saved.owner) {
+    if (outcome !== 'ignore') {
       this.repliesFilled()
     }
   }
@@ -293,6 +300,10 @@ export class DingTalkLocalHost implements LocalConnectorHost {
     this.watcher = { seam, release: seam.watch(runtimeConversationHost(this.runtime), () => {}) }
   }
 
+  private hasBot(botId: string): boolean {
+    return this.runtime.bots.list().some(({ id }) => id === botId)
+  }
+
   private changed(): void {
     if (!this.stopped && !this.isFenced()) {
       this.runtime.notifyBotsChanged({ kinds: ['settings', 'bot'] })
@@ -302,8 +313,8 @@ export class DingTalkLocalHost implements LocalConnectorHost {
   private serialize<Result>(operation: () => Promise<Result>): Promise<Result> {
     const task = this.lifecycle.then(operation)
     this.lifecycle = task.then(
-      () => {},
-      () => {}
+      () => undefined,
+      () => undefined
     )
     return task
   }

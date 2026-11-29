@@ -41,6 +41,12 @@ export const BOT_DINGTALK_LOCAL_METHODS = [
     handler: ({ botId }, context) => ownBotHost(context, botId).pair(botId)
   }),
   defineMethod({
+    name: 'bots.dingtalk.dismissReplyReview',
+    permission: 'accounts-admin',
+    params: BotDingTalkTarget,
+    handler: ({ botId }, context) => ownBotHost(context, botId).dismissReplyReview(botId)
+  }),
+  defineMethod({
     name: 'bots.dingtalk.disconnect',
     permission: 'accounts-admin',
     params: BotDingTalkTarget,

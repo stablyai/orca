@@ -10,7 +10,7 @@ const ownerPayload = {
   conversationType: '1',
   robotCode: 'app-key',
   msgId: 'ding-delivery',
-  createAt: 2_000,
+  createAt: 40_500,
   msgtype: 'text',
   text: { content: '/pair 001122AABBCC' }
 }
@@ -20,14 +20,20 @@ const parse = (fields: Partial<typeof ownerPayload> = {}) =>
 
 describe('DingTalk owner admission', () => {
   it('pairs only a fresh DM for this app and accepts later text only from the paired owner DM', () => {
-    const pairing = { code: '001122AABBCC', issuedAt: 1_500, expiresAt: 301_500 }
+    const pairing = { code: '001122AABBCC', issuedAt: 40_000, expiresAt: 340_000 }
     const message = parse()!
     expect(parse({ conversationType: '2' })).toBeNull()
     expect(parse({ robotCode: 'other-app' })).toBeNull()
     expect(parse({ senderCorpId: 'other-org' })).toBeNull()
-    expect(routeDingTalkMessage(undefined, pairing, message, 2_001)).toBe('pair')
-    expect(routeDingTalkMessage(undefined, pairing, message, 301_500)).toBe('ignore')
-    expect(routeDingTalkMessage(undefined, pairing, parse({ createAt: 1_499 })!, 2_001)).toBe(
+    expect(routeDingTalkMessage(undefined, pairing, message, 40_501)).toBe('pair')
+    expect(routeDingTalkMessage(undefined, pairing, message, 340_000)).toBe('ignore')
+    expect(routeDingTalkMessage(undefined, pairing, parse({ createAt: 9_999 })!, 40_501)).toBe(
+      'ignore'
+    )
+    expect(routeDingTalkMessage(undefined, pairing, parse({ createAt: 39_999 })!, 40_501)).toBe(
+      'pair'
+    )
+    expect(routeDingTalkMessage(undefined, pairing, parse({ createAt: 70_501 })!, 40_501)).toBe(
       'ignore'
     )
     const text = { content: 'Owner follow-up' }

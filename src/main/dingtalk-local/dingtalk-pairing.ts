@@ -2,6 +2,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { sameDingTalkOwner, type DingTalkMessage, type DingTalkOwner } from './dingtalk-message'
 
 export type DingTalkPairing = { code: string; issuedAt: number; expiresAt: number }
+const PAIRING_CLOCK_SKEW_MS = 30_000
 const PAIRING_TTL_MS = 5 * 60 * 1000
 
 export function newDingTalkPairing(issuedAt = Date.now()): DingTalkPairing {
@@ -19,8 +20,8 @@ function matchesDingTalkPairing(
     candidate &&
     pairing &&
     now < pairing.expiresAt &&
-    message.createdAt >= pairing.issuedAt &&
-    message.createdAt < pairing.expiresAt &&
+    message.createdAt >= pairing.issuedAt - PAIRING_CLOCK_SKEW_MS &&
+    message.createdAt < Math.min(now, pairing.expiresAt) + PAIRING_CLOCK_SKEW_MS &&
     timingSafeEqual(Buffer.from(pairing.code), Buffer.from(candidate.toUpperCase()))
   )
 }

@@ -28560,6 +28560,7 @@
       "disconnectDetails": "Orca 会清除此主机上的应用凭证和配对，并丢弃待处理的钉钉消息。",
       "noSealing": "此主机无法使用安全存储。",
       "hostKey": "此主机使用本地加密密钥保护应用凭证。",
+      "dismissReplyReview": "关闭回复提醒",
       "replyUncertain": "有一条钉钉回复未能确认送达。重新发送前请先查看私聊。",
       "failed": "无法保存钉钉设置，请重试。",
       "ownerOnly": "仅已配对的钉钉账号可以私聊此机器人。",

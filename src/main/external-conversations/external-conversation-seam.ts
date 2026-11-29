@@ -203,12 +203,15 @@ export class ExternalConversationSeam {
       'connector.start',
       [agent, target, prompt],
       () =>
-        this.chain.enqueue(conversationId(key), async (signal) => {
-          const chat = await startBotChat(this.deps.store, host.bots, key, input)
-          return 'outcome' in chat
-            ? chat
-            : this.deliverToChat(host, key, chat, { ...message, text: prompt, deliveryId }, signal)
-        })
+        this.chain.enqueue(conversationId(key), (signal) =>
+          this.goneChats.start(
+            key,
+            () => startBotChat(this.deps.store, host.bots, key, input),
+            (chat) =>
+              this.deliverToChat(host, key, chat, { ...message, text: prompt, deliveryId }, signal),
+            () => signal.aborted || input.transportSignal?.aborted === true
+          )
+        )
     )
     return { conversation: key, initial }
   }

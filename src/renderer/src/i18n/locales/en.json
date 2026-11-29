@@ -30571,6 +30571,7 @@
       "disconnectDetails": "Orca removes the app credentials and pairing from this host. Pending DingTalk deliveries are discarded.",
       "noSealing": "Secure storage is unavailable on this host.",
       "hostKey": "This host protects app credentials with its local encryption key.",
+      "dismissReplyReview": "Dismiss reply warning",
       "replyUncertain": "A DingTalk reply could not be confirmed. Check the chat before resending.",
       "failed": "The DingTalk change could not be saved. Try again.",
       "ownerOnly": "Only the paired DingTalk account can ask this bot in a direct chat.",

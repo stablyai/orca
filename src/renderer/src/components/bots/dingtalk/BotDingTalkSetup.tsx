@@ -80,10 +80,9 @@ export function BotDingTalkSettings({
     event.preventDefault()
     const form = event.currentTarget
     const data = new FormData(form)
-    form.reset()
     const clientId = data.get('clientId')
     const clientSecret = data.get('clientSecret')
-    void request(async () =>
+    void request(async () => {
       setInitial(
         await callBotRpc<BotDingTalkStatus>(bot, 'bots.dingtalk.configure', {
           botId: bot.id,
@@ -91,7 +90,8 @@ export function BotDingTalkSettings({
           clientSecret
         })
       )
-    )
+      form.reset()
+    })
   }
   const createCode = () =>
     void request(async () =>
@@ -235,12 +235,30 @@ export function BotDingTalkSettings({
         </p>
       ) : null}
       {view?.replyNeedsReview ? (
-        <p role="status" className="text-sm text-status-warning">
-          {t(
-            'bots.dingtalk.replyUncertain',
-            'A DingTalk reply could not be confirmed. Check the chat before resending.'
-          )}
-        </p>
+        <div className="space-y-2">
+          <p role="status" className="text-sm text-status-warning-text">
+            {t(
+              'bots.dingtalk.replyUncertain',
+              'A DingTalk reply could not be confirmed. Check the chat before resending.'
+            )}
+          </p>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() =>
+              void request(async () =>
+                setInitial(
+                  await callBotRpc<BotDingTalkStatus>(bot, 'bots.dingtalk.dismissReplyReview', {
+                    botId: bot.id
+                  })
+                )
+              )
+            }
+          >
+            {t('bots.dingtalk.dismissReplyReview', 'Dismiss reply warning')}
+          </Button>
+        </div>
       ) : null}
       {failed ? (
         <p role="alert" className="text-sm text-destructive">
