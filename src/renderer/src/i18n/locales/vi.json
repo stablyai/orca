@@ -1833,8 +1833,8 @@
         "took": "mất {{value}} phút",
         "merged": "Đã merge {{count}} dòng lặp lại",
         "replaced": "Đã đánh dấu thay thế: {{fact}}",
-        "filed": "Đã lưu các dòng {{count}} vào bộ nhớ/{{topic}}.md",
-        "moved": "Đã chuyển {{count}} dòng cũ sang bộ nhớ/archive.md",
+        "filed": "Đã lưu {{count}} dòng vào memory/{{topic}}.md",
+        "moved": "Đã chuyển {{count}} dòng cũ sang memory/archive.md",
         "reviewTitleNight": "Tối qua dọn dẹp",
         "reviewTitle": "Lần dọn gần nhất",
         "learned": "Đã học được từ các chat",
@@ -1856,7 +1856,7 @@
         "everyWeekLine": "Mỗi tuần một lần sau 3 giờ sáng hoặc khi máy tính này hoạt động",
         "title": "Bảo trì bộ nhớ",
         "turnedOff": "Tắt sau 10 lần dọn dẹp liên tiếp không thành công. Cuối cùng: {{error}}",
-        "onDescription": "Merge các phần lặp lại, đánh dấu các sự kiện đã thay đổi, lưu trữ chi tiết vào các tệp chủ đề và chuyển các dòng cũ sang bộ nhớ/archive.md. Chỉ thay đổi tệp bộ nhớ; nó không thể đăng hoặc chạm vào các dự án.",
+        "onDescription": "Merge các phần lặp lại, đánh dấu các sự kiện đã thay đổi, lưu trữ chi tiết vào các tệp chủ đề và chuyển các dòng cũ sang memory/archive.md. Chỉ thay đổi tệp bộ nhớ; nó không thể đăng hoặc chạm vào các dự án.",
         "every": "Tần suất",
         "everyDescriptionAwake": "Nếu máy tính này ở chế độ ngủ thì nó sẽ chạy khi thức. Chỉ sau nhiều đêm với những chat mới. Mỗi lần dọn dẹp đều sử dụng gói {{agent}} của bạn, giống như một chat ngắn.",
         "lastTidied": "Lần dọn gần nhất",
@@ -3430,8 +3430,8 @@
         "githubLinkUnresolvedForProject": "Không thể tải {{repository}}#{{number}}. Kiểm tra xem nó có tồn tại không, bạn có thể truy cập nó không và nó có thuộc về kho gốc hoặc repository ngược dòng của dự án đã chọn hay không.",
         "githubItemUnresolved": "Không thể giải quyết mục GitHub trước khi tạo không gian làm việc.",
         "5f3d2c8a1b": "Không giải quyết được cơ sở MR.",
-        "dropPartiallyAttached_one": "Không thể đính kèm {{count}} trong số {{failureCount}} mục.",
-        "dropPartiallyAttached_other": "Không thể đính kèm {{count}} trong số {{failureCount}} mục.",
+        "dropPartiallyAttached_one": "Không thể đính kèm {{failureCount}} trong số {{count}} mục.",
+        "dropPartiallyAttached_other": "Không thể đính kèm {{failureCount}} trong số {{count}} mục.",
         "dropPartiallyAttached": "Không thể đính kèm {{failureCount}} trong số {{count}} mục.",
         "folderSetupSupportCheckFailed": "Không thể xác nhận liệu máy chủ này có chạy tập lệnh thiết lập thư mục hay không. Hãy thử lại."
       },
@@ -4885,7 +4885,7 @@
             "8ab5447c64": "Ghim",
             "5009ffc2f3": "Bỏ ghim",
             "fce99a24a7": "Thêm",
-            "5113ecc298": "Thêm theo URL hoặc chủ sở hữu/số",
+            "5113ecc298": "Thêm theo URL hoặc owner/number",
             "7b6d39627e": "Đang tải…",
             "b787682111": "Duyệt tất cả",
             "ba0ab9a117": "Duyệt qua tất cả (đang tải…)",
@@ -6782,7 +6782,7 @@
         "share": {
           "card": {
             "utils": {
-              "19f4b4dc75": "github.com/stableai/orca đầu ra",
+              "19f4b4dc75": "github.com/stablyai/orca",
               "d864fc5f98": "đầu vào",
               "5d66fdd7c2": "bộ đệm",
               "7080aeaebb": "Lý luận",
@@ -8042,8 +8042,8 @@
           "automationRunMissing": "Lịch sử chạy không còn nữa.",
           "automationAvailabilityUnavailable": "Không thể kiểm tra tính khả dụng của tự động hóa.",
           "cliHeader": "Orca CLI",
-          "cliCreatedFromAgent": "Được tạo bởi một agent thông qua `orca Worktree create`",
-          "cliCreatedFromShell": "Được tạo thông qua `orca Worktree create`",
+          "cliCreatedFromAgent": "Được một agent tạo qua `orca worktree create`",
+          "cliCreatedFromShell": "Được tạo qua `orca worktree create`",
           "cliStartupAgent": "Bắt đầu với {{value0}}",
           "cliCreated": "Tạo bởi Orca CLI",
           "linkedJira": "Jira được liên kết {{value0}}"
@@ -8276,8 +8276,8 @@
               "ead7b8ee15": "Nó đã thay đổi tệp. Sử dụng Force Delete để xóa nó.",
               "905fc8efac": "Git đã xóa không gian làm việc này. Sử dụng Force Delete để xóa nó khỏi Orca.",
               "0899ebdb28": "Git đã quên không gian làm việc này, nhưng thư mục của nó vẫn còn trên đĩa. Sử dụng Force Delete để xóa thư mục mồ côi.",
-              "locked": "Không gian làm việc này bị khóa bởi Git. Chạy git Worktree unlock <worktree-path> từ kho mã nguồn của nó, sau đó thử xóa lại.",
-              "lockedReason": "Không gian làm việc này bị khóa bởi Git. Git đã báo cáo: {{value0}}. Chạy git Worktree unlock <worktree-path> từ kho mã nguồn của nó, sau đó thử xóa lại.",
+              "locked": "Không gian làm việc này bị Git khóa. Chạy git worktree unlock <worktree-path> từ repository của nó, rồi thử xóa lại.",
+              "lockedReason": "Không gian làm việc này bị Git khóa. Git báo: {{value0}}. Chạy git worktree unlock <worktree-path> từ repository của nó, rồi thử xóa lại.",
               "unstoppedPty": "Orca không thể xác nhận mọi terminal trong không gian làm việc này đã thóat nên nó đã dừng trước khi xóa bất kỳ tệp nào. Sử dụng Force Delete để loại bỏ nó.",
               "unstoppedPtyLive": "Không gian làm việc này vẫn có các terminal đang chạy, vì vậy Orca đã dừng trước khi xóa bất kỳ tệp nào. Buộc xóa sẽ giết họ và loại bỏ mọi công việc chưa được commit mà họ nắm giữ.",
               "runningAgentSession": "Orca không thể xác nhận mọi phiên agent trong không gian làm việc này đã đóng nên đã dừng trước khi xóa bất kỳ tệp nào. Sử dụng Force Delete để loại bỏ nó.",
@@ -9094,7 +9094,7 @@
           "24560fe830": "Mở DevTools.",
           "4cab0fa42d": "Chuyển đến tab Mạng và bật Lưu giữ nhật ký.",
           "bee4e63e1c": "Tải lại trang.",
-          "87f814af6f": "Lọc phần còn lại và chọn yêu cầucoding_plan/remains.",
+          "87f814af6f": "Lọc theo remains và chọn yêu cầu coding_plan/remains.",
           "435df0ee51": "Trong Tiêu đề yêu cầu, sao chép giá trị Cookie.",
           "7492fb3bba": "Dán nó vào đây và nhấp vào Lưu.",
           "9fec52de4b": "Cách sao chép cookie",
@@ -9278,7 +9278,7 @@
           "cfd82406dd": "Đang lưu...",
           "40e7be7850": "Đã lưu",
           "7c7e34a66d": "Những thay đổi chưa được lưu",
-          "commandTemplateDescription": "Sử dụng <basePrompt>{basePrompt</basePrompt> để bao gồm prompt tên branch <promptLink>được tích hợp sẵn của Orca</promptLink>. Bạn cũng có thể tham khảo <firstPrompt>{firstPrompt</firstPrompt> và <assistantMessage>{assistantMessage</assistantMessage>. Orca chỉ tạo phân đoạn cuối cùng, như <example>fix-login-flow</example>; cài đặt tiền tố chi branch của bạn vẫn được áp dụng."
+          "commandTemplateDescription": "Sử dụng <basePrompt>{basePrompt}</basePrompt> để bao gồm prompt tên branch <promptLink>được tích hợp sẵn của Orca</promptLink>. Bạn cũng có thể tham khảo <firstPrompt>{firstPrompt}</firstPrompt> và <assistantMessage>{assistantMessage}</assistantMessage>. Orca chỉ tạo phân đoạn cuối cùng, như <example>fix-login-flow</example>; cài đặt tiền tố branch của bạn vẫn được áp dụng."
         },
         "BaseRefPicker": {
           "1b8e54151f": "Không tìm thấy branch nào phù hợp.",
@@ -9426,7 +9426,7 @@
           "d8b6764d79": "Sử dụng mẫu đánh giá nếu có",
           "e001734396": "Tạo các review trên nền tảng dưới dạng bản nháp trừ khi được thay đổi trong tệp soạn thảo.",
           "6ba48f07a4": "Bản nháp theo mặc định",
-          "15b60d54b2": "ví dụ: ollama chạy llama3.1 {nhắc}",
+          "15b60d54b2": "ví dụ: ollama run llama3.1 {prompt}",
           "3f1b26cc91": "để truyền đầu vào lệnh làm đối số; nếu không thì Orca sẽ chuyển nó sang stdin.",
           "4f722a5f53": "Được sử dụng bởi các recipe thông báo commit, pull request và tên branch chọn Lệnh tùy chỉnh. sử dụng",
           "47e45cbd5a": "Lệnh tùy chỉnh",
@@ -10374,7 +10374,7 @@
           "e56668c291": "Dùng thiết lập chung",
           "fbb77e122a": "Repo dự phòng cho các tác vụ văn bản chọn Lệnh tùy chỉnh.",
           "ebffc5a28c": "Lệnh tùy chỉnh",
-          "f9941f0caf": "ví dụ: ollama chạy llama3.1 {nhắc}"
+          "f9941f0caf": "ví dụ: ollama run llama3.1 {prompt}"
         },
         "RepositorySourceControlAiEnablement": {
           "62511a575d": "Dùng thiết lập chung",
@@ -10643,7 +10643,7 @@
           "25b0004fbf": "terminal đang hoạt động",
           "781cb74d22": "Chạy từ bảng đầu cuối.",
           "cb02e00202": "Terminal",
-          "d8c988dab4": "~/.orca/keybinds.json",
+          "d8c988dab4": "~/.orca/keybindings.json",
           "shortcutUnavailable": "Phím tắt không còn khả dụng.",
           "9a3a3ca03d": "Phím tắt"
         },
@@ -10880,7 +10880,7 @@
           "43c2ff7b0e": "Tự động",
           "0a10420e1a": "Tùy chọn dưới dạng Alt",
           "ce3aadf0b2": "Phím tùy chọn {{value0}} gửi Alt/Esc; cái còn lại soạn các ký tự đặc biệt.",
-          "b62373091a": "Cả hai phím Tùy chọn đều gửi chuỗi Alt/Esc.",
+          "b62373091a": "Cả hai phím Option đều gửi chuỗi Alt/Esc.",
           "d8998bb328": "Tùy chọn soạn các ký tự đặc biệt cho bố cục bàn phím của bạn.",
           "d21c493808": "Tự động — được phát hiện: {{value0}}.",
           "2561d3fc1b": "Kiểm soát xem phím Tùy chọn macOS gửi chuỗi Alt/Esc hay soạn ký tự.",
@@ -10931,7 +10931,7 @@
             "f7b030e015": "Tốc độ cuộn"
           },
           "8dbe0bc942": "Đối số Shell, mỗi đối số trên một dòng",
-          "f58cb71f53": "--rcfile\n/đường dẫn/đến/rcfile",
+          "f58cb71f53": "--rcfile\n/path/to/rcfile",
           "48b91a3ed2": "Đối số tùy chỉnh",
           "7bd83fc1d0": "-l (mặc định)",
           "5ffc4777b6": "Chế độ đối số Shell",
@@ -12049,7 +12049,7 @@
             "currentBranch": "chi branch hiện tại",
             "upstream": "upstream",
             "localChanges": "thay đổi cục bộ",
-            "originMaster": "nguồn gốc/chính",
+            "originMaster": "origin/master",
             "committedChanges": "các thay đổi đã commit",
             "diffBase": "cơ sở khác biệt",
             "jiraIssueKeyCasingDescription": "Vỏ của khóa phát hành Jira trong không gian làm việc và tên branch Orca gợi ý cho các không gian làm việc được liên kết với Jira mới, chẳng hạn như PROJ-123-fix-login thay vì proj-123-fix-login. Không gian làm việc hiện tại và tên bạn nhập không bao giờ thay đổi.",
@@ -13292,7 +13292,7 @@
           "devOnlyCallback": "Lệnh gọi lại chỉ dành cho nhà phát triển.",
           "infoToast": "Thông tin bánh mì nướng",
           "infoToastDescription": "Bản sao thông tin dài không có hành động rõ ràng.",
-          "localCanaryBehind": "Chim hoàng yến địa phương đứng sau nguồn gốc/canary",
+          "localCanaryBehind": "Canary cục bộ đang chậm hơn origin/canary",
           "successToast": "Chúc mừng thành công",
           "successToastDescription": "Trạng thái xác nhận ngắn.",
           "settingsSaved": "Đã lưu cài đặt",
@@ -13440,7 +13440,7 @@
           "f6a7b8c9d0": "Trong một terminal, chạy đăng nhập Grok, sau đó nhấp vào Làm mới mức sử dụng tại đây.",
           "3325d996cb": "Làm mới mức sử dụng",
           "a8f3e2c1b4": "Tín dụng hàng tuần",
-          "b7e2d9f0a3": "% tín dụng hàng tuần tương tự như màn hình thu thập thông tin/mức sử dụng trong terminal.",
+          "b7e2d9f0a3": "Cùng % credit hằng tuần như màn hình /usage của grok trong terminal.",
           "c6d1a8f4e2": "Đặt lại {{when}}",
           "e6dadc1e2b": "Mức sử dụng hàng tháng",
           "75e396bf42": "Đã bao gồm mức sử dụng hàng tháng cho các tài khoản thanh toán merge Grok.",
@@ -13561,7 +13561,7 @@
           "failed": "Cập nhật thất bại",
           "nodeServerHelp": "Cập nhật từ xa bị tắt: máy chủ này chạy Orca mà không có trình cập nhật tích hợp sẵn, giống như máy chủ Node (orcad) của Orca. Cài đặt bản phát hành Orca mới hơn trên máy chủ, sau đó khởi động lại dịch vụ orca.",
           "updaterNotStartedHelp": "Cập nhật từ xa bị tắt: Orca trên máy chủ này chưa khởi động trình cập nhật của nó. Khởi động lại Orca ở đó và kiểm tra lại hoặc cập nhật nó trên máy chủ.",
-          "headlessServeHelp": "Cập nhật từ xa bị tắt: máy chủ này chạy orca Serve mà không có người giám sát cập nhật, vì vậy nó không thể tự khởi động lại thành phiên bản mới. Cập nhật Orca trên máy chủ, sau đó khởi động lại dịch vụ của nó.",
+          "headlessServeHelp": "Cập nhật từ xa bị tắt: máy chủ này chạy orca serve mà không có trình giám sát cập nhật, vì vậy nó không thể tự khởi động lại thành phiên bản mới. Cập nhật Orca trên máy chủ, sau đó khởi động lại dịch vụ của nó.",
           "systemPackageHelp": "Cập nhật từ xa bị tắt: Orca trên máy chủ này đã được cài đặt bởi gói hệ thống hoặc trình cài đặt khác phải cập nhật gói đó. Cập nhật nó theo cách nó đã được cài đặt, ví dụ như với apt hoặc dnf cho .deb hoặc .rpm.",
           "devBuildHelp": "Cập nhật từ xa bị tắt: máy chủ này chạy bản dựng phát triển. Cập nhật nó từ kiểm tra nguồn của nó.",
           "legacyHelp": "Cập nhật từ xa không có sẵn cho máy chủ này. Cập nhật Orca trên máy chủ lưu trữ.",
@@ -14057,7 +14057,7 @@
           "selectLabel": "Tài khoản",
           "ambient": "Mặc định (đăng nhập gh xung quanh)",
           "unavailableOption": "{{user}} @ {{host}} (không có sẵn)",
-          "capabilityBlocked": "Liên kết không khả dụng cho đến khi GitHub CLI của thời gian chạy này hỗ trợ `gh token xác thực --user` (gh ≥ 2,40).",
+          "capabilityBlocked": "Không thể liên kết cho đến khi GitHub CLI của runtime này hỗ trợ `gh auth token --user` (gh ≥ 2.40).",
           "capabilityUnknownHint": "Không thể xác định hỗ trợ liên kết tài khoản GitHub CLI trong thời gian chạy này. Xóa ràng buộc hoặc thử lại.",
           "notEnforced": "Đã lưu nhưng không được thực thi bởi thời gian chạy này (máy chủ phiên bản hỗn hợp).",
           "refreshAccounts": "Làm mới tài khoản GitHub",
@@ -14277,7 +14277,7 @@
           },
           "phase": {
             "fenced": "Máy chủ đã bị khóa",
-            "staged": "Sao chép theo giai đoạn",
+            "staged": "Sao chép từng phần",
             "committed": "Bản sao đã commit",
             "retired": "Đã hoàn thành"
           },
@@ -15259,7 +15259,7 @@
           "BulkActionBar": {
             "selectedCount_one": "Đã chọn {{count}}",
             "selectedCount_other": "Đã chọn {{count}}",
-            "stageCount": "Giai đoạn ({{count}})",
+            "stageCount": "Stage ({{count}})",
             "unstageCount": "Unstage ({{count}})"
           },
           "ChecksPanel": {
@@ -15578,7 +15578,7 @@
             "cc474e0b8c": "Ghi chú",
             "e131cd7128": "quản lý mã nguồn chỉ khả dụng cho kho Git",
             "c07b236287": "Chọn không gian làm việc để xem các thay đổi",
-            "a5e5a11090": "Loại bỏ tất cả không thành công — không thể bỏ giai đoạn các tệp trước khi loại bỏ",
+            "a5e5a11090": "Hủy tất cả thất bại — không thể unstage các tệp trước khi hủy",
             "8a5ba6a988": "Không thể tải diff của commit",
             "fe5bd1a610": "Đang tạo {{value0}}...",
             "812cb992ee": "Mở vào {{value0}}",
@@ -15586,7 +15586,7 @@
             "0453ca3a9a": "{{value0}} đã được tạo nhưng Orca chưa thể làm mới nó.",
             "eae7a1da5f": "Không xóa được ghi chú.",
             "df5040e3c3": "Unstage",
-            "8cde1a2fb0": "Sân khấu",
+            "8cde1a2fb0": "Stage",
             "d54dd48b0b": "Loại bỏ các thay đổi",
             "989f3d5e34": "Khôi phục tệp",
             "11463f7a98": "Xóa tệp không bị theo dõi",
@@ -15614,7 +15614,7 @@
             "48a003c1b1": "Thay đổi đã stage",
             "d4ef4bafc5": "Thay đổi",
             "9339382454": "Bỏ qua tất cả",
-            "24d2598eff": "Giai đoạn tất cả",
+            "24d2598eff": "Stage tất cả",
             "ce41708855": "Hủy bỏ tất cả",
             "3baf6c77b4": "Sao chép tất cả ghi chú vào clipboard",
             "72f2bea3f4": "Mở rộng ghi chú",
@@ -15691,8 +15691,8 @@
             "b8c2e1a904": "{{value0}} → {{value1}}",
             "a4e93c21d7": "Chi branch hiện tại: {{value0}}",
             "createPrIntentGenerateDetailsFailed": "Không thể tạo chi tiết đánh giá. Thử lại Tạo PR.",
-            "entryStageFailed": "Không thể chuyển sang giai đoạn “{{value0}}”",
-            "entryUnstageFailed": "Không thể hủy giai đoạn “{{value0}}”",
+            "entryStageFailed": "Không thể stage “{{value0}}”",
+            "entryUnstageFailed": "Không thể unstage “{{value0}}”",
             "entryDiscardFailed": "Không thể loại bỏ “{{value0}}”",
             "entryDeleteFailed": "Không xóa được “{{value0}}”",
             "entryFailedInWorkspace": "{{value0}} trong {{value1}}",
@@ -16189,7 +16189,7 @@
               "discard": {
                 "confirmation": {
                   "2ae5a785b3": "Hủy bỏ tất cả các thay đổi chưa được thực hiện?",
-                  "ddf36f291c": "Điều này sẽ hủy giai đoạn và hoàn nguyên tất cả các thay đổi đã stage. Các tệp mới đã stage sẽ bị xóa. Điều này không thể hoàn tác được.",
+                  "ddf36f291c": "Thao tác này sẽ unstage và hoàn nguyên mọi thay đổi đã stage. Các tệp mới đã stage sẽ bị xóa. Không thể hoàn tác.",
                   "5ddd8cac7f": "Hủy tất cả các thay đổi đã stage?",
                   "d4df3a61df": "Hủy các thay đổi đối với \"{{value0}}\"?",
                   "5c0bdbc4cb": "Khôi phục \"{{value0}}\"?",
@@ -16335,9 +16335,9 @@
                   "7b4d02e6b8": "Chi branch xuất bản",
                   "3d5dccef0b": "Không có gì để commit. PR đã được merge.",
                   "41d4bcf157": "Đang kiểm tra trạng thái PR…",
-                  "fa3bd4f40c": "Giai đoạn ít nhất một tệp để commit",
-                  "5a477d80cb": "Giai đoạn tất cả các thay đổi",
-                  "18a0fca877": "Giai đoạn Tất cả",
+                  "fa3bd4f40c": "Stage ít nhất một tệp để commit",
+                  "5a477d80cb": "Stage tất cả thay đổi",
+                  "18a0fca877": "Stage tất cả",
                   "f01f16d77f": "Nhập thông báo commit để commit",
                   "ab41fb926b": "commit thay đổi đã stage",
                   "a6457b46a7": "Giải quyết xung đột trước khi commit",
@@ -16437,7 +16437,7 @@
                 },
                 "bulk": {
                   "actions": {
-                    "2f67630884": "Giai đoạn hàng loạt/không giai đoạn không thành công"
+                    "2f67630884": "Stage/unstage hàng loạt thất bại"
                   }
                 }
               }
@@ -18747,7 +18747,7 @@
         },
         "editorLabels": {
           "conflictReview": "Xem xét xung đột",
-          "stagedDiff": "{{name}} (khác biệt theo giai đoạn)",
+          "stagedDiff": "{{name}} (diff đã stage)",
           "branchDiff": "{{name}} (khác biệt branch)",
           "commitDiff": "{{name}} (commit khác biệt)",
           "diff": "{{name}} (khác)",
@@ -21124,7 +21124,7 @@
             "cancel": "Hủy",
             "title": "Gửi tệp này cho bộ phận hỗ trợ?",
             "message": "Thao tác này tải lên tệp chẩn đoán ứng dụng đã ẩn thông tin mà bạn đã xem lại.",
-            "detail": "ID chẩn đoán: {{id}}\\nBản ghi chẩn đoán: {{records}}\\nKích thước: {{sizeKb}} KB"
+            "detail": "ID chẩn đoán: {{id}}\nBản ghi chẩn đoán: {{records}}\nKích thước: {{sizeKb}} KB"
           }
         }
       }
@@ -21324,7 +21324,7 @@
         "runtimeNotInstalled": "{{agent}} chưa được cài đặt trên máy tính chạy chat này. Cài đặt nó từ chat trong phiên bản hiện tại của Orca.",
         "fullAccessAsRoot": "{{agent}} sẽ không sử dụng Quyền truy cập đầy đủ khi nó chạy bằng root. Chọn quyền khác cho {{agent}} trong Cài đặt → Agent cho máy tính đang chạy chat này, sau đó bắt đầu chat mới.",
         "botToolsNeedStatusHooks": "{{agent}} bot cần hook trạng thái Agent: chúng là cách các công cụ của bot hoạt động như bot. Bật chúng cho {{agent}} trong Cài đặt → Agent, sau đó bắt đầu chat mới.",
-        "botToolsGatewayOutdated": "Cổng của {{agent}} vẫn đang chạy bản sao plugin cũ hơn của Orca, vì vậy các công cụ của bot này không thể hoạt động như bot. Chạy `dừng cổng Hermes`, sau đó bắt đầu chat mới.",
+        "botToolsGatewayOutdated": "Gateway của {{agent}} vẫn đang chạy bản plugin Orca cũ, nên các công cụ của bot này không thể hoạt động thay bot. Chạy `hermes gateway stop`, rồi bắt đầu chat mới.",
         "launchPreparationFailed": "Orca không thể chuẩn bị {{agent}} để bắt đầu trên máy tính đang chạy chat này.",
         "conversationOpenElsewhere": "Codex vẫn đang tiếp tục mở chat này. Hãy thử lại sau giây lát hoặc đóng các terminal Codex khác.",
         "conversationOpenInTerminal": "{{agent}} đã chạy chat này ở một terminal khác. Thóat khỏi {{agent}} ở đó hoặc đóng terminal đó để tiếp tục tại đây.",
@@ -25939,8 +25939,8 @@
       "envTokenLoginAfterUnset": "Sau khi bỏ đặt, hãy chạy `gh auth login` để đăng nhập bình thường, sau đó thử lại.",
       "envTokenRemoveWindows": "Tìm nơi đặt `{{varName}}` (Biến môi trường hệ thống hoặc người dùng hoặc hồ sơ PowerShell của bạn), xóa nó, sau đó khởi động lại Orca để môi trường mới được chọn.",
       "envTokenRemovePosix": "Tìm nơi `{{varName}}` được xuất (thường là `~/.zshrc`, `~/.zshenv`, `~/.bashrc`, `~/.profile` hoặc trình quản lý bí mật của shell của bạn), xóa nó, sau đó khởi động lại Orca để chọn môi trường mới.",
-      "envTokenActive": "`{{varName}}` được đặt trong môi trường của bạn, vì vậy `gh` đang sử dụng token đó thay vì thông tin đăng nhập bằng khóa của bạn. `gh auth Refresh` không thể sửa đổi token do env cung cấp - đó là lý do tại sao việc chạy nó không giúp ích gì.",
-      "envTokenInherited": "Orca kế thừa `{{varName}}` từ shell của bạn và `gh` đang sử dụng token đó. `gh auth làm mới` không áp dụng cho token do env cung cấp.",
+      "envTokenActive": "`{{varName}}` được đặt trong môi trường của bạn, vì vậy `gh` đang sử dụng token đó thay vì thông tin đăng nhập bằng khóa của bạn. `gh auth refresh` không thể sửa đổi token do env cung cấp - đó là lý do tại sao việc chạy nó không giúp ích gì.",
+      "envTokenInherited": "Orca kế thừa `{{varName}}` từ shell của bạn và `gh` đang sử dụng token đó. `gh auth refresh` không áp dụng cho token do env cung cấp.",
       "envTokenInheritedDetailWindows": "Bỏ đặt `{{varName}}` trong shell khởi chạy Orca (hoặc trong các biến môi trường người dùng của bạn), sau đó khởi động lại Orca.",
       "envTokenInheritedDetailPosix": "Bỏ đặt `{{varName}}` trong shell khởi chạy Orca (hoặc trong tệp shell RC của bạn), sau đó khởi động lại Orca.",
       "signedOut": "Bạn chưa đăng nhập vào GitHub qua `gh`.",
@@ -25949,7 +25949,7 @@
       "accessDeniedDetail": "token của bạn có phạm vi bắt buộc nhưng GitHub vẫn từ chối quyền truy cập. Nếu dự án nằm trong một tổ chức có SAML SSO, thì bạn phải ủy quyền token này cho tổ chức đó trong phần Cài đặt → Cài đặt dành cho nhà phát triển → token truy cập cá nhân → Định cấu hình SSO."
     },
     "picker": {
-      "pasteUnparseable": "Cần có URL hoặc chủ sở hữu/số dự án",
+      "pasteUnparseable": "Cần URL dự án hoặc owner/number",
       "ownerLoadFailed": "Không thể tải dự án từ {{owner}}.",
       "organizationsLoadFailed": "Một số tổ chức không tải ({{failureCount}}).",
       "organizations": "Tổ chức",
@@ -25969,7 +25969,7 @@
       "issueNotFound": "Không tìm thấy vấn đề.",
       "inputRequired": "Yêu cầu đầu vào.",
       "inputTooLarge": "Tham chiếu dự án quá lớn để giải quyết.",
-      "inputUnparseable": "Không thể phân tích dữ liệu đầu vào. Cần có URL dự án GitHub hoặc `chủ sở hữu/số`.",
+      "inputUnparseable": "Không thể phân tích dữ liệu đầu vào. Cần URL dự án GitHub hoặc `owner/number`.",
       "invalidSlug": "Không hợp lệ {{field}}: \"{{value}}\" không phải là sên GitHub hợp lệ.",
       "invalidPositiveInteger": "Không hợp lệ {{field}}: phải là số nguyên dương.",
       "invalidOwnerType": "Chủ sở hữu Loại không hợp lệ.",
@@ -27059,14 +27059,14 @@
     "remoteServerPairingErrors": {
       "invalidPairingCode": "Mã ghép nối không hợp lệ. Cần có orca://pair?... URL hoặc tải trọng ghép nối trần.",
       "selfPairingCode": "Mã ghép nối này là dành cho chính con Orca này. Thay vào đó, hãy tạo mã trên máy tính khác.",
-      "managedDeployment": "Orca chạy máy chủ này trên máy chủ SSH cho bạn; việc ghép nối của nó không thể được thay thế hoặc loại bỏ ở đây. Để ngừng hoạt động nó, hãy chạy `orca môi trường dừng --environment <name> --yes` hoặc sử dụng Cài đặt > Orca trên máy chủ SSH của bạn; đối với máy chủ đã biến mất, hãy chạy `orca môi trường quên --environment <name> --yes`.",
-      "wslHostDeployment": "Orca chạy máy chủ này trong bản phân phối WSL cho bạn; việc ghép nối của nó không thể được thay thế hoặc loại bỏ ở đây. Xóa máy chủ WSL trong Orca hoặc chạy `orca môi trường quên --environment <name> --yes` để xóa nó mà không cần liên hệ với bản phân phối của nó.",
+      "managedDeployment": "Orca chạy máy chủ này trên máy chủ SSH cho bạn; việc ghép nối của nó không thể được thay thế hoặc loại bỏ ở đây. Để ngừng hoạt động nó, hãy chạy `orca environment stop --environment <name> --yes` hoặc sử dụng Cài đặt > Orca trên máy chủ SSH của bạn; đối với máy chủ đã biến mất, hãy chạy `orca environment forget --environment <name> --yes`.",
+      "wslHostDeployment": "Orca chạy máy chủ này trong bản phân phối WSL cho bạn; việc ghép nối của nó không thể được thay thế hoặc loại bỏ ở đây. Xóa máy chủ WSL trong Orca hoặc chạy `orca environment forget --environment <name> --yes` để xóa nó mà không cần liên hệ với bản phân phối của nó.",
       "sshAccessChangePending": "Thay đổi quyền truy cập SSH của máy chủ này chưa hoàn tất. Hãy thử lại hoặc hủy nó trong Cài đặt > Máy chủ Orca từ xa > Truy cập SSH cho các máy chủ được ghép nối trước khi thay thế ghép nối hoặc xóa nó.",
       "sshAccessLinked": "Hủy liên kết quyền truy cập SSH của máy chủ này trong Cài đặt > Máy chủ Orca từ xa > Quyền truy cập SSH đối với các máy chủ được ghép nối trước khi thay thế ghép nối hoặc xóa nó.",
       "alreadyPairedCloudWorkspace": "Máy chủ này đã được ghép nối là \"{{name}}\". Nó thuộc về một không gian làm việc trên đám mây và sẽ ghép nối lại khi nó tiếp tục hoạt động.",
       "alreadyPairedCloudIdentity": "Máy chủ này đã được ghép nối là \"{{name}}\". Máy chủ của không gian làm việc trên đám mây sử dụng lại danh tính của máy chủ đó nên không được lưu.",
       "alreadyPairedWslHost": "Máy chủ này đã được ghép nối là \"{{name}}\". Orca quản lý nó như một máy chủ WSL, vì vậy việc ghép nối nó không thể được thay thế ở đây.",
-      "alreadyPairedManagedDeployment": "Máy chủ này đã được ghép nối là \"{{name}}\". Orca chạy máy chủ này trên máy chủ SSH cho bạn; việc ghép nối của nó không thể được thay thế hoặc loại bỏ ở đây. Để ngừng hoạt động nó, hãy chạy `orca môi trường dừng --environment <name> --yes` hoặc sử dụng Cài đặt > Orca trên máy chủ SSH của bạn; đối với máy chủ đã biến mất, hãy chạy `orca môi trường quên --environment <name> --yes`.",
+      "alreadyPairedManagedDeployment": "Máy chủ này đã được ghép nối là \"{{name}}\". Orca chạy máy chủ này trên máy chủ SSH cho bạn; việc ghép nối của nó không thể được thay thế hoặc loại bỏ ở đây. Để ngừng hoạt động nó, hãy chạy `orca environment stop --environment <name> --yes` hoặc sử dụng Cài đặt > Orca trên máy chủ SSH của bạn; đối với máy chủ đã biến mất, hãy chạy `orca environment forget --environment <name> --yes`.",
       "alreadyPairedSshAccessChangePending": "Máy chủ này đã được ghép nối là \"{{name}}\". Thay đổi quyền truy cập SSH của máy chủ này chưa hoàn tất. Hãy thử lại hoặc hủy nó trong Cài đặt > Máy chủ Orca từ xa > Truy cập SSH cho các máy chủ được ghép nối trước khi thay thế ghép nối hoặc xóa nó.",
       "alreadyPairedSshAccessLinked": "Máy chủ này đã được ghép nối là \"{{name}}\". Hủy liên kết quyền truy cập SSH của máy chủ này trong Cài đặt > Máy chủ Orca từ xa > Quyền truy cập SSH đối với các máy chủ được ghép nối trước khi thay thế ghép nối hoặc xóa nó.",
       "alreadyPairedAddAgain": "Máy chủ này đã được ghép nối là \"{{name}}\". Để cập nhật kết nối của nó, hãy thêm lại nó trong Cài đặt > Máy chủ Orca từ xa.",
