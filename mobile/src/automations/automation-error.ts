@@ -23,6 +23,18 @@ export function automationHostOutdated(message: string | null, t: Translate): bo
   return message !== null && message === automationHostUnavailableMessage(t)
 }
 
+/** The project's host is too old to check which agents it can run. */
+export function automationAgentVerificationOutdated(message: string | null, t: Translate): boolean {
+  return message !== null && message === automationAgentVerificationUnavailableMessage(t)
+}
+
+function automationAgentVerificationUnavailableMessage(t: Translate): string {
+  return t(
+    'automations.mobile.agentVerificationUnavailable',
+    'This host cannot verify agents for this project. Update the host and try again.'
+  )
+}
+
 function automationHostUnavailableMessage(t: Translate): string {
   return t(
     'automations.mobile.hostUnavailable',
@@ -91,10 +103,7 @@ export function automationErrorMessage(error: unknown, t: Translate): string {
   if (
     message === 'This host cannot verify agents for this project. Update the host and try again.'
   ) {
-    return t(
-      'automations.mobile.agentVerificationUnavailable',
-      'This host cannot verify agents for this project. Update the host and try again.'
-    )
+    return automationAgentVerificationUnavailableMessage(t)
   }
   if (/forbidden|method_not_found/.test(message)) {
     return automationHostUnavailableMessage(t)
