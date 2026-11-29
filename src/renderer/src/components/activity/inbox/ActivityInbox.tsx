@@ -36,7 +36,7 @@ import {
 import { activityInboxKind, isActivityInboxToDo } from './activity-inbox'
 import { botOfWorkspace, isBotWorkspaceId } from './activity-inbox-bot-workspace'
 import { activityThreadStatusId } from '../threads/activity-thread-presentation'
-import { withOpenedEntry } from './activity-inbox-opened'
+import { followOpenedRowFocus, withOpenedEntry, type OpenedInboxRow } from './activity-inbox-opened'
 import {
   ActivityInboxBotItemsReader,
   isNewToYou,
@@ -118,16 +118,10 @@ export default function ActivityInbox({
   const bots = botsEnabled ? allBots : NO_BOTS
   const sources = useActivityInboxBotSources()
   const seenVersion = useSyncExternalStore(subscribeBotItemsSeen, readBotItemsSeenVersion)
-  // The row you last opened from this list; kept listed and highlighted until you open another or leave.
-  const [opened, setOpened] = useState<ActivityInboxEntry | null>(null)
   const [popoverItem, setPopoverItem] = useState<{
     key: string
     worktreeId: string | null
   } | null>(null)
-  const [openedOutcomes, setOpenedOutcomes] = useState<ReadonlyMap<string, AgentEntry>>(
-    () => new Map()
-  )
-  const openedKey = opened?.key ?? null
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   // Clear popover state when navigating to a different workspace so switching back never reopens a stale popover.
   if (popoverItem && popoverItem.worktreeId !== activeWorktreeId) {
@@ -140,6 +134,16 @@ export default function ActivityInbox({
       ? getFocusedAgentPaneKeyForWorktree(s, s.activeWorktreeId)
       : null
   )
+  // The row you last opened from this list; kept listed and highlighted until you open another, leave
+  // Activity, or (an agent row) move on from its pane. Followed during render, not in an effect, so a row you
+  // switched away from never paints for a frame after it should have gone.
+  const [openedRow, setOpenedRow] = useState<OpenedInboxRow | null>(null)
+  const followedRow = followOpenedRowFocus(openedRow, focusedPaneKey)
+  if (followedRow !== openedRow) {
+    setOpenedRow(followedRow)
+  }
+  const opened = followedRow?.entry ?? null
+  const openedKey = opened?.key ?? null
   const [itemsByBot, setItemsByBot] = useState<ReadonlyMap<string, BotItemsNeedingYou>>(
     () => new Map()
   )
@@ -225,11 +229,7 @@ export default function ActivityInbox({
         }
         const botOfThread = (thread: AgentPaneThread): Bot | null =>
           botOfWorkspace(useAppStore.getState(), bots, thread.worktree)
-        let retained = all
-        for (const outcome of openedOutcomes.values()) {
-          retained = withOpenedEntry(retained, outcome, allThreads, botOfThread)
-        }
-        return withOpenedEntry(retained, opened, allThreads, botOfThread).sort(
+        return withOpenedEntry(all, opened, allThreads, botOfThread).sort(
           (a, b) => b.at - a.at
         )
       }),
@@ -241,7 +241,6 @@ export default function ActivityInbox({
       sources.requests,
       bots,
       opened,
-      openedOutcomes,
       openedKey,
       allThreads
     ]
@@ -269,14 +268,11 @@ export default function ActivityInbox({
   // listed Needs you item of that bot is seen, advance the host's mark up to the newest shown event.
   const openEntry = useCallback(
     (entry: ActivityInboxEntry) => {
-      setOpened(entry)
+      setOpenedRow({ entry, focusLanded: false })
       if (entry.kind !== 'item') {
         setPopoverItem(null)
       }
       if (entry.kind === 'agent') {
-        if (activityInboxKind(entry.thread) === 'outcome') {
-          setOpenedOutcomes((previous) => new Map(previous).set(entry.key, entry))
-        }
         markThreadRead(entry.thread)
       } else if (entry.kind === 'item' && !entry.gone && !entry.todo) {
         noteBotItemSeen(entry.bot, entry.item.uid, othersLastOf(entry.item))
