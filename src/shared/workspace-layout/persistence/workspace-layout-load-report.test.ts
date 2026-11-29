@@ -89,6 +89,8 @@ describe('sameJson / sameJsonExcluding vs stableJson invariant', () => {
       { tabs: [{ a: 1, b: 2, id: 't1', extra: undefined }], id: 'w1', panes: { p1: 'changed' } },
       { id: 'w1', tabs: [{ id: 't1', a: 1, b: 2 }], ephemeral: 123, panes: undefined },
       { id: 'w1', tabs: [{ id: 't1', a: 1, b: 999 }], panes: { p1: 'live' } },
+      { id: 'w1', tabs: [{ id: 't1', panes: 1, ephemeral: 'a' }], panes: 'ignored-1' },
+      { id: 'w1', tabs: [{ id: 't1', panes: 2, ephemeral: 'a' }], panes: 'ignored-2' },
       { id: 'w2', tabs: [{ id: 't1', a: 1, b: 2 }], panes: { p1: 'live' } },
       withOwnProto({ id: 'w1', panes: 1 }, 'p'),
       withOwnProto({ id: 'w1', panes: 2 }, 'p'),
