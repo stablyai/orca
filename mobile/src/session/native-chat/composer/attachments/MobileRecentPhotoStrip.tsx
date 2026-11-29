@@ -1,9 +1,9 @@
 import { FlatList, Image, Pressable, Text, View } from 'react-native'
-import { Camera, Check, ImagePlus, type LucideIcon } from 'lucide-react-native'
+import { Check, ImagePlus, type LucideIcon } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { colors, feedback, radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
+import { feedback, radii, spacing, typography } from '../../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import type {
   RecentPhotoAccess,
   RecentPhotoLibrary
@@ -11,16 +11,15 @@ import type {
 
 const TILE_SIZE = 76
 
-type StripItem = { kind: 'camera' } | { kind: 'photo'; id: string } | { kind: 'manage' }
+type StripItem = { kind: 'photo'; id: string } | { kind: 'manage' }
 
-/** Camera first, then the newest photos; a tap toggles a photo in or out of the selection. */
+/** The newest photos, then Choose photos under limited access; a tap toggles a photo in or out of the selection. */
 export function MobileRecentPhotoStrip({
   library,
   access,
   ids,
   selected,
   selectionFull,
-  onCamera,
   onTogglePhoto,
   onManage
 }: {
@@ -29,13 +28,12 @@ export function MobileRecentPhotoStrip({
   ids: readonly string[]
   selected: ReadonlySet<string>
   selectionFull: boolean
-  onCamera: (() => void) | undefined
   onTogglePhoto: (id: string) => void
   onManage: () => void
 }): React.JSX.Element | null {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const items = stripItems(onCamera !== undefined, library !== null ? access : 'denied', ids)
+  const items = stripItems(library !== null ? access : 'denied', ids)
   if (items.length === 0) {
     return null
   }
@@ -49,15 +47,6 @@ export function MobileRecentPhotoStrip({
       initialNumToRender={6}
       windowSize={3}
       renderItem={({ item }) => {
-        if (item.kind === 'camera') {
-          return (
-            <ActionTile
-              icon={Camera}
-              label={t('session.nativeChatAddContext.camera', 'Camera')}
-              onPress={onCamera}
-            />
-          )
-        }
         if (item.kind === 'manage') {
           return (
             <ActionTile
@@ -81,15 +70,10 @@ export function MobileRecentPhotoStrip({
   )
 }
 
-function stripItems(
-  camera: boolean,
-  access: RecentPhotoAccess | null,
-  ids: readonly string[]
-): StripItem[] {
+function stripItems(access: RecentPhotoAccess | null, ids: readonly string[]): StripItem[] {
   const photos: StripItem[] = access === 'denied' ? [] : ids.map((id) => ({ kind: 'photo', id }))
-  const leading: StripItem[] = camera ? [{ kind: 'camera' }] : []
   const trailing: StripItem[] = access === 'limited' ? [{ kind: 'manage' }] : []
-  return [...leading, ...photos, ...trailing]
+  return [...photos, ...trailing]
 }
 
 function ActionTile({
@@ -101,7 +85,8 @@ function ActionTile({
   label: string
   onPress: (() => void) | undefined
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   return (
     <Pressable
       accessibilityRole="button"
@@ -130,7 +115,8 @@ function PhotoTile({
   disabled: boolean
   onPress: () => void
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   return (
     <Pressable
@@ -153,7 +139,7 @@ function PhotoTile({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   strip: {
     paddingBottom: spacing.md,
     gap: spacing.sm

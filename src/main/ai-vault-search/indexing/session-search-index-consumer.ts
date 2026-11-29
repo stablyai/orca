@@ -1,5 +1,6 @@
 import { isCursorAcpSessionRow } from '../../../shared/ai-vault/session-display/cursor-acp-session-path'
 import { inSessionParseFileLane } from '../../ai-vault/parse-cache/session-parse-file-lane'
+import { isTextTaskRequestSession } from '../../ai-vault/parsing/text-task-request-sessions'
 import { requestWholeTranscriptRead } from '../../ai-vault/transcripts/session-transcript-reader'
 import { traceSessionSearch } from '../session-search-trace'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
@@ -24,7 +25,6 @@ export const SELF_CONTAINED_TRANSCRIPT_AGENTS = {
   qoder: true,
   codebuddy: true,
   codex: false, // session_index.jsonl can override titles.
-  gemini: true,
   copilot: true,
   cursor: false, // Sibling chat metadata enriches the transcript.
   antigravity: false, // Workspace history enriches the transcript separately.
@@ -181,7 +181,8 @@ class SessionSearchReadConsumer implements TranscriptReadConsumer {
     let committed = false
     try {
       // Incomplete streams cannot advance the index cursor.
-      committed = !this.failed && !outcome.incomplete && this.write.commit(outcome)
+      committed =
+        !this.failed && !outcome.incomplete && this.write.commit(withoutTextTaskSession(outcome))
     } catch (error) {
       this.store.reportWriteFailure(error)
     } finally {
@@ -194,6 +195,13 @@ class SessionSearchReadConsumer implements TranscriptReadConsumer {
     // Stamp and count repeated read failures so unchanged unreadable files can be held out.
     this.store.setFileState(candidate.file.path, 'failed', candidate.file.mtimeMs)
   }
+}
+
+/** One-shot text task runs stay out of search as they stay out of the list; a rejected session drops its rows. */
+function withoutTextTaskSession(outcome: TranscriptReadOutcome): TranscriptReadOutcome {
+  return outcome.session && isTextTaskRequestSession(outcome.session)
+    ? { ...outcome, session: null }
+    : outcome
 }
 
 export function registerSessionSearchIndexConsumer(store: SessionSearchIndexStore): () => void {

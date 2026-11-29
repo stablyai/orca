@@ -1,7 +1,5 @@
 import { useMemo, type ReactNode } from 'react'
-import { ActivityIndicator, Text, View } from 'react-native'
-import { colors } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { View } from 'react-native'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import {
   BottomDrawer,
@@ -20,12 +18,14 @@ import {
   type WorkspaceViewOptionKey,
   type WorkspaceViewSection
 } from '../../../../src/shared/workspace-view/workspace-view-options'
-import { getHostContextLabel } from '../../../../src/shared/worktree/row-display/host-context-labels'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { resolveWorktreeHostId } from '../../worktree/row-presentation/worktree-host-context-labels'
+import {
+  getTranslatedHostContextLabel,
+  resolveWorktreeHostId
+} from '../../worktree/row-presentation/worktree-host-context-labels'
 import { withServerHosts } from '../../worktree/execution-hosts/server-workspaces'
-import { hostScreenStyles as styles } from '../host-screen-styles'
+import { hostScreenStylesSheet as stylesSheet } from '../host-screen-styles'
 import type { HostScreenController } from '../use-host-screen-controller'
 import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
 import { DrillRow } from './workspace-option-rows'
@@ -34,10 +34,11 @@ import {
   type WorkspaceOptionHost,
   type WorkspaceOptionProps
 } from './workspace-option-controls'
+import { useThemedStyles } from '../../theme/themed-styles'
 
 function workspaceOptionLabels(t: Translate): Record<WorkspaceViewOptionKey, string> {
   return {
-    hosts: t('hostScreen.workspaceOptionsSheet.hosts', 'Hosts'),
+    hosts: t('hostScreen.workspaceOptionsSheet.computers', 'Computers'),
     projects: t('hostScreen.workspaceOptionsSheet.projects', 'Projects'),
     groupBy: t('hostScreen.workspaceOptionsSheet.groupBy', 'Group by'),
     sortBy: t('hostScreen.workspaceOptionsSheet.sortBy', 'Sort by'),
@@ -55,20 +56,20 @@ function workspaceOptionLabels(t: Translate): Record<WorkspaceViewOptionKey, str
       'Hide default branch'
     ),
     hideAutomationGeneratedWorkspaces: t(
-      'hostScreen.workspaceOptionsSheet.hideAutomationCreated',
-      'Hide automation-created'
+      'hostScreen.workspaceOptionsSheet.hideAutomationWorkspaces',
+      'Hide automation workspaces'
     ),
     hideCliCreatedWorkspaces: t(
-      'hostScreen.workspaceOptionsSheet.hideCliCreated',
-      'Hide CLI-created'
+      'hostScreen.workspaceOptionsSheet.hideCliWorkspaces',
+      'Hide CLI workspaces'
     ),
     hideWorkspacesFromOtherDevices: t(
-      'hostScreen.workspaceOptionsSheet.hideOtherClientWorkspaces',
-      'Hide other-client workspaces'
+      'hostScreen.workspaceOptionsSheet.hideOtherDevicesWorkspaces',
+      'Hide other devices’ workspaces'
     ),
     hideDetachedHeadWorkspaces: t(
-      'hostScreen.workspaceOptionsSheet.hideDetachedHead',
-      'Hide detached HEAD'
+      'hostScreen.workspaceOptionsSheet.hideNoBranch',
+      'Hide workspaces with no branch'
     )
   }
 }
@@ -95,20 +96,14 @@ function useWorkspaceOptionHosts(controller: HostScreenController): WorkspaceOpt
       state.serverWorkspaces.hosts,
       (host) => host.label
     )
-    return [...ids].map((id) => {
-      let label = getHostContextLabel(id, { hostLabelById, hostPlatform: state.hostPlatform })
-      if (!hostLabelById.get(id)?.trim() && parseExecutionHostId(id)?.kind === 'local') {
-        label =
-          state.hostPlatform === 'darwin'
-            ? t('hostScreen.workspaceOptionsSheet.localMac', 'Local Mac')
-            : state.hostPlatform === 'win32'
-              ? t('hostScreen.workspaceOptionsSheet.localWindows', 'Local Windows')
-              : state.hostPlatform === 'linux'
-                ? t('hostScreen.workspaceOptionsSheet.localLinux', 'Local Linux')
-                : t('hostScreen.workspaceOptionsSheet.thisComputer', 'This computer')
-      }
-      return { id, label }
-    })
+    return [...ids].map((id) => ({
+      id,
+      label: getTranslatedHostContextLabel(
+        id,
+        { hostLabelById, hostPlatform: state.hostPlatform },
+        t
+      )
+    }))
   }, [
     displayWorktrees,
     state.repoHostIdByRepoId,
@@ -138,23 +133,15 @@ export function WorkspaceOptionsSheet({ controller }: { controller: HostScreenCo
   )
 }
 
-function WorkspaceOptionsPending({ settings }: Pick<HostScreenController, 'settings'>) {
-  const t = useMobileTranslation()
-  useMobileColorScheme()
+// While the computer hasn't taken a change, the header says so in one word.
+function pendingViewLine(settings: HostScreenController['settings'], t: Translate): string | null {
   const { pending, stale } = settings.pendingViewChanges
   if (!pending.some((change) => change.kind === 'view')) {
     return null
   }
-  return (
-    <View style={styles.optionPending} accessibilityLiveRegion="polite">
-      <ActivityIndicator size="small" color={colors.textMuted} />
-      <Text style={styles.filterModalSubtitle}>
-        {stale
-          ? t('hostScreen.workspaceOptionsSheet.waitingForDesktop', 'Still waiting for the host')
-          : t('hostScreen.workspaceOptionsSheet.savingToDesktop', 'Saving to the host')}
-      </Text>
-    </View>
-  )
+  return stale
+    ? t('hostScreen.workspaceOptionsSheet.stillSaving', 'Still saving…')
+    : t('hostScreen.workspaceOptionsSheet.saving', 'Saving…')
 }
 
 // Its own component so the host list is built only while the sheet is open.
@@ -167,12 +154,13 @@ function WorkspaceOptionsContent({
   pager: OptionPagerControls<WorkspaceViewOptionKey>
   onDone: () => void
 }) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  useMobileColorScheme()
   const { settings, state } = controller
   const hosts = useWorkspaceOptionHosts(controller)
   const optionLabels = workspaceOptionLabels(t)
   const sectionLabels = workspaceSectionLabels(t)
+  const pendingLine = pendingViewLine(settings, t)
   const sections = getShownWorkspaceViewSections({
     groupBy: state.view.groupBy,
     hideSleepingWorkspaces: state.view.filters.hideSleepingWorkspaces,
@@ -222,10 +210,7 @@ function WorkspaceOptionsContent({
     <>
       <SheetHeader
         title={title}
-        subtitle={t(
-          'hostScreen.workspaceOptionsSheet.syncedAcrossDevices',
-          'Synced across your devices'
-        )}
+        subtitle={pendingLine ?? undefined}
         leading={{
           label: t('hostScreen.workspaceOptionsSheet.reset', 'Reset'),
           onPress: settings.clearFilters,
@@ -233,7 +218,6 @@ function WorkspaceOptionsContent({
         }}
         trailing={done}
       />
-      <WorkspaceOptionsPending settings={settings} />
 
       {sections.map(({ section, options }, index) => {
         const sectionLabel = sectionLabels[section]

@@ -1,4 +1,11 @@
-const { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } = require('node:fs')
+const {
+  chmodSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} = require('node:fs')
 const { execFileSync } = require('node:child_process')
 const { join, resolve } = require('node:path')
 const {
@@ -25,6 +32,7 @@ const {
   createPackagedRuntimeNodeModuleResources,
   normalizeElectronArchitecture,
   prunePackagedRuntimeNodeModules,
+  prunePackagedUnusedSharedFiles,
   readPackage,
   verifyPackagedMainRuntimeDeps
 } = require('./packaged-runtime-node-modules.cjs')
@@ -82,6 +90,13 @@ const {
 } = require('./scripts/runtime-verification/skills-cli/verify-skills-cli-runtime.cjs')
 const { assertNotDarkBuild } = require('./dark-build-switches.cjs')
 const {
+  applyWindowsInstallerArchiveFilter,
+  getWindowsInstallerArtifactName,
+  getWindowsUpdateChannelPublishOptions
+} = require('./windows-package-architecture.cjs')
+
+applyWindowsInstallerArchiveFilter()
+const {
   verifyStaticAppImagePackage
 } = require('./scripts/desktop-distribution/appimage/static-appimage-package-contract.cjs')
 const {
@@ -95,6 +110,9 @@ const {
 const {
   buildMacShipItScheduling
 } = require('./scripts/desktop-distribution/macos/macos-shipit-scheduling.cjs')
+const {
+  packageWindowsWerHelper
+} = require('./scripts/desktop-distribution/windows/package-windows-wer-helper.cjs')
 
 const {
   buildMacNativeAddon
@@ -296,8 +314,11 @@ module.exports = {
     '!cloud{,/**/*}',
     // Release archives and other build staging are not runtime resources.
     '!.build{,/**/*}',
-    // Worktree-local Vite dependency caches are development inputs.
-    '!.cache/vite{,.lock}{,/**/*}',
+    // Worktree-local build, typecheck, test, and lint caches are development inputs.
+    '!.cache{,/**/*}',
+    '!.tmp{,/**/*}',
+    '!.anti-slop-plugin{,/**/*}',
+    '!.mcp.json',
     '!docs{,/**/*}',
     '!mobile{,/**/*}',
     '!native{,/**/*}',
@@ -325,8 +346,10 @@ module.exports = {
     '!out/renderer/.vite{,/**/*}',
     // The installed browser serves its allowlisted assets from the unpacked renderer.
     '!out/web{,/**/*}',
-    // Local dev Electron.app caches (~270MB/branch) must not enter packaged builds.
+    // Local dev Electron.app caches (~270MB/branch) and dev-only native/fixture outputs must not enter packaged builds.
     '!out/electron-dev{,/**/*}',
+    '!out/native{,/**/*}',
+    '!out/packages{,/**/*}',
     // extraResources already ships relay; duplicating it in asar added 14MB and let script-heuristic quarantine gut the whole archive (#20966/#20972).
     '!out/relay{,/**/*}',
     '!electron.vite.config.{js,ts,mjs,cjs}',
@@ -343,7 +366,15 @@ module.exports = {
     // afterPack copies the target's speech engine to resources/node_modules; asar would duplicate it and ship other variants.
     '!node_modules/{transcribe-cpp,@transcribe-cpp,koffi,@koromix}{,/**/*}',
     // CLI shim belongs beside resources/bin/orca.exe; unpacking source creates a second .cmd without its executable (#7351).
-    '!resources/win32{,/**/*}'
+    '!resources/win32{,/**/*}',
+    // Linux packaging scripts and ripgrep licenses ship via linux/deb/rpm/extraResources, not app.asar.
+    '!resources/linux{,/**/*}',
+    '!resources/licenses/ripgrep{,/**/*}',
+    // Renderer-only assets bundled into out/renderer/assets by Vite (?url) and icon source scripts.
+    '!resources/{gremlin,opencode,claude}.webp',
+    '!resources/ghostty.svg',
+    '!resources/openclaude-logo.png',
+    '!resources/icon-source{,/**/*}'
   ],
   // Node-mode CLI/daemon/foreign SQLite reader/serve entries cannot read asar; unpack their shared/main dependencies too.
   // Keep out/package.json’s CommonJS boundary and remote CLI WebSocket/E2EE deps. Electron-only workers may stay packed.
@@ -362,7 +393,6 @@ module.exports = {
     'out/main/copilot/**',
     'out/main/cursor/**',
     'out/main/droid/**',
-    'out/main/gemini/**',
     'out/main/gitlab/projects/project-ref-parser.js',
     'out/main/grok/**',
     'out/main/hermes/**',
@@ -383,6 +413,7 @@ module.exports = {
     'out/main/startup/network-compatibility/http1-compatibility-marker.js',
     // `orca agent hooks` gives main hook code an app environment in the CLI process.
     'out/main/backend/node-service-environment.js',
+    'out/main/mcp-servers/agent-files/mcp-connect-bridge.js',
     'out/main/daemon-entry.js',
     'out/main/session-scanner-service-entry.js',
     'out/main/wsl-transcript-fs-process-entry.js',
@@ -403,11 +434,7 @@ module.exports = {
     'out/main/chunks/**',
     'out/renderer/**',
     'out/mobile-web/**',
-    'resources/**',
-    'node_modules/ws/**',
-    'node_modules/tweetnacl/**',
-    'node_modules/zod/**',
-    'node_modules/yaml/**'
+    'resources/**'
   ],
   artifactBuildCompleted: ({ file, arch }) => {
     if (file.endsWith('.AppImage')) {
@@ -448,6 +475,9 @@ module.exports = {
     )
   },
   afterPack: async (context) => {
+    if (context.electronPlatformName === 'win32') {
+      packageWindowsWerHelper(context.appOutDir, context.packager.appInfo.productFilename)
+    }
     const resourcesDir =
       context.electronPlatformName === 'darwin'
         ? join(
@@ -512,6 +542,20 @@ module.exports = {
       normalizeElectronArchitecture(context.arch)
     )
     prunePackagedRuntimeNodeModules(resourcesDir, context.electronPlatformName, context.arch)
+    prunePackagedUnusedSharedFiles(resourcesDir)
+    // Platform-specific app icons: macOS uses -mac variants; Windows/Linux use the standard tile.
+    if (context.electronPlatformName === 'darwin') {
+      rmSync(
+        join(resourcesDir, 'app.asar.unpacked', 'resources', 'app-icons/orca-watercolor.png'),
+        {
+          force: true
+        }
+      )
+    } else {
+      for (const macIcon of ['app-icons/orca-watercolor-mac.png', 'icon-dev-mac.png']) {
+        rmSync(join(resourcesDir, 'app.asar.unpacked', 'resources', macIcon), { force: true })
+      }
+    }
     assertNoWindowsExecutablesInRuntimeNodeModules(resourcesDir, context.electronPlatformName)
     // Gate native glibc floor after pruning foreign CPU variants; GLIBC_2.34 once broke Ubuntu 20.04 startup (#9902).
     let appImageNodeRuntime = null
@@ -611,6 +655,11 @@ module.exports = {
         context.packager
       )
       await signMacStandaloneHelper(
+        join(resourcesDir, '..', 'MacOS', 'orca-socket-owner'),
+        'orca-socket-owner',
+        context.packager
+      )
+      await signMacStandaloneHelper(
         finalizePackagedProviderExec(resourcesDir, 'darwin'),
         'orca-provider-exec',
         context.packager
@@ -661,7 +710,7 @@ module.exports = {
     ]
   },
   nsis: {
-    artifactName: 'orca-windows-setup.${ext}',
+    artifactName: getWindowsInstallerArtifactName(),
     shortcutName: '${productName}',
     uninstallDisplayName: '${productName}',
     createDesktopShortcut: 'always',
@@ -739,6 +788,10 @@ module.exports = {
         from: 'native/process-footprint-macos/.build/release/orca-process-footprint',
         to: 'MacOS/orca-process-footprint'
       },
+      {
+        from: 'native/socket-owner-macos/.build/release/orca-socket-owner',
+        to: 'MacOS/orca-socket-owner'
+      },
       // Nested executables belong in Contents/MacOS, where afterPack signs them before the app.
       {
         from: 'native/provider-exec/.build/darwin-${arch}/orca-provider-exec',
@@ -760,7 +813,9 @@ module.exports = {
   // silently downgrading to ad-hoc artifacts that look shippable in CI logs.
   forceCodeSigning: isMacRelease,
   dmg: {
-    artifactName: 'orca-macos-${arch}.${ext}'
+    artifactName: 'orca-macos-${arch}.${ext}',
+    // LZFSE (macOS 10.11+, app requires 13.4+) is smaller and faster to mount than UDZO.
+    format: 'ULFO'
   },
   linux: {
     // shared-mime-info already maps md/markdown: advertise handler only, leaving mimeapps.list defaults intact.
@@ -774,7 +829,11 @@ module.exports = {
       entry: {
         // Why: Electron reports WM_CLASS=orca for the visible Linux window;
         // GNOME docks need an exact match to group it with orca-ide.desktop.
-        StartupWMClass: 'orca'
+        StartupWMClass: 'orca',
+        // Why: without GenericName/Keywords, searches like "coding" or "agent" miss Orca,
+        // and the bare name collides with the GNOME screen reader.
+        GenericName: 'IDE',
+        Keywords: 'IDE;agent;agents;AI;coding;terminal;git;worktree;'
       }
     },
     extraResources: [
@@ -805,7 +864,7 @@ module.exports = {
     // Keep local artifacts aligned with the release pipeline.
     target: ['AppImage', 'deb', 'rpm'],
     maintainer: 'stablyai',
-    category: 'Utility'
+    category: 'Development;IDE'
   },
   appImage: {
     artifactName: isLinuxArm64Release ? 'orca-linux-arm64.${ext}' : 'orca-linux.${ext}'
@@ -858,7 +917,8 @@ module.exports = {
     owner: 'stablyai',
     repo: devChannelRepo ?? 'orca',
     // Keep main-repo releases draft until release-cut verifies all assets; early --publish always would expose missing Windows installers.
-    releaseType: devChannelRepo ? 'prerelease' : 'draft'
+    releaseType: devChannelRepo ? 'prerelease' : 'draft',
+    ...getWindowsUpdateChannelPublishOptions()
   }
 }
 

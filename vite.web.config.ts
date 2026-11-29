@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { createKatexWoff2OnlyPlugin } from './config/build-plugins/katex-woff2-only'
 import { createPdfjsViewerAssetsPlugin } from './config/build-plugins/pdfjs-viewer-assets'
 import { createViteCacheRetentionPlugin } from './config/build-plugins/vite-cache-retention'
 import {
@@ -20,6 +21,7 @@ export default defineConfig({
   plugins: [
     react(reactPluginOptions()),
     tailwindcss(),
+    createKatexWoff2OnlyPlugin(),
     createPdfjsViewerAssetsPlugin(),
     createViteCacheRetentionPlugin()
   ],

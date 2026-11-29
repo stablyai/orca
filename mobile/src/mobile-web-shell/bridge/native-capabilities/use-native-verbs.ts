@@ -21,17 +21,14 @@ import {
   a11yAnnounceResultSchema,
   clipboardWriteResultSchema,
   pdfViewResultSchema,
+  fileShareResultSchema,
+  type BridgeFileShareParams,
   type BridgeClipboardMime,
   type BridgeNativeVerb,
   type BridgePdfOpenParams
 } from './bridge-native-verbs'
 import { imageResultSchema, type BridgeImageRunParams } from './bridge-image-verbs'
-import {
-  BRIDGE_ADD_CONTEXT_VERB,
-  addContextResultSchema,
-  type BridgeAddContextOptions,
-  type BridgeAddContextResult
-} from './bridge-add-context-verbs'
+import { BRIDGE_RECENT_PHOTOS_VERB, recentPhotosResultSchema } from './bridge-recent-photos-verb'
 import {
   BRIDGE_SPEECH_VERB,
   speechCancelResultSchema,
@@ -67,6 +64,9 @@ export type NativeVerbs = {
   canOpenPdf: boolean
   openPdf: (params: BridgePdfOpenParams) => Promise<void>
   cancelPdf: () => Promise<void>
+  canShareFiles: boolean
+  shareFile: (params: BridgeFileShareParams) => Promise<void>
+  cancelFileShare: () => Promise<void>
   canActOnImages: boolean
   stageImage: (offset: number, base64: string) => Promise<void>
   runImageAction: (params: BridgeImageRunParams) => Promise<void>
@@ -81,9 +81,9 @@ export type NativeVerbs = {
   canAnnounce: boolean
   // True when the shell spoke it.
   announce: (message: string) => Promise<boolean>
-  // Older shells lack it; the page then draws Add context itself, without recent photos.
-  canOpenAddContext: boolean
-  openAddContext: (options: BridgeAddContextOptions) => Promise<BridgeAddContextResult>
+  // Older shells lack it; Add to message then offers no Recent photos row.
+  canPickRecentPhotos: boolean
+  pickRecentPhotos: () => Promise<{ items: BridgeMediaItem[] }>
 }
 
 // Expose stable reason codes, including local ungranted and frame refusals. Unknown newer-shell codes floor to unreported so caller switches remain exhaustive.
@@ -118,6 +118,7 @@ export const NATIVE_VERB_REASONS = [
   'native_audio_not_capturing',
   'native_pdf_no_viewer',
   'native_pdf_host_outdated',
+  'native_file_host_outdated',
   'native_image_permission_denied',
   'native_verb_not_a_verb',
   'bridge_cap_exceeded',
@@ -202,6 +203,13 @@ export function useNativeVerbs(): NativeVerbs {
       cancelPdf: async () => {
         await call('native.pdf.view', { action: 'cancel' }, pdfViewResultSchema)
       },
+      canShareFiles: has('native.file.share'),
+      shareFile: async (params) => {
+        await call('native.file.share', { action: 'open', ...params }, fileShareResultSchema)
+      },
+      cancelFileShare: async () => {
+        await call('native.file.share', { action: 'cancel' }, fileShareResultSchema)
+      },
       canActOnImages: has('native.image.act'),
       stageImage: async (offset, base64) => {
         await call('native.image.act', { action: 'stage', offset, base64 }, imageResultSchema)
@@ -222,8 +230,8 @@ export function useNativeVerbs(): NativeVerbs {
       canAnnounce: has('native.a11y.announce'),
       announce: async (message) =>
         (await call('native.a11y.announce', { message }, a11yAnnounceResultSchema)).announced,
-      canOpenAddContext: has(BRIDGE_ADD_CONTEXT_VERB),
-      openAddContext: (options) => call(BRIDGE_ADD_CONTEXT_VERB, options, addContextResultSchema)
+      canPickRecentPhotos: has(BRIDGE_RECENT_PHOTOS_VERB),
+      pickRecentPhotos: () => call(BRIDGE_RECENT_PHOTOS_VERB, {}, recentPhotosResultSchema)
     }
   }, [client])
 }

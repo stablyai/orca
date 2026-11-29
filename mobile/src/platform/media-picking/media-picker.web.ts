@@ -13,8 +13,11 @@ import {
 import {
   CameraPermissionError,
   MobileFileTooLargeError,
+  MobilePickedFileGoneError,
+  MobilePickedFilesBusyError,
   type MediaPicker,
   type MobileImageSource,
+  type StagedMobileFile,
   type PickedMobileFile,
   type PickedMobileImage
 } from './media-picker-contract'
@@ -115,24 +118,57 @@ async function* readPickedFiles(
   }
 }
 
-function addContextOpener(verbs: NativeVerbs): MediaPicker['openAddContext'] {
-  if (!verbs.canPickMedia || !verbs.canOpenAddContext) {
+function recentPhotosPicker(verbs: NativeVerbs): MediaPicker['pickRecentPhotos'] {
+  if (!verbs.canPickMedia || !verbs.canPickRecentPhotos) {
     return null
   }
-  return async (options) => {
-    const { choice, items } = await verbs.openAddContext(options)
-    if (choice !== 'recent') {
-      await releaseAllStagedMedia(verbs, items)
-      return { choice }
+  return async () => {
+    const { items } = await verbs.pickRecentPhotos()
+    if (items.length === 0) {
+      return null
     }
     return {
-      choice,
-      images: {
+      recentPhotos: {
         [Symbol.asyncIterator]: () => readPicked(verbs, items, 'library')
       },
       // Releasing a handle the reader already released is a normal false.
       release: () => void releaseAllStagedMedia(verbs, items)
     }
+  }
+}
+
+function goneWhenUnknown(error: unknown): never {
+  throw error instanceof NativeVerbError && error.reason === 'native_media_handle_unknown'
+    ? new MobilePickedFileGoneError()
+    : error
+}
+
+// Names are read before returning so the caller can show every row at once; any failure frees every handle.
+async function stagedFiles(verbs: NativeVerbs): Promise<readonly StagedMobileFile[]> {
+  const items = await pickFileItems(verbs).catch((error: unknown) => {
+    throw error instanceof NativeVerbError && error.reason === 'native_media_handle_cap'
+      ? new MobilePickedFilesBusyError()
+      : error
+  })
+  try {
+    const files: StagedMobileFile[] = []
+    for (const [index, item] of items.entries()) {
+      files.push({
+        name: await pickedFileName(verbs, item, index + 1),
+        byteLength: item.byteLength,
+        read: (offset, length) =>
+          verbs.readMedia(item.handle, offset, length).catch(goneWhenUnknown),
+        // Any read refreshes the shell's idle clock; one byte is the cheapest.
+        keepAlive: async () => {
+          await verbs.readMedia(item.handle, 0, 1).catch(goneWhenUnknown)
+        },
+        release: () => releaseStagedMedia(verbs, item.handle)
+      })
+    }
+    return files
+  } catch (error) {
+    await releaseAllStagedMedia(verbs, items)
+    throw error
   }
 }
 
@@ -162,7 +198,8 @@ export function useMediaPicker(): MediaPicker {
         }
       }),
       recentPhotos: null,
-      openAddContext: addContextOpener(verbs)
+      pickRecentPhotos: recentPhotosPicker(verbs),
+      ...(verbs.canPickMedia ? { pickStagedFiles: () => stagedFiles(verbs) } : {})
     }),
     [verbs]
   )

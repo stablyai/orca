@@ -10,12 +10,10 @@ import {
 } from '../../mobile-web-shell/bridge/native-capabilities/bridge-media-verbs'
 import type { BridgeNativeVerb } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
 import {
-  BRIDGE_ADD_CONTEXT_VERB,
-  addContextParamsSchema,
-  type BridgeAddContextChoice
-} from '../../mobile-web-shell/bridge/native-capabilities/bridge-add-context-verbs'
+  BRIDGE_RECENT_PHOTOS_VERB,
+  recentPhotosParamsSchema
+} from '../../mobile-web-shell/bridge/native-capabilities/bridge-recent-photos-verb'
 import { BridgeNativeVerbRefusedError } from '../../mobile-web-shell/host-bridge/bridge-host-errors'
-import '../../mobile-web-shell/native-capabilities/media-handle-registry'
 import type {
   MediaHandleRegistry,
   StagedMedia
@@ -24,7 +22,7 @@ import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES as MEDIA_STAGED_MAX_BYTES } from '../.
 import { MobileImageBase64Accumulator } from '../../files/attachments/mobile-image-base64-accumulator'
 import {
   renderRecentPhotos,
-  type AddContextPresenter,
+  type RecentPhotosPresenter,
   type RecentPhotoDevice
 } from './native-recent-photos'
 
@@ -59,7 +57,7 @@ export type NativeMediaDeps = {
   readonly launchFiles: (options: { multiple: boolean; limit: number }) => Promise<PickerResult>
   readonly launchCamera?: () => Promise<PickerResult>
   readonly recentPhotos?: RecentPhotoDevice
-  readonly presentAddContext?: AddContextPresenter
+  readonly presentRecentPhotos?: RecentPhotosPresenter
   readonly readClipboardImage: () => Promise<{
     readonly data: string
     readonly size?: { readonly width: number; readonly height: number }
@@ -249,23 +247,20 @@ export function createNativeMediaVerbServer(
   }
 
   // Capture the page generation before the sheet opens, so photos chosen for a replaced page are never minted.
-  async function serveAddContext(params: unknown): Promise<unknown> {
-    const options = addContextParamsSchema.parse(params)
-    const { presentAddContext, recentPhotos } = deps
-    if (!presentAddContext || !recentPhotos) {
-      throw new Error('this shell cannot draw the Add context sheet')
+  async function serveRecentPhotos(params: unknown): Promise<unknown> {
+    recentPhotosParamsSchema.parse(params)
+    const { presentRecentPhotos, recentPhotos } = deps
+    if (!presentRecentPhotos || !recentPhotos) {
+      throw new Error('this shell cannot show recent photos')
     }
-    let choice: BridgeAddContextChoice = 'dismissed'
-    const { items } = await mintPicked(async (isCurrent) => {
-      const picked = await presentAddContext(options)
-      choice = picked.choice
-      if (picked.choice !== 'recent' || picked.ids.length === 0) {
+    return mintPicked(async (isCurrent) => {
+      const ids = await presentRecentPhotos()
+      if (ids.length === 0) {
         return []
       }
       const room = requireRoom()
-      return stagePicked(room, await renderRecentPhotos(recentPhotos, picked.ids), isCurrent)
+      return stagePicked(room, await renderRecentPhotos(recentPhotos, ids), isCurrent)
     })
-    return { choice, items }
   }
 
   // Decode chunks before joining; concatenating independently padded base64 corrupts the file.
@@ -294,8 +289,8 @@ export function createNativeMediaVerbServer(
       const { source, multiple } = mediaPickParamsSchema.parse(params)
       return mintPicked((isCurrent) => pickFrom(source, multiple, isCurrent))
     }
-    if (verb === BRIDGE_ADD_CONTEXT_VERB) {
-      return serveAddContext(params)
+    if (verb === BRIDGE_RECENT_PHOTOS_VERB) {
+      return serveRecentPhotos(params)
     }
     if (verb === 'native.media.read') {
       const { handle, offset, length } = mediaReadParamsSchema.parse(params)

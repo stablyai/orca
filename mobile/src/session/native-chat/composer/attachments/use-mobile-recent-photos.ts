@@ -34,7 +34,7 @@ export function useMobileRecentPhotos(
         }
       },
       (error: unknown) => {
-        console.warn('[add-context] recent photos could not be listed', error)
+        console.warn('[recent-photos] recent photos could not be listed', error)
         if (request.current === current) {
           setState({ access: 'denied', ids: [] })
         }

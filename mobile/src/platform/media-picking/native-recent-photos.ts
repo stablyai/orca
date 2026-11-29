@@ -1,7 +1,3 @@
-import type {
-  BridgeAddContextChoice,
-  BridgeAddContextOptions
-} from '../../mobile-web-shell/bridge/native-capabilities/bridge-add-context-verbs'
 import type { RecentPhotos } from './media-picker-contract'
 import type { PickedAsset } from './native-media'
 
@@ -15,10 +11,8 @@ export type RecentPhotoDevice = {
   discard: (uri: string) => void
 }
 
-// The shell's own sheet: ids are the photos the user tapped in it, never anything the page named.
-export type AddContextPresenter = (
-  options: BridgeAddContextOptions
-) => Promise<{ choice: BridgeAddContextChoice; ids: readonly string[] }>
+// The shell's own sheet: ids are the photos the user tapped in it, never anything the page named; empty when closed.
+export type RecentPhotosPresenter = () => Promise<readonly string[]>
 
 const RENDERED_MIME = 'image/jpeg'
 

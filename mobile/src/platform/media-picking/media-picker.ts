@@ -21,7 +21,7 @@ const devicePicker: MediaPicker = {
     },
     pick: (ids) => pickRecentPhotos(ids, nativeRecentPhotoDevice)
   },
-  openAddContext: null
+  pickRecentPhotos: null
 }
 
 export function useMediaPicker(): MediaPicker {

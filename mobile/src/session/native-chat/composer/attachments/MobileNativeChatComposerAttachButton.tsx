@@ -1,93 +1,112 @@
-import { useState } from 'react'
-import { ActivityIndicator, Pressable } from 'react-native'
-import { Plus } from 'lucide-react-native'
-import { colors } from '../../../../theme/mobile-theme'
+import { useRef, useState } from 'react'
+import { ActivityIndicator, Keyboard, Pressable } from 'react-native'
+import {
+  AtSign,
+  Camera,
+  Goal,
+  Image,
+  Images,
+  Package,
+  Paperclip,
+  PencilRuler,
+  Plus,
+  Terminal
+} from 'lucide-react-native'
+import { spacing } from '../../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { mobileNativeChatAttachActions } from './mobile-native-chat-attach-actions'
-import { MobileNativeChatAddContextSheet } from './MobileNativeChatAddContextSheet'
-import type {
-  AddContextChoice,
-  MobileComposerImagePick
-} from '../../../../platform/media-picking/media-picker-contract'
+import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
+import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
+import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../../../components/list/ListGroup'
+import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
 import { useMediaPicker } from '../../../../platform/media-picking/media-picker'
+import type { MobileComposerImagePick } from '../../../../platform/media-picking/media-picker-contract'
+import { MobileRecentPhotosSheet } from './MobileRecentPhotosSheet'
 import {
   COMPOSER_CONTROL_HIT_SLOP,
-  composerInputStyles as inputStyles
+  composerInputStylesSheet as inputStylesSheet
 } from '../../../../components/composer-input/composer-input-styles'
 
-/** The composer's + button: opens the Add context sheet (photos, camera, files and, in a structured chat, workspace context). */
+/** Plan mode as the + sheet's switch; absent where the chat has none. */
+export type MobileNativeChatPlanSwitch = {
+  on: boolean
+  disabled: boolean
+  set: (on: boolean) => Promise<unknown>
+}
+
+type AddSheet = {
+  openFileMenu: () => void
+  openSlashMenu: (kind: 'skill' | 'command') => void
+  skillCount: number
+}
+
+/** The composer's + button: the add-to-message sheet in a structured chat, else the photo library. */
 export function MobileNativeChatComposerAttachButton({
   onAttachImages,
   onAttachFiles,
   structured,
   isAttaching,
   disabled,
-  menu
+  menu,
+  plan,
+  onGoal
 }: {
+  /** Photos, Camera and recent photos from the sheet; a terminal-backed chat's + opens the library. */
   onAttachImages: ((pick: MobileComposerImagePick) => void) | undefined
   onAttachFiles: (() => void) | undefined
   structured: boolean
   isAttaching: boolean
   disabled: boolean
   /** A structured chat's add-to-message sheet; without it the button opens the photo library. */
-  menu?: {
-    openFileMenu: () => void
-    openSlashMenu: (kind: 'skill' | 'command') => void
-    skillCount: number
-  }
+  menu?: AddSheet
+  plan?: MobileNativeChatPlanSwitch
+  /** Enters goal mode; absent while it is on or where the chat has none. */
+  onGoal?: (() => void) | undefined
 }): React.JSX.Element | null {
+  const inputStyles = useThemedStyles(inputStylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const picker = useMediaPicker()
   const [attachOpen, setAttachOpen] = useState(false)
-  // Without a menu (an item comment) the + adds photos only, so it opens the library at once.
-  if (!onAttachImages && !(structured && menu)) {
+  const [recentOpen, setRecentOpen] = useState(false)
+  // A terminal-backed chat has only photos to add, so its + opens the library at once.
+  const sheet = structured ? menu : undefined
+  const open = sheet
+    ? () => setAttachOpen(true)
+    : onAttachImages && (() => onAttachImages('library'))
+  // The app's own screens show the strip here; the served page asks the shell to show it.
+  const library = onAttachImages ? picker.recentPhotos : null
+  const pickRecentPhotos = picker.pickRecentPhotos
+  const onRecentPhotos = !onAttachImages
+    ? undefined
+    : library
+      ? () => setRecentOpen(true)
+      : pickRecentPhotos
+        ? () => {
+            pickRecentPhotos().then(
+              (pick) => pick && onAttachImages(pick),
+              (error: unknown) => console.warn('[add-to-message] recent photos failed', error)
+            )
+          }
+        : undefined
+  if (!open) {
     return null
   }
-  const run = (choice: AddContextChoice): void => {
-    if (choice.choice === 'recent') {
-      if (onAttachImages) {
-        onAttachImages({ recentPhotos: choice.images, release: choice.release })
-      } else {
-        choice.release()
-      }
-    } else if (choice.choice === 'camera' || choice.choice === 'photos') {
-      onAttachImages?.(choice.choice === 'camera' ? 'camera' : 'library')
-    } else if (choice.choice === 'files') {
-      onAttachFiles?.()
-    } else if (choice.choice === 'workspaceFile') {
-      menu?.openFileMenu()
-    } else if (choice.choice === 'skills' || choice.choice === 'commands') {
-      menu?.openSlashMenu(choice.choice === 'skills' ? 'skill' : 'command')
-    }
+  const attachPress = () => {
+    Keyboard.dismiss()
+    open()
   }
-  // On the served page the shell draws the sheet, so the photo library never reaches the page.
-  const { openAddContext, recentPhotos: library } = picker
-  const open = !menu
-    ? () => onAttachImages?.('library')
-    : openAddContext
-      ? () => {
-          const options = {
-            images: onAttachImages !== undefined,
-            files: onAttachFiles !== undefined,
-            structured,
-            skillCount: menu?.skillCount ?? 0
-          }
-          openAddContext(options).then(run, (error: unknown) => {
-            console.warn('[add-context] the shell sheet failed; drawing it in the page', error)
-            setAttachOpen(true)
-          })
-        }
-      : () => setAttachOpen(true)
   return (
     <>
       <Pressable
         accessibilityLabel={
-          menu
+          sheet
             ? t('chat.composer.addToMessage', 'Add to message')
             : t('chat.composer.attachImage', 'Attach image')
         }
         style={({ pressed }) => [inputStyles.controlButton, pressed && inputStyles.pressed]}
-        onPress={open}
+        onPress={attachPress}
         disabled={isAttaching || disabled}
         hitSlop={COMPOSER_CONTROL_HIT_SLOP}
       >
@@ -97,28 +116,178 @@ export function MobileNativeChatComposerAttachButton({
           <Plus size={19} color={colors.textPrimary} strokeWidth={2} />
         )}
       </Pressable>
-      {menu ? (
-        <MobileNativeChatAddContextSheet
+      {sheet ? (
+        <AddToMessageSheet
           visible={attachOpen}
           onClose={() => setAttachOpen(false)}
+          sheet={sheet}
           onPhotos={onAttachImages && (() => onAttachImages('library'))}
           onCamera={onAttachImages && (() => onAttachImages('camera'))}
+          onRecentPhotos={onRecentPhotos}
+          onFiles={onAttachFiles}
+          plan={plan}
+          onGoal={onGoal}
+        />
+      ) : null}
+      {library && onAttachImages ? (
+        <MobileRecentPhotosSheet
+          visible={recentOpen}
           library={library}
-          onRecentPhotos={
-            onAttachImages && library
-              ? (ids) => onAttachImages({ recentPhotos: library.pick(ids), release: () => {} })
-              : undefined
-          }
-          actions={mobileNativeChatAttachActions({
-            onFiles: onAttachFiles,
-            structured,
-            onWorkspaceFile: menu.openFileMenu,
-            onSkills: () => menu.openSlashMenu('skill'),
-            onCommands: () => menu.openSlashMenu('command'),
-            skillCount: menu.skillCount
-          })}
+          onClose={() => setRecentOpen(false)}
+          onAttach={(ids) => onAttachImages({ recentPhotos: library.pick(ids), release: () => {} })}
         />
       ) : null}
     </>
   )
 }
+
+function AddToMessageSheet({
+  visible,
+  onClose,
+  sheet,
+  onPhotos,
+  onCamera,
+  onRecentPhotos,
+  onFiles,
+  plan,
+  onGoal
+}: {
+  visible: boolean
+  onClose: () => void
+  sheet: AddSheet
+  onPhotos: (() => void) | undefined
+  onCamera: (() => void) | undefined
+  /** Absent where neither the app nor the shell can show recent photos. */
+  onRecentPhotos: (() => void) | undefined
+  onFiles: (() => void) | undefined
+  plan: MobileNativeChatPlanSwitch | undefined
+  onGoal: (() => void) | undefined
+}): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
+  const t = useMobileTranslation()
+  const [planPending, setPlanPending] = useState<boolean | null>(null)
+  // Pickers wait for the sheet to go: iOS cannot present them over its Modal.
+  const afterCloseRef = useRef<(() => void) | null>(null)
+  const closeThen = (action: () => void) => () => {
+    afterCloseRef.current = action
+    onClose()
+  }
+  const icon = (Icon: typeof Image) => <Icon size={16} color={colors.textSecondary} />
+  const planOn = planPending ?? plan?.on === true
+  const setPlan = (on: boolean) => {
+    if (!plan || planPending !== null) {
+      return
+    }
+    setPlanPending(on)
+    void plan.set(on).finally(() => setPlanPending(null))
+  }
+  const planLabel = t('session.nativeChatAttachActions.plan', 'Plan first')
+  return (
+    <BottomDrawer
+      visible={visible}
+      onClose={onClose}
+      onAfterClose={() => {
+        const run = afterCloseRef.current
+        afterCloseRef.current = null
+        run?.()
+      }}
+      dragContentToDismiss
+    >
+      <SheetHeader title={t('chat.composer.addToMessage', 'Add to message')} onClose={onClose} />
+      {onPhotos || onCamera || onRecentPhotos || onFiles ? (
+        <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.group}>
+          {onPhotos ? (
+            <ListRow
+              key="photos"
+              title={t('session.nativeChatAttachActions.photos', 'Photos')}
+              leading={icon(Image)}
+              onPress={closeThen(onPhotos)}
+            />
+          ) : null}
+          {onCamera ? (
+            <ListRow
+              key="camera"
+              title={t('session.nativeChatAttachActions.takePhoto', 'Take a photo')}
+              leading={icon(Camera)}
+              onPress={closeThen(onCamera)}
+            />
+          ) : null}
+          {onRecentPhotos ? (
+            <ListRow
+              key="recentPhotos"
+              title={t('session.nativeChatAddContext.recentPhotos', 'Recent photos')}
+              leading={icon(Images)}
+              navigates
+              onPress={closeThen(onRecentPhotos)}
+            />
+          ) : null}
+          {onFiles ? (
+            <ListRow
+              key="files"
+              title={t('session.nativeChatAttachActions.files', 'Files')}
+              leading={icon(Paperclip)}
+              onPress={closeThen(onFiles)}
+            />
+          ) : null}
+        </ListGroup>
+      ) : null}
+      <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.group}>
+        <ListRow
+          key="workspaceFile"
+          title={t('session.nativeChatAttachActions.workspaceFile', 'Workspace file')}
+          leading={icon(AtSign)}
+          navigates
+          onPress={closeThen(sheet.openFileMenu)}
+        />
+        <ListRow
+          key="skills"
+          title={t('session.nativeChatAttachActions.skills', 'Skills')}
+          leading={icon(Package)}
+          {...(sheet.skillCount > 0 ? { value: String(sheet.skillCount) } : {})}
+          navigates
+          onPress={closeThen(() => sheet.openSlashMenu('skill'))}
+        />
+        <ListRow
+          key="commands"
+          title={t('session.nativeChatAttachActions.commands', 'Commands')}
+          leading={icon(Terminal)}
+          navigates
+          onPress={closeThen(() => sheet.openSlashMenu('command'))}
+        />
+      </ListGroup>
+      {plan || onGoal ? (
+        <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.group}>
+          {plan ? (
+            <ListRow
+              key="plan"
+              title={planLabel}
+              leading={icon(PencilRuler)}
+              accessory={
+                <MobileSwitch
+                  value={planOn}
+                  disabled={plan.disabled || planPending !== null}
+                  accessibilityLabel={planLabel}
+                  onValueChange={setPlan}
+                />
+              }
+            />
+          ) : null}
+          {onGoal ? (
+            <ListRow
+              key="goal"
+              title={t('session.nativeChatAttachActions.goal', 'Set a goal')}
+              leading={icon(Goal)}
+              navigates
+              onPress={closeThen(onGoal)}
+            />
+          ) : null}
+        </ListGroup>
+      ) : null}
+    </BottomDrawer>
+  )
+}
+
+const stylesSheet = themedStyleSheet(() => ({
+  group: { marginTop: spacing.lg }
+}))
