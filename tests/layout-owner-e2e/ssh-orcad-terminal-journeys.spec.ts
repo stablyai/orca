@@ -111,8 +111,6 @@ async function settledTabIds(page: Page, worktreeId: string): Promise<string[]> 
 
 test('managed tabs restore exactly once, and a tab closed while disconnected stays closed', async (// oxlint-disable-next-line no-empty-pattern -- Owns its app launch through a restart session.
 {}, testInfo) => {
-  // Fails with the switch off too (lane baseline 11-29): test drift, not layout.
-  test.fail(true, 'C5-T: tab restore check fails in both modes')
   test.setTimeout(15 * 60_000)
   await withManagedHost(testInfo, async (fixture) => {
     const launched = await launchManagedWorkspace(fixture)
@@ -156,10 +154,10 @@ test('managed tabs restore exactly once, and a tab closed while disconnected sta
     await closedTab.hover()
     await closedTab.getByRole('button', { name: /^Close tab /i }).click()
     // Disconnected, Orca can't tell whether the bound shell is busy, so it asks before stopping it.
-    const confirmation = page.getByRole('dialog', { name: 'Stop running command?' })
+    const confirmation = page.getByRole('dialog', { name: 'Stop the running command?' })
     await expect(confirmation).toBeVisible({ timeout: 15_000 })
     await expect(closedTab).toHaveCount(1)
-    await confirmation.getByRole('button', { name: 'Stop and Close', exact: true }).click()
+    await confirmation.getByRole('button', { name: 'Stop and close', exact: true }).click()
     await expect(confirmation).toBeHidden()
     await expect(closedTab).toHaveCount(0, { timeout: 15_000 })
     await reconnect(page, seeded.targetId)

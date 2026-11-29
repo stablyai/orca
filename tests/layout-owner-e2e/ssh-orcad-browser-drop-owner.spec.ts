@@ -4,6 +4,7 @@ import type { Page } from '@stablyai/playwright-test'
 import { expect, test } from './helpers/orca-app'
 import { serverCall } from './helpers/orcad-convert-flow'
 import { dismissTransientAnnouncement } from './helpers/ssh-config-host-picker'
+import { dismissSetupScriptPrompts } from './helpers/sidebar-setup-prompt'
 import { openFileExplorer } from './helpers/file-explorer'
 import { startBrowserSplitPageServer } from './helpers/browser-split-page-server'
 import {
@@ -74,8 +75,6 @@ async function guestText(page: Page, tabId: string) {
 test('managed Files drag cannot load a desktop same-path HTML file', async ({
   testRepoPath
 }, testInfo) => {
-  // Fails with the switch off too (lane baseline 11-29): test drift, not layout.
-  test.fail(true, 'C5-T: managed Files drag fails in both modes')
   test.setTimeout(4 * 60_000)
   const fileName = 'DROP_OWNER.html'
   const filePath = path.join(testRepoPath, fileName)
@@ -144,6 +143,8 @@ test('managed Files drag cannot load a desktop same-path HTML file', async ({
       id: seeded.worktreeId,
       hostId: toRuntimeExecutionHostId(environmentId)
     })
+    // The setup-script prompt can cover the managed row.
+    await dismissSetupScriptPrompts(page)
     await page.locator(`[data-worktree-host-identity="${remoteIdentity}"]:visible`).click()
     await openFileExplorer(page)
     await page.getByRole('button', { name: 'Refresh Explorer', exact: true }).click()
