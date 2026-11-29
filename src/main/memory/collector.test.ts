@@ -96,6 +96,25 @@ it('rejects an incomplete total when ps cannot attribute registered trees', asyn
   await rejected
 })
 
+it('reports the measured app and terminal when another registered terminal has no PID', async () => {
+  const { collectMemorySnapshot } = await import('./collector')
+  const { registerPty } = await import('./pty-registry')
+  const shellPid = process.pid + 6
+  registerPty({ ptyId: 'adopted', pid: null, worktreeId: null, sessionId: null, paneKey: null })
+  registerPty({ ptyId: 'shell', pid: shellPid, worktreeId: null, sessionId: null, paneKey: null })
+  ps += `${shellPid} 1 0 1024\n`
+  footprints += `${shellPid} ${MB}\n`
+
+  const snapshot = await collectMemorySnapshot(store)
+  expect(snapshot.app.memory).toBe(12_582_912)
+  expect(
+    snapshot.worktrees.flatMap(({ sessions }) =>
+      sessions.map(({ sessionId, memory }) => ({ sessionId, memory }))
+    )
+  ).toEqual([{ sessionId: 'shell', memory: 1_048_576 }])
+  expect(snapshot.totalMemory).toBe(13_631_488)
+})
+
 it('uses RSS for the whole snapshot when the accounted daemon has no footprint', async () => {
   const { collectMemorySnapshot } = await import('./collector')
   const { setConnectedLocalDaemonPidReader } = await import('./local-daemon-pid')
@@ -110,13 +129,27 @@ it('uses RSS for the whole snapshot when the accounted daemon has no footprint',
   await expect(collectMemorySnapshot(store)).rejects.toThrow('memory_snapshot_incomplete')
 })
 
-it('uses RSS after a renderer starts after capture and accepts a measured zero beforehand', async () => {
+it('withholds footprint trends during resident fallback and resumes them when coverage returns', async () => {
   const { collectMemorySnapshot } = await import('./collector')
+  const { registerPty } = await import('./pty-registry')
+  const { noteAgentProcessChat, registerAgentProcess, setAgentProcessChatReader } =
+    await import('./agent-process-registry')
+  const { toPairedMemoryReply } = await import('./memory-snapshot-paired-reply')
+  const worktreeId = 'repo::/fixture'
+  const shellPid = process.pid + 6
+  const agentPid = process.pid + 7
   const latePid = process.pid + 8
-  footprints = `${process.pid} ${5 * MB}\n${tabPid} 0\n${gpuPid} ${3 * MB}\n`
+  registerPty({ ptyId: 'shell', pid: shellPid, worktreeId, sessionId: null, paneKey: null })
+  registerAgentProcess(agentPid)
+  noteAgentProcessChat(agentPid, 'chat')
+  setAgentProcessChatReader(() => ({ worktreeId, agent: 'codex', name: null }))
+  ps += `${shellPid} 1 0 1024\n${agentPid} 1 0 1024\n`
+  footprints = `${process.pid} ${5 * MB}\n${tabPid} 0\n${gpuPid} ${3 * MB}\n${shellPid} ${2 * MB}\n${agentPid} ${MB}\n`
   const covered = await collectMemorySnapshot(store)
   expect(covered.processMemoryMetric).toBe('footprint')
   expect(covered.app.renderer.memory).toBe(0)
+  expect(covered.worktrees[0]?.history).toEqual([3_145_728])
+  expect(toPairedMemoryReply(covered).worktrees[0]?.history).toEqual([2_097_152])
 
   appMetrics.push({ pid: latePid, type: 'Tab', memory: { workingSetSize: 360_000 } })
   ps += `${latePid} ${process.pid} 3 307200\n`
@@ -124,13 +157,16 @@ it('uses RSS after a renderer starts after capture and accepts a measured zero b
   expect(snapshot.processMemoryMetric).toBe('rss')
   expect(snapshot.app.renderer.memory).toBe(315_392_000)
   expect(snapshot.app.memory).toBe(317_030_400)
-  expect(snapshot.historyProcessMemoryMetric).toBe('footprint')
-  expect(snapshot.app.history).toEqual([8_388_608])
+  expect(snapshot.app.history).toEqual([])
+  expect(snapshot.worktrees[0]?.history).toEqual([])
+  expect(toPairedMemoryReply(snapshot).worktrees[0]?.history).toEqual([])
 
   appMetrics.pop()
   const next = await collectMemorySnapshot(store)
   expect(next.processMemoryMetric).toBe('footprint')
   expect(next.app.history).toEqual([8_388_608, 8_388_608])
+  expect(next.worktrees[0]?.history).toEqual([3_145_728, 3_145_728])
+  expect(toPairedMemoryReply(next).worktrees[0]?.history).toEqual([2_097_152, 2_097_152])
 })
 
 it('excludes a disconnected daemon from macOS resources while preserving known identity and other platforms', async () => {
@@ -171,7 +207,7 @@ it('settles both history basis changes using monotonic elapsed time', async () =
   vi.setSystemTime(Date.now() + 3_600_000)
   const wallStep = await collectMemorySnapshot(store)
   expect(wallStep.processMemoryMetric).toBe('rss')
-  expect(wallStep.app.history).toEqual([12_582_912])
+  expect(wallStep.app.history).toEqual([])
   const refreshed = await take(3)
   expect(refreshed.processMemoryMetric).toBe('footprint')
   expect(refreshed.app.history).toEqual([12_582_912, 12_582_912])
@@ -179,9 +215,9 @@ it('settles both history basis changes using monotonic elapsed time', async () =
   const fullCapture = footprints
   footprints = `${process.pid} ${5 * MB}\n`
   const firstMiss = await take(3)
-  expect(firstMiss.app.history).toEqual([12_582_912, 12_582_912])
+  expect(firstMiss.app.history).toEqual([])
   const secondMiss = await take(15)
-  expect(secondMiss.app.history).toEqual([12_582_912, 12_582_912])
+  expect(secondMiss.app.history).toEqual([])
   const fallback = await take(20)
   expect(fallback.processMemoryMetric).toBe('rss')
   expect(fallback.app.history).toEqual([2_457_600])

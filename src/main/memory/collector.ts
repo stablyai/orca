@@ -11,7 +11,7 @@ import type {
   WorktreeMemory
 } from '../../shared/diagnostics/process-stats-types'
 import { ORPHAN_WORKTREE_ID } from '../../shared/terminal/pty/orphan-worktree-id'
-import { listRegisteredPtys } from './pty-registry'
+import { hasRegisteredPtyWithPid, listRegisteredPtys } from './pty-registry'
 import { collectHostMemory } from './host-memory'
 import { resolveAccountedDaemonPid } from './local-daemon-pid'
 import { accountAppProcesses } from './app-process-memory'
@@ -53,6 +53,7 @@ export type { MemorySnapshotStore } from './memory-snapshot-buckets'
 export { collectSubtree, parsePsOutput } from './process-index'
 
 let inflight: Promise<MemorySnapshot> | null = null
+const emptyHistory = (): number[] => []
 
 export async function collectMemorySnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> {
   // Runtime callers share one process-wide store, so coalesced sweeps use the same data source.
@@ -116,14 +117,12 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   if (daemonPid !== null) {
     claimed.add(daemonPid)
   }
-  const ptys = listRegisteredPtys()
   const agentRoots = listAgentProcessRoots(agentMark)
-  const hasTrees = ptys.length > 0 || agentRoots.length > 0
-  if (ptys.some(({ pid }) => pid === null) || (hasTrees && processIndex.byPid.size === 0)) {
+  if (processIndex.byPid.size === 0 && (hasRegisteredPtyWithPid() || agentRoots.length > 0)) {
     // A footprint capture has no parent links and cannot establish complete attribution.
     throw new Error('memory_snapshot_incomplete: process trees unavailable')
   }
-  const ptyTrees = claimPtyProcessTrees(processIndex, ptys, claimed).filter(
+  const ptyTrees = claimPtyProcessTrees(processIndex, listRegisteredPtys(), claimed).filter(
     ({ pty, rows }) => rows.length > 0 || (pty.pid !== null && claimed.has(pty.pid))
   )
   const agentTrees = agentRoots
@@ -270,8 +269,10 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     recordHistory
   )
 
-  // Without chats or a chat series still drawn, every row draws its terminal history, as it always did.
-  const historyOf = hasChats || hasChatSeries() ? readWorkspaceHistory : readMemoryHistory
+  // Only publish history that uses the snapshot's current memory metric.
+  const terminalHistoryOf = recordHistory ? readMemoryHistory : emptyHistory
+  const historyOf =
+    recordHistory && (hasChats || hasChatSeries()) ? readWorkspaceHistory : terminalHistoryOf
   const worktrees: WorktreeMemory[] = bucketList.map(({ privateMemory, ...b }) => ({
     ...b,
     ...optionalCommitField(hasPrivateMemory, privateMemory),
@@ -289,12 +290,11 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   const agentProcesses = usageOf(agents, hasPrivateMemory)
 
   const snapshot: MemorySnapshot = {
-    app: { ...appBuckets, history: readAppMemoryHistory() },
+    app: { ...appBuckets, history: recordHistory ? readAppMemoryHistory() : [] },
     worktrees,
     ...(asPaired ? {} : { agentProcesses }),
     host,
     processMemoryMetric: memoryMetric,
-    ...(recordHistory ? {} : { historyProcessMemoryMetric: 'footprint' }),
     ...snapshotCommitFields(
       hasPrivateMemory,
       clampMemoryMetric(appBuckets.privateMemory) + agents.privateMemory + terminals.privateMemory
@@ -311,7 +311,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     hasChatOnlyRows,
     terminalSeries,
     hasPrivateMemory,
-    readTerminalHistory: readMemoryHistory,
+    readTerminalHistory: terminalHistoryOf,
     restoredSessionIds,
     restoredRows,
     totals: {
