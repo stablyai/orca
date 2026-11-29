@@ -330,7 +330,7 @@ export function GiteaIssueWorkspace({
                 title={title}
                 labelNames={labels}
                 labelIds={detail?.labelIds}
-                assigneeLogins={(detail?.assignees ?? []).map((user) => user.login)}
+                assigneeLogins={detail?.assignees.map((user) => user.login)}
                 repoLabels={repoLabels}
                 repoAssignees={repoAssignees}
                 onChanged={refreshDetail}
