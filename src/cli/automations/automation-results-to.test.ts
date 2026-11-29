@@ -68,7 +68,7 @@ describe('where a bot automation says its results go', () => {
     }
     expect(warned.printed).toContain('results to: channel C0123ABCD (a new top-level post)')
     expect(warned.printed).toMatch(
-      /^Warning: .* not a reply in the thread .*without --runs-in and --results-to\.$/m
+      /^Warning: .* instead of replying in the thread\. .*without --runs-in and --results-to\.$/m
     )
     expect(quiet.printed).toContain('results to: channel C0123ABCD (a new top-level post)')
     expect(quiet.printed).not.toContain('Warning:')
@@ -101,7 +101,9 @@ describe('where a bot automation says its results go', () => {
     })
     expect(formatAutomationResultsTo(target('chat'), undefined)).toBe("results to: the bot's Chat")
     expect(formatAutomationResultsTo(target('thread'), undefined)).toMatch(/each event's thread/)
-    expect(formatAutomationResultsTo(target('none'), undefined)).toMatch(/^results to: nowhere/)
+    expect(formatAutomationResultsTo(target('none'), undefined)).toBe(
+      "results to: none (it stays in the run's conversation)"
+    )
     expect(
       formatAutomationResultsTo(
         target({ channel: 'C1', ref: 'slack:T1:C1', label: '#ops' }),
@@ -117,7 +119,7 @@ describe('where a bot automation says its results go', () => {
       resultsTo: { channel: 'C1', label: '#ops' }
     }
     expect(formatAutomationResultsTo(inThread, 'chat-1')).toBe(
-      'results to: the thread its chat is replying in, and a copy to #ops (a new top-level post)'
+      'results to: the thread that chat is replying in, and a copy to #ops (a new top-level post)'
     )
     const inChat = {
       runsIn: 'chat' as const,

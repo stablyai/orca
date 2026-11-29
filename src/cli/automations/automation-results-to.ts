@@ -36,7 +36,7 @@ export function formatAutomationResultsTo(
 ): string {
   const { resultsTo } = target
   if (target.runsIn === 'chat' && target.chat?.toConversation) {
-    const chat = target.chat.sessionId === caller ? 'this chat' : 'its chat'
+    const chat = target.chat.sessionId === caller ? 'this chat' : 'that chat'
     const copy = typeof resultsTo === 'object' ? `, and a copy to ${placeText(resultsTo)}` : ''
     return `results to: the thread ${chat} is replying in${copy}`
   }
@@ -47,7 +47,7 @@ export function formatAutomationResultsTo(
     return "results to: each event's thread, pull request or issue (a reply)"
   }
   if (resultsTo === 'none') {
-    return "results to: nowhere else (it stays in the run's conversation)"
+    return "results to: none (it stays in the run's conversation)"
   }
   return `results to: ${chatText(target, caller)}`
 }
@@ -69,5 +69,5 @@ export function threadMissWarning(
   ) {
     return null
   }
-  return `Warning: this posts a new top-level message in ${channelName(target.resultsTo)}, not a reply in the thread you're replying in. To answer in the thread, remove it (orca automations remove ${automation.id}) and create it again without --runs-in and --results-to.`
+  return `Warning: this posts a new top-level message in ${channelName(target.resultsTo)} instead of replying in the thread. To answer in the thread, remove it (orca automations remove ${automation.id}) and create it again without --runs-in and --results-to.`
 }
