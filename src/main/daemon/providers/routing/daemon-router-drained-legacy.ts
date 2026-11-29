@@ -47,13 +47,10 @@ export class DaemonDrainedLegacyRetirement {
   }
 
   /**
-   * Before a spawn: a reattach with no route yet, which may probe legacy daemons for its owner, waits
-   * out their retirement decisions in flight. Returns the legacy daemons it may find its session on
-   * (one that accepted retirement owns none).
+   * Before a reattach with no route yet probes legacy daemons for its owner: waits out their
+   * retirement decisions in flight, then detaches any that retired (they own nothing).
    */
-  async legacyForSpawn(
-    opts: Pick<PtySpawnOptions, 'sessionId' | 'isNewSession'>
-  ): Promise<readonly DaemonPtyAdapter[]> {
+  async fenceLegacyLookup(opts: Pick<PtySpawnOptions, 'sessionId' | 'isNewSession'>): Promise<void> {
     const pending =
       opts.sessionId === undefined ||
       opts.isNewSession === true ||
@@ -71,8 +68,6 @@ export class DaemonDrainedLegacyRetirement {
     }
     // Detached so this router's resolver (attach-only) skips it too, even after a restart handoff.
     this.dropAlreadyRetired()
-    // The live list: a daemon that retires while the owner lookup awaits drops out of it.
-    return this.legacy
   }
 
   /** Drop legacy adapters whose retirement already completed (including from a handed-off router). */

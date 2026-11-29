@@ -11,7 +11,9 @@ export async function findLegacySessionOwner(
   opts: Pick<PtySpawnOptions, 'sessionId' | 'isNewSession' | 'attachOnly'>,
   current: DaemonPtyAdapter,
   legacy: readonly DaemonPtyAdapter[],
-  exitProof: LegacyDaemonExitProof
+  exitProof: LegacyDaemonExitProof,
+  /** Before probing legacy daemons: waits out their retirement decisions. `legacy` must be live. */
+  beforeLegacyProbe?: () => Promise<void>
 ): Promise<DaemonPtyAdapter | undefined> {
   const { sessionId } = opts
   if (!sessionId || opts.isNewSession || opts.attachOnly || legacy.length === 0) {
@@ -21,6 +23,7 @@ export async function findLegacySessionOwner(
   if ((await probeOwnership(current, sessionId)).live === true) {
     return current
   }
+  await beforeLegacyProbe?.()
   const verdicts = await Promise.all(
     legacy.map(async (adapter) => ({
       adapter,

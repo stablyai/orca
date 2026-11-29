@@ -94,13 +94,15 @@ export class DaemonPtyRouter implements IPtyProvider {
     // Retirement census must account for spawns that have not published their sessions yet.
     this.retirement.spawnInFlight++
     try {
-      const legacy = await this.drainedLegacy.legacyForSpawn(opts)
       if (opts.attachOnly && opts.sessionId) {
+        await this.drainedLegacy.fenceLegacyLookup(opts)
         return await this.ownerResolver.spawnAttachOnly({ ...opts, sessionId: opts.sessionId })
       }
+      // Runs only once the current daemon does not own the session, so its live terminals never wait.
+      const fence = () => this.drainedLegacy.fenceLegacyLookup(opts)
       const adapter =
         (opts.sessionId ? this.sessionAdapters.get(opts.sessionId) : undefined) ??
-        (await findLegacySessionOwner(opts, this.current, legacy, this.legacyExitProof))
+        (await findLegacySessionOwner(opts, this.current, this.legacy, this.legacyExitProof, fence))
       const target = await routeSpawnOrHold(opts, adapter, this.current, this.ownerResolver)
       const result = await target.spawn(opts)
       if (!result.exitedBeforeSpawnReply) {

@@ -47,7 +47,10 @@ describe('a reattach during a legacy daemon retirement decision', () => {
     const closing = async (): Promise<never> => {
       throw new Error('Terminal daemon is decommissioning')
     }
-    const current = fakeAdapter(PROTOCOL_VERSION)
+    // The current daemon still owns 'cur-1', a terminal discovery left unrouted.
+    const current = fakeAdapter(PROTOCOL_VERSION, {
+      probePtyLiveness: vi.fn(async (id: string) => id === 'cur-1')
+    })
     const legacy = fakeAdapter(CLEAN_DISCONNECT_PROTOCOL_VERSION, {
       hasRetiredForIdle: vi.fn(() => retired),
       requestIdleRetirement: vi.fn(() => {
@@ -71,12 +74,15 @@ describe('a reattach during a legacy daemon retirement decision', () => {
     // A new terminal never waits for the decision.
     await router.spawn({ sessionId: 'new-1', isNewSession: true, cwd: '/tmp', cols: 80, rows: 24 })
     expect(current.spawn).toHaveBeenCalledTimes(1)
+    // Nor does a live terminal the current daemon owns.
+    await router.spawn({ sessionId: 'cur-1', cwd: '/tmp', cols: 80, rows: 24 })
+    expect(current.spawn).toHaveBeenCalledTimes(2)
     expect(settled).toBe(false)
 
     retired = true
     decision.resolve({ state: 'retiring' })
     await expect(reattach).resolves.toMatchObject({ id: 'restored' })
-    expect(current.spawn).toHaveBeenCalledTimes(2)
+    expect(current.spawn).toHaveBeenCalledTimes(3)
     expect(legacy.probePtyLiveness).not.toHaveBeenCalledWith('restored')
     expect(router.getLegacyAdapters()).toEqual([])
     router.dispose()
