@@ -28,7 +28,10 @@ import {
   type BotItem,
   type BotItemEvent
 } from '../../../../src/shared/bots/bot-items'
-import type { BotItemPendingComments } from '../../../../src/shared/bots/bot-item-pending-comments'
+import {
+  isBotItemPendingCommentSending,
+  type BotItemPendingComments
+} from '../../../../src/shared/bots/bot-item-pending-comments'
 import { botItemRepliedAsks } from '../../../../src/shared/bots/bot-item-replying'
 import { botItemPendingWordsBesideAnswers } from '../../../../src/shared/bots/bot-item-sent-answers'
 import {
@@ -362,6 +365,7 @@ export function MobileBotItemActivity({
             entry={beside === null ? { event, waiting: false } : { event, waiting: false, beside }}
             attachments={attachments}
             botAvatar={botAvatar}
+            sending={isBotItemPendingCommentSending(sending)}
             failed={
               failed
                 ? {

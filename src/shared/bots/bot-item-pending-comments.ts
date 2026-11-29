@@ -97,6 +97,16 @@ function botItemPendingCommentsShownByRead(
   return { done, confirmed, floors }
 }
 
+/** Its card says Sending… this long after it was sent, so a quick send doesn't flicker. */
+export const BOT_ITEM_SENDING_NOTE_AFTER_MS = 1000
+
+/** On its way: neither taken by the host nor refused. */
+export function isBotItemPendingCommentSending(
+  entry: Pick<BotItemPendingComment, 'failed' | 'eventId'>
+): boolean {
+  return !entry.failed && entry.eventId === null
+}
+
 export function botItemPendingCommentText(entry: BotItemPendingComment): string {
   return typeof entry.event.data.text === 'string' ? entry.event.data.text : ''
 }

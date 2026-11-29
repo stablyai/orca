@@ -24,7 +24,19 @@ vi.mock('../../i18n/use-mobile-translation', () => ({
 
 const UID = 'uid-1'
 const KEY = `host\0bot-a\0${UID}`
-const client = {} as RpcClient
+// Never reached: the item's reads and comments go through the mocked operations.
+const client: RpcClient = {
+  sendRequest: () => new Promise(() => {}),
+  subscribe: () => () => {},
+  updateTerminalSubscriptionViewport: () => {},
+  getState: () => 'connected',
+  getReconnectAttempt: () => 0,
+  getLastConnectedAt: () => null,
+  getLastInboundAt: () => null,
+  onStateChange: () => () => {},
+  notifyForeground: () => {},
+  close: () => {}
+}
 
 function askEvent(id: string, prompt: string): BotItemEvent {
   const ask = { questions: [{ prompt, options: [{ label: 'Yes' }, { label: 'No' }] }] }

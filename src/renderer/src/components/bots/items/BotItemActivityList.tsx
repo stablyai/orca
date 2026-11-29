@@ -36,7 +36,10 @@ import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/Nati
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BotItemLinkedRefs } from './BotItemLinkedRefs'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
-import type { BotItemPendingComments } from '../../../../../shared/bots/bot-item-pending-comments'
+import {
+  isBotItemPendingCommentSending,
+  type BotItemPendingComments
+} from '../../../../../shared/bots/bot-item-pending-comments'
 import {
   botItemPendingAnswersOnly,
   botItemPendingWordsBesideAnswers
@@ -375,6 +378,7 @@ export function BotItemActivityList({
               bot={bot}
               item={item}
               entry={beside === null ? { event } : { event, beside }}
+              sending={isBotItemPendingCommentSending(sending)}
               failed={
                 failed
                   ? {
