@@ -35,6 +35,7 @@ import {
 import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
 import { openTestAgentSessionDatabase } from '../../agent-session/records/agent-session-record-store-test-harness'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { botItemMailId, sendBotItemMail } from './bots-items-mail'
 import { withdrawItemAsk } from './bots-items-withdraw-ask'
@@ -51,8 +52,11 @@ const THREAD = '2b86d615-52cf-490c-9514-563960ec11d0'
 const OTHER_BOT_CHAT = '9745ea23-ea63-43d8-9a38-7ac457e021b7'
 // A chat whose record is gone: its item mail falls back to Home Chat.
 const GONE = '0f4b1c9e-2f6a-4d1b-9c55-7a3e5f0d8b21'
-// The thread chat's /clear successor, whose record has not loaded.
-const THREAD_NEXT = 'd3c2b1a0-7e6f-4a5b-9c8d-1e2f3a4b5c6d'
+// A /clear successor of the thread chat whose record has not loaded.
+const THREAD_UNLOADED = 'd3c2b1a0-7e6f-4a5b-9c8d-1e2f3a4b5c6d'
+// The thread chat's /clear lineage when it has one: THREAD → THREAD_NEXT → THREAD_TIP.
+const THREAD_NEXT = '5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d'
+const THREAD_TIP = '8f7e6d5c-4b3a-4c2d-9e1f-0a9b8c7d6e5f'
 
 const BOT_ID = 'repair-bot'
 const OTHER_BOT_ID = 'review-bot'
@@ -110,7 +114,7 @@ async function createRig() {
 
   const buildRecords = () =>
     new Map(
-      [HOME, SIBLING, THREAD, OTHER_BOT_CHAT].map((sessionId) => {
+      [HOME, SIBLING, THREAD, THREAD_NEXT, THREAD_TIP, OTHER_BOT_CHAT].map((sessionId) => {
         const workspaceId = folderWorkspaceKey(
           sessionId === OTHER_BOT_CHAT ? otherBot.folderWorkspaceId : bot.folderWorkspaceId
         )
@@ -214,7 +218,8 @@ async function createRig() {
     return openedJournals
   }
 
-  /** A chat's record as the host reads it now. */
+  /** A chat's record as the host reads it now. An unreadable one still reads as its salvaged view,
+   *  as the record store serves it, flagged only by `isSessionUnreadable`. */
   function conversationOf(
     records: Awaited<ReturnType<typeof buildRecords>>,
     id: string
@@ -222,7 +227,7 @@ async function createRig() {
     if (throwing.has(id)) {
       throw new Error('agent-session records are locked')
     }
-    const entry = unreadable.has(id) ? undefined : records.get(id)
+    const entry = records.get(id)
     const next = cleared.get(id)
     if (!entry || !next) {
       return entry?.view ?? null
@@ -256,7 +261,7 @@ async function createRig() {
       bots: { list: () => [bot, otherBot] },
       botItems: {
         openedStore: () => items,
-        chatRootOf: (sessionId: string) => sessionId,
+        chatRootOf: (sessionId: string) => createChatOrcaSessionIdResolver()(sessionId),
         chatSource: (
           target: { chatSessionId: string | null },
           chatId: string,
@@ -652,6 +657,8 @@ function drainOn(rig: Rig, beforeRoute: () => void = () => {}) {
 }
 
 const REASON = 'Antigravity is signed in again.'
+const HANDED_OVER =
+  "[Orca: This item's chat takes no mail now, so the work it held comes to this chat: pick it back up here.]"
 
 /** An item made in `chatId`, whose chat asks its owner to sign in. */
 async function askIn(
@@ -758,9 +765,7 @@ describe('sendBotItemMail for a withdrawn question', () => {
     expect(left).toBe(0)
     expect(mail?.to_handle).toBe(`orca_session_id:${HOME}`)
     expect(mail?.body).toContain('withdrew the question, so it is In progress again')
-    expect(mail?.body).toContain(
-      "[Orca: This item's chat takes no mail now, so the work it held comes to this chat: pick it back up here.]"
-    )
+    expect(mail?.body).toContain(HANDED_OVER)
   })
 
   it("wakes Home Chat when the item's chat closes before a retry", async () => {
@@ -805,7 +810,7 @@ describe('sendBotItemMail for a withdrawn question', () => {
     {
       state: 'whose /clear successor has not loaded',
       asker: THREAD_ACTOR,
-      during: (rig) => void rig.cleared.set(THREAD, THREAD_NEXT)
+      during: (rig) => void rig.cleared.set(THREAD, THREAD_UNLOADED)
     },
     {
       state: 'read while the records are locked',
@@ -849,11 +854,83 @@ describe('sendBotItemMail for a withdrawn question', () => {
       const { owed: left, mail } = await persisted(rig, owed!.id)
       expect(left).toBe(0)
       expect(mail?.to_handle).toBe(`orca_session_id:${HOME}`)
-      expect(mail?.body).toContain(
-        "[Orca: This item's chat takes no mail now, so the work it held comes to this chat: pick it back up here.]"
-      )
+      expect(mail?.body).toContain(HANDED_OVER)
     }
   )
+
+  /** THREAD's lineage runs on to THREAD_TIP, whose tab is closed. */
+  const closeLineage = (rig: Rig) => {
+    rig.cleared.set(THREAD, THREAD_NEXT)
+    rig.cleared.set(THREAD_NEXT, THREAD_TIP)
+    rig.closeTab(THREAD_TIP)
+  }
+
+  it.each([
+    { hop: 'root', unreadable: THREAD },
+    { hop: 'intermediate', unreadable: THREAD_NEXT },
+    { hop: 'tip', unreadable: THREAD_TIP }
+  ])(
+    'wakes Home Chat with the work when the closed lineage has a salvaged unreadable $hop',
+    async ({ unreadable }) => {
+      const rig = await createRig()
+      const { host, store } = drainOn(rig)
+      const uid = await askIn(store, THREAD_ACTOR)
+      closeLineage(rig)
+      rig.unreadable.add(unreadable)
+      await withdraw(rig, store, uid, HOME_ACTOR)
+
+      const withdrawal = (await store.events(uid, 0, 50)).at(-1)!
+      expect(withdrawal.data).toMatchObject({ cause: 'withdrawn' })
+      expect(withdrawal.data).not.toHaveProperty('itemChatClosed')
+      const [owed] = (await store.owedMail(0)).mails
+
+      await host.sendOwedMail()
+
+      expect(rig.wakes).toEqual([{ to: `orca_session_id:${HOME}`, type: 'status' }])
+      const { owed: left, mail } = await persisted(rig, owed!.id)
+      expect(left).toBe(0)
+      expect(mail?.to_handle).toBe(`orca_session_id:${HOME}`)
+      expect(mail?.body).toContain(HANDED_OVER)
+    }
+  )
+
+  it('stays silent when every hop of the closed lineage reads back', async () => {
+    const rig = await createRig()
+    const { host, store } = drainOn(rig)
+    const uid = await askIn(store, THREAD_ACTOR)
+    closeLineage(rig)
+    await withdraw(rig, store, uid, HOME_ACTOR)
+
+    const withdrawal = (await store.events(uid, 0, 50)).at(-1)!
+    expect(withdrawal.data).toMatchObject({ cause: 'withdrawn', itemChatClosed: true })
+    const [owed] = (await store.owedMail(0)).mails
+
+    await host.sendOwedMail()
+
+    expect(rig.wakes).toEqual([])
+    expect(await persisted(rig, owed!.id)).toEqual({ owed: 0, mail: null })
+  })
+
+  it("wakes the item chat's live /clear successor, with no hand-over", async () => {
+    const rig = await createRig()
+    const { host, store } = drainOn(rig)
+    const uid = await askIn(store, THREAD_ACTOR)
+    rig.cleared.set(THREAD, THREAD_NEXT)
+    await withdraw(rig, store, uid, HOME_ACTOR)
+
+    const withdrawal = (await store.events(uid, 0, 50)).at(-1)!
+    expect(withdrawal.data).not.toHaveProperty('itemChatClosed')
+    const [owed] = (await store.owedMail(0)).mails
+
+    await host.sendOwedMail()
+
+    expect(rig.wakes).toEqual([{ to: `orca_session_id:${THREAD_NEXT}`, type: 'status' }])
+    const { owed: left, mail } = await persisted(rig, owed!.id)
+    expect(left).toBe(0)
+    expect(mail?.to_handle).toBe(`orca_session_id:${THREAD_NEXT}`)
+    expect(mail?.body).toContain('withdrew the question, so it is In progress again')
+    expect(mail?.body).not.toContain(HANDED_OVER)
+  })
 
   it('stays silent when a live chat withdraws its own question', async () => {
     const rig = await createRig()
