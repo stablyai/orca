@@ -12598,10 +12598,6 @@
             "653c105ecc": "Mais ações de PR",
             "f316a8ca2b": "Nenhum comentário não resolvido selecionado.",
             "d00ebdc402": "Resolver {{value0}} Comentários Com IA",
-            "5eb2163b6b": "Revise o prompt antes de iniciar um agente. Depois que o prompt for entregue, o Orca resolve as threads do host selecionadas e responde aos comentários que não conseguir resolver.",
-            "f273f2271c": "Agente iniciado. Marcados {{value0}} como resolvidos, respondidos {{value1}}, ignorados {{value2}}, falharam {{value3}}.{{value4}}",
-            "aa95b81a3a": "Agente iniciado. Marcados {{value0}} como resolvidos, respondidos {{value1}}, ignorados {{value2}}, falharam {{value3}}.",
-            "495b2f8c4b": "Agente iniciado, mas não foi possível resolver ou responder os comentários selecionados.",
             "review": {
               "auto_retry": "O Orca vai tentar novamente às {{time}}.",
               "open_review": "Abrir Review",
@@ -12611,12 +12607,16 @@
               "pending": "Sincronizando…",
               "branch": "Sincronizar Branch"
             },
-            "7e4b2a19c0": "Não foi possível resolver o PR do GitHub para responder.",
             "430f1a62d4": "Não foi possível resolver a thread selecionada no host.",
             "updateReactionFailed": "Falha ao atualizar a reação.",
             "gitlabMoreActions": "Mais ações de MR",
             "gitlabLinkAnother": "Vincular outro MR",
-            "reviewUpdatedAt": "{{review}} atualizado {{time}}"
+            "reviewUpdatedAt": "{{review}} atualizado {{time}}",
+            "5c1e8f0a7d": "Revise o prompt antes de iniciar um agente. Depois que o prompt for entregue, o Orca resolve as threads do host selecionadas.",
+            "3b7d0e95c2": "Agente iniciado. Threads resolvidas: {{value0}}, com falha: {{value1}}.{{value2}}",
+            "9e41c7a6d8": "Agente iniciado. Threads resolvidas: {{value0}}.",
+            "6f2a8d13b4": "Agente iniciado.",
+            "d84c2f0e61": "Agente iniciado, mas não foi possível resolver as threads selecionadas."
           },
           "FileExplorerRow": {
             "addc01145f": "Excluir",

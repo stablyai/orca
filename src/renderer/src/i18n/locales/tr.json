@@ -15307,10 +15307,6 @@
             "653c105ecc": "Diğer PR işlemleri",
             "f316a8ca2b": "Çözülmemiş yorum seçilmedi.",
             "d00ebdc402": "{{value0}} Yorumu AI ile Çöz",
-            "5eb2163b6b": "Bir ajan başlatmadan önce istemi gözden geçirin. İstem iletildikten sonra Orca, sunucudaki seçili yorum dizilerini çözüldü olarak işaretler ve çözemediği yorumlara yanıt verir.",
-            "f273f2271c": "Ajan başlatıldı. {{value0}} tanesi çözüldü olarak işaretlendi, {{value1}} tanesine yanıt verildi, {{value2}} tanesi atlandı, {{value3}} tanesi başarısız oldu.{{value4}}",
-            "aa95b81a3a": "Ajan başlatıldı. {{value0}} tanesi çözüldü olarak işaretlendi, {{value1}} tanesine yanıt verildi, {{value2}} tanesi atlandı, {{value3}} tanesi başarısız oldu.",
-            "495b2f8c4b": "Ajan başlatıldı, ancak seçilen yorumlar çözülemedi veya yanıtlanamadı.",
             "review": {
               "auto_retry": "Orca {{time}} saatinde tekrar deneyecek.",
               "open_review": "İncelemeyi Aç",
@@ -15320,12 +15316,16 @@
               "pending": "Senkronize ediliyor…",
               "branch": "Branch'i Senkronize Et"
             },
-            "7e4b2a19c0": "Yanıt verilecek GitHub PR'ı bulunamadı.",
             "430f1a62d4": "Sunucudaki seçili yorum dizisi çözüldü olarak işaretlenemedi.",
             "updateReactionFailed": "Tepki güncellenemedi.",
             "gitlabMoreActions": "Diğer MR işlemleri",
             "gitlabLinkAnother": "Başka bir MR bağla",
-            "reviewUpdatedAt": "{{review}} {{time}} güncellendi"
+            "reviewUpdatedAt": "{{review}} {{time}} güncellendi",
+            "5c1e8f0a7d": "Bir ajan başlatmadan önce istemi gözden geçirin. İstem iletildikten sonra Orca, sunucudaki seçili yorum dizilerini çözüldü olarak işaretler.",
+            "3b7d0e95c2": "Ajan başlatıldı. Çözülen yorum dizisi: {{value0}}, başarısız: {{value1}}.{{value2}}",
+            "9e41c7a6d8": "Ajan başlatıldı. Çözülen yorum dizisi: {{value0}}.",
+            "6f2a8d13b4": "Ajan başlatıldı.",
+            "d84c2f0e61": "Ajan başlatıldı, ancak seçilen yorum dizileri çözülemedi."
           },
           "CreateHostedReviewComposer": {
             "741ff8a0d2": "Push Yap ve {{value0}} Oluştur"

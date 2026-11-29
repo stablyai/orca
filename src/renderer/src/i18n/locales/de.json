@@ -15307,10 +15307,6 @@
             "653c105ecc": "Weitere PR-Aktionen",
             "f316a8ca2b": "Keine offenen Kommentare ausgewählt.",
             "d00ebdc402": "{{value0}} Kommentare mit KI erledigen",
-            "5eb2163b6b": "Vor dem Start eines Agenten den Prompt prüfen. Nach der Übermittlung des Prompts markiert Orca die ausgewählten Threads auf der Plattform als erledigt und antwortet auf Kommentare, die es nicht erledigen kann.",
-            "f273f2271c": "Agent gestartet. {{value0}} als erledigt markiert, auf {{value1}} geantwortet, {{value2}} übersprungen, {{value3}} fehlgeschlagen.{{value4}}",
-            "aa95b81a3a": "Agent gestartet. {{value0}} als erledigt markiert, auf {{value1}} geantwortet, {{value2}} übersprungen, {{value3}} fehlgeschlagen.",
-            "495b2f8c4b": "Der Agent wurde gestartet, aber die ausgewählten Kommentare konnten weder als erledigt markiert noch beantwortet werden.",
             "review": {
               "auto_retry": "Orca versucht es um {{time}} erneut.",
               "open_review": "Review öffnen",
@@ -15320,12 +15316,16 @@
               "pending": "Wird synchronisiert…",
               "branch": "Branch synchronisieren"
             },
-            "7e4b2a19c0": "Der GitHub-PR zum Antworten konnte nicht ermittelt werden.",
             "430f1a62d4": "Der ausgewählte Thread auf der Plattform konnte nicht als erledigt markiert werden.",
             "updateReactionFailed": "Die Reaktion konnte nicht aktualisiert werden.",
             "gitlabMoreActions": "Weitere MR-Aktionen",
             "gitlabLinkAnother": "Weiteren MR verknüpfen",
-            "reviewUpdatedAt": "{{review}} aktualisiert {{time}}"
+            "reviewUpdatedAt": "{{review}} aktualisiert {{time}}",
+            "5c1e8f0a7d": "Vor dem Start eines Agenten den Prompt prüfen. Nach der Übermittlung des Prompts markiert Orca die ausgewählten Threads auf der Plattform als erledigt.",
+            "3b7d0e95c2": "Agent gestartet. Threads als erledigt markiert: {{value0}}, fehlgeschlagen: {{value1}}.{{value2}}",
+            "9e41c7a6d8": "Agent gestartet. Threads als erledigt markiert: {{value0}}.",
+            "6f2a8d13b4": "Agent gestartet.",
+            "d84c2f0e61": "Der Agent wurde gestartet, aber die ausgewählten Threads konnten nicht als erledigt markiert werden."
           },
           "CreateHostedReviewComposer": {
             "741ff8a0d2": "Pushen und {{value0}} erstellen"

@@ -15116,10 +15116,6 @@
             "653c105ecc": "Plus d'actions sur la PR",
             "f316a8ca2b": "Aucun commentaire non résolu sélectionné.",
             "d00ebdc402": "Résoudre {{value0}} commentaires avec l'IA",
-            "5eb2163b6b": "Vérifiez le prompt avant de lancer un agent. Une fois le prompt livré, Orca résout les fils sélectionnés côté hôte et répond aux commentaires qu'il ne peut pas résoudre.",
-            "f273f2271c": "Agent lancé. {{value0}} marqués résolus, {{value1}} réponses envoyées, {{value2}} ignorés, {{value3}} échecs.{{value4}}",
-            "aa95b81a3a": "Agent lancé. {{value0}} marqués résolus, {{value1}} réponses envoyées, {{value2}} ignorés, {{value3}} échecs.",
-            "495b2f8c4b": "Agent lancé, mais impossible de résoudre ou de répondre aux commentaires sélectionnés.",
             "review": {
               "auto_retry": "Orca réessaiera à {{time}}.",
               "open_review": "Ouvrir la revue",
@@ -15129,12 +15125,16 @@
               "pending": "Synchronisation…",
               "branch": "Synchroniser la branche"
             },
-            "7e4b2a19c0": "Impossible d'identifier la PR GitHub sur laquelle répondre.",
             "430f1a62d4": "Impossible de résoudre le fil sélectionné côté hôte.",
             "updateReactionFailed": "Échec de la mise à jour de la réaction.",
             "gitlabMoreActions": "Plus d'actions MR",
             "gitlabLinkAnother": "Associer un autre MR",
-            "reviewUpdatedAt": "{{review}} : mise à jour {{time}}"
+            "reviewUpdatedAt": "{{review}} : mise à jour {{time}}",
+            "5c1e8f0a7d": "Vérifiez le prompt avant de lancer un agent. Une fois le prompt livré, Orca résout les fils sélectionnés côté hôte.",
+            "3b7d0e95c2": "Agent lancé. Fils résolus : {{value0}}, échecs : {{value1}}.{{value2}}",
+            "9e41c7a6d8": "Agent lancé. Fils résolus : {{value0}}.",
+            "6f2a8d13b4": "Agent lancé.",
+            "d84c2f0e61": "Agent lancé, mais impossible de résoudre les fils sélectionnés."
           },
           "CreateHostedReviewComposer": {
             "741ff8a0d2": "Pusher & créer {{value0}}"

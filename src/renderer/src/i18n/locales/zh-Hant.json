@@ -15146,10 +15146,6 @@
             "653c105ecc": "更多 PR 操作",
             "f316a8ca2b": "未選擇未解決的留言。",
             "d00ebdc402": "使用 AI 解決 {{value0}} 留言",
-            "5eb2163b6b": "啟動代理程式前請檢查提示詞。提示詞送達後，Orca 會將代管平台上選取的討論串標記為已解決，並回覆無法標記為已解決的留言。",
-            "f273f2271c": "已啟動代理程式。已標記 {{value0}} 個為已解決，回覆 {{value1}} 個，跳過 {{value2}} 個，失敗 {{value3}} 個。{{value4}}",
-            "aa95b81a3a": "已啟動代理程式。已標記 {{value0}} 個為已解決，回覆 {{value1}} 個，跳過 {{value2}} 個，失敗 {{value3}} 個。",
-            "495b2f8c4b": "已啟動代理程式，但無法解決或回覆選取的留言。",
             "review": {
               "auto_retry": "Orca 將在 {{time}} 重試。",
               "open_review": "開啟審查",
@@ -15159,12 +15155,16 @@
               "pending": "同步中…",
               "branch": "同步分支"
             },
-            "7e4b2a19c0": "無法確定要回覆的 GitHub PR。",
             "430f1a62d4": "無法在主機上解決選取的討論串。",
             "updateReactionFailed": "無法更新反應。",
             "gitlabMoreActions": "更多 MR 動作",
             "gitlabLinkAnother": "連結另一個 MR",
-            "reviewUpdatedAt": "{{review}} 更新於 {{time}}"
+            "reviewUpdatedAt": "{{review}} 更新於 {{time}}",
+            "5c1e8f0a7d": "啟動代理程式前請檢查提示詞。提示詞送達後，Orca 會將代管平台上選取的討論串標記為已解決。",
+            "3b7d0e95c2": "已啟動代理程式。已解決討論串 {{value0}} 個，失敗 {{value1}} 個。{{value2}}",
+            "9e41c7a6d8": "已啟動代理程式。已解決討論串 {{value0}} 個。",
+            "6f2a8d13b4": "已啟動代理程式。",
+            "d84c2f0e61": "已啟動代理程式，但無法解決選取的討論串。"
           },
           "CreateHostedReviewComposer": {
             "741ff8a0d2": "推送並建立 {{value0}}"
