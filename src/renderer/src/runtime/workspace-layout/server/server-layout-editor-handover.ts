@@ -18,9 +18,9 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { isClientLocalReadOnlyTab } from '@/lib/files/access/local-file-access'
 import { hasOpenFileExecutionHostEvidence } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import {
-  findRestoredEditorWorkspaceRuntimeOwner,
-  type RestoredEditorWorkspaceRuntimeOwner
-} from '@/components/editor/file-ownership/restored-editor-workspace-runtime-owner'
+  findRuntimeWorkspaceFileRoute,
+  type RuntimeWorkspaceFileRoute
+} from '@/lib/files/access/runtime-workspace-file-route'
 import { migrateRestoredEditorFileOwner } from '@/components/editor/file-ownership/migrate-restored-editor-file-owner'
 
 type EditorOpen = Extract<WindowLayoutCommand, { type: 'openEditorTab' }>
@@ -123,8 +123,8 @@ function desktopOnlyEditorOpens(
   })
 }
 
-/** A window file of the workspace with no owner yet; `owner` is null until the server's worktree route is known. */
-type RestoredReown = { file: OpenFile; owner: RestoredEditorWorkspaceRuntimeOwner | null }
+/** A window file of the workspace with no owner yet; `route` is null until the server's worktree route is known. */
+type RestoredReown = { file: OpenFile; route: RuntimeWorkspaceFileRoute | null }
 
 /** The workspace's edit-mode files the window names by no owner, as restored from before the server; the editor would re-own them on load. */
 function restoredEditorReowns(
@@ -132,18 +132,18 @@ function restoredEditorReowns(
   key: string,
   environmentId: string
 ): RestoredReown[] {
-  // The focused server's unowned files already read and save there.
-  if (environmentId === state.settings?.activeRuntimeEnvironmentId?.trim()) {
-    return []
-  }
-  return state.openFiles.flatMap((file) =>
-    file.worktreeId === key &&
-    file.mode === 'edit' &&
-    !isClientLocalReadOnlyTab(file) &&
-    !hasOpenFileExecutionHostEvidence(file)
-      ? [{ file, owner: findRestoredEditorWorkspaceRuntimeOwner(state, file, key) }]
-      : []
-  )
+  return state.openFiles.flatMap((file) => {
+    if (
+      file.worktreeId !== key ||
+      file.mode !== 'edit' ||
+      isClientLocalReadOnlyTab(file) ||
+      hasOpenFileExecutionHostEvidence(file)
+    ) {
+      return []
+    }
+    const route = findRuntimeWorkspaceFileRoute(state, environmentId, file.filePath)
+    return [{ file, route: route?.worktreeId === key ? route : null }]
+  })
 }
 
 /** Whether the window still shows the tab with this desktop's own file, not a mirror's copy. */
@@ -217,8 +217,8 @@ export function createServerEditorHandover(options: {
     }
 
   /** Re-owns a restored file so the server's frames find the window's file, draft included, under their id. */
-  const reown = (key: string, file: OpenFile, owner: RestoredEditorWorkspaceRuntimeOwner): void => {
-    void migrateRestoredEditorFileOwner(file.id, owner.route, owner.runtimeEnvironmentId)
+  const reown = (key: string, file: OpenFile, route: RuntimeWorkspaceFileRoute): void => {
+    void migrateRestoredEditorFileOwner(file.id, route, options.environmentId)
       .then(
         (result) => result.ok,
         () => false
@@ -252,11 +252,11 @@ export function createServerEditorHandover(options: {
       if (reowns.length > 0) {
         // Hand-overs wait: a re-owned file's tab is then named as the server names it. A file whose
         // route is not known yet holds the gate until a routing change asks again.
-        const ready = reowns.flatMap(({ file, owner }) => (owner ? [{ file, owner }] : []))
+        const ready = reowns.flatMap(({ file, route }) => (route ? [{ file, route }] : []))
         if (ready.length > 0) {
           waiting.set(key, ready.length)
-          for (const { file, owner } of ready) {
-            reown(key, file, owner)
+          for (const { file, route } of ready) {
+            reown(key, file, route)
           }
         }
         return false
