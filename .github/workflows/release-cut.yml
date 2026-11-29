@@ -1726,9 +1726,11 @@ jobs:
           path: |
             signing-stage/**
             inner-signing-list.txt
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
 
+      # include-hidden-files preserves dotfiles like resources/orcad-template/native-chat-visuals/.claude-plugin/plugin.json.
       - name: Upload Windows unpacked app for batched installer repack
         if: startsWith(matrix.platform, 'win') && github.run_attempt == 1 && steps.stage-inner.outcome == 'success'
         uses: actions/upload-artifact@v7
@@ -1737,6 +1739,7 @@ jobs:
           path: |
             ${{ matrix.win_unpacked_dir }}/**
             dist/${{ matrix.win_update_manifest }}
+          include-hidden-files: true
           compression-level: 0
           if-no-files-found: error
           retention-days: 1
@@ -2066,20 +2069,14 @@ jobs:
           New-Item -ItemType Directory -Path signed-inner -Force
           Expand-Archive -Path signed-inner.zip -DestinationPath signed-inner -Force
 
-      # Why path: dist: upload-artifact strips the shared dist/ prefix from dist/win*-unpacked/** and dist/latest*.yml.
-      - name: Download unpacked Windows x64 app
+      # Why path: dist + merge-multiple: upload-artifact strips the shared dist/ prefix from dist/win*-unpacked/** and dist/latest*.yml; pattern downloads x64 and ARM64 in parallel.
+      - name: Download unpacked Windows apps (x64 + ARM64)
         if: steps.rerun-gate.outputs.run_signing == 'true' && steps.download-signed-inner.outcome == 'success'
         uses: actions/download-artifact@v8
         with:
-          name: orca-windows-unpacked-${{ needs.cut.outputs.tag }}-x64
+          pattern: orca-windows-unpacked-${{ needs.cut.outputs.tag }}-*
           path: dist
-
-      - name: Download unpacked Windows ARM64 app
-        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.download-signed-inner.outcome == 'success'
-        uses: actions/download-artifact@v8
-        with:
-          name: orca-windows-unpacked-${{ needs.cut.outputs.tag }}-arm64
-          path: dist
+          merge-multiple: true
 
       # Copy back staged paths, reseal orcad-template, restore signed uninstaller, swap cached elevate.exe, and rebuild both NSIS installers.
       - name: Restore signed inner binaries and rebuild NSIS installers (x64 + ARM64)
