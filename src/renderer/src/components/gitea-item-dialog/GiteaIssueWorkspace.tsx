@@ -76,6 +76,7 @@ export function GiteaIssueWorkspace({
   const [repoAssignees, setRepoAssignees] = useState<GiteaUser[]>([])
   const requestRef = useRef(0)
   const commentReadRef = useRef(0)
+  const detailReadRef = useRef(0)
 
   const item = selection?.item ?? null
   const repo = selection?.repo ?? null
@@ -146,14 +147,14 @@ export function GiteaIssueWorkspace({
     if (!scope || !item) {
       return
     }
-    const issue = await giteaApiFor(scope).issue({
-      ...scoped(scope, {}),
-      number: item.number
+    // Of overlapping refreshes after back-to-back edits, only the newest may apply.
+    const apply = newestReadOnly(detailReadRef, (issue: GiteaIssue | null) => {
+      if (issue) {
+        setDetail(issue)
+        setClosed(issue.state !== 'open')
+      }
     })
-    if (issue) {
-      setDetail(issue)
-      setClosed(issue.state !== 'open')
-    }
+    apply(await giteaApiFor(scope).issue({ ...scoped(scope, {}), number: item.number }))
   }, [scope, item])
 
   const handleToggleState = useCallback(async (): Promise<void> => {
