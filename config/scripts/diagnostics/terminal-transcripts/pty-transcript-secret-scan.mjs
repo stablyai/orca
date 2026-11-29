@@ -40,7 +40,7 @@ function buildPatterns() {
   ]
   // After home-directory-user: a short local name inside a longer recorded one must not claim part of it.
   const localAt = patterns.findIndex((pattern) => pattern.kind === 'opaque-token')
-  for (const [kind, value] of localNames()) {
+  for (const [kind, value] of personalLocalNames()) {
     patterns.splice(localAt, 0, { kind, re: literalPattern(value) })
   }
   return patterns
@@ -54,6 +54,15 @@ function localNames() {
   ].filter(([, value]) => value.length >= 3)
 }
 
+/**
+ * Local names worth a literal pattern. One whose every match would be exempt (a generic account such
+ * as a CI `runner`) gets none: its exempt match would still claim the span and hide a token or the
+ * hostname around it.
+ */
+function personalLocalNames() {
+  return localNames().filter(([kind, value]) => !isAlreadyScrubbed(kind, value, []))
+}
+
 function literalPattern(value) {
   return new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')
 }
@@ -65,9 +74,7 @@ function literalPattern(value) {
 export function scanTranscriptForSecrets(text) {
   const claimed = []
   const findings = []
-  const personalNames = localNames()
-    .map(([, value]) => value)
-    .filter((value) => !GENERIC_HOME_USER_RE.test(value))
+  const personalNames = personalLocalNames().map(([, value]) => value)
   for (const { kind, re } of buildPatterns()) {
     re.lastIndex = 0
     let match = re.exec(text)
