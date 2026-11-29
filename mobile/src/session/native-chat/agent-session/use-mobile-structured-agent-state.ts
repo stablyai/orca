@@ -23,6 +23,8 @@ import {
   mobileStructuredTextAppends,
   readMobileStructuredHostCapabilities
 } from './mobile-structured-host-capabilities'
+import { useMobileStructuredPromptSuggestion } from './use-mobile-structured-prompt-suggestion'
+import type { MobileNativeChatPromptSuggestion } from '../composer/suggestions/use-mobile-native-chat-prompt-suggestion-offer'
 import {
   agentSessionReadFailureRefusal,
   agentSessionReadRefusalText,
@@ -56,6 +58,8 @@ export function useMobileStructuredAgentState(args: {
   enabled: boolean
   // Reacquire holds after transport loss while keeping the transcript visible through the outage.
   connected: boolean
+  /** A composer shows this chat's suggestions on screen now, so the host should generate them. */
+  showsPromptSuggestions?: boolean
 }): {
   state: StructuredAgentSessionState
   stateRef: { readonly current: StructuredAgentSessionState }
@@ -66,6 +70,7 @@ export function useMobileStructuredAgentState(args: {
   loadEarlier: () => void
   /** When the transcript on screen was saved, while it is an earlier launch's copy no read has confirmed. */
   savedAt: number | null
+  promptSuggestion: MobileNativeChatPromptSuggestion | null
 } {
   const { client, connected, enabled, sessionId, sessionKey } = args
   const commandsChanged = useRef(args.onCommandsChanged)
@@ -94,6 +99,13 @@ export function useMobileStructuredAgentState(args: {
     turnSettled: liveRead && !mobileStructuredAgentSessionWorking(state)
   })
   const { phase: olderPages, load: loadOlderPages, supersede } = useMobileOlderPageLoader()
+  const loadingEarlier = olderPages === 'loading'
+  const { offer, asks, heard, lost } = useMobileStructuredPromptSuggestion({
+    sessionKey,
+    shown: args.showsPromptSuggestions === true,
+    loadingEarlier,
+    retained: state.promptSuggestion
+  })
   const stateRef = useRef(state)
   useLayoutEffect(() => {
     stateRef.current = state
@@ -143,6 +155,7 @@ export function useMobileStructuredAgentState(args: {
       holderId
     })
     let ended = false
+    const advertised = readMobileStructuredHostCapabilities(client)
     const read = startStructuredAgentSessionLiveRead({
       applyRequests: apply,
       applyEvent: (event, options) => {
@@ -150,6 +163,7 @@ export function useMobileStructuredAgentState(args: {
         if (event.type !== 'end' && event.commandsChanged) {
           commandsChanged.current?.()
         }
+        heard(event)
       },
       applyError: (message, refusal) => {
         if (stateRef.current.epoch !== null && refusal === undefined) {
@@ -162,18 +176,20 @@ export function useMobileStructuredAgentState(args: {
         )
       },
       getCursor: () => stateRef.current.cursor,
-      onContactLost: () => {},
+      onContactLost: lost,
       onHistoryReadInvalidated: supersede,
       readCurrentRequests: (request) =>
         callAgentSession(client, 'agentSession.currentRequests', request),
       sessionId,
       subscribe: subscribeTranscriptAfterHold(client, held, () => ended),
       coalesce: { ms: STREAMED_TEXT_COALESCE_MS },
-      textAppend: readMobileStructuredHostCapabilities(client).then(mobileStructuredTextAppends),
+      textAppend: advertised.then(mobileStructuredTextAppends),
+      promptSuggestions: asks(advertised),
       subscribeRetryNow: subscribeConnectionRevival
     })
     return () => {
       ended = true
+      lost()
       read.dispose()
       void held
         .then(() =>
@@ -190,7 +206,18 @@ export function useMobileStructuredAgentState(args: {
         )
         .catch(() => undefined)
     }
-  }, [apply, client, connected, enabled, readingStore, sessionId, sessionKey, supersede])
+  }, [
+    apply,
+    asks,
+    client,
+    connected,
+    enabled,
+    heard,
+    readingStore,
+    sessionId,
+    sessionKey,
+    supersede
+  ])
 
   const loadEarlier = useCallback(() => {
     const start = oldestStructuredAgentSessionCursor(stateRef.current)
@@ -254,7 +281,6 @@ export function useMobileStructuredAgentState(args: {
       ? `${sessionKey}:${state.epoch}:${state.items[0]?.sequence}`
       : null
   const readBackFromRef = useRef<string | null>(null)
-  const loadingEarlier = olderPages === 'loading'
   useEffect(() => {
     if (
       drawsNothingFrom === null ||
@@ -275,6 +301,7 @@ export function useMobileStructuredAgentState(args: {
     queuePause: state.queuePause ?? null,
     olderPages,
     loadEarlier,
-    savedAt: unconfirmedStructuredStateSavedAt(state)
+    savedAt: unconfirmedStructuredStateSavedAt(state),
+    promptSuggestion: offer
   }
 }

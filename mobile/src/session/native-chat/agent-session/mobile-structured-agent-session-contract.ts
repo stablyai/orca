@@ -37,6 +37,7 @@ import type { MobileNativeChatUsageLimit } from '../status/use-mobile-native-cha
 import type { MobileStructuredMcpPanel } from '../mcp/use-mobile-structured-mcp-panel'
 import type { MobileStructuredAccountUsage } from '../usage/use-mobile-structured-account-usage'
 import type { MobileStructuredAsyncQuestionSkip } from './use-mobile-structured-async-questions'
+import type { MobileNativeChatPromptSuggestion } from '../composer/suggestions/use-mobile-native-chat-prompt-suggestion-offer'
 
 export type StructuredMobileSession = Omit<
   ReturnType<typeof useMobileStructuredAgentOptions>,
@@ -91,6 +92,8 @@ export type StructuredMobileSession = Omit<
     usageLimit: MobileNativeChatUsageLimit | null
     /** Rows whose failure no later successful turn resolved. */
     unresolvedFailureRows: ReadonlySet<string>
+    /** The agent's suggested next prompt, live only, while a shown composer asks for it. */
+    promptSuggestion: MobileNativeChatPromptSuggestion | null
   }
 
 export type MobileStructuredAgentSessionArgs = {
@@ -106,6 +109,8 @@ export type MobileStructuredAgentSessionArgs = {
   enabled: boolean
   /** Live transport only; gates the connection-scoped hold, and whether child rows may read live. */
   connected: boolean
+  /** A composer offers this chat's suggestions on screen now; only then does the read ask for them. */
+  showsPromptSuggestions?: boolean
   /** Capability facts from the shared runtime status probe; null follows the legacy wire. */
   hostSupport: StructuredAgentSessionHostSupport | null
   agent: string | null

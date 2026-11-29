@@ -13,6 +13,8 @@ import { useMobileStructuredAgentSession } from '../agent-session/use-mobile-str
 import { useMobileStructuredSessionCommands } from '../composer/commands/use-mobile-structured-session-commands'
 import type { MobileNativeChatResolution } from './mobile-native-chat-eligibility'
 import type { MobileNativeChatSendErrorReporter } from '../composer/delivery/use-mobile-native-chat-send-error'
+import { useNativeChatPromptSuggestionsShown } from '../preferences/native-chat-prompt-suggestions-preference'
+import { useMobileNativeChatOnScreen } from './use-mobile-native-chat-on-screen'
 
 // Run both hooks in fixed order and starve the inactive lane’s identity so flips preserve cached transcripts.
 export function useMobileNativeChatSessionLane({
@@ -83,6 +85,12 @@ export function useMobileNativeChatSessionLane({
     sessionId: structured ? null : sessionId,
     transcriptPath: structured ? null : (resolution?.transcriptPath ?? null)
   })
+  // Asked only while this chat is on screen: each suggestion costs the host a model request.
+  const onScreen = useMobileNativeChatOnScreen(enabled)
+  const wantsPromptSuggestions = useNativeChatPromptSuggestionsShown() && onScreen
+  // A host without suggestions is never asked, so a change here never reopens its read.
+  const showsPromptSuggestions =
+    wantsPromptSuggestions && structured && hostSupport?.promptSuggestions === true
   const structuredSession = useMobileStructuredAgentSession({
     itemLink,
     client,
@@ -94,6 +102,7 @@ export function useMobileNativeChatSessionLane({
     appendComposerText,
     composerScopeKey,
     enabled,
+    showsPromptSuggestions,
     // Holds are connection-scoped; dropping this on transport loss lets the hook
     // reacquire the provider without clearing the cached transcript.
     connected: connState === 'connected',
@@ -126,6 +135,17 @@ export function useMobileNativeChatSessionLane({
     sessionId: structured ? sessionId : null,
     onAnswerError: onSendError
   })
+  // Between turns only: no turn, prompt, queued message or unconfirmed transcript holds the input.
+  const betweenTurns =
+    !structuredSession.isWorking &&
+    !structuredSession.permission &&
+    !structuredSession.question &&
+    structuredSession.queued.cards.length === 0 &&
+    !structuredSession.queued.editor &&
+    structuredSession.session.status === 'ready' &&
+    !structuredSession.session.transcriptLoading &&
+    // A dropped link withdraws it in this render; the read's own cleanup only runs after it.
+    connState === 'connected'
   return {
     structuredSession,
     session: structured ? structuredSession.session : bridgeSession,
@@ -134,7 +154,7 @@ export function useMobileNativeChatSessionLane({
       nativeChatSessionCommands: sessionCommands,
       nativeChatWorkerApprovals: { ...workerApprovals, pairedServerAsks },
       nativeChatWorkerDock: workerDock,
-      nativeChatPromptSuggestion: null
+      nativeChatPromptSuggestion: betweenTurns ? structuredSession.promptSuggestion : null
     }
   }
 }
