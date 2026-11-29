@@ -44,7 +44,10 @@ import {
 import { markNativeChatResponseActionsHang } from './native-chat-response-actions-hang'
 import { markNativeChatBarsOverCompaction } from './native-chat-bar-over-compaction'
 import { nativeChatBotIntroTurn, nativeChatShownRows } from './native-chat-quiet-turn-rows'
-import { nativeChatTranscriptTurnBars, type NativeChatBarStatus } from './native-chat-turn-segments'
+import {
+  nativeChatTranscriptTurnBars,
+  type NativeChatBarStatus
+} from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-segments'
 import type { Translate } from '../../../../i18n/use-translate'
 
 export type NativeChatTranscriptSlot = NativeChatMessageSlot | NativeChatSubagentHeadSlot
