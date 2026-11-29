@@ -63,6 +63,8 @@ const conversionChildSource = `
 const { DatabaseSync } = require('node:sqlite');
 const db = new DatabaseSync(process.env.ORCA_ORCHESTRATION_CONVERSION);
 db.exec('PRAGMA busy_timeout = 0; PRAGMA temp_store = MEMORY');
+// A read opens the WAL index, so the runtime's close isn't the last and leaves the checkpoint to this child.
+db.prepare('SELECT count(*) FROM sqlite_schema').get();
 process.stdout.write('ready\\n');
 process.stdin.once('end', () => process.exit(4));
 process.stdin.once('data', () => {
@@ -72,7 +74,7 @@ process.stdin.once('data', () => {
       db.exec('PRAGMA auto_vacuum = INCREMENTAL; VACUUM');
     }
   } catch (error) {
-    code = error.errcode === 5 || error.errcode === 6 ? 3 : 1;
+    code = [5, 6].includes(error.errcode & 0xff) ? 3 : 1;
   }
   try { db.close(); } catch {}
   process.exit(code);

@@ -50,7 +50,9 @@ const reclaimStep = () => {
   db.exec('PRAGMA busy_timeout = 0');
   try {
     db.exec('PRAGMA incremental_vacuum(' + workerData.reclaimPages + ')');
-  } catch {
+  } catch (error) {
+    // Busy retries next tick; anything else (a full disk, a read-only file) waits for main's next ask.
+    if ((error?.errcode & 0xff) !== 5) reclaimOwed = false;
     return;
   } finally {
     db.exec('PRAGMA busy_timeout = 1000');
