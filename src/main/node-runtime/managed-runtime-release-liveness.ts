@@ -150,10 +150,21 @@ const RECORDING_SINCE = '.release-users-since'
  */
 export async function unrecordedUsersSince(runtimesRoot: string): Promise<number | null> {
   const file = join(runtimesRoot, RECORDING_SINCE)
-  let since = Number(await readFile(file, 'utf8').catch(() => ''))
-  if (!Number.isFinite(since) || since <= 0) {
-    since = Date.now()
+  const now = Date.now()
+  let since: number
+  try {
+    since = Number(await readFile(file, 'utf8'))
+  } catch (error) {
+    if (!isDefinitiveAbsence(error)) {
+      // Unreadable: keep what may be used, without moving the first-run time.
+      return now
+    }
+    since = Number.NaN
+  }
+  // A marker from a clock that ran ahead would keep every later release; restart it from now.
+  if (!Number.isFinite(since) || since <= 0 || since > now) {
+    since = now
     await writeFile(file, String(since)).catch(() => undefined)
   }
-  return Date.now() - uptime() * 1000 < since ? since : null
+  return now - uptime() * 1000 < since ? since : null
 }
