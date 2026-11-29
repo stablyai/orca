@@ -5,7 +5,13 @@ import { clearIfUnchanged, settleFolders } from './claude-rotation-settle'
 import type { RotationJournal } from './claude-rotation-state-files'
 import { metaPlaced, placeLoginMeta, type RotationSwapDeps } from './claude-rotation-swap'
 
-export type RotationVerifyOutcome = 'ok' | 'reverted' | 'needs_repair' | 'folder_gone' | 'waiting'
+export type RotationVerifyOutcome =
+  | 'ok'
+  | 'reverted'
+  | 'details_missing'
+  | 'needs_repair'
+  | 'folder_gone'
+  | 'waiting'
 
 /**
  * After a swap, checks which account each folder holds. A session that wrote a login back over
@@ -15,7 +21,7 @@ export type RotationVerifyOutcome = 'ok' | 'reverted' | 'needs_repair' | 'folder
  * and so they do past the give-up time while the server cannot name a login either folder holds.
  * The one exception: past the give-up time, a backup that is already gone ends the journal with
  * the folders settled and the account details as they are, since nothing is left to place them
- * from; the log records it as `backup_missing`.
+ * from. That returns 'details_missing' instead of 'ok' or 'reverted', so the user can be told.
  */
 export async function verifySwap(
   deps: RotationSwapDeps,
@@ -81,6 +87,9 @@ export async function verifySwap(
   // A session may have written a login back while the details were placed.
   if (!(await clearIfUnchanged(journal, settled.hashes, deps))) {
     return waiting
+  }
+  if (journal.meta === 'backup_missing') {
+    return logged('details_missing')
   }
   return logged(settled.arrangement === 'swapped' ? 'ok' : 'reverted')
 }

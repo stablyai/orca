@@ -15,6 +15,14 @@ import { sideOf } from './claude-rotation-settle'
 /** Whether the first write of a cut-off swap landed in `a`, by the side of the login it holds. */
 const LANDED = { from: 'no', to: 'yes', other: 'other' } as const
 
+/** With the second write landed in `b`, the outcome by the side of the login `a` holds. */
+const BOTH_LANDED = {
+  // A session in `a` wrote its own login back, so both folders hold it.
+  from: 'written_back',
+  to: 'already_finished',
+  other: 'needs_repair'
+} as const
+
 /** Decides a cut-off swap under the locks; the outcomes that end it clear the journal. */
 async function settle(journal: RotationJournal, deps: RotationSwapDeps): Promise<string> {
   const a = journal.aFolder
@@ -37,7 +45,7 @@ async function settle(journal: RotationJournal, deps: RotationSwapDeps): Promise
     // That proves the second write landed in `b`, not what `a` holds now: signed in to a third
     // account since, its details must not be overwritten with those of `b`.
     const inA = await sideOf(oauthOf(slotA), journal, deps)
-    return inA === null ? 'undecided' : inA === 'other' ? 'needs_repair' : 'already_finished'
+    return inA === null ? 'undecided' : BOTH_LANDED[inA]
   }
   // Changed to neither old login: a Claude session in `a` refreshed whichever login it held.
   const inA = await sideOf(oauthOf(slotA), journal, deps)
@@ -54,7 +62,7 @@ async function settle(journal: RotationJournal, deps: RotationSwapDeps): Promise
     // login of `a`, and the only copy of its own is the backup, so the post-swap check settles it.
     const inB = bChanged ? await sideOf(oauthB, journal, deps) : 'to'
     if (inB === 'from') {
-      return 'already_finished'
+      return 'written_back'
     }
     // No login or a third account in `b` may leave its own login only in the backup.
     return inB === null ? 'undecided' : inB === 'other' ? 'needs_repair' : end('nothing_written')
@@ -84,9 +92,11 @@ async function settle(journal: RotationJournal, deps: RotationSwapDeps): Promise
 
 /**
  * Finishes or cancels a swap cut off between its writes, so no login is dropped:
- * - `b` holds the old login of `a`, or the server names its account as `a`'s, and `a` holds one
- *   of the two logins: both writes landed.
- * - `a` still holds its own login: nothing was written.
+ * - `b` holds the old login of `a`, or the server names its account as `a`'s, and `a` holds the
+ *   login of `b`: both writes landed.
+ * - `a` and `b` still hold their own logins: nothing was written.
+ * - Both folders hold the login of `a`, which a session in `a` wrote back: the post-swap
+ *   check settles which folder takes the backup of `b`, and only then places the details.
  * - `a` holds the login of `b`, and `b` still holds it too or holds none: finish.
  * - `a` holds the login of `b`, but `b` refreshed it since: the copy in `a` is spent, so cancel.
  * - Anything the server cannot settle keeps the journal and its backups, and past the time the
@@ -140,7 +150,7 @@ async function recover(deps: RotationSwapDeps): Promise<string | null> {
     if (result === 'needs_repair' || (result === 'undecided' && gaveUp)) {
       return await repair()
     }
-    if (result !== 'finished' && result !== 'already_finished') {
+    if (result !== 'finished' && result !== 'already_finished' && result !== 'written_back') {
       return result
     }
     journal.step = 'b_written'
@@ -152,7 +162,9 @@ async function recover(deps: RotationSwapDeps): Promise<string | null> {
   } finally {
     await lock.release()
   }
-  if (journal.meta === undefined) {
+  // Both folders holding the login of `a` can still end either way, so the post-swap check, which
+  // settles them, places the details once it knows.
+  if (journal.meta === undefined && result !== 'written_back') {
     journal.meta = await placeLoginMeta(journal, 'swapped', deps)
     await deps.files.saveJournal(journal)
   }

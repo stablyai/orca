@@ -13,7 +13,7 @@ export type RotationNoticeInput =
       toLabel: string | null
     }
   | { type: 'no-candidate'; limits: ClaudeAccountRotationLimit[] }
-  | { type: 'reverted' | 'needs_repair' }
+  | { type: 'reverted' | 'details_missing' | 'needs_repair' }
 
 function describeLimits(limits: ClaudeAccountRotationLimit[]): string {
   return limits
@@ -77,11 +77,20 @@ export function rotationNotice(input: RotationNoticeInput): RotationNotice {
       )
     }
   }
+  if (input.type === 'details_missing') {
+    return {
+      title,
+      body: translateMain(
+        'accounts.claude.rotation.notice.detailsMissing',
+        "The last switch finished, but its login backups were gone, so an account may show another account's email until it is signed in again."
+      )
+    }
+  }
   return {
     title,
     body: translateMain(
       'accounts.claude.rotation.notice.needsRepair',
-      'After a switch, a folder has no login, one for another account, or one Orca cannot confirm. Orca keeps the login backups it has and pauses switching until the two folders are signed in to the two accounts again.'
+      'After a switch, Orca could not match the logins in the two folders to the two accounts, one each. Orca keeps the login backups it has and pauses switching until the two folders are signed in to the two accounts again.'
     )
   }
 }

@@ -18,11 +18,24 @@ async function readObject(path: string): Promise<Record<string, unknown> | null>
   return isRecord(value) ? value : null
 }
 
+function isMissing(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
+}
+
+function failure(error: unknown): string {
+  return `error_${error instanceof Error ? error.name : 'unknown'}`
+}
+
+/** The file's permission bits; null only when it does not exist. */
 async function fileMode(path: string): Promise<number | null> {
   try {
     return (await stat(path)).mode & 0o777
-  } catch {
-    return null
+  } catch (error) {
+    // Any other error may hide a file whose details still name the old account.
+    if (isMissing(error)) {
+      return null
+    }
+    throw error
   }
 }
 
@@ -46,7 +59,7 @@ export async function oauthAccountForBackup(folder: RotationFolder): Promise<unk
     text = await readFile(folder.stateFile, 'utf8')
   } catch (error) {
     // Any other read error could hide an `oauthAccount` the backup must keep.
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+    if (isMissing(error)) {
       return undefined
     }
     throw error
@@ -65,13 +78,18 @@ function folderMetaPlaced(result: string): boolean {
 
 /**
  * Sets one folder's `oauthAccount` (undefined removes it). A folder without `.claude.json` has
- * no details to fix, so it is left alone.
+ * no details to fix, so it is left alone; one that cannot be looked at returns an error.
  */
 export async function setFolderLoginMeta(
   folder: RotationFolder,
   account: unknown
 ): Promise<string> {
-  const mode = await fileMode(folder.stateFile)
+  let mode: number | null
+  try {
+    mode = await fileMode(folder.stateFile)
+  } catch (error) {
+    return failure(error)
+  }
   if (mode === null) {
     return 'skipped_no_file'
   }
@@ -92,7 +110,7 @@ export async function setFolderLoginMeta(
     await writeState(folder.stateFile, state, mode)
     return 'ok'
   } catch (error) {
-    return `error_${error instanceof Error ? error.name : 'unknown'}`
+    return failure(error)
   } finally {
     await lock.release()
   }

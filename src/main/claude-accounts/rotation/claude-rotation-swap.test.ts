@@ -150,7 +150,7 @@ it('settles both folders when a session wrote back after a swap cut off before i
   }
   keychain.slots.set('svc-b', refreshedA)
   keychain.slots.set('svc-a', slotOf('a'))
-  expect(await recoverInterruptedSwap(deps)).toBe('already_finished')
+  expect(await recoverInterruptedSwap(deps)).toBe('written_back')
   expect(await files.loadJournal()).not.toBeNull()
   // The copy in a is spent once b refreshed it, so a takes b's login from the backup.
   expect((await verifySwap(deps, true))?.outcome).toBe('ok')

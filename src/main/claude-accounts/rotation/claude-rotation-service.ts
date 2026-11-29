@@ -279,11 +279,11 @@ export class ClaudeAccountRotationService {
   }
 
   private afterVerify(outcome: RotationVerifyOutcome, journal: RotationJournal): void {
-    // A recovered swap reaches 'ok' here without passing afterSwap, so refresh after either.
-    if (outcome === 'ok' || outcome === 'reverted') {
+    // A recovered swap reaches 'ok' here without passing afterSwap, so refresh after any settled one.
+    if (outcome === 'ok' || outcome === 'reverted' || outcome === 'details_missing') {
       this.refreshUsage(journal)
     }
-    if (outcome === 'reverted' || outcome === 'needs_repair') {
+    if (outcome === 'reverted' || outcome === 'details_missing' || outcome === 'needs_repair') {
       this.options.notify(rotationNotice({ type: outcome }))
     }
   }

@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
 import { recoverInterruptedSwap } from './claude-rotation-recover'
 import { swapFolderLogins } from './claude-rotation-swap'
+import { verifySwap } from './claude-rotation-verify'
 import {
   backupsOf,
   folder,
@@ -72,4 +73,28 @@ it('reports a cut-off swap once its login stays unnamed past the give-up time', 
   expect(finished.step).toBe('b_written')
   expect(finished.needsRepair).toBeUndefined()
   expect(keychain.slots.get('svc-b')?.claudeAiOauth).toEqual(login('a'))
+})
+
+it('leaves the account details to the post-swap check when both folders hold the login of a', async () => {
+  const { folders, keychain, deps, files } = setup(['a', 'b'])
+  const a = folder(folders, 'a')
+  const b = folder(folders, 'b')
+  keychain.crashOnWrite = 4
+  await swapFolderLogins(a, b, request, deps)
+  // The second write landed before the quit, and the session in a then wrote its own login back.
+  keychain.slots.set('svc-b', { ...slotOf('b'), claudeAiOauth: login('a') })
+  keychain.slots.set('svc-a', slotOf('a'))
+  const emailOf = (path: string) => JSON.parse(readFileSync(path, 'utf8')).oauthAccount.emailAddress
+
+  expect(await recoverInterruptedSwap(deps)).toBe('written_back')
+  const pending = await journalOf(files)
+  expect(pending.step).toBe('b_written')
+  expect(pending.meta).toBeUndefined()
+  expect([emailOf(a.stateFile), emailOf(b.stateFile)]).toEqual(['a@example.test', 'b@example.test'])
+
+  // b takes its own login back from the backup, and the details then follow the logins.
+  expect((await verifySwap(deps, true))?.outcome).toBe('reverted')
+  expect(keychain.slots.get('svc-b')?.claudeAiOauth).toEqual(login('b'))
+  expect([emailOf(a.stateFile), emailOf(b.stateFile)]).toEqual(['a@example.test', 'b@example.test'])
+  expect(await files.loadJournal()).toBeNull()
 })

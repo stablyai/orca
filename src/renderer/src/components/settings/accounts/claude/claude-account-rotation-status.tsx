@@ -63,7 +63,7 @@ function pauseLine(status: ClaudeAccountRotationStatus, t: Translate): string | 
   if (status.switchNeedsRepair) {
     return t(
       'accounts.claude.rotation.status.needsRepair',
-      'After the last switch, a folder has no login, one for another account, or one Orca cannot confirm. Switching is paused until that folder is signed in to one of the two accounts again.'
+      'After the last switch, Orca could not match the logins in the two folders to the two accounts, one each. Switching is paused until the two folders are signed in to the two accounts again.'
     )
   }
   if (status.pendingSwitch) {
