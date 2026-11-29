@@ -199,6 +199,14 @@ export function clearPendingBotGroupCycleRow(): void {
   pendingBotGroupCycleTarget = null
 }
 
+/** Supersede any in-flight BotGroup open so a newer held-key preview cannot be overwritten. */
+export function cancelPendingBotGroupActivation(): void {
+  if (pendingBotGroupCycleTarget !== null) {
+    cycleActivationEpoch += 1
+    pendingBotGroupCycleTarget = null
+  }
+}
+
 export function readCurrentSidebarWorkspace(): {
   worktreeId: string | null
   executionHostId: ExecutionHostId | null
@@ -274,6 +282,7 @@ export function revealCycledRowPreview(
   row: RenderedWorkspaceRow,
   executionHostId: ExecutionHostId
 ): void {
+  cancelPendingBotGroupActivation()
   if (row.section === 'bots') {
     scrollBotSidebarCycleRowIntoView(row)
     return
