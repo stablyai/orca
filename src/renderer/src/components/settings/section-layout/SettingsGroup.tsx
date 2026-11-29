@@ -157,28 +157,54 @@ function CappedSettingsRows({ children }: { children?: React.ReactNode }): React
   const scrollerRef = useRef<HTMLDivElement>(null)
   const rowsRef = useRef<HTMLDivElement>(null)
   // Why: the cap is where the sixth row starts, measured, not a row-height constant: Settings
-  // density, a wrapped narrow row or an install line all change row heights. One observer on
-  // the rows block covers all of them; the height is written straight to style, no re-render.
+  // density, a wrapped narrow row or an install line all change row heights. The height is
+  // written straight to style, no re-render.
   useLayoutEffect(() => {
     const scroller = scrollerRef.current
     const rows = rowsRef.current
     if (!scroller || !rows) {
       return
     }
+    const listRows = (): HTMLElement[] => [
+      ...rows.querySelectorAll<HTMLElement>(':scope > [data-settings-row]')
+    ]
     const fit = (): void => {
-      const next = rows.querySelectorAll<HTMLElement>(':scope > [data-settings-row]')[
-        SETTINGS_GROUP_SCROLL_ROW_LIMIT
-      ]
+      const next = listRows()[SETTINGS_GROUP_SCROLL_ROW_LIMIT]
       const height = next ? next.getBoundingClientRect().top - rows.getBoundingClientRect().top : 0
       scroller.style.maxHeight = height > 0 ? `${height}px` : ''
     }
-    fit()
-    if (typeof ResizeObserver === 'undefined') {
+    if (typeof ResizeObserver === 'undefined' || typeof MutationObserver === 'undefined') {
+      fit()
       return
     }
-    const observer = new ResizeObserver(fit)
-    observer.observe(rows)
-    return () => observer.disconnect()
+    // Why: only the first five rows set where the sixth starts, so the one resize observer
+    // watches exactly those; the rows block alone would miss a row above the boundary growing
+    // while one below shrinks. A child-list observer re-targets it when rows are added,
+    // removed or replaced.
+    const resize = new ResizeObserver(fit)
+    let watched: HTMLElement[] = []
+    const track = (): void => {
+      const leading = listRows().slice(0, SETTINGS_GROUP_SCROLL_ROW_LIMIT)
+      for (const row of watched) {
+        if (!leading.includes(row)) {
+          resize.unobserve(row)
+        }
+      }
+      for (const row of leading) {
+        if (!watched.includes(row)) {
+          resize.observe(row)
+        }
+      }
+      watched = leading
+      fit()
+    }
+    const children = new MutationObserver(track)
+    children.observe(rows, { childList: true })
+    track()
+    return () => {
+      children.disconnect()
+      resize.disconnect()
+    }
   }, [])
   return (
     // Why: the scroller bleeds to the card edges so the bar sits in the card's right inset. The

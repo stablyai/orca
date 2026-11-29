@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
-import { cleanup, render } from '@testing-library/react'
+import type React from 'react'
+import { cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { SettingsGroup, SettingsGroupScrollRows } from './SettingsGroup'
 
@@ -40,14 +41,17 @@ it('caps six or more rows in a scroller that keeps every row', () => {
   expect(wrapper?.querySelectorAll('[data-settings-row]')).toHaveLength(8)
 })
 
-it('caps the scroller where the sixth row starts and refits on resize', () => {
-  // Rows of uneven height (a wrapped or install row is taller); the cap follows real layout.
-  let tops = [0, 44, 88, 150, 194, 238, 282, 326]
+// Layout stub: each list row is as tall as its data-height and sits below its earlier siblings.
+function stubRowLayout(): void {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
     this: HTMLElement
   ) {
-    const index = this.dataset.index
-    const top = index === undefined ? 0 : tops[Number(index)]
+    let top = 0
+    if (this.hasAttribute('data-settings-row')) {
+      for (let row = this.previousElementSibling; row; row = row.previousElementSibling) {
+        top += Number(row.getAttribute('data-height') ?? 0)
+      }
+    }
     return {
       top,
       bottom: top,
@@ -60,29 +64,112 @@ it('caps the scroller where the sixth row starts and refits on resize', () => {
       toJSON: () => ({})
     }
   })
-  const resizeCallbacks: (() => void)[] = []
-  const disconnect = vi.fn()
+}
+
+// Resize observer stub that, like the real one, only reports elements it is observing.
+function stubResizeObserver(): { resize: (...elements: Element[]) => void } {
+  const observers: { callback: () => void; targets: Set<Element> }[] = []
   vi.stubGlobal(
     'ResizeObserver',
     class {
-      constructor(cb: () => void) {
-        resizeCallbacks.push(cb)
+      private readonly entry: { callback: () => void; targets: Set<Element> }
+      constructor(callback: () => void) {
+        this.entry = { callback, targets: new Set() }
+        observers.push(this.entry)
       }
-      observe(): void {}
-      disconnect = disconnect
+      observe(target: Element): void {
+        this.entry.targets.add(target)
+      }
+      unobserve(target: Element): void {
+        this.entry.targets.delete(target)
+      }
+      disconnect(): void {
+        this.entry.targets.clear()
+      }
     }
   )
-  const container = renderRows(8)
+  return {
+    resize: (...elements) => {
+      for (const observer of observers) {
+        if (elements.some((element) => observer.targets.has(element))) {
+          observer.callback()
+        }
+      }
+    }
+  }
+}
+
+function sizedRows(heights: [key: string, height: number][]): React.JSX.Element[] {
+  return heights.map(([key, height]) => (
+    <div key={key} data-settings-row="" data-key={key} data-height={height}>
+      Row {key}
+    </div>
+  ))
+}
+
+it('caps the scroller where the sixth row starts as rows resize or are replaced', async () => {
+  stubRowLayout()
+  const { resize } = stubResizeObserver()
+  // A taller row (wrapped, or with an install line) inside the first five raises the cap.
+  const initial: [string, number][] = [
+    ['a', 44],
+    ['b', 44],
+    ['c', 44],
+    ['d', 62],
+    ['e', 44],
+    ['f', 44],
+    ['g', 44],
+    ['h', 44]
+  ]
+  const view = (heights: [string, number][]): React.JSX.Element => (
+    <SettingsGroup title="List">
+      <SettingsGroupScrollRows rowCount={heights.length}>
+        {sizedRows(heights)}
+      </SettingsGroupScrollRows>
+    </SettingsGroup>
+  )
+  const { container, rerender } = render(view(initial))
   const scroller = container.querySelector<HTMLElement>('[data-settings-scroll-rows] > div')
+  const row = (key: string): HTMLElement => {
+    const found = container.querySelector<HTMLElement>(`[data-key="${key}"]`)
+    if (!found) {
+      throw new Error(`no row ${key}`)
+    }
+    return found
+  }
   expect(scroller?.style.maxHeight).toBe('238px')
 
-  // When a row wraps or adds an install line, the cap follows the new sixth-row top.
-  tops = [0, 44, 88, 180, 224, 268, 312, 356]
-  resizeCallbacks.forEach((cb) => cb())
+  // Row c grows while row h shrinks by the same amount: the rows block keeps its size, but the
+  // sixth row moves down, and the observer must see it through row c.
+  row('c').setAttribute('data-height', '74')
+  row('h').setAttribute('data-height', '14')
+  resize(row('c'), row('h'))
   expect(scroller?.style.maxHeight).toBe('268px')
 
+  // Replacing a row above the boundary moves the sixth row without any resize report.
+  rerender(
+    view([
+      ['a', 44],
+      ['b2', 90],
+      ['c', 74],
+      ['d', 62],
+      ['e', 44],
+      ['f', 44],
+      ['g', 44],
+      ['h', 14]
+    ])
+  )
+  await waitFor(() => expect(scroller?.style.maxHeight).toBe('314px'))
+
+  // The replacement row is observed from then on.
+  row('b2').setAttribute('data-height', '50')
+  resize(row('b2'))
+  expect(scroller?.style.maxHeight).toBe('274px')
+
   // While hidden (zero layout rects), the scroller does not clamp itself to 0px.
-  tops = [0, 0, 0, 0, 0, 0, 0, 0]
-  resizeCallbacks.forEach((cb) => cb())
+  for (const element of container.querySelectorAll('[data-settings-row]')) {
+    element.setAttribute('data-height', '0')
+  }
+  resize(row('a'))
   expect(scroller?.style.maxHeight).toBe('')
 })
