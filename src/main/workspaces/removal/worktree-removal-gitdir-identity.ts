@@ -12,6 +12,7 @@ import {
 } from '../../filesystem/checkout-root-identity'
 import {
   getLocalWorktreePathAccess,
+  isWslWorktreeTarget,
   readWslCheckoutMarkerState,
   readWslCheckoutRootState,
   type CheckoutMarkerState,
@@ -140,10 +141,13 @@ export async function captureAcceptedCheckoutGuard(
   }
   const gitdir = initial.kind === 'file' ? initial.identity : undefined
   const forbidAnyMarker = initial.kind === 'absent'
-  const rootState = await readCheckoutRootState(worktreePath, options)
+  // Only host removals are recorded; a WSL root read would cost a subprocess for nothing.
+  const rootState = isWslWorktreeTarget(worktreePath, options)
+    ? undefined
+    : await readCheckoutRootState(worktreePath, options)
   return {
     gitdir,
-    root: rootState.kind === 'directory' ? rootState.root : undefined,
+    root: rootState?.kind === 'directory' ? rootState.root : undefined,
     markerOptions: {
       ...(gitdir !== undefined ? { expectedMarker: gitdir } : {}),
       ...(forbidAnyMarker ? { forbidAnyMarker: true } : {})

@@ -171,7 +171,7 @@ async function finishInterruptedLocalWorktreeRemoval(
   }
   const native = usesNativeWindowsRemoval(record.worktreePath, localOptions)
   const checkNotReplaced = () => assertCheckoutNotReplaced(record, localOptions)
-  const markerOpts = { expectedMarker: record.gitdir }
+  const markerOpts = { expectedMarker: record.gitdir, recordedRoot: record.root }
   // Branch and head match a checkout moved and recreated at this path; only its marker tells them apart.
   if (deletable || native) {
     await checkNotReplaced()
@@ -275,8 +275,7 @@ async function finishInterruptedLocalWorktreeRemoval(
         await removeLocalWorktreePath(record.worktreePath, localOptions, args.stopSignal, {
           markerLast: true,
           requireMarker: true,
-          ...markerOpts,
-          ...(record.root ? { recordedRoot: record.root } : {})
+          ...markerOpts
         })
       }
       result = await finishUnregisteredWorktreeRemoval(

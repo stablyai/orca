@@ -32,6 +32,7 @@ import {
 } from './worktree-removal-safety'
 import { provesLocalOrphanedWorktree } from './local-orphaned-worktree-proof'
 import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
+import type { RecordedCheckoutRoot } from '../../filesystem/checkout-root-identity'
 
 type LocalPartialRemovalRecoveryArgs = {
   error: unknown
@@ -47,6 +48,7 @@ type LocalPartialRemovalRecoveryArgs = {
   beforeLeftoverDelete?: () => Promise<void>
   expectedMarker?: string
   forbidAnyMarker?: boolean
+  recordedRoot?: RecordedCheckoutRoot
 }
 
 type StaleLocalWorktreeRegistrationArgs = Omit<
@@ -169,6 +171,7 @@ export async function recoverPartialLocalWorktreeRemoval(
           expectedMarker: args.expectedMarker ?? verifiedMarkerOptions.expectedMarker,
           forbidAnyMarker: args.forbidAnyMarker || verifiedMarkerOptions.forbidAnyMarker,
           expectedRoot: verifiedMarkerOptions.expectedRoot,
+          recordedRoot: args.recordedRoot,
           requireMarker: verifiedMarkerOptions.requireMarker
         }
       )

@@ -1,4 +1,5 @@
 import { CheckoutIdentityRefusal } from '../../../shared/worktree/removal/removal'
+import type { RecordedCheckoutRoot } from '../../filesystem/checkout-root-identity'
 import type { LocalWorktreeFilesystemOptions } from './local-worktree-filesystem'
 import {
   getLocalWorktreePathAccess,
@@ -20,7 +21,11 @@ export async function cleanupLocalOrphanedWorktreeDirectory(
   options: LocalWorktreeFilesystemOptions,
   closeWatchers: (path: string) => Promise<void>,
   signal?: AbortSignal,
-  markerOptions: { expectedMarker?: string; forbidAnyMarker?: boolean } = {}
+  markerOptions: {
+    expectedMarker?: string
+    forbidAnyMarker?: boolean
+    recordedRoot?: RecordedCheckoutRoot
+  } = {}
 ): Promise<void> {
   throwIfSignalAborted(signal)
   const access = getLocalWorktreePathAccess(options, path)
@@ -43,7 +48,10 @@ export async function cleanupLocalOrphanedWorktreeDirectory(
   if (guard) {
     await closeWatchers(path)
     throwIfSignalAborted(signal)
-    await removeLocalWorktreePath(path, options, signal, guard).catch((error: unknown) => {
+    await removeLocalWorktreePath(path, options, signal, {
+      ...guard,
+      recordedRoot: markerOptions.recordedRoot
+    }).catch((error: unknown) => {
       throwIfSignalAborted(signal)
       if (error instanceof CheckoutIdentityRefusal) {
         throw error

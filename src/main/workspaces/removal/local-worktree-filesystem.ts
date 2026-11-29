@@ -198,6 +198,13 @@ function createWslProofAccess(distro: string): WorktreeProofAccess {
   }
 }
 
+export function isWslWorktreeTarget(
+  targetPath: string,
+  options: LocalWorktreeFilesystemOptions = {}
+): boolean {
+  return resolveTargetWslDistro(targetPath, options) !== null
+}
+
 export async function readWslCheckoutRootState(
   targetPath: string,
   options: LocalWorktreeFilesystemOptions = {}

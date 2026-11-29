@@ -6,6 +6,7 @@ import type {
 import { readGitCommandFailureText } from '../../../shared/git/commands/git-command-failure-text'
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import type { RecordedCheckoutRoot } from '../../filesystem/checkout-root-identity'
 import type { WorktreeCheckoutProgressListener } from './creation/worktree-checkout-progress'
 
 export type AddWorktreeResult = {
@@ -57,6 +58,8 @@ export type RemoveWorktreeOptions = GitWorktreeExecOptions & {
   beforeCheckoutDelete?: () => Promise<void>
   expectedMarker?: string
   forbidAnyMarker?: boolean
+  /** Root a resumed removal accepted; host deletions refuse another folder at the path. */
+  recordedRoot?: RecordedCheckoutRoot
 }
 
 // Bound stalled checkouts; this default also sets the floor for ORCA_WORKTREE_ADD_TIMEOUT_MS.

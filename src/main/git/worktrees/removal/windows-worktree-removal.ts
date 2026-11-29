@@ -99,7 +99,9 @@ export async function removeWindowsCheckout(
       const markerMissing = await nativeWindowsMarkerMissing(root, options)
       throwIfSignalAborted(options.checkoutDeleteSignal)
       return !markerMissing
-    }
+    },
+    undefined,
+    options.recordedRoot
   )
 }
 

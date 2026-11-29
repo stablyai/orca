@@ -13,9 +13,8 @@ import { isWslUncPath } from '../../shared/file-access/wsl-paths'
 import { removeTree } from '../../shared/file-write/windows-transient-lock-removal'
 import { describeRemovalFailure } from './host-tree-removal-failure'
 import {
-  isRecordedCheckoutRoot,
+  assertHostRootIsRecorded,
   sameHostRootBirthtime,
-  toRecordedCheckoutRoot,
   type HostRootStats,
   type RecordedCheckoutRoot
 } from './checkout-root-identity'
@@ -106,7 +105,8 @@ export async function removeHostCheckout(
   authorize: (checkClean: boolean) => Promise<boolean>,
   signal?: AbortSignal,
   verifyBeforeChildDelete?: () => Promise<boolean>,
-  expectedRoot?: HostRootStats
+  expectedRoot?: HostRootStats,
+  recordedRoot?: RecordedCheckoutRoot
 ): Promise<void> {
   const root = toHostRemovalPath(targetPath)
   let initialRoot = expectedRoot
@@ -124,7 +124,10 @@ export async function removeHostCheckout(
             if (!currentRoot) {
               return
             }
-            initialRoot ??= currentRoot
+            if (!initialRoot) {
+              assertHostRootIsRecorded(currentRoot, recordedRoot, targetPath)
+              initialRoot = currentRoot
+            }
             const names = await namesExceptCheckoutMarker(root)
             if (!(await inspectHostDirectoryRoot(root, targetPath, initialRoot))) {
               return
@@ -235,11 +238,7 @@ export async function removeUnregisteredHostCheckout(
   if (!initialRoot) {
     return
   }
-  const { recordedRoot } = markerOptions
-  const currentRoot = recordedRoot && toRecordedCheckoutRoot(initialRoot)
-  if (currentRoot && !isRecordedCheckoutRoot(currentRoot, recordedRoot)) {
-    throw differentCheckoutAtPathError(targetPath)
-  }
+  assertHostRootIsRecorded(initialRoot, markerOptions.recordedRoot, targetPath)
 
   const markerPath = join(root, '.git')
   const initial = await inspectHostCheckoutMarker(markerPath, targetPath)

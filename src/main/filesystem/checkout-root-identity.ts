@@ -1,3 +1,5 @@
+import { differentCheckoutAtPathError } from '../../shared/worktree/removal/removal'
+
 /** The checkout root a removal record keeps; no device, which can change across boots. Birthtime only where the filesystem records one. */
 export type RecordedCheckoutRoot = { ino: string; birthtimeNs?: string }
 
@@ -22,6 +24,18 @@ export function isRecordedCheckoutRoot(
   recorded: RecordedCheckoutRoot
 ): boolean {
   return current.ino === recorded.ino && birthtimesAgree(current.birthtimeNs, recorded.birthtimeNs)
+}
+
+/** Check when a deletion pins its root; later passes compare against that pin. */
+export function assertHostRootIsRecorded(
+  entry: HostRootStats,
+  recorded: RecordedCheckoutRoot | undefined,
+  targetPath: string
+): void {
+  const current = recorded && toRecordedCheckoutRoot(entry)
+  if (current && !isRecordedCheckoutRoot(current, recorded)) {
+    throw differentCheckoutAtPathError(targetPath)
+  }
 }
 
 function birthtimesAgree<T extends string | bigint>(left?: T, right?: T): boolean {

@@ -254,6 +254,7 @@ async function removeCheckoutLeftByGit(
   // Git removed the accepted checkout; files here now cannot be told from a folder recreated in place.
   await removeUnregisteredHostCheckout(worktreePath, options.checkoutDeleteSignal, {
     forbidAnyMarker: true,
-    requireMarker: true
+    requireMarker: true,
+    recordedRoot: options.recordedRoot
   })
 }
