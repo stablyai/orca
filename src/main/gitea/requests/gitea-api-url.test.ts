@@ -3,9 +3,9 @@ import { giteaApiBelongsToRepoHost, validateGiteaApiUrl } from './gitea-api-url'
 import { giteaGetJsonAtBase, resolveGiteaAuth } from './gitea-request'
 import { parseGiteaRepoRef } from '../repository-ref'
 
-const { serverForHost } = vi.hoisted(() => ({ serverForHost: vi.fn() }))
+const { serverForRepo } = vi.hoisted(() => ({ serverForRepo: vi.fn() }))
 vi.mock('../servers/gitea-server-store', () => ({
-  getServerForHost: serverForHost,
+  getServerForRepo: serverForRepo,
   normalizeGiteaApiBaseUrl: (value: string) => value
 }))
 
@@ -38,7 +38,7 @@ describe('Gitea credential destinations', () => {
   it('never sends a saved token to a different host', async () => {
     vi.stubEnv('ORCA_GITEA_TOKEN', '')
     vi.stubEnv('ORCA_GITEA_API_BASE_URL', '')
-    serverForHost.mockImplementation((host: string) =>
+    serverForRepo.mockImplementation(({ host }: { host: string }) =>
       host === 'git.example.com'
         ? { server: { apiBaseUrl: 'https://git.example.com/api/v1' }, token: 'saved-token' }
         : null
@@ -53,7 +53,7 @@ describe('Gitea credential destinations', () => {
   it('scopes an environment token to ORCA_GITEA_API_BASE_URL when it is set', async () => {
     vi.stubEnv('ORCA_GITEA_TOKEN', 'env-token')
     vi.stubEnv('ORCA_GITEA_API_BASE_URL', 'https://git.example.com')
-    serverForHost.mockResolvedValue(null)
+    serverForRepo.mockResolvedValue(null)
     const repo = parseGiteaRepoRef('https://other.example.com/team/project.git')
     if (!repo) {
       throw new Error('Missing test repository')
@@ -64,7 +64,7 @@ describe('Gitea credential destinations', () => {
   it('sends the environment token to its API on another port for an SSH remote of that host', async () => {
     vi.stubEnv('ORCA_GITEA_TOKEN', 'env-token')
     vi.stubEnv('ORCA_GITEA_API_BASE_URL', 'http://git.lan:3000')
-    serverForHost.mockResolvedValue(null)
+    serverForRepo.mockResolvedValue(null)
     const sameHost = parseGiteaRepoRef('git@git.lan:team/project.git')
     const otherHost = parseGiteaRepoRef('git@git.other:team/project.git')
     if (!sameHost || !otherHost) {
@@ -90,7 +90,7 @@ describe('Gitea credential destinations', () => {
   it('sends the environment token to its API for a port-less IPv6 SSH remote', async () => {
     vi.stubEnv('ORCA_GITEA_TOKEN', 'env-token')
     vi.stubEnv('ORCA_GITEA_API_BASE_URL', 'http://[::1]:3000')
-    serverForHost.mockResolvedValue(null)
+    serverForRepo.mockResolvedValue(null)
     const repo = parseGiteaRepoRef('ssh://git@[::1]/team/project.git')
     if (!repo) {
       throw new Error('Missing test repository')
@@ -105,7 +105,7 @@ describe('Gitea credential destinations', () => {
     vi.stubEnv('ORCA_GITEA_TOKEN', '')
     vi.stubEnv('ORCA_GITEA_API_BASE_URL', '')
     const apiBaseUrl = 'https://git.example.com:8443/api/v1'
-    serverForHost.mockImplementation((host: string) =>
+    serverForRepo.mockImplementation(({ host }: { host: string }) =>
       host === 'git.example.com:8443' ? { server: { apiBaseUrl }, token: 'saved-token' } : null
     )
     const repo = parseGiteaRepoRef('https://git.example.com:8443/team/project.git')

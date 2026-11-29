@@ -12,7 +12,7 @@ import type {
 } from '../../../shared/gitea/gitea-types'
 import type { GiteaRepoRef } from '../repository-ref'
 import { encodedRepoPath, giteaRepoGet, giteaRepoWrite } from '../requests/gitea-request'
-import { getServerForHost } from '../servers/gitea-server-store'
+import { getServerForRepo } from '../servers/gitea-server-store'
 import {
   isGiteaPullRequest,
   mapGiteaComment,
@@ -84,7 +84,7 @@ async function collectAssignedOrCreated(
 }
 
 async function issueContext(repo: GiteaRepoRef): Promise<GiteaIssueContext> {
-  const stored = await getServerForHost(repo.host)
+  const stored = await getServerForRepo(repo)
   return {
     owner: repo.owner,
     repo: repo.repo,
