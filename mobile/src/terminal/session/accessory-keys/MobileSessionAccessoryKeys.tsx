@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import {
+  Platform,
   View,
   Text,
   ScrollView,
@@ -225,8 +226,9 @@ export function MobileSessionAccessoryKeys({
             key={key.id}
             style={barKeyStyle(styles.phoneBarArrow)}
             {...builtInPressProps(key)}
-            // The bar's held arrows are buttons too; the wider row leaves them unroled for the browser's <button> double send.
-            accessibilityRole="button"
+            // Native screens can call held arrows buttons. The page (the installed app's WebView) keeps
+            // them unroled: a role="button" key is a <button>, whose Enter click would send twice.
+            accessibilityRole={Platform.OS === 'web' ? undefined : 'button'}
           >
             <Text style={styles.keyText}>{key.label}</Text>
           </Pressable>
