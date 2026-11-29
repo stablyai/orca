@@ -3,15 +3,24 @@ import {
   withNameSearchTypos,
   type NameSearchQuery
 } from '../../../../src/shared/palette-match/name-search-match'
-import type { Section, Worktree } from '../../worktree/workspace-list/workspace-list-types'
+import type { Section, WorkspaceListItem } from '../../worktree/workspace-list/workspace-list-types'
 
-/** The headers above a row (host, project or group) join its fields, so `buildserver invoicing` finds both. */
+/**
+ * The headers above a row (host, project or group) and the host the row itself shows join its
+ * fields, so `buildserver invoicing` finds both.
+ */
 function matchesSearch(
-  row: Worktree,
+  { row, view }: WorkspaceListItem,
   query: NameSearchQuery,
   headerTitles: readonly string[]
 ): boolean {
-  return nameSearchMatches(query, [row.displayName, row.branch, row.repo, ...headerTitles])
+  return nameSearchMatches(query, [
+    row.displayName,
+    row.branch,
+    row.repo,
+    view.hostContextLabel,
+    ...headerTitles
+  ])
 }
 
 function narrowSections(
@@ -26,7 +35,7 @@ function narrowSections(
       return [section]
     }
     const titles = headerTitlesOf(section)
-    const data = section.data.filter((item) => matchesSearch(item.row, query, titles))
+    const data = section.data.filter((item) => matchesSearch(item, query, titles))
     rowCount += data.length
     // Only matching rows: a creation has no name to match yet.
     return data.length > 0
