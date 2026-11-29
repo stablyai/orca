@@ -350,16 +350,26 @@ describe('bot_work open-row storm performance contract', () => {
     await retry
   })
 
-  it('yields fast PR links in pullRequests without waiting for a slower workspace on the same host', async () => {
-    const { store } = openCountedWorkerStore()
+  it('yields fast PR links in pullRequests without waiting for a slower workspace or host, and batches checkAll store RPCs', async () => {
+    const { store, ops } = openCountedWorkerStore()
     const address = { source: 'slack' as const, externalId: 'T1:C1:fast-slow' }
     await store.makeCurrent(
-      { botId: 'bot-1', address, taskId: 'task-slow', dispatchId: 'slow', host: 'local' },
+      { botId: 'bot-1', address, taskId: 'task-fast', dispatchId: 'fast', host: 'local' },
       1_000
     )
     await store.makeCurrent(
-      { botId: 'bot-1', address, taskId: 'task-fast', dispatchId: 'fast', host: 'local' },
+      { botId: 'bot-1', address, taskId: 'task-slow', dispatchId: 'slow', host: 'local' },
       2_000
+    )
+    await store.makeCurrent(
+      {
+        botId: 'bot-1',
+        address,
+        taskId: 'task-remote-slow',
+        dispatchId: 'remote-slow',
+        host: 'env-remote'
+      },
+      3_000
     )
 
     vi.useFakeTimers()
@@ -367,7 +377,14 @@ describe('bot_work open-row storm performance contract', () => {
       store: () => store,
       workers: async (ids) =>
         new Map(
-          ids.map((id) => [id, makeWorker(id, { state: 'completed', worktreeId: `r::/${id}` })])
+          ids.map((id) => [
+            id,
+            makeWorker(id, {
+              host: id === 'remote-slow' ? 'env-remote' : 'local',
+              state: 'completed',
+              worktreeId: `r::/${id}`
+            })
+          ])
         ),
       workspaces: () => (worker) =>
         new Promise((resolve) => {
@@ -381,10 +398,12 @@ describe('bot_work open-row storm performance contract', () => {
       turnAddress: async () => null
     })
 
+    ops.length = 0
     const prsPromise = record.pullRequests('bot-1', address, 3)
     await vi.advanceTimersByTimeAsync(1_600)
     const prs = await prsPromise
     expect(prs).toEqual([OPEN_PR])
+    expect(ops).toEqual(['work.addressRows', 'work.isOpenBatch'])
     await vi.advanceTimersByTimeAsync(2_000)
   })
 
@@ -393,6 +412,7 @@ describe('bot_work open-row storm performance contract', () => {
     dirs.push(root)
     const repoPath = join(root, 'repo-vol')
     const presentWt = join(root, 'wt-present')
+    const goneBefore = join(root, 'wt-gone-before')
     const missingWt = join(root, 'wt-missing')
     mkdirSync(repoPath)
     mkdirSync(presentWt)
@@ -418,8 +438,11 @@ describe('bot_work open-row storm performance contract', () => {
     await expect(
       read(makeWorker('d-present', { worktreeId: `repo-vol::${presentWt}` }))
     ).resolves.not.toBe('gone')
+    await expect(
+      read(makeWorker('d-gone-before', { worktreeId: `repo-vol::${goneBefore}` }))
+    ).resolves.toBe('gone')
 
-    // Simulate the repo volume unmounting mid-batch before a missing worktree is probed.
+    // Simulate the repo volume unmounting mid-batch before a second missing worktree is probed.
     rmSync(repoPath, { recursive: true, force: true })
     await expect(
       read(makeWorker('d-missing', { worktreeId: `repo-vol::${missingWt}` }))

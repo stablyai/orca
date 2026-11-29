@@ -10,7 +10,7 @@ import { botWorkTurnNote, cleanBotWorkText } from './bot-work-turn-note'
 import {
   groupBotWorkRowsByHost,
   readBotWorkHostRows,
-  streamBotWorkHostRows,
+  streamBotWorkRowBatches,
   type BotWorkCloseEntry,
   type BotWorkReadMode
 } from './bot-work-row-read'
@@ -96,8 +96,8 @@ export class BotWorkRecord {
       .catch(() => {})
   }
 
-  /** Validates live rows with one worker read per host and batched worker closes, yielding each
-   *  surviving row as its workspace resolves so a slow workspace never blocks ready PR links. */
+  /** Validates live rows with one worker read per host and batched store checks, closing each on
+   *  proof; yields surviving rows incrementally as workspaces resolve so slow reads never block PRs. */
   async *checkAll(rows: readonly BotWorkRow[]): AsyncGenerator<BotWorkCheck> {
     if (rows.length === 0) {
       return
@@ -107,11 +107,12 @@ export class BotWorkRecord {
       workers: this.deps.workers,
       closeBatch: (entries: readonly BotWorkCloseEntry[]) => this.closeBatchBestEffort(entries)
     }
-    for (const hostRows of groupBotWorkRowsByHost(rows).values()) {
-      for await (const live of streamBotWorkHostRows(readDeps, hostRows, workspace, 'all')) {
-        // The reads await, and a close may have landed meanwhile.
-        if (await this.deps.store().isOpen(live.row)) {
-          yield live
+    for await (const batch of streamBotWorkRowBatches(readDeps, rows, workspace, 'all')) {
+      // The reads await, and a close may have landed meanwhile.
+      const open = await this.deps.store().isOpenBatch(batch.map((entry) => entry.row))
+      for (let i = 0; i < batch.length; i += 1) {
+        if (open[i]) {
+          yield batch[i]!
         }
       }
     }

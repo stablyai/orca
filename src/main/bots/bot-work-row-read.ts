@@ -74,28 +74,101 @@ async function mapConcurrent<T, R>(
   return results
 }
 
-async function* streamConcurrent<T, R>(
+type Settled<R> = { ok: true; value: R } | { ok: false; error: unknown }
+
+async function* streamConcurrentBatches<T, R>(
   items: readonly T[],
   limit: number,
   fn: (item: T) => Promise<R>
-): AsyncGenerator<R> {
-  type Tracked = Promise<readonly [Tracked, R]>
-  const pending = new Set<Tracked>()
+): AsyncGenerator<R[]> {
+  const pending = new Set<Promise<void>>()
+  const settled: Settled<R>[] = []
   let next = 0
   const enqueue = (): void => {
     while (pending.size < limit && next < items.length) {
       const item = items[next]!
       next += 1
-      const tracked: Tracked = fn(item).then((value) => [tracked, value] as const)
+      const tracked = fn(item).then(
+        (value) => {
+          pending.delete(tracked)
+          settled.push({ ok: true, value })
+        },
+        (error: unknown) => {
+          pending.delete(tracked)
+          settled.push({ ok: false, error })
+        }
+      )
       pending.add(tracked)
     }
   }
   enqueue()
-  while (pending.size > 0) {
-    const [done, value] = await Promise.race(pending)
-    pending.delete(done)
+  while (pending.size > 0 || settled.length > 0) {
+    if (settled.length === 0) {
+      await Promise.race(pending)
+    }
+    const entries = settled.splice(0)
     enqueue()
-    yield value
+    const values: R[] = []
+    for (const entry of entries) {
+      if (!entry.ok) {
+        throw entry.error
+      }
+      values.push(entry.value)
+    }
+    if (values.length > 0) {
+      yield values
+    }
+  }
+}
+
+async function* mergeAsyncBatches<T>(
+  generators: readonly AsyncGenerator<T[]>[]
+): AsyncGenerator<T[]> {
+  if (generators.length === 0) {
+    return
+  }
+  if (generators.length === 1) {
+    yield* generators[0]!
+    return
+  }
+  const pending = new Set<Promise<void>>()
+  const ready: T[] = []
+  const errors: unknown[] = []
+  const pull = (gen: AsyncGenerator<T[]>): void => {
+    const step = gen.next().then(
+      (res) => {
+        pending.delete(step)
+        if (!res.done) {
+          ready.push(...res.value)
+          pull(gen)
+        }
+      },
+      (error: unknown) => {
+        pending.delete(step)
+        errors.push(error)
+      }
+    )
+    pending.add(step)
+  }
+  try {
+    for (const gen of generators) {
+      pull(gen)
+    }
+    while (pending.size > 0 || ready.length > 0 || errors.length > 0) {
+      if (ready.length === 0 && errors.length === 0) {
+        await Promise.race(pending)
+      }
+      if (ready.length > 0) {
+        yield ready.splice(0)
+      }
+      if (errors.length > 0) {
+        throw errors.shift()
+      }
+    }
+  } finally {
+    for (const gen of generators) {
+      void gen.return(undefined).catch(() => {})
+    }
   }
 }
 
@@ -162,29 +235,62 @@ async function prepareHostCandidates(
   return candidates
 }
 
-/** Validates one host's rows and yields each live or close outcome as its workspace finishes,
- *  so a slow workspace on the same host never hides an already-ready PR past a caller timeout. */
-export async function* streamBotWorkHostRows(
+async function applyOutcomes(
+  deps: Pick<BotWorkHostReadDeps, 'closeBatch'>,
+  outcomes: readonly CandidateOutcome[]
+): Promise<BotWorkCheck[]> {
+  const closes: BotWorkCloseEntry[] = []
+  const live: BotWorkCheck[] = []
+  for (const outcome of outcomes) {
+    if (outcome.kind === 'close') {
+      closes.push(outcome.entry)
+    } else if (outcome.kind === 'live') {
+      live.push(outcome.check)
+    }
+  }
+  if (closes.length > 0) {
+    await deps.closeBatch(closes)
+  }
+  return live
+}
+
+/** Validates one host's rows and yields each settled batch of live checks as workspaces finish,
+ *  batching closes per settled wave so a slow workspace never blocks ready PR links. */
+async function* streamBotWorkHostRowBatches(
   deps: BotWorkHostReadDeps,
   hostRows: readonly BotWorkRow[],
   workspace: ReturnType<BotWorkRecordDeps['workspaces']>,
   mode: BotWorkReadMode = 'all'
-): AsyncGenerator<BotWorkCheck> {
+): AsyncGenerator<BotWorkCheck[]> {
   const candidates = await prepareHostCandidates(deps, hostRows)
   if (candidates.length === 0) {
     return
   }
-  for await (const outcome of streamConcurrent(
+  for await (const outcomes of streamConcurrentBatches(
     candidates,
     WORKSPACE_READ_CONCURRENCY,
     (candidate) => resolveCandidate(candidate, workspace, mode)
   )) {
-    if (outcome.kind === 'close') {
-      await deps.closeBatch([outcome.entry])
-    } else if (outcome.kind === 'live') {
-      yield outcome.check
+    const live = await applyOutcomes(deps, outcomes)
+    if (live.length > 0) {
+      yield live
     }
   }
+}
+
+/** Streams validated live-row batches across all hosts concurrently so neither a slow workspace
+ *  nor a slow host delays ready PR links on another workspace or host. */
+export function streamBotWorkRowBatches(
+  deps: BotWorkHostReadDeps,
+  rows: readonly BotWorkRow[],
+  workspace: ReturnType<BotWorkRecordDeps['workspaces']>,
+  mode: BotWorkReadMode = 'all'
+): AsyncGenerator<BotWorkCheck[]> {
+  return mergeAsyncBatches(
+    [...groupBotWorkRowsByHost(rows).values()].map((hostRows) =>
+      streamBotWorkHostRowBatches(deps, hostRows, workspace, mode)
+    )
+  )
 }
 
 /** Validates one host's rows with one worker read and batched closes. Worker-level proofs close
@@ -202,17 +308,5 @@ export async function readBotWorkHostRows(
   const outcomes = await mapConcurrent(candidates, WORKSPACE_READ_CONCURRENCY, (candidate) =>
     resolveCandidate(candidate, workspace, mode)
   )
-  const workspaceCloses: BotWorkCloseEntry[] = []
-  const live: BotWorkCheck[] = []
-  for (const outcome of outcomes) {
-    if (outcome.kind === 'close') {
-      workspaceCloses.push(outcome.entry)
-    } else if (outcome.kind === 'live') {
-      live.push(outcome.check)
-    }
-  }
-  if (workspaceCloses.length > 0) {
-    await deps.closeBatch(workspaceCloses)
-  }
-  return live
+  return applyOutcomes(deps, outcomes)
 }
