@@ -239,9 +239,7 @@ it('refuses a teammate’s list in a worker’s workspace, whose one list is the
   )
 })
 
-// Viewing another person's chats waits for the layout refactor; a teammate's chats now live in their
-// own workspace, which no viewer reads, and their pinned Home row is that workspace's tab props.
-describe.skip('another person’s chats in a watched list', () => {
+describe('another person’s chats in a watched list', () => {
   it('streams each person’s list to whoever watches it, live, and watching writes nothing', async () => {
     const r = await rig()
     await r.reveal('owner-desk', O)

@@ -157,7 +157,10 @@ export abstract class OrcaRuntimeWithPersonSessionTabs extends OrcaRuntimeWithRu
         : name
     }
     const titled = titleStructuredConversationTabs(snapshot, named, structuredConversationForked)
-    return projectTabsWithBotHomePins(this.store, titled, this.getMobileSessionProjectionHost(), of)
+    return projectTabsWithBotHomePins(this.store, titled, this.getMobileSessionProjectionHost(), {
+      home,
+      of
+    })
   }
 
   /** A teammate's own list in this workspace, projected for the client's picks when `project`; null
