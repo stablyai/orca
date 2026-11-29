@@ -4,6 +4,7 @@ import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rp
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { remoteServerUpdateErrorMessage } from '@/runtime/hosts/updates/remote-server-update-errors'
+import { REMOTE_SERVER_UPDATE_SUPERSEDED } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-invalidation'
 
 /** The pairing a check or update was admitted for, and whether it still owns its entry. */
 export type RemoteServerUpdateBinding = {
@@ -12,16 +13,17 @@ export type RemoteServerUpdateBinding = {
 }
 
 /**
- * A transport for one check or update. Main refuses its updater calls once the server is
- * re-paired (expectedEnvironmentPairingRevision), and every step stops once the work no longer
- * owns its entry, so a superseded update ends at its next call or poll instead of running on.
+ * A transport for one check or update. Main refuses its updater calls and status reads once the
+ * server is re-paired (expectedEnvironmentPairingRevision; a pinned status probe fails instead of
+ * following a re-pair), and each step checks that the work still owns its entry, so a superseded
+ * update ends at its next call, poll or restart probe.
  */
 export function createRemoteServerUpdateTransport(
   binding: RemoteServerUpdateBinding
 ): RemoteServerUpdateTransport {
   const assertCurrent = (): void => {
     if (!binding.isCurrent()) {
-      throw new Error('remote_update_superseded')
+      throw new Error(REMOTE_SERVER_UPDATE_SUPERSEDED)
     }
   }
   const pairing =
@@ -51,7 +53,8 @@ export function createRemoteServerUpdateTransport(
       const response = await window.api.runtimeEnvironments.getStatus({
         selector: environmentId,
         timeoutMs,
-        ...options
+        ...options,
+        ...pairing
       })
       assertCurrent()
       return unwrapRuntimeRpcResult<RuntimeStatus>(response)

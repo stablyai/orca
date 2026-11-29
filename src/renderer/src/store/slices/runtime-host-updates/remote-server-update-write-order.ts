@@ -5,7 +5,7 @@ import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runt
  * Orders writes to each server's update entry. Every check or update takes the next number in one
  * shared sequence and publishes only while it holds its server's newest number, so a response
  * that sampled the host earlier cannot replace newer state. A refresh marks the sequence before
- * listing servers and leaves alone any server an update operation claimed after that mark.
+ * listing servers and leaves alone any server whose entry an update claimed, and still owns, since.
  */
 export function createRemoteServerUpdateWriteOrder() {
   let sequence = 0
@@ -32,8 +32,14 @@ export function createRemoteServerUpdateWriteOrder() {
     mark(): number {
       return sequence
     },
+    /** An update claimed this server after the mark and still owns its entry. */
     operationSince(environmentId: string, mark: number): boolean {
-      return (operations.get(environmentId) ?? 0) > mark
+      const operation = operations.get(environmentId)
+      return (
+        operation !== undefined &&
+        operation > mark &&
+        latest.get(environmentId)?.claim === operation
+      )
     },
     /** The pairing revision the newest write was for: undefined before any write, null if unknown. */
     pairingOf(environmentId: string): number | null | undefined {

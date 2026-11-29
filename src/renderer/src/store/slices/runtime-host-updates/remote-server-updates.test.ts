@@ -72,19 +72,44 @@ let listGate: Gate | null = null
 let updaterGate: Gate | null = null
 type UpdaterCall = { method: string; params?: unknown; expectedEnvironmentPairingRevision?: number }
 const updaterCalls: UpdaterCall[] = []
+const statusCalls: { expectedEnvironmentPairingRevision?: number }[] = []
+const waitDelays: number[] = []
 /** The updater's answer; by default it refuses, so an Update attempt fails. */
 let updaterResult: unknown = null
+let updaterResponder: ((call: UpdaterCall) => unknown) | null = null
+/** Main's pairing revision when the test re-pairs behind the renderer's back; null accepts any. */
+let mainPairing: number | null = null
+let versionError: Error | null = null
+const pairingChanged = {
+  id: 'pinned',
+  ok: false,
+  error: { code: 'runtime_environment_changed', message: 'Runtime environment pairing changed' }
+}
+/** Whether main refuses a call pinned to another pairing revision. */
+function refusedByMain(expected: number | undefined): boolean {
+  return mainPairing !== null && expected !== undefined && expected !== mainPairing
+}
 
 beforeEach(() => {
   statusReads.length = 0
+  statusCalls.length = 0
+  waitDelays.length = 0
   listed = [SERVER]
   nextHost = { runtimeId: 'runtime-old', appVersion: '1.2.0' }
   listGate = null
   updaterGate = null
   updaterCalls.length = 0
   updaterResult = null
+  updaterResponder = null
+  mainPairing = null
+  versionError = null
   vi.stubGlobal('window', {
-    setTimeout: (callback: () => void) => setTimeout(callback, 0),
+    setTimeout: (callback: () => void, ms?: number) => {
+      if (ms !== undefined) {
+        waitDelays.push(ms)
+      }
+      return setTimeout(callback, 0)
+    },
     clearTimeout: (timer: ReturnType<typeof setTimeout>) => clearTimeout(timer),
     api: {
       runtimeEnvironments: {
@@ -93,20 +118,36 @@ beforeEach(() => {
           await listGate?.promise
           return answer
         },
-        getStatus: () => answerStatus(nextHost),
+        getStatus: (args: { expectedEnvironmentPairingRevision?: number }) => {
+          statusCalls.push(args)
+          return refusedByMain(args.expectedEnvironmentPairingRevision)
+            ? Promise.resolve(pairingChanged)
+            : answerStatus(nextHost)
+        },
         call: async (call: UpdaterCall) => {
           updaterCalls.push(call)
           await updaterGate?.promise
-          return updaterResult === null
+          if (refusedByMain(call.expectedEnvironmentPairingRevision)) {
+            return pairingChanged
+          }
+          const result = updaterResponder ? updaterResponder(call) : updaterResult
+          return result === null
             ? {
                 id: 'updater',
                 ok: false,
                 error: { code: 'remote_update_failed', message: 'Download failed' }
               }
-            : { id: 'updater', ok: true, result: updaterResult }
+            : { id: 'updater', ok: true, result }
         }
       },
-      updater: { getVersion: async () => APP_VERSION }
+      updater: {
+        getVersion: async () => {
+          if (versionError) {
+            throw versionError
+          }
+          return APP_VERSION
+        }
+      }
     }
   })
 })
@@ -500,28 +541,193 @@ describe('remote server update writes stay ordered', () => {
     expect(phase(store)).toBe('offline')
   })
 
-  it('keeps a removal or re-pair published while its list was in flight', async () => {
-    const store = await refreshed({ runtimeId: 'runtime-old', appVersion: '1.2.0' })
-    listGate = gate()
-    const late = store.getState().refreshRemoteServerUpdates()
-    await flush()
-    store.getState().setRuntimeEnvironments([])
-    listGate.open()
-    await late
-    expect(store.getState().runtimeEnvironments).toEqual([])
-    expect(store.getState().removedRuntimeEnvironmentIds.has(ID)).toBe(true)
-    expect(store.getState().remoteServerUpdates.has(ID)).toBe(false)
+  it('ends an update main refuses after a re-pair the renderer has not seen yet', async () => {
+    const store = await refreshed(UPDATER_HOST)
+    updaterResponder = (call) => {
+      if (call.method === 'updater.check') {
+        // Re-paired in main before the first poll; this renderer's catalog still holds pairing 1.
+        mainPairing = 2
+      }
+      return { status: { state: 'checking' } }
+    }
+    await store.getState().startRemoteServerUpdates([ID])
+    expect(updaterCalls.map((call) => call.method)).toEqual(['updater.check', 'updater.getStatus'])
+    expect(updaterCalls.map((call) => call.expectedEnvironmentPairingRevision)).toEqual([
+      SERVER.createdAt,
+      SERVER.createdAt
+    ])
+    expect(phase(store)).toBe('failed')
+    expect(store.getState().remoteServerUpdatesRunning).toBe(false)
+  })
 
-    store.getState().setRuntimeEnvironments([{ ...SERVER, pairingRevision: 2 }])
-    listGate = gate()
-    listed = [SERVER]
-    const stale = store.getState().refreshRemoteServerUpdates()
+  it('starts no follow-up from a check whose result a newer check superseded', async () => {
+    const store = await refreshed(UPDATER_HOST)
+    const refresh = store.getState().refreshRemoteServerUpdates()
     await flush()
-    store.getState().setRuntimeEnvironments([{ ...SERVER, pairingRevision: 3 }])
+    const older = statusReads.at(-1)!
+    const releaseOlder = older.release
+    older.release = noop
+    // The host answers as a new runtime: a newer re-check starts and is held.
+    nextHost = { ...UPDATER_HOST, runtimeId: 'runtime-new' }
+    publishHost(store, 'runtime-new')
+    await flush()
+    const newer = statusReads.length
+    releaseOlder()
+    await refresh
+    await flush()
+    expect(statusReads).toHaveLength(newer)
+    await releaseAll()
+    expect(store.getState().remoteServerUpdates.get(ID)?.runtimeId).toBe('runtime-new')
+  })
+
+  it('owns a server re-paired while its list was in flight, even after a finished update', async () => {
+    const store = await refreshed(UPDATER_HOST)
+    listGate = gate()
+    const refresh = store.getState().refreshRemoteServerUpdates({ includePrerelease: true })
+    await flush()
+    await store.getState().startRemoteServerUpdates([ID])
+    store.getState().setRuntimeEnvironments([{ ...SERVER, pairingRevision: 2 }])
     listGate.open()
     await flush()
     await releaseAll()
-    await stale
-    expect(store.getState().runtimeEnvironments.map((env) => env.pairingRevision)).toEqual([3])
+    await refresh
+    expect(updaterCalls.at(-1)?.params).toEqual({
+      includePrerelease: true,
+      includePerfPrerelease: false
+    })
+    expect(store.getState().remoteServerUpdates.get(ID)?.error).toBe('Download failed')
+  })
+
+  it('re-checks with the refresh options when the host changed runtime mid-check', async () => {
+    const store = createTestStore()
+    publishHost(store, 'runtime-old')
+    nextHost = UPDATER_HOST
+    const refresh = store.getState().refreshRemoteServerUpdates({ includePrerelease: true })
+    await flush()
+    // The host restarts while the fresh entry's check is out; that check keeps ownership.
+    nextHost = { ...UPDATER_HOST, runtimeId: 'runtime-new' }
+    publishHost(store, 'runtime-new')
+    await flush()
+    await releaseAll()
+    await refresh
+    await releaseAll()
+    expect(updaterCalls.map((call) => call.params)).toEqual([
+      { includePrerelease: true, includePerfPrerelease: false },
+      { includePrerelease: true, includePerfPrerelease: false }
+    ])
+    expect(store.getState().remoteServerUpdates.get(ID)?.runtimeId).toBe('runtime-new')
+  })
+
+  it('settles a fresh entry when its check cannot read this app version', async () => {
+    const store = await refreshed({ runtimeId: 'runtime-old', appVersion: '1.2.0' })
+    versionError = new Error('version unavailable')
+    store.getState().setRuntimeEnvironments([{ ...SERVER, pairingRevision: 2 }])
+    expect(phase(store)).toBe('checking')
+    await flush()
+    expect(store.getState().remoteServerUpdates.get(ID)).toMatchObject({
+      phase: 'offline',
+      error: 'version unavailable'
+    })
+  })
+
+  it('settles fresh refresh entries on getVersion failure without wiping known entries', async () => {
+    const second = { ...SERVER, id: 'env-new', name: 'env-new' }
+    const store = await refreshed(UPDATER_HOST)
+    expect(phase(store)).toBe('available')
+    listed = [SERVER, second]
+    versionError = new Error('version unavailable')
+    await store.getState().refreshRemoteServerUpdates()
+    expect(store.getState().remoteServerUpdates.get(ID)?.phase).toBe('available')
+    expect(store.getState().remoteServerUpdates.get('env-new')).toMatchObject({
+      phase: 'offline',
+      error: 'version unavailable'
+    })
+  })
+
+  it('stops a restart poll immediately when main refuses a stale pairing revision', async () => {
+    const store = await refreshed(UPDATER_HOST)
+    let downloaded = false
+    updaterResponder = (call) => {
+      if (call.method === 'updater.download') {
+        downloaded = true
+        return { status: { state: 'downloaded', version: APP_VERSION } }
+      }
+      if (call.method === 'updater.install') {
+        mainPairing = 2
+        return { runtimeId: 'runtime-old', targetVersion: APP_VERSION }
+      }
+      return downloaded
+        ? { status: { state: 'downloaded', version: APP_VERSION } }
+        : { status: { state: 'available', version: APP_VERSION } }
+    }
+    waitDelays.length = 0
+    await store.getState().startRemoteServerUpdates([ID])
+    // Restart probe carried the pinned pairing and propagated refusal without sleeping to retry.
+    expect(statusCalls.at(-1)?.expectedEnvironmentPairingRevision).toBe(SERVER.createdAt)
+    expect(waitDelays).not.toContain(500)
+    expect(phase(store)).toBe('failed')
+    expect(store.getState().remoteServerUpdatesRunning).toBe(false)
+  })
+
+  it('stops a restart poll immediately when ownership is lost mid-probe', async () => {
+    const store = await refreshed(UPDATER_HOST)
+    let downloaded = false
+    updaterResponder = (call) => {
+      if (call.method === 'updater.download') {
+        downloaded = true
+        return { status: { state: 'downloaded', version: APP_VERSION } }
+      }
+      if (call.method === 'updater.install') {
+        return { runtimeId: 'runtime-old', targetVersion: APP_VERSION }
+      }
+      return downloaded
+        ? { status: { state: 'downloaded', version: APP_VERSION } }
+        : { status: { state: 'available', version: APP_VERSION } }
+    }
+    waitDelays.length = 0
+    const run = store.getState().startRemoteServerUpdates([ID])
+    await flush()
+    expect(phase(store)).toBe('restarting')
+    // The restart probe is held; re-pairing revokes this update's ownership.
+    const restartProbe = statusReads.at(-1)!
+    const releaseRestartProbe = restartProbe.release
+    restartProbe.release = noop
+    store.getState().setRuntimeEnvironments([{ ...SERVER, pairingRevision: 2 }])
+    await flush()
+    const pollsBeforeRelease = statusCalls.length
+    releaseRestartProbe()
+    await run
+    expect(waitDelays).not.toContain(500)
+    expect(statusCalls).toHaveLength(pollsBeforeRelease)
+    expect(store.getState().remoteServerUpdatesRunning).toBe(false)
+    await releaseAll()
+    expect(phase(store)).toBe('available')
+  })
+
+  it('queues one follow-up refresh when another arrives while checking', async () => {
+    const store = await refreshed({ runtimeId: 'runtime-old', appVersion: '1.2.0' })
+    const first = store.getState().refreshRemoteServerUpdates()
+    await flush()
+    const readsAfterFirst = statusReads.length
+
+    nextHost = { runtimeId: 'runtime-new', appVersion: APP_VERSION }
+    publishHost(store, null)
+    const second = store.getState().refreshRemoteServerUpdates()
+    const third = store.getState().refreshRemoteServerUpdates()
+    await flush()
+    expect(statusReads).toHaveLength(readsAfterFirst)
+
+    statusReads.at(-1)!.release()
+    await flush()
+    expect(statusReads).toHaveLength(readsAfterFirst + 1)
+
+    await releaseAll()
+    await Promise.all([first, second, third])
+    expect(statusReads).toHaveLength(readsAfterFirst + 1)
+    expect(store.getState().remoteServerUpdates.get(ID)).toMatchObject({
+      phase: 'current',
+      currentVersion: APP_VERSION,
+      runtimeId: 'runtime-new'
+    })
   })
 })

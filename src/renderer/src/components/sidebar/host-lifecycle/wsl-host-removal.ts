@@ -27,7 +27,7 @@ async function removeWslHostImpl(environmentId: string): Promise<void> {
   ) {
     state.setActiveWorktree(null)
   }
-  state.setRuntimeEnvironments(await window.api.runtimeEnvironments.list())
+  state.setRuntimeEnvironments(await state.listRuntimeEnvironments())
   warnWslHostServerStop(serverStop)
 }
 

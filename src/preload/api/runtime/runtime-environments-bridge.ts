@@ -82,6 +82,7 @@ export const runtimeEnvironmentsApi = {
     timeoutMs?: number
     observeOnly?: true
     force?: true
+    expectedEnvironmentPairingRevision?: number
   }): Promise<RuntimeRpcResponse<RuntimeStatus>> =>
     ipcRenderer.invoke('runtimeEnvironments:getStatus', args),
   onSharedControlDiagnostics: (
