@@ -157,9 +157,7 @@ export class ToolRelayFronts {
   close(): void {
     this.closed = true
     this.closing.abort()
-    for (const watched of this.watched.values()) {
-      watched.stop()
-    }
+    this.watched.forEach((watched) => watched.stop())
     this.watched.clear()
   }
 
@@ -167,40 +165,42 @@ export class ToolRelayFronts {
     if (this.watched.has(client) || this.closed) {
       return
     }
-    const stopEvents = client.onEvent((event) => {
-      if (jsonProperty(event, 'event') !== TOOL_RELAY_FRONT_EVENT) {
-        return
-      }
-      const payload = jsonProperty(event, 'payload')
-      const id = jsonProperty(payload, 'frontConnectionId')
-      const ended = jsonProperty(payload, 'keptEnded')
-      const watched = this.watched.get(client)
-      if (typeof id === 'string') {
-        void this.answer(client, id)
-      } else if (typeof ended === 'string') {
-        // Ends come on the stream and the serve reply on control, in either order.
-        watched?.ended?.add(ended)
-        this.keptEnded(client, ended)
-      } else if (jsonProperty(payload, 'keptChanged') === true && watched) {
-        // Ends it held back while this app's stream was backed up: a new reply has what's left.
-        watched.servedConnection = null
+    const stops = [
+      client.onEvent((event) => {
+        if (jsonProperty(event, 'event') !== TOOL_RELAY_FRONT_EVENT) {
+          return
+        }
+        const payload = jsonProperty(event, 'payload')
+        const id = jsonProperty(payload, 'frontConnectionId')
+        const ended = jsonProperty(payload, 'keptEnded')
+        const watched = this.watched.get(client)
+        if (typeof id === 'string') {
+          void this.answer(client, id)
+        } else if (typeof ended === 'string') {
+          // Ends come on the stream and the serve reply on control, in either order.
+          watched?.ended?.add(ended)
+          this.keptEnded(client, ended)
+        } else if (jsonProperty(payload, 'keptChanged') === true && watched) {
+          // Ends it held back while this app's stream was backed up: a new reply has what's left.
+          watched.servedConnection = null
+          void this.serveOnce(client).catch(() => {})
+        }
+      }),
+      // Each hello (a reconnect, or a new daemon start under the same client) serves again.
+      client.connectedListeners.add(() => {
+        const watched = this.watched.get(client)
+        if (watched) {
+          watched.connection += 1
+          watched.token = null
+          // The last connection's retry is moot; this one's failure schedules its own.
+          clearTimeout(watched.retry ?? undefined)
+          watched.retry = null
+          watched.retryMs = SERVE_RETRY_MIN_MS
+        }
         void this.serveOnce(client).catch(() => {})
-      }
-    })
-    // Each hello (a reconnect, or a new daemon start under the same client) serves again.
-    const stopConnected = client.connectedListeners.add(() => {
-      const watched = this.watched.get(client)
-      if (watched) {
-        watched.connection += 1
-        watched.token = null
-        // The last connection's retry is moot; this one's failure schedules its own.
-        clearTimeout(watched.retry ?? undefined)
-        watched.retry = null
-        watched.retryMs = SERVE_RETRY_MIN_MS
-      }
-      void this.serveOnce(client).catch(() => {})
-    })
-    const stopDisconnected = client.onDisconnected(() => this.disconnected())
+      }),
+      client.onDisconnected(() => this.disconnected())
+    ]
     this.watched.set(client, {
       port: null,
       served: Promise.resolve(),
@@ -213,11 +213,8 @@ export class ToolRelayFronts {
       retryMs: SERVE_RETRY_MIN_MS,
       retry: null,
       stop: () => {
-        stopEvents()
-        stopConnected()
-        stopDisconnected()
-        const retry = this.watched.get(client)?.retry
-        clearTimeout(retry ?? undefined)
+        stops.forEach((stop) => stop())
+        clearTimeout(this.watched.get(client)?.retry ?? undefined)
       }
     })
   }
