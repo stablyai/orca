@@ -1006,7 +1006,9 @@ export class EdgeAssignments {
           recordRow?.pending_epoch === null || recordRow?.pending_epoch === undefined ? undefined : integer(recordRow, 'pending_epoch')
         // Before a pending switch is finished: that push sends no devices, so over another account's
         // object it would leave that account's data under this one. Above the pending epoch too.
-        const displaced = await this.displacedBy(transaction, identity, row, now)
+        // A pending switch is always checked, however old the row's last ask: finishing it would
+        // otherwise push above another account's epoch without wiping that account's data.
+        const displaced = await this.displacedBy(transaction, identity, row, now, pendingEpoch !== undefined)
         if (displaced !== undefined) {
           // Origin as the sticky rule below: only a real reconnect takes the route's choice.
           const recorded = this.allowedFrontDoor(recordRow?.cell_url)
@@ -1240,17 +1242,18 @@ export class EdgeAssignments {
   // which another account's row for the same relayHostId holds the edge, when it is newer than this
   // row's. The edge object is the host id's alone and epochs only move forward there, so that
   // account's push replaced this one's assignment and every dial at this row's epoch is refused.
-  // Undefined otherwise, and always outside EDGE_DISPLACED_CHECK_WINDOW_MS (no read at all).
+  // Undefined otherwise, and outside EDGE_DISPLACED_CHECK_WINDOW_MS unless `always` (no read at all).
   // relay_assignments has no host-id index; relay_edge_host_regions holds a row for every host
   // moved onto the edge (and is small), as verifyOnEdge reads it, and the join is by primary key.
   private async displacedBy(
     transaction: RelayDatabase,
     identity: Identity,
     row: SqlRow,
-    now: number
+    now: number,
+    always = false
   ): Promise<number | undefined> {
     if (!this.admin) { return undefined }
-    if (now - integer(row, 'last_activity_at') > EDGE_DISPLACED_CHECK_WINDOW_MS) { return undefined }
+    if (!always && now - integer(row, 'last_activity_at') > EDGE_DISPLACED_CHECK_WINDOW_MS) { return undefined }
     const newest = (
       await transaction.query(
         `SELECT MAX(a.assignment_epoch) AS assignment_epoch FROM relay_edge_host_regions r

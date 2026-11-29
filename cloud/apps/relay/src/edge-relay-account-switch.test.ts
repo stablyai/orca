@@ -26,7 +26,7 @@ const START = 1_000_000
 const databases: RelayDatabase[] = []
 afterEach(async () => {
   vi.restoreAllMocks()
-  for (const database of databases.splice(0)) await database.close()
+  for (const database of databases.splice(0)) { await database.close() }
 })
 
 // The edge object's rules (relay-edge object-store.ts applyAssignment): epochs only move forward;
@@ -40,7 +40,7 @@ class FakeHostRelay implements EdgeAdmin {
 
   async assign(body: EdgeAssignBody) {
     this.pushes.push(body)
-    if (this.down) throw new EdgeAdminUnavailableError('network')
+    if (this.down) { throw new EdgeAdminUnavailableError('network') }
     const current = this.assignment
     if (current && body.assignmentEpoch < current.assignmentEpoch) {
       return { outcome: 'stale' as const, assignmentEpoch: current.assignmentEpoch }
@@ -49,11 +49,11 @@ class FakeHostRelay implements EdgeAdmin {
       if (current.cellId !== body.cellId || current.userId !== body.userId) {
         return { outcome: 'conflict' as const, assignmentEpoch: current.assignmentEpoch }
       }
-      if (body.devices) this.devices = body.devices
+      if (body.devices) { this.devices = body.devices }
       return { outcome: 'unchanged' as const, assignmentEpoch: current.assignmentEpoch }
     }
     this.assignment = { userId: body.userId, cellId: body.cellId, assignmentEpoch: body.assignmentEpoch }
-    if (body.cellId === EDGE_CELL_ID && body.devices) this.devices = body.devices
+    if (body.cellId === EDGE_CELL_ID && body.devices) { this.devices = body.devices }
     return { outcome: 'applied' as const, assignmentEpoch: body.assignmentEpoch }
   }
 
@@ -367,6 +367,21 @@ describe('edge account switch on one machine (front doors)', () => {
     expect(relay.pushes[0]?.devices).toEqual([])
     const [record] = await raw.query(`SELECT pending_epoch FROM relay_edge_host_regions WHERE user_id = ?`, [FIRST.userId])
     expect(record?.pending_epoch).toBeNull()
+  })
+
+  it('a pending switch is checked however old the last ask of the row is', async () => {
+    const { edge, relay, raw, advance, second } = await switchedAway(doors)
+    await raw.query(`UPDATE relay_edge_host_regions SET pending_epoch = ?, pending_cell_url = ? WHERE user_id = ?`, [
+      second.assignmentEpoch + 5,
+      DOOR,
+      FIRST.userId
+    ])
+    advance(60 * 60_000)
+    const reclaimed = await edge.moveToEdge(FIRST, 0, 'us-central1', { switchable: false })
+    expect(reclaimed.assignmentEpoch).toBe(second.assignmentEpoch + 6)
+    expect(relay.pushes).toHaveLength(1)
+    expect(relay.pushes[0]?.devices).toEqual([])
+    expect(relay.accepts(FIRST, reclaimed.assignmentEpoch)).toBe(true)
   })
 
   it('one account: the sticky front-door ask is unchanged', async () => {
