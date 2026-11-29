@@ -22,6 +22,7 @@ export class MainOwnedSessionRows {
       inputs: readonly unknown[]
       held: RuntimeMobileSessionTabsSnapshot | undefined
       unreported: boolean
+      hasBrowserRows: boolean
     }
   >()
   /** The worktreeIds set last checked for removed workspaces; an identical set means none left. */
@@ -69,20 +70,16 @@ export class MainOwnedSessionRows {
       ]
       const last = this.rowsFrom.get(worktreeId)
       // Live browser guests update title/loading outside layout writes, so never skip workspaces holding browser rows.
-      const hasBrowserRows =
-        (this.index.lastOwnedProjectionOf(worktreeId)?.workspace.browserTabs?.length ?? 0) > 0 ||
-        this.host.runtimePageIds(worktreeId).size > 0
       if (
         changedOnly &&
-        !hasBrowserRows &&
         last &&
+        !last.hasBrowserRows &&
         last.held === previous &&
         sameInputs(last.inputs, inputs)
       ) {
         continue
       }
       const unreported = !report
-      this.rowsFrom.set(worktreeId, { inputs, held: previous, unreported })
       // The host's own view keeps the tab it showed; a departed client's pick is not kept.
       const shown = unreported && last?.unreported ? previous : undefined
       this.write(
@@ -91,7 +88,11 @@ export class MainOwnedSessionRows {
         this.index.lastSessionTabsOf(worktreeId, report?.view, shown),
         report
       )
-      this.rowsFrom.set(worktreeId, { inputs, held: held.get(worktreeId), unreported })
+      const nextHeld = held.get(worktreeId)
+      const hasBrowserRows =
+        (this.index.lastOwnedProjectionOf(worktreeId)?.workspace.browserTabs?.length ?? 0) > 0 ||
+        (nextHeld?.tabs.some((tab) => tab.type === 'browser') ?? false)
+      this.rowsFrom.set(worktreeId, { inputs, held: nextHeld, unreported, hasBrowserRows })
     }
     if (
       (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
