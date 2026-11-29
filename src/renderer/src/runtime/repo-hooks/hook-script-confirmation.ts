@@ -22,12 +22,29 @@ export function usesVersionedHookTrust(
   return context === 'vm' || isOrcaHookRepoIdOnSeveralHosts(state.repos, repoId)
 }
 
+/** A folder's archive runs in the folder every workspace shares, so it needs its own approval. */
+function sharedArchiveFolder(
+  state: AppState,
+  repoId: string,
+  scriptKind: OrcaHookTrustKind | undefined,
+  hostId: ExecutionHostId | undefined
+): string | null {
+  if (scriptKind !== 'archive') {
+    return null
+  }
+  const owner = findHookRepo(state, repoId, hostId)
+  return owner?.kind === 'folder' ? owner.path : null
+}
+
 export function isDesktopHookRepoTrusted(
   state: AppState,
   repoId: string,
-  context: HookTrustContext
+  context: HookTrustContext,
+  scriptKind?: OrcaHookTrustKind,
+  hostId?: ExecutionHostId
 ): boolean {
-  return context === 'vm'
+  // Why: approving another hook kind must not carry over to a script run in the shared folder.
+  return context === 'vm' || sharedArchiveFolder(state, repoId, scriptKind, hostId) !== null
     ? canUseRepoWideTrust(state.trustedOrcaHooks, state.repos, repoId)
     : isOrcaHookRepoTrusted(state.trustedOrcaHooks, state.repos, repoId)
 }
@@ -54,7 +71,7 @@ export async function confirmScriptContent(
   if (isCancelled() || signal?.aborted) {
     return SKIP
   }
-  if (isDesktopHookRepoTrusted(state, repoId, context)) {
+  if (isDesktopHookRepoTrusted(state, repoId, context, scriptKind, hostId)) {
     return RUN_ANY
   }
 
@@ -75,6 +92,7 @@ export async function confirmScriptContent(
 
   const repo = findHookRepo(state, repoId, hostId)
   const repoName = repo?.displayName ?? 'this repository'
+  const sharedFolder = sharedArchiveFolder(state, repoId, scriptKind, hostId)
   const previouslyApproved = versionOnly && Boolean(existingHash)
 
   const decision = await new Promise<'run' | 'trust' | 'skip'>((resolve) => {
@@ -106,6 +124,7 @@ export async function confirmScriptContent(
       versionOnly,
       repoWideTrust: !isOrcaHookRepoIdOnSeveralHosts(state.repos, repoId),
       automation: context === 'automation',
+      ...(sharedFolder ? { sharedFolder } : {}),
       ...(skippedSetupReview ? { skippedSetupReview } : {}),
       onResolve: settle,
       // Why: eviction must fail closed without stranding the singleton trust queue.
