@@ -267,7 +267,7 @@ export async function savedRunningCodexRows(
   const commands: string[][] = []
   const historyRows = new Map<string, AgentJournalItemIdentity>()
   const live = new Set<string>()
-  await reads?.visitItems({ kinds: ['tool-call'] }, (itemId, _sequence, body) => {
+  await reads?.visitItems({ kinds: ['tool-call'], running: true }, (itemId, _sequence, body) => {
     const address = body.kind === 'tool-call' && body.state === 'running' && codexRowAddress(itemId)
     if (!address) {
       return
