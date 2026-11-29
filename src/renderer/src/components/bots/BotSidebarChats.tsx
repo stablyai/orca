@@ -10,6 +10,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import {
   botChatFoldKey,
   chatFoldSummary,
+  chatTreeWorkerWorkspaces,
   type BotChatTreeChat
 } from '../../../../shared/bots/bot-chat-tree'
 import { botSidebarListedChats } from '../../../../shared/bots/bot-sidebar-chat-groups'
@@ -26,6 +27,7 @@ import type { BotChatTree } from './use-bot-chat-tree'
 import { openBotSession } from './bot-session-open'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { useBotsRevealRequest } from './bots-sidebar-reveal-context'
+import { useBotUsageLimitStops } from './use-bot-usage-limit-stops'
 
 /** The bot's open chat tabs in the panel's order, each with the workspaces its workers have, nested by indent. */
 export function BotSidebarChats({
@@ -58,6 +60,11 @@ export function BotSidebarChats({
     [listed, bot.hostId, bot.id]
   )
   const folds = useAppStore(useShallow((s) => foldKeys.map((key) => s.botChatFolds[key])))
+  // Every listed worker's workspace, folded chats' too, so a folded line counts its stopped workers
+  // as the Chats tab's open row does. The set keeps its identity until the stops do.
+  const workerWorkspaces = useMemo(() => chatTreeWorkerWorkspaces(chats), [chats])
+  const stops = useBotUsageLimitStops(bot, workerWorkspaces)
+  const stoppedWorkspaces = useMemo(() => new Set(stops.map((stop) => stop.workspaceId)), [stops])
   const view = useMemo(() => {
     const foldById = new Map(listed.map((chat, index) => [chat.chatId, folds[index]]))
     return buildBotSidebarTree({
@@ -66,9 +73,10 @@ export function BotSidebarChats({
       workspaceChats,
       foldOf: (chatId) => foldById.get(chatId),
       stepsOf: (chatId) => steps[chatId] ?? 0,
-      activeLineId: activeLine?.id ?? null
+      activeLineId: activeLine?.id ?? null,
+      stoppedWorkspaces
     })
-  }, [chats, listed, workspaceChats, workspaces, folds, steps, activeLine])
+  }, [chats, listed, workspaceChats, workspaces, folds, steps, activeLine, stoppedWorkspaces])
   // A reveal of a worker line under a folded chat opens that chat, once per request.
   const reveal = useBotsRevealRequest(botSidebarEntryKey(bot))
   const revealWorker = reveal?.target.hostDown ? undefined : reveal?.target.worker

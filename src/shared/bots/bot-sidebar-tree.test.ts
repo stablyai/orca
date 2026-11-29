@@ -36,6 +36,7 @@ function build(
     folds?: Record<string, 'open' | 'folded'>
     steps?: Record<string, number>
     activeLineId?: string
+    stopped?: ReadonlySet<string>
   } = {}
 ) {
   return buildBotSidebarTree({
@@ -44,7 +45,8 @@ function build(
     workspaceChats: options.workspaceChats ?? {},
     foldOf: (chatId) => options.folds?.[chatId],
     stepsOf: (chatId) => options.steps?.[chatId] ?? 0,
-    activeLineId: options.activeLineId ?? null
+    activeLineId: options.activeLineId ?? null,
+    stoppedWorkspaces: options.stopped
   })
 }
 
@@ -108,12 +110,30 @@ describe('buildBotSidebarTree', () => {
         trailing
       ])
     ).toEqual([
-      ['home', true, false, { kind: 'summary', counts: { waiting: 1, running: 1 } }],
+      ['home', true, false, { kind: 'summary', counts: { waiting: 1, stopped: 0, running: 1 } }],
       ['done', true, false, { kind: 'time', at: 7 }],
       ['kept', true, true, null],
       ['empty', false, false, null],
       ['replying', false, false, null]
     ])
+  })
+
+  it("counts a folded chat's stopped workers as its open row does; an open one shows nothing", () => {
+    const home = chat('home', {
+      origin: 'home',
+      lastActiveAt: 5,
+      running: [runningIn('w0', 'needs-you'), runningIn('w1'), runningIn('w2')],
+      runningTotal: 3
+    })
+    const only = chat('only', { tab: true, running: [runningIn('w3')], runningTotal: 1 })
+    const stopped = new Set(['w2', 'w3'])
+    const folded = build([home, only], lines(4), { workspaceChats: { w3: 'only' }, stopped })
+    expect(folded.chats.map((view) => view.trailing)).toEqual([
+      { kind: 'summary', counts: { waiting: 1, stopped: 1, running: 1 } },
+      { kind: 'summary', counts: { waiting: 0, stopped: 1, running: 0 } }
+    ])
+    const open = build([home], lines(3), { folds: { home: 'open' }, stopped })
+    expect(open.chats[0]?.trailing).toEqual({ kind: 'time', at: 5 })
   })
 
   it("keeps a tabless chat's live and open workspaces listed, waiting first", () => {

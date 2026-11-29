@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   chatFoldCounts,
   chatFoldSummary,
+  chatLiveCounts,
+  chatTreeWorkerWorkspaces,
   normalizeBotChatFolds,
   orderBotChats,
   withBotChatFold,
@@ -60,29 +62,76 @@ describe('orderBotChats', () => {
 })
 
 describe('chatFoldSummary', () => {
-  const worker = (key: string, state: 'running' | 'needs-you' | 'unreachable') => ({
-    key,
-    title: key,
-    state,
-    startedAt: 1
-  })
+  const worker = (
+    key: string,
+    state: 'running' | 'needs-you' | 'unreachable' | 'done',
+    worktreeId?: string
+  ) => ({ key, title: key, state, startedAt: 1, worktreeId })
 
   it('counts waiting and running workers, and none while nothing runs', () => {
     const running = [worker('a', 'needs-you'), worker('b', 'running'), worker('c', 'unreachable')]
     expect(chatFoldCounts(chat('c', { running, runningTotal: 4 }))).toEqual({
       waiting: 1,
+      stopped: 0,
       running: 2
     })
     expect(chatFoldCounts(chat('idle'))).toBeNull()
   })
 
-  it("says the counts through the reader's translations, dropping a zero", () => {
+  it('counts a worker stopped on its limit as stopped, not running, as the open row does', () => {
+    const stoppedWorkspaces = new Set(['w-run', 'w-ask', 'w-gone', 'w-done'])
+    const running = [
+      worker('ask', 'needs-you', 'w-ask'),
+      worker('run', 'running', 'w-run'),
+      worker('gone', 'unreachable', 'w-gone'),
+      worker('other', 'running', 'w-other')
+    ]
+    const finished = [worker('done', 'done', 'w-done')]
+    const counts = chatLiveCounts(
+      chat('c', { running, runningTotal: 4, finished }),
+      stoppedWorkspaces
+    )
+    // Asking still waits; the unreachable one is stopped, not taken from running twice; finished counts.
+    expect(counts).toEqual({ waiting: 1, stopped: 3, running: 1 })
+    expect(
+      chatFoldCounts(chat('c', { running, runningTotal: 4, finished }), stoppedWorkspaces)
+    ).toEqual(counts)
+  })
+
+  it('never counts running below zero, and folds a chat with only a stopped worker', () => {
+    const running = [worker('a', 'running', 'w-a'), worker('b', 'running', 'w-b')]
+    const stopped = new Set(['w-a', 'w-b'])
+    // A stale total smaller than its listed page.
+    expect(chatLiveCounts(chat('c', { running, runningTotal: 1 }), stopped)).toEqual({
+      waiting: 0,
+      stopped: 2,
+      running: 0
+    })
+    const finished = [worker('done', 'done', 'w-a')]
+    expect(chatFoldCounts(chat('c', { finished, finishedTotal: 1 }), stopped)).toEqual({
+      waiting: 0,
+      stopped: 1,
+      running: 0
+    })
+  })
+
+  it("lists every worker's workspace once, finished ones too", () => {
+    const chats = [
+      chat('a', { running: [worker('x', 'running', 'w1'), worker('y', 'running')] }),
+      chat('b', { finished: [worker('z', 'done', 'w2'), worker('q', 'done', 'w1')] })
+    ]
+    expect(chatTreeWorkerWorkspaces(chats)).toEqual(['w1', 'w2'])
+  })
+
+  it("says the counts through the reader's translations, waiting first, dropping a zero", () => {
     const t = (key: string, fallback: string, values?: Record<string, unknown>): string =>
       `${key}:${fallback.replace('{{count}}', String(values?.count))}`
-    expect(chatFoldSummary(t, { waiting: 1, running: 3 })).toBe(
-      'bots.chats.waitingCount:1 waiting · bots.chats.runningCount:3 running'
+    expect(chatFoldSummary(t, { waiting: 1, stopped: 1, running: 3 })).toBe(
+      'bots.chats.waitingCount:1 waiting · bots.usageLimit.stoppedCount:1 stopped · bots.chats.runningCount:3 running'
     )
-    expect(chatFoldSummary(t, { waiting: 0, running: 2 })).toBe('bots.chats.runningCount:2 running')
+    expect(chatFoldSummary(t, { waiting: 0, stopped: 0, running: 2 })).toBe(
+      'bots.chats.runningCount:2 running'
+    )
   })
 })
 

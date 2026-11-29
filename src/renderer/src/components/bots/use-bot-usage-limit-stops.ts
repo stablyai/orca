@@ -26,8 +26,10 @@ export function useBotUsageLimitStops(
   const hostStops = useMemo(() => hostUsageLimitStops(feed), [feed])
   useEffect(() => feed.activate(), [feed])
   const ids = useMemo(() => new Set(workspaceIds), [workspaceIds])
-  // A minute clock retires a stop once its reset passes; it only re-renders.
-  const now = useNow(60_000)
+  // A minute clock retires a stop once its reset passes; it only re-renders, and only runs while a
+  // stop is here: its first tick on starting catches up any stale time.
+  const hasCut = useCallback(() => hostStops.hasCutIn(ids), [hostStops, ids])
+  const now = useNow(60_000, useSyncExternalStore(hostStops.subscribe, hasCut))
   // The host's stops are derived once for every reader; compare one string so a stop elsewhere
   // re-renders nothing.
   const read = useCallback(

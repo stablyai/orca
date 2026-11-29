@@ -14,8 +14,8 @@ import {
   CHAT_TREE_CAPS,
   chatFoldCounts,
   chatFoldSummary,
-  chatRunningCount,
-  chatWaitingCount,
+  chatLiveCounts,
+  chatStoppedWorkers,
   type BotChatTreeChat
 } from '../../../../shared/bots/bot-chat-tree'
 import {
@@ -71,7 +71,8 @@ export function BotChatLine({
   folded: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const stop = useBotUsageLimitStopIndex().bySession.get(chat.chatId)
+  const { bySession, byWorkspace } = useBotUsageLimitStopIndex()
+  const stop = bySession.get(chat.chatId)
   if (chat.live === 'replying') {
     return <>{t('bots.chats.replying', 'Replying…')}</>
   }
@@ -87,7 +88,7 @@ export function BotChatLine({
       </>
     )
   }
-  const counts = folded ? chatFoldCounts(chat) : null
+  const counts = folded ? chatFoldCounts(chat, byWorkspace) : null
   if (counts) {
     return <>{chatFoldSummary(t, counts)}</>
   }
@@ -110,19 +111,12 @@ const META = 'flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground 
  *  workers wait or run (their glyphs alone when narrow), else the time, which a narrow panel drops. */
 function ChatRowMeta({ chat }: { chat: BotChatTreeChat }): React.JSX.Element | null {
   const t = useTranslate()
-  const waiting = chatWaitingCount(chat)
   const { byWorkspace } = useBotUsageLimitStopIndex()
-  // A worker stopped on its limit counts as stopped, not running; one asking the owner still waits.
-  const stoppedWorkers = [...chat.running, ...chat.finished].filter(
-    (worker) =>
-      worker.state !== 'needs-you' && worker.worktreeId && byWorkspace.has(worker.worktreeId)
+  // The folded line says these same counts.
+  const { waiting, running } = chatLiveCounts(chat, byWorkspace)
+  const stopped = chatStoppedWorkers(chat, byWorkspace).map((worker) =>
+    byWorkspace.get(worker.worktreeId!)!
   )
-  const stopped = stoppedWorkers.map((worker) => byWorkspace.get(worker.worktreeId!)!)
-  const running =
-    chatRunningCount(chat) -
-    stoppedWorkers.filter(
-      (worker) => chat.running.includes(worker) && worker.state !== 'unreachable'
-    ).length
   if (waiting + running + stopped.length > 0) {
     const waitingLabel = t('bots.chats.waitingCount', '{{count}} waiting', { count: waiting })
     const runningLabel = t('bots.chats.runningCount', '{{count}} running', { count: running })

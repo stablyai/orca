@@ -4,6 +4,7 @@ import {
   CHAT_TREE_CAPS,
   chatFoldCounts,
   type BotChatFold,
+  type StoppedWorkspaces,
   type BotChatTranslate,
   type BotChatTreeChat,
   type ChatFoldCounts
@@ -77,6 +78,8 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
   /** "Show more" steps taken per chat id. */
   stepsOf: (chatId: string) => number
   activeLineId: string | null
+  /** Workspaces stopped on their usage limit, so a folded chat counts them as its open row does. */
+  stoppedWorkspaces?: StoppedWorkspaces
 }): BotSidebarTree<T> {
   const groups = groupBotWorkspacesByChat(input.chats, input.workspaces, input.workspaceChats)
   const liveIds = botLiveWorkspaceIds(input.chats)
@@ -89,7 +92,7 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
       chat,
       foldable,
       open,
-      trailing: chatTrailing(chat, foldable && !open),
+      trailing: chatTrailing(chat, foldable && !open, input.stoppedWorkspaces),
       lines: workspaces.filter(
         (line, index) => index < page.shown || line.id === input.activeLineId
       ),
@@ -113,11 +116,15 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
   }
 }
 
-/** Folded: what runs or waits, else when it last moved. A replying chat's spinner says enough. */
-function chatTrailing(chat: BotChatTreeChat, folded: boolean): BotSidebarChatTrailing | null {
+/** Folded: what waits, is stopped or runs, else when it last moved. A replying chat's spinner says enough. */
+function chatTrailing(
+  chat: BotChatTreeChat,
+  folded: boolean,
+  stoppedWorkspaces: StoppedWorkspaces | undefined
+): BotSidebarChatTrailing | null {
   const time = chat.lastActiveAt > 0 ? ({ kind: 'time', at: chat.lastActiveAt } as const) : null
   if (folded) {
-    const counts = chatFoldCounts(chat)
+    const counts = chatFoldCounts(chat, stoppedWorkspaces)
     return counts ? { kind: 'summary', counts } : time
   }
   return chat.live === 'replying' ? null : time

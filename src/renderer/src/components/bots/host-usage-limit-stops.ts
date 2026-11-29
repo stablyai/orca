@@ -13,6 +13,8 @@ type HostUsageLimitStops = {
   subscribe: (listener: () => void) => () => void
   /** Every stop the host lists at `now`, soonest first; the same array until a stop or `now` changes. */
   stopsAt: (now: number) => readonly HostUsageLimitStop[]
+  /** A session in these workspaces holds a cut, whatever the time: what keeps a reader's clock on. */
+  hasCutIn: (workspaceIds: ReadonlySet<string>) => boolean
 }
 
 const indexes = new WeakMap<StructuredAgentSessionStatusFeedOwner, HostUsageLimitStops>()
@@ -95,6 +97,18 @@ function createHostUsageLimitStops(
     }
   }
 
+  // Unwatched, nothing tells this index of changes, so it reads the feed afresh, once per task:
+  // readers mounting together share one read, and the feed changes only between tasks.
+  const freshen = (): void => {
+    if (!stopFeed && !readThisTask) {
+      readThisTask = true
+      queueMicrotask(() => {
+        readThisTask = false
+      })
+      rebuild()
+    }
+  }
+
   return {
     subscribe: (listener) => {
       listeners.add(listener)
@@ -115,19 +129,20 @@ function createHostUsageLimitStops(
       }
     },
     stopsAt: (now) => {
-      // Unwatched, nothing tells this index of changes, so it reads the feed afresh, once per task:
-      // readers mounting together share one read, and the feed changes only between tasks.
-      if (!stopFeed && !readThisTask) {
-        readThisTask = true
-        queueMicrotask(() => {
-          readThisTask = false
-        })
-        rebuild()
-      }
+      freshen()
       if (derived?.revision !== revision || derived.now !== now) {
         derived = { revision, now, stops: usageLimitStops(cut, now) }
       }
       return derived.stops
+    },
+    hasCutIn: (workspaceIds) => {
+      freshen()
+      for (const summary of cut.values()) {
+        if (workspaceIds.has(summary.workspaceId)) {
+          return true
+        }
+      }
+      return false
     }
   }
 }

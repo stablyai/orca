@@ -29,6 +29,7 @@ import {
   useBotUsageLimitStops
 } from './use-bot-usage-limit-stops'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { chatTreeWorkerWorkspaces } from '../../../../shared/bots/bot-chat-tree'
 import { BotChatTreeWorkerRow } from './BotChatTreeWorkerRow'
 import { BotChatPaging } from './BotChatRowControls'
 import { botErrorMessage } from './bot-presentation'
@@ -82,16 +83,7 @@ function BotChatsTab({ bot }: { bot: Bot }): React.JSX.Element {
   const chats = useMemo(() => orderChatsTab(tree.chats), [tree.chats])
   // Its home's chats and runs, and each listed worker's own workspace.
   const stopWorkspaces = useMemo(
-    () => [
-      folderWorkspaceKey(bot.folderWorkspaceId),
-      ...new Set(
-        chats.flatMap((chat) =>
-          [...chat.running, ...chat.finished].flatMap((worker) =>
-            worker.worktreeId ? [worker.worktreeId] : []
-          )
-        )
-      )
-    ],
+    () => [folderWorkspaceKey(bot.folderWorkspaceId), ...chatTreeWorkerWorkspaces(chats)],
     [bot.folderWorkspaceId, chats]
   )
   const stops = useBotUsageLimitStops(bot, stopWorkspaces)
