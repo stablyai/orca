@@ -1,4 +1,5 @@
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
+import { canonicalWorktreePath } from '../git/worktrees/catalog/worktree-path-comparison'
 
 /**
  * Shared concurrency bound across background bulk worktree filesystem sweeps
@@ -21,6 +22,24 @@ export const BACKGROUND_WORKTREE_FS_PRIORITY = {
   interactive: 0,
   background: 1
 } as const
+
+/**
+ * Normalize repository paths, `.git` common dirs, and `.git/worktrees` admin dirs to one
+ * canonical scope key per repository so a stall recorded by any producer quarantines all four.
+ */
+export function normalizeWorktreeFsScopeKey(rawScopeKey: string): string {
+  let normalized = canonicalWorktreePath(rawScopeKey).replaceAll('\\', '/')
+  while (normalized.length > 1 && normalized.endsWith('/')) {
+    normalized = normalized.slice(0, -1)
+  }
+  if (normalized.endsWith('/worktrees')) {
+    normalized = normalized.slice(0, -'/worktrees'.length)
+  }
+  if (normalized.endsWith('/.git')) {
+    normalized = normalized.slice(0, -'/.git'.length)
+  }
+  return normalized
+}
 
 type ScopeStallState = {
   stalledCount: number
@@ -89,7 +108,7 @@ export async function withBackgroundWorktreeFsSlot<T>(
   options: BackgroundWorktreeFsSlotOptions = {}
 ): Promise<T> {
   const priority = options.priority ?? BACKGROUND_WORKTREE_FS_PRIORITY.interactive
-  const scopeKey = options.scopeKey
+  const scopeKey = options.scopeKey ? normalizeWorktreeFsScopeKey(options.scopeKey) : undefined
   const stallReleaseMs = options.stallReleaseMs ?? BACKGROUND_WORKTREE_FS_STALL_RELEASE_MS
 
   let release: (() => void) | null = null

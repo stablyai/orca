@@ -9,10 +9,7 @@ import {
   BACKGROUND_WORKTREE_FS_PRIORITY,
   withBackgroundWorktreeFsSlot
 } from './worktree-background-fs-semaphore'
-import {
-  MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES,
-  readRepoWorktreeAdminFingerprint
-} from '../runtime/workspaces/catalog/repo-worktree-admin-fingerprint'
+import { readRepoWorktreeAdminFingerprint } from '../runtime/workspaces/catalog/repo-worktree-admin-fingerprint'
 import {
   clearSparseCheckoutStateCache,
   detectSparseCheckoutCached
@@ -103,18 +100,18 @@ describe('worktree background FS libuv-bound contract', () => {
     expect(started.indexOf('interactive')).toBeLessThan(started.indexOf('bg-2'))
   })
 
-  it('isolates stalled mount probes so healthy repos keep scanning while the stalled scope stays quarantined', async () => {
+  it('isolates stalled mount probes across all repo scope forms so healthy repos keep scanning', async () => {
     vi.useFakeTimers()
     const hung1 = deferred<void>()
     const hung2 = deferred<void>()
     let badQueuedStarted = false
 
     const pBad1 = withBackgroundWorktreeFsSlot(() => hung1.promise, {
-      scopeKey: '/mnt/stalled-repo',
+      scopeKey: '/mnt/stalled-repo/.git',
       stallReleaseMs: 50
     })
     const pBad2 = withBackgroundWorktreeFsSlot(() => hung2.promise, {
-      scopeKey: '/mnt/stalled-repo',
+      scopeKey: '/mnt/stalled-repo/.git/worktrees',
       stallReleaseMs: 50
     })
     const pBad3 = withBackgroundWorktreeFsSlot(
@@ -140,13 +137,13 @@ describe('worktree background FS libuv-bound contract', () => {
     expect(badQueuedStarted).toBe(true)
   })
 
-  it('short-circuits admin fingerprinting to null above 512 linked worktrees', async () => {
+  it('short-circuits admin fingerprinting to null at 513 linked worktrees', async () => {
     const root = makeTempDir('orca-fp-cap-')
     const repoDir = path.join(root, 'repo')
     const worktreesAdmin = path.join(repoDir, '.git', 'worktrees')
     mkdirSync(worktreesAdmin, { recursive: true })
     writeFileSync(path.join(repoDir, '.git', 'HEAD'), 'ref: refs/heads/main\n')
-    for (let i = 0; i <= MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES; i += 1) {
+    for (let i = 0; i < 513; i += 1) {
       mkdirSync(path.join(worktreesAdmin, `wt-${i}`))
     }
 
@@ -193,6 +190,7 @@ describe('worktree background FS libuv-bound contract', () => {
       'a/\n'
     )
 
+    const detectSpy = vi.spyOn(worktreeSparseState, 'detectSparseCheckout')
     const nonSparse = await annotateSparseCheckoutStatus(repoDir, [
       {
         path: repoDir,
@@ -210,6 +208,7 @@ describe('worktree background FS libuv-bound contract', () => {
       }
     ])
     expect(nonSparse.every((wt) => !wt.isSparse)).toBe(true)
+    expect(detectSpy).toHaveBeenCalledTimes(0)
 
     writeFileSync(
       path.join(repoDir, '.git', 'config'),
@@ -237,6 +236,7 @@ describe('worktree background FS libuv-bound contract', () => {
         isMainWorktree: false
       }
     ])
+    expect(detectSpy).toHaveBeenCalledTimes(2)
     expect(withSparse[0]?.isSparse).toBeFalsy()
     expect(withSparse[1]?.isSparse).toBe(true)
     expect(await detectSparseCheckoutCached(repoDir, worktreeDir)).toBe(true)
