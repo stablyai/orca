@@ -218,7 +218,10 @@ export function BotRow({
 export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
   endSharedBotPendingOpen()
   // A shared agent its host hasn't listed has no home to open yet: it opens once listed.
-  if (!openBotHome(bot) && !rememberSharedBotOpen(bot, (listed) => openBotHomeTab(listed))) {
+  if (
+    !openBotHome(bot) &&
+    !rememberSharedBotOpen(bot, (listed, current) => openBotHomeTab(listed, { current }))
+  ) {
     return false
   }
   onOpened()

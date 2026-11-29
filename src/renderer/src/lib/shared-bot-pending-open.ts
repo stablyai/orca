@@ -16,6 +16,10 @@ import {
   subscribeToBotChanges
 } from './bot-catalog-snapshot'
 
+/** How an agent's Home opens: `draft` for its composer; `current` false once the open is no longer
+ *  wanted, as when the user went elsewhere while a remembered click was handing off. */
+export type BotHomeOpenOptions = { draft?: string; current?: () => boolean }
+
 export type SharedBotPendingOpen = { hostId: ExecutionHostId; botId: string }
 
 let pending: SharedBotPendingOpen | null = null
@@ -58,7 +62,10 @@ function settledUnlisted(open: SharedBotPendingOpen): boolean {
  * Remembers a click on a shared agent still connecting for the first time (its row is its share's own),
  * and opens it with `open` once its host lists it. False for any other row, which opens as it always did.
  */
-export function rememberSharedBotOpen(bot: Bot, open: (bot: Bot) => Promise<boolean>): boolean {
+export function rememberSharedBotOpen(
+  bot: Bot,
+  open: (listed: Bot, current: () => boolean) => Promise<boolean>
+): boolean {
   if (
     !sharedBotHostOf(bot.hostId) ||
     readBotHostState(bot.hostId) !== 'connecting' ||
@@ -82,7 +89,7 @@ export function rememberSharedBotOpen(bot: Bot, open: (bot: Bot) => Promise<bool
       return
     }
     handing = true
-    void open(listed).finally(() => {
+    void open(listed, () => pending === target).finally(() => {
       if (pending === target) {
         endSharedBotPendingOpen()
       }
@@ -92,7 +99,10 @@ export function rememberSharedBotOpen(bot: Bot, open: (bot: Bot) => Promise<bool
   // Going anywhere ends the wait, a reselect of the page under it included; so does the hand-off.
   const stopActivation = onWorkspaceActivation(endSharedBotPendingOpen)
   const stopStore = useAppStore.subscribe((state, previous) => {
-    if (state.activeView !== previous.activeView) {
+    if (
+      state.activeView !== previous.activeView ||
+      state.rightSidebarTab !== previous.rightSidebarTab
+    ) {
       endSharedBotPendingOpen()
     }
   })

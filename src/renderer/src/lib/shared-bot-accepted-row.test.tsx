@@ -14,6 +14,8 @@ import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/sh
 import { getHostKeyedBotSidebarEntries } from '@/components/bots/bot-sidebar-entry-keys'
 import { SharedBotPendingPage } from '@/components/bots/SharedBotPendingPage'
 import { activateAndRevealFolderWorkspace } from './workspace/activation/worktree-activation'
+import { openBotHomeTab } from './bot-catalog'
+import { useAppStore } from '@/store'
 import {
   markBotsListFailed,
   publishBots,
@@ -310,6 +312,53 @@ describe('a click on it while it connects', () => {
     expect(page()).not.toBeNull()
     act(() => markBotsListFailed(HOST))
     expect(page()).toBeNull()
+  })
+})
+
+describe('opening it from anywhere while it connects', () => {
+  it('waits the same way from the quick switcher or any other open', async () => {
+    await mainPublishes({ hosts: [accepted], sharing: true, requests: [] })
+    const { container } = render(<SharedBotPendingPage />)
+    let opened = false
+    await act(async () => {
+      opened = await openBotHomeTab(readHostBots(HOST)[0])
+    })
+    expect(opened).toBe(true)
+    expect(container.querySelector('[data-shared-bot-pending-page]')).not.toBeNull()
+  })
+
+  it('never pulls the user back once they left while the hand-off was out', async () => {
+    await mainPublishes({ hosts: [accepted], sharing: true, requests: [] })
+    let release = (): void => {}
+    const stillWanted: boolean[] = []
+    const open = vi.fn(async (_listed: Bot, current: () => boolean) => {
+      await new Promise<void>((resolve) => (release = resolve))
+      stillWanted.push(current())
+      return false
+    })
+    act(() => void rememberSharedBotOpen(readHostBots(HOST)[0], open))
+    await mainPublishes({
+      hosts: [{ ...accepted, link: 'live', accepting: false }],
+      sharing: true,
+      requests: []
+    })
+    await act(async () => publishBots([hostIvy], ANSWER, HOST))
+    expect(open).toHaveBeenCalledTimes(1)
+    act(() => {
+      activateAndRevealFolderWorkspace('fw-mine-a', { executionHostId: LOCAL_EXECUTION_HOST_ID })
+    })
+    await act(async () => release())
+    expect(stillWanted).toEqual([false])
+  })
+
+  it('ends when another right-panel tab is picked', async () => {
+    await mainPublishes({ hosts: [accepted], sharing: true, requests: [] })
+    const { container } = render(<SharedBotPendingPage />)
+    act(() => void rememberSharedBotOpen(readHostBots(HOST)[0], vi.fn()))
+    expect(container.querySelector('[data-shared-bot-pending-page]')).not.toBeNull()
+    const other = useAppStore.getState().rightSidebarTab === 'explorer' ? 'checks' : 'explorer'
+    act(() => useAppStore.getState().setRightSidebarTab(other))
+    expect(container.querySelector('[data-shared-bot-pending-page]')).toBeNull()
   })
 })
 
