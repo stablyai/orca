@@ -149,7 +149,22 @@ test('a managed terminal path link cannot switch to a desktop workspace at the s
       .locator('[data-file-explorer-row]')
       .filter({ hasText: 'OWNER_SUBDIRECTORY' })
       .click({ button: 'right' })
+    const managedTabsBefore = await page.evaluate(
+      (id) => (window.__store?.getState().tabsByWorktree[id] ?? []).map((tab) => tab.id),
+      seeded.worktreeId
+    )
     await page.getByRole('menuitem', { name: 'Open in Terminal', exact: true }).click()
+    // The terminal Open in Terminal made comes to the front once the host has drawn it.
+    await expect
+      .poll(
+        () =>
+          page.evaluate((known) => {
+            const s = window.__store?.getState()
+            return s?.activeTabType === 'terminal' && !known.includes(s.activeTabId ?? '')
+          }, managedTabsBefore),
+        { timeout: 30_000 }
+      )
+      .toBe(true)
     await waitForActivePanePtyId(page, 30_000)
     await focusActiveTerminalInput(page)
     await page.keyboard.insertText('pwd; cat TERMINAL_OWNER.txt')
