@@ -1,3 +1,4 @@
+import { triggerError } from '../../platform/haptics/haptics'
 import { hostNewWorktreeSessionRoute } from '../../host-new-worktree-session-route'
 import { workspaceRouteHref } from '../../navigation/workspace-execution-host'
 import { taskRepoServer } from '../repositories/task-repo-host-routing'
@@ -309,6 +310,7 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
           created: { worktreeId: result.worktree.id, open }
         })
       } catch (err) {
+        triggerError()
         setError(err instanceof Error ? err.message : 'Failed to create workspace')
       } finally {
         setCreatingKey(null)

@@ -175,7 +175,6 @@ export function useMobileSessionAccessorySelection(scope: MobileSessionTerminalI
         await clipboard.writeText(
           trimsGutterRef.current ? stripTerminalSelectionGutter(text) : text
         )
-        triggerSuccess()
         // Why: Android 13+ shows its own system copy toast; iOS shows none, so only iOS needs our in-app toast.
         if (Platform.OS === 'ios') {
           showToast(translate('common.copied', 'Copied'))

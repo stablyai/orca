@@ -67,7 +67,7 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     flushPendingLiveInputBeforeExternalSend,
     getActiveWorktreeConnectionId,
     onError: triggerError,
-    onSuccess: triggerSelection,
+    onStart: triggerSelection,
     ptyModesRef,
     refreshCanPaste,
     showToast
@@ -105,7 +105,7 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
       readSeededLaunchDraft: nativeChatController.readSeededLaunchDraft,
       showToast,
       onNativeChatSendError: nativeChatSendError.show,
-      onSuccess: triggerSelection,
+      onUploadStart: triggerSelection,
       onError: triggerError
     })
   const nativeChatStructuredComposer = useMobileNativeChatStructuredComposer({

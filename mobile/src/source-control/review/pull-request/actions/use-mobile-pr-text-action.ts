@@ -6,7 +6,7 @@ import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { GitHubPrRepoSlug } from '../../github-operations/github-pr-repo-slug'
 import { defineHostMutation, useHostMutation } from '../../../../query/host-mutation'
 import { fetchUpdatePRBody, fetchUpdatePRTitle } from '../../github-operations/github-pr-mutations'
-import { triggerError, triggerSuccess } from '../../../../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../../../../platform/haptics/haptics'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   buildUpdatePRBodyParams,
@@ -127,12 +127,14 @@ export function useMobilePrTextAction(input: PrTextActionInput) {
       }
       // Offline Save must explain failure and leave the editor open rather than silently do nothing.
       if (!ready) {
+        triggerError()
         setError({ kind: 'disconnected' })
         return false
       }
       inFlightRef.current = true
       setSaving(true)
       setError(null)
+      triggerSelection()
       const isCurrent = (): boolean => identityRef.current === identity
       try {
         await mutate({
@@ -144,7 +146,6 @@ export function useMobilePrTextAction(input: PrTextActionInput) {
           previous: current,
           ...keys
         })
-        triggerSuccess()
         return true
       } catch (err) {
         triggerError()

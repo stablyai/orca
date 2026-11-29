@@ -90,6 +90,7 @@ function mountTerminalClipboard(
         onError: () => {
           pasteOutcome = 'error'
         },
+        onStart: () => undefined,
         onSuccess: () => {
           pasteOutcome = 'sent'
         },

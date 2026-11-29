@@ -25,7 +25,7 @@ type UseMobileImageAttachmentArgs = {
   readonly deviceTokenRef: CurrentRef<string | null>
   readonly getActiveWorktreeConnectionId: () => Promise<string | null>
   readonly showToast: ShowToast
-  readonly onSuccess: () => void
+  readonly onUploadStart: () => void
   readonly onError: () => void
   readonly beforeTerminalSend?: (terminal: string) => Promise<boolean>
 }
@@ -49,7 +49,7 @@ export function useMobileImageAttachment({
   deviceTokenRef,
   getActiveWorktreeConnectionId,
   showToast,
-  onSuccess,
+  onUploadStart,
   onError,
   beforeTerminalSend
 }: UseMobileImageAttachmentArgs): MobileImageAttachment {
@@ -61,20 +61,20 @@ export function useMobileImageAttachment({
         return
       }
       try {
-        const sent = await attachMobileImageToTerminal(source, {
+        await attachMobileImageToTerminal(source, {
           client,
           agent,
           terminal: activeHandle,
           deviceToken: deviceTokenRef.current,
           getConnectionId: getActiveWorktreeConnectionId,
           pickImage: picker.pickImage,
-          onUploadStart: () => setIsAttaching(true),
+          onUploadStart: () => {
+            setIsAttaching(true)
+            onUploadStart()
+          },
           fitImage: fitMobileAgentImage,
           beforeTerminalSend
         })
-        if (sent) {
-          onSuccess()
-        }
       } catch (error) {
         onError()
         if (connState !== 'connected') {
@@ -113,7 +113,7 @@ export function useMobileImageAttachment({
       deviceTokenRef,
       getActiveWorktreeConnectionId,
       onError,
-      onSuccess,
+      onUploadStart,
       picker,
       showToast
     ]

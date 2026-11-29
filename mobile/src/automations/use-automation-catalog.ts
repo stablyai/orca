@@ -1,5 +1,6 @@
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { translate } from '../i18n/mobile-i18n'
+import { triggerError } from '../platform/haptics/haptics'
 import {
   useCallback,
   useEffect,
@@ -186,6 +187,7 @@ export function useAutomationCatalog(
       }
     } catch (failure) {
       if (mounted.current) {
+        triggerError()
         setActionWarning(
           current()
             ? automationErrorMessage(failure, translate)

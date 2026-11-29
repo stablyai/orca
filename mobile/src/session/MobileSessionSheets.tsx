@@ -4,7 +4,7 @@ import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { Copy, FileText, RefreshCw } from 'lucide-react-native'
 import { MobileSessionTerminalLayoutSheet } from '../terminal/session/pane-layout/MobileSessionTerminalLayoutSheet'
 import { QuickCommandsSheet } from '../terminal/quick-commands/QuickCommandsSheet'
-import { triggerSuccess, triggerError } from '../platform/haptics/haptics'
+import { triggerError } from '../platform/haptics/haptics'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { MobileTerminalRenameModal } from '../terminal/session/tab-actions/MobileTerminalRenameModal'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
@@ -163,10 +163,7 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
               }
               void clipboard
                 .writeText(delivery.prompt)
-                .then(() => {
-                  triggerSuccess()
-                  showToast(t('session.sheets.notesCopied', 'Notes copied'))
-                })
+                .then(() => showToast(t('session.sheets.notesCopied', 'Notes copied')))
                 .catch(() => {
                   triggerError()
                   showToast(t('session.sheets.copyNotesFailed', "Couldn't copy notes"), 1500)
