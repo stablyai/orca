@@ -5662,7 +5662,12 @@
       "status": "状态",
       "team": "团队",
       "updated": "已更新",
-      "updatedSortDescription": "最新活动优先"
+      "updatedSortDescription": "最新活动优先",
+      "giteaOpenDescription": "开放的议题和 PR",
+      "giteaAssignedDescription": "分配给你的开放议题和 PR",
+      "giteaCreatedDescription": "你创建的开放议题和 PR",
+      "giteaClosedDescription": "已关闭的议题和 PR",
+      "giteaDescription": "议题和 PR"
     },
     "pagination": {
       "pageUnreachable": "第 {{page}} 页超出了 GitHub 搜索可返回的范围",
@@ -5896,7 +5901,8 @@
       "noGitLabTasks": "暂无 GitLab 任务",
       "noJiraTasks": "暂无 Jira 任务",
       "noLinearTasks": "暂无 Linear 任务",
-      "reportedSubtitle": "你报告的未解决议题"
+      "reportedSubtitle": "你报告的未解决议题",
+      "noGiteaTasks": "暂无 Gitea 任务"
     },
     "tasksCreateDrawers": {
       "connect": "连接",
@@ -6082,6 +6088,9 @@
       "partialLoadFailed_other": "{{count}} 个仓库中有 {{failed}} 个加载失败。",
       "localHooks": "本地钩子",
       "repositoryHooks": "仓库钩子"
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "加载 Gitea 任务失败"
     }
   },
   "terminal": {

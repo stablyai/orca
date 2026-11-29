@@ -18,6 +18,8 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
     connState,
     countGitHubItemPages,
     fetchGitHubItemsPage,
+    giteaFilter,
+    giteaView,
     githubKind,
     githubMode,
     gitlabFilter,
@@ -62,6 +64,8 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
         [
           appliedQuery,
           fetchGitHubItemsPage,
+          giteaFilter,
+          giteaView,
           gitlabFilter,
           gitlabView,
           githubKind,
@@ -100,7 +104,7 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
               // Jira/Linear need repos only for workspace creation, not issue reads.
               const repoListRequest = repoListEnsureLoaded()
               void repoListRequest.catch(() => {})
-              const hosted = provider === 'github' || provider === 'gitlab'
+              const hosted = provider === 'github' || provider === 'gitlab' || provider === 'gitea'
               const repos = hosted
                 ? listTaskSourceRepos(await repoListRequest, effectiveRepoIds)
                 : []
@@ -174,6 +178,8 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
       connState,
       countGitHubItemPages,
       fetchGitHubItemsPage,
+      giteaFilter,
+      giteaView,
       gitlabFilter,
       gitlabView,
       githubKind,
@@ -243,7 +249,7 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
       prev.serverRepoList !== serverRepoList &&
       prev.loadTasks === loadTasks &&
       effectiveRepoIds.size === 0 &&
-      (provider === 'github' || provider === 'gitlab') &&
+      (provider === 'github' || provider === 'gitlab' || provider === 'gitea') &&
       connState === 'connected' &&
       taskStateHydrated
     ) {

@@ -160,6 +160,7 @@ export const EXECUTION_HOST_METHODS = [
   'git.unstage',
   'git.upstreamStatus',
   // Repo-scoped provider calls run where the desktop runs them: on the repo's host, with its login.
+  'gitea.listWorkItems',
   'github.addIssueComment',
   'github.addPRReviewComment',
   'github.addPRReviewCommentReply',

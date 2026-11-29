@@ -7,6 +7,7 @@ import { SectionHeader } from '../../components/list/ListGroup'
 import { ignoreKeptRowPress, renderMobileTasksListState } from './mobile-tasks-list-state'
 import { MobileTaskRow, MobileTaskRowSeparator } from './mobile-task-row'
 import type { TaskListEntry } from '../mobile-tasks-project-workspace-types'
+import { giteaFilterOptions } from '../providers/gitea/mobile-gitea-task-options'
 
 // Names what the list holds, since the controls that chose it sit in the filter sheet.
 function listHeading(model: ConnectionPresentationModel): string {
@@ -30,6 +31,9 @@ function listHeading(model: ConnectionPresentationModel): string {
   }
   if (model.provider === 'jira') {
     return model.jiraFilterLabel
+  }
+  if (model.provider === 'gitea') {
+    return giteaFilterOptions(t).find((option) => option.value === model.giteaFilter)?.label ?? ''
   }
   return model.gitlabView === 'todos'
     ? t('tasks.providerItemList.todos', 'To-dos')
@@ -77,6 +81,7 @@ export function renderMobileTasksProviderItemList(
   const styles = stylesSheet.resolve(colorScheme)
   // The last list, kept before Tasks is ready, is read-only.
   const setActionItem = taskUiReady ? model.setActionItem : ignoreKeptRowPress
+  const openWorkspaceCreate = taskUiReady ? model.openWorkspaceCreate : ignoreKeptRowPress
   const listState = renderMobileTasksListState(model, sortedItems.length, bottomBarHeight)
   if (listState) {
     return listState
@@ -131,6 +136,11 @@ export function renderMobileTasksProviderItemList(
             onPress={() => {
               if (item.provider === 'gitlabTodo') {
                 void openExternalLink(item.source.targetUrl)
+                return
+              }
+              // Gitea has no phone detail page yet; its rows go straight to the workspace form.
+              if (item.provider === 'gitea') {
+                openWorkspaceCreate(item)
                 return
               }
               setActionItem(item)

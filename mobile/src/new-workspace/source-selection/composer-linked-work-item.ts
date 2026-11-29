@@ -62,7 +62,7 @@ export function resolveWorkItemAutoName(item: {
   type: 'issue' | 'pr' | 'mr'
   number: number
   title: string
-  provider: 'github' | 'gitlab' | 'linear'
+  provider: 'github' | 'gitlab' | 'gitea' | 'linear'
   linearIdentifier?: string
 }): string {
   return getWorkspaceSourceName({ ...item, url: '' }).seedName

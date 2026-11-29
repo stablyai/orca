@@ -39,6 +39,17 @@ type WorkspaceCreateGitLabItem = {
   }
 }
 
+type WorkspaceCreateGiteaItem = {
+  provider: 'gitea'
+  source: {
+    type: 'issue' | 'pr'
+    repoId: string
+    number: number
+    title: string
+    url: string
+  }
+}
+
 type WorkspaceCreateLinearItem = {
   provider: 'linear'
   source: {
@@ -62,6 +73,7 @@ type WorkspaceCreateJiraItem = {
 export type WorkspaceCreateTaskItem =
   | WorkspaceCreateGitHubItem
   | WorkspaceCreateGitLabItem
+  | WorkspaceCreateGiteaItem
   | WorkspaceCreateLinearItem
   | WorkspaceCreateJiraItem
 
@@ -168,6 +180,18 @@ export function buildTaskWorkspaceCreateParams(args: {
       ...(item.source.type === 'issue'
         ? { linkedGitLabIssue: item.source.number }
         : { linkedGitLabMR: item.source.number })
+    }
+  }
+
+  // As the desktop Gitea page: linked as the work item; a PR does not check out its head branch.
+  if (item.provider === 'gitea') {
+    const { type, repoId, number, title, url } = item.source
+    return {
+      repo: `id:${repoId}`,
+      name: resolveWorkspaceCreateName({ draft: workspaceName, fallback: `${type}-${number}` }),
+      ...displayName,
+      linkedWorkItem: { provider: 'gitea', type, number, title, url, repoId },
+      ...common
     }
   }
 

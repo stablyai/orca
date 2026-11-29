@@ -9,7 +9,7 @@ import type { DetailComment } from '../mobile-tasks-provider-detail-types'
 import type { MobileTasksStyles } from '../mobile-tasks-legacy-styles'
 
 export function taskKindLabel(item: TaskItem): string {
-  if (item.provider === 'github') {
+  if (item.provider === 'github' || item.provider === 'gitea') {
     return item.source.type === 'pr' ? 'Pull request' : 'Issue'
   }
   if (item.provider === 'gitlab') {
