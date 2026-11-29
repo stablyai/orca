@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { JsonlRpcRecord } from '../../jsonl-rpc/peer'
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import { PI_RPC_BACKGROUND_COMMANDS_CHANNEL, PiRpcChildWorkRoster } from './rpc-child-work-roster'
+import {
+  PI_RPC_BACKGROUND_COMMANDS_CHANNEL,
+  PI_RPC_SUBAGENTS_CHANNEL,
+  PiRpcChildWorkRoster
+} from './rpc-child-work-roster'
 
 function commandsFrame(commands: unknown): JsonlRpcRecord {
   return {
@@ -40,6 +44,44 @@ describe('PiRpcChildWorkRoster background commands', () => {
     expect(delivered[1]).toMatchObject([
       { type: 'ended', handle: { idKind: 'task_id', id: 'command:proc_1' }, outcome: 'unknown' }
     ])
+  })
+
+  it('ends every listed command when Pi clears the status line', () => {
+    const delivered: AgentChildWorkEvidence[][] = []
+    const roster = new PiRpcChildWorkRoster(
+      (evidence) => delivered.push(evidence),
+      PI_RPC_BACKGROUND_COMMANDS_CHANNEL
+    )
+    roster.receive(commandsFrame([{ id: 'proc_1', state: 'working' }]))
+
+    expect(
+      roster.receive({
+        type: 'extension_ui_request',
+        method: 'setStatus',
+        statusKey: 'orca-background-commands'
+      })
+    ).toBe(true)
+    expect(delivered[1]).toMatchObject([
+      { type: 'ended', handle: { idKind: 'task_id', id: 'command:proc_1' }, outcome: 'unknown' }
+    ])
+  })
+
+  it('ignores subagent ids in the background command namespace', () => {
+    const delivered: AgentChildWorkEvidence[][] = []
+    const roster = new PiRpcChildWorkRoster(
+      (evidence) => delivered.push(evidence),
+      PI_RPC_SUBAGENTS_CHANNEL
+    )
+    roster.receive({
+      type: 'extension_ui_request',
+      method: 'setStatus',
+      statusKey: 'orca-subagents',
+      statusText: JSON.stringify({
+        subagents: [{ id: 'command:proc_1', state: 'working' }],
+        ended: { 'command:proc_2': 'completed' }
+      })
+    })
+    expect(delivered).toEqual([])
   })
 
   it('leaves the subagent status line to the subagent roster', () => {

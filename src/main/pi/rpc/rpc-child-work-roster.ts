@@ -35,6 +35,8 @@ export const PI_RPC_BACKGROUND_COMMANDS_CHANNEL: PiRpcChildWorkChannel = {
   idPrefix: 'command:'
 }
 
+const RESERVED_ID_PREFIXES = [PI_RPC_BACKGROUND_COMMANDS_CHANNEL.idPrefix]
+
 /** Turns one roster status line into child-work edges; a child that leaves the roster has ended. */
 export class PiRpcChildWorkRoster {
   private live = new Set<string>()
@@ -49,16 +51,24 @@ export class PiRpcChildWorkRoster {
     if (frame.method !== 'setStatus' || frame.statusKey !== this.channel.statusKey) {
       return false
     }
-    let roster: Record<string, unknown> | null
-    try {
-      roster = JSON.parse(String(frame.statusText))
-    } catch {
-      return true
+    let roster: Record<string, unknown> | null = null
+    // Pi clears a status line by omitting statusText: every listed child has ended.
+    if (typeof frame.statusText === 'string' && frame.statusText !== '') {
+      try {
+        roster = JSON.parse(frame.statusText)
+      } catch {
+        return true
+      }
     }
-    const rows = normalizeAgentSubagentsField(roster?.[this.channel.field]) ?? []
+    // An unprefixed channel must not claim ids in another channel's namespace.
+    const ownsId = (id: string): boolean =>
+      this.channel.idPrefix !== '' || !RESERVED_ID_PREFIXES.some((prefix) => id.startsWith(prefix))
+    const rows = (normalizeAgentSubagentsField(roster?.[this.channel.field]) ?? []).filter((row) =>
+      ownsId(row.id)
+    )
     const ended =
       roster?.ended && typeof roster.ended === 'object'
-        ? new Map(Object.entries(roster.ended))
+        ? new Map(Object.entries(roster.ended).filter(([id]) => ownsId(id)))
         : null
     const observedAt = Date.now()
     const evidence: AgentChildWorkEvidence[] = rows.map((row) => ({
