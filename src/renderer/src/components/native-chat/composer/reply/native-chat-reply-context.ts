@@ -1,4 +1,4 @@
-import { useLayoutEffect, type RefObject } from 'react'
+import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { createNativeChatReplyTarget, setNativeChatReplyTarget } from './native-chat-reply-target'
 import { nativeChatPrimaryComposer } from '../focus/native-chat-composer-destination'
 
@@ -102,30 +102,41 @@ function markNativeChatRevealedMessage(
 }
 
 /** The transcript's side: answers reveal requests in its chat. Layout-time, so a strip's
- *  passive probe on the same commit already finds it. */
+ *  passive probe on the same commit already finds it. The listener stays attached while the
+ *  transcript updates and always asks the latest `reveal`; each update announces one change. */
 export function useNativeChatMessageRevealAnswer(
   scrollRef: RefObject<HTMLElement | null>,
   reveal: ((message: NativeChatRevealMessage, probe: boolean) => string | null) | null
 ): void {
+  const latest = useRef(reveal)
+  const answering = reveal !== null
   useLayoutEffect(() => {
     const root = scrollRef.current?.closest('[data-native-chat-root]')
-    if (!root || !reveal) {
+    if (!root || !answering) {
       return
     }
     const onReveal = (event: Event): void => {
       const detail: RevealMessageDetail | undefined =
         event instanceof CustomEvent ? event.detail : undefined
       if (detail && !detail.found) {
-        detail.found = reveal(detail.message, detail.probe)
+        detail.found = latest.current?.(detail.message, detail.probe) ?? null
       }
     }
     root.addEventListener(REVEAL_MESSAGE_EVENT, onReveal)
-    // `reveal` changes with the transcript's messages; anything showing availability asks again.
-    root.dispatchEvent(new Event(NATIVE_CHAT_MESSAGES_CHANGED_EVENT))
     return () => {
       root.removeEventListener(REVEAL_MESSAGE_EVENT, onReveal)
       // The transcript leaving (an empty, loading or error view) is a change too.
       root.dispatchEvent(new Event(NATIVE_CHAT_MESSAGES_CHANGED_EVENT))
+    }
+  }, [answering, scrollRef])
+  // After the listener above: `reveal` changes with the transcript's messages, so anything showing
+  // availability asks again, once, and gets the new answer.
+  useLayoutEffect(() => {
+    latest.current = reveal
+    if (reveal) {
+      scrollRef.current
+        ?.closest('[data-native-chat-root]')
+        ?.dispatchEvent(new Event(NATIVE_CHAT_MESSAGES_CHANGED_EVENT))
     }
   }, [reveal, scrollRef])
 }
