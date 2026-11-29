@@ -60,3 +60,38 @@ export function diffEditorFileId(
     ? `editor-diff:${encodeURIComponent(worktreeId)}:${encodeURIComponent(runtimeKey)}:${encodeURIComponent(diffSource)}:${encodeURIComponent(relativePath)}`
     : `${worktreeId}::diff::${diffSource}::${relativePath}`
 }
+
+/** A diff tab id's parts, from either form; null when the id names no diff of this worktree. */
+export function parseDiffEditorFileId(
+  fileId: string,
+  worktreeId: string
+): { diffSource: string; relativePath: string } | null {
+  const legacy = `${worktreeId}::diff::`
+  if (fileId.startsWith(legacy)) {
+    const rest = fileId.slice(legacy.length)
+    const at = rest.indexOf('::')
+    return at > 0 ? { diffSource: rest.slice(0, at), relativePath: rest.slice(at + 2) } : null
+  }
+  const parts = fileId.split(':')
+  if (parts.length !== 5 || parts[0] !== 'editor-diff') {
+    return null
+  }
+  try {
+    const [, worktree, , diffSource, relativePath] = parts.map(decodeURIComponent)
+    return worktree === worktreeId ? { diffSource: diffSource!, relativePath: relativePath! } : null
+  } catch {
+    return null
+  }
+}
+
+/** The same diff's id under another owner (a paired desktop's environment, or none on its server). */
+export function reownedDiffEditorFileId(
+  fileId: string,
+  worktreeId: string,
+  runtimeEnvironmentId: string | null | undefined
+): string {
+  const parsed = parseDiffEditorFileId(fileId, worktreeId)
+  return parsed
+    ? diffEditorFileId(worktreeId, parsed.diffSource, parsed.relativePath, runtimeEnvironmentId)
+    : fileId
+}
