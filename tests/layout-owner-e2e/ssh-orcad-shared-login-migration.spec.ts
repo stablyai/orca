@@ -78,97 +78,107 @@ test('a relay-era desktop joins the server another version runs for the same log
 {}, testInfo) => {
   test.setTimeout(20 * 60_000)
   const host = startOrcadConvertHost(HOST!, testInfo)
-  const desktopA = createRestartSession(testInfo, {
-    ORCA_ORCAD_TEMPLATE_PATH: otherVersionTemplate(
-      TEMPLATE!,
-      testInfo.outputPath('other-version-template')
-    )
-  })
-  const desktopB = createRestartSession(testInfo, { ORCA_ORCAD_TEMPLATE_PATH: TEMPLATE! })
-  let app: ElectronApplication | null = null
   try {
-    // 1. Desktop A deploys its version, adds the host's repository and starts a terminal in it.
-    const a = await desktopA.launch()
-    app = a.app
-    await waitForSessionReady(a.page)
-    const serverA = await connectFresh(a.page, host)
-    await callEnvironment(a.page, serverA.environmentId, 'repo.add', { path: host.remoteRepoPath })
-    const marker = String(800_000 + Math.floor(Math.random() * 100_000))
-    await callEnvironment(a.page, serverA.environmentId, 'terminal.create', {
-      worktree: `path:${host.remoteRepoPath}`,
-      command: `exec sleep ${marker}`
-    })
-    await expect.poll(() => sleeping(host, marker), { timeout: 60_000 }).toBe(true)
-    const versionA = hostRecord(host).active
-    const pidA = orcadPids(host)
-    expect(versionA).toBeTruthy()
-    expect(pidA).not.toBe('')
-    await desktopA.close(app)
-    app = null
-
-    // 2. Desktop B's relay-era profile already holds the same repository on the same host.
-    const established = await desktopB.launch()
-    app = established.app
-    await waitForSessionReady(established.page)
-    await desktopB.close(app)
-    app = null
-    // B's sidebar shows only this host; A's server keeps its own all-hosts view.
-    const seeded = seedRelayEraProfile(
-      desktopB.userDataDir,
-      host.input,
-      { repoPath: host.remoteRepoPath, folderPath: host.remoteFolderPath },
-      { sidebarScopedToHost: true }
-    )
-    const b = await desktopB.launch()
-    app = b.app
-    await waitForSessionReady(b.page)
-    const connected = await reconnect(b.page, seeded.targetId)
-    await expect
-      .poll(
-        async () => {
-          const server = await managedServer(b.page, seeded.targetId)
-          const journal = findOrcadMigrationSourceCutoverForTarget(
-            desktopB.userDataDir,
-            seeded.targetId
-          )
-          return JSON.stringify({ server, phase: journal?.phase ?? null, connected })
-        },
-        { timeout: 10 * 60_000 }
+    const desktopA = createRestartSession(testInfo, {
+      ORCA_ORCAD_TEMPLATE_PATH: otherVersionTemplate(
+        TEMPLATE!,
+        testInfo.outputPath('other-version-template')
       )
-      .toContain('"kind":"managed"')
-
-    // Paired with A's server as it runs: same version, same process, A's terminal untouched.
-    expect(hostRecord(host).active).toBe(versionA)
-    expect(orcadPids(host)).toBe(pidA)
-    expect(sleeping(host, marker)).toBe(true)
-
-    // Linked, not imported twice: the server keeps A's one project and gains B's folder.
-    const journal = findOrcadMigrationSourceCutoverForTarget(desktopB.userDataDir, seeded.targetId)
-    expect(journal).toMatchObject({
-      phase: 'destination-committed',
-      linkedRepositoryIds: [seeded.repoId]
     })
-    const environments = await b.page.evaluate(() => window.api.runtimeEnvironments.list())
-    const environmentB = environments.find((entry) => {
-      const deployment = entry.orcadDeployment
-      return deployment && 'sshTargetId' in deployment && deployment.sshTargetId === seeded.targetId
-    })
-    expect(environmentB).toBeTruthy()
-    const repos = ServerRepoListSchema.parse(
-      JSON.parse(await serverCall(b.page, environmentB!.id, 'repo.list'))
-    ).result.repos
-    expect(repos.filter((repo) => repo.path === host.remoteRepoPath)).toHaveLength(1)
-    expect(await serverCall(b.page, environmentB!.id, 'folderWorkspace.list')).toContain(
-      JSON.stringify(host.remoteFolderPath).slice(1, -1)
-    )
-    await b.page.screenshot({ path: testInfo.outputPath('shared-login-linked.png') })
-  } finally {
-    if (app) {
-      // Either session's close quits whichever app is still running.
+    const desktopB = createRestartSession(testInfo, { ORCA_ORCAD_TEMPLATE_PATH: TEMPLATE! })
+    let app: ElectronApplication | null = null
+    try {
+      // 1. Desktop A deploys its version, adds the host's repository and starts a terminal in it.
+      const a = await desktopA.launch()
+      app = a.app
+      await waitForSessionReady(a.page)
+      const serverA = await connectFresh(a.page, host)
+      await callEnvironment(a.page, serverA.environmentId, 'repo.add', {
+        path: host.remoteRepoPath
+      })
+      const marker = String(800_000 + Math.floor(Math.random() * 100_000))
+      await callEnvironment(a.page, serverA.environmentId, 'terminal.create', {
+        worktree: `path:${host.remoteRepoPath}`,
+        command: `exec sleep ${marker}`
+      })
+      await expect.poll(() => sleeping(host, marker), { timeout: 60_000 }).toBe(true)
+      const versionA = hostRecord(host).active
+      const pidA = orcadPids(host)
+      expect(versionA).toBeTruthy()
+      expect(pidA).not.toBe('')
+      await desktopA.close(app)
+      app = null
+
+      // 2. Desktop B's relay-era profile already holds the same repository on the same host.
+      const established = await desktopB.launch()
+      app = established.app
+      await waitForSessionReady(established.page)
       await desktopB.close(app)
+      app = null
+      // B's sidebar shows only this host; A's server keeps its own all-hosts view.
+      const seeded = seedRelayEraProfile(
+        desktopB.userDataDir,
+        host.input,
+        { repoPath: host.remoteRepoPath, folderPath: host.remoteFolderPath },
+        { sidebarScopedToHost: true }
+      )
+      const b = await desktopB.launch()
+      app = b.app
+      await waitForSessionReady(b.page)
+      const connected = await reconnect(b.page, seeded.targetId)
+      await expect
+        .poll(
+          async () => {
+            const server = await managedServer(b.page, seeded.targetId)
+            const journal = findOrcadMigrationSourceCutoverForTarget(
+              desktopB.userDataDir,
+              seeded.targetId
+            )
+            return JSON.stringify({ server, phase: journal?.phase ?? null, connected })
+          },
+          { timeout: 10 * 60_000 }
+        )
+        .toContain('"kind":"managed"')
+
+      // Paired with A's server as it runs: same version, same process, A's terminal untouched.
+      expect(hostRecord(host).active).toBe(versionA)
+      expect(orcadPids(host)).toBe(pidA)
+      expect(sleeping(host, marker)).toBe(true)
+
+      // Linked, not imported twice: the server keeps A's one project and gains B's folder.
+      const journal = findOrcadMigrationSourceCutoverForTarget(
+        desktopB.userDataDir,
+        seeded.targetId
+      )
+      expect(journal).toMatchObject({
+        phase: 'destination-committed',
+        linkedRepositoryIds: [seeded.repoId]
+      })
+      const environments = await b.page.evaluate(() => window.api.runtimeEnvironments.list())
+      const environmentB = environments.find((entry) => {
+        const deployment = entry.orcadDeployment
+        return (
+          deployment && 'sshTargetId' in deployment && deployment.sshTargetId === seeded.targetId
+        )
+      })
+      expect(environmentB).toBeTruthy()
+      const repos = ServerRepoListSchema.parse(
+        JSON.parse(await serverCall(b.page, environmentB!.id, 'repo.list'))
+      ).result.repos
+      expect(repos.filter((repo) => repo.path === host.remoteRepoPath)).toHaveLength(1)
+      expect(await serverCall(b.page, environmentB!.id, 'folderWorkspace.list')).toContain(
+        JSON.stringify(host.remoteFolderPath).slice(1, -1)
+      )
+      await b.page.screenshot({ path: testInfo.outputPath('shared-login-linked.png') })
+    } finally {
+      if (app) {
+        // Either session's close quits whichever app is still running.
+        await desktopB.close(app)
+      }
+      await desktopA.dispose()
+      await desktopB.dispose()
     }
-    await desktopA.dispose()
-    await desktopB.dispose()
+  } finally {
     host.cleanup()
   }
 })

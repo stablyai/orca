@@ -10,7 +10,6 @@ import {
   skipUnlessManagedDockerHost,
   withManagedHost
 } from './helpers/orcad-managed-workspace'
-import { knownSwitchOnFailure } from './helpers/layout-owner-known-failure'
 
 skipUnlessManagedDockerHost()
 test.skip(process.platform === 'win32', 'The Docker SSH host uses POSIX tooling')
@@ -37,7 +36,6 @@ function livePtys(page: Page, worktreeId: string): Promise<number> {
 
 test('sleep on a disconnected SSH host keeps the workspace open, and sleeping again retries', async (// oxlint-disable-next-line no-empty-pattern -- Owns its app launch through a restart session.
 {}, testInfo) => {
-  knownSwitchOnFailure('C5-L312')
   test.setTimeout(12 * 60_000)
   const proxies: FreezableTcpProxy[] = []
   try {
@@ -48,7 +46,7 @@ test('sleep on a disconnected SSH host keeps the workspace open, and sleeping ag
       host.input = { ...host.input, port: proxy.port }
       const { page, seeded } = await launchManagedWorkspace(fixture)
       const tabId = await openTerminalTab(page, seeded.worktreeId)
-      await echoMarker(page, tabId, 'BEFORE_SLEEP')
+      await echoMarker(page, tabId, 'BEFORE_SLEEP', undefined, { forgiveLostKeys: true })
       proxy.cut('silent')
       await sleepFromSidebar(page, seeded.worktreeId)
       await expect(page.getByText(KEPT_OPEN).first()).toBeVisible({ timeout: 90_000 })

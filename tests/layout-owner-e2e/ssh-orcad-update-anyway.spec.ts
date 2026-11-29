@@ -22,7 +22,6 @@ import {
   withManagedHost
 } from './helpers/orcad-managed-workspace'
 import { makeOrcadTemplateVariant, readHostOrcadActivation } from './helpers/orcad-template-variant'
-import { knownSwitchOnFailure } from './helpers/layout-owner-known-failure'
 
 skipUnlessManagedDockerHost()
 test.skip(process.platform === 'win32', 'The Docker SSH host uses POSIX tooling')
@@ -53,7 +52,9 @@ test('Update anyway moves a managed host to the new build and keeps its running 
           tab,
           `bash -c 'echo AGENT_PID=$$; i=0; while :; do echo AGENT_TICK_$i; i=$((i+1)); sleep 1; done'`
         )
-        await expectPaneText(workspace.page, tab, 'AGENT_TICK_2')
+        await expectPaneText(workspace.page, tab, 'AGENT_TICK_2', undefined, {
+          forgiveLostKeys: true
+        })
         const pid = /AGENT_PID=(\d+)/.exec(await readPairedPaneContent(workspace.page, tab))?.[1]
         expect(pid, 'the agent printed its pid').toBeTruthy()
         const deployed = readHostOrcadActivation(fixture.host.exec!)
@@ -142,7 +143,6 @@ function deferredCandidate(page: Page, environmentId: string): Promise<string | 
 
 test('a release deferred over running terminals replaces the build the last one staged', async (// oxlint-disable-next-line no-empty-pattern -- Owns its app launch through a restart session.
 {}, testInfo) => {
-  knownSwitchOnFailure('C5-L312')
   // Deploys a server, then relaunches through two app updates that each stage a build.
   test.setTimeout(20 * 60_000)
   const scratch = mkdtempSync(path.join(os.tmpdir(), 'orca-deferred-slots-'))
@@ -157,7 +157,7 @@ test('a release deferred over running terminals replaces the build the last one 
         const { environmentId } = workspace
         const tab = await openTerminalTab(workspace.page, workspace.seeded.worktreeId)
         await typeInTerminal(workspace.page, tab, `bash -c 'while :; do echo TICK; sleep 1; done'`)
-        await expectPaneText(workspace.page, tab, 'TICK')
+        await expectPaneText(workspace.page, tab, 'TICK', undefined, { forgiveLostKeys: true })
         const deployed = readHostOrcadActivation(exec).active!
 
         makeOrcadTemplateVariant(templateDir, 'B')

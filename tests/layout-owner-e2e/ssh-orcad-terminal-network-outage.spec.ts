@@ -3,17 +3,18 @@ import type { Page } from '@stablyai/playwright-test'
 import { expect, test } from './helpers/orca-app'
 import { readPairedPaneContent } from './helpers/paired-host-terminal'
 import { startFreezableTcpProxy, type FreezableTcpProxy } from './helpers/freezable-tcp-proxy'
+import { expectUnlessKnownSwitchOnSymptom } from './helpers/layout-owner-known-failure'
 import {
   echoMarker,
   expectPaneText,
   expectTerminalAnswers,
   launchManagedWorkspace,
+  lostKeysIn,
   openTerminalTab,
   skipUnlessManagedDockerHost,
   typeInTerminal,
   withManagedHost
 } from './helpers/orcad-managed-workspace'
-import { knownSwitchOnFailure } from './helpers/layout-owner-known-failure'
 
 skipUnlessManagedDockerHost()
 test.skip(process.platform === 'win32', 'The Docker SSH host uses POSIX tooling')
@@ -33,9 +34,6 @@ function sshStatus(page: Page, targetId: string): Promise<string | null> {
 for (const { mode, ms, label } of OUTAGES) {
   test(`a managed pane answers typing again after a ${label} ${mode} network outage`, async (// oxlint-disable-next-line no-empty-pattern -- Owns its app launch through a restart session.
   {}, testInfo) => {
-    if (mode === 'silent') {
-      knownSwitchOnFailure('C5-L312')
-    }
     test.setTimeout(ms + 10 * 60_000)
     let proxy: FreezableTcpProxy | undefined
     try {
@@ -48,9 +46,12 @@ for (const { mode, ms, label } of OUTAGES) {
         const tabId = await openTerminalTab(page, seeded.worktreeId)
         // Quoted apart so the typed command line itself never matches.
         await typeInTerminal(page, tabId, "echo SHELL''_PID=$$")
-        await expect
-          .poll(async () => /SHELL_PID=(\d+)/.exec(await readPairedPaneContent(page, tabId))?.[1])
-          .toBeTruthy()
+        // The new tab's first command: the one place C5-L312 can be forgiven.
+        await expectUnlessKnownSwitchOnSymptom(lostKeysIn(page, tabId), () =>
+          expect
+            .poll(async () => /SHELL_PID=(\d+)/.exec(await readPairedPaneContent(page, tabId))?.[1])
+            .toBeTruthy()
+        )
         const shellPid = /SHELL_PID=(\d+)/.exec(await readPairedPaneContent(page, tabId))![1]
         const marker = await echoMarker(page, tabId, 'BEFORE_OUTAGE')
 

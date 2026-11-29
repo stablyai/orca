@@ -7,6 +7,10 @@ import { getDockerSshHostImage } from './docker-ssh-host-image'
 import { quotePosixShell } from '../../../src/shared/shell/launch/shell-argument-quoting'
 
 import type { TestInfo } from '@stablyai/playwright-test'
+import {
+  parseLayoutOwner,
+  type LayoutOwner
+} from '../../../src/shared/workspace-layout/layout-owner-startup'
 
 export const DOCKER_SSH_HOST_REMOTE_REPO_PATH = '/tmp/orca-docker-relay-perf-repo'
 
@@ -175,6 +179,19 @@ export function writeDockerSshHostTargetFile(
   )
 }
 
+/** The host's server setting, or null when unset; this lands in a shell line, so only known values pass. */
+function readServerLayoutOwner(): LayoutOwner | null {
+  const raw = process.env.ORCA_SERVER_LAYOUT_OWNER
+  if (raw === undefined || raw.trim() === '') {
+    return null
+  }
+  const owner = parseLayoutOwner(raw)
+  if (!owner) {
+    throw new Error(`ORCA_SERVER_LAYOUT_OWNER must be main or window, got ${JSON.stringify(raw)}`)
+  }
+  return owner
+}
+
 export function startDockerSshHostTarget(
   testInfo: Pick<TestInfo, 'workerIndex'>,
   /** A Docker volume mounted as `/root`, so several containers share one home as on NFS. */
@@ -193,7 +210,7 @@ export function startDockerSshHostTarget(
   const publicKey = readFileSync(`${identityFile}.pub`, 'utf8').trim()
   const containerName = `orca-ssh-e2e-${testInfo.workerIndex}-${Date.now()}-${randomUUID().slice(0, 8)}`
   let target: DockerSshHostTarget | null = null
-  const serverLayoutOwner = process.env.ORCA_SERVER_LAYOUT_OWNER?.trim()
+  const serverLayoutOwner = readServerLayoutOwner()
 
   try {
     tryRun('docker', ['rm', '-f', containerName])

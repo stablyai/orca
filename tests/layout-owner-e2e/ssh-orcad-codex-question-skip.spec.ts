@@ -10,7 +10,6 @@ import {
   withManagedHost
 } from './helpers/orcad-managed-workspace'
 import { quotePosixShell } from '../../src/shared/shell/launch/shell-argument-quoting'
-import { knownSwitchOnFailure } from './helpers/layout-owner-known-failure'
 
 skipUnlessManagedDockerHost()
 test.skip(process.platform === 'win32', 'The Docker SSH host uses POSIX tooling')
@@ -28,13 +27,12 @@ function postCodexHook(payload: Record<string, unknown>): string {
 
 test('skipping a Codex async question in a managed SSH terminal clears its waiting row', async (// oxlint-disable-next-line no-empty-pattern -- Owns its app launch through a restart session.
 {}, testInfo) => {
-  knownSwitchOnFailure('C5-L312')
   // Provisions a Docker SSH host and deploys orcad before the app launches.
   test.setTimeout(10 * 60_000)
   await withManagedHost(testInfo, async (fixture) => {
     const { page, seeded } = await launchManagedWorkspace(fixture)
     const tabId = await openTerminalTab(page, seeded.worktreeId)
-    await echoMarker(page, tabId, 'SKIP_READY')
+    await echoMarker(page, tabId, 'SKIP_READY', undefined, { forgiveLostKeys: true })
     const prompt = `orca codex skip ${Date.now()}`
     const ask = {
       hook_event_name: 'PreToolUse',

@@ -47,7 +47,9 @@ test('a managed pane keeps its scrollback and a running TUI across reconnects', 
     fixture.host.exec!(`printf '%s\\n' 'PS1="\\[\\e]0;\\u@\\h: \\w\\a\\]$PS1"' >> /root/.bashrc`)
     const { page, seeded } = await launchManagedWorkspace(fixture)
     const first = await openTerminalTab(page, seeded.worktreeId)
-    const marker = await echoMarker(page, first, 'RECONNECT_MARKER')
+    const marker = await echoMarker(page, first, 'RECONNECT_MARKER', undefined, {
+      forgiveLostKeys: true
+    })
 
     await reconnect(page, seeded.targetId)
     await selectTerminalTab(page, first)
@@ -121,7 +123,9 @@ test('managed tabs restore exactly once, and a tab closed while disconnected sta
       await openTerminalTab(page, seeded.worktreeId),
       await openTerminalTab(page, seeded.worktreeId)
     ]
-    const marker = await echoMarker(page, opened[0], 'RESTORE_MARKER')
+    const marker = await echoMarker(page, opened[0], 'RESTORE_MARKER', undefined, {
+      forgiveLostKeys: true
+    })
     const expected = await settledTabIds(page, seeded.worktreeId)
     expect(expected).toEqual(expect.arrayContaining(opened))
 
@@ -175,7 +179,9 @@ test('a managed pane outlives a dropped SSH link and a frozen host', async (// o
   await withManagedHost(testInfo, async (fixture) => {
     const { page, seeded } = await launchManagedWorkspace(fixture)
     const tabId = await openTerminalTab(page, seeded.worktreeId)
-    const marker = await echoMarker(page, tabId, 'FAULT_MARKER')
+    const marker = await echoMarker(page, tabId, 'FAULT_MARKER', undefined, {
+      forgiveLostKeys: true
+    })
 
     expect(fixture.host.dropSshConnections!()).toBeGreaterThan(0)
     await expectTerminalAnswers(page, tabId, 180_000)

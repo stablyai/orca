@@ -182,10 +182,15 @@ jobs:
           export SKIP_BUILD=1 ORCA_E2E_FORWARD_APP_LOGS=1 ORCA_E2E_SSH_DOCKER=1 ORCA_E2E_ORCAD_CONVERT_HOST=docker
           export ORCA_E2E_ORCAD_CONVERT_TEMPLATE="$RUNNER_TEMP/orcad-convert-template"
           export PLAYWRIGHT_JSON_OUTPUT_FILE="$PWD/ssh-orcad-results.json"
+          # Each desktop and host orcad reports the path it took; the next step checks them.
+          export ORCA_E2E_LAYOUT_OWNER_LOG="$PWD/layout-owner-processes.jsonl"
           pnpm run ensure:electron-runtime
           xvfb-run --auto-servernum bash .github/scripts/e2e-with-window-manager.sh \
             npx playwright test --config tests/layout-owner-playwright.config.ts --project=electron-headless \
             tests/layout-owner-e2e/ssh-orcad- --workers=1 --shard="$SHARD" --reporter=list,json
+      - name: Check each desktop and host server took the layout owner setting
+        if: always() && matrix.owner == 'main'
+        run: node config/scripts/ci/layout-owner/check-layout-owner-processes.mjs layout-owner-processes.jsonl desktop,orcad
       - name: Summarize failures
         if: always()
         continue-on-error: true

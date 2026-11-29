@@ -12,6 +12,11 @@ import { dismissTransientAnnouncement } from './ssh-config-host-picker'
 import { focusActiveTerminalInput } from './terminal'
 import { toRuntimeExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { getManagedOrcadSshTargetId } from '../../../src/shared/execution-host/managed-orcad-execution-host'
+import {
+  expectUnlessKnownSwitchOnSymptom,
+  lostTerminalKeys,
+  type KnownSwitchOnSymptom
+} from './layout-owner-known-failure'
 
 export const ORCAD_TEMPLATE = process.env.ORCA_E2E_ORCAD_CONVERT_TEMPLATE
 
@@ -188,6 +193,7 @@ export async function openTerminalTab(page: Page, worktreeId: string): Promise<s
     )
     .not.toBeNull()
   await waitForPane(page, created!)
+  untypedNewTabs.add(created!)
   // No prompt wait: keys typed before the first prompt must reach the shell, as for a user.
   return created!
 }
@@ -209,38 +215,71 @@ export function selectTerminalTab(page: Page, tabId: string): Promise<void> {
   }, tabId)
 }
 
+/** Tabs openTerminalTab created that nothing has been typed into yet. */
+const untypedNewTabs = new Set<string>()
+/** Tabs whose first command is typed but not yet answered: the only place C5-L312 can be forgiven. */
+const firstCommandTabs = new Set<string>()
+
 export async function typeInTerminal(page: Page, tabId: string, command: string): Promise<void> {
   await selectTerminalTab(page, tabId)
   await waitForPane(page, tabId)
   await focusActiveTerminalInput(page)
   await page.keyboard.insertText(command)
   await page.keyboard.press('Enter')
+  if (untypedNewTabs.delete(tabId)) {
+    firstCommandTabs.add(tabId)
+  } else {
+    firstCommandTabs.delete(tabId)
+  }
 }
 
+/**
+ * `forgiveLostKeys`: opt in on the answer to the first command typed into a tab openTerminalTab just opened.
+ * Anywhere else (after a reconnect, relaunch, update or sleep) the flag does nothing, so those failures stay red.
+ */
 export async function expectPaneText(
   page: Page,
   tabId: string,
   text: string,
-  timeout = 60_000
+  timeout = 60_000,
+  { forgiveLostKeys = false }: { forgiveLostKeys?: boolean } = {}
 ): Promise<void> {
-  await expect
-    .poll(() => readPairedPaneContent(page, tabId), {
-      timeout,
-      message: `pane ${tabId} never showed ${text}`
-    })
-    .toContain(text)
+  const poll = (): Promise<void> =>
+    expect
+      .poll(() => readPairedPaneContent(page, tabId), {
+        timeout,
+        message: `pane ${tabId} never showed ${text}`
+      })
+      .toContain(text)
+  const firstCommand = firstCommandTabs.delete(tabId)
+  if (!forgiveLostKeys || !firstCommand) {
+    await poll()
+    return
+  }
+  await expectUnlessKnownSwitchOnSymptom(lostKeysIn(page, tabId), poll)
+}
+
+/** C5-L312 in a managed tab; callers must first establish that this was the tab's first command. */
+export function lostKeysIn(page: Page, tabId: string): KnownSwitchOnSymptom {
+  return lostTerminalKeys(() => readPairedPaneContent(page, tabId))
+}
+
+/** Whether nothing has been typed into this tab openTerminalTab opened, for callers that check the answer themselves. */
+export function isUntypedNewTab(tabId: string): boolean {
+  return untypedNewTabs.has(tabId)
 }
 
 export async function echoMarker(
   page: Page,
   tabId: string,
   prefix: string,
-  timeout = 60_000
+  timeout = 60_000,
+  options: { forgiveLostKeys?: boolean } = {}
 ): Promise<string> {
   const marker = `${prefix}_${Date.now()}`
   // Quoted apart so the typed command line itself can never satisfy the check.
   await typeInTerminal(page, tabId, `echo ${prefix}''_${marker.slice(prefix.length + 1)}`)
-  await expectPaneText(page, tabId, marker, timeout)
+  await expectPaneText(page, tabId, marker, timeout, options)
   return marker
 }
 
