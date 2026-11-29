@@ -7,7 +7,7 @@ import { RuntimeChatWorkerEvents } from '../../orchestration/workers/turn-stops/
 import type { RuntimeWorktreePsResult } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { ResolvedWorktreeSnapshot } from '../catalog/runtime-resolved-worktree-cache'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { enrichMissingRepoGitRemoteIdentities } from '../../../workspaces/catalog/repo-git-remote-identity-enrichment'
+import { scheduleMissingRepoGitRemoteIdentityEnrichment } from '../../../workspaces/catalog/lazy-repo-git-enrichment'
 import { openAgentSessionRecordStoreOnce } from '../../agent-session/records/agent-session-record-store-slot'
 import { localAgentSessionRecordStoreLocation } from '../../agent-session/records/local-agent-session-record-store-startup-open'
 import type { AgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store'
@@ -172,7 +172,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     if (!this.store) {
       return
     }
-    enrichMissingRepoGitRemoteIdentities(this.store, {
+    scheduleMissingRepoGitRemoteIdentityEnrichment(this.store, {
       onChanged: () => {
         this.invalidateResolvedWorktreeCache()
         this.notifyReposChanged()
