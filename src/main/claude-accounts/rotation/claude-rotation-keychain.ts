@@ -63,8 +63,16 @@ export function parseKeychainSlot(raw: string): ClaudeKeychainSlot | null {
   return null
 }
 
+/**
+ * security prints a value holding non-ASCII bytes as hex, and readers that expect JSON (Claude
+ * Code, Orca's usage check) cannot parse that. Claude Code escapes such characters, so keep them
+ * escaped when a slot it wrote is written back.
+ */
 export function encodeKeychainSlot(slot: ClaudeKeychainSlot): string {
-  return JSON.stringify(slot)
+  return JSON.stringify(slot).replace(
+    /[^\x20-\x7e]/g,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`
+  )
 }
 
 export function oauthOf(slot: ClaudeKeychainSlot | null | undefined): ClaudeAiOauth {
