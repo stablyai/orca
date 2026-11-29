@@ -45,7 +45,8 @@ function encodedRepoPath(repo: GiteaRepoRef): string {
   return `${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`
 }
 
-// Keyed by the remote's configured base, not the resolved one, so invalidation needs no credential read.
+// Keyed by the remote's configured API base (host and subpath), so same-named repos on two servers
+// never share a scan; it needs no credential read, so invalidation stays synchronous.
 function giteaPullRequestScanKey(repo: GiteaRepoRef): string {
   return `${giteaApiBaseUrlForRepo(repo)}/${encodedRepoPath(repo)}`
 }
