@@ -39,6 +39,7 @@ import {
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 
 export type FailedStartPane = { tabId: string; leafId: string }
 
@@ -319,7 +320,9 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
   ): Promise<void> {
     const shown = startFailureShown ? startFailureShown(error) : error
     // Contention: another owner's terminal runs in the pane and the window attaches to it.
-    if (error instanceof PaneOwnerContentionError || shown === null) {
+    // Quit: the start was cut short, not failed, and the failure shown is memory only; a tab its
+    // start wrote first restores unstarted and starts on view.
+    if (error instanceof PaneOwnerContentionError || shown === null || isHostShuttingDown()) {
       return
     }
     // The failed start retains both its captured owner and the same user's act.

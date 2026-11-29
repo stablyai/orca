@@ -14,6 +14,8 @@ type Latch = {
 
 const MAX_PANES = 256
 const latches = new Map<string, Latch>()
+/** Tabs main wrote unstarted for this window: main starts each when its pane first connects. */
+const startsAtFirstConnect = new Set<string>()
 
 /** The window asked main to start this pane; its connect waits for the answer. */
 export function askMainToStartPane(paneKey: string): void {
@@ -54,6 +56,34 @@ export function settlePaneStartOwner(
   }
 }
 
+/**
+ * Main wrote the tab and started nothing (its workspace is not shown): the waiting pane connects
+ * as a restored one does, and main starts it at that first connect, when the window would have.
+ */
+export function startPaneAtFirstConnect(paneKey: string): void {
+  const latch = latches.get(paneKey)
+  if (!latch || latch.owner !== 'asking') {
+    return
+  }
+  latches.delete(paneKey)
+  startsAtFirstConnect.add(paneKey)
+  for (const waiter of latch.waiters) {
+    waiter()
+  }
+}
+
+/** True once for a pane `startPaneAtFirstConnect` released: start it now, shown or not. */
+export function takePaneStartAtFirstConnect(paneKey: string): boolean {
+  return startsAtFirstConnect.delete(paneKey)
+}
+
+/** Main ran the first-connect start this window's create deferred: its attach claims it as fresh. */
+export function notePaneStartedByMainForWindow(paneKey: string): void {
+  if (!latches.has(paneKey)) {
+    latches.set(paneKey, { owner: 'main', waiters: new Set() })
+  }
+}
+
 /** Undefined for a pane no tab create asked main about: its connect runs as before. */
 export function paneStartOwner(paneKey: string): PaneStartOwner | undefined {
   return latches.get(paneKey)?.owner
@@ -86,13 +116,17 @@ export function whenPaneStartOwnerSettles(paneKey: string, settled: () => void):
 
 /** The tab closed: none of its panes will connect. */
 export function forgetPaneStartOwnersForTab(tabId: string): void {
-  for (const paneKey of latches.keys()) {
-    if (paneKey.startsWith(`${tabId}:`)) {
-      latches.delete(paneKey)
+  for (const keys of [latches.keys(), startsAtFirstConnect.values()]) {
+    for (const paneKey of keys) {
+      if (paneKey.startsWith(`${tabId}:`)) {
+        latches.delete(paneKey)
+        startsAtFirstConnect.delete(paneKey)
+      }
     }
   }
 }
 
 export function resetPaneStartOwnersForTests(): void {
   latches.clear()
+  startsAtFirstConnect.clear()
 }
