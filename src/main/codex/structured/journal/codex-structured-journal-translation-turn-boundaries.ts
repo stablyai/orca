@@ -106,7 +106,7 @@ export class CodexJournalTurnBoundaries {
       this.deps.activeTurns.remember(event.threadId, turnId, this.receiptTime(event))
       return CODEX_JOURNAL_ADMITTED
     }
-    this.deps.commands.started(turnId)
+    this.deps.commands.started(event.threadId, turnId)
     const startedAt = this.receiptTime(event)
     const command =
       event.threadId === this.deps.primaryThreadId() ? this.deps.commands.claim(turnId) : null
@@ -247,7 +247,8 @@ export class CodexJournalTurnBoundaries {
       pendingPrompts: this.deps.pendingPrompts,
       ...(this.deps.clearPromptTurn ? { clearPromptTurn: this.deps.clearPromptTurn } : {}),
       attributionFor: this.deps.attributionFor,
-      commandEnd: commandEnd.mutations
+      commandEnd: commandEnd.mutations,
+      reuse: this.deps.commands.settlementReuse(event.threadId, turnId)
     })
     if (admission.accepted) {
       if (turnLifecycle) {
@@ -260,7 +261,7 @@ export class CodexJournalTurnBoundaries {
       }
       this.deps.items.ordinals.forgetTurn(event.threadId, turnId)
       this.deps.activeTurns.forget(event.threadId, turnId)
-      this.deps.commands.settled(turnId, completedAt)
+      this.deps.commands.settled(event.threadId, turnId, completedAt)
       this.deps.resetActivity(event.threadId)
     }
     return admission

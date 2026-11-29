@@ -33,7 +33,10 @@ export function createCodexJournalTranslatorWriters(deps: CodexJournalTranslator
   })
   const producerDeps = { ...deps, attributionFor }
   const genericFrames = new CodexJournalGenericFrames(
-    { ...producerDeps, stopTurnId: (providerTurnId) => commands.journalTurnId(providerTurnId) },
+    {
+      ...producerDeps,
+      stopTurnId: (threadId, providerTurnId) => commands.journalTurnId(threadId, providerTurnId)
+    },
     activeTurn
   )
   const items = new CodexJournalItems(
