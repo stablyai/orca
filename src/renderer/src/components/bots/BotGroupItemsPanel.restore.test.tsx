@@ -369,6 +369,21 @@ it('closes a neighbour a read held while it wasn’t open once the read drops it
   expect(pane()).toBeNull()
 })
 
+it('keeps a neighbour a read held while it wasn’t open once that member’s computer goes offline', () => {
+  reopenDeepRows()
+  // Its member's read reaches it while another item is open, then the computer goes offline and the
+  // read cache lets the list go: the member isn't read, but the item is still there.
+  reads(() => read(paired('env-1'), landed([pairedItem, older])))
+  reads(() => {
+    hosts('offline')
+    read(paired('env-1'), evicted)
+  })
+  fireEvent.click(screen.getByText('Next'))
+  expect(pane()?.dataset.uid).toBe(older.uid)
+  expect(pane()?.dataset.bot).toBe('p')
+  expect(pane()?.dataset.offline).toBe('true')
+})
+
 it('closes a reopened item whose member moved computers once every read lands, for good', () => {
   const group = makeGroup()
   openThenLeave(group, pairedItem.title)
