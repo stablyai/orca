@@ -88,7 +88,7 @@ export function useWorkerDockMorph({
       return
     }
     const observer = new ResizeObserver(() => {
-      width.current = element.offsetWidth
+      width.current = element.getBoundingClientRect().width
     })
     observer.observe(element)
     return () => observer.disconnect()
@@ -105,7 +105,9 @@ export function useWorkerDockMorph({
     const from = element.getBoundingClientRect().width
     holdWidth(element)
     element.style.setProperty('width', 'fit-content')
-    const to = element.offsetWidth
+    // Unrounded: offsetWidth can round below the text's width, which truncates it until the width
+    // is released back to `fit-content` after the fold.
+    const to = element.getBoundingClientRect().width
     jump(element, from)
     element.style.setProperty('width', `${to}px`)
   }, [card, folding, labelKey])
