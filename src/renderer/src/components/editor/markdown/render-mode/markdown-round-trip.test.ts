@@ -87,7 +87,7 @@ describe('rich markdown round trip', () => {
       '',
       '[guide]:./first.md',
       '[GUIDE]:./second.md',
-      '[ setup  guide ]:./setup.md "First title"',
+      '[setup  guide]:./setup.md "First title"',
       '[SETUP GUIDE]:./other.md "Second title"',
       '[only]:./only.md',
       ''
@@ -104,6 +104,20 @@ describe('rich markdown round trip', () => {
     const source = '[guide]\n\n[guide]:./broken(\n\n[GUIDE]:./first.md\n'
 
     expect(roundTripMarkdown(source)).toBe('[guide](./first.md)\n\n\\[guide\\]:./broken(')
+  })
+
+  it.each([
+    [
+      'prose\n[guide]:./wrong.md\n\n[guide]:./first.md',
+      './first.md)\n\nprose\n\\[guide\\]:./wrong.md'
+    ],
+    [
+      '<!-- note\n[guide]:./wrong.md\n-->\n\n[guide]:./first.md',
+      './first.md)\n\n<!-- note\n[guide]:./wrong.md\n-->'
+    ],
+    ['[guide]:./first.md\n  "A title"', './first.md "A title")']
+  ])('resolves definitions with their block context in %s', (source, expected) => {
+    expect(roundTripMarkdown(`[guide]\n\n${source}\n`)).toBe(`[guide](${expected}`)
   })
 
   it('preserves an image in a details summary across an edit', () => {

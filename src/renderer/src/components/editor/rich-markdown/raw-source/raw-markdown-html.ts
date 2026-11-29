@@ -47,7 +47,7 @@ export function encodeRawMarkdownHtmlForRichEditor(
   codec: RichMarkdownEditorCodec,
   { htmlSuperscriptLinks = false }: { htmlSuperscriptLinks?: boolean } = {}
 ): string {
-  const normalizedContent = normalizeMarkdownReferenceLinks(content)
+  const normalizedContent = normalizeMarkdownReferenceLinks(content, codec.marked)
   const matchDetails = createDetailsMatcher(normalizedContent)
   const lastCommentClose = normalizedContent.lastIndexOf('-->')
   const { transport } = codec
