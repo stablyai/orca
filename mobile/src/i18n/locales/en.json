@@ -3974,7 +3974,8 @@
         "createFailed": "Couldn’t create the worktree.",
         "nothing": "There’s no response to fork yet.",
         "menu": "Fork into New Worktree",
-        "menuHint": "A new worktree with a copy of this chat"
+        "menuHint": "A new worktree with a copy of this chat",
+        "notGit": "Only a git project can fork into a new worktree; this one is a folder."
       },
       "subagent": {
         "title": "Background subagent",

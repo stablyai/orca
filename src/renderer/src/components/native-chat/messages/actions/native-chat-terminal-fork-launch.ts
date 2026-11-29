@@ -3,7 +3,11 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { buildAiVaultCopiedSessionStartupForWorktree } from '@/lib/agent-session/resume/history/ai-vault-session-fork-startup'
+import {
+  buildAiVaultCliForkStartupForWorktree,
+  captureAiVaultCliForkOwner,
+  readAiVaultCliForkLaunchSettings
+} from '@/lib/agent-session/resume/history/ai-vault-session-fork-startup'
 import { launchAiVaultSessionAndReveal } from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
 import { updateNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-store'
 import type { NativeChatForkOutcome } from './native-chat-fork-launch'
@@ -75,6 +79,12 @@ export async function launchNativeChatTerminalFork(input: {
   const executionHostId =
     getExecutionHostIdForWorktree(state, input.source.worktreeId) ?? LOCAL_EXECUTION_HOST_ID
   try {
+    const owner = captureAiVaultCliForkOwner(executionHostId)
+    // Read before the copy: a paired host's copy must not be made for a launch it would refuse.
+    const settings = await readAiVaultCliForkLaunchSettings({
+      owner,
+      localSettings: state.settings
+    })
     const prepared = await window.api.aiVault.prepareSessionResume({
       agent: 'claude',
       sessionId: input.source.sessionId,
@@ -94,8 +104,8 @@ export async function launchNativeChatTerminalFork(input: {
         )
       )
     }
-    const startup = buildAiVaultCopiedSessionStartupForWorktree({
-      state,
+    const startup = buildAiVaultCliForkStartupForWorktree({
+      state: useAppStore.getState(),
       worktreeId,
       session: {
         agent: 'claude',
@@ -104,8 +114,16 @@ export async function launchNativeChatTerminalFork(input: {
         cwd: worktree?.path ?? '',
         codexHome: null,
         executionHostId
-      }
+      },
+      copied: true,
+      owner,
+      settings
     })
+    if (!startup) {
+      throw new Error(
+        translate('components.native-chat.fork.terminalFailed', 'Couldn’t fork this chat')
+      )
+    }
     const tabId = await launchAiVaultSessionAndReveal({ agent: 'claude', worktreeId, ...startup })
     if (tabId && input.draft) {
       leaveDraftInNewTab(tabId, input.draft)

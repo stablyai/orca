@@ -161,6 +161,11 @@ export async function forkMobileStructuredChatIntoWorktree(input: {
     })
     .catch(() => undefined)
   const branch = source?.branch?.trim() || null
+  // A folder project has no branch; its "worktree" would be the same folder, so two agents would share it.
+  if (source && !branch) {
+    report(mobileWorktreeForkCopy.notGit())
+    return
+  }
   const base = await askMobileWorktreeForkBase(branch)
   if (!base) {
     return
@@ -263,6 +268,11 @@ const mobileWorktreeForkCopy = {
   offline: () =>
     translate('chat.fork.worktree.offline', 'Connect to the host, then fork the chat again.'),
   createFailed: () => translate('chat.fork.worktree.createFailed', 'Couldn’t create the worktree.'),
+  notGit: () =>
+    translate(
+      'chat.fork.worktree.notGit',
+      'Only a git project can fork into a new worktree; this one is a folder.'
+    ),
   unconfirmed: (agent: string) =>
     translate(
       'chat.fork.unconfirmed',
