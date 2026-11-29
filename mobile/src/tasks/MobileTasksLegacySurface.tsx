@@ -1,4 +1,8 @@
 import { useState } from 'react'
+import {
+  isTasksGitHubUpdateRefusal,
+  TasksGitHubUpdateNotice
+} from './item-detail/mobile-tasks-error-text'
 import { describeLoadError } from '../components/feedback/load-error-description'
 import {
   MobileTasksOfflineBanner,
@@ -99,7 +103,9 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
         <View style={styles.container}>
           {renderMobileTasksChrome(model)}
 
-          {error && !mobileTasksListShowsError(model) ? (
+          {error && !mobileTasksListShowsError(model) && isTasksGitHubUpdateRefusal(error) ? (
+            <TasksGitHubUpdateNotice message={error} model={model} />
+          ) : error && !mobileTasksListShowsError(model) ? (
             <View style={styles.errorBanner}>
               <Text style={styles.errorText}>{describeLoadError(error, t).message}</Text>
             </View>

@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
+import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import { openMobileAgentHistoryChat } from './open-mobile-agent-history-chat'
 import { mobileStructuredSessionOpenMessage } from '../session/native-chat/agent-session/mobile-structured-session-open-message'
 import { prepareMobileHistoryResumeTarget } from './mobile-history-resume-target-preparation'
@@ -47,6 +48,8 @@ export function useAgentHistorySessionResume({
   const t = useMobileTranslation()
   // Use handoff, not useRouter: resumed session is a native route outside this single-document page.
   const router = useWorkspaceRouteHandoff()
+  // A chat only a newer Orca on this computer reopens says so as the shared update line.
+  const hostUpdateLine = useHostUpdateToast(hostId).message
   const openResumedTerminal = useResumedHistoryTerminalOpener(hostId, worktreeId)
   const [resumingSessionId, setResumingSessionId] = useState<string | null>(null)
   const [resumeMessage, setResumeMessage] = useState<string | null>(null)
@@ -94,7 +97,8 @@ export function useAgentHistorySessionResume({
                 reason,
                 session.agent,
                 undefined,
-                workspaceKind
+                workspaceKind,
+                hostUpdateLine
               )
               const showMessage =
                 reason === 'workspace-missing' ? showResumeToast : setResumeMessage
@@ -185,6 +189,7 @@ export function useAgentHistorySessionResume({
       client,
       connState,
       hostId,
+      hostUpdateLine,
       origin,
       openResumedTerminal,
       router,

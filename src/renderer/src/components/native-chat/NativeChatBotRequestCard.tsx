@@ -1,4 +1,4 @@
-// The row Orca leaves in the owner's chat when its bot asks or hands work to another bot: who it went
+// The row Orca leaves in the chat that asked or handed work to a bot: who it went
 // to, which kind, and its answer or why it wasn't sent, read from Orca's record as that bot's chat changes.
 import { cn } from '@/lib/class-names'
 import { callBotRpc } from '@/lib/bot-hosts'

@@ -1,5 +1,9 @@
 import type { WebContents } from 'electron'
 import { BrowserError } from '../../browser-error'
+import {
+  captureOffscreenPage,
+  changeOffscreenPageViewport
+} from '../../backends/offscreen-page-viewport-capture-gate'
 import { withAgentInputInjection } from '../input/agent-input-injection'
 import { sendOffscreenPagePointerInput } from '../input/offscreen-frame-pointer-route'
 import {
@@ -11,6 +15,12 @@ import {
 const VIEW_RESIZING_CDP_METHODS: ReadonlySet<string> = new Set([
   'Emulation.setDeviceMetricsOverride',
   'Emulation.setVisibleSize'
+])
+
+// Every command that changes the page's viewport, clears included, must not overlap a capture.
+const VIEWPORT_CHANGING_CDP_METHODS: ReadonlySet<string> = new Set([
+  ...VIEW_RESIZING_CDP_METHODS,
+  'Emulation.clearDeviceMetricsOverride'
 ])
 
 /** Gate viewport and passthrough CDP commands against crashed guests. */
@@ -54,6 +64,12 @@ export function sendGuestCdpCommand(
     // Why: every Input sent here is an agent's or a remote viewer's, never this desktop user's, so
     // the guest's own handlers must not read it as a reason to move splits, history or shortcuts.
     return withAgentInputInjection(guest, send, { keyboard: method === 'Input.dispatchKeyEvent' })
+  }
+  if (VIEWPORT_CHANGING_CDP_METHODS.has(method)) {
+    return readRemoteCliAdmittedPage(guest.id, () => changeOffscreenPageViewport(guest, send))
+  }
+  if (method === 'Page.captureScreenshot') {
+    return readRemoteCliAdmittedPage(guest.id, () => captureOffscreenPage(guest, send))
   }
   return readRemoteCliAdmittedPage(guest.id, send)
 }

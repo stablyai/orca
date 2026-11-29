@@ -85,3 +85,28 @@ describe('automations --prompt', () => {
     ).rejects.toMatchObject({ code: 'invalid_argument' })
   })
 })
+
+describe('automations create --base-branch', () => {
+  it.each([
+    { value: '   ', expected: undefined },
+    { value: ' main ', expected: 'main' }
+  ])('sends $expected for --base-branch "$value"', async ({ value, expected }) => {
+    const client = new RuntimeClient('/unused', undefined, null, 'test-host', 'orca')
+    const call = vi
+      .spyOn(client, 'call')
+      .mockResolvedValue({ id: 'request', ok: true, result: {}, _meta: { runtimeId: 'host' } })
+    vi.spyOn(process.stdout, 'write').mockReturnValue(true)
+    const flags = new Map([
+      ['name', 'Daily review'],
+      ['trigger', 'daily'],
+      ['provider', 'codex'],
+      ['prompt', 'Review changes'],
+      ['base-branch', value]
+    ])
+
+    await AUTOMATION_HANDLERS['automations create']({ flags, client, cwd: '/unused', json: true })
+
+    const createCall = call.mock.calls.find(([method]) => method === 'automation.create')
+    expect(createCall?.[1]).toHaveProperty('baseBranch', expected)
+  })
+})
