@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { NativeChatTurnDiff } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
-import { NATIVE_CHAT_BAR_OVER_COMPACTION_PULL_PX } from './native-chat-bar-over-compaction'
 import { buildNativeChatTranscriptSlots } from './native-chat-transcript-slots'
 
 let clock = 0
@@ -102,16 +101,19 @@ describe('a turn bar right above a compaction row', () => {
     )
   })
 
-  it("shortens the bar row's estimate by the scaled pull, as the bar's drawn overhang does", () => {
+  it("shortens the bar row's estimate by the bar's 8px overhang, scaled with spacing", () => {
     const turnKeys = ['p1', 'p1']
     const plainNote = row('c1', 'system', 'Context compacted')
-    for (const spacingScale of [1, 1.5]) {
+    for (const [spacingScale, pull] of [
+      [1, 8],
+      [1.5, 12]
+    ]) {
       const pulled = estimateOf(
         slotsOf([prompt('p1'), compaction('c1')], turnKeys, { spacingScale }),
         'p1'
       )
       const whole = estimateOf(slotsOf([prompt('p1'), plainNote], turnKeys, { spacingScale }), 'p1')
-      expect(whole - pulled).toBe(NATIVE_CHAT_BAR_OVER_COMPACTION_PULL_PX * spacingScale)
+      expect(whole - pulled).toBe(pull)
     }
   })
 })
