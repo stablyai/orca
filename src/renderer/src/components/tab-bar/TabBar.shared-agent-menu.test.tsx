@@ -25,40 +25,43 @@ let uninstall: (() => void) | null = null
 function bridge(): unknown {
   const pending = new Promise<never>(() => {})
   const call = (): Promise<unknown> => pending
-  const namespace = (fields: Record<string, unknown> = {}): unknown =>
+  type BridgeNamespace = Record<string, unknown>
+  const namespace = (fields: BridgeNamespace = {}): BridgeNamespace =>
     new Proxy(fields, {
       get: (target, key) =>
-        key in target
-          ? Reflect.get(target, key)
-          : typeof key === 'string' && /^on[A-Z]/.test(key)
-            ? () => () => {}
-            : call
+        typeof key !== 'string'
+          ? undefined
+          : key in target
+            ? target[key]
+            : /^on[A-Z]/.test(key)
+              ? () => () => {}
+              : call
     })
-  return new Proxy(
-    {
-      sharedBotHosts: namespace({
-        list: () =>
-          Promise.resolve({
-            hosts: [
-              {
-                environmentId: SHARED_ENVIRONMENT,
-                shareId: 'share-ivy',
-                botId: 'ivy',
-                botName: 'Ivy',
-                ownerName: 'Owner',
-                link: 'live',
-                holds: true,
-                held: []
-              }
-            ],
-            sharing: true
-          }),
-        onChanged: () => () => {},
-        call
-      })
-    },
-    { get: (target, key) => (key in target ? Reflect.get(target, key) : namespace()) }
-  )
+  const namespaces: Record<string, BridgeNamespace> = {
+    sharedBotHosts: namespace({
+      list: () =>
+        Promise.resolve({
+          hosts: [
+            {
+              environmentId: SHARED_ENVIRONMENT,
+              shareId: 'share-ivy',
+              botId: 'ivy',
+              botName: 'Ivy',
+              ownerName: 'Owner',
+              link: 'live',
+              holds: true,
+              held: []
+            }
+          ],
+          sharing: true
+        }),
+      onChanged: () => () => {},
+      call
+    })
+  }
+  return new Proxy(namespaces, {
+    get: (target, key) => (typeof key === 'string' && key in target ? target[key] : namespace())
+  })
 }
 
 beforeEach(() => {
