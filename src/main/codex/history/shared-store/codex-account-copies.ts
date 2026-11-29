@@ -50,6 +50,7 @@ export function listCodexAccountCopies(args: {
   const tally = emptyTally()
   putBackLeftovers(args.accountHome, tally)
   const candidates: CopyCandidate[] = []
+  const eligible: CopyCandidate[] = []
   const kept = readKeptCopies(args.accountHome)
   const stillKept: KeptCopies = {}
   const stop: WalkStop = { failed: 0, cut: false }
@@ -112,17 +113,26 @@ export function listCodexAccountCopies(args: {
         tally.differs += 1
         continue
       }
-      // Whole files only: a pair larger than what's left waits for a launch with room for it.
-      const size = Number(stats.size)
-      if (reserved + 2 * size > args.maxBytes) {
-        tally.deferred += 1
-        continue
-      }
-      reserved += 2 * size
-      candidates.push({ copy, original: original.path, copyKey: fileKey(stats), size })
+      eligible.push({
+        copy,
+        original: original.path,
+        copyKey: fileKey(stats),
+        size: Number(stats.size)
+      })
     } catch {
       tally.error += 1
     }
+  }
+  // From a random place each launch, so copies that keep failing (open, busy) can't hold the
+  // budget ahead of the rest. Whole files only: a pair larger than what's left waits.
+  const start = Math.floor(Math.random() * eligible.length)
+  for (const candidate of [...eligible.slice(start), ...eligible.slice(0, start)]) {
+    if (reserved + 2 * candidate.size > args.maxBytes) {
+      tally.deferred += 1
+      continue
+    }
+    reserved += 2 * candidate.size
+    candidates.push(candidate)
   }
   tally.error += stop.failed
   // A walk that didn't reach every copy keeps the notes it didn't look at.

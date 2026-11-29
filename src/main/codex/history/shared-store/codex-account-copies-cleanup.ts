@@ -101,13 +101,29 @@ export async function cleanUpCodexAccountCopies(args: {
 
   /**
    * Holds the lock for one batch and renames its copies into the trash. Null: stop the run;
-   * 'skip-home': the open check can't answer, so the home's other batches wait for a later launch.
+   * 'skip-home': the ACL or open check can't answer, so the home's other batches wait for a later launch.
    */
   const moveBatch = async (
     accountHome: string,
-    batch: CopyCandidate[],
+    listedBatch: CopyCandidate[],
     lockFolders: string[]
   ): Promise<TrashedCopy[] | 'skip-home' | null> => {
+    // Checked before the hold too, so a copy with an ACL is never moved or read; checked again
+    // before the delete. Codex never waits on it.
+    const aclProbe = await settle(findAcl(listedBatch.map((copy) => copy.copy)))
+    if (!aclProbe) {
+      return null
+    }
+    const withAcl = aclProbe.value
+    if (!withAcl) {
+      total.open += listedBatch.length
+      return 'skip-home'
+    }
+    const batch = listedBatch.filter((copy) => !withAcl.has(copy.copy))
+    total.open += listedBatch.length - batch.length
+    if (batch.length === 0) {
+      return []
+    }
     // The hold's limit runs from asking for it, so a slow helper start counts against it too.
     const releaseBy = Date.now() + lockHoldMs
     const taking = holdLocks(lockFolders)
