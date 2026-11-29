@@ -181,7 +181,8 @@ export function SidebarBotsSection({
   const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
   const isActiveHome = (bot: Bot, homeId: string): boolean => {
     const key = folderWorkspaceKey(homeId)
-    // The same home id on two computers is two rows; a host-unqualified activation names neither.
+    // The same home id on two computers is two rows, and only the open one's computer lights. An
+    // activation that recorded no computer can't tell them apart, so it lights both, as before.
     return keyboardPreview
       ? keyboardPreview.worktreeId === key && keyboardPreview.executionHostId === bot.hostId
       : activeWorkspaceId === key && (activeHostId === null || activeHostId === bot.hostId)

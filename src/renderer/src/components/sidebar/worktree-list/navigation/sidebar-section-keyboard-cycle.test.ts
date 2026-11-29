@@ -88,12 +88,12 @@ function walk(sidebar: Sidebar, start: string, direction: 'up' | 'down'): string
 describe('resolveCycledSidebarStop', () => {
   // A home also listed under Projects (Hide bot workspaces off) is one stop, where it shows first.
   const projects = [projectRow('p1'), projectRow('folder:a'), projectRow('p2')]
-  const bots = [botRow('folder:a'), botRow('line-a1'), botRow('folder:b')]
+  const bots = [botRow('folder:a'), botRow('folder:c'), botRow('folder:b')]
 
   it('walks every row on screen once, in screen order, across both sections and back', () => {
     const botsAbove = { bots, projects, botsFirst: true }
     expect(walk(botsAbove, 'folder:a', 'down')).toEqual([
-      'local/line-a1',
+      'local/folder:c',
       'local/folder:b',
       'local/p1',
       'local/p2',
@@ -103,13 +103,13 @@ describe('resolveCycledSidebarStop', () => {
       'local/p2',
       'local/p1',
       'local/folder:b',
-      'local/line-a1',
+      'local/folder:c',
       'local/folder:a'
     ])
     expect(walk({ bots, projects, botsFirst: false }, 'p1', 'down')).toEqual([
       'local/folder:a',
       'local/p2',
-      'local/line-a1',
+      'local/folder:c',
       'local/folder:b',
       'local/p1'
     ])
@@ -118,7 +118,7 @@ describe('resolveCycledSidebarStop', () => {
   it('leaves a folded Projects section out, and steps nowhere when nothing is on screen', () => {
     expect(
       walk({ bots, projects, botsFirst: true, projectsShown: false }, 'folder:a', 'down')
-    ).toEqual(['local/line-a1', 'local/folder:b', 'local/folder:a'])
+    ).toEqual(['local/folder:c', 'local/folder:b', 'local/folder:a'])
     expect(
       step(
         { bots: [], projects, botsFirst: true, projectsShown: false },
@@ -129,7 +129,7 @@ describe('resolveCycledSidebarStop', () => {
   })
 
   it('steps past rows that failed to open', () => {
-    const skip = new Set([`${LOCAL}|line-a1`])
+    const skip = new Set([`${LOCAL}|folder:c`])
     const landed = step(
       { bots, projects, botsFirst: true, skip },
       { id: 'folder:a', host: LOCAL },
@@ -137,7 +137,7 @@ describe('resolveCycledSidebarStop', () => {
     )
     expect(landed && at(landed)).toEqual({ id: 'folder:b', host: LOCAL })
     const everyRow = new Set(
-      ['folder:a', 'line-a1', 'folder:b', 'p1', 'p2'].map((id) => `${LOCAL}|${id}`)
+      ['folder:a', 'folder:c', 'folder:b', 'p1', 'p2'].map((id) => `${LOCAL}|${id}`)
     )
     expect(
       step({ bots, projects, botsFirst: true, skip: everyRow }, { id: 'p1', host: LOCAL }, 'down')

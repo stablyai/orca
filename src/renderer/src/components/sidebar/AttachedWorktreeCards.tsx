@@ -49,7 +49,8 @@ export function AttachedWorktreeCards({
   // Full-page Tasks/Activity views have no selected workspace card, as in the workspace list.
   const openWorktreeId = useAppStore(selectSidebarCycleOrigin)
   const openHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
-  // A held Previous/Next key's preview stands for the open workspace in a bot's lines, as in Projects.
+  // A held Previous/Next key's preview stands for the open workspace, as in Projects: the open line
+  // under a bot goes dark while the hold previews another row, so only one row is lit.
   const keyboardPreview = useSidebarKeyboardPreview()
   const preview = compactLine ? keyboardPreview : null
   const activeWorktreeId = preview ? preview.worktreeId : openWorktreeId

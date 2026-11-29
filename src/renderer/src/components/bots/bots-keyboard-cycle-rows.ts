@@ -2,18 +2,13 @@
 // which workspace each one opens, and how a step brings its row into view.
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import {
-  getExecutionHostIdFromWorktreeHostIdentity,
-  getWorktreeIdFromHostIdentity
-} from '../../../../shared/worktree/host-qualified-identity'
 
 /** A bot's row in the list: its entry key, its home, and the computer it runs on. */
 export type BotsCycleOwner = { entryKey: string; homeId: string; hostId: ExecutionHostId }
 
-/** One row the shortcut steps through: a bot's home (`lineIdentity` null) or a worker line under it. */
+/** One row the shortcut steps through: a bot's own row, which opens its home. */
 export type BotsCycleRow<O extends BotsCycleOwner = BotsCycleOwner> = {
   owner: O
-  lineIdentity: string | null
   worktreeId: string
   executionHostId: ExecutionHostId
 }
@@ -28,40 +23,17 @@ export function botsListIsCyclable(list: {
   return list.shown && list.mounted && !list.underSearchResults
 }
 
-/** The workspace a worker line opens. Its host-qualified identity names its computer; a line that
- *  names none runs on its bot's, so it never falls back to this one for a paired server's bot. */
-export function botLineWorkspace(
-  lineIdentity: string,
-  ownerHostId: ExecutionHostId
-): { worktreeId: string; executionHostId: ExecutionHostId } {
-  return {
-    worktreeId: getWorktreeIdFromHostIdentity(lineIdentity),
-    executionHostId: getExecutionHostIdFromWorktreeHostIdentity(lineIdentity) ?? ownerHostId
-  }
-}
-
-/** Each bot's home, then the worker lines listed under it (`linesOf`, in screen order). */
+/** One stop per bot, in list order. The worker lines under a bot are not stops: they are reached
+ *  by click and by arrow keys in the list, so a bot the virtual list hasn't mounted is never short. */
 export function planBotsCycleRows<O extends BotsCycleOwner>(
-  owners: readonly O[],
-  linesOf: (entryKey: string) => readonly string[]
+  owners: readonly O[]
 ): BotsCycleRow<O>[] {
-  const rows: BotsCycleRow<O>[] = []
-  for (const owner of owners) {
-    rows.push({
-      owner,
-      lineIdentity: null,
-      worktreeId: folderWorkspaceKey(owner.homeId),
-      executionHostId: owner.hostId
-    })
-    for (const lineIdentity of linesOf(owner.entryKey)) {
-      rows.push({
-        owner,
-        lineIdentity,
-        ...botLineWorkspace(lineIdentity, owner.hostId)
-      })
-    }
-  }
-  return rows
+  return owners.map((owner) => ({
+    owner,
+    worktreeId: folderWorkspaceKey(owner.homeId),
+    // A paired server's bot opens its home on that server, never on this computer.
+    executionHostId: owner.hostId
+  }))
 }
 
 /** How a step brings its row into view. A mounted row scrolls straight to itself: jumping to its

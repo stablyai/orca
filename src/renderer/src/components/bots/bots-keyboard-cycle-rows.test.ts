@@ -2,29 +2,17 @@ import { describe, expect, it } from 'vitest'
 import { planBotsCycleRows } from './bots-keyboard-cycle-rows'
 
 describe('planBotsCycleRows', () => {
-  it('opens each row as the workspace it shows, on the computer it runs on', () => {
-    const lines: Record<string, string[]> = {
-      // Lines name their computer, or none: those run on their bot's.
-      'local/bot-a': ['local|wt-1', '|wt-2', 'runtime:server-1|wt-3'],
-      'runtime:server-1/bot-b': ['|wt-4']
-    }
-    const rows = planBotsCycleRows(
-      [
-        { entryKey: 'local/bot-a', homeId: 'home-a', hostId: 'local' },
-        { entryKey: 'runtime:server-1/bot-b', homeId: 'home-b', hostId: 'runtime:server-1' }
-      ],
-      (entryKey) => lines[entryKey] ?? []
-    )
-    expect(
-      rows.map((row) => [row.owner.entryKey, row.lineIdentity, row.worktreeId, row.executionHostId])
-    ).toEqual([
-      ['local/bot-a', null, 'folder:home-a', 'local'],
-      ['local/bot-a', 'local|wt-1', 'wt-1', 'local'],
-      ['local/bot-a', '|wt-2', 'wt-2', 'local'],
-      ['local/bot-a', 'runtime:server-1|wt-3', 'wt-3', 'runtime:server-1'],
-      ['runtime:server-1/bot-b', null, 'folder:home-b', 'runtime:server-1'],
-      // A paired server's line that names no computer must not open on this one.
-      ['runtime:server-1/bot-b', '|wt-4', 'wt-4', 'runtime:server-1']
+  it("gives one stop per bot, opening its home on the bot's own computer", () => {
+    const rows = planBotsCycleRows([
+      { entryKey: 'local/bot-a', homeId: 'home-a', hostId: 'local' },
+      { entryKey: 'runtime:server-1/bot-b', homeId: 'home-b', hostId: 'runtime:server-1' },
+      // The same home id on this computer and a paired server is two stops.
+      { entryKey: 'runtime:server-1/bot-c', homeId: 'home-a', hostId: 'runtime:server-1' }
+    ])
+    expect(rows.map((row) => [row.owner.entryKey, row.worktreeId, row.executionHostId])).toEqual([
+      ['local/bot-a', 'folder:home-a', 'local'],
+      ['runtime:server-1/bot-b', 'folder:home-b', 'runtime:server-1'],
+      ['runtime:server-1/bot-c', 'folder:home-a', 'runtime:server-1']
     ])
   })
 })
