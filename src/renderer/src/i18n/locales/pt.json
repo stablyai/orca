@@ -5146,9 +5146,7 @@
                   "sessionsGroupedByWorkspace": "As sessões de terminal são agrupadas por espaço de trabalho.",
                   "noTerminalSessions": "Nenhuma sessão de terminal ainda.",
                   "ariaLabel": "Gerenciador de Recursos, {{sessions}}",
-                  "ariaLabelWithSpaceScan": "Gerenciador de Recursos, {{sessions}}, {{spaceScan}}",
-                  "appMemory": "Memória do app Orca: {{memory}}",
-                  "appMemoryAndSessions": "memória do app Orca {{memory}} (processos do próprio Orca, sem terminais nem CLIs de agentes), {{sessions}}"
+                  "ariaLabelWithSpaceScan": "Gerenciador de Recursos, {{sessions}}, {{spaceScan}}"
                 }
               }
             }
@@ -5983,7 +5981,7 @@
             "4355f18ac6": "memória",
             "9c4d5f0894": "gerenciador",
             "c690a15849": "recurso",
-            "81ef5abc2f": "Mostra CPU, memória, sessões de terminal e uso de disco do espaço de trabalho na barra de status.",
+            "81ef5abc2f": "Abra o Gerenciador de Recursos pela barra de status para ver o uso de CPU, memória e disco do espaço de trabalho, além das sessões de terminal.",
             "fe192b060e": "host",
             "f4997e0f8a": "conexão",
             "a278406ed5": "remoto",
@@ -6091,10 +6089,6 @@
             "96e32c1118": "Uso do MiniMax",
             "e8d2710689": "Uso do Muse",
             "aff6e6afdf": "Fonte do IDE",
-            "statusBarMemory": {
-              "title": "Mostrar memória na barra de status",
-              "description": "Mostra a memória do app Orca ao lado do ícone do Gerenciador de Recursos. Atualiza a cada 30 segundos enquanto a janela está em foco."
-            },
             "statusBarUsageFormat": {
               "title": "Formato de uso",
               "description": "Personalize, com marcadores, como o uso de cada provedor aparece na barra de status.",

@@ -6103,9 +6103,7 @@
                   "sessionsGroupedByWorkspace": "Les sessions de terminal sont regroupées par espace de travail.",
                   "noTerminalSessions": "Aucune session de terminal pour le moment.",
                   "ariaLabel": "Gestionnaire de ressources, {{sessions}}",
-                  "ariaLabelWithSpaceScan": "Gestionnaire de ressources, {{sessions}}, {{spaceScan}}",
-                  "appMemory": "Mémoire de l'application Orca : {{memory}}",
-                  "appMemoryAndSessions": "mémoire de l'application Orca {{memory}} (processus propres à Orca, hors terminaux et CLI d'agents), {{sessions}}"
+                  "ariaLabelWithSpaceScan": "Gestionnaire de ressources, {{sessions}}, {{spaceScan}}"
                 }
               }
             }
@@ -11158,7 +11156,7 @@
             "4355f18ac6": "mémoire",
             "9c4d5f0894": "gestionnaire",
             "c690a15849": "ressource",
-            "81ef5abc2f": "Afficher l'utilisation CPU, mémoire et disque des espaces de travail ainsi que les sessions de terminal dans la barre d'état.",
+            "81ef5abc2f": "Ouvrez le gestionnaire de ressources depuis la barre d’état pour voir l’utilisation du processeur, de la mémoire et du disque des espaces de travail, ainsi que les sessions de terminal.",
             "fe192b060e": "hôte",
             "f4997e0f8a": "connexion",
             "a278406ed5": "distant",
@@ -11272,11 +11270,7 @@
             "c29089716e": "Utilisation Kimi",
             "96e32c1118": "Utilisation MiniMax",
             "e8d2710689": "Utilisation de Muse",
-            "aff6e6afdf": "Police de l'IDE",
-            "statusBarMemory": {
-              "title": "Afficher la mémoire dans la barre d'état",
-              "description": "Afficher la mémoire de l'application Orca à côté de l'icône du gestionnaire de ressources. Mise à jour toutes les 30 secondes tant que la fenêtre est active."
-            }
+            "aff6e6afdf": "Police de l'IDE"
           }
         },
         "auto": {

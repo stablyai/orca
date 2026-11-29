@@ -6446,9 +6446,7 @@
                   "sessionsGroupedByWorkspace": "Terminal sessions are grouped by workspace.",
                   "noTerminalSessions": "No terminal sessions yet.",
                   "ariaLabel": "Resource Manager, {{sessions}}",
-                  "ariaLabelWithSpaceScan": "Resource Manager, {{sessions}}, {{spaceScan}}",
-                  "appMemory": "Orca app memory: {{memory}}",
-                  "appMemoryAndSessions": "Orca app memory {{memory}} (Orca’s own processes, not terminals or agent CLIs), {{sessions}}"
+                  "ariaLabelWithSpaceScan": "Resource Manager, {{sessions}}, {{spaceScan}}"
                 }
               }
             }
@@ -11420,7 +11418,7 @@
             "4355f18ac6": "memory",
             "9c4d5f0894": "manager",
             "c690a15849": "resource",
-            "81ef5abc2f": "Show CPU, memory, terminal sessions, and workspace disk usage in the status bar.",
+            "81ef5abc2f": "Open Resource Manager from the status bar to view CPU, memory, terminal sessions, and workspace disk usage.",
             "fe192b060e": "host",
             "f4997e0f8a": "connection",
             "a278406ed5": "remote",
@@ -11534,11 +11532,7 @@
             "c29089716e": "Kimi usage",
             "96e32c1118": "MiniMax usage",
             "e8d2710689": "Muse usage",
-            "aff6e6afdf": "IDE font",
-            "statusBarMemory": {
-              "title": "Show memory in status bar",
-              "description": "Show Orca’s app memory next to the Resource Manager icon. Updates every 30 seconds while the window is focused."
-            }
+            "aff6e6afdf": "IDE font"
           }
         },
         "auto": {

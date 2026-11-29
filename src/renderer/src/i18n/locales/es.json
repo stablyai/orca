@@ -5726,9 +5726,7 @@
                   "sessionsGroupedByWorkspace": "Las sesiones de terminal se agrupan por espacio de trabajo.",
                   "noTerminalSessions": "Aún no hay sesiones de terminal.",
                   "ariaLabel": "Administrador de recursos, {{sessions}}",
-                  "ariaLabelWithSpaceScan": "Administrador de recursos, {{sessions}}, {{spaceScan}}",
-                  "appMemory": "Memoria de la app Orca: {{memory}}",
-                  "appMemoryAndSessions": "Memoria de la app Orca {{memory}} (procesos propios de Orca, no terminales ni CLI de agentes), {{sessions}}"
+                  "ariaLabelWithSpaceScan": "Administrador de recursos, {{sessions}}, {{spaceScan}}"
                 }
               }
             }
@@ -10737,7 +10735,7 @@
             "4355f18ac6": "memoria",
             "9c4d5f0894": "administrador",
             "c690a15849": "recurso",
-            "81ef5abc2f": "Muestra el uso de CPU, memoria, sesiones de terminal y disco del espacio de trabajo en la barra de estado.",
+            "81ef5abc2f": "Abre el Administrador de recursos desde la barra de estado para consultar el uso de CPU, memoria y disco del espacio de trabajo, así como las sesiones de terminal.",
             "fe192b060e": "anfitrión",
             "f4997e0f8a": "conexión",
             "a278406ed5": "remoto",
@@ -10852,11 +10850,7 @@
             "c29089716e": "Uso de Kimi",
             "96e32c1118": "Uso de MiniMax",
             "e8d2710689": "Uso de Muse",
-            "aff6e6afdf": "Fuente IDE",
-            "statusBarMemory": {
-              "title": "Mostrar la memoria en la barra de estado",
-              "description": "Muestra la memoria de la app Orca junto al icono del Administrador de recursos. Se actualiza cada 30 segundos mientras la ventana tiene el foco."
-            }
+            "aff6e6afdf": "Fuente IDE"
           }
         },
         "auto": {

@@ -6343,9 +6343,7 @@
                   "sessionsGroupedByWorkspace": "終端機工作階段依工作區分組。",
                   "noTerminalSessions": "暫無終端機工作階段。",
                   "ariaLabel": "資源管理員，{{sessions}}",
-                  "ariaLabelWithSpaceScan": "資源管理員，{{sessions}}，{{spaceScan}}",
-                  "appMemory": "Orca 應用程式記憶體：{{memory}}",
-                  "appMemoryAndSessions": "Orca 應用程式記憶體 {{memory}}（Orca 本身的行程，不含終端機或代理程式 CLI），{{sessions}}"
+                  "ariaLabelWithSpaceScan": "資源管理員，{{sessions}}，{{spaceScan}}"
                 }
               }
             }
@@ -11222,7 +11220,7 @@
             "4355f18ac6": "記憶體",
             "9c4d5f0894": "管理員",
             "c690a15849": "資源",
-            "81ef5abc2f": "在狀態列中顯示 CPU、記憶體、終端機工作階段和工作區磁碟用量。",
+            "81ef5abc2f": "從狀態列開啟資源管理員，即可檢視 CPU、記憶體、終端機工作階段和工作區磁碟用量。",
             "fe192b060e": "主機",
             "f4997e0f8a": "連線",
             "a278406ed5": "遠端",
@@ -11336,11 +11334,7 @@
             "c29089716e": "Kimi 用量",
             "96e32c1118": "MiniMax 用量",
             "e8d2710689": "Muse 用量",
-            "aff6e6afdf": "IDE 字型",
-            "statusBarMemory": {
-              "title": "在狀態列中顯示記憶體",
-              "description": "在資源管理員圖示旁顯示 Orca 應用程式記憶體。視窗處於焦點狀態時，每 30 秒更新一次。"
-            }
+            "aff6e6afdf": "IDE 字型"
           }
         },
         "auto": {

@@ -5605,9 +5605,7 @@
                   "sessionsGroupedByWorkspace": "ターミナルセッションはワークスペースごとにグループ化されます。",
                   "noTerminalSessions": "ターミナルセッションはまだありません。",
                   "ariaLabel": "リソースマネージャー、{{sessions}}",
-                  "ariaLabelWithSpaceScan": "リソースマネージャー、{{sessions}}、{{spaceScan}}",
-                  "appMemory": "Orca アプリのメモリ: {{memory}}",
-                  "appMemoryAndSessions": "Orca アプリのメモリ {{memory}}（ターミナルや Agent CLI を除く、Orca 自体のプロセス）、{{sessions}}"
+                  "ariaLabelWithSpaceScan": "リソースマネージャー、{{sessions}}、{{spaceScan}}"
                 }
               }
             }
@@ -10463,7 +10461,7 @@
             "4355f18ac6": "メモリ",
             "9c4d5f0894": "マネージャー",
             "c690a15849": "リソース",
-            "81ef5abc2f": "CPU、メモリ、ターミナルセッション、ワークスペースディスクの使用状況をステータスバーに表示します。",
+            "81ef5abc2f": "ステータスバーからリソースマネージャーを開くと、CPU、メモリ、ターミナルセッション、ワークスペースのディスク使用量を確認できます。",
             "fe192b060e": "ホスト",
             "f4997e0f8a": "接続",
             "a278406ed5": "リモート",
@@ -10578,11 +10576,7 @@
             "c29089716e": "Kimi 使用量",
             "96e32c1118": "MiniMax 使用量",
             "e8d2710689": "Muse 使用量",
-            "aff6e6afdf": "IDE フォント",
-            "statusBarMemory": {
-              "title": "ステータスバーにメモリを表示",
-              "description": "リソースマネージャーのアイコンの横に Orca アプリのメモリを表示します。ウィンドウにフォーカスがある間、30 秒ごとに更新されます。"
-            }
+            "aff6e6afdf": "IDE フォント"
           }
         },
         "auto": {

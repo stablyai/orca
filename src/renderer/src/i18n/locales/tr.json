@@ -6421,9 +6421,7 @@
                   "sessionsGroupedByWorkspace": "Terminal oturumları çalışma alanına göre gruplandırılır.",
                   "noTerminalSessions": "Henüz terminal oturumu yok.",
                   "ariaLabel": "Kaynak Yöneticisi, {{sessions}}",
-                  "ariaLabelWithSpaceScan": "Kaynak Yöneticisi, {{sessions}}, {{spaceScan}}",
-                  "appMemory": "Orca uygulama belleği: {{memory}}",
-                  "appMemoryAndSessions": "Orca uygulama belleği {{memory}} (Orca'nın kendi süreçleri; terminaller veya ajan CLI'leri değil), {{sessions}}"
+                  "ariaLabelWithSpaceScan": "Kaynak Yöneticisi, {{sessions}}, {{spaceScan}}"
                 }
               }
             }
@@ -11384,7 +11382,7 @@
             "4355f18ac6": "bellek",
             "9c4d5f0894": "yönetici",
             "c690a15849": "kaynak",
-            "81ef5abc2f": "Durum çubuğunda CPU, bellek, terminal oturumları ve çalışma alanı disk kullanımını gösterin.",
+            "81ef5abc2f": "CPU ve bellek kullanımını, terminal oturumlarını ve çalışma alanı disk kullanımını görmek için durum çubuğundan Kaynak Yöneticisini açın.",
             "fe192b060e": "sunucu",
             "f4997e0f8a": "bağlantı",
             "a278406ed5": "uzak",
@@ -11488,10 +11486,6 @@
             "c29089716e": "Kimi Kullanımı",
             "96e32c1118": "MiniMax Kullanımı",
             "aff6e6afdf": "IDE Yazı Tipi",
-            "statusBarMemory": {
-              "title": "Belleği durum çubuğunda göster",
-              "description": "Orca'nın uygulama belleğini Kaynak Yöneticisi simgesinin yanında göster. Pencere odaktayken 30 saniyede bir güncellenir."
-            },
             "museUsageDescription": "Muse abonelik kotasını durum çubuğunda göster.",
             "muse": "muse",
             "meta": "meta",

@@ -5607,9 +5607,7 @@
                   "sessionsGroupedByWorkspace": "终端会话按工作区分组",
                   "noTerminalSessions": "暂无终端会话",
                   "ariaLabel": "资源管理器，{{sessions}}",
-                  "ariaLabelWithSpaceScan": "资源管理器，{{sessions}}，{{spaceScan}}",
-                  "appMemory": "Orca 应用内存：{{memory}}",
-                  "appMemoryAndSessions": "Orca 应用内存 {{memory}}（Orca 自身的进程，不含终端和智能体 CLI），{{sessions}}"
+                  "ariaLabelWithSpaceScan": "资源管理器，{{sessions}}，{{spaceScan}}"
                 }
               }
             }
@@ -10426,7 +10424,7 @@
             "4355f18ac6": "内存",
             "9c4d5f0894": "经理",
             "c690a15849": "资源",
-            "81ef5abc2f": "在状态栏中显示 CPU、内存、终端会话和工作区磁盘使用情况",
+            "81ef5abc2f": "从状态栏打开资源管理器，即可查看 CPU、内存、终端会话和工作区磁盘用量。",
             "fe192b060e": "主机",
             "f4997e0f8a": "联系",
             "a278406ed5": "远程",
@@ -10531,10 +10529,6 @@
             "c29089716e": "Kimi 使用情况",
             "96e32c1118": "MiniMax 使用情况",
             "aff6e6afdf": "IDE字体",
-            "statusBarMemory": {
-              "title": "在状态栏中显示内存",
-              "description": "在资源管理器图标旁显示 Orca 应用内存。窗口获得焦点时每 30 秒更新一次"
-            },
             "statusBarUsageFormat": {
               "title": "用量格式",
               "description": "使用占位符自定义各提供商的用量在状态栏中的显示方式",
