@@ -54,6 +54,8 @@ export const WorkerDockEntry = lazyZodSchema(() =>
     progressNote: z.string().optional(),
     /** Epoch ms the note was written; absent from older hosts. */
     progressUpdatedAt: z.number().optional(),
+    /** Epoch ms the running turn started; absent unless running and from older hosts. */
+    turnStartedAt: z.number().optional(),
     settlement: z.string().nullable(),
     resultId: z.string().nullable(),
     stoppable: z.boolean(),

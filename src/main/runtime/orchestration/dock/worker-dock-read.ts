@@ -220,6 +220,7 @@ function readWorkerDockOnce(
       const launch = launchOptions(row.start_options)
       const agent = workerStartOptionsAgentValue(launch)
       const active = row.state === 'starting' || row.state === 'ready'
+      const turnStartedAt = activity?.get(identity.dispatchId)?.turnStartedAt
       return WorkerDockEntry.parse({
         ...identity,
         source,
@@ -230,6 +231,7 @@ function readWorkerDockOnce(
         changedAt: identity.changedAt,
         startedAt: epoch(row.created_at),
         reason: row.reason ?? null,
+        ...(identity.state === 'running' && turnStartedAt !== undefined ? { turnStartedAt } : {}),
         ...(active && typeof row.progress_note === 'string' && row.progress_note
           ? {
               progressNote: row.progress_note,

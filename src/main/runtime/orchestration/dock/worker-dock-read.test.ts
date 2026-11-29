@@ -162,7 +162,8 @@ describe('worker dock lifecycle projection', () => {
     }
     refreshWorkerDockActivity(db, party, runtime)
     const before = read()
-    expect(before.rows[0]).toMatchObject({ dispatchId: id, state: 'running' })
+    // The turn start is the agent's own, not when this process first saw the episode.
+    expect(before.rows[0]).toMatchObject({ dispatchId: id, state: 'running', turnStartedAt: 100 })
     const changes = () => db.db.prepare('SELECT total_changes() AS n').get()?.n
     const changed = changes()
     const writes: string[] = []
@@ -201,6 +202,7 @@ describe('worker dock lifecycle projection', () => {
     refresh()
     const after = read()
     expect(after.rows[0]).toMatchObject({ dispatchId: id, state: 'idle' })
+    expect(after.rows[0]?.turnStartedAt).toBeUndefined()
     expect(after.revision).toBeGreaterThan(before.revision)
     expect(writes).toEqual([])
     expect(changes()).toBe(changed)

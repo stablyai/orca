@@ -116,7 +116,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
           note: row.progressNote,
           updatedAt: row.progressUpdatedAt,
           midTurn: row.state === 'running',
-          turnStartedAt: row.changedAt,
+          turnStartedAt: row.turnStartedAt,
           now
         })
       : ''

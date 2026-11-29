@@ -197,7 +197,6 @@ function nonEmpty<T>(values: T[] | undefined): T[] | undefined {
   return values && values.length > 0 ? values : undefined
 }
 
-/** Name what could not be verified, so a lost host never reads like a stuck worker. */
 /** The note, labeled with its age unless its agent is mid-turn and wrote it recently. */
 export function workerProgressText(value: WorkerShowResult): string | undefined {
   const note = value.dispatch?.progressNote
@@ -211,6 +210,7 @@ export function workerProgressText(value: WorkerShowResult): string | undefined 
     : undefined
 }
 
+/** Name what could not be verified, so a lost host never reads like a stuck worker. */
 function livenessField(projection: WorkerProjection | null | undefined): string | undefined {
   const liveness = projection?.liveness
   return liveness?.detail ? `${liveness.verdict} (${liveness.detail})` : liveness?.verdict
