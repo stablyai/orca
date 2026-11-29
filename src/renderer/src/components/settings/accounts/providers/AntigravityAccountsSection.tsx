@@ -63,7 +63,7 @@ export function AntigravityAccountsSection({
   const mounted = useRef(true)
   // Reads can answer out of order (the mount read and a login-change re-read); the newest wins.
   const reads = useRef({ issued: 0, applied: 0 })
-  // The error the rows' first read showed, which a later read that loads them answers.
+  // The error a failed read of the rows showed, which a later read that loads them answers.
   const loadError = useRef<AntigravityAccountError | null>(null)
   const { busy, run } = useAntigravityAccountRun(perform, mounted)
   const ownerKind = owner.kind
@@ -191,10 +191,14 @@ export function AntigravityAccountsSection({
       }
       // A background re-read fails quietly, and a failed switch says why in its toast.
       if (mounted.current && !keepShown && action !== 'Select') {
-        setError({
+        const shown = {
           message: cause instanceof Error ? cause.message : 'Antigravity account action failed.',
           accountId: accountId ?? null
-        })
+        }
+        if (action === 'List') {
+          loadError.current = shown
+        }
+        setError(shown)
       }
     }
   }
