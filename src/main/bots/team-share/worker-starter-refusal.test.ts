@@ -14,7 +14,14 @@ import {
   startWorker
 } from './home-worker-start.test-support'
 import { openTerminal, startTerminalsOnTheHost } from './teammate-terminals.test-support'
-import { O, rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
+import { O, OTHER, rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
+import { showBotSessionTab } from '../bot-session-tab-show'
+import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
+import { ORCHESTRATION_RESET_METHODS } from '../../runtime/rpc/methods/orchestration/runs/reset-methods'
+import { resolveStructuredWorkerIdentityForSession } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import { insertStartingDispatchContextRow } from '../../runtime/orchestration/db/dispatch-row-writer'
+import { ORCHESTRATION_CONTRACT_VERSION } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 
 afterEach(settleTeammateRig)
 
@@ -72,4 +79,92 @@ it('starts no one’s work from a removed teammate’s chat in a Home still shar
   await expect(startTerminalWorker(r, creator, r.home)).rejects.toMatchObject({
     code: 'worker_starter_unknown'
   })
+  // Their chat itself is no one's tab in the Home: the agent showing it opens none of the owner's.
+  expect(r.runtime.chatTabPersonOf(theirs)).toBe('no-one')
+  await showBotSessionTab(r.runtime, r.runtime.bots.list()[0]!, theirs)
+  expect(await hostChatsOf(r, r.home)).not.toContain(theirs)
+})
+
+/** A kept-open worker chat starting more work from the owner's runtime. */
+const fromWorkerChat = (worker: {
+  handle: string
+  paneKey: string
+  sessionId: string
+}): DispatchCreator => {
+  if (!isOrcaSessionId(worker.sessionId)) {
+    throw new Error('a worker chat is named by its Orca session id')
+  }
+  return {
+    kind: 'terminal',
+    handle: worker.handle,
+    paneKey: worker.paneKey,
+    orcaSessionId: worker.sessionId
+  }
+}
+
+it('keeps the owner’s kept-open worker chat his after orchestration.reset', async () => {
+  const r = await rig({ home: 'other' })
+  startTerminalsOnTheHost(r)
+  const keptOpen = await startWorker(r, { kind: 'system' }, r.home)
+  const reset = await new RpcDispatcher({
+    runtime: r.runtime,
+    methods: ORCHESTRATION_RESET_METHODS
+  }).dispatch({
+    id: 'reset',
+    authToken: '',
+    method: 'orchestration.reset',
+    params: { all: true },
+    orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION
+  })
+  expect(reset, JSON.stringify(reset)).toMatchObject({ ok: true })
+  // The reset ends the worker's record with its Dispatch; the chat stays open.
+  expect(
+    resolveStructuredWorkerIdentityForSession(keptOpen.sessionId, r.runtime.getOrchestrationDb())
+  ).toBeNull()
+
+  const terminal = await startTerminalWorker(r, fromWorkerChat(keptOpen), r.home)
+  expect(r.runtime.isOwnerPtyId(terminal.ptyId!)).toBe(true)
+  const chat = await startWorker(r, fromWorkerChat(keptOpen), r.home)
+  expect(await hostChatsOf(r, r.home)).toContain(chat.sessionId)
+})
+
+it('reads a worker chat whose Run is gone by its own stamp: the owner’s stays his', async () => {
+  const r = await rig({ home: 'other' })
+  startTerminalsOnTheHost(r)
+  const keptOpen = await startWorker(r, { kind: 'system' }, r.home)
+  // Its Run's rows go while its record stays (only the rows a reset removes).
+  r.runtime.getOrchestrationDb().db.prepare('DELETE FROM dispatch_contexts').run()
+
+  expect(r.runtime.chatTabPersonOf(keptOpen.sessionId)).toBe('owner')
+  const terminal = await startTerminalWorker(r, fromWorkerChat(keptOpen), r.home)
+  expect(r.runtime.isOwnerPtyId(terminal.ptyId!)).toBe(true)
+})
+
+it('stamps the owner’s retry of a removed teammate’s Dispatch his own; a teammate’s retry continues theirs', async () => {
+  const r = await rig({ home: 'other' })
+  const db = r.runtime.getOrchestrationDb()
+  const prior = stampedDispatch(r, { kind: 'system', starter: `account:${TEAMMATE.accountId}` })
+  db.db.prepare("UPDATE dispatch_contexts SET status = 'failed' WHERE id = ?").run(prior.id)
+  const retry = (id: string, creatorStarter: string) => {
+    insertStartingDispatchContextRow(db.db, {
+      id,
+      runId: prior.run_id,
+      taskId: prior.task_id,
+      contractVersion: ORCHESTRATION_CONTRACT_VERSION,
+      launchTokenHash: null,
+      depth: 1,
+      retryOfDispatchId: prior.id,
+      creatorStarter,
+      priorFailures: 1
+    })
+    db.db.prepare("UPDATE dispatch_contexts SET status = 'failed' WHERE id = ?").run(id)
+    return db.getDispatchContextById(id)
+  }
+
+  const owners = retry('ctx_retry_owner', 'owner')
+  expect(owners?.starter_person).toBe('owner')
+  expect(workerTabPerson(r.runtime.bots.list(), owners, r.home)).toBe('owner')
+  expect(retry('ctx_retry_other', `account:${OTHER.accountId}`)?.starter_person).toBe(
+    `account:${TEAMMATE.accountId}`
+  )
 })

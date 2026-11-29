@@ -38,9 +38,10 @@ export function workerTabPerson(
 }
 
 /** Whose work a chat is (a `starter_person` value), and whom its tab is for. A worker's is its Run's
- *  starter, its tab theirs in the Home it works in. Any other chat's is its creation stamp: in an
- *  agent's Home, whose Home it falls under; else the one teammate it acts for, shared still or not
- *  (a removed one's work is no one's, never the owner's); else the owner's. */
+ *  starter, its tab theirs in the Home it works in. Any other chat's (a worker's whose Run is gone
+ *  too) is its creation stamp: in an agent's Home, whose Home it falls under; else the one teammate it
+ *  acts for, shared still or not (a removed one's work and Home tab are no one's, never the owner's);
+ *  else the owner's. */
 export function chatPersonOf(
   sources: BotConversationActsForSources,
   bots: readonly Bot[],
@@ -48,11 +49,13 @@ export function chatPersonOf(
 ): { starter: string; tab: NewChatTabPerson } {
   const db = sources.getOrchestrationDb()
   const worker = resolveStructuredWorkerIdentityForSession(sessionId, db)
-  if (worker) {
-    const starter = runStarter(db.getLatestDispatchForTerminal(worker.handle, worker.paneKey))
+  const run = worker ? db.getLatestDispatchForTerminal(worker.handle, worker.paneKey) : undefined
+  if (worker && run) {
+    const starter = runStarter(run)
     const agent = sharedHomeAgent(worker.worktreeId, bots)
     return { starter, tab: agent ? starterTabPerson(agent, starter) : HOST_STATE_PERSON }
   }
+  // A worker chat whose Run is gone (a reset) is read as any chat is: by its own stamp.
   const workspaceId =
     getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.location.workspaceId
   const home = bots.find((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === workspaceId)
@@ -63,7 +66,11 @@ export function chatPersonOf(
   }
   const recorded = readBotConversationActsFor(sources, createChatOrcaSessionIdResolver()(sessionId))
   const teammate = recorded ? soleTeammateOfActsFor(recorded.actsFor) : null
-  return { starter: teammate ? botHomeKey({ accountId: teammate }) : 'owner', tab }
+  if (!teammate) {
+    return { starter: 'owner', tab }
+  }
+  // Theirs though their share is gone: no one's in the Home, never the owner's.
+  return { starter: botHomeKey({ accountId: teammate }), tab: home ? 'no-one' : tab }
 }
 
 /** Whom a chat's tab is for (`chatPersonOf`): a worker's, its Run's starter's list in the Home; any
