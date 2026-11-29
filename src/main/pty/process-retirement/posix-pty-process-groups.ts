@@ -60,7 +60,19 @@ export function getPosixPtyProcessGroups(
     if (readSessionId(rootPid) !== rootPid) {
       return null
     }
-    members = members.filter((row) => readSessionId(row.pid) === rootPid)
+    members = members.filter((row) => {
+      const sessionId = readSessionId(row.pid)
+      // An idle check can't exclude a member it couldn't read; that member could be live work.
+      if (
+        sessionId === null &&
+        idleShellPids &&
+        !idleShellPids.has(row.pid) &&
+        !row.state?.startsWith('Z')
+      ) {
+        throw new IdlePtyTeardownRefusal('unverifiable')
+      }
+      return sessionId === rootPid
+    })
   }
   const groups = new Set(members.map((row) => row.pgid))
   if (!groups.has(root.pgid)) {

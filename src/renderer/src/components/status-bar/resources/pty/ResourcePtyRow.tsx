@@ -18,7 +18,7 @@ import type { ResourcePtyActionStatus } from './resource-pty-action-status'
 // An unbound PTY's title is often just its process name, which the icon already shows.
 function titleRepeatsProcess(title: string, foreground: string | undefined): boolean {
   const process = resourcePtyProcessBaseName(foreground)
-  return !!process && resourcePtyProcessBaseName(title.trim().split(' ')[0]) === process
+  return !!process && resourcePtyProcessBaseName(title.trim()) === process
 }
 
 export const ResourcePtyRow = memo(function ResourcePtyRow({

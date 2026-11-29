@@ -314,9 +314,7 @@ export function ResourceUsageStatusSegment(): React.JSX.Element {
               onClick={() => {
                 if (endAllConfirmation) {
                   setEndAllConfirmation(null)
-                  void controller.ptyActions.endMany(endAllConfirmation.rows, {
-                    protectAgents: endAllConfirmation.protectAgents
-                  })
+                  endAllConfirmation.confirm()
                 }
               }}
             >

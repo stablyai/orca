@@ -89,7 +89,7 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
       reject(error)
     }
     const cancelInspection = (): void => {
-      if (!sent || !opts.signal || type !== 'inspectProcess' || opts.socket.destroyed) {
+      if (!sent || type !== 'inspectProcess' || opts.socket.destroyed) {
         return
       }
       try {

@@ -9,6 +9,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { PtyRunningWorkObservation } from '../../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import {
   buildResourcePtyRows,
+  findPtyRow,
   groupResourcePtyRows,
   resourcePtyRowLabel,
   type ResourcePtyGroup,
@@ -17,24 +18,17 @@ import {
 import { ResourcePtyList, type ResourcePtyListItem } from './ResourcePtyList'
 import { ResourcePtyEndAnnouncements } from './ResourcePtyEndAnnouncements'
 import type { useResourceSessionInventory } from '../inventory/use-resource-session-inventory'
-import { canEndResourcePty, type useResourcePtyActions } from './use-resource-pty-actions'
+import {
+  canEndResourcePty,
+  canEndResourcePtyInGroup,
+  type useResourcePtyActions
+} from './use-resource-pty-actions'
 import { useResourcePtyEndableGroups } from './use-resource-pty-endable-groups'
 import { countEndAllRunningWork, useResourcePtyWorkspaceCheck } from './resource-pty-running-work'
 
 const EMPTY_PTY_ROWS: ReturnType<typeof buildResourcePtyRows> = []
 const subscribeInactive = (): (() => void) => () => {}
 const ptyRowKey = (row: ResourcePtyRow): string => row.identity
-// Built on first lookup so refreshes nobody reads by key skip the map.
-const rowsByKeyCache = new WeakMap<readonly ResourcePtyRow[], Map<string, ResourcePtyRow>>()
-
-function findPtyRow(rows: readonly ResourcePtyRow[], key: string): ResourcePtyRow | undefined {
-  let rowsByKey = rowsByKeyCache.get(rows)
-  if (!rowsByKey) {
-    rowsByKey = new Map(rows.map((row) => [row.identity, row]))
-    rowsByKeyCache.set(rows, rowsByKey)
-  }
-  return rowsByKey.get(key)
-}
 
 export type ResourcePtyEndAllConfirmation = {
   rows: readonly ResourcePtyRow[]
@@ -42,6 +36,8 @@ export type ResourcePtyEndAllConfirmation = {
   unverifiableCount: number
   /** Terminals with no tab stay open while an agent owns them, even after confirming. */
   protectAgents: boolean
+  /** Ends the rows still in that group when the user confirms. */
+  confirm: () => void
 }
 
 type Props = Omit<Parameters<typeof buildResourcePtyRows>[0], 'sessions'> & {
@@ -213,7 +209,9 @@ export function ResourcePtyPanel({
         event.key !== 'Escape' ||
         event.isComposing ||
         !(event.target instanceof Element) ||
-        !panelRef.current?.contains(event.target)
+        !panelRef.current?.contains(event.target) ||
+        // An open tooltip on the focused control takes this Escape first.
+        event.target.closest('[data-slot="tooltip-trigger"][data-state$="-open"]')
       ) {
         return
       }
@@ -236,6 +234,15 @@ export function ResourcePtyPanel({
     },
     [endPty, focusBody]
   )
+  const isStillInGroup = (groupKey: string, row: ResourcePtyRow): boolean =>
+    canEndResourcePtyInGroup(findRow(row.identity), groupKey) && status.isSelectable(row.identity)
+  const confirmEndAll = useLatestHandler(
+    (groupKey: string, rows: readonly ResourcePtyRow[], protectAgents: boolean) =>
+      void endMany(
+        rows.filter((row) => isStillInGroup(groupKey, row)),
+        { protectAgents }
+      )
+  )
   const finishWorkspaceCheck = useLatestHandler(
     (
       group: ResourcePtyGroup,
@@ -245,10 +252,7 @@ export function ResourcePtyPanel({
       if (!active || unverifiable) {
         return
       }
-      const rows = targets.filter((row) => {
-        const current = findRow(row.identity)
-        return !!current && canEndResourcePty(current) && status.isSelectable(row.identity)
-      })
+      const rows = targets.filter((row) => isStillInGroup(group.key, row))
       const protectAgents = group.kind === 'unbound'
       const { runningCount, unverifiableCount } = countEndAllRunningWork(
         rows,
@@ -256,7 +260,13 @@ export function ResourcePtyPanel({
         protectAgents
       )
       if (runningCount > 0 || unverifiableCount > 0) {
-        onConfirmEndAll({ rows, runningCount, unverifiableCount, protectAgents })
+        onConfirmEndAll({
+          rows,
+          runningCount,
+          unverifiableCount,
+          protectAgents,
+          confirm: () => confirmEndAll(group.key, rows, protectAgents)
+        })
       } else {
         void endMany(rows, { idle: true, protectAgents })
       }

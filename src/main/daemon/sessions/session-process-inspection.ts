@@ -105,6 +105,7 @@ export abstract class SessionProcessInspection {
   }
 
   protected writeInput(data: string): void {
+    this.recoveryBarrier.forgetIdlePromptOnInput()
     this.noteInputWritten()
     this.subprocess.write(data)
   }

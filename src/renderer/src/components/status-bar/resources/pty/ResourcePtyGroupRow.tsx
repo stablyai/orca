@@ -59,11 +59,10 @@ export const ResourcePtyGroupRow = memo(function ResourcePtyGroupRow({
           })}
         </span>
       </button>
-      {checking && (
-        <span role="status" className="text-2xs text-muted-foreground">
-          {t('resourceManager.pty.checkingProcesses', 'Checking processes…')}
-        </span>
-      )}
+      {/* Stays mounted so screen readers hear the text when the check starts. */}
+      <span role="status" className={checking ? 'text-2xs text-muted-foreground' : 'sr-only'}>
+        {checking && t('resourceManager.pty.checkingProcesses', 'Checking processes…')}
+      </span>
       <Button
         variant="ghost-destructive"
         size="xs-compact"

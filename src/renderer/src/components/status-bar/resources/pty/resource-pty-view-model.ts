@@ -26,6 +26,7 @@ import {
   deriveWorktreeNameFromWorktreeId,
   resolveDaemonSessionLabel
 } from '../workspace-attribution/resource-session-labels'
+import { qualifyDuplicateWorkspaceNames } from './resource-pty-group-names'
 
 export type ResourcePtyRow = {
   session: PtyListedSession
@@ -224,6 +225,12 @@ const NO_RUNTIME_TITLES = { runtimePaneTitlesByTabId: {} }
 
 export const UNBOUND_RESOURCE_PTY_GROUP_KEY = 'unbound'
 
+export function resourcePtyGroupKey(row: ResourcePtyRow): string {
+  return row.binding === 'unbound'
+    ? UNBOUND_RESOURCE_PTY_GROUP_KEY
+    : `workspace:${row.workspaceId ?? ''}`
+}
+
 export function groupResourcePtyRows(rows: readonly ResourcePtyRow[]): ResourcePtyGroup[] {
   const unbound: ResourcePtyGroup = {
     key: UNBOUND_RESOURCE_PTY_GROUP_KEY,
@@ -244,7 +251,7 @@ export function groupResourcePtyRows(rows: readonly ResourcePtyRow[]): ResourceP
     let workspace = workspaces.get(id)
     if (!workspace) {
       workspace = {
-        key: `workspace:${id}`,
+        key: resourcePtyGroupKey(row),
         kind: 'workspace',
         id,
         name: row.workspace,
@@ -268,27 +275,7 @@ export function groupResourcePtyRows(rows: readonly ResourcePtyRow[]): ResourceP
   for (const group of groups) {
     group.rows.sort(byName)
   }
-  const nameCounts = new Map<string, number>()
-  const projectNameCounts = new Map<string, number>()
-  for (const group of groups) {
-    if (group.name) {
-      nameCounts.set(group.name, (nameCounts.get(group.name) ?? 0) + 1)
-      const projectName = workspaceProjectName(group)
-      if (projectName) {
-        projectNameCounts.set(projectName, (projectNameCounts.get(projectName) ?? 0) + 1)
-      }
-    }
-  }
-  for (const group of groups) {
-    if (group.name && (nameCounts.get(group.name) ?? 0) > 1) {
-      const projectName = workspaceProjectName(group)
-      if (projectName && projectNameCounts.get(projectName) === 1) {
-        group.name = projectName
-      } else if (group.rows[0]?.workspacePath) {
-        group.name = `${group.name} · ${group.rows[0].workspacePath}`
-      }
-    }
-  }
+  qualifyDuplicateWorkspaceNames(groups)
   if (unbound.rows.length > 0) {
     unbound.rows.sort(byName)
     // Why first: PTYs no tab owns are the cleanup target, so they stay one click away.
@@ -297,7 +284,17 @@ export function groupResourcePtyRows(rows: readonly ResourcePtyRow[]): ResourceP
   return groups
 }
 
-function workspaceProjectName(group: ResourcePtyGroup): string | null {
-  const project = group.rows[0]?.project
-  return project ? `${group.name} · ${project}` : null
+// Built on first lookup so refreshes nobody reads by key skip the map.
+const rowsByKeyCache = new WeakMap<readonly ResourcePtyRow[], Map<string, ResourcePtyRow>>()
+
+export function findPtyRow(
+  rows: readonly ResourcePtyRow[],
+  key: string
+): ResourcePtyRow | undefined {
+  let rowsByKey = rowsByKeyCache.get(rows)
+  if (!rowsByKey) {
+    rowsByKey = new Map(rows.map((row) => [row.identity, row]))
+    rowsByKeyCache.set(rows, rowsByKey)
+  }
+  return rowsByKey.get(key)
 }
