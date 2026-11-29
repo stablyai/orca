@@ -8,10 +8,20 @@ type Layouts = AppState['terminalLayoutsByTabId']
 export function panePaintGate(flushNow: () => void): {
   waiting: () => boolean
   afterFlush: (before: Layouts, after: Layouts) => void
+  /** Runs `run` once the store shows the frames received so far: held frames' positions wait for their flush. */
+  afterShown: (run: () => void) => void
 } {
   let waiting = false
+  let shown: (() => void)[] = []
   return {
     waiting: () => waiting,
+    afterShown: (run) => {
+      if (waiting) {
+        shown.push(run)
+      } else {
+        queueMicrotask(run)
+      }
+    },
     afterFlush: (before, after) => {
       if (waiting || !framesAddedPanes(before, after)) {
         return
@@ -20,6 +30,11 @@ export function panePaintGate(flushNow: () => void): {
       afterPaneFirstFrames(() => {
         waiting = false
         flushNow()
+        const runs = shown
+        shown = []
+        for (const run of runs) {
+          run()
+        }
       })
     }
   }

@@ -36,7 +36,9 @@ export const LOCAL_LAYOUT_FRAMES: LayoutFrameSource = {
 export function openLayoutFrameStream(
   source: LayoutFrameSource,
   receive: (frame: WorkspaceLayoutChangeFrame) => void,
-  onOpen: (open: boolean) => void
+  onOpen: (open: boolean) => void,
+  /** When the store shows what has been received; by default, the next microtask. */
+  afterShown: (run: () => void) => void = queueMicrotask
 ): { close: () => void } {
   const key = layoutFramePositionKey(source.target)
   const local = source.target.kind === 'local'
@@ -69,7 +71,7 @@ export function openLayoutFrameStream(
       source.onStatus?.(status)
     },
     // After flush, check store before releasing replies: held tabs can still show the window’s tree.
-    (seq) => queueMicrotask(() => open && noteLayoutFramePosition(seq, key))
+    (seq) => afterShown(() => open && noteLayoutFramePosition(seq, key))
   )
   return {
     close: () => {

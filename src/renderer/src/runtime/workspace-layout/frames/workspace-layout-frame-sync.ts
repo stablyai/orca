@@ -85,11 +85,7 @@ export function openWorkspaceLayoutFrameSync(
   let live = false
   let snapshotReceived = false
   let flushQueued = false
-  const paint = panePaintGate(() => {
-    if (flushQueued) {
-      flush()
-    }
-  })
+  const paint = panePaintGate(() => flushQueued && flush())
   let streamOpen = true
   // Workspaces needing pane trees after a build or skipped held-tab update.
   let paneTreeKeys = new Set<string>()
@@ -251,9 +247,14 @@ export function openWorkspaceLayoutFrameSync(
     scheduleFlush()
   }
 
-  const stream = openLayoutFrameStream(source, receive, (open) => {
-    streamOpen = open
-  })
+  const stream = openLayoutFrameStream(
+    source,
+    receive,
+    (open) => {
+      streamOpen = open
+    },
+    paint.afterShown
+  )
   const stopHeldTabsListener = onDrawnTabsRedraw((workspaces) => {
     if (streamOpen) {
       rebuildWorkspaces(workspaces)
