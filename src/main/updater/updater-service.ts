@@ -10,16 +10,13 @@ import type {
   RemoteServerUpdateSupport
 } from '../../shared/remote-runtime/host-catalog/remote-server-update'
 import type { ReleaseBuild, ReleaseChannel } from '../../shared/updater/release-channel'
+import { APPLICATION_UPDATES_CONFIGURED } from '../../shared/updater/application-updates-capability'
 import type { ReleaseBuildListOptions } from './releases/updater-release-build-cache'
 import { UpdaterSetup, type UpdaterSetupOptions } from './lifecycle/updater-setup'
 import type { UpdateInstallMode } from './lifecycle/updater-state'
 import { UpdaterCodedError } from './lifecycle/updater-coded-error'
 import { setDesktopReportUpdateStatus } from '../orca-profiles/cloud-auth/desktop-client-report'
 import { registerUpdaterService } from './updater-service-slot'
-
-// Kairo has no Studio Saelix-owned release feed yet. Keep the existing updater dormant instead of
-// falling back to Orca's release infrastructure; settings and upstream environment must not re-enable it.
-const APPLICATION_UPDATES_CONFIGURED = false
 
 const updater = new UpdaterSetup()
 setDesktopReportUpdateStatus(() => updater.getUpdateStatus())

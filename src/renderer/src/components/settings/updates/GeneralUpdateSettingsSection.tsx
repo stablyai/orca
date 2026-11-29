@@ -17,10 +17,10 @@ import { GeneralRemoteServerUpdates } from './GeneralRemoteServerUpdates'
 import { ReleaseChannelSection } from './ReleaseChannelSection'
 import { UpdateDelaySetting } from './UpdateDelaySetting'
 import { AutomaticUpdatesSetting } from './AutomaticUpdatesSetting'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { formatUpdateDelayDate } from './update-delay-copy'
 import { useNow } from '@/lib/window-activity/use-now'
 import { isDelayedUpdatePending } from '../../../../../shared/updater/update-delay'
+import { APPLICATION_UPDATES_CONFIGURED } from '../../../../../shared/updater/application-updates-capability'
 import { getReleaseNotesUrlForVersion } from '../../../../../shared/updater/release-channel'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 
@@ -103,10 +103,17 @@ export function GeneralUpdateSettingsSection({
           'auto.components.settings.GeneralUpdateSettingsSection.6d27bd46e3',
           'Check for updates'
         )}
-        description={t(
-          'auto.components.settings.GeneralUpdateSettingsSection.ceb579abaf',
-          'Check for app updates and install a newer Kairo version.'
-        )}
+        description={
+          APPLICATION_UPDATES_CONFIGURED
+            ? t(
+                'auto.components.settings.GeneralUpdateSettingsSection.ceb579abaf',
+                'Check for app updates and install a newer Kairo version.'
+              )
+            : t(
+                'settings.general.about.manualUpgrade',
+                'This build does not check for updates. Install newer Kairo versions manually from the Linux package.'
+              )
+        }
         keywords={['about', 'update', 'version', 'release notes', 'download']}
         className="space-y-3 py-3"
       >
@@ -116,31 +123,33 @@ export function GeneralUpdateSettingsSection({
               version: appVersion ?? '…'
             })}
           </span>
-          <Button
-            variant="outline"
-            size="sm"
-            // Modifier clicks are one-off update actions, not saved toggles.
-            onClick={(event) => window.api.updater.check(getUpdateCheckClickOptions(event))}
-            title={updateCheckHint}
-            disabled={
-              updateStatus.state === 'checking' ||
-              updateStatus.state === 'downloading' ||
-              (updateStatus.state === 'error' &&
-                updateStatus.messageCode === 'macStagingTimeout') ||
-              (updateStatus.state === 'downloaded' && updateStatus.installing)
-            }
-            className="gap-2"
-          >
-            {updateStatus.state === 'checking' ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : (
-              <RefreshCw className="size-3.5" />
-            )}
-            {t(
-              'auto.components.settings.GeneralUpdateSettingsSection.6d27bd46e3',
-              'Check for updates'
-            )}
-          </Button>
+          {APPLICATION_UPDATES_CONFIGURED ? (
+            <Button
+              variant="outline"
+              size="sm"
+              // Modifier clicks are one-off update actions, not saved toggles.
+              onClick={(event) => window.api.updater.check(getUpdateCheckClickOptions(event))}
+              title={updateCheckHint}
+              disabled={
+                updateStatus.state === 'checking' ||
+                updateStatus.state === 'downloading' ||
+                (updateStatus.state === 'error' &&
+                  updateStatus.messageCode === 'macStagingTimeout') ||
+                (updateStatus.state === 'downloaded' && updateStatus.installing)
+              }
+              className="gap-2"
+            >
+              {updateStatus.state === 'checking' ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="size-3.5" />
+              )}
+              {t(
+                'auto.components.settings.GeneralUpdateSettingsSection.6d27bd46e3',
+                'Check for updates'
+              )}
+            </Button>
+          ) : null}
 
           {updateStatus.state === 'available' && !updateStatus.externallyManaged ? (
             <Button
@@ -215,7 +224,13 @@ export function GeneralUpdateSettingsSection({
           </div>
         )}
         <p className="text-xs text-muted-foreground empty:hidden">
-          {updateStatus.state === 'idle' &&
+          {!APPLICATION_UPDATES_CONFIGURED &&
+            t(
+              'settings.general.about.manualUpgradeStatus',
+              'Updates are installed manually from the Linux package; this build does not check for them.'
+            )}
+          {APPLICATION_UPDATES_CONFIGURED &&
+            updateStatus.state === 'idle' &&
             t(
               'auto.components.settings.GeneralUpdateSettingsSection.d69a09b672',
               'Updates are checked automatically on launch.'
@@ -342,8 +357,8 @@ export function GeneralUpdateSettingsSection({
                     ))}
         </p>
       </SearchableSetting>
-      {isWebClientLocation() ? null : <AutomaticUpdatesSetting />}
-      <UpdateDelaySetting />
+      {APPLICATION_UPDATES_CONFIGURED ? <AutomaticUpdatesSetting /> : null}
+      {APPLICATION_UPDATES_CONFIGURED ? <UpdateDelaySetting /> : null}
       {channelSwitcherRevealed ? <ReleaseChannelSection /> : null}
       <GeneralRemoteServerUpdates />
       {children}
