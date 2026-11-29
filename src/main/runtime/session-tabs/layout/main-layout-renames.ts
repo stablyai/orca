@@ -127,7 +127,8 @@ export abstract class OrcaRuntimeWithMainLayoutRenames extends OrcaRuntimeWithMa
     return { handle, tabId: pane.tabId, leafId: pane.leafId, title: normalizedTitle }
   }
 
-  /** A phone's tab props for a terminal tab main owns; false for any other tab. */
+  /** A phone's tab props for a tab main owns: any kind's color, pin and view mode, a terminal tab's
+   *  name. False when main holds no such tab, or for another kind's name, which keeps its own route. */
   protected async setMainTabProps(
     worktreeId: string,
     tabId: string,
@@ -138,15 +139,25 @@ export abstract class OrcaRuntimeWithMainLayoutRenames extends OrcaRuntimeWithMa
       customTitle?: string | null
     }
   ): Promise<boolean> {
+    const { customTitle, ...tabProps } = props
     const panes = this.mainOwnedTabPanes(worktreeId, tabId)
-    if (!panes) {
+    const ownedTabId = panes
+      ? tabId
+      : customTitle === undefined
+        ? (startedMainTerminalSurfaces(this)?.ownedTabIdOf(worktreeId, tabId) ?? null)
+        : null
+    if (!ownedTabId) {
       return false
     }
-    const { customTitle, ...tabProps } = props
     if (Object.values(tabProps).some((value) => value !== undefined)) {
-      await this.applyMainRename({ type: 'setTabProps', workspace: worktreeId, tabId, ...tabProps })
+      await this.applyMainRename({
+        type: 'setTabProps',
+        workspace: worktreeId,
+        tabId: ownedTabId,
+        ...tabProps
+      })
     }
-    if (customTitle !== undefined) {
+    if (panes && customTitle !== undefined) {
       // Why by tab: a sleeping or starting pane has no handle for terminal.rename to name (#29975).
       const title = customTitle?.trim() || null
       for (const { ptyId } of panes) {

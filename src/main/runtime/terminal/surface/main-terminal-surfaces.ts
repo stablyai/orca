@@ -125,6 +125,16 @@ class MainSurfacePublisher {
     return this.index.surfaces().worktreeIds.has(worktreeId)
   }
 
+  /** The id of any tab main's layout holds in a workspace it owns, named by its id or a browser tab's record id. */
+  ownedTabIdOf(worktreeId: string, tabId: string): string | null {
+    this.index.surfaces()
+    const tabs = this.index.lastOwnedProjectionOf(worktreeId)?.workspace.tabs ?? []
+    const tab =
+      tabs.find((entry) => entry.id === tabId) ??
+      tabs.find((entry) => entry.kind === 'browser' && entry.entityId === tabId)
+    return tab?.id ?? null
+  }
+
   /** Every pane of a tab main owns, in pane order. */
   panesOfTab(tabId: string): { leafId: string; ptyId: string | null }[] {
     return this.index

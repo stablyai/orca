@@ -273,14 +273,19 @@ export class TerminalSurfaceIndex {
     return workspace ? projectSessionTabs(worktreeId, workspace, desktopView, facts, false) : null
   }
 
+  /** A workspace main owned at the last projection. */
+  lastOwnedProjectionOf(worktreeId: string): ProjectedWorkspace | undefined {
+    return this.current?.worktreeIds.has(worktreeId)
+      ? this.projectedWorkspaces.get(worktreeId)
+      : undefined
+  }
+
   /** Main-owned rows from the partitions last projected: reads no session. */
   lastSessionTabsOf(
     worktreeId: string,
     reported?: ReportedWorkspaceView
   ): ProjectedSessionTabs | null {
-    const found = this.current?.worktreeIds.has(worktreeId)
-      ? this.projectedWorkspaces.get(worktreeId)
-      : undefined
+    const found = this.lastOwnedProjectionOf(worktreeId)
     return found
       ? projectSessionTabs(
           found.key,
@@ -295,9 +300,7 @@ export class TerminalSurfaceIndex {
 
   /** What main's rows for the workspace are projected from (lastSessionTabsOf), as identities: equal inputs project equal rows. */
   rowInputsOf(worktreeId: string): unknown[] | null {
-    const found = this.current?.worktreeIds.has(worktreeId)
-      ? this.projectedWorkspaces.get(worktreeId)
-      : undefined
+    const found = this.lastOwnedProjectionOf(worktreeId)
     return found ? sessionRowInputs(found, this.deps.generatedTitlesEnabled()) : null
   }
 
