@@ -87,7 +87,13 @@ export function BotItemQuestionLines({
   if (waiting && several && steps && actions) {
     return (
       <div data-bot-item-question="waiting" className={spacing}>
-        <BotItemQuestionStep shape={shape} answered={answered} steps={steps} actions={actions} />
+        <BotItemQuestionStep
+          key={steps.askId}
+          shape={shape}
+          answered={answered}
+          steps={steps}
+          actions={actions}
+        />
       </div>
     )
   }

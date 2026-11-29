@@ -15,12 +15,13 @@ const replies: BotItemQuickReply[] = [
 
 function rowButton(container: HTMLElement, label: string): HTMLButtonElement {
   const button = [...container.querySelectorAll('button')].find(
-    (candidate) => candidate.textContent?.trim() === `${replies.findIndex((r) => r.label === label) + 1}${label}`
+    (candidate) =>
+      candidate.textContent?.trim() === `${replies.findIndex((r) => r.label === label) + 1}${label}`
   )
   if (!button) {
     throw new Error(`no row for ${label}`)
   }
-  return button as HTMLButtonElement
+  return button
 }
 
 it('checks several rows of a pick-several question before sending them as one answer', () => {

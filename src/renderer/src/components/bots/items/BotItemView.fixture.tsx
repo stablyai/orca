@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { botItemQuestionView } from '../../../../../shared/bots/bot-item-ask'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
@@ -276,58 +277,25 @@ const MULTI_ASK = {
   context: 'Drafts for the launch post are ready.',
   questions: [
     {
+      ...ASK.questions[0]!,
       prompt: 'Which drafts go out with the video tomorrow at 9 AM?',
-      options: [
-        { label: 'A: smoother day with your agents' },
-        { label: 'B: tiny friction' },
-        { label: 'C: juggling multiple agents' },
-        { label: 'None, redraft' }
-      ],
-      recommended: 0,
       multi: true
     }
   ]
 }
+const multiAskData = { text: MULTI_ASK.context, ask: MULTI_ASK }
 const multiAsking = makeTestBotItem(284, {
   title: 'Launch post: pick the drafts',
-  owner: { botId: fixtureCos.id, name: 'Launch helper' },
+  owner: asking.owner,
   status: 'needs_you',
-  question: {
-    eventId: 'e71',
-    text: 'readable copy',
-    gist: 'Drafts for the launch post are ready.',
-    decisions: [
-      {
-        question: MULTI_ASK.questions[0]!.prompt,
-        multi: true,
-        replies: MULTI_ASK.questions[0]!.options.map((option, index) => ({
-          label: option.label,
-          recommended: index === 0
-        }))
-      }
-    ]
-  }
+  question: botItemQuestionView('e51', multiAskData)
 })
 const multiAskingView = {
   ...askingView,
   item: multiAsking,
-  events: [
-    { id: 'e70', kind: 'made' as const, actor: asker, data: {}, at: Date.now() - 3 * 3_600_000 },
-    {
-      id: 'e71',
-      kind: 'commented' as const,
-      actor: asker,
-      data: { text: MULTI_ASK.context, ask: MULTI_ASK },
-      at: Date.now() - 20 * 60_000
-    },
-    {
-      id: 'e72',
-      kind: 'status' as const,
-      actor: asker,
-      data: { from: 'working', to: 'needs_you' },
-      at: Date.now() - 20 * 60_000
-    }
-  ]
+  events: askingView.events.map((event) =>
+    event.kind === 'commented' ? { ...event, data: multiAskData } : event
+  )
 }
 
 // A pick-several question: the first click checks a draft, and the item stays in Needs you for the rest.

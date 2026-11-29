@@ -163,14 +163,15 @@ export function botItemDecisionText(
   decision: BotItemDecision,
   words: string
 ): string {
-  return shape.decisions.length > 1
-    ? `${botItemQuestionLine(decision.question)} → ${words}`
-    : words
+  return shape.decisions.length > 1 ? `${botItemQuestionLine(decision.question)} → ${words}` : words
 }
 
 /** A pick-several question's checked labels, kept as the answer's text: the labels the agent offered,
  *  in its own order, joined by ", ", so a held answer reads back as checks however it was clicked. */
-export function botItemPicksText(replies: readonly BotItemQuickReply[], checked: ReadonlySet<string>): string {
+export function botItemPicksText(
+  replies: readonly BotItemQuickReply[],
+  checked: ReadonlySet<string>
+): string {
   return replies
     .filter((reply) => checked.has(reply.label))
     .map((reply) => reply.label)
@@ -183,34 +184,23 @@ export function botItemPickedLabels(
   replies: readonly BotItemQuickReply[],
   answer: string
 ): Set<string> | null {
-  // A label that is a prefix of another ("Retry" of "Retry, then skip") must not eat the longer one:
-  // take the first split that names every label, trying the longer label first.
-  const labels = replies
-    .map((reply) => reply.label)
-    .sort((left, right) => right.length - left.length)
-  const pick = (rest: string, picked: ReadonlySet<string>): Set<string> | null => {
-    if (!rest) {
-      return new Set(picked)
-    }
-    for (const label of labels) {
-      if (picked.has(label)) {
+  const words = answer.trim()
+  const picked = new Set<string>()
+  const match = (at: number): boolean => {
+    for (const { label } of replies) {
+      if (picked.has(label) || !words.startsWith(label, at)) {
         continue
       }
-      if (rest === label) {
-        const done = pick('', new Set([...picked, label]))
-        if (done) {
-          return done
-        }
-      } else if (rest.startsWith(`${label}, `)) {
-        const done = pick(rest.slice(label.length + 2), new Set([...picked, label]))
-        if (done) {
-          return done
-        }
+      const end = at + label.length
+      picked.add(label)
+      if (end === words.length || (words.startsWith(', ', end) && match(end + 2))) {
+        return true
       }
+      picked.delete(label)
     }
-    return null
+    return false
   }
-  return pick(answer.trim(), new Set())
+  return words && match(0) ? picked : null
 }
 
 // Each ask's heads, worked out once: matching runs per line, per option, per question.
@@ -285,7 +275,20 @@ export function botItemPickedReplies(
     const quick = decision.replies.filter((option) =>
       lines.some((line) => botItemIsQuickReplyText(shape, index, option, line))
     )
-    return quick.length > 0 || !decision.multi ? quick : multiPicks(shape, index, lines)
+    if (!decision.multi) {
+      return quick
+    }
+    if (quick.length > 0) {
+      // An exact label may also be several earlier options joined by the desktop or phone.
+      if (!quick.some((option) => option.label.includes(', '))) {
+        return quick
+      }
+      const labels = new Set(
+        quick.flatMap(({ label }) => [...(botItemPickedLabels(decision.replies, label) ?? [label])])
+      )
+      return decision.replies.filter((option) => labels.has(option.label))
+    }
+    return multiPicks(shape, index, lines)
   })
 }
 

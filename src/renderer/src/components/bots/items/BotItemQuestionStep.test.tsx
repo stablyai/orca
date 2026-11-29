@@ -1,87 +1,104 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render } from '@testing-library/react'
-import { useState } from 'react'
+import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
-import { botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
+import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
+import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
+import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
+import { botItemAskText, botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
 import {
   botItemHeldAnswer,
-  botItemHeldAnswerIsReply,
-  type BotItemHeldAnswer
+  writeBotItemHeldAnswers
 } from '../../../../../shared/bots/bot-item-held-answers'
+import { writeNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
+import { botItemHeldAnswersScope } from './bot-item-held-answers'
 import { BotItemQuestionStep } from './BotItemQuestionStep'
-import type { BotItemQuestionSteps, BotItemQuickReplyActions } from './use-bot-item-question-steps'
+import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 
 afterEach(cleanup)
 
-const several = botItemQuestionShape({
-  text: 'Pick workspaces',
-  ask: {
+const first = 'Which workspaces should I remove?'
+const second = 'Keep the backups?'
+const actions = { send: () => {}, edit: () => {}, restore: () => true, type: () => {} }
+
+function card(uid: string, held: (string | null)[], firstMulti = true) {
+  const ask = {
     questions: [
-      { prompt: 'Which workspaces should I remove?', options: [{ label: 'A' }, { label: 'B' }, { label: 'C' }], multi: true },
-      { prompt: 'Keep the backups?', options: [{ label: 'Yes' }, { label: 'No' }], multi: true }
+      {
+        prompt: first,
+        options: [{ label: 'A' }, { label: 'B' }, { label: 'C' }],
+        multi: firstMulti
+      },
+      { prompt: second, options: [{ label: 'Yes' }, { label: 'No' }], multi: true }
     ]
   }
-})
+  const asking: BotItemEvent = {
+    id: 'q1',
+    kind: 'commented',
+    actor: { kind: 'bot', botId: fixtureCos.id, chatId: 'chat-home' },
+    data: { text: botItemAskText(ask), ask },
+    at: 1
+  }
+  const shape = botItemQuestionShape(asking.data)
 
-/** The card over the real step component, with picks kept here and the write counted. */
-function card(
-  shape: typeof several,
-  picked: readonly (string | null)[]
-): {
-  container: HTMLElement
-  picks: () => readonly (BotItemHeldAnswer | null)[]
-  reopened: () => number | null
-} {
-  const written: { current: readonly (BotItemHeldAnswer | null)[] } = {
-    current: picked.map((pick) => (pick === null ? null : botItemHeldAnswer(pick)))
+  const item = makeTestBotItem(1, {
+    uid,
+    status: 'needs_you',
+    question: { eventId: asking.id, text: botItemAskText(ask) }
+  })
+  const scope = botItemHeldAnswersScope(fixtureCos, uid, asking.id)
+  const setHeld = (words: (string | null)[]) =>
+    writeNativeChatDraftCache(
+      scope,
+      writeBotItemHeldAnswers(
+        shape,
+        words.map((value) => (value === null ? null : botItemHeldAnswer(value)))
+      )
+    )
+  setHeld(held)
+  const posts: { text: string; skipped?: readonly number[] }[] = []
+  const batches: (string | null)[][] = []
+  function Card({ reply }: { reply?: BotItemEvent }) {
+    const state = useBotItemQuestionSteps(
+      fixtureCos,
+      item,
+      reply ? [asking, reply] : [asking],
+      (text, _paths, _id, _plain, _skills, skipped) => posts.push({ text, skipped }),
+      []
+    )
+    const steps = state.steps!
+    return (
+      <BotItemQuestionStep
+        shape={shape}
+        answered={reply ? ['B', null] : []}
+        steps={{
+          ...steps,
+          pickMany: (answers, partial) => {
+            batches.push(answers.map((answer) => answer?.words ?? null))
+            return steps.pickMany(answers, partial)
+          }
+        }}
+        actions={actions}
+      />
+    )
   }
-  const reopenedAt: { current: number | null } = { current: null }
-  function Card(): React.JSX.Element {
-    const [, redraw] = useState(0)
-    const [, force] = useState(0)
-    const lines = shape.decisions.map((_, index) => index)
-    const steps: BotItemQuestionSteps = {
-      askId: 'q1',
-      shape,
-      picks: written.current,
-      lines,
-      pick: (index, words) => {
-        if (!botItemHeldAnswerIsReply(written.current[index], words)) {
-          written.current = written.current.map((held, at) =>
-            at === index ? botItemHeldAnswer(words) : held
-          )
-        }
-        force((n) => n + 1)
-      },
-      pickMany: (answers) => {
-        written.current = written.current.map((held, at) => answers[at] ?? held)
-        force((n) => n + 1)
-        return 'held'
-      },
-      bind: () => {},
-      get reopened() {
-        return reopenedAt.current
-      },
-      reopen: (index) => {
-        reopenedAt.current = index
-        redraw((n) => n + 1)
-      },
-      send: () => 'empty',
-      sending: false
-    }
-    const actions: BotItemQuickReplyActions = {
-      send: () => {},
-      edit: () => {},
-      restore: () => true,
-      type: () => {}
-    }
-    return <BotItemQuestionStep shape={shape} answered={[]} steps={steps} actions={actions} />
-  }
-  const { container } = render(<Card />)
+  const view = render(<Card />)
   return {
-    container,
-    picks: () => written.current,
-    reopened: () => reopenedAt.current
+    container: view.container,
+    posts,
+    batches,
+    holdNewAnswer: () => act(() => setHeld(['B', null])),
+    postNewAnswer: () =>
+      view.rerender(
+        <Card
+          reply={{
+            id: 'new',
+            kind: 'commented',
+            actor: { kind: 'owner' },
+            at: 2,
+            data: { answers: asking.id, text: `${first} → B` }
+          }}
+        />
+      )
   }
 }
 
@@ -95,7 +112,7 @@ function row(container: HTMLElement, label: string, on: boolean): HTMLButtonElem
   if (!button) {
     throw new Error(`no ${on ? 'checked' : 'unchecked'} row for ${label}`)
   }
-  return button as HTMLButtonElement
+  return button
 }
 
 function sendButton(container: HTMLElement): HTMLButtonElement {
@@ -105,49 +122,92 @@ function sendButton(container: HTMLElement): HTMLButtonElement {
   if (!button) {
     throw new Error('no Send')
   }
-  return button as HTMLButtonElement
+  return button
 }
 
-it("reopens a held pick-several answer with its labels checked, not in Other…", () => {
-  const view = card(several, ['A, C', null])
-
-  const change = [...view.container.querySelectorAll('button')].find((candidate) =>
-    candidate.textContent?.includes('Change')
-  )
-  if (!change) {
-    throw new Error('no Change')
-  }
-  fireEvent.click(change)
-
+it('restores the labels of a held multi-pick into the checked rows', () => {
+  const view = card('restore', ['A, C', null])
+  fireEvent.click(within(view.container).getByRole('button', { name: /change/i }))
   expect(row(view.container, 'A', true)).toBeTruthy()
   expect(row(view.container, 'C', true)).toBeTruthy()
   expect(row(view.container, 'B', false)).toBeTruthy()
-  const other = view.container.querySelector<HTMLInputElement>('input')
-  expect(other?.value ?? '').toBe('')
+  expect(view.container.querySelector('input')?.value).toBe('')
 })
 
-it('posts a checked line with its Other… words once, and clears the check', () => {
-  const view = card(several, [null, 'Yes'])
+it('posts the checked line and its Other words exactly once', () => {
+  const view = card('post-once', [null, 'Yes'])
   fireEvent.click(row(view.container, 'A', false))
-  const other = view.container.querySelector<HTMLInputElement>('input')
-  fireEvent.change(other!, { target: { value: 'note' } })
+  fireEvent.change(view.container.querySelector('input')!, { target: { value: 'note' } })
   fireEvent.click(row(view.container, 'B', false))
   fireEvent.click(sendButton(view.container))
-
-  expect(view.picks()[0]?.words).toBe('A, B, note')
-  expect(view.picks()[1]?.words).toBe('Yes')
+  expect(view.batches).toEqual([['A, B, note', null]])
+  expect(view.posts.map(({ text }) => text)).toEqual([
+    `${first} → A, B, note
+${second} → Yes`
+  ])
 })
 
-it('does not let a stale check replace a newer answer on the same line', () => {
-  const view = card(several, ['B', 'Yes'])
-  // A check left on a line a comment already answered is not sent again.
+it('holds the checked line and its Other words together before changing another line', () => {
+  const view = card('switch', [null, 'Yes'])
+  fireEvent.click(row(view.container, 'A', false))
+  fireEvent.change(view.container.querySelector('input')!, { target: { value: 'note' } })
+  fireEvent.click(within(view.container).getByRole('button', { name: /change/i }))
+  expect(view.posts).toEqual([])
   fireEvent.click(sendButton(view.container))
-  expect(view.picks()[0]?.words).toBe('B')
+  expect(view.posts.map(({ text }) => text)).toEqual([
+    `${first} → A, note
+${second} → Yes`
+  ])
 })
 
-it('keeps Send for a set of checks that still waits on another line', () => {
-  const view = card(several, [null, null])
+it.each(['held', 'posted'])('sends the newer %s answer instead of a stale check', (source) => {
+  const view = card(`stale-${source}`, [null, null])
+  fireEvent.click(row(view.container, 'A', false))
+  if (source === 'held') {
+    view.holdNewAnswer()
+  } else {
+    view.postNewAnswer()
+    expect(sendButton(view.container).disabled).toBe(true)
+  }
+  fireEvent.click(row(view.container, 'Yes', false))
+  fireEvent.click(sendButton(view.container))
+  expect(view.batches).toEqual([[null, 'Yes']])
+  expect(view.posts.map(({ text }) => text)).toEqual([
+    source === 'held'
+      ? `${first} → B
+${second} → Yes`
+      : `${second} → Yes`
+  ])
+})
+
+it('leaves a reopened line unanswered after its last check is removed', () => {
+  const view = card('cleared', ['A', null])
+  fireEvent.click(within(view.container).getByRole('button', { name: /change/i }))
+  fireEvent.click(row(view.container, 'A', true))
+  expect(sendButton(view.container).disabled).toBe(true)
+  fireEvent.click(sendButton(view.container))
+  expect(view.posts).toEqual([])
+})
+
+it('keeps the selected answer when an ordinary single-choice line is reopened', () => {
+  const view = card('single-choice', ['A', null], false)
+  fireEvent.click(within(view.container).getByRole('button', { name: /change/i }))
+  expect(sendButton(view.container).disabled).toBe(false)
+  fireEvent.click(sendButton(view.container))
+  expect(view.posts).toEqual([{ text: `${first} → A`, skipped: [1] }])
+})
+
+it('posts only the other held answer when a reopened line was cleared', () => {
+  const view = card('cleared-with-other', ['A', 'Yes'])
+  fireEvent.click(within(view.container).getAllByRole('button', { name: /change/i })[0]!)
+  fireEvent.click(row(view.container, 'A', true))
+  fireEvent.click(sendButton(view.container))
+  expect(view.posts).toEqual([{ text: `${second} → Yes`, skipped: [0] }])
+})
+
+it('sends a checked partial answer once and skips the unanswered line', () => {
+  const view = card('partial', [null, null])
   fireEvent.click(row(view.container, 'A', false))
   fireEvent.click(sendButton(view.container))
-  expect(view.picks()[0]?.words).toBe('A')
+  expect(view.posts).toEqual([{ text: `${first} → A`, skipped: [1] }])
 })

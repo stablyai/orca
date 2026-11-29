@@ -696,7 +696,7 @@ it('posts a pick-several line’s checks in the agent’s order, not the recomme
   const row = (label: string): HTMLButtonElement =>
     [...rows.container.querySelectorAll('button')].find((candidate) =>
       candidate.textContent?.endsWith(label)
-    ) as HTMLButtonElement
+    )!
   fireEvent.click(row('C'))
   fireEvent.click(row('A'))
   fireEvent.keyDown(rows.container.querySelector('input')!, { key: 'Enter' })

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { botItemPickedLabels, botItemPicksText, botItemQuestionLine } from './bot-item-ask'
+import {
+  botItemPickedReplies,
+  botItemPickedLabels,
+  botItemPicksText,
+  botItemQuestionLine
+} from './bot-item-ask'
 
 const replies = [
   { label: 'A', recommended: false },
@@ -47,6 +52,24 @@ describe('botItemPickedLabels', () => {
     ])
   })
 
+  it('uses the offered order to resolve an ambiguous comma label in both readers', () => {
+    for (const labels of [
+      ['A', 'B', 'A, B'],
+      ['A, B', 'A', 'B']
+    ]) {
+      const options = labels.map((label) => ({ label, recommended: false }))
+      const expected = labels[0] === 'A' ? ['A', 'B'] : ['A, B']
+      const shape = {
+        body: '',
+        decisions: [{ question: 'Pick?', multi: true as const, replies: options }]
+      }
+      expect([...botItemPickedLabels(options, 'A, B')!]).toEqual(expected)
+      expect(botItemPickedReplies(shape, { text: 'A, B' })[0]?.map(({ label }) => label)).toEqual(
+        expected
+      )
+    }
+  })
+
   it('backs off a label that is another label’s prefix', () => {
     const odd = [
       { label: 'Retry', recommended: false },
@@ -60,5 +83,6 @@ describe('botItemPickedLabels', () => {
 
   it('is null once the answer carries words of its own', () => {
     expect(botItemPickedLabels(replies, 'A, also rename it')).toBeNull()
+    expect(botItemPickedLabels(replies, 'A, A')).toBeNull()
   })
 })

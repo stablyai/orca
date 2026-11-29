@@ -102,8 +102,6 @@ export function BotItemQuestionStep({
   const [drafts, setDrafts] = useState<Readonly<Record<number, string>>>({})
   // Per line, the rows a pick-several question has checked but not sent, so Send posts them too.
   const [checks, setChecks] = useState<Readonly<Record<number, ReadonlySet<string>>>>({})
-  // What waits for the words after this Send to show in the picks: one held, then Send again.
-  const [afterHold, setAfterHold] = useState(false)
   // A held answer to put back in the comment box once the words held before it show.
   const pendingRestore = useRef<{ index: number; pick: BotItemHeldAnswer } | null>(null)
   // A picked line reopened by Change (the steps keep it); its pick, or a new one, folds it again.
@@ -121,6 +119,12 @@ export function BotItemQuestionStep({
           ? (botItemPickedLabels(shape.decisions[shown]!.replies, picks[shown]?.words ?? '') ??
             EMPTY_CHECKS)
           : EMPTY_CHECKS))
+  const shownWords = [
+    shownMulti ? botItemPicksText(shape.decisions[shown]!.replies, shownChecked) : '',
+    draft
+  ]
+    .filter(Boolean)
+    .join(', ')
   useLayoutEffect(() => {
     if (!moveFocus.current) {
       return
@@ -143,18 +147,24 @@ export function BotItemQuestionStep({
     setDraft(index, '')
     moveFocus.current = true
   }
-  /** The shown line's Other… words, held as its answer before another line shows or Send posts, so
-   *  only the shown line ever has words not held. True when they were. `holdOnly` (Change): held,
-   *  never posted, though they fill the last open line, as the line changed waits for its new answer. */
-  const holdDraft = (holdOnly = false): boolean => {
-    if (shown === undefined || !draft) {
+  // Keep the complete visible answer before another held line opens, without auto-posting it.
+  const holdShown = (): boolean => {
+    if (shown === undefined) {
+      return false
+    }
+    if (!shownWords) {
+      if (shown === reopened && shownMulti && picks[shown]) {
+        steps.bind(shown)
+        return true
+      }
       return false
     }
     setDraft(shown, '')
-    if (botItemHeldAnswerIsReply(picks[shown], draft)) {
+    setChecks((previous) => ({ ...previous, [shown]: EMPTY_CHECKS }))
+    if (botItemHeldAnswerIsReply(picks[shown], shownWords)) {
       return false
     }
-    steps.pick(shown, draft, holdOnly)
+    steps.pick(shown, shownWords, true)
     return true
   }
   const change = (index: number, pick: BotItemHeldAnswer): void => {
@@ -170,14 +180,14 @@ export function BotItemQuestionStep({
     ) {
       // The shown Other… words are held first; the box takes the answer once that shows, as two
       // writes in one click would race.
-      if (holdDraft(true)) {
+      if (holdShown()) {
         pendingRestore.current = { index, pick }
       } else {
         ownWords(index, pick)
       }
       return
     }
-    holdDraft(true)
+    holdShown()
     // A pick-several answer that is nothing but the labels it picked: show them checked, and keep
     // the boxes empty, so Enter can't post every label twice. Any words of its own stay in Other….
     const labels = shape.decisions[index]!.multi
@@ -197,64 +207,18 @@ export function BotItemQuestionStep({
     steps.reopen(index)
     moveFocus.current = true
   }
-  // Send posts every check waiting on a line, in one write, before its words are held.
-  const sendChecks = (): 'posted' | 'held' | 'none' => {
-    const answers = shape.decisions.map((decision, index) => {
-      const picked = checks[index]
-      // A line a newer answer already took is not checked again: its old checks would replace it.
-      const open = steps.lines.includes(index)
-      if (!decision.multi || !picked?.size || !open) {
-        return null
-      }
-      const text = [botItemPicksText(decision.replies, picked), (drafts[index] ?? '').trim()]
-        .filter(Boolean)
-        .join(', ')
-      return botItemHeldAnswer(text)
-    })
-    if (!answers.some(Boolean)) {
-      return 'none'
-    }
-    setChecks((previous) => {
-      const next = { ...previous }
-      shape.decisions.forEach((_, index) => {
-        if (answers[index]) {
-          next[index] = EMPTY_CHECKS
-        }
-      })
-      return next
-    })
-    shape.decisions.forEach((_, index) => {
-      if (answers[index]) {
-        setDraft(index, '')
-      }
-    })
-    return steps.pickMany(answers)
-  }
   const send = (): void => {
-    const posted = sendChecks()
-    // A line with checks written its words with them: the shown line then holds nothing, or the
-    // words holdDraft would read again are the ones it posted.
-    if (posted === 'posted') {
-      return
-    }
-    if (posted === 'held') {
-      // Checks held on a line still waiting for its answer keep it open; the card names what is
-      // left, and the next Send posts them. Another line's draft holds now, as after a pick, but
-      // only when the shown line had no checks of its own to write.
-      if (shown === undefined || checks[shown]?.size) {
-        return
+    if (shown !== undefined && shownWords) {
+      const answers = shape.decisions.map((_, index) =>
+        index === shown ? botItemHeldAnswer(shownWords) : null
+      )
+      if (steps.pickMany(answers, true) !== 'none') {
+        setChecks((previous) => ({ ...previous, [shown]: EMPTY_CHECKS }))
+        setDraft(shown, '')
       }
-      if (holdDraft()) {
-        setAfterHold(true)
-      }
-      return
+    } else {
+      steps.send()
     }
-    if (holdDraft()) {
-      // Sent once the hold shows in the picks.
-      setAfterHold(true)
-      return
-    }
-    steps.send()
   }
   const ownWords = (index: number, words: BotItemHeldAnswer | string): void => {
     // Your words for this line, in the box: they take over its pick, and Enter answers it. A held
@@ -273,22 +237,20 @@ export function BotItemQuestionStep({
     pendingRestore.current = null
     if (restore) {
       ownWords(restore.index, restore.pick)
-    } else if (afterHold) {
-      setAfterHold(false)
-      steps.send()
     }
   })
   useEffect(() => {
-    if (afterHold || pendingRestore.current) {
+    if (pendingRestore.current) {
       runAfterHold()
     }
-  }, [afterHold, steps])
+  }, [steps])
   const total = shape.decisions.length
+  const hasHeld = (index: number): boolean =>
+    Boolean(picks[index]) && (index !== reopened || !shape.decisions[index]!.multi)
   const count = shape.decisions.filter(
-    (_, index) => picks[index] || answered[index] || checks[index]?.size
+    (_, index) => hasHeld(index) || answered[index] || (index === shown && shownWords)
   ).length
-  const picked = picks.filter(Boolean).length
-  const checked = Object.values(checks).some((labels) => labels.size > 0)
+  const canSend = Boolean(shownWords) || lines.some(hasHeld)
   return (
     <>
       {shape.decisions.map((decision, index) => {
@@ -332,9 +294,7 @@ export function BotItemQuestionStep({
             }
             onMultiPick={(words) => hold(shown, words)}
             checked={shownMulti ? shownChecked : undefined}
-            onCheckedChange={(next) =>
-              setChecks((previous) => ({ ...previous, [shown]: next }))
-            }
+            onCheckedChange={(next) => setChecks((previous) => ({ ...previous, [shown]: next }))}
             onOther={(words) => hold(shown, words)}
             onAnswerInBox={(words) => {
               steps.bind(shown)
@@ -356,13 +316,7 @@ export function BotItemQuestionStep({
           type="button"
           size="sm"
           className="shrink-0"
-          disabled={
-            !sending &&
-            picked === 0 &&
-            !draft &&
-            !checked &&
-            (steps.lines.length === 0 || !answered.some(Boolean))
-          }
+          disabled={sending || !canSend}
           aria-busy={sending || undefined}
           onClick={send}
         >

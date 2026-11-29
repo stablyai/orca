@@ -226,7 +226,7 @@ function multiLabels(shape: BotItemQuestionShape, index: number, line: NamedAnsw
   if (!decision?.multi) {
     return false
   }
-  return line.words.split(', ').every((label) =>
-    decision.replies.some((option) => option.label === label)
-  )
+  return line.words
+    .split(', ')
+    .every((label) => decision.replies.some((option) => option.label === label))
 }
