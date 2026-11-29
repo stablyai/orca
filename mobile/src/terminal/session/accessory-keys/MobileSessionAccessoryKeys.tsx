@@ -9,7 +9,7 @@ import {
   type StyleProp,
   type ViewStyle
 } from 'react-native'
-import { ClipboardPaste, Ellipsis } from 'lucide-react-native'
+import { ClipboardPaste, Delete, Ellipsis } from 'lucide-react-native'
 import { triggerMediumImpact } from '../../../platform/haptics/haptics'
 import { createTerminalLiveAccessoryInput } from '../../live-input/terminal-live-accessory-input'
 import { TERMINAL_ACCESSORY_REPEAT_DELAY_MS } from '../../key-input/terminal-accessory-repeat'
@@ -39,7 +39,6 @@ import { hasStickyModifier } from '../../key-input/terminal-sticky-modifiers'
 import { isAccessibilityClick, useTerminalKeyRowTouch } from './use-terminal-key-row-touch'
 import { usePhoneBarDeleteFit } from './phone-bar-delete-fit'
 import { useKeyboardButtonPresses } from './use-keyboard-button-presses'
-import { PhoneBarWordMeasures } from './PhoneBarWordMeasures'
 
 type PreparedPress = ReturnType<MobileSessionController['prepareAccessoryPress']>
 
@@ -54,7 +53,7 @@ const SENT_AT_KEYDOWN: PreparedPress = { tap: async () => false, hold: () => {} 
 
 /**
  * `row`: the scrolling key row above the live input on tablets, then ⋯ for the rest.
- * `phoneBar`: the installed app's fixed bar on a phone, ↑ ↓ Paste ⌫ Enter More, each a full-size
+ * `phoneBar`: the installed app's fixed bar on a phone, Paste ↑ ↓ ⌫ Enter More, each a full-size
  * target; ⌫ stays in ⋯ when the six don't fit.
  * `sheet`: the scrolling row inside ⋯ on the phone, without its own ⋯.
  */
@@ -218,19 +217,6 @@ export function MobileSessionAccessoryKeys({
         pressed && styles.keyPressed,
         off && styles.disabled
       ]
-    const pasteWord = t('session.terminalMoreKeys.paste', 'Paste')
-    const moreWord = t('session.sheets.more', 'More')
-    // A word that runs long in a language, or at a large text size, shrinks to fit its key.
-    const barLabel = (text: string) => (
-      <Text
-        style={styles.phoneBarLabel}
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.5}
-      >
-        {text}
-      </Text>
-    )
     const heldKey = (key: TerminalAccessoryKey) => (
       <Pressable
         key={key.id}
@@ -239,7 +225,12 @@ export function MobileSessionAccessoryKeys({
         // A button on the page too, so Space presses it and assistive tech names it one.
         accessibilityRole="button"
       >
-        <Text style={styles.keyText}>{key.label}</Text>
+        {/* ⌫ in 13 pt type is a speck on a phone; the key's label already names it Backspace. */}
+        {key === BACKSPACE_KEY ? (
+          <Delete size={21} color={colors.textPrimary} strokeWidth={2} />
+        ) : (
+          <Text style={styles.keyText}>{key.label}</Text>
+        )}
       </Pressable>
     )
     return (
@@ -249,14 +240,20 @@ export function MobileSessionAccessoryKeys({
         onLayout={deleteFit.onBarLayout}
         {...touch.rowTouchHandlers}
       >
-        <PhoneBarWordMeasures
-          words={{ paste: pasteWord, enter: ENTER_KEY.label, more: moreWord }}
-          onWordLayout={deleteFit.onWordLayout}
-        />
-        {PHONE_BAR_ARROWS.map(heldKey)}
+        {/* Enter at its full width, unseen and unread, to tell whether ⌫ fits beside it. */}
+        <Text
+          style={[styles.phoneBarLabel, styles.phoneBarMeasure]}
+          numberOfLines={1}
+          onLayout={deleteFit.onEnterLayout}
+          aria-hidden
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          {ENTER_KEY.label}
+        </Text>
         {/* The slot stays with nothing to paste; the clipboard's has-content check dims it, never a read. */}
         <Pressable
-          style={barKeyStyle(styles.phoneBarWord, !canSend || !canPaste)}
+          style={barKeyStyle(undefined, !canSend || !canPaste)}
           disabled={!canSend || !canPaste}
           onPressIn={() => touch.arm('paste')}
           onPress={(event) => touch.fire('paste', event, () => void handlePaste())}
@@ -264,18 +261,28 @@ export function MobileSessionAccessoryKeys({
           accessibilityLabel={t('session.accessoryKeys.pasteFromClipboard', 'Paste from clipboard')}
           accessibilityState={{ disabled: !canSend || !canPaste }}
         >
-          {barLabel(pasteWord)}
+          <ClipboardPaste size={20} color={colors.textPrimary} strokeWidth={2} />
         </Pressable>
+        {PHONE_BAR_ARROWS.map(heldKey)}
         {showDelete ? heldKey(BACKSPACE_KEY) : null}
         <Pressable style={barKeyStyle(styles.phoneBarWord)} {...builtInPressProps(ENTER_KEY)}>
-          {barLabel(ENTER_KEY.label)}
+          {/* At a large text size, the word shrinks to fit its key. */}
+          <Text
+            style={styles.phoneBarLabel}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.5}
+          >
+            {ENTER_KEY.label}
+          </Text>
         </Pressable>
-        {/* A Ctrl or Alt held from the sheet outlines More until the next key uses it. */}
+        {/* More keeps a faint outline to stand apart; a Ctrl or Alt held from the sheet makes it
+            solid until the next key uses it. */}
         <Pressable
           style={barKeyStyle(
             [
-              styles.phoneBarWord,
               styles.keyLatch,
+              styles.phoneBarMore,
               hasStickyModifier(dockKeys.modifiers) && styles.keyLatched
             ],
             false
@@ -284,7 +291,7 @@ export function MobileSessionAccessoryKeys({
           accessibilityRole="button"
           accessibilityLabel={t('session.accessoryKeys.moreKeys', 'More keys and actions')}
         >
-          {barLabel(moreWord)}
+          <Ellipsis size={20} color={colors.textPrimary} strokeWidth={2.2} />
         </Pressable>
       </View>
     )

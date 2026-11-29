@@ -10,8 +10,6 @@ export const PHONE_BAR_KEY_SIZE = 48
 export const PHONE_BAR_KEY_PADDING = spacing.sm
 export const PHONE_BAR_PADDING = spacing.sm
 export const PHONE_BAR_GAP = KEY_GAP
-/** The latch outline's width, which More carries so arming a latch doesn't widen it. */
-export const PHONE_BAR_LATCH_BORDER = 1
 // One key holds all four arrows, so they fit on screen next to Esc, Tab, Ctrl and Alt.
 const ARROW_SEGMENT_WIDTH = 28
 const KEY_RADIUS = radii.control
@@ -86,11 +84,15 @@ export const terminalDockStylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: PHONE_BAR_KEY_PADDING,
     flexGrow: 1
   },
-  // Paste, Enter and More give way down to a full-size key when even five keys run out of room.
+  // Enter's word gives way down to a full-size key when even five keys run out of room.
   phoneBarWord: {
     flexShrink: 1
   },
-  // The words' hidden copies, laid out at full width so the bar can tell whether ⌫ fits.
+  // The menu key's faint outline, the composer's border, sets it apart from the keys it opens.
+  phoneBarMore: {
+    borderColor: colors.composerBorder
+  },
+  // Enter's hidden copy, laid out at full width so the bar can tell whether ⌫ fits.
   phoneBarMeasure: {
     position: 'absolute',
     left: 0,
@@ -153,7 +155,7 @@ export const terminalDockStylesSheet = themedStyleSheet((colors) => ({
   // A Shift, Ctrl or Alt latch armed for the next key, and one locked on (the Duo rail's look).
   // A border on every latch, so arming one doesn't widen it.
   keyLatch: {
-    borderWidth: PHONE_BAR_LATCH_BORDER,
+    borderWidth: 1,
     borderColor: 'transparent'
   },
   keyLatched: {

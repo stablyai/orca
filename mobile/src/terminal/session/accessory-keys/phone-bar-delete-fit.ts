@@ -4,36 +4,24 @@ import {
   PHONE_BAR_GAP,
   PHONE_BAR_KEY_PADDING,
   PHONE_BAR_KEY_SIZE,
-  PHONE_BAR_LATCH_BORDER,
   PHONE_BAR_PADDING
 } from './terminal-dock-styles'
 
-export type PhoneBarWord = 'paste' | 'enter' | 'more'
-export type PhoneBarWordWidths = Readonly<Record<PhoneBarWord, number>>
-
-const wordKeyWidth = (textWidth: number, border = 0) =>
-  Math.max(PHONE_BAR_KEY_SIZE, textWidth + 2 * (PHONE_BAR_KEY_PADDING + border))
-
 /**
- * Whether ↑ ↓ ⌫ Paste Enter More all fit the bar as full-size keys, each word at its full width.
- * Words are measured, not assumed: the page build can't shrink a label to fit (it cuts it short with
- * an ellipsis), so a long language or a large text size has to leave ⌫ in ⋯ instead.
+ * Whether Paste ↑ ↓ ⌫ Enter More all fit the bar as full-size keys. Every key but Enter is an icon
+ * or arrow at 48 pt; Enter's word is measured, not assumed, since the page build can't shrink a label
+ * to fit (it cuts it short with an ellipsis), so a large text size has to leave ⌫ in ⋯ instead.
  */
-export function phoneBarFitsDelete(barWidth: number, words: PhoneBarWordWidths): boolean {
-  const needed =
-    2 * PHONE_BAR_PADDING +
-    5 * PHONE_BAR_GAP +
-    3 * PHONE_BAR_KEY_SIZE +
-    wordKeyWidth(words.paste) +
-    wordKeyWidth(words.enter) +
-    wordKeyWidth(words.more, PHONE_BAR_LATCH_BORDER)
+export function phoneBarFitsDelete(barWidth: number, enterTextWidth: number): boolean {
+  const enterKeyWidth = Math.max(PHONE_BAR_KEY_SIZE, enterTextWidth + 2 * PHONE_BAR_KEY_PADDING)
+  const needed = 2 * PHONE_BAR_PADDING + 5 * PHONE_BAR_GAP + 5 * PHONE_BAR_KEY_SIZE + enterKeyWidth
   return barWidth >= needed
 }
 
 /**
- * ⌫ joins the phone bar while it fits and lives in ⋯ otherwise. The words are measured from hidden
- * copies that nothing on the bar changes, and the bar spans the dock, so neither measurement depends
- * on the answer: it settles on the first layout and changes only when the width, text or language do.
+ * ⌫ joins the phone bar while it fits and lives in ⋯ otherwise. Enter's word is measured from a
+ * hidden copy that nothing on the bar changes, and the bar spans the dock, so neither measurement
+ * depends on the answer: it settles on the first layout and changes only when the width or text do.
  */
 export function usePhoneBarDeleteFit(
   cancelAccessoryRepeat: () => void,
@@ -41,8 +29,8 @@ export function usePhoneBarDeleteFit(
 ) {
   // Unmeasured, ⌫ shows: most phones fit it, so they never see the bar change on mount.
   const [barWidth, setBarWidth] = useState<number | null>(null)
-  const [words, setWords] = useState<PhoneBarWordWidths>({ paste: 0, enter: 0, more: 0 })
-  const showDelete = barWidth === null || phoneBarFitsDelete(barWidth, words)
+  const [enterTextWidth, setEnterTextWidth] = useState(0)
+  const showDelete = barWidth === null || phoneBarFitsDelete(barWidth, enterTextWidth)
   // ⌫ leaving the bar mid-hold (a turn or a text size change) never gets its release.
   useEffect(() => {
     if (!showDelete) {
@@ -53,9 +41,6 @@ export function usePhoneBarDeleteFit(
   return {
     showDelete,
     onBarLayout: (event: LayoutChangeEvent) => setBarWidth(event.nativeEvent.layout.width),
-    onWordLayout: (word: PhoneBarWord) => (event: LayoutChangeEvent) => {
-      const width = event.nativeEvent.layout.width
-      setWords((current) => (current[word] === width ? current : { ...current, [word]: width }))
-    }
+    onEnterLayout: (event: LayoutChangeEvent) => setEnterTextWidth(event.nativeEvent.layout.width)
   }
 }

@@ -14,7 +14,11 @@ vi.mock('../../../i18n/use-mobile-translation', () => ({
   useMobileTranslation: () => (_key: string, fallback: string) => fallback
 }))
 // The tablet row's Paste and ⋯ icons draw with SVG, which has nothing to do with these keys.
-vi.mock('lucide-react-native', () => ({ ClipboardPaste: () => null, Ellipsis: () => null }))
+vi.mock('lucide-react-native', () => ({
+  ClipboardPaste: () => null,
+  Delete: () => null,
+  Ellipsis: () => null
+}))
 // Agent icons load images; Smart Rail stays off here.
 vi.mock('./MobileSessionSmartKeys', () => ({ MobileSessionSmartKeys: () => null }))
 
@@ -225,10 +229,10 @@ it('sends a keyboard-pressed ⌫ once', () => {
   expect(sent).toEqual(['\x7f'])
 })
 
-it('hides the measuring copies of the bar words from assistive tech', () => {
+it('hides the measuring copy of Enter from assistive tech', () => {
   renderBar()
   const hidden = [...(container?.querySelectorAll('[aria-hidden="true"]') ?? [])]
-  expect(hidden.map((node) => node.textContent)).toEqual(['Paste', 'Enter', 'More'])
+  expect(hidden.map((node) => node.textContent)).toEqual(['Enter'])
 })
 
 it('sends the toolbar Enter once from the keyboard', () => {
@@ -248,9 +252,9 @@ it('sends an assistive-tech activation of an arrow once', () => {
 it('keeps every bar key named for assistive tech', () => {
   renderBar()
   for (const label of [
+    'Paste from clipboard',
     'Arrow Up',
     'Arrow Down',
-    'Paste from clipboard',
     'Backspace',
     'Enter',
     'More keys and actions'

@@ -124,12 +124,12 @@ function tap(node: ReactTestInstance) {
   })
 }
 
-it('puts only ↑ ↓ Paste ⌫ Enter More on the phone bar, as full-size keys with no hit slop', () => {
+it('puts only Paste ↑ ↓ ⌫ Enter More on the phone bar, as full-size keys with no hit slop', () => {
   const root = render(fakeController().controller, 'phoneBar')
   expect(labels(root)).toEqual([
+    'Paste from clipboard',
     'Arrow Up',
     'Arrow Down',
-    'Paste from clipboard',
     'Backspace',
     'Enter',
     'More keys and actions'
@@ -141,12 +141,18 @@ it('puts only ↑ ↓ Paste ⌫ Enter More on the phone bar, as full-size keys w
   expect(root.findAll((node) => isHost(node, 'ScrollView'))).toHaveLength(0)
 })
 
-it('names Paste, Enter and More in words, and exposes the held keys as buttons', () => {
+it('words only Enter, draws Paste, ⌫ and More as icons, and makes every key a button', () => {
   const root = render(fakeController().controller, 'phoneBar')
-  const words = pressables(root).map((node) =>
-    node.findAll((child) => isHost(child, 'Text')).map((text) => text.props.children)
+  const faces = pressables(root).map((node) =>
+    node
+      .findAll(
+        (child) =>
+          isHost(child, 'Text') ||
+          ['ClipboardPaste', 'Delete', 'Ellipsis'].includes(String(child.type))
+      )
+      .map((face) => (isHost(face, 'Text') ? face.props.children : String(face.type)))
   )
-  expect(words).toEqual([['↑'], ['↓'], ['Paste'], ['⌫'], ['Enter'], ['More']])
+  expect(faces).toEqual([['ClipboardPaste'], ['↑'], ['↓'], ['Delete'], ['Enter'], ['Ellipsis']])
   expect(pressables(root).map((node) => node.props.accessibilityRole)).toEqual([
     'button',
     'button',
@@ -155,6 +161,30 @@ it('names Paste, Enter and More in words, and exposes the held keys as buttons',
     'button',
     'button'
   ])
+})
+
+it.each([
+  ['Paste from clipboard', 'ClipboardPaste', 20],
+  ['Backspace', 'Delete', 21],
+  ['More keys and actions', 'Ellipsis', 20]
+])('draws %s as a %s icon at a readable size, named only by its key', (label, icon, size) => {
+  const root = render(fakeController().controller, 'phoneBar')
+  const key = byLabel(root, label)
+  const face = key.find((node) => isHost(node, icon))
+  expect(face.props.size).toBe(size)
+  // The arrows' foreground, the theme's primary text.
+  const arrowText = byLabel(root, 'Arrow Up').find((node) => isHost(node, 'Text'))
+  expect(face.props.color).toBe(arrowText.props.style.color)
+  expect(face.props.accessibilityLabel).toBeUndefined()
+  expect(key.props.accessibilityLabel).toBe(label)
+})
+
+it('gives More a faint outline when no Ctrl or Alt is held', () => {
+  const idle = styleOf(
+    byLabel(render(fakeController().controller, 'phoneBar'), 'More keys and actions')
+  )
+  const outline = idle.findLast((style: object | false) => style && 'borderColor' in style)
+  expect(outline.borderColor).not.toBe('transparent')
 })
 
 it('shows the press on every bar key', () => {
@@ -167,10 +197,14 @@ it('shows the press on every bar key', () => {
 
 it('draws Enter like its neighbours, with no fill or width of its own', () => {
   const root = render(fakeController().controller, 'phoneBar')
-  expect(styleOf(byLabel(root, 'Enter'))).toEqual(styleOf(byLabel(root, 'Paste from clipboard')))
+  const fills = (label: string) =>
+    styleOf(byLabel(root, label)).filter(
+      (style: object | false) => style && ('backgroundColor' in style || 'flexGrow' in style)
+    )
+  expect(fills('Enter')).toEqual(fills('Arrow Up'))
   const enterText = byLabel(root, 'Enter').find((node) => isHost(node, 'Text'))
-  const pasteText = byLabel(root, 'Paste from clipboard').find((node) => isHost(node, 'Text'))
-  expect(enterText.props.style).toEqual(pasteText.props.style)
+  const arrowText = byLabel(root, 'Arrow Up').find((node) => isHost(node, 'Text'))
+  expect(enterText.props.style.color).toBe(arrowText.props.style.color)
 })
 
 it('sends ⌫ through the key row path and repeats it while held', () => {
@@ -215,7 +249,7 @@ it('keeps the Paste slot, disabled, when the clipboard reports nothing to paste'
   const paste = byLabel(root, 'Paste from clipboard')
   expect(paste.props.disabled).toBe(true)
   expect(paste.props.accessibilityState).toEqual({ disabled: true })
-  expect(labels(root)[2]).toBe('Paste from clipboard')
+  expect(labels(root)[0]).toBe('Paste from clipboard')
 })
 
 const layoutEvent = (width: number) => ({
@@ -223,15 +257,13 @@ const layoutEvent = (width: number) => ({
 })
 const bar = (root: ReactTestInstance) =>
   root.find((node) => isHost(node, 'View') && typeof node.props.onLayout === 'function')
-const measuredWords = (root: ReactTestInstance) =>
-  root.findAll((node) => isHost(node, 'Text') && node.props['aria-hidden'] === true)
+const measuredEnter = (root: ReactTestInstance) =>
+  root.find((node) => isHost(node, 'Text') && node.props['aria-hidden'] === true)
 
-// English words at 14 pt: Paste and Enter about 38 pt wide, More about 37.
-function layOut(root: ReactTestInstance, barWidth: number, wordWidths = [38, 38, 37]) {
+// Enter at 14 pt is about 38 pt wide.
+function layOut(root: ReactTestInstance, barWidth: number, enterWidth = 38) {
   act(() => {
-    measuredWords(root).forEach((node, index) =>
-      node.props.onLayout(layoutEvent(wordWidths[index]))
-    )
+    measuredEnter(root).props.onLayout(layoutEvent(enterWidth))
     bar(root).props.onLayout(layoutEvent(barWidth))
   })
 }
@@ -239,9 +271,16 @@ function layOut(root: ReactTestInstance, barWidth: number, wordWidths = [38, 38,
 it('moves ⌫ to ⋯ on a bar too narrow for six full-size keys, and back when it widens', () => {
   const { controller } = fakeController()
   const root = render(controller, 'phoneBar')
-  layOut(root, 320)
-  expect(labels(root)).not.toContain('Backspace')
-  layOut(root, 375)
+  // Six keys need 16 + 5 × 8 + 5 × 48 + Enter's 54 = 350 pt.
+  layOut(root, 349)
+  expect(labels(root)).toEqual([
+    'Paste from clipboard',
+    'Arrow Up',
+    'Arrow Down',
+    'Enter',
+    'More keys and actions'
+  ])
+  layOut(root, 350)
   expect(labels(root)[3]).toBe('Backspace')
   layOut(root, 320)
   expect(labels(root)).not.toContain('Backspace')
@@ -268,12 +307,12 @@ it('ends only a keyboard hold of ⌫ that leaves the bar, so an assistive click 
   expect(sent).toEqual(['\x7f'])
 })
 
-it('keeps ⌫ in ⋯ when long words would be cut short beside it', () => {
+it('keeps ⌫ in ⋯ when a large text size would cut Enter short beside it', () => {
   const root = render(fakeController().controller, 'phoneBar')
-  // Turkish Yapıştır and Daha fazla.
-  layOut(root, 375, [62, 38, 74])
+  // Enter at twice the text size.
+  layOut(root, 375, 76)
   expect(labels(root)).not.toContain('Backspace')
-  layOut(root, 430, [62, 38, 74])
+  layOut(root, 430, 76)
   expect(labels(root)).toContain('Backspace')
 })
 
@@ -281,7 +320,8 @@ it('settles on the first layout: the answer never feeds back into what it measur
   const root = render(fakeController().controller, 'phoneBar')
   const measured = () => [
     bar(root).props.style,
-    ...measuredWords(root).map((node) => [node.props.style, node.props.children])
+    measuredEnter(root).props.style,
+    measuredEnter(root).props.children
   ]
   const before = measured()
   layOut(root, 320)
