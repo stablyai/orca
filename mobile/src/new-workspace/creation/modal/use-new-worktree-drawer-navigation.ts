@@ -57,7 +57,6 @@ export function useNewWorktreeDrawerNavigation(modalVisible: boolean): {
       drawerTransitionTimerRef.current = null
     }
     setDrawerView('form')
-    setLeaving('form')
   }, [modalVisible])
 
   useEffect(() => {
