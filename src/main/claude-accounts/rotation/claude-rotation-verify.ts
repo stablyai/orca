@@ -21,7 +21,8 @@ export type RotationVerifyOutcome =
  * and so they do past the give-up time while the server cannot name a login either folder holds.
  * The one exception: past the give-up time, a backup that is already gone ends the journal with
  * the folders settled and the account details as they are, since nothing is left to place them
- * from. That returns 'details_missing' instead of 'ok' or 'reverted', so the user can be told.
+ * from. That returns 'details_missing' instead of 'ok' or 'reverted', so the user can be told,
+ * as it does when a folder was removed and the other one's backup was gone.
  */
 export async function verifySwap(
   deps: RotationSwapDeps,
@@ -52,7 +53,7 @@ export async function verifySwap(
   const gaveUp = age > ROTATION_TIMING.verifyGiveUpMs
 
   const gone = await endSwapWithFolderGone(journal, deps)
-  if (gone === 'folder_gone') {
+  if (gone === 'folder_gone' || gone === 'details_missing') {
     return logged(gone)
   }
   if (gone) {

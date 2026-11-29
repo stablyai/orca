@@ -177,9 +177,11 @@ export class ClaudeAccountRotationService {
     }
     // A swap in flight is finished or checked even after the feature is turned off.
     if (await this.files.journalExists()) {
-      // Recovery reports a folder left with no login or a third account once, as the check does.
-      if ((await recoverInterruptedSwap(this.deps)) === 'needs_repair') {
-        this.options.notify(rotationNotice({ type: 'needs_repair' }))
+      // Recovery reports a folder left with no login or a third account once, as the check does,
+      // and a removed folder whose survivor's backup was gone.
+      const recovered = await recoverInterruptedSwap(this.deps)
+      if (recovered === 'needs_repair' || recovered === 'details_missing') {
+        this.options.notify(rotationNotice({ type: recovered }))
       }
       const verified = await verifySwap(this.deps)
       if (verified) {

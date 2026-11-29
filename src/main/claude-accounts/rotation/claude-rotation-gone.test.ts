@@ -188,3 +188,34 @@ it('asks for a check once a surviving folder login stays unnamed past the give-u
   expect((await verifySwap(deps, true))?.outcome).toBe('waiting')
   expect(keychain.slots.get(backupsOf(files).a)?.claudeAiOauth).toEqual(login('a'))
 })
+
+it('reports a removed folder whose surviving folder needed a backup that was gone', async () => {
+  // A session gave a its own login back, but its details still name b, and the backup is gone.
+  const back = setup(['a', 'b'])
+  back.deps.records = records(false)
+  const a = folder(back.folders, 'a')
+  expect((await swapFolderLogins(a, folder(back.folders, 'b'), request, back.deps)).ok).toBe(true)
+  back.keychain.slots.set('svc-a', slotOf('a'))
+  back.keychain.slots.delete(backupsOf(back.files).a)
+  removeB(back)
+  expect((await verifySwap(back.deps, true))?.outcome).toBe('details_missing')
+  expect(details(a.stateFile)?.emailAddress).toBe('b@example.test')
+  expect(await back.files.loadJournal()).toBeNull()
+
+  // a still holds b's login, and the only copy of its own went with the backup.
+  const cut = await cutAfterFirstWrite()
+  cut.keychain.slots.delete(backupsOf(cut.files).a)
+  removeB(cut)
+  expect(await recoverInterruptedSwap(cut.deps)).toBe('details_missing')
+  expect(cut.keychain.slots.get('svc-a')?.claudeAiOauth).toEqual(login('b'))
+  expect(await cut.files.loadJournal()).toBeNull()
+
+  // Details placed with the records match the login a was given, so nothing is reported.
+  const moved = setup(['a', 'b'])
+  moved.deps.records = records(true)
+  const b = folder(moved.folders, 'b')
+  expect((await swapFolderLogins(folder(moved.folders, 'a'), b, request, moved.deps)).ok).toBe(true)
+  moved.keychain.slots.delete(backupsOf(moved.files).b)
+  removeB(moved)
+  expect((await verifySwap(moved.deps, true))?.outcome).toBe('folder_gone')
+})

@@ -82,7 +82,7 @@ export function rotationNotice(input: RotationNoticeInput): RotationNotice {
       title,
       body: translateMain(
         'accounts.claude.rotation.notice.detailsMissing',
-        "The last switch finished, but its login backups were gone, so an account may show another account's email until it is signed in again."
+        "The last switch ended, but a login backup it needed was gone, so until it is signed in again, an account may use another account's login or show another account's email."
       )
     }
   }

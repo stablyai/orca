@@ -25900,7 +25900,7 @@
           "switchedSoonerReset": "Claude moved from {{from}} to {{to}}, whose weekly limit resets sooner.",
           "noCandidate": "Reached {{limits}}, but no other account is free to switch to. Close sessions on another account or wait for a reset.",
           "reverted": "A running Claude session kept the old login, so the last switch was undone.",
-          "detailsMissing": "The last switch finished, but its login backups were gone, so an account may show another account's email until it is signed in again.",
+          "detailsMissing": "The last switch ended, but a login backup it needed was gone, so until it is signed in again, an account may use another account's login or show another account's email.",
           "needsRepair": "After a switch, Orca could not match the logins in the two folders to the two accounts, one each. Orca keeps the login backups it has and pauses switching until the two folders are signed in to the two accounts again."
         }
       }

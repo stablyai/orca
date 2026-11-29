@@ -9,7 +9,7 @@ import type { RotationFolder } from './claude-rotation-login-meta'
 import { ROTATION_TIMING } from './claude-rotation-policy'
 import { ClaudeAccountRotationService } from './claude-rotation-service'
 import { swapFolderLogins } from './claude-rotation-swap'
-import { fakeKeychain } from './claude-rotation-swap.test-fixtures'
+import { backupsOf, fakeKeychain } from './claude-rotation-swap.test-fixtures'
 
 // Every check runs on an in-memory keychain; touching the real one fails the test.
 vi.mock('../../macos-keychain/generic-password', async (importOriginal) => {
@@ -42,6 +42,7 @@ function login(id: Id): Record<string, unknown> {
 
 /** A swap cut off at its second write, as a quit would leave it, seen by the service a minute on. */
 async function cutOffSwap(): Promise<{
+  root: string
   service: ClaudeAccountRotationService
   slots: Map<string, ClaudeKeychainSlot>
   notify: ReturnType<typeof vi.fn>
@@ -113,7 +114,7 @@ async function cutOffSwap(): Promise<{
   const [a, b] = folders
   expect((await swapFolderLogins(a, b, request, swapDeps)).ok).toBe(false)
   expect((await service.files.loadJournal())?.step).toBe('a_written')
-  return { service, slots, notify, rateLimits }
+  return { root, service, slots, notify, rateLimits }
 }
 
 it('refreshes usage after it finishes a cut-off swap and the check confirms it', async () => {
@@ -137,4 +138,16 @@ it('tells the user once and pauses when a cut-off swap left a folder with a thir
   expect(status.pendingSwitch).toBe(true)
   expect(status.switchNeedsRepair).toBe(true)
   expect(await service.files.loadJournal()).not.toBeNull()
+})
+
+it("tells the user when a folder was removed and the other one's backup was gone", async () => {
+  const { root, service, slots, notify } = await cutOffSwap()
+  // a holds b's login, and its own was only in the backup.
+  slots.delete(backupsOf(service.files).a)
+  slots.delete('svc-b')
+  rmSync(join(root, 'b'), { recursive: true, force: true })
+  await service.runCycle()
+  expect(await service.files.loadJournal()).toBeNull()
+  expect(notify).toHaveBeenCalledTimes(1)
+  expect(notify.mock.calls[0][0].body).toContain('a login backup it needed was gone')
 })
