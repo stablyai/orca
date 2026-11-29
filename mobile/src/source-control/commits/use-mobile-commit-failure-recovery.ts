@@ -95,6 +95,7 @@ export function useMobileCommitFailureRecovery({
     }
     if (!client || connState !== 'connected') {
       setLaunchError(translate('common.waitingForHost', 'Waiting for host…'))
+      setHostUpdate(false)
       triggerError()
       return false
     }
