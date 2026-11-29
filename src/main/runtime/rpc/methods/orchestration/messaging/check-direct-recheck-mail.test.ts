@@ -52,6 +52,7 @@ it('leaves re-check mail out of an unread read, and keeps it in history', async 
     workspaceId: 'w'
   } as OrchestrationSessionCaller
   const read = (params: { peek?: boolean; all?: boolean }) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a direct read answers with its messages.
     checkDirectMailbox({
       params,
       runtime,

@@ -20,7 +20,7 @@ import {
   BotItemAskRechecks,
   type BotItemAskRecheckDeps
 } from './bot-item-ask-recheck'
-import type { BotItemsRemote } from './bot-items-ops'
+import { isBotItemsOp, type BotItemsRemote } from './bot-items-ops'
 import { eventViewOf } from './bot-items-rows'
 import { BotItemsStore } from './bot-items-store'
 import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
@@ -58,7 +58,7 @@ function remoteOf(store: BotItemsStore): BotItemsRemote {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every op answers as the store's own method.
   return new Proxy(store, {
     get: (target, op) => {
-      const value: unknown = Reflect.get(target, op)
+      const value: unknown = typeof op === 'string' && isBotItemsOp(op) ? target[op] : undefined
       return typeof value === 'function'
         ? (...args: unknown[]) => Promise.resolve().then(() => value.apply(target, args))
         : value
@@ -70,7 +70,7 @@ function remoteOf(store: BotItemsStore): BotItemsRemote {
 function faulty(remote: BotItemsRemote, failing: ReadonlySet<string>): BotItemsRemote {
   return new Proxy(remote, {
     get: (target, op) => {
-      const value: unknown = Reflect.get(target, op)
+      const value: unknown = typeof op === 'string' && isBotItemsOp(op) ? target[op] : undefined
       return op === 'askRecheckFacts' && typeof value === 'function'
         ? (uid: string, ...rest: unknown[]) =>
             failing.has(uid)
@@ -91,11 +91,11 @@ function rig() {
     db: new OrchestrationDb(mailPath),
     bots: [botOf(BOT_ID, HOME), botOf(OTHER_BOT_ID, OTHER_HOME)],
     held: new Set<string>(),
-    homeAsked: [] as string[],
+    homeAsked: new Array<string>(),
     hostStarts: 0,
-    arrived: [] as { to: string; at: number }[],
-    withdrawn: [] as string[],
-    redriven: [] as string[],
+    arrived: new Array<{ to: string; at: number }>(),
+    withdrawn: new Array<string>(),
+    redriven: new Array<string>(),
     enabled: true,
     dbUp: true,
     /** Item uids whose re-check read fails, as a transient worker error would. */
@@ -266,6 +266,7 @@ it('replays the incident: one wake at 1 h to Home Chat, the bot re-probes and wi
   expect(pairing.questions.get(botItemEventId(askId))?.ended).toBe('withdrawn')
 })
 
+// Ticks every minute of a simulated day against real SQLite files, which is slow on loaded runners.
 it('leaves an ask whose premise still holds: one wake ever, nothing on the item', async () => {
   const r = rig()
   const uid = r.item()
@@ -616,6 +617,7 @@ it('never counts a dropped wake as taken, even after a crash between the drop an
   })
 })
 
+// Thirty items and two simulated hours of minute ticks against real SQLite files.
 it('bounds a pass: at most 20 cold histories paired, the rest reached on later passes', async () => {
   const r = rig()
   const asks: { uid: string; askId: number }[] = []
@@ -693,6 +695,7 @@ it('holds re-check mail until the start check, then carries live and ends stale 
   expect(r.owed(answered, answeredAsk)).toBe('stale')
 })
 
+// A hundred-item backlog swept minute by minute against real SQLite files.
 it('sweeps a backlog at three wakes per ten minutes, skipping held chats and Stale asks', async () => {
   const r = rig()
   const start = T0 + 10 * DAY

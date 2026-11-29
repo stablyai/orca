@@ -15,6 +15,7 @@ const HOME = '54889ba4-947c-4531-8221-8ab6aea262a9'
 const thread = { source: 'slack' as const, externalId: 'T0TEAM:D0OWNER:1.0:U0BOT' }
 
 // The re-check mail that opened the turn: Orca's item sender, no conversation it answers.
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a journal message item carrying only the fields the turn-end reader reads.
 const recheckMail = {
   itemId: 'mail',
   revision: 0,
