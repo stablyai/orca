@@ -123,15 +123,13 @@ describe('journal worker send size bounds performance contract', () => {
       .prepare(
         'SELECT payload_json FROM journal_items WHERE session_id = ? AND epoch = ? AND item_id = ?'
       )
-      .get(target.sessionId, target.epoch, stepCommit.items[0]!.itemId) as
-      | { payload_json: string }
-      | undefined
+      .get(target.sessionId, target.epoch, stepCommit.items[0]!.itemId)
     expect(stored).toBeDefined()
-    const parsed = JSON.parse(stored!.payload_json) as AgentJournalRenderItem
-    expect(parsed.body.kind).toBe('tool-call')
-    if (parsed.body.kind === 'tool-call') {
-      expect(parsed.body.output?.head.length).toBe(largeBytes)
-    }
+    const parsed: { body?: { kind?: string; output?: { head?: string } } } = JSON.parse(
+      String(stored?.payload_json)
+    )
+    expect(parsed.body?.kind).toBe('tool-call')
+    expect(parsed.body?.output?.head?.length).toBe(largeBytes)
   })
 
   it('keeps items-by-kind pages below the 4 MiB truncated worker-send threshold', () => {
