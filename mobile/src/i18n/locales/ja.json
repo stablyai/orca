@@ -8177,7 +8177,9 @@
       "offline": "オフライン",
       "offEnd": "{{host}} のボットはオフです。",
       "readFailed": "{{host}} のボットを読み込めませんでした。",
-      "updateToSee": "ボットを表示するには、{{host}} の Orca を更新してください。"
+      "updateToSee": "ボットを表示するには、{{host}} の Orca を更新してください。",
+      "showMore": "さらに {{count}} 件を表示",
+      "showMoreBots_other": "さらに {{count}} 件のボットを表示"
     },
     "search": {
       "pausedMatches_other": "一時停止中のボットに {{count}} 件一致",

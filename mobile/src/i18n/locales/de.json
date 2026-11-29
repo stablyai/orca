@@ -8209,7 +8209,10 @@
       "offline": "Offline",
       "offEnd": "Bots sind auf {{host}} ausgeschaltet.",
       "readFailed": "Die Bots auf {{host}} konnten nicht geladen werden.",
-      "updateToSee": "Aktualisiere Orca auf {{host}}, um seine Bots zu sehen."
+      "updateToSee": "Aktualisiere Orca auf {{host}}, um seine Bots zu sehen.",
+      "showMore": "{{count}} weitere anzeigen",
+      "showMoreBots_one": "{{count}} weiteren Bot anzeigen",
+      "showMoreBots_other": "{{count}} weitere Bots anzeigen"
     },
     "search": {
       "pausedMatches_one": "{{count}} pausierter Treffer",

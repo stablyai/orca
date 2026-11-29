@@ -6422,7 +6422,10 @@
       "offline": "Offline",
       "offEnd": "Bots are off on {{host}}.",
       "readFailed": "Couldn’t load the bots on {{host}}.",
-      "updateToSee": "Update Orca on {{host}} to see its bots."
+      "updateToSee": "Update Orca on {{host}} to see its bots.",
+      "showMore": "Show {{count}} more",
+      "showMoreBots_one": "Show {{count}} more bot",
+      "showMoreBots_other": "Show {{count}} more bots"
     },
     "chats": {
       "replying": "Replying…",

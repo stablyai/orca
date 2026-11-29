@@ -6840,7 +6840,10 @@
       "offline": "离线",
       "offEnd": "{{host}} 上的 Bots 已关闭",
       "readFailed": "无法加载 {{host}} 上的 bots",
-      "updateToSee": "更新 {{host}} 上的 Orca 以查看它的 bots"
+      "updateToSee": "更新 {{host}} 上的 Orca 以查看它的 bots",
+      "showMore": "再显示 {{count}} 个",
+      "showMoreBots_one": "再显示 {{count}} 个 bot",
+      "showMoreBots_other": "再显示 {{count}} 个 bots"
     },
     "items": {
       "chat": {
