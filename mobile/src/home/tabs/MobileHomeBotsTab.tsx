@@ -2,6 +2,9 @@ import { Bot, Plus } from 'lucide-react-native'
 import { useMemo } from 'react'
 import { ActivityIndicator, ScrollView, View } from 'react-native'
 import { MobileBotsListEnd } from '../../bots/MobileBotsSectionHeader'
+import { pairedHostIdOfBotsKey } from '../../bots/host-bots-read'
+import { ListGroup } from '../../components/list/ListGroup'
+import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { spacing } from '../../theme/mobile-theme'
@@ -60,18 +63,32 @@ export function MobileHomeBotsTab(props: {
     )
   }
   const { rows } = data.bots
+  const listStyle = [
+    { paddingBottom: props.bottomInset },
+    isWideLayout && {
+      maxWidth: contentMaxWidth,
+      width: '100%' as const,
+      alignSelf: 'center' as const
+    }
+  ]
   return (
     <>
       {header}
       {notice.kind === 'empty' ? (
         <MobileHomeTabEmpty icon={Bot} title={notice.title} message={notice.message} />
+      ) : notice.kind === 'update' && notice.entries.length === 1 && notice.entries[0] ? (
+        <HostUpdateNotice
+          variant="screen"
+          feature={t('home.bots.needsNewerOrca', 'Bots need a newer version.')}
+          {...homeBotsUpdateTarget(notice.entries[0])}
+          bottomInset={props.bottomInset}
+        />
+      ) : notice.kind === 'update' ? (
+        <ScrollView contentContainerStyle={listStyle}>
+          <HomeBotsUpdateRows entries={notice.entries} />
+        </ScrollView>
       ) : (
-        <ScrollView
-          contentContainerStyle={[
-            { paddingBottom: props.bottomInset },
-            isWideLayout && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
-          ]}
-        >
+        <ScrollView contentContainerStyle={listStyle}>
           {computers.length > 1 ? (
             computers.map((computer, index) => (
               <View key={computer.placeKey}>
@@ -92,9 +109,14 @@ export function MobileHomeBotsTab(props: {
             <View style={styles.connecting}>
               <ActivityIndicator size="small" color={colors.textSecondary} />
             </View>
-          ) : notice.lines.length > 0 ? (
-            <MobileBotsListEnd lines={notice.lines} underRows={rows.length > 0} />
-          ) : null}
+          ) : (
+            <>
+              {notice.lines.length > 0 ? (
+                <MobileBotsListEnd lines={notice.lines} underRows={rows.length > 0} />
+              ) : null}
+              {notice.updates.length > 0 ? <HomeBotsUpdateRows entries={notice.updates} /> : null}
+            </>
+          )}
         </ScrollView>
       )}
     </>
@@ -104,7 +126,14 @@ export function MobileHomeBotsTab(props: {
 type HomeBotsNotice =
   | { kind: 'waiting' }
   | { kind: 'empty'; title: string; message: string }
-  | { kind: 'lines'; lines: { key: string; text: string }[] }
+  /** Every computer is too old to list bots: the update notice for each. */
+  | { kind: 'update'; entries: readonly HomeBotsUnavailable[] }
+  | {
+      kind: 'lines'
+      lines: { key: string; text: string }[]
+      /** Computers too old to list bots, each shown as the update notice under the rows. */
+      updates: readonly HomeBotsUnavailable[]
+    }
 
 /** What the tab says beside its rows: a wait for a first answer, one empty state when every computer
  *  is too old or switched off, else a quiet line per computer it can't list. */
@@ -129,18 +158,52 @@ export function homeBotsNotice(
     ...(bots.rows.length === 0
       ? [{ key: 'no-bots', text: t('bots.list.noBotsYet', 'No bots yet.') }]
       : []),
-    ...reasons.map((entry) => ({ key: `${entry.reason}:${entry.key}`, text: endLine(entry, t) }))
+    ...reasons
+      .filter((entry): entry is QuietReason => entry.reason !== 'update')
+      .map((entry) => ({ key: `${entry.reason}:${entry.key}`, text: endLine(entry, t) }))
   ]
-  return { kind: 'lines', lines }
+  return {
+    kind: 'lines',
+    lines,
+    updates: distinct(reasons.filter((entry) => entry.reason === 'update'))
+  }
 }
 
-function endLine(entry: HomeBotsUnavailable, t: Translate): string {
+// Two computers that share a name are still two; one computer listed twice is one.
+function distinct(entries: readonly HomeBotsUnavailable[]): HomeBotsUnavailable[] {
+  const seen = new Set<string>()
+  return entries.filter((entry) => !seen.has(entry.key) && Boolean(seen.add(entry.key)))
+}
+
+/** The paired computer, with its Update; a server is named and its computer updates it. */
+function homeBotsUpdateTarget(entry: HomeBotsUnavailable) {
+  const hostId = pairedHostIdOfBotsKey(entry.key)
+  return entry.desktopLabel === undefined && hostId
+    ? { hostId, hostName: entry.label }
+    : { serverName: entry.label }
+}
+
+function HomeBotsUpdateRows(props: { entries: readonly HomeBotsUnavailable[] }) {
+  const t = useMobileTranslation()
+  return (
+    <ListGroup>
+      {props.entries.map((entry) => (
+        <HostUpdateNotice
+          key={entry.key}
+          variant="row"
+          feature={t('home.bots.needsNewerOrca', 'Bots need a newer version.')}
+          {...homeBotsUpdateTarget(entry)}
+        />
+      ))}
+    </ListGroup>
+  )
+}
+
+type QuietReason = HomeBotsUnavailable & { reason: 'off' | 'unreachable' }
+
+function endLine(entry: QuietReason, t: Translate): string {
   const host = entry.label
   switch (entry.reason) {
-    case 'update':
-      return t('bots.list.updateToSee', 'Update Orca on {{host}} to see its bots.', {
-        host
-      })
     case 'off':
       return t('bots.list.offEnd', 'Bots are off on {{host}}.', { host })
     case 'unreachable':
@@ -158,25 +221,7 @@ function emptyNotice(
   // Two computers that share a name are still two.
   const one = new Set(entries.map((entry) => entry.key)).size === 1 ? entries[0] : undefined
   if (reason === 'update') {
-    return one
-      ? {
-          kind: 'empty',
-          title: t('bots.list.updateOrcaOn', 'Update Orca on {{host}}', {
-            host: one.label
-          }),
-          message: t(
-            'home.bots.updateOneBody',
-            'Its version of Orca can’t show bots on your phone yet.'
-          )
-        }
-      : {
-          kind: 'empty',
-          title: t('home.bots.updateManyTitle', 'Update Orca on your computers'),
-          message: t(
-            'home.bots.updateManyBody',
-            'Their version of Orca can’t show bots on your phone yet.'
-          )
-        }
+    return { kind: 'update', entries: distinct(entries) }
   }
   if (!one) {
     return {

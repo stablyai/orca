@@ -30,8 +30,6 @@ jobs:
               ['computer-macos-native', 'computer-macos-native.yml'],
               ['performance-contracts', 'performance-contracts.yml'],
               ['pr-test-loc', 'pr-test-loc.yml'],
-              ['preflight-critical-path', 'preflight-critical-path-benchmark.yml'],
-              ['preflight-comparison', 'preflight-benchmark.yml'],
               ['windows-typecheck-parity', 'windows-typecheck-parity.yml'],
               ['docs-pr', 'docs.yml'],
               ['cloud-verify-refs/pull', 'cloud-verify.yml', '/merge'],

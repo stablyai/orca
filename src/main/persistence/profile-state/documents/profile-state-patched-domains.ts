@@ -3,7 +3,10 @@ import { readSplitDomainWriteState } from '../document-parts/profile-state-docum
 import { PROFILE_STATE_SPLIT_DOMAIN_DEPTHS } from '../document-parts/profile-state-document-parts'
 import { applyPatchToPartsTree } from '../document-parts/profile-state-parts-tree'
 import {
-  hashPartsTree,
+  computeMinMutatedOrdinal,
+  hashPartsTreeIncremental
+} from '../document-parts/profile-state-parts-tree-hash'
+import {
   readCommittedPartsTree,
   type CommittedPartsTree
 } from '../document-parts/profile-state-parts-tree-storage'
@@ -18,7 +21,7 @@ import {
   type PreparedProfileStateMutation
 } from './profile-state-domain-write-validation'
 import {
-  keepWrittenSessionParts,
+  keepWrittenPatchedParts,
   writePartsPatch,
   type PreparedPartsPatch,
   type ProfileStateDomainPatching
@@ -46,8 +49,14 @@ function takeCommittedTree(
 /** Call after the transaction that wrote these domains committed. */
 export function rememberCommittedPartsTrees(
   db: Database.Database,
-  trees: ReadonlyMap<string, CommittedPartsTree>
+  trees: ReadonlyMap<string, CommittedPartsTree>,
+  rewritten: ReadonlySet<string>
 ): void {
+  for (const domain of rewritten) {
+    if (!trees.has(domain)) {
+      committedTrees.get(db)?.delete(domain)
+    }
+  }
   let domains = committedTrees.get(db)
   if (!domains) {
     domains = new Map()
@@ -80,13 +89,33 @@ export function preparePatchedProfileStateDomain(
   if (split.kind === 'parts') {
     const previous = takeCommittedTree(db, patch.domain, split)
     const depth = PROFILE_STATE_SPLIT_DOMAIN_DEPTHS.get(patch.domain)!
-    const changed = applyPatchToPartsTree(previous.root, patch, depth)
+    const applied = applyPatchToPartsTree(previous.root, patch, depth)
+    if (!applied.changed) {
+      return {
+        kind: 'parts',
+        domain: patch.domain,
+        domainVersion: PROFILE_STATE_DOCUMENT_VERSION,
+        previous,
+        contentHash: previous.contentHash,
+        hashCheckpoints: previous.hashCheckpoints
+      }
+    }
+    const minOrdinal = computeMinMutatedOrdinal(previous.rows, applied.leafDelta)
+    const hashed = hashPartsTreeIncremental(
+      previous.root,
+      previous.rows,
+      previous.hashCheckpoints,
+      minOrdinal
+    )
+    previous.hashCheckpoints = hashed.checkpoints
     return {
       kind: 'parts',
       domain: patch.domain,
       domainVersion: PROFILE_STATE_DOCUMENT_VERSION,
       previous,
-      contentHash: changed ? hashPartsTree(previous.root) : previous.contentHash
+      contentHash: hashed.contentHash,
+      leafDelta: applied.leafDelta,
+      hashCheckpoints: hashed.checkpoints
     }
   }
   // The legacy row is authoritative (an older build wrote it): rebuild the whole domain once.
@@ -101,7 +130,7 @@ export function preparePatchedProfileStateDomain(
 export const profileStateWriterPatching: ProfileStateDomainPatching = {
   prepare: preparePatchedProfileStateDomain,
   writePatch: writePartsPatch,
-  keepWritten: keepWrittenSessionParts,
+  keepWritten: keepWrittenPatchedParts,
   remember: rememberCommittedPartsTrees
 }
 

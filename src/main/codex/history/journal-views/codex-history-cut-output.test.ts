@@ -65,3 +65,17 @@ it('rebuilds an item from the cut copy with the saved payload, so nothing is rew
   const rebuilt = { ...saved.body, output: journalPayload(saved.body.output!.head) }
   expect(withSavedCutOutput(rebuilt, saved)).toEqual(saved.body)
 })
+
+it('holds the saved cut copy of a failed MCP call, whose output is its error', () => {
+  const saved = savedCommand(whole)
+  const head = saved.body.kind === 'tool-call' ? saved.body.output!.head : ''
+  const failed: CodexThreadItem = {
+    type: 'mcpToolCall',
+    id: 'cmd-1',
+    status: 'completed',
+    error: { message: whole }
+  }
+  const kept = constrainSavedHistoryItem(saved, failed)
+  expect(kept?.error).toEqual({ message: head })
+  expect(retainedSize(kept, saved)).toBeLessThan(4 * 1024)
+})

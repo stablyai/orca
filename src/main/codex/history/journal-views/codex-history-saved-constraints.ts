@@ -176,8 +176,12 @@ export function constrainSavedHistoryItem(
         if (item.type === 'commandExecution') {
           item.aggregatedOutput = body.output.head
         }
-        if (item.type === 'mcpToolCall' && item.error == null) {
-          item.result = { content: [{ type: 'text', text: body.output.head }] }
+        if (item.type === 'mcpToolCall') {
+          if (item.error == null) {
+            item.result = { content: [{ type: 'text', text: body.output.head }] }
+          } else {
+            item.error = { ...readRecord(item.error), message: body.output.head }
+          }
         }
       }
       if (body.output && !body.output.truncated) {
