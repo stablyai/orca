@@ -45,7 +45,6 @@ type InFlightUpload = {
   name: string
   expectedLength: number
   receivedLength: number
-  writing: boolean
   /** Set once this upload created its folder or part file, so teardown undoes only those. */
   owned: boolean
   part: boolean
@@ -61,8 +60,7 @@ export class AgentSessionAttachmentStore {
     ttlMs: UPLOAD_IDLE_TTL_MS,
     tooManyMessage: 'Too many attachment uploads are in progress',
     notFoundMessage: NOT_FOUND,
-    onExpire: (upload) => void removeOwnedUpload(upload),
-    isBusy: (upload) => upload.writing
+    onExpire: (upload) => void removeOwnedUpload(upload)
   })
 
   // Latest content write per folder, and pending writes by file so a re-send queues nothing.
@@ -103,25 +101,23 @@ export class AgentSessionAttachmentStore {
       name,
       expectedLength: args.byteLength,
       receivedLength: 0,
-      writing: true,
       owned: false,
       part: false
     }))
     const upload = this.uploads.peek(uploadId)!
+    this.uploads.begin(uploadId)
     try {
       await createUploadFolder(this.rootDir, upload.uploadDir)
       upload.owned = true
       const partPath = join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE)
       await writeFile(partPath, '', { flag: 'wx' })
       upload.part = true
-      upload.writing = false
-      // A full idle period from now, not from a re-arm during a slow admission.
-      this.uploads.touch(uploadId)
     } catch (error) {
-      this.uploads.delete(uploadId)
+      this.uploads.settle(uploadId, 'done')
       await removeOwnedUpload(upload)
       throw error
     }
+    await this.settle(uploadId, upload, 'idle')
     return { uploadId }
   }
 
@@ -132,7 +128,7 @@ export class AgentSessionAttachmentStore {
     contentBase64: string
   }): Promise<{ receivedBytes: number }> {
     const upload = this.requireOwned(args.uploadId, args.callerKey)
-    if (upload.writing) {
+    if (this.uploads.isWorking(args.uploadId)) {
       throw new Error('Attachment chunk is already being written')
     }
     const bytes = Buffer.from(args.contentBase64, 'base64')
@@ -140,13 +136,17 @@ export class AgentSessionAttachmentStore {
       outOfOrder: 'Attachment chunk offset is out of order',
       exceeded: 'Attachment upload exceeded its declared size'
     })
-    upload.writing = true
+    this.uploads.begin(args.uploadId)
+    let failure: { error: unknown } | undefined
     try {
       await appendFile(join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE), bytes)
       upload.receivedLength = nextLength
-    } finally {
-      upload.writing = false
-      this.uploads.touch(args.uploadId)
+    } catch (error) {
+      failure = { error }
+    }
+    await this.settle(args.uploadId, upload, 'idle')
+    if (failure) {
+      throw failure.error
     }
     return { receivedBytes: upload.receivedLength }
   }
@@ -156,28 +156,29 @@ export class AgentSessionAttachmentStore {
     uploadId: string
   }): Promise<AgentSessionAttachmentUploadCommitResult> {
     const upload = this.requireOwned(args.uploadId, args.callerKey)
-    if (upload.writing) {
+    if (this.uploads.isWorking(args.uploadId)) {
       throw new Error('Attachment chunk is still being written')
     }
+    const finalPath = join(upload.uploadDir, upload.name)
     // Keep uploads in flight until rename so slow commits cannot race part-file sweeping.
-    upload.writing = true
+    this.uploads.begin(args.uploadId)
     try {
       if (upload.receivedLength !== upload.expectedLength) {
         throw new Error('Attachment upload is incomplete')
       }
-      const finalPath = join(upload.uploadDir, upload.name)
       // Retry transient Windows antivirus/indexer holds instead of discarding the upload.
       await renameFileWithWindowsRetryAsync(
         join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE),
         finalPath
       )
-      return { path: finalPath, name: upload.name, byteLength: upload.receivedLength }
     } catch (error) {
+      this.uploads.settle(args.uploadId, 'done')
       await removeOwnedUpload(upload)
       throw error
-    } finally {
-      this.uploads.delete(args.uploadId)
     }
+    // Aborted mid-rename: the file stays unclaimed, so the sweep's unclaimed rule removes it.
+    await this.settle(args.uploadId, upload, 'done')
+    return { path: finalPath, name: upload.name, byteLength: upload.receivedLength }
   }
 
   /** Fresh files rely on the sweep's one-hour grace rather than in-flight tracking. */
@@ -252,8 +253,10 @@ export class AgentSessionAttachmentStore {
       if (upload.callerKey !== args.callerKey) {
         throw new Error(NOT_FOUND)
       }
-      this.uploads.delete(args.uploadId)
-      await removeOwnedUpload(upload)
+      // Mid-I/O, the undo waits for that I/O to settle; the upload keeps its slot until then.
+      if (this.uploads.retire(args.uploadId)) {
+        await removeOwnedUpload(upload)
+      }
     }
     return { aborted: true }
   }
@@ -300,6 +303,18 @@ export class AgentSessionAttachmentStore {
 
   clearInFlightForTests(): void {
     this.uploads.clear()
+  }
+
+  /** Ends `uploadId`'s I/O; one aborted meanwhile is undone now and reported gone. */
+  private async settle(
+    uploadId: string,
+    upload: InFlightUpload,
+    next: 'idle' | 'done'
+  ): Promise<void> {
+    if (this.uploads.settle(uploadId, next)) {
+      await removeOwnedUpload(upload)
+      throw new Error(NOT_FOUND)
+    }
   }
 
   private requireOwned(uploadId: string, callerKey: string): InFlightUpload {
