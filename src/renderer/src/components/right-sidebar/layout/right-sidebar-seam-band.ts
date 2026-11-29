@@ -35,9 +35,16 @@ export function useRightSidebarSeamBand({
 }): SeamBandProps {
   const pressRef = useRef(false)
   const hotRef = useRef<HTMLElement | null>(null)
-  const inBand = (event: React.MouseEvent): boolean => {
-    // The handle starts its own resize.
-    if (!enabled || (event.target instanceof Node && handleRef.current?.contains(event.target))) {
+  const inBand = (event: React.MouseEvent<HTMLElement>): boolean => {
+    const target = event.target
+    if (
+      !enabled ||
+      !(target instanceof Node) ||
+      // React portals (dialogs, menus) bubble here without being inside the panel.
+      !event.currentTarget.contains(target) ||
+      // The handle starts its own resize.
+      handleRef.current?.contains(target)
+    ) {
       return false
     }
     const seam = containerRef.current?.getBoundingClientRect().left
