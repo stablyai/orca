@@ -235,7 +235,10 @@ export async function expectPaneText(
   } catch (error) {
     console.error(
       `[pane-text-miss] ${tabId}`,
-      JSON.stringify(await readPaneBindingEvidence(page, tabId))
+      // Why caught: a closed page must not replace the assertion with a diagnostics error.
+      JSON.stringify(
+        await readPaneBindingEvidence(page, tabId).catch((cause: unknown) => String(cause))
+      )
     )
     throw error
   }

@@ -80,14 +80,15 @@ function desktopPane(
     return rest
   }
   const handle = handleOf(hostTabId, pane.leafId)
-  // Why starting: the server's terminal exists, so the pane waits for its handle (holding typed keys) instead of creating one.
+  // Why starting: the server's terminal exists, so the pane waits for its handle (holding typed keys) instead of
+  // creating one. The server's own status (a sleeping pane whose terminal died) wins: it says how the pane starts.
   return handle
     ? {
         ...rest,
         ptyId: toRemoteRuntimePtyId(handle, environmentId),
         ...(ptyGeneration !== undefined ? { ptyGeneration } : {})
       }
-    : { ...rest, status: 'starting' }
+    : { status: 'starting', ...rest }
 }
 
 function desktopTab(

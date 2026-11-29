@@ -41,4 +41,24 @@ describe('server layout frames: a bound server pane whose handle has not arrived
       { leafId: LEAF_ID, ptyId: toRemoteRuntimePtyId('term_1', ENV) }
     ])
   })
+
+  it('keeps the server status of a pane whose saved terminal died', () => {
+    const translator = createServerLayoutFrameTranslator(ENV, () => () => null)
+    const tab = serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty')
+    const sleeping = {
+      ...tab,
+      terminal: {
+        ...tab.terminal!,
+        panes: [{ leafId: LEAF_ID, ptyId: 'server-pty', status: 'sleeping' as const }]
+      }
+    }
+    const drawn = translator.translate({
+      type: 'workspace',
+      key: WT,
+      layout: serverLayout([sleeping])
+    })
+    expect(drawn.type === 'workspace' && desktopPanes(drawn.layout)).toEqual([
+      { leafId: LEAF_ID, status: 'sleeping' }
+    ])
+  })
 })

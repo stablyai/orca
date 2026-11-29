@@ -94,12 +94,20 @@ test('keys typed before a new server terminal binds reach its shell', async ({
       })
       .toBe(created)
     // The server's own screen: a hidden pane may not paint, and the shell is what must get the keys.
-    const ptyId = await page.evaluate(
-      (id) => window.__paneManagers?.get(id)?.getPanes?.()[0]?.container.dataset.ptyId ?? '',
-      created
-    )
-    const handle = parseRemoteRuntimePtyId(ptyId)?.handle
-    expect(handle).toBeTruthy()
+    let handle: string | undefined
+    await expect
+      .poll(
+        async () => {
+          const ptyId = await page.evaluate(
+            (id) => window.__paneManagers?.get(id)?.getPanes?.()[0]?.container.dataset.ptyId ?? '',
+            created
+          )
+          handle = parseRemoteRuntimePtyId(ptyId)?.handle
+          return handle ?? null
+        },
+        { timeout: 30_000, message: 'the new pane never bound its server terminal' }
+      )
+      .not.toBeNull()
     await expect
       .poll(
         async () =>
