@@ -119,21 +119,39 @@ describe.skipIf(process.platform === 'win32')(
 
     it("never runs the session's CLI, and names the dev profile on stderr only", () => {
       const profile = path.join(root, 'explicit-profile')
-      const result = run([fx.launcherA, 'repo', 'add', 'x'], {
-        ORCA_CLI_COMMAND: fx.markerCli,
-        ORCA_USER_DATA_PATH: path.join(root, 'real-app-profile'),
-        ORCA_DEV_USER_DATA_PATH: profile
-      })
-      expect(result.status).toBe(0)
-      // Recovery and next-step commands the CLI prints must reach this profile, not the session's runtime.
-      expect(JSON.parse(result.stdout)).toEqual({
-        argv: ['repo', 'add', 'x'],
-        profile,
-        cliCommand: path.join(profile, 'cli', 'bin', 'orca-dev')
-      })
-      expect(result.stderr.trim().split('\n')).toHaveLength(1)
-      expect(result.stderr).toContain(profile)
-      expect(result.stderr).toContain(fx.markerCli)
+      const altEntry = path.join(root, 'alt-build', 'index.js')
+      mkdirSync(path.dirname(altEntry))
+      writeFileSync(
+        altEntry,
+        'process.stdout.write(JSON.stringify({ alt: true, argv: process.argv.slice(2), profile: process.env.ORCA_USER_DATA_PATH, cliCommand: process.env.ORCA_CLI_COMMAND }))'
+      )
+      for (const entryEnv of [{}, { ORCA_DEV_CLI_ENTRY_PATH: altEntry }]) {
+        const result = run([fx.launcherA, 'repo', 'add', 'x'], {
+          ORCA_CLI_COMMAND: fx.markerCli,
+          ORCA_USER_DATA_PATH: path.join(root, 'real-app-profile'),
+          ORCA_DEV_USER_DATA_PATH: profile,
+          ...entryEnv
+        })
+        expect(result.status).toBe(0)
+        const output = JSON.parse(result.stdout)
+        expect(output).toMatchObject({ argv: ['repo', 'add', 'x'], profile })
+        expect(result.stderr.trim().split('\n')).toHaveLength(1)
+        expect(result.stderr).toContain(profile)
+        expect(result.stderr).toContain(fx.markerCli)
+        // Recovery and next-step commands the CLI prints replay the same entry on the same profile.
+        expect(path.basename(output.cliCommand)).toBe('orca-dev')
+        const replay = spawnSync(output.cliCommand, ['repo', 'list'], {
+          env: {
+            PATH: `${path.dirname(nodeExecutable)}${path.delimiter}/usr/bin${path.delimiter}/bin`
+          },
+          encoding: 'utf8'
+        })
+        expect(JSON.parse(replay.stdout)).toMatchObject({
+          ...(entryEnv.ORCA_DEV_CLI_ENTRY_PATH ? { alt: true } : {}),
+          argv: ['repo', 'list'],
+          profile
+        })
+      }
       expect(existsSync(fx.sessionRan)).toBe(false)
     })
 
