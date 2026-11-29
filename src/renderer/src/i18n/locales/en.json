@@ -28211,7 +28211,8 @@
     },
     "chatOpen": {
       "homeDidNotLoad": "Bot's Home didn't load.",
-      "starting": "Starting chat…"
+      "starting": "Starting chat…",
+      "stillStarting": "Still starting {{name}}'s chat. You can find it in the bot's chats when the host finishes."
     },
     "activity": {
       "title": "Activity",

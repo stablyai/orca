@@ -7,7 +7,7 @@ import {
 } from '../../agent/agent-picker-inventory-source'
 import type { NewTabAgentMenuModel } from '../../agent/launch-menu/new-tab-agent-menu-model'
 import { buildBotNewChatSearchOptions } from '../../bots/bot-new-chat-search-options'
-import { useBotNewChatLaunch } from '../../bots/use-bot-new-chat-launch'
+import { useBotNewChatLaunch, type BotChatPick } from '../../bots/use-bot-new-chat-launch'
 import { botNewChatAgents } from '../../../../../shared/bots/bot-agent-choices'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
@@ -30,7 +30,7 @@ export function TabBarAgentPickerEntry({
   ...props
 }: PickerEntryProps & {
   /** In a bot's home its chats take the agents' place: typing an agent's name finds its side chat. */
-  botHome?: { bot: Bot; agentMenu: NewTabAgentMenuModel; onStartChat: () => void } | null
+  botHome?: { bot: Bot; agentMenu: NewTabAgentMenuModel; onStartChat: () => BotChatPick } | null
 }): React.JSX.Element {
   const entries = useAgentPickerInventoryEntries(inventory)
   const commandOverrides = useAppStore((state) => state.settings?.agentCmdOverrides)
@@ -58,7 +58,7 @@ function BotChatPickerEntry({
 }: Omit<PickerEntryProps, 'inventory' | 'hideAgents'> & {
   bot: Bot
   agentMenu: NewTabAgentMenuModel
-  onStartChat: () => void
+  onStartChat: () => BotChatPick
   overrides: Partial<Record<TabAgentLaunchOption['agent'], string>> | undefined
 }): React.JSX.Element {
   const t = useTranslate()
@@ -81,9 +81,9 @@ function BotChatPickerEntry({
     if (!option.botChat) {
       return onLaunchAgentOption?.(option)
     }
-    onStartChat()
+    const pick = onStartChat()
     if (option.botChat.home) {
-      void newHomeChat()
+      void newHomeChat(pick)
     } else {
       startSideChat(option.botChat.agent)
     }

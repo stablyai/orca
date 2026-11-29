@@ -8,10 +8,13 @@ import { BOTS_SETTINGS_SECTION_ID } from '../settings/bots/bot-settings-section-
 import { botAgentLabel } from './bot-presentation'
 
 /** A new Home Chat drops only the conversation, so the owner hears what stays before it goes. */
-export function useConfirmNewHomeChat(): (bot: Pick<Bot, 'name'>) => Promise<boolean> {
+export function useConfirmNewHomeChat(): (
+  bot: Pick<Bot, 'name'>,
+  returnFocus?: () => HTMLElement | null
+) => Promise<boolean> {
   const confirm = useConfirmationDialog()
   return useCallback(
-    async (bot) => {
+    async (bot, returnFocus) => {
       const { settings, updateSettings, openSettingsPage, openSettingsTarget } =
         useAppStore.getState()
       if (settings?.skipNewHomeChatConfirm) {
@@ -25,6 +28,7 @@ export function useConfirmNewHomeChat(): (bot: Pick<Bot, 'name'>) => Promise<boo
           { name: bot.name }
         ),
         confirmLabel: translate('bots.newHomeChat.action', 'New Home Chat'),
+        returnFocus,
         dontAskAgain: {
           onConfirmed: () =>
             persistConfirmationSkipPreference({

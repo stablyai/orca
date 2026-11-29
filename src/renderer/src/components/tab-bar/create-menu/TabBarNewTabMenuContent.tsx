@@ -14,6 +14,8 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import { BotGroupNewThreadMenuItems } from '../../bots/BotGroupNewThreadMenuItems'
 import { advanceAgentSessionsTourPastNewTab } from '@/components/contextual-tours/agent-sessions-tour-new-tab'
+import type { BotChatPick } from '../../bots/use-bot-new-chat-launch'
+import { newTabTriggerToFocus, type NewTabTrigger } from './new-tab-trigger'
 
 export type TabBarNewTabMenuContentProps = {
   props: TabBarProps
@@ -23,6 +25,7 @@ export type TabBarNewTabMenuContentProps = {
   activeClientHostedBrowserRowId: string | null
   bot: Bot | null
   botGroup: BotGroup | null
+  newTabTrigger: NewTabTrigger
 }
 
 export function TabBarNewTabMenuContent({
@@ -32,7 +35,8 @@ export function TabBarNewTabMenuContent({
   itemProjection,
   activeClientHostedBrowserRowId,
   bot,
-  botGroup
+  botGroup,
+  newTabTrigger
 }: TabBarNewTabMenuContentProps): React.JSX.Element {
   const {
     worktreeId,
@@ -68,10 +72,13 @@ export function TabBarNewTabMenuContent({
     queueFocusAfterNewTabMenuClose,
     showStaticCreateMenuItems
   } = createMenu
-  // A bot chat its host is still starting has no tab to take focus yet, so "+" keeps it.
-  const restoreTriggerFocusRef = useRef(false)
-  const restoreTriggerFocus = (): void => {
-    restoreTriggerFocusRef.current = true
+  // A bot chat its host is still starting has no tab to take focus yet, so "+" keeps it. The
+  // pick is stamped with this open of the menu; a later open never inherits it.
+  const botPickSessionRef = useRef<number | null>(null)
+  const pickBotChat = (): BotChatPick => {
+    const session = newTabTrigger.session.current
+    botPickSessionRef.current = session
+    return { returnFocus: () => newTabTriggerToFocus(newTabTrigger, session, 'dialog') }
   }
 
   return (
@@ -81,12 +88,15 @@ export function TabBarNewTabMenuContent({
       className="w-72 max-w-[calc(100vw-1rem)] rounded-[11px] border-border/80 p-1 shadow-[0_16px_36px_rgba(0,0,0,0.24)]"
       onCloseAutoFocus={(event) => {
         // Why: Radix restores focus to the "+" trigger on close, stealing it from the freshly-mounted terminal.
-        // A pick with nothing to focus yet keeps that restore, so focus never drops to the page.
-        if (!restoreTriggerFocusRef.current) {
-          event.preventDefault()
-        }
-        restoreTriggerFocusRef.current = false
+        event.preventDefault()
+        const botPickSession = botPickSessionRef.current
+        botPickSessionRef.current = null
         runPendingNewTabMenuFocusAfterClose()
+        // A bot pick opens nothing yet, so focus goes back to "+" rather than to the page; a dialog
+        // the pick opened (New Home Chat's confirmation) keeps it and hands it back when it closes.
+        if (botPickSession !== null) {
+          newTabTriggerToFocus(newTabTrigger, botPickSession, 'menu')?.focus()
+        }
         advanceAgentSessionsTourPastNewTab()
       }}
     >
@@ -105,9 +115,7 @@ export function TabBarNewTabMenuContent({
             // A group's home offers its agents only through its thread, below; a bot's
             // home searches its own chats in their place.
             hideAgents={botGroup !== null}
-            botHome={
-              bot && !terminalOnly ? { bot, agentMenu, onStartChat: restoreTriggerFocus } : null
-            }
+            botHome={bot && !terminalOnly ? { bot, agentMenu, onStartChat: pickBotChat } : null}
             onLaunchAgentOption={launchAgentFromNewTabEntry}
             onOpenDefaultTerminal={() => {
               queueNewActiveTerminalFocusAfterNewTabMenuClose()
@@ -124,7 +132,7 @@ export function TabBarNewTabMenuContent({
       ) : null}
       {/* While a query is typed, the bot's chats are search results above instead. */}
       {bot && !terminalOnly && showStaticCreateMenuItems ? (
-        <BotNewChatMenuItems bot={bot} model={agentMenu} onStartChat={restoreTriggerFocus} />
+        <BotNewChatMenuItems bot={bot} model={agentMenu} onStartChat={pickBotChat} />
       ) : null}
       {botGroup && !terminalOnly ? (
         <>

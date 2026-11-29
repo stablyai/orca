@@ -8,6 +8,7 @@ import { useTabBarCreateMenuController } from './create-menu/use-tab-bar-create-
 import { usePluginNewFileMenuOptions } from './create-menu/use-plugin-new-file-menu-options'
 import { useTabBarItemProjection } from './model/use-tab-bar-item-projection'
 import { renderTabBarSurface } from './strip/tab-bar-surface'
+import { useNewTabTrigger } from './create-menu/new-tab-trigger'
 import { useTabBarItemActions } from './model/use-tab-bar-item-actions'
 import { useActiveClientHostedBrowserRowId } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
 import { useEditorGroupFileDropOwner } from '../editor/file-drop/use-editor-group-file-drop-owner'
@@ -194,6 +195,7 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
   )
   const attachFileDropOwner = useEditorGroupFileDropOwner({ worktreeId, groupId })
   const { clearPendingNewTabMenuFocusOnUnmount } = createMenu
+  const newTabTrigger = useNewTabTrigger(createMenu.setNewTabMenuOpen)
   const surfaceRef = useTabBarSurfaceRef(clearPendingNewTabMenuFocusOnUnmount, attachFileDropOwner)
   const tabStripDragScroll = useTabStripDragScrollHandlers(tabStripNavigation.scrollTabStrip, {
     start: tabStripNavigation.tabStripOverflowState.canScrollStart,
@@ -218,7 +220,8 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
       itemActions,
       surfaceRef,
       bot,
-      botGroup
+      botGroup,
+      newTabTrigger
     },
     t
   )

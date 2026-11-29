@@ -46,6 +46,9 @@ export type ConfirmationDialogOptions = {
   }
   /** Aborting dismisses the prompt, queued or showing, and resolves it as cancelled. */
   signal?: AbortSignal
+  /** Where focus goes once the prompt closes, however it settles, when what opened it is gone
+   *  (a menu). Null leaves the default: back to whatever held focus when it opened. */
+  returnFocus?: () => HTMLElement | null
 }
 
 export type ConfirmationDialogContextValue = (

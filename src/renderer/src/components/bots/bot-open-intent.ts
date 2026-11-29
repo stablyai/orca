@@ -1,5 +1,8 @@
 import { useAppStore } from '@/store'
-import { botThreadOpenRevision } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import {
+  botThreadOpenRevision,
+  onBotThreadOpenStarted
+} from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 
 /** Whether the user moved to another workspace, view or host, picked a workspace still being
  *  created, or opened a bot thread link, since a bot open was asked for. */
@@ -9,6 +12,9 @@ export type BotOpenIntent = {
   /** True once a thread link began opening since the ask. Still read after `stop`, which ends only
    *  the selection watch: the open's own Home switch must not count, but a newer link always wins. */
   linkOpened: () => boolean
+  /** Hears the first such move while watched, so what waits on the open (its notice) can stop at
+   *  once rather than when the abandoned open settles. Returns the unsubscribe. */
+  onMove: (listener: () => void) => () => void
   stop: () => void
 }
 
@@ -43,20 +49,37 @@ export function watchBotOpenIntent(
   const asked = workspaceKey(store.getState())
   const links = botThreadOpenRevision()
   const linkOpened = (): boolean => botThreadOpenRevision() !== links
+  const moveListeners = new Set<() => void>()
   let moved = false
-  let unsubscribe: (() => void) | null = store.subscribe(() => {
+  let unsubscribe: (() => void) | null = null
+  let unsubscribeLinks: (() => void) | null = null
+  const stop = (): void => {
+    unsubscribe?.()
+    unsubscribe = null
+    unsubscribeLinks?.()
+    unsubscribeLinks = null
+  }
+  const noteMove = (): void => {
+    stop()
+    moveListeners.forEach((listener) => listener())
+    moveListeners.clear()
+  }
+  unsubscribe = store.subscribe(() => {
     if (workspaceKey(store.getState()) !== asked) {
       moved = true
-      unsubscribe?.()
-      unsubscribe = null
+      noteMove()
     }
   })
+  unsubscribeLinks = onBotThreadOpenStarted(noteMove)
   return {
     moved: () => moved || linkOpened(),
     linkOpened,
-    stop: () => {
-      unsubscribe?.()
-      unsubscribe = null
-    }
+    onMove: (listener) => {
+      moveListeners.add(listener)
+      return () => {
+        moveListeners.delete(listener)
+      }
+    },
+    stop
   }
 }

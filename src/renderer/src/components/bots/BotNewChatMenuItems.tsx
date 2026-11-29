@@ -10,7 +10,7 @@ import { chatUnavailableLabel } from '../agent/launch-menu/agent-menu-row-presen
 import type { NewTabAgentMenuModel } from '../agent/launch-menu/new-tab-agent-menu-model'
 import { BotAgentAvatar } from './BotAgentAvatar'
 import { botAgentLabel } from './bot-presentation'
-import { useBotNewChatLaunch } from './use-bot-new-chat-launch'
+import { useBotNewChatLaunch, type BotChatPick } from './use-bot-new-chat-launch'
 import { botNewChatAgents } from '../../../../shared/bots/bot-agent-choices'
 
 /** The + menu's bot items in a bot's home: a new Home Chat, then a side chat with the bot on each
@@ -24,7 +24,7 @@ export function BotNewChatMenuItems({
   bot: Bot
   model: NewTabAgentMenuModel
   /** At the pick, before the menu closes: the chat has no tab yet, so focus goes back to "+". */
-  onStartChat: () => void
+  onStartChat: () => BotChatPick
 }): React.JSX.Element {
   const t = useTranslate()
   const { startSideChat, newHomeChat } = useBotNewChatLaunch(bot)
@@ -35,8 +35,7 @@ export function BotNewChatMenuItems({
       <DropdownMenuItem
         variant="create"
         onSelect={() => {
-          onStartChat()
-          void newHomeChat()
+          void newHomeChat(onStartChat())
         }}
       >
         <BotAgentAvatar bot={bot} agent={bot.agent} />

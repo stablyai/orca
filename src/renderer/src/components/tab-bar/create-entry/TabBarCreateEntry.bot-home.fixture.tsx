@@ -7,6 +7,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { Toaster } from '../../ui/sonner'
 import TabBar from '../TabBar'
+import { beginBotChatStart } from '../../bots/bot-chat-start-generation'
 
 // A bot's home: the + menu searches the bot's chats where other workspaces search agents.
 const bot: Bot = {
@@ -41,23 +42,29 @@ const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve,
 
 // This case's bot RPCs, so it checks only what its own Enter started; reset and rewired per case.
 const sentRpcs: { method: string; params: unknown }[] = []
+let releaseStart = (): void => {}
 let runtimeBeforeCase: PropertyDescriptor | undefined
 
 function recordBotRpcs(held?: StubBotCalls['held']): void {
+  // Nothing an earlier case held carries over: its start is dropped and the shared notice taken back.
+  releaseStart = noop
+  beginBotChatStart('')()
   sentRpcs.length = 0
   runtimeBeforeCase = Object.getOwnPropertyDescriptor(window.api, 'runtime')
   stubBots([bot], undefined, {
-    results: { 'bots.session.start': { sessionId: 'side-chat' } },
+    results: {
+      'bots.session.start': { sessionId: 'side-chat' },
+      'bots.chat.reset': { sessionId: 'home-chat' }
+    },
     record: (call) => sentRpcs.push({ method: call.method, params: call.params }),
     held
   })
 }
 
-// A slow host: the side chat's start waits until `releaseStart`, so the pending state can be seen.
-let releaseStart = (): void => {}
+// A slow host: a chat's start waits until `releaseStart`, so the pending state can be seen.
 function holdChatStarts(): void {
   recordBotRpcs((method) =>
-    method === 'bots.session.start'
+    method === 'bots.session.start' || method === 'bots.chat.reset'
       ? new Promise<void>((resolve) => {
           releaseStart = resolve
         })
@@ -261,6 +268,97 @@ export const slowStartSettles = searchCase(
     await settle()
     await settle()
     expect(!startingNoticeShown(), 'The notice clears once the start settles')
+  },
+  holdChatStarts
+)
+
+function plusButton(frame: HTMLElement): HTMLElement | null {
+  return frame.querySelector<HTMLElement>('[data-contextual-tour-target="tab-create-menu"]')
+}
+
+function menuItem(label: string): HTMLElement | undefined {
+  return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
+    item.textContent?.includes(label)
+  )
+}
+
+function dialogButton(label: string): HTMLElement | undefined {
+  return [...document.querySelectorAll<HTMLElement>('[role="dialog"] button')].find(
+    (button) => button.textContent?.trim() === label
+  )
+}
+
+async function pressKey(target: Element | null, key: string): Promise<void> {
+  target?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+  await settle()
+}
+
+/** "codex" + Enter while the host holds the start: the search path keeps focus on + as well. */
+export const searchSlowStart = searchCase(
+  'codex',
+  async (frame) => {
+    document.querySelector<HTMLInputElement>('input[role="combobox"]')?.form?.requestSubmit()
+    await settle()
+    expect(!document.querySelector('[role="menu"]'), 'The menu closes at Enter')
+    expect(document.activeElement === plusButton(frame), 'Focus goes back to + from the search')
+    await settle()
+    await settle()
+    expect(startingNoticeShown(), 'A slow start from the search says the chat is starting')
+  },
+  holdChatStarts
+)
+
+/** New Home Chat on the menu's first open: the confirmation takes focus, and Cancel hands it
+ *  back to + with nothing started. */
+export const homeChatCancel = searchCase(
+  '',
+  async (frame) => {
+    menuItem('New Home Chat')?.click()
+    await settle()
+    const cancel = dialogButton('Cancel')
+    expect(Boolean(cancel), 'New Home Chat asks first')
+    expect(document.activeElement === cancel, 'The confirmation holds focus as the menu closes')
+    cancel?.click()
+    await settle()
+    expect(!document.querySelector('[role="dialog"]'), 'Cancel closes the confirmation')
+    expect(document.activeElement === plusButton(frame), 'Cancel hands focus back to +')
+    expect(!sentRpcs.some((rpc) => rpc.method === 'bots.chat.reset'), 'Cancel starts nothing')
+  },
+  holdChatStarts
+)
+
+/** The same on a later open of the menu, closed once with Escape first; Escape answers the
+ *  confirmation too. */
+export const homeChatCancelWarm = searchCase(
+  '',
+  async (frame) => {
+    await pressKey(document.querySelector('[role="menu"]'), 'Escape')
+    expect(!document.querySelector('[role="menu"]'), 'Escape closes the menu')
+    plusButton(frame)?.focus()
+    await pressKey(plusButton(frame), 'Enter')
+    menuItem('New Home Chat')?.click()
+    await settle()
+    await pressKey(document.querySelector('[role="dialog"]'), 'Escape')
+    expect(!document.querySelector('[role="dialog"]'), 'Escape closes the confirmation')
+    expect(document.activeElement === plusButton(frame), 'Escape hands focus back to +')
+  },
+  holdChatStarts
+)
+
+/** Confirming while the host is slow: focus on +, then the notice. */
+export const homeChatSlowConfirm = searchCase(
+  '',
+  async (frame) => {
+    menuItem('New Home Chat')?.click()
+    await settle()
+    dialogButton('New Home Chat')?.click()
+    await settle()
+    expect(!document.querySelector('[role="dialog"]'), 'Confirming closes the confirmation')
+    expect(document.activeElement === plusButton(frame), 'Confirming hands focus to +')
+    await settle()
+    await settle()
+    expect(startingNoticeShown(), 'A slow Home Chat start says the chat is starting')
+    expect(document.activeElement === plusButton(frame), 'The notice leaves focus on +')
   },
   holdChatStarts
 )

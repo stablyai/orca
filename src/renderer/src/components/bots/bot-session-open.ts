@@ -1,4 +1,3 @@
-import { toast } from 'sonner'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { targetBotChatLatest } from '@/lib/agent-session/open/bot-link-item-target'
@@ -7,6 +6,7 @@ import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/act
 import { showChatOpenUnavailable } from '@/lib/agent-session/open/chat-open-failure-toast'
 import { translate } from '@/i18n/i18n'
 import { watchBotOpenIntent, type BotOpenIntent } from './bot-open-intent'
+import { beginBotChatStart } from './bot-chat-start-generation'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { selectFocusedChatTab } from '@/lib/focused-chat-workers'
@@ -104,30 +104,32 @@ export async function openBotChatTab(
   )
 }
 
-/** A quick start shows nothing, so the notice never flashes; a slower one says it is coming. */
-const STARTING_NOTICE_DELAY_MS = 500
-
-/** Starts a bot chat on its host from the user's click, then opens it here. A move to another
- *  workspace while the host starts it keeps the window where the user put it. A host that takes
- *  a moment gets a "Starting chat…" notice, announced to screen readers, until the open settles. */
+/**
+ * Starts a bot chat on its host from the user's click, then opens it here. Everything before this
+ * call (the menu closing, New Home Chat's confirmation) admits nothing. From here the start is
+ * the latest: a host that takes a moment gets a "Starting chat…" notice, which goes when the open
+ * settles, when the user moves to another workspace or a thread link opens while the host is
+ * still starting it, or when a newer start takes over. A move away keeps the window where the
+ * user put it. A start that throws before it returns a promise is reported like a refusal.
+ */
 export function startAndOpenBotChat(
-  bot: BotHome,
+  bot: BotHome & Pick<Bot, 'name'>,
   start: () => Promise<string>,
   onError: (error: unknown) => void
 ): void {
   const intent = clickBotOpen()
-  let notice: string | number | null = null
-  const noticeTimer = setTimeout(() => {
-    notice = toast.loading(translate('bots.chatOpen.starting', 'Starting chat…'))
-  }, STARTING_NOTICE_DELAY_MS)
-  void start()
-    .then((sessionId) => openBotChatTab(bot, sessionId, intent))
+  const release = beginBotChatStart(bot.name)
+  // Only while the host starts it: the open's own Home switch afterwards is not a move away.
+  const stopHearingMoves = intent.onMove(release)
+  void new Promise<string>((resolve) => resolve(start()))
+    .then((sessionId) => {
+      stopHearingMoves()
+      return openBotChatTab(bot, sessionId, intent)
+    })
     .catch(onError)
     .finally(() => {
-      clearTimeout(noticeTimer)
-      if (notice !== null) {
-        toast.dismiss(notice)
-      }
+      stopHearingMoves()
+      release()
       intent.stop()
     })
 }

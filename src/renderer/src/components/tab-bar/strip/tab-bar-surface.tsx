@@ -24,6 +24,7 @@ import ClientHostedBrowserTabRows from '../browser-tabs/ClientHostedBrowserTabRo
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import type { TabBarNewTabMenuContentProps } from '../create-menu/TabBarNewTabMenuContent'
+import type { NewTabTrigger } from '../create-menu/new-tab-trigger'
 import { PinnedHomeTabSlot } from './PinnedHomeTabSlot'
 import {
   newTabButtonHideClassName,
@@ -66,7 +67,8 @@ export function renderTabBarSurface(
     itemActions,
     surfaceRef,
     bot,
-    botGroup
+    botGroup,
+    newTabTrigger
   }: {
     props: TabBarProps
     runtime: TabBarRuntimeModel
@@ -83,12 +85,13 @@ export function renderTabBarSurface(
     bot: Bot | null
     /** Set in a group's home, where the menu leads with a new thread. */
     botGroup: BotGroup | null
+    newTabTrigger: NewTabTrigger
   },
   t: Translate = translate
 ): React.JSX.Element {
   const { worktreeId, tabStripChrome = 'default' } = props
   const { resolvedGroupId } = runtime
-  const { newTabMenuOpen, setNewTabMenuOpen } = createMenu
+  const { newTabMenuOpen } = createMenu
   const { activeVisibleTabId } = itemProjection
   const {
     orderedItems,
@@ -233,13 +236,14 @@ export function renderTabBarSurface(
       ) : null}
       <DropdownMenu
         open={newTabMenuOpen}
-        onOpenChange={setNewTabMenuOpen}
+        onOpenChange={newTabTrigger.onOpenChange}
         // Why: modal would disable body pointer events, making the Mobile Emulator "Hide" re-enable toast unclickable.
         modal={false}
       >
         <DropdownMenuTrigger asChild>
           {/* Why: "+" hides whole rather than clip, so Tab never lands on it (rendered-tab-strip.ts). */}
           <button
+            ref={newTabTrigger.ref}
             className={`ml-2 my-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/50 hover:text-foreground ${newTabButtonHideClassName(
               strip
             )}`}
@@ -259,6 +263,7 @@ export function renderTabBarSurface(
           activeClientHostedBrowserRowId={activeClientHostedBrowserRowId}
           bot={bot}
           botGroup={botGroup}
+          newTabTrigger={newTabTrigger}
         />
       </DropdownMenu>
     </div>

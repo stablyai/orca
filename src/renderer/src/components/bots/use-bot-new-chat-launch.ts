@@ -5,11 +5,17 @@ import { useConfirmNewHomeChat } from './bot-home-chat-confirm'
 import { botErrorMessage } from './bot-presentation'
 import { startAndOpenBotChat } from './bot-session-open'
 
+/** A pick from a menu that closes on it, before the chat has a tab to take focus. */
+export type BotChatPick = {
+  /** Where focus goes when New Home Chat's confirmation closes, or null to leave it be. */
+  returnFocus: () => HTMLElement | null
+}
+
 export type BotNewChatLaunch = {
   /** A side chat with the bot on `agent`. */
   startSideChat: (agent: BotAgent) => void
   /** A fresh Home Chat, once the owner confirms. */
-  newHomeChat: () => Promise<void>
+  newHomeChat: (pick?: BotChatPick) => Promise<void>
 }
 
 /** Starts the bot's chats from its home's + menu, whether picked from the list or the search. */
@@ -20,8 +26,8 @@ export function useBotNewChatLaunch(bot: Bot): BotNewChatLaunch {
     startAndOpenBotChat(bot, start, (error) => toast.error(botErrorMessage(error)))
   return {
     startSideChat: (agent) => opened(() => startBotSession(bot, { agent })),
-    newHomeChat: async () => {
-      if (await confirmNewHomeChat(bot)) {
+    newHomeChat: async (pick) => {
+      if (await confirmNewHomeChat(bot, pick?.returnFocus)) {
         opened(() => newBotHomeChat(bot))
       }
     }

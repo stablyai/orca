@@ -22,6 +22,15 @@ export function cancelPendingBotThreadOpen(): void {
 }
 
 let started = 0
+const startListeners = new Set<() => void>()
+
+/** Hears each external bot thread link as it begins opening, as `botThreadOpenRevision` counts it. */
+export function onBotThreadOpenStarted(listener: () => void): () => void {
+  startListeners.add(listener)
+  return () => {
+    startListeners.delete(listener)
+  }
+}
 
 /** How many external bot thread links began opening in this window. It only grows, so an older open
  *  still sees a newer link after that link settled or was cancelled by its own navigation. */
@@ -101,6 +110,7 @@ export function runBotThreadOpen(
   }
   cancelPendingBotThreadOpen()
   started += 1
+  startListeners.forEach((listener) => listener())
   const controller = new AbortController()
   const result = open(controller.signal).finally(() => {
     if (pending?.controller === controller) {

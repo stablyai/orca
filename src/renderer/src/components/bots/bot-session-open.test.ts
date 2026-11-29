@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /** The slice of the app store a bot open and a thread link's navigation watch read. */
 type StoreState = {
@@ -37,7 +37,8 @@ const mocks = vi.hoisted(() => {
     activate: vi.fn(),
     unavailable: vi.fn(),
     callBotRpc: vi.fn(),
-    toastLoading: vi.fn(() => 'starting-notice'),
+    toastMessage: vi.fn(),
+    toastLoading: vi.fn(),
     toastDismiss: vi.fn(),
     /** The user shows another workspace, as a workspace switch writes the store. */
     show: (workspace: string): void =>
@@ -79,7 +80,10 @@ vi.mock('@/lib/agent-session/open/chat-open-failure-toast', () => ({
   showChatOpenUnavailable: mocks.unavailable
 }))
 vi.mock('sonner', () => ({
-  toast: { loading: mocks.toastLoading, dismiss: mocks.toastDismiss }
+  toast: Object.assign(mocks.toastMessage, {
+    loading: mocks.toastLoading,
+    dismiss: mocks.toastDismiss
+  })
 }))
 vi.mock('@/i18n/i18n', () => ({
   translate: (_key: string, fallback: string) => fallback
@@ -107,11 +111,17 @@ import {
 } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { withBotThreadOpenNavigation } from '@/lib/agent-session/open/bot-thread-open-navigation'
 import { openBotChatTab, openBotSession, startAndOpenBotChat } from './bot-session-open'
+import { beginBotChatStart } from './bot-chat-start-generation'
 
 const opened = { opened: {} }
 const missing = { refused: { reason: 'workspace-missing', failureNotified: false } }
 const blocked = { refused: { reason: 'path-blocked', failureNotified: true } }
-const serverBot = { id: 'bot-1', folderWorkspaceId: 'home-1', hostId: 'runtime:env-1' } as const
+const serverBot = {
+  id: 'bot-1',
+  name: 'Release helper',
+  folderWorkspaceId: 'home-1',
+  hostId: 'runtime:env-1'
+} as const
 const chatOne = { structuredSession: { sessionId: 'chat-1', workspaceId: 'folder:home-1' } }
 
 /** Host calls that would start or reset a chat; recovery must never make them. */
@@ -153,8 +163,27 @@ function pendingThreadLink(key: string): { signal: AbortSignal } {
   return { signal }
 }
 
+/** A start the host never answers: the case decides when, if ever, it settles. */
+function heldStart(): {
+  start: () => Promise<string>
+  resolve: (sessionId: string) => void
+  reject: (error: Error) => void
+} {
+  let resolve = (_sessionId: string): void => {}
+  let reject = (_error: Error): void => {}
+  const promise = new Promise<string>((onResolve, onReject) => {
+    resolve = onResolve
+    reject = onReject
+  })
+  return { start: () => promise, resolve: (id) => resolve(id), reject: (error) => reject(error) }
+}
+
+const NOTICE_ID = 'bot-chat-starting'
+
 function reset(): void {
   cancelPendingBotThreadOpen()
+  // A start an earlier case left unanswered still owns the notice; a fresh one takes it over.
+  beginBotChatStart('reset')()
   vi.clearAllMocks()
   mocks.listeners.clear()
   mocks.state.activeWorkspaceKey = 'folder:elsewhere'
@@ -453,56 +482,134 @@ describe('startAndOpenBotChat', () => {
     expect(mocks.activate).not.toHaveBeenCalled()
   })
 
-  it('says the chat is starting once the host takes a moment, until the open settles', async () => {
-    vi.useFakeTimers()
-    try {
-      let started = (_sessionId: string): void => {}
-      startAndOpenBotChat(
-        serverBot,
-        () =>
-          new Promise<string>((resolve) => {
-            started = resolve
-          }),
-        vi.fn()
-      )
+  describe('its "Starting chat…" notice', () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('shows once the host takes a moment, until the open settles', async () => {
+      const held = heldStart()
+      startAndOpenBotChat(serverBot, held.start, vi.fn())
       await vi.advanceTimersByTimeAsync(499)
       expect(mocks.toastLoading).not.toHaveBeenCalled()
       await vi.advanceTimersByTimeAsync(1)
-      expect(mocks.toastLoading).toHaveBeenCalledWith('Starting chat…')
+      expect(mocks.toastLoading).toHaveBeenCalledWith('Starting chat…', { id: NOTICE_ID })
       expect(mocks.toastDismiss).not.toHaveBeenCalled()
-      started('chat-1')
-      await vi.waitFor(() => expect(mocks.toastDismiss).toHaveBeenCalledWith('starting-notice'))
+      held.resolve('chat-1')
+      await vi.waitFor(() => expect(mocks.toastDismiss).toHaveBeenCalledWith(NOTICE_ID))
       expect(mocks.activate).toHaveBeenCalledTimes(1)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
+    })
 
-  it('shows no starting notice for a quick start, and clears it when a slow start fails', async () => {
-    vi.useFakeTimers()
-    try {
+    it('shows nothing for a quick start', async () => {
       startAndOpenBotChat(serverBot, async () => 'chat-1', vi.fn())
       await vi.advanceTimersByTimeAsync(1000)
       expect(mocks.activate).toHaveBeenCalledTimes(1)
       expect(mocks.toastLoading).not.toHaveBeenCalled()
+    })
 
-      let fail = (_error: Error): void => {}
+    it('goes when a slow start is refused, which reports it', async () => {
+      const held = heldStart()
       const onError = vi.fn()
-      startAndOpenBotChat(
-        serverBot,
-        () =>
-          new Promise<string>((_resolve, reject) => {
-            fail = reject
-          }),
-        onError
-      )
+      startAndOpenBotChat(serverBot, held.start, onError)
+      await vi.advanceTimersByTimeAsync(500)
+      held.reject(new Error('no agent'))
+      await vi.waitFor(() => expect(mocks.toastDismiss).toHaveBeenCalledWith(NOTICE_ID))
+      expect(onError).toHaveBeenCalledTimes(1)
+    })
+
+    it('never shows when the user moves away before it would, though the host never answers', async () => {
+      startAndOpenBotChat(serverBot, heldStart().start, vi.fn())
+      await vi.advanceTimersByTimeAsync(200)
+      mocks.show('folder:other')
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(mocks.toastLoading).not.toHaveBeenCalled()
+      expect(mocks.toastMessage).not.toHaveBeenCalled()
+      expect(mocks.listeners.size).toBe(0)
+    })
+
+    it('goes at once when the user moves away after it shows, though the host never answers', async () => {
+      startAndOpenBotChat(serverBot, heldStart().start, vi.fn())
       await vi.advanceTimersByTimeAsync(500)
       expect(mocks.toastLoading).toHaveBeenCalledTimes(1)
-      fail(new Error('no agent'))
-      await vi.waitFor(() => expect(mocks.toastDismiss).toHaveBeenCalledWith('starting-notice'))
-      expect(onError).toHaveBeenCalledTimes(1)
-    } finally {
-      vi.useRealTimers()
-    }
+      mocks.show('folder:other')
+      expect(mocks.toastDismiss).toHaveBeenCalledWith(NOTICE_ID)
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(mocks.toastMessage).not.toHaveBeenCalled()
+    })
+
+    it('goes at once when a thread link opens while the host is still starting the chat', async () => {
+      startAndOpenBotChat(serverBot, heldStart().start, vi.fn())
+      await vi.advanceTimersByTimeAsync(500)
+      pendingThreadLink('link-c')
+      expect(mocks.toastDismiss).toHaveBeenCalledWith(NOTICE_ID)
+    })
+
+    it('after 20 s says only that the chat is still on its way', async () => {
+      startAndOpenBotChat(serverBot, heldStart().start, vi.fn())
+      await vi.advanceTimersByTimeAsync(500 + 20_000)
+      expect(mocks.toastMessage).toHaveBeenCalledWith(
+        "Still starting {{name}}'s chat. You can find it in the bot's chats when the host finishes.",
+        { id: NOTICE_ID }
+      )
+    })
+
+    it('a host that answers after the user moved away opens nothing and shows nothing again', async () => {
+      const held = heldStart()
+      startAndOpenBotChat(serverBot, held.start, vi.fn())
+      await vi.advanceTimersByTimeAsync(500)
+      mocks.show('folder:other')
+      held.resolve('chat-1')
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(mocks.admit).not.toHaveBeenCalled()
+      expect(mocks.activate).not.toHaveBeenCalled()
+      expect(mocks.toastLoading).toHaveBeenCalledTimes(1)
+      expect(mocks.toastDismiss).toHaveBeenCalledTimes(1)
+    })
+
+    it('a start that throws before returning a promise is reported and holds nothing', async () => {
+      const onError = vi.fn()
+      const refusal = new Error('no agent')
+      startAndOpenBotChat(
+        serverBot,
+        () => {
+          throw refusal
+        },
+        onError
+      )
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(onError).toHaveBeenCalledWith(refusal)
+      expect(mocks.toastLoading).not.toHaveBeenCalled()
+      expect(mocks.listeners.size).toBe(0)
+    })
+
+    it('overlapping slow starts share one notice; the older settling first leaves it up', async () => {
+      const older = heldStart()
+      const newer = heldStart()
+      startAndOpenBotChat(serverBot, older.start, vi.fn())
+      await vi.advanceTimersByTimeAsync(500)
+      startAndOpenBotChat(serverBot, newer.start, vi.fn())
+      older.resolve('chat-1')
+      await vi.advanceTimersByTimeAsync(100)
+      expect(mocks.toastDismiss).not.toHaveBeenCalled()
+      newer.resolve('chat-2')
+      await vi.waitFor(() => expect(mocks.toastDismiss).toHaveBeenCalledTimes(1))
+    })
+
+    it('overlapping slow starts share one notice; the older settling last touches nothing', async () => {
+      const older = heldStart()
+      const newer = heldStart()
+      startAndOpenBotChat(serverBot, older.start, vi.fn())
+      await vi.advanceTimersByTimeAsync(500)
+      startAndOpenBotChat(serverBot, newer.start, vi.fn())
+      newer.resolve('chat-2')
+      await vi.waitFor(() => expect(mocks.toastDismiss).toHaveBeenCalledTimes(1))
+      older.reject(new Error('late refusal'))
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(mocks.toastDismiss).toHaveBeenCalledTimes(1)
+      expect(mocks.toastMessage).not.toHaveBeenCalled()
+    })
   })
 })

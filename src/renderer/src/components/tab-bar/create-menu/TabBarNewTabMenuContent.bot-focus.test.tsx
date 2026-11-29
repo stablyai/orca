@@ -1,19 +1,36 @@
 // @vitest-environment happy-dom
 import React from 'react'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { TabBarProps } from '../tab-bar-props'
 import type { TabBarRuntimeModel } from '../model/use-tab-bar-runtime-model'
 import type { TabBarItemProjection } from '../model/use-tab-bar-item-projection'
+import type { TabBarCreateEntryProps } from '../create-entry/tab-create-entry-props'
 import type { WindowsTerminalCapabilities } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 
-const launch = vi.hoisted(() => ({ startSideChat: vi.fn(), newHomeChat: vi.fn() }))
+const mocks = vi.hoisted(() => {
+  const state = {
+    activeTabId: null,
+    activeTabType: 'terminal',
+    settings: { skipNewHomeChatConfirm: false, agentCmdOverrides: undefined },
+    updateSettings: vi.fn(),
+    openSettingsPage: vi.fn(),
+    openSettingsTarget: vi.fn()
+  }
+  return { state, startAndOpenBotChat: vi.fn() }
+})
 
-// The + menu's real content and controller; only the rows around the bot's chats are stubbed.
+// The + menu's real content, controller, bot rows, search entry point, New Home Chat confirmation
+// and launch hook. Stubbed: the host call (the start never matters here, only where focus goes),
+// the search box's own UI (its results are the real bot chat options), and unrelated rows.
 vi.mock('../../agent/use-agent-launch-picker-inventory', () => ({
   useAgentLaunchPickerInventorySource: () => ({})
+}))
+vi.mock('../../agent/agent-picker-inventory-source', () => ({
+  useAgentPickerInventoryEntries: () => []
 }))
 vi.mock('../../agent/launch-menu/use-new-tab-agent-menu-rows', () => ({
   useNewTabAgentMenuRows: () => ({ state: 'settled', terminalPending: false })
@@ -28,14 +45,58 @@ vi.mock('@/components/native-chat/composer/focus/native-chat-composer-focus-inte
   requestNativeChatComposerFocus: vi.fn()
 }))
 vi.mock('../../../store/index', () => ({
-  useAppStore: { getState: () => ({ activeTabId: null, activeTabType: 'terminal' }) }
+  useAppStore: Object.assign(
+    (selector: (state: typeof mocks.state) => unknown) => selector(mocks.state),
+    { getState: () => mocks.state }
+  )
 }))
 vi.mock('../../agent/launch-menu/AgentMenuItems', () => ({ ProjectedAgentMenuItems: () => null }))
 vi.mock('../../agent/launch-menu/OpenAgentSettingsMenuItem', () => ({
   OpenAgentSettingsMenuItem: () => null
 }))
-vi.mock('../create-entry/TabBarAgentPickerEntry', () => ({ TabBarAgentPickerEntry: () => null }))
-vi.mock('./tab-bar-static-create-menu', () => ({ TabBarStaticCreateMenu: () => null }))
+// An unrelated row that opens something with no focus of its own, like a browser tab.
+vi.mock('./tab-bar-static-create-menu', async () => {
+  const { DropdownMenuItem } = await import('@/components/ui/dropdown-menu')
+  return {
+    TabBarStaticCreateMenu: () => (
+      <DropdownMenuItem onSelect={() => {}}>New Browser</DropdownMenuItem>
+    )
+  }
+})
+// The search box's results as buttons, submitted as its Enter submits them; plus a switch to an
+// open tab, whose focus is queued for after the menu closes.
+vi.mock('../create-entry/TabBarCreateEntry', () => ({
+  default: ({
+    agentOptions = [],
+    onLaunchAgentOption,
+    onDidOpenEntry,
+    onQueueSwitchFocus
+  }: TabBarCreateEntryProps) => (
+    <div>
+      {agentOptions.map((option) => (
+        <button
+          key={option.id}
+          onClick={() => {
+            const accepted = onLaunchAgentOption?.(option)
+            if (accepted !== false) {
+              onDidOpenEntry?.()
+            }
+          }}
+        >
+          {`Search result: ${option.label}`}
+        </button>
+      ))}
+      <button
+        onClick={() => {
+          onQueueSwitchFocus?.(() => document.getElementById('notes-tab')?.focus())
+          onDidOpenEntry?.()
+        }}
+      >
+        Search result: Notes tab
+      </button>
+    </div>
+  )
+}))
 vi.mock('../menu-fit/NewTabMenuContent', async () => ({
   NewTabMenuContent: (await import('@/components/ui/dropdown-menu')).DropdownMenuContent
 }))
@@ -43,9 +104,13 @@ vi.mock('../../bots/BotGroupNewThreadMenuItems', () => ({ BotGroupNewThreadMenuI
 vi.mock('@/components/contextual-tours/agent-sessions-tour-new-tab', () => ({
   advanceAgentSessionsTourPastNewTab: vi.fn()
 }))
-vi.mock('../../bots/use-bot-new-chat-launch', () => ({ useBotNewChatLaunch: () => launch }))
+vi.mock('../../bots/bot-session-open', () => ({ startAndOpenBotChat: mocks.startAndOpenBotChat }))
+vi.mock('@/lib/bot-catalog', () => ({ newBotHomeChat: vi.fn(), startBotSession: vi.fn() }))
 vi.mock('../../bots/BotAgentAvatar', () => ({ BotAgentAvatar: () => null }))
-vi.mock('../../bots/bot-presentation', () => ({ botAgentLabel: () => 'Codex' }))
+vi.mock('../../bots/bot-presentation', () => ({
+  botAgentLabel: () => 'Codex',
+  botErrorMessage: () => 'Something went wrong. Try again.'
+}))
 vi.mock('../../agent/launch-menu/agent-menu-row-presentation', () => ({
   chatUnavailableLabel: () => 'Unavailable'
 }))
@@ -55,6 +120,7 @@ vi.mock('../../../../../shared/bots/bot-agent-choices', () => ({
 
 import { useTabBarCreateMenuController } from './use-tab-bar-create-menu-controller'
 import { TabBarNewTabMenuContent } from './TabBarNewTabMenuContent'
+import { useNewTabTrigger } from './new-tab-trigger'
 
 const bot: Bot = {
   id: 'release-helper',
@@ -96,6 +162,7 @@ const tabBarProps: TabBarProps = {
   onCloseToLeft: noop,
   onNewTerminalTab: noop,
   onNewBrowserTab: noop,
+  onOpenEntry: async () => {},
   onSetCustomTitle: noop,
   onSetTabColor: noop,
   onTogglePaneExpand: noop
@@ -152,30 +219,38 @@ function BotHomePlusMenu(): React.JSX.Element {
     onNewTerminalTab: noop,
     onNewBrowserTab: noop
   })
+  const newTabTrigger = useNewTabTrigger(createMenu.setNewTabMenuOpen)
   return (
-    <DropdownMenu
-      open={createMenu.newTabMenuOpen}
-      onOpenChange={createMenu.setNewTabMenuOpen}
-      modal={false}
-    >
-      <DropdownMenuTrigger asChild>
-        <button aria-label="New tab">+</button>
-      </DropdownMenuTrigger>
-      <TabBarNewTabMenuContent
-        props={tabBarProps}
-        runtime={runtime}
-        createMenu={createMenu}
-        itemProjection={itemProjection}
-        activeClientHostedBrowserRowId={null}
-        bot={bot}
-        botGroup={null}
-      />
-    </DropdownMenu>
+    <ConfirmationDialogProvider>
+      <button id="notes-tab">Notes</button>
+      <DropdownMenu
+        open={createMenu.newTabMenuOpen}
+        onOpenChange={newTabTrigger.onOpenChange}
+        modal={false}
+      >
+        <DropdownMenuTrigger asChild>
+          <button ref={newTabTrigger.ref} aria-label="New tab">
+            +
+          </button>
+        </DropdownMenuTrigger>
+        <TabBarNewTabMenuContent
+          props={tabBarProps}
+          runtime={runtime}
+          createMenu={createMenu}
+          itemProjection={itemProjection}
+          activeClientHostedBrowserRowId={null}
+          bot={bot}
+          botGroup={null}
+          newTabTrigger={newTabTrigger}
+        />
+      </DropdownMenu>
+    </ConfirmationDialogProvider>
   )
 }
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  mocks.state.settings.skipNewHomeChatConfirm = false
 })
 
 afterEach(() => {
@@ -184,36 +259,112 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function openWithKeyboard(): Promise<HTMLElement> {
-  const trigger = screen.getByRole('button', { name: 'New tab' })
-  trigger.focus()
-  await act(async () => {
-    fireEvent.keyDown(trigger, { key: 'Enter' })
-  })
-  await screen.findByRole('menu')
-  return trigger
+function plus(): HTMLElement {
+  return screen.getByRole('button', { name: 'New tab' })
 }
 
-it('a bot side chat its host is still starting leaves focus on +, not the page', async () => {
-  render(<BotHomePlusMenu />)
-  const trigger = await openWithKeyboard()
-  const sideChat = await screen.findByRole('menuitem', { name: /Release helper · Codex/ })
+async function openWithKeyboard(): Promise<void> {
+  plus().focus()
   await act(async () => {
-    fireEvent.click(sideChat)
+    fireEvent.keyDown(plus(), { key: 'Enter' })
   })
+  await screen.findByRole('menu')
+}
+
+async function pick(element: HTMLElement): Promise<void> {
+  await act(async () => {
+    fireEvent.click(element)
+  })
+}
+
+async function menuClosed(): Promise<void> {
   await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
-  expect(launch.startSideChat).toHaveBeenCalledWith('codex')
-  await waitFor(() => expect(document.activeElement).toBe(trigger))
+}
+
+it('a side chat picked from the list leaves focus on + while its host starts it', async () => {
+  render(<BotHomePlusMenu />)
+  await openWithKeyboard()
+  await pick(await screen.findByRole('menuitem', { name: /Release helper · Codex/ }))
+  await menuClosed()
+  expect(mocks.startAndOpenBotChat).toHaveBeenCalledTimes(1)
+  await waitFor(() => expect(document.activeElement).toBe(plus()))
 })
 
-it('New Home Chat leaves focus on + while its confirm and start are pending', async () => {
+it('a side chat picked from the search results leaves focus on + too', async () => {
   render(<BotHomePlusMenu />)
-  const trigger = await openWithKeyboard()
-  const homeChat = await screen.findByRole('menuitem', { name: /New Home Chat/ })
+  await openWithKeyboard()
+  await pick(await screen.findByRole('button', { name: 'Search result: New Codex Chat' }))
+  await menuClosed()
+  expect(mocks.startAndOpenBotChat).toHaveBeenCalledTimes(1)
+  await waitFor(() => expect(document.activeElement).toBe(plus()))
+})
+
+it('New Home Chat: the confirmation keeps focus as the menu closes, and Cancel hands it back to +', async () => {
+  render(<BotHomePlusMenu />)
+  await openWithKeyboard()
+  await pick(await screen.findByRole('menuitem', { name: /New Home Chat/ }))
+  await menuClosed()
+  const dialog = await screen.findByRole('dialog')
+  const cancel = within(dialog).getByRole('button', { name: 'Cancel' })
+  await waitFor(() => expect(document.activeElement).toBe(cancel))
+  await pick(cancel)
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await waitFor(() => expect(document.activeElement).toBe(plus()))
+  expect(mocks.startAndOpenBotChat).not.toHaveBeenCalled()
+})
+
+it('New Home Chat from the search results: confirming hands focus to + while the host starts it', async () => {
+  render(<BotHomePlusMenu />)
+  await openWithKeyboard()
+  await pick(await screen.findByRole('button', { name: 'Search result: New Home Chat' }))
+  await menuClosed()
+  const dialog = await screen.findByRole('dialog')
+  await pick(within(dialog).getByRole('button', { name: 'New Home Chat' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await waitFor(() => expect(document.activeElement).toBe(plus()))
+  expect(mocks.startAndOpenBotChat).toHaveBeenCalledTimes(1)
+})
+
+it('Escape on the confirmation hands focus back to + as well', async () => {
+  render(<BotHomePlusMenu />)
+  await openWithKeyboard()
+  await pick(await screen.findByRole('menuitem', { name: /New Home Chat/ }))
+  const dialog = await screen.findByRole('dialog')
   await act(async () => {
-    fireEvent.click(homeChat)
+    fireEvent.keyDown(dialog, { key: 'Escape' })
   })
-  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
-  expect(launch.newHomeChat).toHaveBeenCalledTimes(1)
-  await waitFor(() => expect(document.activeElement).toBe(trigger))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await waitFor(() => expect(document.activeElement).toBe(plus()))
+  expect(mocks.startAndOpenBotChat).not.toHaveBeenCalled()
+})
+
+it('New Home Chat with the confirmation turned off leaves focus on +', async () => {
+  mocks.state.settings.skipNewHomeChatConfirm = true
+  render(<BotHomePlusMenu />)
+  await openWithKeyboard()
+  await pick(await screen.findByRole('menuitem', { name: /New Home Chat/ }))
+  await menuClosed()
+  await waitFor(() => expect(mocks.startAndOpenBotChat).toHaveBeenCalledTimes(1))
+  await waitFor(() => expect(document.activeElement).toBe(plus()))
+})
+
+it('a later open of the menu never inherits a bot pick: other picks keep their own focus', async () => {
+  render(<BotHomePlusMenu />)
+  await openWithKeyboard()
+  await pick(await screen.findByRole('menuitem', { name: /Release helper · Codex/ }))
+  await menuClosed()
+  await waitFor(() => expect(document.activeElement).toBe(plus()))
+
+  // A switch to an open tab: its own queued focus wins, not +.
+  await openWithKeyboard()
+  await pick(await screen.findByRole('button', { name: 'Search result: Notes tab' }))
+  await menuClosed()
+  await waitFor(() => expect(document.activeElement).toBe(document.getElementById('notes-tab')))
+
+  // A row with no focus of its own: nothing pulls focus back to +.
+  await openWithKeyboard()
+  await pick(await screen.findByRole('menuitem', { name: 'New Browser' }))
+  await menuClosed()
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(document.activeElement).not.toBe(plus())
 })

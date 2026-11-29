@@ -136,6 +136,13 @@ export function ConfirmationDialogSurface({
             confirmButtonRef.current?.focus()
           }
         }}
+        onCloseAutoFocus={(event) => {
+          const target = options?.returnFocus?.()
+          if (target) {
+            event.preventDefault()
+            target.focus()
+          }
+        }}
       >
         {options?.media ? (
           <div className="flex min-w-0 items-center gap-3">
