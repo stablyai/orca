@@ -4,7 +4,7 @@ import '../../source-control/ai/settings/source-control-ai-recipe-save'
 import '../../source-control/ai/source-control-ai-operation-policy'
 import '../../source-control/ai/recipes/source-control-action-launch-preferences'
 import '../../agent-launch/startup/agent-startup-plan-inputs'
-import '../../agent-launch/startup/tui-agent-startup'
+import { buildAgentStartupPlan } from '../../agent-launch/startup/tui-agent-startup'
 import { spawnSync } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -107,6 +107,29 @@ const POWERSHELLS = [
     available: pwshAvailable
   }
 ]
+
+describe.each(POWERSHELLS)('San startup under $name', ({ powershell, prelude, available }) => {
+  it.skipIf(!available)('passes the full multiline prompt to a native executable', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-san-startup-'))
+    try {
+      const prompt = 'Review "this" & that\r\nTreat $HOME, %PATH%, ` and | as text'
+      const argv = await captureNativeArgv(root, powershell, (native) => {
+        const plan = buildAgentStartupPlan({
+          agent: 'san',
+          prompt,
+          cmdOverrides: { san: native },
+          platform: 'win32',
+          shell: 'powershell'
+        })
+        expect(plan?.launchCommand).not.toMatch(/[\r\n]/)
+        return `${prelude}\n${plan?.launchCommand ?? ''}\nexit $LASTEXITCODE`
+      })
+      expect(argv).toEqual(['--', prompt])
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+})
 
 describe.each(POWERSHELLS)(
   '__OrcaEscapeNativeArgs under $name',
