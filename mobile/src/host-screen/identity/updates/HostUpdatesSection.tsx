@@ -14,6 +14,7 @@ import {
 } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
 import { REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY } from '../../../../../src/shared/remote-runtime/host-catalog/remote-server-update'
 import { canUpdateOrcaFromPhone } from '../../../host-descriptors/host-orca-update-support'
+import { hasReachedAppVersion } from '../../../../../src/shared/app-lifecycle/identity/app-version'
 import { useRpcClientContext } from '../../../transport/connection/client-context'
 import { useHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
 import { LIST_LEADING_INSET, ListRow } from '../../../components/list/ListGroup'
@@ -93,6 +94,14 @@ export function HostUpdatesSection(props: {
   )
   const updatedTo = orca.entry?.phase === 'updated' ? orca.entry.currentVersion : null
   const { showToast } = props
+  const foundCurrent = orca.entry?.phase === 'current'
+  // Found already current (another client updated it): nothing to announce, so nothing to keep once
+  // the sheet is closed, whenever that check came back.
+  useEffect(() => {
+    if (foundCurrent && !sheetOpen) {
+      settleHostOrcaUpdate(hostId)
+    }
+  }, [foundCurrent, sheetOpen, hostId])
   useEffect(() => {
     if (updatedTo && !sheetOpen) {
       showToast(t('host.updates.updatedTo', 'Updated to {{version}}', { version: updatedTo }))
@@ -153,19 +162,14 @@ export function HostUpdatesSection(props: {
     orca.entry !== null &&
     orca.entry.phase !== 'updated' &&
     orca.entry.phase !== 'current' &&
-    (orca.entry.phase !== 'failed' || (entryTarget !== null && entryTarget !== installed))
+    (orca.entry.phase !== 'failed' ||
+      (entryTarget !== null && !hasReachedAppVersion(installed ?? '', entryTarget)))
   const latest = entryOutstanding ? entryTarget : offered
   const support = orca.snapshot?.support ?? hostUpdateSupport
   const automatic = canUpdateOrcaFromPhone(hostCapabilities, support)
   const orcaDue = latest !== null && latest !== installed
   // A finished update is settled by the toast that says so, once the sheet is closed.
-  const closeSheet = () => {
-    setSheetOpen(false)
-    // Found already current (another client updated it): nothing to announce, so nothing to keep.
-    if (orca.entry?.phase === 'current') {
-      settleHostOrcaUpdate(hostId)
-    }
-  }
+  const closeSheet = () => setSheetOpen(false)
   const sheet = (
     <HostOrcaUpdateSheet
       visible={sheetOpen}
