@@ -5943,7 +5943,7 @@
             "cursor": {
               "expired": {
                 "label": "サインインの有効期限切れ",
-                "message": "Orca を実行しているコンピュータのターミナルで cursor-agent login を実行し、使用状況の取得を再試行してください。"
+                "message": "Kairo を実行しているコンピュータのターミナルで cursor-agent login を実行し、使用状況の取得を再試行してください。"
               }
             },
             "usage": {
@@ -5954,8 +5954,8 @@
             "7ad719c4bf": "制限中",
             "e740f92596": "更新に失敗しました",
             "2c35eca8d4": "使用状況を取得できません",
-            "d1b7f509ac": "Orca を実行しているコンピュータのターミナルで grok を実行し、起動するまで待ってください。サインインを求められた場合は完了してから、使用状況を再取得してください。チャットメッセージを送る必要はありません。",
-            "a37e8c15d4": "Orca を実行しているコンピュータのターミナルで kimi を実行し、起動するまで待ってから、使用状況を再取得してください。",
+            "d1b7f509ac": "Kairo を実行しているコンピュータのターミナルで grok を実行し、起動するまで待ってください。サインインを求められた場合は完了してから、使用状況を再取得してください。チャットメッセージを送る必要はありません。",
+            "a37e8c15d4": "Kairo を実行しているコンピュータのターミナルで kimi を実行し、起動するまで待ってから、使用状況を再取得してください。",
             "3d3c9c0c1f": "ライブ Claude ターミナルが認証情報をローテーションした後、Claude 使用量が更新されます。",
             "42fdd4da1d": "Claude サインインを更新中です。Agent セッションはまだサインイン済みの場合があります。",
             "c06c1d215d": "ネットワークリクエストに失敗したため、Claude 使用量を更新できませんでした。",
@@ -6939,9 +6939,9 @@
       "reading": "環境を把握しています…",
       "read": "環境を把握しています",
       "namesMore": "{{names}} ほか {{count}} 件",
-      "projectsReading": "プロジェクト: Orca にあるものを確認中…",
+      "projectsReading": "プロジェクト: Kairo にあるものを確認中…",
       "projectsDone": "プロジェクトを確認しました",
-      "projectsNone": "Orca にはまだプロジェクトがありません",
+      "projectsNone": "Kairo にはまだプロジェクトがありません",
       "projectsOne": "1 件のプロジェクトが見つかりました: {{names}}",
       "projectsMany": "{{count}} 件のプロジェクトが見つかりました: {{names}}",
       "githubReading": "GitHub: オープンな PR を読み込み中…",
@@ -7108,7 +7108,7 @@
         "unsupported": "このアプリにはまだ対応していません。",
         "unavailable": "このアプリに接続できません。アドレスを確認してから、もう一度お試しください。",
         "noTool": "このボットにはそのツールがなくなりました。",
-        "desktopOnly": "{{host}} の Orca からサインインしてください。",
+        "desktopOnly": "{{host}} の Kairo からサインインしてください。",
         "denied": "アクセスが許可されませんでした。",
         "expired": "サインインの有効期限が切れました。もう一度お試しください。",
         "couldNotSignIn": "サインインできませんでした。もう一度お試しください。"
@@ -7290,7 +7290,7 @@
     "failures": {
       "lookUnfinished": "前回の見回りは完了しませんでした。",
       "lookTimedOut": "前回の見回りは {{minutes}} 分後に停止されました。",
-      "lookInterrupted": "前回の見回り中に Orca が停止しました。",
+      "lookInterrupted": "前回の見回り中に Kairo が停止しました。",
       "lookCouldNotStart": "前回の見回りを開始できませんでした。",
       "lookAsleep": "このコンピューターがスリープ中だったため、前回の見回りは実行されませんでした。",
       "tidyUpUnfinished": "前回の整理は完了しませんでした。",
@@ -7299,11 +7299,11 @@
       "tidyUpAsleep": "このコンピューターがスリープ中だったため、前回の整理は実行されませんでした。",
       "tidyUpUnreadChats": "前回の整理はチャットを読み取れなかったため、実行されませんでした。",
       "tidyUpNoDraft": "前回の整理は新しい MEMORY.md を返しませんでした。",
-      "tidyUpNoOps": "前回の整理の返答は、Orca が読み取れる変更の一覧ではありませんでした。",
+      "tidyUpNoOps": "前回の整理の返答は、Kairo が読み取れる変更の一覧ではありませんでした。",
       "tidyUpAllSkipped": "前回の整理が求めた変更をすべてスキップしたため、何も変更されていません。({{detail}})",
       "tidyUpNotListLines": "前回の整理は実行されませんでした: MEMORY.md にリスト形式でない行がいくつもあり、整理はリスト形式の行しか読みません。",
-      "tidyUpMovedOnly": "前回の整理でステータス行を memory/journal/ に移動しましたが、残りの返答は Orca が使用できませんでした。({{detail}})",
-      "tidyUpBadTopic": "前回の整理が Orca の書き込めないトピックファイルを指定したため、何も変更されていません。",
+      "tidyUpMovedOnly": "前回の整理でステータス行を memory/journal/ に移動しましたが、残りの返答は Kairo が使用できませんでした。({{detail}})",
+      "tidyUpBadTopic": "前回の整理が Kairo の書き込めないトピックファイルを指定したため、何も変更されていません。",
       "tidyUpTooLong": "前回の整理の MEMORY.md は {{max}} 行を超えたまま短くならなかったため、何も変更されていません。",
       "tidyUpTooManyRemoved": "前回の整理が一度に多くの行を削除しすぎたため、何も変更されていません。",
       "tidyUpTooManyAdded": "前回の整理が一度に多くの新しい行を追加しすぎたため、何も変更されていません。",
@@ -7317,9 +7317,9 @@
       "toolSavedValueGone": "その保存済みの値は使用できなくなりました。入力し直すか、その行を削除してください。",
       "toolValueMissing": "各行に値を入力するか、行を削除してください。",
       "toolCredentialsUnreadable": "ボットに保存されたツールの認証情報を読み取れません。ツールの値を入力し直してください。",
-      "toolSignInManaged": "このツールには Orca がサインインします。代わりにサインインまたはサインアウトしてください。",
-      "toolCredentialsRaced": "ボットのツールの認証情報が別の Orca で変更されました。もう一度お試しください。",
-      "toolSourceManaged": "このツールは Orca が管理しています。設定した場所で変更してください。",
+      "toolSignInManaged": "このツールには Kairo がサインインします。代わりにサインインまたはサインアウトしてください。",
+      "toolCredentialsRaced": "ボットのツールの認証情報が別の Kairo で変更されました。もう一度お試しください。",
+      "toolSourceManaged": "このツールは Kairo が管理しています。設定した場所で変更してください。",
       "toolValuesUnmoved": "保存済みの値を保持したままのツールがあります。ボットのツールを開き直して移動してください。",
       "googleAccountsChanged": "開いた後に Google アカウントが変更されました。確認してから、もう一度保存してください。",
       "toolCodexCheckFailed": "Codex はツールを確認または接続できませんでした。設定を確認してもう一度お試しください。",
@@ -7335,7 +7335,7 @@
       "toolSignInEnded": "サインインはすでに終了したか、タイムアウトしました。接続からやり直してください。",
       "toolNotFound": "このボットには {{name}} という名前のツールがありません。",
       "toolNeedsNoSignIn": "{{name}} は保存済みの値を使うため、サインインは不要です。",
-      "toolSignInAgentUnsupported": "Orca が {{name}} にサインインできるのは Claude Code と Codex の場合だけです。代わりにサインイン用の値を指定して追加してください。",
+      "toolSignInAgentUnsupported": "Kairo が {{name}} にサインインできるのは Claude Code と Codex の場合だけです。代わりにサインイン用の値を指定して追加してください。",
       "toolCodexNoSignInPage": "Codex は {{name}} のサインインページを返しませんでした。",
       "toolClaudeSignInFailed": "Claude は {{name}} へのサインインを開始できませんでした。",
       "toolClaudeNoSignInPage": "Claude は {{name}} のサインインページを開きませんでした。",
@@ -7354,7 +7354,7 @@
       "groupNeedsLocalBot": "このグループには、このコンピューター上のボットが少なくとも 1 つ必要です。",
       "groupNameTaken": "{{name}} はすでにこのグループにいます。メンションを区別できるよう、メンバーには別々の名前が必要です。",
       "groupPostFromHost": "他のコンピューター上のボットがいるグループに投稿するには、{{host}} を使用してください。",
-      "groupPeerTooOld": "{{host}} の Orca を更新すると、そのボットをグループに追加できます。",
+      "groupPeerTooOld": "{{host}} の Kairo を更新すると、そのボットをグループに追加できます。",
       "attachmentUnreadable": "{{name}} を読み取れません。",
       "attachmentTooLarge": "{{name}} は {{maxMb}} MB を超えています。",
       "attachmentUploading": "{{name}} はまだアップロード中です。",
@@ -7380,7 +7380,7 @@
       "groupRemoteUnreachableRetry": "{{host}} に接続できませんでした。{{detail}} もう一度投稿すると再試行します。",
       "composioKeyCantCreateSessions": "この Composio のキーではセッションを作成できません。{{permission}} が必要です。",
       "composioKeyNeedsPermission": "この Composio のキーには権限が不足しています。{{permission}} が必要です。",
-      "composioKeyMissingPermission": "この Composio のキーには、Orca が必要とする権限がありません。"
+      "composioKeyMissingPermission": "この Composio のキーには、Kairo が必要とする権限がありません。"
     },
     "pairedServers": {
       "heading": "ペアリング済みサーバー",
