@@ -15,6 +15,7 @@ import { usePhoneBotChatTree, type PhoneBotChatTree } from '../bots/use-phone-bo
 import { readHostMethodReply } from '../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { subscribeRuntimeClientEvents } from '../transport/runtime-client-event-subscription'
+import { TargetHostGatesProvider } from './RailBotItemTargetHost'
 import type { RailBotTarget } from './rail-bot-targets'
 
 type TargetItemsReport = {
@@ -309,14 +310,15 @@ export function useRailBotItems({
       .length ?? 0
 
   const readers: ReactNode = targets.map((target) => (
-    <TargetItemsReader
-      key={target.key}
-      target={target}
-      showing={visible}
-      reads={reads}
-      onReport={onReport}
-      onForget={onForget}
-    />
+    <TargetHostGatesProvider key={target.key} target={target}>
+      <TargetItemsReader
+        target={target}
+        showing={visible}
+        reads={reads}
+        onReport={onReport}
+        onForget={onForget}
+      />
+    </TargetHostGatesProvider>
   ))
 
   return {

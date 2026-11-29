@@ -316,7 +316,7 @@ export function RailUsageStack({
                 ? styles.leadingStandalone
                 : {
                     paddingLeft: center - DUO_STATUS_RING_DIAMETER / 2,
-                    paddingTop: COLUMN_PADDING_TOP,
+                    paddingTop: fit.paddingTop,
                     paddingBottom: fit.clearGap + LEADING_VISUAL_SLACK
                   }
             ]}

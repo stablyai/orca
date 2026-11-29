@@ -214,6 +214,11 @@ export function RailBotItemsSheet({
               key={id}
               botName={shownTargets.length === 1 ? shownTargets[0]!.bot.name : ''}
               asks={asks.map(({ ask }) => ask)}
+              wrapAskRow={(ask, row) => (
+                <TargetHostGatesProvider target={askTargets.get(ask.key) ?? null}>
+                  {row}
+                </TargetHostGatesProvider>
+              )}
               ownerOf={(ask) => {
                 if (!showOwners) {
                   return undefined

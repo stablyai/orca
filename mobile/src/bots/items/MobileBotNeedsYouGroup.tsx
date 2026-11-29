@@ -2,7 +2,7 @@
 // the bot set to Needs you), then access requests, then one row for every connector sign-in. Each row
 // is a glyph, a title, one line and its age. Five rows, then Show N more; approvals never fold. A tap
 // opens where the ask was made, or an access request's decision; a row the phone can't reach is dimmed.
-import { useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { CircleHelp, KeyRound, Shield, UserPlus } from 'lucide-react-native'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
@@ -276,7 +276,8 @@ export function MobileBotNeedsYouGroup({
   client,
   clientOf,
   askDisabled,
-  onSkipFailed
+  onSkipFailed,
+  wrapAskRow
 }: {
   botName: string
   /** Approvals and questions first; access requests and the connectors' row last. */
@@ -296,6 +297,8 @@ export function MobileBotNeedsYouGroup({
   /** The client that owns one ask, when a group lists asks from more than one host. */
   clientOf?: (ask: PhoneAsk) => RpcClient | null
   onSkipFailed: (message: string) => void
+  /** Puts one ask's row under that host's gates. Skip reads them from context. */
+  wrapAskRow?: (ask: PhoneAsk, row: ReactNode) => ReactNode
 }) {
   const t = useMobileTranslation()
   const [folded, setFolded] = useState(false)
@@ -355,17 +358,21 @@ export function MobileBotNeedsYouGroup({
                     onOpen={() => onOpenAsk(row.ask!)}
                   />
                 ) : row.ask ? (
-                  <AskRow
-                    key={row.key}
-                    ask={row.ask}
-                    botName={botName}
-                    owner={ownerOf?.(row.ask)}
-                    now={now}
-                    client={askClient(row.ask)}
-                    disabled={rowDisabled(row.ask)}
-                    onOpen={() => onOpenAsk(row.ask!)}
-                    onSkipFailed={onSkipFailed}
-                  />
+                  <Fragment key={row.key}>
+                    {(wrapAskRow ?? ((_ask, rowNode) => rowNode))(
+                      row.ask,
+                      <AskRow
+                        ask={row.ask}
+                        botName={botName}
+                        owner={ownerOf?.(row.ask)}
+                        now={now}
+                        client={askClient(row.ask)}
+                        disabled={rowDisabled(row.ask)}
+                        onOpen={() => onOpenAsk(row.ask!)}
+                        onSkipFailed={onSkipFailed}
+                      />
+                    )}
+                  </Fragment>
                 ) : (
                   renderItem(row.item!)
                 )
