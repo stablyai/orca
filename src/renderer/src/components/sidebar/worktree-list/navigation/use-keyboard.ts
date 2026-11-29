@@ -10,7 +10,11 @@ import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts
 import type { PinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
 import type { LastActiveCycleWorkspace } from './worktree-keyboard-cycle'
 import { stepSidebarWorkspace, type SidebarStepTarget } from './sidebar-shortcut-step'
-import { setSidebarKeyboardPreview, useSidebarKeyboardPreview } from './bots-keyboard-cycle-entries'
+import {
+  selectSidebarCycleOrigin,
+  setSidebarKeyboardPreview,
+  useSidebarKeyboardPreview
+} from './sidebar-keyboard-cycle-state'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { focusActiveWorkspaceSurfaceFromSidebar, focusProjects } from './focus-workspace-surface'
@@ -97,7 +101,7 @@ export function useWorktreeListKeyboardNavigation(args: {
   const commitPreview = useCallback(() => {
     const preview = previewRef.current
     dropPreview()
-    if (preview && preview.fromWorktreeId === useAppStore.getState().activeWorktreeId) {
+    if (preview && preview.fromWorktreeId === selectSidebarCycleOrigin(useAppStore.getState())) {
       preview.target.activate()
     }
   }, [dropPreview])
@@ -304,6 +308,6 @@ export function useWorktreeListKeyboardNavigation(args: {
     handleContainerKeyDown,
     handleContainerKeyUp,
     handleContainerBlur: resetDeleteGesture,
-    keyboardPreview: keyboardPreview?.fromWorktreeId === activeWorktreeId ? keyboardPreview : null
+    keyboardPreview
   }
 }

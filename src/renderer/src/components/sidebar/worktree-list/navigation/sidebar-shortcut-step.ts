@@ -1,14 +1,17 @@
 import { useAppStore } from '@/store'
 import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
-import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
-import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import { readBotsKeyboardCycleEntries, readBotsSectionShown } from './bots-keyboard-cycle-entries'
-import { resolveCycledSidebarStop, type SidebarCycleStop } from './sidebar-section-keyboard-cycle'
+import { readBotsKeyboardCycleEntries } from './bots-keyboard-cycle-entries'
+import {
+  getSidebarCycleStopIdentity,
+  resolveCycledSidebarStop,
+  type SidebarCycleStop
+} from './sidebar-section-keyboard-cycle'
+import { selectSidebarBotsShown } from './sidebar-keyboard-cycle-state'
 import type { resolveCycledWorkspaceRow } from './worktree-keyboard-cycle'
 import type { RenderedWorkspaceRow } from './worktree-sidebar-row-preference'
 
@@ -21,7 +24,7 @@ export type SidebarStepTarget = {
   executionHostId: ExecutionHostId
   /** The Projects row, for its highlight and list selection; null for a Bots row. */
   row: RenderedWorkspaceRow | null
-  /** Scrolls the Projects list to the row; a Bots row scrolls once it opens. */
+  /** Scrolls the row's section to it. */
   reveal: () => void
   activate: () => void
 }
@@ -33,18 +36,24 @@ export type SidebarStepTarget = {
 export function stepSidebarWorkspace(
   args: CycleArgs & { withBots: boolean }
 ): SidebarStepTarget | null {
-  const stop = resolveSidebarStop(args)
+  const stop = resolveSidebarStop(args, new Set())
   return stop ? toTarget(stop, args, new Set()) : null
 }
 
-function resolveSidebarStop(args: CycleArgs & { withBots: boolean }): SidebarCycleStop | null {
-  const { sidebarProjectsFirst, collapsedGroups } = useAppStore.getState()
+function resolveSidebarStop(
+  args: CycleArgs & { withBots: boolean },
+  skipIdentities: ReadonlySet<string>
+): SidebarCycleStop | null {
+  const state = useAppStore.getState()
   return resolveCycledSidebarStop({
     ...args,
     botsEntries: args.withBots ? readBotsKeyboardCycleEntries() : [],
-    botsFirst: !sidebarProjectsFirst,
-    // Projects folds only while Bots shows; with Bots off a kept fold doesn't hide it.
-    projectsShown: !(readBotsSectionShown() && collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY))
+    botsFirst: !state.sidebarProjectsFirst,
+    // From the store, not the lazy Bots section: a fold must hold before that section first mounts.
+    projectsShown: !(
+      selectSidebarBotsShown(state) && state.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
+    ),
+    skipIdentities
   })
 }
 
@@ -77,34 +86,26 @@ function toTarget(
     worktreeId: entry.worktreeId,
     executionHostId: entry.executionHostId,
     row: null,
-    reveal: () => {},
+    reveal: entry.reveal,
     activate: () => {
       if (entry.open()) {
-        requestScrollToCurrentWorkspaceReveal({ highlight: false })
         return
       }
-      // A home that can't open yet must not swallow the press: the next would land on it again.
-      failed.add(composeWorktreeHostIdentity(entry.executionHostId, entry.worktreeId))
-      const next = resolveSidebarStop({
-        ...args,
-        activeWorktreeId: entry.worktreeId,
-        activeWorkspaceExecutionHostId: entry.executionHostId
-      })
-      if (!next || failed.has(stopIdentity(next))) {
-        return
+      // A row that can't open yet must not swallow the press: the next would land on it again.
+      failed.add(getSidebarCycleStopIdentity(stop))
+      const next = resolveSidebarStop(
+        {
+          ...args,
+          activeWorktreeId: entry.worktreeId,
+          activeWorkspaceExecutionHostId: entry.executionHostId
+        },
+        failed
+      )
+      if (next) {
+        const target = toTarget(next, args, failed)
+        target.activate()
+        target.reveal()
       }
-      const target = toTarget(next, args, failed)
-      target.activate()
-      target.reveal()
     }
   }
-}
-
-function stopIdentity(stop: SidebarCycleStop): string {
-  return stop.section === 'bots'
-    ? composeWorktreeHostIdentity(stop.entry.executionHostId, stop.entry.worktreeId)
-    : composeWorktreeHostIdentity(
-        getWorktreeExecutionHostId(stop.row.worktree, stop.row.repo),
-        stop.row.worktree.id
-      )
 }

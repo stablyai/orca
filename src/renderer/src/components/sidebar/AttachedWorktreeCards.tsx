@@ -10,7 +10,10 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { Worktree } from '../../../../shared/worktree/types'
 import { isActiveSidebarWorkspace } from '../../../../shared/sidebar-list/selection/active-workspace'
 import { getWorktreeLineageGroupKey } from '../../../../shared/sidebar-list/sections/group-keys'
-import { getActiveSidebarWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  selectSidebarCycleOrigin,
+  useSidebarKeyboardPreview
+} from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { botWorkerLineRowKey } from '../../../../shared/sidebar-list/sidebar-reveal-target'
 import { botLineLanes, lanesNeedingYouFirst } from '../../../../shared/bots/bot-line-lanes'
@@ -44,12 +47,13 @@ export function AttachedWorktreeCards({
   onOpen?: () => void
 }): React.JSX.Element {
   // Full-page Tasks/Activity views have no selected workspace card, as in the workspace list.
-  const activeWorktreeId = useAppStore((s) =>
-    s.activeView === 'tasks' || s.activeView === 'activity'
-      ? null
-      : getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
-  )
-  const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
+  const openWorktreeId = useAppStore(selectSidebarCycleOrigin)
+  const openHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
+  // A held Previous/Next key's preview stands for the open workspace in a bot's lines, as in Projects.
+  const keyboardPreview = useSidebarKeyboardPreview()
+  const preview = compactLine ? keyboardPreview : null
+  const activeWorktreeId = preview ? preview.worktreeId : openWorktreeId
+  const activeHostId = preview ? preview.executionHostId : openHostId
   const repos = useAppStore((s) => s.repos)
   const collapsedGroups = useAppStore((s) => s.collapsedGroups)
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)

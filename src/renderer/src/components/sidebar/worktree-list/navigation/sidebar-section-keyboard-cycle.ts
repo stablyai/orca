@@ -30,6 +30,8 @@ export function resolveCycledSidebarStop(
     botsFirst: boolean
     /** Folded Projects hides its rows, so only Bots is in the cycle. */
     projectsShown: boolean
+    /** Host identities stepped over, as a row that failed to open; the step lands past them. */
+    skipIdentities?: ReadonlySet<string>
   }
 ): SidebarCycleStop | null {
   if (args.botsEntries.length === 0) {
@@ -47,11 +49,10 @@ export function resolveCycledSidebarStop(
         stop: { section: 'projects', row }
       }))
     : []
-  const botCandidates: CycleCandidate[] = args.botsEntries.map((entry) => ({
-    identity: composeWorktreeHostIdentity(entry.executionHostId, entry.worktreeId),
-    worktreeId: entry.worktreeId,
-    stop: { section: 'bots', entry }
-  }))
+  const botCandidates: CycleCandidate[] = args.botsEntries.map((entry) => {
+    const stop: SidebarCycleStop = { section: 'bots', entry }
+    return { identity: getSidebarCycleStopIdentity(stop), worktreeId: entry.worktreeId, stop }
+  })
   const candidates: CycleCandidate[] = []
   const seen = new Set<string>()
   // One stop per workspace: a home listed in both sections would otherwise trap the cycle between copies.
@@ -82,10 +83,28 @@ export function resolveCycledSidebarStop(
         ? composeWorktreeHostIdentity(anchorHostId, anchorWorktreeId)
         : (candidates.find((candidate) => candidate.worktreeId === anchorWorktreeId)?.identity ??
           null)
-  const nextIdentity = resolveCycledWorktreeId({
-    worktreeIds: candidates.map((candidate) => candidate.identity),
-    activeWorktreeId: activeIdentity,
-    direction: args.direction
-  })
-  return candidates.find((candidate) => candidate.identity === nextIdentity)?.stop ?? null
+  const identities = candidates.map((candidate) => candidate.identity)
+  let nextIdentity = activeIdentity
+  // A skipped row keeps its place, so a step from it still moves on from where it sits.
+  for (let tries = 0; tries < identities.length; tries += 1) {
+    nextIdentity = resolveCycledWorktreeId({
+      worktreeIds: identities,
+      activeWorktreeId: nextIdentity,
+      direction: args.direction
+    })
+    if (nextIdentity === null) {
+      return null
+    }
+    if (!args.skipIdentities?.has(nextIdentity)) {
+      return candidates.find((candidate) => candidate.identity === nextIdentity)?.stop ?? null
+    }
+  }
+  return null
+}
+
+/** A stop's host identity, as `skipIdentities` names it. */
+export function getSidebarCycleStopIdentity(stop: SidebarCycleStop): string {
+  return stop.section === 'bots'
+    ? composeWorktreeHostIdentity(stop.entry.executionHostId, stop.entry.worktreeId)
+    : getCyclableRowIdentity(stop.row)
 }
