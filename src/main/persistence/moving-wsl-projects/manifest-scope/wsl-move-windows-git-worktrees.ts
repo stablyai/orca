@@ -66,21 +66,37 @@ function readable(base: string, link: string, distro: string): string {
   return link.startsWith('/') ? toWindowsWslUncPath(link, distro) : resolve(base, link)
 }
 
-/** The repo's common Git directory, null outside Git, or the Windows-link verdict. */
+/** A folder's names; null when it is missing, a file when it is a file. */
+async function listOrNull(path: string): Promise<string[] | null | 'file'> {
+  return readdir(path).catch((error: unknown) => {
+    if (isMissing(error)) {
+      return null
+    }
+    if (getErrorCode(error) === 'ENOTDIR') {
+      return 'file'
+    }
+    throw error
+  })
+}
+
+/**
+ * The repo's common Git directory (with its names when this already listed it), null outside
+ * Git, or the Windows-link verdict.
+ */
 async function commonDirOf(
   repoPath: string,
   distro: string,
   signal: AbortSignal | undefined
-): Promise<{ commonDir: string } | null | 'windows-git-dir'> {
+): Promise<{ commonDir: string; names?: string[] } | null | 'windows-git-dir'> {
   const dotGit = join(repoPath, '.git')
-  const info = await statOrNull(dotGit)
-  if (!info) {
+  const listed = await listOrNull(dotGit)
+  if (!listed) {
     const bare =
       (await statOrNull(join(repoPath, 'HEAD'))) && (await statOrNull(join(repoPath, 'objects')))
     return bare ? { commonDir: repoPath } : null
   }
-  if (info.isDirectory()) {
-    return { commonDir: dotGit }
+  if (listed !== 'file') {
+    return { commonDir: dotGit, names: listed }
   }
   const link = /^gitdir:\s*(.+)$/m
     .exec(await readFile(dotGit, { encoding: 'utf8', signal }))?.[1]
@@ -120,15 +136,15 @@ export async function windowsGitWorktreeVerdict(
   if (found === null || found === 'windows-git-dir') {
     return found ?? 'ok'
   }
+  // Listing the common directory proves it readable, so a missing records folder means none.
+  // The share is case-sensitive, and Git reads only this spelling.
+  const names = found.names ?? (await readdir(found.commonDir))
+  if (!names.includes('worktrees')) {
+    return 'ok'
+  }
+  signal?.throwIfAborted()
   const admin = join(found.commonDir, 'worktrees')
-  const entries = await readdir(admin).catch((error: unknown) => {
-    // Only a listable common directory makes a missing folder a repo without linked worktrees.
-    if (!isMissing(error)) {
-      throw error
-    }
-    signal?.throwIfAborted()
-    return readdir(found.commonDir).then(() => [])
-  })
+  const entries = await readdir(admin)
   for (let start = 0; start < entries.length; start += RECORD_READS_AT_ONCE) {
     signal?.throwIfAborted()
     // An unreadable record fails the check: it may be one the host's prune would delete.

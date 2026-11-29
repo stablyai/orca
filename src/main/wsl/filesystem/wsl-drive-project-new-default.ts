@@ -92,7 +92,8 @@ export function readMainCheckoutWorktreeLinks(repoPath: string): string[] | null
   try {
     const gitDir = join(repoPath, '.git')
     // Listing `.git` proves it readable, so a missing records folder means none (a file throws ENOTDIR).
-    if (!readdirSync(gitDir).includes('worktrees')) {
+    // Windows drives match names in any case.
+    if (!readdirSync(gitDir).some((name) => name.toLowerCase() === 'worktrees')) {
       return []
     }
     const root = join(gitDir, 'worktrees')
