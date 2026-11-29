@@ -1,9 +1,7 @@
 import { acpListedModels, acpSelectChoices } from './acp-select-choices'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
-import type {
-  AgentSessionModelOption,
-  AgentSessionOptionChoice
-} from '../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AgentSessionOptionsResult } from '../../../shared/agent-session/options/protocol/agent-session-options-result'
 import type { SessionConfigOption, SessionModelState } from '../generated/acp-protocol.generated'
 
@@ -74,4 +72,19 @@ export function withFastModeOption<T extends Pick<AgentSessionOptionsResult, 'mo
       confirmed: [...(menu.current.confirmed ?? []), 'fastMode']
     }
   }
+}
+
+/** The chat server's id for a model value, so one write sets a `#variant` model and its effort. */
+export function acpChatModel(
+  dialect: Pick<AcpDialect, 'chatModelIds' | 'chatModelSplitsVariant'>,
+  value: string,
+  modelOption: SelectOption | null
+): string {
+  const model = dialect.chatModelIds?.get(value) ?? value
+  const hash = dialect.chatModelSplitsVariant ? model.indexOf('#') : -1
+  // A listed id that contains `#` is that model, not a selector.
+  if (hash <= 0 || (modelOption && acpSelectChoices(modelOption).some((c) => c.value === model))) {
+    return model
+  }
+  return `${model.slice(0, hash)}/${model.slice(hash + 1)}`
 }

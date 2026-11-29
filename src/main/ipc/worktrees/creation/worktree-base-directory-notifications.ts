@@ -17,11 +17,14 @@ import {
   cachedWorktreePathsForScope
 } from './worktree-head-identity-cached-paths'
 import { invalidateGitStatusReads } from '../../../git/source-control/git-read-cache-invalidation'
-import { notifyWorktreeGitStatusMetadataChanged } from '../../worktree-remote'
+import { notifyWorktreeGitStatusMetadataChanged, notifyWorktreesChanged } from '../worktree-remote'
 import {
   notifyGitStatusChangedForRemoteClients,
-  notifyWatchedWorktreeCatalogChanged
-} from '../../watched-worktree-catalog-notification'
+  notifyWatchedWorktreeCatalogChanged,
+  notifyWatchedWorktreeHeadsMoved,
+  notifyWatchedWorktreeHeadsPatched
+} from '../listing/watched-worktree-catalog-notification'
+import { patchWorktreeCatalogHeads } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 
 export type WorktreeBaseNotificationWatch = WorktreeBaseWatchTarget & {
   mainWindow: BrowserWindow
@@ -29,9 +32,12 @@ export type WorktreeBaseNotificationWatch = WorktreeBaseWatchTarget & {
   pendingStructureRepoIds: Set<string>
   pendingGitStatusRepoIds: Set<string>
   pendingHeadIdentityRepoIds: Set<string>
+  pendingHeadMoveRepoIds: Set<string>
   pendingHeadIdentityScope: WorktreeHeadIdentityScope
   pendingGitStatusScope: WorktreeHeadIdentityScope
   headIdentityRefresh: WorktreeHeadIdentityRefreshState
+  // The renderer ignores head-identity events under a runtime environment; its local rows refresh only by re-list.
+  isRuntimeEnvironmentActive: () => boolean
   disposed: boolean
 }
 
@@ -41,12 +47,22 @@ export function clearPendingWorktreeBaseNotifications(watch: WorktreeBaseNotific
   watch.pendingStructureRepoIds.clear()
   watch.pendingGitStatusRepoIds.clear()
   watch.pendingHeadIdentityRepoIds.clear()
+  watch.pendingHeadMoveRepoIds.clear()
   watch.pendingHeadIdentityScope = EMPTY_HEAD_IDENTITY_SCOPE
   watch.pendingGitStatusScope = EMPTY_HEAD_IDENTITY_SCOPE
 }
 
 export function supportsWorktreeHeadIdentityRefresh(watch: WorktreeBaseNotificationWatch): boolean {
   return watch.kind === 'git-common'
+}
+
+// HEAD-only bursts can patch heads from spawn-free reads only where those reads reach the renderer's rows.
+function headMovesNeedListing(watch: WorktreeBaseNotificationWatch): boolean {
+  return (
+    !supportsWorktreeHeadIdentityRefresh(watch) ||
+    watch.isRuntimeEnvironmentActive() ||
+    [...watch.repos.values()].some((config) => config.headMovesNeedListing === true)
+  )
 }
 
 // Structural and unattributed bursts may touch any checkout of this common dir, but no other repo's.
@@ -82,6 +98,9 @@ export function scheduleWorktreeBaseNotification(
   for (const repoId of changes.headIdentityRepoIds ?? []) {
     watch.pendingHeadIdentityRepoIds.add(repoId)
   }
+  for (const repoId of changes.headMoveRepoIds ?? []) {
+    watch.pendingHeadMoveRepoIds.add(repoId)
+  }
   // Unattributed bursts lose knowledge; widen to all heads rather than narrowing to none.
   watch.pendingHeadIdentityScope = mergeHeadIdentityScopes(
     watch.pendingHeadIdentityScope,
@@ -101,7 +120,15 @@ export function scheduleWorktreeBaseNotification(
       clearPendingWorktreeBaseNotifications(watch)
       return
     }
+    if (watch.pendingHeadMoveRepoIds.size > 0 && headMovesNeedListing(watch)) {
+      for (const repoId of watch.pendingHeadMoveRepoIds) {
+        watch.pendingStructureRepoIds.add(repoId)
+      }
+    }
     const pendingStructure = [...watch.pendingStructureRepoIds]
+    const headMoveRepoIds = [...watch.pendingHeadMoveRepoIds].filter(
+      (repoId) => !watch.pendingStructureRepoIds.has(repoId)
+    )
     const hasHeadIdentity = watch.pendingHeadIdentityRepoIds.size > 0
     const sourceControlRepoIds = new Set(
       [...watch.pendingGitStatusRepoIds, ...watch.pendingHeadIdentityRepoIds].filter(
@@ -135,14 +162,43 @@ export function scheduleWorktreeBaseNotification(
     }
     if (
       supportsWorktreeHeadIdentityRefresh(watch) &&
-      (pendingStructure.length > 0 || hasHeadIdentity)
+      (pendingStructure.length > 0 || hasHeadIdentity || headMoveRepoIds.length > 0)
     ) {
       void refreshWorktreeHeadIdentities(
         watch,
         watch.headIdentityRefresh,
         emitHeadIdentities,
-        headIdentityScope
+        headIdentityScope,
+        headMoveRepoIds.length > 0
+          ? () => {
+              // Unverified/failed head reads fall back to full invalidation + renderer re-list.
+              for (const repoId of headMoveRepoIds) {
+                notifyWatchedWorktreeHeadsMoved(repoId)
+                notifyWorktreesChanged(watch.mainWindow, repoId)
+              }
+            }
+          : undefined,
+        headMoveRepoIds.length > 0
+          ? (changed, fresh) => {
+              // Patch cached catalog rows in place so HEAD-only moves keep #51984's adaptive TTL
+              // and avoid wiping the sparse-checkout cache or re-arming metadata pruning.
+              for (const repoId of headMoveRepoIds) {
+                if (
+                  (changed.length > 0 || fresh.length > 0) &&
+                  patchWorktreeCatalogHeads(repoId, changed, fresh)
+                ) {
+                  notifyWatchedWorktreeHeadsPatched(repoId)
+                } else {
+                  notifyWatchedWorktreeHeadsMoved(repoId)
+                }
+              }
+            }
+          : undefined
       )
+    } else {
+      for (const repoId of headMoveRepoIds) {
+        notifyWatchedWorktreeHeadsMoved(repoId)
+      }
     }
   }, WATCH_DEBOUNCE_MS)
 }

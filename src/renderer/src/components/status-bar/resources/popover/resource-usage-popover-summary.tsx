@@ -6,11 +6,9 @@ import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { DaemonActionsApi } from '../../../shared/useDaemonActions'
-import type {
-  getResourceCommitMetricCopy,
-  getResourceMemoryMetricCopy
-} from './resource-memory-metric-copy'
-import { formatCpu, formatMemory } from './resource-usage-metrics'
+import { formatMemory, formatMemoryCompact } from './resource-usage-metrics'
+import type { ResourceOwnerSplit } from './resource-owner-split'
+import { resourceOwnerLabels, type ResourceOwnerKey } from './resource-owner-labels'
 
 export function renderResourceUsagePopoverHeader(
   {
@@ -130,67 +128,135 @@ export function renderSessionsOnlyErrorBanner(t: Translate = translate): React.J
   )
 }
 
+const OWNER_SWATCH_CLS = {
+  orca: 'bg-blue-500 dark:bg-blue-400',
+  agents: 'bg-teal-500 dark:bg-teal-400',
+  yourProcesses: 'bg-foreground/45'
+} as const
+
+const OWNERS = ['orca', 'agents', 'yourProcesses'] as const
+
+function OwnerSwatch({ owner }: { owner: ResourceOwnerKey }): React.JSX.Element {
+  return (
+    <span
+      className={cn('inline-block size-2 shrink-0 rounded-sm', OWNER_SWATCH_CLS[owner])}
+      aria-hidden
+    />
+  )
+}
+
+function safeBytes(value: number | undefined): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
+}
+
+function getResourceMemoryBar(split: ResourceOwnerSplit, hostTotalMemory?: number) {
+  const orca = safeBytes(split.orca.memory)
+  const agents = safeBytes(split.agents.memory)
+  const yourProcesses = safeBytes(split.yourProcesses.memory)
+  const trackedBytes = orca + agents + yourProcesses
+  const hostBytes = safeBytes(hostTotalMemory)
+  // Shared pages can make the tracked sum exceed physical RAM.
+  const scale = Math.max(hostBytes, trackedBytes) || 1
+  const orcaPct = (orca / scale) * 100
+  const agentsPct = Math.min(100 - orcaPct, (agents / scale) * 100)
+  const otherPct = Math.min(100 - (orcaPct + agentsPct), (yourProcesses / scale) * 100)
+  return {
+    trackedBytes,
+    hostBytes,
+    widths: { orca: orcaPct, agents: agentsPct, yourProcesses: otherPct }
+  }
+}
+
 export function renderResourceUsageSummary(
   {
-    totalCpu,
-    totalMemory,
-    memoryMetricCopy,
+    ownerSplit,
+    hostTotalMemory,
     commitBadgeLabel,
-    commitMetricCopy,
     commitToneClass,
     orphanCount
   }: {
-    totalCpu: number
-    totalMemory: number
-    memoryMetricCopy: ReturnType<typeof getResourceMemoryMetricCopy>
+    ownerSplit: ResourceOwnerSplit
+    hostTotalMemory?: number
     commitBadgeLabel: string | null
-    commitMetricCopy: ReturnType<typeof getResourceCommitMetricCopy> | null
     commitToneClass: string | null
     orphanCount: number
   },
   t: Translate = translate
 ): React.JSX.Element {
+  const labels = resourceOwnerLabels(t)
+  const { trackedBytes, hostBytes, widths } = getResourceMemoryBar(ownerSplit, hostTotalMemory)
+  const trackedLabel = formatMemoryCompact(trackedBytes)
+  const hostTotalLabel = hostBytes > 0 ? formatMemoryCompact(hostBytes, 'capacity') : null
+  const privateLabel = t(
+    'resourceManager.owner.privateBytes',
+    'Committed by Orca, agents and terminals'
+  )
   return (
-    <div className="shrink-0 border-b border-border px-3 py-2 text-xs tabular-nums">
-      <div className="flex flex-wrap items-baseline gap-3">
-        <span className="font-medium text-foreground">{formatCpu(totalCpu)}</span>
-        <span className="font-medium text-foreground">
-          {formatMemory(totalMemory)}{' '}
-          <span className="font-normal text-muted-foreground">{memoryMetricCopy.summaryLabel}</span>
+    <div className="shrink-0 border-b border-border px-3 pt-2 pb-1.5 text-xs tabular-nums">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+        <span className="min-w-0 font-semibold text-foreground wrap-anywhere">
+          {t('resourceManager.memory', 'Memory')}
         </span>
-        {commitBadgeLabel && commitMetricCopy && (
-          <span className={cn('font-medium', commitToneClass ?? 'text-foreground')}>
-            {commitBadgeLabel}{' '}
-            <span className="font-normal text-muted-foreground">
-              {commitMetricCopy.summaryLabel}
-            </span>
-          </span>
-        )}
-        {orphanCount > 0 && (
-          <span className="ml-auto shrink-0 text-status-warning-text" aria-live="polite">
+        <span
+          className="ml-auto shrink-0 whitespace-nowrap text-muted-foreground"
+          aria-hidden={hostTotalLabel !== null}
+        >
+          <span className="font-semibold text-foreground">{trackedLabel}</span>
+          {hostTotalLabel ? ` / ${hostTotalLabel}` : null}
+        </span>
+        {hostTotalLabel && (
+          <span className="sr-only">
             {t(
-              'auto.components.status.bar.ResourceUsageStatusSegment.orphanCount',
-              '{{count}} orphans',
-              { count: orphanCount, defaultValue_one: '{{count}} orphan' }
+              'resourceManager.trackedMemoryOfCapacity',
+              '{{tracked}} tracked out of {{capacity}} physical RAM',
+              { tracked: trackedLabel, capacity: hostTotalLabel }
             )}
           </span>
         )}
       </div>
-      <details className="mt-1.5 text-muted-foreground">
-        <summary className="cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          {t('resourceManager.metricDetails', 'Metric details')}
-        </summary>
-        <div className="mt-1.5 space-y-1.5">
-          <p>
-            {t(
-              'auto.components.status.bar.ResourceUsageStatusSegment.1fedf94eae',
-              'Combined CPU load. Values above 100% mean more than one core is working at once.'
-            )}
-          </p>
-          <p>{memoryMetricCopy.description}</p>
-          {commitBadgeLabel && commitMetricCopy ? <p>{commitMetricCopy.description}</p> : null}
+      <div
+        className="mt-1.5 flex h-[7px] overflow-hidden rounded-full bg-foreground/[0.08]"
+        aria-hidden
+      >
+        {OWNERS.map((owner) => (
+          <span
+            key={owner}
+            className={cn('h-full', OWNER_SWATCH_CLS[owner])}
+            style={{ width: `${widths[owner]}%` }}
+          />
+        ))}
+      </div>
+      <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+        {OWNERS.map((owner) => (
+          <span key={owner} className="inline-flex max-w-full items-baseline gap-1">
+            <span className="shrink-0 self-center">
+              <OwnerSwatch owner={owner} />
+            </span>
+            <span className="min-w-0 text-muted-foreground wrap-anywhere">{labels[owner]}</span>
+            <span className="shrink-0 font-medium whitespace-nowrap text-foreground">
+              {formatMemory(ownerSplit[owner].memory)}
+            </span>
+          </span>
+        ))}
+      </div>
+      {(commitBadgeLabel !== null && commitToneClass) || orphanCount > 0 ? (
+        <div className="mt-1 flex flex-wrap items-baseline gap-x-3 text-2xs text-muted-foreground">
+          {commitBadgeLabel !== null && commitToneClass && (
+            <span className={cn('whitespace-nowrap', commitToneClass)}>
+              {privateLabel} {commitBadgeLabel}
+            </span>
+          )}
+          {orphanCount > 0 && (
+            <span className="ml-auto shrink-0 text-status-warning-text" aria-live="polite">
+              {t(
+                'auto.components.status.bar.ResourceUsageStatusSegment.orphanCount',
+                '{{count}} orphans',
+                { count: orphanCount, defaultValue_one: '{{count}} orphan' }
+              )}
+            </span>
+          )}
         </div>
-      </details>
+      ) : null}
     </div>
   )
 }

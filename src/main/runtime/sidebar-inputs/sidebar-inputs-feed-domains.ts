@@ -6,7 +6,7 @@ import {
 } from './sidebar-inputs-desktop-facts'
 export { readRuntimeDesktopSidebarFacts } from './sidebar-inputs-desktop-facts'
 
-import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
+import { onWslHostStatusesChanged } from '../../wsl/host-lifecycle/wsl-host-service-instance'
 import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { savedWorkspaceCatalog } from '../../persistence/profile-save-domains'
@@ -27,7 +27,7 @@ import {
   buildWorkspaceReviewFacts
 } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import { buildPairedServerActivityFacts } from '../../../shared/sidebar-list/feed-facts/paired-server-activity-facts'
-import { parseExecutionHostId } from '../../../shared/execution-host'
+import { parseExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { keyWorkspaceActivityByRow } from '../../../shared/sidebar-list/feed-facts/workspace-activity-facts'
 
 export type SidebarInputsFeedSources = {
@@ -232,7 +232,7 @@ export function sidebarInputsFeedDomains(
               changed(urgent)
             }
           }),
-          getWslHostService()?.onStatusesChanged(changed)
+          onWslHostStatusesChanged(changed)
         ]
         let watching = true
         void installationLoaded.then(() => {

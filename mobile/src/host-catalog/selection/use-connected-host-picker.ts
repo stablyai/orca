@@ -29,7 +29,7 @@ export function useHostPickerSearch(optionCount: number) {
   const t = useMobileTranslation()
   return {
     searchable: optionCount > 1,
-    searchPlaceholder: t('components.hostPicker.search', 'Search desktops')
+    searchPlaceholder: t('components.hostPicker.search', 'Search computers')
   }
 }
 
