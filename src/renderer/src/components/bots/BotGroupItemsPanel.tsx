@@ -36,22 +36,33 @@ function botNames(bots: readonly Bot[], t: Translate): string {
     : t('bots.groups.items.orNames', '{{names}} or {{last}}', { names: names.join(', '), last })
 }
 
-// Each group's open item's member for the app session, kept beside the walk's open item: a remount
-// reopens that item, so its member is read again even while its computer is offline, else no read
-// would ever hold the item and it would close.
-const heldByGroup = new Map<string, string>()
+/** Whose the open item is, by the member read that held it. */
+type Held = {
+  uid: string
+  key: string
+  /** Reopened from memory, and no read has held it since. */
+  restored?: true
+}
+
+// Each group's held open item for the app session, under the walk's own key and dropped as the walk
+// closes: a remount reopens the walk's kept item, and this says whose it is while no read holds it yet.
+const heldByWalk = new Map<string, Held>()
 
 export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.Element {
   const t = useTranslate()
-  const [heldKey, setHeldKey] = useState<string | null>(() => heldByGroup.get(group.id) ?? null)
+  const walkKey = `group:${group.id}`
+  const [held, setHeld] = useState<Held | null>(() => {
+    const kept = heldByWalk.get(walkKey)
+    return kept ? { uid: kept.uid, key: kept.key, restored: true } : null
+  })
   useEffect(() => {
-    if (heldKey) {
-      heldByGroup.set(group.id, heldKey)
+    if (held) {
+      heldByWalk.set(walkKey, held)
     } else {
-      heldByGroup.delete(group.id)
+      heldByWalk.delete(walkKey)
     }
-  }, [group.id, heldKey])
-  const members = useBotGroupMembers(group, heldKey)
+  }, [walkKey, held])
+  const members = useBotGroupMembers(group, held?.key ?? null)
   const [botIds, setBotIds] = useState<readonly string[] | null>(null)
   const [needsYouOnly, setNeedsYouOnly] = useState(false)
   const filter: BotItemFilter = useMemo(() => {
@@ -75,7 +86,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const facePictures = useBotGroupFacePictures()
   useEffect(() => facePictures.retain(members), [facePictures, members])
   const [openOwner, setOpenOwner] = useState<{ uid: string; botId: string } | null>(null)
-  const walk = useBotItemWalk(merged.list, `group:${group.id}`)
+  const walk = useBotItemWalk(merged.list, walkKey)
   const openItem = (uid: string, ownerBotId?: string): void => {
     setReturnTo(null)
     setOpenOwner(ownerBotId ? { uid, botId: ownerBotId } : null)
@@ -98,20 +109,36 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     ...(filteredBots.length > 0 ? [filteredBots.map((bot) => bot.name).join(', ')] : []),
     ...(filter.needsYou ? [t('bots.items.filter.needsYou', 'Needs you only')] : [])
   ].join(' · ')
-  const openBot = walk.uid
+  // Whose the open item is as its member's read holds it, or as a chip or its computer named it.
+  const readBot = walk.uid
     ? (merged.botOfUid(walk.uid) ??
       (openOwner?.uid === walk.uid
         ? (members.find((bot) => bot.id === openOwner.botId) ?? null)
         : null))
     : null
+  // Reopened after a remount before any read holds it (its member's kept list is gone while its
+  // computer is offline, or it sits on a Closed page not read again): the member that held it, so the
+  // item reads itself from its own bot and Back stays a way out. Missing list rows aren't proof it's
+  // someone else's; the item's own read says when it's gone.
+  const heldBot =
+    walk.uid !== null && held?.restored && held.uid === walk.uid
+      ? (members.find((bot) => botRefKey(bot) === held.key) ?? null)
+      : null
+  const openBot = readBot ?? heldBot
   // The open item's member stays read if its computer drops, so the item stays up offline.
-  const nextHeldKey = walk.uid === null ? null : openBot ? botRefKey(openBot) : heldKey
-  if (nextHeldKey !== heldKey) {
-    setHeldKey(nextHeldKey)
+  const nextHeld =
+    walk.uid === null ? null : readBot ? { uid: walk.uid, key: botRefKey(readBot) } : held
+  if (
+    nextHeld?.uid !== held?.uid ||
+    nextHeld?.key !== held?.key ||
+    nextHeld?.restored !== held?.restored
+  ) {
+    setHeld(nextHeld)
   }
   useBotItemBackFocus(openBot !== null, scroll)
-  // An item outside the loaded pages (an older Closed one) asks each member's computer whose it is
-  // before falling back to the list.
+  // An item no member read holds once every read has landed and no member held it (its owner left
+  // or moved hosts, an older Closed one outside the loaded pages, or reopened after the panel
+  // remounted) asks each member's computer whose it is before falling back to the list.
   const { uid: openUid, close } = walk
   const unowned = openUid !== null && openBot === null && merged.ready
   const ownerAsked = openOwner?.uid === openUid
