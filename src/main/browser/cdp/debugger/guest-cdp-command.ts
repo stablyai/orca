@@ -17,6 +17,12 @@ const VIEW_RESIZING_CDP_METHODS: ReadonlySet<string> = new Set([
   'Emulation.setVisibleSize'
 ])
 
+// Every command that changes the page's viewport, clears included, must not overlap a capture.
+const VIEWPORT_CHANGING_CDP_METHODS: ReadonlySet<string> = new Set([
+  ...VIEW_RESIZING_CDP_METHODS,
+  'Emulation.clearDeviceMetricsOverride'
+])
+
 /** Gate viewport and passthrough CDP commands against crashed guests. */
 export function sendGuestCdpCommand(
   guest: WebContents,
@@ -59,7 +65,7 @@ export function sendGuestCdpCommand(
     // the guest's own handlers must not read it as a reason to move splits, history or shortcuts.
     return withAgentInputInjection(guest, send, { keyboard: method === 'Input.dispatchKeyEvent' })
   }
-  if (VIEW_RESIZING_CDP_METHODS.has(method)) {
+  if (VIEWPORT_CHANGING_CDP_METHODS.has(method)) {
     return readRemoteCliAdmittedPage(guest.id, () => changeOffscreenPageViewport(guest, send))
   }
   if (method === 'Page.captureScreenshot') {

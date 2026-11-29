@@ -11,6 +11,8 @@ type Gate = { captures: Set<Promise<unknown>>; viewportChange: Promise<void> | n
 // A page that stopped drawing leaves captures and frames pending; it cannot draw the crashing frame either.
 const CAPTURE_SETTLE_LIMIT_MS = 1_000
 const NEW_SIZE_FRAME_LIMIT_MS = 500
+// Covers both waits plus a slow viewport reply.
+const VIEWPORT_CHANGE_HOLD_LIMIT_MS = 5_000
 const FRAME_WAIT_WORLD_ID = 1_207
 // The second frame starts only after the first, at the new size, was submitted.
 const TWO_FRAMES_SCRIPT =
@@ -58,11 +60,7 @@ export async function changeOffscreenPageViewport<T>(
   while (gate.viewportChange) {
     await gate.viewportChange
   }
-  let finish = (): void => {}
-  gate.viewportChange = new Promise((resolve) => {
-    finish = resolve
-  })
-  try {
+  const run = (async () => {
     await settleWithin(Promise.allSettled(gate.captures), CAPTURE_SETTLE_LIMIT_MS)
     const result = await change()
     if (!page.isDestroyed()) {
@@ -72,10 +70,16 @@ export async function changeOffscreenPageViewport<T>(
       )
     }
     return result
-  } finally {
-    gate.viewportChange = null
-    finish()
-  }
+  })()
+  // A change whose reply stalls must not hold this page's captures and later changes forever.
+  const held = settleWithin(run, VIEWPORT_CHANGE_HOLD_LIMIT_MS)
+  gate.viewportChange = held
+  void held.then(() => {
+    if (gate.viewportChange === held) {
+      gate.viewportChange = null
+    }
+  })
+  return run
 }
 
 /** Starts a page capture (capturePage, Page.captureScreenshot) once no viewport change is pending. */

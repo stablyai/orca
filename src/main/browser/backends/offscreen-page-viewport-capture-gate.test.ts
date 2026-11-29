@@ -1,5 +1,5 @@
 import type { WebContents } from 'electron'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   captureOffscreenPage,
   changeOffscreenPageViewport
@@ -71,5 +71,24 @@ describe('offscreen page viewport and capture gate', () => {
     captured.resolve()
     await Promise.all([capture, change])
     expect(events).toEqual(['capture started', 'capture settled', 'resize sent'])
+  })
+
+  it('lets queued captures run when a viewport change never answers', async () => {
+    vi.useFakeTimers()
+    try {
+      const page = offscreenPage(Promise.resolve())
+      void changeOffscreenPageViewport(page, () => new Promise<void>(() => {}))
+      let captured = false
+      const capture = captureOffscreenPage(page, async () => {
+        captured = true
+      })
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(captured).toBe(false)
+      await vi.advanceTimersByTimeAsync(1_000)
+      await capture
+      expect(captured).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
