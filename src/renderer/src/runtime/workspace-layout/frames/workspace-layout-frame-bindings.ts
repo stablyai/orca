@@ -2,6 +2,7 @@
 
 import { resolvePtyBoundActiveLeafId } from '../../../components/terminal-pane/layout/ownership/terminal-layout-active-leaf'
 import type { AppState } from '@/store/types'
+import { recordDraft } from '@/store/record-transitions/keyed-record-transitions'
 import { layoutContainsLeafId } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { isDrawnTabHeld } from '../intents/layout-owner-drawn-tab-holds'
@@ -26,7 +27,7 @@ export function terminalLayoutsWithFrameBindings(
   if (sharesATerminal(frame)) {
     return null
   }
-  let next = layouts
+  const next = recordDraft(layouts)
   for (const tab of frame.tabs) {
     const panes = tab.terminal?.panes
     if (
@@ -60,7 +61,7 @@ export function terminalLayoutsWithFrameBindings(
       activeLeafId: current.activeLeafId,
       ptyIdsByLeafId
     })
-    next = { ...next, [tab.entityId]: { ...current, ptyIdsByLeafId, activeLeafId } }
+    next.set(tab.entityId, { ...current, ptyIdsByLeafId, activeLeafId })
   }
-  return next
+  return next.finish()
 }

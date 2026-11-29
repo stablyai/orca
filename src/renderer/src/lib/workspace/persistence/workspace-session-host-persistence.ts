@@ -1,4 +1,5 @@
 import type { Repo } from '../../../../../shared/repository/repo-types'
+import { memoizedHostSessionRouting } from './host-session-routing-memo'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
@@ -162,8 +163,12 @@ function catalogReattributedAwayFrom(
   return Boolean(claimed) && !contestedPartitionHosts(claimed ?? []).includes(hostId)
 }
 
-/** Route all nonlocal hosts to their own partitions, matching main; local-only SSH writes created split ownership/read-as-absence (#12721/#12723). Contested IDs retain one primary plus parked co-claimants. */
 export function buildHostSessionRouting(state: HostPersistenceState): HostSessionRouting {
+  return memoizedHostSessionRouting(state, buildHostSessionRoutingFresh)
+}
+
+/** Route all nonlocal hosts to their own partitions, matching main; local-only SSH writes created split ownership/read-as-absence (#12721/#12723). Contested IDs retain one primary plus parked co-claimants. */
+function buildHostSessionRoutingFresh(state: HostPersistenceState): HostSessionRouting {
   const repoHostById = buildRepoHostById(state.repos)
   const claims = indexWorktreeHostClaims(state.worktreesByRepo, repoHostById)
   const restoredPrimaryByWorktreeId = new Map<string, ExecutionHostId>()

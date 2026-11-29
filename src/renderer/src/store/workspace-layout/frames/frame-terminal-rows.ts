@@ -5,7 +5,13 @@ import {
   sameJsonExcluding
 } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { markFullResync } from '../../record-transitions/keyed-record-transitions'
+import {
+  linkOf,
+  markFullResync,
+  recordDraft,
+  tabBucketDraft,
+  type RecordDraft
+} from '../../record-transitions/keyed-record-transitions'
 import { shownOutside } from './frame-records-shown-outside'
 import type { AppState } from '../../types'
 import {
@@ -72,31 +78,28 @@ export function mergeById<T extends { id: string }>(
 const isEmpty = (value: unknown): boolean =>
   value === undefined || value === null || (Array.isArray(value) && value.length === 0)
 
-/** Shows `value` under `key`, copying the map once on its first change so a build stays O(keys). */
-export function keyedDraft<T>(map: Record<string, T>) {
-  let next: Record<string, T> | null = null
+/** Shows `value` under `key` through `draft`, so the write names exactly the keys it changed. */
+export function keyedDraft<T>(draft: RecordDraft<T>) {
   return {
     set(key: string, value: T | undefined): void {
-      const current = (next ?? map)[key]
+      const current = draft.get(key)
       // A workspace with no records or selection of a kind may be listed empty or left out.
       if (isEmpty(current) && isEmpty(value)) {
         return
       }
-      const present = key in (next ?? map)
-      if (current === value || (value !== undefined && present && sameJson(current, value))) {
+      if (
+        current === value ||
+        (value !== undefined && draft.has(key) && sameJson(current, value))
+      ) {
         return
       }
-      if (value === undefined && !present) {
-        return
-      }
-      next ??= { ...map }
       if (value === undefined) {
-        delete next[key]
+        draft.delete(key)
       } else {
-        next[key] = value
+        draft.set(key, value)
       }
     },
-    finish: (): Record<string, T> => next ?? map
+    finish: (): Record<string, T> => draft.finish()
   }
 }
 
@@ -110,8 +113,10 @@ export function terminalLayoutsPatch(
   if (layouts === state.terminalLayoutsByTabId) {
     return {}
   }
-  // Cold path: pane trees are imported from main's layout frames.
-  return { terminalLayoutsByTabId: markFullResync(layouts, 'host-mirror-frame') }
+  // A draft-built tree map names its changed tabs; any other is imported whole.
+  return {
+    terminalLayoutsByTabId: linkOf(layouts) ? layouts : markFullResync(layouts, 'host-mirror-frame')
+  }
 }
 
 /** The frame's terminal rows and pane trees for `keys`, and the window's per-tab state reconciled against them. */
@@ -126,7 +131,7 @@ export function buildLayoutFrameTerminalPatch(
   /** The frame's selection, for a focused tab it closed. */
   activeTabIdByWorktree?: AppState['activeTabIdByWorktree']
 ): Partial<TerminalPatchState> {
-  const rows = keyedDraft(state.tabsByWorktree)
+  const rows = keyedDraft(tabBucketDraft(state.tabsByWorktree))
   for (const key of keys) {
     rows.set(
       key,
@@ -138,7 +143,7 @@ export function buildLayoutFrameTerminalPatch(
   const tabsByWorktree = rows.finish()
   const tabIdsOf = (tabs: Record<string, readonly TerminalTab[]>): Set<string> =>
     new Set(keys.flatMap((key) => (tabs[key] ?? []).map((tab) => tab.id)))
-  const layouts = keyedDraft(state.terminalLayoutsByTabId)
+  const layouts = keyedDraft(recordDraft(state.terminalLayoutsByTabId))
   const builtTabIds = tabIdsOf(tabsByWorktree)
   const elsewhere = shownOutside(state.tabsByWorktree, keys)
   for (const tabId of new Set([...tabIdsOf(state.tabsByWorktree), ...builtTabIds])) {
@@ -163,10 +168,7 @@ export function buildLayoutFrameTerminalPatch(
   const shownRows = reconciled.tabsByWorktree ?? tabsByWorktree
   return {
     ...reconciled,
-    // Cold path: main's layout frame is imported over these workspaces.
-    ...(shownRows !== state.tabsByWorktree
-      ? { tabsByWorktree: markFullResync(shownRows, 'host-mirror-frame') }
-      : {}),
+    ...(shownRows !== state.tabsByWorktree ? { tabsByWorktree: shownRows } : {}),
     ...terminalLayoutsPatch(state, terminalLayoutsByTabId)
   }
 }
