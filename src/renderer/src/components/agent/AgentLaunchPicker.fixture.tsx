@@ -344,6 +344,19 @@ export const newTabSubmenuCodex = defineFixture({
   }
 })
 
+/** A short window caps the card: the model list gives up room, the Launch row keeps its padding. */
+export const newTabSubmenuShortWindow = defineFixture({
+  width: 760,
+  render: () => <NewTabMenu entries={[...ENTRIES.slice(0, 3), AGY_ENTRIES[1]]} />,
+  interact: async () => {
+    click('[aria-label="Configure Antigravity"]')
+    await settle()
+    const card = document.querySelector<HTMLElement>('[data-slot="dropdown-menu-sub-content"]')
+    card?.style.setProperty('max-height', '320px')
+    await settle()
+  }
+})
+
 /** Antigravity isn't installed, so its chat offers to install it. */
 export const newTabSetupChat = defineFixture({
   width: 320,
