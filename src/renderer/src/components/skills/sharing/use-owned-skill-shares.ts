@@ -3,15 +3,29 @@ import { toast } from 'sonner'
 import type { SkillCloudOwnedShare } from '../../../../../shared/skills/sharing/skill-cloud-contract'
 import { translate } from '@/i18n/i18n'
 
+function reconnectError(): string {
+  return translate(
+    'auto.components.settings.shareSkills.linksReconnect',
+    'Sign in again to manage shared links.'
+  )
+}
+
 function revokeStatusError(status: string): string {
   return status === 'reconnect-required'
-    ? translate(
-        'auto.components.settings.shareSkills.linksReconnect',
-        'Sign in again to manage shared links.'
-      )
+    ? reconnectError()
     : translate(
         'auto.components.settings.shareSkills.linksUnavailable',
         'Shared links are unavailable right now.'
+      )
+}
+
+function refreshStatusError(status: string | null): string {
+  // Retry cannot fix an expired sign-in, so keep the actionable guidance.
+  return status === 'reconnect-required'
+    ? reconnectError()
+    : translate(
+        'auto.components.skills.SkillSharedLinksView.refreshFailed',
+        "Couldn't refresh links"
       )
 }
 
@@ -39,12 +53,9 @@ export function useOwnedSkillShares(): OwnedSkillShares {
     const current = ++generation.current
     const revokedIds = new Set<string>()
     revokedDuringLoad.current = revokedIds
-    const reportError = (): void => {
+    const reportError = (status: string | null): void => {
       if (generation.current === current) {
-        const message = translate(
-          'auto.components.skills.SkillSharedLinksView.refreshFailed',
-          "Couldn't refresh links"
-        )
+        const message = refreshStatusError(status)
         setError((previous) =>
           previous?.generation === current ? previous : { generation: current, message }
         )
@@ -57,14 +68,14 @@ export function useOwnedSkillShares(): OwnedSkillShares {
         return
       }
       if (operation.status !== 'ok') {
-        reportError()
+        reportError(operation.status)
         return
       }
       setShares(operation.value.filter((share) => !revokedIds.has(share.id)))
       // A revoke that failed during this refresh still needs a newer inventory read.
       setError((previous) => (previous && previous.generation < current ? null : previous))
     } catch {
-      reportError()
+      reportError(null)
     } finally {
       if (generation.current === current) {
         revokedDuringLoad.current = null
@@ -91,7 +102,10 @@ export function useOwnedSkillShares(): OwnedSkillShares {
     try {
       const operation = await window.api.skills.revokeShare(share.id)
       if (operation.status !== 'ok') {
-        setError({ generation: generation.current, message: revokeStatusError(operation.status) })
+        setError({
+          generation: generation.current,
+          message: revokeStatusError(operation.status)
+        })
         return
       }
       revokedDuringLoad.current?.add(share.id)

@@ -43,7 +43,10 @@ const inventory: ShareInventory = {
   status: 'ok',
   value: [firstShare, secondShare]
 }
-const revokeSuccess: SkillCloudOperation<void> = { status: 'ok', value: undefined }
+const revokeSuccess: SkillCloudOperation<void> = {
+  status: 'ok',
+  value: undefined
+}
 const reconnectRequired = { status: 'reconnect-required' } as const
 
 async function renderLoadedShares(
@@ -78,7 +81,7 @@ it('keeps the alert visible until Retry loads fresh links', async () => {
     skills: {
       listOwnedShares: vi
         .fn()
-        .mockResolvedValueOnce(reconnectRequired)
+        .mockResolvedValueOnce({ status: 'unconfigured', message: 'Offline' })
         .mockReturnValueOnce(retry.promise)
     }
   })
@@ -89,6 +92,7 @@ it('keeps the alert visible until Retry loads fresh links', async () => {
   render(createElement(TooltipProvider, null, createElement(SharedLinks)))
 
   const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toBe("Couldn't refresh links")
   const retryButton = screen.getByRole('button', { name: 'Retry' })
   fireEvent.click(retryButton)
   expect(retryButton).toHaveProperty('disabled', true)
@@ -97,6 +101,15 @@ it('keeps the alert visible until Retry loads fresh links', async () => {
   await act(async () => retry.resolve({ status: 'ok', value: [firstShare] }))
   expect(screen.queryByRole('alert')).toBeNull()
   expect(screen.getByText('https://example.com/first')).toBeTruthy()
+})
+
+it('keeps sign-in guidance when a refresh needs reconnection', async () => {
+  vi.stubGlobal('api', {
+    skills: { listOwnedShares: vi.fn().mockResolvedValue(reconnectRequired) }
+  })
+  const { result } = renderHook(useOwnedSkillShares)
+  await waitFor(() => expect(result.current.loading).toBe(false))
+  expect(result.current.error).toBe('Sign in again to manage shared links.')
 })
 
 it.each(['refresh', 'revoke'] as const)(
