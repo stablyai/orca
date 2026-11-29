@@ -846,6 +846,60 @@
   padding: 8px 14px;
   border: 1px solid var(--border);
   text-align: left;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+
+/* Why: column widths follow content and can exceed the pane; scroll the table instead of the page. */
+.markdown-table-scroll {
+  position: relative;
+  max-width: 100%;
+  margin: 1em 0;
+  overflow-x: auto;
+}
+
+.markdown-table-scroll > table {
+  margin: 0;
+}
+
+.markdown-table-scroll[data-preview-table-start='false'] {
+  margin-top: 0;
+}
+
+.markdown-table-scroll[data-preview-table-end='false'] {
+  margin-bottom: 0;
+}
+
+.markdown-table-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 8px;
+  margin-left: -4px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  background: transparent;
+}
+
+.markdown-table-resize::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  content: '';
+  background: transparent;
+}
+
+.markdown-table-scroll:hover .markdown-table-resize::after,
+.markdown-table-resize:focus-visible::after {
+  background: color-mix(in srgb, var(--foreground) 28%, transparent);
+}
+
+.markdown-table-resize:focus-visible {
+  outline: none;
 }
 
 /* Why: --border is ~7% white in dark mode, so table grid lines are nearly invisible;
@@ -1047,10 +1101,6 @@
 }
 .markdown-dark .hljs-strong {
   font-weight: 700;
-}
-
-.markdown-preview table[data-preview-table-start] {
-  overflow-wrap: anywhere;
 }
 
 .markdown-preview table[data-preview-table-start='false'] {
