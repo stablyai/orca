@@ -15,6 +15,11 @@ export function acpConfirmIdle(
   if (childState.isAcpReadySession(session) && session.turns.running) {
     return Promise.resolve('busy')
   }
+  // A backgrounded task running on the provider outlives its turn's end.
+  const backgrounded = session.lane?.translator?.backgroundTasks.runningIds.length ?? 0
+  if (backgrounded > 0) {
+    return Promise.resolve('busy')
+  }
   // OMP cannot prove that a finished parent has no background work or pending results.
   return session.spec.agent === 'omp' ? Promise.resolve('unknown') : undefined
 }
