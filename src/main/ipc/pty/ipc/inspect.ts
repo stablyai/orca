@@ -178,7 +178,8 @@ export function installPtyInspectIpcHandlers(deps: {
         typeof args.runningWorkSinceMs === 'number' &&
         Number.isSafeInteger(args.runningWorkSinceMs) &&
         resolvePtyExecutionHost(args.id) === LOCAL_EXECUTION_HOST_ID
-          ? { runningWorkSinceMs: args.runningWorkSinceMs }
+          ? // The incarnation fence identifies the terminal even when no window reattached it after a relaunch.
+            { runningWorkSinceMs: args.runningWorkSinceMs, includeUnattached: true }
           : {}),
         ...(args.steadyState === true ? { steadyState: true } : {}),
         ...(args.jobMembershipOnly === true ? { jobMembershipOnly: true } : {})

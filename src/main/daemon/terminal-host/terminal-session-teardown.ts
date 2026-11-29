@@ -21,6 +21,8 @@ type TeardownOperation = {
   immediatePromise: Promise<void> | null
   /** An automatic end that refuses if work starts; an explicit close joining it must still end the terminal. */
   guarded: boolean
+  /** A plain close joined the guarded end; a refusal falls back to the plain close, not a forced one. */
+  gracefulJoin: boolean
 }
 
 /** Retain teardown ownership across descendant capture, root exit, and Session reaping. */
@@ -40,6 +42,10 @@ export class TerminalSessionTeardown {
         return pending.promise
       }
       killedTombstones.record(sessionId)
+      if (!immediate) {
+        pending.gracefulJoin = true
+        return pending.promise
+      }
       return this.requestImmediate(sessionId) ?? pending.promise
     }
     const session = getAliveTerminalHostSession(this.sessions, sessionId)
@@ -137,11 +143,21 @@ export class TerminalSessionTeardown {
       try {
         await this.forceKillPlainShellSession(sessionId, session, idleGuard)
       } catch (error) {
-        if (!(error instanceof IdlePtyTeardownRefusal) || !entry.immediatePromise) {
+        if (!(error instanceof IdlePtyTeardownRefusal)) {
           throw error
         }
         // An explicit kill or daemon shutdown joined the guarded operation and can still proceed.
-        await this.forceKillPlainShellSession(sessionId, session)
+        if (entry.immediatePromise) {
+          await this.forceKillPlainShellSession(sessionId, session)
+        } else if (entry.gracefulJoin) {
+          // Hand the session to the plain-close path, which would otherwise see this entry and wait on itself.
+          if (this.operations.get(sessionId) === entry) {
+            this.operations.delete(sessionId)
+          }
+          await this.killAfterDescendantSnapshot(sessionId, session, false)
+        } else {
+          throw error
+        }
       }
     })
   }
@@ -160,7 +176,8 @@ export class TerminalSessionTeardown {
       session,
       descendantVerification: null,
       immediatePromise: null,
-      guarded: false
+      guarded: false,
+      gracefulJoin: false
     }
     const operation = run(entry)
     entry.promise = operation

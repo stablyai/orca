@@ -212,7 +212,7 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
       options?.foregroundOnly === true || options?.runningWorkSinceMs !== undefined
         ? options
         : undefined
-    return this.hasPty(id)
+    return this.hasPty(id) || options?.includeUnattached === true
       ? inspectPtyProviderProcess(this.providerFor(id), id, forwarded)
       : Promise.reject(new Error('terminal_gone'))
   }

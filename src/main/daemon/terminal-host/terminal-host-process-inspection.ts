@@ -1,5 +1,6 @@
 import { win32 as pathWin32 } from 'node:path'
 import { isShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
+import { isWslShellName } from '../../../shared/shell/launch/local-windows-terminal-runtime'
 import { recognizeAgentProcess } from '../../../shared/agent-status/process/agent-process-recognition'
 import type {
   HostProcessInspection,
@@ -162,7 +163,8 @@ export async function inspectTerminalHostProcess(args: {
       // A job can miss guest work and packaged shells' children; a Git Bash census accepts any bash chain.
       if (
         !session.wslDistro &&
-        !/(?:^|[\\/])(?:WindowsApps[\\/].*|wsl\.exe)$/i.test(session.shellPath ?? '') &&
+        !/(?:^|[\\/])WindowsApps[\\/]/i.test(session.shellPath ?? '') &&
+        !isWslShellName(session.shellPath) &&
         !mayBeGitBashLauncher(session)
       ) {
         childProcessEvidence = await session.inspectChildProcesses(

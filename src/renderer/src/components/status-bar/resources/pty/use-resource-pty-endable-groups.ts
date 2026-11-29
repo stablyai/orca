@@ -51,7 +51,14 @@ class ResourcePtyEndabilityStore {
   }
 
   connect(ending: ResourcePtyEndingSource): () => void {
+    const before = new Map([...this.byKey].map(([key, counts]) => [key, counts.remaining > 0]))
     this.rebase(ending)
+    // Endings can change between the render that built this store and its connection.
+    for (const [key, counts] of this.byKey) {
+      if (before.get(key) !== counts.remaining > 0) {
+        this.listenersByKey.get(key)?.forEach((listener) => listener())
+      }
+    }
     return ending.subscribe((identities, started) => {
       const changed = new Set<string>()
       for (const identity of identities) {

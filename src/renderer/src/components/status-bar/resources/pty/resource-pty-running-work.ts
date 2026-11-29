@@ -99,7 +99,10 @@ export function useResourcePtyWorkspaceCheck(
       const controller = new AbortController()
       check.current = controller
       setCheckingGroup(group.key)
-      void checkResourcePtysRunningWork(targets, controller.signal).then((observations) => {
+      const checked = targets.filter(
+        (row) => !skipsEndAllRunningWorkCheck(row, group.kind === 'unbound')
+      )
+      void checkResourcePtysRunningWork(checked, controller.signal).then((observations) => {
         check.current = null
         setCheckingGroup(null)
         if (!controller.signal.aborted) {
@@ -112,6 +115,15 @@ export function useResourcePtyWorkspaceCheck(
   return { checkingGroup, start }
 }
 
+/** A protected agent's terminal on a host that takes the idle fence: the host refuses it for its owner. */
+export function skipsEndAllRunningWorkCheck(row: ResourcePtyRow, protectAgents: boolean): boolean {
+  return (
+    protectAgents &&
+    row.session.agentOwnership === 'present' &&
+    row.session.idleFencedTermination !== false
+  )
+}
+
 /** What an End all must confirm. A protected agent's terminal is refused for its owner instead, unless its
  * older host can't take the idle fence; then it counts as unchecked so the group goes to the confirm path. */
 export function countEndAllRunningWork(
@@ -122,11 +134,7 @@ export function countEndAllRunningWork(
   let runningCount = 0
   let unverifiableCount = 0
   for (const row of rows) {
-    if (
-      protectAgents &&
-      row.session.agentOwnership === 'present' &&
-      row.session.idleFencedTermination !== false
-    ) {
+    if (skipsEndAllRunningWorkCheck(row, protectAgents)) {
       continue
     }
     const observation = observations.get(row.identity)
