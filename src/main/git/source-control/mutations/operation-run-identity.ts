@@ -44,7 +44,8 @@ export async function readRebaseDirIdentity(gitDir: string): Promise<string | nu
  * Git writes once when the run starts and no step rewrites, adds its inode and times. Any failure
  * to read head-name (git am, a run being set up) is unreadable, as are whole-second times: a
  * heuristic for a clock too coarse to tell two starts apart, not a capability probe. Two runs can
- * still read alike if both inodes are reused and head-name's times repeat exactly.
+ * still read alike if both inodes are reused and head-name's times repeat exactly, including
+ * when further restarts during the read bring back the first dir's inode.
  */
 async function readPausedRebaseIdentity(gitDir: string): Promise<string | null> {
   const found = await statRebaseDir(gitDir, true)
@@ -61,7 +62,7 @@ async function readPausedRebaseIdentity(gitDir: string): Promise<string | null> 
     if ([start.ctimeNs, start.mtimeNs].every((t) => t % NS_PER_SECOND === 0n)) {
       return null
     }
-    // The same dir after head-name was read, so the two readings can't come from different runs.
+    // A restart between the two reads shows as a new dir inode; one that reuses the inode doesn't.
     if ((await stat(dirPath, { bigint: true })).ino !== info.ino) {
       return null
     }

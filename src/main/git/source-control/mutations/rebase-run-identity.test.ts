@@ -168,6 +168,11 @@ describe('paused rebase run identity without a birth time', () => {
     expect(await readOperationRunIdentity(repoPath, 'rebase')).toBe(
       'rebase-merge:7:head-name:11:1700000000000000003:1700000000000000000'
     )
+    restart(RUN_1_START)
+    fsView.ctimeOffsetNs = -250_000_000n
+    expect(await readOperationRunIdentity(repoPath, 'rebase')).toBe(
+      'rebase-merge:7:head-name:11:1700000000000000000:1700000000250000000'
+    )
 
     // A rebase-apply with head-name can't answer for a rebase-merge Git would act on: not while
     // rebase-merge can't be read, nor when it lacks head-name (a run being set up, or git am).
