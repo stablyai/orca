@@ -27,6 +27,7 @@ import { callRemoteOwnedServer } from './remote-owned-calls'
 import { remoteForwardKey, type RemoteForwardKey } from './remote-forward-caller'
 import { answeredWorktreeId, inServerTerms, serverNeverAnswered } from './remote-owned-answers'
 import { remoteWorkerShow, remoteServerName } from './remote-owned-reads'
+import { refuseRemoteItemFollowUp } from './remote-owned-item-follow-up'
 import { OrchestrationError } from '../../orchestration-error'
 import { nameRefusingComputer } from '../../../rpc/methods/orchestration/worker/start/launch/worker-agent-host-preflight'
 import { refuseReplayOnly } from '../../db/mutation-receipts/replay-only-request'
@@ -80,6 +81,7 @@ export async function routeRemoteOwnedCall(
   checkDeclaredOrchestrationAccess(access, params, ctx)
   // The forward carries the ordinary contract, so the server would run a missing receipt anew.
   refuseReplayOnly(request)
+  await refuseRemoteItemFollowUp(runtime, request.method, subject, values.item)
   const record = subject.dispatchId ? getRemoteDispatch(db, subject.dispatchId) : undefined
   if (request.method === 'orchestration.workerShow' && record) {
     // A status read is this Orca's record, never a call there: instant whatever the server is doing.
