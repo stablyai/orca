@@ -57,6 +57,7 @@ export function useAutomationsPageRefresh({
   } = store
   const {
     setIsLoading,
+    setHasCompletedInitialLoad,
     setAutomations,
     setAutomationHostTargetKey,
     setFailedAuthorityKeys,
@@ -123,6 +124,7 @@ export function useAutomationsPageRefresh({
         }
       } finally {
         setIsLoading(false)
+        setHasCompletedInitialLoad(true)
       }
       if (options?.awaitExternalManagers) {
         await managersSettled
@@ -133,6 +135,7 @@ export function useAutomationsPageRefresh({
       setAutomations,
       setAutomationHostTargetKey,
       setFailedAuthorityKeys,
+      setHasCompletedInitialLoad,
       setIsLoading
     ]
   )

@@ -10,6 +10,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { AutomationsPageEditorDialog } from './AutomationsPageEditorDialog'
 import { AutomationsDetailPane } from './details/AutomationsDetailPane'
 import { AutomationsPageSkeleton } from './AutomationsPageSkeleton'
+import { isAutomationsFirstLoadPending } from './automations-first-load'
 import {
   automationProjectName,
   type AutomationListRow
@@ -266,9 +267,11 @@ export function AutomationsPageSurface({
         />
       )
     }
-    // Skeleton for the first load only: a later refresh keeps the list, so the unchecked-host line, an open Remove
-    // confirmation and their focus are never swapped out mid-refresh.
-    const loadingList = isLoading && !hasListItems && local.automationHostTargetKey === null
+    const loadingList = isAutomationsFirstLoadPending({
+      isLoading,
+      hasListItems,
+      hasCompletedInitialLoad: local.hasCompletedInitialLoad
+    })
     if (
       pageView === 'run' ||
       (isDetailOpen &&
