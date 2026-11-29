@@ -5,6 +5,10 @@ import { mintStablePaneId } from '@/lib/pane-manager/pane-layout/mint-stable-pan
 import { callLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-call'
 import { refusalActsAsToday } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import {
+  afterLayoutFrame,
+  layoutFramePositionKey
+} from '@/runtime/workspace-layout/frames/layout-frame-position'
 import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { expectPaneToMountUnfocused } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
@@ -32,9 +36,11 @@ export type SplitInMainRequest = {
   telemetry?: { source: TerminalPaneSplitSource }
   /** Focus stays on the source pane when the new pane mounts, as a startup split's does. */
   keepSourceFocused?: true
-  /** Draw the split pane immediately under `leafId` while main starts its terminal; false skips sending. */
+  /** Draw the split pane immediately under `leafId` while main starts its terminal; false falls back to main's split. */
   drawAhead?: (leafId: string) => boolean
 }
+
+type TerminalSplitReply = { frameSeq?: number }
 
 /** In-flight splits by new leaf id so an immediate split of a drawn-ahead pane waits for its parent's admission. */
 const pendingSplitByLeafId = new Map<string, Promise<void>>()
@@ -165,7 +171,8 @@ function sendPaneSplit(
     if (!request.drawAhead(newLeafId)) {
       releasePaneTreeHold()
       clearWindowTabMark(useAppStore, paneKey, mark)
-      return
+      releasePaneTreeHold = null
+      mark = null
     }
   }
   const drewAhead = mark !== null
@@ -174,13 +181,13 @@ function sendPaneSplit(
       ? expectPaneToMountUnfocused(tabId, newLeafId)
       : () => {}
   const prior = pendingSplitByLeafId.get(sourceLeafId)
-  const splitPromise = (async (): Promise<boolean> => {
+  const splitPromise = (async (): Promise<{ sent: false } | { sent: true; frameSeq?: number }> => {
     const [cwd] = await Promise.all([request.cwd, prior])
     // The user closed the drawn-ahead pane before main was asked; cancel before starting a shell.
     if (drewAhead && !isLeafInStore(tabId, newLeafId)) {
-      return false
+      return { sent: false }
     }
-    await callRuntimeRpc(target, 'terminal.split', {
+    const reply = await callRuntimeRpc<TerminalSplitReply | undefined>(target, 'terminal.split', {
       pane: { worktreeId, tabId: hostTabId, leafId: sourceLeafId },
       newLeafId,
       direction,
@@ -189,7 +196,10 @@ function sendPaneSplit(
       ...(request.command ? { command: request.command } : {}),
       ...(request.env ? { env: request.env } : {})
     })
-    return true
+    return {
+      sent: true,
+      frameSeq: typeof reply?.frameSeq === 'number' ? reply.frameSeq : undefined
+    }
   })()
   const settled = splitPromise.then(
     () => {},
@@ -197,11 +207,11 @@ function sendPaneSplit(
   )
   pendingSplitByLeafId.set(newLeafId, settled)
   void splitPromise.then(
-    (sent) => {
+    (outcome) => {
       if (pendingSplitByLeafId.get(newLeafId) === settled) {
         pendingSplitByLeafId.delete(newLeafId)
       }
-      if (!sent) {
+      if (!outcome.sent) {
         releasePaneTreeHold?.()
         if (mark) {
           clearWindowTabMark(useAppStore, paneKey, mark)
@@ -223,9 +233,21 @@ function sendPaneSplit(
         )
         return
       }
-      releasePaneTreeHold?.()
-      if (mark) {
-        releaseSplitMarkOnceDrawn(tabId, newLeafId, mark)
+      const releaseHold = releasePaneTreeHold
+      const activeMark = mark
+      if (releaseHold) {
+        afterLayoutFrame(
+          outcome.frameSeq,
+          () => {
+            releaseHold()
+            if (activeMark) {
+              releaseSplitMarkOnceDrawn(tabId, newLeafId, activeMark)
+            }
+          },
+          layoutFramePositionKey(target)
+        )
+      } else if (activeMark) {
+        releaseSplitMarkOnceDrawn(tabId, newLeafId, activeMark)
       }
       if (telemetry) {
         recordCreatedTerminalPaneSplit(true, { source: telemetry.source, direction })
