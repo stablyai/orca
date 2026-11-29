@@ -27,11 +27,14 @@ import {
   useDueManagedServerUpdateKeys,
   useManagedServerUpdate
 } from './host-managed-server-update'
+import { hasReachedAppVersion } from '../../../../../src/shared/app-lifecycle/identity/app-version'
 import {
+  discardHostOrcaUpdate,
   downloadHostOrcaUpdate,
   forgetHostOrcaUpdates,
   prepareHostOrcaUpdateSheet,
   readHostOrcaUpdate,
+  readHostOrcaUpdateState,
   restartHostOrcaUpdate,
   settleHostOrcaUpdate,
   type HostOrcaUpdate
@@ -41,11 +44,21 @@ import { hostOrcaUpdateKey, hostOrcaUpdateKeyOwnedBy } from './host-orca-update-
 import { offeredOrcaVersion } from './host-orca-update-snapshot'
 import { useDueHostOrcaUpdateKeys, useHostOrcaUpdate } from './use-host-orca-update'
 
+/** A failed update the server has since reached (updated some other way): only the offer counts. */
+function failureReached(update: HostOrcaUpdate): boolean {
+  const { entry, snapshot } = update
+  return (
+    entry?.phase === 'failed' &&
+    entry.targetVersion !== null &&
+    hasReachedAppVersion(snapshot?.appVersion ?? '', entry.targetVersion)
+  )
+}
+
 /** A self-updating server has something to show: an update offered that it can install, or one under way. */
 function relayedServerUpdateDue(update: HostOrcaUpdate): boolean {
   const offered = offeredOrcaVersion(update.snapshot)
   return (
-    update.entry !== null ||
+    (update.entry !== null && !failureReached(update)) ||
     (offered !== null &&
       offered !== update.snapshot?.appVersion &&
       update.snapshot?.support.automatic === true)
@@ -59,11 +72,6 @@ const relaysServerUpdates = (client: RpcClient, hostCapabilities: readonly strin
 
 const environmentIdOf = (host: MobileRelayHost): string => host.hostId.slice('runtime:'.length)
 
-/** One visit's reads: a key is asked at most once at a time, and again only if it didn't answer. */
-type ServerReadVisit = { answered: Set<string>; pending: Set<string> }
-
-const newVisit = (): ServerReadVisit => ({ answered: new Set(), pending: new Set() })
-
 /**
  * Reads each listed server's update once per visit, retrying only ones that didn't answer, and drops
  * what the store kept for servers the computer no longer lists.
@@ -75,32 +83,36 @@ function useReadServerUpdates(
   hosts: readonly MobileRelayHost[] | null,
   online: boolean
 ): void {
-  const visit = useRef(newVisit())
+  // Keys that answered this visit; a new set per visit, so a late reply never marks the next one.
+  const answered = useRef(new Set<string>())
+  // Reads still on their way, across visits too: a key is never asked twice at once.
+  const pending = useRef(new Set<string>())
+  const listedKeys = useRef<readonly string[]>([])
   useFocusEffect(
     useCallback(() => {
       if (!client || !online || !hosts) {
         return
       }
-      const listed = new Set(hosts.map((host) => hostOrcaUpdateKey(hostId, host.hostId)))
+      listedKeys.current = hosts.map((host) => hostOrcaUpdateKey(hostId, host.hostId))
+      const listed = new Set(listedKeys.current)
       const gone = (key: string) =>
         hostOrcaUpdateKeyOwnedBy(key, hostId) && key !== hostId && !listed.has(key)
       forgetHostOrcaUpdates(gone)
       forgetManagedServerUpdates(gone)
       const canManage = hostCapabilities.includes(MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY)
       const relays = relaysServerUpdates(client, hostCapabilities)
-      const current = visit.current
+      const visitAnswered = answered.current
       for (const host of hosts) {
         const key = hostOrcaUpdateKey(hostId, host.hostId)
-        if (current.answered.has(key) || current.pending.has(key)) {
+        if (visitAnswered.has(key) || pending.current.has(key)) {
           continue
         }
-        // A reply after the visit ended lands in that visit's sets, never the next one's.
         const ask = (read: Promise<boolean>) => {
-          current.pending.add(key)
+          pending.current.add(key)
           void read.then((ok) => {
-            current.pending.delete(key)
+            pending.current.delete(key)
             if (ok) {
-              current.answered.add(key)
+              visitAnswered.add(key)
             }
           })
         }
@@ -113,14 +125,16 @@ function useReadServerUpdates(
       }
     }, [client, hostCapabilities, hostId, hosts, online])
   )
-  // Leaving the screen lets the next visit read again, and closes finished results.
+  // Leaving the screen lets the next visit read again, and closes finished results (one whose sheet
+  // was hidden mid-restart included); an update still going keeps its row.
   useFocusEffect(
     useCallback(
       () => () => {
-        for (const key of visit.current.answered) {
+        for (const key of listedKeys.current) {
           settleManagedServerUpdate(key)
+          settleHostOrcaUpdate(key)
         }
-        visit.current = newVisit()
+        answered.current = new Set()
       },
       []
     )
@@ -157,8 +171,9 @@ function RelayedServerRow(props: {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const installed = props.update.snapshot?.appVersion ?? ''
+  const offered = offeredOrcaVersion(props.update.snapshot)
   const latest =
-    props.update.entry?.targetVersion ?? offeredOrcaVersion(props.update.snapshot) ?? ''
+    (failureReached(props.update) ? offered : props.update.entry?.targetVersion) ?? offered ?? ''
   const entry = props.update.entry
   // Until its sheet closes, a finished update reads as done, like the sheet over it.
   if (entry?.phase === 'updated' || entry?.phase === 'current') {
@@ -286,7 +301,7 @@ function ManagedServerRow(props: {
         confirmLabel={t('host.updates.updateAnyway', 'Update anyway')}
         cancelLabel={t('host.updates.notNow', 'Not now')}
         onConfirm={() => {
-          if (run.phase === 'confirm') {
+          if (run.phase === 'confirm' && props.online) {
             update(run.pastLiveTerminals)
           }
         }}
@@ -354,6 +369,10 @@ export function useHostServerUpdates(props: {
   const [open, setOpen] = useState<{ key: string; name: string } | null>(null)
   const sheetUpdate = useHostOrcaUpdate(open?.key ?? '')
   const openSheet = (key: string, name: string) => {
+    // A failure the server has since moved past would hide the newer offer this row shows.
+    if (failureReached(readHostOrcaUpdateState(key))) {
+      discardHostOrcaUpdate(key)
+    }
     setOpen({ key, name })
     prepareHostOrcaUpdateSheet(connections, key, name)
   }

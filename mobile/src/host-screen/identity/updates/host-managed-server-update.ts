@@ -120,6 +120,7 @@ export async function runManagedServerUpdate(
   const owner = ownerOf(key)
   const incumbentVersion = read(key).status?.activeVersion ?? null
   write(key, owner, (update) => ({ ...update, run: { phase: 'updating' } }))
+  let lost: ManagedServerUpdate['run'] | null = null
   try {
     const outcome = managedServerUpdate.interpret(
       await managedServerUpdate.request(
@@ -146,11 +147,10 @@ export async function runManagedServerUpdate(
       }))
     }
   } catch (error) {
-    // A lost reply proves nothing: the desktop may still be updating, so the read below decides.
-    write(key, owner, (update) => ({
-      ...update,
-      run: { phase: 'failed', reason: error instanceof Error ? error.message : String(error) }
-    }))
+    // A lost reply proves nothing: the desktop may still have updated it, so the read below decides.
+    lost = { phase: 'failed', reason: error instanceof Error ? error.message : String(error) }
+    const failed = lost
+    write(key, owner, (update) => ({ ...update, run: failed }))
   }
   // A server forgotten meanwhile (its computer removed) is not asked again, nor kept.
   if (owners.get(key) !== owner) {
@@ -158,8 +158,14 @@ export async function runManagedServerUpdate(
   }
   // The server may have moved on (or been moved on by another desktop): read what it runs now.
   await readStatus(desktopClient, key, environmentId, owner)
+  // Only a lost reply's row, while still shown, and only once the server really runs another build:
+  // a refused or held update also leaves no offer behind.
   write(key, owner, (update) =>
-    update.run.phase === 'failed' && update.status && !update.status.availableUpdate
+    lost !== null &&
+    update.run === lost &&
+    incumbentVersion !== null &&
+    update.status?.activeVersion != null &&
+    update.status.activeVersion !== incumbentVersion
       ? { ...update, run: { phase: 'updated' } }
       : update
   )
