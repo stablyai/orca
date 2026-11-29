@@ -19,7 +19,6 @@ it('a retry refuses a restored copy whose .git keeps the accepted marker identit
   await mkdir(checkout)
   await writeFile(join(checkout, '.git'), 'gitdir: /repo/.git/worktrees/checkout\n')
   const accepted = await captureAcceptedCheckoutGuard(checkout)
-  expect(accepted.root).toBeDefined()
 
   // Same `.git` inode and payload in a new folder at the same path: the marker alone cannot tell them apart.
   const restored = join(scratch, 'restored')

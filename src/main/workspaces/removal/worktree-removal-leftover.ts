@@ -64,21 +64,32 @@ export async function assertLeftoverIsRecordedCheckout(
   if (current.kind !== 'file' || current.identity !== record.gitdir) {
     throw differentCheckoutAtPathError(record.worktreePath)
   }
-  // A restored copy can get the old `.git` inode back on filesystems that reuse inode numbers.
+  await assertRootNotReplaced(record, options)
+}
+
+// A restored copy can get the old `.git` inode back on filesystems that reuse inode numbers.
+async function assertRootNotReplaced(
+  record: Pick<WorktreeRemovalRecord, 'worktreePath' | 'root'>,
+  options: LocalWorktreeFilesystemOptions
+): Promise<void> {
   if (!record.root) {
     return
   }
   const root = await readCheckoutRootState(record.worktreePath, options)
-  if (root.kind !== 'directory' || (root.root && !isRecordedCheckoutRoot(root.root, record.root))) {
+  if (
+    root.kind === 'other' ||
+    (root.kind === 'directory' && root.root && !isRecordedCheckoutRoot(root.root, record.root))
+  ) {
     throw differentCheckoutAtPathError(record.worktreePath)
   }
 }
 
 /** For a checkout Git or Windows may already have stripped of its marker: only a marker naming another checkout refuses. */
 export async function assertCheckoutNotReplaced(
-  record: Pick<WorktreeRemovalRecord, 'worktreePath' | 'gitdir'>,
+  record: Pick<WorktreeRemovalRecord, 'worktreePath' | 'gitdir' | 'root'>,
   options: LocalWorktreeFilesystemOptions = {}
 ): Promise<void> {
+  await assertRootNotReplaced(record, options)
   const current = await readCheckoutMarkerState(record.worktreePath, options)
   if (current.kind === 'absent') {
     return

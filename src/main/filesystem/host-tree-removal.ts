@@ -91,12 +91,10 @@ async function inspectHostDirectoryRoot(
       : expected?.ino !== undefined
         ? `${expected.dev}:${expected.ino}`
         : undefined
-  if (
-    expectedKey &&
-    entry.ino !== undefined &&
-    (`${entry.dev}:${entry.ino}` !== expectedKey ||
-      (typeof expected === 'object' && !sameHostRootBirthtime(entry, expected)))
-  ) {
+  const rootMismatch =
+    `${entry.dev}:${entry.ino}` !== expectedKey ||
+    (typeof expected === 'object' && !sameHostRootBirthtime(entry, expected))
+  if (expectedKey && entry.ino !== undefined && rootMismatch) {
     throw differentCheckoutAtPathError(targetPath)
   }
   return entry
