@@ -4,6 +4,7 @@ import type { JiraSite } from '../../../../../shared/jira/jira-types'
 import {
   buildGitHubWorkspaceSource,
   buildGitLabWorkspaceSource,
+  buildGiteaWorkspaceSource,
   buildLinearWorkspaceSource,
   buildJiraWorkspaceSource,
   type WorkspaceSourceLinkedItem
@@ -47,6 +48,10 @@ export function resolveWorkItemSourceRow(
       repoId,
       taskSourceContext: context ? { ...context, providerIdentity: identity } : undefined
     }
+  }
+  if (row.kind === 'gitea') {
+    const { sourceContext } = row.item
+    return { ...buildGiteaWorkspaceSource(row.item), taskSourceContext: sourceContext ?? undefined }
   }
   if (row.kind === 'linear') {
     const { linearBranchName: _branchName, ...source } = buildLinearWorkspaceSource(row.issue)

@@ -1,5 +1,10 @@
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import {
+  getGiteaActionJobLog,
+  listGiteaActionRuns,
+  rerunGiteaAction
+} from '../../gitea/pipelines/gitea-action-runs'
 import { listGiteaPullRequestFiles } from '../../gitea/pull-request-files'
 import {
   submitGiteaPullRequestReview,
@@ -14,6 +19,8 @@ import {
   mergeGiteaPullRequest
 } from '../../gitea/pull-request-review-operations'
 import {
+  GiteaActionJobLog,
+  GiteaActionRerun,
   GiteaAddPullRequestReviewComment,
   GiteaIssueByNumber,
   GiteaMergePullRequest,
@@ -71,6 +78,21 @@ export function registerGiteaPullRequestHandlers(
   ipc.handle('gitea:prSubmitReview', async (_event, args: Args) => {
     const { target, params } = parseGiteaRepoArgs(GiteaSubmitPullRequestReview, args, store)
     return submitGiteaPullRequestReview(target, params.number, params.event, params.body)
+  })
+
+  ipc.handle('gitea:actionRuns', async (_event, args: Args) => {
+    const { target, params } = parseGiteaRepoArgs(GiteaPullRequestChecks, args, store)
+    return listGiteaActionRuns(target, params.headSha)
+  })
+
+  ipc.handle('gitea:actionJobLog', async (_event, args: Args) => {
+    const { target, params } = parseGiteaRepoArgs(GiteaActionJobLog, args, store)
+    return getGiteaActionJobLog(target, params.jobId)
+  })
+
+  ipc.handle('gitea:actionRerun', async (_event, args: Args) => {
+    const { target, params } = parseGiteaRepoArgs(GiteaActionRerun, args, store)
+    return rerunGiteaAction(target, params.runId, params.jobId)
   })
 
   ipc.handle('gitea:prReviewComments', async (_event, args: Args) => {

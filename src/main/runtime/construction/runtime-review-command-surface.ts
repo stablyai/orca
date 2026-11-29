@@ -108,6 +108,9 @@ export function installRuntimeReviewCommandSurface(
     listGiteaRepoPullRequestReviewComments:
       gitea.listGiteaRepoPullRequestReviewComments.bind(gitea),
     addGiteaRepoPullRequestReviewComment: gitea.addGiteaRepoPullRequestReviewComment.bind(gitea),
+    listGiteaRepoActionRuns: gitea.listGiteaRepoActionRuns.bind(gitea),
+    getGiteaRepoActionJobLog: gitea.getGiteaRepoActionJobLog.bind(gitea),
+    rerunGiteaRepoAction: gitea.rerunGiteaRepoAction.bind(gitea),
     getRepoIssue: ghq.getRepoIssue.bind(ghq),
     getRepoPRChecks: ghq.getRepoPRChecks.bind(ghq),
     getRepoPRCheckDetails: ghq.getRepoPRCheckDetails.bind(ghq),

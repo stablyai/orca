@@ -21,6 +21,9 @@ export const GITEA_WEB_RPC_METHODS = {
   prMerge: 'gitea.prMerge',
   prUpdate: 'gitea.prUpdate',
   prSubmitReview: 'gitea.prSubmitReview',
+  actionRuns: 'gitea.actionRuns',
+  actionJobLog: 'gitea.actionJobLog',
+  actionRerun: 'gitea.actionRerun',
   prReviewComments: 'gitea.prReviewComments',
   prAddReviewComment: 'gitea.prAddReviewComment'
 } as const satisfies Record<keyof GiteaApi, `gitea.${string}`>

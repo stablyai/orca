@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import type { GiteaActionStatus } from '../../../../shared/gitea/gitea-action-types'
 import type {
   GiteaMergeMethod,
   GiteaPRCheck,
@@ -12,6 +13,7 @@ export function giteaStatusLabel(
     | GiteaPRCheck['state']
     | GiteaPRFileStatus
     | GiteaPullRequestDetail['state']
+    | GiteaActionStatus
 ): string {
   const labels = {
     added: translate('gitea.status.added', 'Added'),
@@ -28,6 +30,9 @@ export function giteaStatusLabel(
     success: translate('gitea.status.success', 'Success'),
     failure: translate('gitea.status.failure', 'Failure'),
     error: translate('gitea.status.error', 'Error'),
+    cancelled: translate('gitea.status.cancelled', 'Cancelled'),
+    skipped: translate('gitea.status.skipped', 'Skipped'),
+    running: translate('gitea.status.running', 'Running'),
     warning: translate('gitea.status.warning', 'Warning'),
     merge: translate('gitea.status.merge', 'Merge'),
     squash: translate('gitea.status.squash', 'Squash and merge'),

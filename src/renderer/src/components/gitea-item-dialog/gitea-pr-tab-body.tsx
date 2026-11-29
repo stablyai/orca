@@ -102,5 +102,5 @@ export function GiteaPrTabBody({
       </div>
     )
   }
-  return <GiteaPrChecks checks={checks} />
+  return <GiteaPrChecks checks={checks} scope={scope} headSha={headSha} />
 }

@@ -28,6 +28,8 @@ export const GiteaWorkItemsList = lazyZodSchema(() =>
   GiteaRepoSelector.extend({
     filter: z.enum(['assigned', 'created', 'all', 'closed']).optional(),
     kind: z.enum(['issues', 'pulls']).optional(),
+    // Gitea's keyword search over title and body.
+    query: z.string().trim().max(256).optional(),
     limit: z
       .number()
       .int()
@@ -145,4 +147,12 @@ export const GiteaSubmitPullRequestReview = lazyZodSchema(() =>
       .optional()
       .transform((value) => value?.trim() ?? '')
   })
+)
+
+const ActionId = lazyZodSchema(() => z.number().int().positive())
+
+export const GiteaActionJobLog = lazyZodSchema(() => GiteaRepoSelector.extend({ jobId: ActionId }))
+
+export const GiteaActionRerun = lazyZodSchema(() =>
+  GiteaRepoSelector.extend({ runId: ActionId, jobId: ActionId.optional() })
 )
