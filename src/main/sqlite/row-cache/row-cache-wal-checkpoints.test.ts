@@ -1,8 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { setTimeout as delay } from 'node:timers/promises'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import SyncDatabase from '../sync-database'
 import type { WorkerRequestTransport } from '../../worker-threads/worker-thread-transport'
 import { KeyedJsonRowCache, parseKeyedJsonRows } from './keyed-json-row-cache'
@@ -10,10 +9,20 @@ import { RowCacheWalCheckpoints, spawnRowCacheCheckpointWorker } from './row-cac
 
 type Reply = { id: number; ok: boolean; catchUp?: boolean; unsupported?: boolean }
 
+// The service's catch-up delay; fake timers fire it exactly instead of waiting it out.
+const CATCH_UP_IDLE_MS = 100
+
 const cleanups: (() => Promise<void> | void)[] = []
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+})
 afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) {
-    await cleanup()
+  try {
+    for (const cleanup of cleanups.splice(0).toReversed()) {
+      await cleanup()
+    }
+  } finally {
+    vi.useRealTimers()
   }
 })
 
@@ -23,10 +32,11 @@ function tempPath(): string {
   return join(directory, 'cache.db')
 }
 
-/** The real checkpoint worker, with every request and reply it handles recorded. */
-function realWorker() {
+/** The real checkpoint worker for `path`, with every request and reply it handles recorded. */
+function realWorker(path: string) {
   const replies: Reply[] = []
   let posted = 0
+  let replied: (() => void) | null = null
   const workers: WorkerRequestTransport[] = []
   const checkpoints = new RowCacheWalCheckpoints(() => {
     const worker = spawnRowCacheCheckpointWorker()
@@ -35,25 +45,40 @@ function realWorker() {
       posted++
       post(message)
     }
-    worker.on('message', (reply: Reply) => replies.push(reply))
+    // Registered before the service's own listener, so a reply is handled once this resolves.
+    worker.on('message', (reply: Reply) => {
+      replies.push(reply)
+      replied?.()
+    })
     workers.push(worker)
     return worker
   })
   cleanups.push(async () => {
-    // Resolves once the thread has exited, so its file handles are closed before removal.
     for (const worker of workers) {
+      // Resolves on the thread's exit event, after the service's own exit listener ran.
       await worker.terminate()
     }
+    expect(workers).toHaveLength(1)
+    // The service saw the exit: it hands checkpoints back and no closing handle pins the file.
+    expect(checkpoints.available(path)).toBe(false)
+    expect(() => checkpoints.assertRemovable(path)).not.toThrow()
   })
   return {
     checkpoints,
     replies,
-    posted: () => posted,
-    /** Every posted checkpoint answered, and no catch-up posted another for a while after. */
-    async quiet(): Promise<void> {
-      for (let stable = 0; stable < 3; ) {
-        await delay(100)
-        stable = replies.length === posted ? stable + 1 : 0
+    /** Answers every posted checkpoint and fires each catch-up it schedules, until none is owed. */
+    async settle(): Promise<void> {
+      for (;;) {
+        while (replies.length < posted) {
+          await new Promise<void>((resolve) => {
+            replied = resolve
+          })
+          replied = null
+        }
+        vi.advanceTimersByTime(CATCH_UP_IDLE_MS)
+        if (replies.length === posted) {
+          return
+        }
       }
     }
   }
@@ -108,18 +133,18 @@ function storedValues(path: string): unknown[] {
 describe('row-cache checkpoint worker', { timeout: 60_000 }, () => {
   it('leaves free pages alone, so the next patch keeps its keyed fast path', async () => {
     const path = tempPath()
-    const worker = realWorker()
+    const worker = realWorker(path)
     const cache = openCache(path, worker.checkpoints)
     cache.write(rowsOf(5000))
     // Deleting nine rows in ten leaves hundreds of free pages behind.
     const kept = rowsOf(5000, 10)
     cache.write(kept)
-    await worker.quiet()
+    await worker.settle()
     const before = inspect(path)
 
     const full = vi.fn(() => kept)
     cache.patch(new Map([['k0', JSON.stringify('patched')]]), full)
-    await worker.quiet()
+    await worker.settle()
 
     // A reclaim from the worker's connection would change data_version: a full main-thread rescan.
     expect(full).not.toHaveBeenCalled()
@@ -134,12 +159,12 @@ describe('row-cache checkpoint worker', { timeout: 60_000 }, () => {
 
   it('checkpoints beside a writer that holds the lock, then reconciles its commit', async () => {
     const path = tempPath()
-    const worker = realWorker()
+    const worker = realWorker(path)
     const cache = openCache(path, worker.checkpoints)
     cache.write(rowsOf(5000))
     const kept = rowsOf(5000, 10)
     cache.write(kept)
-    await worker.quiet()
+    await worker.settle()
 
     const writer = new SyncDatabase(path)
     cleanups.push(() => writer.close())
@@ -160,7 +185,7 @@ describe('row-cache checkpoint worker', { timeout: 60_000 }, () => {
     const before = inspect(path)
     expect(before.walPending).toBeGreaterThanOrEqual(1000)
     worker.checkpoints.request(probe)
-    await worker.quiet()
+    await worker.settle()
 
     // It checkpointed every committed frame and committed nothing itself.
     const after = inspect(path)
@@ -182,10 +207,10 @@ describe('row-cache checkpoint worker', { timeout: 60_000 }, () => {
 
   it('asks for one catch-up behind a pinned reader, then stops on its final reply', async () => {
     const path = tempPath()
-    const worker = realWorker()
+    const worker = realWorker(path)
     const cache = openCache(path, worker.checkpoints)
     cache.write([row('seed', 'seed')])
-    await worker.quiet()
+    await worker.settle()
 
     const reader = new SyncDatabase(path)
     cleanups.push(() => reader.close())
@@ -193,7 +218,7 @@ describe('row-cache checkpoint worker', { timeout: 60_000 }, () => {
     reader.prepare('SELECT count(*) AS n FROM rows').get()
     const rows = rowsOf(5000)
     cache.write(rows)
-    await worker.quiet()
+    await worker.settle()
 
     // The reader pins the tail: one checkpoint plus one forced catch-up that cannot progress.
     expect(worker.replies.slice(-2).map(({ catchUp }) => catchUp)).toEqual([true, false])
@@ -201,7 +226,7 @@ describe('row-cache checkpoint worker', { timeout: 60_000 }, () => {
 
     reader.exec('ROLLBACK')
     cache.patch(new Map([['k0', JSON.stringify('after reader')]]), () => rows)
-    await worker.quiet()
+    await worker.settle()
     expect(worker.replies.every((reply) => reply.ok)).toBe(true)
     expect(inspect(path).walPending).toBe(0)
     expect(storedValues(path)).toEqual([
