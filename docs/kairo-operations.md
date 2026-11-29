@@ -143,6 +143,20 @@ The two Electron versions and the two `Chrome/<version>` lines must match. If th
 
 The validated pair for the 1.4.214 package is Electron `45.4.1` with Chromium `156.0.8078.100`. With that pair and the copy's helper removed, the development renderer reports `Seccomp: 2`, `NoNewPrivs: 1`, and `--enable-sandbox` with no `--no-sandbox` flag.
 
+## Interrupting an Agent Turn
+
+`kairo terminal send --interrupt` appends a raw Ctrl-C (`0x03`) to the terminal input. It is terminal input, not a provider-aware cancel: a TUI that treats Ctrl-C as quit will exit, even while a turn is running. OpenCode is one such TUI; interrupting it that way closes the interface instead of cancelling the turn.
+
+Cancel an OpenCode turn with Escape instead:
+
+```bash
+kairo terminal send --terminal <handle> --text $'\x1b'
+```
+
+Use the key the provider documents for other terminal agents (commonly Escape), and the Stop control for chat surfaces, which uses the provider's own cancellation path. Do not add `--enter` to a control-character send.
+
+Kairo has provider-aware cancellation for structured chat sessions, but `terminal send --interrupt` does not select it per pane. Provider-aware terminal interruption is recorded as a Phase III gap; until it exists, the commands above are the supported procedure.
+
 ## Known Linux Limitations
 
 - Linux has no system tray by design. `createSystemTray` returns `null` on Linux; Windows and macOS use the tray. The app window closes the desktop process.
@@ -151,8 +165,9 @@ The validated pair for the 1.4.214 package is Electron `45.4.1` with Chromium `1
 - Mobile pairing requires a real device. Generating the pairing QR on the desktop does not prove client compatibility.
 - Remote runtime installation requires an explicitly configured SSH host. Kairo does not import Orca remote hosts or credentials.
 - Some upstream product strings remain in CLI help, settings, skill descriptions, templates, and documentation. Treat this as branding debt, not as a reason to invoke `orca`; `/usr/bin/orca` on many Linux systems is the GNOME screen reader.
-- The terminal daemon's transient systemd scope still uses an `orca-daemon-<nonce>.scope` prefix even though the daemon process, socket, token, and profile are Kairo-owned. Rename this only with a tested migration, because the scope name is used for cleanup.
-- When Codex is installed through a shell-managed path such as `fnm`, `kairo agent installed` can omit it even though `kairo agent launch --agent codex` works. Prefer the launch command when the provider picker is incomplete, and report the detection gap.
+- New profiles create worktrees under `~/kairo/workspaces`. A profile that recorded the older `~/orca/workspaces` default, or an explicit directory, keeps its recorded root; existing Orca worktrees are never moved, deleted, or adopted automatically.
+- New terminal daemons run in `kairo-daemon-<nonce>.scope`. Daemons started by Kairo 1.4.214 or earlier may remain in `orca-daemon-<nonce>.scope` until they are replaced; Kairo reconnects to them through the profile socket and does not stop a scope unless a verified daemon process is inside it. An independently installed Orca can own an `orca-daemon-*` scope, so that prefix is not treated as Kairo's.
+- Codex installed through a shell-managed path such as fnm or nvm is discovered from the version manager's default alias, so `kairo agent installed` and `kairo agent hooks status` agree with `kairo agent launch --agent codex`. A CLI that is active only in a non-default shell version still needs an explicit command under Settings → Agents or a Kairo terminal started in that shell.
 - Provider availability depends on the provider's own authentication, quota, and account state. Kairo can launch a provider that then refuses the turn because of billing or usage limits.
 
 ## Safe Rollback and Profile Preservation
