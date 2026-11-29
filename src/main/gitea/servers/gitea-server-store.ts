@@ -13,6 +13,7 @@ import { createIntegrationStateFileCache } from '../../credentials/integration-s
 import { createIntegrationTokenFileCache } from '../../credentials/integration-token-file-cache'
 import { giteaApiBelongsToRepoHost, validateGiteaApiUrl } from '../requests/gitea-api-url'
 import type { GiteaServer } from '../../../shared/gitea/gitea-types'
+import type { GiteaRepoRef } from '../repository-ref'
 
 // Server metadata in one JSON file and one encrypted token per server, like Jira sites.
 export type GiteaServerFile = {
@@ -171,17 +172,31 @@ export function inServerRegistryOrder<T>(run: () => Promise<T>): Promise<T> {
   return inCredentialFileOrder(`${getServerFilePath()}.registry`, run)
 }
 
-/** The stored server and token for a repo remote host, or null when none is connected. */
-export async function getServerForHost(
-  host: string | null | undefined
-): Promise<GiteaServerToken | null> {
-  if (!host) {
+function apiBaseKey(apiBaseUrl: string): string | null {
+  try {
+    const url = new URL(apiBaseUrl)
+    return `${url.protocol}//${url.host}${url.pathname.replace(/\/+$/, '')}`.toLowerCase()
+  } catch {
     return null
   }
-  const normalizedHost = host.toLowerCase()
+}
+
+/** The stored server and token for a repo remote, or null when none is connected. */
+export async function getServerForRepo(
+  repo: Pick<GiteaRepoRef, 'host' | 'apiBaseUrl'>
+): Promise<GiteaServerToken | null> {
+  if (!repo.host) {
+    return null
+  }
+  const normalizedHost = repo.host.toLowerCase()
+  const repoApiBase = apiBaseKey(repo.apiBaseUrl)
   const file = await getServerFile()
-  // An exact authority wins; a port-less (SSH) remote falls back to the server on the same hostname.
+  // The remote's own API base wins, since two installations can share a host under different
+  // subpaths; then an exact authority; a port-less (SSH) remote falls back to the same hostname.
   const server =
+    (repoApiBase
+      ? file.servers.find((entry) => apiBaseKey(entry.apiBaseUrl) === repoApiBase)
+      : undefined) ??
     file.servers.find((entry) => giteaServerHost(entry) === normalizedHost) ??
     file.servers.find((entry) => giteaApiBelongsToRepoHost(entry.apiBaseUrl, normalizedHost))
   if (!server) {

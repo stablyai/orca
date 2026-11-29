@@ -58,9 +58,9 @@ function encodedRepoPath(repo: GiteaRepoRef): string {
   return `${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`
 }
 
-// Keyed by the remote's own host, so same-named repos on two servers never share a scan.
+// Keyed by the remote's own API base (host and subpath), so same-named repos on two servers never share a scan.
 function giteaPullRequestScanKey(repo: GiteaRepoRef): string {
-  return `${repo.host}/${encodedRepoPath(repo)}`
+  return `${repo.apiBaseUrl}/${encodedRepoPath(repo)}`
 }
 
 /** Invalidate after creation so card refreshes cannot reuse a cached miss. */
