@@ -784,6 +784,7 @@
     "chat": {
       "permissionsAgentsLink": "Settings → Agents",
       "permissionsTitle": "Permissions for new chats",
+      "permissionsAgentList": "Permissions for new chats, by agent",
       "permissionsDescription": "New chats only. Agent-specific defaults are in Settings → Agents.",
       "description": "Choose how chats look and behave.",
       "names": {
@@ -2125,6 +2126,9 @@
     },
     "browserUse": {
       "teamDisabled": "Browser Use is turned off by your team."
+    },
+    "keepAwake": {
+      "teamDisabled": "Keep computer awake is turned off by your team."
     },
     "artifacts": {
       "teamDisabled": "Artifact sharing is turned off by your team."
@@ -6443,9 +6447,7 @@
                   "sessionsGroupedByWorkspace": "Terminal sessions are grouped by workspace.",
                   "noTerminalSessions": "No terminal sessions yet.",
                   "ariaLabel": "Resource Manager, {{sessions}}",
-                  "ariaLabelWithSpaceScan": "Resource Manager, {{sessions}}, {{spaceScan}}",
-                  "appMemory": "Orca app memory: {{memory}}",
-                  "appMemoryAndSessions": "Orca app memory {{memory}} (Orca’s own processes, not terminals or agent CLIs), {{sessions}}"
+                  "ariaLabelWithSpaceScan": "Resource Manager, {{sessions}}, {{spaceScan}}"
                 }
               }
             }
@@ -6454,6 +6456,10 @@
             "active": "Active",
             "inactive": "Inactive",
             "ariaLabel": "{{title}}, {{status}}",
+            "tooltipOn": "Keep computer awake: On",
+            "tooltipAutoActive": "Keep computer awake: Active",
+            "tooltipAutoIdle": "Keep computer awake: Idle",
+            "tooltipOff": "Keep computer awake: Off",
             "onDescription": "Keep this computer awake continuously",
             "autoDescription": "Stay awake while an agent is working",
             "offDescription": "Allow normal system sleep behavior"
@@ -11413,7 +11419,7 @@
             "4355f18ac6": "memory",
             "9c4d5f0894": "manager",
             "c690a15849": "resource",
-            "81ef5abc2f": "Show CPU, memory, terminal sessions, and workspace disk usage in the status bar.",
+            "81ef5abc2f": "Open Resource Manager from the status bar to view CPU, memory, terminal sessions, and workspace disk usage.",
             "fe192b060e": "host",
             "f4997e0f8a": "connection",
             "a278406ed5": "remote",
@@ -11527,11 +11533,7 @@
             "c29089716e": "Kimi usage",
             "96e32c1118": "MiniMax usage",
             "e8d2710689": "Muse usage",
-            "aff6e6afdf": "IDE font",
-            "statusBarMemory": {
-              "title": "Show memory in status bar",
-              "description": "Show Orca’s app memory next to the Resource Manager icon. Updates every 30 seconds while the window is focused."
-            }
+            "aff6e6afdf": "IDE font"
           }
         },
         "auto": {
@@ -13982,8 +13984,6 @@
           "rcDescription": "Release candidates published before a stable release.",
           "hourlyLabel": "Hourly",
           "hourlyDescription": "Built every hour from main.",
-          "dailyLabel": "Daily",
-          "dailyDescription": "Built once a day from main.",
           "adhocLabel": "Ad hoc",
           "adhocDescription": "One-off builds from a branch for trying changes before they merge.",
           "devChannelPlatforms": "macOS and Windows",
@@ -15356,10 +15356,6 @@
             "653c105ecc": "More PR actions",
             "f316a8ca2b": "No unresolved comments selected.",
             "d00ebdc402": "Resolve {{value0}} Comments With AI",
-            "5eb2163b6b": "Review the prompt before starting an agent. After the prompt is delivered, Orca resolves the selected host threads and replies to comments it cannot resolve.",
-            "f273f2271c": "Started the agent. Marked {{value0}} resolved, replied to {{value1}}, skipped {{value2}}, failed {{value3}}.{{value4}}",
-            "aa95b81a3a": "Started the agent. Marked {{value0}} resolved, replied to {{value1}}, skipped {{value2}}, failed {{value3}}.",
-            "495b2f8c4b": "Started the agent, but could not resolve or reply on the selected comments.",
             "review": {
               "auto_retry": "Orca will retry at {{time}}.",
               "open_review": "Open Review",
@@ -15369,12 +15365,16 @@
               "pending": "Syncing…",
               "branch": "Sync Branch"
             },
-            "7e4b2a19c0": "Could not resolve the GitHub PR to reply on.",
             "430f1a62d4": "Could not resolve the selected thread on the host.",
             "updateReactionFailed": "Failed to update reaction.",
             "gitlabMoreActions": "More MR actions",
             "gitlabLinkAnother": "Link another MR",
-            "reviewUpdatedAt": "{{review}} updated {{time}}"
+            "reviewUpdatedAt": "{{review}} updated {{time}}",
+            "5c1e8f0a7d": "Review the prompt before starting an agent. After the prompt is delivered, Orca resolves the selected host threads.",
+            "3b7d0e95c2": "Started the agent. Threads resolved: {{value0}}, failed: {{value1}}.{{value2}}",
+            "9e41c7a6d8": "Started the agent. Threads resolved: {{value0}}.",
+            "6f2a8d13b4": "Started the agent.",
+            "d84c2f0e61": "Started the agent, but could not resolve the selected threads."
           },
           "CreateHostedReviewComposer": {
             "741ff8a0d2": "Push & Create {{value0}}"
@@ -19891,9 +19891,13 @@
           "failed": "That automation action did not complete."
         },
         "externalScope": {
-          "uncheckedHost": "External automation managers on {{hostLabel}} could not be checked.",
-          "uncheckedHostCount_other": "External automation managers on {{count}} hosts could not be checked.",
-          "uncheckedHostCount_one": "External automation managers on {{count}} host could not be checked."
+          "uncheckedHost": "Couldn't check {{host}}",
+          "retryUncheckedHosts": "Retry",
+          "uncheckedHostActions": "Host actions",
+          "removeNamedUncheckedHost": "Remove {{host}}…",
+          "removeUncheckedHost": "Remove host…",
+          "uncheckedHostCount_one": "Couldn't check {{count}} host",
+          "uncheckedHostCount_other": "Couldn't check {{count}} hosts"
         },
         "enablement": {
           "paused": "Paused"
@@ -20607,7 +20611,9 @@
           "deleteManyDescription_other": "{{count}} artifacts will no longer be available at their public links.",
           "deleteNamedFailed": "Could not delete “{{name}}”.",
           "deleteBatchStopped_one": "Could not delete “{{name}}”. {{count}} more was not deleted.",
-          "deleteBatchStopped_other": "Could not delete “{{name}}”. {{count}} more were not deleted."
+          "deleteBatchStopped_other": "Could not delete “{{name}}”. {{count}} more were not deleted.",
+          "deleted_one": "{{count}} artifact deleted",
+          "deleted_other": "{{count}} artifacts deleted"
         },
         "copySuccess": "Artifact link copied",
         "copyFailed": "Could not copy artifact link",
@@ -30972,7 +30978,9 @@
       "continuesTip": "Continues automatically at {{time}}",
       "hitTip": "{{agent}} hit its usage limit · resets {{time}}",
       "continuesShort": "Continues {{time}}",
-      "rowLine": "Usage limit · {{time}}",
+      "reachedTitle": "Usage limit reached",
+      "resumesDetail": "Resumes {{time}}",
+      "resetsDetail": "Resets {{time}}",
       "hitShort": "Hit limit",
       "stoppedCount": "{{count}} stopped"
     },

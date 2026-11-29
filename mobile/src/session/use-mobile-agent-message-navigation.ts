@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef } from 'react'
+import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import { recomputeOn } from '../hooks/recompute-on'
 import { useFocusEffect } from 'expo-router'
 import type { AgentMessageSource } from '../../../src/shared/agent-session/journal/agent-session-message-source'
@@ -33,6 +34,8 @@ export function useMobileAgentMessageNavigation(
     | 'pendingSelectionRef'
   >
 ) {
+  // A chat only a newer Orca on this computer reopens says so as the shared update line.
+  const hostUpdateLine = useHostUpdateToast().message
   const scope = useRef<{ active: boolean; attempt?: { key: string } }>({ active: false })
   useFocusEffect(
     useMemo(
@@ -90,7 +93,8 @@ export function useMobileAgentMessageNavigation(
               outcome.reason,
               sender.name ?? '',
               outcome.surface,
-              outcome.workspaceKind
+              outcome.workspaceKind,
+              hostUpdateLine
             ),
             3000
           )
@@ -154,6 +158,7 @@ export function useMobileAgentMessageNavigation(
     },
     [
       client,
+      hostUpdateLine,
       navigate,
       showToast,
       worktreeId,

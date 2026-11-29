@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
 import { KeyboardAvoidingView, Pressable, Text, View } from 'react-native'
 import { Copy, Plus, Send } from 'lucide-react-native'
 import { getRuntimePathBasename } from '../../../../../src/shared/file-access/cross-platform-path'
@@ -125,6 +126,8 @@ function useSendActions(
   only: readonly string[] | undefined
 ) {
   const t = useMobileTranslation()
+  // New Agent Session on a computer too old to start one from a phone says so as the shared line.
+  const hostUpdateLine = useHostUpdateToast().message
   return useMemo<ActionSheetAction[]>(() => {
     const comments = only
       ? controller.unsentComments.filter((comment) => only.includes(comment.id))
@@ -151,9 +154,7 @@ function useSendActions(
         icon: Plus,
         disabled: comments.length === 0 || controller.agentLaunchAvailability !== 'available',
         ...(controller.agentLaunchAvailability === 'update-required'
-          ? {
-              hint: t('components.diffReviewDrawers.updateRequired', 'Update Orca on this host')
-            }
+          ? { hint: hostUpdateLine }
           : controller.agentLaunchAvailability === 'unverified'
             ? {
                 hint: t(
@@ -176,7 +177,7 @@ function useSendActions(
         onPress: () => void controller.copyNotes(only ? comments : undefined)
       }
     ]
-  }, [controller, load, only, t])
+  }, [controller, hostUpdateLine, load, only, t])
 }
 
 function NoteComposerContent({ controller, composer }: Props & { composer: ComposerState }) {
