@@ -14,11 +14,14 @@ import {
   takeFollowUpMail
 } from '../dispatch-context/worker-follow-up-lineage'
 import {
-  requireRetainedSessionOfRetry,
   requireRetainedWorkerTerminal,
-  type RetainedSessionPin,
   type RetainedWorkerAuthority
 } from '../worker-terminal/worker-terminal-transfer'
+import {
+  requireRetainedSessionOfRetry,
+  reserveRetainedSessionOfRetry,
+  type RetainedSessionPin
+} from '../worker-terminal/retained-session-of-retry'
 import { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from './restart-cut-worker-start'
 
 export function createStartingWorkerDispatch(
@@ -221,6 +224,7 @@ export function createStartingWorkerDispatch(
          ) VALUES (?, ?, 'starting', 'accepted', ?)`
       )
       .run(id, params.runtimeEpoch ?? null, JSON.stringify(params.startOptions))
+    reserveRetainedSessionOfRetry(this, params.retainedSessionOfRetry, id, params.runtimeEpoch)
     if (retained) {
       const { authority } = retained
       this.prepareStartingWorkerAuthority({

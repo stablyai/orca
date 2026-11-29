@@ -2,11 +2,14 @@ import { ORCHESTRATION_RETRY_IN_RETAINED_SESSION_RUNTIME_CAPABILITY } from '../.
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
-import { isEquivalentPaneKey } from '../../../../../orchestration/db/pane-key-match'
+import {
+  isEquivalentPaneKey,
+  parseWorkerTerminalPriorOwnerIds
+} from '../../../../../orchestration/db/pane-key-match'
 import {
   requireRetainedSessionOfRetry,
   type RetainedSessionPin
-} from '../../../../../orchestration/db/worker-terminal/worker-terminal-transfer'
+} from '../../../../../orchestration/db/worker-terminal/retained-session-of-retry'
 import type {
   OrchestrationEntryCaller,
   OrchestrationPeerCaller
@@ -68,11 +71,17 @@ export function withRetainedSessionOfRetry(
       `Dispatch ${retryOf}'s session has no process Orca can pin, so it cannot be retried in place. Retry without --same-session.`
     )
   }
+  // The pane's newest assignee must be this row's last bound holder: the retried Dispatch, or, when
+  // that attempt failed before its bind, the holder it reserved the row from.
   const newest = newestAssigneeDispatchId(db, resource.terminal_handle, paneKey)
-  if (newest !== retryOf) {
+  const holders = [...(parseWorkerTerminalPriorOwnerIds(resource.prior_owner_dispatch_ids) ?? [])]
+  const lastBound = [...holders, retryOf]
+    .toReversed()
+    .find((id) => db.getDispatchContextById(id)?.assignee_handle)
+  if (!newest || newest !== lastBound) {
     throw new OrchestrationError(
       'worker_identity_changed',
-      `Terminal ${resource.terminal_handle} was given to Dispatch ${newest} after Dispatch ${retryOf}, so it no longer holds that session. No effects were applied.`,
+      `The session Dispatch ${retryOf} retained was given to other work since${newest ? ` (Dispatch ${newest})` : ''}, so it is not that attempt's session any more. No effects were applied.`,
       { effectsApplied: false }
     )
   }
@@ -110,7 +119,7 @@ export function requireLiveRetainedSession(
   ) {
     throw new OrchestrationError(
       'worker_identity_changed',
-      `Terminal ${pin.handle} no longer runs the session Dispatch ${pin.ownerDispatchId} retained. No effects were applied.`,
+      `The session Dispatch ${pin.ownerDispatchId} retained is no longer running there (its process exited or was replaced). No effects were applied.`,
       { effectsApplied: false }
     )
   }

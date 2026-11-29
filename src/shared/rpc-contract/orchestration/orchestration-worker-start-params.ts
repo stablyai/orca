@@ -86,6 +86,7 @@ export const WorkerStartParams = lazyZodSchema(() =>
           params.agent ||
           params.model ||
           params.effort ||
+          params.worktree === 'current' ||
           params.worktree === 'new-child' ||
           params.worktree === 'new-top-level' ||
           params.name ||
@@ -99,7 +100,7 @@ export const WorkerStartParams = lazyZodSchema(() =>
           code: z.ZodIssueCode.custom,
           path: ['reuseRetainedSession'],
           message:
-            '--same-session needs --retry-of and keeps the retained agent and its workspace, so it takes no --terminal, --agent, --model, --effort, new worktree or creation option'
+            '--same-session needs --retry-of and keeps the retained agent and its workspace, so it takes no --terminal, --agent, --model, --effort, --worktree current, new worktree or creation option; omit --worktree to start where the session is'
         })
       }
     })

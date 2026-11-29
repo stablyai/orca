@@ -4,22 +4,25 @@ import { OrchestrationError } from '../orchestration-error'
 
 /**
  * A request that needs a capability goes only to the incarnation a fresh status read showed with it
- * (`verify`), never to a cached or re-verified one: a host that restarted older between the read
- * and the send refuses it before any handler runs, so nothing is sent.
+ * (`verify`), never to a cached one. A host that restarts between the read and the send refuses it
+ * before any handler runs; its new incarnation is then read afresh once, and gets the request only
+ * if it advertises the capability too (`verify` refuses otherwise). Nothing is sent to an older one.
  */
 export async function sendOnCapableRuntime(
   send: (expectedRuntimeId: string) => Promise<RuntimeRpcResponse<unknown>>,
   verify: () => Promise<string>
 ): Promise<RuntimeRpcResponse<unknown>> {
-  const response = await send(await verify())
-  if (response.ok === false && response.error.code === 'runtime_environment_changed') {
-    throw new OrchestrationError(
-      'runtime_environment_changed',
-      'The server restarted before this request reached it, so nothing was sent. Check that it still supports the request, then retry. No effects were applied.',
-      { effectsApplied: false }
-    )
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const response = await send(await verify())
+    if (response.ok || response.error.code !== 'runtime_environment_changed') {
+      return response
+    }
   }
-  return response
+  throw new OrchestrationError(
+    'runtime_environment_changed',
+    'The server restarted twice before this request reached it, so nothing was sent. Retry once it is up. No effects were applied.',
+    { effectsApplied: false }
+  )
 }
 
 /** The fresh status read's half: the incarnation must advertise what the request needs. */

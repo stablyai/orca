@@ -29,7 +29,8 @@ export function readSameSessionFlag(flags: Map<string, string | boolean>): boole
   }
   const worktree = flags.get('worktree')
   const excluded: string[] = EXCLUDED.filter((flag) => flags.has(flag))
-  if (worktree === 'new-child' || worktree === 'new-top-level') {
+  // `current` names this computer's workspace; the session's own is used when --worktree is omitted.
+  if (worktree === 'current' || worktree === 'new-child' || worktree === 'new-top-level') {
     excluded.push('worktree')
   }
   if (!flags.has('on') || !flags.has('retry-of') || !flags.has('task') || excluded.length > 0) {

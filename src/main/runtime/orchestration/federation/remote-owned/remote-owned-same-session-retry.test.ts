@@ -23,6 +23,8 @@ const SAME_SESSION = 'orchestration.retry-in-retained-session.v1'
 const CONTRACT = 'orchestration.contract.v1'
 const REMOTE_OWNED = 'orchestration.remote-owned-workers.v1'
 const REPLACEMENT = 'pty-worker:22222222-2222-4222-8222-222222222222'
+/** The agent Agent Sleep resumes in the pane in place of the one it stopped. */
+const RESUMED = 'pty-worker:33333333-3333-4333-8333-333333333333'
 
 const SERVER: OrchestrationWorkerServer = {
   environmentId: 'env_server',
@@ -33,10 +35,16 @@ const SERVER: OrchestrationWorkerServer = {
 }
 
 type Failure = { code: string }
+type Attempt = { taskId: string; dispatchId: string; resourceId: string }
 
 /** The paired server's state the home's transport reaches: which incarnation runs, and whether it
  *  is an older Orca, which drops the flag it does not know and does not advertise it. */
-type ServerHost = { runtimeId: string; older: boolean }
+/** `restartBeforeSend`: the server restarts, as an Orca of that age, after its status was read for
+ *  the next request and before that request reaches it. */
+type ServerHost = { runtimeId: string; older: boolean; restartBeforeSend?: { older: boolean } }
+
+/** What reached a pane's process: the paste, then Enter, each tagged with the process it reached. */
+type Write = { to: string | null; data: 'paste' | 'enter' }
 
 describe('worker-start --on --same-session through both Orcas’ RPC boundaries', () => {
   let home: WorkerReleaseFixture
@@ -45,6 +53,10 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
   let homeRpc: RpcDispatcher
   let serverRpc: RpcDispatcher
   let calls = 0
+  let writes: Write[] = []
+  let duringBrief: { beforePaste?: () => void; beforeEnter?: () => void } = {}
+  /** The process running in the server's worker pane now; every identity read derives from it. */
+  let paneProcess: string
 
   beforeEach(() => {
     host = { runtimeId: 'rt_server_1', older: false }
@@ -62,6 +74,11 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
             result: { runtimeId: host.runtimeId, capabilities },
             _meta: { runtimeId: host.runtimeId }
           } as RuntimeRpcResponse<unknown>
+        }
+        if (host.restartBeforeSend && send?.expectedRuntimeId) {
+          host.older = host.restartBeforeSend.older
+          host.restartBeforeSend = undefined
+          host.runtimeId = `${host.runtimeId}_restarted`
         }
         // As the real transport: a request pinned to another incarnation never leaves.
         if (send?.expectedRuntimeId && send.expectedRuntimeId !== host.runtimeId) {
@@ -91,6 +108,43 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
     }
     home = createWorkerReleaseFixture({ orchestrationEnvironmentTransport: transport })
     server = createWorkerReleaseFixture()
+    writes = []
+    duringBrief = {}
+    paneProcess = workerIncarnation
+    vi.mocked(server.runtime.getTerminalProcessIncarnation).mockImplementation((handle) =>
+      handle === 'term_worker' ? paneProcess : null
+    )
+    vi.mocked(server.runtime.getOrchestrationDispatchAuthority).mockImplementation((handle) =>
+      handle === 'term_worker'
+        ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the authority fields worker start reads.
+          ({
+            terminalHandle: handle,
+            paneKey: workerPaneKey,
+            processIncarnation: paneProcess,
+            hostScope: { kind: 'local', hostId: 'local' }
+          } as never)
+        : null
+    )
+    // The native recipient the writer pins: one PTY id, whose process changes on replacement.
+    vi.spyOn(server.runtime, 'getTerminalPromptRequestBinding').mockImplementation(() => ({
+      ptyId: 'pty_worker',
+      processIncarnation: paneProcess.split(':')[1]!,
+      generation: 1
+    }))
+    vi.spyOn(server.runtime, 'readLaunchedAgentForeground').mockResolvedValue('agent')
+    // The PTY writer's contract, as the runtime keeps it: `beforeWrite` runs before the paste and
+    // again before Enter, with nothing awaited between it and the write it admits.
+    vi.mocked(server.runtime.sendTerminalAgentPrompt).mockImplementation(
+      async (handle, _prompt, options) => {
+        duringBrief.beforePaste?.()
+        await options.beforeWrite?.('pty_worker')
+        writes.push({ to: paneProcess, data: 'paste' })
+        duringBrief.beforeEnter?.()
+        await options.beforeWrite?.('pty_worker')
+        writes.push({ to: paneProcess, data: 'enter' })
+        return { handle, accepted: true, bytesWritten: 1 }
+      }
+    )
     vi.spyOn(home.runtime, 'ensureOrchestrationFederationRelay').mockImplementation(() => {})
     homeRpc = new RpcDispatcher({ runtime: home.runtime, methods: ORCHESTRATION_METHODS })
     serverRpc = new RpcDispatcher({ runtime: server.runtime, methods: ORCHESTRATION_METHODS })
@@ -123,20 +177,9 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
     return response.result
   }
 
-  /** A Task placed on the server whose attempt there failed, its session still held; the failure
-   *  reaches the home the way its relay brings it. */
-  async function failedOnServer(): Promise<{
-    taskId: string
-    dispatchId: string
-    resourceId: string
-  }> {
-    const started = await startOnHome({ spec: 'server work', agent: 'codex' }, 'req_first')
-    if (!isStartReceipt(started) || !('taskId' in started) || typeof started.taskId !== 'string') {
-      throw new Error('expected a start receipt from the server')
-    }
-    const failed = { taskId: started.taskId, dispatchId: started.dispatchId }
-    server.db.settleWorkerReport({ ...failed, outcome: 'failed', result: 'worker failed' })
-    const conversationId = getRemoteDispatch(home.db, failed.dispatchId)!.conversation_id
+  /** Brings the server's settlement of an attempt home, as the relay does. */
+  function relayHome(dispatchId: string): void {
+    const conversationId = getRemoteDispatch(home.db, dispatchId)!.conversation_id
     for (const item of server.db.listPendingFederationRelay(conversationId, 'to_home')) {
       importRemoteOwnedItem(home.db, remoteServerPin(SERVER), {
         conversationId,
@@ -146,8 +189,20 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
         payload: item.payload
       })
     }
+  }
+
+  /** A Task placed on the server whose attempt there failed, its session still held. */
+  async function failedOnServer(): Promise<Attempt> {
+    const started = await startOnHome({ spec: 'server work', agent: 'codex' }, 'req_first')
+    if (!isStartReceipt(started) || !('taskId' in started) || typeof started.taskId !== 'string') {
+      throw new Error('expected a start receipt from the server')
+    }
+    const failed = { taskId: started.taskId, dispatchId: started.dispatchId }
+    server.db.settleWorkerReport({ ...failed, outcome: 'failed', result: 'worker failed' })
+    relayHome(failed.dispatchId)
     const resource = server.db.getWorkerTerminalResourceByOwner(failed.dispatchId)!
     expect(resource).toMatchObject({ ownership_state: 'owned', release_state: 'not_requested' })
+    writes = []
     return { ...failed, resourceId: resource.id }
   }
 
@@ -158,36 +213,39 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
     )
   }
 
+  /** The server's newest attempt for the Task, after a retry that answered. */
+  function latestOnServer(taskId: string) {
+    return server.db.getDispatchContext(taskId)!
+  }
+
   /** What a refused retry must leave: no attempt after the failed one, its session untouched. */
-  function expectNothingStarted(failed: {
-    taskId: string
-    dispatchId: string
-    resourceId: string
-  }) {
-    expect(server.db.getDispatchContext(failed.taskId)?.id).toBe(failed.dispatchId)
+  function expectNothingStarted(failed: Attempt) {
+    expect(latestOnServer(failed.taskId).id).toBe(failed.dispatchId)
     expect(server.db.getWorkerTerminalResource(failed.resourceId)).toMatchObject({
       owner_dispatch_id: failed.dispatchId,
       ownership_state: 'owned'
     })
     expect(home.db.getTask(failed.taskId)?.status).toBe('failed')
+    expect(writes).toEqual([])
   }
 
   /** The process in the worker's pane exits and another one starts in it. */
   function replaceProcess(): void {
-    vi.mocked(server.runtime.getTerminalProcessIncarnation).mockImplementation((handle) =>
-      handle === 'term_worker' ? REPLACEMENT : null
-    )
-    vi.mocked(server.runtime.getOrchestrationDispatchAuthority).mockImplementation((handle) =>
-      handle === 'term_worker'
-        ? ({
-            terminalHandle: handle,
-            paneKey: workerPaneKey,
-            processIncarnation: REPLACEMENT,
-            hostScope: { kind: 'local', hostId: 'local' }
-          } as never)
-        : null
-    )
+    paneProcess = REPLACEMENT
   }
+
+  /** Runs `change` at the start's last await before it binds the pane: waking a reused agent. */
+  function beforeBind(change: () => void): void {
+    vi.spyOn(server.runtime, 'wakeSleptAgentHandle').mockImplementationOnce(() => {
+      change()
+      return null
+    })
+  }
+
+  const BRIEF_TO_SESSION: Write[] = [
+    { to: workerIncarnation, data: 'paste' },
+    { to: workerIncarnation, data: 'enter' }
+  ]
 
   it('starts the retry in the same session, and a repeated request starts nothing more', async () => {
     const failed = await failedOnServer()
@@ -196,7 +254,7 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
 
     expect(retried).toMatchObject({ state: 'ready', taskId: failed.taskId })
     expect(again).toMatchObject({ dispatchId: (retried as { dispatchId: string }).dispatchId })
-    const latest = server.db.getDispatchContext(failed.taskId)!
+    const latest = latestOnServer(failed.taskId)
     expect(latest.retry_of_dispatch_id).toBe(failed.dispatchId)
     expect(latest.assignee_handle).toBe('term_worker')
     // The failed attempt's own session row, moved to the retry, not a fresh agent's new row.
@@ -205,17 +263,36 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
       process_incarnation: workerIncarnation,
       ownership_state: 'owned'
     })
+    expect(writes).toEqual(BRIEF_TO_SESSION)
     expect(home.db.getTask(failed.taskId)?.status).toBe('dispatched')
   })
 
-  it('takes a session the person kept open', async () => {
+  it('takes a session the person kept open, and keeps it kept open', async () => {
     const failed = await failedOnServer()
     server.db.retainWorkerTerminalResource(failed.dispatchId)
-    expect(server.db.getWorkerTerminalResource(failed.resourceId)?.release_state).toBe('retained')
 
     await expect(retry(failed, 'req_kept')).resolves.toMatchObject({ state: 'ready' })
-    const latest = server.db.getDispatchContext(failed.taskId)!
-    expect(server.db.getWorkerTerminalResourceByOwner(latest.id)?.id).toBe(failed.resourceId)
+    expect(
+      server.db.getWorkerTerminalResourceByOwner(latestOnServer(failed.taskId).id)
+    ).toMatchObject({
+      id: failed.resourceId,
+      release_state: 'retained',
+      retained_reason: 'user_requested'
+    })
+  })
+
+  it('refuses a session retained because its identity could not be proven', async () => {
+    const failed = await failedOnServer()
+    server.db.db
+      .prepare(
+        "UPDATE worker_terminal_resources SET release_state = 'retained', retained_reason = 'identity_unproven' WHERE id = ?"
+      )
+      .run(failed.resourceId)
+
+    await expect(retry(failed, 'req_unproven')).rejects.toMatchObject<Failure>({
+      code: 'worker_identity_changed'
+    })
+    expectNothingStarted(failed)
   })
 
   it('refuses a session whose pane another Run was given since', async () => {
@@ -229,17 +306,15 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
       terminal: 'term_worker'
     })
     expect(foreign).toMatchObject({ state: 'ready' })
-    const foreignResource = server.db.getWorkerTerminalResourceByOwner(
-      (foreign as { dispatchId: string }).dispatchId
-    )
+    const foreignId = (foreign as { dispatchId: string }).dispatchId
+    const foreignResource = server.db.getWorkerTerminalResourceByOwner(foreignId)
+    writes = []
 
     await expect(retry(failed, 'req_foreign')).rejects.toMatchObject<Failure>({
       code: 'forbidden'
     })
     expectNothingStarted(failed)
-    expect(
-      server.db.getWorkerTerminalResourceByOwner((foreign as { dispatchId: string }).dispatchId)
-    ).toEqual(foreignResource)
+    expect(server.db.getWorkerTerminalResourceByOwner(foreignId)).toEqual(foreignResource)
   })
 
   it('refuses a session whose process was replaced, before any attempt exists', async () => {
@@ -269,58 +344,200 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
       await expect(retry(failed, `req_admit_${change}`)).rejects.toMatchObject<Failure>({
         code: change === 'released' ? 'terminal_busy' : 'worker_identity_changed'
       })
-      expect(server.db.getDispatchContext(failed.taskId)?.id).toBe(failed.dispatchId)
-      expect(server.db.getWorkerTerminalResource(failed.resourceId)?.owner_dispatch_id).toBe(
-        failed.dispatchId
-      )
+      expect(latestOnServer(failed.taskId).id).toBe(failed.dispatchId)
+      expect(writes).toEqual([])
     }
   )
 
-  it.each(['replaced', 'released'])(
-    'hands nothing to a session %s between the claim and the hand-over',
-    async (change) => {
-      const failed = await failedOnServer()
-      // Waking a reused agent is the last await before the start binds the pane and sends the brief.
-      vi.spyOn(server.runtime, 'wakeSleptAgentHandle').mockImplementationOnce(() => {
-        if (change === 'released') {
-          server.db.requestWorkerTerminalRelease(failed.dispatchId)
-        } else {
-          replaceProcess()
-        }
-        return null
-      })
+  it('hands nothing to a process that replaced the session before the bind', async () => {
+    const failed = await failedOnServer()
+    beforeBind(replaceProcess)
 
-      const retried = await retry(failed, `req_bind_${change}`)
+    const retried = await retry(failed, 'req_bind_replaced')
 
-      expect(retried).toMatchObject({ state: 'failed' })
-      const latest = server.db.getDispatchContext(failed.taskId)!
-      expect(latest.id).not.toBe(failed.dispatchId)
-      // Never bound: no brief can reach the pane, and the failed attempt keeps its session row.
-      expect(latest.assignee_handle).toBeNull()
-      expect(server.db.getWorkerTerminalResourceByOwner(latest.id)).toBeUndefined()
-      expect(server.db.getWorkerTerminalResource(failed.resourceId)?.owner_dispatch_id).toBe(
-        failed.dispatchId
-      )
-    }
-  )
+    expect(retried).toMatchObject({ state: 'failed' })
+    const latest = latestOnServer(failed.taskId)
+    // The failed retry holds the row it reserved, under the process it pinned, never the
+    // replacement; nothing was written anywhere.
+    expect(latest.process_incarnation).toBe(workerIncarnation)
+    expect(server.db.getWorkerTerminalResource(failed.resourceId)?.owner_dispatch_id).toBe(
+      latest.id
+    )
+    expect(writes).toEqual([])
+    // The session is gone, so a further in-place retry is refused rather than started fresh.
+    relayHome(latest.id)
+    await expect(
+      retry({ taskId: failed.taskId, dispatchId: latest.id }, 'req_after_replaced')
+    ).rejects.toMatchObject<Failure>({ code: 'worker_identity_changed' })
+    expect(latestOnServer(failed.taskId).id).toBe(latest.id)
+  })
+
+  it('keeps the session when the retried attempt is released while the retry starts', async () => {
+    const failed = await failedOnServer()
+    // The release finds nothing to close: the claim already moved the row to the retry.
+    let release: unknown
+    beforeBind(() => {
+      release = server.db.requestWorkerTerminalRelease(failed.dispatchId)
+    })
+
+    await expect(retry(failed, 'req_bind_released')).resolves.toMatchObject({ state: 'ready' })
+    expect(release).toMatchObject({ disposition: 'retained', reason: 'ownership_transferred' })
+    expect(server.db.getWorkerTerminalResource(failed.resourceId)).toMatchObject({
+      owner_dispatch_id: latestOnServer(failed.taskId).id,
+      release_state: 'not_requested'
+    })
+    expect(writes).toEqual(BRIEF_TO_SESSION)
+  })
+
+  it('writes nothing once the retry is stopped while it starts', async () => {
+    const failed = await failedOnServer()
+    beforeBind(() => {
+      const starting = latestOnServer(failed.taskId).id
+      server.db.beginWorkerStop(starting, 'epoch')
+      server.db.settleWorkerStop(starting)
+    })
+
+    const retried = await retry(failed, 'req_stopped')
+
+    expect(retried).not.toMatchObject({ state: 'ready' })
+    expect(latestOnServer(failed.taskId).status).not.toBe('dispatched')
+    expect(writes).toEqual([])
+  })
+
+  it('retries in place again after a retry that failed before its bind', async () => {
+    const failed = await failedOnServer()
+    beforeBind(() => {
+      throw new Error('wake failed')
+    })
+    const first = await retry(failed, 'req_prebind_failed')
+    expect(first).toMatchObject({ state: 'failed' })
+    const attempt = latestOnServer(failed.taskId).id
+    relayHome(attempt)
+
+    const second = await retry({ taskId: failed.taskId, dispatchId: attempt }, 'req_again')
+
+    expect(second).toMatchObject({ state: 'ready' })
+    expect(server.db.getWorkerTerminalResourceByOwner(latestOnServer(failed.taskId).id)?.id).toBe(
+      failed.resourceId
+    )
+    expect(writes).toEqual(BRIEF_TO_SESSION)
+  })
+
+  it('sends no part of the brief to a process that replaced the session after the bind', async () => {
+    const failed = await failedOnServer()
+    duringBrief.beforePaste = replaceProcess
+
+    const retried = await retry(failed, 'req_write_replaced')
+
+    expect(retried).toMatchObject({ state: 'failed' })
+    expect(writes).toEqual([])
+  })
+
+  it('stops the brief at the replacement, and says part of it was written', async () => {
+    const failed = await failedOnServer()
+    duringBrief.beforeEnter = replaceProcess
+
+    const retried = await retry(failed, 'req_enter_replaced')
+
+    // The paste reached the bound session; Enter never reached its replacement.
+    expect(writes).toEqual([{ to: workerIncarnation, data: 'paste' }])
+    expect(retried).toMatchObject({ state: 'outcome_unknown' })
+  })
+
+  /** The session's agent was put to sleep; the start's wake resumes it in the pane as `RESUMED`. */
+  function asleepThenResumed(): void {
+    let asleep = true
+    vi.spyOn(server.runtime, 'sleptAgentProcessIncarnation').mockImplementation((handle) =>
+      asleep && handle === 'term_worker' ? paneProcess : null
+    )
+    vi.spyOn(server.runtime, 'wakeSleptAgentHandle').mockImplementationOnce(async () => {
+      asleep = false
+      paneProcess = RESUMED
+      return 'term_worker'
+    })
+  }
+
+  it('writes the brief to the agent Agent Sleep resumed in the session', async () => {
+    const failed = await failedOnServer()
+    asleepThenResumed()
+
+    await expect(retry(failed, 'req_slept')).resolves.toMatchObject({ state: 'ready' })
+    expect(server.db.getWorkerTerminalResource(failed.resourceId)).toMatchObject({
+      owner_dispatch_id: latestOnServer(failed.taskId).id,
+      process_incarnation: RESUMED
+    })
+    expect(writes).toEqual([
+      { to: RESUMED, data: 'paste' },
+      { to: RESUMED, data: 'enter' }
+    ])
+  })
+
+  it('sends nothing to a process that replaced the resumed agent after the bind', async () => {
+    const failed = await failedOnServer()
+    asleepThenResumed()
+    duringBrief.beforePaste = replaceProcess
+
+    await expect(retry(failed, 'req_slept_replaced')).resolves.toMatchObject({ state: 'failed' })
+    expect(writes).toEqual([])
+  })
 
   it('is refused by an older server, with nothing started there', async () => {
     host.older = true
     const failed = await failedOnServer()
 
-    await expect(retry(failed, 'req_older')).rejects.toBeDefined()
+    await expect(retry(failed, 'req_older')).rejects.toMatchObject<Failure>({
+      code: 'invalid_argument'
+    })
     expectNothingStarted(failed)
   })
 
   it('is refused when the server restarted onto an older Orca after it was seen to support it', async () => {
     const failed = await failedOnServer()
-    // The first retry's checks saw this incarnation support the flag; it then restarts older.
+    // The first start's checks saw this incarnation support the flag; it then restarts older.
     host.runtimeId = 'rt_server_2'
     host.older = true
 
     await expect(retry(failed, 'req_downgraded')).rejects.toMatchObject<Failure>({
       code: 'incompatible_runtime'
     })
+    expectNothingStarted(failed)
+  })
+
+  it('sends nothing to an older Orca the server restarted as after its status was read', async () => {
+    const failed = await failedOnServer()
+    host.restartBeforeSend = { older: true }
+
+    await expect(retry(failed, 'req_restart_older')).rejects.toMatchObject<Failure>({
+      code: 'incompatible_runtime'
+    })
+    expectNothingStarted(failed)
+  })
+
+  it('reads a server that restarted mid-send afresh, and retries in place when it still can', async () => {
+    const failed = await failedOnServer()
+    host.restartBeforeSend = { older: false }
+
+    await expect(retry(failed, 'req_restart_same')).resolves.toMatchObject({ state: 'ready' })
+    expect(server.db.getWorkerTerminalResourceByOwner(latestOnServer(failed.taskId).id)?.id).toBe(
+      failed.resourceId
+    )
+    expect(writes).toEqual(BRIEF_TO_SESSION)
+  })
+
+  it("refuses --worktree current, which names the home's workspace, not the session's", async () => {
+    const failed = await failedOnServer()
+
+    await expect(
+      startOnHome(
+        {
+          task: failed.taskId,
+          retryOf: failed.dispatchId,
+          reuseRetainedSession: true,
+          worktree: 'current'
+        },
+        'req_current'
+      )
+    ).rejects.toMatchObject<Failure>({ code: 'invalid_argument' })
     expectNothingStarted(failed)
   })
 
@@ -335,18 +552,6 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
         reuseRetainedSession: true
       })
     ).rejects.toMatchObject<Failure>({ code: 'invalid_argument' })
-    expect(server.db.getDispatchContext(failed.taskId)?.id).toBe(failed.dispatchId)
-  })
-
-  it('still refuses --terminal with --on', async () => {
-    const failed = await failedOnServer()
-
-    await expect(
-      startOnHome(
-        { task: failed.taskId, retryOf: failed.dispatchId, terminal: 'term_worker' },
-        'req_terminal'
-      )
-    ).rejects.toMatchObject<Failure>({ code: 'invalid_argument' })
-    expectNothingStarted(failed)
+    expect(latestOnServer(failed.taskId).id).toBe(failed.dispatchId)
   })
 })

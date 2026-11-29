@@ -3,9 +3,9 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { dispatchAssigneeOrcaSessionId } from '../../addressing/session-lineage/dispatch-assignee-orca-session-id'
 import type { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from './restart-cut-worker-start'
 import {
-  requireRetainedSessionOfRetry,
+  bindReservedSessionOfRetry,
   type RetainedSessionPin
-} from '../worker-terminal/worker-terminal-transfer'
+} from '../worker-terminal/retained-session-of-retry'
 
 export function prepareStartingWorkerAuthority(
   this: OrchestrationDb,
@@ -72,16 +72,26 @@ export function prepareStartingWorkerAuthority(
         `Terminal ${params.handle} already has an active dispatch (${existing.id} for task ${existing.task_id})`
       )
     }
-    // Before this Dispatch becomes the pane's assignee, which the pinned row's own check refuses.
+    // The claim reserved the pinned row for this Dispatch; bind only that row's live process.
     const pin = params.retainedSessionOfRetry
-    if (pin && !this.getWorkerTerminalResourceByOwner(params.dispatchId)) {
+    if (pin) {
       if (params.terminalOwnership !== 'external') {
         throw new OrchestrationError(
           'worker_identity_changed',
           `Dispatch ${params.dispatchId} can bind only the session Dispatch ${pin.ownerDispatchId} retained.`
         )
       }
-      requireRetainedSessionOfRetry(this, pin)
+      bindReservedSessionOfRetry(
+        this,
+        pin,
+        params.dispatchId,
+        {
+          paneKey: params.paneKey,
+          processIncarnation: params.processIncarnation,
+          hostScope: params.hostScope ?? null
+        },
+        params.sleptProcessIncarnation
+      )
     }
     const endpointId = this.getWorkerDispatch(params.dispatchId)?.runtime_epoch ?? null
     const contextUpdate = this.db
