@@ -1,5 +1,5 @@
 import { mkdtempSync, rmSync } from 'node:fs'
-import { BOT_REQUEST_UNREAD_NOTE } from '../../../../../bots/bot-request-pending-view'
+import { BOT_REQUEST_UNREAD_NOTE_PAIRED } from '../../../../../bots/bot-request-pending-view'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -148,14 +148,14 @@ describe('agents here messaging agents on a paired computer', () => {
     await pull()
     const sent = await ask()
     expect(sent).toMatchObject({ ok: true })
-    expect(JSON.stringify(sent)).not.toContain(BOT_REQUEST_UNREAD_NOTE)
+    expect(JSON.stringify(sent)).not.toContain(BOT_REQUEST_UNREAD_NOTE_PAIRED)
   })
 
   it('promises the unread note only on a question to a bot there', async () => {
     await pull()
     const sent = await ask({ type: 'question', to: 'term_remote' })
     expect(sent).toMatchObject({ ok: true })
-    expect(JSON.stringify(sent)).not.toContain(BOT_REQUEST_UNREAD_NOTE)
+    expect(JSON.stringify(sent)).not.toContain(BOT_REQUEST_UNREAD_NOTE_PAIRED)
   })
 
   it('stays listening between answered pulls and hands the ask over once', async () => {
@@ -166,7 +166,7 @@ describe('agents here messaging agents on a paired computer', () => {
       result: {
         client: 'Client A',
         message: { to: 'bot:Literature' },
-        next: BOT_REQUEST_UNREAD_NOTE
+        next: BOT_REQUEST_UNREAD_NOTE_PAIRED
       }
     })
 

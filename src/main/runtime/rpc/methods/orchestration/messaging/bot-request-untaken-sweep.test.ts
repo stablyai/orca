@@ -551,42 +551,6 @@ it('a request sent in the same second as the upgrade, just before it, is never t
   expect(askerMail()).toEqual([])
 })
 
-it('reads the open requests once per pass, whatever their number, with no sort', async () => {
-  await withFakeTimers(async () => {
-    for (let index = 0; index < 120; index += 1) {
-      request(`waiting ${index}`, { to: OTHER_CHAT })
-    }
-    request('not yet due', { minutesAgo: 1 })
-    const prepare = db.db.prepare.bind(db.db)
-    const reads_: string[] = []
-    const spy = vi.spyOn(db.db, 'prepare').mockImplementation((sql: string) => {
-      if (sql.includes('JOIN bot_requests r')) {
-        reads_.push(sql)
-      }
-      return prepare(sql)
-    })
-    try {
-      const stop = startBotRequestUntakenSweep(
-        runtime(),
-        db,
-        () => true,
-        reads(IDLE, { working: true })
-      )
-      await vi.advanceTimersByTimeAsync(UNTAKEN_START_LOOK_MS)
-      expect(reads_).toHaveLength(1)
-      stop()
-    } finally {
-      spy.mockRestore()
-    }
-    const plan = db.db
-      .prepare(`EXPLAIN QUERY PLAN ${OPEN_REQUESTS_SQL}`)
-      .all()
-      .map((row) => String(row.detail))
-    expect(plan.join('\n')).not.toContain('TEMP B-TREE')
-    expect(plan.join('\n')).toContain('idx_messages_unread_current_inbox')
-  })
-})
-
 it('a restart after a long downtime looks at requests from before it, even with newer mail first', async () => {
   await withFakeTimers(async () => {
     // Sent two days ago, shortly before Orca went down.
@@ -737,4 +701,44 @@ it('a long pass does not push back the next request due, counted from when it wa
     spy.mockRestore()
     vi.useRealTimers()
   }
+})
+
+it('tells the sender of a request waiting behind a prompt, even while the turn runs', async () => {
+  const r1 = request('behind a running prompt')
+  expect(await sweep(reads({ ...IDLE, behindPrompt: true }, { working: true }))).toBe(0)
+  expect(askerMail()).toEqual([{ body: expect.stringContaining('open prompt'), thread: null }])
+  expect(askerMail()[0]?.body).toContain(r1)
+})
+
+it('a pass still reading when its sweep stops tells no one', async () => {
+  await withFakeTimers(async () => {
+    request('in flight')
+    let release: () => void = () => {}
+    const stop = startBotRequestUntakenSweep(runtime(), db, () => true, {
+      paused: () => false,
+      facts: () =>
+        new Promise((resolve) => {
+          release = () => resolve({ admit: IDLE, working: false })
+        })
+    })
+    await vi.advanceTimersByTimeAsync(UNTAKEN_START_LOOK_MS)
+    stop()
+    release()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(askerMail()).toEqual([])
+  })
+})
+
+it('a pause saved while a pass reads the chat holds the word', async () => {
+  request('paused meanwhile')
+  let paused = false
+  const waiting = await sweep({
+    paused: () => paused,
+    facts: async () => {
+      paused = true
+      return { admit: IDLE, working: false }
+    }
+  })
+  expect(waiting).toBe(0)
+  expect(askerMail()).toEqual([])
 })

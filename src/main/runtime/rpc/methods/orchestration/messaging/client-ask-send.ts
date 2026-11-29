@@ -1,7 +1,7 @@
 import type { z } from 'zod'
 import { parseBotAddress } from '../../../../../../shared/bot-roster'
 import {
-  BOT_REQUEST_UNREAD_NOTE,
+  BOT_REQUEST_UNREAD_NOTE_PAIRED,
   sentRequestAwaitsWord
 } from '../../../../../bots/bot-request-pending-view'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -163,7 +163,7 @@ export async function sendClientAsk(args: {
       message: { id, to },
       client: client.name,
       ...(parseBotAddress(to) !== null && sentRequestAwaitsWord(type.data)
-        ? { next: BOT_REQUEST_UNREAD_NOTE }
+        ? { next: BOT_REQUEST_UNREAD_NOTE_PAIRED }
         : {}),
       ...(warnings.length > 0 ? { warnings } : {})
     },

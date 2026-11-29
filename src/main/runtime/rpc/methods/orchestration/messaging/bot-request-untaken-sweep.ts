@@ -101,12 +101,14 @@ function holdWords(bot: string, admit: ChatMailAdmitFacts): string | undefined {
 /** One pass over the open requests read once: each untaken request whose chat runs nothing for it
  *  gets its one pending word. Returns how many are still open for a later look: their chat works or can't be
  *  read now, their sender isn't verified yet, or looking at them failed. A request passed over, or
- *  one that fails, never hides later ones. Each chat is read once per pass. */
+ *  one that fails, never hides later ones. Each chat is read once per pass. `live` is false once
+ *  its sweep stopped or `db` was replaced: a pass still in flight then tells no one. */
 export async function sweepUntakenBotRequests(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   reads: UntakenSweepReads,
-  open: { due: readonly string[] } = readOpenBotRequests(db)
+  open: { due: readonly string[] } = readOpenBotRequests(db),
+  live: () => boolean = () => true
 ): Promise<number> {
   pruneOwedPendingNotices(db)
   const chats = new Map<string, ReturnType<UntakenSweepReads['facts']>>()
@@ -124,7 +126,7 @@ export async function sweepUntakenBotRequests(
   let waiting = 0
   for (const id of open.due) {
     try {
-      waiting += await lookAtRequest(runtime, db, passReads, id)
+      waiting += await lookAtRequest(runtime, db, passReads, id, live)
     } catch (error) {
       console.warn('[bots] could not check an untaken request', error)
       waiting += 1
@@ -138,7 +140,8 @@ async function lookAtRequest(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   reads: UntakenSweepReads,
-  id: string
+  id: string,
+  live: () => boolean
 ): Promise<number> {
   const message = db.getMessageById(id)
   const record = botRequestRecord(db, id)
@@ -149,22 +152,32 @@ async function lookAtRequest(
   const sessionId = liveLineageSession(root)
   // A word already decided (a Retry card's) is given as it was decided, whatever the chat does now.
   let why: BotRequestPendingWhy | null = decidedWhy(db, id)
+  const decided = why !== null
   // A paused bot's chats hold all mail, and pausing already told the senders; resuming wakes the
   // sweep. A decided word still waits to be given, so it keeps a later look armed meanwhile.
   if (reads.paused(sessionId)) {
-    return why ? 1 : 0
+    return decided ? 1 : 0
   }
   if (!why) {
     const facts = await reads.facts(sessionId)
-    // Busy with a turn or starting one, or unreadable right now: look again later. The word's own
-    // write checks again that the request is still unread, owed and open.
-    if (!facts || facts.working) {
+    // Busy with a turn or starting one, or unreadable right now: look again later. A turn stopped
+    // at a prompt waits on a person, so its mail is untaken until someone answers it. The word's
+    // own write checks again that the request is still unread, owed and open.
+    if (!facts || (facts.working && !(facts.admit.attached && facts.admit.behindPrompt))) {
       return 1
     }
     const hold = holdWords(record.toBotName, facts.admit)
     why = { kind: 'untaken', ...(hold ? { hold } : {}) }
   }
   await ensureSenderRecords(runtime, [message])
+  // Checked again after the awaits, with nothing awaited between here and the word's claim: a sweep
+  // stopped meanwhile tells no one, and a pause saved meanwhile holds the word as the first check does.
+  if (!live()) {
+    return 0
+  }
+  if (reads.paused(sessionId)) {
+    return decided ? 1 : 0
+  }
   return tellSenderPending(runtime, db, message, why) === 'unverified' ? 1 : 0
 }
 
@@ -271,7 +284,13 @@ export function startBotRequestUntakenSweep(
       readAt = Date.now()
       const open = readOpenBotRequests(db)
       next = open.nextDueInMs
-      waiting = await sweepUntakenBotRequests(runtime, db, reads, open)
+      waiting = await sweepUntakenBotRequests(
+        runtime,
+        db,
+        reads,
+        open,
+        () => !stopped && isCurrent()
+      )
     } catch (error) {
       // A failed pass, or a read that failed (a database closing under shutdown stops at the next
       // wake), is looked at again, like a chat that couldn't be read.

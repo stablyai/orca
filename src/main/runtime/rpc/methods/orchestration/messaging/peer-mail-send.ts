@@ -19,7 +19,7 @@ import { peerMailSendingAskers } from './peer-mail-sending-askers'
 import { sendClientAsk } from './client-ask-send'
 import type { SendParams } from './send-params'
 import {
-  BOT_REQUEST_UNREAD_NOTE,
+  BOT_REQUEST_UNREAD_NOTE_PAIRED,
   sentRequestAwaitsWord
 } from '../../../../../bots/bot-request-pending-view'
 import type { SendRecipientWarning } from './recipient-routing'
@@ -135,7 +135,7 @@ export async function sendPeerMail(args: {
     {
       message: { id, to },
       server: server.name,
-      ...(toBot && sentRequestAwaitsWord(type) ? { next: BOT_REQUEST_UNREAD_NOTE } : {}),
+      ...(toBot && sentRequestAwaitsWord(type) ? { next: BOT_REQUEST_UNREAD_NOTE_PAIRED } : {}),
       ...(warnings.length > 0 ? { warnings } : {})
     },
     () => runtime.ensureOrchestrationPeerMailRelay(server.environmentId),
