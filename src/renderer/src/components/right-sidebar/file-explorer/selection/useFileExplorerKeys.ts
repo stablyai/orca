@@ -4,6 +4,10 @@ import type React from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import {
+  useFileExplorerAppMenuPaste,
+  useFileExplorerFocusInExplorer
+} from './use-file-explorer-app-menu-paste'
 import type { InlineInput } from '../mutations/file-explorer-inline-input-row'
 import type { TreeNode } from '../tree/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
@@ -19,19 +23,11 @@ import {
   applyFileExplorerNavigation,
   type SelectionMode
 } from './file-explorer-keyboard-navigation'
+import { shouldIgnoreFileExplorerKeyTarget } from './file-explorer-key-target'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
 import { translate } from '@/i18n/i18n'
-import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { tryHandleFileExplorerDotfilesShortcut } from './file-explorer-dotfiles-shortcut'
-
-export function shouldIgnoreFileExplorerKeyTarget(target: EventTarget | null): boolean {
-  return (
-    isEditableTarget(target) ||
-    (target instanceof Element &&
-      target.closest('[data-ignore-file-explorer-keys="true"]') !== null)
-  )
-}
 
 /** Scope all explorer shortcuts to its focused container so editor/terminal input remains untouched. */
 export function useFileExplorerKeys(opts: {
@@ -93,6 +89,10 @@ export function useFileExplorerKeys(opts: {
   const activeWorktreeIdRef = useRef(opts.activeWorktreeId)
   activeWorktreeIdRef.current = opts.activeWorktreeId
 
+  const focusInExplorer = useFileExplorerFocusInExplorer(opts.containerRef)
+  // mac ⌘V arrives as an app-menu event; claim it only while the explorer owns focus.
+  useFileExplorerAppMenuPaste({ focusInExplorer, inlineInputRef, onPasteShortcutRef })
+
   useEffect(() => {
     // Use virtual-row data-index; inline rename has no TreeNode and falls back to the row above.
     const findFocusedIndex = (): number | null => {
@@ -113,21 +113,6 @@ export function useFileExplorerKeys(opts: {
         return idx > 0 ? idx - 1 : null
       }
       return idx
-    }
-
-    const focusInExplorer = (): boolean => {
-      const el = document.activeElement
-      if (!el || !opts.containerRef.current) {
-        return false
-      }
-      if (opts.containerRef.current.contains(el)) {
-        return true
-      }
-      // Fallback: Radix portaled nodes or timing quirks — shell is marked explicitly.
-      return (
-        el instanceof Element &&
-        el.closest('[data-orca-explorer-shell]') === opts.containerRef.current
-      )
     }
 
     const focusRowAtIndex = (index: number): void => {
@@ -195,10 +180,7 @@ export function useFileExplorerKeys(opts: {
       }
 
       // Paste follows the same whole-shell scoping as undo/redo; the web no-op lives in the paste hook.
-      if (
-        inExplorer &&
-        keybindingMatchesAction('fileExplorer.paste', e, platform, keybindings)
-      ) {
+      if (inExplorer && keybindingMatchesAction('fileExplorer.paste', e, platform, keybindings)) {
         e.preventDefault()
         onPasteShortcutRef.current()
         return
@@ -312,5 +294,12 @@ export function useFileExplorerKeys(opts: {
 
     addAppKeyListener('keydown', onKeyDown)
     return () => removeAppKeyListener('keydown', onKeyDown)
-  }, [keybindings, rightSidebarExplorerView, rightSidebarOpen, rightSidebarTab, opts.containerRef])
+  }, [
+    keybindings,
+    rightSidebarExplorerView,
+    rightSidebarOpen,
+    rightSidebarTab,
+    focusInExplorer,
+    opts.containerRef
+  ])
 }
