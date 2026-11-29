@@ -159,6 +159,14 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
     )
   }
 
+  /**
+   * Whether any session this client attached still owes it an exit, including one it already closed:
+   * a close leaves the mark for the exit event. Before incarnation ids nothing is marked (false).
+   */
+  awaitsAnyExit(): boolean {
+    return this.sessionIncarnations.size > 0
+  }
+
   // Daemon shutdown suppresses exit fanout; notify panes before teardown so they stop writing to dead PTYs.
   fanoutSyntheticExits(
     code: number,

@@ -140,7 +140,9 @@ export class DaemonDrainedLegacyRetirement {
       typeof adapter.listSessionsAndRelays === 'function' &&
       typeof adapter.requestIdleRetirement === 'function' &&
       !this.retirement.admissionClosed &&
-      !this.hasRoutedSession(adapter)
+      !this.hasRoutedSession(adapter) &&
+      // A close drops the route before the exit, which trails on the stream; retiring would drop it.
+      adapter.awaitsAnyExit?.() !== true
     )
   }
 

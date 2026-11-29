@@ -244,6 +244,35 @@ describe.skipIf(process.platform === 'win32')('legacy sessions this client never
     await legacy.expectStopped()
   })
 
+  // Closing the attached session drops its route before its exit arrives; the host is still owed it.
+  type EndUnattached = (
+    router: DaemonPtyRouter,
+    legacy: { children: { exit(): void }[] }
+  ) => unknown
+  it.each<[string, EndUnattached]>([
+    ['a close', (router) => router.shutdown('left-open', { immediate: true })],
+    [
+      'an inventory',
+      async (router, legacy) => {
+        legacy.children[1].exit()
+        await vi.waitFor(async () => expect(await router.listProcesses()).toEqual([]))
+      }
+    ]
+  ])('keeps a closed attached session exit when %s ends the unattached one', async (_, end) => {
+    const deliverExits = holdExitEvents('attached')
+    const { legacy, legacyAdapter, router, exits } = await mount(['attached', 'left-open'])
+    await router.spawn({ sessionId: 'attached', cols: 80, rows: 24, cwd: legacy.dir })
+    const settled = retirementAttempts(legacyAdapter)
+
+    await router.shutdown('attached', { immediate: true })
+    await end(router, legacy)
+    await settled()
+    deliverExits()
+
+    expect(exits).toEqual(['attached'])
+    await legacy.expectStopped()
+  })
+
   it('retires the host after this client closes its last unattached session', async () => {
     const { legacy, router, exits } = await mount()
 
