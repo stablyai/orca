@@ -62,7 +62,8 @@ export function formatAutomationResultsTo(
     return "results to: each event's thread, pull request or issue (a reply); its run's conversation when the event has none"
   }
   if (resultsTo === 'none') {
-    return "results to: none (it stays in the run's conversation)"
+    const closed = inChat ? closedChatText(inChat, thisChat, false) : ''
+    return `results to: none (it stays in the run's conversation)${closed}`
   }
   if (!inChat) {
     return "results to: the bot's Chat"

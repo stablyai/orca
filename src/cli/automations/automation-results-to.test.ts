@@ -173,6 +173,9 @@ describe('where a bot automation says its results go', () => {
     expect(formatAutomationResultsTo(inChat, 'chat-1')).toBe(
       'results to: the chat it runs in; if it is closed, the run fails'
     )
+    expect(formatAutomationResultsTo({ ...inChat, resultsTo: 'none' }, 'chat-1')).toBe(
+      "results to: none (it stays in the run's conversation); if that chat is closed, the run fails"
+    )
   })
 
   it('refuses thread results on a reminder or a chat-run event wait by saying what answers in the thread', () => {
