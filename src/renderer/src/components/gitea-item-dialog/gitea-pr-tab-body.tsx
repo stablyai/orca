@@ -1,7 +1,7 @@
-import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { GiteaIssueComments } from '@/components/gitea-item-dialog/gitea-issue-comments'
 import { GiteaPrChecks } from '@/components/gitea-item-dialog/gitea-pr-checks'
 import { GiteaPrFileDiff } from '@/components/gitea-item-dialog/gitea-pr-file-diff'
+import { GiteaItemDescription } from '@/components/gitea-item-dialog/gitea-item-description'
 import { Button } from '@/components/ui/button'
 import type {
   GiteaComment,
@@ -15,6 +15,8 @@ import { useTranslate } from '@/i18n/use-translate'
 type GiteaPrTabBodyProps = {
   tab: 'conversation' | 'files' | 'checks'
   body?: string
+  bodyEditable: boolean
+  onSaveBody: (body: string) => Promise<boolean>
   comments: GiteaComment[]
   files: GiteaPRFile[]
   /** The PR's changed-file count, which can exceed the files Orca loads. */
@@ -33,6 +35,8 @@ type GiteaPrTabBodyProps = {
 export function GiteaPrTabBody({
   tab,
   body,
+  bodyEditable,
+  onSaveBody,
   comments,
   files,
   totalChangedFiles,
@@ -50,15 +54,7 @@ export function GiteaPrTabBody({
   if (tab === 'conversation') {
     return (
       <>
-        <section className="border-b border-border/40 px-4 py-4">
-          {body ? (
-            <CommentMarkdown content={body} className="text-[14px] leading-relaxed" />
-          ) : (
-            <p className="text-sm italic text-muted-foreground">
-              {t('auto.components.gitea.pr.tab.body.1fe3a05742', 'No description provided.')}
-            </p>
-          )}
-        </section>
+        <GiteaItemDescription body={body} editable={bodyEditable} onSave={onSaveBody} />
         <GiteaIssueComments comments={comments} />
       </>
     )

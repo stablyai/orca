@@ -2,6 +2,10 @@ import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { listGiteaPullRequestFiles } from '../../gitea/pull-request-files'
 import {
+  submitGiteaPullRequestReview,
+  updateGiteaPullRequest
+} from '../../gitea/pull-request-mutations'
+import {
   addGiteaPullRequestReviewComment,
   getGiteaPullRequestChecks,
   getGiteaPullRequestDetail,
@@ -14,7 +18,9 @@ import {
   GiteaIssueByNumber,
   GiteaMergePullRequest,
   GiteaPullRequestChecks,
-  GiteaPullRequestFileContents
+  GiteaPullRequestFileContents,
+  GiteaSubmitPullRequestReview,
+  GiteaUpdatePullRequest
 } from '../../../shared/rpc-contract/source-control/gitea-params'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GiteaRepoSelectorArgs } from './gitea-repo-access'
@@ -55,6 +61,16 @@ export function registerGiteaPullRequestHandlers(
   ipc.handle('gitea:prMerge', async (_event, args: Args) => {
     const { target, params } = parseGiteaRepoArgs(GiteaMergePullRequest, args, store)
     return mergeGiteaPullRequest(target, params.number, params.method)
+  })
+
+  ipc.handle('gitea:prUpdate', async (_event, args: Args) => {
+    const { target, params } = parseGiteaRepoArgs(GiteaUpdatePullRequest, args, store)
+    return updateGiteaPullRequest(target, params.number, params.updates)
+  })
+
+  ipc.handle('gitea:prSubmitReview', async (_event, args: Args) => {
+    const { target, params } = parseGiteaRepoArgs(GiteaSubmitPullRequestReview, args, store)
+    return submitGiteaPullRequestReview(target, params.number, params.event, params.body)
   })
 
   ipc.handle('gitea:prReviewComments', async (_event, args: Args) => {
