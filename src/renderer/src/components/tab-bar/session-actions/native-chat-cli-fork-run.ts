@@ -170,9 +170,6 @@ export async function runNativeChatCliFork(args: {
         : null
     return current?.executionHostScope === subject.request.executionHostScope
   }
-  if (!isCurrent()) {
-    return
-  }
   // A working chat has reasoning that has not reached the saved session, so a fork started now
   // would copy a turn that is still in flight and the terminal would never see the rest.
   if (agentTabIsWorking(useAppStore.getState().agentStatusByPaneKey.values(), tab.id)) {
@@ -183,6 +180,9 @@ export async function runNativeChatCliFork(args: {
       )
     )
     args.onComplete?.()
+    return
+  }
+  if (!isCurrent()) {
     return
   }
   const release = () => {
@@ -213,6 +213,14 @@ export async function runNativeChatCliFork(args: {
     stopSource()
     stopRetirement()
     stopRevision()
+  }
+  const retireDestination = (tabId: string | null | undefined) => {
+    if (tabId) {
+      useAppStore.getState().closeUnifiedTab(tabId, {
+        recordInteraction: false,
+        preserveWorktreeSelection: true
+      })
+    }
   }
   try {
     const settings = await readAiVaultCliForkLaunchSettings({
@@ -245,11 +253,6 @@ export async function runNativeChatCliFork(args: {
         )
       )
     }
-    // The destination takes over synchronously; closing the source afterward must not cancel it.
-    if (!isCurrent()) {
-      return
-    }
-    stop()
     const launched = await launchAiVaultSessionAndReveal(
       { agent: target.agent, worktreeId: subject.workspaceId, ...startup },
       describeAiVaultCliForkFailure
@@ -267,6 +270,7 @@ export async function runNativeChatCliFork(args: {
       // The tab exists before its pane owns a PTY. Closing the chat now would lose it when the
       // terminal never starts; keep the source until the startup command has actually been spent.
       if (!(await waitForAiVaultTerminalStartup(launched.tabId, subject.workspaceId))) {
+        retireDestination(launched.tabId)
         toast.error(
           translate(
             'auto.lib.nativeChatCliFork.terminalDidNotStart',
@@ -279,6 +283,7 @@ export async function runNativeChatCliFork(args: {
     // A remote creation can also take long enough for a new turn to start here; never close
     // the source after that turn began, whichever surface received the copy.
     if (!isCurrent()) {
+      retireDestination(launched.tabId)
       return
     }
     // The terminal now owns a fork of this conversation; keeping the source chat open would
