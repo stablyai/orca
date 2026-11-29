@@ -9,10 +9,7 @@ import {
   View,
   type LayoutChangeEvent
 } from 'react-native'
-import {
-  SHEET_CURVE,
-  SHEET_HEIGHT_DURATION_MS
-} from '../../../../components/motion/sheet-motion-values'
+import { SHEET_CURVE, CONTENT_RESIZE_MS } from '../../../../components/motion/sheet-motion-values'
 import { useReducedMotionEnabled } from '../../../../platform/accessibility/use-reduced-motion'
 import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -224,7 +221,7 @@ function usePromptCardArrival(hasCard: boolean) {
     setTravel(event.nativeEvent.layout.height)
     Animated.timing(progress, {
       toValue: 1,
-      duration: reducedMotion ? REDUCED_ARRIVAL_MS : SHEET_HEIGHT_DURATION_MS,
+      duration: reducedMotion ? REDUCED_ARRIVAL_MS : CONTENT_RESIZE_MS,
       easing: ARRIVAL_EASING,
       useNativeDriver: Platform.OS !== 'web'
     }).start(({ finished }) => {
