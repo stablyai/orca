@@ -62,6 +62,10 @@ export class OrchestrationDbMaintenance {
 
   /** At the end of a clean quit: the checkpoint thread returns free pages of an incremental file. */
   async reclaimFreePagesAtQuit(): Promise<{ pages: number; ms: number } | null> {
+    // No prune step or timer may write from main while the thread reclaims; a paused prune ends at its next slice.
+    this.stopped.abort()
+    clearTimeout(this.startupShrinkTimer)
+    clearTimeout(this.timer)
     const { db } = this.orchestrationDb
     const free = (): number => Number(db.pragma('freelist_count', { simple: true }))
     if (
@@ -142,6 +146,9 @@ export class OrchestrationDbMaintenance {
     } catch (error) {
       // Recorded anyway, so a lasting failure is retried hourly, not every minute.
       console.warn('[orchestration] settled Run retention failed', error)
+    }
+    if (this.stopped.signal.aborted) {
+      return false
     }
     this.prunedAt = Date.now()
     // Persisted so a restart does not rescan before the interval.
