@@ -18,3 +18,15 @@ export function prCommentSeverity(body: string): PrCommentSeverity | null {
   const word = body.slice(0, SEVERITY_HEAD_CHARS).match(SEVERITY_PATTERN)?.[1]
   return word ? (SEVERITY_BY_WORD[word.toLowerCase()] ?? null) : null
 }
+
+/** The body without a bot's opening severity line ("_⚠️ Potential issue_ | _🟠 Major_"); the row draws it as a badge. */
+export function withoutSeverityLine(body: string): string {
+  const text = body.trimStart()
+  const end = text.indexOf('\n')
+  const first = end === -1 ? text : text.slice(0, end)
+  const rest = text.slice(first.length)
+  // A one-line finding keeps its words.
+  return first.length <= SEVERITY_HEAD_CHARS && SEVERITY_PATTERN.test(first) && rest.trim()
+    ? rest
+    : body
+}
