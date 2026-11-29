@@ -17,7 +17,6 @@
     "test:ingress-e2e": "tsx test/ingress-e2e.ts"
   },
   "dependencies": {
-    "@types/pg": "^8.23.1",
     "jose": "^6.2.16",
     "pg": "^8.23.1",
     "tweetnacl": "^1.0.3",
@@ -26,9 +25,10 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261103.1",
     "@types/node": "^24.19.2",
+    "@types/pg": "^8.23.1",
     "@types/ws": "^8.18.2",
     "tsx": "^4.23.15",
-    "typescript": "^5.9.3",
+    "typescript": "^7.0.2",
     "vitest": "^5.0.5",
     "wrangler": "^4.157.0",
     "ws": "^8.22.2"
