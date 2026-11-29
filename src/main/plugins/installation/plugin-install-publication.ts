@@ -16,6 +16,7 @@ import { readPluginLockfile, writePluginLockfile } from './plugin-install-lockfi
 import {
   prunePluginInstallProvenance,
   readPluginInstallProvenance,
+  removePluginInstallProvenance,
   writePluginInstallProvenance
 } from './plugin-install-provenance'
 
@@ -27,18 +28,20 @@ export async function publishPluginInstall(input: {
   pluginDir: string
   entry: PluginLockEntry
   canReplace?: (previous: PluginLockEntry | undefined) => boolean
+  createdVersion?: boolean
 }): Promise<void> {
   const previousContentHash = await readPluginCurrentPointer(input.pluginDir)
   const currentLock = await readPluginLockfile(input.pluginsDir)
   const provenanceCandidate =
-    previousContentHash === input.entry.contentHash
+    previousContentHash === input.entry.contentHash || input.canReplace
       ? await readPluginInstallProvenance(input.pluginDir, input.entry.contentHash)
       : null
   const matchesCurrentIdentity = (entry: PluginLockEntry | undefined | null): boolean =>
     entry?.pluginKey === input.entry.pluginKey && entry.contentHash === input.entry.contentHash
-  const existingProvenance = matchesCurrentIdentity(provenanceCandidate)
-    ? provenanceCandidate
-    : null
+  const existingProvenance =
+    previousContentHash === input.entry.contentHash && matchesCurrentIdentity(provenanceCandidate)
+      ? provenanceCandidate
+      : null
   const legacyLockEntry = currentLock.plugins[input.entry.pluginKey]
   const legacyCurrentEntry =
     previousContentHash === input.entry.contentHash && matchesCurrentIdentity(legacyLockEntry)
@@ -47,24 +50,40 @@ export async function publishPluginInstall(input: {
   // Same-byte reinstalls preserve immutable provenance; interrupted source changes must not appear published.
   const retained = existingProvenance ?? legacyCurrentEntry
   const publishedEntry = enrichGitProvenance(retained, input.entry)
-  const policyError = pluginInstallPolicyError(publishedEntry)
-  if (policyError) {
-    throw new Error(policyError)
-  }
   const nextLock = upsertPluginLock(currentLock, publishedEntry)
-  // Provenance repairs crashes between pointer and global-index publication.
-  if (publishedEntry !== existingProvenance) {
-    await writePluginInstallProvenance(input.pluginDir, publishedEntry)
+  const assertMayPublish = (): void => {
+    const policyError = pluginInstallPolicyError(publishedEntry)
+    if (policyError) {
+      throw new Error(policyError)
+    }
+    if (
+      input.canReplace &&
+      (legacyLockEntry?.contentHash !== previousContentHash || !input.canReplace(legacyLockEntry))
+    ) {
+      throw new Error(PLUGIN_INSTALL_CANDIDATE_CHANGED)
+    }
   }
-  const currentPolicyError = pluginInstallPolicyError(publishedEntry)
-  if (currentPolicyError) {
-    throw new Error(currentPolicyError)
-  }
-  if (
-    input.canReplace &&
-    (legacyLockEntry?.contentHash !== previousContentHash || !input.canReplace(legacyLockEntry))
-  ) {
-    throw new Error(PLUGIN_INSTALL_CANDIDATE_CHANGED)
+  let wroteProvenance = false
+  try {
+    assertMayPublish()
+    // Provenance repairs crashes between pointer and global-index publication.
+    if (publishedEntry !== existingProvenance) {
+      await writePluginInstallProvenance(input.pluginDir, publishedEntry)
+      wroteProvenance = true
+    }
+    assertMayPublish()
+  } catch (error) {
+    if (input.canReplace) {
+      if (wroteProvenance) {
+        await (provenanceCandidate && matchesCurrentIdentity(provenanceCandidate)
+          ? writePluginInstallProvenance(input.pluginDir, provenanceCandidate)
+          : removePluginInstallProvenance(input.pluginDir, input.entry.contentHash))
+      }
+      if (input.createdVersion && input.entry.contentHash !== previousContentHash) {
+        await rm(join(input.pluginDir, input.entry.contentHash), { recursive: true, force: true })
+      }
+    }
+    throw error
   }
   await writePluginCurrentPointer(input.pluginDir, input.entry.contentHash)
   try {

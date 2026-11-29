@@ -133,7 +133,7 @@ declare module 'orca/host' {
     /** From a real press in this desktop panel, request the exact candidateId from plugin.checkForUpdate. A candidate can expire. Returns changed if it expired or the candidate or install changed. Updates asking for more access open Orca's review and keep the old version active until approval. Since host API 1.11. */
     "plugin.requestUpdate": {
       params: { candidateId: string }
-      result: { status: "updated"; version: string } | { status: "changed" | "busy" | "review-required" }
+      result: { status: "updated"; version: string; needsReview?: true } | { status: "changed" | "busy" | "review-required" }
       surfaces: "panel"
     }
     /** Asks the plugin's own worker to run the handler it registered with `orca.panels.handle(name)`, starting the worker if needed; resolves with what the handler returned. `unknown_method` when no handler has that name. Since host API 1.2. */

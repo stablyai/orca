@@ -32639,7 +32639,10 @@
       "tc86eed7d": "A reviewed starter lifecycle for disposable Multipass workspaces."
     },
     "gitUpdateReview": {
-      "changed": "The plugin or update changed. Check for updates again."
+      "changed": "The plugin or update changed. Check for updates again.",
+      "busy": "The plugin is busy. Try again.",
+      "cancelFailed": "Couldn’t cancel the review. Try again.",
+      "installedNeedsReview": "Update installed. Review the plugin in Settings → Plugins."
     }
   },
   "checks": {

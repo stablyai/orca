@@ -55,7 +55,11 @@ const updateCheck = lazyZodSchema(() =>
 
 const updateRequest = lazyZodSchema(() =>
   z.union([
-    z.object({ status: z.literal('updated'), version: z.string() }),
+    z.object({
+      status: z.literal('updated'),
+      version: z.string(),
+      needsReview: z.literal(true).optional()
+    }),
     z.object({ status: z.enum(['changed', 'busy', 'review-required']) })
   ])
 )

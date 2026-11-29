@@ -205,6 +205,7 @@ export async function installStagedPluginTree(input: {
   const pluginKey = sourceInspection.pluginKey
   const pluginDir = join(input.pluginsDir, pluginKey)
   const versionDir = join(pluginDir, sourceInspection.contentHash)
+  let createdVersion = false
   if (existsSync(versionDir) && input.repairCorruptedVersion) {
     const existingHash = await hashPluginTree(versionDir)
     if (!existingHash.ok || existingHash.hash !== sourceInspection.contentHash) {
@@ -251,6 +252,7 @@ export async function installStagedPluginTree(input: {
         return { ok: false, error: `copied artifact validation failed: ${copiedArtifacts.error}` }
       }
       await renameWithWindowsRetry(stagedVersionDir, versionDir)
+      createdVersion = true
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) }
     } finally {
@@ -303,7 +305,7 @@ export async function installStagedPluginTree(input: {
   }
   try {
     const { pluginsDir, canReplace } = input
-    await publishPluginInstall({ pluginsDir, pluginDir, entry, canReplace })
+    await publishPluginInstall({ pluginsDir, pluginDir, entry, canReplace, createdVersion })
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
   }
