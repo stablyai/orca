@@ -173,6 +173,9 @@ async function lookAtRequest(
     return 0
   }
   await ensureSenderRecords(runtime, [message])
+  if (!live()) {
+    return 0
+  }
   // The pass's read of the chat may be stale by now (a prompt answered, a turn begun): read it
   // again right before the word, and keep the request for a later look if it no longer waits.
   if (!decided) {

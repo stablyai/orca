@@ -793,3 +793,26 @@ it('a pass whose sweep stops reads no further chat or sender', async () => {
   expect(ensure).not.toHaveBeenCalled()
   expect(askerMail()).toEqual([])
 })
+
+it('a sweep that stops while its sender records install reads the chat no more', async () => {
+  const r1 = request('stopped during records')
+  db.db
+    .prepare('UPDATE messages SET from_handle = ? WHERE id = ?')
+    .run(`orca_session_id:${testOrcaSessionId('00000000-0000-4000-8000-0000000000a2')}`, r1)
+  let live = true
+  const facts = vi.fn(async () => ({ admit: IDLE, working: false }))
+  await sweepUntakenBotRequests(
+    runtime({
+      ensureStructuredAgentSessionHost: async () => {
+        live = false
+      }
+    }),
+    db,
+    { paused: () => false, facts },
+    undefined,
+    () => live
+  )
+  // Only the pass's own read; none again before a word that will not be given.
+  expect(facts).toHaveBeenCalledTimes(1)
+  expect(askerMail()).toEqual([])
+})
