@@ -175,11 +175,23 @@ export function createOsc52ClipboardNotes(deps: {
       return { keepOpen: true }
     },
 
-    closed(serial: number): void {
-      if (displayed?.serial !== serial) {
+    /** The toast instance for `closedPresentation` closed; `serial` is the note it was created for. */
+    closed(serial: number, closedPresentation: number): void {
+      if (closedPresentation !== presentation) {
         return
       }
       presentationClosed = true
+      if (!displayed) {
+        return
+      }
+      if (displayed.serial !== serial) {
+        // A newer note was updated into the toast that is now closing; give it a toast of its own.
+        presentation += 1
+        presentationClosed = false
+        displayed = { ...displayed, presentation }
+        deps.screen.show(displayed)
+        return
+      }
       // A running retry outlives its toast closing, so its failure can still show C (in a new toast).
       if (!displayed.retrying) {
         displayed = null

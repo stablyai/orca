@@ -226,7 +226,7 @@ describe('OSC 52 clipboard notes: dispatch-order rule', () => {
     const serial = slot.note!.serial
     click()
     expect(slot.note).toMatchObject({ serial, retrying: true })
-    notes.closed(serial)
+    notes.closed(serial, slot.note!.presentation)
     await retries[0].fail()
     expect(slot.note?.kind).toBe('retryFailed')
   })
@@ -279,7 +279,7 @@ describe('OSC 52 clipboard notes: dispatch-order rule', () => {
     await osc('mine').fail()
     const first = slot.note!
     click()
-    notes.closed(first.serial)
+    notes.closed(first.serial, first.presentation)
     await retries[0].fail()
     expect(slot.note).toMatchObject({ kind: 'retryFailed', presentation: first.presentation + 1 })
   })
@@ -299,5 +299,16 @@ describe('OSC 52 clipboard notes: dispatch-order rule', () => {
     await osc('agent', { userInitiated: false, reason: 'unconfirmed' }).fail()
     expect(slot.note?.text).toBe('old')
     expect(click()).toEqual({ keepOpen: false })
+  })
+
+  it('a newer note updated into a toast that then closes moves to a fresh toast', async () => {
+    const { slot, osc, notes } = harness()
+    await osc('first').fail()
+    const first = slot.note!
+    await osc('second').fail()
+    expect(slot.note).toMatchObject({ text: 'second', presentation: first.presentation })
+    // The old toast's expiry fires after the update was queued into the same instance.
+    notes.closed(first.serial, first.presentation)
+    expect(slot.note).toMatchObject({ text: 'second', presentation: first.presentation + 1 })
   })
 })

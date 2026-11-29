@@ -185,7 +185,7 @@ const notes = createOsc52ClipboardNotes({
           'terminal.copySelection',
           useAppStore.getState().keybindings
         ),
-        onClosed: () => notes.closed(note.serial),
+        onClosed: () => notes.closed(note.serial, note.presentation),
         onRetry:
           note.kind === 'retryFailed'
             ? undefined
