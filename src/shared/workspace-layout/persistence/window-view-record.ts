@@ -132,7 +132,13 @@ export function windowViewRecordOf(
     return { workspaces: keys }
   }
   const { layout, desktopView, facts } = loadWindowWorkspaces(hostId, session, keys)
-  const covered = keys ?? Object.keys(layout.workspaces)
+  // Every workspace includes one known only by a visit, whose owner rows main keeps.
+  const covered = keys ?? [
+    ...new Set([
+      ...Object.keys(layout.workspaces),
+      ...Object.keys(session.lastVisitedAtByWorktreeId ?? {})
+    ])
+  ]
   const rows = terminalTabIds(layout, covered)
   const all: RecordMaps = {
     groups: picked(desktopView.groups, covered),
@@ -255,7 +261,7 @@ export function parseWindowViewRecord(value: unknown): WindowViewRecord | undefi
  * when a layout field went whole. `window`: the window's own copy of the partition, which says where each row is listed.
  */
 export function viewRecordWorkspacesOf(
-  window: WorkspaceSessionPatch,
+  windows: readonly WorkspaceSessionPatch[],
   patch: WorkspaceSessionEntriesPatch
 ): Set<string> | null {
   const changed = new Set<string>()
@@ -274,7 +280,7 @@ export function viewRecordWorkspacesOf(
     if (WORKSPACE_KEYED.has(field) || field === 'lastVisitedAtByWorktreeId') {
       keys.forEach((key) => changed.add(key))
     } else if (ROW_KEYED.has(field)) {
-      listedIn ??= workspacesListingRows(window)
+      listedIn ??= workspacesListingRows(windows)
       for (const rowId of keys) {
         const homes = listedIn.get(rowId)
         if (!homes) {
@@ -287,10 +293,11 @@ export function viewRecordWorkspacesOf(
   return changed
 }
 
-/** Row id → every workspace whose rows list it: a row two workspaces list is changed in both. */
-function workspacesListingRows(window: WorkspaceSessionPatch): Map<string, string[]> {
+/** Row id → every workspace whose rows list it in any of the copies: a row two workspaces list is changed in both. */
+function workspacesListingRows(windows: readonly WorkspaceSessionPatch[]): Map<string, string[]> {
   const listed = new Map<string, string[]>()
-  for (const [key, rows] of Object.entries(window.tabsByWorktree ?? {})) {
+  const lists = windows.flatMap((window) => Object.entries(window.tabsByWorktree ?? {}))
+  for (const [key, rows] of lists) {
     for (const row of rows) {
       const homes = listed.get(row.id)
       if (!homes) {

@@ -64,7 +64,7 @@ function storedWithViewRecord(
   save: WorkspaceSessionPatch,
   record: WindowViewRecord,
   touched?: TouchedSessionRecords
-): WorkspaceSessionState {
+): { session: WorkspaceSessionState; joined: WorkspaceSessionState } {
   const saved = { ...stored, ...save }
   const context = nameBasedLoadContext()
   const tied = tieWorkspaces([stored], record.workspaces, [])
@@ -75,9 +75,11 @@ function storedWithViewRecord(
     layout: withVisitedRowOwners(loaded.layout, saved.lastVisitedAtByWorktreeId)
   })
   const before = saveWorkspaceLayout(loaded)
-  return slice
+  const session = slice
     ? patchSlicedSession(stored, before, joined, touched)
     : patchStoredSession(stored, before, joined, touched)
+  // `joined`: only the loaded workspaces' records, cheap to read back.
+  return { session, joined }
 }
 
 function withMainLayoutFields<T extends WorkspaceSessionPatch>(
@@ -109,7 +111,7 @@ export function windowViewSaveForMain(
     return save
   }
   const own = withoutLayoutSessionFields(save)
-  const written = record ? storedWithViewRecord(partition, stored, own, record) : stored
+  const written = record ? storedWithViewRecord(partition, stored, own, record).session : stored
   const result = withMainLayoutFields(own, written, Object.keys(written))
   // Recompute reconnect evidence in main rather than trusting renderer snapshots.
   return reconnectFacts
@@ -169,10 +171,14 @@ export function windowViewPatchForMain(
   const written = record?.workspaces.length
     ? storedWithViewRecord(partition, stored, own, record, touched)
     : null
-  const result = written ? withMainLayoutFields(own, written, touched.keys()) : own
+  const result = written ? withMainLayoutFields(own, written.session, touched.keys()) : own
+  // What main kept, read back from the slice it saved, not the whole partition.
   const unkept =
     written && record && Object.keys(record).length > 1
-      ? unkeptViewRecordEntries(record, windowViewRecordOf(partition, written, record.workspaces))
+      ? unkeptViewRecordEntries(
+          record,
+          windowViewRecordOf(partition, written.joined, record.workspaces)
+        )
       : undefined
   // Replace only reconnect fields actually present in the patch.
   const carried = RECONNECT_FACT_FIELDS.filter((field) => Object.hasOwn(patch, field))

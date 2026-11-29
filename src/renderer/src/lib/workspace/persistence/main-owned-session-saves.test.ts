@@ -2,31 +2,36 @@
 // and main must keep every view fact the save did not change, and every one it did.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import { windowViewRecordOf } from '../../shared/workspace-layout/persistence/window-view-record'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import {
+  windowViewRecordOf,
+  type WindowViewRecord
+} from '../../../../../shared/workspace-layout/persistence/window-view-record'
 import {
   GIT_KEY,
   leaf as sessionLeaf
-} from '../../shared/workspace-layout/persistence/workspace-layout-session.test-fixture'
-import { localDesktopSession } from '../../shared/workspace-layout/persistence/workspace-layout-profile.test-fixture'
-import { applyWorkspaceSessionEntriesPatch } from '../../shared/workspace-session/workspace-session-entries-patch'
+} from '../../../../../shared/workspace-layout/persistence/workspace-layout-session.test-fixture'
+import { localDesktopSession } from '../../../../../shared/workspace-layout/persistence/workspace-layout-profile.test-fixture'
+import { applyWorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../shared/workspace-session/workspace-session-state-types'
-import { AcknowledgedWorkspaceSessionEntries } from '../../renderer/src/lib/workspace/persistence/workspace-session-acknowledged-entries'
+} from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { AcknowledgedWorkspaceSessionEntries } from './workspace-session-acknowledged-entries'
 import {
   entriesWithMainOwnedView,
-  forgetWindowLayoutCopies
-} from '../../renderer/src/lib/workspace/persistence/main-owned-session-saves'
+  forgetWindowLayoutCopies,
+  patchWithMainOwnedView,
+  withMainOwnedView
+} from './main-owned-session-saves'
 import {
   fleet,
   key,
   leaf
-} from './terminal-topology/pane-admission/pane-admission-slice.test-fixture'
-import { windowViewPatchForMain } from './window-save-view'
+} from '../../../../../main/persistence/terminal-topology/pane-admission/pane-admission-slice.test-fixture'
+import { windowViewPatchForMain } from '../../../../../main/persistence/window-save-view'
 
-vi.mock('../../shared/workspace-layout/layout-owner-switch', () => ({
+vi.mock('../../../../../shared/workspace-layout/layout-owner-switch', () => ({
   ORCA_LAYOUT_OWNER_IS_MAIN: true
 }))
 
@@ -37,6 +42,8 @@ class SaveRig {
   stored: WorkspaceSessionState
   window: WorkspaceSessionState
   private readonly acknowledged = new AcknowledgedWorkspaceSessionEntries()
+  /** The view record the last save sent. */
+  lastView: WindowViewRecord | undefined
 
   constructor(session: WorkspaceSessionState) {
     forgetWindowLayoutCopies()
@@ -59,6 +66,7 @@ class SaveRig {
   private send(slice: WorkspaceSessionPatch): void {
     const diff = this.acknowledged.diff(host, slice)
     const { patch, view } = entriesWithMainOwnedView(host, slice, diff.patch)
+    this.lastView = view
     const args = applyWorkspaceSessionEntriesPatch(this.stored, patch)
     const saved = windowViewPatchForMain(this.stored, args, host, view)
     this.stored = { ...this.stored, ...saved.patch }
@@ -194,5 +202,34 @@ describe('sparse window saves on a main-owned layout', () => {
       ['terminalLayoutsByTabId']
     )
     expect(rig.mainView().panes?.drawn?.expandedLeafId).toBe(sessionLeaf(9))
+  })
+
+  it('closing a terminal tab sends a record of its workspace only', () => {
+    const rig = new SaveRig(fleet())
+    rig.save(
+      (w) => {
+        w.tabsByWorktree[key(5)] = []
+        delete w.terminalLayoutsByTabId.t5
+      },
+      ['tabsByWorktree', 'terminalLayoutsByTabId']
+    )
+    expect(rig.lastView?.workspaces).toEqual([key(5)])
+  })
+
+  it('a whole snapshot replaces the window copy, so a field it emptied stays empty', () => {
+    const rig = new SaveRig(localDesktopSession())
+    expect(Object.keys(rig.mainView().editorDrafts ?? {})).not.toHaveLength(0)
+    // The last open file closed: the shutdown snapshot carries no open files.
+    const state = structuredClone(rig.window)
+    delete state.openFilesByWorktree
+    const { view } = withMainOwnedView({ state, hostId: host })
+    expect(view?.editorDrafts).toEqual({})
+  })
+
+  it('a visit alone on the whole-field fallback, and in a whole record, covers the visited workspace', () => {
+    const visited = { lastVisitedAtByWorktreeId: { [key(41)]: 5 } }
+    expect(patchWithMainOwnedView(host, visited).view).toEqual({ workspaces: [key(41)] })
+    const whole = windowViewRecordOf(host, { ...fleet(), ...visited }, null)
+    expect(whole.workspaces).toContain(key(41))
   })
 })

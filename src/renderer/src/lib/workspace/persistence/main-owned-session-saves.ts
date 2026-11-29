@@ -39,17 +39,22 @@ export function forgetWindowLayoutCopies(): void {
   windowLayoutCopies.clear()
 }
 
-/** The window's copy of the partition with this save's layout fields; the save's own fields win. */
+/**
+ * The window's copy of the partition with this save's layout fields; the save's own fields win. `whole`: the save is
+ * the whole partition (session:set, shutdown staging), so it replaces the copy: a field it lacks is empty now.
+ */
 function windowCopyWith(
   hostId: ExecutionHostId,
-  slice: WorkspaceSessionPatch
-): WorkspaceSessionState {
+  slice: WorkspaceSessionPatch,
+  whole = false
+): { previous: WorkspaceSessionPatch | undefined; window: WorkspaceSessionState } {
   const layout = Object.fromEntries(
     Object.entries(slice).filter(([field]) => isLayoutSessionField(field))
   )
-  const copy = { ...windowLayoutCopies.get(hostId), ...layout }
+  const previous = windowLayoutCopies.get(hostId)
+  const copy = whole ? layout : { ...previous, ...layout }
   windowLayoutCopies.set(hostId, copy)
-  return { ...getDefaultWorkspaceSession(), ...copy, ...slice }
+  return { previous, window: { ...getDefaultWorkspaceSession(), ...copy, ...slice } }
 }
 
 /** A full snapshot (session:set, shutdown staging) without layout fields, with every workspace's view. */
@@ -63,7 +68,7 @@ export function withMainOwnedView<
   return {
     ...snapshot,
     state: withoutLayoutSessionFields(snapshot.state),
-    view: windowViewRecordOf(hostId, windowCopyWith(hostId, snapshot.state), null)
+    view: windowViewRecordOf(hostId, windowCopyWith(hostId, snapshot.state, true).window, null)
   }
 }
 
@@ -72,17 +77,18 @@ export function patchWithMainOwnedView(
   hostId: ExecutionHostId,
   slice: WorkspaceSessionPatch
 ): { patch: WorkspaceSessionPatch; view?: WindowViewRecord } {
-  if (
-    !mainOwnsLayoutOf(hostId) ||
-    !Object.keys(slice).some((field) => isLayoutSessionField(field))
-  ) {
-    return { patch: mainOwnsLayoutOf(hostId) ? withoutLayoutSessionFields(slice) : slice }
+  if (!mainOwnsLayoutOf(hostId)) {
+    return { patch: slice }
   }
+  const patch = withoutLayoutSessionFields(slice)
   const changed = new Set(Object.keys(slice))
-  return {
-    patch: withoutLayoutSessionFields(slice),
-    view: windowViewRecordOf(hostId, windowCopyWith(hostId, slice), null, changed)
+  if (Object.keys(slice).some((field) => isLayoutSessionField(field))) {
+    const { window } = windowCopyWith(hostId, slice)
+    return { patch, view: windowViewRecordOf(hostId, window, null, changed) }
   }
+  // A visit alone still goes as a record, so main keeps the visited workspaces' owner rows.
+  const visited = Object.keys(slice.lastVisitedAtByWorktreeId ?? {})
+  return visited.length > 0 ? { patch, view: { workspaces: visited } } : { patch }
 }
 
 function withoutLayoutEntries(patch: WorkspaceSessionEntriesPatch): WorkspaceSessionEntriesPatch {
@@ -101,8 +107,9 @@ export function entriesWithMainOwnedView(
   if (!mainOwnsLayoutOf(hostId)) {
     return { patch }
   }
-  const window = windowCopyWith(hostId, slice)
-  const workspaces = viewRecordWorkspacesOf(window, patch)
+  const { previous, window } = windowCopyWith(hostId, slice)
+  // A removed row is listed only in the copy before this save.
+  const workspaces = viewRecordWorkspacesOf([previous ?? {}, window], patch)
   const stripped = withoutLayoutEntries(patch)
   if (workspaces?.size === 0) {
     return { patch: stripped }
