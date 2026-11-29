@@ -99,6 +99,13 @@ export function registerUIHandlers(
     webContents?.paste()
   })
 
+  ipcMain.removeAllListeners('clipboard:windowWrote')
+  // A popout's copy must outrank an older terminal retry in the app window, which keeps the count.
+  ipcMain.on('clipboard:windowWrote', (event) => {
+    if (options.isDashboardPopoutRenderer?.(event.sender) === true) {
+      sendToTrustedUIRenderer('clipboard:nativeWrite', null, event.sender.id)
+    }
+  })
   ipcMain.removeAllListeners('ui:performNativeSelectionAction')
   ipcMain.on('ui:performNativeSelectionAction', (event, action: unknown) => {
     if (

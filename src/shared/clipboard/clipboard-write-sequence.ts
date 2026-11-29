@@ -10,7 +10,19 @@ export const EMPTY_CLIPBOARD_WRITE_SEQUENCE: ClipboardWriteSequenceSnapshot = {
 }
 
 /** Numbers this window's clipboard writes when they start, so an older retry can tell a newer copy exists. */
-export function createClipboardWriteSequence() {
+export function createClipboardWriteSequence(
+  options: {
+    /** Runs when this window's own write lands, so other Orca windows can count it too. */
+    onLocalWriteLanded?: () => void
+  } = {}
+) {
+  const announce = (): void => {
+    try {
+      options.onLocalWriteLanded?.()
+    } catch {
+      // Cross-window notice is best effort; the local count already moved.
+    }
+  }
   let dispatched = 0
   let landed = 0
   const pending = new Set<number>()
@@ -25,6 +37,12 @@ export function createClipboardWriteSequence() {
     snapshot: (): ClipboardWriteSequenceSnapshot => ({ dispatched, live: live() }),
     /** A write that bypasses the bridge (native copy): count it as already landed. */
     advance(): void {
+      dispatched += 1
+      landed = dispatched
+      announce()
+    },
+    /** A write another Orca window made: count it without announcing it back. */
+    advanceFromOtherWindow(): void {
       dispatched += 1
       landed = dispatched
     },
@@ -44,6 +62,7 @@ export function createClipboardWriteSequence() {
           pending.delete(seq)
           if (didLand(result)) {
             landed = Math.max(landed, seq)
+            announce()
           }
           return result
         },

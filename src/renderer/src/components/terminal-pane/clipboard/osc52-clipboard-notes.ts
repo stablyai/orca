@@ -27,7 +27,7 @@ export type Osc52ClipboardWriteHandle = {
 
 /**
  * Ordering rule, applied to failures and retries alike: a note for write N stays actionable only
- * while no write dispatched after N is pending or has landed (sequence().live < N). Writes are
+ * while no write dispatched after N is pending or has landed (sequence().live <= N). Writes are
  * numbered when they start, so a newer copy wins whichever finishes first, and a newer write that
  * fails never supersedes anything.
  */
@@ -74,7 +74,8 @@ export function createOsc52ClipboardNotes(deps: {
     }): Osc52ClipboardWriteHandle {
       return {
         succeeded: () => {
-          if (displayed && !displayed.retrying && isSuperseded(displayed.seq)) {
+          // Only this write landing retires an older note; another pending write proves nothing yet.
+          if (displayed && !displayed.retrying && write.seq > displayed.seq) {
             dismiss()
           }
         },
@@ -127,8 +128,10 @@ export function createOsc52ClipboardNotes(deps: {
       } catch {
         write = Promise.reject(new Error('retry bridge unavailable'))
       }
-      // Re-stamp with the retry's own number: the same rule now guards its outcome.
-      displayed = { ...note, seq: deps.sequence().dispatched, retrying: true }
+      // Re-stamp with the retry's own number: the same rule now guards its outcome. The user clicked,
+      // so a background refusal can no longer take the slot; show() holds the toast open meanwhile.
+      displayed = { ...note, seq: deps.sequence().dispatched, retrying: true, userInitiated: true }
+      deps.screen.show(displayed)
       void write.then(
         () => settleRetry(serial, true),
         () => settleRetry(serial, false)
@@ -138,7 +141,8 @@ export function createOsc52ClipboardNotes(deps: {
     },
 
     closed(serial: number): void {
-      if (displayed?.serial === serial) {
+      // A running retry outlives its toast closing, so its failure can still show C.
+      if (displayed?.serial === serial && !displayed.retrying) {
         displayed = null
       }
     },

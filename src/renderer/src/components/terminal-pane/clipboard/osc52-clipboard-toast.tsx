@@ -168,6 +168,8 @@ const notes = createOsc52ClipboardNotes({
     show: (note) =>
       showOsc52ClipboardNoteView({
         kind: note.kind,
+        // Hold the note open while its retry runs; the outcome replaces it in place.
+        duration: note.retrying ? Number.POSITIVE_INFINITY : undefined,
         forceSelectModifier: osc52ForceSelectModifierLabel(),
         copyShortcut: formatOptionalPrimaryShortcutLabel(
           'terminal.copySelection',

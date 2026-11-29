@@ -92,6 +92,23 @@ describe('terminal clipboard write verification', () => {
     expect(await reasonFor(() => verify('text'))).toBe('unconfirmed')
   })
 
+  it('clears the read-back time limit once the read answers', async () => {
+    const limits: AbortSignal[] = []
+    const verify = createClipboardTextWriteVerifier({
+      platform: 'win32',
+      writeText: () => {},
+      readText: () => 'text',
+      wait: (_ms, signal) => {
+        if (signal) {
+          limits.push(signal)
+        }
+        return new Promise<void>(() => {})
+      }
+    })
+    expect(await reasonFor(() => verify('text'))).toBe('ok')
+    expect(limits.map((signal) => signal.aborted)).toEqual([true])
+  })
+
   it('gives up on a Windows read-back that never returns instead of stalling the queue', async () => {
     const verify = createClipboardTextWriteVerifier({
       platform: 'win32',

@@ -10,21 +10,25 @@ type ClipboardTextWriteVerifyDeps = {
   platform: NodeJS.Platform
   writeText: (text: string) => Promise<void> | void
   readText: () => Promise<string> | string
-  wait: (ms: number) => Promise<void>
+  /** Resolves after ms, or as soon as signal aborts (so a won race clears its timer). */
+  wait: (ms: number, signal?: AbortSignal) => Promise<void>
 }
 
 export function createClipboardTextWriteVerifier(deps: ClipboardTextWriteVerifyDeps) {
   async function readBackMatches(text: string): Promise<boolean> {
+    const timeout = new AbortController()
     try {
       // A held Windows clipboard can stall the read; give up rather than block the write queue.
       const read = await Promise.race([
         Promise.resolve(deps.readText()),
-        deps.wait(READ_BACK_TIMEOUT_MS).then(() => READ_BACK_TIMED_OUT)
+        deps.wait(READ_BACK_TIMEOUT_MS, timeout.signal).then(() => READ_BACK_TIMED_OUT)
       ])
       // Strict identity: multi-line TUI content must round-trip byte-for-byte.
       return read === text
     } catch {
       return false
+    } finally {
+      timeout.abort()
     }
   }
   return async function writeClipboardTextAndVerify(text: string): Promise<void> {
@@ -52,5 +56,16 @@ export const writeClipboardTextAndVerify = createClipboardTextWriteVerifier({
   platform: process.platform,
   writeText: (text) => clipboard.writeText(text),
   readText: () => clipboard.readText(),
-  wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+  wait: (ms, signal) =>
+    new Promise((resolve) => {
+      const timer = setTimeout(resolve, ms)
+      signal?.addEventListener(
+        'abort',
+        () => {
+          clearTimeout(timer)
+          resolve()
+        },
+        { once: true }
+      )
+    })
 })

@@ -13,7 +13,7 @@ import { normalizeFeatureInteractions } from '../../../../../shared/feature-educ
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
 import { omitPairingLocalUiFields } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import type { PairedUiState } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
-import { createClipboardWriteSequence } from '../../../../../shared/clipboard/clipboard-write-sequence'
+import { createWebClipboardWriteSequence } from '../clipboard/web-clipboard-write-sequence'
 import {
   clipboardHasImage,
   readClipboardImageThumbnail,
@@ -47,12 +47,7 @@ export type WebUiApi = NonNullable<PreloadApi['ui']> & {
 /** Combines browser-local preferences with host persistence; acknowledged writes remain distinct from best-effort writes. */
 export function createWebUiApi(): WebUiApi {
   const explorerRoots = createWebExplorerRootSync()
-  const clipboardWrites = createClipboardWriteSequence()
-  // Browser-native copies (inputs, context menus, Ctrl+C) never pass through these writes.
-  if (typeof window !== 'undefined') {
-    window.addEventListener('copy', () => clipboardWrites.advance(), true)
-    window.addEventListener('cut', () => clipboardWrites.advance(), true)
-  }
+  const clipboardWrites = createWebClipboardWriteSequence()
   /** Captures the target host and strips browser-local or unsupported fields before sending a UI update. */
   const prepareHostUpdates = (updates: UIUpdates) => {
     const environmentId = requireActiveEnvironmentOrNull()?.id
@@ -184,6 +179,7 @@ export function createWebUiApi(): WebUiApi {
     writeClipboardText: (text) => clipboardWrites.track(() => writeWebClipboardText(text)),
     writeTerminalClipboardText: (text) => clipboardWrites.track(() => writeWebClipboardText(text)),
     getClipboardWriteSequence: clipboardWrites.snapshot,
+    noteClipboardWrite: clipboardWrites.advance,
     writeSecretClipboardText: (text) =>
       clipboardWrites.track(() => writeWebSecretClipboardText(text)),
     writeSelectionClipboardText: () =>

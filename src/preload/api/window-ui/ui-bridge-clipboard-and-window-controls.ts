@@ -26,13 +26,16 @@ import {
   type ClipboardWriteSequenceSnapshot
 } from '../../../shared/clipboard/clipboard-write-sequence'
 
-const clipboardWrites = createClipboardWriteSequence()
+// Main relays each window's landed writes to the app window, so a popout copy also outranks a terminal retry.
+const clipboardWrites = createClipboardWriteSequence({
+  onLocalWriteLanded: () => ipcRenderer.send('clipboard:windowWrote')
+})
 // Copies the bridge never sees: Chromium editing in this document, and native copies main runs for guests.
 if (typeof window !== 'undefined') {
   window.addEventListener('copy', () => clipboardWrites.advance(), true)
   window.addEventListener('cut', () => clipboardWrites.advance(), true)
 }
-ipcRenderer.on('clipboard:nativeWrite', () => clipboardWrites.advance())
+ipcRenderer.on('clipboard:nativeWrite', () => clipboardWrites.advanceFromOtherWindow())
 
 export const uiClipboardAndWindowControlsApi = {
   onOpenDiffFromMobile: (
@@ -156,6 +159,8 @@ export const uiClipboardAndWindowControlsApi = {
   writeTerminalClipboardText: (text: string): Promise<void> =>
     clipboardWrites.track(() => ipcRenderer.invoke('clipboard:writeTerminalText', text)),
   getClipboardWriteSequence: (): ClipboardWriteSequenceSnapshot => clipboardWrites.snapshot(),
+  /** For copies Orca starts outside the bridge, such as a browser guest's Cut or Copy. */
+  noteClipboardWrite: (): void => clipboardWrites.advance(),
   writeSelectionClipboardText: (text: string): Promise<void> =>
     ipcRenderer.invoke('clipboard:writeSelectionText', text),
   writeClipboardImage: (dataUrl: string): Promise<void> =>

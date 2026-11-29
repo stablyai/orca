@@ -28,8 +28,7 @@ function gate(): Gate {
 }
 
 /** Real write sequence and controller; the toast slot is a single piece of state. */
-function harness() {
-  const sequence = createClipboardWriteSequence()
+function harness(sequence = createClipboardWriteSequence()) {
   const slot: { note: Osc52ClipboardNote | null } = { note: null }
   const retries: Gate[] = []
   const notes = createOsc52ClipboardNotes({
@@ -73,7 +72,7 @@ function harness() {
     return write
   }
   const click = () => notes.retryClicked(slot.note!.serial)
-  return { sequence, slot, retries, osc, explicitCopy, click }
+  return { sequence, slot, retries, osc, explicitCopy, click, notes }
 }
 
 describe('OSC 52 clipboard notes: dispatch-order rule', () => {
@@ -184,5 +183,50 @@ describe('OSC 52 clipboard notes: dispatch-order rule', () => {
     const unconfirmed = harness()
     await unconfirmed.osc('mine', { reason: 'unconfirmed' }).fail()
     expect(unconfirmed.slot.note?.kind).toBe('unconfirmed')
+  })
+
+  it('an older write landing while a newer one is pending leaves the note for the newer to decide', async () => {
+    const { slot, osc, explicitCopy } = harness()
+    const older = osc('older', { userInitiated: false })
+    await osc('mine').fail()
+    const newer = explicitCopy()
+    await older.land()
+    expect(slot.note?.text).toBe('mine')
+    await newer.fail()
+    expect(slot.note?.text).toBe('mine')
+  })
+
+  it('keeps a running retry through the toast closing, and still shows C if it fails', async () => {
+    const { slot, retries, osc, click, notes } = harness()
+    await osc('mine').fail()
+    const serial = slot.note!.serial
+    click()
+    expect(slot.note).toMatchObject({ serial, retrying: true })
+    notes.closed(serial)
+    await retries[0].fail()
+    expect(slot.note?.kind).toBe('retryFailed')
+  })
+
+  it('a retry of a background web note is the user’s, so a later background refusal cannot take it', async () => {
+    const { slot, retries, osc, click } = harness()
+    await osc('agent', { userInitiated: false, isWeb: true }).fail()
+    click()
+    await osc('agent again', { userInitiated: false, isWeb: true }).fail()
+    expect(slot.note?.text).toBe('agent')
+    await retries[0].fail()
+    expect(slot.note?.kind).toBe('retryFailed')
+  })
+
+  it('a copy that lands in another Orca window makes the app window’s retry stale', async () => {
+    const appWindow = createClipboardWriteSequence()
+    // Main relays a popout's landed write to the app window, as the preload bridges do.
+    const popout = createClipboardWriteSequence({
+      onLocalWriteLanded: () => appWindow.advanceFromOtherWindow()
+    })
+    const { slot, osc, click } = harness(appWindow)
+    await osc('mine').fail()
+    await popout.track(() => Promise.resolve())
+    expect(click()).toEqual({ keepOpen: false })
+    expect(slot.note?.text).toBe('mine')
   })
 })

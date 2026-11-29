@@ -188,7 +188,13 @@ export function BrowserPageContextMenu({
     x: number
     y: number
   }): BrowserPageContextMenuActions => ({
-    edit: (command) => webviewRef.current?.[command](),
+    edit: (command) => {
+      webviewRef.current?.[command]()
+      if (command === 'cut' || command === 'copy') {
+        // The guest copies natively, outside the clipboard bridge; count it so an older terminal retry yields.
+        window.api.ui.noteClipboardWrite()
+      }
+    },
     replaceMisspelling: (word) => webviewRef.current?.replaceMisspelling(word),
     addWordToDictionary: (word) =>
       void window.api.browser.addWordToDictionary({ browserPageId, word }),

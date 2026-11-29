@@ -4,7 +4,11 @@ import { getEffectiveKeybindingsForAction } from '../../shared/keybindings/effec
 import type { KeybindingActionId, KeybindingOverrides } from '../../shared/keybindings/types'
 import type { UpdateCheckOptions } from '../../shared/updater/update-status-types'
 import { translateMain } from '../i18n/main-i18n'
-import { createAppMenuSelectionItem, resolveNativeEditTarget } from './app-menu-selection-item'
+import {
+  createAppMenuCutItem,
+  createAppMenuSelectionItem,
+  resolveNativeEditTarget
+} from './app-menu-selection-item'
 import { createAppMenuQuitItems, type AppMenuQuitHandlers } from './app-menu-quit-item'
 import { createAppMenuReloadAndDevToolsItems } from './app-menu-reload-devtools-items'
 import { labeledAppMenuRole } from './labeled-app-menu-role'
@@ -158,7 +162,7 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
       { role: 'undo', label: translateMain('menu.undo', 'Undo'), ...undoRedoOptions },
       { role: 'redo', label: translateMain('menu.redo', 'Redo'), ...undoRedoOptions },
       { type: 'separator' },
-      labeledAppMenuRole('cut', 'menu.cut', 'Cut'),
+      createAppMenuCutItem({ label: translateMain('menu.cut', 'Cut'), isMac }),
       createAppMenuSelectionItem({
         action: 'copy',
         label: translateMain('menu.copy', 'Copy'),

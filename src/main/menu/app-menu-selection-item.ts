@@ -48,3 +48,35 @@ export function createAppMenuSelectionItem({
     }
   }
 }
+
+/** Edit > Cut, as the `cut` role does, but counting a guest or popup cut so an older terminal retry yields. */
+export function createAppMenuCutItem({
+  label,
+  isMac
+}: {
+  label: string
+  isMac: boolean
+}): Electron.MenuItemConstructorOptions {
+  return {
+    label,
+    // Like Copy: off macOS, Ctrl+X stays with the focused page or terminal instead of the menu.
+    ...(isMac ? { accelerator: 'Command+X' } : {}),
+    click: () => {
+      const focusedWindow = BrowserWindow.getFocusedWindow()
+      if (!focusedWindow) {
+        if (isMac) {
+          Menu.sendActionToFirstResponder('cut:')
+        }
+        return
+      }
+      const nativeTarget = resolveNativeEditTarget(focusedWindow)
+      if (nativeTarget) {
+        nativeTarget.cut()
+        noticeNativeClipboardWrite()
+        return
+      }
+      // Orca's own window counts its cut through the DOM cut event.
+      focusedWindow.webContents.cut()
+    }
+  }
+}

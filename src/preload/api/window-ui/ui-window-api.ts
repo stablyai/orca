@@ -47,6 +47,8 @@ export type UiWindowApi = {
   writeTerminalClipboardText: (text: string) => Promise<void>
   /** Numbers this window's clipboard writes as they start; see clipboard-write-sequence.ts. */
   getClipboardWriteSequence: () => ClipboardWriteSequenceSnapshot
+  /** Counts a copy made outside the clipboard bridge (a browser guest's Cut or Copy). */
+  noteClipboardWrite: () => void
   /** For a secret: cleared after a minute if it's still there; clearsLater false where that isn't promised. */
   writeSecretClipboardText: (text: string) => Promise<{ clearsLater: boolean }>
   writeSelectionClipboardText: (text: string) => Promise<void>
