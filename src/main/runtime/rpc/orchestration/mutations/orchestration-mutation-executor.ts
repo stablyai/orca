@@ -32,9 +32,13 @@ export type DurableMutationInvocation = {
     payloadHash: string
   }
   recordReceipt: (receipt: unknown) => void
+  /** Saves what the effect will use on the pending row, before the effect, so recovery reuses it. */
+  checkpointReceipt: (checkpoint: unknown) => void
   markWorkerDoneEffectFree: () => void
   markEffectPossible: () => void
   replayedReceipt?: unknown
+  /** A restart's pending row's checkpoint: the effect resumes with it rather than minting anew. */
+  pendingCheckpoint?: unknown
 }
 
 /** Mutations whose pending receipt a restart re-enters, so a stop or cancel still finishes rather
@@ -44,6 +48,20 @@ const RESUMABLE_PENDING_METHODS: ReadonlySet<string> = new Set([
   'orchestration.workerStop',
   'orchestration.peerRunCancel'
 ])
+
+/** Mutations whose handler checkpoints before its effect; a pending row without one never reached it. */
+const CHECKPOINT_RESUMED_METHODS: ReadonlySet<string> = new Set(['agent.send'])
+
+function readPendingCheckpoint(receipt: string | null): unknown {
+  if (!receipt) {
+    return undefined
+  }
+  try {
+    return JSON.parse(receipt) ?? undefined
+  } catch {
+    return undefined
+  }
+}
 
 type InFlightMutation = {
   method: string
@@ -158,9 +176,16 @@ export class OrchestrationMutationExecutor {
     const resumedPendingWorkerDone =
       begun.disposition === 'pending' &&
       isResumablePendingWorkerDone(request.method, params, begun.row.receipt)
+    // A checkpointed send re-enters under the chat's own operation ID, which the chat dedupes.
+    const pendingCheckpoint =
+      begun.disposition === 'pending' && CHECKPOINT_RESUMED_METHODS.has(request.method)
+        ? readPendingCheckpoint(begun.row.receipt)
+        : undefined
     const resumedPendingMutation =
       begun.disposition === 'pending' &&
-      (RESUMABLE_PENDING_METHODS.has(request.method) || resumedPendingWorkerDone)
+      (RESUMABLE_PENDING_METHODS.has(request.method) ||
+        resumedPendingWorkerDone ||
+        pendingCheckpoint !== undefined)
 
     if (begun.disposition === 'completed') {
       const active = this.inFlight.get(key)
@@ -187,6 +212,7 @@ export class OrchestrationMutationExecutor {
               receipt: JSON.stringify(attachMutationReceipt(result, requestId, true))
             })
           },
+          checkpointReceipt: () => undefined,
           markWorkerDoneEffectFree: () => undefined,
           markEffectPossible: () => undefined,
           replayedReceipt: receipt
@@ -248,6 +274,10 @@ export class OrchestrationMutationExecutor {
       invoke({
         identity,
         recordReceipt,
+        checkpointReceipt: (checkpoint) => {
+          db.checkpointPendingMutationReceipt({ ...identity, receipt: JSON.stringify(checkpoint) })
+        },
+        ...(pendingCheckpoint !== undefined ? { pendingCheckpoint } : {}),
         markWorkerDoneEffectFree: () => {
           db.checkpointPendingMutationReceipt({
             ...identity,
@@ -267,7 +297,8 @@ export class OrchestrationMutationExecutor {
       return receipted
     } catch (error) {
       if (
-        (!isPromptMutation || !effectPossible) &&
+        (!(isPromptMutation || CHECKPOINT_RESUMED_METHODS.has(request.method)) ||
+          !effectPossible) &&
         !(error instanceof OrchestrationError && error.code === 'operation_unknown')
       ) {
         db.discardPendingMutationReceipt(callerFingerprint, requestId)

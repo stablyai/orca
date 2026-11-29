@@ -50,6 +50,9 @@ export type StructuredSessionTurnSend = {
   /** The caller's own readiness budget for the agent to take the message, its start included;
    *  the orchestration readiness timeout by default. */
   budgetMs?: number
+  /** Answer at admission, without waiting for the agent to take it: for a caller that keeps a
+   *  receipt and reads the turn later. */
+  admissionOnly?: true
 }
 
 /** Only Dispatch preambles lead with coordinator task text; external messages use the user-input route. */
@@ -159,7 +162,7 @@ async function sendStructuredSessionTurn(
   }
   // Admission is not delivery; one caller budget covers startup and settlement, leaving overdue submissions pending.
   const answered = agentSessionSendSubmission(result.value)
-  if (answered?.dispatchState !== 'pending') {
+  if (answered?.dispatchState !== 'pending' || send.admissionOnly) {
     return { kind: 'sent', clientMessageId, submission: answered }
   }
   // Wait on the answered id: replayed queued drafts may have dispatched under a new id.

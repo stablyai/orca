@@ -1,0 +1,54 @@
+// What a chat's own records say about one send, read for the readers that follow it to its turn's end.
+import type { AgentJournalSnapshot } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionQueuedMessage } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import { pendingStructuredAgentSessionPrompt } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import type { JournalOperationWindowAnchors } from '../../agent-session-journal/journal-domain-operation-window'
+import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
+
+export type StructuredSendObservationHost = Pick<
+  StructuredAgentSessionHost,
+  'history' | 'journalReads' | 'currentWork'
+>
+
+export type StructuredSendObservation = {
+  /** Its card in the queue now, by the send's own id; null once it left, undefined when the
+   *  queue could not be read. */
+  card: AgentSessionQueuedMessage | null | undefined
+  /** The rows that place the send's turn, not the whole chat. */
+  journal: AgentJournalSnapshot
+  /** Whether the live agent is asking the person something in that turn now. */
+  asking: (turnItemId: string) => Promise<boolean>
+}
+
+/** Reads the queue before the journal, so a card handed over between the two reads shows its handoff. */
+export async function observeStructuredSend(
+  host: StructuredSendObservationHost,
+  send: { sessionId: string; clientMessageId: string },
+  window: Omit<JournalOperationWindowAnchors, 'operationIds'> = {}
+): Promise<StructuredSendObservation> {
+  const { sessionId, clientMessageId } = send
+  const history = await host.history({ sessionId, direction: 'tail' })
+  const card = history.ok
+    ? (history.page.queuedMessages?.find((entry) => entry.messageId === clientMessageId) ?? null)
+    : undefined
+  const { snapshot } = await (
+    await host.journalReads(sessionId)
+  ).operationWindow({ ...window, operationIds: [clientMessageId] })
+  return {
+    card,
+    journal: snapshot,
+    // Only the live agent's questions count: one left by an agent that has since stopped gets no answer.
+    asking: async (turnItemId) => {
+      const work = await host.currentWork(sessionId)
+      return (
+        work !== null &&
+        snapshot.items.some(
+          (item) =>
+            item.turnScope?.kind === 'turn' &&
+            item.turnScope.turnItemId === turnItemId &&
+            pendingStructuredAgentSessionPrompt(work.scope)(item)
+        )
+      )
+    }
+  }
+}
