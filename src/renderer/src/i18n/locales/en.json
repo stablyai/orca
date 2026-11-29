@@ -1567,7 +1567,9 @@
       },
       "about": {
         "title": "About",
-        "version": "Kairo {{version}}"
+        "version": "Kairo {{version}}",
+        "manualUpgrade": "This build does not check for updates. Install newer Kairo versions manually from the Linux package.",
+        "manualUpgradeStatus": "Updates are installed manually from the Linux package; this build does not check for them."
       },
       "inlineBlameTitle": "Inline git blame",
       "inlineBlameDescription": "Show who last changed the cursor line, and when, at the end of the line.",

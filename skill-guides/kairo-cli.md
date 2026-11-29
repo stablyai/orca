@@ -1,21 +1,21 @@
 ---
 name: kairo-cli
 description: >-
-  Operate Orca-managed worktrees, folder contexts, terminals, repos, automations, worktree
-  comments, and Orca's embedded browser through the `orca` CLI. Use when the user says
-  "$kairo-cli", "Orca worktree", "child worktree", "spawn codex/claude in a worktree",
-  "read/wait/send Orca terminal", "handoff" / "handover" / "give this to another agent",
-  "ask/tell/message another agent" (including an agent on a paired Orca server), or
-  "Orca browser". Also use for opening, testing, screenshotting, or checking how a local or
-  external web page renders while working in Orca, unless the user or project names another
+  Operate Kairo-managed worktrees, folder contexts, terminals, repos, automations, worktree
+  comments, and Kairo's embedded browser through the `kairo` CLI. Use when the user says
+  "$kairo-cli", "Kairo worktree", "child worktree", "spawn codex/claude in a worktree",
+  "read/wait/send Kairo terminal", "handoff" / "handover" / "give this to another agent",
+  "ask/tell/message another agent" (including an agent on a paired Kairo server), or
+  "Kairo browser". Also use for opening, testing, screenshotting, or checking how a local or
+  external web page renders while working in Kairo, unless the user or project names another
   browser tool; plain HTTP or API calls (curl, fetch) do not need it. Prefer it over raw git
-  worktree, ad hoc PTYs, or Computer Use when Orca state is involved. Use Computer Use only
+  worktree, ad hoc PTYs, or Computer Use when Kairo state is involved. Use Computer Use only
   when a visible window needs GUI control that a CLI, filesystem, or API cannot do.
 ---
 
-# Orca CLI
+# Kairo CLI
 
-Use `orca` when Orca's running editor/runtime is the source of truth. Use plain shell tools when Orca state does not matter.
+Use the resolved Kairo CLI (`ORCA` in examples below) when Kairo's running editor/runtime is the source of truth. Use plain shell tools when Kairo state does not matter.
 
 ## Start Here
 
@@ -100,7 +100,7 @@ ORCA orchestration send --to <terminal handle or orca_session_id:<chat id>> [--t
 - For ordinary mail, the receipt means the mail was stored, not that the agent read it or started work. Exception: a send to a finished worker's `dispatch:<id>` can start a follow-up Task, and Orca enters its body in the worker as that task's prompt (the receipt says so). Follow progress with `agent read` or `terminal read`.
 - For ordinary mail, a chat gets the whole message with its sender header; one too large for a chat message gets a note to run `kairo orchestration check` instead. Ordinary mail never types your words into a terminal agent's input: when Orca wakes one, it types only that note, and the agent reads the mail by running the `check` command the note names (an agent already waiting in `check --wait` gets it as that call's result). Either answers with `ORCA orchestration reply --id <message_id> --body "<answer>" --json`.
 - In a terminal, Orca types that note only once the agent's live status shows it takes input (idle or working). Until then the mail waits unread, and the send receipt says so in a `recipient_delivery_held` warning; the warning stays true whether the status is late or never comes. The command it names is for the agent in that terminal to run in its own terminal; don't run it yourself, because it would read that agent's mail. If the receipt says that terminal won't read the mail, do what it says instead (message that terminal's handle or its coordinator); its own check can't read that message. An agent already waiting in `check --wait` (with no `--types`, or with types that include this message's) gets the mail without a note or warning. For a Run, the receipt reports its current coordinator. Start agents with `agent launch` or `worktree create --agent`, and put the first task in `--prompt`.
-- On Windows, send and reply with `orca` or `orca.exe`; `orca.cmd` refuses `orchestration send` and `reply` because cmd.exe can't pass a message body safely.
+- On Windows, send and reply with `kairo` or `kairo.exe`; `kairo.cmd` refuses `orchestration send` and `reply` because cmd.exe can't pass a message body safely.
 - A terminal opened through Orca's older SSH relay can read mail only while it works a Task or coordinates a Run; otherwise its `orchestration check` is refused, so tell the user instead of messaging it.
 - As an agent, reach an agent on a paired server with `orchestration send --on <server>`, not `--environment`. Set `--type` as you would locally: `question`, `dispatch`, `merge_ready`, `handoff`, or no type for `status` (see the `orchestration` skill).
 - Mail comes from you, not the user. An agent waiting for its user's answer may still ask the user before acting on it; when it does, tell the user to answer that agent themselves.

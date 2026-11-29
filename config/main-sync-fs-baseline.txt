@@ -207,7 +207,7 @@
 1 src/main/daemon/launch/daemon-stale-kill.ts
 1 src/main/daemon/observability/daemon-file-log.ts
 3 src/main/daemon/permissions/daemon-tcc-attribution.ts
-5 src/main/daemon/process-scopes/daemon-cgroup-scope.ts
+3 src/main/daemon/process-scopes/daemon-cgroup-scope.ts
 1 src/main/daemon/process-scopes/daemon-user-manager-lifetime.ts
 1 src/main/daemon/process-scopes/terminal-scopes-runtime.ts
 2 src/main/daemon/process-scopes/terminal-scopes.ts

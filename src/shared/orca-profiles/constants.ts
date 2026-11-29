@@ -39,8 +39,15 @@ import {
 
 export const SCHEMA_VERSION = 1
 
-/** Expose the stock root so callers can distinguish an untouched default from a user-selected directory. */
+/** Kairo-owned default root, so a fresh profile never creates worktrees in Orca's directory tree. */
 export function getDefaultWorkspaceDir(homeDir: string): string {
+  const separator = homeDir.includes('\\') ? '\\' : '/'
+  const trimmedHomeDir = homeDir.replace(/[\\/]+$/, '')
+  return [trimmedHomeDir, 'kairo', 'workspaces'].join(separator)
+}
+
+/** The pre-rename Kairo default. Existing profiles keep it; it is not adopted or moved. */
+export function getHistoricalDefaultWorkspaceDir(homeDir: string): string {
   const separator = homeDir.includes('\\') ? '\\' : '/'
   const trimmedHomeDir = homeDir.replace(/[\\/]+$/, '')
   return [trimmedHomeDir, 'orca', 'workspaces'].join(separator)

@@ -84,7 +84,7 @@ export function resolveLocalShotPath(ctx: HandlerContext, value: string): string
   if (process.env.ORCA_CLI_CWD) {
     throw new RuntimeClientError(
       'invalid_environment',
-      'orca plugin shot writes the PNG on the machine that runs it, but this shell forwards orca to the Orca host. Run it on the machine that should keep the image.'
+      'kairo plugin shot writes the PNG on the machine that runs it, but this shell forwards `kairo` to the Kairo host. Run it on the machine that should keep the image.'
     )
   }
   return isAbsolute(value) ? value : resolve(ctx.cwd, value)

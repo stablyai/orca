@@ -1,15 +1,15 @@
 ---
 name: kairo-cli
 description: >-
-  Operate Orca-managed worktrees, folder contexts, terminals, repos, automations, worktree
-  comments, and Orca's embedded browser through the `orca` CLI. Use when the user says
-  "$kairo-cli", "Orca worktree", "child worktree", "spawn codex/claude in a worktree",
-  "read/wait/send Orca terminal", "handoff" / "handover" / "give this to another agent",
-  "ask/tell/message another agent" (including an agent on a paired Orca server), or
-  "Orca browser". Also use for opening, testing, screenshotting, or checking how a local or
-  external web page renders while working in Orca, unless the user or project names another
+  Operate Kairo-managed worktrees, folder contexts, terminals, repos, automations, worktree
+  comments, and Kairo's embedded browser through the `kairo` CLI. Use when the user says
+  "$kairo-cli", "Kairo worktree", "child worktree", "spawn codex/claude in a worktree",
+  "read/wait/send Kairo terminal", "handoff" / "handover" / "give this to another agent",
+  "ask/tell/message another agent" (including an agent on a paired Kairo server), or
+  "Kairo browser". Also use for opening, testing, screenshotting, or checking how a local or
+  external web page renders while working in Kairo, unless the user or project names another
   browser tool; plain HTTP or API calls (curl, fetch) do not need it. Prefer it over raw git
-  worktree, ad hoc PTYs, or Computer Use when Orca state is involved. Use Computer Use only
+  worktree, ad hoc PTYs, or Computer Use when Kairo state is involved. Use Computer Use only
   when a visible window needs GUI control that a CLI, filesystem, or API cannot do.
 ---
 
