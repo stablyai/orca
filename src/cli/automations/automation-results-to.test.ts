@@ -86,7 +86,7 @@ describe('where a bot automation says its results go', () => {
       /without --runs-in, --results-to, --agent, --model and --effort\.$/m
     )
     const json = await create(TO_CHANNEL, { ...IN_THREAD, json: true })
-    const shown = JSON.parse(json.printed) as { result: Record<string, unknown> }
+    const shown: { result: Record<string, unknown> } = JSON.parse(json.printed)
     expect(shown.result.warnings).toEqual([expect.stringMatching(/^Warning: /)])
     expect(shown.result).not.toHaveProperty('callerSlackThread')
   })
