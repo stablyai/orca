@@ -68,7 +68,10 @@ export async function findPluginBadgeFolders(
   let searched = 1
   for (let depth = 0; level.length > 0; depth++) {
     const markers = level.flatMap((folder) =>
-      when.pathExists.map((marker) => joinPath(root.path, childPath(folder, marker)))
+      // Why: manifests may separate marker folders with `\`, which POSIX reads as a filename.
+      when.pathExists.map((marker) =>
+        joinPath(root.path, childPath(folder, marker.replaceAll('\\', '/')))
+      )
     )
     const found = await pathsExist(root, markers)
     const perFolder = when.pathExists.length

@@ -26,8 +26,13 @@ vi.mock('@/components/ui/tooltip', () => ({
   TooltipTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>
 }))
 
-/** The live Engine plugin, its badge limited to `host` and searching `searchDepth` folders down. */
-function enginePlugin(host: 'local' | 'any' = 'local', searchDepth = 0): PluginHostListEntry {
+/** The live Engine plugin, its badge looking for `pathExists`, limited to `host` and searching
+ *  `searchDepth` folders down. */
+function enginePlugin(
+  host: 'local' | 'any' = 'local',
+  searchDepth = 0,
+  pathExists = ['engine.project']
+): PluginHostListEntry {
   return {
     pluginKey: 'orca-samples.engine',
     consentFingerprint: 'fingerprint',
@@ -55,7 +60,7 @@ function enginePlugin(host: 'local' | 'any' = 'local', searchDepth = 0): PluginH
         id: 'engine-project',
         title: 'Engine project',
         icon: { kind: 'svg', markup: '<svg viewBox="0 0 16 16"></svg>' },
-        when: { pathExists: ['engine.project'], searchDepth, host },
+        when: { pathExists, searchDepth, host },
         commands: ['open-project']
       }
     ],
@@ -154,6 +159,16 @@ describe('WorktreeCardPluginBadges', () => {
         args: { worktreeId: 'repo-1::/work/depot', folder: 'Racer' }
       })
     )
+  })
+
+  it('reads a marker written with backslashes as folders on a POSIX workspace', async () => {
+    usePluginPanelsStore
+      .getState()
+      .setPlugins([enginePlugin('local', 0, ['Settings\\engine.project'])])
+    existing = (path) => path === '/work/slashed/Settings/engine.project'
+    renderBadges('/work/slashed')
+
+    expect(await screen.findByRole('button', { name: 'Engine project' })).toBeInTheDocument()
   })
 
   it('stays hidden when the marker is missing', async () => {
