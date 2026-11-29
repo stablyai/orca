@@ -276,7 +276,7 @@ const longComment: BotItemEvent = {
   ...plain,
   id: 'p2',
   data: {
-    text: LONG_CONTEXT.context!.split('\n').concat(LONG_CONTEXT.context!.split('\n')).join('\n')
+    text: `${LONG_CONTEXT.context!}\n\n${LONG_CONTEXT.context!}`
   }
 }
 export const longContext = defineFixture({
