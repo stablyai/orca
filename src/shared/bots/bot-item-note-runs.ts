@@ -37,8 +37,15 @@ export function rowDrawsNothing(message: NativeChatMessage): boolean {
   )
 }
 
+const hiddenRows = new WeakMap<NativeChatMessage, NativeChatMessage>()
+
 function hidden(message: NativeChatMessage): NativeChatMessage {
-  return { ...message, blocks: [], botItemNote: undefined }
+  let row = hiddenRows.get(message)
+  if (!row) {
+    row = { ...message, blocks: [], botItemNote: undefined }
+    hiddenRows.set(message, row)
+  }
+  return row
 }
 
 /** Same length and order as `messages`, so per-row facts (`turnKeys`) still line up. */
@@ -53,7 +60,49 @@ export function foldBotItemNotes<T extends readonly NativeChatMessage[]>(
   joinWorkerLinksToStarts(out, turnKeys)
   foldOwnerMoves(messages, out)
   foldBotTurnNotes(out, turnKeys)
+  for (const [index, row] of out.entries()) {
+    if (row !== messages[index]) {
+      out[index] = lastFolded(messages[index]!, row)
+    }
+  }
   return out
+}
+
+/** Each source row's folded row as last built, so rebuilding unchanged history keeps row identity. */
+const foldedRows = new WeakMap<NativeChatMessage, NativeChatMessage>()
+
+function lastFolded(source: NativeChatMessage, row: NativeChatMessage): NativeChatMessage {
+  const last = foldedRows.get(source)
+  if (last && sameFolded(last, row, 0)) {
+    return last
+  }
+  foldedRows.set(source, row)
+  return row
+}
+
+/** Folds rebuild a row's note a few levels down from parts they reuse, so deeper parts compare by reference. */
+function sameFolded(a: unknown, b: unknown, depth: number): boolean {
+  if (Object.is(a, b)) {
+    return true
+  }
+  if (depth > 3 || typeof a !== 'object' || typeof b !== 'object' || !a || !b) {
+    return false
+  }
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, index) => sameFolded(item, b[index], depth + 1))
+    )
+  }
+  const left = a as Record<string, unknown>
+  const right = b as Record<string, unknown>
+  const keys = Object.keys(left)
+  return (
+    keys.length === Object.keys(right).length &&
+    keys.every((key) => Object.hasOwn(right, key) && sameFolded(left[key], right[key], depth + 1))
+  )
 }
 
 const DISPATCH_REF = 'dispatch:'
