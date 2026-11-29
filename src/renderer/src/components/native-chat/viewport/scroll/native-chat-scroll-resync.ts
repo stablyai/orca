@@ -55,7 +55,7 @@ export function useNativeChatScrollResync({
   const frameRef = useRef<number | null>(null)
   const isVisibleRef = useRef(isVisible)
   /** The last restore that did not move the scroller; retrying it would write the same offset. */
-  const lastRestoreRef = useRef<{ target: number; domOffset: number } | null>(null)
+  const lastRestoreRef = useRef<{ target: number; domOffset: number; range: number } | null>(null)
 
   useLayoutEffect(() => {
     isVisibleRef.current = isVisible
@@ -109,18 +109,22 @@ export function useNativeChatScrollResync({
       if (target === null) {
         return
       }
+      const range = Math.max(0, current.scrollHeight - current.clientHeight)
       const lastRestore = lastRestoreRef.current
+      // A restore that could not move the scroller waits for the scroll range to change.
       if (
         lastRestore &&
         lastRestore.target === target &&
-        lastRestore.domOffset === current.scrollTop
+        lastRestore.domOffset === current.scrollTop &&
+        lastRestore.range === range
       ) {
         return
       }
       restoreScrollOffset(target)
       lastRestoreRef.current = {
         target,
-        domOffset: scrollRef.current?.scrollTop ?? current.scrollTop
+        domOffset: scrollRef.current?.scrollTop ?? current.scrollTop,
+        range
       }
     })
   }, [hasPendingProgrammaticScroll, isAlignPending, resolveTarget, restoreScrollOffset, scrollRef])
