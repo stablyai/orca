@@ -80,34 +80,51 @@ export type WorktreeCatalogRead = {
 /**
  * Immutably patches `head`/`branch` on an existing rows observation from spawn-free head identity
  * reads. Returns `null` if any changed path is absent from the observation (structural mismatch),
- * signaling the caller to fall back to a full catalog invalidation.
+ * signaling the caller to fall back to a full catalog invalidation. `fresh` heads (re-read but not
+ * necessarily moved) patch only rows the observation already lists, e.g. not filtered preparations.
+ * Returns the same observation when no row differs.
  */
 export function patchWorktreeObservationHeads(
   observation: WorktreeCatalogObservation,
-  changed: readonly WorktreeHeadIdentity[]
+  changed: readonly WorktreeHeadIdentity[],
+  fresh: readonly WorktreeHeadIdentity[] = []
 ): WorktreeCatalogObservation | null {
   if (observation.outcome.kind !== 'rows') {
     return null
   }
-  const updates = new Map<string, WorktreeHeadIdentity>()
+  const updates = new Map<string, { identity: WorktreeHeadIdentity; required: boolean }>()
   for (const identity of changed) {
-    updates.set(canonicalWorktreePath(identity.worktreePath), identity)
+    updates.set(canonicalWorktreePath(identity.worktreePath), { identity, required: true })
   }
-  let matched = 0
+  for (const identity of fresh) {
+    const key = canonicalWorktreePath(identity.worktreePath)
+    // Fresh reads are at least as new as moves absorbed by an earlier pass.
+    updates.set(key, { identity, required: updates.get(key)?.required ?? false })
+  }
+  let required = 0
+  for (const update of updates.values()) {
+    required += update.required ? 1 : 0
+  }
+  let matchedRequired = 0
+  let modified = false
   const worktrees = observation.outcome.worktrees.map((worktree) => {
     const update = updates.get(canonicalWorktreePath(worktree.path))
     if (!update) {
       return worktree
     }
-    matched += 1
-    const nextBranch = update.branch ?? ''
-    if (worktree.head === update.head && worktree.branch === nextBranch) {
+    matchedRequired += update.required ? 1 : 0
+    const nextBranch = update.identity.branch ?? ''
+    if (worktree.head === update.identity.head && worktree.branch === nextBranch) {
       return worktree
     }
-    return { ...worktree, head: update.head, branch: nextBranch }
+    modified = true
+    return { ...worktree, head: update.identity.head, branch: nextBranch }
   })
-  if (matched < updates.size) {
+  if (matchedRequired < required) {
     return null
+  }
+  if (!modified) {
+    return observation
   }
   return {
     ...observation,
@@ -133,12 +150,15 @@ export function patchMatchingCatalogEntries<
 >(
   entries: Iterable<TEntry>,
   repoId: string,
-  changed: readonly WorktreeHeadIdentity[],
+  {
+    changed,
+    fresh
+  }: { changed: readonly WorktreeHeadIdentity[]; fresh: readonly WorktreeHeadIdentity[] },
   isLiveEntry: (entry: TEntry) => boolean,
   isCurrentEntry: (entry: TEntry, observation: WorktreeCatalogObservation) => boolean,
   onCommit: (entry: TEntry, patched: WorktreeCatalogObservation) => void
 ): boolean {
-  if (changed.length === 0) {
+  if (changed.length === 0 && fresh.length === 0) {
     return true
   }
   const pending: [TEntry, WorktreeCatalogObservation][] = []
@@ -149,11 +169,13 @@ export function patchMatchingCatalogEntries<
     if (entry.flight !== null || !entry.success || !isCurrentEntry(entry, entry.success)) {
       return false
     }
-    const patched = patchWorktreeObservationHeads(entry.success, changed)
+    const patched = patchWorktreeObservationHeads(entry.success, changed, fresh)
     if (!patched) {
       return false
     }
-    pending.push([entry, patched])
+    if (patched !== entry.success) {
+      pending.push([entry, patched])
+    }
   }
   for (const [entry, patched] of pending) {
     if (entry.success) {

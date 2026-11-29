@@ -179,11 +179,14 @@ export function scheduleWorktreeBaseNotification(
             }
           : undefined,
         headMoveRepoIds.length > 0
-          ? (changed) => {
+          ? (changed, fresh) => {
               // Patch cached catalog rows in place so HEAD-only moves keep #51984's adaptive TTL
               // and avoid wiping the sparse-checkout cache or re-arming metadata pruning.
               for (const repoId of headMoveRepoIds) {
-                if (changed.length > 0 && patchWorktreeCatalogHeads(repoId, changed)) {
+                if (
+                  (changed.length > 0 || fresh.length > 0) &&
+                  patchWorktreeCatalogHeads(repoId, changed, fresh)
+                ) {
                   notifyWatchedWorktreeHeadsPatched(repoId)
                 } else {
                   notifyWatchedWorktreeHeadsMoved(repoId)

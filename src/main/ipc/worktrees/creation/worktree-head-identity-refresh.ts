@@ -10,6 +10,7 @@ import {
 import {
   EMPTY_HEAD_IDENTITY_SCOPE,
   FULL_HEAD_IDENTITY_SCOPE,
+  headIdentityEntryKey,
   isEmptyHeadIdentityScope,
   mergeHeadIdentityScopes,
   type WorktreeHeadIdentityScope
@@ -27,7 +28,11 @@ type UnverifiedHeadFallback = {
   entryKeys: ReadonlySet<string>
   primary: boolean
   run: () => void
-  onVerified?: (changed: readonly WorktreeHeadIdentity[]) => void
+  /** `fresh` holds this pass's re-read heads for the callback's own entries, moved or not. */
+  onVerified?: (
+    changed: readonly WorktreeHeadIdentity[],
+    fresh: readonly WorktreeHeadIdentity[]
+  ) => void
   /** Changes already committed to `state.baseline` by an overlapping earlier pass while this callback waited. */
   absorbedChanged?: Map<string, WorktreeHeadIdentity>
 }
@@ -95,6 +100,28 @@ function headIdentitySignature(identity: { head: string; branch: string | null }
   return `${identity.head} ${identity.branch ?? ''}`
 }
 
+// An earlier callback-less pass (commit reflog, rebaseline) can absorb this callback's move into the
+// baseline, so a diff alone could leave that row stale in the catalog; patch from the heads re-read now.
+function freshIdentitiesFor(
+  state: WorktreeHeadIdentityRefreshState,
+  fallback: UnverifiedHeadFallback,
+  identities: readonly WorktreeHeadIdentity[],
+  fullPass: boolean
+): WorktreeHeadIdentity[] {
+  // A full pass re-reads every entry; a scoped pass re-reads at least the callback's entries.
+  if (fullPass) {
+    return [...identities]
+  }
+  const fresh: WorktreeHeadIdentity[] =
+    fallback.primary && state.cache.primary ? [state.cache.primary] : []
+  for (const [name, identity] of state.cache.entries) {
+    if (fallback.entryKeys.has(headIdentityEntryKey(name))) {
+      fresh.push(identity)
+    }
+  }
+  return fresh
+}
+
 function resolveScope(
   state: WorktreeHeadIdentityRefreshState,
   scope: WorktreeHeadIdentityScope
@@ -115,7 +142,7 @@ export async function refreshWorktreeHeadIdentities(
   emit: boolean,
   scope: WorktreeHeadIdentityScope = FULL_HEAD_IDENTITY_SCOPE,
   onUnverified?: () => void,
-  onVerified?: (changed: readonly WorktreeHeadIdentity[]) => void
+  onVerified?: UnverifiedHeadFallback['onVerified']
 ): Promise<void> {
   if (host.disposed || host.mainWindow.isDestroyed()) {
     return
@@ -150,6 +177,7 @@ export async function refreshWorktreeHeadIdentities(
     headlessEntryKeys: ReadonlySet<string>
     primaryHeadless: boolean
     changed: readonly WorktreeHeadIdentity[]
+    identities: readonly WorktreeHeadIdentity[]
   } | null = null
   // Promote before skipping empty scope so structural-only churn cannot starve full rereads.
   const effectiveScope = resolveScope(state, requestedScope)
@@ -205,7 +233,10 @@ export async function refreshWorktreeHeadIdentities(
     state.baseline = nextBaseline
     // Without a prior baseline nothing was diffed, so no move could have been published.
     const primaryHeadless = basename(host.path) === '.git' && state.cache.primary === null
-    read = baseline === null ? null : { complete, headlessEntryKeys, primaryHeadless, changed }
+    read =
+      baseline === null
+        ? null
+        : { complete, headlessEntryKeys, primaryHeadless, changed, identities }
   } catch (error) {
     console.warn(`[worktree-base-watcher] head identity read failed for ${host.path}:`, error)
     // Failed reads invalidate partial memo state; force a full refresh next time.
@@ -231,7 +262,10 @@ export async function refreshWorktreeHeadIdentities(
             }
             verifiedChanged = [...merged.values()]
           }
-          fallback.onVerified?.(verifiedChanged)
+          fallback.onVerified?.(
+            verifiedChanged,
+            freshIdentitiesFor(state, fallback, read.identities, effectiveScope.all)
+          )
         }
       }
     }

@@ -313,9 +313,11 @@ export function invalidateWorktreeCatalogForRepo(repoId: string): void {
 
 export function patchWorktreeCatalogHeads(
   repoId: string,
-  changed: readonly WorktreeHeadIdentity[]
+  changed: readonly WorktreeHeadIdentity[],
+  fresh: readonly WorktreeHeadIdentity[] = []
 ): boolean {
-  return patchMatchingCatalogEntries(entries.values(), repoId, changed, isLive, isCurrent, (e, p) =>
+  const heads = { changed, fresh }
+  return patchMatchingCatalogEntries(entries.values(), repoId, heads, isLive, isCurrent, (e, p) =>
     entryByObservation.set(p, e)
   )
 }

@@ -48,6 +48,8 @@ import {
   isLocalWorktreeMetadataPruneDue
 } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
 
+// Perf contract for #52168: one raw `git worktree list` per repo across scan kinds and signals,
+// HEAD-only moves patch cached catalog rows instead of rescanning, and desktop reuses runtime scans.
 describe('worktree scan coalescing & catalog head-patching contract', () => {
   beforeEach(() => {
     _resetWorktreeScanCacheForTests()
