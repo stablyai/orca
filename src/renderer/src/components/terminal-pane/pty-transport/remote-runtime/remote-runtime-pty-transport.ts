@@ -1,3 +1,4 @@
+import { isHostSleptTerminal } from './attachment/host-slept-terminals'
 import type { TerminalOutputCadence } from '../../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
 import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { webTerminalPlacementParentTabId } from '@/runtime/hosted-terminals/placement/web-session-terminal-placement'
@@ -386,6 +387,8 @@ export function createRemoteRuntimePtyTransport(
   // A reveal or key on a pane whose terminal is gone is the user's wake; recovery alone never wakes a slept one.
   let userWakeRequested = false
   let resubscribeWokeForUse = false
+  // The terminal the user's wake started from, when the host slept it: only its successor gets held keys.
+  let sleptWakeHandle: string | null = null
   let heldInputRelease: {
     stream: RemoteRuntimeMultiplexedTerminal
     waitingForValidation: boolean
@@ -1293,6 +1296,10 @@ export function createRemoteRuntimePtyTransport(
     const paneHandle = options.sessionId
       ? getRemoteRuntimeTerminalHandle(options.sessionId)
       : handle
+    // Read before the wake: the host's sleep record is what lets held keys follow into the new terminal.
+    const wakesSleptTerminal = Boolean(
+      paneHandle && isHostSleptTerminal(currentRuntimeEnvironmentId, paneHandle)
+    )
     const waitOutcome = { boundedWaitEnded: false }
     // Why overlap: resolvePane is a read keyed only by the pane, so it need not wait an activation round trip.
     const earlyPaneResolution = resolveHostSessionPane(hostTabId)
@@ -1361,8 +1368,8 @@ export function createRemoteRuntimePtyTransport(
     if (!isCurrent() || recovery.currentPhase === 'disconnected') {
       return undefined
     }
-    if (paneHandle && hostHandle !== paneHandle && keepsTypingThroughWake()) {
-      // Why: opening the pane is the user's wake, so the terminal the host gives it is the one typed into.
+    if (paneHandle && wakesSleptTerminal && hostHandle !== paneHandle && keepsTypingThroughWake()) {
+      // Why: opening a slept pane is the user's wake, so the terminal the host wakes it into is the one typed into.
       recoveryInputHold.retarget(paneHandle, { handle: hostHandle, incarnationId: null })
     }
     userWakeRequested = false
@@ -2047,6 +2054,9 @@ export function createRemoteRuntimePtyTransport(
       return
     }
     userWakeRequested = true
+    if (handle && isHostSleptTerminal(currentRuntimeEnvironmentId, handle)) {
+      sleptWakeHandle = handle
+    }
     recovery.retryNow()
   }
 
@@ -2636,7 +2646,7 @@ export function createRemoteRuntimePtyTransport(
         nextIncarnationId !== null &&
         authoritativePtyIncarnationId !== nextIncarnationId)
     // A newly learned stamp is not evidence that held typing belongs to another process.
-    if (changed && wokeForUse && handle && keepsTypingThroughWake()) {
+    if (changed && wokeForUse && handle && handle === sleptWakeHandle && keepsTypingThroughWake()) {
       heldInputRelease = null
       inputJournal.discard()
       recoveryInputHold.retarget(handle, { handle: nextHandle, incarnationId: nextIncarnationId })
@@ -2644,6 +2654,7 @@ export function createRemoteRuntimePtyTransport(
       discardPendingInput()
     }
     resubscribeWokeForUse = false
+    sleptWakeHandle = null
     unregisterShutdownHandlers(replacedPtyId)
     handle = nextHandle
     remotePtyId = toRemoteRuntimePtyId(nextHandle, currentRuntimeEnvironmentId)

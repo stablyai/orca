@@ -3,9 +3,9 @@ import type { PtyTransport } from '../pty-transport-types'
 type PtyConnectOptions = Parameters<PtyTransport['connect']>[0]
 
 /**
- * Watches main's answer to an attach-only connect. After a miss main binds later (a wake, a start
- * still under way, a held terminal), main reattaches this same transport, so keys held before it
- * wait for that reattach instead of being dropped. A failed or exited start gets no reattach.
+ * Watches main's answer to an attach-only connect. After a slept pane (main wakes it) or one main has
+ * not started yet, main reattaches this same transport to the terminal it starts, so keys held before
+ * it wait for that reattach. Any other miss drops them: that terminal is not the one typed into (#10065).
  */
 export function watchAttachMiss(options: PtyConnectOptions): {
   options: PtyConnectOptions
@@ -19,7 +19,7 @@ export function watchAttachMiss(options: PtyConnectOptions): {
           ...options,
           attachPane: {
             onReply: (reply) => {
-              awaitsReattach = !['attached', 'failed', 'exited'].includes(reply.state)
+              awaitsReattach = reply.state === 'sleeping' || reply.state === 'unstarted'
               attachPane.onReply(reply)
             }
           }
