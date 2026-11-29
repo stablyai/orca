@@ -8,7 +8,7 @@ import {
   getLineageGroupKey
 } from '../../../../shared/sidebar-list/sections/group-keys'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { openBotFromSidebar } from './BotRow'
+import { openBotFromSidebar } from './bot-sidebar-open'
 import type { BotSearchEntry } from './BotSearchResultRow'
 import { pruneBotAutoUnfoldMemory } from './bot-auto-unfold-memory'
 import { botErrorMessage } from './bot-presentation'
@@ -118,9 +118,11 @@ export function useBotSidebarSearch({
     (entry: BotSearchEntry): void => {
       const session = endSession()
       if (entry.kind === 'bot') {
-        if (openBotFromSidebar(entry.bot, onOpenBot)) {
-          complete(entry.id)
-        }
+        void openBotFromSidebar(entry.bot, onOpenBot).then((opened) => {
+          if (opened && session === generation.current) {
+            complete(entry.id)
+          }
+        })
         return
       }
       void openBotGroup(entry.group).then(
