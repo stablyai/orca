@@ -10,15 +10,15 @@ const PAGE_STYLE_SOURCE = `style, link[rel~="stylesheet" i], ${COLOR_SCHEME_META
 // Use scrollbar-sleek colors at user origin so page-authored scrollbar declarations win.
 const DARK_VIEWPORT_SCROLLBAR_CSS = `@media ${DARK_APPEARANCE} {
   html::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 12px;
+    height: 12px;
     background: transparent;
   }
   html::-webkit-scrollbar-thumb {
     background: rgb(172 172 172 / 34%);
-    border: 2px solid transparent;
+    border: 3px solid transparent;
     background-clip: content-box;
-    border-radius: 8px;
+    border-radius: 12px;
   }
   html::-webkit-scrollbar-corner { background: transparent }
 }`
