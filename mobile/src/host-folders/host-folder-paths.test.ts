@@ -18,6 +18,8 @@ describe('host folder paths', () => {
     expect(hostHomeRelativePath('C:\\Users\\k\\source\\repos', 'C:\\Users\\k')).toBe(
       '~\\source\\repos'
     )
+    // A POSIX name may contain a backslash; it isn't a separator there.
+    expect(hostHomeRelativePath('/Users/k/a\\b', '/Users/k')).toBe('~/a\\b')
     // A sibling that only shares the home's prefix is not inside it.
     expect(hostHomeRelativePath('/Users/k2/code', '/Users/k')).toBe('/Users/k2/code')
     expect(hostHomeRelativePath('D:\\code', 'C:\\Users\\k')).toBe('D:\\code')

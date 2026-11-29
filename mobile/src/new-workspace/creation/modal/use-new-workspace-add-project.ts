@@ -55,13 +55,13 @@ export function useNewWorkspaceAddProject(args: {
   const { drawerView, transitionDrawer, admitRepo, hostId } = args
   const flow = useAddProjectFlow({
     hosts,
-    onAdded: (repo, host) => {
+    onAdded: (repo, host, _tag, current) => {
       admitRepo(repo, host.executionHost)
       // The host list's projects; a relayed server's list has no change signal to reread it.
       if (hostId) {
         void queryClient.invalidateQueries({ queryKey: ['orca', hostId, 'repo.list'] })
       }
-      if (drawerView === 'addProject') {
+      if (current && drawerView === 'addProject') {
         transitionDrawer('form')
       }
     },

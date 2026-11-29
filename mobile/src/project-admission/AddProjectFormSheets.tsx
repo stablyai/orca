@@ -119,7 +119,7 @@ export function CloneRepositorySheet<Tag>(props: {
             label: t('projectAdmission.editUrl', 'Edit URL'),
             onPress: form.editUrl
           }}
-          action={{ label: t('common.retry', 'Retry'), onPress: () => void form.clone() }}
+          action={{ label: t('common.retry', 'Retry'), onPress: () => void form.retry() }}
         />
       ) : (
         <>

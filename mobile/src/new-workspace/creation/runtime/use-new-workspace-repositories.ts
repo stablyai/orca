@@ -52,6 +52,8 @@ export function useNewWorkspaceRepositories(args: {
   const serverRepos = useServerRepos<MobileWorkspaceRepo>(serverClients, visible, serverGeneration)
   // Added from this form; shown until its host's list has it, so the pick doesn't wait on the reread.
   const [admitted, setAdmitted] = useState<MobileWorkspaceRepo | null>(null)
+  // Outlives `admitted`: a project the host already had hidden stays pickable once its row lists.
+  const [admittedId, setAdmittedId] = useState<string | null>(null)
   const [pickedRepo, setSelectedRepo] = useState<MobileWorkspaceRepo | null>(null)
   const [loading, setLoading] = useState(initialRepos == null)
   // Null until a read fails; an empty string is a refusal with no reason to show.
@@ -90,12 +92,12 @@ export function useNewWorkspaceRepositories(args: {
     // Hidden projects drop out as on desktop, except the one this form was opened for or just added.
     const eligible = pickerRepos(
       getNewWorkspaceDialogEligibleRepos(allRepos),
-      initialRepoId ?? admitted?.id
+      initialRepoId ?? admittedId
     )
     return initialRepoHost
       ? eligible.filter((repo) => getRepoExecutionHostId(repo) === initialRepoHost)
       : eligible
-  }, [admitted, allRepos, initialRepoHost, initialRepoId])
+  }, [admittedId, allRepos, initialRepoHost, initialRepoId])
   // Derive the pick so it follows updated listings and disappears when its host stops listing it.
   const selectedRepo = useMemo(
     () => refreshMobileNewWorkspaceDialogSelectedRepo(repos, pickedRepo),
@@ -180,6 +182,7 @@ export function useNewWorkspaceRepositories(args: {
     admitRepo: (repo, executionHost) => {
       const stamped = executionHost ? { ...repo, executionHostId: executionHost } : repo
       setAdmitted(stamped)
+      setAdmittedId(stamped.id)
       setSelectedRepo(stamped)
       if (executionHost) {
         setServerGeneration((generation) => generation + 1)

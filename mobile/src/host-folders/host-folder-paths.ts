@@ -35,6 +35,9 @@ export function hostHomeRelativePath(path: string, home: string | null): string 
   if (inside === '') {
     return '~'
   }
-  const separator = path.includes('\\') && !path.includes('/') ? '\\' : '/'
-  return `~${separator}${inside.split(/[\\/]/).join(separator)}`
+  // A POSIX name may hold a literal backslash: only a Windows path has its separators respelled.
+  if (path.startsWith('/')) {
+    return `~/${inside}`
+  }
+  return `~\\${inside.split(/[\\/]/).join('\\')}`
 }

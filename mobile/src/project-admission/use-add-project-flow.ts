@@ -9,22 +9,11 @@ import {
   cloneHostProject,
   createHostProject
 } from './project-admission-operations'
-import type { AddProjectWay } from './AddProjectChoices'
+import type { AddProjectPage, CloneJob, HostPath } from './add-project-flow-types'
+import type { CloneTarget } from './project-admission-operations'
 import type { ProjectAdmissionHost } from './use-project-admission-hosts'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { useCloneTargetCheck } from './use-clone-target-check'
-
-export type AddProjectPage = 'choose' | AddProjectWay | 'cloneInto' | 'createIn'
-
-export type CloneJob =
-  | { status: 'idle' }
-  | { status: 'cloning'; name: string; startedAt: number }
-  | { status: 'failed'; name: string; error: string }
-  /** The reply never came (connection lost, or the wait ran out): the computer may still be cloning. */
-  | { status: 'lost'; name: string }
-
-/** A folder picked for one computer; it means nothing on another. */
-type HostPath = { hostKey: string; path: string }
 
 // One frame between sheets: they share the drawer host's one Modal, as New workspace's pickers do.
 const PAGE_TRANSITION_MS = 16
@@ -42,7 +31,13 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   hosts: readonly ProjectAdmissionHost[]
   /** The project is on its host: pick it. Runs even after the sheets closed, for a clone left running.
    *  `tag` is what `open` was given when that add started, so a late clone answers its own opener. */
-  onAdded: (repo: MobileWorkspaceRepo, host: ProjectAdmissionHost, tag: Tag | undefined) => void
+  onAdded: (
+    repo: MobileWorkspaceRepo,
+    host: ProjectAdmissionHost,
+    tag: Tag | undefined,
+    /** False for a clone left running that lands after another add opened: its sheets aren't this one's. */
+    current: boolean
+  ) => void
   /** Back from the first sheet. */
   onExit: () => void
 }) {
@@ -55,6 +50,8 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   const [page, setPage] = useState<AddProjectPage | 'transition' | null>(null)
   const [start, setStart] = useState<AddProjectPage>('choose')
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Counts openings, so a clone left running knows whether the sheets showing are still its own.
+  const opening = useRef(0)
   const [tag, setTag] = useState<Tag | undefined>(undefined)
   const [hostKey, setHostKey] = useState<string | null>(null)
   // A chosen computer that drops out leaves none chosen: never quietly another, with its paths.
@@ -104,6 +101,11 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   }
 
   function open(way: AddProjectPage, options: { cloneUrl?: string; tag?: Tag } = {}): void {
+    opening.current += 1
+    // A computer that dropped out while chosen isn't kept into a new opening.
+    if (hostKey !== null && !hosts.some((candidate) => candidate.key === hostKey)) {
+      setHostKey(null)
+    }
     setStart(way)
     setTag(options.tag)
     setAddError(null)
@@ -187,7 +189,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
         folder.isGitRepo ? 'git' : 'folder'
       )
       close()
-      onAddedRef.current(repo, host, tag)
+      onAddedRef.current(repo, host, tag, true)
     } catch (error) {
       setAddError(messageOf(error))
     } finally {
@@ -199,27 +201,39 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     if (!host || !into || cloneCheck?.status !== 'checked' || cloneCheck.check.status !== 'free') {
       return
     }
-    const name = cloneCheck.check.folderName
-    const cloneHost = host
+    await runClone(host, cloneCheck.check.folderName, {
+      url: trimmedUrl,
+      destination: into,
+      ...(trimmedCloneName ? { folderName: trimmedCloneName } : {})
+    })
+  }
+
+  async function retryClone(): Promise<void> {
+    if (cloneJob.status === 'failed') {
+      await runClone(cloneJob.retry.host, cloneJob.name, cloneJob.retry.target)
+    }
+  }
+
+  async function runClone(cloneHost: ProjectAdmissionHost, name: string, target: CloneTarget) {
     const cloneTag = tag
+    const startedIn = opening.current
     setCloneJob({ status: 'cloning', name, startedAt: cloneStartTime() })
     try {
-      const repo = await cloneHostProject(cloneHost.client, {
-        url: trimmedUrl,
-        destination: into,
-        ...(trimmedCloneName ? { folderName: trimmedCloneName } : {})
-      })
+      const repo = await cloneHostProject(cloneHost.client, target)
       setCloneJob({ status: 'idle' })
       setUrl('')
       setCloneName('')
-      close()
-      onAddedRef.current(repo, cloneHost, cloneTag)
+      const current = startedIn === opening.current
+      if (current) {
+        close()
+      }
+      onAddedRef.current(repo, cloneHost, cloneTag, current)
     } catch (error) {
       // Git may still be writing there, so Retry would only find the folder taken.
       setCloneJob(
         isRpcDeliveryUnknown(error)
           ? { status: 'lost', name }
-          : { status: 'failed', name, error: messageOf(error) }
+          : { status: 'failed', name, error: messageOf(error), retry: { host: cloneHost, target } }
       )
     }
   }
@@ -235,7 +249,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       const repo = await createHostProject(host.client, parent, name)
       setCreateName('')
       close()
-      onAddedRef.current(repo, host, tag)
+      onAddedRef.current(repo, host, tag, true)
     } catch (error) {
       setCreateError(messageOf(error))
     } finally {
@@ -306,6 +320,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       path: clonePath,
       job: cloneJob,
       clone,
+      retry: retryClone,
       editUrl: () => setCloneJob({ status: 'idle' })
     },
     createForm: {
