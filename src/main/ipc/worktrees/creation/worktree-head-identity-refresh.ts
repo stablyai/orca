@@ -1,4 +1,5 @@
 import type { BrowserWindow } from 'electron'
+import type { WorktreeHeadIdentity } from '../../../../shared/worktree/types'
 import { notifyWorktreeHeadIdentitiesChanged } from '../worktree-remote'
 import {
   createWorktreeHeadIdentityCache,
@@ -21,7 +22,11 @@ type HeadIdentityWatchHost = {
 }
 
 // Keys stay with the callback: merging into a full scope drops entry names.
-type UnverifiedHeadFallback = { entryKeys: ReadonlySet<string>; run: () => void }
+type UnverifiedHeadFallback = {
+  entryKeys: ReadonlySet<string>
+  run: () => void
+  onVerified?: (changed: readonly WorktreeHeadIdentity[]) => void
+}
 
 export type WorktreeHeadIdentityRefreshState = {
   /** worktreePath → `${head} ${branch}` from the last metadata-file read. */
@@ -105,13 +110,14 @@ export async function refreshWorktreeHeadIdentities(
   state: WorktreeHeadIdentityRefreshState,
   emit: boolean,
   scope: WorktreeHeadIdentityScope = FULL_HEAD_IDENTITY_SCOPE,
-  onUnverified?: () => void
+  onUnverified?: () => void,
+  onVerified?: (changed: readonly WorktreeHeadIdentity[]) => void
 ): Promise<void> {
   if (host.disposed || host.mainWindow.isDestroyed()) {
     return
   }
   if (onUnverified) {
-    state.queuedUnverified.push({ entryKeys: scope.entryNames, run: onUnverified })
+    state.queuedUnverified.push({ entryKeys: scope.entryNames, run: onUnverified, onVerified })
   }
   if (state.inFlight) {
     state.queuedScope = mergeHeadIdentityScopes(
@@ -130,7 +136,11 @@ export async function refreshWorktreeHeadIdentities(
   state.queuedScope = null
   state.queuedEmit = false
   state.queuedUnverified = []
-  let read: { complete: boolean; headlessEntryKeys: ReadonlySet<string> } | null = null
+  let read: {
+    complete: boolean
+    headlessEntryKeys: ReadonlySet<string>
+    changed: readonly WorktreeHeadIdentity[]
+  } | null = null
   // Promote before skipping empty scope so structural-only churn cannot starve full rereads.
   const effectiveScope = resolveScope(state, requestedScope)
   // Empty scopes prove no head moved; promoted structural passes stay silent because catalog notification covers every repo.
@@ -175,7 +185,7 @@ export async function refreshWorktreeHeadIdentities(
     // Commit baseline after notification so a partial send failure retries instead of burying the move.
     state.baseline = nextBaseline
     // Without a prior baseline nothing was diffed, so no move could have been published.
-    read = baseline === null ? null : { complete, headlessEntryKeys }
+    read = baseline === null ? null : { complete, headlessEntryKeys, changed }
   } catch (error) {
     console.warn(`[worktree-base-watcher] head identity read failed for ${host.path}:`, error)
     // Failed reads invalidate partial memo state; force a full refresh next time.
@@ -191,6 +201,8 @@ export async function refreshWorktreeHeadIdentities(
           [...fallback.entryKeys].some((key) => read?.headlessEntryKeys.has(key))
         ) {
           fallback.run()
+        } else {
+          fallback.onVerified?.(read.changed)
         }
       }
     }

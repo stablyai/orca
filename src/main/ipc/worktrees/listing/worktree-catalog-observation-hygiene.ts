@@ -38,10 +38,12 @@ export function worktreeCatalogHygienePlan(
   return {
     captureWitness: () => {
       const authorizedRootsRevision = getRegisteredWorktreeRootsRevision(repo.id)
-      // Whole-table capture and missing-path stats run only when changed evidence makes hygiene due,
-      // and only for a reader that will consume them; unclaimed captures would re-arm and repeat.
-      const hygieneDue = claimsHygiene && isLocalWorktreeMetadataPruneDue(repo.id)
-      if (hygieneDue) {
+      // Capture pre-scan hygiene expectations whenever prune is due (even on runtime-initiated scans)
+      // so desktop readers can reuse fresh runtime observations without launching a second Git scan.
+      // Only mark prune started immediately when this caller owns hygiene; otherwise claimWorktreeCatalogHygiene marks it on claim.
+      const hygieneDue = isLocalWorktreeMetadataPruneDue(repo.id)
+      const markedStarted = claimsHygiene && hygieneDue
+      if (markedStarted) {
         markLocalWorktreeMetadataPruneStarted(repo.id)
       }
       // WSL/UNC aliases cannot establish native destructive expectations.
@@ -54,8 +56,12 @@ export function worktreeCatalogHygienePlan(
         hygieneDue,
         ...(expectation ? { expectation } : {}),
         rootsRevision: authorizedRootsRevision,
+        claimPruneStart:
+          hygieneDue && !markedStarted
+            ? () => markLocalWorktreeMetadataPruneStarted(repo.id)
+            : undefined,
         release: () => {
-          if (hygieneDue) {
+          if (markedStarted) {
             requireLocalWorktreeMetadataPrune(repo.id)
           }
         }
@@ -98,6 +104,7 @@ export function claimWorktreeCatalogHygiene(
     return null
   }
   observation.witness = undefined
+  witness.claimPruneStart?.()
   return {
     generation: observation.generation,
     authorizedRootsRevision: witness.rootsRevision,
