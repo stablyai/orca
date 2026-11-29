@@ -11,6 +11,7 @@ import {
   isDisconnectedRuntimeHostState,
   runtimeHostConnectionStateForEntry
 } from '../../hosts/connections/runtime-host-connection-state'
+import { createServerHandleWaitTimer } from './server-handle-wait'
 import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
 import { routingInputs, sameValues } from './server-layout-frame-routing-inputs'
 import {
@@ -158,6 +159,8 @@ function openServerFrames(
     }
   }
 
+  // A pane whose handle wait ran out is redrawn unbound and starts as it did before the wait.
+  const handleWaitTimer = createServerHandleWaitTimer(translator, (frame) => sync.receive(frame))
   const sync = openWorkspaceLayoutFrameSync(frameStore, {
     target: { kind: 'environment', environmentId },
     // Only gated workspaces: a handed-back one is the mirror's, whatever the frozen frames still hold.
@@ -185,6 +188,7 @@ function openServerFrames(
       // Before the frame shows: the mirror must not write a workspace the frames now draw.
       regate()
       showHeld()
+      handleWaitTimer.schedule()
       return translated
     },
     onStatus: (status) => {
@@ -220,6 +224,7 @@ function openServerFrames(
     if (frame) {
       sync.receive(frame)
     }
+    handleWaitTimer.schedule()
   })
   // Layout intents for a workspace these frames draw go to this server's main (H5c).
   const stopRoutes = provideServerLayoutApplyRoutes(environmentId, (worktreeId) =>
@@ -236,6 +241,7 @@ function openServerFrames(
   return {
     gated: () => gated,
     close: (returnWorkspaces) => {
+      handleWaitTimer.stop()
       handover.close()
       stopRoutes()
       stopRouting()

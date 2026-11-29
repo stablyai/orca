@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
+import { SERVER_HANDLE_WAIT_MS } from './server-handle-wait'
 import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
@@ -60,5 +61,26 @@ describe('server layout frames: a bound server pane whose handle has not arrived
     expect(drawn.type === 'workspace' && desktopPanes(drawn.layout)).toEqual([
       { leafId: LEAF_ID, status: 'sleeping' }
     ])
+  })
+
+  it('stops waiting once a slept or exited terminal never gets a handle', () => {
+    let clock = 1_000
+    const translator = createServerLayoutFrameTranslator(
+      ENV,
+      () => () => null,
+      () => clock
+    )
+    const server = serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty')])
+    const drawn = translator.translate({ type: 'workspace', key: WT, layout: server })
+    expect(drawn.type === 'workspace' && desktopPanes(drawn.layout)).toEqual([
+      { leafId: LEAF_ID, status: 'starting' }
+    ])
+    expect(translator.handleWaitDeadline()).toBe(1_000 + SERVER_HANDLE_WAIT_MS)
+
+    clock += SERVER_HANDLE_WAIT_MS
+    expect(translator.rebind(WT)).not.toBeNull()
+    const after = translator.translate({ type: 'workspace', key: WT, layout: server })
+    expect(after.type === 'workspace' && desktopPanes(after.layout)).toEqual([{ leafId: LEAF_ID }])
+    expect(translator.handleWaitDeadline()).toBeNull()
   })
 })
