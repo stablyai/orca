@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -57,7 +57,7 @@ it('returns focus to the title when Escape closes the keyboard menu', async () =
   fireEvent.keyDown(title(), { key: 'F10', shiftKey: true })
   const rename = await screen.findByRole('menuitem', { name: 'Rename' })
   fireEvent.keyDown(rename, { key: 'Escape' })
-  await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)))
+  // The menu's focus scope hands focus back on a timer after it unmounts.
+  await waitFor(() => expect(document.activeElement).toBe(title()))
   expect(screen.queryByRole('menuitem', { name: 'Rename' })).toBeNull()
-  expect(document.activeElement).toBe(title())
 })

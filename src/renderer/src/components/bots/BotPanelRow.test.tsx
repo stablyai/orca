@@ -8,10 +8,22 @@ import { BotPanelSection } from './BotPanelSection'
 import { BotPanelRow, BotRowIconButton, BotRowMoreMenu } from './BotPanelRow'
 import { BotPanelRowLeaveAction } from './use-bot-panel-row-leave-focus'
 
-afterEach(cleanup)
+afterEach(() => {
+  // Settle the keyboard-navigation flag's clear before the next test's clock.
+  if (vi.isFakeTimers()) {
+    act(() => {
+      vi.runOnlyPendingTimers()
+    })
+    vi.useRealTimers()
+  }
+  cleanup()
+})
 
-const wait = (ms: number): Promise<void> =>
-  act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)))
+/** The card's open delay runs on the test's fake clock; call `vi.useFakeTimers()` first. */
+const wait = (ms: number): void =>
+  act(() => {
+    vi.advanceTimersByTime(ms)
+  })
 
 const openCard = (): Element | null =>
   document.querySelector('[data-slot="hover-card-content"][data-state="open"]')
@@ -83,20 +95,22 @@ function List({
 const rowsOf = (...names: string[]) => names.map((name) => ({ key: name, name }))
 const title = (name: string): HTMLElement => screen.getByRole('button', { name })
 
-it('does not open the row card when code moves focus to the title', async () => {
+it('does not open the row card when code moves focus to the title', () => {
+  vi.useFakeTimers()
   render(<List rows={rowsOf('Digest')} />)
   act(() => title('Digest').focus())
-  await wait(500)
+  wait(500)
   expect(openCard()).toBeNull()
 })
 
-it('opens the row card when keyboard navigation focuses the title', async () => {
+it('opens the row card when keyboard navigation focuses the title', () => {
+  vi.useFakeTimers()
   render(<List rows={rowsOf('Digest')} />)
   act(() => {
     fireEvent.keyDown(document.body, { key: 'Tab' })
     title('Digest').focus()
   })
-  await wait(500)
+  wait(500)
   expect(openCard()?.textContent).toContain('Digest runs daily')
 })
 
@@ -109,13 +123,14 @@ it.each([
       fireEvent.pointerDown(document.body)
     }
   ]
-])('does not count focus after %s as keyboard navigation', async (_name, before) => {
+])('does not count focus after %s as keyboard navigation', (_name, before) => {
+  vi.useFakeTimers()
   render(<List rows={rowsOf('Digest')} />)
   act(() => {
     before()
     title('Digest').focus()
   })
-  await wait(500)
+  wait(500)
   expect(openCard()).toBeNull()
 })
 
@@ -139,9 +154,7 @@ it('skips a disabled Pause but keeps More in the Tab order', () => {
       </section>
     </TooltipProvider>
   )
-  expect((screen.getByRole('button', { name: 'Pause Digest' }) as HTMLButtonElement).disabled).toBe(
-    true
-  )
+  expect(screen.getByRole('button', { name: 'Pause Digest' }).hasAttribute('disabled')).toBe(true)
   expect(screen.getByRole('button', { name: 'More Digest' }).tabIndex).toBe(0)
 })
 
@@ -245,23 +258,25 @@ const keyboardFocus = (element: HTMLElement): void =>
     element.focus()
   })
 
-it('closes the row card when the row is pressed, so a menu never opens beside it', async () => {
+it('closes the row card when the row is pressed, so a menu never opens beside it', () => {
+  vi.useFakeTimers()
   render(<List rows={rowsOf('Digest')} />)
   keyboardFocus(title('Digest'))
-  await wait(500)
+  wait(500)
   expect(openCard()).not.toBeNull()
   fireEvent.pointerDown(screen.getByRole('button', { name: 'More Digest' }))
-  await wait(50)
+  wait(50)
   expect(openCard()).toBeNull()
 })
 
-it('closes the row card with Escape and leaves focus on the row', async () => {
+it('closes the row card with Escape and leaves focus on the row', () => {
+  vi.useFakeTimers()
   render(<List rows={rowsOf('Digest')} />)
   keyboardFocus(title('Digest'))
-  await wait(500)
+  wait(500)
   expect(openCard()).not.toBeNull()
   fireEvent.keyDown(title('Digest'), { key: 'Escape' })
-  await wait(50)
+  wait(50)
   expect(openCard()).toBeNull()
   expect(document.activeElement).toBe(title('Digest'))
 })
@@ -269,12 +284,14 @@ it('closes the row card with Escape and leaves focus on the row', async () => {
 it.each([
   ['Shift+F10', { key: 'F10', shiftKey: true }],
   ['the ContextMenu key', { key: 'ContextMenu' }]
-])('opens the row menu with %s and closes its card', async (_name, key) => {
+])('opens the row menu with %s and closes its card', (_name, key) => {
+  vi.useFakeTimers()
   render(<List rows={rowsOf('Digest')} />)
   keyboardFocus(title('Digest'))
-  await wait(500)
+  wait(500)
   fireEvent.keyDown(title('Digest'), key)
-  expect(await screen.findByRole('menuitem', { name: 'Delete Digest' })).toBeTruthy()
+  wait(50)
+  expect(screen.getByRole('menuitem', { name: 'Delete Digest' })).toBeTruthy()
   expect(openCard()).toBeNull()
 })
 

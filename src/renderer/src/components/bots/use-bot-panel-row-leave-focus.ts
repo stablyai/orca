@@ -64,7 +64,7 @@ function focusedControl(row: HTMLElement): HTMLElement | null {
     return null
   }
   if (row.contains(active)) {
-    return active.closest<HTMLElement>('button') ?? (active as HTMLElement)
+    return active.closest<HTMLElement>('button') ?? (active instanceof HTMLElement ? active : null)
   }
   const menu = active.closest('[role="menu"]')
   if (!menu) {
