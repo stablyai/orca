@@ -249,24 +249,24 @@ export function reduceStructuredChatState(
   if (reduced === base) {
     return previous
   }
-  // Rows restored from disk were never confirmed by this host: they never stand in for its list,
-  // through any frame, until the host answers the marker it holds.
+  // Rows restored from disk were never confirmed by this host: they never stand in for its list
+  // until a page from the host replaces them. A frame or an answer leaves them in the journal.
   const fromDisk = savedAt !== undefined || diskRowStates.has(previous)
   const next =
     fromDisk && currentRequestsRetained(reduced) ? { ...reduced, currentRequests: [] } : reduced
   if (savedAt !== undefined && !live) {
     unconfirmedStates.set(next, savedAt)
   }
-  const answered =
-    next.requestAuthority !== undefined &&
-    next.requestAuthority.version === next.requestMarker?.version
-  if (fromDisk && !answered) {
+  const replacesRows =
+    action.type === 'history-page' ||
+    (action.type === 'event' && (action.event.type === 'snapshot' || action.event.type === 'reset'))
+  if (fromDisk && !replacesRows) {
     diskRowStates.add(next)
   }
   return next
 }
 
-/** States still showing rows a stored copy brought, which no answer from the host has replaced. */
+/** States still showing rows a stored copy brought, which no page from the host has replaced. */
 const diskRowStates = new WeakSet<StructuredAgentSessionState>()
 
 /** The copy a live structured state is stored as: its journal, saved now. */
@@ -280,4 +280,21 @@ export function storedStructuredCopy(
     savedAt,
     journal: { epoch, cursor, fence, items, submissions, hasOlder }
   }
+}
+
+/** Which chat (host, agent and session, as its transcript identity) each reduced state belongs to. */
+const stateKeys = new WeakMap<StructuredAgentSessionState, string>()
+
+/** Records `key` as the chat `state` was reduced for; returns the state. */
+export function keyedStructuredState(
+  state: StructuredAgentSessionState,
+  key: string
+): StructuredAgentSessionState {
+  stateKeys.set(state, key)
+  return state
+}
+
+/** The chat a reduced state was recorded for, if any. */
+export function structuredStateKey(state: StructuredAgentSessionState): string | undefined {
+  return stateKeys.get(state)
 }

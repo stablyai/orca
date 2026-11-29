@@ -147,14 +147,21 @@ export function createAgentSessionCurrentRequestsReader(args: {
   }
 }
 
-/** Another session's marker qualifies nothing here: the frame applies as if it named none. */
-export function withoutForeignRequestMarker(
+/** A marker qualifies only the frame it rides on: this reader's session, on both the frame and the
+ *  marker, and the frame's own journal epoch. Any other is treated as absent, before the reducer
+ *  and the reader see it; a frame without one is returned as it is. */
+export function qualifyRequestMarker(
   event: AgentSessionSubscribeEvent | null,
   sessionId: string
 ): AgentSessionSubscribeEvent | null {
-  if (!event || event.type === 'end' || event.currentRequests?.sessionId === sessionId) {
+  if (!event || event.type === 'end' || !event.currentRequests) {
     return event
   }
-  const { currentRequests: _foreign, ...rest } = event
+  const marker = event.currentRequests
+  const epoch = event.type === 'batch' ? event.batch.cursor.epoch : event.page.epoch
+  if (event.sessionId === sessionId && marker.sessionId === sessionId && marker.epoch === epoch) {
+    return event
+  }
+  const { currentRequests: _unqualified, ...rest } = event
   return rest
 }

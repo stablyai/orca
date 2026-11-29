@@ -70,7 +70,9 @@ export async function cancelStructuredAgentSessionPrompt(
   const awaitingAtPress = atPress !== undefined && awaitingCurrentRequestsAuthority(atPress)
   // While awaiting, the card is the pressed one only on the same journal, session and marker.
   const unchanged = (now: CancelReadState): boolean =>
-    atPress !== undefined && cancelIdentity(now) === cancelIdentity(atPress)
+    atPress !== undefined &&
+    now.presented !== false &&
+    cancelIdentity(now) === cancelIdentity(atPress)
   let promptSupported = false
   if (promptTarget) {
     try {
@@ -105,15 +107,22 @@ export async function cancelStructuredAgentSessionPrompt(
 
 type CancelReadState = AgentSessionCurrentRequestsState & {
   epoch: string | null
+  fence?: number | null
+  /** The host the chat shown now reads from. */
+  host?: string
+  /** Whether the pane visit the press came from is still the one shown. */
+  presented?: boolean
   items: readonly AgentJournalRenderItem[]
   actionablePromptIds?: readonly string[]
 }
 
-/** Which journal, session and marker a card belongs to; the session is the marker's own. */
+/** Which host, journal, fence, session and marker a card belongs to; the session is the marker's. */
 function cancelIdentity(state: CancelReadState): string {
   const { requestMarker: marker, requestAuthority: authority } = state
   return JSON.stringify([
+    state.host,
     state.epoch,
+    state.fence,
     marker?.sessionId,
     marker?.epoch,
     marker?.publisher,
