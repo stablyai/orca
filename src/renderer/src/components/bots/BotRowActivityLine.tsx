@@ -9,7 +9,7 @@ import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translat
 import { useBotWaits, useListedBotItemsNeedingOwner } from '@/lib/bot-catalog'
 import { usePublishedBotNeedsYou } from './bot-needs-you-published'
 import { useStructuredAgentSessionsStarting } from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
-import { formatShortTimeAgo } from '@/lib/time-format/short-time-ago'
+import { formatShortTimeAgo } from '../../../../shared/time-format/short-time-ago'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { stripInlineMarkdownForToc } from '@/components/editor/markdown/navigation/markdown-toc-text'
 import { cn } from '@/lib/class-names'

@@ -23,8 +23,10 @@ import { useAppStore } from '@/store'
 import { formatNativeChatDuration } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import {
   sessionWorkerIsRunning,
+  sessionWorkerIsWorking,
   type OrchestrationSessionWorker
 } from '../../../../shared/orchestration-session-workers'
+import { progressNoteText } from '../../../../shared/orchestration/progress-note-age'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 
 export type WorkerActivityRowProps = {
@@ -113,6 +115,17 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
     props.workspaceId ? selectOrchestrationWorkerWorkspaceLabel(state, props.workspaceId) : null
   )
   const look = worker ? sessionWorkerLook(worker) : null
+  const showsNote = Boolean(worker?.progressNote && sessionWorkerIsRunning(worker))
+  const now = useNow(60_000, showsNote)
+  const progressNote =
+    worker?.progressNote && showsNote
+      ? progressNoteText({
+          note: worker.progressNote,
+          updatedAt: worker.progressUpdatedAt,
+          midTurn: sessionWorkerIsWorking(worker),
+          now
+        })
+      : undefined
   const placement = useBotRowCardPlacement()
   return (
     <HoverCard openDelay={400} closeDelay={100} {...placement.root}>
@@ -153,12 +166,7 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
                 props.detail
               ) : (
                 <span className="block truncate text-2xs text-muted-foreground">
-                  {[
-                    worker && sessionWorkerIsRunning(worker) ? worker.progressNote : null,
-                    workspace ?? props.origin
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
+                  {[progressNote, workspace ?? props.origin].filter(Boolean).join(' · ')}
                 </span>
               )
             }
@@ -191,11 +199,7 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
       <HoverCardContent {...placement.content} variant="workspace-details">
         <WorkerActivityDetails
           agent={worker?.agent ?? props.agent}
-          progressNote={
-            worker && sessionWorkerIsRunning(worker)
-              ? (worker.progressNote ?? undefined)
-              : undefined
-          }
+          progressNote={progressNote}
           summary={worker?.summary ?? props.summary}
           chat={props.chat}
           workspaceId={props.workspaceId}

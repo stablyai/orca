@@ -16,7 +16,7 @@ import { reuseEqualJson } from '../../../../../shared/reuse-equal-json'
 const rowRenders = vi.hoisted((): { at: number[] } => ({ at: [] }))
 
 vi.mock('./use-bot-items', () => ({ setBotItemsStatus: vi.fn() }))
-vi.mock('@/lib/time-format/short-time-ago', async (importOriginal) => {
+vi.mock('../../../../../shared/time-format/short-time-ago', async (importOriginal) => {
   const actual = await importOriginal<{
     formatShortTimeAgo: (ts: number, now?: number) => string
   }>()

@@ -98,6 +98,11 @@ const LEGAL_TRANSITIONS: Record<LifecycleEntity, Record<string, readonly string[
   }
 }
 
+const SETTLED_STATES: Partial<Record<LifecycleEntity, ReadonlySet<string>>> = {
+  dispatch: new Set(['completed', 'failed', 'circuit_broken']),
+  worker: new Set(['succeeded', 'failed', 'stopped', 'abandoned'])
+}
+
 // Keep this allow-list narrow: projection values are bound parameters, while
 // column names are interpolated into SQL.
 const PROJECTION_COLUMNS = new Set([
@@ -192,6 +197,12 @@ export function transitionLifecycleWithDb(
       'lifecycle_conflict',
       `${params.entity} ${params.id} changed while transitioning.`
     )
+  }
+  if (current.state !== params.to && SETTLED_STATES[params.entity]?.has(params.to)) {
+    // A settled worker's last note is no longer progress (worker and Dispatch ids are the same).
+    db.prepare(
+      'UPDATE dispatch_contexts SET progress_note = NULL, progress_updated_at = NULL WHERE id = ? AND progress_note IS NOT NULL'
+    ).run(params.id)
   }
   if (params.entity === 'worker' && current.state !== params.to) {
     workerDockSourcesFor(db)?.changedDispatch(params.id)

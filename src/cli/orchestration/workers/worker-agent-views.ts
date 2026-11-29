@@ -1,6 +1,7 @@
 import { renderOrchestrationArgv, type OrchestrationAgentView } from '../agent-view'
 import type { WorkerListRunScope } from './worker-list-run-scope'
 import { isActionableOrchestrationFleetAttention } from '../../../shared/orchestration/fleet/orchestration-fleet-attention'
+import { progressNoteText } from '../../../shared/orchestration/progress-note-age'
 import { formatPrCommentRelativeTime } from '../../../shared/source-control/review-comments/pr-comment-time'
 import type {
   RemoteWorkerServer,
@@ -52,7 +53,7 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
       liveness: livenessField(value.projection),
       activity: knownActivity(value.projection),
       lastActivity: lastActivity(value.projection),
-      progress: value.dispatch?.progressNote ?? undefined,
+      progress: workerProgressText(value),
       progressUpdatedAt: value.dispatch?.progressUpdatedAt ?? undefined,
       // Handoff keeps the predecessor's recorded handle; that terminal is the follow-up's now.
       terminal: value.handedOnTo
@@ -197,6 +198,19 @@ function nonEmpty<T>(values: T[] | undefined): T[] | undefined {
 }
 
 /** Name what could not be verified, so a lost host never reads like a stuck worker. */
+/** The note, labeled with its age unless its agent is mid-turn and wrote it recently. */
+export function workerProgressText(value: WorkerShowResult): string | undefined {
+  const note = value.dispatch?.progressNote
+  return note
+    ? progressNoteText({
+        note,
+        updatedAt: value.dispatch?.progressUpdatedAt,
+        midTurn: knownActivity(value.projection) === 'working',
+        now: Date.now()
+      })
+    : undefined
+}
+
 function livenessField(projection: WorkerProjection | null | undefined): string | undefined {
   const liveness = projection?.liveness
   return liveness?.detail ? `${liveness.verdict} (${liveness.detail})` : liveness?.verdict

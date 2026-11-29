@@ -9,8 +9,9 @@ import { cn } from '@/lib/class-names'
 import { WorkerDockRowAction } from './WorkerDockRowAction'
 import { WorkerDockGlyph } from './WorkerDockGlyph'
 import { workerDockGlyph } from './worker-dock-card-order'
-import { useNowSnapshot } from '@/lib/window-activity/use-now'
-import { formatShortTimeAgo } from '@/lib/time-format/short-time-ago'
+import { useNow, useNowSnapshot } from '@/lib/window-activity/use-now'
+import { formatShortTimeAgo } from '../../../../../../../shared/time-format/short-time-ago'
+import { progressNoteText } from '../../../../../../../shared/orchestration/progress-note-age'
 import {
   NativeChatEventIcon,
   type NativeChatEventBadge
@@ -103,6 +104,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
           'Stop or clear this from the computer it runs on'
         )
       : ''
+  const now = useNow(60_000, visible && Boolean(row?.progressNote))
   const progress =
     row &&
     !row.retired &&
@@ -110,7 +112,13 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     row.state !== 'unexpected' &&
     row.state !== 'stopping' &&
     row.progressNote
-      ? row.progressNote
+      ? progressNoteText({
+          note: row.progressNote,
+          updatedAt: row.progressUpdatedAt,
+          midTurn: row.state === 'running',
+          turnStartedAt: row.changedAt,
+          now
+        })
       : ''
   const label = [
     mixed && row ? workerDockKindLabel(t, row.kind) : '',
