@@ -103,8 +103,8 @@ export class BotItemsOwner extends BotItemsWrites {
         }
       }
       // While the bot asks, a comment not sent as plain is the answer: it names the question (a quick
-      // reply's own, else the ask waiting), and the move it makes says so. A plain one leaves the item
-      // waiting on its question.
+      // reply's own, else the ask waiting), and the move it makes says so. A plain one answers nothing,
+      // and leaves the item waiting while an ask is open.
       const answeringId =
         asking && !plain ? (questionEventId ?? waitingAsk ?? question?.id ?? null) : null
       const answering =
