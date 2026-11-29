@@ -9,7 +9,11 @@ import type {
 const mocks = vi.hoisted(() => {
   const instances: MockLspProcessSession[] = []
   const resolveLanguageServerCommandMock = vi.fn()
-  const getAllWindowsMock = vi.fn(() => [])
+  type MockBrowserWindow = {
+    isDestroyed: () => boolean
+    webContents: { send: ReturnType<typeof vi.fn> }
+  }
+  const getAllWindowsMock = vi.fn<() => MockBrowserWindow[]>(() => [])
 
   class MockLspProcessSession {
     readonly documents = new Set<string>()
@@ -105,7 +109,7 @@ describe('LspService', () => {
     vi.useFakeTimers()
     mocks.instances.length = 0
     mocks.getAllWindowsMock.mockReset()
-    mocks.getAllWindowsMock.mockReturnValue([] as never)
+    mocks.getAllWindowsMock.mockReturnValue([])
     mocks.resolveLanguageServerCommandMock.mockReset()
     mocks.resolveLanguageServerCommandMock.mockResolvedValue({
       ok: true,
@@ -219,7 +223,7 @@ describe('LspService', () => {
         isDestroyed: () => false,
         webContents: { send }
       }
-    ] as never)
+    ])
     const service = new LspService()
     await service.openDocument(documentArgs({ content: 'int before;' }))
     const crashed = mocks.instances[0]
@@ -309,10 +313,12 @@ describe('LspService', () => {
     await expect(
       service.getStatus({ worktreePath: '/repo', languageId: 'c', connectionId: 'ssh-1' })
     ).resolves.toMatchObject({ state: 'unavailable' })
-    await expect(service.openDocument(documentArgs({ connectionId: 'ssh-1' }))).rejects.toThrow()
+    await expect(service.openDocument(documentArgs({ connectionId: 'ssh-1' }))).rejects.toThrow(
+      'Language servers run only for local workspaces'
+    )
     await expect(
       service.definition(requestArgs({ runtimeEnvironmentId: 'env-1' }))
-    ).rejects.toThrow()
+    ).rejects.toThrow('LSP is not available for runtime environments yet')
 
     expect(mocks.resolveLanguageServerCommandMock).not.toHaveBeenCalled()
     expect(mocks.instances).toHaveLength(0)
