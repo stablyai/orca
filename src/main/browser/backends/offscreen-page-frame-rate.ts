@@ -17,6 +17,9 @@ export function followPublicationLeasesWithFrameRate(contents: WebContents): voi
     // Each call restarts the compositor clock, even at the same rate; on Linux and Windows a restart
     // that lands during a resize and a capture crashes the offscreen compositor and takes main down.
     if (!contents.isDestroyed() && contents.getFrameRate() !== rate) {
+      console.error(
+        `[DIAG rate] ${Date.now()} wc=${contents.id} ${contents.getFrameRate()}->${rate} ${new Error('diag').stack?.split('\n').slice(2, 6).join(' | ')}`
+      )
       contents.setFrameRate(rate)
     }
   }

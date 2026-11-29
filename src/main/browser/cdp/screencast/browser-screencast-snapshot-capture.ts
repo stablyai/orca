@@ -100,7 +100,11 @@ export function createBrowserScreencastSnapshotCapture(
       const viewportWidth = positiveInteger(options.viewportWidth)
       const viewportHeight = positiveInteger(options.viewportHeight)
       let image: Uint8Array | null = null
+      console.error(
+        `[DIAG emu] ${Date.now()} wc=${webContents.id} ${options.viewportWidth}x${options.viewportHeight}`
+      )
       await applyDeviceMetricsOverride()
+      console.error(`[DIAG cap] ${Date.now()} wc=${webContents.id}`)
       if (isSnapshotStale(initialOnly, generation)) {
         return
       }
