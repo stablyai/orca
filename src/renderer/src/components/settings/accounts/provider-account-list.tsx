@@ -27,19 +27,24 @@ export function AccountRowActionButton({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        {/* Non-disabled wrapper keeps the icon tooltip reachable on hover and focus when disabled. */}
-        <span className="inline-flex" tabIndex={isDisabled ? 0 : undefined}>
-          <Button
-            variant={destructive ? 'ghost-muted-destructive' : 'ghost-muted'}
-            size="icon-xs"
-            onClick={onClick}
-            disabled={isDisabled}
-            aria-label={label}
-            className={cn('size-[26px]', className)}
-          >
-            {pending ? <Loader2 className="size-3.5 animate-spin" /> : icon}
-          </Button>
-        </span>
+        {/* aria-disabled keeps the button focusable/hoverable for tooltip access while guarding activation. */}
+        <Button
+          variant={destructive ? 'ghost-muted-destructive' : 'ghost-muted'}
+          size="icon-xs"
+          onClick={(event) => {
+            if (isDisabled) {
+              event.preventDefault()
+              event.stopPropagation()
+              return
+            }
+            onClick(event)
+          }}
+          aria-disabled={isDisabled || undefined}
+          aria-label={label}
+          className={cn('size-[26px] aria-disabled:cursor-default', className)}
+        >
+          {pending ? <Loader2 className="size-3.5 animate-spin" /> : icon}
+        </Button>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
         {label}

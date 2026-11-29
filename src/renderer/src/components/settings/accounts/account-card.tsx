@@ -91,10 +91,15 @@ export function AccountCard({
   const primaryContent = onSelect ? (
     <button
       type="button"
-      onClick={onSelect}
-      disabled={selectDisabled}
-      // The stretched hit area makes the card's padding pick the account too.
-      className="flex w-full min-w-0 flex-1 flex-col gap-0.5 text-left after:absolute after:inset-0 after:rounded-md disabled:cursor-default"
+      onClick={() => {
+        if (selectDisabled) {
+          return
+        }
+        onSelect()
+      }}
+      aria-disabled={selectDisabled || undefined}
+      // The stretched hit area makes the card's padding pick the account too; aria-disabled keeps tooltip focus/hover reachable.
+      className="flex w-full min-w-0 flex-1 flex-col gap-0.5 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring after:absolute after:inset-0 after:rounded-md aria-disabled:cursor-default"
     >
       {body}
     </button>
@@ -115,15 +120,7 @@ export function AccountCard({
       <div className="flex w-full min-w-0 items-center justify-between gap-2.5 @max-[420px]:flex-col @max-[420px]:items-start">
         {tooltip ? (
           <Tooltip>
-            <TooltipTrigger asChild>
-              {/* Non-disabled wrapper keeps the tooltip reachable on pointer/focus even when selectDisabled is true. */}
-              <span
-                className="flex w-full min-w-0 flex-1 flex-col"
-                tabIndex={onSelect && selectDisabled ? 0 : undefined}
-              >
-                {primaryContent}
-              </span>
-            </TooltipTrigger>
+            <TooltipTrigger asChild>{primaryContent}</TooltipTrigger>
             <TooltipContent side="top" sideOffset={4}>
               {tooltip}
             </TooltipContent>
