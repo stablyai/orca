@@ -61,16 +61,25 @@ export function diffEditorFileId(
     : `${worktreeId}::diff::${diffSource}::${relativePath}`
 }
 
-/** A diff tab id's parts, from either form; null when the id names no diff of this worktree. */
+const SINGLE_FILE_DIFF_SOURCES: ReadonlySet<string> = new Set(['staged', 'unstaged'])
+
+/** A staged or unstaged single-file diff id's parts, from either form `diffEditorFileId` mints; null
+ *  for any other id (branch and commit diffs, owner-qualified ids), which no owner rewrite may touch. */
 export function parseDiffEditorFileId(
   fileId: string,
   worktreeId: string
 ): { diffSource: string; relativePath: string } | null {
+  if (fileId.includes('::owner::')) {
+    return null
+  }
   const legacy = `${worktreeId}::diff::`
   if (fileId.startsWith(legacy)) {
     const rest = fileId.slice(legacy.length)
     const at = rest.indexOf('::')
-    return at > 0 ? { diffSource: rest.slice(0, at), relativePath: rest.slice(at + 2) } : null
+    const diffSource = rest.slice(0, at)
+    return at > 0 && SINGLE_FILE_DIFF_SOURCES.has(diffSource)
+      ? { diffSource, relativePath: rest.slice(at + 2) }
+      : null
   }
   const parts = fileId.split(':')
   if (parts.length !== 5 || parts[0] !== 'editor-diff') {
@@ -78,7 +87,9 @@ export function parseDiffEditorFileId(
   }
   try {
     const [, worktree, , diffSource, relativePath] = parts.map(decodeURIComponent)
-    return worktree === worktreeId ? { diffSource: diffSource!, relativePath: relativePath! } : null
+    return worktree === worktreeId && SINGLE_FILE_DIFF_SOURCES.has(diffSource!)
+      ? { diffSource: diffSource!, relativePath: relativePath! }
+      : null
   } catch {
     return null
   }

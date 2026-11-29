@@ -9,14 +9,14 @@ import type {
   RuntimeSyncWindowGraph,
   RuntimeMobileSessionTabsSnapshot
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { withMainRowFacts } from '../../session-tabs/layout/main-session-tab-rows'
 import { withMainTabOrder } from '../../session-tabs/layout/main-session-tab-order'
-import { mobileSnapshotUnchanged } from '../../session-tabs/publication/mobile-session-snapshot-equality'
+import { MainOwnedRowsWriter } from './main-owned-rows-writer'
 import { TerminalSurfaceIndex, type MainTerminalSurfaces } from './terminal-surface-index'
 import { composeMainTerminalSurfaces } from './main-terminal-surface-compose'
 
 class MainSurfacePublisher {
   private readonly index: TerminalSurfaceIndex
+  private readonly rows: MainOwnedRowsWriter
   /** The window's last graph: its mount facts and the panes of workspaces main does not own. */
   private lastWindowGraph: { windowId: number; graph: RuntimeSyncWindowGraph } | null = null
   /** The main surfaces the last installed graph carried. */
@@ -26,6 +26,9 @@ class MainSurfacePublisher {
   private refreshNext = false
 
   constructor(private readonly host: MainTerminalSurfacesHost) {
+    this.rows = new MainOwnedRowsWriter(host, (worktreeId, view) =>
+      this.index.lastSessionTabsOf(worktreeId, view)
+    )
     this.index = new TerminalSurfaceIndex({
       reads: host.reads,
       hostIds: () => host.store()?.getWorkspaceSessionHostIds?.() ?? [],
@@ -77,39 +80,7 @@ class MainSurfacePublisher {
   /** Main's rows for its workspaces (all, or those named): its layout under the winning client
    *  view, stamped in the held publication's epoch with the next version. */
   refreshOwnedRows(only?: Iterable<string>): void {
-    const surfaces = this.index.surfaces()
-    const held = this.host.heldRows()
-    for (const worktreeId of only ?? surfaces.worktreeIds) {
-      if (!surfaces.worktreeIds.has(worktreeId)) {
-        continue
-      }
-      const report = this.host.viewOf(worktreeId)
-      const projected = this.index.lastSessionTabsOf(worktreeId, report?.view)
-      const previous = held.get(worktreeId)
-      if (!projected || (!previous && projected.tabs.length === 0)) {
-        continue
-      }
-      const rows = withMainRowFacts(projected, {
-        windowView: report?.fromWindow ? report.view : null,
-        held: previous,
-        keepsRuntimePage: (row) => !!previous && this.host.keepsRuntimePage(previous, row)
-      })
-      const instanceId = this.host.worktreeInstanceId(worktreeId)
-      const next = this.host.fenceRows({
-        ...rows,
-        worktree: worktreeId,
-        ...(instanceId ? { worktreeInstanceId: instanceId } : {}),
-        publicationEpoch: this.host.publicationEpoch(previous?.publicationEpoch),
-        snapshotVersion: (previous?.snapshotVersion ?? 0) + 1,
-        ...(previous?.retiredTerminalSurfaces
-          ? { retiredTerminalSurfaces: previous.retiredTerminalSurfaces }
-          : {})
-      })
-      // A new publisher (window attached, reloaded or closed) re-stamps rows whose content is the same.
-      if (!previous || !mobileSnapshotUnchanged(previous, next)) {
-        this.host.replaceHeldRows(worktreeId, next)
-      }
-    }
+    this.rows.refresh(this.index.surfaces(), only)
   }
 
   /** The pane main's layout binds a terminal to, read fresh; null when no pane main owns holds it. */

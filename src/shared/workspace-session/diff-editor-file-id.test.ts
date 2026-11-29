@@ -18,6 +18,18 @@ describe('diff editor file ids', () => {
     }
   })
 
+  it('leaves branch, commit and owner-qualified diffs unchanged', () => {
+    for (const id of [
+      `${WT}::diff::branch::origin/main::v3::src/a.ts`,
+      `${WT}::diff::commit::abc123::src/a.ts`,
+      `${WT}::diff::combined-all::all`,
+      `${WT}::diff::staged::src/a.ts::owner::${encodeURIComponent('ssh:box')}`
+    ]) {
+      expect(reownedDiffEditorFileId(id, WT, 'env-7')).toBe(id)
+      expect(reownedDiffEditorFileId(id, WT, undefined)).toBe(id)
+    }
+  })
+
   it('leaves ids of other worktrees and non-diff ids unchanged', () => {
     const other = diffEditorFileId('repo-2::/x', 'unstaged', 'a.ts', 'env-7')
     expect(reownedDiffEditorFileId(other, WT, undefined)).toBe(other)

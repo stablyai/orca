@@ -66,6 +66,18 @@ test('a phone opens, reuses and closes a diff on a windowless host', async ({ te
         { mode: 'diff', relativePath: 'README.md', diffSource: 'staged', oldPath: 'OLD.md' }
       ])
 
+    // Closing the workspace's only tab (the diff) empties its rows.
+    const [sole] = await diffs()
+    await phone.call('session.tabs.close', { worktree, tabId: sole!.id, reason: 'user' })
+    await expect.poll(rows, { timeout: 30_000 }).toEqual([])
+    await phone.call('files.openDiff', {
+      worktree,
+      relativePath: 'README.md',
+      staged: true,
+      oldPath: 'OLD.md'
+    })
+    await expect.poll(async () => (await diffs()).length, { timeout: 30_000 }).toBe(1)
+
     // The same diff again reuses its tab; an unstaged one is a second tab, and its arrival shows both opens settled.
     await phone.call('files.openDiff', { worktree, relativePath: 'README.md', staged: true })
     await phone.call('files.openDiff', { worktree, relativePath: 'README.md', staged: false })
