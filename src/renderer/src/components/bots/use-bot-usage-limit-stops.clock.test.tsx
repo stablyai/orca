@@ -3,6 +3,7 @@
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import { useNow } from '@/lib/window-activity/use-now'
 import { useBotUsageLimitStops } from './use-bot-usage-limit-stops'
 
 const feed = vi.hoisted(() => {
@@ -23,17 +24,32 @@ const HOME = 'home'
 const workspaces = [HOME]
 
 function cutEnding(resetsAt: number): AgentSessionStatusSummary {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stop reads only these fields.
   return {
     sessionId: 'stopped',
     workspaceId: HOME,
     agent: 'claude',
+    status: null,
+    latestPrompt: '',
+    updatedAt: NOW,
+    message: '',
     usageLimitContinue: { turnItemId: 't', resetsAt, state: 'off' }
-  } as AgentSessionStatusSummary
+  }
 }
 
 function Reader() {
   return <span>{useBotUsageLimitStops({ hostId: 'local' }, workspaces).length}</span>
+}
+
+/** The minute clock's last time, read without running it: it moves only while a reader keeps it on. */
+function ClockTime() {
+  return <i>{useNow(MINUTE, false)}</i>
+}
+
+function clockTime(): number {
+  const probe = render(<ClockTime />)
+  const time = Number(probe.container.textContent)
+  probe.unmount()
+  return time
 }
 
 function mount(summary: AgentSessionStatusSummary) {
@@ -47,6 +63,15 @@ function mount(summary: AgentSessionStatusSummary) {
   return render(<Reader />)
 }
 
+/** A minute at a time, so each tick's render lands before the next tick. */
+function waitMinutes(minutes: number): void {
+  for (let minute = 0; minute < minutes; minute++) {
+    act(() => {
+      vi.advanceTimersByTime(MINUTE)
+    })
+  }
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW })
 })
@@ -57,19 +82,20 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('starts no clock for a cut whose reset has passed', () => {
+it('keeps the clock still for a cut whose reset has passed', () => {
   const view = mount(cutEnding(NOW - MINUTE))
+  waitMinutes(3)
   expect(view.container.textContent).toBe('0')
-  expect(vi.getTimerCount()).toBe(0)
+  expect(clockTime()).toBe(NOW)
 })
 
-it('runs the clock while a stop is live and stops it once the stop ends', () => {
+it('retires a live stop when it ends, and the clock stays still after', () => {
   const view = mount(cutEnding(NOW + 2 * MINUTE))
   expect(view.container.textContent).toBe('1')
-  expect(vi.getTimerCount()).toBeGreaterThan(0)
-  act(() => {
-    vi.advanceTimersByTime(3 * MINUTE)
-  })
+  waitMinutes(3)
   expect(view.container.textContent).toBe('0')
-  expect(vi.getTimerCount()).toBe(0)
+  // It ticked until the stop ended at two minutes, then stopped.
+  expect(clockTime()).toBe(NOW + 2 * MINUTE)
+  waitMinutes(3)
+  expect(clockTime()).toBe(NOW + 2 * MINUTE)
 })
