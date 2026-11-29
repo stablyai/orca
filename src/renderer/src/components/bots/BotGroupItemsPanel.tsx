@@ -54,8 +54,8 @@ const ownersByWalk = new Map<string, Owners>()
 export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.Element {
   const t = useTranslate()
   const walkKey = `group:${group.id}`
-  // The owners kept from before a remount, which of their items a read has held since (as it held
-  // them), and which of those a read deep enough to hold them then left out: removed, for good.
+  // The owners kept from before a remount, which of their items their member's read has held since (as
+  // it last held them), and which of those a read deep enough to hold them then left out: removed.
   const [kept, setKept] = useState<Owners>(() => ownersByWalk.get(walkKey) ?? NO_OWNERS)
   const [readHeld, setReadHeld] = useState<ReadonlyMap<string, BotItem>>(NO_ITEMS)
   const [removed, setRemoved] = useState<ReadonlySet<string>>(NO_UIDS)
@@ -137,7 +137,8 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   if (nextHeld?.uid !== held?.uid || nextHeld?.key !== held?.key) {
     setHeld(nextHeld)
   }
-  // Note each kept item a read holds, open or not, and each of those a deep enough read then leaves out.
+  // Note each kept item its member's read holds (open or not, at its latest copy), and each of those a
+  // deep enough read then leaves out.
   const seen = useMemo(() => {
     if (walkUid === null || kept.size === 0) {
       return null

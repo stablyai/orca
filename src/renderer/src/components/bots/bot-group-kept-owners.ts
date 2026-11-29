@@ -27,19 +27,18 @@ export function botReadCovers(
   return place !== null && botItemReaches(item, place)
 }
 
-/** The kept items not noted yet that a read now holds, as it holds them. */
+/** The kept items its own member's read now holds as it wasn't noted (not yet, or at an older copy
+ *  whose place in Closed order may since have moved), as that read holds them. */
 export function botKeptItemsHeld(
   kept: ReadonlyMap<string, string>,
   noted: ReadonlyMap<string, BotItem>,
   reads: readonly KeptOwnerRead[]
 ): Map<string, BotItem> {
   const held = new Map<string, BotItem>()
-  if (kept.size === noted.size) {
-    return held
-  }
   for (const read of reads) {
+    const key = botRefKey(read.bot)
     for (const item of read.list.read?.items ?? []) {
-      if (kept.has(item.uid) && !noted.has(item.uid)) {
+      if (kept.get(item.uid) === key && noted.get(item.uid) !== item) {
         held.set(item.uid, item)
       }
     }

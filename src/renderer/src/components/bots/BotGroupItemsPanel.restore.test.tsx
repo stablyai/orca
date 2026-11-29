@@ -434,6 +434,21 @@ it('closes a neighbour a later read leaves out while reading past its place', ()
   expect(pane()).toBeNull()
 })
 
+it('closes a neighbour whose activity moved it up before it was removed', () => {
+  reopenDeepRows()
+  // Its member's read holds it at activity 10, then again after a comment moves it to 30; then it's
+  // removed, and a refresh ending at 20 (above where it first sat, below where it now sits) leaves it out.
+  reads(() => read(paired('env-1'), landed([pairedItem, older])))
+  reads(() => read(paired('env-1'), landed([pairedItem, { ...older, lastActivityAt: 30 }])))
+  reads(() => read(paired('env-1'), stopsAt([pairedItem], '20:1')))
+  reads(() => {
+    hosts('offline')
+    read(paired('env-1'), evicted)
+  })
+  fireEvent.click(screen.getByText('Next'))
+  expect(pane()).toBeNull()
+})
+
 it('closes a reopened item whose member moved computers once every read lands, for good', () => {
   const group = makeGroup()
   openThenLeave(group, pairedItem.title)
