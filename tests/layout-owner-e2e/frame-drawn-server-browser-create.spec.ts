@@ -115,7 +115,7 @@ async function openServerBrowserTab(page: Page, url: string): Promise<void> {
 test.describe('frame-drawn server browser create', () => {
   test.skip(!LAYOUT_OWNER_SWITCH_ON, 'Needs the layout-owner path (ORCA_LAYOUT_OWNER=main)')
 
-  for (const diagRun of [1, 2, 3, 4, 5, 6, 7, 8]) {
+  for (const diagRun of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]) {
     test(`the placeholder is the server tab through later frames; an added page joins it ${diagRun}`, async ({
       testRepoPath
     }, testInfo) => {
