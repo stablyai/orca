@@ -102,7 +102,9 @@ function navSubtitle(item: ActionableTaskItem): string {
 }
 
 function authorOf(item: ActionableTaskItem): string | null {
-  return item.provider === 'github' || item.provider === 'gitlab' ? item.source.author : null
+  return item.provider === 'github' || item.provider === 'gitlab' || item.provider === 'gitea'
+    ? item.source.author
+    : null
 }
 
 /** One issue or PR as a page pushed over the list: facts, description, discussion, and Start workspace at the foot. */

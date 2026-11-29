@@ -234,6 +234,27 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
         return
       }
 
+      if (actionItem.provider === 'gitea') {
+        const { payload, fresh } = await readGiteaItemDetail(client, actionItem)
+        if (!stale) {
+          setDetailPayload(payload)
+          hydrateActionItem((current) =>
+            current?.provider === 'gitea' && current.key === actionItem.key
+              ? withFreshGiteaState(current, fresh)
+              : current
+          )
+          setItems((current) => {
+            const next = current.map((candidate) =>
+              candidate.provider === 'gitea' && candidate.key === actionItem.key
+                ? withFreshGiteaState(candidate, fresh)
+                : candidate
+            )
+            return next.some((candidate, index) => candidate !== current[index]) ? next : current
+          })
+        }
+        return
+      }
+
       if (actionItem.provider === 'jira') {
         const { issue, comments, commentsLoaded } = await fetchJiraIssueDetail(client, {
           key: actionItem.source.key,
@@ -376,6 +397,6 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     return () => {
       stale = true
     }
-  }, [actionItem, client, detailRefreshSeq, tasksSupported])
+  }, [actionItem, client, detailRefreshSeq, tasksSupported, giteaItemDetailSupported])
   return model
 }

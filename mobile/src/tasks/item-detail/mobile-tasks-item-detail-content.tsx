@@ -96,7 +96,7 @@ function factRows(
   )
   const rows: FactRow[] = []
   const assignees =
-    payload.provider === 'github' || payload.provider === 'gitlab'
+    payload.provider === 'github' || payload.provider === 'gitlab' || payload.provider === 'gitea'
       ? payload.assignees
       : payload.assignee
         ? [payload.assignee]
@@ -139,7 +139,11 @@ function factRows(
       value: project
     })
   }
-  if (payload.provider === 'github' && isPullRequest && payload.checks.length > 0) {
+  if (
+    (payload.provider === 'github' || payload.provider === 'gitea') &&
+    isPullRequest &&
+    payload.checks.length > 0
+  ) {
     const checks = checksValue(payload.checks, t, colors)
     rows.push({
       key: 'checks',

@@ -40,6 +40,9 @@ export function taskExternalOpenLabel(item: TaskItem, t: Translate = translate):
   if (item.provider === 'jira') {
     return t('tasks.itemComments.openInJira', 'Open in Jira')
   }
+  if (item.provider === 'gitea') {
+    return t('tasks.itemComments.openInGitea', 'Open in Gitea')
+  }
   return t('tasks.itemComments.openInLinear', 'Open in Linear')
 }
 

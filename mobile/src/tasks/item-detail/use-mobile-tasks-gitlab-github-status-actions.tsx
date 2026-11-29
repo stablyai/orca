@@ -14,6 +14,7 @@ import {
   gitlabIssueUpdate,
   gitlabMergeRequestStateUpdate
 } from './mobile-task-item-state-operations'
+import { writeGiteaState } from '../providers/gitea/mobile-gitea-item-writes'
 
 type StatusActionsInput = Pick<
   ListAndDetailEffectsModel,

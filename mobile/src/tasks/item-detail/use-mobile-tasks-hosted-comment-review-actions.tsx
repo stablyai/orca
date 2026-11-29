@@ -83,6 +83,31 @@ export function useMobileTasksHostedCommentReviewActions<
                     options
                   )
                 )
+              : item.source.type === 'mr'
+                ? gitlabMergeRequestCommentWrite.interpret(
+                    await gitlabMergeRequestCommentWrite.request(
+                      client,
+                      {
+                        repo: `id:${item.source.repoId}`,
+                        iid: item.source.number,
+                        body,
+                        projectRef: item.source.projectRef
+                      },
+                      { timeoutMs: 30_000 }
+                    )
+                  )
+                : gitlabIssueCommentWrite.interpret(
+                    await gitlabIssueCommentWrite.request(
+                      client,
+                      {
+                        repo: `id:${item.source.repoId}`,
+                        number: item.source.number,
+                        body,
+                        projectRef: item.source.projectRef
+                      },
+                      { timeoutMs: 30_000 }
+                    )
+                  )
         if (written.ok === false) {
           throw new Error(
             written.error ??
