@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { EMPTY_STRUCTURED_AGENT_SESSION } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import {
   reduceStructuredChatState,
   storedStructuredAgentSessionState
@@ -69,6 +70,74 @@ function openingBatch(actionablePromptIds?: string[]): StructuredAgentSessionAct
   return { type: 'event', event, opensSubscription: true }
 }
 
+/** A markerless opening snapshot: the host's own page of the journal, listing the card as actionable. */
+function hostSnapshot(): StructuredAgentSessionAction {
+  return {
+    type: 'event',
+    opensSubscription: true,
+    event: {
+      type: 'snapshot',
+      sessionId: S,
+      fence: 1,
+      page: {
+        sessionId: S,
+        epoch: 'epoch-a',
+        fence: 1,
+        direction: 'tail',
+        items: [card],
+        removedItemIds: [],
+        submissions: [],
+        window: {
+          oldest: { epoch: 'epoch-a', sequence: 2 },
+          newest: { epoch: 'epoch-a', sequence: 2 },
+          nextCursor: { epoch: 'epoch-a', sequence: 2 }
+        },
+        liveCursor: { epoch: 'epoch-a', sequence: 2 },
+        actionablePromptIds: ['a1'],
+        hasOlder: false,
+        hasNewer: false
+      }
+    }
+  }
+}
+
+function markerlessOpening(actionablePromptIds: string[]): StructuredAgentSessionAction {
+  return {
+    type: 'event',
+    opensSubscription: true,
+    event: {
+      type: 'batch',
+      sessionId: S,
+      batch: {
+        cursor: { epoch: 'epoch-a', sequence: 2 },
+        items: [],
+        removedItemIds: [],
+        submissions: []
+      },
+      fence: 1,
+      actionablePromptIds
+    }
+  }
+}
+
+function liveMarker(sequence: number, version = 'v1', revision = 1): StructuredAgentSessionAction {
+  return {
+    type: 'event',
+    event: {
+      type: 'batch',
+      sessionId: S,
+      batch: {
+        cursor: { epoch: 'epoch-a', sequence },
+        items: [],
+        removedItemIds: [],
+        submissions: []
+      },
+      fence: 1,
+      currentRequests: { ...marker, version, revision }
+    }
+  }
+}
+
 const reduce = (state: StructuredAgentSessionState, ...actions: StructuredAgentSessionAction[]) =>
   actions.reduce((current, action) => reduceStructuredChatState(current, action, 0), state)
 const cards = (state: StructuredAgentSessionState) =>
@@ -132,24 +201,34 @@ describe('a transcript restored from disk, opened on the phone', () => {
     expect(cards(answered)).toEqual(['a1'])
   })
 
-  it('a confirmed (in-memory) state on the same journal keeps its listed card through the marker', () => {
-    const confirmed = reduce(restored(), openingBatch(['a1']), {
+  it('rows a host page brought (no disk copy) are kept through a later marker', () => {
+    const fromHost = reduce(EMPTY_STRUCTURED_AGENT_SESSION, hostSnapshot())
+    expect(cards(fromHost)).toEqual(['a1'])
+    const marked = reduce(fromHost, liveMarker(3))
+    expect(marked.currentRequests).toBeUndefined()
+    expect(cards(marked)).toEqual(['a1'])
+  })
+
+  it('after the answer, a markerless reopen and a later marker still keep no disk row', () => {
+    const answered = reduce(restored(), openingBatch(['a1']), {
       type: 'requests-complete',
       marker,
       items: [card]
     })
-    // Reopened from memory: the reader drops its marker and resumes; the host's list stands.
-    const reopened = reduce(
-      {
-        ...confirmed,
-        requestMarker: undefined,
-        requestAuthority: undefined,
-        currentRequests: undefined
-      },
-      openingBatch(['a1'])
-    )
-    expect(reopened.currentRequests).toBeUndefined()
-    expect(cards(reopened)).toEqual(['a1'])
+    expect(cards(answered)).toEqual(['a1'])
+    // Reconnect: the reader starts over, opening without a marker, and the disk rows stay put.
+    const reopened = reduce(answered, { type: 'loading' }, markerlessOpening(['a1']))
+    expect(reopened.requestMarker).toBeUndefined()
+    const marked = reduce(reopened, liveMarker(3, 'v2', 2))
+    expect(marked.currentRequests).toEqual([])
+    expect(cards(marked)).toEqual([])
+  })
+
+  it('a host page replacing the disk rows ends the mark; a later marker then keeps the card', () => {
+    const replaced = reduce(restored(), hostSnapshot())
+    const marked = reduce(replaced, liveMarker(3))
+    expect(marked.currentRequests).toBeUndefined()
+    expect(cards(marked)).toEqual(['a1'])
   })
 
   it('a markerless first frame with ids keeps the disk mark: a later marker still keeps no row', () => {
@@ -189,7 +268,7 @@ describe('a transcript restored from disk, opened on the phone', () => {
     const marked = reduce(opened, later)
     expect(marked.currentRequests).toEqual([])
     expect(cards(marked)).toEqual([])
-    // The matching answer replaces the disk rows; from then on the state is the host's own.
+    // The matching answer brings the card; the disk rows keep their mark until a host page.
     const answered = reduce(marked, { type: 'requests-complete', marker, items: [card] })
     expect(cards(answered)).toEqual(['a1'])
   })

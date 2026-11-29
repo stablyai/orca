@@ -7,6 +7,7 @@ import {
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '../../../../../src/shared/agent-session/requests/agent-session-current-requests-capability'
 import type { AgentJournalRenderItem } from '../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { keyedStructuredState } from '../transcript/persistence/mobile-native-chat-transcript-writer'
 
 const marker = {
   contract: AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY,
@@ -117,5 +118,44 @@ describe('mobile Cancel while the host has not answered its marker', () => {
     }
     expect(await cancel(foreign, true, request)).toBe(false)
     expect(request).not.toHaveBeenCalled()
+  })
+
+  it('refuses while awaiting when the state read was reduced for another chat key', async () => {
+    const request = vi.fn()
+    const current = keyedStructuredState(state('awaiting'), 'key-other-host')
+    const sent = await requestMobileStructuredAgentSessionCancel({
+      client: { sendRequest: request } as unknown as RpcClient,
+      sessionId: 'session-a',
+      sessionKey: 'key-this-host',
+      enabled: true,
+      stateRef: { current },
+      promptCancelSupported: true,
+      prompt: { itemId: 'a1', expectedRevision: 1 },
+      hostAnswersRepeatedStops: true,
+      hostStopsConversation: false,
+      inFlight: new Map(),
+      onSendError: () => {}
+    })
+    expect(sent).toBe(false)
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('control: the same state keyed for the pressed chat sends the prompt cancel', async () => {
+    const request = unsent()
+    const current = keyedStructuredState(state('awaiting'), 'key-this-host')
+    await requestMobileStructuredAgentSessionCancel({
+      client: { sendRequest: request } as unknown as RpcClient,
+      sessionId: 'session-a',
+      sessionKey: 'key-this-host',
+      enabled: true,
+      stateRef: { current },
+      promptCancelSupported: true,
+      prompt: { itemId: 'a1', expectedRevision: 1 },
+      hostAnswersRepeatedStops: true,
+      hostStopsConversation: false,
+      inFlight: new Map(),
+      onSendError: () => {}
+    })
+    expect(request).toHaveBeenCalled()
   })
 })

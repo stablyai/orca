@@ -194,3 +194,55 @@ describe('Cancel on a pending card', () => {
     expect(mutate).not.toHaveBeenCalled()
   })
 })
+
+describe("Cancel while awaiting compares each part of the pressed card's identity", () => {
+  const pressed = { ...awaiting, host: 'local', fence: 1, presented: true }
+  const changes: [string, object][] = [
+    ['host', { host: 'environment:other' }],
+    ['journal epoch', { epoch: 'e2' }],
+    ['fence', { fence: 2 }],
+    ['marker session', { requestMarker: { ...marker, sessionId: 's2' } }],
+    ['marker epoch', { requestMarker: { ...marker, epoch: 'e2' } }],
+    ['publisher', { requestMarker: { ...marker, publisher: 'p2' } }],
+    ['owner', { requestMarker: { ...marker, owner: 'o2' } }],
+    ['marker version', { requestMarker: { ...marker, version: 'v2' } }],
+    ['authority', { requestAuthority: { ...marker, version: 'v9' } }],
+    ['pane visit', { presented: false }]
+  ]
+
+  it('sends the prompt cancel when nothing changed during the probe', async () => {
+    support.promptCancel = () => Promise.resolve(true)
+    const { value, mutate } = action()
+    await cancelStructuredAgentSessionPrompt(
+      value,
+      'turn-1',
+      prompt,
+      () => pressed as typeof awaiting
+    )
+    expect(mutate).toHaveBeenCalledWith('agentSession.cancel', 'agentSession.cancel', {
+      turnId: 'turn-1',
+      prompt: { itemId: 'a1', expectedRevision: 1 }
+    })
+  })
+
+  it.each(changes)(
+    'sends nothing when only the %s changed during the probe',
+    async (_name, change) => {
+      let state: object = pressed
+      support.promptCancel = async () => {
+        state = { ...pressed, ...change }
+        return true
+      }
+      const { value, mutate } = action()
+      expect(
+        await cancelStructuredAgentSessionPrompt(
+          value,
+          'turn-1',
+          prompt,
+          () => state as typeof awaiting
+        )
+      ).toBeNull()
+      expect(mutate).not.toHaveBeenCalled()
+    }
+  )
+})
