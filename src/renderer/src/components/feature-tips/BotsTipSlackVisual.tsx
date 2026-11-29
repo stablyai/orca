@@ -122,7 +122,7 @@ export const BotsTipSlackVisual = memo(function BotsTipSlackVisual({
                             <AgentIcon agent={row.agent} />
                             <span className="bt-sl-agent-name">{row.name}</span>
                             <span className="bt-sl-agent-state">
-                              <BotItemStatusIcon status={done ? 'done' : 'working'} live />
+                              <BotItemStatusIcon status={done ? 'done' : 'working'} />
                               {done
                                 ? t('featureTips.botsTeammate.agentDone', 'Done')
                                 : t('featureTips.botsTeammate.agentRunning', 'Running')}
