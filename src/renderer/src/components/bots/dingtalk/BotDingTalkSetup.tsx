@@ -68,54 +68,70 @@ export function BotDingTalkSettings({
     return () => clearTimeout(expires)
   }, [pair])
 
-  const request = (run: () => Promise<void>): Promise<void> => {
+  const request = <Result,>(result: Promise<Result>): Promise<Result | undefined> => {
     setBusy(true)
     setFailed(false)
-    return run()
-      .catch(() => setFailed(true))
+    return result
+      .catch(() => {
+        setFailed(true)
+        return undefined
+      })
       .finally(() => setBusy(false))
   }
 
-  const configure = (event: FormEvent<HTMLFormElement>) => {
+  const configure = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const form = event.currentTarget
     const data = new FormData(form)
-    const clientId = data.get('clientId')
-    const clientSecret = data.get('clientSecret')
-    void request(async () => {
-      setInitial(
-        await callBotRpc<BotDingTalkStatus>(bot, 'bots.dingtalk.configure', {
-          botId: bot.id,
-          clientId,
-          clientSecret
-        })
-      )
-      form.reset()
-    })
-  }
-  const createCode = () =>
-    void request(async () =>
-      setPair(await callBotRpc<BotDingTalkPairing>(bot, 'bots.dingtalk.pair', { botId: bot.id }))
-    )
-  const disconnect = () =>
-    void request(async () => {
-      const confirmed = await confirm({
-        title: t('bots.dingtalk.disconnectTitle', 'Disconnect DingTalk?'),
-        description: t(
-          'bots.dingtalk.disconnectDetails',
-          'Orca removes the app credentials and pairing from this host. Pending DingTalk deliveries are discarded.'
-        ),
-        confirmLabel: t('bots.dingtalk.disconnect', 'Disconnect'),
-        confirmVariant: 'destructive'
+    const saved = await request(
+      callBotRpc<BotDingTalkStatus>(bot, 'bots.dingtalk.configure', {
+        botId: bot.id,
+        clientId: data.get('clientId'),
+        clientSecret: data.get('clientSecret')
       })
-      if (!confirmed) {
-        return
-      }
-      setPair(undefined)
-      setInitial(
-        await callBotRpc<BotDingTalkStatus>(bot, 'bots.dingtalk.disconnect', { botId: bot.id })
-      )
+    )
+    if (saved) {
+      form.reset()
+      setInitial(saved)
+    }
+  }
+  const createCode = async () => {
+    const created = await request(
+      callBotRpc<BotDingTalkPairing>(bot, 'bots.dingtalk.pair', { botId: bot.id })
+    )
+    if (created) {
+      setPair(created)
+    }
+  }
+  const disconnect = async () => {
+    const confirmed = await confirm({
+      title: t('bots.dingtalk.disconnectTitle', 'Disconnect DingTalk?'),
+      description: t(
+        'bots.dingtalk.disconnectDetails',
+        'Orca removes the app credentials and pairing from this host. Pending DingTalk deliveries are discarded.'
+      ),
+      confirmLabel: t('bots.dingtalk.disconnect', 'Disconnect'),
+      confirmVariant: 'destructive'
     })
+    if (!confirmed) {
+      return
+    }
+    const saved = await request(
+      callBotRpc<BotDingTalkStatus>(bot, 'bots.dingtalk.disconnect', { botId: bot.id })
+    )
+    if (saved) {
+      setPair(undefined)
+      setInitial(saved)
+    }
+  }
+  const dismissReplyReview = async () => {
+    const saved = await request(
+      callBotRpc<BotDingTalkStatus>(bot, 'bots.dingtalk.dismissReplyReview', { botId: bot.id })
+    )
+    if (saved) {
+      setInitial(saved)
+    }
+  }
 
   let content: ReactNode
   if (!view) {
@@ -242,20 +258,7 @@ export function BotDingTalkSettings({
               'A DingTalk reply could not be confirmed. Check the chat before resending.'
             )}
           </p>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy}
-            onClick={() =>
-              void request(async () =>
-                setInitial(
-                  await callBotRpc<BotDingTalkStatus>(bot, 'bots.dingtalk.dismissReplyReview', {
-                    botId: bot.id
-                  })
-                )
-              )
-            }
-          >
+          <Button size="sm" variant="outline" disabled={busy} onClick={dismissReplyReview}>
             {t('bots.dingtalk.dismissReplyReview', 'Dismiss reply warning')}
           </Button>
         </div>
