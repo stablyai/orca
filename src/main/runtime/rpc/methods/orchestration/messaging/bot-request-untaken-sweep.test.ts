@@ -703,3 +703,37 @@ it('looks again after a pass that could not read when requests are due', async (
     }
   })
 })
+
+it('a long pass does not push back the next request due, counted from when it was read', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  const prepare = db.db.prepare.bind(db.db)
+  let openReads = 0
+  const spy = vi.spyOn(db.db, 'prepare').mockImplementation((sql: string) => {
+    if (sql === OPEN_REQUESTS_SQL) {
+      openReads += 1
+    }
+    return prepare(sql)
+  })
+  try {
+    request('due now')
+    // Due about five minutes after the pass reads it.
+    request('due soon', { minutesAgo: 10 })
+    const stop = startBotRequestUntakenSweep(runtime(), db, () => true, {
+      paused: () => false,
+      // Reading the due request's chat takes ten minutes.
+      facts: () =>
+        new Promise((resolve) => {
+          setTimeout(() => resolve({ admit: IDLE, working: false }), 10 * 60_000)
+        })
+    })
+    await vi.advanceTimersByTimeAsync(UNTAKEN_START_LOOK_MS + 10 * 60_000)
+    expect(openReads).toBe(1)
+    // The second request has been due since mid-pass: it is looked at a second after, not five minutes.
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(openReads).toBe(2)
+    stop()
+  } finally {
+    spy.mockRestore()
+    vi.useRealTimers()
+  }
+})

@@ -265,8 +265,10 @@ export function startBotRequestUntakenSweep(
     running = true
     let waiting = 0
     let next: number | null = null
+    let readAt = Date.now()
     try {
       // One read of the open requests serves the pass and its next due time.
+      readAt = Date.now()
       const open = readOpenBotRequests(db)
       next = open.nextDueInMs
       waiting = await sweepUntakenBotRequests(runtime, db, reads, open)
@@ -285,7 +287,8 @@ export function startBotRequestUntakenSweep(
       recheckMs = RECHECK_FIRST_MS
     }
     if (next !== null) {
-      wake(next + 1_000)
+      // Due from when it was read, not from when a long pass ended; never sooner than a second.
+      wake(Math.max(1_000, next + 1_000 - (Date.now() - readAt)))
     }
   }
   // A send's wake reaching this sweep after its database was replaced goes on to the sweep that
