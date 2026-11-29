@@ -66,25 +66,29 @@ export async function cancelStructuredAgentSessionPrompt(
     return null
   }
   const promptTarget = prompt && { ...prompt }
-  const awaitingAtPress = readState !== undefined && awaitingCurrentRequestsAuthority(readState())
+  const atPress = readState?.()
+  const awaitingAtPress = atPress !== undefined && awaitingCurrentRequestsAuthority(atPress)
+  // While awaiting, the card is the pressed one only on the same journal, session and marker.
+  const unchanged = (now: CancelReadState): boolean =>
+    atPress !== undefined && cancelIdentity(now) === cancelIdentity(atPress)
   let promptSupported = false
   if (promptTarget) {
     try {
       promptSupported = await supportsStructuredAgentSessionPromptCancel(action.target)
     } catch (error) {
       // An unknown capability never stops the turn for an unconfirmed card; elsewhere, as before.
-      if (awaitingAtPress) {
+      if (awaitingAtPress || (readState && awaitingCurrentRequestsAuthority(readState()))) {
         return null
       }
       throw error
     }
   }
   if (promptTarget && readState) {
-    // The probe awaited: read again, so an answer or a new marker that landed meanwhile counts.
+    // The probe awaited: read again, so an answer, a new marker or another chat counts.
     const now = readState()
     if (
       (awaitingAtPress || awaitingCurrentRequestsAuthority(now)) &&
-      (!promptSupported || !stillPending(now, promptTarget))
+      (!promptSupported || !unchanged(now) || !stillPending(now, promptTarget))
     ) {
       return null
     }
@@ -100,8 +104,23 @@ export async function cancelStructuredAgentSessionPrompt(
 }
 
 type CancelReadState = AgentSessionCurrentRequestsState & {
+  epoch: string | null
   items: readonly AgentJournalRenderItem[]
   actionablePromptIds?: readonly string[]
+}
+
+/** Which journal, session and marker a card belongs to; the session is the marker's own. */
+function cancelIdentity(state: CancelReadState): string {
+  const { requestMarker: marker, requestAuthority: authority } = state
+  return JSON.stringify([
+    state.epoch,
+    marker?.sessionId,
+    marker?.epoch,
+    marker?.publisher,
+    marker?.owner,
+    marker?.version,
+    authority?.version
+  ])
 }
 
 function stillPending(

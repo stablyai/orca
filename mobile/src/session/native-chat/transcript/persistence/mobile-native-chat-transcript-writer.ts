@@ -249,16 +249,25 @@ export function reduceStructuredChatState(
   if (reduced === base) {
     return previous
   }
-  // Rows restored from disk were never confirmed by this host: they never stand in for its list.
+  // Rows restored from disk were never confirmed by this host: they never stand in for its list,
+  // through any frame, until the host answers the marker it holds.
+  const fromDisk = savedAt !== undefined || diskRowStates.has(previous)
   const next =
-    savedAt !== undefined && live && currentRequestsRetained(reduced)
-      ? { ...reduced, currentRequests: [] }
-      : reduced
+    fromDisk && currentRequestsRetained(reduced) ? { ...reduced, currentRequests: [] } : reduced
   if (savedAt !== undefined && !live) {
     unconfirmedStates.set(next, savedAt)
   }
+  const answered =
+    next.requestAuthority !== undefined &&
+    next.requestAuthority.version === next.requestMarker?.version
+  if (fromDisk && !answered) {
+    diskRowStates.add(next)
+  }
   return next
 }
+
+/** States still showing rows a stored copy brought, which no answer from the host has replaced. */
+const diskRowStates = new WeakSet<StructuredAgentSessionState>()
 
 /** The copy a live structured state is stored as: its journal, saved now. */
 export function storedStructuredCopy(

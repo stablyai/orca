@@ -129,6 +129,7 @@ export function currentRequestsAfterEvent(
     const sameJournal =
       state.epoch !== null &&
       state.epoch === epoch &&
+      marker.epoch === epoch &&
       state.fence !== null &&
       event.fence !== undefined &&
       event.fence === state.fence
