@@ -229,7 +229,9 @@ export function spawnManagedProviderProcess(
     terminateProviderProcessTree(child, {
       site: options.site,
       platform,
-      supervised: spec.supervised
+      supervised: spec.supervised,
+      // An unsupervised child is the process itself, so its exit is the root's own.
+      ...(spec.supervised ? {} : { treeKillRoot: child })
     })
 
   const knownWriterClose = (tree?: ProviderProcessTree): ProviderProcessCloseResult | null => {

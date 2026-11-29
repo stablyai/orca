@@ -3,6 +3,7 @@ import type * as ChildProcessModule from 'node:child_process'
 import type * as CodexCommandModule from '../../../codex-cli/command'
 import type * as WorkerThreadChildProcessModule from '../../../worker-thread-child-process/worker-thread-child-process'
 import type { WorkerThreadChildRequest } from '../../../worker-thread-child-process/worker-thread-child-process-protocol'
+import { PassThrough } from 'node:stream'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -46,6 +47,8 @@ import {
 import { runWindowsTaskkill } from './spawned-command-tree-kill'
 import { CODEX_PROBE_SHUTDOWN_DRAIN_MS } from '../../../codex-cli/codex-probe-termination'
 import { fetchCodexRateLimits } from '../../../rate-limits/providers/codex/codex-fetcher'
+import { spawnManagedProviderProcess } from '../../../provider-process/managed-provider-process'
+import { stopCodexBackfillRecoveryProcess } from '../../../codex/history/index/codex-state-db-backfill-recovery-process'
 
 let requests: WorkerThreadChildRequest['type'][]
 let killers: WorkerThreadChildProcess[]
@@ -151,7 +154,7 @@ describe('a taskkill bound to a root on the process worker', () => {
   })
 })
 
-describe('a Codex rate-limit probe bound to its child', () => {
+describe('Windows teardowns bound to their child', () => {
   const hostPlatform = process.platform
   beforeEach(() => {
     Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
@@ -161,6 +164,20 @@ describe('a Codex rate-limit probe bound to its child', () => {
     vi.useRealTimers()
     Object.defineProperty(process, 'platform', { configurable: true, value: hostPlatform })
   })
+  const taskkillRequested = (): void => {
+    expect(nativeSpawn).not.toHaveBeenCalled()
+    const taskkill = workerSpawn.mock.calls.find(([spec]) => spec.args.includes('/t'))
+    expect(taskkill?.[0].withdrawWhenSet).toBeInstanceOf(Int32Array)
+  }
+  const nativeChild = () =>
+    Object.assign(liveRoot(), {
+      pid: 4242,
+      kill: () => true,
+      stdin: new PassThrough(),
+      stdout: new PassThrough(),
+      stderr: new PassThrough()
+    })
+
   it('queues the Codex rate-limit probe tree kill on the probe worker', async () => {
     readViaRpc.mockImplementation(async ({ terminate }: { terminate: () => Promise<void> }) => {
       void terminate()
@@ -181,5 +198,24 @@ describe('a Codex rate-limit probe bound to its child', () => {
       probe
     )
     expect(nativeSpawn).not.toHaveBeenCalled()
+  })
+
+  it('queues a Windows provider teardown on the worker, bound to its child', async () => {
+    const child = nativeChild()
+    const managed = spawnManagedProviderProcess(
+      { command: 'agent', args: [], cwd: tmpdir() },
+      { site: 'test', platform: 'win32', allowHost: false, spawnImpl: () => child as never }
+    )
+
+    void managed.terminateTree()
+    await vi.waitFor(taskkillRequested)
+  })
+
+  it('queues the Windows backfill recovery tree kill on the worker, bound to its child', async () => {
+    const child = nativeChild()
+
+    void stopCodexBackfillRecoveryProcess(child as never, false)
+    await vi.advanceTimersByTimeAsync(CODEX_PROBE_SHUTDOWN_DRAIN_MS)
+    await vi.waitFor(taskkillRequested)
   })
 })

@@ -9,6 +9,7 @@ import {
   type DescendantTreeVerdict
 } from '../pty/process-retirement/pty-descendant-exit-verification'
 import { terminateWindowsProcessTree } from '../pty/process-retirement/windows-process-tree-kill'
+import type { TaskkillRoot } from '../git/command-runner/process-capture/spawned-command-tree-kill'
 import { recordSelfInitiatedTreeKill } from '../crash-reporting/process-exits/self-initiated-tree-kill-log'
 import { hasErrorCode } from '../daemon/endpoint/identity/daemon-process-inspection'
 
@@ -33,7 +34,12 @@ export type ProviderProcessTeardownDeps = {
   captureDescendants?: (rootPid: number) => Promise<DescendantSnapshot | null>
   terminateDescendants?: (snapshot: DescendantSnapshot) => Promise<DescendantTreeVerdict>
   /** Resolves true only when taskkill reports the whole tree terminated. */
-  terminateWindowsTree?: (rootPid: number, deps?: { site?: string }) => Promise<boolean>
+  terminateWindowsTree?: (
+    rootPid: number,
+    deps?: { site?: string; root?: TaskkillRoot }
+  ) => Promise<boolean>
+  /** The Windows root's own process, reporting exit as it ends; given, its taskkill can leave main. */
+  treeKillRoot?: TaskkillRoot
   signalProcessGroup?: (pgid: number, signal: NodeJS.Signals) => void
   signalProcess?: (pid: number, signal: NodeJS.Signals) => void
 }
@@ -187,7 +193,7 @@ async function terminateOnce(
   }
   if ((deps.platform ?? process.platform) === 'win32') {
     const terminate = deps.terminateWindowsTree ?? terminateWindowsProcessTree
-    const treeTerminated = await terminate(rootPid, { site: deps.site })
+    const treeTerminated = await terminate(rootPid, { site: deps.site, root: deps.treeKillRoot })
     // Always stop the held root, even when taskkill fails.
     try {
       child.kill('SIGKILL')
