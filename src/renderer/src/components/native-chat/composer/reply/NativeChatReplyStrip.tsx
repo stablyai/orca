@@ -31,9 +31,10 @@ export function NativeChatReplyStrip({
 }): React.JSX.Element {
   const t = useTranslate()
   const target = useNativeChatReplyTarget(scopeKey)
-  const agentName = agent
-    ? formatAgentTypeLabel(agent)
-    : t('components.native-chat.reply.agentFallback', 'Agent')
+  // A quote rebuilt from sent text names the agent it was written for; the send keeps that name too.
+  const agentName =
+    target?.agentLabel ??
+    (agent ? formatAgentTypeLabel(agent) : t('components.native-chat.reply.agentFallback', 'Agent'))
   // Whole sentences per author, so each language words "your message" and a name its own way.
   const words = !target
     ? null
