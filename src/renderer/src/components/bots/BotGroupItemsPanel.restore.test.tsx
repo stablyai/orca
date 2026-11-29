@@ -23,10 +23,11 @@ type Read = {
 const store = vi.hoisted(() => {
   const reads = new Map<string, Read>()
   const listeners = new Set<() => void>()
+  const bots: unknown[] = []
   let version = 0
   return {
     reads,
-    bots: [] as unknown[],
+    bots,
     subscribe: (listener: () => void) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
