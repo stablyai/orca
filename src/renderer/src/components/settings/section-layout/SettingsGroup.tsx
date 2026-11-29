@@ -257,9 +257,10 @@ function CappedSettingsRows({
       {scrollerFocusable ? (
         // Why: the scroller's own ring would run to the card edges; this one stays put with 6px
         // clear of the row column, ends at the scrollbar gutter and is inset so nothing clips it.
+        // An outline, not a box-shadow ring, so forced-colors mode still draws it.
         <span
           aria-hidden
-          className="pointer-events-none absolute inset-y-1 start-3 end-3 rounded-md peer-focus-visible:ring-2 peer-focus-visible:ring-inset peer-focus-visible:ring-ring"
+          className="pointer-events-none absolute inset-y-1 start-3 end-3 rounded-md peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-ring"
         />
       ) : null}
     </div>
