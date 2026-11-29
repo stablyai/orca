@@ -31,8 +31,12 @@ function gateFor(page: GatedPage): Gate | null {
 }
 
 function settleWithin(pending: Promise<unknown>, ms: number): Promise<void> {
+  const started = Date.now()
   return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms)
+    const timer = setTimeout(() => {
+      console.error(`[DIAG gate timeout] ${Date.now()} after ${Date.now() - started}ms limit ${ms}`)
+      resolve()
+    }, ms)
     void pending.then(
       () => {
         clearTimeout(timer)
