@@ -59,6 +59,7 @@ export const PLUGIN_APP_THEME_TOKENS = [
   '--worktree-sidebar-accent',
   '--worktree-sidebar-accent-foreground',
   '--worktree-sidebar-border',
+  '--worktree-sidebar-section-divider',
   '--worktree-sidebar-ring',
   '--worktree-sidebar-active',
   '--worktree-sidebar-active-border',
@@ -77,6 +78,7 @@ export const PLUGIN_APP_THEME_TOKENS = [
   '--chat-muted-foreground',
   '--chat-inline-code',
   '--chat-inline-code-foreground',
+  '--chat-inline-code-border',
   '--chat-code-block',
   '--chat-selection',
   '--chat-selection-foreground',
@@ -195,16 +197,41 @@ function isThemeColorValue(value: string): boolean {
   )
 }
 
-const themeFields = {
-  base: z.enum(['light', 'dark']),
-  tokens: z.record(
-    z.string().refine((token) => THEME_TOKEN_SET.has(token), 'is not a public theme token'),
-    z.string().refine(isThemeColorValue, 'must be a color value')
+// Why: `transparent` is how a theme removes this border; other tokens must paint a color.
+const TRANSPARENT_TOKENS = new Set(['--chat-inline-code-border'])
+
+function isAllowedThemeTokenValue(token: string, value: string): boolean {
+  return (
+    (TRANSPARENT_TOKENS.has(token) && value.trim().toLowerCase() === 'transparent') ||
+    isThemeColorValue(value)
   )
 }
 
+const themeBaseSchema = z.enum(['light', 'dark'])
+
 const UNPAINTABLE_COLOR =
   'must be a fixed color: system colors, currentColor and light-dark() change with the color scheme'
+
+function pluginThemeTokensSchema(strictness: PluginArtifactStrictness) {
+  const record = z
+    .record(
+      z.string().refine((token) => THEME_TOKEN_SET.has(token), 'is not a public theme token'),
+      z.string()
+    )
+    .superRefine((tokens, ctx) => {
+      for (const [token, value] of Object.entries(tokens)) {
+        if (!isAllowedThemeTokenValue(token, value)) {
+          ctx.addIssue({ code: 'custom', path: [token], message: 'must be a color value' })
+        } else if (strictness === 'strict' && !isPaintableThemeColorValue(value)) {
+          // Why strict only: installed themes keep loading and the renderer drops such a token.
+          ctx.addIssue({ code: 'custom', path: [token], message: UNPAINTABLE_COLOR })
+        }
+      }
+    })
+  return strictness === 'strict'
+    ? record
+    : z.preprocess(pickKnownArtifactKeys(THEME_TOKEN_SET), record)
+}
 
 const hasRequiredTokens = (theme: { tokens: Record<string, string> }): boolean =>
   PLUGIN_APP_THEME_REQUIRED_TOKENS.every((token) => theme.tokens[token])
@@ -224,15 +251,8 @@ export function pickKnownArtifactKeys(known: ReadonlySet<string>) {
 function pluginAppThemeArtifactSchema(strictness: PluginArtifactStrictness) {
   const fields = {
     schemaVersion: z.literal(1).optional(),
-    base: themeFields.base,
-    tokens:
-      strictness === 'strict'
-        ? // Why strict only: installed themes keep loading and the renderer drops such a token.
-          z.record(
-            themeFields.tokens.keyType,
-            themeFields.tokens.valueType.refine(isPaintableThemeColorValue, UNPAINTABLE_COLOR)
-          )
-        : z.preprocess(pickKnownArtifactKeys(THEME_TOKEN_SET), themeFields.tokens),
+    base: themeBaseSchema,
+    tokens: pluginThemeTokensSchema(strictness),
     tokenColors: (strictness === 'strict'
       ? pluginThemeTokenColorsSchema
       : z.unknown().transform(tolerantPluginThemeTokenColors)
@@ -260,7 +280,7 @@ const registrationTokenValueSchema = lazyZodSchema(() =>
 const pluginThemeRegistrationSchema = lazyZodSchema(() =>
   z
     .object({
-      base: themeFields.base,
+      base: themeBaseSchema,
       tokens: z.record(
         z.string().refine((token) => THEME_TOKEN_SET.has(token)),
         registrationTokenValueSchema
