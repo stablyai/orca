@@ -45,3 +45,7 @@ export function listRegisteredPtys(): PtyRegistration[] {
 export function registeredPtyCount(): number {
   return registry.size
 }
+
+export function countPtysWithoutPid(): number {
+  return registry.size - registeredWithPid
+}

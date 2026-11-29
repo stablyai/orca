@@ -107,6 +107,7 @@ it('reports the measured app and terminal when another registered terminal has n
 
   const snapshot = await collectMemorySnapshot(store)
   expect(snapshot.app.memory).toBe(12_582_912)
+  expect(snapshot.unattributedTerminalCount).toBe(1)
   expect(
     snapshot.worktrees.flatMap(({ sessions }) =>
       sessions.map(({ sessionId, memory }) => ({ sessionId, memory }))
@@ -279,14 +280,21 @@ it('keeps a measured resident zero and rejects an app reading with no resident s
   await expect(collectMemorySnapshot(store)).rejects.toThrow('memory_snapshot_incomplete')
 })
 
-it('propagates a failed sweep and resumes with the next complete sample', async () => {
+it('withdraws the Resources reading on failure and resumes with the next complete sample', async () => {
   const { collectMemorySnapshot } = await import('./collector')
+  const { collectResourceMemorySnapshot } = await import('./resource-memory-snapshot')
+  const previous = await collectResourceMemorySnapshot(store)
+  expect(previous?.totalMemory).toBe(12_582_912)
+
   readAppMetrics = () => {
     throw new Error('metrics unavailable')
   }
+  await expect(collectResourceMemorySnapshot(store)).resolves.toBeNull()
   await expect(collectMemorySnapshot(store)).rejects.toThrow('metrics unavailable')
+
   readAppMetrics = () => appMetrics
-  expect((await collectMemorySnapshot(store)).app.history).toEqual([12_582_912])
+  const recovered = await collectResourceMemorySnapshot(store)
+  expect(recovered?.app.history).toEqual([12_582_912, 12_582_912])
 })
 
 it('keeps the earlier crash sample when a process in the tree has unknown RSS', async () => {

@@ -11,7 +11,7 @@ import type {
   WorktreeMemory
 } from '../../shared/diagnostics/process-stats-types'
 import { ORPHAN_WORKTREE_ID } from '../../shared/terminal/pty/orphan-worktree-id'
-import { hasRegisteredPtyWithPid, listRegisteredPtys } from './pty-registry'
+import { countPtysWithoutPid, hasRegisteredPtyWithPid, listRegisteredPtys } from './pty-registry'
 import { collectHostMemory } from './host-memory'
 import { resolveAccountedDaemonPid } from './local-daemon-pid'
 import { accountAppProcesses } from './app-process-memory'
@@ -53,7 +53,6 @@ export type { MemorySnapshotStore } from './memory-snapshot-buckets'
 export { collectSubtree, parsePsOutput } from './process-index'
 
 let inflight: Promise<MemorySnapshot> | null = null
-const emptyHistory = (): number[] => []
 
 export async function collectMemorySnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> {
   // Runtime callers share one process-wide store, so coalesced sweeps use the same data source.
@@ -270,7 +269,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   )
 
   // Only publish history that uses the snapshot's current memory metric.
-  const terminalHistoryOf = recordHistory ? readMemoryHistory : emptyHistory
+  const terminalHistoryOf = recordHistory ? readMemoryHistory : () => []
   const historyOf =
     recordHistory && (hasChats || hasChatSeries()) ? readWorkspaceHistory : terminalHistoryOf
   const worktrees: WorktreeMemory[] = bucketList.map(({ privateMemory, ...b }) => ({
@@ -292,6 +291,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   const snapshot: MemorySnapshot = {
     app: { ...appBuckets, history: recordHistory ? readAppMemoryHistory() : [] },
     worktrees,
+    unattributedTerminalCount: countPtysWithoutPid(),
     ...(asPaired ? {} : { agentProcesses }),
     host,
     processMemoryMetric: memoryMetric,
