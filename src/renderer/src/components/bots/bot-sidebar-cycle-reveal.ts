@@ -13,6 +13,11 @@ const SEEK_DEADLINE_MS = 500
 // One scroll at a time: a newer step supersedes the previous row's pending seek.
 let scrollRequest = 0
 
+/** Supersede any pending Bots row scroll retries, e.g. when a newer cycle step lands in Projects. */
+export function cancelBotSidebarCycleRowScroll(): void {
+  scrollRequest += 1
+}
+
 function escapeAttribute(value: string): string {
   return typeof CSS !== 'undefined' && CSS.escape
     ? CSS.escape(value)

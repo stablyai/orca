@@ -17,7 +17,10 @@ import type {
 import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { getActiveSidebarWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { readBotSidebarCycleRows } from '@/components/bots/bot-sidebar-cycle-entries'
-import { scrollBotSidebarCycleRowIntoView } from '@/components/bots/bot-sidebar-cycle-reveal'
+import {
+  cancelBotSidebarCycleRowScroll,
+  scrollBotSidebarCycleRowIntoView
+} from '@/components/bots/bot-sidebar-cycle-reveal'
 import { readSidebarRevealTarget } from '../../sidebar-reveal-target-state'
 import type {
   LastActiveCycleWorkspace,
@@ -72,11 +75,14 @@ function sameCycleHost(a: ExecutionHostId | null, b: ExecutionHostId | null): bo
 export function recordCycledRowSection(
   row: Pick<RenderedWorkspaceRow, 'worktree' | 'repo' | 'section'>
 ): void {
+  const section: SidebarCycleSection = row.section === 'bots' ? 'bots' : 'projects'
+  const executionHostId = getWorktreeExecutionHostId(row.worktree, row.repo)
   cycledRowSection = {
     worktreeId: row.worktree.id,
-    executionHostId: getWorktreeExecutionHostId(row.worktree, row.repo),
-    section: row.section === 'bots' ? 'bots' : 'projects'
+    executionHostId,
+    section
   }
+  recordLastActiveSectionWorkspace(section, { worktreeId: row.worktree.id, executionHostId })
 }
 
 /** Forget the recorded section, e.g. when a pointer input picks a row in Projects. */
@@ -255,6 +261,7 @@ export function activateAndRevealCycledRow(row: RenderedWorkspaceRow): void {
     scrollBotSidebarCycleRowIntoView(row)
     return
   }
+  cancelBotSidebarCycleRowScroll()
   useAppStore.getState().revealWorktreeInSidebar(row.worktree.id, {
     behavior: 'auto',
     executionHostId,
@@ -271,6 +278,7 @@ export function revealCycledRowPreview(
     scrollBotSidebarCycleRowIntoView(row)
     return
   }
+  cancelBotSidebarCycleRowScroll()
   useAppStore.getState().revealWorktreeInSidebar(row.worktree.id, {
     behavior: 'auto',
     executionHostId,

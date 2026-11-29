@@ -106,8 +106,8 @@ export function useWorktreeListKeyboardNavigation(args: {
     ) => {
       const { worktreeNavHistory, worktreeNavHistoryIndex } = useAppStore.getState()
       const preview = readActivePreviewRow()
-      // BotGroup opens wait for folder fetch, so chain non-repeated presses until activation settles.
-      const pendingBotGroup = !selectInList && !isRepeat ? readPendingBotGroupCycleRow() : null
+      // BotGroup opens wait for folder fetch, so chain presses (including the first repeat) until activation settles.
+      const pendingBotGroup = !selectInList ? readPendingBotGroupCycleRow() : null
       const anchorRow = preview ?? pendingBotGroup
       const focused = selectInList ? focusedWorktree : null
       const globalOptions = selectInList ? null : readGlobalSidebarCycleOptions()
