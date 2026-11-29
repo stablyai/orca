@@ -31,7 +31,7 @@ type UseFileExplorerPasteParams = {
 type UseFileExplorerPasteResult = {
   /** Paste the clipboard contents into an explicit directory (row menu targets). */
   pasteInto: (destinationDir: string) => Promise<void>
-  /** Paste into the directory resolved from the current selection (shortcut and background menu). */
+  /** Paste into the directory resolved from the current selection (shortcut only; the background menu targets the displayed root). */
   pasteFromClipboard: () => void
   /** False on the web client, where no OS clipboard file access exists. */
   canPasteUI: boolean
@@ -56,7 +56,6 @@ type PasteUndoContext = {
   worktreePath: string
   destinationDir: string
   guard: FileExplorerOperationGuard
-  sourcePaths: string[]
   refreshDir: (dirPath: string) => Promise<void>
   isRemote: boolean
   isWindows: boolean
@@ -68,12 +67,15 @@ type PasteUndoContext = {
  * Register the paste undo/redo op: undo removes the imported entries through the
  * explorer delete semantics, redo re-imports while the sources still exist.
  * Redo re-runs deconflict, so the deletable set tracks the latest import, not the first.
+ * The replay set only holds sources the undo actually deleted, so cancelled deletions
+ * and never-imported sources never come back as duplicates.
  */
 function registerPasteUndoOp(results: ImportItemResult[], context: PasteUndoContext): void {
   let currentImported = results.filter((r): r is ImportedPasteItem => r.status === 'imported')
   if (currentImported.length === 0) {
     return
   }
+  let redoableSources = currentImported.map((r) => r.sourcePath)
   const buildFileContext = () => {
     const route = context.guard.assertCurrent()
     return {
@@ -88,9 +90,10 @@ function registerPasteUndoOp(results: ImportItemResult[], context: PasteUndoCont
   }
   commitFileExplorerOp({
     undo: async () => {
+      const removedSources: string[] = []
       for (const item of currentImported) {
-        // Null only when the user cancelled the permanent fallback; the remaining items still undo.
-        await deleteWithPermanentFallback({
+        // Null means the user cancelled the permanent fallback: the item stays on disk and out of the replay set.
+        const deleted = await deleteWithPermanentFallback({
           name: basename(item.destPath),
           isRemote: context.isRemote,
           isWindows: context.isWindows,
@@ -104,7 +107,11 @@ function registerPasteUndoOp(results: ImportItemResult[], context: PasteUndoCont
             ),
           beforePermanentDelete: () => context.guard.assertCurrent()
         })
+        if (deleted !== null) {
+          removedSources.push(item.sourcePath)
+        }
       }
+      redoableSources = removedSources
       await context.refreshDir(context.destinationDir)
     },
     redo: async () => {
@@ -114,7 +121,7 @@ function registerPasteUndoOp(results: ImportItemResult[], context: PasteUndoCont
         worktreePath: context.worktreePath,
         destinationDir: context.destinationDir,
         guard: context.guard,
-        sourcePaths: context.sourcePaths,
+        sourcePaths: redoableSources,
         refreshDir: context.refreshDir,
         // History replay must not yank the user's current selection.
         setSelectedPath: () => {},
@@ -122,6 +129,7 @@ function registerPasteUndoOp(results: ImportItemResult[], context: PasteUndoCont
         t: context.t
       })
       currentImported = redoResults.filter((r): r is ImportedPasteItem => r.status === 'imported')
+      redoableSources = currentImported.map((r) => r.sourcePath)
     }
   })
 }
@@ -196,7 +204,6 @@ export function useFileExplorerPaste({
           worktreePath,
           destinationDir,
           guard,
-          sourcePaths,
           refreshDir,
           isRemote,
           isWindows,
