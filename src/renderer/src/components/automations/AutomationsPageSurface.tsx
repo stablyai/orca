@@ -266,8 +266,9 @@ export function AutomationsPageSurface({
         />
       )
     }
-    // While hosts are unchecked, a refresh keeps the list so that line, an open Remove confirmation and their focus survive.
-    const loadingList = isLoading && !hasListItems && !list.externalManagersUnchecked
+    // Skeleton for the first load only: a later refresh keeps the list, so the unchecked-host line, an open Remove
+    // confirmation and their focus are never swapped out mid-refresh.
+    const loadingList = isLoading && !hasListItems && local.automationHostTargetKey === null
     if (
       pageView === 'run' ||
       (isDetailOpen &&

@@ -19846,7 +19846,7 @@
           "retryUncheckedHosts": "Yeniden dene",
           "uncheckedHostActions": "Sunucu işlemleri",
           "removeNamedUncheckedHost": "{{host}} kaldır…",
-          "removeUncheckedHost": "Host'u kaldır…"
+          "removeUncheckedHost": "Sunucuyu kaldır…"
         },
         "enablement": {
           "paused": "Duraklatıldı"

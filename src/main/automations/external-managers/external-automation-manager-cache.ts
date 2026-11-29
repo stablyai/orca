@@ -39,9 +39,8 @@ export class ExternalAutomationManagerCache {
   private readonly entries = new Map<string, ExternalAutomationManagerCacheEntry>()
   /** Bumped per invalidation so reads that began earlier cannot repopulate the owner. */
   private readonly ownerGenerations = new Map<string, number>()
-  /** When each stored entry's load began, so a slower older probe cannot replace a newer answer. */
-  private readonly loadStarts = new WeakMap<ExternalAutomationManagerCacheEntry, number>()
-  private loadSequence = 0
+  /** Bumped per explicit refresh so a probe begun before it can neither answer later reads nor repopulate the entry. */
+  private readonly refreshEpochs = new Map<string, number>()
   private readonly ttlMs: number
   private readonly now: () => number
 
@@ -76,47 +75,54 @@ export class ExternalAutomationManagerCache {
     return this.ownerGenerations.get(ownerKey) ?? 0
   }
 
+  private refreshEpoch(cacheKey: string): number {
+    return this.refreshEpochs.get(cacheKey) ?? 0
+  }
+
   /** Cancellation propagates without replacing the previous cache entry. */
   async resolve(
     key: ExternalAutomationManagerCacheKey,
-    load: (ownerGeneration: number) => Promise<ExternalAutomationManager | null>,
+    /** Probes sharing an owner generation and refresh epoch may share one run; key them by both. */
+    load: (
+      ownerGeneration: number,
+      refreshEpoch: number
+    ) => Promise<ExternalAutomationManager | null>,
     options?: { refresh?: boolean }
   ): Promise<ExternalAutomationManagerCacheEntry> {
-    if (!options?.refresh) {
+    const cacheKey = externalAutomationManagerCacheKey(key)
+    if (options?.refresh) {
+      // Later plain reads then miss the cache and join this refresh's probe instead of an older one.
+      this.refreshEpochs.set(cacheKey, this.refreshEpoch(cacheKey) + 1)
+      this.entries.delete(cacheKey)
+    } else {
       const cached = this.read(key)
       if (cached) {
         return cached
       }
     }
     const generation = this.ownerGeneration(key.ownerKey)
-    const loadStart = ++this.loadSequence
+    const epoch = this.refreshEpoch(cacheKey)
     let entry: ExternalAutomationManagerCacheEntry
     try {
-      entry = { manager: await load(generation), error: null, updatedAt: this.now() }
+      entry = { manager: await load(generation, epoch), error: null, updatedAt: this.now() }
     } catch (error) {
       if (isExternalAutomationProbeCancelled(error)) {
         throw error
       }
       entry = { manager: null, error: describeExternalManagerFailure(error), updatedAt: this.now() }
     }
-    return generation === this.ownerGeneration(key.ownerKey)
-      ? this.store(key, entry, loadStart)
+    return generation === this.ownerGeneration(key.ownerKey) &&
+      epoch === this.refreshEpoch(cacheKey)
+      ? this.store(key, entry)
       : entry
   }
 
   private store(
     key: ExternalAutomationManagerCacheKey,
-    entry: ExternalAutomationManagerCacheEntry,
-    loadStart: number
+    entry: ExternalAutomationManagerCacheEntry
   ): ExternalAutomationManagerCacheEntry {
     this.pruneExpired()
     const cacheKey = externalAutomationManagerCacheKey(key)
-    const current = this.entries.get(cacheKey)
-    if (current && (this.loadStarts.get(current) ?? 0) > loadStart) {
-      // This caller still gets its own answer; the cache keeps the newer one.
-      return entry
-    }
-    this.loadStarts.set(entry, loadStart)
     this.entries.delete(cacheKey)
     this.entries.set(cacheKey, entry)
     while (this.entries.size > MAX_EXTERNAL_AUTOMATION_MANAGER_CACHE_ENTRIES) {

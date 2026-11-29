@@ -56,7 +56,7 @@ describe('scoped external automations', () => {
     expect((await automations.listManager(request)).manager?.label).toBe('after action')
   })
 
-  it('gives a refresh its own probe and keeps its answer over an older probe that ends later', async () => {
+  it('lets reads after a refresh join the refresh probe, never an older one that ends later', async () => {
     let releaseOlderProbe!: (value: ExternalAutomationManager) => void
     vi.mocked(listLocalManager)
       .mockImplementationOnce(() => new Promise((resolve) => (releaseOlderProbe = resolve)))
@@ -69,10 +69,33 @@ describe('scoped external automations', () => {
 
     const olderRead = automations.listManager(request)
     const retry = automations.listManager({ ...request, refresh: true })
+    const readDuringRetry = automations.listManager(request)
     expect((await retry).manager?.label).toBe('after retry')
+    expect((await readDuringRetry).manager?.label).toBe('after retry')
     releaseOlderProbe(manager('before retry'))
     await olderRead
 
     expect((await automations.listManager(request)).manager?.label).toBe('after retry')
+    expect(listLocalManager).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the newest refresh when an earlier overlapping refresh ends later', async () => {
+    let releaseFirstRefresh!: (value: ExternalAutomationManager) => void
+    vi.mocked(listLocalManager)
+      .mockImplementationOnce(() => new Promise((resolve) => (releaseFirstRefresh = resolve)))
+      .mockResolvedValue(manager('second refresh'))
+    const automations = createScopedExternalAutomations({
+      registry: { getSshTargets: () => [] },
+      scheduler: new ExternalAutomationProbeScheduler(),
+      cache: new ExternalAutomationManagerCache()
+    })
+
+    const firstRefresh = automations.listManager({ ...request, refresh: true })
+    const secondRefresh = automations.listManager({ ...request, refresh: true })
+    expect((await secondRefresh).manager?.label).toBe('second refresh')
+    releaseFirstRefresh(manager('first refresh'))
+    await firstRefresh
+
+    expect((await automations.listManager(request)).manager?.label).toBe('second refresh')
   })
 })

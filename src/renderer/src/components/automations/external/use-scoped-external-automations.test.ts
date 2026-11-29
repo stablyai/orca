@@ -59,27 +59,4 @@ describe('useScopedExternalAutomations retry', () => {
     await act(() => result.current.reload({ refreshScopeKeys: [scopeKey] }))
     expect(result.current.failures).toHaveLength(0)
   })
-
-  it('keeps a plain reload that overtakes a running retry from reading the stale failure', async () => {
-    const { result } = renderHook(() => useScopedExternalAutomations({ scopeEntries: entries }))
-    await act(() => result.current.reload())
-    expect(result.current.failures).toHaveLength(1)
-
-    const releases: (() => void)[] = []
-    probe = () =>
-      new Promise<Entry>((resolve) => {
-        releases.push(() => resolve({ manager: null, error: null, updatedAt: 2 }))
-      })
-    let retry!: Promise<void>
-    let overtaking!: Promise<void>
-    act(() => {
-      retry = result.current.reload({ refreshScopeKeys: [scopeKey] })
-      overtaking = result.current.reload()
-    })
-    await act(async () => {
-      releases.forEach((release) => release())
-      await Promise.all([retry, overtaking])
-    })
-    expect(result.current.failures).toHaveLength(0)
-  })
 })

@@ -20390,7 +20390,7 @@
           "retryUncheckedHosts": "Повторить",
           "uncheckedHostActions": "Действия с сервером",
           "removeNamedUncheckedHost": "Удалить {{host}}…",
-          "removeUncheckedHost": "Удалить компьютер…"
+          "removeUncheckedHost": "Удалить сервер…"
         },
         "enablement": {
           "paused": "Приостановлено"

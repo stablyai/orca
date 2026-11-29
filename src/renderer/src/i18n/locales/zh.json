@@ -18964,7 +18964,7 @@
           "retryUncheckedHosts": "重试",
           "uncheckedHostActions": "主机操作",
           "removeNamedUncheckedHost": "删除 {{host}}…",
-          "removeUncheckedHost": "删除主机..."
+          "removeUncheckedHost": "删除主机…"
         },
         "enablement": {
           "paused": "已暂停"
