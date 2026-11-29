@@ -52,6 +52,8 @@ const pickKey = (pick: ImportPick): string => `${pick.source.app}:${pick.bot.age
 export function MobileBotImportSheet(props: {
   visible: boolean
   hostLabel: string
+  /** The update notice for a computer too old to list other apps' bots. */
+  updateNotice: ReactNode
   /** The route to the bot's computer, for its folders; null once it can't be reached. */
   client: RpcClient | null
   read: BotImportSourcesRead
@@ -337,11 +339,7 @@ export function MobileBotImportSheet(props: {
           </SettingsSection>
         )}
         {again ? null : props.pickerNote}
-        {read.status === 'failed' ? (
-          <SettingsNote error>
-            {t('bots.list.updateOrcaOn', 'Update Orca on {{host}}', { host: props.hostLabel })}
-          </SettingsNote>
-        ) : null}
+        {read.status === 'failed' ? props.updateNotice : null}
         {props.error ? <SettingsNote error>{props.error}</SettingsNote> : null}
         {again ? null : (
           <SettingsNote>{t('bots.import.keysStay', 'Keys and logins stay behind')}</SettingsNote>
