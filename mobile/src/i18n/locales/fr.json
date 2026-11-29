@@ -8390,7 +8390,11 @@
       "offline": "Hors ligne",
       "offEnd": "Les bots sont désactivés sur {{host}}.",
       "readFailed": "Impossible de charger les bots de {{host}}.",
-      "updateToSee": "Mettez à jour Orca sur {{host}} pour voir ses bots."
+      "updateToSee": "Mettez à jour Orca sur {{host}} pour voir ses bots.",
+      "showMore": "Afficher {{count}} de plus",
+      "showMoreBots_one": "Afficher {{count}} bot de plus",
+      "showMoreBots_many": "Afficher {{count}} bots de plus",
+      "showMoreBots_other": "Afficher {{count}} bots de plus"
     },
     "search": {
       "pausedMatches_many": "{{count}} bots en pause correspondants",

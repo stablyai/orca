@@ -6106,7 +6106,10 @@
       "offline": "Çevrimdışı",
       "offEnd": "{{host}} üzerinde botlar kapalı.",
       "readFailed": "{{host}} üzerindeki botlar yüklenemedi.",
-      "updateToSee": "Botlarını görmek için {{host}} üzerinde Orca’yı güncelleyin."
+      "updateToSee": "Botlarını görmek için {{host}} üzerinde Orca’yı güncelleyin.",
+      "showMore": "{{count}} tane daha göster",
+      "showMoreBots_one": "{{count}} bot daha göster",
+      "showMoreBots_other": "{{count}} bot daha göster"
     },
     "chat": {
       "nothingToReport": "Bildirilecek bir şey yok",

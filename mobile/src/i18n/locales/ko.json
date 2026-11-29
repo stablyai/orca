@@ -6175,7 +6175,9 @@
       "offline": "오프라인",
       "offEnd": "{{host}}에서 봇이 꺼져 있습니다.",
       "readFailed": "{{host}}의 봇을 불러오지 못했습니다.",
-      "updateToSee": "봇을 보려면 {{host}}의 Orca를 업데이트하세요."
+      "updateToSee": "봇을 보려면 {{host}}의 Orca를 업데이트하세요.",
+      "showMore": "{{count}}개 더 보기",
+      "showMoreBots_other": "봇 {{count}}개 더 보기"
     },
     "chat": {
       "nothingToReport": "보고할 내용 없음",

@@ -6468,7 +6468,9 @@
       "offline": "離線",
       "offEnd": "{{host}} 已關閉機器人功能。",
       "readFailed": "無法載入 {{host}} 上的機器人。",
-      "updateToSee": "請更新 {{host}} 上的 Orca，以檢視其機器人。"
+      "updateToSee": "請更新 {{host}} 上的 Orca，以檢視其機器人。",
+      "showMore": "再顯示 {{count}} 個",
+      "showMoreBots_other": "再顯示 {{count}} 個機器人"
     },
     "items": {
       "chat": {

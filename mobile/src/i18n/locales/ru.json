@@ -8322,7 +8322,12 @@
       "offline": "Не в сети",
       "offEnd": "Боты выключены на {{host}}.",
       "readFailed": "Не удалось загрузить ботов на {{host}}.",
-      "updateToSee": "Обновите Orca на {{host}}, чтобы увидеть его ботов."
+      "updateToSee": "Обновите Orca на {{host}}, чтобы увидеть его ботов.",
+      "showMore": "Показать ещё {{count}}",
+      "showMoreBots_one": "Показать ещё {{count}} бота",
+      "showMoreBots_few": "Показать ещё {{count}} бота",
+      "showMoreBots_many": "Показать ещё {{count}} ботов",
+      "showMoreBots_other": "Показать ещё {{count}} бота"
     },
     "chat": {
       "nothingToReport": "Сообщать нечего",
