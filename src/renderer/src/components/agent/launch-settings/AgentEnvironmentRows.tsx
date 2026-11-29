@@ -58,7 +58,7 @@ export function AgentEnvironmentRows({
     ) {
       error = t(
         'auto.components.settings.AgentsPane.3f1bdf3cb4',
-        'Environment text is too large to parse safely.'
+        'Environment variables are too large to save safely.'
       )
     }
   }
@@ -75,7 +75,7 @@ export function AgentEnvironmentRows({
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs text-muted-foreground">
-          {t('auto.components.settings.AgentsPane.8fbe1f37c1', 'Environment')}
+          {t('auto.components.settings.AgentsPane.8fbe1f37c1', 'Environment variables')}
         </span>
         <Button
           type="button"
