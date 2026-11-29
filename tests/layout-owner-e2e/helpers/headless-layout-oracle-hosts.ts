@@ -100,12 +100,13 @@ async function startOrcadHost(
       program: node,
       args: [
         path.join(ORCAD_SLOT, 'orcad.js'),
-        '--bind',
-        '127.0.0.1',
+        // A mobile offer needs every interface; the offer still names loopback for this machine's client.
+        ...(mobilePairing
+          ? ['--mobile-pairing', '--pairing-address', '127.0.0.1']
+          : ['--bind', '127.0.0.1']),
         '--port',
         String(port),
-        '--json',
-        ...(mobilePairing ? ['--mobile-pairing'] : [])
+        '--json'
       ],
       env,
       timeoutMs: 120_000,
