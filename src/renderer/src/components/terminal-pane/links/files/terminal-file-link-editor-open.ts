@@ -104,7 +104,10 @@ export function openLinkedFile(
     // Reuses the file's open preview tab, placed by the captured intent like an editor open.
     return useAppStore
       .getState()
-      .openMarkdownPreview({ ...file, language: 'markdown' }, { linkIntent: intent })
+      .openMarkdownPreview(
+        { ...file, language: 'markdown' },
+        { linkIntent: intent, forceContentReload: true }
+      )
   }
   return openLinkedFileInEditor(file, intent, position, isCurrentRequest) !== null
 }

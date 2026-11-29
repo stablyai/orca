@@ -5,6 +5,7 @@ import { createUntitledMarkdownFileWithTemplateSelection } from '@/lib/editor/fi
 import { createUntitledFileInActiveWorkspace } from '../opening/untitled-file-creation'
 import type { OpenFile } from '../types/open-file'
 import { resolveEditorFileIdForOwner } from '../file-ids/editor-file-ids'
+import { shouldRequestExistingFileContentReload } from '../file-ids/editor-file-ids'
 import {
   buildEditorActiveResult,
   resolveEditorLinkOpenPlacement
@@ -145,11 +146,15 @@ export function createMarkdownPreviewActions(
         const activeResult = buildEditorActiveResult(s, placementWorkspaceId, id)
 
         if (existing) {
-          // Why: a fresh grant means the file was re-resolved; cached bytes may predate it.
+          // Why: a fresh grant or an explicit open means cached bytes may be stale (unsaved source edits still win).
           const grantChanged =
             terminalArtifactGrantId !== undefined &&
             existing.terminalArtifactGrantId !== terminalArtifactGrantId
+          const reload =
+            grantChanged ||
+            shouldRequestExistingFileContentReload(existing, 'markdown-preview', options)
           const needsUpdate =
+            reload ||
             existing.operationProvenance !== operationProvenance ||
             existing.relativePath !== file.relativePath ||
             existing.filePath !== file.filePath ||
@@ -175,7 +180,7 @@ export function createMarkdownPreviewActions(
                         externalSshTargetId,
                         terminalArtifactGrantId,
                         readOnly,
-                        ...(grantChanged
+                        ...(reload
                           ? { fileContentReloadNonce: (openFile.fileContentReloadNonce ?? 0) + 1 }
                           : {}),
                         markdownPreviewSourceFileId: sourceFileId,
