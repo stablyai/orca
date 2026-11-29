@@ -225,7 +225,11 @@ function NativeChatDeliveryLine({
   return (
     <div className="flex max-w-[85%] flex-wrap items-center gap-2 text-2xs text-destructive/80">
       <span className="min-w-0 break-words">{notice.text}</span>
-      <NativeChatSetupButton failureKind={notice.failureKind} rowId={rowId} />
+      <NativeChatSetupButton
+        failureKind={notice.failureKind}
+        fingerprint={notice.fingerprint}
+        rowId={rowId}
+      />
       {notice.onSend ? (
         <Button type="button" variant="ghost" size="xs" onClick={notice.onSend}>
           {t('components.native-chat.queuedMessages.send', 'Send')}

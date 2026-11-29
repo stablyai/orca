@@ -1,3 +1,4 @@
+import { agentCommandFingerprint } from './agent-command-fingerprint'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { delimiter, isAbsolute, posix, resolve as resolvePath, win32 } from 'node:path'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -19,6 +20,7 @@ import {
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import {
   AgentSessionPreSpawnError,
+  withCommandFingerprint,
   isAgentSessionPreSpawnError
 } from '../agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
@@ -82,6 +84,8 @@ export type StructuredAgentCommand = {
   prefixArgs: string[]
   /** The name of the program the user's Command runs, never its arguments; absent for the stock CLI. */
   configuredProgram?: string
+  /** This host's fingerprint of the user's Command, for a failed start's reset to compare. */
+  commandFingerprint?: string
 }
 
 /** Read live settings on every lookup; invalid explicit commands must refuse instead of launching stock CLI. */
@@ -113,9 +117,11 @@ export function resolveStructuredAgentCommand(
   const platform = options.platform ?? process.platform
   const invocation = resolveOverride(agent, settings, options)
   if (!invocation || !isSpawnableCommand(platform, invocation.command)) {
-    const refusal = new AgentSessionPreSpawnError(
-      `the ${agent} Command setting is not a runnable program`,
-      { reason: 'agentCommandNotRunnable' }
+    const refusal = withCommandFingerprint(
+      new AgentSessionPreSpawnError(`the ${agent} Command setting is not a runnable program`, {
+        reason: 'agentCommandNotRunnable'
+      }),
+      agentCommandFingerprint(configured)
     )
     // Shell syntax keeps the general sentence, which says how to fix it; only a name not found is named.
     const plan = invocation ? null : structuredAgentCommandPlan(configured, platform)
@@ -127,9 +133,11 @@ export function resolveStructuredAgentCommand(
       : refusal
   }
   const { program, ...resolved } = invocation
+  const commandFingerprint = agentCommandFingerprint(configured)
   return {
     ...resolved,
-    configuredProgram: (platform === 'win32' ? win32 : posix).basename(program)
+    configuredProgram: (platform === 'win32' ? win32 : posix).basename(program),
+    ...(commandFingerprint ? { commandFingerprint } : {})
   }
 }
 

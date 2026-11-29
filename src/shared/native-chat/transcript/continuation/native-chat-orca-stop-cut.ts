@@ -5,7 +5,11 @@ import {
   type AgentSessionOrcaStopCause
 } from '../../../agent-session/lifecycle/stopping/agent-session-orca-stop'
 import { isRootAgentJournalItem } from '../../../agent-session/journal/agent-session-journal-producer'
-import type { AgentJournalRenderItem } from '../../../agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../../agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '../../../agent-session/journal/agent-session-journal-item-key'
 import {
   agentJournalCardReturnedItemIds,
   type AgentJournalCardSubmission
@@ -48,10 +52,29 @@ export type NativeChatOrcaStopCut = {
   cause: AgentSessionOrcaStopCause
 }
 
+/** A send's journal state, with its typed rejection where the host recorded one. */
+export type NativeChatCutSubmission = AgentJournalCardSubmission &
+  Partial<Pick<AgentJournalSubmission, 'rejection'>>
+
+/** Sends the agent's Command setting refused: the agent never started, so they reached nothing and
+ *  leave the turn before them to Continue (a refused Continue can be asked again). */
+function sendsCommandRefused(submissions: readonly NativeChatCutSubmission[]): Set<string> {
+  const ids = new Set<string>()
+  for (const submission of submissions) {
+    if (
+      submission.dispatchState === 'rejected' &&
+      submission.rejection?.kind === 'agentCommandNotRunnable'
+    ) {
+      ids.add(agentJournalSubmissionKey(submission.clientMessageId))
+    }
+  }
+  return ids
+}
+
 /** Latest root turn only if no later request or in-flight send exists; steers, conversation commands and sends a queued card took back do not count as new requests. */
 export function latestNativeChatTurnSinceRequest(
   items: readonly AgentJournalRenderItem[],
-  submissions: readonly AgentJournalCardSubmission[],
+  submissions: readonly NativeChatCutSubmission[],
   /** With an indexed body read, only the turns this scan reaches are checked, not all history. */
   bodyOf?: AgentJournalBodyLookup
 ): { turnItem: AgentJournalRenderItem; verdict: AgentTurnOutcome | null } | null {
@@ -60,12 +83,14 @@ export function latestNativeChatTurnSinceRequest(
   }
   const commandTurns = commandTurnsOf(items, bodyOf)
   const returnedToCard = agentJournalCardReturnedItemIds(submissions)
+  const commandRefused = sendsCommandRefused(submissions)
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]!
     if (
       !isRootAgentJournalItem(item) ||
       isStructuredAgentSessionNonRequestRow(item, commandTurns) ||
-      returnedToCard.has(item.itemId)
+      returnedToCard.has(item.itemId) ||
+      commandRefused.has(item.itemId)
     ) {
       continue
     }
@@ -100,7 +125,7 @@ export function findInNativeChatTurn<T>(
 
 export function latestNativeChatOrcaStopCut(
   items: readonly AgentJournalRenderItem[],
-  submissions: readonly AgentJournalCardSubmission[],
+  submissions: readonly NativeChatCutSubmission[],
   bodyOf?: AgentJournalBodyLookup
 ): NativeChatOrcaStopCut | null {
   const latest = latestNativeChatTurnSinceRequest(items, submissions, bodyOf)
@@ -116,7 +141,7 @@ export function latestNativeChatOrcaStopCut(
 export function nativeChatStatusTurnOutcome(
   request: StructuredAgentSessionLatestRequest | null,
   items: readonly AgentJournalRenderItem[],
-  submissions: readonly AgentJournalCardSubmission[],
+  submissions: readonly NativeChatCutSubmission[],
   bodyOf?: AgentJournalBodyLookup
 ): AgentTurnOutcome | null {
   const verdict = request

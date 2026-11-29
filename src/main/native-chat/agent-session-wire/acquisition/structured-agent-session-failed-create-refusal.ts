@@ -27,6 +27,7 @@ import {
 import {
   AgentSessionAcquisitionRefusal,
   AgentSessionPreSpawnError,
+  commandFingerprintOf,
   isAgentSessionPreSpawnError
 } from '../providers/structured-agent-session-adapter-errors'
 import {
@@ -133,11 +134,16 @@ function failedAcquisitionDetails(
     return { reason: 'attachFailed', argumentProblem }
   }
   const typed = startupAcquisitionRefusal(error)
-  if (typed) {
-    return { reason: typed.reason, ...(typed.account ? { account: typed.account } : {}) }
-  }
-  if (isAgentSessionPreSpawnError(error) && error.reason) {
-    return { reason: error.reason }
+  const reason = typed?.reason ?? (isAgentSessionPreSpawnError(error) ? error.reason : undefined)
+  // The saved Command's fingerprint, so its reset clears that Command and never a newer one.
+  const fingerprint =
+    reason === 'agentCommandNotRunnable' ? commandFingerprintOf(typed ?? error) : undefined
+  if (reason) {
+    return {
+      reason,
+      ...(typed?.account ? { account: typed.account } : {}),
+      ...(fingerprint ? { commandFingerprint: fingerprint } : {})
+    }
   }
   if (isExitProvenAcquisitionFailure(error) && providerExecutableMissing(error)) {
     return { reason: 'cliMissing' }

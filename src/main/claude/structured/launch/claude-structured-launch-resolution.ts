@@ -1,3 +1,4 @@
+import { configuredCommandOf } from '../startup/claude-command-start-failure'
 import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
@@ -104,11 +105,10 @@ export type ClaudeStructuredLaunch = {
   cliFlag: ClaudeCliFlagCheck
   /** Chain identity is independent of whether a transcript exists to resume. */
   continuesChain: boolean
-  /** The name of the program the user's Command runs, never its arguments; absent for the stock CLI. */
-  configuredProgram?: string
   /** Chain head replaced by this rewind fork. */
   forkedFromKey?: string
-}
+  // The user's Command, by program name (never its arguments) and this host's fingerprint of it.
+} & Pick<ClaudeChildEnvSources, 'configuredProgram' | 'commandFingerprint'>
 
 export type ClaudeStructuredLaunchPartDeps = {
   resolveLaunchArgs: () => Promise<string[]> | string[]
@@ -316,7 +316,7 @@ export function claudeStructuredLaunchPart(
         continuesChain,
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(tools.appBound ? { appBoundGrants: true as const } : {}),
-        ...(sources.configuredProgram ? { configuredProgram: sources.configuredProgram } : {}),
+        ...configuredCommandOf(sources),
         ...(fork && head && !continuesChain
           ? { forkedFromKey: agentSessionProviderHandleKey(head) }
           : {})

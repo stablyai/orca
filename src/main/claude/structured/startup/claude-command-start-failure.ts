@@ -4,11 +4,32 @@ import {
   withProviderDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import { AgentSessionAcquisitionRefusal } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import {
+  AgentSessionAcquisitionRefusal,
+  withCommandFingerprint
+} from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { providerStartupFailureFact } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import { AgentSessionStartFailure } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { redactString } from '../../../../shared/observability/redactor'
 import type { ClaudeStructuredLaunch } from '../launch/claude-structured-launch-resolution'
+
+/** The user's Command behind a launch, as a start that exited under it names it. */
+export type ClaudeConfiguredCommand = Pick<
+  ClaudeStructuredLaunch,
+  'configuredProgram' | 'commandFingerprint' | 'prefixArgs'
+>
+
+/** A launch's configured program and that Command's fingerprint, absent for the stock CLI. */
+export function configuredCommandOf(
+  sources: Pick<ClaudeStructuredLaunch, 'configuredProgram' | 'commandFingerprint'>
+): Pick<ClaudeStructuredLaunch, 'configuredProgram' | 'commandFingerprint'> {
+  return sources.configuredProgram
+    ? {
+        configuredProgram: sources.configuredProgram,
+        ...(sources.commandFingerprint ? { commandFingerprint: sources.commandFingerprint } : {})
+      }
+    : {}
+}
 
 const EXIT_STATUS = /^\((?:code|signal) [^)]*\)$/
 /** Shorter arguments (`-p`, `on`) are too common to hide and too short to be secrets. */
@@ -39,7 +60,7 @@ function exitText(error: unknown): string {
  *  the original exit stays as the cause for local logs. */
 export async function explainConfiguredCommandExit(
   error: unknown,
-  launch: Pick<ClaudeStructuredLaunch, 'configuredProgram' | 'prefixArgs'> | undefined
+  launch: ClaudeConfiguredCommand | undefined
 ): Promise<unknown> {
   // Claude's own answer, such as a missing conversation, explains the start better than its Command.
   const fact =
@@ -51,9 +72,12 @@ export async function explainConfiguredCommandExit(
   const said = withoutArguments(redactString(exitText(error)), launch.prefixArgs)
   const words = `${redactString(`'${launch.configuredProgram}' exited`)}${said}`
   return withProviderDiagnostic(
-    Object.assign(new AgentSessionAcquisitionRefusal(words, 'agentCommandNotRunnable'), {
-      cause: error
-    }),
+    withCommandFingerprint(
+      Object.assign(new AgentSessionAcquisitionRefusal(words, 'agentCommandNotRunnable'), {
+        cause: error
+      }),
+      launch.commandFingerprint
+    ),
     providerDiagnostic(words, 'person')
   )
 }

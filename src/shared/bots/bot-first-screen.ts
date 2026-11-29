@@ -71,7 +71,8 @@ export function nativeChatFirstScreen(
 export type KickoffSession = {
   isWorking: boolean
   latestTurn?: AgentSessionLatestTurn | null
-  submissions?: readonly Pick<AgentJournalSubmission, 'dispatchState' | 'reason' | 'rejection'>[]
+  submissions?: readonly (Pick<AgentJournalSubmission, 'dispatchState' | 'reason' | 'rejection'> &
+    Partial<Pick<AgentJournalSubmission, 'clientMessageId'>>)[]
 }
 
 /** The host's reason when it refused the latest send before any turn opened; else null. */
@@ -88,7 +89,9 @@ export function nativeChatKickoffRefusal(session: KickoffSession): BotSetupRefus
     ...(fact ? { kind: fact.kind } : {}),
     ...(fact?.kind === 'notSignedIn'
       ? { notSignedIn: fact.account ? { account: fact.account } : {} }
-      : {})
+      : {}),
+    ...(latest.clientMessageId ? { submissionId: latest.clientMessageId } : {}),
+    ...(fact?.commandFingerprint ? { commandFingerprint: fact.commandFingerprint } : {})
   }
 }
 

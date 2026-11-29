@@ -47,3 +47,19 @@ export function readAgentUpdate(value: unknown): value is string {
     typeof value === 'string' && value.length <= AGENT_UPDATE_MAX_LENGTH && isValidAppVersion(value)
   )
 }
+
+/** On `agentCommandNotRunnable`: the host's keyed fingerprint of the saved Command that failed,
+ *  never the Command; only that host can tell whether a later Command is the same one. */
+export function readCommandFingerprint(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{22}$/.test(value)
+}
+
+/** The fingerprint field a fact of `kind` keeps: only `agentCommandNotRunnable`, only well formed. */
+export function commandFingerprintField(
+  kind: string,
+  value: unknown
+): { commandFingerprint?: string } {
+  return kind === 'agentCommandNotRunnable' && readCommandFingerprint(value)
+    ? { commandFingerprint: value }
+    : {}
+}

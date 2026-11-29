@@ -58,6 +58,9 @@ export function structuredAgentSessionDeliveryNotices(args: {
           : undefined
       notices.set(id, {
         failureKind: statedByRow ? undefined : fact?.kind,
+        ...(!statedByRow && fact?.commandFingerprint
+          ? { fingerprint: fact.commandFingerprint }
+          : {}),
         ...(fact?.kind === 'notSignedIn' && !statedByRow
           ? { signIn: { agentName, ...(fact.account ? { account: fact.account } : {}) } }
           : {}),
