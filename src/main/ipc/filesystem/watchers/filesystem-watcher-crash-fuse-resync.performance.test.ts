@@ -11,6 +11,14 @@ import { startCrashFuseResync } from './filesystem-watcher-crash-fuse-resync'
 import { notifyMainWindowBecameVisible } from '../../../window/visibility/main-window-visibility'
 
 // Guards #52678: crash-fuse cooldown resyncs must not keep a timer running while the window is hidden.
+// Why every input: a windowless launch keeps resyncing, and an inherited E2E variable would make every launch windowless.
+function stubLaunch(background: boolean): void {
+  vi.stubEnv('ORCA_BACKGROUND_LAUNCH', background ? '1' : '')
+  vi.stubEnv('ORCA_ORCAD_SIDECAR', '')
+  vi.stubEnv('ORCA_E2E_HEADLESS', '')
+  vi.stubEnv('ORCA_E2E_HEADFUL', '')
+}
+
 describe('crash-fuse cooldown resync while hidden', () => {
   afterEach(() => {
     vi.useRealTimers()
@@ -20,7 +28,7 @@ describe('crash-fuse cooldown resync while hidden', () => {
 
   it('parks while hidden and resumes with one resync on show', () => {
     vi.useFakeTimers()
-    vi.stubEnv('ORCA_BACKGROUND_LAUNCH', '')
+    stubLaunch(false)
     let resyncs = 0
     const stop = startCrashFuseResync('/repo', () => resyncs++)
     vi.advanceTimersByTime(30_000)
@@ -44,7 +52,7 @@ describe('crash-fuse cooldown resync while hidden', () => {
 
   it('drops the show listener when the last root stops while parked', () => {
     vi.useFakeTimers()
-    vi.stubEnv('ORCA_BACKGROUND_LAUNCH', '')
+    stubLaunch(false)
     win.visible = false
     let resyncs = 0
     const stop = startCrashFuseResync('/repo', () => resyncs++)
@@ -59,7 +67,7 @@ describe('crash-fuse cooldown resync while hidden', () => {
 
   it('keeps resyncing a windowless launch, which never shows', () => {
     vi.useFakeTimers()
-    vi.stubEnv('ORCA_BACKGROUND_LAUNCH', '1')
+    stubLaunch(true)
     win.visible = false
     let resyncs = 0
     const stop = startCrashFuseResync('/repo', () => resyncs++)
