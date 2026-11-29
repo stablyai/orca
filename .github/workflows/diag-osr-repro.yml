@@ -11,14 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode:
-          [
-            samerate-emu-cap,
-            slowchange-emu-cap,
-            rate-emu-cap,
-            samerate-emu-cap-b,
-            slowchange-emu-cap-b
-          ]
+        mode: [throttle-emu-cap, rehide-emu-cap, invalidate-emu-cap, throttle-emu-cast, rehide-emu]
     steps:
       - uses: actions/checkout@v6
         with:
