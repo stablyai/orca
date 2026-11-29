@@ -6,7 +6,7 @@ import {
   formatZcodeModelOption,
   parseZcodeModelOption
 } from '../launch/zcode-structured-launch-resolution'
-import { permissionModeOfZcodeMode, zcodeModeOfPermissionMode } from './zcode-collaboration-modes'
+import { ZcodeCollaborationModes } from './zcode-collaboration-modes'
 
 // zcode session options: model (`session/setModel`, value `providerId/modelId`), effort (the
 // model's reasoning level, sent on the same setModel), and Build/Plan (`session/setMode`).
@@ -26,7 +26,7 @@ export class ZcodeStructuredOptions {
   private declaredModels: { providerId: string; modelId: string }[] = []
   private thoughtLevels: { value: string; label: string }[] = []
   private currentModelId: string | null = null
-  private currentMode: string | null = null
+  private collaborationModes = new ZcodeCollaborationModes()
   /** The level a completed write or the projection last accepted for the current model. */
   private selectedEffort: { modelId: string; level: string } | null = null
 
@@ -86,9 +86,7 @@ export class ZcodeStructuredOptions {
   }
 
   adoptMode(mode: unknown): void {
-    if (typeof mode === 'string' && mode) {
-      this.currentMode = mode
-    }
+    this.collaborationModes.adopt(mode)
   }
 
   /** The session/read projection's settings block. */
@@ -122,7 +120,7 @@ export class ZcodeStructuredOptions {
   }
 
   get mode(): string | null {
-    return this.currentMode
+    return this.collaborationModes.mode
   }
 
   private effortOf(modelId: string | null): string | undefined {
@@ -148,7 +146,7 @@ export class ZcodeStructuredOptions {
       ...(model.defaultLevel ? { defaultEffort: model.defaultLevel } : {}),
       efforts: model.reasoningLevels
     }))
-    const permissionMode = permissionModeOfZcodeMode(this.currentMode)
+    const permissionMode = this.collaborationModes.permissionMode
     return {
       models,
       // Availability arrives only after a session's first state push; without it the host catalog
@@ -160,7 +158,7 @@ export class ZcodeStructuredOptions {
           ? { effort: this.effortFor(this.currentModelId) }
           : {}),
         // Build/Plan is zcode's own mode switch; the permission modes ride the same setting.
-        interactionMode: this.currentMode === 'plan' ? 'plan' : 'default',
+        interactionMode: this.mode === 'plan' ? 'plan' : 'default',
         ...(permissionMode ? { permissionMode } : {})
       },
       conversationCommands: ['compact'],
@@ -210,7 +208,7 @@ export class ZcodeStructuredOptions {
 
   /** Writes one option; returns the applied options map. */
   async write(
-    connection: ZcodeAppServerConnection,
+    connection: Pick<ZcodeAppServerConnection, 'request'>,
     providerSessionId: string,
     key: string,
     value: string,
@@ -267,28 +265,8 @@ export class ZcodeStructuredOptions {
       this.selectedEffort = { modelId: requestedModelId, level: value }
       return { effort: value }
     }
-    if (key === 'interactionMode') {
-      const mode = value === 'plan' ? 'plan' : 'build'
-      await connection.request(
-        'session/setMode',
-        { sessionId: providerSessionId, mode },
-        { timeoutMs }
-      )
-      this.currentMode = mode
-      return { interactionMode: value }
-    }
-    if (key === 'permissionMode') {
-      const mode = zcodeModeOfPermissionMode(value)
-      if (!mode) {
-        throw new Error(`zcode has no collaboration mode for permission ${value}`)
-      }
-      await connection.request(
-        'session/setMode',
-        { sessionId: providerSessionId, mode },
-        { timeoutMs }
-      )
-      this.currentMode = mode
-      return { permissionMode: value }
+    if (key === 'interactionMode' || key === 'permissionMode') {
+      return this.collaborationModes.write(connection, providerSessionId, key, value, timeoutMs)
     }
     throw new Error(`zcode offers no session option named ${key}`)
   }

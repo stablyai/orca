@@ -25,13 +25,13 @@ export async function zcodeCopyConversation(
   deps: ZcodeForkDeps,
   input: Parameters<NonNullable<StructuredAgentSessionAdapter['copyConversation']>>[0]
 ): ReturnType<NonNullable<StructuredAgentSessionAdapter['copyConversation']>> {
+  const anchor = input.checkpoint?.rootMessage ?? input.checkpoint?.throughMessage
   return copyZcodeConversation({
     environment: (await deps.resolveEnvironment?.()) ?? process.env,
     commandSettings: deps.resolveCommandSettings?.(),
     credentials: await deps.resolveChatCredentials(),
-    providerSessionId: input.providerSessionId,
-    throughMessageId:
-      input.checkpoint?.rootMessage?.uuid ?? input.checkpoint?.throughMessage?.uuid ?? null,
+    providerSessionId: anchor?.sessionId ?? input.providerSessionId,
+    throughMessageId: anchor?.uuid ?? null,
     ...(input.signal ? { signal: input.signal } : {})
   }).catch((error: unknown) => {
     throw new AgentConversationCopyError(

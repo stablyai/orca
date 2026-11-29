@@ -1,0 +1,58 @@
+import { expect, it } from 'vitest'
+import type { ZcodeAppServerConnection } from '../../app-server/zcode-app-server-connection-types'
+import { ZcodeStructuredOptions } from './zcode-structured-options'
+
+it('keeps the acknowledged permission across Plan without leaving Plan for a permission pick', async () => {
+  let providerMode = 'build'
+  let rejectNext = false
+  const connection: Pick<ZcodeAppServerConnection, 'request'> = {
+    request: async (_method, params) => {
+      if (rejectNext) {
+        rejectNext = false
+        throw new Error('Provider refused the mode')
+      }
+      providerMode = String(params?.mode)
+      return {}
+    }
+  }
+  const options = new ZcodeStructuredOptions()
+  for (const [permission, mode] of [
+    ['accept-edits', 'edit'],
+    ['auto', 'auto'],
+    ['full-access', 'yolo']
+  ] as const) {
+    await options.write(connection, 'session', 'permissionMode', permission, null)
+    await options.write(connection, 'session', 'interactionMode', 'plan', null)
+    options.adoptProjectionSettings({ mode: { current: 'plan' } })
+    expect(options.live(null).current).toMatchObject({
+      interactionMode: 'plan',
+      permissionMode: permission
+    })
+    expect(providerMode).toBe('plan')
+    await options.write(connection, 'session', 'interactionMode', 'default', null)
+    expect(providerMode).toBe(mode)
+    expect(options.live(null).current.permissionMode).toBe(permission)
+  }
+  await options.write(connection, 'session', 'interactionMode', 'plan', null)
+  rejectNext = true
+  await expect(
+    options.write(connection, 'session', 'permissionMode', 'auto', null)
+  ).rejects.toThrow('Provider refused')
+  expect(options.live(null).current).toMatchObject({
+    interactionMode: 'plan',
+    permissionMode: 'full-access'
+  })
+  await options.write(connection, 'session', 'permissionMode', 'ask', null)
+  expect(providerMode).toBe('plan')
+  expect(options.live(null).current).toMatchObject({
+    interactionMode: 'plan',
+    permissionMode: 'ask'
+  })
+  await options.write(connection, 'session', 'interactionMode', 'default', null)
+  expect(providerMode).toBe('build')
+  expect(options.live(null).current.permissionMode).toBe('ask')
+  options.adoptMode('auto')
+  await options.write(connection, 'session', 'interactionMode', 'plan', null)
+  await options.write(connection, 'session', 'interactionMode', 'default', null)
+  expect(providerMode).toBe('auto')
+})

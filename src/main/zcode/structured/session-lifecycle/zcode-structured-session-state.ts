@@ -34,6 +34,7 @@ export type ZcodeStructuredLaunch = {
   cwd: string
   /** The sealed child environment (composition fills it from the agent environment). */
   env: Record<string, string>
+  envToDelete?: readonly string[]
   /** Orca permission choice; 'own' launches with zcode's own saved mode. */
   permissionMode?: AgentChatPermissionChoice
   /** Open on the chosen model to avoid a first-turn switch. */

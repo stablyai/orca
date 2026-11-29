@@ -172,7 +172,8 @@ async function spawnWiredChild(
       args: launch.args,
       cwd: launch.cwd,
       // The composed agent environment carries the seal and PATH; provider tables ride on top.
-      env: { ...launch.env, ...launch.providerEnv }
+      env: { ...launch.env, ...launch.providerEnv },
+      envToDelete: launch.envToDelete
     },
     {
       onNotification: (method, params) => routes.notification(method, params),

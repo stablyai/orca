@@ -138,7 +138,7 @@ export function zcodeStructuredLaunchPart(
     )
     const tools = await basis.toolServers()
     const model = parseZcodeModelOption(record.options?.model ?? '')
-    const desktopEnvKeys = zcodeDesktopEnvKeys(environment)
+    const desktopEnvKeys = zcodeDesktopEnvKeys(environment, providerEnv)
     const env = { ...environment }
     for (const key of desktopEnvKeys) {
       delete env[key]

@@ -51,7 +51,7 @@ function orcaBlockRange(existing: string): { start: number; end: number } | null
  *  A symlink on the way, or a file that cannot be read as UTF-8, stays untouched. The result is readable
  *  only by this host's user, a file the user wrote included, since it now carries the bot's
  *  instructions. An inheritable ACL the user set on the folder still applies on top of that.
- *  Returns the file's size in bytes; null when a link or an unreadable file left it as it was. */
+ *  Returns the published size in bytes; null when a link, unreadable file or concurrent save prevented it. */
 export async function writeFolderContextFile(
   cwd: string,
   path: string,
@@ -68,7 +68,7 @@ export async function writeFolderContextFile(
   }
   const target = join(realCwd, path)
   let written: number | null = null
-  await replaceWhileUnchanged(
+  const published = await replaceWhileUnchanged(
     target,
     async () => {
       const info = await lstat(target).catch(() => null)
@@ -85,7 +85,7 @@ export async function writeFolderContextFile(
       return content
     }
   )
-  return written
+  return published ? written : null
 }
 
 /** Takes Orca's text back out of `cwd`'s `path`: deletes a file Orca wrote for `agentName`, or
@@ -139,21 +139,22 @@ async function replaceWhileUnchanged(
   target: string,
   read: () => Promise<string | null | undefined>,
   next: (current: string | null) => string | null | undefined
-): Promise<void> {
+): Promise<boolean> {
   for (let pass = 0; pass < UPDATE_PASSES; pass++) {
     const current = await read()
     if (current === undefined) {
-      return
+      return false
     }
     // Rewritten even when equal, so a file made readable by others again goes back to 0600.
     const content = next(current)
     if (content === undefined) {
-      return
+      return false
     }
     if (await publishIfUnchanged(target, current, content)) {
-      return
+      return true
     }
   }
+  return false
 }
 
 /** False, changing nothing, when `target` no longer holds `expected`. The file never goes missing
