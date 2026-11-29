@@ -1,7 +1,12 @@
 import * as z from 'zod'
 import { browserTabClientHostSchema } from '../../browser/client-hosting/browser-tab-client-host'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { SleepCommand, StartPaneCommand, WakeCommand } from './workspace-layout-sleep-wake-params'
+import {
+  RestartPaneCommand,
+  SleepCommand,
+  StartPaneCommand,
+  WakeCommand
+} from './workspace-layout-sleep-wake-params'
 import { RenameTabsCommand } from './workspace-layout-rename-tabs-params'
 import { EditorFileRecord, EditorViewRecord } from './workspace-layout-editor-file-params'
 import { SetGroupRatiosCommand, SetPaneRatiosCommand } from './workspace-layout-ratio-params'
@@ -236,6 +241,7 @@ function buildWorkspaceLayoutApplySchema() {
       SleepCommand,
       WakeCommand,
       StartPaneCommand,
+      RestartPaneCommand,
       SetDefaultTabsAppliedCommand,
       ApplyDefaultTabsCommand
     ])

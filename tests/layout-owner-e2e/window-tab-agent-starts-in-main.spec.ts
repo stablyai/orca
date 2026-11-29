@@ -8,6 +8,7 @@ import { expect, test } from './helpers/orca-app'
 import { attachRepoAndOpenTerminal, createRestartSession } from './helpers/orca-restart'
 import { switchToWorktree, waitForSessionReady } from './helpers/store'
 import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
+import { getTerminalContent } from './helpers/terminal-pane-identity'
 
 const STUB_DIR = path.join(process.cwd(), 'tests', 'e2e', 'fixtures', 'golden-stub-agent')
 const DRAFT = 'DRAFT_FROM_WINDOW_TAB'
@@ -312,6 +313,56 @@ async function declineWindowTabStart(
   )
 }
 
+/** An agent whose version probe is slow: main is still planning its start while the test reloads. */
+function writeSlowVersionAgent(dir: string, agent: string): string {
+  const slow = path.join(dir, 'slow-version-agent.sh')
+  writeFileSync(
+    slow,
+    `#!/bin/sh
+if [ "$1" = "--version" ]; then sleep 3.5; echo 1.18.30; exit 0; fi
+exec ${JSON.stringify(agent)} "$@"
+`
+  )
+  chmodSync(slow, 0o755)
+  return slow
+}
+
+/** Main refuses this window's tab create for tab ids with the prefix. */
+async function refuseWindowTabCreate(app: ElectronApplication, tabIdPrefix: string): Promise<void> {
+  await app.evaluate(({ ipcMain }, prefix) => {
+    type Handler = (event: unknown, args: unknown) => unknown
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron keeps invoke handlers in this private map; the test wraps the registered one.
+    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })
+      ._invokeHandlers
+    const call = handlers.get('runtime:call')!
+    ipcMain.removeHandler('runtime:call')
+    ipcMain.handle('runtime:call', (event, args: unknown) => {
+      const command =
+        args &&
+        typeof args === 'object' &&
+        'method' in args &&
+        args.method === 'layout.apply' &&
+        'params' in args &&
+        args.params &&
+        typeof args.params === 'object' &&
+        'command' in args.params
+          ? args.params.command
+          : null
+      if (
+        command &&
+        typeof command === 'object' &&
+        'type' in command &&
+        command.type === 'createTerminalTab' &&
+        'tabId' in command &&
+        String(command.tabId).startsWith(prefix)
+      ) {
+        return { id: 'desktop-ipc', ok: true, result: { ok: false, code: 'tab_not_found' } }
+      }
+      return call(event, args)
+    })
+  }, tabIdPrefix)
+}
+
 type CreateTabOptions = NonNullable<
   Parameters<ReturnType<NonNullable<Window['__store']>['getState']>['createTab']>[3]
 >
@@ -565,8 +616,7 @@ test('a pane main starts never starts again: exit before view, remounts, a slow 
     const exitedPane = await leafPaneKey(page, exitedTab)
     await expect.poll(() => launchesOf(log, exitedPane).length, { timeout: 30_000 }).toBe(1)
     await page.waitForTimeout(1_000)
-    // Its terminal ended with the command. Main keeps or closes the tab (it closed on macOS and
-    // stayed on Linux); either way nothing starts it again and it loops through no recovery.
+    // Its terminal ended with the command; as the window's own start, the untouched tab stays open.
     await page.evaluate((id) => window.__store!.getState().setActiveTab(id), exitedTab)
     await remountTab(page, exitedTab)
 
@@ -629,6 +679,7 @@ test('a pane main starts never starts again: exit before view, remounts, a slow 
     // Long enough for a second start, a recovery remount loop or a second paste to show.
     await page.waitForTimeout(5_000)
     expect(launchesOf(log, exitedPane)).toHaveLength(1)
+    expect(await tabIdsOf(page, worktreeId)).toContain(exitedTab)
     for (const pane of [modelPane, statusPane, declinedPane]) {
       expect(launchesOf(log, pane)).toHaveLength(1)
     }
@@ -639,6 +690,151 @@ test('a pane main starts never starts again: exit before view, remounts, a slow 
     const started = await windowSpawnTabs(app)
     expect(started.filter((tabId) => [exitedTab, modelTab, statusTab].includes(tabId))).toEqual([])
     expect(started.filter((tabId) => tabId === declinedTab)).toEqual([declinedTab])
+  } finally {
+    await session.dispose(app)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('restart, daemon restart, a refused create and a reload during start each start once, in main', async ({
+  testRepoPath
+}, testInfo) => {
+  test.skip(!LAYOUT_OWNER_SWITCH_ON, 'Main starts window tabs only on the layout-owner path')
+  test.skip(process.platform === 'win32', 'Uses POSIX scripts as the agent')
+  test.setTimeout(300_000)
+  const dir = testInfo.outputPath()
+  const { agent, log } = writeFakeAgent(dir)
+  const slowVersion = writeSlowVersionAgent(dir, agent)
+  const session = createRestartSession(testInfo, {
+    PATH: [STUB_DIR, process.env.PATH ?? ''].join(path.delimiter)
+  })
+  let app: ElectronApplication | undefined
+  try {
+    const first = await session.launch()
+    app = first.app
+    const page = first.page
+    await waitForSessionReady(page)
+    const worktreeId = await attachRepoAndOpenTerminal(page, testRepoPath)
+    await page.evaluate(
+      ({ command, slow }) =>
+        window.__store!.getState().updateSettings({
+          agentCmdOverrides: { codex: command, opencode: slow, 'command-code': command },
+          agentDefaultArgs: { codex: '', opencode: '', 'command-code': '' }
+        }),
+      { command: agent, slow: slowVersion }
+    )
+    await expect.poll(() => tabIdsOf(page, worktreeId), { timeout: 30_000 }).toHaveLength(1)
+    await recordWindowSpawns(app)
+    const refusedPrefix = 'refused-'
+    await refuseWindowTabCreate(app, refusedPrefix)
+
+    // Restart (an account switch): main stops the terminal and starts the pane again, once.
+    const restartTab = await openTab(page, worktreeId, {
+      launchAgent: 'codex',
+      pendingStartup: {
+        command: agent,
+        launchConfig: { agentCommand: agent, agentArgs: '', agentEnv: {} },
+        launchAgent: 'codex'
+      }
+    })
+    await expect.poll(() => paneBinding(page, restartTab), { timeout: 30_000 }).not.toBeNull()
+    const before = (await paneBinding(page, restartTab))!
+    await expect.poll(() => launchesOf(log, before.paneKey).length, { timeout: 30_000 }).toBe(1)
+    await page.evaluate(
+      (ptyId) =>
+        window.__store!.setState((state) => ({
+          pendingPaneAccountRestarts: { ...state.pendingPaneAccountRestarts, [ptyId]: 'codex' }
+        })),
+      before.ptyId
+    )
+    await expect.poll(() => launchesOf(log, before.paneKey).length, { timeout: 30_000 }).toBe(2)
+    await expect
+      .poll(async () => (await paneBinding(page, restartTab))?.ptyId ?? null, { timeout: 30_000 })
+      .not.toBeNull()
+
+    // A create main refuses: the tab closes and nothing starts in it.
+    const refusedTab = await openTab(page, worktreeId, {
+      id: `${refusedPrefix}${crypto.randomUUID()}`,
+      launchAgent: 'codex',
+      pendingStartup: {
+        command: agent,
+        launchConfig: { agentCommand: agent, agentArgs: '', agentEnv: {} },
+        launchAgent: 'codex'
+      }
+    })
+    const refusedPane = await leafPaneKey(page, refusedTab)
+    await expect
+      .poll(() => tabIdsOf(page, worktreeId), { timeout: 30_000 })
+      .not.toContain(refusedTab)
+
+    // A status tab, and a model start still planning when the window reloads.
+    const statusTab = await openTab(page, worktreeId, {
+      launchAgent: 'command-code',
+      pendingStartup: {
+        command: agent,
+        launchConfig: { agentCommand: agent, agentArgs: '', agentEnv: {} },
+        launchAgent: 'command-code',
+        initialAgentStatus: { agent: 'command-code', prompt: 'RELOAD_STATUS' }
+      }
+    })
+    const statusPane = await leafPaneKey(page, statusTab)
+    await expect.poll(() => launchesOf(log, statusPane).length, { timeout: 30_000 }).toBe(1)
+    const modelTab = await openTab(page, worktreeId, {
+      launchAgent: 'opencode',
+      pendingStartup: { launchAgent: 'opencode', sessionOptions: { model: 'test/fake-model' } }
+    })
+    const modelPane = await leafPaneKey(page, modelTab)
+    await page.waitForTimeout(1_500)
+    expect(launchesOf(log, modelPane)).toHaveLength(0)
+    await page.reload()
+    await waitForSessionReady(page)
+    await switchToWorktree(page, worktreeId)
+    await page.evaluate((id) => window.__store!.getState().setActiveTab(id), modelTab)
+    await expect.poll(() => launchesOf(log, modelPane).length, { timeout: 60_000 }).toBe(1)
+    expect(launchesOf(log, modelPane)[0]!.argv.join(' ')).toContain('test/fake-model')
+    await expect.poll(() => paneBinding(page, modelTab), { timeout: 30_000 }).not.toBeNull()
+    // The reloaded window seeds the launch's status from main.
+    await page.evaluate((id) => window.__store!.getState().setActiveTab(id), statusTab)
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            (key) => window.__store!.getState().agentStatusByPaneKey.get(key)?.prompt ?? null,
+            statusPane
+          ),
+        { timeout: 30_000 }
+      )
+      .toBe('RELOAD_STATUS')
+
+    // A daemon restart replaces each terminal: main starts the pane again (its consumed startup
+    // does not run twice), and the pane runs a live terminal instead of staying blank.
+    await page.evaluate(() => window.api.pty.management.restart())
+    await page.evaluate((id) => window.__store!.getState().setActiveTab(id), statusTab)
+    await expect
+      .poll(
+        async () => {
+          const ptyId = (await paneBinding(page, statusTab))?.ptyId
+          if (ptyId) {
+            await page.evaluate(
+              (id) => window.api.pty.write(id, 'echo DAEMON_$((40+2))_OK\r', 'driving'),
+              ptyId
+            )
+          }
+          return getTerminalContent(page)
+        },
+        { timeout: 60_000, intervals: [2_000] }
+      )
+      .toContain('DAEMON_42_OK')
+
+    await page.waitForTimeout(4_000)
+    expect(launchesOf(log, modelPane)).toHaveLength(1)
+    expect(launchesOf(log, statusPane)).toHaveLength(1)
+    expect(launchesOf(log, refusedPane)).toHaveLength(0)
+    await expect(page.getByText('The terminal could not start')).toHaveCount(0)
+    const started = await windowSpawnTabs(app)
+    expect(
+      started.filter((tabId) => [restartTab, refusedTab, statusTab, modelTab].includes(tabId))
+    ).toEqual([])
   } finally {
     await session.dispose(app)
     rmSync(dir, { recursive: true, force: true })

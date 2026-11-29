@@ -49,3 +49,10 @@ export const StartPaneCommand = lazyZodSchema(() =>
     .object({ type: z.literal('startPane'), ...onTab(), paneKey: z.string().min(1) })
     .refine((command) => parsePaneKey(command.paneKey)?.tabId === command.tabId)
 )
+
+/** The window's Restart of a pane main started: main stops its terminal and starts it again. */
+export const RestartPaneCommand = lazyZodSchema(() =>
+  z
+    .object({ type: z.literal('restartPane'), ...onTab(), paneKey: z.string().min(1) })
+    .refine((command) => parsePaneKey(command.paneKey)?.tabId === command.tabId)
+)

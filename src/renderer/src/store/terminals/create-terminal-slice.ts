@@ -46,6 +46,7 @@ export const createTerminalSlice: (
   terminalLayoutsByTabId: {},
   terminalPaneStartsByPaneKey: {},
   terminalPaneResumeOutcomesByPaneKey: {},
+  terminalPaneLaunchStatusesByPaneKey: {},
   localOnlyScrollbackByTabId: {},
   pendingStartupByTabId: {},
   pendingInitialCwdByTabId: {},

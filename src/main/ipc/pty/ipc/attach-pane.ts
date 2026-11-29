@@ -3,14 +3,18 @@ import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/life
 import { PANE_NOT_LIVE_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import {
   parsePaneAttachRequest,
+  type PaneAttachMiss,
   type PaneAttachReply
 } from '../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { isClosedPaneRefusal } from '../../../../shared/workspace-layout/closed-pane-spawn-refusal'
 import { attachViewAfterHiddenStart } from '../pane/attach-only-view'
 import { runPtyIpcSpawn } from './spawn-run'
 import type { PtySpawnIpcDeps } from './spawn-types'
+
+const PANE_OWNER_CHANGED_ERROR = 'terminal_pane_owner_changed'
 
 export async function attachPaneView(
   deps: PtySpawnIpcDeps,
@@ -48,8 +52,15 @@ export async function attachPaneView(
             deps.transitionSpawnHiddenRendererPtyDeliveryState,
             attach
           )
-      return { state: 'attached', terminal, ...(found.launch ? { launch: found.launch } : {}) }
+      // It exited while the view registered: the same answer as a terminal already gone.
+      return deps.runtime.isAttachedTerminalLive(terminal.id)
+        ? { state: 'attached', terminal }
+        : { state: 'exited' }
     } catch (error) {
+      const miss = attachRaceMiss(error)
+      if (miss) {
+        return miss
+      }
       if (!(error instanceof Error && error.message === PANE_NOT_LIVE_ERROR)) {
         const message = formatTerminalStartFailure(error)
         throw message ? new Error(message) : error
@@ -64,4 +75,14 @@ export async function attachPaneView(
     return { state: start.status, ...(start.reason ? { reason: start.reason } : {}) }
   }
   return found.consumed || found.ptyId ? { state: 'exited' } : { state: 'unstarted' }
+}
+
+/** A close or another owner's start that won the race with this attach: an answer, not an error. */
+function attachRaceMiss(error: unknown): PaneAttachMiss | null {
+  const message = error instanceof Error ? error.message : String(error)
+  if (isClosedPaneRefusal(message)) {
+    return { state: 'unknown' }
+  }
+  // The view attaches to the winner once main's frame binds it.
+  return message.includes(PANE_OWNER_CHANGED_ERROR) ? { state: 'unstarted' } : null
 }

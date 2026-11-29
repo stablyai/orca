@@ -58,6 +58,9 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     start: 'starting' | { failed: unknown }
   ): void
 
+  /** Drops a `starting` status no bind or failure replaced (layout-owner build). */
+  protected abstract endRestoredPaneStarting(paneKey: string): void
+
   /** Whether the pane is held on `boundPtyId` (layout-owner build). */
   protected abstract isRestoredPaneHeld(paneKey: string, boundPtyId: string | undefined): boolean
 
@@ -105,6 +108,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
         this.showRestoredPaneStart(`${target.tabId}:${target.leafId}`, 'starting'),
       failed: (target, error) =>
         this.showRestoredPaneStart(`${target.tabId}:${target.leafId}`, { failed: error }),
+      startEnded: (target) => this.endRestoredPaneStarting(`${target.tabId}:${target.leafId}`),
       start: (...args) => this.startRestoredPaneTerminal(...args)
     })
     return this.restoredPanes

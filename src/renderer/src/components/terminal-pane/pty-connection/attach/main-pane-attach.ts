@@ -2,22 +2,21 @@
 
 import { useAppStore } from '@/store/index'
 import {
-  paneStartFailure,
+  claimFreshPaneStart,
   paneStartOwner,
   whenPaneStartOwnerSettles
 } from '@/store/terminals/tabs/creation/pane-start-owner'
-import type {
-  PaneAttachMiss,
-  PaneAttachReply
-} from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
-import type { PaneLaunchFacts } from '../../../../../../shared/terminal/pty/lifecycle/pane-launch-facts'
+import type { PaneAttachReply } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
+import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
+import { toProcessExitStartup } from '../startup/process-exit-startup'
+import { onPaneAttachMiss } from './main-pane-attach-miss'
 import {
   awaitAgentStatusStartupSnapshot,
   isAgentStatusStartupSnapshotReady
 } from '@/hooks/ipc-events/agent-status/agent-status-startup-snapshot'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import { showPaneStartFailure } from '../spawn/main-pane-start-wait'
-import { startPaneThroughMain } from '../spawn/main-pane-start-request'
 import { writeStartupCwdFallbackNotice } from '../startup/startup-cwd-fallback-notice'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
@@ -61,22 +60,58 @@ export function attachesMainStartedPane(session: ConnectPanePtySession): boolean
 }
 
 export function attachMainStartedPane(session: ConnectPanePtySession): void {
+  void reattachMainStartedPane(session)
+}
+
+/** Resolves true once the pane is bound to main's terminal. */
+function reattachMainStartedPane(session: ConnectPanePtySession): Promise<boolean> {
   const generation = session.transportStreamGeneration
-  void (async () => {
+  return (async () => {
     if (!isAgentStatusStartupSnapshotReady()) {
       await awaitAgentStatusStartupSnapshot()
     }
-    if (!session.disposed && generation === session.transportStreamGeneration) {
-      await connectMainStartedPane(session)
-    }
+    return !session.disposed && generation === session.transportStreamGeneration
+      ? connectMainStartedPane(session)
+      : false
   })().catch((error: unknown) => {
     if (!session.disposed) {
       session.reportError(error instanceof Error ? error.message : String(error))
     }
+    return false
   })
 }
 
-async function connectMainStartedPane(session: ConnectPanePtySession): Promise<void> {
+/**
+ * The pane's Restart (a died agent, an account switch): main stops its terminal and starts the
+ * pane again through the same per-pane starter, as a new start; the pane then attaches to it.
+ */
+export function restartMainStartedPane(session: ConnectPanePtySession): void {
+  // Main stops the replaced terminal itself; the window must not kill it on dispose.
+  session.claimPendingReplacedPtyId()
+  const tabId = parsePaneKey(session.cacheKey)?.tabId
+  recordPtyConnectDiagnostic(`pane=${session.pane.id} -> RESTART THROUGH MAIN`)
+  const sent =
+    tabId !== undefined &&
+    sendLayoutApply(
+      useAppStore.getState(),
+      session.deps.worktreeId,
+      { type: 'restartPane', tabId, paneKey: session.cacheKey },
+      {
+        apply: () => {
+          if (!session.disposed) {
+            attachMainStartedPane(session)
+          }
+        },
+        asToday: () => showPaneStartFailure(session, 'host_not_owned'),
+        refused: (code) => showPaneStartFailure(session, code)
+      }
+    )
+  if (!sent) {
+    showPaneStartFailure(session, 'host_not_owned')
+  }
+}
+
+async function connectMainStartedPane(session: ConnectPanePtySession): Promise<boolean> {
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> ATTACH MAIN-STARTED PANE`)
   session.allowInitialIdleCacheSeed = true
   // Main judged this terminal at its start: the reattach result never asks main to start it again.
@@ -88,7 +123,8 @@ async function connectMainStartedPane(session: ConnectPanePtySession): Promise<v
   const answered: { reply: PaneAttachReply<unknown> | null } = { reply: null }
   const outputCallbacks = session.captureTransportOutputCallbacks(
     (message: string) => session.reportError(message),
-    null,
+    // As the window's own start: an exit it attaches to reads its startup (Git Bash capacity).
+    toProcessExitStartup(session.paneStartup),
     null
   )
   session.beginReattachLiveDataDeferral(outputCallbacks.generation)
@@ -123,20 +159,23 @@ async function connectMainStartedPane(session: ConnectPanePtySession): Promise<v
     })
     if (!isCurrent()) {
       await abandon()
-      return
+      return false
     }
     const answer = answered.reply
     if (!result || !answer || answer.state !== 'attached') {
       await abandon()
       if (answer && answer.state !== 'attached') {
-        onPaneAttachMiss(session, answer)
+        onPaneAttachMiss(session, answer, () => reattachMainStartedPane(session))
       }
-      return
+      return false
     }
-    session.mainLaunchFacts = launchFactsOf(answer)
     // Main's terminal is new to this pane: follow its output, as a window start does.
     session.resetFreshSpawnFollowOutput()
     const ptyId = typeof result === 'object' && 'id' in result ? result.id : null
+    if (ptyId && claimFreshPaneStart(session.cacheKey)) {
+      // The start this window asked for, as its own spawn would be: an untouched exit keeps the tab.
+      session.spawnedFreshPtyId = ptyId
+    }
     const accepted = await session.handleReattachResult(
       result,
       ptyId,
@@ -146,8 +185,8 @@ async function connectMainStartedPane(session: ConnectPanePtySession): Promise<v
     )
     if (accepted && isCurrent()) {
       writeStartupCwdFallbackNotice(session, result)
-      // The one attach site seeds what the pane's own start would have shown, unless the agent
-      // already reported a status of its own.
+      // The startup this pane captured seeds what its own start would have shown, unless the agent
+      // already reported a status of its own; main's published status covers a later mount.
       if (!useAppStore.getState().agentStatusByPaneKey.get(session.cacheKey)) {
         session.applyInitialAgentStatus()
       }
@@ -166,73 +205,10 @@ async function connectMainStartedPane(session: ConnectPanePtySession): Promise<v
           : window.api.pty.settlePaneSerializer(session.cacheKey, gen))
       }
     }
+    return accepted
   } finally {
     if (session.mainStartAttach === mainStartAttach) {
       session.mainStartAttach = null
     }
   }
-}
-
-function launchFactsOf(reply: PaneAttachReply<unknown>): PaneLaunchFacts | undefined {
-  return reply.state === 'attached' && 'launch' in reply && reply.launch ? reply.launch : undefined
-}
-
-/** Main's answer, shown as main's frames show it; none of these is an error or a recovery. */
-function onPaneAttachMiss(session: ConnectPanePtySession, miss: PaneAttachMiss): void {
-  recordPtyConnectDiagnostic(`pane=${session.pane.id} -> MAIN HOLDS ${miss.state}`)
-  switch (miss.state) {
-    case 'failed':
-    case 'held':
-      showPaneStartFailure(session, miss.reason)
-      return
-    case 'sleeping': {
-      // As a slept agent: main starts it on the pane's first view, then the pane attaches.
-      const start = (): void => {
-        session.mainPaneStartOnReveal = null
-        startPaneThroughMain(session, { attach: () => attachMainStartedPane(session) })
-      }
-      if (session.deps.isVisibleRef.current) {
-        start()
-      } else {
-        session.mainPaneStartOnReveal = start
-      }
-      break
-    }
-    case 'exited':
-      // Main's start ran and its terminal is gone; nothing runs it again but a user act.
-      return
-    case 'unstarted':
-    case 'unknown': {
-      // A start main refused before it held anything; otherwise main's next binding brings one.
-      const failure = paneStartFailure(session.cacheKey)
-      if (failure) {
-        showPaneStartFailure(session, failure)
-        return
-      }
-      reattachOnBinding(session)
-    }
-  }
-}
-
-/** Attach again once main's frame binds the pane, once. */
-function reattachOnBinding(session: ConnectPanePtySession): void {
-  const bound = (state: ReturnType<typeof useAppStore.getState>): boolean =>
-    Boolean(state.terminalLayoutsByTabId[session.deps.tabId]?.ptyIdsByLeafId?.[session.pane.leafId])
-  if (bound(useAppStore.getState())) {
-    return
-  }
-  const unsubscribe = useAppStore.subscribe((state) => {
-    if (!bound(state)) {
-      return
-    }
-    unsubscribe()
-    const index = session.waitTeardowns.indexOf(unsubscribe)
-    if (index !== -1) {
-      session.waitTeardowns.splice(index, 1)
-    }
-    if (!session.disposed) {
-      attachMainStartedPane(session)
-    }
-  })
-  session.waitTeardowns.push(unsubscribe)
 }

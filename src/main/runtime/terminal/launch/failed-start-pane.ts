@@ -7,6 +7,7 @@ import type { PaneStartArgsOf } from './runtime-pane-admission'
 import type { TerminalCreateOptions } from './terminal-create-options'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import {
+  PaneLaunchStatuses,
   PaneResumeOutcomes,
   PaneStartStatuses,
   isPaneStartHeld,
@@ -33,26 +34,8 @@ import {
 } from './window-tab-start-inputs'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { PaneLaunchFacts } from '../../../../shared/terminal/pty/lifecycle/pane-launch-facts'
 
 export type FailedStartPane = { tabId: string; leafId: string }
-
-const MAX_PANE_LAUNCH_FACTS = 256
-
-function rememberPaneLaunchFacts(
-  facts: Map<string, PaneLaunchFacts>,
-  paneKey: string,
-  launch: PaneLaunchFacts
-): void {
-  facts.delete(paneKey)
-  facts.set(paneKey, launch)
-  for (const oldest of facts.keys()) {
-    if (facts.size <= MAX_PANE_LAUNCH_FACTS) {
-      break
-    }
-    facts.delete(oldest)
-  }
-}
 
 /** Runs `start` under ids drawn up front, so a failure at any step can still name its pane. */
 export async function startKeepingFailedPane<T>(
@@ -81,8 +64,10 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     ? new PaneStartStatuses((paneKey) => this.markPaneLiveTitlesDirty(paneKey))
     : null
 
-  /** What each window tab main started launched, for the views that attach to it. */
-  private readonly paneLaunchFacts = new Map<string, PaneLaunchFacts>()
+  /** Switch point: the working status a window tab's launch starts with, while its terminal stays bound. */
+  protected readonly paneLaunchStatuses = ORCA_LAYOUT_OWNER_IS_MAIN
+    ? new PaneLaunchStatuses((paneKey) => this.markPaneLiveTitlesDirty(paneKey))
+    : null
 
   /** Switch point: whether main's start of a pane resumed its agent, published while it stays bound. */
   protected readonly paneResumeOutcomes = ORCA_LAYOUT_OWNER_IS_MAIN
@@ -148,7 +133,8 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     return {
       paneStartFact: (paneKey, binding) => this.paneStartStatuses?.get(paneKey, binding) ?? null,
       paneResumeOutcome: (paneKey, binding) =>
-        this.paneResumeOutcomes?.get(paneKey, binding) ?? null
+        this.paneResumeOutcomes?.get(paneKey, binding) ?? null,
+      paneLaunchStatus: (paneKey, binding) => this.paneLaunchStatuses?.get(paneKey, binding) ?? null
     }
   }
 
@@ -157,6 +143,12 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
       paneKey,
       start === 'starting' ? { status: 'starting' } : paneStartFailure(start.failed)
     )
+  }
+
+  protected endRestoredPaneStarting(paneKey: string): void {
+    if (this.paneStartStatuses?.peek(paneKey)?.status === 'starting') {
+      this.paneStartStatuses.clear(paneKey)
+    }
   }
 
   protected isRestoredPaneHeld(paneKey: string, boundPtyId: string | undefined): boolean {
@@ -246,19 +238,16 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
           })
       )
     const paneKey = `${pane.tabId}:${pane.leafId}`
-    const launch: PaneLaunchFacts = {
-      ...(opts.initialAgentStatus ? { initialAgentStatus: opts.initialAgentStatus } : {}),
-      ...(opts.launchConfig ? { launchConfig: opts.launchConfig } : {}),
-      ...(opts.launchToken ? { launchToken: opts.launchToken } : {})
-    }
+    const launchStatus = opts.initialAgentStatus
     // One start per pane: a view's attach waits for this one, and a later startPane joins it.
     return (
       this.startPaneWith(
         { worktreeId, ...pane },
         async () => {
           const created = await run()
-          if (Object.keys(launch).length > 0) {
-            rememberPaneLaunchFacts(this.paneLaunchFacts, paneKey, launch)
+          // Shown with the terminal it started, so every view that attaches seeds it, a reload too.
+          if (launchStatus && created.ptyId && !created.isReattach) {
+            this.paneLaunchStatuses?.set(paneKey, launchStatus, { ptyId: created.ptyId })
           }
           return created
         },
@@ -274,16 +263,14 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     ptyId: string | null | undefined
     consumed: boolean
     start: PaneStartFact | null
-    launch?: PaneLaunchFacts
   }> {
     const found = await this.settledPaneStart(pane)
-    const paneKey = `${pane.tabId}:${pane.leafId}`
-    const launch = this.paneLaunchFacts.get(paneKey)
-    return {
-      ...found,
-      start: this.paneStartStatuses?.peek(paneKey) ?? null,
-      ...(launch ? { launch } : {})
-    }
+    return { ...found, start: this.paneStartStatuses?.peek(`${pane.tabId}:${pane.leafId}`) ?? null }
+  }
+
+  /** Layout-owner build: whether an attached view's terminal still runs (it may exit while registering). */
+  isAttachedTerminalLive(ptyId: string): boolean {
+    return this.ptysById.get(ptyId)?.connected === true
   }
 
   protected notePaneSleeping(paneKey: string): void {

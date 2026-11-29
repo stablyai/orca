@@ -97,6 +97,10 @@ export function bindProviderListeners(session: PtyIpcSession): void {
       wslBridgePtyPresence.noteExited(payload.id)
       const syntheticExit = session.consumeSyntheticKillExit(payload.id, payload.incarnationId)
       // Daemon restart replaces processes while their panes survive.
+      if (payload.replacedByRestart) {
+        // Its pane starts again in place: that start is new, not the one already consumed.
+        session.runtime?.forgetRestoredPaneStart(payload.id)
+      }
       const settleRestartStop = payload.replacedByRestart
         ? session.runtime?.intentionalPtyStops?.mark(
             payload.id,

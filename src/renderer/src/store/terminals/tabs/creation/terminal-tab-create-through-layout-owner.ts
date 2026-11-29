@@ -121,10 +121,8 @@ export function recordCreatedTerminalTabInLayoutOwner(
     },
     // A paired server may hold it: the pane starts its own terminal, as today.
     asToday: windowStarts,
-    refused: () => {
-      windowStarts()
-      state.closeTab(command.tabId, { reason: 'cleanup' })
-    },
+    // Main refused the tab: it closes, so nobody starts it; its close drops the pane's latch.
+    refused: () => state.closeTab(command.tabId, { reason: 'cleanup' }),
     drawn: true
   })
   if (!sent) {

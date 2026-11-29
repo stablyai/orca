@@ -1,0 +1,106 @@
+// Layout-owner build: what a main-started pane shows when main held no terminal for it to attach.
+
+import { useAppStore } from '@/store/index'
+import { paneStartFailure } from '@/store/terminals/tabs/creation/pane-start-owner'
+import type { PaneAttachMiss } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
+import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../../shared/terminal/daemon/newer-daemon-hold'
+import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
+import { showPaneStartFailure } from '../spawn/main-pane-start-wait'
+import { startPaneThroughMain } from '../spawn/main-pane-start-request'
+import { holdForNewerDaemon } from '../spawn/newer-daemon-hold-pane'
+import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+
+type Reattach = () => Promise<boolean>
+
+function boundPtyId(session: ConnectPanePtySession): string | undefined {
+  return useAppStore.getState().terminalLayoutsByTabId[session.deps.tabId]?.ptyIdsByLeafId?.[
+    session.pane.leafId
+  ]
+}
+
+/** Main's answer, shown as main's frames show it; none of these is an error or a recovery. */
+export function onPaneAttachMiss(
+  session: ConnectPanePtySession,
+  miss: PaneAttachMiss,
+  reattach: Reattach
+): void {
+  recordPtyConnectDiagnostic(`pane=${session.pane.id} -> MAIN HOLDS ${miss.state}`)
+  switch (miss.state) {
+    case 'held': {
+      const heldPtyId = boundPtyId(session)
+      if (heldPtyId && (miss.reason ?? NEWER_DAEMON_HOLD_ERROR) === NEWER_DAEMON_HOLD_ERROR) {
+        // A newer build's terminal service may still run it: the Reopen card, as for a restore.
+        holdForNewerDaemon(session, heldPtyId, async () => {
+          const reopened = await reattach()
+          return { reopened, agentResumed: false }
+        })
+        break
+      }
+      showPaneStartFailure(session, miss.reason)
+      break
+    }
+    case 'failed':
+      showPaneStartFailure(session, miss.reason)
+      break
+    case 'exited':
+      // Main's start ran and its terminal is gone; nothing runs it again but a user act.
+      break
+    case 'unstarted':
+    case 'unknown': {
+      // A start main refused before it held anything; otherwise main's binding brings one.
+      const failure = paneStartFailure(session.cacheKey)
+      if (failure) {
+        showPaneStartFailure(session, failure)
+        break
+      }
+      reattachOnBinding(session, reattach)
+      break
+    }
+    case 'sleeping': {
+      // As a slept agent: main starts it on the pane's first view, then the pane attaches.
+      const start = (): void => {
+        session.mainPaneStartOnReveal = null
+        startPaneThroughMain(session, { attach: () => void reattach() })
+      }
+      if (session.deps.isVisibleRef.current) {
+        start()
+      } else {
+        session.mainPaneStartOnReveal = start
+      }
+    }
+  }
+}
+
+/**
+ * Attach again to the terminal main binds the pane to, once per terminal: the binding may have
+ * landed while this attach was in flight, and a binding already tried never loops.
+ */
+function reattachOnBinding(session: ConnectPanePtySession, reattach: Reattach): void {
+  const tried: Set<string> = (session.mainAttachTriedPtyIds ??= new Set<string>())
+  const untried = (): string | undefined => {
+    const ptyId = boundPtyId(session)
+    return ptyId && !tried.has(ptyId) ? ptyId : undefined
+  }
+  const now = untried()
+  if (now) {
+    tried.add(now)
+    void reattach()
+    return
+  }
+  const unsubscribe = useAppStore.subscribe(() => {
+    const next = untried()
+    if (!next) {
+      return
+    }
+    unsubscribe()
+    const index = session.waitTeardowns.indexOf(unsubscribe)
+    if (index !== -1) {
+      session.waitTeardowns.splice(index, 1)
+    }
+    tried.add(next)
+    if (!session.disposed) {
+      void reattach()
+    }
+  })
+  session.waitTeardowns.push(unsubscribe)
+}

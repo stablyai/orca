@@ -7,6 +7,8 @@ type Latch = {
   owner: PaneStartOwner
   /** Main's refusal of a start it may have run: the pane shows it when nothing is there to attach. */
   failure?: string
+  /** The first attach is to the start this window asked for; later ones (remounts) are reattaches. */
+  freshAttachClaimed?: true
   waiters: Set<() => void>
 }
 
@@ -55,6 +57,16 @@ export function settlePaneStartOwner(
 /** Undefined for a pane no tab create asked main about: its connect runs as before. */
 export function paneStartOwner(paneKey: string): PaneStartOwner | undefined {
   return latches.get(paneKey)?.owner
+}
+
+/** True once per start main ran for the window: that attach counts as the window's fresh spawn. */
+export function claimFreshPaneStart(paneKey: string): boolean {
+  const latch = latches.get(paneKey)
+  if (!latch || latch.owner !== 'main' || latch.freshAttachClaimed) {
+    return false
+  }
+  latch.freshAttachClaimed = true
+  return true
 }
 
 export function paneStartFailure(paneKey: string): string | undefined {

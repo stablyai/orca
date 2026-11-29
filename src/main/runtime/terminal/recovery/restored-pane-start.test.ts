@@ -79,9 +79,12 @@ describe('PaneStarter.startWith', () => {
   it('is the one start of its pane: others join it, an attach waits for it, it settles consumed', async () => {
     const live = new Set<string>()
     const starts: string[] = []
+    const shown: string[] = []
     const starter = new PaneStarter({
       boundPtyId: () => undefined,
       isLive: (id) => live.has(id),
+      starting: () => shown.push('starting'),
+      startEnded: () => shown.push('ended'),
       start: async () => {
         starts.push('restore')
         return { id: 'pty-restored' }
@@ -114,6 +117,8 @@ describe('PaneStarter.startWith', () => {
     await Promise.resolve()
     expect(attached).toBe(false)
     expect(starter.isConsumed(paneKey)).toBe(false)
+    // Shown starting at once, so a view that reloads meanwhile waits instead of starting it.
+    expect(shown).toEqual(['starting'])
 
     finish()
     await expect(windowTab).resolves.toEqual({ ptyId: 'pty-tab' })
@@ -123,7 +128,8 @@ describe('PaneStarter.startWith', () => {
     expect(starts).toEqual([])
     expect(starter.isConsumed(paneKey)).toBe(true)
 
-    // Stopping its terminal to restart the pane opens it again.
+    expect(shown).toEqual(['starting', 'ended'])
+    // Stopping its terminal to restart the pane (or a daemon restart replacing it) opens it again.
     starter.forget('pty-tab')
     expect(starter.isConsumed(paneKey)).toBe(false)
   })

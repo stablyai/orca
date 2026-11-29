@@ -1,5 +1,4 @@
 // Layout-owner build: a main-owned pane's view attaches to main's terminal; it never starts one.
-import type { PaneLaunchFacts } from './pane-launch-facts'
 
 /** Built only from these fields: an attach cannot carry a command, env, launch or resume. */
 export type PaneAttachRequest = {
@@ -21,9 +20,7 @@ export type PaneAttachMiss =
   /** Main does not hold the pane. */
   | { state: 'unknown' }
 
-export type PaneAttachReply<Terminal> =
-  | { state: 'attached'; terminal: Terminal; launch?: PaneLaunchFacts }
-  | PaneAttachMiss
+export type PaneAttachReply<Terminal> = { state: 'attached'; terminal: Terminal } | PaneAttachMiss
 
 const REQUEST_FIELDS = new Set(['worktreeId', 'tabId', 'leafId', 'cols', 'rows', 'initiallyHidden'])
 

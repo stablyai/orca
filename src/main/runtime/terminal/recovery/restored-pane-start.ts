@@ -34,6 +34,8 @@ export type RestoredPaneStartPorts = {
   starting?: (pane: RestoredPane) => void
   /** Shows a start that failed, with its reason; the pane keeps what it restores from. */
   failed?: (pane: RestoredPane, error: unknown) => void
+  /** A start that ended without binding or failing the pane (a closed pane) stops showing it starting. */
+  startEnded?: (pane: RestoredPane) => void
   /** Starts the pane in place, resuming its recorded agent; resolves to the terminal bound to it. */
   start: (
     pane: RestoredPane,
@@ -128,6 +130,8 @@ export class PaneStarter {
     if (this.inFlight.has(key)) {
       return null
     }
+    // Published before the first await, so a view reloaded meanwhile waits rather than starting it.
+    this.ports.starting?.(pane)
     const result = run()
     const start: Promise<StartedPty | null> = result
       .then((created) => {
@@ -140,6 +144,7 @@ export class PaneStarter {
       })
       .finally(() => {
         this.consumed.add(key)
+        this.ports.startEnded?.(pane)
         if (this.inFlight.get(key) === start) {
           this.inFlight.delete(key)
         }
