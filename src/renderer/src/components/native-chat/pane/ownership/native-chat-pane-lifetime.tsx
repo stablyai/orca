@@ -18,6 +18,8 @@ type Connection = {
 }
 
 class PaneLifetime {
+  /** The pane unmounted (not just hidden), set in the same commit, before any effect cleanup. */
+  closed = false
   private visible = true
   setVisible(visible: boolean): void {
     this.visible = visible
@@ -90,11 +92,24 @@ export function NativeChatPaneLifetime({
   useLayoutEffect(() => {
     owner.setVisible(isVisible)
   }, [isVisible, owner])
+  // This component sits outside the pane's Activity, so only a real unmount runs this cleanup.
+  useLayoutEffect(() => {
+    owner.closed = false
+    return () => {
+      owner.closed = true
+    }
+  }, [owner])
   useEffect(() => owner.retain(), [owner])
   useEffect(() => {
     queueMicrotask(owner.prune)
   }, [isVisible, owner])
   return <Lifetime value={owner}>{children}</Lifetime>
+}
+
+/** Whether the pane this runs in is still mounted; true outside any pane lifetime. */
+export function useNativeChatPaneLifetimeOpen(): () => boolean {
+  const owner = useContext(Lifetime)
+  return useCallback(() => owner?.closed !== true, [owner])
 }
 
 export function useNativeChatPaneLifetimeEffect(setup: EffectCallback) {

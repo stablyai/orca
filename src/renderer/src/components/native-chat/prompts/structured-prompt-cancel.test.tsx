@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render } from '@testing-library/react'
-import { Activity, useRef } from 'react'
+import { Activity, useEffect, useRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const probe = vi.hoisted(() => ({ pending: [] as ((supported: boolean) => void)[] }))
@@ -26,7 +26,10 @@ vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
 
 import { structuredPromptCancel } from './structured-prompt-cancel'
 import { useStructuredAgentSessionMutate } from '../session/structured/writes/use-structured-agent-session-mutate'
-import { NativeChatPaneLifetime } from '../pane/ownership/native-chat-pane-lifetime'
+import {
+  NativeChatPaneLifetime,
+  useNativeChatPaneLifetimeOpen
+} from '../pane/ownership/native-chat-pane-lifetime'
 import {
   getOrCreateStructuredReadOwner,
   resetStructuredAgentSessionReadOwnersForTests,
@@ -215,5 +218,66 @@ describe('Cancel through the real mutate and pane lifetime, across the capabilit
     replace(awaiting(2))
     await answerProbe(sent)
     expect(calls).toHaveLength(0)
+  })
+
+  it('unmounted, with the reader still registered: an answer during effect cleanup sends nothing', async () => {
+    reader(HOST_A, awaiting())
+    // Answers the held probe from its own unmount cleanup: after the unmount commit, before the
+    // pane's lifetime retires its visits. The reader stays registered, as a group member's would.
+    function AnswerOnUnmount(): null {
+      useEffect(() => () => probe.pending.shift()?.(true), [])
+      return null
+    }
+    const view = render(
+      <NativeChatPaneLifetime isVisible>
+        <Activity mode="visible">
+          <AnswerOnUnmount />
+          <Harness target={HOST_A} />
+        </Activity>
+      </NativeChatPaneLifetime>
+    )
+    const sent = await press()
+    await act(async () => {
+      view.unmount()
+      await sent
+    })
+    expect(calls).toHaveLength(0)
+  })
+})
+
+describe('the pane lifetime', () => {
+  it('reports closed in the unmount commit, before any effect cleanup runs', () => {
+    const seen: boolean[] = []
+    function Watcher(): null {
+      const open = useNativeChatPaneLifetimeOpen()
+      useEffect(() => () => void seen.push(open()), [open])
+      return null
+    }
+    const view = render(
+      <NativeChatPaneLifetime isVisible>
+        <Watcher />
+      </NativeChatPaneLifetime>
+    )
+    view.unmount()
+    expect(seen).toEqual([false])
+  })
+
+  it('stays open while the pane is only hidden', () => {
+    let open: () => boolean = () => false
+    function Holder(): null {
+      open = useNativeChatPaneLifetimeOpen()
+      return null
+    }
+    const view = render(
+      <NativeChatPaneLifetime isVisible>
+        <Holder />
+      </NativeChatPaneLifetime>
+    )
+    view.rerender(
+      <NativeChatPaneLifetime isVisible={false}>
+        <Holder />
+      </NativeChatPaneLifetime>
+    )
+    expect(open()).toBe(true)
   })
 })

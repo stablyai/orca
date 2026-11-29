@@ -1,4 +1,7 @@
-import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
+import {
+  useNativeChatPaneLifetimeEffect,
+  useNativeChatPaneLifetimeOpen
+} from '../../../pane/ownership/native-chat-pane-lifetime'
 // Give each press its own operation ID; join pending targeted Stops only for older hosts. Command settlement survives provider changes; late pane presentation does not.
 
 import { AGENT_SESSION_GOAL_CONTROL_COPY as GOAL_COPY } from '../../../../../../../shared/agent-session/view/agent-session-goal-control-copy'
@@ -103,10 +106,12 @@ export function useStructuredAgentSessionMutate(args: {
       }
     }, [enabled, hostKey, sessionId])
   )
+  // A pane's unmount is known in its commit; its visit only ends when effects clean up after it.
+  const paneOpen = useNativeChatPaneLifetimeOpen()
   const capturePresentation = useCallback(() => {
     const visit = presentation.current
-    return () => visit !== null && presentation.current === visit
-  }, [])
+    return () => visit !== null && presentation.current === visit && paneOpen()
+  }, [paneOpen])
 
   const send = useCallback(
     async <T>(
