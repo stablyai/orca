@@ -2,9 +2,11 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../../../shared/bot-types'
+import { BotSchema, type Bot } from '../../../../../shared/bot-types'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { RemoteOwnedPeerRun } from '../../../../../shared/orchestration/remote-owned-wire'
+import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RpcContext, RpcMethod, RpcRequest } from '../../../rpc/core'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { recordRemoteDispatchState } from '../../db/remote-owned/remote-dispatch-records'
 import { recordRemoteStart, reserveRemotePlacement } from '../../db/remote-owned/remote-placements'
@@ -82,16 +84,23 @@ function startLocalWorker(
 }
 
 function makeBot(overrides: Partial<Bot> = {}): Bot {
-  return {
+  return BotSchema.parse({
     id: 'bot-alpha',
     name: 'Alpha Bot',
-    folder: 'alpha',
-    agent: 'codex',
-    createdAt: '2026-01-01T00:00:00Z',
     hostId: 'local',
+    folder: 'alpha',
+    folderWorkspaceId: 'ws-alpha',
+    agent: 'codex',
+    avatar: null,
+    paused: false,
+    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+    members: [],
+    slack: null,
     maxConcurrentWorkers: 1,
+    createdAt: 1,
+    updatedAt: 1,
     ...overrides
-  } as Bot
+  })
 }
 
 function makeServer(envId: string, name: string) {
@@ -104,22 +113,38 @@ function makeServer(envId: string, name: string) {
   }
 }
 
+type CallServerFn = RemoteOwnedRuntime['callOrchestrationWorkerServer']
+
 function makeRuntime(
   db: OrchestrationDb,
   bots: Bot[],
   servers: Record<string, ReturnType<typeof makeServer>>,
-  callServer: ReturnType<typeof vi.fn>
+  callServer: CallServerFn
 ): RemoteOwnedRuntime {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: remote-bot-concurrency only reads runtime.bots.list().
+  const botStore = { list: () => bots } as unknown as RemoteOwnedRuntime['bots']
   return {
     getOrchestrationDb: () => db,
-    bots: { list: () => bots } as unknown as RemoteOwnedRuntime['bots'],
+    bots: botStore,
     resolveOrchestrationWorkerServer: async (selector: string) => servers[selector]!,
-    callOrchestrationWorkerServer:
-      callServer as unknown as RemoteOwnedRuntime['callOrchestrationWorkerServer'],
+    callOrchestrationWorkerServer: callServer,
     readMachineName: () => 'Home Desktop',
     getRuntimeId: () => 'rt-home',
     notifyMessageArrived: vi.fn()
   }
+}
+
+function routeSend(runtime: RemoteOwnedRuntime, id: string, params: Record<string, unknown>) {
+  const request: RpcRequest = { id, authToken: 'test-token', method: 'orchestration.send', params }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: routeRemoteOwnedCall only accesses RemoteOwnedRuntime members in these tests.
+  const fullRuntime = runtime as unknown as OrcaRuntimeService
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: OrchestrationMethod's narrowed requires(params) is erased to RpcMethod at dispatch time.
+  const method = orchestrationSendMethod as unknown as RpcMethod
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test caller context only needs orchestrationCaller for access checks.
+  const ctx = {
+    orchestrationCaller: { kind: 'session', orcaSessionId: BOT_CHAT_SESSION }
+  } as unknown as RpcContext
+  return routeRemoteOwnedCall(fullRuntime, method, request, params, ctx)
 }
 
 function seedRemoteDispatch(
@@ -182,27 +207,13 @@ describe('remote Bot concurrency enforcement and cross-host allowance propagatio
       limit: 1
     })
 
-    const callServer = vi.fn()
+    const callServer = vi.fn<CallServerFn>()
     const runtime = makeRuntime(db, [makeBot({ maxConcurrentWorkers: 1 })], { 'env-b': serverB }, callServer)
-    const request = {
-      id: 'rpc-1',
-      method: 'orchestration.send',
-      params: {
-        from: BOT_CHAT_SESSION,
-        to: 'dispatch:ctx_r1',
-        message: 'follow up'
-      }
-    }
+    const params = { from: BOT_CHAT_SESSION, to: 'dispatch:ctx_r1', message: 'follow up' }
 
-    await expect(
-      routeRemoteOwnedCall(
-        runtime as never,
-        orchestrationSendMethod as never,
-        request as never,
-        request.params,
-        { orchestrationCaller: { kind: 'session', orcaSessionId: BOT_CHAT_SESSION } } as never
-      )
-    ).rejects.toMatchObject({ code: BOT_WORKER_LIMIT_REACHED_CODE })
+    await expect(routeSend(runtime, 'rpc-1', params)).rejects.toMatchObject({
+      code: BOT_WORKER_LIMIT_REACHED_CODE
+    })
     expect(callServer).not.toHaveBeenCalled()
   })
 
@@ -220,25 +231,11 @@ describe('remote Bot concurrency enforcement and cross-host allowance propagatio
       settled: false
     })
 
-    const callServer = vi.fn().mockResolvedValue({ delivered: true })
+    const callServer = vi.fn<CallServerFn>().mockResolvedValue({ delivered: true })
     const runtime = makeRuntime(db, [makeBot({ maxConcurrentWorkers: 1 })], { 'env-b': serverB }, callServer)
-    const request = {
-      id: 'rpc-2',
-      method: 'orchestration.send',
-      params: {
-        from: BOT_CHAT_SESSION,
-        to: 'dispatch:ctx_r1',
-        message: 'status check'
-      }
-    }
+    const params = { from: BOT_CHAT_SESSION, to: 'dispatch:ctx_r1', message: 'status check' }
 
-    const routed = await routeRemoteOwnedCall(
-      runtime as never,
-      orchestrationSendMethod as never,
-      request as never,
-      request.params,
-      { orchestrationCaller: { kind: 'session', orcaSessionId: BOT_CHAT_SESSION } } as never
-    )
+    const routed = await routeSend(runtime, 'rpc-2', params)
     expect(routed.handled).toBe(true)
     expect(callServer).toHaveBeenCalledTimes(1)
   })
@@ -268,7 +265,7 @@ describe('remote Bot concurrency enforcement and cross-host allowance propagatio
     })
 
     let resolveFirst!: (value: unknown) => void
-    const callServer = vi.fn((envId: string, method: string) => {
+    const callServer = vi.fn<CallServerFn>((envId, method) => {
       if (envId === 'env-b' && method === 'orchestration.send') {
         return new Promise((resolve) => {
           resolveFirst = resolve
@@ -282,33 +279,18 @@ describe('remote Bot concurrency enforcement and cross-host allowance propagatio
       { 'env-b': serverB, 'env-c': serverC },
       callServer
     )
-    const ctx = {
-      orchestrationCaller: { kind: 'session', orcaSessionId: BOT_CHAT_SESSION }
-    }
 
     const firstParams = { from: BOT_CHAT_SESSION, to: 'dispatch:ctx_rb', message: 'follow up B' }
-    const firstPromise = routeRemoteOwnedCall(
-      runtime as never,
-      orchestrationSendMethod as never,
-      { id: 'rpc-b', method: 'orchestration.send', params: firstParams } as never,
-      firstParams,
-      ctx as never
-    )
+    const firstPromise = routeSend(runtime, 'rpc-b', firstParams)
 
     // Wait a microtask so firstPromise reaches callOrchestrationWorkerServer with its hold active.
     await Promise.resolve()
     await Promise.resolve()
 
     const secondParams = { from: BOT_CHAT_SESSION, to: 'dispatch:ctx_rc', message: 'follow up C' }
-    await expect(
-      routeRemoteOwnedCall(
-        runtime as never,
-        orchestrationSendMethod as never,
-        { id: 'rpc-c', method: 'orchestration.send', params: secondParams } as never,
-        secondParams,
-        ctx as never
-      )
-    ).rejects.toMatchObject({ code: BOT_WORKER_LIMIT_REACHED_CODE })
+    await expect(routeSend(runtime, 'rpc-c', secondParams)).rejects.toMatchObject({
+      code: BOT_WORKER_LIMIT_REACHED_CODE
+    })
 
     resolveFirst({ dispatchId: 'ctx_rb_2', taskId: 'task_rb_2' })
     const routed = await firstPromise
@@ -347,7 +329,7 @@ describe('remote Bot concurrency enforcement and cross-host allowance propagatio
       settled: false
     })
 
-    const callServer = vi.fn().mockResolvedValue({ workers: [] })
+    const callServer = vi.fn<CallServerFn>().mockResolvedValue({ workers: [] })
     const runtime = makeRuntime(db, [bot], { 'env-b': serverB, 'env-c': serverC }, callServer)
     const policy = resolveBotConcurrencyPolicyById(runtime, db, 'bot-alpha')
 
