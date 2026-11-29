@@ -96,9 +96,10 @@ export type AntigravityNativeCredential = {
   accessTokenExpiresAt: number | null
 }
 
+// agy writes Go's zero time ("0001-01-01T00:00:00Z") for a token with no expiry.
 function readExpiry(expiry: unknown): number | null {
   const time = typeof expiry === 'string' ? Date.parse(expiry) : Number.NaN
-  return Number.isFinite(time) ? time : null
+  return Number.isFinite(time) && time > 0 ? time : null
 }
 
 export function projectAntigravityNativeCredential(

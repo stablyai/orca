@@ -1,4 +1,5 @@
 import { watch, type FSWatcher } from 'node:fs'
+import { performance } from 'node:perf_hooks'
 import { stat } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
@@ -21,7 +22,8 @@ const seen = new Map<string, { contents: string; uncertain: boolean }>()
 // Stores to check once changes settle, by folder.
 const pending = new Map<string, AgyLoginStore>()
 let settle: ReturnType<typeof setTimeout> | null = null
-let keychainReadAt = 0
+// When a change last read the keychain, by a clock that never goes back.
+let keychainReadAt: number | null = null
 const followers = new Set<(loginRevision: number) => void>()
 // Moves when the last follower leaves, so checks begun before then publish nothing.
 let generation = 0
@@ -106,7 +108,7 @@ async function publishChanges(): Promise<void> {
   let moved = false
   for (const store of stores) {
     if (store.keychain) {
-      keychainReadAt = Date.now()
+      keychainReadAt = performance.now()
     }
     const next = await storeContents(store)
     if (at !== generation) {
@@ -137,9 +139,10 @@ function changed(store: AgyLoginStore): void {
     clearTimeout(settle)
   }
   const keychain = [...pending.values()].some((pended) => pended.keychain)
-  const wait = keychain
-    ? Math.max(SETTLE_MS, keychainReadAt + KEYCHAIN_READ_MS - Date.now())
-    : SETTLE_MS
+  const wait =
+    keychain && keychainReadAt !== null
+      ? Math.max(SETTLE_MS, keychainReadAt + KEYCHAIN_READ_MS - performance.now())
+      : SETTLE_MS
   settle = setTimeout(() => {
     settle = null
     check()
@@ -310,6 +313,7 @@ export function followAgyLoginChanges(follower: (loginRevision: number) => void)
         watchers.clear()
         seen.clear()
         pending.clear()
+        keychainReadAt = null
         if (settle) {
           clearTimeout(settle)
           settle = null

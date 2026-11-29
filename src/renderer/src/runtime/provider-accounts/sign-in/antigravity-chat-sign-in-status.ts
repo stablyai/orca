@@ -261,18 +261,19 @@ export function observeAntigravityChatSignIn(owner: RuntimeClientTarget): () => 
 
 export function readAntigravityChatSignIn(owner: RuntimeClientTarget): AntigravityChatSignInView {
   const snapshot = signIns.read(owner)
-  const notes = locals.get(hostKey(owner))?.notes ?? NO_NOTES
-  const cached = views.get(hostKey(owner))
-  if (cached?.snapshot === snapshot && cached.notes === notes) {
-    return cached.view
-  }
   const known = stateFor(owner)
   const flow = known?.flow ?? null
   // A dismissal covers only the flow it hid: once the host shows another, it lapses, so a later
-  // failure reads again even when its words match.
+  // failure reads again even when its words match. Lapsed before the cache is checked, so the
+  // next read finds the same view.
   const local = locals.get(hostKey(owner))
   if (local?.notes.dismissedFlow && endedFlowKey(flow) !== local.notes.dismissedFlow) {
     local.notes = { ...local.notes, dismissedFlow: null }
+  }
+  const notes = local?.notes ?? NO_NOTES
+  const cached = views.get(hostKey(owner))
+  if (cached?.snapshot === snapshot && cached.notes === notes) {
+    return cached.view
   }
   const view = {
     status: known ? ('known' as const) : snapshot.kind,
