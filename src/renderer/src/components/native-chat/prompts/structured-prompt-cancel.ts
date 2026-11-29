@@ -10,7 +10,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 
 /** A card's Cancel. After the capability probe it reads the pressed chat's own reader on the pressed
  *  host synchronously (no effect-updated copy), in the pane visit the press came from. */
-export function useStructuredPromptCancel(args: {
+export function structuredPromptCancel(args: {
   admit: AdmitStructuredAgentSessionAction
   sessionId: string
   target: RuntimeClientTarget

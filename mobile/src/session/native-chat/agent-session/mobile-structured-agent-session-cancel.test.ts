@@ -155,10 +155,23 @@ describe('mobile Cancel while the host has not answered its marker', () => {
     expect(request).not.toHaveBeenCalled()
   })
 
-  it('control: a state reduced for the pressed chat over the pressed client sends the prompt cancel', async () => {
-    const request = unsent()
+  it('control: a state reduced for the pressed chat over the pressed client sends exactly the pressed card', async () => {
+    const request = vi.fn(async () => ({
+      ok: true,
+      result: { ok: true, value: { cancelled: true } }
+    }))
     const client = { sendRequest: request } as unknown as RpcClient
-    await cancelOn(client, keyed('key-this-host', client))
-    expect(request).toHaveBeenCalled()
+    expect(await cancelOn(client, keyed('key-this-host', client))).toBe(true)
+    // Exactly one request, through the pressed client, for the pressed chat at its fence.
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(request).toHaveBeenCalledWith(
+      'agentSession.cancel',
+      expect.objectContaining({
+        envelope: expect.objectContaining({ sessionId: 'session-a', expectedRuntimeFence: 1 }),
+        turnId: 'turn-1',
+        prompt: { itemId: 'a1', expectedRevision: 1 }
+      }),
+      expect.anything()
+    )
   })
 })

@@ -24,7 +24,7 @@ vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
   }
 }))
 
-import { useStructuredPromptCancel } from './use-structured-prompt-cancel'
+import { structuredPromptCancel } from './structured-prompt-cancel'
 import { useStructuredAgentSessionMutate } from '../session/structured/writes/use-structured-agent-session-mutate'
 import { NativeChatPaneLifetime } from '../pane/ownership/native-chat-pane-lifetime'
 import {
@@ -98,13 +98,13 @@ function reader(target: RuntimeClientTarget, initial: StructuredAgentSessionStat
   }
 }
 
-type Cancel = ReturnType<typeof useStructuredPromptCancel>
+type Cancel = ReturnType<typeof structuredPromptCancel>
 let pressedCancel: Cancel | null = null
 
 function Harness({ target }: { target: RuntimeClientTarget }): null {
   const stateRef = useRef(awaiting())
   const mutation = useStructuredAgentSessionMutate({ sessionId: S, target, stateRef })
-  pressedCancel = useStructuredPromptCancel({
+  pressedCancel = structuredPromptCancel({
     admit: mutation.admit,
     sessionId: S,
     target,

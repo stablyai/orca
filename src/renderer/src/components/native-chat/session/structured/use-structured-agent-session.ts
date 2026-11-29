@@ -20,7 +20,7 @@ import {
 import { structuredAgentSessionStopControl } from '../../../../../../shared/agent-session/view/structured-agent-session-stop-control'
 import type { AgentSessionPromptResponse } from '../../../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import { respondToStructuredAgentSessionPrompt } from '../../prompts/structured-agent-session-prompt-response'
-import { useStructuredPromptCancel } from '../../prompts/use-structured-prompt-cancel'
+import { structuredPromptCancel } from '../../prompts/structured-prompt-cancel'
 import {
   pendingStructuredSessionPrompts,
   type StructuredPromptItem
@@ -227,7 +227,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     admit,
     capturePresentation
   })
-  const promptCancel = useStructuredPromptCancel({ admit, sessionId, target, capturePresentation })
+  const promptCancel = structuredPromptCancel({ admit, sessionId, target, capturePresentation })
   return {
     epoch: state.epoch,
     /** Whether a live `/clear` is fading the old transcript out, and how many this view drew. */
