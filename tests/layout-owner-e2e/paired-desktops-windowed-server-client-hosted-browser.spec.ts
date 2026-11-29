@@ -117,6 +117,14 @@ test.describe('a client-hosted browser tab on a windowed server two desktops sha
       }
       await drewServerTabs(a.page)
       expect(await listedBrowserTabs(a.page, worktreeId!)).toEqual([own])
+      await a.page.evaluate(
+        (tabBarId) => window.__store!.getState().activateTab(tabBarId),
+        own!.tabBarId!
+      )
+      // A draws the page in its own pane, not the notice for a page that runs elsewhere.
+      await expect(a.page.locator(`[data-browser-page-pane-id="${pageId}"]`)).toBeVisible({
+        timeout: 30_000
+      })
       await expect(runsElsewhereNotice(a.page)).toHaveCount(0)
       // The server's window never draws a browser tab for a page another desktop runs.
       expect(await listedBrowserTabs(orcaPage, worktreeId!)).toEqual([])
