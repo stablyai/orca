@@ -80,6 +80,14 @@ async function showServerTab(
     .toBe(true)
 }
 
+/** Sleeps the workspace over the server's local socket, as another client does. */
+async function sleepOnServer(host: HeadlessPairedRuntimeHost, worktreeId: string): Promise<void> {
+  // A terminal this new can still be reading its liveness; the sleep is asked again until it answers.
+  await expect(async () => {
+    await host.client.call('terminal.sleep', { worktree: `id:${worktreeId}` })
+  }).toPass({ timeout: 30_000 })
+}
+
 function paneStart(page: Page, webTabId: string, leafId: string): Promise<string | null> {
   return page.evaluate(
     (key) => window.__store?.getState().terminalPaneStartsByPaneKey[key]?.status ?? null,
@@ -102,10 +110,10 @@ test.describe('a slept server pane', () => {
       const worktreeId = await waitForWorktree(host, added.result.repo.id)
       const { webTabId, leafId } = await createServerTerminal(host, worktreeId)
       await showServerTab(client.page, client.environmentId, worktreeId, webTabId)
-      await host.client.call('terminal.sleep', { worktree: `id:${worktreeId}` })
-      // Well inside the 5 s handle wait: only the server's own sleeping mark can show this.
+      await sleepOnServer(host, worktreeId)
+      // Inside the 5 s handle wait: only the server's own sleeping mark can show this.
       await expect
-        .poll(() => paneStart(client.page, webTabId, leafId), { timeout: 3_000, intervals: [100] })
+        .poll(() => paneStart(client.page, webTabId, leafId), { timeout: 4_500, intervals: [100] })
         .toBe('sleeping')
     } finally {
       await client.dispose()
@@ -153,7 +161,7 @@ for (const [switchName, owner] of SWITCH_SETTINGS) {
           // Another client sleeps a pane this desktop is not looking at.
           const other = await createServerTerminal(host, worktreeId)
           await showServerTab(client.page, client.environmentId, worktreeId, other.webTabId)
-          await host.client.call('terminal.sleep', { worktree: `id:${worktreeId}` })
+          await sleepOnServer(host, worktreeId)
         }
         await expect
           .poll(

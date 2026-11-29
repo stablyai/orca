@@ -1,12 +1,17 @@
 /**
  * C5-L312: keys typed into a new local terminal before main's start binds it reach the shell.
  * With main starting every terminal, the pane mounts before its terminal exists; it must hold
- * what was typed. Typing happens on the first frame the pane has no terminal, so the race is fixed.
+ * what was typed. Main's start is held back and typing happens on the first frame the pane has no
+ * terminal, so the race does not depend on the machine's speed.
  */
 import { expect, test } from './helpers/orca-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import { delayWindowTabTerminalCreate } from './helpers/window-tab-main-start-harness'
 
-test('keys typed before a new local terminal binds reach its shell', async ({ orcaPage: page }) => {
+test('keys typed before a new local terminal binds reach its shell', async ({
+  orcaPage: page,
+  electronApp
+}) => {
   await waitForSessionReady(page)
   const worktreeId = await waitForActiveWorktree(page)
   await page.evaluate(() => window.__store!.getState().setActiveView('terminal'))
@@ -17,6 +22,8 @@ test('keys typed before a new local terminal binds reach its shell', async ({ or
     )
   await expect.poll(async () => (await tabIds()).length, { timeout: 60_000 }).toBeGreaterThan(0)
   const before = await tabIds()
+  // Hold main's start of every window tab from here on: the new pane mounts with no terminal.
+  await delayWindowTabTerminalCreate(electronApp, '', 1_500)
   await page.evaluate((known) => {
     const knownIds = new Set(known)
     const tick = (): void => {
