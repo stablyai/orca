@@ -7,9 +7,13 @@ import { createServer, type AddressInfo } from 'node:net'
 import { mkdtempSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { expect, type Page } from '@stablyai/playwright-test'
+import { _electron as electron, expect, type Page } from '@stablyai/playwright-test'
 import { test } from '../../desktop/electron-fixtures/orca-app'
-import { cleanupE2EDaemons } from '../../desktop/electron-fixtures/electron-process-shutdown'
+import {
+  cleanupE2EDaemons,
+  stopServeElectronAppForE2E
+} from '../../desktop/electron-fixtures/electron-process-shutdown'
+import { getOrcaElectronLaunchArgs } from '../../desktop/electron-fixtures/electron-launch-args'
 import { RuntimeClient } from '../../../../src/cli/runtime/client'
 import { parseRemoteRuntimePtyId } from '../../../../src/shared/remote-runtime/remote-runtime-pty-id'
 import { focusActiveTerminalInput } from '../../terminal/input/terminal'
@@ -17,7 +21,7 @@ import {
   getTerminalContent,
   resolveActiveTabId
 } from '../../terminal/layout/terminal-pane-identity'
-import { cliServeProfile, spawnUntilReady } from './client-hosts/orca-serve-cli-host'
+import { isolatedServeProfile } from './client-hosts/orca-serve-cli-host'
 import { launchPairedElectronClient } from './client-hosts/paired-electron-client'
 
 // A fixed port: the restarted server must answer at the address the desktop paired with.
@@ -30,27 +34,45 @@ async function freeLoopbackPort(): Promise<number> {
   return port
 }
 
-function startServe(profile: { env: NodeJS.ProcessEnv }, port: number) {
-  return spawnUntilReady({
-    label: 'orca serve',
-    program: process.execPath,
+type ServeHost = { pairingUrl: string; stop: () => Promise<void> }
+
+/** A headless `orca serve` host on a fixed port, launched like the CLI's Electron serve. */
+async function startServe(env: NodeJS.ProcessEnv, port: number): Promise<ServeHost> {
+  const mainPath = path.join(process.cwd(), 'out', 'main', 'index.js')
+  const app = await electron.launch({
     args: [
-      path.join(process.cwd(), 'out', 'cli', 'index.js'),
-      'serve',
-      '--json',
-      '--port',
+      ...getOrcaElectronLaunchArgs(mainPath, false),
+      '--serve',
+      '--serve-json',
+      '--serve-port',
       String(port),
-      '--pairing-address',
+      '--serve-pairing-address',
       '127.0.0.1'
     ],
-    env: profile.env,
-    // A first run may fetch and verify the pinned Node before orcad starts.
-    timeoutMs: 240_000,
-    parseReady: (stdout) => {
-      const match = /"url"\s*:\s*"(orca:\/\/[^"]+)"/.exec(stdout)
-      return match ? { pairingUrl: match[1] } : null
-    }
+    env
   })
+  try {
+    const stdout = app.process().stdout
+    if (!stdout) {
+      throw new Error('orca serve has no stdout')
+    }
+    let text = ''
+    const pairingUrl = await new Promise<string>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`orca serve not ready: ${text}`)), 120_000)
+      stdout.on('data', (chunk: Buffer) => {
+        text += chunk.toString('utf8')
+        const match = /"url"\s*:\s*"(orca:\/\/[^"]+)"/.exec(text)
+        if (match) {
+          clearTimeout(timer)
+          resolve(match[1])
+        }
+      })
+    })
+    return { pairingUrl, stop: () => stopServeElectronAppForE2E(app) }
+  } catch (error) {
+    await stopServeElectronAppForE2E(app).catch(() => undefined)
+    throw error
+  }
 }
 
 async function showServerTerminal(
@@ -100,14 +122,19 @@ async function typeCommand(page: Page, command: string): Promise<void> {
 test('typing reaches the new shell after a paired desktop reopens on a replaced server terminal', async ({
   testRepoPath
 }, testInfo) => {
-  // Two server starts (the first may fetch orcad's pinned Node) and two desktop launches.
+  // Two server launches and two desktop launches, each allowed a cold start.
   test.setTimeout(600_000)
   const parent = mkdtempSync(path.join(os.tmpdir(), 'orca-e2e-replaced-'))
-  const profile = cliServeProfile(parent)
+  const userDataDir = mkdtempSync(path.join(parent, 'serve-'))
+  const { env } = isolatedServeProfile(userDataDir, {
+    NODE_ENV: 'development',
+    ORCA_E2E_ENFORCE_SINGLE_INSTANCE_LOCK: '1',
+    ORCA_E2E_HEADLESS: '1'
+  })
   const port = await freeLoopbackPort()
-  let serve = await startServe(profile, port)
-  const offer = { pairingUrl: serve.ready.pairingUrl }
-  const host = new RuntimeClient(profile.userDataDir, 10_000)
+  let serve = await startServe(env, port)
+  const offer = { pairingUrl: serve.pairingUrl }
+  const host = new RuntimeClient(userDataDir, 10_000)
   let client = await launchPairedElectronClient(offer, testInfo, 'replaced-terminal')
   try {
     const added = await host.call<{ repo: { id: string } }>('repo.add', {
@@ -135,7 +162,7 @@ test('typing reaches the new shell after a paired desktop reopens on a replaced 
     // The server machine reboots while the desktop is closed: its terminal daemon goes too.
     await client.quitPreservingProfile()
     await serve.stop()
-    await cleanupE2EDaemons(profile.userDataDir)
+    await cleanupE2EDaemons(userDataDir)
     // The desktop reopens first, so the pane attaches with its saved terminal and waits.
     client = await launchPairedElectronClient(offer, testInfo, 'replaced-terminal', {
       reuseUserDataDir: client.userDataDir,
@@ -143,7 +170,7 @@ test('typing reaches the new shell after a paired desktop reopens on a replaced 
     })
     await showServerTerminal(client.page, client.environmentId, worktreeId)
     await expect.poll(() => paneHandle(client.page), { timeout: 60_000 }).toBe(savedHandle)
-    serve = await startServe(profile, port)
+    serve = await startServe(env, port)
     await expect
       .poll(
         async () => {
@@ -164,7 +191,7 @@ test('typing reaches the new shell after a paired desktop reopens on a replaced 
   } finally {
     await client.dispose()
     await serve.stop()
-    await cleanupE2EDaemons(profile.userDataDir)
+    await cleanupE2EDaemons(userDataDir)
     rmSync(parent, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
   }
 })
