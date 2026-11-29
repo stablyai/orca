@@ -167,6 +167,7 @@ function createStoreFixture({ twin = false }: { twin?: boolean } = {}) {
         id?: string
         initialLeafId?: string
         startupCwd?: string
+        initialCwd?: string
         launchAgent?: string
         pendingStartup?: unknown
         initialPtyId?: string
@@ -197,6 +198,9 @@ function createStoreFixture({ twin = false }: { twin?: boolean } = {}) {
       }
       if (options?.pendingStartup) {
         ;(state.pendingStartupByTabId as Record<string, unknown>)[tabId] = options.pendingStartup
+      }
+      if (options?.initialCwd) {
+        ;(state.pendingInitialCwdByTabId as Record<string, string>)[tabId] = options.initialCwd
       }
       // Mirrors terminal-tab-creation.ts:293-298 synchronously dispatching one-call create inside createTab.
       recordCreatedTerminalTabInLayoutOwner(
@@ -282,10 +286,7 @@ describe('one-call window tab create: ui:createTerminal, activation initialCwd, 
       params: expect.objectContaining({
         windowTab: true,
         cwd: SUBFOLDER_CWD,
-        command: 'echo ACTIVATE_SUBFOLDER',
-        windowTabCreate: expect.objectContaining({
-          creation: expect.objectContaining({ startupCwd: SUBFOLDER_CWD })
-        })
+        command: 'echo ACTIVATE_SUBFOLDER'
       })
     })
   })

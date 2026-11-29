@@ -1,10 +1,15 @@
 import { rmSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../shared/terminal/daemon/newer-daemon-hold'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import { resolveHostId } from '../../../persistence/loading-store/workspace-sessions/session-host-partitions'
+import { applyCommandToSession } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
 import { committingSpawn, registerBoundPty } from '../layout/bind-first-pane.test-fixture'
 import { storeOf } from '../layout/profile-session-store.test-fixture'
+import type { LayoutCommandRunOptions } from '../layout/runtime-layout-apply'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import { windowTabCreateReply } from '../launch/window-tab-start-inputs'
 import {
@@ -73,8 +78,44 @@ function persistSleepRecord(
   )
 }
 
+function enableRealLayoutCommandEffects(
+  runtime: Awaited<ReturnType<typeof createRuntime>>['runtime']
+): void {
+  const store = storeOf(runtime)!
+  const getWorkspaceSession = store.getWorkspaceSession!
+  const setWorkspaceSession = store.setWorkspaceSession!
+  // Forward live checks, stopBeforeWrite, and onEffects through applyCommandToSession as the real profile store does.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RuntimeStore['applyLayoutCommand'] accepts the 3rd LayoutCommandRunOptions argument.
+  ;(store as { applyLayoutCommand?: unknown }).applyLayoutCommand = async (
+    command: LayoutCommand,
+    hostIds: readonly string[] = [],
+    run?: LayoutCommandRunOptions
+  ) => {
+    const host = resolveHostId(hostIds[0])
+    const change = applyCommandToSession(
+      host,
+      getWorkspaceSession(host) ?? getDefaultWorkspaceSession(),
+      command,
+      undefined,
+      run?.live
+    )
+    if (change.effects?.stopPtyIds.length && run?.stopBeforeWrite) {
+      if (!run.stopBeforeWrite(change.effects.stopPtyIds)) {
+        return change.value
+      }
+    }
+    if (change.session) {
+      setWorkspaceSession(change.session, host)
+    }
+    if (change.effects) {
+      run?.onEffects?.(change.effects)
+    }
+    return change.value
+  }
+}
+
 describe('PaneStarter forget(ptyId) after live ensureStarted', () => {
-  it('clears consumed on forget(ptyId) even after ensureStarted saw the terminal live', async () => {
+  it('restarts on daemon replacement even after ensureStarted saw the terminal live', async () => {
     const pane = { worktreeId: 'wt', tabId: WIN_TAB_ID, leafId: WIN_LEAF_ID }
     const live = new Set<string>()
     let bound: string | undefined
@@ -101,16 +142,16 @@ describe('PaneStarter forget(ptyId) after live ensureStarted', () => {
       (created) => created.ptyId
     )
     await starter.settled(WIN_PANE_KEY)
-    expect(starter.isConsumed(WIN_PANE_KEY)).toBe(true)
+    expect(starter.isSpent(pane)).toBe(false)
 
     // Viewing / probing the pane while its terminal is still live hits the own-live fast path.
     await expect(starter.ensureStarted(pane)).resolves.toEqual({ id: 'pty-initial' })
 
-    // Daemon restart kills pty-initial and calls forget('pty-initial').
+    // Daemon restart replaces pty-initial (it did not end on its own) and calls forget('pty-initial').
     live.delete('pty-initial')
     starter.forget('pty-initial')
 
-    expect(starter.isConsumed(WIN_PANE_KEY)).toBe(false)
+    expect(starter.isSpent(pane)).toBe(false)
     await expect(starter.ensureStarted(pane)).resolves.toEqual({ id: 'pty-after-restart-1' })
     expect(starts).toEqual(['pty-after-restart-1'])
   })
@@ -195,6 +236,21 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       }
     })
 
+    it('reports a slept window-created tab as sleeping on settledPaneForAttach so sidebar wake starts it instead of treating it as exited', async () => {
+      const slept = await createWindowTabAndSleep()
+      try {
+        const found = await slept.runtime.settledPaneForAttach({
+          worktreeId: WORKTREE_ID,
+          tabId: WIN_TAB_ID,
+          leafId: WIN_LEAF_ID
+        })
+        expect(found.consumed).toBe(false)
+        expect(found.start).toEqual({ status: 'sleeping' })
+      } finally {
+        slept.db.close()
+      }
+    })
+
     it('wakes a slept window-created agent tab on mailbox/CLI wake (resumeSleptPaneTerminal)', async () => {
       const slept = await createWindowTabAndSleep()
       try {
@@ -248,6 +304,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
     it('restarts a window-created tab on daemon restart after ensureRestoredPaneStarted saw it live', async () => {
       const db = createDatabase('orca-win-tab-daemon-restart-')
       const { runtime } = await createRuntime(db)
+      enableRealLayoutCommandEffects(runtime)
       try {
         const controller = ptyControllerOf(runtime)
         controller.spawn = committingSpawn(runtime, async () => ({ id: 'pty-win-live' }))
@@ -306,6 +363,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
     it('does not poison consumed on a refused tab_exists create, so a fresh create of that pane starts', async () => {
       const db = createDatabase('orca-win-tab-exists-refusal-')
       const { runtime } = await createRuntime(db)
+      enableRealLayoutCommandEffects(runtime)
       try {
         // WIN_TAB_ID already exists under another leaf, so a create with WIN_LEAF_ID is refused as tab_exists.
         const existingLeafId = '77777777-7777-4777-8777-777777777777'

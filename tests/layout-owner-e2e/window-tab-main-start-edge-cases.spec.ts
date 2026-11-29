@@ -511,27 +511,10 @@ test('a refused tab_exists create does not poison a fresh create of that pane', 
       .poll(() => tabIdsOf(page, worktreeId), { timeout: 15_000 })
       .not.toContain(targetTabId)
 
-    const recreated = await page.evaluate(
-      ({ wt, tabId, leafId }) =>
-        window.api.runtime.call({
-          method: 'layout.apply',
-          params: {
-            command: {
-              type: 'createTerminalTab',
-              workspace: wt,
-              tabId,
-              leafId,
-              createdAt: Date.now(),
-              creation: { defaultTitle: 'Fresh after refusal' }
-            }
-          }
-        }),
-      { wt: worktreeId, tabId: targetTabId, leafId: freshLeafId }
-    )
-    expect(recreated).toMatchObject({ ok: true, result: { ok: true } })
+    await openTab(page, worktreeId, { id: targetTabId, initialLeafId: freshLeafId })
     await expect.poll(() => tabIdsOf(page, worktreeId), { timeout: 15_000 }).toContain(targetTabId)
 
-    // Viewing the fresh tab must start a live terminal rather than staying dead from poisoned consumed.
+    // Viewing the fresh tab must attach to main's live terminal rather than staying dead from poisoned spent state.
     await page.evaluate((id) => window.__store!.getState().setActiveTab(id), targetTabId)
     await expect.poll(() => paneBinding(page, targetTabId), { timeout: 30_000 }).not.toBeNull()
     await expect
