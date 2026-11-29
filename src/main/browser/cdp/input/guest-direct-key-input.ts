@@ -2,6 +2,7 @@ import { assertExpectedPageUrlForStep } from './browser-expected-page-url'
 import type { WebContents } from 'electron'
 import type { AgentInputFocusGuard } from './agent-input-focus-guard'
 import { BrowserError } from '../../browser-error'
+import { noticeNativeClipboardWrite } from '../../../window/clipboard/native-clipboard-write-notice'
 import { withAgentInputInjection } from './agent-input-injection'
 import { resolveFocusedFrameRoute } from './guest-focused-frame-route'
 import { prepareGuestTextInsertion } from './guest-renderer-text-insertion'
@@ -50,9 +51,11 @@ function runEditCommand(webContents: WebContents, command: GuestEditCommand): vo
       return
     case 'copy':
       webContents.copy()
+      noticeNativeClipboardWrite()
       return
     case 'cut':
       webContents.cut()
+      noticeNativeClipboardWrite()
       return
     case 'paste':
       webContents.paste()

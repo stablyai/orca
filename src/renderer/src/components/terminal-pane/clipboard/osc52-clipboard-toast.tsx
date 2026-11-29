@@ -9,17 +9,8 @@ import type {
   Osc52ClipboardWriteDispatch,
   Osc52ClipboardWriteOutcomeHooks
 } from '../../../../../shared/terminal/clipboard/osc52-clipboard'
-import {
-  INITIAL_OSC52_CLIPBOARD_NOTE_STATE,
-  osc52NoteClosed,
-  osc52RetryClicked,
-  osc52RetrySettled,
-  osc52WriteDispatched,
-  osc52WriteFailed,
-  osc52WriteSucceeded,
-  type Osc52ClipboardNote,
-  type Osc52ClipboardNoteKind
-} from './osc52-clipboard-note-state'
+import { createOsc52ClipboardNotes, type Osc52ClipboardNoteKind } from './osc52-clipboard-notes'
+import { readClipboardWriteSequence } from '../../../../../shared/clipboard/clipboard-write-sequence'
 
 let hasShownOsc52ClipboardBlockedToast = false
 
@@ -65,10 +56,13 @@ export function showOsc52ClipboardBlockedToast(): void {
 // One id for every copy note (B, B′, C and the web prompt), so a newer note replaces the visible one.
 const OSC52_CLIPBOARD_NOTE_TOAST_ID = 'terminal-clipboard-copy'
 
-let noteState = INITIAL_OSC52_CLIPBOARD_NOTE_STATE
-
-function currentWriteSeq(): number {
-  return window.api.ui.getClipboardWriteSequence()
+function currentWriteSequence() {
+  try {
+    // Fixtures and embedders without the bridge method fall back to an empty sequence.
+    return readClipboardWriteSequence(window.api?.ui?.getClipboardWriteSequence?.())
+  } catch {
+    return readClipboardWriteSequence(null)
+  }
 }
 
 export type Osc52ClipboardNoteView = {
@@ -167,86 +161,44 @@ export function showOsc52ClipboardNoteView(view: Osc52ClipboardNoteView): void {
   })
 }
 
-function showNote(
-  note: Osc52ClipboardNote,
-  writeClipboardText: (text: string) => Promise<void>
-): void {
-  const onClosed = (): void => {
-    noteState = osc52NoteClosed(noteState, note.serial)
-  }
-  showOsc52ClipboardNoteView({
-    kind: note.kind,
-    forceSelectModifier: osc52ForceSelectModifierLabel(),
-    copyShortcut: formatOptionalPrimaryShortcutLabel(
-      'terminal.copySelection',
-      useAppStore.getState().keybindings
-    ),
-    onClosed,
-    onRetry:
-      note.kind === 'retryFailed'
-        ? undefined
-        : (event) => {
-            const clicked = osc52RetryClicked(noteState, note.serial, currentWriteSeq())
-            noteState = clicked.state
-            if (clicked.decision === 'ignore') {
-              // Stale or repeated click: leave whatever is on screen alone.
-              event.preventDefault()
-              return
-            }
-            if (clicked.decision === 'close') {
-              return
-            }
-            const settle = (ok: boolean): void => {
-              const settled = osc52RetrySettled(noteState, note.serial, {
-                ok,
-                writeSeq: currentWriteSeq()
-              })
-              noteState = settled.state
-              if (settled.show) {
-                showNote(settled.show, writeClipboardText)
+const notes = createOsc52ClipboardNotes({
+  sequence: currentWriteSequence,
+  writeText: (text) => window.api.ui.writeTerminalClipboardText(text),
+  screen: {
+    show: (note) =>
+      showOsc52ClipboardNoteView({
+        kind: note.kind,
+        forceSelectModifier: osc52ForceSelectModifierLabel(),
+        copyShortcut: formatOptionalPrimaryShortcutLabel(
+          'terminal.copySelection',
+          useAppStore.getState().keybindings
+        ),
+        onClosed: () => notes.closed(note.serial),
+        onRetry:
+          note.kind === 'retryFailed'
+            ? undefined
+            : (event) => {
+                if (notes.retryClicked(note.serial).keepOpen) {
+                  event.preventDefault()
+                }
               }
-            }
-            try {
-              void writeClipboardText(note.text).then(
-                () => settle(true),
-                () => settle(false)
-              )
-            } catch {
-              settle(false)
-            }
-          }
-  })
-}
+      }),
+    dismiss: () => toast.dismiss(OSC52_CLIPBOARD_NOTE_TOAST_ID)
+  }
+})
 
 /** Desktop shows a note only for a copy the user just made; web always offers the click it needs. */
 export function trackOsc52ClipboardWrite(
   write: Osc52ClipboardWriteDispatch,
-  options: { isWeb: boolean; writeClipboardText: (text: string) => Promise<void> }
+  options: { isWeb: boolean }
 ): Osc52ClipboardWriteOutcomeHooks {
-  const dispatched = osc52WriteDispatched(noteState, write.userInitiated)
-  noteState = dispatched.state
-  const { ticket } = dispatched
+  const handle = notes.dispatched({
+    ...write,
+    isWeb: options.isWeb,
+    seq: currentWriteSequence().dispatched
+  })
   return {
-    onSucceeded: () => {
-      const succeeded = osc52WriteSucceeded(noteState, ticket, currentWriteSeq())
-      noteState = succeeded.state
-      if (succeeded.dismissSerial !== null) {
-        toast.dismiss(OSC52_CLIPBOARD_NOTE_TOAST_ID)
-      }
-    },
-    onFailed: (error) => {
-      const failed = osc52WriteFailed(noteState, {
-        ticket,
-        text: write.text,
-        reason: readTerminalClipboardWriteFailureReason(error),
-        userInitiated: write.userInitiated,
-        isWeb: options.isWeb,
-        writeSeq: currentWriteSeq()
-      })
-      noteState = failed.state
-      if (failed.show) {
-        showNote(failed.show, options.writeClipboardText)
-      }
-    }
+    onSucceeded: handle.succeeded,
+    onFailed: (error) => handle.failed(readTerminalClipboardWriteFailureReason(error))
   }
 }

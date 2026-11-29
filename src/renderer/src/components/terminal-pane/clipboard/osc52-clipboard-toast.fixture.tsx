@@ -13,7 +13,7 @@ function NoteFrame({ view }: { view: Osc52ClipboardNoteView }): React.JSX.Elemen
   }, [view])
   return (
     <>
-      <div className="h-[180px]" />
+      <div className="h-[900px]" />
       <Toaster closeButton toastOptions={{ className: 'font-sans text-sm' }} />
     </>
   )
@@ -21,8 +21,24 @@ function NoteFrame({ view }: { view: Osc52ClipboardNoteView }): React.JSX.Elemen
 
 const retry = (): void => {}
 
+async function waitForMountedToast(): Promise<void> {
+  const deadline = performance.now() + 3000
+  while (!document.querySelector('[data-sonner-toast][data-mounted="true"]')) {
+    if (performance.now() > deadline) {
+      throw new Error('Timed out waiting for the clipboard note')
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  // Let the enter animation finish before the shot.
+  await new Promise((resolve) => setTimeout(resolve, 500))
+}
+
 function noteFixture(view: Osc52ClipboardNoteView) {
-  return defineFixture({ width: 480, render: () => <NoteFrame view={view} /> })
+  return defineFixture({
+    width: 1280,
+    render: () => <NoteFrame view={view} />,
+    interact: waitForMountedToast
+  })
 }
 
 /** B: a copy the user just made did not land. */

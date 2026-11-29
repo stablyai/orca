@@ -1,5 +1,6 @@
 import type { AgentSessionAttachmentClipboardTarget } from '../../../shared/agent-session/agent-session-attachments'
 import type { ClipboardImageThumbnail } from '../../../shared/clipboard/clipboard-image'
+import type { ClipboardWriteSequenceSnapshot } from '../../../shared/clipboard/clipboard-write-sequence'
 import type { ReadClipboardTextOptions } from '../../../shared/clipboard/clipboard-text'
 import type {
   ClipboardPasteContent,
@@ -44,8 +45,8 @@ export type UiWindowApi = {
   readClipboardImageThumbnail: () => Promise<ClipboardImageThumbnail | null>
   writeClipboardText: (text: string) => Promise<void>
   writeTerminalClipboardText: (text: string) => Promise<void>
-  /** Increments after each clipboard write from this renderer completes. */
-  getClipboardWriteSequence: () => number
+  /** Numbers this window's clipboard writes as they start; see clipboard-write-sequence.ts. */
+  getClipboardWriteSequence: () => ClipboardWriteSequenceSnapshot
   /** For a secret: cleared after a minute if it's still there; clearsLater false where that isn't promised. */
   writeSecretClipboardText: (text: string) => Promise<{ clearsLater: boolean }>
   writeSelectionClipboardText: (text: string) => Promise<void>

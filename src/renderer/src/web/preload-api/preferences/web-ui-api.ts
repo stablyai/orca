@@ -48,6 +48,11 @@ export type WebUiApi = NonNullable<PreloadApi['ui']> & {
 export function createWebUiApi(): WebUiApi {
   const explorerRoots = createWebExplorerRootSync()
   const clipboardWrites = createClipboardWriteSequence()
+  // Browser-native copies (inputs, context menus, Ctrl+C) never pass through these writes.
+  if (typeof window !== 'undefined') {
+    window.addEventListener('copy', () => clipboardWrites.advance(), true)
+    window.addEventListener('cut', () => clipboardWrites.advance(), true)
+  }
   /** Captures the target host and strips browser-local or unsupported fields before sending a UI update. */
   const prepareHostUpdates = (updates: UIUpdates) => {
     const environmentId = requireActiveEnvironmentOrNull()?.id
@@ -176,13 +181,14 @@ export function createWebUiApi(): WebUiApi {
     restoreNativeChatPastes: async () => [],
     onAgentSessionUploadRemoved: () => noopUnsubscribe,
     readClipboardImageThumbnail: () => readClipboardImageThumbnail().catch(() => null),
-    writeClipboardText: (text) => clipboardWrites.track(writeWebClipboardText(text)),
-    writeTerminalClipboardText: (text) => clipboardWrites.track(writeWebClipboardText(text)),
-    getClipboardWriteSequence: clipboardWrites.current,
-    writeSecretClipboardText: (text) => clipboardWrites.track(writeWebSecretClipboardText(text)),
+    writeClipboardText: (text) => clipboardWrites.track(() => writeWebClipboardText(text)),
+    writeTerminalClipboardText: (text) => clipboardWrites.track(() => writeWebClipboardText(text)),
+    getClipboardWriteSequence: clipboardWrites.snapshot,
+    writeSecretClipboardText: (text) =>
+      clipboardWrites.track(() => writeWebSecretClipboardText(text)),
     writeSelectionClipboardText: () =>
       Promise.reject(new Error('Selection clipboard is unavailable in the web client')),
-    writeClipboardImage: (dataUrl) => clipboardWrites.track(writeWebClipboardImage(dataUrl)),
+    writeClipboardImage: (dataUrl) => clipboardWrites.track(() => writeWebClipboardImage(dataUrl)),
     writeClipboardFile: () => Promise.resolve({ ok: false, reason: 'unsupported-platform' }),
     performNativePaste: () => {
       document.execCommand?.('paste')

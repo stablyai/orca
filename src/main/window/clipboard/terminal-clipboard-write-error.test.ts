@@ -6,7 +6,10 @@ import { CLIPBOARD_TEXT_WRITE_TOO_LARGE_ERROR } from '../../../shared/clipboard/
 import { readTerminalClipboardWriteFailureReason } from '../../../shared/clipboard/terminal-clipboard-write-failure'
 import { createClipboardTextWriteVerifier } from './clipboard-text-write-verify'
 import { ClipboardPublisherBusyError, createClipboardPublisher } from './clipboard-text-publisher'
-import { createTerminalClipboardWriteErrorReporter } from './terminal-clipboard-write-error'
+import {
+  createTerminalClipboardWriteErrorReporter,
+  publishTerminalClipboardText
+} from './terminal-clipboard-write-error'
 
 function fakeClipboard(options: { competingWrite?: string; visibleAfterWait?: boolean } = {}) {
   const clipboard = { value: 'before', hidden: null as string | null }
@@ -24,11 +27,16 @@ function fakeClipboard(options: { competingWrite?: string; visibleAfterWait?: bo
         }
       },
       readText: () => clipboard.value,
-      wait: async () => {
+      // Only the 50 ms re-check elapses here; the 1 s read-back limit never fires.
+      wait: (ms: number) => {
+        if (ms >= 1000) {
+          return new Promise<void>(() => {})
+        }
         if (clipboard.hidden !== null) {
           clipboard.value = clipboard.hidden
           clipboard.hidden = null
         }
+        return Promise.resolve()
       }
     }
   }
@@ -83,6 +91,16 @@ describe('terminal clipboard write verification', () => {
     })
     expect(await reasonFor(() => verify('text'))).toBe('unconfirmed')
   })
+
+  it('gives up on a Windows read-back that never returns instead of stalling the queue', async () => {
+    const verify = createClipboardTextWriteVerifier({
+      platform: 'win32',
+      writeText: () => {},
+      readText: () => new Promise<string>(() => {}),
+      wait: async () => {}
+    })
+    expect(await reasonFor(() => verify('text'))).toBe('unconfirmed')
+  })
 })
 
 describe('terminal clipboard write errors crossing IPC', () => {
@@ -116,6 +134,12 @@ describe('terminal clipboard write errors crossing IPC', () => {
       await reasonFor(() => Promise.reject(new Error(CLIPBOARD_TEXT_WRITE_TOO_LARGE_ERROR)))
     ).toBe('too-large')
     expect(await reasonFor(() => Promise.reject(new Error('anything else')))).toBe('unknown')
+  })
+
+  it('keeps the input validation message for non-string text', async () => {
+    await expect(publishTerminalClipboardText(42)).rejects.toThrow(
+      'Clipboard text must be a string'
+    )
   })
 
   it('reads unknown for messages outside the closed token set', () => {

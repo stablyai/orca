@@ -72,6 +72,10 @@ export const toTerminalClipboardWriteError = createTerminalClipboardWriteErrorRe
 })
 
 export function publishTerminalClipboardText(text: unknown): Promise<void> {
+  if (typeof text !== 'string') {
+    // Input validation, not a clipboard failure: keep the publisher's own message.
+    return publishClipboardText(text)
+  }
   return publishClipboardText(text).catch((error: unknown) => {
     throw toTerminalClipboardWriteError(error)
   })

@@ -1,4 +1,5 @@
 import { clipboard, ipcMain } from 'electron'
+import { noticeNativeClipboardWrite } from '../../window/clipboard/native-clipboard-write-notice'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type {
   BrowserPasswordCopyResult,
@@ -79,6 +80,7 @@ export function registerBrowserPasswordsEntryHandlers(ipc: IpcHandleRegistrar = 
       }
       const copied = password.value
       await clipboard.writeText(copied)
+      noticeNativeClipboardWrite()
       setTimeout(() => {
         // Why compare first: never wipe something the user copied afterwards.
         void clipboard.readText().then((current) => {

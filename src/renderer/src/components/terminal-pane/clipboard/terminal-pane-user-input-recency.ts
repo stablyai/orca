@@ -30,43 +30,57 @@ export function createTerminalPaneUserInputRecency(now: () => number) {
   }
 }
 
-export function installTerminalPaneUserInputRecency(container: HTMLElement): {
+type UserInputContainer = Pick<HTMLElement, 'addEventListener' | 'removeEventListener'> & {
+  ownerDocument: { defaultView: Pick<Window, 'addEventListener' | 'removeEventListener'> | null }
+}
+
+const CAPTURE = { capture: true }
+
+function pointerIdOf(event: Event): number {
+  return (event as PointerEvent).pointerId ?? 0
+}
+
+export function installTerminalPaneUserInputRecency(
+  container: UserInputContainer,
+  options: { now?: () => number; isTrusted?: (event: Event) => boolean } = {}
+): {
   isRecent: () => boolean
   dispose: () => void
 } {
-  const recency = createTerminalPaneUserInputRecency(() => performance.now())
+  const recency = createTerminalPaneUserInputRecency(options.now ?? (() => performance.now()))
+  const isTrusted = options.isTrusted ?? ((event: Event) => event.isTrusted)
   const view = container.ownerDocument.defaultView
   const onInput = (event: Event): void => {
-    if (event.isTrusted) {
+    if (isTrusted(event)) {
       recency.input()
     }
   }
-  const onPointerDown = (event: PointerEvent): void => {
-    if (event.isTrusted) {
-      recency.pointerDown(event.pointerId)
+  const onPointerDown = (event: Event): void => {
+    if (isTrusted(event)) {
+      recency.pointerDown(pointerIdOf(event))
     }
   }
-  const onPointerUp = (event: PointerEvent): void => {
-    if (event.isTrusted) {
-      recency.pointerUp(event.pointerId)
+  const onPointerUp = (event: Event): void => {
+    if (isTrusted(event)) {
+      recency.pointerUp(pointerIdOf(event))
     }
   }
-  const onPointerCancel = (event: PointerEvent): void => recency.pointerCancel(event.pointerId)
+  const onPointerCancel = (event: Event): void => recency.pointerCancel(pointerIdOf(event))
   const onBlur = (): void => recency.reset()
-  container.addEventListener('keydown', onInput, true)
-  container.addEventListener('compositionend', onInput, true)
-  container.addEventListener('pointerdown', onPointerDown, true)
-  view?.addEventListener('pointerup', onPointerUp, true)
-  view?.addEventListener('pointercancel', onPointerCancel, true)
+  container.addEventListener('keydown', onInput, CAPTURE)
+  container.addEventListener('compositionend', onInput, CAPTURE)
+  container.addEventListener('pointerdown', onPointerDown, CAPTURE)
+  view?.addEventListener('pointerup', onPointerUp, CAPTURE)
+  view?.addEventListener('pointercancel', onPointerCancel, CAPTURE)
   view?.addEventListener('blur', onBlur)
   return {
     isRecent: recency.isRecent,
     dispose: () => {
-      container.removeEventListener('keydown', onInput, true)
-      container.removeEventListener('compositionend', onInput, true)
-      container.removeEventListener('pointerdown', onPointerDown, true)
-      view?.removeEventListener('pointerup', onPointerUp, true)
-      view?.removeEventListener('pointercancel', onPointerCancel, true)
+      container.removeEventListener('keydown', onInput, CAPTURE)
+      container.removeEventListener('compositionend', onInput, CAPTURE)
+      container.removeEventListener('pointerdown', onPointerDown, CAPTURE)
+      view?.removeEventListener('pointerup', onPointerUp, CAPTURE)
+      view?.removeEventListener('pointercancel', onPointerCancel, CAPTURE)
       view?.removeEventListener('blur', onBlur)
       recency.reset()
     }

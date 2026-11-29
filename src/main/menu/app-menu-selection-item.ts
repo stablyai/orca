@@ -1,5 +1,6 @@
 import { BrowserWindow, Menu, webContents } from 'electron'
 import { isNativeBrowserPopupWindow } from '../browser/guest-lifecycle/popups/presentation/native-browser-popup-windows'
+import { noticeNativeClipboardWrite } from '../window/clipboard/native-clipboard-write-notice'
 
 export type AppMenuSelectionAction = 'copy' | 'select-all'
 
@@ -32,6 +33,7 @@ export function createAppMenuSelectionItem({
         if (nativeTarget) {
           if (action === 'copy') {
             nativeTarget.copy()
+            noticeNativeClipboardWrite()
           } else {
             nativeTarget.selectAll()
           }

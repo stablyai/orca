@@ -76,5 +76,8 @@ export function getFallbackResult(path: string[], args: unknown[]): unknown {
   if (args.length === 0 && (name === 'getZoomLevel' || name === 'declarePendingPaneSerializer')) {
     return 0
   }
+  if (args.length === 0 && name === 'getClipboardWriteSequence') {
+    return { dispatched: 0, live: 0 }
+  }
   return Promise.resolve(undefined)
 }

@@ -3,6 +3,8 @@ import { clipboard } from 'electron'
 export const CLIPBOARD_WRITE_VERIFICATION_FAILED_ERROR = 'Clipboard write verification failed'
 export const CLIPBOARD_NATIVE_WRITE_FAILED_ERROR = 'Clipboard native write failed'
 const LATE_VISIBILITY_RECHECK_MS = 50
+const READ_BACK_TIMEOUT_MS = 1000
+const READ_BACK_TIMED_OUT = Symbol('read-back timed out')
 
 type ClipboardTextWriteVerifyDeps = {
   platform: NodeJS.Platform
@@ -14,8 +16,13 @@ type ClipboardTextWriteVerifyDeps = {
 export function createClipboardTextWriteVerifier(deps: ClipboardTextWriteVerifyDeps) {
   async function readBackMatches(text: string): Promise<boolean> {
     try {
+      // A held Windows clipboard can stall the read; give up rather than block the write queue.
+      const read = await Promise.race([
+        Promise.resolve(deps.readText()),
+        deps.wait(READ_BACK_TIMEOUT_MS).then(() => READ_BACK_TIMED_OUT)
+      ])
       // Strict identity: multi-line TUI content must round-trip byte-for-byte.
-      return (await deps.readText()) === text
+      return read === text
     } catch {
       return false
     }

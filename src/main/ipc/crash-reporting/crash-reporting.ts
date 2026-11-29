@@ -1,4 +1,5 @@
 import { clipboard, ipcMain } from 'electron'
+import { noticeNativeClipboardWrite } from '../../window/clipboard/native-clipboard-write-notice'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { nativeHangCaptureDirectory } from '../../hang-watchdog/native-hang-capture-store'
@@ -96,6 +97,7 @@ export function registerCrashReportingHandlers(
             formatCrashReportCopyText(baseText, args?.submissionFailure)
           )
         )
+        noticeNativeClipboardWrite()
       } catch (error) {
         if (isClipboardTextWriteTooLargeError(error)) {
           return { ok: false as const, error: 'Crash diagnostics are too large to copy safely.' }

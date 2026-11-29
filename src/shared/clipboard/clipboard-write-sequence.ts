@@ -1,16 +1,70 @@
-/** Counts this renderer's completed clipboard writes so an older retry can tell a newer copy landed. */
+/**
+ * dispatched: the number given to the most recent write when it started.
+ * live: the highest-numbered write that is still pending or has landed; failed writes drop out.
+ */
+export type ClipboardWriteSequenceSnapshot = { dispatched: number; live: number }
+
+export const EMPTY_CLIPBOARD_WRITE_SEQUENCE: ClipboardWriteSequenceSnapshot = {
+  dispatched: 0,
+  live: 0
+}
+
+/** Numbers this window's clipboard writes when they start, so an older retry can tell a newer copy exists. */
 export function createClipboardWriteSequence() {
-  let value = 0
+  let dispatched = 0
+  let landed = 0
+  const pending = new Set<number>()
+  const live = (): number => {
+    let highest = landed
+    for (const seq of pending) {
+      highest = Math.max(highest, seq)
+    }
+    return highest
+  }
   return {
-    current: (): number => value,
-    advance: (): void => {
-      value += 1
+    snapshot: (): ClipboardWriteSequenceSnapshot => ({ dispatched, live: live() }),
+    /** A write that bypasses the bridge (native copy): count it as already landed. */
+    advance(): void {
+      dispatched += 1
+      landed = dispatched
     },
-    track<T>(write: Promise<T>): Promise<T> {
-      return write.then((result) => {
-        value += 1
-        return result
-      })
+    track<T>(start: () => Promise<T>, didLand: (result: T) => boolean = () => true): Promise<T> {
+      dispatched += 1
+      const seq = dispatched
+      pending.add(seq)
+      let write: Promise<T>
+      try {
+        write = start()
+      } catch (error) {
+        pending.delete(seq)
+        throw error
+      }
+      return write.then(
+        (result) => {
+          pending.delete(seq)
+          if (didLand(result)) {
+            landed = Math.max(landed, seq)
+          }
+          return result
+        },
+        (error: unknown) => {
+          pending.delete(seq)
+          throw error
+        }
+      )
     }
   }
+}
+
+export function readClipboardWriteSequence(value: unknown): ClipboardWriteSequenceSnapshot {
+  if (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as ClipboardWriteSequenceSnapshot).dispatched === 'number' &&
+    typeof (value as ClipboardWriteSequenceSnapshot).live === 'number'
+  ) {
+    const { dispatched, live } = value as ClipboardWriteSequenceSnapshot
+    return { dispatched, live }
+  }
+  return EMPTY_CLIPBOARD_WRITE_SEQUENCE
 }

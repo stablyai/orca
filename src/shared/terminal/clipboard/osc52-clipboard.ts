@@ -76,19 +76,28 @@ function dispatchOsc52ClipboardWrite(
     onWriteDispatched?: (write: Osc52ClipboardWriteDispatch) => Osc52ClipboardWriteOutcomeHooks
   }
 ): void {
+  // Microtasks run outside the parser guard; catch synchronous missing/broken bridges as well as rejected writes.
+  let pending: Promise<void> | undefined
+  let syncError: { error: unknown } | null = null
+  try {
+    pending = deps.writeClipboardText(write.text)
+  } catch (error) {
+    syncError = { error }
+  }
+  // After the bridge call, so the hook can read the number the bridge gave this write.
   let hooks: Osc52ClipboardWriteOutcomeHooks | undefined
   reportOsc52ClipboardWriteFailure(() => {
     hooks = deps.onWriteDispatched?.(write)
   })
-  // Microtasks run outside the parser guard; catch synchronous missing/broken bridges as well as rejected writes.
-  try {
-    void deps.writeClipboardText(write.text)?.then(
-      () => reportOsc52ClipboardWriteFailure(hooks?.onSucceeded),
-      (error: unknown) => reportOsc52ClipboardWriteFailure(() => hooks?.onFailed(error))
-    )
-  } catch (error) {
+  if (syncError) {
+    const { error } = syncError
     reportOsc52ClipboardWriteFailure(() => hooks?.onFailed(error))
+    return
   }
+  void pending?.then(
+    () => reportOsc52ClipboardWriteFailure(hooks?.onSucceeded),
+    (error: unknown) => reportOsc52ClipboardWriteFailure(() => hooks?.onFailed(error))
+  )
 }
 
 export function resolveOsc52ClipboardGate(input: {

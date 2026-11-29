@@ -83,11 +83,7 @@ export function createTerminalPaneCreatedHandler(
           writeClipboardText: (text) => window.api.ui.writeTerminalClipboardText(text),
           showBlockedWriteToast: showOsc52ClipboardBlockedToast,
           getUserInitiated: userInputRecency.isRecent,
-          onWriteDispatched: (write) =>
-            trackOsc52ClipboardWrite(write, {
-              isWeb,
-              writeClipboardText: (text) => window.api.ui.writeTerminalClipboardText(text)
-            })
+          onWriteDispatched: (write) => trackOsc52ClipboardWrite(write, { isWeb })
         })
       )
     )
