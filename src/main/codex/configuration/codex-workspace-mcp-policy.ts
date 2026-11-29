@@ -33,6 +33,10 @@ const ConfigRead = lazyZodSchema(() => {
 const Server = lazyZodSchema(() =>
   z.object({
     command: z.string().optional(),
+    url: z.string().optional(),
+    bearer_token_env_var: z.string().nullish(),
+    http_headers: z.custom<Record<string, unknown>>(isPlainObject).nullish(),
+    env_http_headers: z.custom<Record<string, unknown>>(isPlainObject).nullish(),
     enabled: z.boolean().optional(),
     required: z.boolean().optional()
   })
@@ -40,17 +44,28 @@ const Server = lazyZodSchema(() =>
 const ServerEnabled = lazyZodSchema(() => z.object({ enabled: z.boolean().optional() }))
 const OVERRIDABLE_SERVER_NAME = /^[A-Za-z0-9_:@/-]+$/
 const CONFIG_TIMEOUT_MS = 10_000
+export type CodexWorkspaceMcpServer = { name: string; canSignIn: boolean }
+export type CodexWorkspaceMcpInventory = {
+  namedStatus: boolean
+  servers: readonly CodexWorkspaceMcpServer[]
+}
+type CodexWorkspaceMcpPlan = {
+  args: string[]
+  configured: string[]
+  admitted: CodexWorkspaceMcpServer[]
+}
 
 export async function readCodexWorkspaceMcpAllowlist(
   workspaceId: string | undefined,
-  cwd: string
+  workspaceDirectory: () => Promise<string>
 ): Promise<string[] | undefined> {
   if (!workspaceId || isFloatingWorkspaceId(workspaceId)) {
     return undefined
   }
   try {
+    const directory = await workspaceDirectory()
     const { buffer } = await readNodeFileWithinLimit(
-      windowsFsPath(join(cwd, 'orca.yaml')),
+      windowsFsPath(join(directory, 'orca.yaml')),
       MAX_ORCA_YAML_BYTES,
       { regularFileOnly: true }
     )
@@ -67,7 +82,7 @@ export async function codexWorkspaceMcpArgs(
     cwd: string
   },
   allowlist: readonly string[]
-): Promise<{ args: string[]; configured: string[] }> {
+): Promise<CodexWorkspaceMcpPlan> {
   const readConfig = await runCodexAppServerSession(
     {
       ...launch,
@@ -90,15 +105,26 @@ export async function codexWorkspaceMcpArgs(
 export function codexWorkspaceMcpOverrides(
   { config, layers, origins }: z.infer<typeof ConfigRead>,
   allowlist: readonly string[]
-): { args: string[]; configured: string[] } {
+): CodexWorkspaceMcpPlan {
   const servers = Object.entries(config.mcp_servers ?? {}).sort(([a], [b]) =>
     a < b ? -1 : a > b ? 1 : 0
   )
   const selected = new Set(allowlist)
   const args: string[] = []
+  const admitted: CodexWorkspaceMcpServer[] = []
   for (const [name, value] of servers) {
     const server = Server.parse(value)
-    if (server.command === undefined || server.enabled === false) {
+    if (server.enabled === false) {
+      continue
+    }
+    if (server.command === undefined) {
+      if (server.url !== undefined) {
+        const hasAuthorizationHeader = [
+          ...Object.keys(server.http_headers ?? {}),
+          ...Object.keys(server.env_http_headers ?? {})
+        ].some((header) => header.toLowerCase() === 'authorization')
+        admitted.push({ name, canSignIn: !server.bearer_token_env_var && !hasAuthorizationHeader })
+      }
       continue
     }
     const key = `mcp_servers.${name}.enabled`
@@ -108,6 +134,7 @@ export function codexWorkspaceMcpOverrides(
         ServerEnabled.safeParse(layer.config.mcp_servers?.[name]).data?.enabled === false
     )
     if (!disabled && (server.required || selected.has(name))) {
+      admitted.push({ name, canSignIn: false })
       continue
     }
     const serverName = JSON.stringify(name.slice(0, 100))
@@ -133,7 +160,7 @@ export function codexWorkspaceMcpOverrides(
     }
     args.push('-c', `${key}=false`)
   }
-  return { args, configured: servers.map(([name]) => name) }
+  return { args, configured: servers.map(([name]) => name), admitted }
 }
 
 function isLegacyManagedSource(type: string | undefined): boolean {

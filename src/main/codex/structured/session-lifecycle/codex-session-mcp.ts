@@ -148,6 +148,14 @@ export function manageCodexSessionMcp(
           clearSignIn(record.sessionId)
           return { status: 'not-running' }
         }
+        if (
+          live.workspaceMcp &&
+          !live.workspaceMcp.servers.some(
+            ({ name, canSignIn }) => name === operation.server && canSignIn
+          )
+        ) {
+          throw new Error(`No admitted HTTP MCP server named '${operation.server}'.`)
+        }
         const login = await requestLogin(liveRequest(live), operation.server, live.threadId)
         const servers = await listLive(live)
         // The URL comes from the MCP server's OAuth metadata; clients open only web pages.
@@ -228,7 +236,7 @@ const listLive = (live: CodexSession): Promise<AgentSessionMcpServer[]> =>
   listCodexMcpServers(liveRequest(live), {
     threadId: live.threadId,
     cwd: live.permissions?.cwd ?? null,
-    ...(live.workspaceMcp ? { configOnly: true } : {})
+    ...(live.workspaceMcp ? { workspaceMcp: live.workspaceMcp } : {})
   })
 
 async function requestLogin(

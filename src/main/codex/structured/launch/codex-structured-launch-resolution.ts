@@ -188,7 +188,7 @@ export function codexStructuredLaunchPart(
     const launchArgs = [...prefixArgs, ...codexOrcaHooksOffArgs(codexHome), ...args]
     const allowlist = basis.readOnly
       ? undefined
-      : await readCodexWorkspaceMcpAllowlist(record.location.workspaceId, launchDirectory)
+      : await readCodexWorkspaceMcpAllowlist(record.location.workspaceId, basis.workspaceDirectory)
     const mcp =
       allowlist !== undefined
         ? await (deps.resolveWorkspaceMcp ?? codexWorkspaceMcpArgs)(
@@ -251,7 +251,20 @@ export function codexStructuredLaunchPart(
         codexHome: accountHome.path,
         ...(mcp
           ? {
-              workspaceMcp: JSON.stringify([launchDirectory, mcp.configured, mcp.args])
+              workspaceMcp: JSON.stringify([launchDirectory, mcp.configured, mcp.args]),
+              workspaceMcpServers: [
+                ...mcp.admitted,
+                ...tools.servers
+                  .filter(
+                    ({ name }) =>
+                      Object.hasOwn(threadConfig ?? {}, `mcp_servers.${name}.url`) ||
+                      Object.hasOwn(threadConfig ?? {}, `mcp_servers.${name}.command`)
+                  )
+                  .map((server) => ({
+                    name: server.name,
+                    canSignIn: 'url' in server && !server.headers
+                  }))
+              ]
             }
           : {}),
         resumeThreadId,

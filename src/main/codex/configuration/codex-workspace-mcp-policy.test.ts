@@ -9,7 +9,16 @@ const effectiveConfig = {
       beta: { command: 'fixture-beta', enabled: true },
       disabled: { command: 'fixture-disabled', enabled: true },
       required: { command: 'fixture-required', enabled: true, required: true },
-      hosted: { url: 'https://example.invalid/mcp', enabled: true }
+      hosted: { url: 'https://example.invalid/mcp', enabled: true },
+      tokenAuth: { url: 'https://example.invalid/token', bearer_token_env_var: 'FIXTURE_TOKEN' },
+      envAuth: {
+        url: 'https://example.invalid/env',
+        env_http_headers: { AUTHORIZATION: 'FIXTURE_HEADER' }
+      },
+      staticAuth: {
+        url: 'https://example.invalid/static',
+        http_headers: { Authorization: 'inert' }
+      }
     }
   },
   layers: [{ config: { mcp_servers: { disabled: { enabled: false } } } }],
@@ -32,11 +41,20 @@ describe('workspace Codex inherited stdio policy', () => {
   })
 
   it('allows exactly the selected optional server without reviving a disabled configuration layer', () => {
-    expect(codexWorkspaceMcpOverrides(effectiveConfig, ['alpha', 'disabled']).args).toEqual([
+    const policy = codexWorkspaceMcpOverrides(effectiveConfig, ['alpha', 'disabled'])
+    expect(policy.args).toEqual([
       '-c',
       'mcp_servers.beta.enabled=false',
       '-c',
       'mcp_servers.disabled.enabled=false'
+    ])
+    expect(policy.admitted).toEqual([
+      { name: 'alpha', canSignIn: false },
+      { name: 'envAuth', canSignIn: false },
+      { name: 'hosted', canSignIn: true },
+      { name: 'required', canSignIn: false },
+      { name: 'staticAuth', canSignIn: false },
+      { name: 'tokenAuth', canSignIn: false }
     ])
   })
 

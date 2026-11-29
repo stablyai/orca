@@ -146,7 +146,7 @@ export function createCodexStructuredLaunchResolver(
     launchSources(deps),
     codexStructuredLaunchPart({
       savedSession: { hasProviderTurn: async () => false },
-      resolveWorkspaceMcp: async () => ({ args: [], configured: [] }),
+      resolveWorkspaceMcp: async () => ({ args: [], configured: [], admitted: [] }),
       ...deps
     }),
     null

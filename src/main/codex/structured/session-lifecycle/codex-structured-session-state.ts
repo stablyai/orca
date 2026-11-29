@@ -1,4 +1,8 @@
 import type { CodexProviderInvocationDeps } from './codex-provider-session-rename'
+import type {
+  CodexWorkspaceMcpInventory,
+  CodexWorkspaceMcpServer
+} from '../../configuration/codex-workspace-mcp-policy'
 import type { CodexAppliedSettings } from '../catalog/codex-structured-applied-settings'
 import type { StructuredAgentSessionChildWorkProducer } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-subagent-rows'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
@@ -55,6 +59,7 @@ export type CodexStructuredLaunch = CodexBotLaunchOptions & {
   codexVersion?: string
   /** Workspace and prelaunch MCP policy used to choose a shared app-server. */
   workspaceMcp?: string
+  workspaceMcpServers?: readonly CodexWorkspaceMcpServer[]
   /** Launched through the user's Command setting rather than the stock CLI. */
   customCommand?: boolean
   /** Carries grants that end with this app (a bot's tool-relay token), so it can't outlive it. */
@@ -145,7 +150,7 @@ export type CodexStructuredSessionAdapterDeps = {
 }
 
 export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly'> & {
-  workspaceMcp?: true
+  workspaceMcp?: CodexWorkspaceMcpInventory
   events?: StructuredAgentSessionEventSink
   account?: AgentSessionAccountKind
   /** CODEX_HOME this app-server launched under. */

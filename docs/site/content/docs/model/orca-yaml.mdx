@@ -83,7 +83,7 @@ worktree:
 
 The empty list keeps optional local command servers from Codex's configuration off. To admit an enabled server, list its exact name, for example `codexMcpAllowlist: [notes]`. An active Codex configuration layer that disables a server still wins. The list does not restrict required servers, HTTP servers or tools supplied by Orca.
 
-Workspaces without a readable policy use the existing launch behavior. The allowlist applies to native Codex chats whose workspace is accessible on the execution host and is read when a chat process starts. Stop and reopen a running chat to pick up changes. In a restricted chat, the MCP menu lists configuration without connecting to servers. Codex terminals use their existing settings.
+Workspaces without a readable policy use the existing launch behavior. Native Codex reads the policy from the workspace root on the execution host, including when an adopted chat uses a subdirectory. Stop and reopen a running chat to pick up changes. The idle MCP menu reads configuration only. A restricted running chat checks admitted servers individually on stock Codex 0.172.0 and later. Older versions and custom commands list the servers without checking live status and offer sign-in for eligible HTTP servers. Codex terminals use their existing settings.
 
 ## Setup, archive, and command selection
 
