@@ -95,6 +95,32 @@ describe('createClaudeUsageLimitNotices', () => {
     expect(notify).toHaveBeenCalledTimes(2)
   })
 
+  it('lets a new window warn after a warning that had no reset time', () => {
+    const { onState, notify, advance } = setup()
+    onState(state({ session: window(91, null) }))
+    onState(state({ session: window(93, null) }))
+    expect(notify).toHaveBeenCalledTimes(1)
+
+    // Usage under the mark again means the window reset, well before the 5-hour guess.
+    advance(HOUR)
+    onState(state({ session: window(5, null) }))
+    advance(HOUR)
+    onState(state({ session: window(91, null) }))
+    expect(notify).toHaveBeenCalledTimes(2)
+
+    // A reset time inside the guess is that same window, so it stays quiet until then.
+    onState(state({ session: window(94, NOW + 3 * HOUR) }))
+    expect(notify).toHaveBeenCalledTimes(2)
+  })
+
+  it('takes a reset past the guessed deadline as a new window', () => {
+    const { onState, notify, advance } = setup()
+    onState(state({ session: window(91, null) }))
+    advance(HOUR)
+    onState(state({ session: window(92, NOW + 6 * HOUR) }))
+    expect(notify).toHaveBeenCalledTimes(2)
+  })
+
   it('stays quiet when the toggle or desktop notifications are off', () => {
     const off = setup({ claudeUsageLimitNotice: false })
     off.onState(state({ session: window(99) }))
