@@ -1391,8 +1391,7 @@
     "agentLaunchNotice": {
       "copyFailed": "복사하지 못함",
       "copyPrompt": "프롬프트 복사",
-      "statusUnreadable": "이 호스트의 상태를 읽을 수 없습니다. 다시 시도 중…",
-      "updateRequired": "휴대폰에서 에이전트를 시작하려면 이 호스트의 Orca를 업데이트하세요."
+      "statusUnreadable": "이 호스트의 상태를 읽을 수 없습니다. 다시 시도 중…"
     },
     "agentSpinner": {
       "monitoring": "백그라운드 작업 모니터링 중",
@@ -1528,8 +1527,7 @@
       "terminal": "터미널",
       "terminalLabel": "{{title}} ({{id}})",
       "unsentNotes_one": "미전송 메모 {{count}}개",
-      "unsentNotes_other": "미전송 메모 {{count}}개",
-      "updateRequired": "이 호스트에서 Orca를 업데이트하세요"
+      "unsentNotes_other": "미전송 메모 {{count}}개"
     },
     "diffReviewFileSummary": {
       "changed": "변경됨",
@@ -3570,8 +3568,7 @@
       "agentStartedIn": "{{label}}에서 에이전트 시작됨",
       "emptyPrompt": "이 작업에 저장된 프롬프트가 비어 있습니다. 컴퓨터에서 소스 제어 AI 설정을 업데이트하세요.",
       "loadFailed": "사용 가능한 에이전트를 로드하지 못했습니다.",
-      "promptNotSent": "에이전트가 시작되었지만 프롬프트가 전송되지 않았습니다.",
-      "updateRequired": "휴대폰에서 에이전트를 시작하려면 이 호스트의 Orca를 업데이트하세요."
+      "promptNotSent": "에이전트가 시작되었지만 프롬프트가 전송되지 않았습니다."
     },
     "prSidebarState": {
       "loadFailed": "PR을 로드할 수 없습니다."

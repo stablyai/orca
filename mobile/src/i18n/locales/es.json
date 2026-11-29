@@ -1439,8 +1439,7 @@
     "agentLaunchNotice": {
       "copyFailed": "No se pudo copiar",
       "copyPrompt": "Copiar prompt",
-      "statusUnreadable": "No se pudo leer el estado de este host. Reintentando…",
-      "updateRequired": "Actualiza Orca en este host para iniciar un agente desde tu teléfono."
+      "statusUnreadable": "No se pudo leer el estado de este host. Reintentando…"
     },
     "agentSpinner": {
       "monitoring": "Supervisando tareas en segundo plano",
@@ -1581,8 +1580,7 @@
       "terminalLabel": "{{title}} ({{id}})",
       "unsentNotes_many": "{{count}} notas sin enviar",
       "unsentNotes_one": "{{count}} nota sin enviar",
-      "unsentNotes_other": "{{count}} notas sin enviar",
-      "updateRequired": "Actualiza Orca en este host"
+      "unsentNotes_other": "{{count}} notas sin enviar"
     },
     "diffReviewFileSummary": {
       "changed": "Modificado",
@@ -3686,8 +3684,7 @@
       "agentStartedIn": "Agente iniciado en {{label}}",
       "emptyPrompt": "El prompt guardado para esta acción está vacío. Actualiza la configuración de IA del control de código fuente en tu equipo.",
       "loadFailed": "No se pudieron cargar los agentes disponibles.",
-      "promptNotSent": "El agente se inició, pero no se envió el prompt.",
-      "updateRequired": "Actualiza Orca en este host para iniciar un agente desde tu teléfono."
+      "promptNotSent": "El agente se inició, pero no se envió el prompt."
     },
     "prSidebarState": {
       "loadFailed": "No se pudo cargar la pull request"
