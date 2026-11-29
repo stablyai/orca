@@ -14,16 +14,28 @@ import type { FsChangedPayload } from '../../../../shared/file-watch/filesystem-
 import { CRASH_FUSE_COOLDOWN_INITIAL_MS } from '../watcher-process/supervision/parcel-watcher-crash-fuse'
 import { publishLocalWatchPause, sendLocalWatchPauseTo } from './filesystem-watcher-pause-state'
 import { getLocalWatcherRoot } from './filesystem-watcher-paths'
+import { startCrashFuseResync } from './filesystem-watcher-crash-fuse-resync'
 
 export type SubscribeLocalWatcher = (worktreePath: string, sender: WebContents) => Promise<void>
-/** Calls `retry` when installing may succeed again; returns a cancel. */
-export type WaitForLocalWatcherRetry = (retry: () => Promise<void>) => () => void
+/** Calls `retry` when installing may succeed again, and may call `resync` while waiting; returns a cancel. */
+export type WaitForLocalWatcherRetry = (
+  retry: () => Promise<void>,
+  resync: () => void
+) => () => void
 
 // Why the base cooldown: the fuse settles lazily on the next subscribe, so an escalated fuse costs one failed attempt per interval.
-export const waitForWatcherCrashFuseCooldown: WaitForLocalWatcherRetry = (retry) => {
-  const timer = setTimeout(() => void retry(), CRASH_FUSE_COOLDOWN_INITIAL_MS)
+// Nothing watches the root meanwhile, so overflow resyncs stand in for its events.
+export const waitForWatcherCrashFuseCooldown: WaitForLocalWatcherRetry = (retry, resync) => {
+  const stopResync = startCrashFuseResync(resync)
+  const timer = setTimeout(() => {
+    stopResync()
+    void retry()
+  }, CRASH_FUSE_COOLDOWN_INITIAL_MS)
   timer.unref?.()
-  return () => clearTimeout(timer)
+  return () => {
+    clearTimeout(timer)
+    stopResync()
+  }
 }
 
 export function scheduleLocalCapacityRetry(
@@ -33,9 +45,9 @@ export function scheduleLocalCapacityRetry(
   subscribe: SubscribeLocalWatcher,
   waitForRetry: WaitForLocalWatcherRetry = onWatcherChildCapacityAvailable
 ): void {
+  const rootPath = getLocalWatcherRoot(worktreePath).path
   const existing = watcherLifecycleState.pendingLocalCapacityRetries.get(rootKey)
   if (existing) {
-    const rootPath = getLocalWatcherRoot(worktreePath).path
     for (const listener of listeners.values()) {
       if (!listener.isDestroyed()) {
         existing.listeners.set(listener.id, listener)
@@ -47,6 +59,17 @@ export function scheduleLocalCapacityRetry(
   }
 
   let retry!: LocalWatcherCapacityRetry
+  const resync = (): void => {
+    const payload: FsChangedPayload = {
+      worktreePath: rootPath,
+      events: [{ kind: 'overflow', absolutePath: rootPath }]
+    }
+    for (const listener of retry.listeners.values()) {
+      if (!listener.isDestroyed()) {
+        listener.send('fs:changed', payload)
+      }
+    }
+  }
   const cancelWait = waitForRetry(async () => {
     if (watcherLifecycleState.pendingLocalCapacityRetries.get(rootKey) !== retry) {
       return
@@ -73,7 +96,7 @@ export function scheduleLocalCapacityRetry(
         }
       })
     )
-  })
+  }, resync)
   retry = { listeners: new Map(), cancelWait }
   watcherLifecycleState.pendingLocalCapacityRetries.set(rootKey, retry)
   for (const listener of listeners.values()) {
@@ -87,5 +110,5 @@ export function scheduleLocalCapacityRetry(
     return
   }
   // A root whose watch dropped after install (crash fuse) has no subscribe in flight to announce it.
-  publishLocalWatchPause(rootKey, getLocalWatcherRoot(worktreePath).path)
+  publishLocalWatchPause(rootKey, rootPath)
 }
