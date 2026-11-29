@@ -55,8 +55,10 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
   const flow = useAddProjectFlow<GitHubProjectRow>({
     hosts,
     // `tag` is the item that started this add, even when a clone left running lands after another opens.
-    onAdded: (repo, host, tag) => {
-      setVisible(false)
+    onAdded: (repo, host, tag, current) => {
+      if (current) {
+        setVisible(false)
+      }
       if (tag) {
         pending.current = { row: tag, repoId: repo.id, executionHost: host.executionHost }
         setPendingSince(Date.now())
