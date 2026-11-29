@@ -55,7 +55,7 @@
         "**/*-test-fixture.{ts,tsx}",
         "**/*-test-fixtures.{ts,tsx}",
         "**/*.test-fixture.{ts,tsx}",
-        "tests/**/*.{ts,tsx}",
+        "**/tests/**/*.{ts,tsx}",
         "**/__mocks__/**"
       ],
       "rules": {

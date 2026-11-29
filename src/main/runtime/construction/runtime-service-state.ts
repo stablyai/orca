@@ -10,7 +10,7 @@ import { isStructuredWorkerHandle } from '../../../shared/orchestration/workers/
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
 import { resolveStructuredWorkerAuthority } from '../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { OrcaRuntimeWithAgentOrchestrationDependencies } from '../orchestration/crew/runtime-agent-orchestration-dependencies'
-import { RuntimeTerminalAgentPresence } from '../terminal/query/runtime-terminal-agent-presence'
+import * as LazyTerminalIo from './lazy-runtime-terminal-io'
 import type { LegacyWorkerTerminalRecoveryPlan } from '../orchestration/terminal-authority/release/orchestration-legacy-worker-terminal-recovery'
 import type { TerminalWorkerRestartResume } from '../orchestration/workers/restart-resume/terminal-worker-restart-resume'
 import type { RuntimeNotifier } from '../client/events/runtime-notifier-contract'
@@ -24,7 +24,6 @@ import type { EmulatorBridge } from '../../emulator/emulator-bridge'
 import { RuntimeResolvedWorktreeCache } from '../workspaces/catalog/runtime-resolved-worktree-cache'
 import { BotWorktreeLineageController } from '../workspaces/lineage/runtime-bot-worktree-lineage-controller'
 import { createRuntimeAgentProjections } from './runtime-agent-projections'
-import { RuntimeTerminalList } from '../terminal/query/runtime-terminal-list'
 import { RuntimeManagedWorktreeQueries } from '../workspaces/catalog/runtime-managed-worktree-queries'
 import type { RuntimePtyForegroundAgent } from '../terminal/lifecycle/runtime-pty-foreground-agent'
 import { OpenCodeRunLifetimeStatus } from '../terminal/output/opencode-run-lifetime-status'
@@ -41,7 +40,6 @@ import type { RuntimeMessageWaiter } from '../orchestration/mailbox/runtime-mess
 import type { WorkerTurnStopReportDeps } from '../orchestration/workers/turn-stops/worker-turn-stop-report'
 import type { LostWorkerReport } from '../orchestration/terminal-authority/runtime-legacy-worker-terminal-recovery-persistence'
 import { terminalLastOutput } from '../terminal/output/tail/terminal-tail-read'
-import { terminalHistoryLastOutput } from '../terminal/output/tail/terminal-history-last-output'
 import type { RuntimeSkillCommandOwner } from '../integrations/skill/runtime-skill-command-contract'
 import { RuntimeTerminalStreamConsumers } from '../terminal/output/runtime-terminal-stream-consumers'
 import type { RecentPtyOutputBuffer } from '../terminal/output/recent-pty-output-buffer'
@@ -60,7 +58,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
 
   protected readonly ptyExitListenersByPtyId = new Map<string, Set<() => void>>()
 
-  protected readonly terminalAgentPresence = new RuntimeTerminalAgentPresence({
+  protected readonly terminalAgentPresence = new LazyTerminalIo.LazyRuntimeTerminalAgentPresence({
     isLiveStructuredAgent: (handle) =>
       Boolean(resolveStructuredWorkerAuthority(handle, this._orchestrationDb)),
     getLivePty: (handle) => this.getLivePtyForHandle(handle)?.pty ?? null,
@@ -120,7 +118,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
 
   protected readonly agentOrchestrationProjection = this.agentProjections.orchestration
 
-  protected readonly terminalList = new RuntimeTerminalList({
+  protected readonly terminalList = new LazyTerminalIo.LazyRuntimeTerminalList({
     getGraphEpoch: () => (this.graphStatus === 'ready' ? this.rendererGraphEpoch : null),
     assertGraphEpoch: (epoch) => this.assertStableReadyGraph(epoch),
     getExplicitWorktreeId: (selector) => this.getExplicitSessionWorktreeIdSelector(selector),
@@ -226,7 +224,8 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
       isStructuredWorkerHandle(handle) || handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX),
     canProbePtyLiveness: () => Boolean(this.ptyController?.probePtyLiveness),
     controllerKnowsPtyIsLive: (ptyId) => this.controllerKnowsPtyIsLive(ptyId),
-    isLeafPtyProvenAbsent: (ptyId) => this.isLeafPtyProvenAbsent(ptyId)
+    isLeafPtyProvenAbsent: (ptyId) => this.isLeafPtyProvenAbsent(ptyId),
+    foregroundShellProbe: (ptyId) => this.mailForegroundShellProbe(ptyId)
   })
 
   protected readonly orchestrationMailboxPointerDelivery = new OrchestrationMailboxPointerDelivery({
@@ -329,7 +328,8 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
   protected readonly lostWorkerReport: LostWorkerReport = {
     reportDeps: this.workerTurnStopReportDeps,
     lastOutput: async (ptyId) =>
-      terminalLastOutput(this.ptysById.get(ptyId)) ?? (await terminalHistoryLastOutput(ptyId))
+      terminalLastOutput(this.ptysById.get(ptyId)) ??
+      (await LazyTerminalIo.loadTerminalHistoryLastOutput(ptyId))
   }
 
   protected readonly skillCommands!: RuntimeSkillCommandOwner

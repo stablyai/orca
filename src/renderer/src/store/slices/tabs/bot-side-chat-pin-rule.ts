@@ -1,6 +1,7 @@
 // Only a bot's Home holds the left of its page, so its side chats never pin, whichever path asks.
 import { readBots } from '@/lib/bot-catalog-snapshot'
 import { botHomeRuleApplies } from '@/lib/bot-host-capability'
+import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { isBotSideChatTab, isHostedBotChatTab } from '../../../../../shared/bots/bot-home-tab'
 import type { RuntimeStatuses } from '../runtime-status/views/runtime-status-subscriptions'
 import type { TabsSlice, TabsSliceGet } from './tabs-slice-contract'
@@ -21,7 +22,7 @@ export function refusingBotSideChats(
       : null
     if (
       tab &&
-      state.settings?.botsEnabled !== false &&
+      selectBotsEnabled(state) &&
       isBotSideChatTab(tab, bot) &&
       botHomeRuleApplies(bot, readStatuses())
     ) {

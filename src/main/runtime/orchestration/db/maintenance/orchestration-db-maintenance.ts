@@ -1,16 +1,11 @@
 import { setImmediate, setTimeout as delay } from 'node:timers/promises'
 import type { OrchestrationDb } from '../orchestration-db'
-import { pruneSettledChatOutputCopies } from './settled-chat-output-copy-prune'
 import { checkpointOffMainThread } from './orchestration-checkpoint-thread'
-import {
-  deleteExpiredOrchestrationRows,
-  EXPIRED_ROW_SWEEPS,
-  listRetiredRunCandidates
-} from './settled-run-retention'
-import { retireSettledRun, type RunPartyLiveness } from './settled-run-retirement'
+import type { RunPartyLiveness } from './settled-run-retirement'
 import type { OrchestrationDbCompaction } from './orchestration-db-compaction'
 
 const MINUTE = 60_000
+const STARTUP_SHRINK_DELAY_MS = 10_000
 const PRUNE_INTERVAL_MS = 60 * MINUTE
 // Runs examined per page, kept or not.
 const RUNS_PER_PAGE = 64
@@ -23,6 +18,7 @@ const RECLAIM_PAGES_PER_STEP = 16
 export class OrchestrationDbMaintenance {
   private readonly stopped = new AbortController()
   private timer: NodeJS.Timeout | undefined
+  private startupShrinkTimer: NodeJS.Timeout | undefined
   private work = 0
   // This session's last prune, which a bookkeeping write skipped for a waiting copy doesn't persist.
   private prunedAt = Number.NEGATIVE_INFINITY
@@ -32,11 +28,23 @@ export class OrchestrationDbMaintenance {
     private readonly orchestrationDb: OrchestrationDb,
     private readonly chatIsReadable: (dispatchId: string) => boolean,
     private readonly runPartyLiveness: RunPartyLiveness,
-    private readonly compaction?: OrchestrationDbCompaction
+    private readonly compaction?: Pick<
+      OrchestrationDbCompaction,
+      'defersPrune' | 'hasCopy' | 'stop' | 'tick'
+    >
   ) {}
 
   start(): void {
     this.restoreCheckpoints ??= checkpointOffMainThread(this.orchestrationDb)
+    if (!this.startupShrinkTimer && !this.stopped.signal.aborted) {
+      this.startupShrinkTimer = setTimeout(() => {
+        this.startupShrinkTimer = undefined
+        if (!this.stopped.signal.aborted) {
+          this.shrinkMemory()
+        }
+      }, STARTUP_SHRINK_DELAY_MS)
+      this.startupShrinkTimer.unref()
+    }
     this.arm()
   }
 
@@ -46,6 +54,8 @@ export class OrchestrationDbMaintenance {
     this.restoreCheckpoints = undefined
     this.stopped.abort()
     this.compaction?.stop()
+    clearTimeout(this.startupShrinkTimer)
+    this.startupShrinkTimer = undefined
     clearTimeout(this.timer)
     this.timer = undefined
     return exited
@@ -83,10 +93,26 @@ export class OrchestrationDbMaintenance {
         }
       }
     }
+    this.shrinkMemory()
+  }
+
+  private shrinkMemory(): void {
+    if (this.orchestrationDb.db.isTransaction) {
+      return
+    }
+    try {
+      this.orchestrationDb.db.pragma('shrink_memory')
+    } catch {
+      // Best-effort release of SQLite page cache.
+    }
   }
 
   /** False when stopped mid-way. */
   private async prune(): Promise<boolean> {
+    const { pruneSettledChatOutputCopies } = await import('./settled-chat-output-copy-prune')
+    if (this.stopped.signal.aborted) {
+      return false
+    }
     const changesBefore = this.totalChanges()
     const settledRuns = new Map<string, boolean>()
     for (let after: string | null = ''; after !== null;) {
@@ -121,6 +147,13 @@ export class OrchestrationDbMaintenance {
 
   /** False when stopped mid-way. */
   private async retireSettledRuns(): Promise<boolean> {
+    const [
+      { deleteExpiredOrchestrationRows, EXPIRED_ROW_SWEEPS, listRetiredRunCandidates },
+      { retireSettledRun }
+    ] = await Promise.all([import('./settled-run-retention'), import('./settled-run-retirement')])
+    if (this.stopped.signal.aborted) {
+      return false
+    }
     const db = this.orchestrationDb
     for (let after: string | null = ''; after !== null;) {
       const from: string = after

@@ -245,6 +245,7 @@ export function resolveBareOrchestrationRecipient(params: {
   db: OrchestrationDb
   handle: string
   senderRunId?: string
+  senderCoordinates?: (runId: string) => boolean
   explicitRunId?: string
   legacyAdoptedMailboxOwner?: LegacyAdoptedMailboxOwner | null
   /** `resolveTerminalAgentRecipient(handle)`, awaited first; omit only where the handle cannot
@@ -253,9 +254,8 @@ export function resolveBareOrchestrationRecipient(params: {
   /** For mail coming home to this Orca's own sender, whose routing this refusal must not change. */
   keepLegacyAttachedRouting?: true
 }): BareRecipientResolution {
-  const { runtime, db } = params
+  const { runtime, db, terminalRecipient: terminal = null } = params
   const sessionStore = readAgentSessionRecordStore()
-  const terminal = params.terminalRecipient ?? null
   const session = readSessionRecipient(params.handle, sessionStore, terminal)
   if (session && 'code' in session) {
     return refused(params.handle, session)
@@ -279,6 +279,7 @@ export function resolveBareOrchestrationRecipient(params: {
     dispatches,
     legacyAttachment: () => legacyAttachedRecipient(db, params, party.terminalHandle, paneKey),
     ownerRunIds: () => db.getRunMailboxOwnerIdsForHandle(handle, params.legacyAdoptedMailboxOwner),
+    chatRecipient: session !== null && party.terminalHandle === null,
     fallback: () => {
       if (session) {
         const refusal = refuseUndeliverableSessionRecipient(session, sessionStore, db, terminal)

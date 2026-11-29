@@ -1,5 +1,40 @@
-// Frozen relay RPC set: newer apps must be able to drive a daemon of this version unchanged.
+// Frozen relay RPC set and hello: newer apps drive a daemon of this version unchanged, and an app
+// downgraded since drives a newer daemon's kept relays with them (hello at that daemon's version).
+import type { ToolRelayFrontKept } from './daemon-tool-relay-front-protocol'
 export const PROVIDER_RELAY_PROTOCOL_VERSION = 63
+
+export type ProviderRelayCapability =
+  | 'providerRelay'
+  | 'providerRelayKeep'
+  | 'providerRelayAcks'
+  | 'toolRelayFront'
+
+/**
+ * The hello capabilities a relaying daemon of each protocol advertises. An app adopts any running
+ * daemon of its own protocol, even one an older bundle started, so a new capability needs a
+ * PROTOCOL_VERSION bump and a new row; a shipped row never changes. v63 bundles differ; its row is
+ * the set all of them share.
+ */
+export const PROVIDER_RELAY_CAPABILITIES_BY_PROTOCOL: Readonly<
+  Record<number, readonly ProviderRelayCapability[]>
+> = {
+  63: ['providerRelay'],
+  64: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks'],
+  65: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront']
+}
+
+/** What a relaying daemon of this protocol advertises: its newest row at or below it. */
+export function providerRelayCapabilities(
+  protocolVersion: number
+): readonly ProviderRelayCapability[] {
+  let newest = 0
+  for (const version of Object.keys(PROVIDER_RELAY_CAPABILITIES_BY_PROTOCOL).map(Number)) {
+    if (version <= protocolVersion && version > newest) {
+      newest = version
+    }
+  }
+  return PROVIDER_RELAY_CAPABILITIES_BY_PROTOCOL[newest] ?? []
+}
 
 /** An agent launch the daemon owns; env is complete because the daemon's own env is not the app's. */
 export type ProviderRelaySpawnSpec = {
@@ -30,6 +65,8 @@ export type ProviderRelayRequest =
         policy?: ProviderRelayDetachPolicy
         /** Only sent to a daemon advertising `providerRelayKeep`; older ones ignore it. */
         keep?: ProviderRelayKeepSpec
+        /** Only sent to a daemon advertising `toolRelayFront`: held in its memory for this relay. */
+        toolGrants?: ToolRelayFrontKept
       }
     }
   | {
@@ -260,6 +297,33 @@ export type ProviderRelayInfo = {
   nextSeq: number
   ackedSeq: number
   pendingCount: number
+  /** Its agent's tool grants are held by this start's front (a newer daemon only). */
+  toolGrants?: true
+  /**
+   * What the relay needs of its app beyond the relay requests (a newer daemon's own service, say).
+   * An app that doesn't support every entry must not attach it: it stays kept for a newer app.
+   */
+  requires?: string[]
+}
+
+/** A relay whose agent's tools point at its daemon start's front needs an app that serves it. */
+export const TOOL_RELAY_FRONT_REQUIREMENT = 'toolRelayFront'
+
+/** The `requires` entries this build serves; a relay needing anything else waits for a newer app. */
+const SUPPORTED_PROVIDER_RELAY_REQUIREMENTS: ReadonlySet<string> = new Set([
+  TOOL_RELAY_FRONT_REQUIREMENT
+])
+
+/** `servesFront`: false through a newer daemon's client, which relays chats only, never a front. */
+export function providerRelayRequirementsMet(
+  info: Pick<ProviderRelayInfo, 'requires'>,
+  servesFront = true
+): boolean {
+  return (info.requires ?? []).every(
+    (entry) =>
+      SUPPORTED_PROVIDER_RELAY_REQUIREMENTS.has(entry) &&
+      (servesFront || entry !== TOOL_RELAY_FRONT_REQUIREMENT)
+  )
 }
 
 /** `daemonInstance`: as in `ProviderRelaySpawnResult`, the instance this listing speaks for. */

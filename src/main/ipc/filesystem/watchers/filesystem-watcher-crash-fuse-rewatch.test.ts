@@ -9,7 +9,8 @@ vi.mock('electron', () => ({ ipcMain: { handle: handleMock } }))
 vi.mock('fs/promises', () => ({ stat: vi.fn(async () => ({ isDirectory: () => true })) }))
 vi.mock('../watcher-process/parcel-watcher-process', () => ({
   subscribeViaWatcherProcess: subscribeMock,
-  disposeWatcherProcess: vi.fn()
+  disposeWatcherProcess: vi.fn(),
+  setSharedWatcherDeliveryStallListener: vi.fn()
 }))
 
 import { closeAllWatchers } from './filesystem-watcher-shutdown'
@@ -22,6 +23,8 @@ function createWatcherSender(id: number) {
   return { id, isDestroyed: () => false, send: vi.fn(), on: vi.fn(), removeListener: vi.fn() }
 }
 type WatchHandler = (event: unknown, args: unknown) => Promise<void>
+
+const repo = process.platform === 'win32' ? 'C:\\repo' : '/repo'
 
 describe('local watcher after the crash fuse opens', () => {
   let watchWorktree: WatchHandler
@@ -52,7 +55,7 @@ describe('local watcher after the crash fuse opens', () => {
       return { unsubscribe: vi.fn().mockResolvedValue(undefined) }
     })
     const sender = createWatcherSender(1)
-    await watchWorktree({ sender }, { worktreePath: '/repo' })
+    await watchWorktree({ sender }, { worktreePath: repo })
     expect(subscribeMock).toHaveBeenCalledTimes(1)
 
     callbacks[0](
@@ -62,13 +65,13 @@ describe('local watcher after the crash fuse opens', () => {
     sender.send.mockClear()
     await vi.advanceTimersByTimeAsync(5 * 60_000 - 1)
     expect(subscribeMock).toHaveBeenCalledTimes(1)
-    expect(sender.send).not.toHaveBeenCalled()
+    expect(sender.send).not.toHaveBeenCalledWith('fs:changed', expect.anything())
 
     await vi.advanceTimersByTimeAsync(1)
     expect(subscribeMock).toHaveBeenCalledTimes(2)
     expect(sender.send).toHaveBeenCalledWith('fs:changed', {
-      worktreePath: '/repo',
-      events: [{ kind: 'overflow', absolutePath: '/repo' }],
+      worktreePath: repo,
+      events: [{ kind: 'overflow', absolutePath: repo }],
       resync: true
     })
   })
@@ -85,20 +88,20 @@ describe('local watcher after the crash fuse opens', () => {
       .mockRejectedValueOnce(fuseOpen)
       .mockResolvedValue({ unsubscribe: vi.fn().mockResolvedValue(undefined) })
     const sender = createWatcherSender(1)
-    await watchWorktree({ sender }, { worktreePath: '/repo' })
+    await watchWorktree({ sender }, { worktreePath: repo })
     expect(subscribeMock).toHaveBeenCalledTimes(1)
 
     await vi.advanceTimersByTimeAsync(5 * 60_000 - 1)
     expect(subscribeMock).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(1)
     expect(subscribeMock).toHaveBeenCalledTimes(2)
-    expect(sender.send).not.toHaveBeenCalled()
+    expect(sender.send).not.toHaveBeenCalledWith('fs:changed', expect.anything())
 
     await vi.advanceTimersByTimeAsync(5 * 60_000)
     expect(subscribeMock).toHaveBeenCalledTimes(3)
     expect(sender.send).toHaveBeenCalledWith('fs:changed', {
-      worktreePath: '/repo',
-      events: [{ kind: 'overflow', absolutePath: '/repo' }],
+      worktreePath: repo,
+      events: [{ kind: 'overflow', absolutePath: repo }],
       resync: true
     })
   })
