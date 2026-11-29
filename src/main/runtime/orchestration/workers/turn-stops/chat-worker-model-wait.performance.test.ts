@@ -64,7 +64,8 @@ it('reads a streaming tool row once per read in flight, not once per commit', as
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch reads only these fields.
         answers.push(() => resolve({ itemId, body } as AgentJournalRenderItem))
       })
-    }
+    },
+    newest: async () => null
   }
   const watch = new ChatWorkerModelWait(
     { getDb: () => db, notify: () => {}, isWaitingForMail: () => false },

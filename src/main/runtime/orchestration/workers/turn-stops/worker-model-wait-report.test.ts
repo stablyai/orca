@@ -93,7 +93,8 @@ describe('the model-wait notice', () => {
         return () => {}
       },
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch reads only these fields.
-      item: async (_sessionId, itemId) => ({ itemId, body }) as unknown as AgentJournalRenderItem
+      item: async (_sessionId, itemId) => ({ itemId, body }) as unknown as AgentJournalRenderItem,
+      newest: async () => null
     }
     const watch = new ChatWorkerModelWait(
       { getDb: () => db, notify: () => {}, isWaitingForMail: () => false },

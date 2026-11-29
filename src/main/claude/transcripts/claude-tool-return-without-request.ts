@@ -102,6 +102,8 @@ export type ClaudeToolReturnCheck = {
   /** False once the wait this check is for has ended: a queued check then reads nothing. */
   stillWanted: () => boolean
   now?: number
+  /** Another agent's transcript format (Codex's rollout); Claude's by default. */
+  parse?: (transcript: string) => number | null
 }
 
 /** The tool's return time, only if it returned at least `quietMs` ago with no request since.
@@ -152,7 +154,7 @@ async function checkToolReturn(
   if (Date.now() >= giveUpAt || !input.stillWanted()) {
     return null
   }
-  const at = claudeToolReturnWithoutRequest(text)
+  const at = (input.parse ?? claudeToolReturnWithoutRequest)(text)
   return at !== null && now - at >= input.quietMs ? at : null
 }
 

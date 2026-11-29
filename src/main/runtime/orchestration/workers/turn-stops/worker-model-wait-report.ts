@@ -22,7 +22,7 @@ export type WorkerModelWaitNotice = {
    *  can show anything. */
   lastSeen?: string
   waitedMs?: number
-  /** Claude's transcript shows no model request since its last tool returned, at this time. */
+  /** The worker's last tool call returned at this time and nothing came since: a stall. */
   toolReturnedAt?: number
 }
 
@@ -48,12 +48,17 @@ export function reportWorkerModelWait(
     return false
   }
   const id = stopReportId(dispatchId, `model-${notice.kind}:${notice.stretchKey}`)
+  const stalled = notice.kind === 'waiting' && notice.toolReturnedAt !== undefined
   const subject =
-    notice.kind === 'retrying' ? 'Worker is retrying the model API' : 'Worker has made no progress'
+    notice.kind === 'retrying'
+      ? 'Worker is retrying the model API'
+      : stalled
+        ? 'Worker looks stuck after a tool call'
+        : 'Worker has made no progress'
   const payload = {
     dispatchId,
     handle: notice.from,
-    modelWait: notice.kind,
+    modelWait: stalled ? ('stalled' as const) : notice.kind,
     ...(notice.lastSeen ? { lastSeen: modelWaitLastSeenLine(notice.lastSeen) } : {}),
     ...(notice.toolReturnedAt !== undefined
       ? { toolReturnedAt: new Date(notice.toolReturnedAt).toISOString() }
@@ -62,7 +67,8 @@ export function reportWorkerModelWait(
   const notify = deps.notify
   try {
     if (target.kind === 'remote') {
-      const body = describeModelWait(notice, target.attachment.task_id)
+      const { task_id: taskId } = target.attachment
+      const body = describeModelWait(notice, taskId, { dispatchId, taskId })
       relayWorkerMail(db, target.attachment, {
         id,
         from: notice.from,
@@ -81,7 +87,10 @@ export function reportWorkerModelWait(
         id,
         from: notice.from,
         mailbox: () => dispatchReportMailbox(db, dispatch),
-        describe: (task) => ({ subject, body: describeModelWait(notice, task) }),
+        describe: (task) => ({
+          subject,
+          body: describeModelWait(notice, task, { dispatchId, taskId: dispatch.task_id })
+        }),
         payload: { taskId: dispatch.task_id, ...payload },
         // A retry often clears on its own; a long wait may need the coordinator.
         ...(notice.kind === 'retrying' ? { notice: true as const } : {})
@@ -100,7 +109,11 @@ export function reportWorkerModelWait(
   }
 }
 
-function describeModelWait(notice: WorkerModelWaitNotice, task: string): string {
+function describeModelWait(
+  notice: WorkerModelWaitNotice,
+  task: string,
+  ids: { dispatchId: string; taskId: string }
+): string {
   const seen = notice.lastSeen
     ? ` Last seen: ${sentence(modelWaitLastSeenLine(notice.lastSeen))}`
     : ''
@@ -110,7 +123,8 @@ function describeModelWait(notice: WorkerModelWaitNotice, task: string): string 
   const minutes = Math.round((notice.waitedMs ?? WORKER_MODEL_WAIT_MS) / 60_000)
   if (notice.toolReturnedAt !== undefined) {
     const at = new Date(notice.toolReturnedAt).toISOString()
-    return `Worker ${notice.from} has made no progress on task ${task} for ${minutes} min. Its transcript records no model request since the tool returned at ${at}, so it looks stuck after a tool call.${seen} It is still running; nothing was stopped.`
+    const { dispatchId, taskId } = ids
+    return `Worker ${notice.from} has produced nothing for ${minutes} min after its last tool call on task ${task}, which returned at ${at}: likely a stuck provider stream.${seen} It is still running; nothing was stopped or restarted. Nudge it with your Orca CLI's \`orchestration send --to dispatch:${dispatchId} --subject "<topic>" --body "<guidance>"\` (mail reaches it when its turn ends, so a stream that never ends won't see it), stop it with \`orchestration worker-stop --dispatch ${dispatchId}\`, or stop it and retry the task on another agent with \`orchestration worker-start --task ${taskId} --retry-of ${dispatchId} --agent <other>\`.`
   }
   // Inferred from silence, so it names no cause.
   return `Worker ${notice.from} has made no progress on task ${task} for ${minutes} min. It may be waiting on a slow reply, stuck on a tool, or the machine may be busy.${seen} It is still running; nothing was stopped.`

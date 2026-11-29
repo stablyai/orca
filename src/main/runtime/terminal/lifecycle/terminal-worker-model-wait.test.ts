@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import '../../orchestration/db/contract-constants'
@@ -90,13 +93,15 @@ const LOOKS_MS = 40_000
 /** Hooks went quiet 12 minutes before the report; every look is of that one stretch. */
 function stalledStretch(): TerminalModelWait {
   return {
+    agent: 'claude',
     since: Date.now() - 12 * MINUTE + LOOKS_MS,
     turnKey: 'turn-1',
     toolMaybeOpen: false,
     stillWaiting: () => true,
     toolSeenRunning: () => {},
     // No transcriptPath, so the transcript is never read: the generic wording, as before.
-    firstTranscriptLook: () => true
+    toolReturn: () => undefined,
+    setToolReturn: () => {}
   }
 }
 
@@ -239,4 +244,75 @@ describe('a terminal Claude worker waiting on its model', () => {
       expect(localMailCount(db)).toBe(0)
     })
   }
+})
+
+describe('a terminal Codex worker waiting on its model', () => {
+  const dirs: string[] = []
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  function rollout(lines: object[]): string {
+    const dir = mkdtempSync(join(tmpdir(), 'codex-model-wait-'))
+    dirs.push(dir)
+    const path = join(dir, 'rollout.jsonl')
+    writeFileSync(path, lines.map((line) => `${JSON.stringify(line)}\n`).join(''))
+    return path
+  }
+  const at = (ago: number) => new Date(Date.now() - ago).toISOString()
+  const item = (ago: number, payload: object) => ({ timestamp: at(ago), type: 'response_item', payload })
+
+  /** Hooks quiet since the tool's PostToolUse; a restarted app's stretch starts later, at its hydration. */
+  function codexStretch(transcriptPath: string, since: number): TerminalModelWait {
+    let read: number | null | undefined
+    return {
+      agent: 'codex',
+      since,
+      turnKey: `turn-${since}`,
+      toolMaybeOpen: false,
+      transcriptPath,
+      stillWaiting: () => true,
+      toolSeenRunning: () => {},
+      toolReturn: () => read,
+      setToolReturn: (value) => {
+        read = value
+      }
+    }
+  }
+
+  it('tells the Run once that it looks stuck after its tool call, and not again after a restart', async () => {
+    db = new OrchestrationDb(':memory:')
+    const { runId, dispatchId } = localRoute(db)
+    const path = rollout([
+      item(12 * MINUTE + 2_000, { type: 'custom_tool_call', call_id: 'call_a' }),
+      item(12 * MINUTE, { type: 'custom_tool_call_output', call_id: 'call_a' })
+    ])
+    const watcher = observer(db, [])
+    expect(await watcher.observeWorkerModelWait(PANE, codexStretch(path, Date.now() - 12 * MINUTE))).toBe(true)
+    const mail = db.getUnreadRunMailbox(runId, 100, ['escalation'])
+    expect(mail).toHaveLength(1)
+    expect(JSON.parse(mail[0].payload ?? '{}')).toMatchObject({ dispatchId, modelWait: 'stalled' })
+    expect(mail[0].body).toContain('has produced nothing for 12 min after its last tool call')
+
+    // After a restart the pane's stretch starts again, but the rollout names the same tool return.
+    vi.advanceTimersByTime(30 * MINUTE)
+    await watcher.observeWorkerModelWait(PANE, codexStretch(path, Date.now() - 10 * MINUTE))
+    expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toHaveLength(1)
+  })
+
+  it('sends nothing while a call it made is still running, or before the quiet runs out', async () => {
+    db = new OrchestrationDb(':memory:')
+    const { runId } = localRoute(db)
+    const running = rollout([
+      item(40 * MINUTE, { type: 'custom_tool_call_output', call_id: 'call_a' }),
+      item(39 * MINUTE, { type: 'custom_tool_call', call_id: 'call_b' })
+    ])
+    const watcher = observer(db, [])
+    await watcher.observeWorkerModelWait(PANE, codexStretch(running, Date.now() - 39 * MINUTE))
+    const fresh = rollout([item(MINUTE, { type: 'custom_tool_call_output', call_id: 'call_c' })])
+    await watcher.observeWorkerModelWait(PANE, codexStretch(fresh, Date.now() - 10 * MINUTE))
+    expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toEqual([])
+  })
 })

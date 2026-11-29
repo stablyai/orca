@@ -1,7 +1,8 @@
 /** Chat workers whose turn is open but whose model is not answering. Each working chat worker has one
  *  journal subscription and one timer. Every journal change restarts the stopwatch except a retry row,
  *  so a retry still going is waiting too; a running root tool call, or a prompt waiting on a person,
- *  pauses it. Nothing is read when the timer fires: the changes already said what is open. */
+ *  pauses it. Nothing is read when the timer fires: the changes already said what is open. A wait
+ *  whose last change was a finished root tool call is a stall, told once per that call. */
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -18,6 +19,8 @@ export type ChatModelWaitJournal = {
    *  (nothing seen before still holds); returns the unsubscribe. */
   observe: (sessionId: string, onItems: (itemIds: readonly string[] | null) => void) => () => void
   item: (sessionId: string, itemId: string) => Promise<AgentJournalRenderItem | null>
+  /** The newest root row, so a watch begun after it (an app restart) starts from its time. */
+  newest: (sessionId: string) => Promise<AgentJournalRenderItem | null>
 }
 
 const hostJournal: ChatModelWaitJournal = {
@@ -43,7 +46,9 @@ const hostJournal: ChatModelWaitJournal = {
   },
   // The host's item read serves any item, not only approvals.
   item: async (sessionId, itemId) =>
-    (await getStructuredAgentSessionHost()?.approvalPrompt(sessionId, itemId)) ?? null
+    (await getStructuredAgentSessionHost()?.approvalPrompt(sessionId, itemId)) ?? null,
+  newest: async (sessionId) =>
+    (await getStructuredAgentSessionHost()?.newestRootItem(sessionId)) ?? null
 }
 
 type Watch = {
@@ -60,6 +65,10 @@ type Watch = {
   reading: Map<string, boolean>
   lastRetry?: string
   retried: boolean
+  /** The root tool call that finished with nothing since: its journal id keys the stall. */
+  tool?: { itemId: string; at: number }
+  /** A change was seen since the watch began: the newest row read at start is older news. */
+  changed: boolean
   /** Bumped by a journal reset: a read begun before it describes the replaced journal. */
   generation: number
   cancelTimer: () => void
@@ -106,6 +115,7 @@ export class ChatWorkerModelWait {
       plain: new Set(),
       reading: new Map(),
       retried: false,
+      changed: false,
       generation: 0,
       cancelTimer: () => {},
       unsubscribe: () => {}
@@ -115,6 +125,7 @@ export class ChatWorkerModelWait {
       this.changed(sessionId, watch, ids)
     )
     this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
+    this.seed(sessionId, watch)
   }
 
   dispose(): void {
@@ -133,19 +144,45 @@ export class ChatWorkerModelWait {
     }
   }
 
+  /** A restarted app's watch starts at the newest row's time, not its own: the same quiet stays one
+   *  stretch, and a stall already told keeps its key. */
+  private seed(sessionId: string, watch: Watch): void {
+    const { generation } = watch
+    void this.journal
+      .newest(sessionId)
+      .then((item) => {
+        if (
+          !item ||
+          watch.changed ||
+          this.watches.get(sessionId) !== watch ||
+          watch.generation !== generation ||
+          (item.body.kind === 'status' && item.body.failure?.kind === 'providerRetrying')
+        ) {
+          return
+        }
+        this.classify(sessionId, watch, item, Math.min(item.observedAt, watch.activityAt))
+      })
+      .catch((error: unknown) => {
+        console.warn('[orchestration] reading a chat model-wait start failed', sessionId, error)
+      })
+  }
+
   private changed(sessionId: string, watch: Watch, itemIds: readonly string[] | null): void {
+    watch.changed = true
     if (!itemIds) {
       watch.generation += 1
       watch.paused.clear()
       watch.plain.clear()
       watch.reading.clear()
       watch.activityAt = this.now()
+      watch.tool = undefined
       return
     }
     for (const itemId of itemIds) {
       if (watch.plain.has(itemId)) {
         watch.activityAt = this.now()
         watch.lastRetry = undefined
+        watch.tool = undefined
       } else if (watch.reading.has(itemId)) {
         // A tool streaming its output commits often: one read in flight, then one for the latest.
         watch.reading.set(itemId, true)
@@ -181,7 +218,12 @@ export class ChatWorkerModelWait {
       })
   }
 
-  private classify(sessionId: string, watch: Watch, item: AgentJournalRenderItem): void {
+  private classify(
+    sessionId: string,
+    watch: Watch,
+    item: AgentJournalRenderItem,
+    at = this.now()
+  ): void {
     const { body, itemId } = item
     if (body.kind === 'status' && body.failure?.kind === 'providerRetrying') {
       watch.lastRetry = body.text
@@ -193,8 +235,12 @@ export class ChatWorkerModelWait {
       })
       return
     }
-    watch.activityAt = this.now()
+    watch.activityAt = at
     watch.lastRetry = undefined
+    watch.tool =
+      body.kind === 'tool-call' && isRootAgentJournalItem(item) && body.state !== 'running'
+        ? { itemId, at }
+        : undefined
     // A queued follow-up runs as a new provider turn under the same working status.
     if (body.kind === 'turn' && body.state === 'running' && body.turnId !== watch.turnId) {
       if (watch.turnId !== undefined) {
@@ -236,10 +282,13 @@ export class ChatWorkerModelWait {
       this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS - waited)
       return
     }
+    const { tool } = watch
     this.report(sessionId, {
       kind: 'waiting',
-      stretchKey: `${watch.turnKey}:${watch.activityAt}`,
+      // A journal id outlives the app: after a restart the same stall is the same mail.
+      stretchKey: tool ? `tool:${tool.itemId}` : `${watch.turnKey}:${watch.activityAt}`,
       waitedMs: waited,
+      ...(tool ? { toolReturnedAt: tool.at } : {}),
       ...(watch.lastRetry ? { lastSeen: watch.lastRetry } : {})
     })
     this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)

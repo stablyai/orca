@@ -1,0 +1,156 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type {
+  AgentJournalItemBody,
+  AgentJournalRenderItem
+} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { OrchestrationDb } from '../../db/orchestration-db'
+import '../../db/contract-constants'
+import '../../db/messages/mailbox-routing-page'
+import '../../db/dispatch-row-writer'
+import '../../db/attempt-outcome-projection'
+import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
+import { ChatWorkerModelWait, type ChatModelWaitJournal } from './chat-worker-model-wait'
+
+const SESSION = testOrcaSessionId('3e9a6c21-4b7d-4f58-8a02-6d1c9e4b7f13')
+const MINUTE = 60_000
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+/** One chat worker on an open Dispatch, with a journal the test writes rows into. */
+function chatWorker() {
+  const db = new OrchestrationDb(':memory:')
+  const run = db.createRun({
+    objective: 'ship',
+    coordinatorHandle: 'term_coordinator',
+    coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
+  })
+  const rows = new Map<string, AgentJournalRenderItem>()
+  const feed: { onItems?: (ids: readonly string[] | null) => void } = {}
+  const journal: ChatModelWaitJournal = {
+    observe: (_sessionId, listener) => {
+      feed.onItems = listener
+      return () => {}
+    },
+    item: async (_sessionId, itemId) => rows.get(itemId) ?? null,
+    newest: async () =>
+      [...rows.values()].reduce<AgentJournalRenderItem | null>(
+        (newest, row) => (!newest || row.sequence > newest.sequence ? row : newest),
+        null
+      )
+  }
+  let sequence = 0
+  const write = async (itemId: string, body: AgentJournalItemBody) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch reads only these fields.
+    rows.set(itemId, {
+      itemId,
+      body,
+      revision: 1,
+      sequence: ++sequence,
+      observedAt: Date.now()
+    } as AgentJournalRenderItem)
+    feed.onItems?.([itemId])
+    await vi.advanceTimersByTimeAsync(0)
+  }
+  const watch = () =>
+    new ChatWorkerModelWait(
+      { getDb: () => db, notify: () => {}, isWaitingForMail: () => false },
+      journal
+    )
+  const mail = () => db.getUnreadRunMailbox(run.id, 100, ['escalation', 'status'])
+  return { db, run, write, watch, mail }
+}
+
+function openDispatch(db: OrchestrationDb, runId: string): string {
+  const taskId = db.createTask({ spec: 'work', runId }).id
+  return createRootDispatch(db, taskId, formatOrcaSessionAddress(SESSION)).id
+}
+
+const toolCall = (state: 'running' | 'completed'): AgentJournalItemBody => ({
+  kind: 'tool-call',
+  name: 'Bash',
+  input: { command: 'make' },
+  state
+})
+
+it('tells the coordinator once, as a typed stall, when nothing follows a finished tool call', async () => {
+  const worker = chatWorker()
+  const dispatchId = openDispatch(worker.db, worker.run.id)
+  const watch = worker.watch()
+  watch.observe(SESSION, 'working')
+  await worker.write('tool-1', toolCall('running'))
+  await vi.advanceTimersByTimeAsync(3 * MINUTE)
+  await worker.write('tool-1', toolCall('completed'))
+  await vi.advanceTimersByTimeAsync(40 * MINUTE)
+
+  const [stall, ...rest] = worker.mail()
+  expect(rest).toEqual([])
+  expect(stall).toMatchObject({ type: 'escalation', priority: 'high' })
+  expect(JSON.parse(stall.payload ?? '{}')).toMatchObject({ dispatchId, modelWait: 'stalled' })
+  expect(stall.body).toContain('has produced nothing for 10 min after its last tool call')
+  expect(stall.body).toContain('likely a stuck provider stream')
+  expect(stall.body).toContain(`worker-stop --dispatch ${dispatchId}`)
+  expect(stall.body).toContain(`--retry-of ${dispatchId} --agent <other>`)
+  watch.dispose()
+  worker.db.close()
+})
+
+it('sends nothing when output resumes before the wait runs out, or a long tool is still running', async () => {
+  const worker = chatWorker()
+  openDispatch(worker.db, worker.run.id)
+  const watch = worker.watch()
+  watch.observe(SESSION, 'working')
+  await worker.write('tool-1', toolCall('completed'))
+  await vi.advanceTimersByTimeAsync(9 * MINUTE)
+  await worker.write('reply', { kind: 'message', role: 'assistant', blocks: [] })
+  await worker.write('tool-2', toolCall('running'))
+  // A legitimately long tool: an hour of tool time is not model time.
+  await vi.advanceTimersByTimeAsync(60 * MINUTE)
+  expect(worker.mail()).toEqual([])
+  watch.dispose()
+  worker.db.close()
+})
+
+it('sends nothing for a worker whose turn ended into a background wait', async () => {
+  const worker = chatWorker()
+  openDispatch(worker.db, worker.run.id)
+  const watch = worker.watch()
+  watch.observe(SESSION, 'working')
+  await worker.write('tool-1', toolCall('completed'))
+  // The turn ends with its background task still running: the chat rests until it exits.
+  watch.observe(SESSION, 'idle')
+  await vi.advanceTimersByTimeAsync(60 * MINUTE)
+  expect(worker.mail()).toEqual([])
+  watch.dispose()
+  worker.db.close()
+})
+
+it('does not tell the same stall again after an app restart', async () => {
+  const worker = chatWorker()
+  openDispatch(worker.db, worker.run.id)
+  const before = worker.watch()
+  before.observe(SESSION, 'working')
+  await worker.write('tool-1', toolCall('completed'))
+  await vi.advanceTimersByTimeAsync(12 * MINUTE)
+  expect(worker.mail()).toHaveLength(1)
+  before.dispose()
+
+  // The restarted app's watch sees no new row: the journal still ends at the same tool call.
+  const after = worker.watch()
+  after.observe(SESSION, 'working')
+  await vi.advanceTimersByTimeAsync(30 * MINUTE)
+  expect(worker.mail()).toHaveLength(1)
+
+  // Output resuming and stalling again after a new tool call is a new stall.
+  await worker.write('tool-2', toolCall('completed'))
+  await vi.advanceTimersByTimeAsync(12 * MINUTE)
+  expect(worker.mail()).toHaveLength(2)
+  after.dispose()
+  worker.db.close()
+})

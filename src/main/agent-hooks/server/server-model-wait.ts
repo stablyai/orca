@@ -5,8 +5,10 @@ import { AgentHookServerIngestNormalization } from './server-ingest-normalizatio
 import type { NormalizedLocalHook } from './server-types'
 import { isValidPaneKey, paneCacheKeyMatchesTab } from './server-status-identity'
 
-/** Model time, the stopwatch Claude's hooks can keep: a turn is open, no lead tool runs, no one is asked. */
+/** Model time, the stopwatch Claude's and Codex's hooks can keep: a turn is open, no lead tool runs,
+ *  no one is asked. */
 export type TerminalModelWait = {
+  agent: ModelWaitAgent
   /** The pane's last hook: the stopwatch's start. */
   since: number
   turnKey: string
@@ -17,31 +19,37 @@ export type TerminalModelWait = {
   stillWaiting: () => boolean
   /** The screen shows a tool running: model time can only start after it. */
   toolSeenRunning: () => void
-  /** The lead Claude's transcript, as its last hook named it. */
+  /** The lead agent's transcript, as its last hook named it. */
   transcriptPath?: string
-  /** True once per stretch: a repeat look's notice is already in mail, so it needs no read. */
-  firstTranscriptLook: () => boolean
+  /** What this stretch's transcript read found (undefined before one): a repeat look needs no read,
+   *  and its notice keeps the same key. */
+  toolReturn: () => number | null | undefined
+  setToolReturn: (at: number | null) => void
 }
+
+type ModelWaitAgent = 'claude' | 'codex'
 
 export const TERMINAL_MODEL_WAIT_MS = 10 * 60_000
 
 type PaneModelWait = {
+  agent: ModelWaitAgent
   tools: Set<string>
   since: number
   turnKey: string
   /** The lead's Claude session: a nested `claude -p` in its Bash tool shares the pane key. */
   session?: string
   transcriptPath?: string
-  /** The stretch (its `since`) whose transcript was read. */
-  transcriptReadSince?: number
+  /** The stretch (its `since`) whose transcript was read, and what the read found. */
+  transcriptRead?: { since: number; toolReturnedAt: number | null }
 }
 
-const TURN_ENDS = new Set(['Stop', 'StopFailure', 'SessionEnd'])
+// Interrupt: the only hook an Esc-cancelled Codex turn fires.
+const TURN_ENDS = new Set(['Stop', 'StopFailure', 'SessionEnd', 'Interrupt'])
 const TOOL_ENDS = new Set(['PostToolUse', 'PostToolUseFailure'])
 
-/** Terminal Claude's model time, from its own hooks: every hook restarts one pane timer. When it
- *  runs out while the pane's row is working and no lead tool is open, the terminal lifecycle reads
- *  the screen, since Claude fires no hook while a reply streams. */
+/** Terminal Claude's and Codex's model time, from their own hooks: every hook restarts one pane
+ *  timer. When it runs out while the pane's row is working and no lead tool is open, the terminal
+ *  lifecycle reads the screen or transcript, since neither fires a hook while a reply streams. */
 export abstract class AgentHookServerModelWait extends AgentHookServerIngestNormalization {
   private readonly modelWaits = new Map<string, PaneModelWait>()
   private readonly modelWaitTimers = new PaneTimers()
@@ -55,7 +63,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
   ): NormalizedLocalHook {
     const normalized = super.normalizeLocalHookPayload(source, body, isReplay)
     const { event } = normalized
-    if (source !== 'claude' || !event?.hookEventName) {
+    if ((source !== 'claude' && source !== 'codex') || !event?.hookEventName) {
       return normalized
     }
     const name = event.hookEventName
@@ -65,12 +73,16 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
       ...normalized,
       onAccepted: () => {
         normalized.onAccepted?.()
-        this.observeModelWaitHook(event, name)
+        this.observeModelWaitHook(source, event, name)
       }
     }
   }
 
-  private observeModelWaitHook(event: AgentHookEventPayload, name: string): void {
+  private observeModelWaitHook(
+    agent: ModelWaitAgent,
+    event: AgentHookEventPayload,
+    name: string
+  ): void {
     const paneKey = this.resolvePaneKeyAlias(event.paneKey)
     const lead = event.toolAgentId === undefined
     // A nested Claude run by the lead's open tool is that tool's work, not the lead's turn.
@@ -90,7 +102,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     if (!lead && !this.modelWaits.has(paneKey)) {
       return
     }
-    const wait = this.startModelWait(paneKey, now)
+    const wait = this.startModelWait(paneKey, now, agent)
     wait.since = now
     wait.session = session ?? wait.session
     if (lead) {
@@ -118,13 +130,16 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     super.hydrateLastStatusFromDisk()
     const now = Date.now()
     for (const [paneKey, row] of this.state.lastStatusByPaneKey) {
-      if (
-        row.connectionId === null &&
-        row.payload.agentType === 'claude' &&
-        row.payload.state === 'working'
-      ) {
+      if (row.connectionId !== null || row.payload.state !== 'working') {
+        continue
+      }
+      if (row.payload.agentType === 'claude') {
         // A tool begun before the restart sent its PreToolUse to the old server: the screen decides.
-        this.startModelWait(paneKey, now).tools.add('')
+        this.startModelWait(paneKey, now, 'claude').tools.add('')
+      } else if (row.payload.agentType === 'codex' && row.providerSession?.transcriptPath) {
+        // Codex's rollout decides: a tool still open there is no stall.
+        this.startModelWait(paneKey, now, 'codex').transcriptPath =
+          row.providerSession.transcriptPath
       }
     }
   }
@@ -177,8 +192,9 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
   }
 
   /** One timer per pane: a hook only moves `since`, and the timer finds the rest when it runs. */
-  private startModelWait(paneKey: string, now: number): PaneModelWait {
+  private startModelWait(paneKey: string, now: number, agent: ModelWaitAgent): PaneModelWait {
     const wait = this.modelWaits.get(paneKey) ?? {
+      agent,
       tools: new Set<string>(),
       since: now,
       turnKey: `${paneKey}:${now}`
@@ -216,7 +232,8 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
       this.modelWaits.delete(paneKey)
       return
     }
-    if (wait.tools.size > 0 && this.batchingPanes.has(paneKey)) {
+    // Codex sends PostToolUse for each call it reports: an open one is tool time.
+    if (wait.tools.size > 0 && (this.batchingPanes.has(paneKey) || wait.agent === 'codex')) {
       rearm(TERMINAL_MODEL_WAIT_MS)
       return
     }
@@ -224,6 +241,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     const check = this.terminalPaneLifecycle?.modelWaitElapsed
     const keep = check
       ? await check(paneKey, {
+          agent: wait.agent,
           since,
           turnKey: wait.turnKey,
           toolMaybeOpen: wait.tools.size > 0,
@@ -232,10 +250,10 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
             wait.since = Date.now()
           },
           ...(wait.transcriptPath ? { transcriptPath: wait.transcriptPath } : {}),
-          firstTranscriptLook: () => {
-            const first = wait.transcriptReadSince !== wait.since
-            wait.transcriptReadSince = wait.since
-            return first
+          toolReturn: () =>
+            wait.transcriptRead?.since === since ? wait.transcriptRead.toolReturnedAt : undefined,
+          setToolReturn: (toolReturnedAt) => {
+            wait.transcriptRead = { since, toolReturnedAt }
           }
         }).catch(() => false)
       : false

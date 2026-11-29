@@ -15,6 +15,7 @@ import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
 } from './structured-agent-session-host-types'
+import { readAgentSessionHistoryFrame } from '../publication/history/agent-session-history-page'
 import {
   readAgentJournalPage,
   type AgentReadJournalPage
@@ -86,6 +87,19 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       (await journalOf(sessionId)).reads.namingPrompt(hostStartedAt),
     approvalPrompt: async (sessionId: string, itemId: string) =>
       (await journalOf(sessionId)).reads.item(itemId),
+    /** The session agent's most recently written row, for a watch that starts after it was written. */
+    newestRootItem: async (sessionId: string) => {
+      const frame = await readAgentSessionHistoryFrame(
+        await journalOf(sessionId),
+        { sessionId, direction: 'tail', limit: 8 },
+        { scope: 'own-agent' }
+      )
+      const items = frame.result.page.items
+      return items.reduce<(typeof items)[number] | null>(
+        (newest, item) => (!newest || item.sequence > newest.sequence ? item : newest),
+        null
+      )
+    },
     automationRun: async (sessionId: string, messageId: string, inputIds: readonly string[]) =>
       (await journalOf(sessionId)).reads.automationRun(messageId, inputIds),
     /** Opened at rest; pending prompts wait only while the conversation can answer them. */
