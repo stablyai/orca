@@ -5,8 +5,6 @@ import type { SystemMemoryLevel } from '../../memory/system-memory-pressure'
 // page hidden at least 10 minutes, one at a time, re-checking every 5 seconds.
 export const URGENT_HIDDEN_MS = 10 * 60_000
 const PRESSURE_POLL_MS = 5_000
-// With memory above the moderate line, pressure can't turn critical in one poll; check rarely.
-const RELAXED_POLL_MS = 60_000
 
 /** Pages to free under critical memory pressure, oldest hidden first, behind one absolute check time. */
 export function createBrowserPageUrgentDiscard<T>(sources: {
@@ -21,7 +19,9 @@ export function createBrowserPageUrgentDiscard<T>(sources: {
   let timer: ReturnType<typeof setTimeout> | undefined
   let dueAt = 0
   let lastCheckAt = Number.NEGATIVE_INFINITY
-  let pollMs = PRESSURE_POLL_MS
+  // The last reading was below the moderate line; only then does a timer poll.
+  let pressured = false
+  let checking = false
   const clear = (): void => {
     clearTimeout(timer)
     timer = undefined
@@ -32,7 +32,15 @@ export function createBrowserPageUrgentDiscard<T>(sources: {
       clear()
       return
     }
-    const at = Math.max(next.key + URGENT_HIDDEN_MS, lastCheckAt + pollMs)
+    const at = Math.max(next.key + URGENT_HIDDEN_MS, lastCheckAt + PRESSURE_POLL_MS)
+    if (!pressured) {
+      // Healthy memory: checks ride on the scheduler's own events, so an idle app gains no wakeups.
+      clear()
+      if (!checking && sources.now() >= at) {
+        check()
+      }
+      return
+    }
     // Unrelated visibility changes must never push back a check that is already due sooner.
     if (timer && dueAt <= at) {
       return
@@ -47,13 +55,18 @@ export function createBrowserPageUrgentDiscard<T>(sources: {
     const now = sources.now()
     lastCheckAt = now
     const next = candidates.peek()
-    if (next && sources.ready() && next.key + URGENT_HIDDEN_MS <= now) {
-      const level = sources.memoryLevel()
-      pollMs = level === 'none' ? RELAXED_POLL_MS : PRESSURE_POLL_MS
-      if (level === 'critical') {
-        candidates.pop()
-        sources.dispatch(next.pageId, next.entry)
+    checking = true
+    try {
+      if (next && sources.ready() && next.key + URGENT_HIDDEN_MS <= now) {
+        const level = sources.memoryLevel()
+        pressured = level !== 'none'
+        if (level === 'critical') {
+          candidates.pop()
+          sources.dispatch(next.pageId, next.entry)
+        }
       }
+    } finally {
+      checking = false
     }
     arm()
   }

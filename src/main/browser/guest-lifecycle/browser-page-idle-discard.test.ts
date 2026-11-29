@@ -15,6 +15,7 @@ const HOUR = 60 * MIN
 
 describe('urgent discard under memory pressure', () => {
   let level: SystemMemoryLevel = 'none'
+  let reads = 0
   let scheduler: ReturnType<typeof createBrowserPageIdleDiscard>
   const sent: BrowserGuestIdleDiscardRequest[] = []
   const report = (pageId: string, guestId: number, visible: boolean, generation = 1) =>
@@ -24,16 +25,24 @@ describe('urgent discard under memory pressure', () => {
       (request) => sent.push(request)
     )
   const sentIds = () => sent.map((request) => request.browserPageId)
+  // A visible page's report: an ordinary scheduler event that never makes a candidate.
+  let ticks = 0
+  const tick = () => report('visible', 99, true, ++ticks)
 
   beforeEach(() => {
     vi.useFakeTimers()
     level = 'none'
+    reads = 0
+    ticks = 0
     sent.length = 0
     scheduler = createBrowserPageIdleDiscard({
       now: () => Date.now(),
       awake: () => true,
       subscribe: () => () => {},
-      memoryLevel: () => level
+      memoryLevel: () => {
+        reads += 1
+        return level
+      }
     })
   })
   afterEach(() => {
@@ -49,7 +58,7 @@ describe('urgent discard under memory pressure', () => {
     expect(sent).toHaveLength(0)
 
     level = 'critical'
-    vi.advanceTimersByTime(60_000)
+    tick()
     expect(sentIds()).toEqual(['old'])
     expect(scheduler.admit('old', 1, sent[0]!.policyToken)).toBe(true)
 
@@ -60,6 +69,7 @@ describe('urgent discard under memory pressure', () => {
     expect(sentIds()).toEqual(['old'])
     level = 'none'
     vi.advanceTimersByTime(5 * MIN)
+    tick()
     expect(sentIds()).toEqual(['old'])
   })
 
@@ -67,6 +77,7 @@ describe('urgent discard under memory pressure', () => {
     report('page', 1, false)
     level = 'critical'
     vi.advanceTimersByTime(11 * MIN)
+    tick()
     expect(sentIds()).toEqual(['page'])
     scheduler.refuse('page', 1, sent[0]!.policyToken)
 
@@ -94,8 +105,28 @@ describe('urgent discard under memory pressure', () => {
     report('page', 1, false)
     level = 'critical'
     vi.advanceTimersByTime(11 * MIN)
+    tick()
     expect(sentIds()).toEqual(['page'])
     level = 'none'
     expect(scheduler.admit('page', 1, sent[0]!.policyToken)).toBe(false)
+  })
+
+  it('adds no wakeups or memory reads while memory is healthy and nothing happens', () => {
+    for (let page = 0; page < 300; page++) {
+      report(`page-${page}`, page + 1, false)
+    }
+    vi.advanceTimersByTime(4 * HOUR - MIN)
+    expect(reads).toBe(0)
+    expect(sent).toHaveLength(0)
+
+    // Below the moderate line a timer polls every 5 seconds, and stops once memory recovers.
+    level = 'moderate'
+    tick()
+    expect(reads).toBe(1)
+    vi.advanceTimersByTime(30_000)
+    expect(reads).toBe(7)
+    level = 'none'
+    vi.advanceTimersByTime(30_000)
+    expect(reads).toBe(8)
   })
 })
