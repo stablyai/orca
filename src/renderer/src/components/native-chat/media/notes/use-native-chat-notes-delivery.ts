@@ -63,14 +63,16 @@ export function useNativeChatNotesDelivery({
   // replaced as output arrives), or something closes it past the guard. Its added notes then go to
   // the chat's message box as Close would put them, or the box says they couldn't. A note still
   // being typed goes with them: nothing the user wrote is dropped without a word.
-  const latest = useRef({
+  const latest = useRef<GoneViewer>({
     notes: nativeChatNotesWithUnadded(editor),
     loaded,
-    composer: null as NativeChatNotesComposer | null,
+    composer: null,
     title
   })
   useLayoutEffect(() => {
-    composer.current ??= nativeChatNotesComposer(opener.current)
+    if (!composer.current) {
+      composer.current = nativeChatNotesComposer(opener.current)
+    }
     latest.current = {
       notes: nativeChatNotesWithUnadded(editor),
       loaded,
@@ -165,17 +167,16 @@ export function useNativeChatNotesDelivery({
   return { close }
 }
 
+type GoneViewer = {
+  notes: readonly NativeChatMediaNote[]
+  loaded: { size: PanZoomSize; image: HTMLImageElement } | null
+  composer: NativeChatNotesComposer | null
+  title: string
+}
+
 /** Hands the notes of a viewer that went away without closing to its chat's message box, found
  *  again from the box itself (the viewer's opener is gone with it). */
-async function handOffFromGoneViewer(
-  gone: {
-    notes: readonly NativeChatMediaNote[]
-    loaded: { size: PanZoomSize; image: HTMLImageElement } | null
-    composer: NativeChatNotesComposer | null
-    title: string
-  },
-  t: typeof translate
-): Promise<void> {
+async function handOffFromGoneViewer(gone: GoneViewer, t: typeof translate): Promise<void> {
   const { notes, loaded, title } = gone
   const saved = gone.composer
   if (!saved) {
