@@ -276,7 +276,8 @@ export class TerminalSurfaceIndex {
   /** Main-owned rows from the partitions last projected: reads no session. */
   lastSessionTabsOf(
     worktreeId: string,
-    reported?: ReportedWorkspaceView
+    reported?: ReportedWorkspaceView,
+    shown?: Pick<ProjectedSessionTabs, 'tabGroups'>
   ): ProjectedSessionTabs | null {
     const found = this.current?.worktreeIds.has(worktreeId)
       ? this.projectedWorkspaces.get(worktreeId)
@@ -288,7 +289,8 @@ export class TerminalSurfaceIndex {
           found.desktopView,
           found.facts,
           this.deps.generatedTitlesEnabled(),
-          reported
+          reported,
+          shown
         )
       : null
   }

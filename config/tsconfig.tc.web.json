@@ -102,6 +102,7 @@
     "../src/main/persistence/restoring-sessions/tab-terminal-pane-binding-repair.ts",
     "../src/main/persistence/window-save-view.ts",
     "../src/main/persistence/terminal-topology/pane-admission/pane-admission-change.ts",
+    "../src/main/persistence/terminal-topology/pane-admission/pane-admission-slice.test-fixture.ts",
     "../src/main/persistence/terminal-topology/pane-admission/pane-admission-slice-load.ts",
     "../src/main/persistence/terminal-topology/pane-admission/pane-admission-slice-records.ts",
     "../src/main/persistence/runtime-authored-workspace-session-fields.ts",

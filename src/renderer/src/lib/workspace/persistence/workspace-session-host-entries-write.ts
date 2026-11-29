@@ -1,6 +1,12 @@
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import type { WorkspaceSessionEntriesPatchResult } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
+import type {
+  WorkspaceSessionPatch,
+  WorkspaceSessionState
+} from '../../../../../shared/workspace-session/workspace-session-state-types'
+import type {
+  WorkspaceSessionEntriesPatch,
+  WorkspaceSessionEntriesPatchResult
+} from '../../../../../shared/workspace-session/workspace-session-entries-patch'
 import type { DesktopRelayWrite } from '../../../../../shared/workspace-session/desktop-relay-write'
 import {
   getRepoExecutionHostId,
@@ -11,7 +17,26 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import type { AcknowledgedWorkspaceSessionEntries } from './workspace-session-acknowledged-entries'
 import type { HostSessionSlices } from './workspace-session-host-split'
-import type { HostPersistenceState, SessionApi } from './workspace-session-host-persistence'
+import type { HostPersistenceState } from './workspace-session-host-persistence'
+import type { DesktopRelayApi } from './desktop-relay-writes'
+import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
+import { entriesWithMainOwnedView, patchWithMainOwnedView } from './main-owned-session-saves'
+
+export type SessionApi = DesktopRelayApi & {
+  get: (hostId?: ExecutionHostId) => Promise<WorkspaceSessionState>
+  patch: (
+    args: WorkspaceSessionPatch,
+    hostId?: ExecutionHostId,
+    view?: WindowViewRecord
+  ) => Promise<void>
+  /** Absent on clients whose session store takes whole fields only (the paired web client). */
+  patchEntries?: (
+    args: WorkspaceSessionEntriesPatch,
+    hostId?: ExecutionHostId,
+    relays?: DesktopRelayWrite['hosts'][number],
+    view?: WindowViewRecord
+  ) => Promise<WorkspaceSessionEntriesPatchResult>
+}
 
 /** Hosts this window can still write: its catalogs' owners, hydrated partitions and this write's. */
 export function routedSessionHostIds(
@@ -76,11 +101,14 @@ export function patchHostSlice(
 ): Promise<CarriedRelayStatus | void> {
   const target = hostId === LOCAL_EXECUTION_HOST_ID ? undefined : hostId
   if (!acknowledged || !api.patchEntries) {
-    return api.patch(slice, target)
+    const whole = patchWithMainOwnedView(hostId, slice)
+    return api.patch(whole.patch, target, whole.view)
   }
-  const { patch, acknowledge } = acknowledged.diff(hostId, slice)
+  const diff = acknowledged.diff(hostId, slice)
+  const { patch, view } = entriesWithMainOwnedView(hostId, slice, diff.patch)
+  const { acknowledge } = diff
   // Sent even when empty: main's unchanged-save handling still has to see this partition's save.
-  return api.patchEntries(patch, target, relays).then(
+  return api.patchEntries(patch, target, relays, view).then(
     (result): CarriedRelayStatus | void => {
       if (result.status === 'skipped') {
         acknowledged.forget(hostId)
