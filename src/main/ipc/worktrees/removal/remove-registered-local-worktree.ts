@@ -134,6 +134,7 @@ export async function removeRegisteredLocalWorktree(
         repoPath: repo.path,
         worktree: refreshedRegisteredWorktree,
         gitdir: guard.gitdir,
+        root: guard.root,
         deleteBranch,
         force: args.force ?? false
       },

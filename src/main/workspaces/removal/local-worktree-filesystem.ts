@@ -12,6 +12,7 @@ import {
   unregisteredFolderRefusal
 } from '../../../shared/worktree/removal/removal'
 import { removeHostTree, removeUnregisteredHostCheckout } from '../../filesystem/host-tree-removal'
+import type { RecordedCheckoutRoot } from '../../filesystem/checkout-root-identity'
 import {
   guestUncPath,
   resolveWslGuestPaths,
@@ -32,7 +33,7 @@ export type CheckoutMarkerState =
 
 export type CheckoutRootState =
   | { kind: 'absent' }
-  | { kind: 'directory'; identity?: string }
+  | { kind: 'directory'; identity?: string; root?: RecordedCheckoutRoot }
   | { kind: 'other' }
 
 export type RemoveLocalWorktreeMarkerOptions = {
@@ -40,6 +41,8 @@ export type RemoveLocalWorktreeMarkerOptions = {
   expectedMarker?: string
   forbidAnyMarker?: boolean
   expectedRoot?: string
+  /** Host only: removal records exist only for host paths. */
+  recordedRoot?: RecordedCheckoutRoot
   requireMarker?: boolean
   alreadyAbsent?: boolean
 }

@@ -169,6 +169,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         repoPath: repo.path,
         worktree: refreshed,
         gitdir: guard.gitdir,
+        root: guard.root,
         deleteBranch: args.deleteBranch,
         force: args.force
       },

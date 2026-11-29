@@ -275,7 +275,8 @@ async function finishInterruptedLocalWorktreeRemoval(
         await removeLocalWorktreePath(record.worktreePath, localOptions, args.stopSignal, {
           markerLast: true,
           requireMarker: true,
-          ...markerOpts
+          ...markerOpts,
+          ...(record.root ? { recordedRoot: record.root } : {})
         })
       }
       result = await finishUnregisteredWorktreeRemoval(

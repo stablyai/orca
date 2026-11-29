@@ -25,7 +25,8 @@ import {
   worktreeCheckoutExists
 } from './worktree-removal-table'
 import type { LocalWorktreeFilesystemOptions } from './local-worktree-filesystem'
-import { readCheckoutMarkerState } from './worktree-removal-gitdir-identity'
+import { readCheckoutMarkerState, readCheckoutRootState } from './worktree-removal-gitdir-identity'
+import { isRecordedCheckoutRoot } from '../../filesystem/checkout-root-identity'
 import { waitForWorktreeRemovalAcceptance } from './worktree-removal-settlement'
 import {
   assertWorktreeDoesNotContainRegisteredWorktree,
@@ -50,7 +51,7 @@ export async function isUnregisteredRemovalLeftover(
 
 /** A leftover whose `.git` names another admin entry is a different checkout restored at this path. */
 export async function assertLeftoverIsRecordedCheckout(
-  record: Pick<WorktreeRemovalRecord, 'worktreePath' | 'gitdir'>,
+  record: Pick<WorktreeRemovalRecord, 'worktreePath' | 'gitdir' | 'root'>,
   options: LocalWorktreeFilesystemOptions = {}
 ): Promise<void> {
   // A record without identity (written before it existed) cannot prove this folder is the one accepted; it stays listed.
@@ -61,6 +62,14 @@ export async function assertLeftoverIsRecordedCheckout(
   }
   const current = await readCheckoutMarkerState(record.worktreePath, options)
   if (current.kind !== 'file' || current.identity !== record.gitdir) {
+    throw differentCheckoutAtPathError(record.worktreePath)
+  }
+  // A restored copy can get the old `.git` inode back on filesystems that reuse inode numbers.
+  if (!record.root) {
+    return
+  }
+  const root = await readCheckoutRootState(record.worktreePath, options)
+  if (root.kind !== 'directory' || (root.root && !isRecordedCheckoutRoot(root.root, record.root))) {
     throw differentCheckoutAtPathError(record.worktreePath)
   }
 }

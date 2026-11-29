@@ -7,6 +7,10 @@ import {
 } from '../../../shared/worktree/removal/removal'
 import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
 import {
+  toRecordedCheckoutRoot,
+  type RecordedCheckoutRoot
+} from '../../filesystem/checkout-root-identity'
+import {
   getLocalWorktreePathAccess,
   readWslCheckoutMarkerState,
   readWslCheckoutRootState,
@@ -20,6 +24,7 @@ export type { CheckoutMarkerState, CheckoutRootState }
 
 export type AcceptedCheckoutGuard = {
   gitdir: string | undefined
+  root: RecordedCheckoutRoot | undefined
   markerOptions: { expectedMarker?: string; forbidAnyMarker?: boolean }
   verify: () => Promise<void>
 }
@@ -56,7 +61,8 @@ export async function readCheckoutRootState(
     }
     const identity =
       entry.dev !== undefined && entry.ino !== undefined ? `${entry.dev}:${entry.ino}` : undefined
-    return { kind: 'directory', ...(identity ? { identity } : {}) }
+    const root = toRecordedCheckoutRoot(entry)
+    return { kind: 'directory', ...(identity ? { identity } : {}), ...(root ? { root } : {}) }
   } catch (error) {
     if (isAbsentMarkerError(error)) {
       return { kind: 'absent' }
@@ -134,8 +140,10 @@ export async function captureAcceptedCheckoutGuard(
   }
   const gitdir = initial.kind === 'file' ? initial.identity : undefined
   const forbidAnyMarker = initial.kind === 'absent'
+  const rootState = await readCheckoutRootState(worktreePath, options)
   return {
     gitdir,
+    root: rootState.kind === 'directory' ? rootState.root : undefined,
     markerOptions: {
       ...(gitdir !== undefined ? { expectedMarker: gitdir } : {}),
       ...(forbidAnyMarker ? { forbidAnyMarker: true } : {})

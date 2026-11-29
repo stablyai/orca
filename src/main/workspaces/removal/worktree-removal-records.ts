@@ -1,4 +1,5 @@
 // The sidecar persists before deletion without waiting for batched profile writes or entering profile exports.
+import type { RecordedCheckoutRoot } from '../../filesystem/checkout-root-identity'
 import {
   readSidecarSnapshot,
   sidecarSnapshotFile,
@@ -21,6 +22,8 @@ export type WorktreeRemovalRecord = {
   head: string
   /** Admin entry the checkout's `.git` file named when accepted; a leftover naming another is not this checkout. */
   gitdir?: string
+  /** Checkout root directory when accepted; a restored copy whose marker reuses the inode is a different folder. */
+  root?: RecordedCheckoutRoot
   deleteBranch: boolean
   force: boolean
   requestedAt: number
@@ -51,6 +54,18 @@ function parseFailure(value: unknown): WorktreeRemovalFailure | null | undefined
     : null
 }
 
+function parseRoot(value: unknown): RecordedCheckoutRoot | undefined {
+  if (!isRecord(value) || typeof value.ino !== 'string' || !value.ino) {
+    return undefined
+  }
+  return {
+    ino: value.ino,
+    ...(typeof value.birthtimeNs === 'string' && value.birthtimeNs
+      ? { birthtimeNs: value.birthtimeNs }
+      : {})
+  }
+}
+
 function parseRecord(value: unknown): WorktreeRemovalRecord | null {
   const failure = isRecord(value) ? parseFailure(value.failure) : null
   if (
@@ -68,6 +83,7 @@ function parseRecord(value: unknown): WorktreeRemovalRecord | null {
   ) {
     return null
   }
+  const root = parseRoot(value.root)
   return {
     worktreeId: value.worktreeId,
     repoId: value.repoId,
@@ -79,6 +95,7 @@ function parseRecord(value: unknown): WorktreeRemovalRecord | null {
     force: value.force,
     requestedAt: value.requestedAt,
     ...(typeof value.gitdir === 'string' && value.gitdir ? { gitdir: value.gitdir } : {}),
+    ...(root ? { root } : {}),
     ...(failure ? { failure } : {})
   }
 }

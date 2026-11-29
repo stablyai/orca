@@ -12,6 +12,13 @@ import { isWindowsAbsolutePathLike } from '../../shared/file-access/cross-platfo
 import { isWslUncPath } from '../../shared/file-access/wsl-paths'
 import { removeTree } from '../../shared/file-write/windows-transient-lock-removal'
 import { describeRemovalFailure } from './host-tree-removal-failure'
+import {
+  isRecordedCheckoutRoot,
+  sameHostRootBirthtime,
+  toRecordedCheckoutRoot,
+  type HostRootStats,
+  type RecordedCheckoutRoot
+} from './checkout-root-identity'
 
 /** Convert a native host filesystem path to the Win32 long-path namespace. */
 export function toHostFilesystemPath(targetPath: string): string {
@@ -66,8 +73,8 @@ function orNullIfMissing<T>(promise: Promise<T>): Promise<T | null> {
 async function inspectHostDirectoryRoot(
   root: string,
   targetPath: string,
-  expected?: { dev?: bigint; ino?: bigint } | string
-): Promise<{ dev?: bigint; ino?: bigint } | null> {
+  expected?: HostRootStats | string
+): Promise<HostRootStats | null> {
   const entry = await orNullIfMissing(lstatBigInt(root))
   if (!entry) {
     return null
@@ -84,7 +91,12 @@ async function inspectHostDirectoryRoot(
       : expected?.ino !== undefined
         ? `${expected.dev}:${expected.ino}`
         : undefined
-  if (expectedKey && entry.ino !== undefined && `${entry.dev}:${entry.ino}` !== expectedKey) {
+  if (
+    expectedKey &&
+    entry.ino !== undefined &&
+    (`${entry.dev}:${entry.ino}` !== expectedKey ||
+      (typeof expected === 'object' && !sameHostRootBirthtime(entry, expected)))
+  ) {
     throw differentCheckoutAtPathError(targetPath)
   }
   return entry
@@ -96,7 +108,7 @@ export async function removeHostCheckout(
   authorize: (checkClean: boolean) => Promise<boolean>,
   signal?: AbortSignal,
   verifyBeforeChildDelete?: () => Promise<boolean>,
-  expectedRoot?: { dev?: bigint; ino?: bigint }
+  expectedRoot?: HostRootStats
 ): Promise<void> {
   const root = toHostRemovalPath(targetPath)
   let initialRoot = expectedRoot
@@ -215,6 +227,7 @@ export async function removeUnregisteredHostCheckout(
     expectedMarker?: string
     forbidAnyMarker?: boolean
     expectedRoot?: string
+    recordedRoot?: RecordedCheckoutRoot
     requireMarker?: boolean
   } = {}
 ): Promise<void> {
@@ -223,6 +236,11 @@ export async function removeUnregisteredHostCheckout(
   const initialRoot = await inspectHostDirectoryRoot(root, targetPath, expectedRoot)
   if (!initialRoot) {
     return
+  }
+  const { recordedRoot } = markerOptions
+  const currentRoot = recordedRoot && toRecordedCheckoutRoot(initialRoot)
+  if (currentRoot && !isRecordedCheckoutRoot(currentRoot, recordedRoot)) {
+    throw differentCheckoutAtPathError(targetPath)
   }
 
   const markerPath = join(root, '.git')

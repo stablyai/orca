@@ -1,0 +1,33 @@
+/** The checkout root a removal record keeps; no device, which can change across boots. Birthtime only where the filesystem records one. */
+export type RecordedCheckoutRoot = { ino: string; birthtimeNs?: string }
+
+export type HostRootStats = { dev?: bigint; ino?: bigint; birthtimeNs?: bigint; ctimeNs?: bigint }
+
+// 0 means no birthtime; libuv without statx reports ctime, which changes as children are deleted.
+function recordedBirthtimeNs(entry: HostRootStats): bigint | undefined {
+  return entry.birthtimeNs && entry.birthtimeNs !== entry.ctimeNs ? entry.birthtimeNs : undefined
+}
+
+export function toRecordedCheckoutRoot(entry: HostRootStats): RecordedCheckoutRoot | undefined {
+  if (entry.ino === undefined) {
+    return undefined
+  }
+  const birthtimeNs = recordedBirthtimeNs(entry)
+  return { ino: String(entry.ino), ...(birthtimeNs ? { birthtimeNs: String(birthtimeNs) } : {}) }
+}
+
+/** Inode numbers get reused after a delete; birthtime tells a restored copy apart when both sides have it. */
+export function isRecordedCheckoutRoot(
+  current: RecordedCheckoutRoot,
+  recorded: RecordedCheckoutRoot
+): boolean {
+  return current.ino === recorded.ino && birthtimesAgree(current.birthtimeNs, recorded.birthtimeNs)
+}
+
+function birthtimesAgree<T extends string | bigint>(left?: T, right?: T): boolean {
+  return !left || !right || left === right
+}
+
+export function sameHostRootBirthtime(a: HostRootStats, b: HostRootStats): boolean {
+  return birthtimesAgree(recordedBirthtimeNs(a), recordedBirthtimeNs(b))
+}
