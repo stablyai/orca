@@ -63,6 +63,8 @@ export function AntigravityAccountsSection({
   const mounted = useRef(true)
   // Reads can answer out of order (the mount read and a login-change re-read); the newest wins.
   const reads = useRef({ issued: 0, applied: 0 })
+  // The error the rows' first read showed, which a later read that loads them answers.
+  const loadError = useRef<AntigravityAccountError | null>(null)
   const { busy, run } = useAntigravityAccountRun(perform, mounted)
   const ownerKind = owner.kind
   const environmentId = owner.kind === 'environment' ? owner.environmentId : null
@@ -98,6 +100,7 @@ export function AntigravityAccountsSection({
   useEffect(() => {
     mounted.current = true
     let cancelled = false
+    loadError.current = null
     const currentOwner: RuntimeClientTarget =
       ownerKind === 'environment' && environmentId
         ? { kind: 'environment', environmentId }
@@ -113,11 +116,12 @@ export function AntigravityAccountsSection({
       (cause: unknown) => {
         // A newer read already showed the accounts; this older failure describes nothing on screen.
         if (!cancelled && read > reads.current.applied) {
-          setError({
+          loadError.current = {
             message:
               cause instanceof Error ? cause.message : 'Antigravity accounts could not be loaded.',
             accountId: null
-          })
+          }
+          setError(loadError.current)
         }
       }
     )
@@ -143,8 +147,6 @@ export function AntigravityAccountsSection({
       }
     }
     const read = ++reads.current.issued
-    // The rows weren't loaded: a read that loads them answers the error that said so.
-    const loadFailed = state === null
     try {
       if (action === 'Select' && accountId) {
         const previous = state
@@ -170,8 +172,10 @@ export function AntigravityAccountsSection({
       }
       const next = await callAntigravityAccounts(owner, target, action, accountId)
       apply(read, next)
-      if (action === 'List' && loadFailed && next && mounted.current) {
-        setError(null)
+      if (action === 'List' && next && loadError.current && mounted.current) {
+        const answered = loadError.current
+        loadError.current = null
+        setError((shown) => (shown === answered ? null : shown))
       }
     } catch (cause) {
       if (action === 'Select') {

@@ -136,7 +136,7 @@ export async function subscribeAntigravityChatSignIn(
 }
 
 /** The host's count of changes to agy's stored login, then each new count. An older host has no
- *  such stream, so it sends nothing and its rows update as before. */
+ *  such stream: it answers once with a count that never moves, so its rows read once per open. */
 export async function subscribeAntigravityLoginChanges(
   owner: RuntimeClientTarget,
   handlers: RuntimeRpcSubscriptionHandlers
@@ -148,6 +148,7 @@ export async function subscribeAntigravityLoginChanges(
       ANTIGRAVITY_LOGIN_CHANGES_RUNTIME_CAPABILITY
     ))
   ) {
+    handlers.onEvent({ loginRevision: 0 })
     return { unsubscribe: () => {} }
   }
   return subscribeRuntimeRpc(owner, 'accounts.antigravityLoginSubscribe', null, handlers)

@@ -23,7 +23,7 @@ function loginKey(state: AntigravityAccountState | null, revision: string | null
   if (current.subject !== null || current.email !== null) {
     return [current.subject, current.email].join('|')
   }
-  // Unknown until the stream answers, so a stream reopening (or a host without one) isn't a change.
+  // Unknown until the stream answers, so a stream reopening isn't a change.
   return revision === null ? null : `unnamed|${revision}`
 }
 
@@ -67,7 +67,7 @@ function useWindowShown(shown: () => void): boolean {
 }
 
 /** The host's stream and count of changes to agy's stored login while `follow` and `visible`;
- *  null before the host answers, and from older hosts. */
+ *  null before the host answers. */
 function useAgyLoginRevision(
   owner: RuntimeClientTarget,
   follow: boolean,
@@ -138,12 +138,6 @@ export function useAgyLoginChange(
     }
   })
   const login = useAgyLoginRevision(owner, follow, visible)
-  // Whether this host has answered on the stream: one that never has (an older host, WSL rows)
-  // gives an unnamed login a fixed key instead of waiting on a count.
-  const [streamedOnce, setStreamedOnce] = useState(false)
-  if (login !== null && !streamedOnce) {
-    setStreamedOnce(true)
-  }
   // Every stream's first frame reads too: it comes once the host watches, so a change between the
   // rows' first read and the watch starting isn't missed.
   useEffect(() => {
@@ -152,11 +146,9 @@ export function useAgyLoginChange(
       latestReread.current()
     }
   }, [login])
-  // The stream's count, without which stream it came on, so a reconnect isn't a change.
-  useOnLaterChange(
-    loginKey(state, streamedOnce ? (login?.split(':')[1] ?? null) : ''),
-    loginChanged
-  )
+  // The stream's count, without which stream it came on, so a reconnect isn't a change. WSL rows
+  // never stream, so an unnamed login there keeps one key.
+  useOnLaterChange(loginKey(state, follow ? (login?.split(':')[1] ?? null) : ''), loginChanged)
   const left = expiresIn(state)
   const shownLogin = state?.currentAccount ?? null
   // When the host answered: a window shown again counts down from then, not afresh.
