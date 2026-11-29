@@ -107,6 +107,41 @@ it('retries statusless agy mail until its own empty, quiet composer returns', as
   }
 })
 
+it('keeps reserved mail out of agy readiness preparation', async () => {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-agy-reserved-mail-')
+  const { runtime, write } = await createRuntime(db, {
+    launchAgent: 'antigravity',
+    foregroundProcess: 'agy',
+    size: { cols: 80, rows: 24 }
+  })
+  try {
+    await runtime.listTerminals()
+    runtime.onPtyData(PTY_ID, composer(), 1)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(4_000)
+    const run = createBoundRun(db, 'Reserved mail')
+    const mail = insertDirectRunMessage(db, run.id, 'Deliver this status')
+    const reserved = db.insertMessage({
+      from: 'term_worker',
+      to: `run:${run.id}`,
+      subject: 'Reserved for another consumer',
+      type: 'question',
+      runId: run.id,
+      deliveryContract: 'current_delivery'
+    })
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE, new Set(['question']))
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(db.getMessageById(mail.id)?.delivered_at).toEqual(expect.any(String))
+    expect(db.getMessageById(reserved.id)).toMatchObject({ read: 0, delivered_at: null })
+    expect(pointerCount(write)).toBe(1)
+    expect(write.mock.calls.filter(([, payload]) => payload === '\r')).toHaveLength(1)
+  } finally {
+    db.close()
+  }
+})
+
 it('does not admit a retained agy ready screen until its process repaints', async () => {
   vi.useFakeTimers()
   const db = createDatabase('orca-agy-mail-stale-screen-')
