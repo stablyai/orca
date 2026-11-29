@@ -4599,19 +4599,6 @@ body:has([data-contextual-tour-target='tab-create-menu'][data-state='open'])
   right: -5px;
 }
 
-.icon-superscript-count {
-  z-index: 3;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 11px;
-  color: var(--worktree-sidebar-foreground);
-  text-shadow: 0px 1px 1px var(--background);
-}
-
-.icon-superscript-count[data-multiple-digits='true'] {
-  letter-spacing: -0.02em;
-}
-
 /* HoverScrollText: the outer span clips; the middle shifts right by the clip width, the inner back by
    its own width, which is at least the clip width, so the net offset is min(0, clip - text): text that
    fits never moves. Both transforms, no layout or timers. */
