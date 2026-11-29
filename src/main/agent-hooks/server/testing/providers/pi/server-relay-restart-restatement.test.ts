@@ -11,7 +11,10 @@ vi.mock('../../../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: 
 
 const CONNECTION = 'wsl:Ubuntu'
 const SESSION = { session_id: 'pi-1', session_file: '/home/me/.pi/pi-1.jsonl' }
+const OTHER_SESSION = { session_id: 'pi-2', session_file: '/home/me/.pi/pi-2.jsonl' }
+const NO_SESSION = { session_id: undefined, session_file: undefined }
 const child = (id: string) => ({ id, state: 'working', startedAt: 1 })
+const update = (id: string) => ({ hook_event_name: 'subagents_update', subagents: [child(id)] })
 
 let endpointDir: string
 let desktop: AgentHookServer
@@ -30,7 +33,11 @@ async function post(payload: Record<string, unknown>, worktreeId = 'wt-1') {
   const { port, token } = relay.getCoordinates()
   const response = await fetch(`http://127.0.0.1:${port}/hook/pi`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Orca-Agent-Hook-Token': token },
+    headers: {
+      'Content-Type': 'application/json',
+      Connection: 'close',
+      'X-Orca-Agent-Hook-Token': token
+    },
     body: JSON.stringify(buildBody({ ...SESSION, ...payload }, { worktreeId }))
   })
   expect(response.status).toBe(204)
@@ -49,23 +56,22 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   relay.stop()
   desktop.stop()
   rmSync(endpointDir, { recursive: true, force: true })
 })
 
 it('applies Pi changes from a restarted relay only to the row the desktop holds for that session', async () => {
-  const otherSession = { session_id: 'pi-2', session_file: '/home/me/.pi/pi-2.jsonl' }
-  expect(
-    await post({
-      hook_event_name: 'subagents_update',
-      ...otherSession,
-      subagents: [child('child-2')]
-    })
-  ).toMatchObject({ prompt: 'refactor', subagents: [{ id: 'child-1' }] })
-  expect(
-    await post({ hook_event_name: 'subagents_update', subagents: [child('child-2')] })
-  ).toMatchObject({ state: 'working', prompt: 'refactor', subagents: [{ id: 'child-2' }] })
+  expect(await post({ ...update('child-2'), ...OTHER_SESSION })).toMatchObject({
+    prompt: 'refactor',
+    subagents: [{ id: 'child-1' }]
+  })
+  expect(await post(update('child-2'))).toMatchObject({
+    state: 'working',
+    prompt: 'refactor',
+    subagents: [{ id: 'child-2' }]
+  })
   expect(
     await post({ hook_event_name: 'model_select', model: 'm-2', subagents: [child('child-2')] })
   ).toMatchObject({
@@ -75,16 +81,11 @@ it('applies Pi changes from a restarted relay only to the row the desktop holds 
     subagents: [{ id: 'child-2' }]
   })
   // OMP stamps its model on every post, so this one can stand in for a lost model_select.
-  expect(
-    await post({
-      hook_event_name: 'subagents_update',
-      model: 'm-2b',
-      subagents: [child('child-2')]
-    })
-  ).toMatchObject({ model: 'm-2b', subagents: [{ id: 'child-2' }] })
-  expect(
-    await post({ hook_event_name: 'subagents_update', subagents: [child('child-2')] })
-  ).toMatchObject({ model: 'm-2b' })
+  expect(await post({ ...update('child-2'), model: 'm-2b' })).toMatchObject({
+    model: 'm-2b',
+    subagents: [{ id: 'child-2' }]
+  })
+  expect(await post(update('child-2'))).toMatchObject({ model: 'm-2b' })
   // The relay never saw this turn, so it has nothing true to replay.
   expect(relay.replayCachedPayloadsForPanes()).toBe(0)
 
@@ -99,13 +100,25 @@ it('applies Pi changes from a restarted relay only to the row the desktop holds 
 
   // A dismissed row stays gone.
   desktop.clearPaneState(PANE)
-  expect(
-    await post({ hook_event_name: 'subagents_update', subagents: [child('child-2')] })
-  ).toBeUndefined()
+  expect(await post(update('child-2'))).toBeUndefined()
+})
+
+it('refreshes the row without restarting its turn or losing the session it is matched by', async () => {
+  const stateStartedAt = desktop.getStatusSnapshotForPane(PANE)[0]?.stateStartedAt
+  const repostedAt = Date.now() + 10 * 60_000
+  vi.useFakeTimers({ toFake: ['Date'], now: repostedAt })
+  const kept = {
+    evidenceObservedAt: repostedAt,
+    stateStartedAt,
+    providerSession: { id: 'pi-1' },
+    subagents: [{ id: 'child-2' }]
+  }
+  expect(await post({ ...update('child-2'), ...NO_SESSION })).toMatchObject(kept)
+  vi.setSystemTime(repostedAt + 10 * 60_000)
+  expect(await post({ ...update('child-3'), ...OTHER_SESSION })).toMatchObject(kept)
 })
 
 it('takes back a row the curl fallback posted to the desktop only with proof of the same session', async () => {
-  const update = (id: string) => ({ hook_event_name: 'subagents_update', subagents: [child(id)] })
   const fallback = await postHookEvent(
     desktop,
     buildBody({ ...SESSION, ...update('child-2') }),
@@ -115,10 +128,8 @@ it('takes back a row the curl fallback posted to the desktop only with proof of 
   const unstamped = { connectionId: null, subagents: [{ id: 'child-2' }] }
   expect(desktop.getStatusSnapshotForPane(PANE)[0]).toMatchObject(unstamped)
 
-  const otherSession = { session_id: 'pi-2', session_file: '/home/me/.pi/pi-2.jsonl' }
-  expect(await post({ ...update('child-3'), ...otherSession })).toMatchObject(unstamped)
-  const noSession = { session_id: undefined, session_file: undefined }
-  expect(await post({ ...update('child-3'), ...noSession })).toMatchObject(unstamped)
+  expect(await post({ ...update('child-3'), ...OTHER_SESSION })).toMatchObject(unstamped)
+  expect(await post({ ...update('child-3'), ...NO_SESSION })).toMatchObject(unstamped)
   expect(await post(update('child-3'), 'wt-2')).toMatchObject(unstamped)
 
   expect(await post(update('child-3'))).toMatchObject({
