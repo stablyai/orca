@@ -1227,6 +1227,8 @@
       "threadSubtitle_other": "{{author}} · {{count}} messages"
     },
     "tab": {
+      "fileComments_one": "{{count}} comment",
+      "fileComments_other": "{{count}} comments",
       "filesChanged_one": "{{count}} file changed",
       "filesChanged_other": "{{count}} files changed"
     }
