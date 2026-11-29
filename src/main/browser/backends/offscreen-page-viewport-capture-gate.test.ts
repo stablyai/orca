@@ -23,6 +23,12 @@ function offscreenPage(frameDrawn: Promise<void>): WebContents & { frameWaits: s
       isAttached: () => true,
       sendCommand: (method: string) => {
         frameWaits.push(method)
+        if (method === 'Page.getFrameTree') {
+          return Promise.resolve({ frameTree: { frame: { id: 'main' } } })
+        }
+        if (method === 'Page.createIsolatedWorld') {
+          return Promise.resolve({ executionContextId: 7 })
+        }
         return frameDrawn
       }
     },
@@ -136,7 +142,11 @@ describe('offscreen page viewport and capture gate', () => {
       await vi.advanceTimersByTimeAsync(0)
       await change
       expect(done).toBe(true)
-      expect(page.frameWaits).toEqual(['Runtime.evaluate'])
+      expect(page.frameWaits).toEqual([
+        'Page.getFrameTree',
+        'Page.createIsolatedWorld',
+        'Runtime.evaluate'
+      ])
     } finally {
       vi.useRealTimers()
     }

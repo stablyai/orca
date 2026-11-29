@@ -162,7 +162,12 @@ export async function readbackThroughCaptureLane<Image>(
         return
       }
       try {
-        const physical = captureOffscreenPage(guest, () => guest.capturePage()).catch(() => null)
+        // A capture can wait on a viewport change; a selection cancelled meanwhile must not submit.
+        const physical = captureOffscreenPage(guest, () =>
+          signal.aborted || guest.isDestroyed() || !canSubmit()
+            ? Promise.resolve(null)
+            : guest.capturePage()
+        ).catch(() => null)
         occupyNativeCaptureLane(guest, physical)
         resolve({ physical })
       } catch {
