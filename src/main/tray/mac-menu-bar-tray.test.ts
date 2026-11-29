@@ -35,7 +35,9 @@ it.each([
   tray.setToolTip('Orca')
   tray.setMenu([{ id: 'open', label: 'Open Orca' }])
   await Promise.resolve()
-  expect(update.mock.calls.at(-1)?.[0]).toEqual({
+  await Promise.resolve()
+  expect(update).toHaveBeenCalledTimes(1)
+  expect(update.mock.calls[0]?.[0].build()).toEqual({
     images: [
       { scale: 1, png: 'cGxhaW4=' },
       { scale: 2, png: 'cmV0aW5h' }

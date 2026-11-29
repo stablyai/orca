@@ -1,38 +1,24 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
-
 import { killMenuBarChild, spawnMenuBarChild } from './mac-menu-bar-child'
 import {
   FRAME_LIMIT,
   MenuBarOutput,
   MenuBarQARequest,
+  type MenuBarGeneration as Generation,
   type MenuBarProcessOptions,
   type MenuBarQACommand,
-  type MenuBarSnapshot
+  type MenuBarSnapshot,
+  type MenuBarState
 } from './mac-menu-bar-protocol'
 import { MenuBarReplyDeadline } from './mac-menu-bar-reply-deadline'
 import { MenuBarRestartPolicy } from './mac-menu-bar-restart-policy'
 // The first launch after an update can include a Gatekeeper check of the new nested app.
 const STARTUP_TIMEOUT = 60_000
-type Generation = {
-  child: ChildProcessWithoutNullStreams
-  exited: Promise<void>
-  retired: boolean
-  ready: boolean
-  output: MenuBarOutput
-  sentRevision: number
-  appliedRevision: number
-  sequence: number
-  probe: number | null
-  /** The open menu holds the outstanding update; its UI thread still answers probes. */
-  deferred: boolean
-  hung: boolean
-  started: number
-}
 
 /** One disposable native owner; no operation waits for its UI thread. */
 export class MacMenuBarProcess {
   private current: Generation | null = null
-  private desired: MenuBarSnapshot | null = null
+  private desired: MenuBarState | null = null
   private revision = 0
   private created = false
   private probeId = 0
@@ -45,11 +31,11 @@ export class MacMenuBarProcess {
 
   constructor(private readonly options: MenuBarProcessOptions) {}
 
-  update(snapshot: MenuBarSnapshot): void {
+  update(state: MenuBarSnapshot | MenuBarState): void {
     if (this.stopped) {
       return
     }
-    this.desired = snapshot
+    this.desired = 'build' in state ? state : { menu: state.menu, build: () => state }
     this.revision++
     if (!this.current && !this.timer) {
       this.start()
@@ -113,6 +99,7 @@ export class MacMenuBarProcess {
       ready: false,
       output: new MenuBarOutput(),
       sentRevision: 0,
+      sentText: null,
       appliedRevision: 0,
       sequence: 0,
       probe: null,
@@ -244,9 +231,17 @@ export class MacMenuBarProcess {
     ) {
       return
     }
+    // Encode only the state actually sent, so updates superseded behind an open menu cost nothing.
+    const text = JSON.stringify(this.desired.build())
+    if (text === generation.sentText) {
+      // The helper already shows this state; nothing to write or watch.
+      generation.sentRevision = generation.appliedRevision = this.revision
+      return
+    }
     generation.sentRevision = this.revision
+    generation.sentText = text
     generation.deferred = false
-    this.write(generation, { type: 'state', id: this.revision, snapshot: this.desired })
+    this.write(generation, `{"type":"state","id":${this.revision},"snapshot":${text}}`)
     this.arm(generation)
   }
 
@@ -254,7 +249,7 @@ export class MacMenuBarProcess {
     if (generation.retired) {
       return
     }
-    const frame = `${JSON.stringify(message)}\n`
+    const frame = `${typeof message === 'string' ? message : JSON.stringify(message)}\n`
     if (Buffer.byteLength(frame) > FRAME_LIMIT || generation.child.stdin.writableNeedDrain) {
       void this.retire(generation)
       return

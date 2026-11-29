@@ -1,3 +1,4 @@
+import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import type { spawnProcess } from '@orca/process-host'
 export type MenuBarAction = 'open' | 'settings' | 'updates' | 'quit-completely' | 'quit'
 export type MenuBarItem = {
@@ -17,6 +18,8 @@ export type MenuBarSnapshot = {
   tooltip: string
   menu: MenuBarItem[]
 }
+/** A pending state: its menu validates actions, and `build` encodes it only when it is actually sent. */
+export type MenuBarState = { menu: MenuBarItem[]; build: () => MenuBarSnapshot }
 
 export const FRAME_LIMIT = 256 * 1024
 const ACTIONS = new Set(['open', 'settings', 'updates', 'quit-completely', 'quit'])
@@ -116,4 +119,23 @@ export type MenuBarProcessOptions = {
   spawn?: typeof spawnProcess
   qa?: boolean
   executable?: string
+}
+
+/** One helper process and what it has been sent and has applied. */
+export type MenuBarGeneration = {
+  child: ChildProcessWithoutNullStreams
+  exited: Promise<void>
+  retired: boolean
+  ready: boolean
+  output: MenuBarOutput
+  sentRevision: number
+  /** The last snapshot written to this helper; an equal one is not sent again. */
+  sentText: string | null
+  appliedRevision: number
+  sequence: number
+  probe: number | null
+  /** The open menu holds the outstanding update; its UI thread still answers probes. */
+  deferred: boolean
+  hung: boolean
+  started: number
 }

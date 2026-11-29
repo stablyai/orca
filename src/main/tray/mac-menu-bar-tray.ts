@@ -23,6 +23,9 @@ export class MacMenuBarTray {
   private image: NativeImage
   private tooltip = ''
   private menu: TrayMenuItem[] = []
+  private publishQueued = false
+  // An unchanged image is encoded once, however many updates reuse it.
+  private encoded: { image: NativeImage; images: MenuBarSnapshot['images'] } | null = null
   private readonly suspend = (): void => this.owner.deadline.suspend()
   private readonly resume = (): void => this.owner.deadline.resume()
   // Liveness is checked only when the user comes back to Orca, never on a timer.
@@ -85,19 +88,38 @@ export class MacMenuBarTray {
     return retirement
   }
 
+  /** Setters in the same tick (image, tooltip, menu) publish one completed state. */
   private publish(): void {
-    if (!this.started || this.destroyed) {
+    if (!this.started || this.destroyed || this.publishQueued) {
       return
     }
-    const snapshot: MenuBarSnapshot = {
-      images: [...new Set(this.image.getScaleFactors())].map((scale) => ({
+    this.publishQueued = true
+    queueMicrotask(() => {
+      this.publishQueued = false
+      if (this.destroyed) {
+        return
+      }
+      this.owner.update({
+        menu: this.menu.map(({ click: _click, ...item }) => item),
+        build: () => this.snapshot()
+      })
+    })
+  }
+
+  private snapshot(): MenuBarSnapshot {
+    const image = this.image
+    if (this.encoded?.image !== image) {
+      const images = [...new Set(image.getScaleFactors())].map((scale) => ({
         scale,
-        png: this.image.toPNG({ scaleFactor: scale }).toString('base64')
-      })),
-      template: this.image.isTemplateImage(),
+        png: image.toPNG({ scaleFactor: scale }).toString('base64')
+      }))
+      this.encoded = { image, images }
+    }
+    return {
+      images: this.encoded.images,
+      template: image.isTemplateImage(),
       tooltip: this.tooltip,
       menu: this.menu.map(({ click: _click, ...item }) => item)
     }
-    this.owner.update(snapshot)
   }
 }
