@@ -99,6 +99,10 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     return this.restoredPanes?.isConsumed(paneKey) ?? false
   }
 
+  protected isRestoredPaneStartConsumed(pane: RestoredPane): boolean {
+    return this.isPaneStartConsumed(makePaneKey(pane.tabId, pane.leafId))
+  }
+
   private paneStarter(): PaneStarter {
     this.restoredPanes ??= new PaneStarter({
       boundPtyId: (target) => this.storedPaneBinding(target),

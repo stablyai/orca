@@ -17,7 +17,7 @@ export function runDeferredSessionAttach(session: ConnectPanePtySession): void {
   // A window tab main starts: its one connect attaches, and never reaches the start choice.
   if (attachesMainStartedPane(session)) {
     // A Restart replaces the terminal: main starts the pane again; the pane never starts one.
-    if (session.pendingReplacedPtyId) {
+    if (session.pendingReplacedPtyId || session.deps.restartsPane) {
       restartMainStartedPane(session)
     } else {
       attachMainStartedPane(session)

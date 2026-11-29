@@ -30,6 +30,7 @@ import type { TerminalWorkspaceCreationEvidence } from './terminal-workspace-sco
 import {
   startWindowTabWithInputs,
   type WindowTabCreateOptions,
+  writeWindowTab,
   type WindowTabStartInputs
 } from './window-tab-start-inputs'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -123,7 +124,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
         }),
       onEffects: (effects) =>
         runLayoutPaneStarts({ type: command.type, workspace }, effects, (pane) =>
-          this.ensureRestoredPaneStarted(pane)
+          this.ensureRestoredPaneStarted(pane, { byLayoutCommand: true })
         )
     }
   }
@@ -238,12 +239,18 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
           })
       )
     const paneKey = `${pane.tabId}:${pane.leafId}`
+    const { tabCreate } = opts
     const launchStatus = opts.initialAgentStatus
     // One start per pane: a view's attach waits for this one, and a later startPane joins it.
     return (
       this.startPaneWith(
         { worktreeId, ...pane },
         async () => {
+          await writeWindowTab(
+            (command) => this.applyLayoutCommand(command),
+            { worktreeId, ...pane },
+            tabCreate
+          )
           const created = await run()
           // Shown with the terminal it started, so every view that attaches seeds it, a reload too.
           if (launchStatus && created.ptyId && !created.isReattach) {

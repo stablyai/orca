@@ -1,6 +1,11 @@
 // Main starts window-drawn tabs under their IDs after recording them; panes attach (D1b-1). A saved resume keeps the window's spawn (L251).
 
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type {
+  CommandOf,
+  LayoutApplyReply
+} from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { WindowTabCreateReply } from '../../../../../../shared/rpc-contract/terminal/window-tab-start-params'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { isSupportedWindowsShellOverride } from '../../../../../../shared/shell/launch/windows-terminal-shell'
@@ -67,55 +72,67 @@ export function windowStartsWindowTab(
   giveWindowTabStartBack(tab, makePaneKey(tab.id, leafId), startup)
 }
 
-/** Main holds the tab: ask it to start the first terminal; its answer settles who owns the start. */
-export function startWindowTabInMain(
+/**
+ * One call: main writes the tab as the window drew it and starts its first terminal under the
+ * pane's start gate, so no other window or phone finds it unstarted. Answered as `layout.apply` is.
+ */
+export function createWindowTabInMain(
   store: StartStore,
   tab: TerminalTab,
-  leafId: string,
-  handed: TabStartup | undefined
-): void {
+  command: CommandOf<'createTerminalTab'> & { tabId: string; leafId: string },
+  startup: TabStartup | undefined
+): Promise<LayoutApplyReply> {
   const state = store.getState()
+  const { leafId } = command
   const paneKey = makePaneKey(tab.id, leafId)
-  // A caller may have given the tab a startup since it was drawn; it is the one to run.
-  const late = state.pendingStartupByTabId[tab.id]
-  const startup = late ?? handed
-  if (startupNeedsWindowSpawn(startup)) {
-    // Only the window's spawn carries it.
-    giveWindowTabStartBack(tab, paneKey, startup)
-    return
-  }
-  if (late && late !== handed) {
-    handStartupToMain(tab.worktreeId, tab.id, late)
-  }
   const cwd = state.pendingInitialCwdByTabId[tab.id] ?? tab.startupCwd
-  void callRuntimeRpc<{ terminal: { ptyId: string } }>({ kind: 'local' }, 'terminal.create', {
-    worktree: `id:${tab.worktreeId}`,
-    windowTab: true,
-    tabId: tab.id,
-    leafId,
-    ...(cwd ? { cwd } : {}),
-    ...(tab.shellOverride ? { shell: tab.shellOverride } : {}),
-    ...windowTabStartupParams(startup)
-  }).then(
-    () => {
-      mainTookStartup(store, tab.id, startup)
-      settlePaneStartOwner(paneKey, 'main')
-    },
-    (error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error)
-      if (message === 'host_not_owned') {
-        // Main started nothing and does not hold the tab.
-        giveWindowTabStartBack(tab, paneKey, startup)
-        return
+  const written: LayoutApplyReply = { ok: true, result: { tabId: tab.id, leafId, paneKey } }
+  return callRuntimeRpc<WindowTabCreateReply & { frameSeq?: number }>(
+    { kind: 'local' },
+    'terminal.create',
+    {
+      worktree: `id:${tab.worktreeId}`,
+      windowTab: true,
+      tabId: tab.id,
+      leafId,
+      ...(cwd ? { cwd } : {}),
+      ...(tab.shellOverride ? { shell: tab.shellOverride } : {}),
+      ...windowTabStartupParams(startup),
+      windowTabCreate: command
+    }
+  ).then(
+    (reply): LayoutApplyReply => {
+      const { frameSeq } = reply
+      if ('refused' in reply) {
+        // Nothing was written or started: the refusal closes the tab, which drops its latch.
+        return { ok: false, code: reply.refused, frameSeq }
       }
-      // Never return startup after main may have run it: duplicate execution is worse.
+      // Main ran it, or may have: never return the startup, a second run is worse.
       mainTookStartup(store, tab.id, startup)
-      // Another owner's terminal runs in the pane: the pane attaches to it, which never ran this.
       settlePaneStartOwner(
         paneKey,
         'main',
-        message === 'terminal_pane_owner_changed' ? undefined : message
+        'startFailure' in reply ? reply.startFailure : undefined
       )
+      return { ...written, frameSeq }
+    },
+    (error: unknown): LayoutApplyReply | Promise<LayoutApplyReply> => {
+      const message = error instanceof Error ? error.message : String(error)
+      if (message === 'host_not_owned') {
+        // Main wrote and started nothing: the tab is recorded alone and the window starts it, as before.
+        return callRuntimeRpc<LayoutApplyReply>({ kind: 'local' }, 'layout.apply', {
+          command
+        }).then((reply) => {
+          if (reply.ok) {
+            windowStartsWindowTab(tab, leafId, startup)
+          }
+          return reply
+        })
+      }
+      // A failed call may have written and started it: as a start main may have run.
+      mainTookStartup(store, tab.id, startup)
+      settlePaneStartOwner(paneKey, 'main', message)
+      return written
     }
   )
 }

@@ -17,6 +17,14 @@ import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { TerminalCreateOptions } from './terminal-create-options'
+import type {
+  CommandOf,
+  LayoutApplyReply
+} from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type {
+  WindowTabCreateRefusal,
+  WindowTabCreateReply
+} from '../../../../shared/rpc-contract/terminal/window-tab-start-params'
 
 export type WindowTabStartInputs = {
   /** The pane's own `agent.launch` request, as its pty:spawn carries it. */
@@ -25,6 +33,60 @@ export type WindowTabStartInputs = {
   draftPaste?: { agent: TuiAgent; content: string }
   /** View facts only, for the view that attaches: never a start input. */
   initialAgentStatus?: { agent: TuiAgent; prompt: string }
+  /** The tab as the window drew it, written inside the start (one call: no unstarted gap). */
+  tabCreate?: CommandOf<'createTerminalTab'>
+}
+
+/** Main refused the window's tab: nothing was written or started. */
+export class WindowTabCreateRefusedError extends Error {
+  constructor(readonly code: WindowTabCreateRefusal) {
+    super(code)
+  }
+}
+
+/** Writes the window's drawn tab as the start's first step; another start of the pane already waits on this one. */
+export async function writeWindowTab(
+  apply: (
+    command: CommandOf<'createTerminalTab'> & { tabId: string; leafId: string }
+  ) => Promise<LayoutApplyReply>,
+  pane: { worktreeId: string; tabId: string; leafId: string },
+  tabCreate: CommandOf<'createTerminalTab'> | undefined
+): Promise<void> {
+  if (!tabCreate) {
+    return
+  }
+  if (
+    tabCreate.workspace !== pane.worktreeId ||
+    tabCreate.tabId !== pane.tabId ||
+    tabCreate.leafId !== pane.leafId
+  ) {
+    throw new WindowTabCreateRefusedError('invalid_params')
+  }
+  const reply = await apply({ ...tabCreate, tabId: pane.tabId, leafId: pane.leafId })
+  if (!reply.ok) {
+    // `host_not_owned` stays thrown: a paired server may hold it, so the window starts it, as today.
+    throw reply.code === 'host_not_owned'
+      ? new Error('host_not_owned')
+      : new WindowTabCreateRefusedError(reply.code)
+  }
+}
+
+/** The one-call create's answer: a refusal or a failed start is an answer, so it keeps its frame. */
+export async function windowTabCreateReply(
+  start: Promise<RuntimeTerminalCreate>
+): Promise<WindowTabCreateReply> {
+  try {
+    return { terminal: await start }
+  } catch (error) {
+    if (error instanceof WindowTabCreateRefusedError) {
+      return { refused: error.code }
+    }
+    const message = error instanceof Error ? error.message : String(error)
+    if (message === 'host_not_owned') {
+      throw error
+    }
+    return { startFailure: message }
+  }
 }
 
 type StartInputParams = {
@@ -37,6 +99,7 @@ type StartInputParams = {
   startupPromptDelivery?: 'auto-submit' | 'draft'
   draftPaste?: { agent: TuiAgent; content: string }
   initialAgentStatus?: { agent: TuiAgent; prompt: string }
+  windowTabCreate?: CommandOf<'createTerminalTab'>
 }
 
 /** The window tab's start inputs from its `terminal.create` params, as main's create reads them. */
@@ -65,7 +128,8 @@ export function windowTabStartOptions(
       ? { startupPromptDelivery: params.startupPromptDelivery, startupPromptCarry: 'force-line' }
       : {}),
     ...(params.draftPaste ? { draftPaste: params.draftPaste } : {}),
-    ...(params.initialAgentStatus ? { initialAgentStatus: params.initialAgentStatus } : {})
+    ...(params.initialAgentStatus ? { initialAgentStatus: params.initialAgentStatus } : {}),
+    ...(params.windowTabCreate ? { tabCreate: params.windowTabCreate } : {})
   }
 }
 
@@ -90,6 +154,7 @@ export async function startWindowTabWithInputs(
     agentLaunch,
     draftPaste,
     initialAgentStatus: _viewFacts,
+    tabCreate: _writtenFirst,
     ...opts
   }: WindowTabCreateOptions & WindowTabStartInputs,
   create: Create

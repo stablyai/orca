@@ -22,6 +22,8 @@ export type RestoredPaneTrigger = {
   targetGroupId?: string
   /** A mail wake's attempt id: the resumed process launches under it. */
   launchToken?: string
+  /** A layout command's start: the command already ruled on a consumed start (a resume record restarts it). */
+  byLayoutCommand?: true
 }
 
 export type RestoredPaneStartPorts = {
@@ -84,6 +86,10 @@ export class PaneStarter {
     // Why: until the started terminal's binding is written, the stored layout still names the old one.
     if (started && this.ports.isLive(started.id)) {
       return Promise.resolve(started)
+    }
+    // A settled window-tab start runs again only after a stop (forget) or by a layout command's ruling.
+    if (this.consumed.has(key) && !trigger.byLayoutCommand) {
+      return Promise.resolve(null)
     }
     this.started.delete(key)
     // Why: only Reopen releases a hold; an automatic retry would flip the pane to starting and back.

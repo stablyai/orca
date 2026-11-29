@@ -9,6 +9,14 @@ import { attachRepoAndOpenTerminal, createRestartSession } from './helpers/orca-
 import { switchToWorktree, waitForSessionReady } from './helpers/store'
 import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
 import { getTerminalContent } from './helpers/terminal-pane-identity'
+import {
+  leafPaneKey,
+  openTab,
+  paneBinding,
+  refuseWindowTabCreate,
+  tabIdsOf,
+  writeSlowVersionAgent
+} from './helpers/window-tab-main-start-harness'
 
 const STUB_DIR = path.join(process.cwd(), 'tests', 'e2e', 'fixtures', 'golden-stub-agent')
 const DRAFT = 'DRAFT_FROM_WINDOW_TAB'
@@ -107,18 +115,6 @@ async function windowSpawnTabs(app: ElectronApplication): Promise<string[]> {
   return app.evaluate(() => globalThis.__windowSpawnTabs ?? [])
 }
 
-async function paneBinding(
-  page: Page,
-  tabId: string
-): Promise<{ paneKey: string; ptyId: string } | null> {
-  return page.evaluate((id) => {
-    const layout = window.__store!.getState().terminalLayoutsByTabId[id]
-    const leafId = layout?.root?.type === 'leaf' ? layout.root.leafId : null
-    const ptyId = leafId ? layout?.ptyIdsByLeafId?.[leafId] : undefined
-    return leafId && ptyId ? { paneKey: `${id}:${leafId}`, ptyId } : null
-  }, tabId)
-}
-
 async function newTabIds(page: Page, worktreeId: string, before: string[]): Promise<string[]> {
   return page.evaluate(
     ({ id, known }) =>
@@ -127,10 +123,6 @@ async function newTabIds(page: Page, worktreeId: string, before: string[]): Prom
         .filter((tabId) => !known.includes(tabId)),
     { id: worktreeId, known: before }
   )
-}
-
-async function tabIdsOf(page: Page, worktreeId: string): Promise<string[]> {
-  return newTabIds(page, worktreeId, [])
 }
 
 test('window agent and draft tabs start once through main and survive a relaunch', async ({
@@ -313,79 +305,6 @@ async function declineWindowTabStart(
   )
 }
 
-/** An agent whose version probe is slow: main is still planning its start while the test reloads. */
-function writeSlowVersionAgent(dir: string, agent: string): string {
-  const slow = path.join(dir, 'slow-version-agent.sh')
-  writeFileSync(
-    slow,
-    `#!/bin/sh
-if [ "$1" = "--version" ]; then sleep 3.5; echo 1.18.30; exit 0; fi
-exec ${JSON.stringify(agent)} "$@"
-`
-  )
-  chmodSync(slow, 0o755)
-  return slow
-}
-
-/** Main refuses this window's tab create for tab ids with the prefix. */
-async function refuseWindowTabCreate(app: ElectronApplication, tabIdPrefix: string): Promise<void> {
-  await app.evaluate(({ ipcMain }, prefix) => {
-    type Handler = (event: unknown, args: unknown) => unknown
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron keeps invoke handlers in this private map; the test wraps the registered one.
-    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })
-      ._invokeHandlers
-    const call = handlers.get('runtime:call')!
-    ipcMain.removeHandler('runtime:call')
-    ipcMain.handle('runtime:call', (event, args: unknown) => {
-      const command =
-        args &&
-        typeof args === 'object' &&
-        'method' in args &&
-        args.method === 'layout.apply' &&
-        'params' in args &&
-        args.params &&
-        typeof args.params === 'object' &&
-        'command' in args.params
-          ? args.params.command
-          : null
-      if (
-        command &&
-        typeof command === 'object' &&
-        'type' in command &&
-        command.type === 'createTerminalTab' &&
-        'tabId' in command &&
-        String(command.tabId).startsWith(prefix)
-      ) {
-        return { id: 'desktop-ipc', ok: true, result: { ok: false, code: 'tab_not_found' } }
-      }
-      return call(event, args)
-    })
-  }, tabIdPrefix)
-}
-
-type CreateTabOptions = NonNullable<
-  Parameters<ReturnType<NonNullable<Window['__store']>['getState']>['createTab']>[3]
->
-
-async function openTab(
-  page: Page,
-  worktreeId: string,
-  options: CreateTabOptions,
-  { background = false }: { background?: boolean } = {}
-): Promise<string> {
-  return page.evaluate(
-    ({ id, opts, show }) => {
-      const state = window.__store!.getState()
-      const tab = state.createTab(id, undefined, undefined, opts)
-      if (show) {
-        state.setActiveTab(tab.id)
-      }
-      return tab.id
-    },
-    { id: worktreeId, opts: options, show: !background }
-  )
-}
-
 /** Remounts the tab's panes, as render recovery does; each remount bumps its generation. */
 async function remountTab(page: Page, tabId: string): Promise<void> {
   await page.evaluate((id) => window.__store!.getState().remountTerminalTabForRecovery(id), tabId)
@@ -398,13 +317,6 @@ async function tabGeneration(page: Page, worktreeId: string, tabId: string): Pro
         ?.generation ?? 0,
     { worktree: worktreeId, id: tabId }
   )
-}
-
-async function leafPaneKey(page: Page, tabId: string): Promise<string> {
-  return page.evaluate((id) => {
-    const root = window.__store!.getState().terminalLayoutsByTabId[id]?.root
-    return root?.type === 'leaf' ? `${id}:${root.leafId}` : ''
-  }, tabId)
 }
 
 test('agent launch, model start, status seed, unpasted draft and give-back go through main', async ({

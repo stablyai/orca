@@ -131,7 +131,7 @@ export function isPidAlive(pid: number): boolean {
     process.kill(pid, 0)
     return true
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM'
+    return error instanceof Error && 'code' in error && error.code === 'EPERM'
   }
 }
 
@@ -180,38 +180,29 @@ export async function installSpawnSpy(app: ElectronApplication): Promise<void> {
   })
 }
 
+/** Main refuses the window's one-call tab create for tab ids with the prefix: nothing is written or started. */
 export async function refuseWindowTabCreate(
   app: ElectronApplication,
   tabIdPrefix: string
 ): Promise<void> {
   await app.evaluate(({ ipcMain }, prefix) => {
-    type Handler = (event: unknown, args: unknown) => unknown
+    type Handler = (event: unknown, args: { method?: string; params?: unknown }) => unknown
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron keeps invoke handlers in this private map; the test wraps them.
     const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })
       ._invokeHandlers
     const call = handlers.get('runtime:call')!
     ipcMain.removeHandler('runtime:call')
-    ipcMain.handle('runtime:call', (event, args: unknown) => {
-      const command =
-        args &&
-        typeof args === 'object' &&
-        'method' in args &&
-        args.method === 'layout.apply' &&
-        'params' in args &&
-        args.params &&
-        typeof args.params === 'object' &&
-        'command' in args.params
-          ? args.params.command
-          : null
+    ipcMain.handle('runtime:call', (event, args: { method?: string; params?: unknown }) => {
+      const params = args?.params
       if (
-        command &&
-        typeof command === 'object' &&
-        'type' in command &&
-        command.type === 'createTerminalTab' &&
-        'tabId' in command &&
-        String(command.tabId).startsWith(prefix)
+        args?.method === 'terminal.create' &&
+        params &&
+        typeof params === 'object' &&
+        'windowTab' in params &&
+        'tabId' in params &&
+        String(params.tabId).startsWith(prefix)
       ) {
-        return { id: 'desktop-ipc', ok: true, result: { ok: false, code: 'tab_not_found' } }
+        return { id: 'desktop-ipc', ok: true, result: { refused: 'tab_not_found' } }
       }
       return call(event, args)
     })

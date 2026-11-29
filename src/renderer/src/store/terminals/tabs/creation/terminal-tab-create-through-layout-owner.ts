@@ -21,7 +21,7 @@ import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activatio
 import { hasRecordIndependentRenderableTab } from '../../../slices/tabs/tabs-reconciliation'
 import {
   askMainToStartWindowTab,
-  startWindowTabInMain,
+  createWindowTabInMain,
   windowStartsWindowTab,
   windowTabStartsInMain
 } from './window-tab-start-in-main'
@@ -91,7 +91,7 @@ export function terminalTabCreateCommand(
 export function recordCreatedTerminalTabInLayoutOwner(
   state: AppState,
   command: CommandOf<'createTerminalTab'> & { tabId: string; leafId: string },
-  start?: { tab: TerminalTab; store: Parameters<typeof startWindowTabInMain>[0] }
+  start?: { tab: TerminalTab; store: Parameters<typeof createWindowTabInMain>[0] }
 ): void {
   // Why: a tab main already holds is its own.
   if (layoutFrameTerminalTab(command.workspace, command.tabId)) {
@@ -114,16 +114,16 @@ export function recordCreatedTerminalTabInLayoutOwner(
     }
   }
   const sent = sendLayoutApply(state, workspace, rest, {
-    apply: () => {
-      if (start && startsInMain) {
-        startWindowTabInMain(start.store, start.tab, command.leafId, startup)
-      }
-    },
+    // Main settled who starts it in the same call that wrote the tab.
+    apply: () => {},
     // A paired server may hold it: the pane starts its own terminal, as today.
     asToday: windowStarts,
     // Main refused the tab: it closes, so nobody starts it; its close drops the pane's latch.
     refused: () => state.closeTab(command.tabId, { reason: 'cleanup' }),
-    drawn: true
+    drawn: true,
+    ...(start && startsInMain
+      ? { call: () => createWindowTabInMain(start.store, start.tab, command, startup) }
+      : {})
   })
   if (!sent) {
     windowStarts()

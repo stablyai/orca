@@ -200,14 +200,13 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
         let startupCwdFallback: RuntimeMobileSessionTabActivationResult['startupCwdFallback']
         try {
           if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-            const started = await this.ensureRestoredPaneStarted(
-              { worktreeId, tabId: tab.parentTabId, leafId: tab.leafId },
-              trigger
-            )
-            if (started === null) {
+            const pane = { worktreeId, tabId: tab.parentTabId, leafId: tab.leafId }
+            const started = await this.ensureRestoredPaneStarted(pane, trigger)
+            // An exited window-tab start stays exited: the phone opens the tab, nothing runs again.
+            if (started === null && !this.isRestoredPaneStartConsumed(pane)) {
               throw new Error('tab_not_found')
             }
-            startupCwdFallback = started.startupCwdFallback
+            startupCwdFallback = started?.startupCwdFallback
           } else {
             await this.materializePendingMobileSessionTerminal(worktreeId, tab, {
               ...trigger,

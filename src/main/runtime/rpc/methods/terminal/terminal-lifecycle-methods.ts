@@ -1,4 +1,7 @@
-import { windowTabStartOptions } from '../../../terminal/launch/window-tab-start-inputs'
+import {
+  windowTabCreateReply,
+  windowTabStartOptions
+} from '../../../terminal/launch/window-tab-start-inputs'
 import { bindTerminalToCallingWorker } from '../../../orchestration/workers/lifecycle/worker-created-terminal-owner'
 import { terminalCreateFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
@@ -60,29 +63,29 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         ) {
           throw new Error('host_not_owned')
         }
-        return {
-          terminal: await runtime.startWindowTabTerminal(
-            params.worktree.slice('id:'.length),
-            { tabId: params.tabId, leafId: params.leafId },
-            {
-              command: params.command,
-              ...(params.cwd ? { cwd: params.cwd } : {}),
-              ...(params.shell ? { shellOverride: params.shell } : {}),
-              startupCommandDelivery: params.startupCommandDelivery,
-              env: params.env,
-              envToDelete: params.envToDelete,
-              ...(params.launchConfig ? { launchConfig: params.launchConfig } : {}),
-              ...(params.resumeProviderSession
-                ? { resumeProviderSession: params.resumeProviderSession }
-                : {}),
-              ...(params.launchToken ? { launchToken: params.launchToken } : {}),
-              ...(params.launchAgent ? { launchAgent: params.launchAgent } : {}),
-              ...(params.trustWorktreeId ? { trustWorktreeId: params.trustWorktreeId } : {}),
-              ...windowTabStartOptions(params),
-              terminalImageViewerSupported: terminalImageViewerSupported(context)
-            }
-          )
-        }
+        const started = runtime.startWindowTabTerminal(
+          params.worktree.slice('id:'.length),
+          { tabId: params.tabId, leafId: params.leafId },
+          {
+            command: params.command,
+            ...(params.cwd ? { cwd: params.cwd } : {}),
+            ...(params.shell ? { shellOverride: params.shell } : {}),
+            startupCommandDelivery: params.startupCommandDelivery,
+            env: params.env,
+            envToDelete: params.envToDelete,
+            ...(params.launchConfig ? { launchConfig: params.launchConfig } : {}),
+            ...(params.resumeProviderSession
+              ? { resumeProviderSession: params.resumeProviderSession }
+              : {}),
+            ...(params.launchToken ? { launchToken: params.launchToken } : {}),
+            ...(params.launchAgent ? { launchAgent: params.launchAgent } : {}),
+            ...(params.trustWorktreeId ? { trustWorktreeId: params.trustWorktreeId } : {}),
+            ...windowTabStartOptions(params),
+            terminalImageViewerSupported: terminalImageViewerSupported(context)
+          }
+        )
+        // One call writes the tab and starts it: its refusal or failed start answers with a frame.
+        return windowTabCreateReply(started)
       }
       const terminal = await runtime.dedupeTerminalCreate(
         pairedDeviceId ?? clientId ?? 'local',

@@ -6,6 +6,9 @@ import {
   requestKindSchema
 } from '../../telemetry/schemas/telemetry-property-schemas'
 import { AgentArgs, LaunchPreferences, PromptDelivery } from './agent-session-params'
+import { CreateTerminalTabCommand } from '../workspace-layout/workspace-layout-terminal-tab-params'
+import type { LayoutApplyReply } from '../../workspace-layout/workspace-layout-command-types'
+import type { RuntimeTerminalCreate } from '../../terminal/runtime/runtime-terminal-create-contract'
 
 /** Read only with `windowTab`, from this machine's own window; a bad value drops, never refuses. */
 export const windowTabStartInputParams = () => {
@@ -37,6 +40,21 @@ export const windowTabStartInputParams = () => {
     draftPaste: z
       .object({ agent: tuiAgent, content: z.string().min(1) })
       .optional()
-      .catch(undefined)
+      .catch(undefined),
+    /** The tab as the window drew it: main writes it inside this start, so no other start finds it unstarted. */
+    windowTabCreate: CreateTerminalTabCommand.optional().catch(undefined)
   }
 }
+
+export type WindowTabCreateRefusal = Exclude<
+  Extract<LayoutApplyReply, { ok: false }>['code'],
+  'host_not_owned'
+>
+
+/** A one-call window tab create's answer; `host_not_owned` still throws, as main wrote nothing. */
+export type WindowTabCreateReply =
+  | { terminal: RuntimeTerminalCreate }
+  /** Main refused the tab: nothing was written or started. */
+  | { refused: WindowTabCreateRefusal }
+  /** Main wrote the tab, and its start failed with this reason. */
+  | { startFailure: string }

@@ -14,8 +14,9 @@ const mocks = vi.hoisted(() => {
   const heldForNewerDaemon: { ptyId: string }[] = []
   const connectDepsCalls: PtyConnectionDeps[] = []
   const storeSubscribers = new Set<() => void>()
+  const terminalLayoutsByTabId: Record<string, { ptyIdsByLeafId?: Record<string, string> }> = {}
   const storeState = {
-    terminalLayoutsByTabId: {} as Record<string, { ptyIdsByLeafId?: Record<string, string> }>,
+    terminalLayoutsByTabId,
     consumeSuppressedPtyExit: () => false,
     isPtyShutdownPending: () => false
   }
@@ -215,7 +216,7 @@ describe('main-started pane attach and in-place restart', () => {
     mocks.storeSubscribers.clear()
     mocks.storeState.terminalLayoutsByTabId = {}
     // Stub preload serializer calls used by connectMainStartedPane when attach runs after restart.
-    ;(globalThis as unknown as { window?: unknown }).window = {
+    vi.stubGlobal('window', {
       api: {
         pty: {
           declarePendingPaneSerializer: async () => 1,
@@ -223,7 +224,7 @@ describe('main-started pane attach and in-place restart', () => {
           settlePaneSerializer: async () => {}
         }
       }
-    }
+    })
   })
 
   it('routes a live in-place restart (account switch) through main restartPane, never fresh spawn', () => {

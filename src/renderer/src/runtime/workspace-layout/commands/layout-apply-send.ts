@@ -181,6 +181,8 @@ export type LayoutApplyHandlers = {
   refused?: (code: WindowRefusalCode) => void
   /** The window already drew the change: frames keep its tabs as drawn until the answer is in. */
   drawn?: true
+  /** The local call that applies it, when not `layout.apply` (a new tab main also starts). */
+  call?: () => Promise<LayoutApplyReply>
 }
 
 /** Main applies first; apply shows its result after the matching frame. Only possible paired-server ownership permits asToday (#18202); other refusals/thrown calls log and retain main’s drawing because window saves no longer persist changes. Frame-drawn paired workspaces route SERVER_ROUTED_LAYOUT_COMMANDS to their own main; other cases return false for existing caller behavior. */
@@ -220,7 +222,14 @@ export function sendLayoutApply(
       release()
     }
   }
-  callLayoutApply(target, worktreeId, server?.command ?? command, answer, replied)
+  callLayoutApply(
+    target,
+    worktreeId,
+    server?.command ?? command,
+    answer,
+    replied,
+    server ? undefined : handlers.call
+  )
   return true
 }
 

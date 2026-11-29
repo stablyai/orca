@@ -112,6 +112,7 @@ describe('refused createTerminalTab starts no terminal anywhere', () => {
       {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal tab and store fixture for main-start dispatch.
         tab: tab as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dispatch reads only this fixture's fields.
         store: { getState: () => state as never }
       }
     )

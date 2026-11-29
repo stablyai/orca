@@ -88,6 +88,8 @@ function reattachMainStartedPane(session: ConnectPanePtySession): Promise<boolea
 export function restartMainStartedPane(session: ConnectPanePtySession): void {
   // Main stops the replaced terminal itself; the window must not kill it on dispose.
   session.claimPendingReplacedPtyId()
+  // One Restart sends one restartPane; a later connect of this session attaches.
+  session.deps.restartsPane = undefined
   const tabId = parsePaneKey(session.cacheKey)?.tabId
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> RESTART THROUGH MAIN`)
   const sent =
