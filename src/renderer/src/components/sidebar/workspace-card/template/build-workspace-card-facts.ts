@@ -97,7 +97,8 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
       count: getReadonlyWorkspaceAttachments(worktree).length,
       issue: Boolean(card.hoverIssue),
       linearIssue: Boolean(card.hoverLinearIssue),
-      jiraIssue: Boolean(card.hoverJiraIssue)
+      jiraIssue: Boolean(card.hoverJiraIssue),
+      pluginTask: Boolean(worktree.linkedPluginTask)
     },
     provenance: {
       automation: Boolean(worktree.automationProvenance),

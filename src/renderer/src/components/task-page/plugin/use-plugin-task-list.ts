@@ -51,6 +51,11 @@ export function usePluginTaskList(source: ActivePluginTaskSource): PluginTaskLis
   // Why: every first-page load starts a new list; a cursor or later page from an older one is stale.
   const listGenerationRef = useRef(0)
   const cursorGenerationRef = useRef<number | null>(null)
+  // Why: a plugin may reject a remembered filter value it no longer offers; with no list shown there
+  // are no pickers to clear it, so the first failure retries once without the remembered filters.
+  const rememberedFiltersUntriedRef = useRef(
+    result === null && Object.keys(initialView.filters).length > 0
+  )
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(searchInput.trim()), SEARCH_DEBOUNCE_MS)
@@ -59,6 +64,7 @@ export function usePluginTaskList(source: ActivePluginTaskSource): PluginTaskLis
 
   useEffect(() => {
     let cancelled = false
+    let retrying = false
     setLoading(true)
     setLoadingMore(false)
     savePluginTaskSourceView(source.key, { query, filters })
@@ -74,6 +80,7 @@ export function usePluginTaskList(source: ActivePluginTaskSource): PluginTaskLis
         if (cancelled) {
           return
         }
+        rememberedFiltersUntriedRef.current = false
         lastListBySource.set(source.key, { viewKey, result: next })
         cursorGenerationRef.current = generation
         setResult(next)
@@ -83,20 +90,26 @@ export function usePluginTaskList(source: ActivePluginTaskSource): PluginTaskLis
       })
       .catch((failure: unknown) => {
         if (!cancelled) {
+          if (rememberedFiltersUntriedRef.current && filters === initialView.filters) {
+            rememberedFiltersUntriedRef.current = false
+            retrying = true
+            setFilters({})
+            return
+          }
           setError(pluginTaskErrorMessage(failure))
           // Why: the list still shown is from an older request; its cursor would page that one.
           setResult((current) => (current ? { ...current, nextCursor: undefined } : current))
         }
       })
       .finally(() => {
-        if (!cancelled) {
+        if (!cancelled && !retrying) {
           setLoading(false)
         }
       })
     return () => {
       cancelled = true
     }
-  }, [filters, query, refreshNonce, source.key, source.pluginKey, source.sourceId])
+  }, [filters, initialView, query, refreshNonce, source.key, source.pluginKey, source.sourceId])
 
   const setFilter = useCallback((filterId: string, value: string) => {
     setFilters((current) => ({ ...current, [filterId]: value }))
