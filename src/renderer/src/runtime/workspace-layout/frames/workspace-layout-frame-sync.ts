@@ -43,6 +43,7 @@ import {
 import { onTabPaneTreeRedraw } from '../intents/layout-owner-pane-tree-holds'
 import type { MovedTabSelection } from '../intents/layout-owner-pane-intents'
 import { onDrawnTabsRedraw } from '../intents/layout-owner-drawn-tab-holds'
+import { panePaintGate } from './layout-frame-pane-paint'
 import {
   LOCAL_LAYOUT_FRAMES,
   openLayoutFrameStream,
@@ -84,6 +85,11 @@ export function openWorkspaceLayoutFrameSync(
   let live = false
   let snapshotReceived = false
   let flushQueued = false
+  const paint = panePaintGate(() => {
+    if (flushQueued) {
+      flush()
+    }
+  })
   let streamOpen = true
   // Workspaces needing pane trees after a build or skipped held-tab update.
   let paneTreeKeys = new Set<string>()
@@ -118,6 +124,7 @@ export function openWorkspaceLayoutFrameSync(
       return
     }
     const state = store.getState()
+    const layoutsBefore = state.terminalLayoutsByTabId
     const drawn = source.draws(state)
     const rowFieldsTaken = new Map<string, Partial<TerminalTab>>()
     const holds = layoutFrameSourceHolds(source, rowFieldsTaken)
@@ -207,13 +214,16 @@ export function openWorkspaceLayoutFrameSync(
       selectTakenMovedTabs
     })
     followHeldTabs()
+    paint.afterFlush(layoutsBefore, store.getState().terminalLayoutsByTabId)
   }
 
   const scheduleFlush = (): void => {
     if (live && !flushQueued) {
       flushQueued = true
-      // Coalesces the frames of one task.
-      queueMicrotask(flush)
+      // Coalesces the frames of one task; after added panes, of everything until they paint.
+      if (!paint.waiting()) {
+        queueMicrotask(flush)
+      }
     }
   }
 

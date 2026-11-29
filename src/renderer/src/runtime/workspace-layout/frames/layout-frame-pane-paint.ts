@@ -1,0 +1,76 @@
+// A frame that adds panes paints before the next frame applies, so a terminal's binding frame never delays its pane's first paint.
+import type { AppState } from '@/store/types'
+import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+
+type Layouts = AppState['terminalLayoutsByTabId']
+
+/** After a flush that added panes, the next waits for their first paint; `flushNow` runs it then. */
+export function panePaintGate(flushNow: () => void): {
+  waiting: () => boolean
+  afterFlush: (before: Layouts, after: Layouts) => void
+} {
+  let waiting = false
+  return {
+    waiting: () => waiting,
+    afterFlush: (before, after) => {
+      if (waiting || !framesAddedPanes(before, after)) {
+        return
+      }
+      waiting = true
+      afterNextPaint(() => {
+        waiting = false
+        flushNow()
+      })
+    }
+  }
+}
+
+/** Whether `after` has a tab with more panes than `before` (a new tab counts). */
+function framesAddedPanes(before: Layouts, after: Layouts): boolean {
+  if (before === after) {
+    return false
+  }
+  for (const [tabId, layout] of Object.entries(after)) {
+    const prior = before[tabId]
+    if (
+      layout !== prior &&
+      collectLeafIds(layout?.root).length > collectLeafIds(prior?.root).length
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+// A hidden window may never paint: the wait ends anyway.
+const PAINT_WAIT_MS = 50
+
+/** Runs `then` once the next paint is done, or at once in a window that cannot paint. */
+function afterNextPaint(then: () => void): void {
+  if (
+    typeof requestAnimationFrame !== 'function' ||
+    typeof document === 'undefined' ||
+    document.visibilityState === 'hidden'
+  ) {
+    queueMicrotask(then)
+    return
+  }
+  let ran = false
+  const run = (): void => {
+    if (!ran) {
+      ran = true
+      clearTimeout(fallback)
+      then()
+    }
+  }
+  const fallback = setTimeout(run, PAINT_WAIT_MS)
+  requestAnimationFrame(() => {
+    // A task posted from the animation frame runs after that frame paints.
+    const channel = new MessageChannel()
+    channel.port1.onmessage = () => {
+      channel.port1.close()
+      run()
+    }
+    channel.port2.postMessage(null)
+  })
+}
