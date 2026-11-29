@@ -15,6 +15,7 @@ import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import type {
   GiteaMergeMethod,
+  GiteaPullRequestDetail,
   GiteaPullRequestUpdate,
   GiteaWorkItem
 } from '../../../../shared/gitea/gitea-types'
@@ -73,6 +74,7 @@ function GiteaPullRequestWorkspaceContent({
   // Overlapping refreshes after back-to-back comments: only the newest read may replace a list.
   const commentReadRef = useRef(0)
   const reviewCommentReadRef = useRef(0)
+  const detailReadRef = useRef(0)
 
   const handleSubmitComment = useCallback(async (): Promise<void> => {
     if (!scope || !item || submitting) {
@@ -105,14 +107,22 @@ function GiteaPullRequestWorkspaceContent({
     if (!scope || !item) {
       return
     }
-    refreshAfterGiteaWrite(
-      () => giteaApiFor(scope).prDetail(scoped(scope, { number: item.number })),
-      (next) => next && setDetail(next),
-      translate(
-        'auto.components.GiteaPullRequestWorkspace.detailRefreshFailed',
-        'Saved. Refresh to see the change.'
+    // Awaited so edit controls stay locked; a stale read never replaces a newer one or a merge.
+    const apply = newestReadOnly(detailReadRef, (next: GiteaPullRequestDetail | null) => {
+      if (next) {
+        setDetail((prev) => (prev?.state === 'merged' ? prev : next))
+      }
+    })
+    await giteaApiFor(scope)
+      .prDetail(scoped(scope, { number: item.number }))
+      .then(apply, () =>
+        toast.error(
+          translate(
+            'auto.components.GiteaPullRequestWorkspace.detailRefreshFailed',
+            'Saved. Refresh to see the change.'
+          )
+        )
       )
-    )
   }, [item, scope, setDetail])
 
   const saveUpdate = useCallback(
@@ -147,6 +157,7 @@ function GiteaPullRequestWorkspaceContent({
         toast.success(
           translate('auto.components.GiteaPullRequestWorkspace.22f9c29c9b', 'Pull request merged.')
         )
+        detailReadRef.current += 1
         setDetail((prev) => (prev ? { ...prev, state: 'merged', merged: true } : prev))
       }
     },
