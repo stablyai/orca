@@ -194,7 +194,7 @@ export async function showChat(page, { sessionId, worktreeId }, waitMs = SHOW_WA
   }
 }
 
-/** A follow-up user turn through the same mutation envelope the composer sends. */
+/** A follow-up user turn through the same mutation envelope the composer sends; null when sent, else the refusal. */
 async function sendTurn(page, sessionId, text) {
   return page.evaluate(
     async ({ session, prompt }) => {
@@ -218,7 +218,7 @@ async function sendTurn(page, sessionId, text) {
       })
       const fence = tail.result?.page?.fence ?? tail.result?.fence
       if (typeof fence !== 'number') {
-        return false
+        return `no fence: ${JSON.stringify(tail.error ?? tail.result ?? null).slice(0, 160)}`
       }
       const fields = {
         body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: prompt }] },
@@ -239,8 +239,14 @@ async function sendTurn(page, sessionId, text) {
             ...fields
           }
         })
-        .catch(() => ({ ok: false }))
+        .catch((error) => ({ ok: false, error: String(error?.message ?? error) }))
+      // Null when sent; otherwise why not, so a failed run says what refused it.
       return reply.ok === true && reply.result?.ok !== false
+        ? null
+        : JSON.stringify(reply.error ?? reply.result?.refusal ?? reply.result ?? reply).slice(
+            0,
+            160
+          )
     },
     { session: sessionId, prompt: text }
   )
@@ -367,11 +373,18 @@ export async function appMemorySoakOnce({
     let soakEnd = soakStart + options.soakHours * 3_600_000
     let nextCheckpoint = Date.now() + CHECKPOINT_EVERY_MS
     const counts = { turns: 0, sendMissed: 0, showMissed: 0 }
+    const sendRefusals = new Set()
     while (Date.now() < soakEnd) {
       const tickStart = Date.now()
       const session = sessions[counts.turns % sessions.length]
       counts.showMissed += (await showChat(copy.page, session)) ? 0 : 1
-      counts.sendMissed += (await sendTurn(copy.page, session.sessionId, SOAK_PROMPT)) ? 0 : 1
+      const refused = await sendTurn(copy.page, session.sessionId, SOAK_PROMPT)
+      if (refused !== null) {
+        counts.sendMissed += 1
+        if (sendRefusals.size < 5) {
+          sendRefusals.add(refused)
+        }
+      }
       counts.turns += 1
       if (Date.now() >= nextCheckpoint && Date.now() < soakEnd) {
         const paused = Date.now()
@@ -381,7 +394,7 @@ export async function appMemorySoakOnce({
       }
       await sleep(Math.max(0, tickStart + TURN_EVERY_MS - Date.now()))
     }
-    Object.assign(result, counts)
+    Object.assign(result, counts, sendRefusals.size ? { sendRefusals: [...sendRefusals] } : {})
     // A soak too short to show and load every chat at least once hasn't tested the fleet.
     if (counts.turns < SOAK_HIGH) {
       result.incomplete.push(
@@ -395,9 +408,6 @@ export async function appMemorySoakOnce({
       if (missed > counts.turns * MAX_MISSED_SHARE) {
         result.incomplete.push(`soak: ${String(missed)} of ${String(counts.turns)} ${key} failed`)
       }
-    }
-    if (!(await waitIdle(SOAK_HIGH))) {
-      return result
     }
     // Accepted sends prove nothing on their own: count the soak turns the agents actually received.
     const inputs = stub.launchLog.replace(/\.jsonl$/, '-inputs.jsonl')
@@ -413,6 +423,9 @@ export async function appMemorySoakOnce({
       result.incomplete.push(
         `soak: agents received ${String(received)} of ${String(expected)} turns`
       )
+    }
+    if (!(await waitIdle(SOAK_HIGH))) {
+      return result
     }
     result.end = await checkpoint('end')
     const bound = Math.max(result.baseline.totalMb * MAX_GROWTH_SHARE, MIN_GROWTH_BOUND_MB)
@@ -432,13 +445,31 @@ export async function appMemorySoakOnce({
   return result
 }
 
-/** One soak; a failed step reports INCOMPLETE instead of losing what the gate measured before it. */
+/**
+ * One soak; a failed step reports INCOMPLETE instead of losing what the gate measured before it. Hours long, so
+ * never in the default scenario set: a nightly run asks for it with --scenarios.
+ */
 export async function appMemorySoakSafe(args) {
   const partial = { arm: args.arm, soakHours: args.options.soakHours, incomplete: [] }
   return appMemorySoakOnce({ ...args, partial }).catch((error) => {
     partial.incomplete.push(`soak: ${String(error?.message ?? error)}`)
     return partial
   })
+}
+
+/** The soak on NEW, when --scenarios names it; otherwise nothing. */
+export async function appMemorySoakIfAsked({ shas, builds, seed, runsRoot, options, ...rest }) {
+  if (!options.scenarios.includes('app-memory-soak')) {
+    return []
+  }
+  const run = { ...rest, options, arm: 'new', sha: shas.new, buildDir: builds.new }
+  return [
+    await appMemorySoakSafe({
+      ...run,
+      seedDir: seed.seedDir,
+      runDir: path.join(runsRoot, 'soak-new')
+    })
+  ]
 }
 
 export function appMemorySoakRows(results) {

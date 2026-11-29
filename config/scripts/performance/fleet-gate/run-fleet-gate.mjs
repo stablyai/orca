@@ -26,7 +26,7 @@ import { hotPathChanges, isHotPath } from './fleet-gate-hot-paths.mjs'
 import { installMainProbeIn, resetMainProbe, snapshotMainProbe } from './fleet-gate-main-probe.mjs'
 import { installRendererProbe } from './fleet-gate-renderer-probe.mjs'
 import { burstRows, compareRuns, formatTable, windowMetrics } from './fleet-gate-report.mjs'
-import { appMemorySoakRows, appMemorySoakSafe } from './fleet-gate-app-memory-soak.mjs'
+import { appMemorySoakIfAsked, appMemorySoakRows } from './fleet-gate-app-memory-soak.mjs'
 import { chatMemoryOnce, chatMemoryRows } from './fleet-gate-chat-memory.mjs'
 import {
   BURST_CHATS,
@@ -547,23 +547,16 @@ async function main() {
       }))
     )
   }
-  // Hours long, so never in the default set: a nightly run asks for it with --scenarios.
-  const soak = []
-  if (options.scenarios.includes('app-memory-soak')) {
-    soak.push(
-      await appMemorySoakSafe({
-        launchCopy,
-        arm: 'new',
-        sha: shas.new,
-        buildDir: builds.new,
-        seedDir: seed.seedDir,
-        outDir,
-        repoRoot,
-        options,
-        runDir: path.join(runsRoot, 'soak-new')
-      })
-    )
-  }
+  const soak = await appMemorySoakIfAsked({
+    launchCopy,
+    shas,
+    builds,
+    seed,
+    outDir,
+    repoRoot,
+    options,
+    runsRoot
+  })
   const census = runs.find((entry) => entry.census)?.census
   const rows = [
     ...compareRuns(runs, windowScenarios),
