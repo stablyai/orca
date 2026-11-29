@@ -182,8 +182,8 @@ function installWillQuitHandler(): void {
             await shutdownObservability()
           }
         })
-        // Last: nothing reads the orchestration database again. Returns free pages (about 0.1 s) or converts a
-        // small legacy file once (2.5 s at most). Desktop quits whose teardowns all fulfilled; not Windows updates,
+        // Last: nothing reads the orchestration database again. Returns free pages (0.1 s of steps, then a
+        // checkpoint) or converts a small legacy file once; 2.5 s at most. Desktop quits whose teardowns all fulfilled; not Windows updates,
         // whose exit watchdog leaves no room for it.
         if (
           teardownsFulfilled &&

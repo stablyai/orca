@@ -16,9 +16,9 @@ const WAL_WATCH_POLL_MS = 5000
 const WORKER_IDLE_RETIRE_MS = 10_000
 // Pages per short write transaction, and the most one ask may hold the writer lock across them.
 const RECLAIM_PAGES_PER_STEP = 64
-// At quit, after teardown: the vacuum steps, then the checkpoint of what they wrote.
-const RECLAIM_BUDGET_MS = 60
-// 64 MiB per quit.
+// At quit, after teardown: the vacuum steps; the checkpoint of what they wrote follows, within quit's 2.5 s cap.
+const RECLAIM_BUDGET_MS = 100
+// 64 MiB per quit where free pages sit at the file's end; scattered ones take longer each and fewer fit.
 const RECLAIM_MAX_PAGES = 16_384
 // Main checkpoints only if the thread falls this far behind (~40 MiB of 4 KiB pages).
 export const MAIN_CHECKPOINT_BACKSTOP_PAGES = 10_000
