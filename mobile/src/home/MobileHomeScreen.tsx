@@ -227,7 +227,13 @@ export function MobileHomeScreen() {
         <View style={styles.fill}>
           {HOME_TABS.map((id) =>
             visitedTabs.has(id) ? (
-              <View key={id} style={id === tab ? styles.fill : styles.hidden}>
+              <View
+                key={id}
+                style={[
+                  id === tab ? styles.fill : styles.hidden,
+                  id === 'bots' && styles.plainPage
+                ]}
+              >
                 {id === 'feed' ? (
                   <MobileHomeFeedTab
                     data={data}
@@ -387,6 +393,8 @@ function HomeTabBarUnderKeyboard(props: { focused: boolean; children: ReactNode 
 const stylesSheet = themedStyleSheet((colors) => ({
   // Settings' grouped grey, so Home's white groups read in light.
   container: { flex: 1, backgroundColor: colors.groupedPage },
+  // Bots is a plain list, and a plain list sits on the plain page.
+  plainPage: { backgroundColor: colors.bgBase },
   fill: { flex: 1 },
   hidden: { display: 'none' }
 }))
