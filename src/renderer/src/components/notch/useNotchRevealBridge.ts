@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useAppStore } from '@/store'
-import { revealHostTerminalPane } from '@/hooks/ipc-events/terminal/terminal-pane-reveal-ipc-bridge'
+import { revealNotchRow } from './notch-row-reveal'
 
 /**
  * Routes the app window to a pane the user clicked in the notch panel.
@@ -28,15 +28,7 @@ export function useNotchRevealBridge(): void {
     if (!workspaceSessionReady) {
       return
     }
-    const unsubscribe = window.api.notch?.onRevealPane?.((args) => {
-      // Why the shared reveal: it also opens the floating panel and paired-server workspaces.
-      revealHostTerminalPane({
-        worktreeId: args.worktreeId,
-        tabId: args.tabId,
-        leafId: args.leafId,
-        executionHostId: null
-      })
-    })
+    const unsubscribe = window.api.notch?.onRevealPane?.((args) => revealNotchRow(args))
     // Why: main buffers a reveal until this ack. did-finish-load fires before React commits
     // this effect, and ipcRenderer does not queue, so without the handshake a row click with
     // the app window closed was silently dropped every time.

@@ -15,6 +15,8 @@ export type NotchStatusSource = {
   getStatusSnapshot(): AgentStatusIpcPayload[]
   subscribeEnrichedStatus(listener: (payload: unknown) => void): () => void
   subscribePaneStatusClear(listener: (clear: unknown) => void): () => void
+  /** Dismissed rows and forgotten structured sessions skip pane-clear and arrive only here. */
+  subscribeStatusDrop(listener: (paneKey: string) => void): () => void
 }
 
 export type NotchStatusServiceOptions = {
@@ -91,7 +93,8 @@ export class NotchStatusService {
     // and an update can never disagree about what the bar shows.
     this.unsubscribes.push(
       this.source.subscribeEnrichedStatus(() => this.requestRecompute()),
-      this.source.subscribePaneStatusClear(() => this.requestRecompute())
+      this.source.subscribePaneStatusClear(() => this.requestRecompute()),
+      this.source.subscribeStatusDrop(() => this.requestRecompute())
     )
     this.recompute()
   }

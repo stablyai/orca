@@ -30,7 +30,8 @@ if (process.env.ORCA_REUSE_MACOS_NATIVE_HELPERS === '1') {
     'native/keyboard-layout-macos/.build/release/orca-keyboard-layout',
     'native/notification-status-macos/.build/release/orca-notification-status',
     'native/process-footprint-macos/.build/release/orca-process-footprint',
-    'native/socket-owner-macos/.build/release/orca-socket-owner'
+    'native/socket-owner-macos/.build/release/orca-socket-owner',
+    'native/screen-geometry-macos/.build/release/orca-screen-geometry'
   ]
   if (cachedOutputs.every((rel) => existsSync(path.join(repoRoot, rel)))) {
     console.log('[native-build] reusing cached macOS native helpers')

@@ -25,6 +25,7 @@ function makeSource(initial: AgentStatusIpcPayload[]) {
   let snapshot = initial
   const enriched: ((payload: unknown) => void)[] = []
   const cleared: ((clear: unknown) => void)[] = []
+  const dropped: ((paneKey: string) => void)[] = []
   const source: NotchStatusSource = {
     getStatusSnapshot: () => snapshot,
     subscribeEnrichedStatus: (listener) => {
@@ -34,6 +35,10 @@ function makeSource(initial: AgentStatusIpcPayload[]) {
     subscribePaneStatusClear: (listener) => {
       cleared.push(listener)
       return () => undefined
+    },
+    subscribeStatusDrop: (listener) => {
+      dropped.push(listener)
+      return () => undefined
     }
   }
   return {
@@ -42,7 +47,8 @@ function makeSource(initial: AgentStatusIpcPayload[]) {
       snapshot = next
     },
     emitStatus: () => enriched.forEach((fn) => fn(undefined)),
-    emitClear: () => cleared.forEach((fn) => fn(undefined))
+    emitClear: () => cleared.forEach((fn) => fn(undefined)),
+    emitDrop: (paneKey: string) => dropped.forEach((fn) => fn(paneKey))
   }
 }
 
@@ -93,6 +99,21 @@ describe('NotchStatusService', () => {
     harness.emitClear()
 
     expect(service.getSummary().counts.working).toBe(0)
+    expect(service.getSummary().sessions).toEqual([])
+  })
+
+  it('drops a dismissed row at once, without waiting for the sweep', () => {
+    // Why: dismissing a row and forgetting a structured session skip pane-clear entirely.
+    const harness = makeSource([payload('t1:a', 'working')])
+    const service = new NotchStatusService({
+      source: harness.source,
+      scheduleFlush: immediateFlush
+    })
+    service.start()
+
+    harness.setSnapshot([])
+    harness.emitDrop('t1:a')
+
     expect(service.getSummary().sessions).toEqual([])
   })
 
