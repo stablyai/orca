@@ -66,6 +66,10 @@ function tailPage(items: AgentJournalRenderItem[]): AgentSessionHistoryPage {
   return {
     sessionId: SESSION,
     epoch: EPOCH,
+    fence: 1,
+    actionablePromptIds: items
+      .filter((item) => item.body.kind === 'approval' && item.body.resolution.state === 'pending')
+      .map((item) => item.itemId),
     direction: 'tail',
     items,
     removedItemIds: [],
@@ -89,6 +93,7 @@ function openingBatch(
     type: 'batch',
     sessionId: SESSION,
     batch: { cursor: { epoch: EPOCH, sequence }, items: [], removedItemIds: [], submissions: [] },
+    fence: 1,
     currentRequests
   }
 }

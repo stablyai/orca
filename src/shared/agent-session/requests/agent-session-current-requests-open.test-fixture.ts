@@ -59,6 +59,16 @@ export function marker(
   }
 }
 
+function pendingIds(items: AgentJournalRenderItem[]): string[] {
+  return items
+    .filter(
+      (item) =>
+        (item.body.kind === 'approval' || item.body.kind === 'question') &&
+        item.body.resolution.state === 'pending'
+    )
+    .map((item) => item.itemId)
+}
+
 export function tailPage(
   sessionId: string,
   items: AgentJournalRenderItem[],
@@ -68,6 +78,9 @@ export function tailPage(
   return {
     sessionId,
     epoch: EPOCH,
+    fence: 1,
+    // The host lists what is still actionable; a test passes undefined for an older host.
+    actionablePromptIds: pendingIds(items),
     direction: 'tail',
     items,
     removedItemIds: [],
@@ -94,6 +107,7 @@ export function openingBatch(
     type: 'batch',
     sessionId,
     batch: { cursor: { epoch: EPOCH, sequence }, items, removedItemIds: [], submissions: [] },
+    fence: 1,
     currentRequests
   }
 }

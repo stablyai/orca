@@ -85,9 +85,9 @@ describe('opening a chat: the pending card across history, opening marker and fi
     chat.dispose()
   })
 
-  it('a history page without the actionable list (older host, or over 8 KB) draws journal rows until the answer', async () => {
+  it('a history page without the actionable list (older host, or over 8 KB) keeps no rows past the marker', async () => {
     const opening = marker(A, 'v1')
-    const page = tailPage(A, [approval('legacy', 2)])
+    const page = tailPage(A, [approval('legacy', 2)], { actionablePromptIds: undefined })
     expect(page.actionablePromptIds).toBeUndefined()
     const chat = openChat({ sessionId: A, page })
     await settle()
@@ -96,7 +96,8 @@ describe('opening a chat: the pending card across history, opening marker and fi
     chat.answer('answer', opening, [])
     await settle()
     logTrace('actionable-list-omitted', chat.trace)
-    expect(cardsAt(chat.trace)).toEqual(['history:[legacy]:-', 'marker:[legacy]:-', 'answer:[]:v1'])
+    // Not eligible: today's first-marker clearing stays, so this case still flickers (recorded scope).
+    expect(cardsAt(chat.trace)).toEqual(['history:[legacy]:-', 'marker:[]:-', 'answer:[]:v1'])
     chat.dispose()
   })
 
@@ -171,6 +172,8 @@ describe('the first answer is late, fails or never comes', () => {
     await settle()
     chat.fail('failed', new Error('connection reset'))
     await settle()
+    // Logged before any assertion, so a failing run still shows the steps up to the failure.
+    logTrace('failed-before-retry', chat.trace)
     expect(shownPromptIds(chat.state())).toEqual(['a1'])
     expect(chat.state().requestAuthority).toBeUndefined()
     await vi.advanceTimersByTimeAsync(30_000)
