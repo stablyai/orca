@@ -121,6 +121,14 @@ export function registerOrcadRuntimeShutdownSteps(
   runtime: OrcaRuntimeService,
   registerCleanup: (cleanup: BackendServiceCleanup) => void
 ): void {
+  // Last of these: nothing reads the orchestration database again, so its free pages return (about 0.1 s).
+  registerCleanup(async ({ failed }) => {
+    if (!failed) {
+      const { maintainOrchestrationDbAtQuit } =
+        await import('../../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion')
+      await maintainOrchestrationDbAtQuit(runtime, { convert: false })
+    }
+  })
   // Run after RPC stops; later dismissal records save synchronously until exit.
   registerCleanup(() => runtime.closeNotificationDismissals())
   // Stop recovery retries before final profile flush.

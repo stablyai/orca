@@ -182,18 +182,15 @@ function installWillQuitHandler(): void {
             await shutdownObservability()
           }
         })
-        // Last: nothing reads the orchestration database again. Returns free pages (0.1 s of steps, then a
-        // checkpoint) or converts a small legacy file once; 2.5 s at most. Desktop quits whose teardowns all fulfilled; not Windows updates,
-        // whose exit watchdog leaves no room for it.
-        if (
-          teardownsFulfilled &&
-          !state.isServeMode &&
-          !isDevParentShutdownRequested() &&
-          !(updateQuitInProgress && process.platform === 'win32')
-        ) {
+        // Last: nothing reads the orchestration database again. Returns free pages (about 0.1 s), and on a
+        // desktop quit converts a small legacy file once (2.5 s at most); not on Windows updates, whose exit
+        // watchdog leaves no room for it. Only after teardowns all fulfilled.
+        if (teardownsFulfilled && !isDevParentShutdownRequested()) {
           const { maintainOrchestrationDbAtQuit } =
             await import('../../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion')
-          await maintainOrchestrationDbAtQuit(state.core.runtime)
+          await maintainOrchestrationDbAtQuit(state.core.runtime, {
+            convert: !state.isServeMode && !(updateQuitInProgress && process.platform === 'win32')
+          })
         }
       } catch (error) {
         console.error('[quit] Desktop core shutdown failed:', error)

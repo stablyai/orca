@@ -16,6 +16,7 @@ const QUIT_SLACK_MS = 500
 export type IncrementalConversion =
   | { kind: 'none' | 'busy' | 'stopped' | 'failed' }
   | { kind: 'converted'; afterBytes: number; ms: number }
+  | { kind: 'reclaimed'; pages: number; ms: number }
 
 const FILE_STATE_SQL = `SELECT a.auto_vacuum, p.page_size, c.page_count, f.freelist_count
   FROM pragma_auto_vacuum AS a, pragma_page_size AS p, pragma_page_count AS c, pragma_freelist_count AS f`
@@ -204,12 +205,19 @@ export async function removeConversionLeftovers(filename: string): Promise<void>
 }
 
 export type OrchestrationDbQuitOwner = {
-  maintainOrchestrationDbForQuit(): Promise<IncrementalConversion>
+  maintainOrchestrationDbForQuit(convert: boolean): Promise<IncrementalConversion>
 }
 
-/** Last step of a clean desktop quit, after every other teardown settled. Never throws. */
+// A quit that only reclaims: 0.1 s of steps, the checkpoint of what they wrote, and a worker start.
+const RECLAIM_QUIT_CAP_MS = 500
+
+/**
+ * Last step of a clean quit or host stop, after every other teardown settled. `convert` allows the one-time
+ * conversion (desktop quits that aren't Windows update installs); free pages return either way. Never throws.
+ */
 export async function maintainOrchestrationDbAtQuit(
-  owner: OrchestrationDbQuitOwner | null | undefined
+  owner: OrchestrationDbQuitOwner | null | undefined,
+  { convert }: { convert: boolean }
 ): Promise<void> {
   if (!owner) {
     return
@@ -217,15 +225,15 @@ export async function maintainOrchestrationDbAtQuit(
   try {
     // Admission's file checks and the runtime's close included; a late child is still killed at exit.
     const settled = await settleWithinMs(
-      owner.maintainOrchestrationDbForQuit(),
-      CONVERSION_BUDGET_MS + QUIT_SLACK_MS
+      owner.maintainOrchestrationDbForQuit(convert),
+      convert ? CONVERSION_BUDGET_MS + QUIT_SLACK_MS : RECLAIM_QUIT_CAP_MS
     )
     if (settled.outcome !== 'settled') {
-      console.warn('[orchestration] database conversion failed', settled)
+      console.warn('[orchestration] database maintenance at quit failed', settled)
     } else if (settled.value.kind !== 'none') {
-      console.info('[orchestration] database conversion to incremental auto-vacuum', settled.value)
+      console.info('[orchestration] database maintenance at quit', settled.value)
     }
   } catch (error) {
-    console.warn('[orchestration] database conversion failed', error)
+    console.warn('[orchestration] database maintenance at quit failed', error)
   }
 }

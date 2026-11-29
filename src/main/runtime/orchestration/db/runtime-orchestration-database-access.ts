@@ -79,18 +79,18 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       : null
   }
 
-  /** Desktop only: only the desktop quit reclaims or converts the file. */
+  /** Desktop only: only the desktop quit converts the file. */
   allowOrchestrationDbConversion(): void {
     this.orchestrationDbConversionAllowed = true
   }
 
   /**
-   * At the end of a clean quit, when no cache can be read again: returns an incremental file's free pages, or
-   * switches a small legacy file to incremental auto-vacuum, at most once.
+   * At the end of a clean quit or host stop, when no cache can be read again: returns an incremental file's
+   * free pages, or, with `convert` on a desktop, switches a small legacy file to incremental auto-vacuum once.
    */
-  async maintainOrchestrationDbForQuit(): Promise<IncrementalConversion> {
+  async maintainOrchestrationDbForQuit(convert: boolean): Promise<IncrementalConversion> {
     const db = this._orchestrationDb
-    if (!db || !this.orchestrationDbConversionAllowed || db.db.isTransaction) {
+    if (!db || db.db.isTransaction) {
       return { kind: 'none' }
     }
     const filename = this.orchestrationDbPath()
@@ -98,10 +98,14 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       await import('./maintenance/orchestration-db-incremental-conversion')
     const liveBytes = legacyLiveBytes(db.db)
     if (liveBytes === null) {
-      await this.orchestrationDbMaintenance?.reclaimFreePagesAtQuit()
-      return { kind: 'none' }
+      const reclaimed = await this.orchestrationDbMaintenance?.reclaimFreePagesAtQuit()
+      return reclaimed ? { kind: 'reclaimed', ...reclaimed } : { kind: 'none' }
     }
-    if (!(await mayConvertAtQuit(filename, liveBytes))) {
+    if (
+      !convert ||
+      !this.orchestrationDbConversionAllowed ||
+      !(await mayConvertAtQuit(filename, liveBytes))
+    ) {
       return { kind: 'none' }
     }
     return convertToIncrementalAtQuit(filename, async () => {

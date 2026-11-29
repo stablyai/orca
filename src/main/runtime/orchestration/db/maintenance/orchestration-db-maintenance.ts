@@ -59,16 +59,23 @@ export class OrchestrationDbMaintenance {
   }
 
   /** At the end of a clean quit: the checkpoint thread returns free pages of an incremental file. */
-  async reclaimFreePagesAtQuit(): Promise<void> {
+  async reclaimFreePagesAtQuit(): Promise<{ pages: number; ms: number } | null> {
     const { db } = this.orchestrationDb
+    const free = (): number => Number(db.pragma('freelist_count', { simple: true }))
     if (
-      this.checkpoints &&
-      !db.isTransaction &&
-      Number(db.pragma('auto_vacuum', { simple: true })) === 2 &&
-      Number(db.pragma('freelist_count', { simple: true })) >= RECLAIM_MIN_FREE_PAGES
+      !this.checkpoints ||
+      db.isTransaction ||
+      Number(db.pragma('auto_vacuum', { simple: true })) !== 2
     ) {
-      await this.checkpoints.reclaimFreePages()
+      return null
     }
+    const before = free()
+    if (before < RECLAIM_MIN_FREE_PAGES) {
+      return null
+    }
+    const started = performance.now()
+    await this.checkpoints.reclaimFreePages()
+    return { pages: before - free(), ms: Math.round(performance.now() - started) }
   }
 
   private arm(): void {
