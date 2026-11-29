@@ -150,7 +150,10 @@ export class TerminalInputObservation {
       !pending.overflow &&
       previous?.complete &&
       (previous.effect === null || pending.effect === null)
-    if (pending && !recovery) {
+    // Overflow keeps the size bound, but a later bounded write must replace the poisoned buffer.
+    // Otherwise pending.raw stays '\x00' and notification replies never recover.
+    const replaceOverflow = pending?.overflow === true && data.length <= 65_536
+    if (pending && !recovery && !replaceOverflow) {
       pending.revision = revision
       pending.effect = undefined
       pending.overflow ||= pending.raw.length + data.length > 65_536
