@@ -134,23 +134,67 @@ describe('an owner lookup refused by a legacy daemon deciding retirement', () =>
     after.dispose()
   })
 
-  it('fails at once when another unverified daemon is not retiring', async () => {
-    const current = fakeAdapter(PROTOCOL_VERSION)
-    const { adapter: deciding, retire } = decidingLegacy()
-    const unreachable = fakeAdapter(CLEAN_DISCONNECT_PROTOCOL_VERSION, {
-      probePtyLiveness: vi.fn(closing),
-      listProcesses: vi.fn(closing),
-      listSessionsAndRelays: vi.fn(closing)
-    })
-    const router = new DaemonPtyRouter({ current, legacy: [deciding, unreachable] })
-    await router.discoverLegacySessions()
-    await vi.waitFor(() => expect(deciding.requestIdleRetirement).toHaveBeenCalledTimes(1))
+  it('probes again without waiting when the refusing daemon already accepted retirement', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const current = fakeAdapter(PROTOCOL_VERSION)
+      const { adapter: legacy, retire } = decidingLegacy()
+      const probe = Promise.withResolvers<boolean>()
+      legacy.probePtyLiveness.mockImplementation(() => probe.promise)
+      const router = new DaemonPtyRouter({ current, legacy: [legacy] })
+      await router.discoverLegacySessions()
+      await flushWithoutTimers()
+      expect(legacy.requestIdleRetirement).toHaveBeenCalledTimes(1)
 
-    await expect(
-      router.spawn({ sessionId: 'restored', cwd: '/tmp', cols: 80, rows: 24 })
-    ).rejects.toBeInstanceOf(TerminalSessionOwnerUnverifiedError)
-    expect(current.spawn).not.toHaveBeenCalled()
-    retire()
-    router.dispose()
+      // The probe was sent while the daemon decided and fails once it has accepted and closes.
+      const reattach = router.spawn({ sessionId: 'restored', cwd: '/tmp', cols: 80, rows: 24 })
+      await flushWithoutTimers()
+      expect(legacy.probePtyLiveness).toHaveBeenCalledWith('restored')
+      retire()
+      probe.reject(new Error('daemon closed'))
+      await flushWithoutTimers()
+      await expect(reattach).resolves.toMatchObject({ id: 'restored' })
+      expect(current.spawn).toHaveBeenCalledTimes(1)
+      router.dispose()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('fails without waiting when another unverified daemon is not retiring', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const current = fakeAdapter(PROTOCOL_VERSION)
+      const { adapter: deciding, retire } = decidingLegacy()
+      const unreachable = fakeAdapter(CLEAN_DISCONNECT_PROTOCOL_VERSION, {
+        probePtyLiveness: vi.fn(closing),
+        listProcesses: vi.fn(closing),
+        listSessionsAndRelays: vi.fn(closing)
+      })
+      const router = new DaemonPtyRouter({ current, legacy: [deciding, unreachable] })
+      await router.discoverLegacySessions()
+      await flushWithoutTimers()
+      expect(deciding.requestIdleRetirement).toHaveBeenCalledTimes(1)
+
+      let outcome: unknown = 'pending'
+      void router.spawn({ sessionId: 'restored', cwd: '/tmp', cols: 80, rows: 24 }).catch((error) => {
+        outcome = error
+      })
+      // Timers are frozen, so a wait on the pending decision would leave this unsettled.
+      await flushWithoutTimers()
+      expect(outcome).toBeInstanceOf(TerminalSessionOwnerUnverifiedError)
+      expect(current.spawn).not.toHaveBeenCalled()
+      retire()
+      router.dispose()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
+
+/** Settles every promise chain that does not depend on a timer. */
+async function flushWithoutTimers(): Promise<void> {
+  for (let i = 0; i < 5; i++) {
+    await new Promise<void>((resolve) => setImmediate(resolve))
+  }
+}

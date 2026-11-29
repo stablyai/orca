@@ -62,7 +62,8 @@ export class DaemonDrainedLegacyRetirement {
   /**
    * When every legacy daemon an owner lookup could not verify is deciding (or has accepted) idle
    * retirement, waits for those decisions (at most 2 s) and detaches the retired ones, so the lookup can
-   * probe again. False, without waiting, when any of them is not retiring or the router is closing.
+   * probe again. False, without waiting, when any of them is not retiring or the router is closing, and
+   * false after the cap when a decision is still pending.
    */
   private async awaitRetiringOwners(unverified: readonly DaemonPtyAdapter[]): Promise<boolean> {
     const closing = (): boolean => this.disposed || this.retirement.admissionClosed
@@ -85,7 +86,8 @@ export class DaemonDrainedLegacyRetirement {
     })
     await Promise.race([Promise.allSettled(pending), bound])
     clearTimeout(timer)
-    if (closing()) {
+    // A decision still pending at the cap would refuse the second probe too.
+    if (closing() || unverified.some((adapter) => adapter.pendingIdleRetirement?.())) {
       return false
     }
     this.dropAlreadyRetired()
