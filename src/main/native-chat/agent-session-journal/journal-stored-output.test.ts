@@ -9,7 +9,7 @@ import {
 // Escapes (control characters, quotes) restore at up to 6x their bytes; a lone surrogate must survive.
 const OUTPUT = `${'line\u0001"\\\n'.repeat(3_000)}é\ud800 tail`
 
-it('restores stored text exactly and sizes its restored JSON from the frame header', () => {
+it('restores stored text exactly and records its restored JSON length in the row', () => {
   const item: AgentJournalRenderItem = {
     itemId: 'tool',
     revision: 1,
@@ -31,7 +31,7 @@ it('restores stored text exactly and sizes its restored JSON from the frame head
   const stored = storeJournalItemOutput(item)!
   expect(stored.blob.length).toBeLessThan(OUTPUT.length / 10)
   expect(hydrateJournalItemOutput(stored.item, stored.blob)).toEqual(item)
-  expect(journalStoredTextJsonBytes(stored.item, stored.blob)).toBe(
+  expect(journalStoredTextJsonBytes(stored.item)).toBe(
     Buffer.byteLength(JSON.stringify(OUTPUT), 'utf8')
   )
 })

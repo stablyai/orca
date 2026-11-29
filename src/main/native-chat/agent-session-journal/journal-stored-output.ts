@@ -29,7 +29,8 @@ const ZSTD_PARAMS = {
   [constants.ZSTD_c_checksumFlag]: 1
 }
 
-type StoredMarker = { truncated: boolean }
+// `jsonBytes`: the restored text's JSON string literal length, so readers size a row without its blob.
+type StoredMarker = { truncated: boolean; jsonBytes?: number }
 type StoredPayload = AgentJournalBoundedPayload & { stored: StoredMarker }
 
 function bodyPayload(body: AgentJournalItemBody): AgentJournalBoundedPayload | undefined {
@@ -55,7 +56,12 @@ function storedMarker(payload: AgentJournalBoundedPayload | undefined): StoredMa
     stored !== null &&
     'truncated' in stored &&
     typeof stored.truncated === 'boolean'
-    ? { truncated: stored.truncated }
+    ? {
+        truncated: stored.truncated,
+        ...('jsonBytes' in stored && typeof stored.jsonBytes === 'number'
+          ? { jsonBytes: stored.jsonBytes }
+          : {})
+      }
     : null
 }
 
@@ -63,41 +69,22 @@ export function hasJournalStoredOutput(item: AgentJournalRenderItem): boolean {
   return storedMarker(bodyPayload(item.body)) !== null
 }
 
-/** A zstd frame header's content size, or null when the frame does not record one. */
-function zstdFrameContentSize(frame: Uint8Array): number | null {
-  if (frame.length < 6 || frame[0] !== 0x28 || frame[1] !== 0xb5 || frame[2] !== 0x2f) {
-    return null
-  }
-  const descriptor = frame[4]
-  const single = (descriptor >> 5) & 1
-  const sizeBytes = [single, 2, 4, 8][descriptor >> 6]
-  const at = 5 + (single ? 0 : 1) + [0, 1, 2, 4][descriptor & 3]
-  if (sizeBytes === 0 || at + sizeBytes > frame.length) {
-    return null
-  }
-  let size = 0
-  for (let index = sizeBytes - 1; index >= 0; index--) {
-    size = size * 256 + frame[at + index]
-  }
-  return sizeBytes === 2 ? size + 256 : size
-}
-
-/**
- * The JSON length the text an item stores outside its row takes once restored, 0 when it stores
- * none. The blob holds that JSON string literal, so its frame header says it without decoding.
- */
-export function journalStoredTextJsonBytes(item: AgentJournalRenderItem, blob: Uint8Array): number {
+/** The JSON length the text an item stores outside its row takes once restored, 0 when it stores none. */
+export function journalStoredTextJsonBytes(item: AgentJournalRenderItem): number {
   const payload = bodyPayload(item.body)
-  if (!payload || !storedMarker(payload)) {
-    return 0
-  }
-  return journalStoredBlobJsonBytes(blob) ?? payload.byteLength * 6 + 2
+  const marker = storedMarker(payload)
+  // JSON escapes spend at most six bytes per UTF-8 byte.
+  return payload && marker ? (marker.jsonBytes ?? payload.byteLength * 6 + 2) : 0
 }
 
-/** The JSON string literal length a blob restores to, from its frame header; null if unrecorded. */
-export function journalStoredBlobJsonBytes(blob: Uint8Array): number | null {
-  return blob[0] === FORMAT_ZSTD_JSON ? zstdFrameContentSize(blob.subarray(1)) : null
-}
+/** SQL for a row's restored text JSON length from its marker, NULL when the row stores none. */
+export const JOURNAL_STORED_JSON_BYTES_SQL = `COALESCE(
+  json_extract(payload_json,'$.body.output.stored.jsonBytes'),
+  json_extract(payload_json,'$.body.patch.stored.jsonBytes'),
+  CASE WHEN json_type(payload_json,'$.body.output.stored') IS NOT NULL
+    THEN json_extract(payload_json,'$.body.output.byteLength')*6+2
+    WHEN json_type(payload_json,'$.body.patch.stored') IS NOT NULL
+    THEN json_extract(payload_json,'$.body.patch.byteLength')*6+2 END)`
 
 /** The row form and its blob, or null when this item's text stays inline. */
 export function storeJournalItemOutput<T extends AgentJournalRenderItem>(
@@ -131,7 +118,8 @@ export function storeJournalItemOutput<T extends AgentJournalRenderItem>(
     PREVIEW_TAIL_CHARS > 0
       ? `${text.slice(0, PREVIEW_HEAD_CHARS)}\n…\n${text.slice(-PREVIEW_TAIL_CHARS)}`
       : text.slice(0, PREVIEW_HEAD_CHARS)
-  const frame = zstdCompressSync(Buffer.from(JSON.stringify(text)), { params: ZSTD_PARAMS })
+  const json = Buffer.from(JSON.stringify(text))
+  const frame = zstdCompressSync(json, { params: ZSTD_PARAMS })
   // Small or incompressible text costs more as a blob plus preview than inline.
   if (frame.length + 1 + Buffer.byteLength(preview, 'utf8') > textBytes * 0.8) {
     return null
@@ -144,7 +132,7 @@ export function storeJournalItemOutput<T extends AgentJournalRenderItem>(
     byteLength: payload.byteLength,
     digest: payload.digest,
     truncated: true,
-    stored: { truncated: payload.truncated }
+    stored: { truncated: payload.truncated, jsonBytes: json.length }
   }
   return { item: withPayload(item, stored), blob }
 }

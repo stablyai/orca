@@ -69,7 +69,7 @@ export function compactJournalStoredOutputPage(
   // Lengths and NULL tests come from record headers, so skipped rows never load their text. Headers
   // are read lazily: a page cut short by its budget never fetches the rows the next page starts at.
   const headers = db
-    .prepare(`SELECT rowid, kind, wire_version, output_blob IS NULL AS inline,
+    .prepare(`SELECT rowid, kind, wire_version, octet_length(output_blob) IS NULL AS inline,
       octet_length(payload_json) AS bytes FROM journal_items WHERE rowid>? ORDER BY rowid LIMIT ?`)
     .iterate(cursor, SCAN_ROWS)
   let scanned = 0

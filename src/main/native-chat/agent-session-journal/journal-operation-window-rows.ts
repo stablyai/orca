@@ -4,7 +4,7 @@ import type { JournalOperationWindowAnchors } from './journal-domain-operation-w
 import { JOURNAL_READER_REPLY_BYTE_LIMIT } from './journal-sql-reader-reply-limit'
 import { shortenedJsonSql } from './journal-stored-json-bounds'
 import { JournalWindowNotIndexed } from './journal-operation-window-sends'
-import { journalStoredBlobJsonBytes } from './journal-stored-output'
+import { JOURNAL_STORED_JSON_BYTES_SQL } from './journal-stored-output'
 
 // A Diff call's patch, and so the files it edited, is its output: that one is kept. The stored
 // marker goes too, or decoding would read the saved output back in.
@@ -17,9 +17,6 @@ const WITHOUT_TOOL_OUTPUT = `CASE WHEN kind='tool-call' AND json_valid(payload_j
 // A cut stored row comes back as its preview: without the marker, decoding leaves it as is.
 const unstored = (json: string) =>
   `json_remove(${json},'$.body.output.stored','$.body.patch.stored')`
-
-// A zstd frame header is at most 18 bytes, after the blob's format byte.
-const FRAME_HEADER_BYTES = 19
 
 const TURN_SHAPE = `AND (kind IN ('message','turn','status') OR turn_scope_kind='unknown')`
 
@@ -59,16 +56,17 @@ export function readOperationWindowItems(
     throw new JournalWindowNotIndexed()
   }
   // Plain sizes cost no parse; only a window past the budget sizes rows as projected. A stored
-  // row the projection keeps restores to its text, sized from its frame header without decoding.
+  // row the projection keeps restores to its text, sized from its marker without reading the blob.
+  // octet_length reads a blob's length from the record header, never the blob.
   const sizes = scope.db
     .prepare(`SELECT item_id, octet_length(payload_json) AS bytes, ${CUTTABLE} AS cuttable,
-      CASE WHEN output_blob IS NOT NULL AND (json_type(${projected},'$.body.output.stored') IS NOT NULL
-        OR json_type(${projected},'$.body.patch.stored') IS NOT NULL)
-        THEN substr(output_blob,1,${FRAME_HEADER_BYTES}) END AS frame ${rows}`)
+      CASE WHEN octet_length(output_blob) IS NOT NULL
+        AND (json_type(${projected},'$.body.output.stored') IS NOT NULL
+          OR json_type(${projected},'$.body.patch.stored') IS NOT NULL)
+        THEN ${JOURNAL_STORED_JSON_BYTES_SQL} END AS restored ${rows}`)
     .all(...scope.prefix, ...range)
     .map((row) => {
-      const restored =
-        row.frame instanceof Uint8Array ? (journalStoredBlobJsonBytes(row.frame) ?? Infinity) : 0
+      const restored = row.restored === null ? 0 : Number(row.restored)
       return {
         itemId: String(row.item_id),
         bytes: Number(row.bytes) + restored,
@@ -116,7 +114,7 @@ export function readOperationWindowItems(
   const cutSize = scope.db
     .prepare(`SELECT octet_length(COALESCE(
       ${shortenedJsonSql(unstored(projected), JOURNAL_READER_REPLY_BYTE_LIMIT)},
-      CASE WHEN output_blob IS NOT NULL THEN ${unstored(projected)} END)) AS bytes
+      CASE WHEN octet_length(output_blob) IS NOT NULL THEN ${unstored(projected)} END)) AS bytes
     FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?`)
   const cut: string[] = []
   for (const row of large.toSorted(
@@ -140,7 +138,7 @@ export function readOperationWindowItems(
   const value = cut.length
     ? `CASE WHEN item_id IN (SELECT value FROM json_each(?))
         THEN COALESCE(${shortenedJsonSql(unstored(projected), JOURNAL_READER_REPLY_BYTE_LIMIT)},
-          CASE WHEN output_blob IS NOT NULL THEN ${unstored(projected)} END, ${projected})
+          CASE WHEN octet_length(output_blob) IS NOT NULL THEN ${unstored(projected)} END, ${projected})
         ELSE ${projected} END`
     : projected
   return scope.db

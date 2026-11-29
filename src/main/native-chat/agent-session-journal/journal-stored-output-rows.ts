@@ -51,7 +51,7 @@ export function measureJournalStoredRow(
   }
   const parsed: AgentJournalRenderItem = JSON.parse(json)
   return {
-    bytes: json.length + journalStoredTextJsonBytes(parsed, blob),
+    bytes: json.length + journalStoredTextJsonBytes(parsed),
     item: () => hydrateJournalStoredItem(db, prefix, parsed, blob)
   }
 }
@@ -97,7 +97,7 @@ export function journalStoredItemRow<V>(
   if (hasJournalStoredOutput(item)) {
     const held = db
       .prepare(`SELECT 1 FROM journal_items
-        WHERE session_id=? AND epoch=? AND item_id=? AND output_blob IS NOT NULL`)
+        WHERE session_id=? AND epoch=? AND item_id=? AND octet_length(output_blob) IS NOT NULL`)
       .get(...prefix, item.itemId)
     if (held) {
       return { payload, values: [...values], blob: null, keep: true }
