@@ -159,6 +159,7 @@ function CappedSettingsRows({ children }: { children?: React.ReactNode }): React
   // Why: the cap is where the sixth row starts, measured, not a row-height constant: Settings
   // density, a wrapped narrow row or an install line all change row heights. The height is
   // written straight to style, no re-render.
+  // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- track() re-observes rows on the one ResizeObserver; cleanup disconnects it and the child-list observer.
   useLayoutEffect(() => {
     const scroller = scrollerRef.current
     const rows = rowsRef.current
