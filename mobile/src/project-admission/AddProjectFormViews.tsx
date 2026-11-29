@@ -68,8 +68,8 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
               : t('projectAdmission.cloneRepository', 'Clone repository')
           }
           subtitle={props.subtitle}
-          // No host stops a clone: leaving keeps it running, and New workspace picks it when it lands.
-          leading={{ label: t('common.close', 'Close'), onPress: flow.exit }}
+          // No host stops a clone: going back keeps it running, and New workspace picks it when it lands.
+          onBack={{ label: t('common.back', 'Back'), onPress: () => flow.back('clone') }}
         />
         {job.status === 'cloning' ? (
           <View style={styles.progress}>
@@ -105,7 +105,7 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
       <SheetHeader
         title={t('projectAdmission.cloneRepository', 'Clone repository')}
         subtitle={props.subtitle}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: () => flow.back('clone') }}
+        onBack={{ label: t('common.back', 'Back'), onPress: () => flow.back('clone') }}
         trailing={{
           label: t('projectAdmission.clone', 'Clone'),
           // After a failure the same clone runs again; an edit first makes it a new one.
@@ -209,10 +209,10 @@ export function NewRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; subti
       <SheetHeader
         title={t('projectAdmission.newRepository', 'New repository')}
         subtitle={props.subtitle}
-        leading={{
-          label: t('common.cancel', 'Cancel'),
-          onPress: () => flow.back('create'),
-          disabled: form.creating
+        onBack={{
+          label: t('common.back', 'Back'),
+          // A create on its way can't be left half-told; the drawer can't be swiped away then either.
+          onPress: () => !form.creating && flow.back('create')
         }}
         trailing={{
           label: t('projectAdmission.create', 'Create'),

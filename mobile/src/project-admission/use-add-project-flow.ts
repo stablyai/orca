@@ -114,6 +114,9 @@ export function useAddProjectFlow<Tag = undefined>(args: {
 
   /** Back from a sheet: to the chooser it came from, or out of the flow. */
   function back(from: AddProjectPage): void {
+    if (from === 'clone' && cloneJob.status === 'lost') {
+      leaveSettledClone()
+    }
     if (from === 'cloneInto') {
       go('clone')
     } else if (from === 'createIn') {
@@ -200,8 +203,9 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     })
   }
 
-  function leaveFailedClone(): void {
-    if (cloneJob.status === 'failed') {
+  // A failed or lost clone starts over once left or edited; a running one keeps its state.
+  function leaveSettledClone(): void {
+    if (cloneJob.status === 'failed' || cloneJob.status === 'lost') {
       setCloneJob({ status: 'idle' })
     }
   }
@@ -261,7 +265,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     }
     if (page === 'cloneInto') {
       setCloneInto({ hostKey: host.key, path: folder.path })
-      leaveFailedClone()
+      leaveSettledClone()
       go('clone')
     } else {
       setCreateIn({ hostKey: host.key, path: folder.path })
@@ -288,10 +292,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
 
   /** Out of the flow from any sheet, as Back from the first one is. */
   function exit(): void {
-    // A failed or lost clone's sheet starts over next time; a running one keeps its state.
-    if (cloneJob.status === 'failed' || cloneJob.status === 'lost') {
-      setCloneJob({ status: 'idle' })
-    }
+    leaveSettledClone()
     close()
     args.onExit()
   }
@@ -314,12 +315,12 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       // An edit after a failure is a new clone: back to checking it.
       setUrl: (value: string) => {
         setUrl(value)
-        leaveFailedClone()
+        leaveSettledClone()
       },
       name: cloneName,
       setName: (value: string) => {
         setCloneName(value)
-        leaveFailedClone()
+        leaveSettledClone()
       },
       into,
       check: cloneCheck,
