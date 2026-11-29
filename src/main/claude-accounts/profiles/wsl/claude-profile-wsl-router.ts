@@ -15,6 +15,7 @@ import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-
 import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude-profile-paths'
 import type { ClaudeProfileRouterSettings } from '../routing/claude-profile-router'
 import {
+  claudeProfileLoginMismatch,
   claudeProfileMissing,
   claudeProfileSetupFailed
 } from '../routing/claude-profile-launch-errors'
@@ -136,6 +137,7 @@ export class ClaudeWslProfileRouter {
   /** Wait for initial setup; later refreshes run in the background. */
   async prepareLaunch(distro: string): Promise<ClaudeRuntimeAuthPreparation> {
     const { home, profile } = await this.resolve(distro)
+    await this.assertSignedInAsSaved(distro, profile)
     if (profile && !(await hasMarker(distro, profile))) {
       await this.setUp(distro, home, profile.accountId).catch((error: unknown) => {
         console.warn('[claude-profile] WSL account setup failed:', error)
@@ -204,6 +206,19 @@ export class ClaudeWslProfileRouter {
   private async assertPresent(distro: string, profile: ClaudeProfileDescriptor | null) {
     if (profile && !(await guestStat(distro, profile.home))?.isDirectory()) {
       throw claudeProfileMissing()
+    }
+    await this.assertSignedInAsSaved(distro, profile)
+  }
+
+  /** A folder holding another login would run the wrong account. */
+  private async assertSignedInAsSaved(distro: string, profile: ClaudeProfileDescriptor | null) {
+    if (!profile) {
+      return
+    }
+    const login = await guestLogin(distro, posix.join(profile.home, '.claude.json'))
+    const saved = findClaudeAccount(this.args.getSettings(), profile.accountId)
+    if (login && saved && !isSameClaudeLogin(saved, login)) {
+      throw claudeProfileLoginMismatch()
     }
   }
 

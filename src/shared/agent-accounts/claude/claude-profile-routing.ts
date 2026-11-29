@@ -10,5 +10,8 @@ export const CLAUDE_USER_CONFIG_DIR_ENV = 'ORCA_CLAUDE_USER_CONFIG_DIR'
 export const CLAUDE_PROFILE_MISSING_MESSAGE =
   "The selected Claude account's folder is missing. Sign in to it again or choose another account."
 
+export const CLAUDE_PROFILE_LOGIN_MISMATCH_MESSAGE =
+  "The selected Claude account's folder is signed in as a different account. Sign that account in again or choose another account."
+
 export const CLAUDE_PROFILE_SETUP_FAILED_MESSAGE =
   'The selected Claude account could not be set up. Try again or choose another account.'

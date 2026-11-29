@@ -12,7 +12,7 @@ import {
   CLAUDE_PROFILE_SETUP_FAILED_MESSAGE,
   CLAUDE_USER_CONFIG_DIR_ENV
 } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
-import { claudeProfileMissing } from './claude-profile-launch-errors'
+import { claudeProfileLoginMismatch, claudeProfileMissing } from './claude-profile-launch-errors'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
@@ -132,9 +132,17 @@ export class ClaudeProfileRouter {
   /** Never fall back from a missing folder: that would run the wrong account. `identity` names
    *  the selected route before its folder exists; launches and reads still check availability. */
   routedHome(availability: 'checked' | 'identity' = 'checked'): string | null {
-    const home = this.routedProfile()?.home ?? null
-    if (availability === 'checked' && home !== null && !isDirectory(home)) {
-      throw claudeProfileMissing()
+    const profile = this.routedProfile()
+    const home = profile?.home ?? null
+    if (availability === 'checked' && profile && home !== null) {
+      if (!isDirectory(home)) {
+        throw claudeProfileMissing()
+      }
+      const login = this.accountLogin(profile.accountId)
+      const saved = this.savedAccount(profile.accountId)
+      if (login && saved && !isSameClaudeLogin(saved, login)) {
+        throw claudeProfileLoginMismatch()
+      }
     }
     return home
   }
