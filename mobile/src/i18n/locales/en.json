@@ -868,7 +868,8 @@
       "scheduled": "Scheduled",
       "toggleFailed": "Couldn’t update {{name}}",
       "pairComputer": "Pair a computer to view and run automations.",
-      "needsNewerOrca": "Automations need a newer version."
+      "needsNewerOrca": "Automations need a newer version.",
+      "loading": "Loading automations…"
     },
     "tabs": {
       "automations": "Automations",
@@ -912,7 +913,14 @@
         "items_other": "{{count}} items"
       },
       "pairComputer": "Pair a computer to see its bots here.",
-      "needsNewerOrca": "Bots need a newer version."
+      "needsNewerOrca": "Bots need a newer version.",
+      "search": "Search bots",
+      "filterNeedsYou": "Needs you only",
+      "filterPaused": "Paused",
+      "filterPausedLabel": "Show paused bots",
+      "clearSearchAndFilters": "Clear search and filters",
+      "newGroupOn": "New group on",
+      "new": "New bot or group"
     },
     "computers": {
       "pairComputer": "Pair a computer"
@@ -8606,7 +8614,8 @@
       "showWorkers": "Show {{workers}}",
       "pairComputer": "Pair a computer to see its agents here.",
       "noComputerTitle": "No computer connected",
-      "noComputerBody": "Agents show up here once a computer connects."
+      "noComputerBody": "Agents show up here once a computer connects.",
+      "loading": "Loading agents…"
     },
     "actions": {
       "offlineHint": "Its desktop is offline.",
