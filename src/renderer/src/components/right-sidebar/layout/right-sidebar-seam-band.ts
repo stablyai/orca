@@ -37,7 +37,7 @@ export function useRightSidebarSeamBand({
   const hotRef = useRef<HTMLElement | null>(null)
   const inBand = (event: React.MouseEvent): boolean => {
     // The handle starts its own resize.
-    if (!enabled || handleRef.current?.contains(event.target as Node)) {
+    if (!enabled || (event.target instanceof Node && handleRef.current?.contains(event.target))) {
       return false
     }
     const seam = containerRef.current?.getBoundingClientRect().left
