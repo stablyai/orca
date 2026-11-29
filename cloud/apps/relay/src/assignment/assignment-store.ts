@@ -8361,9 +8361,11 @@ export class RelayAssignmentStore {
        LEFT JOIN relay_cell_regions region ON region.cell_id = cell.cell_id
        JOIN relay_cell_admission admission ON admission.cell_id = cell.cell_id
        JOIN relay_cell_runtime runtime ON runtime.cell_id = cell.cell_id
-       WHERE runtime.ready = ? AND runtime.last_heartbeat_at > ?
+       WHERE cell.cell_id <> ?
+         AND runtime.ready = ? AND runtime.last_heartbeat_at > ?
        ORDER BY cell.cell_id ASC`,
-      [1, this.now() - this.heartbeatTtlMs]
+      // The relay edge placeholder is never a probe origin (desktops reject a catalog naming it).
+      [EDGE_CELL_ID, 1, this.now() - this.heartbeatTtlMs]
     )
     const general = new Map<RelayRegion, string[]>()
     const fallback = new Map<RelayRegion, string[]>()
