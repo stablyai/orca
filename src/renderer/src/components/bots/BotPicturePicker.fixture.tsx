@@ -257,8 +257,16 @@ export const generateSharedLinkNoAgent = defineFixture({
   setup: stubUpload,
   render: () => <NewBotFromSharedLink />,
   interact: async () => {
-    await settle(600)
-    document.querySelector<HTMLButtonElement>('button[aria-label="Change picture"]')?.click()
+    // The dialog shows once the shared bot's picture is read, which can take a while.
+    let change: HTMLButtonElement | null = null
+    for (let attempt = 0; attempt < 40 && !change; attempt += 1) {
+      await settle(50)
+      change = document.querySelector<HTMLButtonElement>('button[aria-label="Change picture"]')
+    }
+    if (!change) {
+      throw new Error('"Change picture" did not show within 2 s')
+    }
+    change.click()
     await settle(400)
   }
 })
