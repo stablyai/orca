@@ -148,7 +148,13 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
   }
 
   async listProcesses(
-    opts?: Parameters<IPtyProvider['listProcesses']>[0]
+    opts?: Parameters<IPtyProvider['listProcesses']>[0],
+    // Runs only for a complete, current inventory: whether any daemon listed a session id, and a
+    // route removal that keeps it current (its rows already omit the session, as in probe).
+    onComplete?: (
+      isListed: (sessionId: string) => boolean,
+      forgetUnlisted: (sessionId: string) => void
+    ) => void
   ): Promise<PtyProcessInfo[]> {
     const pending = this.inventory(false, opts, true)
     if (
@@ -168,7 +174,19 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
     if (inventory.epoch !== this.epoch) {
       throw new TerminalSessionOwnerUnverifiedError('stale inventory')
     }
-    return selectListedDaemonProcesses(inventory, this.routes, this.routeIncarnations, opts)
+    const processes = selectListedDaemonProcesses(
+      inventory,
+      this.routes,
+      this.routeIncarnations,
+      opts
+    )
+    const isListed = (sessionId: string) => inventory.candidatesBySessionId.has(sessionId)
+    onComplete?.(isListed, (sessionId) => {
+      if (!isListed(sessionId)) {
+        this.removeRoute(sessionId)
+      }
+    })
+    return processes
   }
 
   recordRoute(sessionId: string, provider: T, incarnationId?: string): void {

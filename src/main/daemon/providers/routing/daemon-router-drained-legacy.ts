@@ -71,6 +71,45 @@ export class DaemonDrainedLegacyRetirement {
     void this.retireAdapter(adapter)
   }
 
+  /** A close's exit goes only to a client attached to the session; with none coming, recheck now. */
+  noteSessionClosed(sessionId: string, adapter: DaemonPtyAdapter): void {
+    if (adapter.awaitsExit?.(sessionId) === false) {
+      this.noteLegacySessionExited(adapter)
+    }
+  }
+
+  /**
+   * A daemon sends a PTY's exit only to the client attached to it, so a session this client never
+   * attached (a previous run's, in a worktree not opened since) ends unseen and keeps its route.
+   * A complete inventory that lists it on no daemon is that exit: forget it, then recheck its host.
+   * An attached session's exit is left to its event, which can trail the inventory on the stream.
+   */
+  noteUnlistedSessions(
+    isListed: (sessionId: string) => boolean,
+    forgetUnlisted: (sessionId: string) => void
+  ): void {
+    if (this.disposed) {
+      return
+    }
+    let exited: [string, DaemonPtyAdapter][] | undefined
+    for (const [sessionId, adapter] of this.sessionAdapters) {
+      if (
+        adapter !== this.current &&
+        !isListed(sessionId) &&
+        this.legacy.includes(adapter) &&
+        adapter.awaitsExit?.(sessionId) === false
+      ) {
+        ;(exited ??= []).push([sessionId, adapter])
+      }
+    }
+    for (const [sessionId] of exited ?? []) {
+      forgetUnlisted(sessionId)
+    }
+    for (const adapter of new Set(exited?.map(([, adapter]) => adapter))) {
+      this.noteLegacySessionExited(adapter)
+    }
+  }
+
   /** Re-run retirement checks that were deferred while a router spawn was in flight. */
   noteSpawnsDrained(): void {
     if (this.disposed || this.retirement.spawnInFlight > 0 || this.deferredAfterSpawn.size === 0) {
