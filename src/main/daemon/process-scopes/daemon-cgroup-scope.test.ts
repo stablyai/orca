@@ -184,4 +184,19 @@ describe('legacy scope migration', () => {
     ).resolves.toBe(false)
     expect(runMigration).not.toHaveBeenCalled()
   })
+
+  it('skips the blocking scope probes when the daemon is not in a legacy scope', async () => {
+    const runVersionProbe = vi.fn(() => ({ code: 0, timedOut: false }))
+    await expect(
+      migrateVerifiedLegacyDaemonScope(10, 'new-nonce', {
+        env: { XDG_RUNTIME_DIR: runtimeDirWithBus() },
+        platform: 'linux',
+        readProcesses: async () => null,
+        systemdBootPath: tempDir('kairo-systemd-'),
+        runVersionProbe,
+        outlivesCaller: () => true
+      })
+    ).resolves.toBe(false)
+    expect(runVersionProbe).not.toHaveBeenCalled()
+  })
 })
