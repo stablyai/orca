@@ -169,9 +169,8 @@ function CappedSettingsRows({ children }: { children?: React.ReactNode }): React
       const next = rows.querySelectorAll<HTMLElement>(':scope > [data-settings-row]')[
         SETTINGS_GROUP_SCROLL_ROW_LIMIT
       ]
-      scroller.style.maxHeight = next
-        ? `${next.getBoundingClientRect().top - rows.getBoundingClientRect().top}px`
-        : ''
+      const height = next ? next.getBoundingClientRect().top - rows.getBoundingClientRect().top : 0
+      scroller.style.maxHeight = height > 0 ? `${height}px` : ''
     }
     fit()
     if (typeof ResizeObserver === 'undefined') {
