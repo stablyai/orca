@@ -95,6 +95,7 @@ export function PhoneMemoryList({
               </Text>
             )}
           </View>
+          {problem}
         </>
       }
       ListEmptyComponent={
@@ -132,16 +133,13 @@ export function PhoneMemoryList({
         </Pressable>
       )}
       ListFooterComponent={
-        <View>
-          {problem}
-          {collection?.next && (
-            <MemoryButton
-              disabled={busy}
-              label={t('commander.memoryMore', 'Load more')}
-              onPress={more}
-            />
-          )}
-        </View>
+        collection?.next ? (
+          <MemoryButton
+            disabled={busy}
+            label={t('commander.memoryMore', 'Load more')}
+            onPress={more}
+          />
+        ) : undefined
       }
     />
   )

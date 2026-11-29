@@ -3,6 +3,7 @@ import {
   commanderMemoryIndexQuery,
   commanderMemoryIndexResult,
   commanderMemoryList,
+  commanderMemoryPage,
   commanderMemorySummary,
   commanderWorkerGuidance,
   commanderWorkerProject,
@@ -20,7 +21,7 @@ function indexPath(query: CommanderMemoryIndexQuery): string {
   const { ids, validHandoffsOnly, ...filters } = query
   const path = validHandoffsOnly ? '/handoffs-index' : '/index'
   for (const [name, value] of Object.entries(filters)) {
-    if (value !== undefined) {
+    if (value !== undefined && (name !== 'includeProjects' || value === false)) {
       params.set(name, String(value))
     }
   }
@@ -114,21 +115,63 @@ function legacyIndex(
   }
 }
 
+async function requestIndex(
+  request: (path: string) => Promise<unknown>,
+  query: CommanderMemoryIndexQuery
+) {
+  try {
+    return await request(indexPath(query))
+  } catch (error) {
+    // Older indexes reject unknown parameters; keep the ID filter on the retry.
+    if (
+      query.includeProjects !== false ||
+      !(error instanceof OrcaCloudRequestError) ||
+      error.statusCode !== 400
+    ) {
+      throw error
+    }
+    return request(indexPath({ ...query, includeProjects: undefined }))
+  }
+}
+
 export async function readMemoryIndex(
   request: (path: string) => Promise<unknown>,
   raw: CommanderMemoryIndexQuery
 ): Promise<CommanderMemoryIndexResult> {
   const query = commanderMemoryIndexQuery.parse(raw)
+  let result: CommanderMemoryIndexResult
   try {
-    return commanderMemoryIndexResult.parse(await request(indexPath(query)))
+    result = commanderMemoryIndexResult.parse(await requestIndex(request, query))
   } catch (error) {
     if (!(error instanceof OrcaCloudRequestError) || error.statusCode !== 404) {
       throw error
     }
+    // Older services have individual page reads. An ID lookup that needs no global
+    // project list can stay scoped, even when the server lacks the index endpoint.
+    const pages =
+      query.ids && query.includeProjects === false
+        ? await readLegacyPagesById(request, query.ids)
+        : commanderMemoryList.parse(await request('')).pages
+    result = legacyIndex(pages, query)
   }
-  // Older services lack the requested listing route. The authenticated list preserves its filtering.
-  const { pages } = commanderMemoryList.parse(await request(''))
-  return legacyIndex(pages, query)
+  return query.includeProjects === false ? { ...result, projects: [] } : result
+}
+
+async function readLegacyPagesById(
+  request: (path: string) => Promise<unknown>,
+  ids: string[]
+): Promise<CommanderMemoryRevision[]> {
+  const pages: CommanderMemoryRevision[] = []
+  for (const id of new Set(ids)) {
+    try {
+      pages.push(commanderMemoryPage.parse(await request(`/pages/${id}?beforeVersion=1`)).page)
+    } catch (error) {
+      if (!(error instanceof OrcaCloudRequestError) || error.statusCode !== 404) {
+        throw error
+      }
+    }
+  }
+  return pages
 }
 
 export async function readWorkerGuidance(

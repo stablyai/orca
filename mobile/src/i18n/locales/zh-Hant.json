@@ -24,6 +24,7 @@
     "handoffUpdateHost": "請更新這台電腦上的 Orca，以便使用帳號交接。",
     "handoffs": "交接",
     "handoffNew": "新增交接",
+    "handoffProjectFilter": "專案：{{project}}",
     "handoffSearch": "搜尋交接記錄",
     "handoffNoMatches": "沒有相符的交接記錄。",
     "handoffEmpty": "將目標儲存到帳號，即可在其他主機上繼續。",

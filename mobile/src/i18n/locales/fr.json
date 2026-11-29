@@ -24,6 +24,7 @@
     "handoffUpdateHost": "Mettez à jour Orca sur cet ordinateur pour utiliser les passations du compte.",
     "handoffs": "Passations",
     "handoffNew": "Nouvelle passation",
+    "handoffProjectFilter": "Projet : {{project}}",
     "handoffSearch": "Rechercher des passations",
     "handoffNoMatches": "Aucune passation correspondante.",
     "handoffEmpty": "Enregistrez un objectif dans votre compte pour le reprendre sur une autre machine.",

@@ -91,6 +91,8 @@
       "edited": "Modifié",
       "empty": "Cette vue ne contient aucune page de mémoire.",
       "exportGrant": "Exporter le fichier d’accès",
+      "grantDialogFilter": "Fichier d’accès pour les agents Commander",
+      "grantDialogTitle": "Enregistrer l’autorisation d’accès à la mémoire de {{agentId}} ({{type}}) pour le projet {{projectId}}",
       "global": "Tout le compte",
       "grantFailed": "Impossible d’exporter les droits d’accès de l’agent.",
       "grantSaved": "Fichier d’accès de l’agent enregistré.",

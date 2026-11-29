@@ -91,6 +91,8 @@
       "edited": "已編輯",
       "empty": "這個檢視中沒有記憶頁面。",
       "exportGrant": "匯出授權檔案",
+      "grantDialogFilter": "Commander 代理程式授權檔案",
+      "grantDialogTitle": "為專案 {{projectId}} 中的 {{agentId}}（{{type}}）儲存記憶庫存取授權",
       "global": "整個帳號",
       "grantFailed": "無法匯出代理程式的授權檔案。",
       "grantSaved": "已儲存代理程式的授權檔案。",

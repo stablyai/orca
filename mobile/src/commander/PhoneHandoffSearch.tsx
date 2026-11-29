@@ -60,8 +60,10 @@ export function PhoneHandoffSearch({
           onPress={() => submit(queryText, projectId)}
         />
         <MemoryButton
-          label={projectLabel + ' · ' + (projectId ?? allProjects)}
-          disabled={busy || !projects.length}
+          label={t('commander.handoffProjectFilter', 'Project: {{project}}', {
+            project: projectId ?? allProjects
+          })}
+          disabled={busy || (!projects.length && !projectId)}
           onPress={() => setPicking(true)}
         />
       </View>

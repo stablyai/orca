@@ -9,6 +9,7 @@ const indexKeys = new Set([
   'kind',
   'includeDeleted',
   'includeDeletedProjects',
+  'includeProjects',
   'handoffsOnly',
   'recurringOnly',
   'q',
@@ -84,9 +85,10 @@ function readIndexQuery(params, fail, validId) {
       fail(400, 'Invalid memory index parameter')
     }
   }
-  function flag(key) {
+  function flag(key, fallback = false) {
     const value = params.get(key)
-    if (value !== null && value !== 'true' && value !== 'false')
+    if (value === null) return fallback
+    if (value !== 'true' && value !== 'false')
       fail(400, 'Invalid memory index flag')
     return value === 'true'
   }
@@ -125,6 +127,7 @@ function readIndexQuery(params, fail, validId) {
     stamp,
     deleted: flag('includeDeleted'),
     deletedProjects: flag('includeDeletedProjects'),
+    includeProjects: flag('includeProjects', true),
     handoffs: flag('handoffsOnly'),
     rules: flag('recurringOnly')
   }
@@ -204,12 +207,14 @@ export function openPageIndex(db, { fail, validId }) {
         if (question) page.recurringQuestion = question
         return page
       })
-      const projects = db
-        .prepare(`SELECT DISTINCT project FROM memory_page_heads
+      const projects = query.includeProjects
+        ? db
+            .prepare(`SELECT DISTINCT project FROM memory_page_heads
         WHERE tenant=? AND project IS NOT NULL ${query.deletedProjects || query.deleted ? '' : 'AND deleted=0'}
         ORDER BY project`)
-        .all(identity.tenant)
-        .map((row) => row.project)
+            .all(identity.tenant)
+            .map((row) => row.project)
+        : []
       const last = pages.at(-1)
       const next =
         rows.length > pageSize

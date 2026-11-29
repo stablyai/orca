@@ -1,5 +1,9 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import {
+  createCommanderMemoryIdSchema,
+  createCommanderPreferenceResultSchema
+} from './preference-schema'
 
 export const commanderAccount = lazyZodSchema(() =>
   z.object({
@@ -9,9 +13,7 @@ export const commanderAccount = lazyZodSchema(() =>
   })
 )
 export type CommanderAccount = z.infer<typeof commanderAccount>
-export const commanderMemoryId = lazyZodSchema(() =>
-  z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/)
-)
+export const commanderMemoryId = lazyZodSchema(createCommanderMemoryIdSchema)
 export const commanderRecurringAnswerSetting = lazyZodSchema(() =>
   z.object({
     enabled: z.boolean(),
@@ -25,16 +27,7 @@ export const commanderRecurringAnswerChange = lazyZodSchema(() =>
   })
 )
 export const commanderPreferenceResult = lazyZodSchema(() =>
-  z.discriminatedUnion('matched', [
-    z.object({
-      matched: z.literal(true),
-      answer: z.string().min(1).max(2000),
-      rulePageId: commanderMemoryId,
-      ruleVersion: z.number().int().positive(),
-      decisionPageId: commanderMemoryId
-    }),
-    z.object({ matched: z.literal(false), reason: z.enum(['missing', 'conflict', 'disabled']) })
-  ])
+  createCommanderPreferenceResultSchema(commanderMemoryId)
 )
 const actor = lazyZodSchema(() =>
   z.object({ type: z.enum(['human', 'agent', 'commander']), id: z.string() })
@@ -94,6 +87,7 @@ export const commanderMemoryIndexQuery = lazyZodSchema(() =>
     kind: content.shape.kind.optional(),
     includeDeleted: z.boolean().optional(),
     includeDeletedProjects: z.boolean().optional(),
+    includeProjects: z.boolean().optional(),
     handoffsOnly: z.boolean().optional(),
     validHandoffsOnly: z.boolean().optional(),
     recurringOnly: z.boolean().optional(),

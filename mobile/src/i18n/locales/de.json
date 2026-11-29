@@ -24,6 +24,7 @@
     "handoffUpdateHost": "Aktualisiere Orca auf diesem Desktop, um Kontoübergaben zu nutzen.",
     "handoffs": "Übergaben",
     "handoffNew": "Neue Übergabe",
+    "handoffProjectFilter": "Projekt: {{project}}",
     "handoffSearch": "Übergaben suchen",
     "handoffNoMatches": "Keine passenden Übergaben.",
     "handoffEmpty": "Speichere ein Ziel in deinem Konto, um auf einem anderen Host weiterzuarbeiten.",

@@ -22,16 +22,9 @@ import {
   qualifyCheckpointSources,
   type CheckpointSource
 } from './commander-checkpoint-content'
+import { findCheckpointPages, readCheckpointPage } from './commander-checkpoint-pages'
 import { reportCheckpointError, useRecordingDevice } from './CommanderRecording'
 import type { CommanderAccount } from '../../../../shared/commander/memory-contract'
-
-async function checkpointId(device: string, project: string): Promise<string> {
-  const hash = await crypto.subtle.digest(
-    'SHA-256',
-    new TextEncoder().encode(JSON.stringify([device, project]))
-  )
-  return `checkpoint-${Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, '0')).join('')}`
-}
 
 function Publisher({ account, device }: { account: CommanderAccount; device: string }): null {
   const t = useTranslate()
@@ -153,19 +146,25 @@ function Publisher({ account, device }: { account: CommanderAccount; device: str
           }))
           .filter(({ project, body }) => saved.get(project.id) !== body)
         if (changed.length) {
-          const { pages } = await api.list(account)
+          const pages = await findCheckpointPages(
+            api,
+            account,
+            device,
+            changed.map(({ project }) => project.id)
+          )
           let failure = ''
           for (const { project, body: candidate } of changed) {
             try {
-              const pageId = await checkpointId(device, project.id)
               if (closed) {
                 return
               }
-              const page = pages.find((p) => p.pageId === pageId)
-              if (
-                page?.deleted ||
-                (page && (page.actor.type !== 'commander' || page.actor.id !== 'orca-checkpoint'))
-              ) {
+              const checkpoint = pages.get(project.id)!
+              const pageId = checkpoint.pageId
+              const page = await readCheckpointPage(api, account, checkpoint)
+              if (closed) {
+                return
+              }
+              if (page === 'protected') {
                 saved.set(project.id, candidate)
                 continue
               }

@@ -1,17 +1,21 @@
 import assert from 'node:assert/strict'
 import {
+  closeSync,
+  constants,
   copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync
 } from 'node:fs'
-import { open as openFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { runProcess, runProcessSync } from '@orca/process-host'
 import { handoffWriteRecovery, handoffIsDirty } from './commander-handoff-changes.mjs'
@@ -261,19 +265,35 @@ test(
     git(first, 'checkout', baseBranch)
     const fifo = join(root, 'progress-pipe')
     assert.equal(runProcessSync({ program: 'mkfifo', args: [fifo] }).code, 0)
+    const timeoutMs = 15_000
     const saving = runProcess({
       program: process.execPath,
       cwd: first,
       args: [cli, 'save', 'moving', fifo, '--include-tracked-edits'],
       env,
-      timeoutMs: 15_000
+      timeoutMs
     })
-    const input = await openFile(fifo, 'w')
+    const deadline = performance.now() + timeoutMs
+    let input
+    while (input === undefined) {
+      try {
+        input = openSync(fifo, constants.O_WRONLY | constants.O_NONBLOCK)
+      } catch (error) {
+        if (error.code !== 'ENXIO') {
+          throw error
+        }
+        assert.ok(performance.now() < deadline, 'Timed out waiting for save to read the FIFO')
+        const exited = await Promise.race([saving, delay(25)])
+        if (exited) {
+          assert.fail(`Save exited before reading the FIFO (${exited.code}): ${exited.stderr}`)
+        }
+      }
+    }
     try {
       git(first, 'checkout', 'other')
-      await input.writeFile(progress)
+      writeFileSync(input, progress)
     } finally {
-      await input.close()
+      closeSync(input)
     }
     const result = await saving
     assert.equal(result.code, 1)
@@ -296,9 +316,14 @@ test('a failed index publication identifies affected paths and preserves unrelat
   const patch = Buffer.from(`${git(first, 'diff', '--find-copies-harder', '--binary', 'HEAD')}\n`)
   const target = {
     cwd: second,
-    index: join(second, '.git', 'index'),
+    index: join(second, '.git', 'alternate index'),
+    worktreeIndex: join(second, '.git', 'index'),
     expected: git(second, 'rev-parse', 'HEAD')
   }
+  copyFileSync(target.worktreeIndex, target.index)
+  writeFileSync(join(second, 'code.txt'), 'staged in the default index')
+  git(second, 'add', 'code.txt')
+  writeFileSync(join(second, 'code.txt'), 'committed')
   writeFileSync(join(second, 'unrelated.tmp'), 'keep')
   await assert.rejects(
     stageOnHandoffBase(target, (index, onWriteFailure) => {
@@ -316,6 +341,7 @@ test('a failed index publication identifies affected paths and preserves unrelat
     }),
     (error) => {
       assert.match(error.message, /restore --worktree/)
+      assert.ok(error.message.includes(`Set GIT_INDEX_FILE to ${JSON.stringify(target.index)}`))
       assert.match(error.message, /"code.txt"/)
       assert.match(error.message, /New paths[^]*"new.txt"/)
       assert.match(error.message, /New paths[^]*"renamed code.txt"/)
@@ -326,9 +352,105 @@ test('a failed index publication identifies affected paths and preserves unrelat
   )
   assert.equal(readFileSync(join(second, 'unrelated.tmp'), 'utf8'), 'keep')
   assert.equal(readFileSync(join(second, 'other-tracked.txt'), 'utf8'), 'concurrent edit')
-  assert.equal(git(second, 'diff', '--cached', '--name-only'), '')
-  git(second, '--literal-pathspecs', 'restore', '--worktree', '--', 'code.txt')
+  const restored = runProcessSync({
+    program: 'git',
+    args: ['--literal-pathspecs', 'restore', '--worktree', '--', 'code.txt'],
+    cwd: second,
+    env: { ...env, GIT_INDEX_FILE: target.index }
+  })
+  assert.equal(restored.code, 0, restored.stderr)
+  assert.equal(git(second, 'show', ':code.txt'), 'staged in the default index')
   assert.equal(readFileSync(join(second, 'code.txt'), 'utf8'), 'committed')
+})
+
+test(
+  'checkout and index paths retain significant whitespace',
+  { skip: process.platform === 'win32' },
+  (t) => {
+    const { first, file, env, git } = createHandoffFixture(t)
+    const checkout = `${first} `
+    renameSync(first, checkout)
+    const index = join(checkout, '.git', 'alternate ')
+    copyFileSync(join(checkout, '.git', 'index'), index)
+    writeFileSync(file, JSON.stringify({ goal: 'Ship', next: 'Review' }))
+    writeFileSync(join(checkout, 'code.txt'), 'new version')
+    const run = (...args) =>
+      runProcessSync({
+        program: process.execPath,
+        args: [cli, ...args],
+        cwd: checkout,
+        env: { ...env, GIT_INDEX_FILE: index }
+      })
+    const saved = run('save', 'whitespace', file, '--include-tracked-edits')
+    assert.equal(saved.code, 0, saved.stderr)
+    git(checkout, 'restore', '--worktree', '--', 'code.txt')
+    const applied = run('apply', 'whitespace')
+    assert.equal(applied.code, 0, applied.stderr)
+    assert.equal(git(checkout, 'show', ':code.txt'), 'committed')
+    assert.equal(readFileSync(join(checkout, 'code.txt'), 'utf8'), 'new version')
+    assert.equal(existsSync(index.trimEnd()), false)
+  }
+)
+
+test('a staged gitlink is recovered without copying the submodule worktree', (t) => {
+  const { first, second, file, git, handoff } = createHandoffFixture(t)
+  git(first, '-c', 'protocol.file.allow=always', 'submodule', 'add', second, 'nested')
+  git(first, 'commit', '-m', 'add a submodule')
+  const nested = join(first, 'nested')
+  const initial = git(nested, 'rev-parse', 'HEAD')
+  writeFileSync(join(nested, 'code.txt'), 'submodule update')
+  git(nested, 'commit', '-am', 'submodule revision')
+  const updated = git(nested, 'rev-parse', 'HEAD')
+  git(first, 'add', 'nested')
+  git(first, 'config', 'diff.submodule', 'log')
+  git(first, 'config', 'submodule.nested.ignore', 'all')
+  writeFileSync(join(nested, 'code.txt'), 'private unstaged text')
+  writeFileSync(file, JSON.stringify({ goal: 'Update submodule', next: 'Verify pointer' }))
+  handoff(first, 'save', 'gitlink', file, '--include-tracked-edits')
+  const patch = git(first, 'show', 'refs/orca/handoffs/gitlink:tracked.patch')
+  assert.ok(patch.includes(`+Subproject commit ${updated}`))
+  assert.doesNotMatch(patch, /private unstaged text/)
+  assert.throws(() => handoff(first, 'apply', 'gitlink'), /Commit or stash tracked changes/)
+  git(first, 'reset', 'HEAD', '--', 'nested')
+  git(nested, 'reset', '--hard', initial)
+  handoff(first, 'apply', 'gitlink')
+  assert.equal(git(first, 'rev-parse', ':nested'), updated)
+  assert.equal(git(nested, 'rev-parse', 'HEAD'), initial)
+})
+
+test('a rejected sparse apply identifies files materialized by Git during preflight', (t) => {
+  const { first, file, git, handoff, env } = createHandoffFixture(t)
+  const sparseFile = join(first, 'omitted', 'tracked')
+  mkdirSync(join(first, 'omitted'))
+  writeFileSync(sparseFile, 'before')
+  git(first, 'add', 'omitted')
+  git(first, 'commit', '-m', 'add sparse file')
+  writeFileSync(sparseFile, 'after')
+  const collision = join(first, 'zz-collision')
+  writeFileSync(collision, 'saved addition')
+  git(first, 'add', 'omitted/tracked', 'zz-collision')
+  writeFileSync(file, JSON.stringify({ goal: 'Ship', next: 'Verify' }))
+  handoff(first, 'save', 'sparse', file, '--include-tracked-edits')
+  git(first, 'reset', '--hard', 'HEAD')
+  git(first, 'sparse-checkout', 'init', '--cone')
+  git(first, 'sparse-checkout', 'set', 'visible')
+  assert.equal(existsSync(sparseFile), false)
+  writeFileSync(collision, 'untracked work')
+  const applied = runProcessSync({
+    program: process.execPath,
+    args: [cli, 'apply', 'sparse'],
+    cwd: first,
+    env
+  })
+  assert.equal(applied.code, 1, applied.stderr)
+  assert.match(applied.stderr, /zz-collision/)
+  if (existsSync(sparseFile)) {
+    assert.match(applied.stderr, /New paths in the worktree[^]*"omitted\/tracked"/)
+    assert.doesNotMatch(applied.stderr, /New paths in the worktree[^]*zz-collision/)
+    assert.equal(readFileSync(sparseFile, 'utf8'), 'before')
+  }
+  assert.equal(readFileSync(collision, 'utf8'), 'untracked work')
+  assert.equal(git(first, 'diff', '--cached', '--name-only'), '')
 })
 
 test('a relative alternate index in a subdirectory captures disjoint staged and unstaged patches', (t) => {
@@ -364,21 +486,25 @@ test('a relative alternate index in a subdirectory captures disjoint staged and 
   assert.equal(git(first, 'show', ':code.txt'), 'unstaged edit')
 })
 
-test(
-  'recovery avoids path-specific advice when a raw Git filename is invalid UTF-8',
-  { skip: process.platform === 'win32' },
-  (t) => {
-    const { first, second, git } = createHandoffFixture(t)
-    const raw = Buffer.concat([Buffer.from(`${first}/`), Buffer.from([0xff])])
-    writeFileSync(raw, 'raw name')
-    git(first, 'add', '-A')
-    const patch = Buffer.from(`${git(first, 'diff', '--cached', '--binary')}\n`)
-    const describe = handoffWriteRecovery(
-      { cwd: second, index: join(second, '.git', 'index') },
-      patch
-    )
-    const error = describe(new Error('index publication failed'))
-    assert.match(error.message, /core.quotePath=true status/)
-    assert.doesNotMatch(error.message, /restore --worktree|�/)
-  }
-)
+test('recovery avoids path-specific advice when a raw Git filename is invalid UTF-8', (t) => {
+  const { second, file, git } = createHandoffFixture(t)
+  const patch = Buffer.from(String.raw`diff --git "a/\377" "b/\377"
+new file mode 100644
+--- /dev/null
++++ "b/\377"
+@@ -0,0 +1 @@
++raw name
+`)
+  writeFileSync(file, patch)
+  assert.equal(
+    git(second, '-c', 'core.quotePath=true', 'apply', '--numstat', file),
+    '1\t0\t"\\377"'
+  )
+  const describe = handoffWriteRecovery(
+    { cwd: second, index: join(second, '.git', 'index') },
+    patch
+  )
+  const error = describe(new Error('index publication failed'))
+  assert.match(error.message, /core.quotePath=true status/)
+  assert.doesNotMatch(error.message, /restore --worktree|�/)
+})

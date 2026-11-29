@@ -91,6 +91,8 @@
       "edited": "Edited",
       "empty": "No memory pages in this view.",
       "exportGrant": "Export access file",
+      "grantDialogFilter": "Commander agent grant",
+      "grantDialogTitle": "Save memory grant for {{agentId}} ({{type}}) in {{projectId}}",
       "global": "Account-wide",
       "grantFailed": "Could not export agent access.",
       "grantSaved": "Agent access file saved.",

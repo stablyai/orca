@@ -24,6 +24,7 @@
     "handoffUpdateHost": "Actualiza Orca en este equipo para usar los traspasos de cuenta.",
     "handoffs": "Traspasos",
     "handoffNew": "Nuevo traspaso",
+    "handoffProjectFilter": "Proyecto: {{project}}",
     "handoffSearch": "Buscar traspasos",
     "handoffNoMatches": "No hay traspasos que coincidan.",
     "handoffEmpty": "Guarda un objetivo en tu cuenta para retomarlo en otro equipo.",

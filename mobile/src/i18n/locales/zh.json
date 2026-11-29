@@ -24,6 +24,7 @@
     "handoffUpdateHost": "请更新这台电脑上的 Orca，以便使用账号交接。",
     "handoffs": "交接",
     "handoffNew": "新建交接",
+    "handoffProjectFilter": "项目：{{project}}",
     "handoffSearch": "搜索交接记录",
     "handoffNoMatches": "没有匹配的交接记录。",
     "handoffEmpty": "将目标保存到账号，即可在其他主机上继续。",

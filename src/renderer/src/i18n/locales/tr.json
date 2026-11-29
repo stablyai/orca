@@ -91,6 +91,8 @@
       "edited": "Düzenlendi",
       "empty": "Bu görünümde bellek sayfası yok.",
       "exportGrant": "Erişim dosyasını dışa aktar",
+      "grantDialogFilter": "Commander ajanı erişim dosyası",
+      "grantDialogTitle": "{{projectId}} projesinde {{agentId}} ({{type}}) için bellek erişim iznini kaydet",
       "global": "Hesap genelinde",
       "grantFailed": "Ajan erişimi dışa aktarılamadı.",
       "grantSaved": "Ajan erişim dosyası kaydedildi.",

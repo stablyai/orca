@@ -24,6 +24,7 @@
     "handoffUpdateHost": "계정 인계를 사용하려면 이 데스크톱의 Orca를 업데이트하세요.",
     "handoffs": "인계",
     "handoffNew": "새 인계",
+    "handoffProjectFilter": "프로젝트: {{project}}",
     "handoffSearch": "인계 검색",
     "handoffNoMatches": "일치하는 인계가 없습니다.",
     "handoffEmpty": "목표를 계정에 저장하면 다른 호스트에서 이어서 작업할 수 있습니다.",

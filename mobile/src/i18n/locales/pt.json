@@ -24,6 +24,7 @@
     "handoffUpdateHost": "Atualize o Orca neste computador para usar as transferências da conta.",
     "handoffs": "Passagens de trabalho",
     "handoffNew": "Nova passagem",
+    "handoffProjectFilter": "Projeto: {{project}}",
     "handoffSearch": "Pesquisar passagens",
     "handoffNoMatches": "Nenhuma passagem correspondente.",
     "handoffEmpty": "Salve um objetivo na sua conta para retomá-lo em outro host.",

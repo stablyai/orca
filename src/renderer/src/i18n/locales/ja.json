@@ -91,6 +91,8 @@
       "edited": "編集済み",
       "empty": "このビューにはメモリのページがありません。",
       "exportGrant": "アクセス権ファイルをエクスポート",
+      "grantDialogFilter": "Commander Agent 用のアクセス権ファイル",
+      "grantDialogTitle": "プロジェクト {{projectId}} の {{agentId}}（{{type}}）用メモリアクセス権を保存",
       "global": "アカウント全体",
       "grantFailed": "Agent のアクセス権をエクスポートできませんでした。",
       "grantSaved": "Agent のアクセス権ファイルを保存しました。",

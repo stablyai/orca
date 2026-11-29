@@ -57,11 +57,15 @@ function gitIfPresent(args) {
 }
 
 function checkoutTarget(expected) {
-  const cwd = git(['rev-parse', '--show-toplevel'])
-  const index = resolve(git(['rev-parse', '--git-path', 'index']))
-  const worktreeIndex = process.env.GIT_INDEX_FILE
-    ? resolve(git(['rev-parse', '--git-dir']), 'index')
-    : index
+  // Git terminates each path with a newline. Whitespace in the path itself is significant.
+  const gitPath = (...args) =>
+    runGit(['rev-parse', ...args]).stdout.replace(
+      process.platform === 'win32' ? /\r?\n$/ : /\n$/,
+      ''
+    )
+  const cwd = gitPath('--show-toplevel')
+  const index = resolve(gitPath('--git-path', 'index'))
+  const worktreeIndex = process.env.GIT_INDEX_FILE ? resolve(gitPath('--git-dir'), 'index') : index
   return { cwd, index, worktreeIndex, expected }
 }
 
@@ -147,11 +151,19 @@ function captureTrackedPatch(cwd, head) {
     '--no-textconv',
     '--no-renames',
     '--src-prefix=a/',
-    '--dst-prefix=b/',
-    '--ignore-submodules=all'
+    '--dst-prefix=b/'
   ]
-  const staged = gitBytes([...args, '--cached', head, '--', ':/'])
-  const unstaged = gitBytes([...args, '--', ':/'])
+  // A staged gitlink belongs to the parent index. Never capture a submodule's worktree.
+  const staged = gitBytes([
+    ...args,
+    '--ignore-submodules=none',
+    '--submodule=short',
+    '--cached',
+    head,
+    '--',
+    ':/'
+  ])
+  const unstaged = gitBytes([...args, '--ignore-submodules=all', '--', ':/'])
   return combineHandoffPatches(cwd, staged, unstaged)
 }
 
@@ -306,7 +318,7 @@ async function main([action, task, arg, ...extra]) {
     const patch = gitBytes(['cat-file', 'blob', `${revision}:tracked.patch`])
     await stageOnHandoffBase(target, (privateIndex, onWriteFailure) => {
       for (const args of [
-        ['diff', '--cached', '--quiet', head],
+        ['diff', '--cached', '--quiet', '--ignore-submodules=none', head],
         ['diff', '--quiet']
       ]) {
         if (
@@ -318,8 +330,15 @@ async function main([action, task, arg, ...extra]) {
       }
       const flags = ['-C', target.cwd, 'apply', '--index', '--binary', '--whitespace=nowarn']
       const options = { env: { ...process.env, GIT_INDEX_FILE: privateIndex } }
-      runGit([...flags, '--check', '-'], patch, options)
+      // Older Git checks the worktree stat cache during --index, even after a clean content diff.
+      runGit(
+        ['-C', target.cwd, 'update-index', '-q', '--ignore-submodules', '--refresh'],
+        undefined,
+        options
+      )
+      // Even --check can populate a missing tracked path in a sparse checkout.
       onWriteFailure(handoffWriteRecovery(target, patch))
+      runGit([...flags, '--check', '-'], patch, options)
       runGit([...flags, '-'], patch, options)
     })
   }

@@ -603,6 +603,12 @@ test('the owner browses paged, scoped summaries and resolves linked pages withou
       ['rule', false]
     ]
   )
+  const scoped = await call(
+    'phone',
+    '/index?id=removed&id=rule&id=unknown&includeDeleted=true&includeProjects=false'
+  )
+  assert.deepEqual(scoped, { ...withDeleted, projects: [] })
+  assert.equal((await call('phone', '/index?includeProjects=oops')).status, 400)
   assert.deepEqual((await call('bob', '/index?id=rule')).pages, [])
   assert.deepEqual((await call('elsewhere', '/index')).projects, [])
   const grant = await call('laptop', '/delegations', {

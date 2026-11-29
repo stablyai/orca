@@ -1,13 +1,14 @@
 import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
-import { commanderPreferenceResult } from '../src/shared/commander/memory-contract.ts'
+import {
+  createCommanderMemoryIdSchema,
+  createCommanderPreferenceResultSchema
+} from '../src/shared/commander/preference-schema.ts'
 import {
   humanRecurringAnswer,
   recurringQuestionLimit
 } from '../src/shared/commander/recurring-answer.ts'
 import { readHandoff } from '../src/shared/commander/handoff-content.ts'
-
-const pageId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/)
 
 async function requestMemory(grant, operation, payload, query) {
   const url = new URL(grant.url)
@@ -69,6 +70,8 @@ function result(data) {
 
 export async function registerCommanderMemoryTools(server, grantPath) {
   const { projectId, url, actorId, tenantId, token } = JSON.parse(await readFile(grantPath, 'utf8'))
+  const pageId = createCommanderMemoryIdSchema()
+  const commanderPreferenceResult = createCommanderPreferenceResultSchema(pageId)
   async function request(operation, payload, query) {
     const current = JSON.parse(await readFile(grantPath, 'utf8'))
     if (current.projectId !== projectId || current.url !== url || current.actorId !== actorId) {

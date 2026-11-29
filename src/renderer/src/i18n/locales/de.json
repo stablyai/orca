@@ -91,6 +91,8 @@
       "edited": "Bearbeitet",
       "empty": "Diese Ansicht enthält keine Speicherseiten.",
       "exportGrant": "Zugriffsdatei exportieren",
+      "grantDialogFilter": "Zugriffsdatei für Commander-Agenten",
+      "grantDialogTitle": "Speicherzugriff für {{agentId}} ({{type}}) im Projekt {{projectId}} speichern",
       "global": "Kontoweit",
       "grantFailed": "Agentenzugriff konnte nicht exportiert werden.",
       "grantSaved": "Zugriffsdatei für den Agenten gespeichert.",

@@ -282,7 +282,7 @@ export function CommanderOverview({ data, handlers, hostScoped, active }: Comman
         <Text style={styles.empty}>
           {data.sortedHosts.length === 0
             ? t('commander.pair', 'Pair a desktop on the Feed tab to see its projects.')
-            : search || attention
+            : query || attention
               ? t('commander.noMatch', 'No projects match this filter.')
               : t('commander.noProjects', 'No projects reported yet.')}
         </Text>

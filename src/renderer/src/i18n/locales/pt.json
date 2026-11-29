@@ -91,6 +91,8 @@
       "edited": "Editada",
       "empty": "Esta visualização não contém páginas de memória.",
       "exportGrant": "Exportar arquivo de acesso",
+      "grantDialogFilter": "Arquivo de acesso para agentes do Commander",
+      "grantDialogTitle": "Salvar a permissão de acesso à memória de {{agentId}} ({{type}}) no projeto {{projectId}}",
       "global": "Toda a conta",
       "grantFailed": "Não foi possível exportar o acesso do agente.",
       "grantSaved": "Arquivo de acesso do agente salvo.",

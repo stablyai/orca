@@ -36,6 +36,9 @@ export function MobileDecisionInbox({ data, handlers, active }: CommanderOvervie
     [projects]
   )
   const selected = groups.find((group) => group.id === selectedId)
+  if (selectedId !== null && !selected) {
+    setSelectedId(null)
+  }
   useCommanderDetailBack(active && selected ? () => setSelectedId(null) : null)
 
   if (selected) {

@@ -24,6 +24,7 @@
     "handoffUpdateHost": "アカウントの引き継ぎを使うには、このデスクトップの Orca を更新してください。",
     "handoffs": "引き継ぎ",
     "handoffNew": "新しい引き継ぎ",
+    "handoffProjectFilter": "プロジェクト：{{project}}",
     "handoffSearch": "引き継ぎを検索",
     "handoffNoMatches": "一致する引き継ぎはありません。",
     "handoffEmpty": "目標をアカウントに保存すると、別のホストで作業を再開できます。",

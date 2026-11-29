@@ -24,6 +24,7 @@
     "handoffUpdateHost": "Hesap devirlerini kullanmak için bu bilgisayardaki Orca uygulamasını güncelleyin.",
     "handoffs": "Devirler",
     "handoffNew": "Yeni devir",
+    "handoffProjectFilter": "Proje: {{project}}",
     "handoffSearch": "Devirleri ara",
     "handoffNoMatches": "Eşleşen devir bulunamadı.",
     "handoffEmpty": "Başka bir makinede devam etmek için hedefi hesabınıza kaydedin.",

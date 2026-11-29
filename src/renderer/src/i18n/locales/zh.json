@@ -91,6 +91,8 @@
       "edited": "已编辑",
       "empty": "当前视图中没有记忆页面。",
       "exportGrant": "导出授权文件",
+      "grantDialogFilter": "Commander 智能体授权文件",
+      "grantDialogTitle": "为项目 {{projectId}} 中的 {{agentId}}（{{type}}）保存记忆库访问授权",
       "global": "整个账号",
       "grantFailed": "无法导出智能体授权文件。",
       "grantSaved": "已保存智能体授权文件。",

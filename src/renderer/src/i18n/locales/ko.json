@@ -91,6 +91,8 @@
       "edited": "편집됨",
       "empty": "이 보기에 메모리 페이지가 없습니다.",
       "exportGrant": "접근 권한 파일 내보내기",
+      "grantDialogFilter": "Commander 에이전트 접근 권한 파일",
+      "grantDialogTitle": "프로젝트 {{projectId}}에서 {{agentId}}({{type}})의 메모리 접근 권한 저장",
       "global": "계정 전체",
       "grantFailed": "에이전트 접근 권한을 내보내지 못했습니다.",
       "grantSaved": "에이전트 접근 권한 파일을 저장했습니다.",

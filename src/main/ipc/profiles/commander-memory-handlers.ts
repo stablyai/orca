@@ -15,6 +15,7 @@ import {
 } from '../../commander/commander-memory-service'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { isTrustedUIRenderer } from '../ui'
+import { translateMain } from '../../i18n/main-i18n'
 
 function requirePrimaryWindow(event: IpcMainInvokeEvent): void {
   if (
@@ -50,9 +51,25 @@ export function registerCommanderMemoryHandlers(ipc: IpcHandleRegistrar = ipcMai
       throw new Error('Commander memory access requires the main Orca window.')
     }
     const selected = await dialog.showSaveDialog(window, {
-      title: `Save ${grant.type ?? 'agent'} memory grant for ${grant.agentId} in ${grant.projectId}`,
+      title: translateMain(
+        'commander.memory.grantDialogTitle',
+        'Save memory grant for {{agentId}} ({{type}}) in {{projectId}}',
+        {
+          type:
+            grant.type === 'commander'
+              ? translateMain('commander.memory.commander', 'Commander')
+              : translateMain('commander.memory.agent', 'Agent'),
+          agentId: grant.agentId,
+          projectId: grant.projectId
+        }
+      ),
       defaultPath: 'commander-agent-grant.json',
-      filters: [{ name: 'Commander agent grant', extensions: ['json'] }]
+      filters: [
+        {
+          name: translateMain('commander.memory.grantDialogFilter', 'Commander agent grant'),
+          extensions: ['json']
+        }
+      ]
     })
     if (selected.canceled || !selected.filePath) {
       return { saved: false }

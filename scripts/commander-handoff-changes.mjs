@@ -64,38 +64,36 @@ function decodedPath(raw) {
   )
 }
 
-function inspectCheckout(failure) {
-  return new Error(
-    `${failure.message}\nRun git -c core.quotePath=true status --short from the repository root to inspect changes before retrying.`,
-    { cause: failure }
-  )
-}
-
-// A checked patch cannot add a file over a pre-existing untracked file.
-// Remember which paths were absent so recovery can name only newly created ones.
 export function handoffWriteRecovery({ cwd, index }, patch) {
   let paths, absent
   const exists = (file) => lstatSync(join(cwd, file), { throwIfNoEntry: false })
+  const indexInstruction = `Set GIT_INDEX_FILE to ${JSON.stringify(index)} for the recovery commands.`
+  const inspectCheckout = (failure) =>
+    new Error(
+      `${failure.message}\n${indexInstruction}\nRun git -c core.quotePath=true status --short from the repository root to inspect changes before retrying.`,
+      { cause: failure }
+    )
   try {
     paths = new Set(patchPaths(cwd, patch))
-    absent = [...paths].map(decodedPath).filter((file) => !exists(file))
+    // Reverse numstat recovers rename sources. A copy's source was never changed.
+    if (patch.includes('\nrename ')) {
+      const renames = patch
+        .toString('latin1')
+        .split(/(?=^diff --git )/m)
+        .filter((diff) => /^rename (?:from|to|old|new) /m.test(diff))
+        .join('')
+      for (const file of patchPaths(cwd, Buffer.from(renames, 'latin1'), '--reverse')) {
+        paths.add(file)
+      }
+    }
+    // Snapshot before --check, which can materialize even a rename source in a sparse checkout.
+    absent = new Set([...paths].map(decodedPath).filter((file) => !exists(file)))
   } catch {
     return inspectCheckout
   }
   return (failure) => {
     const message = [failure.message]
     try {
-      // Reverse numstat recovers rename sources. A copy's source was never changed.
-      if (patch.includes('\nrename ')) {
-        const renames = patch
-          .toString('latin1')
-          .split(/(?=^diff --git )/m)
-          .filter((diff) => /^rename (?:from|to|old|new) /m.test(diff))
-          .join('')
-        for (const file of patchPaths(cwd, Buffer.from(renames, 'latin1'), '--reverse')) {
-          paths.add(file)
-        }
-      }
       const changed = gitPathRows({
         cwd,
         env: { ...process.env, GIT_INDEX_FILE: index },
@@ -109,12 +107,16 @@ export function handoffWriteRecovery({ cwd, index }, patch) {
           '--'
         ]
       })
-      const tracked = changed.filter((file) => paths.has(file)).map(decodedPath)
-      const added = absent.filter(exists)
+      const tracked = changed
+        .filter((file) => paths.has(file))
+        .map(decodedPath)
+        .filter((file) => !absent.has(file))
+      const added = [...absent].filter(exists)
       if (tracked.length || added.length) {
         message.push(
           'The handoff write stopped before the index was published. Review these paths from the repository root before retrying.'
         )
+        message.push(indexInstruction)
       }
       if (tracked.length) {
         message.push(
@@ -124,7 +126,7 @@ export function handoffWriteRecovery({ cwd, index }, patch) {
       }
       if (added.length) {
         message.push(
-          'New paths (move each file aside before retrying):',
+          'New paths in the worktree (move each file aside before retrying):',
           added.map((file) => JSON.stringify(file)).join('\n')
         )
       }

@@ -1,7 +1,11 @@
 import { constants } from 'node:fs'
 import { open, readlink, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
-import { maxGraphFileBytes, readIndexGraphFiles } from './commander-code-graph-index.mjs'
+import {
+  maxGraphFileBytes,
+  readIndexGraphFiles,
+  readIndexGraphSources
+} from './commander-code-graph-index.mjs'
 
 const maxTotalBytes = 8 * 1024 * 1024
 
@@ -88,21 +92,24 @@ export async function createGraphSourceReader(root, indexed) {
     sourceMode: workingTree ? 'working-tree' : 'index',
     readBatch,
     async *sources(paths) {
-      // Batch staged sources only when every potential package manifest could still fit.
-      const manifestCount = workingTree
-        ? 0
-        : [...indexed.keys()].filter(
-            (path) => path === 'package.json' || path.endsWith('/package.json')
-          ).length
-      for (let start = 0; start < paths.length && bytesLeft > 0;) {
-        const slots = Math.floor(bytesLeft / maxGraphFileBytes) - manifestCount
-        const batchSize = workingTree ? 1 : Math.max(1, Math.min(16, slots))
-        const batch = paths.slice(start, start + batchSize)
-        start += batch.length
-        const files = await readBatch(batch)
-        for (const path of batch) {
-          yield [path, files.get(path)]
+      if (!workingTree) {
+        for await (const [path, data] of readIndexGraphSources(
+          root,
+          paths,
+          indexed,
+          () => bytesLeft
+        )) {
+          bytesLeft -= data?.length ?? 0
+          yield [path, data]
         }
+        return
+      }
+      for (const path of paths) {
+        if (bytesLeft <= 0) {
+          break
+        }
+        const files = await readBatch([path])
+        yield [path, files.get(path)]
       }
     }
   }

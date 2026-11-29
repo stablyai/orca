@@ -34,6 +34,20 @@ async function fixture(t) {
   return { cwd, root, git }
 }
 
+// Probe the host independently so an accidental index fallback cannot hide a regression.
+async function canInspectOpenedFile(path) {
+  if (process.platform !== 'linux') {
+    return false
+  }
+  const handle = await fsPromises.open(path, 'r')
+  try {
+    const target = await fsPromises.readlink(`/proc/self/fd/${handle.fd}`).catch(() => null)
+    return target === (await fsPromises.realpath(path))
+  } finally {
+    await handle.close()
+  }
+}
+
 test('a scoped graph locates live imports in tracked files and resolves paths outside the requested folder', async (t) => {
   const { cwd, git } = await fixture(t)
   await writeFile(
@@ -52,15 +66,15 @@ test('a scoped graph locates live imports in tracked files and resolves paths ou
   await git('add', 'src/main.mts')
   await appendFile(join(cwd, 'src', 'main.mts'), "import './types'\n")
   await writeFile(join(cwd, 'src', 'not-tracked.ts'), 'export {}\n')
+  const liveFiles = await canInspectOpenedFile(cwd)
   const graph = await collectCommanderCodeGraph({ cwd: join(cwd, 'src'), scope: 'src/main.mts' })
+  assert.equal(graph.sourceMode, liveFiles ? 'working-tree' : 'index')
   assert.match(graph.commit, /^[a-f\d]{40,64}$/)
   assert.deepEqual(graph.edges, [
     { from: 'src/main.mts', to: 'src/types.ts', line: 2 },
     { from: 'src/main.mts', to: 'src/inner/index.ts', line: 3 },
     { from: 'src/main.mts', to: 'src/library/entry.js', line: 7 },
-    ...(graph.sourceMode === 'working-tree'
-      ? [{ from: 'src/main.mts', to: 'src/types.ts', line: 8 }]
-      : [])
+    ...(liveFiles ? [{ from: 'src/main.mts', to: 'src/types.ts', line: 8 }] : [])
   ])
   assert.deepEqual(graph.nodes, [
     'src/main.mts',
@@ -160,8 +174,10 @@ test(
     await rm(join(cwd, 'src', 'main.mts'))
     await writeFile(join(root, 'outside'), "import './types'\n")
     await symlink(join(root, 'outside'), join(cwd, 'src', 'main.mts'))
+    const liveFiles = await canInspectOpenedFile(cwd)
     const result = await collectCommanderCodeGraph({ cwd, scope: 'src/main.mts' })
-    if (result.sourceMode === 'working-tree') {
+    assert.equal(result.sourceMode, liveFiles ? 'working-tree' : 'index')
+    if (liveFiles) {
       assert.equal(result.coverage.skipped, 1)
       assert.deepEqual(result.nodes, [])
     } else {
