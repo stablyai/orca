@@ -51,7 +51,9 @@ describe('a reattach during a legacy daemon retirement decision', () => {
         deciding = true
         return decision.promise
       }),
-      probePtyLiveness: vi.fn((): Promise<boolean> => (deciding ? closing() : Promise.resolve(false))),
+      probePtyLiveness: vi.fn((): Promise<boolean> =>
+        deciding ? closing() : Promise.resolve(false)
+      ),
       listProcesses: vi.fn((): Promise<never[]> => (deciding ? closing() : Promise.resolve([])))
     })
     const router = new DaemonPtyRouter({ current, legacy: [legacy] })
