@@ -16,6 +16,8 @@ export type OrcaHookTrustPrompt = {
   previouslyApproved: boolean
   /** Same-id repos on several hosts: approvals stay per version and Always trust can't cover them. */
   versionOnly: boolean
+  /** A folder owner's archive runs in this folder, which every workspace in the project shares. */
+  sharedFolder?: string
   /** The workspace exists but its create skipped this branch's setup, which differs from what was approved. */
   review?: 'created-branch'
 }
@@ -172,10 +174,17 @@ function hookTrustCopy(
             'Run archive script from {{repoName}}?',
             repoName
           ),
-      description: t(
-        'components.setupHookTrustDrawer.archiveDescription',
-        "This repository's orca.yaml runs before the workspace is deleted. Only run it if you trust this repository."
-      ),
+      description:
+        prompt.sharedFolder !== undefined
+          ? t(
+              'components.setupHookTrustDrawer.archiveSharedFolderDescription',
+              "Every workspace in this project shares the folder {{folder}}. This project's orca.yaml archive script runs there before the workspace is deleted. Only run it if you trust this project.",
+              { folder: prompt.sharedFolder }
+            )
+          : t(
+              'components.setupHookTrustDrawer.archiveDescription',
+              "This repository's orca.yaml runs before the workspace is deleted. Only run it if you trust this repository."
+            ),
       scriptLabel: changed
         ? t('components.setupHookTrustDrawer.newArchiveScriptLabel', 'New archive script')
         : t('components.setupHookTrustDrawer.archiveScriptLabel', 'Archive script')

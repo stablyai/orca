@@ -22,7 +22,7 @@ export function usesVersionedHookTrust(
   return context === 'vm' || isOrcaHookRepoIdOnSeveralHosts(state.repos, repoId)
 }
 
-/** A folder's archive runs in the folder every workspace shares, so it needs its own approval. */
+/** The folder every workspace shares, where a folder owner's archive runs. */
 function sharedArchiveFolder(
   state: AppState,
   repoId: string,
@@ -43,10 +43,11 @@ export function isDesktopHookRepoTrusted(
   scriptKind?: OrcaHookTrustKind,
   hostId?: ExecutionHostId
 ): boolean {
-  // Why: approving another hook kind must not carry over to a script run in the shared folder.
-  return context === 'vm' || sharedArchiveFolder(state, repoId, scriptKind, hostId) !== null
+  return context === 'vm'
     ? canUseRepoWideTrust(state.trustedOrcaHooks, state.repos, repoId)
-    : isOrcaHookRepoTrusted(state.trustedOrcaHooks, state.repos, repoId)
+    : isOrcaHookRepoTrusted(state.trustedOrcaHooks, state.repos, repoId, {
+        sharedFolderArchive: sharedArchiveFolder(state, repoId, scriptKind, hostId) !== null
+      })
 }
 
 const NEVER_CANCEL_TRUST_CHECK = (): boolean => false

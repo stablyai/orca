@@ -1782,6 +1782,7 @@
       "runArchiveTitle": "Executar o script de arquivamento de {{repoName}}?",
       "archiveScriptChangedTitle": "O script de arquivamento de {{repoName}} foi alterado",
       "archiveDescription": "O orca.yaml deste repositório é executado antes que o espaço de trabalho seja excluído. Execute-o apenas se você confiar neste repositório.",
+      "archiveSharedFolderDescription": "Todos os espaços de trabalho deste projeto compartilham a pasta {{folder}}. O script de arquivamento do orca.yaml deste projeto é executado nela antes que o espaço de trabalho seja excluído. Execute-o apenas se você confiar neste projeto.",
       "archiveScriptLabel": "Script de arquivamento",
       "newArchiveScriptLabel": "Novo script de arquivamento",
       "runOnce": "Executar uma vez",

@@ -54,9 +54,13 @@ export async function decideArchiveHookRun(
       return { kind: 'skip' }
     }
     const trust = ui.value?.trustedOrcaHooks ?? {}
+    // A group's workspaces always share its folder, even on hosts too old to say so.
+    const sharedFolder = archiveTrust.sharedFolder ?? (groupId ? args.item.path : undefined)
     if (
       archiveTrust.contentHash === args.approvedArchiveHash ||
-      isOrcaHookTrusted(trust, args.repos, trustRepoId, 'archive', archiveTrust.contentHash)
+      isOrcaHookTrusted(trust, args.repos, trustRepoId, 'archive', archiveTrust.contentHash, {
+        sharedFolderArchive: sharedFolder !== undefined
+      })
     ) {
       return { kind: 'run' }
     }
@@ -71,7 +75,8 @@ export async function decideArchiveHookRun(
         scriptContent: archiveTrust.scriptContent,
         contentHash: archiveTrust.contentHash,
         previouslyApproved: wasOrcaHookPreviouslyApproved(trust, trustRepoId, 'archive'),
-        versionOnly: usesVersionedOrcaHookTrust(args.repos, trustRepoId)
+        versionOnly: usesVersionedOrcaHookTrust(args.repos, trustRepoId),
+        ...(sharedFolder !== undefined ? { sharedFolder } : {})
       }
     }
   } catch {
