@@ -52,8 +52,11 @@ export const EDGE_DISPLACED_CHECK_WINDOW_MS = 5 * 60_000
 // The check reads relay_edge_host_regions by relay_host_id, which has no index of its own, under the
 // row lock: at most this many per second per director (a reconnect storm re-asks within the
 // window), so it can never become a burst on the pool. An ask over the budget is answered as today
-// and is checked at a later re-ask; a stuck desktop re-asks within seconds.
-export const EDGE_DISPLACED_CHECKS_PER_SECOND = 10
+// and is checked at a later re-ask; a stuck desktop re-asks within seconds. 10 per director held the
+// scans near the full budget (about 10 sticky asks per second per director) and cost about 9 points
+// of Cloud SQL CPU; reclaims had fallen to a few per minute, so 2 still clears a stuck host in
+// seconds. Raise it only with an index on relay_host_id built out of band first.
+export const EDGE_DISPLACED_CHECKS_PER_SECOND = 2
 // Another account that asked this recently: the machine has only just switched (relayHostId derives
 // from the install's keypair and the desktop holds a single-instance lock, so two accounts are not
 // live on one host id at once). Waiting this long avoids reclaiming in the instant of a switch, and
