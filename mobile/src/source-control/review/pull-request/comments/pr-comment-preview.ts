@@ -47,6 +47,13 @@ function blockText(node: Nodes): string {
   return parts.join(' ')
 }
 
+const SUGGESTION_FENCE = /^\s*(?:```|~~~)\s*suggestion\b/m
+
+/** GitHub's suggested-change block, looked for in the comment's head as the preview is. */
+export function prCommentIsSuggestion(body: string): boolean {
+  return SUGGESTION_FENCE.test(body.slice(0, PREVIEW_SOURCE_CHARS))
+}
+
 /** A comment's words as one run of prose for a clamped row: no markup, code or folded sections.
  *  `severityShown`: the row draws the bot's severity, so its opening severity line is left out. */
 export function prCommentPreview(body: string, severityShown = false): string {
