@@ -39,8 +39,12 @@ export class ExternalAutomationManagerCache {
   private readonly entries = new Map<string, ExternalAutomationManagerCacheEntry>()
   /** Bumped per invalidation so reads that began earlier cannot repopulate the owner. */
   private readonly ownerGenerations = new Map<string, number>()
-  /** Bumped per explicit refresh so a probe begun before it can neither answer later reads nor repopulate the entry. */
+  /**
+   * Bumped per explicit refresh so a probe begun before it can neither answer later reads nor repopulate the entry.
+   * Dropped once no probe for the key is in flight: nothing older is left to compare against it.
+   */
   private readonly refreshEpochs = new Map<string, number>()
+  private readonly probesInFlight = new Map<string, number>()
   private readonly ttlMs: number
   private readonly now: () => number
 
@@ -102,19 +106,42 @@ export class ExternalAutomationManagerCache {
     }
     const generation = this.ownerGeneration(key.ownerKey)
     const epoch = this.refreshEpoch(cacheKey)
+    this.probesInFlight.set(cacheKey, (this.probesInFlight.get(cacheKey) ?? 0) + 1)
     let entry: ExternalAutomationManagerCacheEntry
     try {
-      entry = { manager: await load(generation, epoch), error: null, updatedAt: this.now() }
-    } catch (error) {
-      if (isExternalAutomationProbeCancelled(error)) {
-        throw error
+      try {
+        entry = { manager: await load(generation, epoch), error: null, updatedAt: this.now() }
+      } catch (error) {
+        if (isExternalAutomationProbeCancelled(error)) {
+          throw error
+        }
+        entry = {
+          manager: null,
+          error: describeExternalManagerFailure(error),
+          updatedAt: this.now()
+        }
       }
-      entry = { manager: null, error: describeExternalManagerFailure(error), updatedAt: this.now() }
+      return generation === this.ownerGeneration(key.ownerKey) &&
+        epoch === this.refreshEpoch(cacheKey)
+        ? this.store(key, entry)
+        : entry
+    } finally {
+      this.releaseProbe(cacheKey)
     }
-    return generation === this.ownerGeneration(key.ownerKey) &&
-      epoch === this.refreshEpoch(cacheKey)
-      ? this.store(key, entry)
-      : entry
+  }
+
+  get trackedRefreshEpochs(): number {
+    return this.refreshEpochs.size
+  }
+
+  private releaseProbe(cacheKey: string): void {
+    const remaining = (this.probesInFlight.get(cacheKey) ?? 1) - 1
+    if (remaining > 0) {
+      this.probesInFlight.set(cacheKey, remaining)
+      return
+    }
+    this.probesInFlight.delete(cacheKey)
+    this.refreshEpochs.delete(cacheKey)
   }
 
   private store(

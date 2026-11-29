@@ -98,4 +98,27 @@ describe('scoped external automations', () => {
 
     expect((await automations.listManager(request)).manager?.label).toBe('second refresh')
   })
+
+  it('keeps a refresh epoch only while a probe for that host can still finish', async () => {
+    let releaseProbe!: (value: ExternalAutomationManager) => void
+    vi.mocked(listLocalManager)
+      .mockImplementationOnce(() => new Promise((resolve) => (releaseProbe = resolve)))
+      .mockResolvedValue(manager('after retry'))
+    const cache = new ExternalAutomationManagerCache()
+    const automations = createScopedExternalAutomations({
+      registry: { getSshTargets: () => [] },
+      scheduler: new ExternalAutomationProbeScheduler(),
+      cache
+    })
+
+    const olderRead = automations.listManager(request)
+    const retry = automations.listManager({ ...request, refresh: true })
+    expect((await retry).manager?.label).toBe('after retry')
+    // The older probe is still out, so its stale answer must stay fenced off.
+    expect(cache.trackedRefreshEpochs).toBe(1)
+    releaseProbe(manager('before retry'))
+    await olderRead
+    expect(cache.trackedRefreshEpochs).toBe(0)
+    expect((await automations.listManager(request)).manager?.label).toBe('after retry')
+  })
 })

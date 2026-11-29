@@ -109,21 +109,20 @@ function Page({
     if (!dynamic) {
       return
     }
-    const fixtureWindow = window as Window & {
-      __fixtureClearUnchecked?: () => void
-      __fixtureMakeUnremovable?: () => void
-    }
-    fixtureWindow.__fixtureClearUnchecked = () => setSummary(null)
     // The host stays unchecked but can no longer be removed here (e.g. a managed server now serves it).
-    fixtureWindow.__fixtureMakeUnremovable = () =>
+    const makeUnremovable = (): void =>
       setSummary((current) =>
         current
           ? { ...current, hosts: current.hosts.map((host) => ({ ...host, removal: null })) }
           : current
       )
+    Object.assign(window, {
+      __fixtureClearUnchecked: () => setSummary(null),
+      __fixtureMakeUnremovable: makeUnremovable
+    })
     return () => {
-      delete fixtureWindow.__fixtureClearUnchecked
-      delete fixtureWindow.__fixtureMakeUnremovable
+      Reflect.deleteProperty(window, '__fixtureClearUnchecked')
+      Reflect.deleteProperty(window, '__fixtureMakeUnremovable')
     }
   }, [dynamic])
   return (

@@ -8,6 +8,7 @@ import { useScopedExternalAutomations } from './use-scoped-external-automations'
 
 const owner: AutomationOwnerRef = { authority: { kind: 'desktop' }, selector: { kind: 'self' } }
 const entries = [
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a partial catalog entry; the hook reads only owner, kind and label to build scopes.
   {
     owner,
     stableRef: { authority: { kind: 'desktop' }, selector: { kind: 'self' } },

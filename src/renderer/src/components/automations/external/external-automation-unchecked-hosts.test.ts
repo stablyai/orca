@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { Translate } from '@/i18n/use-translate'
 import type { AutomationOwnerRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import {
@@ -28,9 +29,14 @@ const failure = (owner: AutomationOwnerRef, message: string) => ({
   scope: { owner, provider: 'openclaw' as const },
   message
 })
-const entry = (owner: AutomationOwnerRef, label: string, extra: object = {}) =>
+const entry = (
+  owner: AutomationOwnerRef,
+  label: string,
+  extra: Partial<AutomationHostCatalogEntry> = {}
+): AutomationHostCatalogEntry =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a partial catalog entry; these helpers read only owner, label, catalogState and servedBy.
   ({ owner, label, catalogState: 'authoritative', ...extra }) as AutomationHostCatalogEntry
-const t = ((_key: string, fallback: string) => fallback) as never
+const t: Translate = (_key, fallback) => fallback
 
 describe('externalAutomationUncheckedHosts', () => {
   it('offers removal only for a current host this desktop can remove', () => {
@@ -84,7 +90,7 @@ describe('externalAutomationUncheckedHosts', () => {
 
 describe('currentRemovableUncheckedHost', () => {
   const devbox = sshOwner('devbox-id')
-  const summaryFor = (owner: AutomationOwnerRef, extra: object = {}) =>
+  const summaryFor = (owner: AutomationOwnerRef, extra: Partial<AutomationHostCatalogEntry> = {}) =>
     externalAutomationUncheckedSummary([failure(owner, 'x')], [entry(owner, 'devbox', extra)], t)
   const selectedKey = summaryFor(devbox)!.hosts[0].key
 
