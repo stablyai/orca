@@ -79,6 +79,7 @@ export function useWorkerDockMorph({
     // short of its end eased through the rest a second time. A fold whose width never transitions
     // (an unchanged width, a hidden window drawing no frames) still ends at FOLD_MS.
     let moving = false
+    let capped = false
     let timer: ReturnType<typeof setTimeout> | undefined
     const wait = (ms: number, done: () => void) => {
       clearTimeout(timer)
@@ -86,8 +87,19 @@ export function useWorkerDockMorph({
     }
     const ownWidth = (event: TransitionEvent) =>
       event.target === element && event.propertyName === 'width'
+    const cap = () => {
+      capped = true
+      wait(FOLD_MS * 2, settle)
+    }
     const run = (event: TransitionEvent) => {
-      moving ||= ownWidth(event)
+      if (!ownWidth(event)) {
+        return
+      }
+      moving = true
+      // Re-aimed after the first deadline: the cap counts from this transition's start.
+      if (capped) {
+        cap()
+      }
     }
     const stop = (event: TransitionEvent) => {
       if (ownWidth(event)) {
@@ -104,7 +116,7 @@ export function useWorkerDockMorph({
     // Reduced motion folds and opens at once, so nothing waits on a motion that does not run.
     wait(reduced ? 0 : phase === 'entering' ? ENTER_MS : FOLD_MS, () =>
       // Still moving: its end settles it; the cap covers a window hidden mid-fold.
-      moving ? wait(FOLD_MS * 2, settle) : settle()
+      moving ? cap() : settle()
     )
     return () => {
       clearTimeout(timer)
