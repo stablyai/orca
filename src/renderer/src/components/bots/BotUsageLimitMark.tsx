@@ -45,8 +45,14 @@ export function usageLimitStopTip(
  *  continue it). */
 export type UsageLimitStopBadgeTip = { title: string; detail: string }
 
-export function usageLimitStopBadgeTip(t: Translate, stop: UsageLimitStop): UsageLimitStopBadgeTip {
-  const time = formatUsageLimitResetClock(stop.at)
+export function usageLimitStopBadgeTip(
+  t: Translate,
+  stop: UsageLimitStop,
+  now: number,
+  locale: string
+): UsageLimitStopBadgeTip {
+  // The app's language, not the OS's, so the date reads like the words around it.
+  const time = formatUsageLimitResetClock(stop.at, now, locale)
   return {
     title: t('bots.usageLimit.reachedTitle', 'Usage limit reached'),
     detail: stop.auto

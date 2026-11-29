@@ -1,7 +1,7 @@
 import React, { useEffect, useId } from 'react'
 import { ChevronDown, Server } from 'lucide-react'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotHome, updateBot } from '@/lib/bot-catalog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
@@ -58,6 +58,7 @@ export function BotRow({
   onBeginRenameConsumed
 }: BotRowProps): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const details = useBotRowDetails(bot, home)
   const { workspaceId, status, hostLabel, offline, description, line, limit, now } = details
   const isUnread = home.isUnread && !offline
@@ -85,7 +86,7 @@ export function BotRow({
       hostId={bot.hostId}
       status={offline ? null : status}
       // The badge alone says it: its tip names the limit and when it resumes.
-      stopTip={!offline && limit ? usageLimitStopBadgeTip(t, limit.stop) : null}
+      stopTip={!offline && limit ? usageLimitStopBadgeTip(t, limit.stop, now, intlLocale) : null}
       isUnread={isUnread}
       isActive={isActive}
       expanded={fold ? !fold.folded : undefined}

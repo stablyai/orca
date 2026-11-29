@@ -1,3 +1,4 @@
+import { setRendererUiLanguage } from '@/i18n/i18n'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { stubUsageLimitFeed } from '../../component-fixtures/fixture-usage-limit-feed'
@@ -116,7 +117,7 @@ export const usageLimitRows = defineFixture({
   )
 })
 
-function tipFixture(topPad: string) {
+function tipFixture(topPad: string, language?: 'de') {
   return defineFixture({
     width: 220,
     store: usageLimitRows.store,
@@ -155,6 +156,10 @@ function tipFixture(topPad: string) {
     ),
     // Reached by keyboard, as Tab does: the tip opens on focus.
     interact: async (frame) => {
+      if (language) {
+        await setRendererUiLanguage(language)
+        await new Promise((resolve) => setTimeout(resolve, 300))
+      }
       const badge = frame.querySelector<HTMLElement>('[role="img"][tabindex="0"]')
       if (!badge) {
         throw new Error('Usage-limit badge missing')
@@ -171,3 +176,6 @@ export const usageLimitTipNarrow = tipFixture('pt-24')
 
 /** At the window's top edge, as in a short window: the tip flips below the badge. */
 export const usageLimitTipTopEdge = tipFixture('pt-0')
+
+/** German UI: the tip's date follows the app's language, and the longer words wrap. */
+export const usageLimitTipGerman = tipFixture('pt-24', 'de')
