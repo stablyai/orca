@@ -126,7 +126,16 @@ it.skipIf(process.platform === 'win32')(
     const [script, ready] = ['member.cjs', 'ready'].map((name) => join(directory, name))
     writeFileSync(script, GROUP_MEMBER_LEAVING_ON_RELEASE)
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const kill = vi.spyOn(process, 'kill')
+    const forward = process.kill.bind(process)
+    let fixtureGroup: number | undefined
+    // SIGTERM and group checks reach the OS; a SIGKILL to the fixture's group is only recorded, since
+    // by then its id may name another group.
+    const kill = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+      if (signal === 'SIGTERM' && pid < 0) {
+        fixtureGroup ??= pid
+      }
+      return signal === 'SIGKILL' && pid === fixtureGroup ? true : forward(pid, signal)
+    })
     try {
       const result = runAutomationPrecheck({
         precheck: {
