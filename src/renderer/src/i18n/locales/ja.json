@@ -51,6 +51,7 @@
       },
       "permissionsAgentsLink": "設定 → Agent",
       "permissionsTitle": "新しいチャットの権限",
+      "permissionsAgentList": "新しいチャットの権限（Agent 別）",
       "permissionsDescription": "新しいチャットにのみ適用されます。ターミナルで開くAgentには、設定 → Agent → Agentの権限が適用されます。",
       "description": "チャットの外観と動作を選びます。",
       "names": {

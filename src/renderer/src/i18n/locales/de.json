@@ -784,6 +784,7 @@
     "chat": {
       "permissionsAgentsLink": "Einstellungen → Agenten",
       "permissionsTitle": "Berechtigungen für neue Chats",
+      "permissionsAgentList": "Berechtigungen für neue Chats, nach Agent",
       "permissionsDescription": "Nur für neue Chats. Agentenspezifische Standardwerte befinden sich unter Einstellungen → Agenten.",
       "description": "Aussehen und Verhalten von Chats auswählen.",
       "names": {

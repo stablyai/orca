@@ -238,18 +238,30 @@ function CappedSettingsRows({
     // Why: the scroller bleeds to the card edges so the bar sits in the card's right inset. The
     // container gives 100cqi = the scroller's full width while 100% = its width minus a classic
     // scrollbar, so the end padding shrinks by exactly the bar and rows keep the card's columns.
-    <div data-settings-scroll-rows="" className={cn(SETTINGS_GROUP_BLEED_CLASS, '@container')}>
+    <div
+      data-settings-scroll-rows=""
+      className={cn(SETTINGS_GROUP_BLEED_CLASS, 'relative @container')}
+    >
       <div
         ref={scrollerRef}
+        data-settings-scroller=""
         {...(scrollerFocusable ? { tabIndex: 0, role: 'group', 'aria-label': label } : {})}
         // Why: scroll-py-3 keeps a Tab-focused control and its ring clear of the scroller edge; the
-        // persistent thumb shows rows sit below the cap; the ring is inset so the card cannot clip it.
-        className="scrollbar-sleek scrollbar-sleek-persistent scroll-py-3 overflow-y-auto overscroll-contain outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/50"
+        // persistent thumb shows rows sit below the cap.
+        className="peer scrollbar-sleek scrollbar-sleek-persistent scroll-py-3 overflow-y-auto overscroll-contain outline-none"
       >
         <div ref={rowsRef} className="ps-5 pe-[max(0px,calc(1.25rem_-_100cqi_+_100%))]">
           {children}
         </div>
       </div>
+      {scrollerFocusable ? (
+        // Why: the scroller's own ring would run to the card edges and scroll with nothing; this
+        // one stays put just outside the row column, drawn inset so the card cannot clip it.
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-y-0 left-4 right-4 rounded-md peer-focus-visible:ring-[3px] peer-focus-visible:ring-inset peer-focus-visible:ring-ring/50"
+        />
+      ) : null}
     </div>
   )
 }
