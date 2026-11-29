@@ -15,7 +15,7 @@ import type {
 } from '../../../../../shared/bots/bot-items'
 import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
 import { BOT_ITEM_LIMITS } from '../../../../../shared/bots/bot-items'
-import { PromiseSettlementWaiters } from '../../../../../shared/concurrency/promise-settlement-waiters'
+import { sharedPromiseSettlementWaiters } from '../../../../../shared/concurrency/promise-settlement-waiters'
 import {
   loadBotItemsList,
   type BotItemsListCall
@@ -240,7 +240,10 @@ export type BotItemShow = {
 }
 
 // A remote call's 15 s limit starts only once it leaves the queue; a read stuck before must still end in Retry.
-const ITEM_READ_DEADLINE_MS = 30_000
+export const ITEM_READ_DEADLINE_MS = 30_000
+
+// Reads past their deadline but still out: the same read waits on one instead of taking another queue slot.
+const stuckItemReads = new Map<string, Promise<BotItemShow>>()
 
 /** Events after `after`, or with `newest` the newest page (before `before`). */
 export function showBotItem(
@@ -248,10 +251,25 @@ export function showBotItem(
   uid: string,
   page: { after: string } | { newest: true; before?: string }
 ): Promise<BotItemShow> {
-  const read = callBotRpc<BotItemShow>(bot, 'bots.items.owner.show', { item: uid, ...page })
-  return new PromiseSettlementWaiters(read).wait({
+  const key = `${botRefKey(bot)}\u0000${uid}\u0000${JSON.stringify(page)}`
+  const read =
+    stuckItemReads.get(key) ??
+    callBotRpc<BotItemShow>(bot, 'bots.items.owner.show', { item: uid, ...page })
+  return sharedPromiseSettlementWaiters(read).wait({
     timeoutMs: ITEM_READ_DEADLINE_MS,
-    createTimeoutError: () => new Error('bot_item_read_timeout')
+    createTimeoutError: () => new Error('bot_item_read_timeout'),
+    onAbandon: () => {
+      if (stuckItemReads.has(key)) {
+        return
+      }
+      stuckItemReads.set(key, read)
+      const forget = (): void => {
+        if (stuckItemReads.get(key) === read) {
+          stuckItemReads.delete(key)
+        }
+      }
+      void read.then(forget, forget)
+    }
   })
 }
 
