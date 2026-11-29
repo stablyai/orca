@@ -54,7 +54,7 @@ export class MainOwnedSessionRows {
         continue
       }
       this.rowsFrom.set(worktreeId, { inputs, held: previous })
-      const projected = this.index.lastSessionTabsOf(worktreeId, report?.view)
+      const projected = this.index.lastSessionTabsOf(worktreeId, report?.view, previous)
       if (!projected || (!previous && projected.tabs.length === 0)) {
         continue
       }
