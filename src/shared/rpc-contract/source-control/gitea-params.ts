@@ -116,3 +116,7 @@ export const GiteaAddPullRequestReviewComment = lazyZodSchema(() =>
 function clampLimit(value: number | undefined): number {
   return Math.min(Math.max(1, value ?? 30), 100)
 }
+
+export const GiteaReferenceUrlParams = lazyZodSchema(() =>
+  z.object({ url: requiredString('Missing reference URL') })
+)
