@@ -129,15 +129,15 @@ export async function convertToIncrementalAtQuit(
 ): Promise<IncrementalConversion> {
   const started = performance.now()
   const result = await runConversionChild(filename, closeRuntime)
-  // Nothing was paid for a child that never started its VACUUM, so that try is handed back.
-  if (result === 'not-started' || result === 'busy') {
+  // Only a child that never started cost quit nothing, so only it hands its try back; a busy file used a quit.
+  if (result === 'not-started') {
     const tries = await triesSoFar(filename)
     await (
       tries <= 1
         ? rm(markerPath(filename), { force: true })
         : writeFile(markerPath(filename), String(tries - 1), { mode: 0o600 })
     ).catch(() => {})
-    return { kind: result === 'busy' ? 'busy' : 'failed' }
+    return { kind: 'failed' }
   }
   if (result !== 'converted') {
     return { kind: result }
@@ -174,8 +174,13 @@ async function runConversionChild(
   } catch {
     return 'not-started'
   }
+  // A child that could not start at all costs nothing, so only that hands its try back.
+  let spawnFailed = false
   const exited = new Promise<number | null>((resolve) => {
-    child.once('error', () => resolve(null))
+    child.once('error', () => {
+      spawnFailed = child.pid === undefined
+      resolve(null)
+    })
     child.once('close', (code) => resolve(code))
   })
   const budget = setTimeout(() => child.kill('SIGKILL'), CONVERSION_BUDGET_MS)
@@ -190,13 +195,14 @@ async function runConversionChild(
       void exited.then(() => resolve(false))
     })
     if (!ready) {
-      return 'not-started'
+      // A child that stalled before 'ready' held quit for the budget: that try counts.
+      return spawnFailed ? 'not-started' : 'stopped'
     }
     const alive = (): boolean => child.exitCode === null && child.signalCode === null
     await closeRuntime(alive)
     if (!alive()) {
-      // The budget ran out while the runtime closed: no VACUUM ran.
-      return 'not-started'
+      // The budget ran out while the runtime closed; quit waited for it, so the try counts.
+      return 'stopped'
     }
     child.stdin?.on('error', () => child.kill('SIGKILL'))
     child.stdin?.write('go\n')
