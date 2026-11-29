@@ -272,6 +272,70 @@ describe('bot memory save watch', () => {
   })
 })
 
+/** Holds `run`'s first call until `release`; later calls go straight through. */
+function holdFirst<A extends unknown[], R>(run: (...args: A) => Promise<R>) {
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  let first = true
+  const fn = async (...args: A): Promise<R> => {
+    if (first) {
+      first = false
+      await held
+    }
+    return run(...args)
+  }
+  return { fn, release: () => release() }
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+describe('an older decision suspended in a wait while a newer turn ends', () => {
+  type Held = 'context read' | 'ledger read' | 'idle read'
+  /** Two busy, due turn ends in a row, the first held in `held` until the second has ended. */
+  async function overlapping(held: Held) {
+    const { waiting: checks, later } = looks()
+    let idle = false
+    const context = holdFirst(async () => report(170_000))
+    const ledger = createBotMemorySaveLedger(memoryFile())
+    const read = holdFirst(ledger.read)
+    const idleRead = holdFirst(async () => idle)
+    const t = setup({
+      later,
+      contextUsage: held === 'context read' ? context.fn : async () => report(170_000),
+      ledger: held === 'ledger read' ? { read: read.fn, write: ledger.write } : ledger,
+      idle: held === 'idle read' ? idleRead.fn : async () => idle
+    })
+    const first = t.watch.turnEnded('home', true)
+    await settle()
+    const second = t.watch.turnEnded('home', true)
+    ;({ 'context read': context, 'ledger read': read, 'idle read': idleRead })[held].release()
+    await Promise.all([first, second])
+    return { t, checks, setIdle: (next: boolean) => (idle = next) }
+  }
+
+  it.each<Held>(['context read', 'ledger read', 'idle read'])(
+    'arms no look for the older turn end held in its %s; the newer one keeps the only look',
+    async (held) => {
+      const { checks } = await overlapping(held)
+      expect(checks).toHaveLength(1)
+    }
+  )
+
+  it.each<Held>(['context read', 'ledger read', 'idle read'])(
+    'never loses the newer look to the older one (held in its %s): the chat saves once it is idle',
+    async (held) => {
+      const { t, checks, setIdle } = await overlapping(held)
+      setIdle(true)
+      for (let i = 0; i < 10 && checks.length > 0; i++) {
+        checks.shift()!()
+        await settle()
+      }
+      expect(t.send).toHaveBeenCalledTimes(1)
+      expect(checks).toHaveLength(0)
+    }
+  )
+})
+
 describe('which chats save memory', () => {
   const bot = { id: 'bot-1', chatSessionId: 'home' }
   const chat = (

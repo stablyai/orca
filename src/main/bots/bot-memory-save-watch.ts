@@ -85,8 +85,21 @@ export function createBotMemorySaveWatch(deps: BotMemorySaveWatchDeps): BotMemor
   // and a look never acts on a turn end a newer one has superseded. Both are dropped once the
   // chat's decision is done, so chats that never save hold nothing.
   const ends = new Map<string, { end: number; succeeded: boolean }>()
-  const looks = new Map<string, () => void>()
+  // A look's slot holds its own record: only that record's timer, or a newer turn end, removes it.
+  const looks = new Map<string, { cancel: () => void }>()
   const current = (sessionId: string, end: number) => ends.get(sessionId)?.end === end
+  const arm = (sessionId: string, end: number, recheck: number, delay: number) => {
+    looks.get(sessionId)?.cancel()
+    const look = {
+      cancel: later(() => {
+        if (looks.get(sessionId) === look) {
+          looks.delete(sessionId)
+        }
+        void enqueue(sessionId, () => decide(sessionId, end, recheck + 1))
+      }, delay)
+    }
+    looks.set(sessionId, look)
+  }
   const decide = async (sessionId: string, end: number, recheck: number): Promise<void> => {
     if (!current(sessionId, end)) {
       return
@@ -95,36 +108,32 @@ export function createBotMemorySaveWatch(deps: BotMemorySaveWatchDeps): BotMemor
     if (!botId) {
       return
     }
+    // After every wait a newer turn end may own the chat: it decides from its own reading.
     const usage = await deps.contextUsage(sessionId)
     const reading = botMemorySaveReading(usage)
-    if (!reading) {
+    if (!reading || !current(sessionId, end)) {
       return
     }
     const state = await deps.ledger.read(sessionId)
-    if (!state) {
+    if (!state || !current(sessionId, end)) {
       return
     }
     const step = botMemorySaveStep(state, reading)
     if (step.state !== state) {
       await deps.ledger.write(sessionId, step.state)
     }
-    if (!step.due || !ends.get(sessionId)?.succeeded) {
+    if (!step.due || !current(sessionId, end) || !ends.get(sessionId)?.succeeded) {
       return
     }
-    if (!(await deps.idle(sessionId))) {
+    const idle = await deps.idle(sessionId)
+    if (!current(sessionId, end)) {
+      return
+    }
+    if (!idle) {
       const delay = BOT_MEMORY_SAVE_BUSY_RECHECK_MS[recheck]
       if (delay !== undefined) {
-        looks.set(
-          sessionId,
-          later(() => {
-            looks.delete(sessionId)
-            void enqueue(sessionId, () => decide(sessionId, end, recheck + 1))
-          }, delay)
-        )
+        arm(sessionId, end, recheck, delay)
       }
-      return
-    }
-    if (!current(sessionId, end)) {
       return
     }
     // The attempt uses this window whatever happens next, and is on disk before the send, so no
@@ -156,7 +165,7 @@ export function createBotMemorySaveWatch(deps: BotMemorySaveWatchDeps): BotMemor
   return {
     turnEnded: (sessionId, ended) => {
       const end = ++endCount
-      looks.get(sessionId)?.()
+      looks.get(sessionId)?.cancel()
       looks.delete(sessionId)
       ends.set(sessionId, { end, succeeded: ended })
       return enqueue(sessionId, () => decide(sessionId, end, 0))
