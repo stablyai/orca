@@ -153,9 +153,12 @@ export async function removeHostCheckout(
             }
           }
         }
-        if (!(await inspectHostDirectoryRoot(root, targetPath, initialRoot))) {
+        const emptyRoot = await inspectHostDirectoryRoot(root, targetPath, initialRoot)
+        if (!emptyRoot) {
           return
         }
+        // A root first read with its marker already gone was never pinned.
+        assertHostRootIsRecorded(emptyRoot, initialRoot ? undefined : recordedRoot, targetPath)
         await removeHostEmptyDirectory(root)
       }
     })

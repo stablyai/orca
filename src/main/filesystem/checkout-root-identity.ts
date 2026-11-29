@@ -6,6 +6,7 @@ export type RecordedCheckoutRoot = { ino: string; birthtimeNs?: string }
 export type HostRootStats = { dev?: bigint; ino?: bigint; birthtimeNs?: bigint; ctimeNs?: bigint }
 
 // 0 means no birthtime; libuv without statx reports ctime, which changes as children are deleted.
+// Recording drops an equal pair; a recorded value is real, so checks compare the current one as read.
 function recordedBirthtimeNs(entry: HostRootStats): bigint | undefined {
   return entry.birthtimeNs && entry.birthtimeNs !== entry.ctimeNs ? entry.birthtimeNs : undefined
 }
@@ -20,10 +21,14 @@ export function toRecordedCheckoutRoot(entry: HostRootStats): RecordedCheckoutRo
 
 /** Inode numbers get reused after a delete; birthtime tells a restored copy apart when both sides have it. */
 export function isRecordedCheckoutRoot(
-  current: RecordedCheckoutRoot,
+  entry: HostRootStats,
   recorded: RecordedCheckoutRoot
 ): boolean {
-  return current.ino === recorded.ino && birthtimesAgree(current.birthtimeNs, recorded.birthtimeNs)
+  if (entry.ino === undefined) {
+    return true
+  }
+  const birthtimeNs = entry.birthtimeNs ? String(entry.birthtimeNs) : undefined
+  return String(entry.ino) === recorded.ino && birthtimesAgree(birthtimeNs, recorded.birthtimeNs)
 }
 
 /** Check when a deletion pins its root; later passes compare against that pin. */
@@ -32,8 +37,7 @@ export function assertHostRootIsRecorded(
   recorded: RecordedCheckoutRoot | undefined,
   targetPath: string
 ): void {
-  const current = recorded && toRecordedCheckoutRoot(entry)
-  if (current && !isRecordedCheckoutRoot(current, recorded)) {
+  if (recorded && !isRecordedCheckoutRoot(entry, recorded)) {
     throw differentCheckoutAtPathError(targetPath)
   }
 }

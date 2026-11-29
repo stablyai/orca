@@ -62,8 +62,7 @@ export async function readCheckoutRootState(
     }
     const identity =
       entry.dev !== undefined && entry.ino !== undefined ? `${entry.dev}:${entry.ino}` : undefined
-    const root = toRecordedCheckoutRoot(entry)
-    return { kind: 'directory', ...(identity ? { identity } : {}), ...(root ? { root } : {}) }
+    return { kind: 'directory', ...(identity ? { identity } : {}), stats: entry }
   } catch (error) {
     if (isAbsentMarkerError(error)) {
       return { kind: 'absent' }
@@ -147,7 +146,10 @@ export async function captureAcceptedCheckoutGuard(
     : await readCheckoutRootState(worktreePath, options)
   return {
     gitdir,
-    root: rootState?.kind === 'directory' ? rootState.root : undefined,
+    root:
+      rootState?.kind === 'directory' && rootState.stats
+        ? toRecordedCheckoutRoot(rootState.stats)
+        : undefined,
     markerOptions: {
       ...(gitdir !== undefined ? { expectedMarker: gitdir } : {}),
       ...(forbidAnyMarker ? { forbidAnyMarker: true } : {})

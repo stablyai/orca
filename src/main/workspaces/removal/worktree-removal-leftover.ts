@@ -78,7 +78,7 @@ async function assertRootNotReplaced(
   const root = await readCheckoutRootState(record.worktreePath, options)
   if (
     root.kind === 'other' ||
-    (root.kind === 'directory' && root.root && !isRecordedCheckoutRoot(root.root, record.root))
+    (root.kind === 'directory' && root.stats && !isRecordedCheckoutRoot(root.stats, record.root))
   ) {
     throw differentCheckoutAtPathError(record.worktreePath)
   }
@@ -248,7 +248,7 @@ export async function retryFailedRemovalUnlessRegistered(
         : leftover && assertLeftoverIsRecordedCheckout(failed, localOptions))
     } catch (error) {
       // The recorded intent no longer describes this folder; the next delete starts fresh instead of looping on the refusal.
-      if (failed.gitdir && failedWorktreeRemovals.delete(worktreeId)) {
+      if ((failed.gitdir || failed.root) && failedWorktreeRemovals.delete(worktreeId)) {
         void persistWorktreeRemovalRecords()
       }
       throw error
