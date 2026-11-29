@@ -53,7 +53,9 @@ function decidingLegacy() {
       state.deciding = true
       return decision.promise
     }),
-    pendingIdleRetirement: vi.fn(() => (state.deciding && !state.retired ? decision.promise : null)),
+    pendingIdleRetirement: vi.fn(() =>
+      state.deciding && !state.retired ? decision.promise : null
+    ),
     probePtyLiveness: vi.fn((): Promise<boolean> =>
       state.deciding ? closing() : Promise.resolve(false)
     ),
@@ -107,6 +109,7 @@ describe('an owner lookup refused by a legacy daemon deciding retirement', () =>
     before.disposeRouterOnly()
 
     const reattach = after.spawn({ sessionId: 'restored', cwd: '/tmp', cols: 80, rows: 24 })
+    await vi.waitFor(() => expect(legacy.probePtyLiveness).toHaveBeenCalledWith('restored'))
     retire()
     await expect(reattach).resolves.toMatchObject({ id: 'restored' })
     expect(current.spawn).toHaveBeenCalledTimes(1)

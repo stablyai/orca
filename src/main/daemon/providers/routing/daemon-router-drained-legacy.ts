@@ -1,6 +1,7 @@
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
+import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-runtime-state'
 import type { LegacyDaemonExitProof } from './daemon-legacy-exit-proof'
 import { findLegacySessionOwner } from './daemon-router-legacy-owner'
 import type { DaemonPtyAdapterSubscriptionFanout } from './daemon-pty-adapter-subscription-fanout'
@@ -65,12 +66,16 @@ export class DaemonDrainedLegacyRetirement {
    */
   private async awaitRetiringOwners(unverified: readonly DaemonPtyAdapter[]): Promise<boolean> {
     const closing = (): boolean => this.disposed || this.retirement.admissionClosed
-    const pending = unverified.map((adapter) =>
-      adapter.hasRetiredForIdle?.() === true
-        ? Promise.resolve()
-        : (adapter.pendingIdleRetirement?.() ?? null)
-    )
-    if (closing() || pending.some((decision) => decision === null)) {
+    const pending: Promise<DaemonIdleRetirementResult>[] = []
+    for (const adapter of unverified) {
+      const decision = adapter.pendingIdleRetirement?.()
+      if (decision) {
+        pending.push(decision)
+      } else if (adapter.hasRetiredForIdle?.() !== true) {
+        return false
+      }
+    }
+    if (closing()) {
       return false
     }
     let timer: ReturnType<typeof setTimeout> | undefined

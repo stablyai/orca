@@ -40,7 +40,9 @@ export async function findLegacySessionOwner(
   const provenExited = (adapter: DaemonPtyAdapter, endpointGone: boolean): boolean =>
     endpointGone && exitProof.hasExited(adapter)
   const unverified = verdicts
-    .filter(({ adapter, live, endpointGone }) => live === null && !provenExited(adapter, endpointGone))
+    .filter(
+      ({ adapter, live, endpointGone }) => live === null && !provenExited(adapter, endpointGone)
+    )
     .map(({ adapter }) => adapter)
   if (unverified.length > 0) {
     // Only probes were sent, so once daemons that refused them while deciding retirement have decided, probe again.
