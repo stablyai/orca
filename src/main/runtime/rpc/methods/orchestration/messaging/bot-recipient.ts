@@ -44,6 +44,7 @@ import {
   type OrcaSessionId
 } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import { isBackgroundWakeSender } from '../../../../../../shared/orchestration/mailbox/background-wake-sender'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 
 /** `chat` is the chat an address names; null when the bot is named, which reaches its Home Chat.
@@ -70,6 +71,19 @@ export function toOtherChat(receiving: ReceivingBot, senderSessionId: string | n
     return receiving.via === 'alias'
   }
   return canonicalOrcaSessionId(chat) !== canonicalOrcaSessionId(senderSessionId)
+}
+
+/** A background job's exit wake to the chat it was started from is that chat's own mail, not a request:
+ *  sent as the chat, or by a helper with no identity of its own, to the chat by its address. */
+function isOwnBackgroundWake(
+  from: string | undefined,
+  receiving: ReceivingBot,
+  callerSessionId: string | undefined
+): boolean {
+  if (!isBackgroundWakeSender(from) || receiving.via !== 'address' || receiving.newChat) {
+    return false
+  }
+  return !callerSessionId || (receiving.chat !== null && !toOtherChat(receiving, callerSessionId))
 }
 
 export function refuse(refusal: BotRequestRefusal): never {
@@ -188,19 +202,25 @@ export function workspaceOf(externalId: string): string | null {
 
 export type ActingMail = {
   sender: OrchestrationCallerIdentity
+  /** The declared sender; a background-wake name here marks a job's exit wake. */
+  from?: string
   /** Whom a paired computer's sending turn acts for, beside this sender's own. */
   carriedAskers?: readonly BotRequestAsker[]
 }
 
-/** Who the sender acts for; null for a bot's own worker mailing its own chat, which is ordinary mail. */
+/** Who the sender acts for; null for a bot's own worker, or its background job, mailing its own chat:
+ *  that is ordinary mail. */
 export async function readActingSender(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   callerSessionId: string | undefined,
-  { sender, carriedAskers }: ActingMail,
+  { sender, carriedAskers, from }: ActingMail,
   /** Null for a bot on another computer: its mail is never a bot's own chat here. */
   receiving: ReceivingBot | null
 ): Promise<ActingSender | null> {
+  if (receiving && isOwnBackgroundWake(from, receiving, callerSessionId)) {
+    return null
+  }
   const read = await readOwnActingSender(runtime, db, callerSessionId, sender, receiving)
   return read && { ...read, turn: withCarriedAskers(read.turn, carriedAskers) }
 }
