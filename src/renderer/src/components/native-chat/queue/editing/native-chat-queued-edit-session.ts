@@ -26,9 +26,13 @@ import {
   useNativeChatViewState
 } from '../../pane/ownership/native-chat-view-memory'
 import { toast } from 'sonner'
-import { queuedEditReturnedNotice } from './queued-message-edit-notices'
+import { queuedEditReturnedNotice, queuedEditTooLongReason } from './queued-message-edit-notices'
 import { subscribeToNativeChatPendingAttachments } from '../../attachments/chips/native-chat-pending-attachment-cache'
-import { subscribeToNativeChatReplyTarget } from '../../composer/reply/native-chat-reply-target'
+import {
+  readNativeChatReplyTarget,
+  subscribeToNativeChatReplyTarget
+} from '../../composer/reply/native-chat-reply-target'
+import { MAX_SKILL_REFS } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentSessionQueuedMessage } from '../../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type {
@@ -58,6 +62,8 @@ export type QueuedMessageInlineEditor = {
   acquiring: boolean
   saving: boolean
   canSave: boolean
+  /** Why Save is disabled, when shortening the edit or removing its quote would enable it. */
+  saveBlockedReason?: string
   imagesCapable: boolean
   save: () => void
   cancel: () => void
@@ -248,12 +254,14 @@ export function nativeChatQueuedEditEditor(
   save: () => void,
   cancel: () => void
 ): QueuedMessageInlineEditor | undefined {
-  const typed =
-    shown &&
-    queuedMessageWithEdit(
-      shown.body,
-      nativeChatQueuedEditInput(shown, imagesCapable, skillsCapable)
-    )
+  const input = shown && nativeChatQueuedEditInput(shown, imagesCapable, skillsCapable)
+  const typed = shown && input && queuedMessageWithEdit(shown.body, input)
+  // Too many skills is reported as too large too; only length is fixed by shortening.
+  const tooLong =
+    typed &&
+    !typed.ok &&
+    typed.reason === 'too-large' &&
+    (input?.skills?.length ?? 0) <= MAX_SKILL_REFS
   const editor: QueuedMessageInlineEditor | undefined =
     shown && typed && shown.scope === scope
       ? {
@@ -265,6 +273,13 @@ export function nativeChatQueuedEditEditor(
           acquiring: shown.acquiring,
           saving: nativeChatQueuedEditSaving(shown),
           canSave: typed.ok && !nativeChatQueuedEditHeld(shown, imagesCapable),
+          ...(tooLong
+            ? {
+                saveBlockedReason: queuedEditTooLongReason(
+                  readNativeChatReplyTarget(shown.scopeKey) !== null
+                )
+              }
+            : {}),
           save,
           cancel
         }

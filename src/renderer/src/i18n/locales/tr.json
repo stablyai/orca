@@ -22323,7 +22323,9 @@
         "commandsUnsupported": "Komutlar kuyruktaki bir mesajda kaydedilemez.",
         "imageCount": "{{count}} görsel",
         "queuedCount_one": "{{count}} kuyrukta",
-        "queuedCount_other": "{{count}} kuyrukta"
+        "queuedCount_other": "{{count}} kuyrukta",
+        "tooLongToSave": "Kaydetmek için çok uzun. Kısaltın.",
+        "tooLongToSaveQuoted": "Kaydetmek için çok uzun. Kısaltın veya alıntıyı kaldırın."
       },
       "thought": "Düşündü",
       "thoughtForDuration": "{{duration}} boyunca düşündü",

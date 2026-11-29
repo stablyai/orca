@@ -22327,7 +22327,9 @@
         "couldNotSend": "Senden fehlgeschlagen",
         "retry": "Wiederholen",
         "showLessRows": "Weniger anzeigen",
-        "moreRows": "+{{value0}} weitere"
+        "moreRows": "+{{value0}} weitere",
+        "tooLongToSave": "Zu lang zum Speichern. Den Text kürzen.",
+        "tooLongToSaveQuoted": "Zu lang zum Speichern. Den Text kürzen oder das Zitat entfernen."
       },
       "thought": "Gedanke",
       "thoughtForDuration": "{{duration}} nachgedacht",

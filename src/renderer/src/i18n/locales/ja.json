@@ -21270,7 +21270,9 @@
         "couldNotSend": "送信できませんでした",
         "retry": "再試行",
         "showLessRows": "表示を減らす",
-        "moreRows": "+{{value0}} 件"
+        "moreRows": "+{{value0}} 件",
+        "tooLongToSave": "長すぎるため保存できません。短くしてください。",
+        "tooLongToSaveQuoted": "長すぎるため保存できません。短くするか、引用を削除してください。"
       },
       "thought": "考えました",
       "thoughtForDuration": "{{duration}} 考えました",

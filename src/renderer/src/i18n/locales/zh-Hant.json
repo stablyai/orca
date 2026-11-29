@@ -22024,7 +22024,9 @@
         "couldNotSend": "無法傳送",
         "retry": "重試",
         "showLessRows": "收合",
-        "moreRows": "還有 {{value0}} 則"
+        "moreRows": "還有 {{value0}} 則",
+        "tooLongToSave": "內容太長，無法儲存。請縮短內容。",
+        "tooLongToSaveQuoted": "內容太長，無法儲存。請縮短內容或移除引用。"
       },
       "thought": "已思考",
       "thoughtForDuration": "思考了 {{duration}}",

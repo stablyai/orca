@@ -1,6 +1,6 @@
 import { NativeChatComposerDraftNotSavedIcon } from '../../drafts/NativeChatComposerDraftNotSavedIcon'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
-import { memo, useContext } from 'react'
+import { memo, useContext, useId } from 'react'
 import { ArrowUp, CornerDownRight, ListEnd, Save, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -29,7 +29,7 @@ import type { NativeChatOptionPickerRequest } from '../../session/options/contro
 import type { NativeChatSteerChordPreview } from '../../../../../../shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
 
 export type NativeChatComposerActionsProps = {
-  editSession?: { cancel: () => void }
+  editSession?: { cancel: () => void; saveBlockedReason?: string }
   attachDisabled: boolean
   dictationDisabled: boolean
   sendDisabled: boolean
@@ -102,6 +102,8 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
 }: NativeChatComposerActionsProps): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
+  const saveReasonId = useId()
+  const saveReason = editSession && sendDisabled ? editSession.saveBlockedReason : undefined
   const roomReplies = useContext(NativeChatRoomContext)?.replies
   const mode = useNativeChatPlanMode({
     surface: sessionOptionsSurface,
@@ -144,6 +146,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       type="button"
       size="sm"
       aria-label={t('components.native-chat.queuedMessages.save', 'Save')}
+      aria-describedby={saveReason ? saveReasonId : undefined}
       className="group-data-[terminal=true]/toolbar:size-8 pointer-coarse:group-data-[terminal=true]/toolbar:size-10"
       disabled={sendDisabled}
       onMouseDown={(event) => event.preventDefault()}
@@ -279,7 +282,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
         ]
       : [])
   ]
-  return (
+  const toolbar = (
     <NativeChatComposerToolbar
       left={left}
       focusComposer={focusComposer}
@@ -317,5 +320,17 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
         )
       }
     />
+  )
+  if (!saveReason) {
+    return toolbar
+  }
+  // Its own line above the toolbar, ending at Save, so narrow columns never push Cancel aside.
+  return (
+    <>
+      <p id={saveReasonId} className="w-full text-right text-xs text-muted-foreground">
+        {saveReason}
+      </p>
+      {toolbar}
+    </>
   )
 })

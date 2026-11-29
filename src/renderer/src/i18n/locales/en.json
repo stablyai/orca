@@ -22350,7 +22350,9 @@
         "couldNotSend": "Couldn't send",
         "retry": "Retry",
         "showLessRows": "Show less",
-        "moreRows": "+{{value0}} more"
+        "moreRows": "+{{value0}} more",
+        "tooLongToSave": "Too long to save. Shorten it.",
+        "tooLongToSaveQuoted": "Too long to save. Shorten it or remove the quote."
       },
       "thought": "Thought",
       "thoughtForDuration": "Thought for {{duration}}",

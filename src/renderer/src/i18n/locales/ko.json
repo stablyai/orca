@@ -21543,7 +21543,9 @@
         "couldNotSend": "보내지 못함",
         "retry": "다시 시도",
         "showLessRows": "간단히 보기",
-        "moreRows": "+{{value0}}개 더"
+        "moreRows": "+{{value0}}개 더",
+        "tooLongToSave": "너무 길어서 저장할 수 없습니다. 줄이세요.",
+        "tooLongToSaveQuoted": "너무 길어서 저장할 수 없습니다. 줄이거나 인용을 삭제하세요."
       },
       "thought": "생각함",
       "thoughtForDuration": "{{duration}} 동안 생각함",

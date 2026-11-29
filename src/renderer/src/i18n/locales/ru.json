@@ -23057,7 +23057,9 @@
         "couldNotSend": "Не удалось отправить",
         "retry": "Повторить",
         "showLessRows": "Свернуть",
-        "moreRows": "+{{value0}} ещё"
+        "moreRows": "+{{value0}} ещё",
+        "tooLongToSave": "Слишком длинно, чтобы сохранить. Сократите текст.",
+        "tooLongToSaveQuoted": "Слишком длинно, чтобы сохранить. Сократите текст или удалите цитату."
       },
       "thought": "Размышлял",
       "thoughtForDuration": "Размышлял {{duration}}",
