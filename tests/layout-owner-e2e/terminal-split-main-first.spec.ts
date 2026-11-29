@@ -129,13 +129,35 @@ test.describe('in-tab split drawn from main', () => {
       await page.evaluate(
         async ({ event, worktreeId, tabId }) => {
           const leafId = window.__paneManagers!.get(tabId)!.getActivePane()!.leafId
-          const listed = (await window.api.runtime.call({
+          const listed: unknown = await window.api.runtime.call({
             method: 'terminal.list',
             params: { worktree: `id:${worktreeId}` }
-          })) as { result?: { terminals?: { handle: string; tabId: string; leafId: string }[] } }
-          const handle = listed.result?.terminals?.find(
-            (t) => t.tabId === tabId && t.leafId === leafId
-          )?.handle
+          })
+          const result =
+            listed && typeof listed === 'object' && 'result' in listed ? listed.result : null
+          const terminals: unknown[] =
+            result &&
+            typeof result === 'object' &&
+            'terminals' in result &&
+            Array.isArray(result.terminals)
+              ? result.terminals
+              : []
+          const found = terminals.find(
+            (t) =>
+              t !== null &&
+              typeof t === 'object' &&
+              'tabId' in t &&
+              t.tabId === tabId &&
+              'leafId' in t &&
+              t.leafId === leafId
+          )
+          const handle =
+            found &&
+            typeof found === 'object' &&
+            'handle' in found &&
+            typeof found.handle === 'string'
+              ? found.handle
+              : null
           if (!handle) {
             throw new Error('no terminal for the active pane')
           }
