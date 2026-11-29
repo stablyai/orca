@@ -20,6 +20,8 @@ type ChildWork = {
    * reconnect) is a snapshot of existing work, not a start, so it only sets the baseline. */
   baselineHosts: Set<string>
   working: Set<string>
+  /** When this window started watching; only children created after it count as opened here. */
+  startedAt: number
   /** Ancestors with a reopen write in flight, so status churn does not repeat it. */
   pending: Set<string>
 }
@@ -96,11 +98,10 @@ function onLineageOrAgentChange(state: AppState, work: ChildWork, seedOnly: bool
     const identity = getWorktreeHostIdentity(child)
     const host = child.hostId ?? 'local'
     listedHosts.add(host)
-    // Agent activity is keyed by the raw id; a same-id copy on another host could be the one working.
-    const isWorking =
-      idCount.get(child.id) === 1 &&
-      state.agentStatusByPaneKey.projection.summary(child.id).hasLiveWorking
-    if (isWorking) {
+    // Activity is keyed by raw id: the edge is tracked on the raw reading, so a same-id row leaving
+    // is no start, but only a unique id may trigger, since a same-id copy could be the one working.
+    const rawWorking = state.agentStatusByPaneKey.projection.summary(child.id).hasLiveWorking
+    if (rawWorking) {
       working.add(identity)
     }
     const wasKnown = work.known.has(identity)
@@ -109,9 +110,15 @@ function onLineageOrAgentChange(state: AppState, work: ChildWork, seedOnly: bool
       continue
     }
     const createdAt = lineageCreatedAt(state, child)
-    const justOpened = !wasKnown && createdAt !== undefined && now - createdAt < NEW_CHILD_WINDOW_MS
+    // Created after this window started watching: a child found later by a staged listing is older.
+    const justOpened =
+      !wasKnown &&
+      createdAt !== undefined &&
+      createdAt >= work.startedAt &&
+      now - createdAt < NEW_CHILD_WINDOW_MS
     // Rising edges only: a parent the user moves to Done while a child works stays there.
-    const startedWorking = wasKnown && isWorking && !work.working.has(identity)
+    const startedWorking =
+      wasKnown && rawWorking && !work.working.has(identity) && idCount.get(child.id) === 1
     if (justOpened || startedWorking) {
       reopenDoneAncestors(state, identity, parentOf, work.pending)
     }
@@ -132,6 +139,7 @@ export function followDoneParentReopen(): void {
   following = true
   const work: ChildWork = {
     known: new Set(),
+    startedAt: Date.now(),
     baselineHosts: new Set(),
     working: new Set(),
     pending: new Set()
