@@ -40,8 +40,9 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
     createWorkspaceFromProjectRow
   } = model
   const label = useHostDisplay(useHostProfile(hostId)).title
-  // The create to run again once its project lists; a ref, as the effect that runs it must not set state.
-  const pending = useRef<PendingCreate | null>(null)
+  // Creates to run again once their projects list (one per add, so two adds never overwrite each other);
+  // a ref, as the effect that runs them must not set state.
+  const pending = useRef<PendingCreate[]>([])
   const [pendingSince, setPendingSince] = useState(0)
   const hosts = useProjectAdmissionHosts({
     client: desktopClient,
@@ -62,11 +63,19 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
         setProjectRepoNotInOrca((prompt) => (prompt && prompt.row?.id === tag?.id ? null : prompt))
       }
       if (tag) {
-        pending.current = { row: tag, repoId: repo.id, executionHost: host.executionHost }
+        pending.current = [
+          ...pending.current.filter((entry) => entry.row.id !== tag.id),
+          { row: tag, repoId: repo.id, executionHost: host.executionHost }
+        ]
         setPendingSince(Date.now())
       }
-      // A failed reread keeps the create waiting; the next refresh lists the project.
-      repoListReload().catch(() => undefined)
+      // A reread already in flight can answer from before the add; then read once more. A failed reread
+      // keeps the create waiting for the next refresh.
+      void repoListReload()
+        .then((listed) =>
+          listed.some((entry) => entry.id === repo.id) ? undefined : repoListReload()
+        )
+        .catch(() => undefined)
     },
     // Back from the first view shows the Not in Orca prompt again, in the same drawer.
     onExit: () => undefined
@@ -76,17 +85,18 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
 
   // The reread lists the new project and resolves its GitHub identity before the item can match it.
   useEffect(() => {
-    const waiting = pending.current
-    if (!waiting || !githubProjectRepoSlugReady) {
+    if (pending.current.length === 0 || !githubProjectRepoSlugReady) {
       return
     }
-    const listed = repos.some(
-      (repo) =>
-        repo.id === waiting.repoId &&
-        getRepoExecutionHostId(repo) === (waiting.executionHost ?? LOCAL_EXECUTION_HOST_ID)
+    const ready = pending.current.filter((waiting) =>
+      repos.some(
+        (repo) =>
+          repo.id === waiting.repoId &&
+          getRepoExecutionHostId(repo) === (waiting.executionHost ?? LOCAL_EXECUTION_HOST_ID)
+      )
     )
-    if (listed) {
-      pending.current = null
+    pending.current = pending.current.filter((waiting) => !ready.includes(waiting))
+    for (const waiting of ready) {
       void createWorkspaceFromProjectRow(waiting.row)
     }
   }, [createWorkspaceFromProjectRow, githubProjectRepoSlugReady, pendingSince, repos])
