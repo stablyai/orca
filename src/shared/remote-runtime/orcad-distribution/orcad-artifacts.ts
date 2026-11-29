@@ -7,7 +7,8 @@ export const ORCAD_BUILD_TARGET_FILENAME = '.build-target'
 export const ORCAD_WINDOWS_PROCESS_TREE_FILENAME = 'windows-process-tree.node'
 /** native/windows-security: secure-file ACLs without spawning icacls. */
 export const ORCAD_WINDOWS_SECURITY_FILENAME = 'windows-security.node'
-/** native/windows-cli-launcher: cmd.exe and .ps1 shims cannot carry every argv intact. */
+/** native/windows-cli-launcher: cmd.exe and .ps1 shims cannot carry every argv intact. The slot keeps
+ * the upstream filename because remote terminals and older clients invoke `orca`. */
 export const ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME = 'bin/orca.exe'
 /** native/provider-exec: POSIX provider CLIs launch through it; there is no fallback launcher. */
 export const ORCAD_PROVIDER_EXEC_FILENAME = 'bin/orca-provider-exec'

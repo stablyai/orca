@@ -1,6 +1,6 @@
 const { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } = require('node:fs')
 const { execFileSync } = require('node:child_process')
-const { join, resolve } = require('node:path')
+const { dirname, join, resolve } = require('node:path')
 const {
   MACOS_FOLDER_USAGE_DESCRIPTIONS,
   applyMacHelperFolderUsageDescriptions
@@ -133,8 +133,10 @@ const devChannelBuildVersion = isHourlyChannel
     : isAdhocChannel
       ? process.env.ORCA_ADHOC_BUILD_VERSION
       : undefined
-// Runtime userData, Keychain, and bundle identity all derive from this contract.
+// Runtime userData, Keychain, bundle identity and packaged launcher names all derive from this contract.
 const appId = desktopIdentity.applicationId
+const cliCommandName = desktopIdentity.runtime.cliCommandName
+const windowsCliExecutableName = `${cliCommandName}.exe`
 const featureWallResources = {
   from: 'resources/onboarding/feature-wall',
   to: 'onboarding/feature-wall'
@@ -179,6 +181,8 @@ const emojiShortcodeDatasetResource = {
 // The native dependency rebuild runs after beforePack and replaces node-pty/build.
 const journalFileLockBuildDir = 'native/journal-file-lock/.build'
 const commonExtraResources = [
+  // MIT text and upstream copyright notice travel with every installed copy.
+  { from: 'LICENSE', to: 'LICENSE' },
   {
     from: `${journalFileLockBuildDir}/\${arch}`,
     to: 'bin',
@@ -240,29 +244,29 @@ const windowsRuntimeResources = existsSync(
 // Shared with the terminal host helper so its purpose strings cannot drift from the app's.
 const macUsageDescriptions = {
   NSAppleEventsUsageDescription:
-    'Orca allows terminal-launched developer tools to automate local apps when you request it.',
+    'Kairo allows terminal-launched developer tools to automate local apps when you request it.',
   NSBluetoothAlwaysUsageDescription:
-    'Orca allows terminal-launched developer tools to access Bluetooth devices when you request it.',
+    'Kairo allows terminal-launched developer tools to access Bluetooth devices when you request it.',
   NSBluetoothPeripheralUsageDescription:
-    'Orca allows terminal-launched developer tools to access Bluetooth devices when you request it.',
+    'Kairo allows terminal-launched developer tools to access Bluetooth devices when you request it.',
   NSCalendarsUsageDescription:
-    'Orca allows terminal-launched developer tools to access your calendars when you request it.',
+    'Kairo allows terminal-launched developer tools to access your calendars when you request it.',
   NSCalendarsFullAccessUsageDescription:
-    'Orca allows terminal-launched developer tools to access your calendars when you request it.',
+    'Kairo allows terminal-launched developer tools to access your calendars when you request it.',
   NSCameraUsageDescription: "Application requests access to the device's camera.",
   NSContactsUsageDescription:
-    'Orca allows terminal-launched developer tools to access your contacts when you request it.',
+    'Kairo allows terminal-launched developer tools to access your contacts when you request it.',
   NSLocationUsageDescription:
-    'Orca allows terminal-launched developer tools to access location when you request it.',
+    'Kairo allows terminal-launched developer tools to access location when you request it.',
   NSLocalNetworkUsageDescription:
-    'Orca allows terminal-launched developer tools to discover and connect to local development servers when you request it.',
+    'Kairo allows terminal-launched developer tools to discover and connect to local development servers when you request it.',
   NSMicrophoneUsageDescription: "Application requests access to the device's microphone.",
   NSRemindersUsageDescription:
-    'Orca allows terminal-launched developer tools to access your reminders when you request it.',
+    'Kairo allows terminal-launched developer tools to access your reminders when you request it.',
   NSRemindersFullAccessUsageDescription:
-    'Orca allows terminal-launched developer tools to access your reminders when you request it.',
+    'Kairo allows terminal-launched developer tools to access your reminders when you request it.',
   NSAudioCaptureUsageDescription:
-    'Orca allows terminal-launched developer tools to capture desktop audio when you request it.',
+    'Kairo allows terminal-launched developer tools to capture desktop audio when you request it.',
   NSBonjourServices: ['_http._tcp', '_https._tcp'],
   ...MACOS_FOLDER_USAGE_DESCRIPTIONS
 }
@@ -273,7 +277,7 @@ const ORCA_MAC_TEAM_ID = '6CX3WHS9HZ'
 module.exports = {
   appId,
   productName: desktopIdentity.productName,
-  protocols: [{ name: desktopIdentity.productName, schemes: ['kairo'] }],
+  protocols: [{ name: desktopIdentity.productName, schemes: [desktopIdentity.runtime.urlScheme] }],
   toolsets: { appimage: '1.0.3' },
   ...(devChannelBuildVersion
     ? { extraMetadata: { version: devChannelBuildVersion } }
@@ -345,7 +349,7 @@ module.exports = {
     '!resources/plugins/launch/**',
     // afterPack copies the target's speech engine to resources/node_modules; asar would duplicate it and ship other variants.
     '!node_modules/{transcribe-cpp,@transcribe-cpp,koffi,@koromix}{,/**/*}',
-    // CLI shim belongs beside resources/bin/orca.exe; unpacking source creates a second .cmd without its executable (#7351).
+    // CLI shim belongs beside the bundled native launcher; unpacking source creates a second .cmd without its executable (#7351).
     '!resources/win32{,/**/*}'
   ],
   // Node-mode CLI/daemon/foreign SQLite reader/serve entries cannot read asar; unpack their shared/main dependencies too.
@@ -412,6 +416,23 @@ module.exports = {
     'node_modules/zod/**',
     'node_modules/yaml/**'
   ],
+  // FpmTarget only rewrites package-type when it publishes updater metadata; Kairo ships with
+  // publish disabled, so stamp the target this artifact was built from before fpm reads the tree.
+  artifactBuildStarted: ({ file, targetPresentableName }) => {
+    const packageType =
+      targetPresentableName === 'AppImage'
+        ? 'AppImage'
+        : targetPresentableName === 'deb' || targetPresentableName === 'rpm'
+          ? targetPresentableName
+          : null
+    if (!packageType) {
+      return
+    }
+    const resourcesDir = join(dirname(file), 'linux-unpacked', 'resources')
+    if (existsSync(resourcesDir)) {
+      writeFileSync(join(resourcesDir, 'package-type'), packageType)
+    }
+  },
   artifactBuildCompleted: ({ file, arch }) => {
     if (file.endsWith('.AppImage')) {
       verifyStaticAppImagePackage(file, arch)
@@ -466,7 +487,7 @@ module.exports = {
     if (!existsSync(resourcesDir)) {
       throw new Error(`Missing packaged resources directory: ${resourcesDir}`)
     }
-    // FpmTarget replaces this with deb/rpm while building those artifacts from the shared app tree.
+    // A directory build is the AppImage tree; artifactBuildStarted restamps deb/rpm before fpm reads it.
     if (context.electronPlatformName === 'linux') {
       writeFileSync(join(resourcesDir, 'package-type'), 'AppImage')
     }
@@ -630,7 +651,7 @@ module.exports = {
     }
   },
   win: {
-    executableName: 'Orca',
+    executableName: desktopIdentity.productName,
     // SignPath signs Windows installers after packaging, so set release publisherName explicitly.
     // Unsigned dev channels omit it or updater signature checks reject dev updates and return to stable.
     // Sign hook signs nothing: it relays transient NSIS uninstaller files to CI SignPath; unset relay env leaves local/dev builds inert.
@@ -643,19 +664,20 @@ module.exports = {
       ...commonExtraResources,
       ...windowsRuntimeResources,
       {
-        from: 'resources/win32/bin/orca.cmd',
-        to: 'bin/orca.cmd'
+        from: `resources/win32/bin/${cliCommandName}.cmd`,
+        to: `bin/${cliCommandName}.cmd`
       },
       {
-        from: 'native/windows-cli-launcher/.build/orca.exe',
-        to: 'bin/orca.exe'
+        from: `native/windows-cli-launcher/.build/${windowsCliExecutableName}`,
+        to: `bin/${windowsCliExecutableName}`
       },
       {
-        from: 'native/windows-cli-launcher/.build/orca-administrator-restart.exe',
-        to: 'bin/orca-administrator-restart.exe'
+        from: `native/windows-cli-launcher/.build/${cliCommandName}-administrator-restart.exe`,
+        to: `bin/${cliCommandName}-administrator-restart.exe`
       },
       // Why resources/bin: SignPath signs every unsigned PE under win-unpacked, and the hook
-      // installer copies this signed file into ~/.orca/agent-hooks (#20913).
+      // installer copies this signed file into ~/.kairo/agent-hooks (#20913). The packaged artifact
+      // keeps its upstream filename so already-installed hook registrations stay valid.
       {
         from: 'native/windows-agent-hook/.build/orca-agent-hook.exe',
         to: 'bin/orca-agent-hook.exe'
@@ -723,8 +745,8 @@ module.exports = {
       ...commonExtraResources,
       ...createPackagedRuntimeNodeModuleResources('darwin'),
       {
-        from: 'resources/darwin/bin/orca',
-        to: 'bin/orca'
+        from: `resources/darwin/bin/${cliCommandName}`,
+        to: `bin/${cliCommandName}`
       },
       {
         from: 'node_modules/@agent-browser/cli-darwin-${arch}/bin/agent-browser',
@@ -775,25 +797,24 @@ module.exports = {
   // silently downgrading to ad-hoc artifacts that look shippable in CI logs.
   forceCodeSigning: isMacRelease,
   dmg: {
-    artifactName: 'orca-macos-${arch}.${ext}'
+    artifactName: 'kairo-macos-${arch}.${ext}'
   },
   linux: {
     // shared-mime-info already maps md/markdown: advertise handler only, leaving mimeapps.list defaults intact.
     // Omit mdx because Ubuntu 24.04 maps it to application/x-genesis-32x-rom; claiming it would need a glob override.
     mimeTypes: ['text/markdown', 'text/csv', 'text/tab-separated-values'],
-    // Avoid GNOME Orca’s orca package and /usr/bin/orca names.
-    executableName: 'orca-ide',
+    // One Kairo-owned name for the GUI executable, desktop entry, icon and CLI shim.
+    executableName: cliCommandName,
+    // One filename for the .desktop entry, icon and Electron app_id (package.json desktopName).
+    syncDesktopName: true,
     // Use icns to generate hicolor sizes; some Linux docks ignore a lone 1024px PNG.
     icon: 'resources/build/icon.icns',
     desktop: {
       entry: {
-        // Why: Electron reports WM_CLASS=orca for the visible Linux window;
-        // GNOME docks need an exact match to group it with orca-ide.desktop.
-        StartupWMClass: 'orca',
-        // Why: without GenericName/Keywords, searches like "coding" or "agent" miss Orca,
-        // and the bare name collides with the GNOME screen reader.
+        // Why: Electron derives WM_CLASS from package.json desktopName; keep the entry aligned.
+        StartupWMClass: cliCommandName,
         GenericName: 'IDE',
-        Keywords: 'IDE;agent;agents;AI;coding;terminal;git;worktree;'
+        Keywords: 'IDE;agents;AI;coding;terminal;git;worktree;Kairo;'
       }
     },
     extraResources: [
@@ -808,8 +829,8 @@ module.exports = {
         to: 'bin/orca-provider-exec'
       },
       {
-        from: 'resources/linux/bin/orca-ide',
-        to: 'bin/orca-ide'
+        from: `resources/linux/bin/${cliCommandName}`,
+        to: `bin/${cliCommandName}`
       },
       {
         from: 'node_modules/@agent-browser/cli-linux-${arch}-gnu/bin/agent-browser',
@@ -827,12 +848,12 @@ module.exports = {
     category: 'Development;IDE'
   },
   appImage: {
-    artifactName: isLinuxArm64Release ? 'orca-linux-arm64.${ext}' : 'orca-linux.${ext}'
+    artifactName: isLinuxArm64Release ? 'kairo-linux-arm64.${ext}' : 'kairo-linux.${ext}'
   },
   deb: {
-    packageName: 'orca-ide',
-    artifactName: 'orca-ide_${version}_${arch}.${ext}',
-    // Headless Chromium still needs display service; orca serve starts packaged Xvfb when available (ensure-virtual-display.ts).
+    packageName: cliCommandName,
+    artifactName: `${cliCommandName}_\${version}_\${arch}.\${ext}`,
+    // Headless Chromium still needs display service; kairo serve starts packaged Xvfb when available (ensure-virtual-display.ts).
     depends: [
       ...debElectronRuntimeDependencies,
       'python3',
@@ -850,8 +871,8 @@ module.exports = {
     fpm: appImageNodeRuntimeFpmArgs
   },
   rpm: {
-    packageName: 'orca-ide',
-    artifactName: 'orca-ide-${version}.${arch}.${ext}',
+    packageName: cliCommandName,
+    artifactName: `${cliCommandName}-\${version}.\${arch}.\${ext}`,
     // Why: see deb depends. RPM distros ship Xvfb as xorg-x11-server-Xvfb (there
     // is no `xvfb` package), so the name differs from the deb here.
     depends: [
@@ -891,7 +912,7 @@ function chmodUnixCliLaunchers(resourcesDir, electronPlatformName) {
   if (electronPlatformName === 'win32') {
     return
   }
-  for (const launcherName of ['orca', 'orca-ide']) {
+  for (const launcherName of [cliCommandName]) {
     const launcherPath = join(resourcesDir, 'bin', launcherName)
     if (!existsSync(launcherPath)) {
       continue

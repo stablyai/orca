@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { CLI_COMMAND_NAME } from '../../../../../shared/app-lifecycle/identity/product-identity'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { MessageRow } from '../../db/orchestration-records'
 import { readAnswerSenderSnapshot } from '../../../../../shared/agent-session/journal/answer-sender-snapshot'
@@ -9,7 +8,10 @@ import {
   savedPairedSender
 } from '../../../../../shared/orchestration/mailbox/paired-sender-name'
 import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
-import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
+import {
+  KAIRO_CLI_COMMAND,
+  type OrchestrationCliCommand
+} from '../../workers/launch/orchestration-cli-command'
 import type { OrchestrationMailContent } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
@@ -181,7 +183,7 @@ export function formatMessageBannerWithContent(
 
   if (authority === 'current' && options.followUp) {
     lines.push(
-      `[${formatReportFollowUpLine(options.followUp, options.cliCommand ?? CLI_COMMAND_NAME)}]`
+      `[${formatReportFollowUpLine(options.followUp, options.cliCommand ?? KAIRO_CLI_COMMAND)}]`
     )
   } else if (
     authority === 'current' &&
@@ -193,12 +195,12 @@ export function formatMessageBannerWithContent(
         ? ''
         : ` --from ${msg.to_handle}`
     lines.push(
-      `[Reply: ${options.cliCommand ?? 'orca'} orchestration reply --id ${msg.id}${explicitFrom} --body "..."]`
+      `[Reply: ${options.cliCommand ?? KAIRO_CLI_COMMAND} orchestration reply --id ${msg.id}${explicitFrom} --body "..."]`
     )
   }
   if (authority === 'current' && options.reportItem) {
     lines.push(
-      `[${formatBotItemReportHint(options.reportItem, options.cliCommand ?? CLI_COMMAND_NAME)}]`
+      `[${formatBotItemReportHint(options.reportItem, options.cliCommand ?? KAIRO_CLI_COMMAND)}]`
     )
   }
   lines.push(SEPARATOR)
@@ -227,7 +229,7 @@ export function orchestrationCheckRunFlag(mailboxHandle: string | undefined): st
 export function formatMessagePointer(
   count: number,
   mailboxHandle?: string,
-  cliCommand: OrchestrationCliCommand = 'orca',
+  cliCommand: OrchestrationCliCommand = KAIRO_CLI_COMMAND,
   heldDeliveryId?: string,
   terminalHandle?: string,
   /** Named so a check that comes back empty is still traceable to the mail it was woken for. */

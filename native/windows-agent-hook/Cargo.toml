@@ -4,8 +4,8 @@ version = "0.0.0"
 edition = "2021"
 publish = false
 
-# Why `orca-agent-hook`: it ships as resources\bin\orca-agent-hook.exe and installs under the
-# same name in ~/.orca/agent-hooks, so the name that runs matches the PE's OriginalFilename.
+# Why `orca-agent-hook`: existing hook registrations name this packaged artifact. Kairo installs
+# the same bytes as kairo-agent-hook.exe, whose PE OriginalFilename deliberately stays upstream.
 [[bin]]
 name = "orca-agent-hook"
 path = "src/main.rs"

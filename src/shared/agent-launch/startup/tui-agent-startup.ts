@@ -45,7 +45,7 @@ export function buildAgentStartupPlan(args: {
   agentEnv?: Record<string, string> | null
   sessionOptions?: Record<string, SessionOptionValue>
   sessionOptionsOverrideAgentArgs?: boolean
-  /** Remote Linux deploys orca, so skip the local-only orca-ide rename. */
+  /** Remote Linux deploys the server CLI shim, so skip the local-only command rename. */
   isRemote?: boolean
   /** Orca types into this launch after start, so a startup update prompt would take that input. */
   suppressStartupUpdatePrompt?: boolean

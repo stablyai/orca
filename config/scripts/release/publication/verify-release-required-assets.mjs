@@ -12,24 +12,24 @@ export function getRequiredReleaseAssetNames(tag) {
     'latest-mac.yml',
     'latest.yml',
     'latest-arm64.yml',
-    'orca-linux.AppImage',
-    'orca-linux-arm64.AppImage',
-    `orca-ide_${version}_amd64.deb`,
-    `orca-ide_${version}_arm64.deb`,
-    `orca-ide-${version}.x86_64.rpm`,
-    `orca-ide-${version}.aarch64.rpm`,
-    'orca-windows-setup.exe',
-    'orca-windows-setup.exe.blockmap',
-    'orca-windows-setup-arm64.exe',
-    'orca-windows-setup-arm64.exe.blockmap',
-    `Orca-${version}-mac.zip`,
-    `Orca-${version}-mac.zip.blockmap`,
-    `Orca-${version}-arm64-mac.zip`,
-    `Orca-${version}-arm64-mac.zip.blockmap`,
-    'orca-macos-x64.dmg',
-    'orca-macos-x64.dmg.blockmap',
-    'orca-macos-arm64.dmg',
-    'orca-macos-arm64.dmg.blockmap'
+    'kairo-linux.AppImage',
+    'kairo-linux-arm64.AppImage',
+    `kairo_${version}_amd64.deb`,
+    `kairo_${version}_arm64.deb`,
+    `kairo-${version}.x86_64.rpm`,
+    `kairo-${version}.aarch64.rpm`,
+    'kairo-windows-setup.exe',
+    'kairo-windows-setup.exe.blockmap',
+    'kairo-windows-setup-arm64.exe',
+    'kairo-windows-setup-arm64.exe.blockmap',
+    `Kairo-${version}-mac.zip`,
+    `Kairo-${version}-mac.zip.blockmap`,
+    `Kairo-${version}-arm64-mac.zip`,
+    `Kairo-${version}-arm64-mac.zip.blockmap`,
+    'kairo-macos-x64.dmg',
+    'kairo-macos-x64.dmg.blockmap',
+    'kairo-macos-arm64.dmg',
+    'kairo-macos-arm64.dmg.blockmap'
   ]
 }
 
@@ -160,7 +160,7 @@ async function main() {
   if (!token) {
     throw new Error('GH_TOKEN or GITHUB_TOKEN must be set')
   }
-  const repo = process.env.GITHUB_REPOSITORY || 'stablyai/orca'
+  const repo = process.env.GITHUB_REPOSITORY || 'Studio-Saelix/kairo'
   const result = await verifyRequiredReleaseAssets({ repo, tag, token })
   console.log(`Verified ${result.checked.length} required release assets for ${repo}@${tag}`)
 }

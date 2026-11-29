@@ -19,6 +19,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatCliUserFacingDetail } from '@/lib/cli/cli-user-facing-detail'
+import { CLI_COMMAND_NAME } from '../../../../../../shared/app-lifecycle/identity/product-identity'
 
 type WslCliRegistrationProps = {
   currentPlatform: string
@@ -79,7 +80,7 @@ export function WslCliRegistration({
 
   const isEnabled = status?.state === 'installed'
   const isSupported = status?.supported ?? false
-  const commandName = status?.commandName ?? 'orca-ide'
+  const commandName = status?.commandName ?? CLI_COMMAND_NAME
 
   const handleInstall = async (): Promise<void> => {
     setBusyAction('install')

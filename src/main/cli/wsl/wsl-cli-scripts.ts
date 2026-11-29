@@ -236,7 +236,7 @@ export function buildRegistrationLockPrelude(commandPath: string): string {
   // flock serializes separate Orca installs; the per-distro queue covers only this process.
   return [
     `if command -v flock >/dev/null 2>&1 && mkdir -p ${quotePosixShellDoubleQuotedApostrophe(lockDir)} 2>/dev/null; then`,
-    `  exec 9>${quotePosixShellDoubleQuotedApostrophe(`${lockDir}/.orca-wsl-cli.lock`)}`,
+    `  exec 9>${quotePosixShellDoubleQuotedApostrophe(`${lockDir}/.kairo-wsl-cli.lock`)}`,
     '  flock -x -w 30 9',
     'fi'
   ].join('\n')

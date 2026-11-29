@@ -32,9 +32,9 @@ SCRIPT_DIR="$(cd "$(dirname "$SOURCE")" >/dev/null 2>&1 && pwd)"
 RESOURCES_DIR="$(cd "$SCRIPT_DIR/.." >/dev/null 2>&1 && pwd)"
 APP_DIR="$(cd "$RESOURCES_DIR/.." >/dev/null 2>&1 && pwd)"
 
-# orca-ide avoids the GNOME Orca name; -f excludes executable directories.
+# Match the packaged executable name; -f excludes executable directories.
 ELECTRON=""
-for candidate in orca-ide orca Orca; do
+for candidate in kairo Kairo; do
 	if [ -f "$APP_DIR/$candidate" ] && [ -x "$APP_DIR/$candidate" ]; then
 		ELECTRON="$APP_DIR/$candidate"
 		break
@@ -42,7 +42,7 @@ for candidate in orca-ide orca Orca; do
 done
 
 if [ -z "$ELECTRON" ]; then
-	echo "Unable to locate the Orca executable next to $RESOURCES_DIR" >&2
+	echo "Unable to locate the Kairo executable next to $RESOURCES_DIR" >&2
 	exit 1
 fi
 

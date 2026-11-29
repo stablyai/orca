@@ -25,18 +25,18 @@ export function prepareWindowsAdministratorRestart(): Electron.RelaunchOptions {
   }
   const cliLauncher = getBundledLauncherPath('win32', process.resourcesPath)
   const launcher =
-    cliLauncher && win32.join(win32.dirname(cliLauncher), 'orca-administrator-restart.exe')
+    cliLauncher && win32.join(win32.dirname(cliLauncher), 'kairo-administrator-restart.exe')
   if (!launcher || !existsSync(launcher)) {
     throw new Error('The Windows administrator launcher is unavailable.')
   }
-  // The user asked for this restart, so the elevated window comes forward even when `orca open` started this one.
+  // The user asked for this restart, so the elevated window comes forward even when `kairo open` started this one.
   const args = process.argv
     .slice(1)
     .filter((arg) => arg !== RESTART_LOCAL_TERMINALS_ARG && arg !== BACKGROUND_OPEN_ARG)
   return {
     execPath: launcher,
     args: [
-      '--orca-restart-as-administrator',
+      '--kairo-restart-as-administrator',
       process.execPath,
       [...args, RESTART_LOCAL_TERMINALS_ARG].map(quoteWindowsArgument).join(' '),
       args.map(quoteWindowsArgument).join(' ')

@@ -14,8 +14,8 @@ import { CliInstallLocation } from './cli-install-location'
 import { isPathInsideOrEqual, samePathEntry } from '../command-paths/cli-install-path-format'
 import { extractLegacyAppImageCliWrapperTarget } from '../appimage/legacy-appimage-cli-wrapper'
 
-// Match after-install.sh's electron-builder name variants when reclaiming packaged launchers.
-const PACKAGED_LINUX_LAUNCHER_DIRECTORIES = ['/opt/Orca', '/opt/orca-ide', '/opt/orca']
+// Match after-install.sh's case variants when reclaiming Kairo-owned packaged launchers.
+const PACKAGED_LINUX_LAUNCHER_DIRECTORIES = ['/opt/Kairo', '/opt/kairo']
 
 export class CliCommandInspection extends CliInstallLocation {
   protected async inspectSymlink(
@@ -96,7 +96,7 @@ export class CliCommandInspection extends CliInstallLocation {
           ? `Registered at ${commandPath}.`
           : isManagedStaleTarget
             ? `${commandPath} points to an older Kairo launcher.`
-            : `${commandPath} points to a non-Orca launcher.`
+            : `${commandPath} points to a non-Kairo launcher.`
       })
     } catch (error) {
       if (isMissingError(error)) {
@@ -130,7 +130,7 @@ export class CliCommandInspection extends CliInstallLocation {
     }
 
     if (this.platform === 'darwin') {
-      // Why: reclaim symlinks to an older Orca.app launcher, but never replace arbitrary user-owned symlinks.
+      // Why: reclaim symlinks to an older Kairo.app launcher, but never replace arbitrary user-owned symlinks.
       return /(?:^|[/\\])[^/\\]+\.app[/\\]Contents[/\\]Resources[/\\]bin[/\\][^/\\]+$/.test(
         resolvedTarget
       )

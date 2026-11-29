@@ -1,19 +1,24 @@
 import { access, readdir, readFile } from 'node:fs/promises'
 import { basename, dirname, join, posix, win32 } from 'node:path'
+import {
+  CLI_COMMAND_NAME,
+  PRODUCT_APPLICATION_ID,
+  PRODUCT_NAME
+} from '../../shared/app-lifecycle/identity/product-identity'
 import type { OrcaUninstallInstallKind } from '../../shared/uninstall/orca-uninstall-types'
 
 export type OrcaInstallIdentity = {
   installKind: OrcaUninstallInstallKind
   appPath: string | null
   removeAppCommand: string | null
-  /** Another Orca build that runs the same ~/.kairo hook scripts. */
+  /** Another Kairo build that runs the same ~/.kairo hook scripts. */
   otherOrcaBuildName: string | null
 }
 
 export type OrcaInstallIdentityInput = {
   platform: NodeJS.Platform
   isPackaged: boolean
-  /** The running Orca executable (Electron's `exe` path). */
+  /** The running Kairo executable (Electron's `exe` path). */
   exePath: string
   homeDir: string
   env: NodeJS.ProcessEnv
@@ -23,13 +28,17 @@ export type OrcaInstallIdentityInput = {
   listDir?: (path: string) => Promise<string[]>
 }
 
-// Every channel (stable, RC, dev builds) ships this bundle id; see config/electron-builder.config.cjs.
-const ORCA_BUNDLE_ID = 'com.stablyai.orca'
-// Cask tokens from Casks/orca.rb and Casks/orca@rc.rb.
-const ORCA_CASKS = ['orca', 'orca@rc']
+// Every channel ships the Kairo bundle id; see config/electron-builder.config.cjs.
+const KAIRO_BUNDLE_ID = PRODUCT_APPLICATION_ID
+// Cask token Kairo publishes; only a cask that exists is treated as this install's owner.
+const KAIRO_CASKS = [CLI_COMMAND_NAME]
 const CASKROOMS = ['/opt/homebrew/Caskroom', '/usr/local/Caskroom']
-const LINUX_PACKAGE_NAME = 'orca-ide'
-const LINUX_PACKAGE_EXECUTABLE = '/opt/Orca/orca-ide'
+const LINUX_PACKAGE_NAME = CLI_COMMAND_NAME
+const LINUX_PACKAGE_EXECUTABLES = [
+  `/opt/${PRODUCT_NAME}/${CLI_COMMAND_NAME}`,
+  `/opt/${CLI_COMMAND_NAME}/${CLI_COMMAND_NAME}`
+]
+const WINDOWS_EXECUTABLE_NAME = `${PRODUCT_NAME}.exe`
 
 function pathExists(path: string): Promise<boolean> {
   return access(path).then(
@@ -62,7 +71,7 @@ async function otherMacBuild(
         continue
       }
       const plist = await input.readText(posix.join(bundle, 'Contents', 'Info.plist'))
-      if (plist?.includes(`<string>${ORCA_BUNDLE_ID}</string>`)) {
+      if (plist?.includes(`<string>${KAIRO_BUNDLE_ID}</string>`)) {
         return basename(name, '.app')
       }
     }
@@ -72,8 +81,8 @@ async function otherMacBuild(
 
 function windowsInstallDirs(env: NodeJS.ProcessEnv): string[] {
   return [
-    env.LOCALAPPDATA ? win32.join(env.LOCALAPPDATA, 'Programs', 'Orca') : null,
-    env.ProgramFiles ? win32.join(env.ProgramFiles, 'Orca') : null
+    env.LOCALAPPDATA ? win32.join(env.LOCALAPPDATA, 'Programs', PRODUCT_NAME) : null,
+    env.ProgramFiles ? win32.join(env.ProgramFiles, PRODUCT_NAME) : null
   ].filter((dir): dir is string => dir !== null)
 }
 
@@ -85,7 +94,7 @@ async function otherWindowsBuild(
   for (const dir of windowsInstallDirs(input.env)) {
     if (
       dir.toLowerCase() !== own?.toLowerCase() &&
-      (await input.exists(win32.join(dir, 'Orca.exe')))
+      (await input.exists(win32.join(dir, WINDOWS_EXECUTABLE_NAME)))
     ) {
       return `Kairo in ${dir}`
     }
@@ -94,7 +103,7 @@ async function otherWindowsBuild(
 }
 
 async function homebrewCask(input: Required<OrcaInstallIdentityInput>): Promise<string | null> {
-  for (const cask of ORCA_CASKS) {
+  for (const cask of KAIRO_CASKS) {
     for (const root of CASKROOMS) {
       if (await input.exists(posix.join(root, cask))) {
         return cask
@@ -105,7 +114,12 @@ async function homebrewCask(input: Required<OrcaInstallIdentityInput>): Promise<
 }
 
 async function hasLinuxPackage(input: Required<OrcaInstallIdentityInput>): Promise<string | null> {
-  return (await input.exists(LINUX_PACKAGE_EXECUTABLE)) ? 'Kairo (system package)' : null
+  for (const executable of LINUX_PACKAGE_EXECUTABLES) {
+    if (await input.exists(executable)) {
+      return `${PRODUCT_NAME} (system package)`
+    }
+  }
+  return null
 }
 
 export async function resolveOrcaInstallIdentity(

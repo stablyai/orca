@@ -24,7 +24,7 @@ extern "system" {
 
 pub fn run_if_requested() {
     let mut args = env::args_os().skip(1);
-    if args.next().as_deref() != Some(OsStr::new("--orca-restart-as-administrator")) {
+    if args.next().as_deref() != Some(OsStr::new("--kairo-restart-as-administrator")) {
         return;
     }
     let (Some(executable), Some(elevated_parameters), Some(ordinary_parameters)) =
@@ -75,7 +75,7 @@ pub fn run_if_requested() {
         .status()
     {
         Ok(status) => std::process::exit(status.code().unwrap_or(1)),
-        Err(error) => crate::fail(&format!("Unable to reopen Orca: {error}")),
+        Err(error) => crate::fail(&format!("Unable to reopen Kairo: {error}")),
     }
 }
 

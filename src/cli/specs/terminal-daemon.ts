@@ -9,9 +9,9 @@ export const TERMINAL_DAEMON_COMMAND_SPECS: CommandSpec[] = [
     usage: 'kairo terminal-daemon status [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
-      'The daemon is reported live, exited, or unverifiable. Orca starts a new daemon with the next terminal after one exits, so exited between a crash and that terminal is expected.',
+      'The daemon is reported live, exited, or unverifiable. Kairo starts a new daemon with the next terminal after one exits, so exited between a crash and that terminal is expected.',
       'For a live daemon it also reports the terminal process ceiling: on with its limit, or off with the reason.',
-      'On Linux AppImage, a daemon started by an earlier Orca can outlive the files it runs from. Orca keeps it so its terminals keep running, but new terminals are not kept across restarts until it is restarted.'
+      'On Linux AppImage, a daemon started by an earlier Kairo can outlive the files it runs from. Kairo keeps it so its terminals keep running, but new terminals are not kept across restarts until it is restarted.'
     ],
     examples: ['kairo terminal-daemon status --json']
   },
