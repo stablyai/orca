@@ -87,7 +87,8 @@ export function useArtifactDeletion({
   deleteBusy: boolean
   /** The current account's rows the running operation has not finished yet. */
   deletingSlugs: ReadonlySet<string>
-  deleteArtifacts: (items: readonly ArtifactListItem[]) => Promise<void>
+  /** Returns true when at least one row was removed for the current account. */
+  deleteArtifacts: (items: readonly ArtifactListItem[]) => Promise<boolean>
   /** Set once per settled batch from the batch's own outcome; null for another account's batch. */
   deletedAnnouncement: ArtifactDeletionAnnouncement | null
 } {
@@ -109,18 +110,18 @@ export function useArtifactDeletion({
   }
   const deletingSlugs = deleting?.identity === accountIdentity ? deleting.slugs : NO_SLUGS
 
-  const deleteArtifacts = async (requested: readonly ArtifactListItem[]): Promise<void> => {
+  const deleteArtifacts = async (requested: readonly ArtifactListItem[]): Promise<boolean> => {
     // The set the user acted on decides the confirm: more than one always asks.
     const items = uniqueArtifactsBySlug(requested)
     const requestedIdentity = accountIdentity
     if (items.length === 0 || !requestedIdentity) {
-      return
+      return false
     }
     // Reserved before the confirm opens, so a second Delete queued behind it is dropped rather than
     // re-sending rows this operation is about to delete. Released only by this operation.
     const token = reserveArtifactDelete(deleteLock)
     if (!token) {
-      return
+      return false
     }
     const bulk = items.length > 1
     const requestedAccountIsCurrent = (): boolean =>
@@ -199,7 +200,7 @@ export function useArtifactDeletion({
       setDeleting((current) => (current?.token === token ? null : current))
     )
     if (!outcome || !requestedAccountIsCurrent()) {
-      return
+      return false
     }
     const { deletedCount, failed } = outcome
     if (deletedCount > 0) {
@@ -234,6 +235,7 @@ export function useArtifactDeletion({
       ownErrorRef.current = message
       setError(message)
     }
+    return deletedCount > 0
   }
 
   return {

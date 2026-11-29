@@ -21,7 +21,7 @@ export type SelectionAnnouncement = { count: number; seq: number }
 const SILENT: SelectionAnnouncement = { count: 0, seq: 0 }
 
 /** Flips `slug`; with an anchor, sets every visible row from the anchor to `slug` to that new state. */
-export function toggleArtifactRange(
+function toggleArtifactRange(
   checkedSlugs: ReadonlySet<string>,
   visibleSlugs: readonly string[],
   anchorSlug: string | null,

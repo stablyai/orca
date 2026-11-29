@@ -4,11 +4,13 @@ import { useTranslate } from '@/i18n/use-translate'
 
 /** The toolbar's left side while rows are checked: count, the bulk action, and the way back out. */
 export function ArtifactListSelectionBar({
+  ref,
   count,
   deleteDisabled,
   onDelete,
   onClear
 }: {
+  ref?: React.Ref<HTMLDivElement>
   count: number
   deleteDisabled: boolean
   onDelete: () => void
@@ -16,7 +18,7 @@ export function ArtifactListSelectionBar({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="flex min-w-0 items-center gap-1.5">
+    <div ref={ref} className="flex min-w-0 items-center gap-1.5">
       <span className="me-1 shrink-0 text-xs font-medium tabular-nums">
         {t('auto.components.artifacts.ArtifactListSelectionBar.selected', '{{count}} selected', {
           count,

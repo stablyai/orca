@@ -10,7 +10,7 @@ export type ArtifactDeleteBatchOutcome = {
 
 /** The one running delete operation's token. A ref, not render state: two invocations from one render
  * both read the same state, so only a synchronous reservation keeps the second from sending again. */
-export type ArtifactDeleteLock = { current: symbol | null }
+type ArtifactDeleteLock = { current: symbol | null }
 
 /** A fresh token when no delete is running, else null: one delete operation at a time. */
 export function reserveArtifactDelete(lock: ArtifactDeleteLock): symbol | null {

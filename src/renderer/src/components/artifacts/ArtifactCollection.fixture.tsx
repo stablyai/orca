@@ -63,7 +63,7 @@ function Scene({ deleteBusy = false }: { deleteBusy?: boolean }): React.JSX.Elem
           restoreFocus={() => {}}
           selectedSlug={null}
           selectArtifact={() => {}}
-          deleteArtifacts={async () => {}}
+          deleteArtifacts={async () => false}
           clearSelectionRef={clearSelectionRef}
           hasMore={false}
           loadingMore={false}

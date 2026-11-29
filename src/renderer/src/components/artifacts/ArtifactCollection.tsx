@@ -26,6 +26,11 @@ import { RailPageBody, RailPageNotice, RailPageScroll } from '@/components/rail-
 import { RailPageToolbar } from '@/components/rail-page/RailPageToolbar'
 import { RailPageSearch } from '@/components/rail-page/RailPageSearch'
 
+function focusWithin(container: HTMLElement | null): boolean {
+  const active = document.activeElement
+  return active instanceof Node && Boolean(container?.contains(active))
+}
+
 export function ArtifactCollection({
   artifacts,
   deleteBusy,
@@ -52,7 +57,7 @@ export function ArtifactCollection({
   restoreFocus: () => void
   selectedSlug: string | null
   selectArtifact: (slug: string) => void
-  deleteArtifacts: (items: readonly ArtifactListItem[]) => Promise<void>
+  deleteArtifacts: (items: readonly ArtifactListItem[]) => Promise<boolean>
   /** The page's Esc handler clears checked rows through this before it would close the page. */
   clearSelectionRef: React.RefObject<(() => boolean) | null>
   hasMore: boolean
@@ -73,6 +78,8 @@ export function ArtifactCollection({
     setFilterState({ filter: next, nowMs: Date.now() })
   const [sort, setSort] = useState<ArtifactListSort>(DEFAULT_ARTIFACT_LIST_SORT)
   const searchInputRef = useRef<HTMLInputElement>(null)
+  const selectionBarRef = useRef<HTMLDivElement>(null)
+  const filterPillsRef = useRef<HTMLDivElement>(null)
   // Clamp before state/filtering so multi-MB pastes cannot reach either.
   const onQueryChange = (next: string): void => setQuery(clampArtifactListSearchQuery(next))
   const typeOptions = useMemo(() => artifactTypeOptions(artifacts, t), [artifacts, t])
@@ -100,11 +107,21 @@ export function ArtifactCollection({
   const { clear: clearSelection } = selection
   const selecting = selection.checkedSlugs.size > 0
   const { announcement } = selection
+  const deleteAndRestoreFocus = (items: readonly ArtifactListItem[]): void => {
+    void deleteArtifacts(items).then((deleted) => {
+      if (deleted) {
+        restoreFocus()
+      }
+    })
+  }
   useEffect(() => {
     clearSelectionRef.current = selecting
       ? () => {
+          const focusedInBar = focusWithin(selectionBarRef.current)
           clearSelection()
-          restoreFocus()
+          if (focusedInBar) {
+            restoreFocus()
+          }
           return true
         }
       : null
@@ -126,12 +143,16 @@ export function ArtifactCollection({
             />
             {selecting ? (
               <ArtifactListSelectionBar
+                ref={selectionBarRef}
                 count={checkedItems.length}
                 deleteDisabled={deleteBusy}
-                onDelete={() => void deleteArtifacts(checkedItems).then(restoreFocus)}
+                onDelete={() => deleteAndRestoreFocus(checkedItems)}
                 onClear={() => {
+                  const focusedInBar = focusWithin(selectionBarRef.current)
                   selection.clear()
-                  restoreFocus()
+                  if (focusedInBar) {
+                    restoreFocus()
+                  }
                 }}
               />
             ) : null}
@@ -168,11 +189,15 @@ export function ArtifactCollection({
       {countArtifactListFilters(filter) > 0 ? (
         <RailPageNotice>
           <ArtifactListFilterPills
+            ref={filterPillsRef}
             filter={filter}
             typeOptions={typeOptions}
             onChange={(next) => {
+              const focusedInPills = focusWithin(filterPillsRef.current)
               setFilter(next)
-              restoreFocus()
+              if (focusedInPills) {
+                restoreFocus()
+              }
             }}
           />
         </RailPageNotice>
@@ -203,7 +228,7 @@ export function ArtifactCollection({
               hasMore={hasMore}
               selectArtifact={selectArtifact}
               toggleChecked={selection.toggle}
-              deleteArtifact={(item) => void deleteArtifacts([item]).then(restoreFocus)}
+              deleteArtifact={(item) => deleteAndRestoreFocus([item])}
             />
           ) : (
             <div className="flex flex-col items-center gap-1 px-3 py-6 text-sm text-muted-foreground">
@@ -218,10 +243,13 @@ export function ArtifactCollection({
                   type="button"
                   variant="link-muted"
                   size="inlineText"
-                  onClick={() => {
+                  onClick={(event) => {
+                    const focused = event.currentTarget === document.activeElement
                     setFilter(EMPTY_ARTIFACT_LIST_FILTER)
                     onQueryChange('')
-                    restoreFocus()
+                    if (focused) {
+                      restoreFocus()
+                    }
                   }}
                 >
                   {t(

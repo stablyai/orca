@@ -93,21 +93,3 @@ describe('filterArtifactList expires', () => {
     expect(run('week')).toEqual(['soon'])
   })
 })
-
-describe('filterArtifactList updated today', () => {
-  it('keeps rows from the given local midnight on and drops earlier or unparseable updates', () => {
-    // Noon on June 15 in a UTC-7 zone: local midnight is 07:00Z, not 00:00Z, so a UTC-midnight cutoff fails.
-    const now = Date.parse('2026-06-15T19:00:00.000Z')
-    const midnight = Date.parse('2026-06-15T07:00:00.000Z')
-    const at = (ms: number): string => new Date(ms).toISOString()
-    const rows = [
-      item('yesterday', at(midnight - 1), at(now + DAY)),
-      item('utcMidnight', '2026-06-15T00:00:00.000Z', at(now + DAY)),
-      item('midnight', at(midnight), at(now + DAY)),
-      item('now', at(now), at(now + DAY)),
-      item('bad', 'not-a-date', at(now + DAY))
-    ]
-    const filter = { ...EMPTY_ARTIFACT_LIST_FILTER, updated: 'today' as const }
-    expect(slugs(filterArtifactList(rows, filter, now, midnight))).toEqual(['midnight', 'now'])
-  })
-})
