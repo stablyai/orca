@@ -113,25 +113,35 @@ Run Electron UI checks on an isolated display (for example Xvfb) or under the re
 
 ## Recreate the Temporary Development Runtime
 
-The copied runtime is disposable and must match the Electron version in `node_modules`. Recreate it after an Electron upgrade or when the cache is removed:
+The copied runtime is disposable and must match the Electron version in `node_modules`. Recreate it after an Electron upgrade or when the cache is removed, and always delete the copy's own sandbox helper:
 
 ```bash
 rm -rf "$HOME/.cache/kairo-dev-sandbox/electron-runtime"
 mkdir -p "$HOME/.cache/kairo-dev-sandbox"
 cp -a node_modules/electron/dist "$HOME/.cache/kairo-dev-sandbox/electron-runtime"
+rm -f "$HOME/.cache/kairo-dev-sandbox/electron-runtime/chrome-sandbox"
 test -x "$HOME/.cache/kairo-dev-sandbox/electron-runtime/electron"
+test ! -e "$HOME/.cache/kairo-dev-sandbox/electron-runtime/chrome-sandbox"
 ```
 
-Keep `CHROME_DEVEL_SANDBOX` pointed at `/opt/Kairo/chrome-sandbox`. The copied tree is owned by the user and its own helper is not setuid; that is why the packaged helper is used. Do not `chmod 4755` a user-owned copy unless you deliberately want to create another trusted setuid binary.
+Do not skip the `rm`. Chromium looks for a helper beside the executable first, and the copied helper is owned by the user without the setuid bit, so a launch aborts with `FATAL:sandbox/linux/suid/client/setuid_sandbox_host.cc: The SUID sandbox helper binary was found, but is not configured correctly` even when `CHROME_DEVEL_SANDBOX` is set. Removing the copy leaves the packaged helper as the only candidate, which is why the zygote process appears as `/opt/Kairo/chrome-sandbox <runtime>/electron --type=zygote`.
 
-Confirm the effective runtime version before debugging renderer behavior:
+Keep `CHROME_DEVEL_SANDBOX` pointed at `/opt/Kairo/chrome-sandbox`. Never create a setuid-root helper in a user-writable development directory — not the cache above, not `node_modules`, not a worktree or home directory. A setuid-root binary that the developer can overwrite is a privilege-escalation hole, because any process running as that user can replace the file and then execute it as root. Never `chmod 4755` a copied helper, and never copy a setuid helper out of `/opt/Kairo`; the package owns the only supported instance.
+
+### Development helper compatibility
+
+The installed helper and the development Electron version are a matched pair and must come from the same Electron/Chromium release. The helper is built with Chromium, speaks the sandbox protocol of that build, and is not interchangeable across versions; a mismatched helper aborts the launch at best and gives misleading renderer failures at worst. Before debugging renderer or sandbox behavior, confirm the runtime, cache, and installed package agree:
 
 ```bash
 cat node_modules/electron/dist/version
 cat "$HOME/.cache/kairo-dev-sandbox/electron-runtime/version"
+strings -a /opt/Kairo/kairo | grep -m1 -E '^Chrome/[0-9]'
+strings -a "$HOME/.cache/kairo-dev-sandbox/electron-runtime/electron" | grep -m1 -E '^Chrome/[0-9]'
 ```
 
-Both must match. If they do not, quit dev instances, remove the cache directory, and recreate it.
+The two Electron versions and the two `Chrome/<version>` lines must match. If they do not, the installed DEB and the checkout describe different Electron builds. Install the DEB built from the checkout under development, or check out the commit the installed DEB was built from, then recreate the copied runtime. Do not point `CHROME_DEVEL_SANDBOX` at a helper from a different package version to work around a mismatch.
+
+The validated pair for the 1.4.214 package is Electron `45.4.1` with Chromium `156.0.8078.100`. With that pair and the copy's helper removed, the development renderer reports `Seccomp: 2`, `NoNewPrivs: 1`, and `--enable-sandbox` with no `--no-sandbox` flag.
 
 ## Known Linux Limitations
 
