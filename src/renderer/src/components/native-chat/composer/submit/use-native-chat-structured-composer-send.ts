@@ -5,10 +5,7 @@ import {
   restoreNativeChatReplyTarget,
   settleNativeChatReplySend
 } from '../reply/native-chat-reply-target'
-import {
-  nativeChatSendCarriesReply,
-  withNativeChatReplyContext
-} from '../reply/native-chat-reply-quote'
+import { withNativeChatReplyContext } from '../reply/native-chat-reply-quote'
 import type { NativeChatPickerState } from '../pickers/use-native-chat-picker-state'
 import {
   hasNativeChatStagedFiles,
@@ -151,10 +148,11 @@ export function useNativeChatStructuredComposerSend({
           hostCommand ? 'goal' : 'message'
         )
       }
-      // A reply is part of the message, quoted once here; commands, the chat's own or the agent's,
-      // never carry one and leave it for the next message.
+      // A reply is part of the message, quoted once here. Only a listed command (the chat's own or
+      // the agent's, such as /review) and a picked mode skill go without it, keeping it for the next
+      // message: words that merely start like one, such as a path or $HOME, are a message.
       const reply =
-        !hostCommand && nativeChatSendCarriesReply(classification, attachments.length)
+        !hostCommand && !pickedModeSkill && classification !== 'command'
           ? readNativeChatReplyTarget(draftScopeKey)
           : null
       if (reply) {

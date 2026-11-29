@@ -96,9 +96,9 @@ export function nativeChatReplyQuoteOf(
   }
 }
 
-/** Whether a send carries the selected reply's quote: only a message does. A command, the chat's
- *  own or the agent's, goes as typed and keeps the reply for the next message; so does a slash-like
- *  token sent alone, which the agent may read as a command. With images it is a message. */
+/** Whether a terminal chat's send carries the selected reply's quote: only a message does. A command,
+ *  the chat's own or the agent's, is typed as-is and keeps the reply for the next message; so is a
+ *  slash-like token sent alone, which the terminal types as a command. With images it is a message. */
 export function nativeChatSendCarriesReply(
   classification: NativeChatSendClassification,
   imageCount: number

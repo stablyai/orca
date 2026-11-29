@@ -23,6 +23,7 @@ import {
 } from '../reply/native-chat-reply-target'
 import { withNativeChatReplyContext } from '../reply/native-chat-reply-quote'
 import { classifyNativeChatSend } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
+import { updateNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
 
 vi.mock('@/components/native-chat/telemetry/native-chat-telemetry', () => ({
   emitNativeChatMessageSent: vi.fn()
@@ -36,8 +37,9 @@ const target = {
   excerpt: 'Updated the three cards.\nThe Continue button is blue now.'
 }
 
-/** Commands the picker lists: `/ship` is the agent's own, handled by the agent rather than the chat. */
-const AGENT_COMMANDS = [{ name: 'compact' }, { name: 'ship' }]
+/** Commands the picker lists: `/ship` is the agent's own, handled by the agent rather than the chat;
+ *  `/plan` is listed too, as a catalog that names the plan-mode skill does. */
+const AGENT_COMMANDS = [{ name: 'compact' }, { name: 'ship' }, { name: 'plan' }]
 
 function fixture(accept: boolean | (() => Promise<boolean>)) {
   const transport: NativeChatStructuredComposerTransport = {
@@ -70,7 +72,7 @@ function fixture(accept: boolean | (() => Promise<boolean>)) {
       imageAttachments: [],
       structuredTransport: transport,
       isComposing: () => false,
-      classifySend: (text) => classifyNativeChatSend(text, AGENT_COMMANDS, null, null),
+      classifySend: (text) => classifyNativeChatSend(text, AGENT_COMMANDS, null, '$'),
       clearSkillOrigin: vi.fn(),
       setDraft: draft.setDraft,
       setCaret: vi.fn()
@@ -218,6 +220,74 @@ describe('replying to a message from a structured chat', () => {
       await send('/ship')
     })
     expect(vi.mocked(transport.send).mock.calls.map((call) => call[0])).toEqual(['/ship'])
+    expect(readNativeChatReplyTarget(scope)?.id).toBe('reply-1')
+  })
+
+  const quoted = (words: string) =>
+    withNativeChatReplyContext(words, { author: 'agent', excerpt: target.excerpt }, 'Codex')
+
+  it.each(['/src/app.ts has the bug', '$HOME is unset'])(
+    'quotes words that only start like a command (%s) and clears the reply when accepted',
+    async (words) => {
+      setNativeChatReplyTarget(scope, target)
+      const { transport, send } = fixture(true)
+      await act(async () => {
+        await send(words)
+      })
+      expect(vi.mocked(transport.send).mock.calls.map((call) => call[0])).toEqual([quoted(words)])
+      expect(readNativeChatReplyTarget(scope)).toBeNull()
+    }
+  )
+
+  it('with an image, quotes such words and still sends a listed command as typed', async () => {
+    const image = [{ id: 'img-1', path: '/tmp/shot.png' }]
+    setNativeChatReplyTarget(scope, target)
+    const first = fixture(true)
+    await act(async () => {
+      await first.send('/ship', image)
+    })
+    expect(vi.mocked(first.transport.send).mock.calls.map((call) => call[0])).toEqual(['/ship'])
+    expect(readNativeChatReplyTarget(scope)?.id).toBe('reply-1')
+    cleanup()
+    const second = fixture(true)
+    await act(async () => {
+      await second.send('/src/app.ts has the bug', image)
+    })
+    expect(vi.mocked(second.transport.send).mock.calls.map((call) => call[0])).toEqual([
+      quoted('/src/app.ts has the bug')
+    ])
+    expect(readNativeChatReplyTarget(scope)).toBeNull()
+  })
+
+  it('a restored draft holding the picked plan-mode skill goes as that skill, keeping the reply', async () => {
+    setNativeChatReplyTarget(scope, target)
+    // The draft as a hand-back or reload restores it: the skill chip, with no picker origin left.
+    updateNativeChatComposerDraft(
+      scope,
+      {
+        text: '/plan',
+        document: {
+          type: 'doc',
+          content: [
+            {
+              type: 'paragraph',
+              content: [
+                {
+                  type: 'nativeChatSkill',
+                  attrs: { token: '/plan', path: '/skills/plan/SKILL.md' }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      'immediate'
+    )
+    const { transport, send } = fixture(true)
+    await act(async () => {
+      await send('/plan')
+    })
+    expect(vi.mocked(transport.send).mock.calls.map((call) => call[0])).toEqual(['/plan'])
     expect(readNativeChatReplyTarget(scope)?.id).toBe('reply-1')
   })
 })
