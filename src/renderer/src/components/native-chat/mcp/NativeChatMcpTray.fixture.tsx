@@ -3,6 +3,8 @@ import type { AgentSessionMcpServer } from '../../../../../shared/agent-session/
 import type { AgentSessionMcpPanelState } from '../../../../../shared/agent-session/view/use-agent-session-mcp-panel'
 import { NativeChatThreadGoalBanner } from '../session/goals/NativeChatThreadGoalBanner'
 import { NativeChatMcpTrayView } from './NativeChatMcpTray'
+import { i18n, loadRendererUiLanguage } from '@/i18n/i18n'
+import { useAppStore } from '@/store'
 
 function server(
   name: string,
@@ -64,10 +66,22 @@ function fixture(
     underGoal?: boolean
     manageable?: boolean
     agentLabel?: string
+    width?: number
+    language?: 'en' | 'de' | 'ru'
   } = {}
 ) {
   return defineFixture({
-    width: 640,
+    width: options.width ?? 640,
+    interact: options.language
+      ? async () => {
+          const language = options.language!
+          await loadRendererUiLanguage(language)
+          useAppStore.setState(({ settings }) =>
+            settings ? { settings: { ...settings, uiLanguage: language } } : {}
+          )
+          await i18n.changeLanguage(language)
+        }
+      : undefined,
     render: () => (
       <div className="native-chat-appearance bg-background py-3">
         {options.underGoal ? (
@@ -151,6 +165,28 @@ export const codexBeforeStart = fixture({
 export const notRunning = fixture({ result: { status: 'not-running' } })
 
 export const readFailed = fixture({ result: { status: 'failed', message: null } })
+
+export const failedShort360 = fixture(
+  { result: { status: 'failed', message: null } },
+  { width: 360, manageable: true, language: 'en' }
+)
+export const failedLong360 = fixture(
+  {
+    result: {
+      status: 'failed',
+      message: 'Couldn’t read servers: connection to the host timed out after 30 seconds'
+    }
+  },
+  { width: 360, manageable: true, language: 'en' }
+)
+export const failedGerman360 = fixture(
+  { result: { status: 'failed', message: null } },
+  { width: 360, manageable: true, language: 'de' }
+)
+export const failedRussian360 = fixture(
+  { result: { status: 'failed', message: null } },
+  { width: 360, manageable: true, language: 'ru' }
+)
 
 export const underGoal = fixture({ servers: SIGN_IN_SERVERS }, { underGoal: true })
 

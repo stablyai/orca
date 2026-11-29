@@ -194,8 +194,16 @@ export function NativeChatMcpTrayView(props: McpTrayViewProps): React.JSX.Elemen
           props.onClose()
         }}
       >
-        <div className="flex h-8 items-center gap-2 pr-1 pl-3">
-          <p className="min-w-0 flex-1 truncate" aria-live="polite">
+        <div
+          className={cn(
+            'flex gap-2 pr-1 pl-3',
+            props.state.result?.status === 'failed' ? 'items-start py-1.5' : 'h-8 items-center'
+          )}
+        >
+          <p
+            className={cn('min-w-0 flex-1', props.state.result?.status !== 'failed' && 'truncate')}
+            aria-live="polite"
+          >
             <span className="font-medium text-foreground">{title}</span>
             <McpTrayStatus {...props} />
           </p>
@@ -297,6 +305,9 @@ function McpTrayStatus({ state, checking }: McpTrayViewProps): React.JSX.Element
           ? t('components.native-chat.mcp.empty', 'None set up for this chat')
           : null
   if (line !== null) {
+    if (state.result.status === 'failed') {
+      return <span className="block break-words text-muted-foreground">{line}</span>
+    }
     return (
       <>
         <span title={line}>
