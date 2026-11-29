@@ -57,7 +57,7 @@ export async function forgetHostNativeChats(
     if (!host || host.deps.store.readOnly) {
       return result
     }
-    const { sessionId, location } = chat
+    const { sessionId, location, provider } = chat
     let forgotten = false
     try {
       forgotten = await host.serialize(sessionId, async () => {
@@ -73,6 +73,10 @@ export async function forgetHostNativeChats(
         )
         if (deleted && tabShown) {
           await closeForgottenChatTab(host, sessionId)
+        }
+        if (deleted) {
+          // Status readers retain rows; a usage-limit stop would stay on the worker's parent chat.
+          host.mutations.removeStatus([{ sessionId, agent: provider }])
         }
         return deleted
       })

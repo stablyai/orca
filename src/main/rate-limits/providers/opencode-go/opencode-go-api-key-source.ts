@@ -8,6 +8,7 @@ import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveOpenCodeDataDirectory } from '../../../opencode/accounts/opencode-data-directory'
 import { readOpenCodeGoCredential } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
+import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
 import {
   detectOpenCodeCredentialBackend,
   type OpenCodeCredentialBackend
@@ -180,6 +181,15 @@ export async function resolveOpenCodeGoApiKey(input: {
     const accounts = getManagedDataAccountService()
     accounts.restoreOriginalEnvironment(environment)
     Object.assign(environment, accounts.launchEnvironment('opencode'))
+    // Cache-only: rc-file exports of Finder/service-started hosts live only in the login-shell capture.
+    if (!trimmedKey(environment[OPENCODE_API_KEY_ENV])) {
+      const shellKey = trimmedKey(
+        (await resolveLoginShellEnvironment({ cachedOnly: true }))[OPENCODE_API_KEY_ENV]
+      )
+      if (shellKey) {
+        environment[OPENCODE_API_KEY_ENV] = shellKey
+      }
+    }
   }
   const backend = input.backend ?? (await detectOpenCodeCredentialBackend(environment, input.cwd))
   let databaseUnreadable = false

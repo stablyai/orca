@@ -1,4 +1,4 @@
-// The card a bot request leaves in the owner's own chat with the sending bot: who it went to, as a
+// The card a bot request leaves in the originating chat: who it went to, as a
 // question or a handoff, and how it ended, or why it wasn't sent. Older clients and the phone paint
 // its `text` as a plain line.
 import * as z from 'zod'
