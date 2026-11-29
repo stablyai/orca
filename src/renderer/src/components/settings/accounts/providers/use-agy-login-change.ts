@@ -92,17 +92,17 @@ function useAgyLoginRevision(
 
 // setTimeout holds at most this long.
 const LONGEST_TIMEOUT_MS = 2 ** 31 - 1
-const OVERDUE_RECHECK_MS = 60_000
 
-/** When the shown login turns Expired: its token's deadline, where agy won't renew it (no refresh
- *  token, gcloud mode, or agy signed out). Time passing writes nothing for the host to see. */
-function expiryDeadline(state: AntigravityAccountState | null): number | null {
+/** How long, from when the host answered, until the shown login turns Expired, where agy won't
+ *  renew it (no refresh token, gcloud mode, or agy signed out). Time passing writes nothing for
+ *  the host to see, and the host's clock decides, so it is counted from the answer. */
+function expiresIn(state: AntigravityAccountState | null): number | null {
   const current = state?.currentAccount
-  const expiresAt = current?.expiresAt
-  if (expiresAt === undefined) {
+  const left = current?.expiresIn
+  if (left === undefined) {
     return null
   }
-  return current?.cannotRefresh || state?.agyAdcAuth || state?.chatAgySignedOut ? expiresAt : null
+  return current?.cannotRefresh || state?.agyAdcAuth || state?.chatAgySignedOut ? left : null
 }
 
 /** Re-reads the rows each time the host sees agy's stored login change (a terminal sign-in, a
@@ -138,30 +138,19 @@ export function useAgyLoginChange(
     }
   }, [login])
   useOnLaterChange(loginKey(state), loginChanged)
-  const deadline = expiryDeadline(state)
+  const left = expiresIn(state)
   const shownLogin = state?.currentAccount ?? null
-  // Each read that answers sets the timer again, since a capped wait or a clock ahead of the host's
-  // reads early; past the deadline it checks once more, a minute on, then waits for another read
-  // trigger. A read that fails leaves the rows as they were and sets nothing.
-  const checkedLate = useRef<number | null>(null)
+  // Each answer sets the timer again from the host's count, so a capped wait or a clock that differs
+  // from the host's re-reads until it says Expired; a read that fails leaves the rows, and sets nothing.
   useEffect(() => {
-    if (deadline === null || !visible || shownLogin === null) {
-      return
-    }
-    const left = deadline - Date.now()
-    if (left <= 0 && checkedLate.current === deadline) {
+    if (left === null || !visible || shownLogin === null) {
       return
     }
     const timer = setTimeout(
-      () => {
-        if (left <= 0) {
-          checkedLate.current = deadline
-        }
-        latestReread.current()
-      },
-      left > 0 ? Math.min(left + 1000, LONGEST_TIMEOUT_MS) : OVERDUE_RECHECK_MS
+      () => latestReread.current(),
+      Math.min(Math.max(left, 0) + 1000, LONGEST_TIMEOUT_MS)
     )
     return () => clearTimeout(timer)
-  }, [deadline, visible, shownLogin])
+  }, [left, visible, shownLogin])
   return visible
 }

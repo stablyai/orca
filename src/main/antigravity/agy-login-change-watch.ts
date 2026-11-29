@@ -76,6 +76,9 @@ async function storeContents(
   return { contents: file ? `${file.ino}:${file.size}:${file.mtimeMs}` : 'none', uncertain: false }
 }
 
+// Checks run one after another, so a slow read can't record an older state over a newer one.
+let checking: Promise<void> = Promise.resolve()
+
 async function publishChanges(): Promise<void> {
   const at = generation
   const stores = [...pending.values()]
@@ -112,7 +115,7 @@ function changed(store: AgyLoginStore): void {
   }
   settle = setTimeout(() => {
     settle = null
-    void publishChanges()
+    checking = checking.then(publishChanges)
   }, SETTLE_MS)
   settle.unref?.()
 }
@@ -125,6 +128,9 @@ async function attach(store: AgyLoginStore, home: string): Promise<void> {
   attaching.set(dir, at)
   try {
     let target = dir
+    // A folder that exists but can't be watched (its permissions, say) is watched from above, and
+    // not tried again until its parent reports a change in it.
+    let unwatchable = false
     for (;;) {
       // Read before watching: a folder replaced after this read is caught by its next event.
       const folder = await stat(target).catch(() => null)
@@ -135,7 +141,7 @@ async function attach(store: AgyLoginStore, home: string): Promise<void> {
         const watcher = watchFolder(store, home, target, folder.ino)
         if (watcher) {
           watchers.set(dir, watcher)
-          if (target !== dir) {
+          if (target !== dir && !unwatchable) {
             // The next folder down may have appeared after the read above, before this watch.
             const next = relative(target, dir).split(sep)[0]
             void stat(join(target, next)).then(
@@ -145,6 +151,7 @@ async function attach(store: AgyLoginStore, home: string): Promise<void> {
           }
           return
         }
+        unwatchable = true
       }
       if (target === home || dirname(target) === target) {
         return

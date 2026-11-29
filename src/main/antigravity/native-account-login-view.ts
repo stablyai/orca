@@ -286,7 +286,7 @@ export function antigravityAccountState(
                 ? {}
                 : known.expiresAt <= now
                   ? { expiredAt: known.expiresAt }
-                  : { expiresAt: known.expiresAt }),
+                  : { expiresIn: known.expiresAt - now }),
               ...(known.expiresAt !== undefined && known.cannotRefresh
                 ? { cannotRefresh: true as const }
                 : {})
