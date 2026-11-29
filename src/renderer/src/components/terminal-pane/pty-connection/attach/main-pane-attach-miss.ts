@@ -5,6 +5,7 @@ import {
   paneStartFailure,
   paneStartOwner,
   settlePaneStartOwner,
+  notePaneStartedByMainForWindow,
   takePaneStartAtFirstConnect
 } from '@/store/terminals/tabs/creation/pane-start-owner'
 import type { PaneAttachMiss } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
@@ -86,10 +87,18 @@ function startOnFirstView(session: ConnectPanePtySession, reattach: Reattach): v
           void session.startFreshSpawn()
         }
       : undefined
+  // A tab this window created in a workspace it was not showing starts when its pane mounts, as before.
+  const createdHere = takePaneStartAtFirstConnect(session.cacheKey)
   const start = (): void => {
     session.mainPaneStartOnReveal = null
     const sent = startPaneThroughMain(session, {
-      attach: () => void reattach(),
+      attach: () => {
+        if (createdHere) {
+          // As the window's own spawn was: an untouched exit keeps the tab and its error.
+          notePaneStartedByMainForWindow(session.cacheKey)
+        }
+        void reattach()
+      },
       ...(today ? { today } : {})
     })
     // Not sent (no local owner to ask): never leave the pane unstarted without a word.
@@ -101,8 +110,7 @@ function startOnFirstView(session: ConnectPanePtySession, reattach: Reattach): v
       }
     }
   }
-  // A tab this window created in a workspace it was not showing starts when its pane mounts, as before.
-  if (takePaneStartAtFirstConnect(session.cacheKey) || session.deps.isVisibleRef.current) {
+  if (createdHere || session.deps.isVisibleRef.current) {
     start()
   } else {
     session.mainPaneStartOnReveal = start

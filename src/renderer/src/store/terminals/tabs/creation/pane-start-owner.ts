@@ -77,6 +77,13 @@ export function takePaneStartAtFirstConnect(paneKey: string): boolean {
   return startsAtFirstConnect.delete(paneKey)
 }
 
+/** Main ran the first-connect start this window's create deferred: its attach claims it as fresh. */
+export function notePaneStartedByMainForWindow(paneKey: string): void {
+  if (!latches.has(paneKey)) {
+    latches.set(paneKey, { owner: 'main', waiters: new Set() })
+  }
+}
+
 /** Undefined for a pane no tab create asked main about: its connect runs as before. */
 export function paneStartOwner(paneKey: string): PaneStartOwner | undefined {
   return latches.get(paneKey)?.owner
