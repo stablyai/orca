@@ -10,6 +10,7 @@ import { readPairedPaneContent } from './paired-host-terminal'
 import { waitForSessionReady, waitForStartupWorktreeRefresh } from './store'
 import { dismissTransientAnnouncement } from './ssh-config-host-picker'
 import { focusActiveTerminalInput } from './terminal'
+import { readConnectDiagnostics } from './slept-workspace-probe'
 import { toRuntimeExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { getManagedOrcadSshTargetId } from '../../../src/shared/execution-host/managed-orcad-execution-host'
 
@@ -223,12 +224,44 @@ export async function expectPaneText(
   text: string,
   timeout = 60_000
 ): Promise<void> {
-  await expect
-    .poll(() => readPairedPaneContent(page, tabId), {
-      timeout,
-      message: `pane ${tabId} never showed ${text}`
-    })
-    .toContain(text)
+  try {
+    await expect
+      .poll(() => readPairedPaneContent(page, tabId), {
+        timeout,
+        message: `pane ${tabId} never showed ${text}`
+      })
+      .toContain(text)
+  } catch (error) {
+    console.error(
+      `[pane-text-miss] ${tabId}`,
+      JSON.stringify(await readPaneBindingEvidence(page, tabId))
+    )
+    throw error
+  }
+}
+
+/** Why a pane may not answer: its connect verdicts, start status and bindings. */
+async function readPaneBindingEvidence(page: Page, tabId: string): Promise<unknown> {
+  const worktreeId = await page.evaluate(() => window.__store?.getState().activeWorktreeId ?? '')
+  const connects = await readConnectDiagnostics(page, worktreeId).catch(() => [])
+  const state = await page.evaluate((id) => {
+    const s = window.__store?.getState()
+    const starts = Object.entries(s?.terminalPaneStartsByPaneKey ?? {}).filter(([key]) =>
+      key.startsWith(id)
+    )
+    const panes = window.__paneManagers
+      ?.get(id)
+      ?.getPanes?.()
+      .map((pane) => ({ leafId: pane.leafId, ptyId: pane.container.dataset.ptyId ?? null }))
+    return {
+      activeTabId: s?.activeTabId,
+      starts,
+      layoutPtys: s?.terminalLayoutsByTabId[id]?.ptyIdsByLeafId ?? null,
+      panes: panes ?? null,
+      focused: document.activeElement?.className ?? null
+    }
+  }, tabId)
+  return { connects, ...state }
 }
 
 export async function echoMarker(
