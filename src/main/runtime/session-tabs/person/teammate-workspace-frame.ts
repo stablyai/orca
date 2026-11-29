@@ -5,17 +5,21 @@ import {
 } from '../../../../shared/workspace/identity/workspace-scope'
 import { structuredAgentSessionIdOfTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { teammateOfPty } from '../../terminal/records/runtime-terminal-state-records'
 import {
   isPersonWorkspaceKey,
   parsePersonWorkspaceKey
 } from '../../../../shared/workspace/identity/person-workspace-key'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { isTeammatePty } from '../../terminal/records/pty-audience'
+import { isTeammatePty, ptyWorkspaceOf } from '../../terminal/records/pty-audience'
+import { botShareUsable } from '../../../../shared/bots/bot-team-shares'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { OrcaRuntimeWithScheduleMobileSessionTabsChanged } from '../publication/session-tabs-change-publication'
 import type { RpcCallerScope } from '../../rpc/callers/rpc-caller-scope'
-import type { TabPerson, TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
+import {
+  teammateTabListKey,
+  type TabPerson,
+  type TeammateTabListKey
+} from '../../../bots/team-share/teammate-rules'
 import {
   holderOfTabList,
   personTabListOf,
@@ -138,52 +142,60 @@ export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeW
     return selector === worktree ? undefined : selector.slice('id:'.length)
   }
 
-  /** The teammate whose own workspace a terminal's PTY is filed under, by its handle, from what the
-   *  host knows now. Only a window pane's handle waits on the window's graph, and no window shows a
-   *  teammate's, so an unsettled graph names none. */
+  /** The teammate whose own workspace a terminal's PTY is filed under, by its handle
+   *  (`teammateOfTerminalHandle`): no window graph is read, so a reload never hides one. */
   terminalHolderOfHandle(handle: string): TeammateTabListKey | undefined {
-    let ptyId: string | null
-    try {
-      ptyId = this.getTerminalPtyIdForHandle(handle)
-    } catch {
-      return undefined
-    }
-    return ptyId ? teammateOfPty(this.ptysById.get(ptyId)) : undefined
+    const teammate = this.teammateOfTerminalHandle(handle)
+    return teammate ? teammateTabListKey(teammate) : undefined
   }
 
-  /** A teammate's own workspace lives as long as their share of the agent: once the share or the
-   *  agent is gone, each of theirs ends as a removed workspace does. Its terminals stop, then the
-   *  workspace removal drops its pages, list and saved row. */
-  async endUnsharedTeammateWorkspaces(): Promise<void> {
+  /** A teammate's own workspace lives as long as their usable share of the agent: once the share or
+   *  the agent is gone, each of theirs ends as a removed workspace does. Its terminals are found by
+   *  their K-minted ids and stopped here in main, with no window's say; then the workspace removal
+   *  drops its pages, list and saved row. `inventory` also asks the hosts for terminals this run
+   *  never registered: at startup, a teammate's left running by an earlier one. */
+  async endUnsharedTeammateWorkspaces(opts: { inventory?: boolean } = {}): Promise<void> {
     const bots = this.store?.getBots?.() ?? []
     const shared = (key: string) => {
       const ref = parsePersonWorkspaceKey(key)
       return bots.some(
         (bot) =>
           bot.id === ref?.botId &&
-          bot.shares?.some((share) => share.kind === 'account' && share.accountId === ref.accountId)
+          bot.shares?.some(
+            (share) =>
+              share.kind === 'account' && share.accountId === ref.accountId && botShareUsable(share)
+          )
       )
     }
+    const listed = opts.inventory ? await this.ptyController?.listProcesses?.() : undefined
+    const ptyIds = new Set([...this.ptysById.keys(), ...(listed ?? []).map((info) => info.id)])
+    const filed = (ptyId: string) => ptyWorkspaceOf(ptyId, this.ptysById.get(ptyId))
     const saved = this.store?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
     const ended = new Set(
       [
-        ...[...this.mobileSessionTabsByWorktree].map(([worktreeId]) => worktreeId),
-        ...[...this.ptysById.values()].map((pty) => pty.worktreeId),
+        ...this.mobileSessionTabsByWorktree.keys(),
+        ...[...ptyIds].map(filed),
         ...Object.keys(saved?.unifiedTabs ?? {}),
         ...Object.keys(saved?.tabsByWorktree ?? {})
-      ].filter((key) => isPersonWorkspaceKey(key) && !shared(key))
+      ].filter((key): key is string => isPersonWorkspaceKey(key) && !shared(key))
     )
-    for (const key of ended) {
-      const { home, holder } = holderOfTabList(key)
-      if (holder) {
-        await this.stopTerminalsForWorktree(`id:${home}`, {
-          list: holder,
-          resolvedWorktreeId: home
-        })
+    for (const ptyId of ptyIds) {
+      if (ended.has(filed(ptyId) ?? '')) {
+        await this.stopTeammatePty(ptyId)
       }
-      if (this.store) {
+    }
+    if (this.store) {
+      for (const key of ended) {
         await this.removeWorktreeMetadataAndHistory(this.store, key)
       }
+    }
+  }
+
+  private async stopTeammatePty(ptyId: string): Promise<void> {
+    try {
+      await (this.ptyController?.stopAndWait?.(ptyId) ?? this.ptyController?.kill(ptyId))
+    } catch (error) {
+      console.warn(`[team-share] could not stop a removed teammate's terminal ${ptyId}`, error)
     }
   }
 

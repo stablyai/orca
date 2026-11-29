@@ -17,7 +17,8 @@ import type {
   RuntimePtyWorktreeRecord,
   RuntimeVisibleTerminalState
 } from '../records/runtime-terminal-state-records'
-import { isOwnerPty, isTeammatePty, ptysVisibleTo } from '../records/pty-audience'
+import { isOwnerPty, isTeammatePty, ptysVisibleTo, teammateOfPtyId } from '../records/pty-audience'
+import type { PersonWorkspaceRef } from '../../../../shared/workspace/identity/person-workspace-key'
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import type { TerminalKittyKeyboardModeTracker } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
@@ -43,6 +44,12 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
   /** Whether a terminal is known to be a teammate's own (`isTeammatePty`). */
   isTeammatePtyId(ptyId: string): boolean {
     return isTeammatePty(ptyId, this.ptysById.get(ptyId))
+  }
+  /** The teammate whose own terminal a handle names (`teammateOfPtyId`). Its PTY binding outlives a
+   *  window graph reload, so no reload hides it. */
+  teammateOfTerminalHandle(handle: string): PersonWorkspaceRef | null {
+    const ptyId = this.handles.get(handle)?.ptyId ?? this.terminalIdentity.firstReversePtyId(handle)
+    return ptyId ? teammateOfPtyId(ptyId, this.ptysById.get(ptyId)) : null
   }
   protected readonly handleByLeafKey = this.terminalIdentity.leafHandles
   protected readonly handleByPtyId = this.terminalIdentity.reverse

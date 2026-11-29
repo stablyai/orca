@@ -1,43 +1,26 @@
 // Whose work a Run's worker is, stamped once as it starts (`starter_person`) and read back by every
-// placement of it. Never worked out later from what is still around: the chat or terminal that
-// started it may be gone by then.
+// placement of it. Decided from facts no window or terminal state can race: the caller's scope, a
+// teammate terminal's id, a chat's stamp. Never worked out later from what is still around.
 import type { Bot } from '../../../shared/bot-types'
-import {
-  botHomeKey,
-  botHomeOfActsFor,
-  botHomeOpenable,
-  type BotHomeOf
-} from '../../../shared/bots/bot-home-of'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { createChatOrcaSessionIdResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
-import { isPeerCoordinatorAddress } from '../../runtime/orchestration/addressing/orchestration-caller-identity'
+import { botHomeKey } from '../../../shared/bots/bot-home-of'
+import type { PersonWorkspaceRef } from '../../../shared/workspace/identity/person-workspace-key'
 import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { DispatchCreator } from '../../runtime/orchestration/db/dispatch-depth'
-import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import {
-  botHomeOfChat,
-  readBotConversationActsFor,
-  type BotConversationActsForSources
-} from '../bot-conversation-acts-for'
-import {
-  botHomeTabPerson,
-  tabListPerson,
-  tabListTeammate,
-  type NewChatTabPerson,
-  type TabListRef
-} from './teammate-rules'
+import type { BotConversationActsForSources } from '../bot-conversation-acts-for'
+import { chatPersonOf } from './chat-tab-person'
 
 /** The owner (`owner`), one teammate by account (`botHomeKey`: `account:<id>`), or a starter Orca
- *  cannot name (`no-one`). */
+ *  cannot name (`no-one`): a worker chat with no Dispatch. */
 export type DispatchStarter = string
 
 export type DispatchStarterSources = BotConversationActsForSources & {
-  getStatusTabList(identity: { paneKey: string; terminalHandle?: string }): TabListRef | null
+  /** The teammate whose own terminal a handle names, from its K-minted PTY id alone. */
+  teammateOfTerminalHandle(handle: string): PersonWorkspaceRef | null
 }
 
-/** Whose work a Run a caller starts is, decided as it starts. A teammate's call is theirs. Anyone
- *  else's (the owner's devices, his CLI, a paired Orca) is the owner's, unless it comes from a chat
- *  or terminal that a teammate's stamp or own list names. A terminal Orca cannot place is no one's. */
+/** Whose work a Run a caller starts is, decided as it starts. A teammate's call (their scope, or
+ *  their own terminal) is theirs; a chat's is whose its stamp names (`chatPersonOf`). Every other
+ *  call came through the owner's own runtime with nothing naming a teammate, so it is the owner's. */
 export function dispatchStarterOf(
   sources: DispatchStarterSources,
   bots: readonly Bot[],
@@ -51,71 +34,15 @@ export function dispatchStarterOf(
   if (creator.kind === 'system' || !bots.some((bot) => bot.shares?.some(isAccountShare))) {
     return 'owner'
   }
-  const chat = creator.orcaSessionId
-  if (chat) {
-    return botHomeKey(chatStarter(sources, bots, chat))
+  // A teammate's own terminal is theirs whatever agent runs in it, a chat-reporting one too.
+  const teammate =
+    creator.kind === 'terminal' ? sources.teammateOfTerminalHandle(creator.handle) : null
+  if (teammate) {
+    return botHomeKey({ accountId: teammate.accountId })
   }
-  if (creator.kind === 'session') {
-    return 'no-one'
-  }
-  if (isPeerCoordinatorAddress(creator.handle)) {
-    return 'owner'
-  }
-  const person = terminalListPerson(sources, creator.handle, creator.paneKey)
-  return person === null
-    ? 'no-one'
-    : person === 'owner'
-      ? 'owner'
-      : botHomeKey({ accountId: tabListTeammate(person).accountId })
-}
-
-/** The person of the list a starting terminal is in; null when Orca cannot place it now (an unknown
- *  handle, or a window graph still settling), which never reads as the owner's. */
-function terminalListPerson(
-  sources: DispatchStarterSources,
-  handle: string,
-  paneKey: string | undefined
-): ReturnType<typeof tabListPerson> | null {
-  try {
-    const list = sources.getStatusTabList({ paneKey: paneKey ?? '', terminalHandle: handle })
-    return list ? tabListPerson(list) : null
-  } catch {
-    return null
-  }
-}
-
-/** Whose a starting chat is: in an agent's Home, whose Home it falls under; elsewhere, the teammate
- *  its creation stamp names (every teammate's new chat is stamped), else the owner's. */
-function chatStarter(
-  sources: BotConversationActsForSources,
-  bots: readonly Bot[],
-  sessionId: string
-): BotHomeOf {
-  const workspaceId =
-    getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.location.workspaceId
-  const home = bots.find((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === workspaceId)
-  if (home) {
-    return botHomeOfChat(sources, home, sessionId)
-  }
-  const recorded = readBotConversationActsFor(sources, createChatOrcaSessionIdResolver()(sessionId))
-  const teammate = recorded
-    ? bots.map((bot) => botHomeOfActsFor(bot, recorded.actsFor)).find((of) => of !== 'owner')
-    : undefined
-  return teammate ?? 'owner'
-}
-
-/** The tab a worker a Dispatch started takes in `agent`'s Home: the starter's own list there, the
- *  owner's for his own work, and none for a starter that is no teammate of this agent's, or unknown. */
-export function starterTabPerson(
-  agent: Pick<Bot, 'id' | 'shares'>,
-  starter: string
-): NewChatTabPerson {
-  if (starter === 'owner') {
-    return 'owner'
-  }
-  const accountId = starter.startsWith('account:') ? starter.slice('account:'.length) : ''
-  const of = { accountId }
-  return accountId && botHomeOpenable(agent, of) ? botHomeTabPerson(agent.id, of) : 'no-one'
+  return creator.orcaSessionId
+    ? chatPersonOf(sources, bots, creator.orcaSessionId).starter
+    : 'owner'
 }
 
 const isAccountShare = (share: { kind: string }) => share.kind === 'account'

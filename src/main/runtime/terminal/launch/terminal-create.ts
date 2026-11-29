@@ -246,7 +246,13 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
           recordPtySurface(this.terminalIdentity, pty, tabId, paneKey, standing)
         }
         const handle = pty ? this.issuePtyHandle(pty) : preAllocatedHandle
-        if (pty && !launch.adoptedStablePane && launchOpts.deferMobileSessionPublish !== true) {
+        const shown = !opts.tabless
+        if (
+          pty &&
+          shown &&
+          !launch.adoptedStablePane &&
+          launchOpts.deferMobileSessionPublish !== true
+        ) {
           this.publishPtyBackedMobileSessionTerminal(list, pty, {
             tabId,
             leafId,
@@ -258,7 +264,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
           })
         }
         const reveal = revealCreatedTerminal({
-          notifier: this.windowNotifierFor(list),
+          notifier: shown ? this.windowNotifierFor(list) : null,
           workspace,
           ptyId: result.id,
           handle,

@@ -1,7 +1,11 @@
 // Whose a terminal is, decided once. The owner's side (window, sidebar, Resource Manager, devices,
 // plugins, stats, process lists) reads the owner's terminals alone through `isOwnerPty`/`ptysVisibleTo`;
 // a teammate's own (filed under their person key) and an unknown one reach none of it.
-import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import {
+  isPersonWorkspaceKey,
+  parsePersonWorkspaceKey,
+  type PersonWorkspaceRef
+} from '../../../../shared/workspace/identity/person-workspace-key'
 import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import { teammateOfPty } from './runtime-terminal-state-records'
@@ -25,6 +29,12 @@ export function isOwnerPty(ptyId: string, pty?: FiledPty): boolean {
  *  daemon's listing, the Resource Manager) leaves out for the owner. */
 export function isTeammatePty(ptyId: string, pty?: FiledPty): boolean {
   return isPersonWorkspaceKey(ptyWorkspaceOf(ptyId, pty))
+}
+
+/** The teammate whose own terminal this is, from its record or else its minted id alone. */
+export function teammateOfPtyId(ptyId: string, pty?: FiledPty): PersonWorkspaceRef | null {
+  const filed = ptyWorkspaceOf(ptyId, pty)
+  return filed ? parsePersonWorkspaceKey(filed) : null
 }
 
 /** Whether a fact filed under a workspace (an agent status row, which hook ingress files and drops

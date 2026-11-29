@@ -35,9 +35,9 @@ const Terminal = z.object({
   // Ready to attach: the client streams it by this handle.
   tab: z.looseObject({ id: z.string(), ptyId: z.string(), terminal: z.string() })
 })
-export const openTerminal = async (r: Rig, deviceId: string) =>
+export const openTerminal = async (r: Rig, deviceId: string, worktreeId = r.workspace) =>
   Terminal.parse(
-    await r.call(deviceId, 'session.tabs.createTerminal', { worktree: `id:${r.workspace}` })
+    await r.call(deviceId, 'session.tabs.createTerminal', { worktree: `id:${worktreeId}` })
   ).tab
 
 export /** The owner's and Mate's terminals in the Home, opened before the owner's window is watched. */

@@ -1,6 +1,7 @@
-// Whose a worker in a shared agent's Home is, stamped once as its Run starts: the owner's own work
-// keeps today's tab in his list, a teammate's lands in their own workspace, and a starter Orca
-// cannot name gets no tab. Never read later from what is still around.
+// Whose a worker in a shared agent's Home is, stamped once as its Run starts from facts nothing can
+// race: the owner's own work keeps today's tab in his list, a teammate's lands in their own
+// workspace, and a starter Orca cannot name still runs, with no tab. Never read later from what is
+// still around, nor from a window's graph.
 import { afterEach, expect, it } from 'vitest'
 import { createExistingWorktreeWorkerTerminal } from '../../runtime/rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
 import { startingDispatchCreator } from '../../runtime/rpc/methods/orchestration/runs/dispatch-creator'
@@ -10,6 +11,8 @@ import { workerTabPerson } from './chat-tab-person'
 import { hostChatsOf, sessionCreator, startWorker } from './home-worker-start.test-support'
 import { openTerminal, startTerminalsOnTheHost } from './teammate-terminals.test-support'
 import { O, rig, SCOPE, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
+import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
+import { toAppSshPtyId } from '../../../shared/remote-runtime/ssh/ssh-pty-id'
 
 afterEach(settleTeammateRig)
 
@@ -72,25 +75,88 @@ it('lands a teammate’s workers in their own workspace: CLI, loop, elsewhere, c
   }
 })
 
-it('gives a worker no tab when Orca cannot name who started it', async () => {
+/** The owner's window reloading its graph, as a renderer restart begins one: its handles cleared,
+ *  live terminal reads refused until it settles. */
+const reloadWindow = (r: Rig) =>
+  r.runtime['beginGraphReload'](r.runtime['authoritativeWindowId'] ?? 1)
+
+it('keeps the owner’s workers in his list when nothing names a teammate: a reloading window, a label, legacy SSH, an unregistered or closed terminal', async () => {
   const r = await rig({ home: 'other' })
   startTerminalsOnTheHost(r)
-  // A starting terminal Orca cannot place as the Run starts.
-  const unknown = await startWorker(r, { kind: 'terminal', handle: 'term_unknown' }, r.home)
+  const owners = await openTerminal(r, 'owner-desk')
+  const closed = await openTerminal(r, 'owner-desk')
+  await r.runtime.onPtyExit(closed.ptyId, 0)
+  r.runtime['terminalIdentity'].bindPty(toAppSshPtyId('legacy-ssh', 'relay-pty'), 'term_legacy')
+  reloadWindow(r)
+  const handles = [
+    owners.terminal,
+    'orchestrator',
+    'term_legacy',
+    'term_unregistered',
+    closed.terminal
+  ]
+  const workers: string[] = []
+  for (const handle of handles) {
+    workers.push((await startWorker(r, { kind: 'terminal', handle }, r.home)).sessionId)
+  }
 
-  expect(await hostChatsOf(r, r.home)).toEqual([])
+  expect(await hostChatsOf(r, r.home)).toEqual(workers)
   expect(r.mine().chats).toEqual([])
-  expect(r.host.isSessionTabVisible(unknown.sessionId)).toBe(false)
-  // No Dispatch at all is no one's too; a terminal worker for no one opens nowhere.
+})
+
+it('names a teammate’s own terminal by its id while the owner’s window reloads', async () => {
+  const r = await rig({ home: 'other' })
+  startTerminalsOnTheHost(r)
+  const mates = await openTerminal(r, 'mate-desk', r.home)
+  reloadWindow(r)
+  const worker = await startWorker(r, { kind: 'terminal', handle: mates.terminal }, r.home)
+
+  expect(r.mine().chats).toEqual([worker.sessionId])
+  expect(await hostChatsOf(r, r.home)).toEqual([])
+})
+
+it('lands the workers a teammate’s kept-open worker chat starts in their own workspace', async () => {
+  const r = await rig({ home: 'other' })
+  const keptOpen = await startWorker(r, sessionCreator(await r.create('mate-desk')), r.home, SCOPE)
+  if (!isOrcaSessionId(keptOpen.sessionId)) {
+    throw new Error('a worker chat is named by its Orca session id')
+  }
+  // Its own Run is done; the chat stays open and starts more work from the owner's runtime.
+  r.runtime
+    .getOrchestrationDb()
+    .db.prepare("UPDATE dispatch_contexts SET status = 'completed'")
+    .run()
+  const worker = await startWorker(
+    r,
+    {
+      kind: 'terminal',
+      handle: keptOpen.handle,
+      paneKey: keptOpen.paneKey,
+      orcaSessionId: keptOpen.sessionId
+    },
+    r.home
+  )
+
+  expect(r.mine().chats).toEqual([keptOpen.sessionId, worker.sessionId])
+})
+
+it('runs a worker Orca cannot name the starter of with no tab, never refused', async () => {
+  const r = await rig({ home: 'other' })
+  startTerminalsOnTheHost(r)
+  // No Dispatch at all is no one's.
   expect(workerTabPerson(r.runtime.bots.list(), undefined, r.home)).toBe('no-one')
-  await expect(
-    createExistingWorktreeWorkerTerminal({
-      runtime: r.runtime,
-      worktreeId: r.home,
-      agent: 'codex',
-      taskId: 'task-unknown',
-      effects: [],
-      person: 'no-one'
-    })
-  ).rejects.toMatchObject({ code: 'worker_starter_unknown' })
+  const terminal = await createExistingWorktreeWorkerTerminal({
+    runtime: r.runtime,
+    worktreeId: r.home,
+    agent: 'codex',
+    taskId: 'task-unknown',
+    effects: [],
+    person: 'no-one'
+  })
+
+  const ptyId = terminal.ptyId!
+  expect(r.runtime['ptysById'].get(ptyId)?.connected).toBe(true)
+  // No list anywhere, the owner's or a teammate's, holds its tab.
+  const lists = [...r.runtime['mobileSessionTabsByWorktree'].values()]
+  expect(JSON.stringify(lists)).not.toContain(ptyId)
 })
