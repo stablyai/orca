@@ -9,6 +9,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 export type BotTaskWorkspaceDelivery = {
   key: string
   placement: TaskWorkspacePlacement
+  selectors?: { repo?: string; worktree?: string }
 }
 
 const taskWorkspaceDeliveryKeySql = `CASE WHEN json_valid(start_options)
@@ -22,9 +23,31 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_worker_task_workspace_delivery
 
 const StartOptions = lazyZodSchema(() =>
   z.object({
-    taskWorkspaceDelivery: z.object({ placement: TaskWorkspacePlacementSchema })
+    taskWorkspaceDelivery: z.object({
+      placement: TaskWorkspacePlacementSchema,
+      selectors: z
+        .object({ repo: z.string().optional(), worktree: z.string().optional() })
+        .optional()
+    })
   })
 )
+
+const WorktreeEffect = lazyZodSchema(() =>
+  z.object({ kind: z.literal('worktree'), id: z.string(), name: z.string() })
+)
+
+function createdWorktreeName(effects: string, worktreeId: string): string | undefined {
+  const rows: unknown = JSON.parse(effects)
+  if (Array.isArray(rows)) {
+    for (const effect of rows) {
+      const parsed = WorktreeEffect.safeParse(effect)
+      if (parsed.success && parsed.data.id === worktreeId) {
+        return parsed.data.name
+      }
+    }
+  }
+  return undefined
+}
 
 export function findBotTaskWorkspaceDelivery(db: OrchestrationDb, key: string) {
   const id = db.db
@@ -35,6 +58,23 @@ export function findBotTaskWorkspaceDelivery(db: OrchestrationDb, key: string) {
     return undefined
   }
   const options: unknown = JSON.parse(row.start_options)
-  const parsed = StartOptions.parse(options)
-  return { row, placement: parsed.taskWorkspaceDelivery.placement }
+  const { placement, selectors } = StartOptions.parse(options).taskWorkspaceDelivery
+  const { workspace } = placement
+  // The recorded effect survives an archive or removal of the checkout.
+  if (workspace.kind === 'new-child' && row.worktree_id) {
+    return {
+      row,
+      selectors,
+      placement: {
+        ...placement,
+        workspace: {
+          kind: 'worktree' as const,
+          selector: `id:${row.worktree_id}`,
+          name: createdWorktreeName(row.effects, row.worktree_id) ?? workspace.repoName,
+          repoId: workspace.repoId
+        }
+      }
+    }
+  }
+  return { row, placement, selectors }
 }

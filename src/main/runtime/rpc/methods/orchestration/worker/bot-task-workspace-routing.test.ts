@@ -176,10 +176,16 @@ function fixture(folders = [folder], children: Child[] = []) {
       mutationReceipt,
       originRef: input.origin
     })
+    const workspace = input.taskWorkspaceDelivery?.placement.workspace
+    const createdId =
+      workspace?.kind === 'new-child' ? `${workspace.repoId}::/worktrees/created` : undefined
     db.recordWorkerStage({
       dispatchId: dispatch.id,
       stage: 'worktree_created',
-      worktreeId: input.worktree
+      worktreeId: createdId ?? input.worktree,
+      ...(createdId
+        ? { effects: [{ kind: 'worktree', id: createdId, name: 'Created child' }] }
+        : {})
     })
     db.markWorkerDispatchReady(dispatch.id)
     return { dispatchId: dispatch.id, state: 'ready' }
@@ -251,6 +257,14 @@ describe('bot task-workspace routing', () => {
         return start(input)
       })
     ).resolves.toMatchObject({ state: 'ready' })
+    await expect(previewBotTaskWorkspace(repoScope, home)).resolves.toMatchObject({
+      action: 'continue',
+      workspace: {
+        kind: 'worktree',
+        selector: 'id:delivery::/worktrees/created',
+        name: 'Created child'
+      }
+    })
   })
 
   it('reuses the live repo child and rejects a worktree with unrelated lineage', async () => {
@@ -276,12 +290,13 @@ describe('bot task-workspace routing', () => {
     )
     folders.splice(0)
     await expect(previewBotTaskWorkspace(request('repo'), context('home'))).rejects.toThrow(
-      /No task Folder.*Engineering/
+      /No task Folder.*Engineering.*reference add/
     )
   })
 
   it('records a single delivery for concurrent Home Chat and automation requests and permits distinct work', async () => {
-    const { context, start } = fixture()
+    const folders = [folder]
+    const { context, start } = fixture(folders)
     const params = request('folder')
     const home = context('home')
     const automation = context('automation')
@@ -336,6 +351,20 @@ describe('bot task-workspace routing', () => {
       automation,
       start
     )
+    expect(start).toHaveBeenCalledTimes(2)
+
+    folders[0] = { ...folder, isArchived: true }
+    writer.bot.routeWorkersByTaskWorkspace = false
+    await expect(run('recovery', params, home)).resolves.toMatchObject({ dispatchId })
+    await expect(
+      previewBotTaskWorkspace(
+        {
+          ...params,
+          taskWorkspace: { ...params.taskWorkspace, folder: 'folder:another' }
+        },
+        home
+      )
+    ).rejects.toThrow(/already belongs to task Folder folder:story/)
     expect(start).toHaveBeenCalledTimes(2)
   })
 })

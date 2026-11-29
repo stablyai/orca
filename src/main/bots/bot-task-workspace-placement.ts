@@ -95,28 +95,24 @@ function describeRepos(repos: readonly Repo[]): string {
 export async function resolveBotTaskWorkspace(
   runtime: PlacementRuntime,
   input: PlacementInput,
-  task: { reference?: BotTaskReference; label: string; folderName: string },
-  previous?: TaskWorkspacePlacement
+  task: { reference?: BotTaskReference; label: string; folderName: string }
 ): Promise<TaskWorkspacePlacement> {
   const { reference, label } = task
   const groups = runtime.listVisibleProjectGroups()
   const worktreeFolder = input.worktree && folderIdOfSelector(input.worktree)
   const folderSelector = input.folder ?? (worktreeFolder ? input.worktree : undefined)
-  const explicitFolder = folderSelector && folderIdOfSelector(folderSelector)
-  if (folderSelector && !explicitFolder) {
+  const folderId = folderSelector && folderIdOfSelector(folderSelector)
+  if (folderSelector && !folderId) {
     refuse('Select the task Folder with folder:<id>.')
   }
   if (input.scope === 'folder' && (input.repo || (input.worktree && !worktreeFolder))) {
     refuse('Folder scope runs in the task Folder. Use repo scope to select a repo worktree.')
   }
-  if (worktreeFolder && explicitFolder && worktreeFolder !== explicitFolder) {
+  if (worktreeFolder && folderId && worktreeFolder !== folderId) {
     refuse('--worktree and --task-folder must select the same Folder for folder scope.')
   }
   if (input.scope === 'repo' && worktreeFolder) {
     refuse('Use --task-folder to select the parent Folder for repo scope.')
-  }
-  if (previous && explicitFolder && `folder:${explicitFolder}` !== previous.folder.selector) {
-    refuse('This delivery already belongs to a different task Folder.')
   }
   const selectedGroup = input.group && groups.filter((group) => group.id === input.group)
   if (selectedGroup && !selectedGroup.length) {
@@ -124,8 +120,6 @@ export async function resolveBotTaskWorkspace(
       `Group ${input.group} was not found. Choose from ${describeGroups(groups) || 'the Groups on this Orca'}.`
     )
   }
-  const storedFolder = previous && folderIdOfSelector(previous.folder.selector)
-  const folderId = explicitFolder || storedFolder
   const repos = runtime.listVisibleRepos().filter((repo) => !isFolderRepo(repo))
   const explicitRepo = input.repo ? await runtime.showRepo(input.repo) : undefined
   const project = reference?.project
@@ -147,8 +141,7 @@ export async function resolveBotTaskWorkspace(
     return group &&
       !row.isArchived &&
       (!input.group || group.id === input.group) &&
-      (!folderId || row.id === folderId) &&
-      (!previous || (group.id === previous.group.id && group.hostId === previous.group.hostId))
+      (!folderId || row.id === folderId)
       ? [{ row, group }]
       : []
   })
@@ -185,14 +178,17 @@ export async function resolveBotTaskWorkspace(
       )
     const where = expected.length
       ? ` in ${describeGroups(expected)}`
-      : '; select its Group with --group'
+      : '. Select its Group with --group'
+    const link = reference
+      ? `Attach ${reference.url} with orca reference add <full-task-url> --worktree folder:<id>, then retry.`
+      : 'Retry with --task-folder folder:<id>.'
     if (folderId) {
       refuse(
-        `Folder folder:${folderId} is missing, archived, or does not belong to ${label}${where}.`
+        `Folder folder:${folderId} is missing, archived, or does not belong to ${label}${where}. Select a live Folder. ${link}`
       )
     }
     refuse(
-      `No task Folder was found for ${label}${where}. Create a Folder Workspace named "${task.folderName}" or link the task to an existing Folder, then try again.`
+      `No task Folder was found for ${label}${where}. Select or create a Folder Workspace for "${task.folderName}". ${link}`
     )
   }
 
@@ -221,10 +217,7 @@ export async function resolveBotTaskWorkspace(
         ? repos.filter((repo) => repo.id === selected.repoId)
         : []
   const targets = possibleRepos.filter(
-    (repo) =>
-      (!selected || selected.repoId === repo.id) &&
-      isInGroup(repo, folder.group, groups) &&
-      (!previous?.workspace.repoId || previous.workspace.repoId === repo.id)
+    (repo) => (!selected || selected.repoId === repo.id) && isInGroup(repo, folder.group, groups)
   )
   if (targets.length !== 1) {
     refuse(
