@@ -3538,7 +3538,9 @@
       "deleteMessage": "Delete message",
       "queuedCount_one": "{{count}} queued message",
       "queuedCount_other": "{{count}} queued messages",
-      "foldNeedsAttention": "{{more}}, a message needs attention"
+      "foldNeedsAttention": "{{more}}, a message needs attention",
+      "foldedNextFrom": "{{summary}}, next from {{sender}}: {{message}}",
+      "foldedNext": "{{summary}}, next: {{message}}"
     },
     "offlineQueue": {
       "failed": "Couldn't send — tap Send to retry",

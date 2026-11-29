@@ -561,7 +561,9 @@
       "pausedState": "Duraklatıldı",
       "queuedState": "Sıraya alındı",
       "resume": "Devam ettir",
-      "resumeSending": "Kuyruktaki mesajları göndermeye devam et"
+      "resumeSending": "Kuyruktaki mesajları göndermeye devam et",
+      "foldedNextFrom": "{{summary}}, sıradaki {{sender}} tarafından: {{message}}",
+      "foldedNext": "{{summary}}, sıradaki: {{message}}"
     },
     "offlineQueue": {
       "failed": "Gönderilemedi — yeniden denemek için Gönder'e dokunun",
