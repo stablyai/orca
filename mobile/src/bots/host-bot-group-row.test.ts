@@ -7,7 +7,7 @@ import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import { hostBotGroupRow } from './host-bot-group-row'
 import type { WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
 
-const GROUP = {
+const GROUP: BotGroup = {
   id: 'g1',
   name: 'Studio',
   hostId: 'local',
@@ -17,14 +17,25 @@ const GROUP = {
   createdAt: 1,
   members: [{ botId: 'b1', sessionId: 's1' }],
   formerSessionIds: [],
-  replyMode: { kind: 'each' }
-} as unknown as BotGroup
+  replyMode: { kind: 'all' }
+}
 
-// The hidden home row the room is drawn over; only its display name and id are read here.
-const HOME = {
-  row: { worktreeId: 'fw-g1', displayName: 'studio' },
+const HOME: WorkspaceListItem = {
+  row: {
+    worktreeId: 'fw-g1',
+    displayName: 'studio',
+    repoId: 'studio',
+    repo: 'studio',
+    branch: '',
+    path: '/studio',
+    liveTerminalCount: 0,
+    hasAttachedPty: false,
+    unread: false,
+    isPinned: false,
+    linkedPR: null
+  },
   view: {}
-} as unknown as WorkspaceListItem
+}
 
 const draw = (hostId: ExecutionHostId, hostLabel: string): WorkspaceListItem =>
   hostBotGroupRow({

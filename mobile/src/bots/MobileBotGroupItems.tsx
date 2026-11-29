@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { ScrollView, View } from 'react-native'
 import { Inbox, ListFilter } from 'lucide-react-native'
@@ -47,6 +48,7 @@ export function MobileBotGroupItems({
   client,
   groupId,
   hostId,
+  executionHost,
   bots,
   reads,
   memberIds,
@@ -59,6 +61,7 @@ export function MobileBotGroupItems({
   client: RpcClient | null
   groupId: string
   hostId: string
+  executionHost?: ExecutionHostId
   /** The computer's bots, as the room read them. */
   bots: readonly PhoneBot[]
   reads: BotGroupItemReads
@@ -97,7 +100,7 @@ export function MobileBotGroupItems({
   const read = useMobileBotGroupItems({
     visible,
     client,
-    hostKey: hostBotsKey(hostId),
+    hostKey: hostBotsKey(hostId, executionHost),
     groupId,
     bots,
     reads,
@@ -127,6 +130,7 @@ export function MobileBotGroupItems({
   const open = useMobileBotGroupItemOpeners({
     client,
     hostId,
+    executionHost,
     group,
     onClose,
     onOpenRoom,
@@ -306,7 +310,7 @@ export function MobileBotGroupItems({
         key={shownItem.uid}
         {...shownItem}
         client={client}
-        hostKey={hostBotsKey(hostId)}
+        hostKey={hostBotsKey(hostId, executionHost)}
         hostId={hostId}
         bot={itemBot}
         showToast={showToast}
@@ -325,6 +329,7 @@ export function MobileBotGroupItems({
             path,
             router,
             hostId,
+            executionHost,
             worktreeId: botHomeWorktreeId(itemBot),
             t,
             toast: showToast,

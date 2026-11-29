@@ -136,7 +136,6 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
       {deleting && deleteClient && deleteHostId ? (
         <MobileBotGroupDeleteConfirm
           client={deleteClient}
-          hostId={deleteHostId}
           draftHostId={hostId ?? deleteHostId}
           group={deleting}
           onClose={() => setDeleting(null)}

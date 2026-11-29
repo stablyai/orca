@@ -1,3 +1,4 @@
+import type { BotGroupRoomPlace } from './bot-group-room-host'
 import { botFailureMessage } from './bot-failure-message'
 import { MobileBotGroupTranscript } from './MobileBotGroupTranscript'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -54,25 +55,24 @@ const NAV_FACES = 24
 
 export function MobileBotGroupRoom({
   client,
-  groupId,
+  place,
   initialThreadId,
-  hostId,
   visible = true,
   connected = true,
   outage = null,
   hostName
 }: {
   client: RpcClient
-  groupId: string
+  place: BotGroupRoomPlace
   /** The thread a dictation's pill reopens. */
   initialThreadId?: string
-  hostId: string
   visible?: boolean
   connected?: boolean
   outage?: MobileNativeChatHostOutage | null
   /** The computer the group runs on, for "Studio Mac is offline." */
   hostName: string
 }) {
+  const { groupId, pairedHostId: hostId, executionHost } = place
   const styles = useThemedStyles(groupStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -109,7 +109,6 @@ export function MobileBotGroupRoom({
       }),
     []
   )
-  const onError = useCallback((message: string) => setError(message), [])
   const {
     data,
     group: anyRoomGroup,
@@ -119,7 +118,7 @@ export function MobileBotGroupRoom({
     itemMemberIds,
     loadEarlier,
     readers
-  } = useMobileBotGroupTranscript(client, groupId, threadId, hostId, visible && connected, setError)
+  } = useMobileBotGroupTranscript(client, place, threadId, visible && connected, setError)
   const group = data?.group
   const { recipientId, roomMentions, faces, audience, photos, attachPhotos } =
     useMobileBotGroupComposer(
@@ -134,6 +133,7 @@ export function MobileBotGroupRoom({
     client,
     connected,
     hostId,
+    executionHost,
     groupId,
     threadId,
     title: anyRoomGroup?.name ?? '',
@@ -186,7 +186,7 @@ export function MobileBotGroupRoom({
           client={client}
           support={support}
           report={report}
-          onError={onError}
+          onError={setError}
           visible={visible}
           connected={connected}
         />
@@ -370,7 +370,6 @@ export function MobileBotGroupRoom({
       ) : null}
       <MobileBotGroupDeleteConfirm
         client={client}
-        hostId={hostId}
         draftHostId={hostId}
         group={menu === 'delete' ? (anyRoomGroup ?? null) : null}
         onClose={() => setMenu(null)}
@@ -384,6 +383,7 @@ export function MobileBotGroupRoom({
           client={client}
           groupId={groupId}
           hostId={hostId}
+          executionHost={executionHost}
           bots={bots}
           reads={itemReads}
           memberIds={itemMemberIds}

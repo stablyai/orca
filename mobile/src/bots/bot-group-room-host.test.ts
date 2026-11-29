@@ -7,7 +7,17 @@ import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../src/shared/rem
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { botGroupRoomClient, botGroupRoomKey } from './bot-group-room-host'
 
-const PAIRED = { sendRequest: vi.fn(async () => ({ ok: true })) } as unknown as RpcClient
+const PAIRED: RpcClient = {
+  sendRequest: vi.fn(async () => ({ id: 'request', ok: true as const, result: {} })),
+  subscribe: () => () => {},
+  getState: () => 'connected',
+  getReconnectAttempt: () => 0,
+  getLastConnectedAt: () => null,
+  updateTerminalSubscriptionViewport: () => {},
+  onStateChange: () => () => {},
+  notifyForeground: () => {},
+  close: () => {}
+}
 const relayCapable = [MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY]
 const SERVER: ExecutionHostId = 'runtime:studio-mac'
 

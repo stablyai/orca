@@ -1,3 +1,5 @@
+import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { workspaceRouteParams } from '../../navigation/workspace-execution-host'
 import {
   isChatAttachmentStorePath,
   isCommittedChatAttachmentCandidate
@@ -15,18 +17,25 @@ export function openBotItemFile(input: {
   path: string
   router: MobileFilePreviewRouter
   hostId: string
+  executionHost?: ExecutionHostId
   worktreeId: string
   t: ReturnType<typeof useMobileTranslation>
   toast: (message: string) => void
   /** Closes the bot's sheet once the preview is up. */
   onRequestClose: () => void
 }): void {
-  const { path, router, hostId, worktreeId, t, toast, onRequestClose } = input
+  const { path, router, hostId, executionHost, worktreeId, t, toast, onRequestClose } = input
   // A comment's text file opens from the bot host's attachment store, as in chat.
   if (isCommittedChatAttachmentCandidate(path)) {
     navigateToMobileFilePreview(
       router,
-      { hostId, worktreeId, source: 'chatAttachment', absolutePath: path },
+      {
+        hostId,
+        ...workspaceRouteParams(executionHost),
+        worktreeId,
+        source: 'chatAttachment',
+        absolutePath: path
+      },
       { embedded: true, onRequestClose }
     )
     return
@@ -48,6 +57,7 @@ export function openBotItemFile(input: {
     router,
     {
       hostId,
+      ...workspaceRouteParams(executionHost),
       worktreeId,
       relativePath: filePath.replace(/^\.\//, ''),
       name: filePath.split('/').at(-1) ?? filePath,

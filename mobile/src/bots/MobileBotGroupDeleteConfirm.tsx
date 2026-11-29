@@ -12,7 +12,6 @@ import { mobileBotGroupDraftKey } from './use-mobile-bot-group-draft'
  *  as the page has no alerts. */
 export function MobileBotGroupDeleteConfirm({
   client,
-  hostId,
   draftHostId,
   group,
   onClose,
@@ -20,10 +19,7 @@ export function MobileBotGroupDeleteConfirm({
   onError
 }: {
   client: RpcClient
-  /** The host `group` is deleted on, which for a relayed server is not the paired computer. */
-  hostId: string
-  /** The room's route host, under which its drafts are saved; a server's room routes through the paired
-   *  computer, so this is not `hostId` when the group is relayed. */
+  /** The paired host used in the room route and local draft keys. The client owns deletion on the execution host. */
   draftHostId: string
   /** The group to ask about; null keeps the drawer closed. */
   group: Pick<BotGroup, 'id' | 'name' | 'threads'> | null

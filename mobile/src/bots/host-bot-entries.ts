@@ -142,14 +142,14 @@ export function drawHostBotEntries(
   })
   // Homes are matched only to arrange the list, so a group keeps its own record (whose `hostId` is always
   // 'local') and this host, which that match compares, rides beside it.
-  const listedGroups: ({
+  const listedGroups: {
     group: BotGroup
     id: string
     hostId: ExecutionHostId
     folderWorkspaceId: string
     sidebarOrder?: unknown
     createdAt?: unknown
-  })[] = (listing.groups ?? []).map((group) => ({
+  }[] = (listing.groups ?? []).map((group) => ({
     group,
     id: group.id,
     hostId,

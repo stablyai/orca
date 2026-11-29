@@ -6,7 +6,8 @@ import { findBotGroupRoomOfSession, type BotGroup } from '../../../src/shared/bo
 import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId
+  parseExecutionHostId,
+  type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
 import { openMobileStructuredSession } from '../session/native-chat/agent-session/open-mobile-structured-session'
 import { botCardChatOpener } from '../session/native-chat/transcript/bot-cards/mobile-bot-card-chat-open'
@@ -20,6 +21,7 @@ import { useOpenBotHome } from './use-open-bot-home'
 export function useMobileBotGroupItemOpeners({
   client,
   hostId,
+  executionHost,
   group,
   onClose,
   onOpenRoom,
@@ -27,6 +29,7 @@ export function useMobileBotGroupItemOpeners({
 }: {
   client: RpcClient | null
   hostId: string
+  executionHost?: ExecutionHostId
   group: BotGroup | null
   onClose: () => void
   onOpenRoom: (threadId: string | undefined) => void
@@ -51,16 +54,21 @@ export function useMobileBotGroupItemOpeners({
         show: (bot, chatId, opened) =>
           openMobileSession({
             hostId,
+            executionHost,
             worktreeId: opened.worktreeId,
             paneKey: chatPaneKey(chatId),
             name: bot.name
           }),
         home: (bot, current) =>
-          openBotHome({ pairedHostId: hostId, executionHost: LOCAL_EXECUTION_HOST_ID }, bot, {
-            current
-          })
+          openBotHome(
+            { pairedHostId: hostId, executionHost: executionHost ?? LOCAL_EXECUTION_HOST_ID },
+            bot,
+            {
+              current
+            }
+          )
       }),
-    [client, hostId, openMobileSession, openBotHome]
+    [client, hostId, executionHost, openMobileSession, openBotHome]
   )
   useEffect(() => chatOpener.cancel, [chatOpener])
   return {
@@ -92,7 +100,7 @@ export function useMobileBotGroupItemOpeners({
               hostId,
               worktreeId: target.worktreeId,
               ...(target.paneKey ? { paneKey: target.paneKey } : {}),
-              ...(workerHost?.kind === 'runtime' ? { executionHost: workerHost.id } : {})
+              executionHost: workerHost?.kind === 'runtime' ? workerHost.id : executionHost
             })
           }
         },

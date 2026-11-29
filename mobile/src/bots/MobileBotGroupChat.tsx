@@ -93,9 +93,8 @@ export function MobileBotGroupChat() {
         client={roomClient}
         connected={connected}
         outage={outage}
-        groupId={params.groupId}
+        place={place}
         initialThreadId={params.threadId}
-        hostId={params.hostId}
         hostName={hostName}
         visible={focused}
       />

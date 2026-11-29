@@ -9,6 +9,7 @@ import {
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { groupRead } from './bot-group-operations'
 import { hostBotsKey, readHostBots } from './host-bots-read'
+import type { BotGroupRoomPlace } from './bot-group-room-host'
 import type { PhoneBot } from './host-bots-operations'
 import { startHostBotRefresh } from './host-bot-refresh'
 import {
@@ -86,12 +87,13 @@ function reduceRoomTranscript(
  *  any room, so the room's name and threads stay while another room loads. */
 export function useMobileBotGroupTranscript(
   client: RpcClient,
-  groupId: string,
+  place: BotGroupRoomPlace,
   threadId: string | undefined,
-  hostId: string,
   visible: boolean,
   setError: (message: string | null) => void
 ) {
+  const { groupId } = place
+  const hostKey = hostBotsKey(place.pairedHostId, place.executionHost)
   const [room, dispatch] = useReducer(reduceRoomTranscript, { threadId, data: null })
   const data = room.threadId === threadId ? room.data : null
   const apply = useCallback(
@@ -152,7 +154,7 @@ export function useMobileBotGroupTranscript(
       const current = ++request
       void Promise.all([
         groupRead.request(client, { groupId, threadId }),
-        readHostBots(client, hostBotsKey(hostId))
+        readHostBots(client, hostKey)
       ])
         .then(([reply, bots]) => {
           if (closed || current !== request) {
@@ -181,7 +183,7 @@ export function useMobileBotGroupTranscript(
       closed = true
       stop()
     }
-  }, [apply, client, groupId, threadId, hostId, visible, setError])
+  }, [apply, client, groupId, threadId, hostKey, visible, setError])
   const loadEarlier = useCallback(async () => {
     if (!data?.hasEarlier) {
       return
