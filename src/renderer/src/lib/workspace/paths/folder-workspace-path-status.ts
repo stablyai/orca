@@ -1,6 +1,11 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store/index'
+import { readBots } from '@/lib/bot-catalog-snapshot'
+import { selectBotsEnabled } from '@/lib/bots-enabled'
+import type { Bot } from '../../../../../shared/bot-types'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 import type {
   FolderWorkspacePathStatus,
@@ -187,16 +192,82 @@ export function formatFolderWorkspaceCreateError(error: unknown): {
   )
 }
 
+/** The bot whose Home this folder workspace is; with bots off a Home is a plain folder. */
+function botOfBlockedHome(
+  folderWorkspaceId: string,
+  executionHostId: ExecutionHostId | undefined
+): Bot | null {
+  if (!selectBotsEnabled(useAppStore.getState())) {
+    return null
+  }
+  return (
+    readBots().find(
+      (bot) =>
+        bot.folderWorkspaceId === folderWorkspaceId &&
+        (executionHostId === undefined || bot.hostId === executionHostId)
+    ) ?? null
+  )
+}
+
+/** A bot's Home is not a workspace the user imported, so its notice names the bot and leaves out the
+ *  folder path and the re-import advice: one short line the toast fits without wrapping. */
+function botHomePathStatusCopy(
+  bot: Pick<Bot, 'name'>,
+  status: FolderWorkspacePathStatus | null | undefined
+): { title: string; description: string } {
+  const title = translate('bots.homePathBlocked.title', "Can't open {{name}}'s Home", {
+    name: bot.name
+  })
+  const reason = status && isHandledPathStatusReason(status.reason) ? status.reason : null
+  switch (reason) {
+    case 'missing':
+      return {
+        title,
+        description: translate(
+          'bots.homePathBlocked.missing',
+          'Its folder was moved or deleted.'
+        )
+      }
+    case 'not-directory':
+      return {
+        title,
+        description: translate(
+          'bots.homePathBlocked.notDirectory',
+          'Its folder path no longer points to a folder.'
+        )
+      }
+    default:
+      return {
+        title,
+        description: translate(
+          'bots.homePathBlocked.unavailable',
+          "Orca can't check its folder right now."
+        )
+      }
+  }
+}
+
 export function notifyBlockedFolderWorkspacePath(
   status: FolderWorkspacePathStatus | null | undefined,
-  folderPath: string
+  folderWorkspace: { id: string; folderPath: string },
+  executionHostId?: ExecutionHostId
 ): void {
-  toast.error(
-    getFolderWorkspacePathStatusTitle(status) ??
-      translate(
-        'auto.lib.worktree.activation.cannotOpenFolderWorkspace',
-        'Cannot open folder workspace'
-      ),
-    { description: getFolderWorkspacePathStatusDescription(status) ?? folderPath }
-  )
+  const bot = botOfBlockedHome(folderWorkspace.id, executionHostId)
+  const copy = bot
+    ? botHomePathStatusCopy(bot, status)
+    : {
+        title:
+          getFolderWorkspacePathStatusTitle(status) ??
+          translate(
+            'auto.lib.worktree.activation.cannotOpenFolderWorkspace',
+            'Cannot open folder workspace'
+          ),
+        description: getFolderWorkspacePathStatusDescription(status) ?? folderWorkspace.folderPath
+      }
+  // Why a stable id: every open of the same blocked folder (a Home tab and its chat, a Retry) would
+  // otherwise stack another copy of this notice behind the first.
+  toast.error(copy.title, {
+    id: `folder-path-blocked:${executionHostId ?? ''}:${folderWorkspace.id}`,
+    description: copy.description
+  })
 }
