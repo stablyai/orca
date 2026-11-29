@@ -166,7 +166,7 @@ func makeDocPreviewLinkScript() -> WKUserScript {
           } else if (url.protocol === location.protocol && url.host === location.host) {
             link.setAttribute('target', '_self');
           }
-        });
+        }, true);
       }
       """,
     injectionTime: .atDocumentStart,
