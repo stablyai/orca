@@ -183,7 +183,7 @@ function installWillQuitHandler(): void {
           }
         })
         // Last: nothing reads the orchestration database again. Returns free pages (about 0.1 s), and on a
-        // desktop quit converts a small legacy file once (2.5 s at most); not on Windows updates, whose exit
+        // desktop quit converts a small legacy file (2.5 s at most, 3 tries per file); not on Windows updates, whose exit
         // watchdog leaves no room for it. Only after teardowns all fulfilled.
         if (teardownsFulfilled && !isDevParentShutdownRequested()) {
           const { maintainOrchestrationDbAtQuit } =

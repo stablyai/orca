@@ -3,7 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, expect, it } from 'vitest'
-import { convertToIncrementalAtQuit } from './orchestration-db-incremental-conversion'
+import {
+  convertToIncrementalAtQuit,
+  mayConvertAtQuit
+} from './orchestration-db-incremental-conversion'
 
 let dir: string | undefined
 afterEach(() => {
@@ -40,4 +43,15 @@ it('converts in place without losing an outside connection’s commits', async (
   outside.close()
   relaunch.close()
   expect(statSync(filename).size).toBeLessThan(before * 0.7)
+})
+
+// A conversion stopped at the budget keeps its try; a file gets three, then quits stop paying for it.
+it('gives a legacy file three conversion tries across quits', async () => {
+  dir = mkdtempSync(join(tmpdir(), 'orca-conversion-'))
+  const filename = join(dir, 'orchestration.db')
+  const tries: boolean[] = []
+  for (let i = 0; i < 4; i++) {
+    tries.push(await mayConvertAtQuit(filename, 4096))
+  }
+  expect(tries).toEqual([true, true, true, false])
 })

@@ -1,4 +1,4 @@
-import { rm, stat, statfs, writeFile } from 'node:fs/promises'
+import { readFile, rm, stat, statfs, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import type Database from '../../../../sqlite/sync-database'
@@ -42,15 +42,28 @@ async function hasRoomFor(filename: string, liveBytes: number): Promise<boolean>
 
 const markerPath = (filename: string): string => `${filename}-incremental-conversion`
 
-/** Created only if absent, so a file pays for at most one conversion in its life. */
-async function claimTheOneAttempt(filename: string): Promise<boolean> {
-  return writeFile(markerPath(filename), '', { flag: 'wx', mode: 0o600 }).then(
-    () => true,
-    () => false
+// A slow disk can stop a VACUUM at the budget; each try costs one quit up to 2.5 s, so a file gets this many.
+const MAX_TRIES = 3
+
+/** The VACUUMs this file has started; an empty marker is one from a build that allowed a single try. */
+async function triesSoFar(filename: string): Promise<number> {
+  const text = await readFile(markerPath(filename), 'utf8').catch(() => null)
+  return text === null ? 0 : Number.parseInt(text, 10) || 1
+}
+
+/** Counted before the try starts, so a quit or crash mid-VACUUM still uses it. */
+async function claimTry(filename: string): Promise<boolean> {
+  const tries = await triesSoFar(filename)
+  return (
+    tries < MAX_TRIES &&
+    writeFile(markerPath(filename), String(tries + 1), { mode: 0o600 }).then(
+      () => true,
+      () => false
+    )
   )
 }
 
-/** Whether this quit may convert: small enough for the budget, room on disk, never tried before. */
+/** Whether this quit may convert: small enough for the budget, room on disk, fewer than three tries so far. */
 export async function mayConvertAtQuit(
   filename: string,
   liveBytes: number | null
@@ -59,7 +72,7 @@ export async function mayConvertAtQuit(
     liveBytes !== null &&
     liveBytes <= MAX_LIVE_BYTES &&
     (await hasRoomFor(filename, liveBytes)) &&
-    (await claimTheOneAttempt(filename))
+    (await claimTry(filename))
   )
 }
 
@@ -116,9 +129,14 @@ export async function convertToIncrementalAtQuit(
 ): Promise<IncrementalConversion> {
   const started = performance.now()
   const result = await runConversionChild(filename, closeRuntime)
-  // Nothing was paid for a child that never started its VACUUM, so a later quit may try again.
+  // Nothing was paid for a child that never started its VACUUM, so that try is handed back.
   if (result === 'not-started' || result === 'busy') {
-    await rm(markerPath(filename), { force: true }).catch(() => {})
+    const tries = await triesSoFar(filename)
+    await (
+      tries <= 1
+        ? rm(markerPath(filename), { force: true })
+        : writeFile(markerPath(filename), String(tries - 1), { mode: 0o600 })
+    ).catch(() => {})
     return { kind: result === 'busy' ? 'busy' : 'failed' }
   }
   if (result !== 'converted') {

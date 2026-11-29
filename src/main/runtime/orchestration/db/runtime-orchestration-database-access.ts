@@ -86,7 +86,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
 
   /**
    * At the end of a clean quit or host stop, when no cache can be read again: returns an incremental file's
-   * free pages, or, with `convert` on a desktop, switches a small legacy file to incremental auto-vacuum once.
+   * free pages, or, with `convert` on a desktop, switches a small legacy file to incremental auto-vacuum (3 tries per file).
    */
   async maintainOrchestrationDbForQuit(convert: boolean): Promise<IncrementalConversion> {
     const db = this._orchestrationDb
