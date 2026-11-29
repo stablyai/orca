@@ -5,6 +5,7 @@ import { BOT_ITEM_MAIL_SENDER } from '../../../../../../shared/bots/bot-item-mai
 import { botItemAskRecheckMailId } from '../../../../../../shared/bots/bot-item-ask-recheck-mail'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { CheckMailReconciliation } from './check-mail-reconciliation'
 import { checkDirectMailbox } from './check-direct'
 
@@ -34,10 +35,22 @@ it('leaves re-check mail out of an unread read, and keeps it in history', async 
     subject: 'Done',
     body: 'done'
   })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a peek reads only the mail database.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a read uses the items store and the bot list.
   const runtime = {
-    botItems: { openedStore: () => null, chatRootOf: (id: string) => id }
+    botItems: { openedStore: () => null, chatRootOf: (id: string) => id },
+    bots: { list: () => [] }
   } as unknown as OrcaRuntimeService
+  // The chat reads its own mail, as its environment names it.
+  const id = HOME.slice('orca_session_id:'.length)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fields a reply hint reads.
+  const reader = {
+    address: HOME,
+    terminalHandle: null,
+    paneKey: null,
+    orcaSessionId: id,
+    sessionId: id,
+    workspaceId: 'w'
+  } as OrchestrationSessionCaller
   const read = (params: { peek?: boolean; all?: boolean }) =>
     checkDirectMailbox({
       params,
@@ -48,7 +61,7 @@ it('leaves re-check mail out of an unread read, and keeps it in history', async 
       signal: undefined,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a peek takes nothing.
       reconciliation: {} as unknown as CheckMailReconciliation,
-      reader: undefined,
+      reader,
       revalidateConsumer: () => {}
     }) as Promise<{ messages: { id: string }[] }>
   expect((await read({ peek: true })).messages.map((message) => message.id)).toEqual([
