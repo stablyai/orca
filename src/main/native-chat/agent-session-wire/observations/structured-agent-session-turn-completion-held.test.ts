@@ -29,7 +29,7 @@ function turn(
 }
 
 function completionFeed() {
-  const live = { workers: [] as readonly AgentChildWorkLivenessCandidate[] }
+  const live: { workers: readonly AgentChildWorkLivenessCandidate[] } = { workers: [] }
   const feed = new StructuredAgentSessionTurnCompletionFeed({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the feed reads only params here.
     sessions: new Map([['chat', { params: { location } }]]) as never,
