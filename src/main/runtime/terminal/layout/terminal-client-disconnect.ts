@@ -38,8 +38,10 @@ export abstract class OrcaRuntimeWithOnClientDisconnected extends OrcaRuntimeWit
       }
 
       const cur = this.layouts.get(ptyId)
+      const heldIndefinitely =
+        this.terminalFitOverrides.has(ptyId) && this.getAutoRestoreFitMs() == null
       // Indefinite hold retains phone dimensions until explicit Restore (docs/mobile-fit-hold.md).
-      if (this.remoteDesktopFloor.hasViewers(ptyId)) {
+      if (!heldIndefinitely && this.remoteDesktopFloor.hasViewers(ptyId)) {
         this.setDriver(ptyId, { kind: 'idle' })
         void this.applyRemoteDesktopLayout(ptyId)
         continue
@@ -83,8 +85,10 @@ export abstract class OrcaRuntimeWithOnClientDisconnected extends OrcaRuntimeWit
     }
     for (const { ptyId, baseline } of ptysToRestore) {
       const cur = this.layouts.get(ptyId)
+      const heldIndefinitely =
+        this.terminalFitOverrides.has(ptyId) && this.getAutoRestoreFitMs() == null
       // Why: Indefinite hold gate — see soft-leaver branch above.
-      if (this.remoteDesktopFloor.hasViewers(ptyId)) {
+      if (!heldIndefinitely && this.remoteDesktopFloor.hasViewers(ptyId)) {
         this.setDriver(ptyId, { kind: 'idle' })
         void this.applyRemoteDesktopLayout(ptyId)
         continue

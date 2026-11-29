@@ -1,5 +1,12 @@
-import { useRef, useCallback } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
+import { useWorkspaceExecutionHost } from '../../../navigation/workspace-execution-host'
 import { terminalDisplayModeSet } from '../mobile-session-terminal-operations'
+import {
+  getPreferredTerminalDisplayMode,
+  hydratePreferredTerminalDisplayModes,
+  setPreferredTerminalDisplayMode,
+  terminalDisplayModeScopeKey
+} from '../pane-layout/terminal-preferred-display-mode'
 import { useMobileNativeChatTerminalStream } from '../../../session/native-chat/conversation/use-mobile-native-chat-terminal-stream'
 import type { MobileSessionTerminalSubscriptionModel } from './use-mobile-session-terminal-subscription'
 
@@ -7,6 +14,7 @@ export function useMobileSessionTerminalStreamDisplay(
   scope: MobileSessionTerminalSubscriptionModel
 ) {
   const {
+    hostId,
     client,
     activeHandle,
     coveredStreamRevision,
@@ -38,6 +46,11 @@ export function useMobileSessionTerminalStreamDisplay(
     unsubscribe: unsubscribeTerminal
   })
 
+  const executionHost = useWorkspaceExecutionHost()
+  useEffect(() => {
+    void hydratePreferredTerminalDisplayModes()
+  }, [])
+
   const toggleInFlightRef = useRef<Set<string>>(new Set())
   const toggleDisplayMode = useCallback(
     async (handle: string) => {
@@ -51,10 +64,13 @@ export function useMobileSessionTerminalStreamDisplay(
       // Phone is observed state; request auto or desktop rather than persisting it.
       const next: 'auto' | 'desktop' =
         current === 'auto' || current === 'phone' ? 'desktop' : 'auto'
+      const scopeKey = terminalDisplayModeScopeKey(hostId, executionHost, handle)
+      const previousPreference = getPreferredTerminalDisplayMode(scopeKey)
+      setPreferredTerminalDisplayMode(scopeKey, next === 'auto' ? 'phone' : 'desktop')
       const viewport = getTerminalPaneViewport?.(handle).viewportRef.current ?? viewportRef.current
       toggleInFlightRef.current.add(handle)
       try {
-        await terminalDisplayModeSet.request(client, {
+        const result = await terminalDisplayModeSet.request(client, {
           terminal: handle,
           mode: next,
           // Requesting auto explicitly takes the input floor and phone dimensions.
@@ -64,13 +80,16 @@ export function useMobileSessionTerminalStreamDisplay(
           // Measure viewport live so pre-measure subscriptions can switch to auto successfully.
           ...(viewport && next === 'auto' ? { viewport } : {})
         })
+        if (!terminalDisplayModeSet.interpret(result).accepted) {
+          setPreferredTerminalDisplayMode(scopeKey, previousPreference)
+        }
       } catch {
-        // Mode change failed — server state unchanged, UI stays in sync.
+        setPreferredTerminalDisplayMode(scopeKey, previousPreference)
       } finally {
         toggleInFlightRef.current.delete(handle)
       }
     },
-    [client, terminalModes]
+    [client, executionHost, hostId, terminalModes]
   )
   return {
     nativeChatStream,
