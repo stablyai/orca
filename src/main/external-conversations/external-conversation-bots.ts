@@ -1,6 +1,5 @@
 // A connector conversation in a bot's home: a native chat there, checked against the bot on every delivery.
 import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
-import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
 import type {
   ExternalConversationBot,
   ExternalConversationLink
@@ -12,16 +11,10 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import {
   refused,
   type ConversationKey,
+  type ConversationOpener,
   type Delivery,
   type ReplyTarget
 } from './external-conversation-types'
-
-/** The delivery that opens a conversation's chat: whose it is, as the cloud stamped them. */
-export type ConversationOpener = {
-  key: ConversationKey
-  asker?: ConnectorAsker
-  memorySource?: string
-}
 
 export type ConversationBots = {
   /** Why the bot takes no conversation now; null when it does. */
