@@ -60,12 +60,14 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true })
 })
 
-const runtime = () =>
+const runtime = ({
+  ensureStructuredAgentSessionHost = async () => {}
+}: { ensureStructuredAgentSessionHost?: () => Promise<void> } = {}) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sweep and its notices read only these runtime members here
   ({
     getOrchestrationDb: () => db,
     bots: { list: () => [] },
-    ensureStructuredAgentSessionHost: async () => {},
+    ensureStructuredAgentSessionHost,
     notifyMessageArrived: () => {},
     readMachineName: () => 'Server',
     orchestrationSenderNames: { sender: () => ({ name: 'Helper', party: {} }) }
@@ -672,6 +674,7 @@ it('a long pass does not push back the next request due, counted from when it wa
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   const prepare = db.db.prepare.bind(db.db)
   let openReads = 0
+  let slowReads = 0
   const spy = vi.spyOn(db.db, 'prepare').mockImplementation((sql: string) => {
     if (sql === OPEN_REQUESTS_SQL) {
       openReads += 1
@@ -684,12 +687,16 @@ it('a long pass does not push back the next request due, counted from when it wa
     request('due soon', { minutesAgo: 10 })
     const stop = startBotRequestUntakenSweep(runtime(), db, () => true, {
       paused: () => false,
-      // Reading the due request's chat takes ten minutes.
-      facts: () =>
-        new Promise((resolve) => {
-          // ast-grep-ignore: test-no-real-time-wait -- fake timers
-          setTimeout(() => resolve({ admit: IDLE, working: false }), 10 * 60_000)
-        })
+      // The pass's read of the due request's chat takes ten minutes; the read before its word is quick.
+      facts: () => {
+        slowReads += 1
+        return slowReads > 1
+          ? Promise.resolve({ admit: IDLE, working: false })
+          : new Promise((resolve) => {
+              // ast-grep-ignore: test-no-real-time-wait -- fake timers
+              setTimeout(() => resolve({ admit: IDLE, working: false }), 10 * 60_000)
+            })
+      }
     })
     await vi.advanceTimersByTimeAsync(UNTAKEN_START_LOOK_MS + 10 * 60_000)
     expect(openReads).toBe(1)
@@ -740,5 +747,49 @@ it('a pause saved while a pass reads the chat holds the word', async () => {
     }
   })
   expect(waiting).toBe(0)
+  expect(askerMail()).toEqual([])
+})
+
+it('keeps a request for a later look when the prompt it waited behind is answered before its word', async () => {
+  request('prompt answered meanwhile')
+  let read = 0
+  const waiting = await sweep({
+    paused: () => false,
+    facts: async () => {
+      read += 1
+      // The pass reads the chat stopped at a prompt; by the word, the person answered and the turn runs.
+      return read === 1
+        ? { admit: { ...IDLE, behindPrompt: true }, working: true }
+        : { admit: IDLE, working: true }
+    }
+  })
+  expect(waiting).toBe(1)
+  expect(askerMail()).toEqual([])
+})
+
+it('a pass whose sweep stops reads no further chat or sender', async () => {
+  const r1 = request('first')
+  request('second', { to: OTHER_CHAT })
+  // The first asker is a chat, so telling it would first install the session records.
+  db.db
+    .prepare('UPDATE messages SET from_handle = ? WHERE id = ?')
+    .run(`orca_session_id:${testOrcaSessionId('00000000-0000-4000-8000-0000000000a2')}`, r1)
+  let live = true
+  const ensure = vi.fn(async () => {})
+  const facts = vi.fn(async () => {
+    // The sweep stops while the first chat is being read.
+    live = false
+    return { admit: IDLE, working: false }
+  })
+  const waiting = await sweepUntakenBotRequests(
+    runtime({ ensureStructuredAgentSessionHost: ensure }),
+    db,
+    { paused: () => false, facts },
+    undefined,
+    () => live
+  )
+  expect(waiting).toBe(0)
+  expect(facts).toHaveBeenCalledTimes(1)
+  expect(ensure).not.toHaveBeenCalled()
   expect(askerMail()).toEqual([])
 })

@@ -125,8 +125,12 @@ export async function sweepUntakenBotRequests(
   }
   let waiting = 0
   for (const id of open.due) {
+    // A sweep stopped, or its database replaced, reads nothing more.
+    if (!live()) {
+      break
+    }
     try {
-      waiting += await lookAtRequest(runtime, db, passReads, id, live)
+      waiting += await lookAtRequest(runtime, db, passReads, reads, id, live)
     } catch (error) {
       console.warn('[bots] could not check an untaken request', error)
       waiting += 1
@@ -140,6 +144,7 @@ async function lookAtRequest(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   reads: UntakenSweepReads,
+  fresh: UntakenSweepReads,
   id: string,
   live: () => boolean
 ): Promise<number> {
@@ -159,17 +164,23 @@ async function lookAtRequest(
     return decided ? 1 : 0
   }
   if (!why) {
-    const facts = await reads.facts(sessionId)
-    // Busy with a turn or starting one, or unreadable right now: look again later. A turn stopped
-    // at a prompt waits on a person, so its mail is untaken until someone answers it. The word's
-    // own write checks again that the request is still unread, owed and open.
-    if (!facts || (facts.working && !(facts.admit.attached && facts.admit.behindPrompt))) {
+    why = untakenWhy(record.toBotName, await reads.facts(sessionId))
+    if (!why) {
       return 1
     }
-    const hold = holdWords(record.toBotName, facts.admit)
-    why = { kind: 'untaken', ...(hold ? { hold } : {}) }
+  }
+  if (!live()) {
+    return 0
   }
   await ensureSenderRecords(runtime, [message])
+  // The pass's read of the chat may be stale by now (a prompt answered, a turn begun): read it
+  // again right before the word, and keep the request for a later look if it no longer waits.
+  if (!decided) {
+    why = untakenWhy(record.toBotName, await fresh.facts(sessionId))
+    if (!why) {
+      return 1
+    }
+  }
   // Checked again after the awaits, with nothing awaited between here and the word's claim: a sweep
   // stopped meanwhile tells no one, and a pause saved meanwhile holds the word as the first check does.
   if (!live()) {
@@ -179,6 +190,21 @@ async function lookAtRequest(
     return decided ? 1 : 0
   }
   return tellSenderPending(runtime, db, message, why) === 'unverified' ? 1 : 0
+}
+
+/** The untaken word for a chat as read, or null to look again later: busy with a turn or starting
+ *  one, or unreadable right now. A turn stopped at a prompt waits on a person, so its mail is
+ *  untaken until someone answers it. The word's own write checks again that the request is still
+ *  unread, owed and open. */
+function untakenWhy(
+  bot: string,
+  facts: Awaited<ReturnType<UntakenSweepReads['facts']>>
+): BotRequestPendingWhy | null {
+  if (!facts || (facts.working && !(facts.admit.attached && facts.admit.behindPrompt))) {
+    return null
+  }
+  const hold = holdWords(bot, facts.admit)
+  return { kind: 'untaken', ...(hold ? { hold } : {}) }
 }
 
 /** The not-started word saved for a request whose sender couldn't be told when it was decided. */

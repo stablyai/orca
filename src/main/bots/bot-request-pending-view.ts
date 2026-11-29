@@ -4,12 +4,12 @@ import type { BotRequestRecord } from './bot-request-view'
 
 /** Said on a sent question or handoff (never status or a room's): delivery is not reading. */
 export const BOT_REQUEST_UNREAD_NOTE =
-  "Delivered is not read yet: Orca tells you if its chat doesn't hand it to its agent or doesn't take it."
+  "Delivered, not read yet: Orca tells you if its chat doesn't hand it to its agent or doesn't take it."
 
 /** The unread note on a receipt for another computer's bot: that computer's own Orca sends the
  *  word, and an older one sends none, so it promises only what a current Orca does. */
 export const BOT_REQUEST_UNREAD_NOTE_PAIRED =
-  "Delivered is not read yet: if that computer runs a current Orca, it tells you if its chat doesn't hand it to its agent or doesn't take it."
+  "Delivered, not read yet: if that computer runs a current Orca, it tells you if its chat doesn't hand it to its agent or doesn't take it."
 
 /** A question or handoff sent to another computer's bot gets the unread note on its receipt;
  *  status mail expects nothing back. */
