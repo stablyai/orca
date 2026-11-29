@@ -1,82 +1,171 @@
 import React from 'react'
-import { PanelLeftOpen } from 'lucide-react'
+import { MoreHorizontal, PanelLeft, Pilcrow } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { isPRFileViewed } from '@/components/github/pr-file-content-size'
+import { useAppStore } from '@/store/index'
+import { shouldIgnoreTrimWhitespace } from '../../../../../shared/source-control/diff/diff-whitespace'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
+
+type DiffLayout = 'unified' | 'split'
 
 export function PRFilesDiffToolbar({
   files,
   fileTreeCollapsed,
   allSectionsCollapsed,
   sideBySide,
-  onShowFileTree,
+  onFileTreeCollapsedChange,
   onToggleAllCollapsed,
-  onToggleSideBySide
+  onSideBySideChange
 }: {
   files: GitHubPRFile[]
   fileTreeCollapsed: boolean
   allSectionsCollapsed: boolean
   sideBySide: boolean
-  onShowFileTree: () => void
+  onFileTreeCollapsedChange: (collapsed: boolean) => void
   onToggleAllCollapsed: () => void
-  onToggleSideBySide: () => void
+  onSideBySideChange: (sideBySide: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const diffShowWhitespace = useAppStore((s) => s.settings?.diffShowWhitespace)
+  const diffWordWrap = useAppStore((s) => s.settings?.diffWordWrap)
+  const updateSettings = useAppStore((s) => s.updateSettings)
+  const hideWhitespace = shouldIgnoreTrimWhitespace(diffShowWhitespace)
+  const viewedCount = files.filter(isPRFileViewed).length
+  const viewedPercent = files.length > 0 ? (viewedCount / files.length) * 100 : 0
+  const layout: DiffLayout = sideBySide ? 'split' : 'unified'
+  const fileTreeLabel = fileTreeCollapsed
+    ? t('auto.components.PullRequestPage.319cf2d54b', 'Show file tree')
+    : t('auto.components.PullRequestPage.hideFileTree', 'Hide file tree')
+  const hideWhitespaceLabel = t('auto.components.PullRequestPage.hideWhitespace', 'Hide whitespace')
+  const unifiedLabel = t('auto.components.PullRequestPage.diffUnified', 'Unified')
+  const splitLabel = t('auto.components.PullRequestPage.diffSplit', 'Split')
+  const toggleHideWhitespace = (): void => {
+    void updateSettings({ diffShowWhitespace: hideWhitespace })
+  }
+
   return (
-    <div className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-3 py-1.5">
-      <div className="flex min-w-0 items-center gap-2">
-        {fileTreeCollapsed && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                aria-label={t('auto.components.PullRequestPage.319cf2d54b', 'Show file tree')}
-                onClick={onShowFileTree}
-              >
-                <PanelLeftOpen className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={6}>
-              {t('auto.components.PullRequestPage.319cf2d54b', 'Show file tree')}
-            </TooltipContent>
-          </Tooltip>
-        )}
-        <span className="truncate text-xs text-muted-foreground">
-          {t('auto.components.PullRequestPage.filesViewed', '{{viewed}} / {{count}} files viewed', {
-            viewed: files.filter(isPRFileViewed).length,
-            count: files.length,
-            defaultValue_one: '{{viewed}} / {{count}} file viewed'
-          })}
-        </span>
-      </div>
-      <div className="flex shrink-0 items-center gap-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          className="w-20 justify-start px-0 text-muted-foreground hover:bg-transparent hover:text-foreground"
-          onClick={onToggleAllCollapsed}
-        >
-          {allSectionsCollapsed
-            ? t('auto.components.PullRequestPage.eb722a5a8c', 'Expand All')
-            : t('auto.components.PullRequestPage.dd94111c18', 'Collapse All')}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          className="w-24 justify-center text-muted-foreground shadow-none hover:text-foreground"
-          onClick={onToggleSideBySide}
-        >
-          {sideBySide
-            ? t('auto.components.PullRequestPage.e5f4a24f78', 'Inline')
-            : t('auto.components.PullRequestPage.1378d79e83', 'Side by Side')}
-        </Button>
-      </div>
+    <div className="sticky top-0 z-20 flex h-10 shrink-0 items-center gap-2 border-b border-border bg-background px-6 text-xs text-muted-foreground">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-toolbar"
+            className="@max-2xl:hidden"
+            aria-label={fileTreeLabel}
+            aria-pressed={!fileTreeCollapsed}
+            onClick={() => onFileTreeCollapsedChange(!fileTreeCollapsed)}
+          >
+            <PanelLeft className="size-4" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={6}>
+          {fileTreeLabel}
+        </TooltipContent>
+      </Tooltip>
+      <span
+        className="h-1 w-16 shrink-0 overflow-hidden rounded-full bg-muted @max-lg:hidden"
+        aria-hidden
+      >
+        <span
+          className="block h-full rounded-full bg-status-success"
+          style={{ width: `${viewedPercent}%` }}
+        />
+      </span>
+      <span className="min-w-0 truncate">
+        {t('auto.components.PullRequestPage.filesViewedShort', '{{viewed}}/{{count}} viewed', {
+          viewed: viewedCount,
+          count: files.length
+        })}
+      </span>
+      <span className="min-w-0 flex-1" />
+      <ToggleGroup
+        type="single"
+        variant="outline"
+        size="xs"
+        className="@max-2xl:hidden"
+        value={layout}
+        onValueChange={(value) => {
+          if (value) {
+            onSideBySideChange(value === 'split')
+          }
+        }}
+      >
+        <ToggleGroupItem value="unified" className="h-7">
+          {unifiedLabel}
+        </ToggleGroupItem>
+        <ToggleGroupItem value="split" className="h-7">
+          {splitLabel}
+        </ToggleGroupItem>
+      </ToggleGroup>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="muted-field-icon"
+            size="icon-toolbar"
+            className="@max-2xl:hidden"
+            aria-label={hideWhitespaceLabel}
+            aria-pressed={hideWhitespace}
+            onClick={toggleHideWhitespace}
+          >
+            <Pilcrow className="size-4" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={6}>
+          {hideWhitespaceLabel}
+        </TooltipContent>
+      </Tooltip>
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-toolbar"
+            aria-label={t('auto.components.PullRequestPage.diffOptions', 'Diff options')}
+          >
+            <MoreHorizontal className="size-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="min-w-44">
+          <DropdownMenuCheckboxItem checked={hideWhitespace} onCheckedChange={toggleHideWhitespace}>
+            {hideWhitespaceLabel}
+          </DropdownMenuCheckboxItem>
+          <DropdownMenuCheckboxItem
+            checked={diffWordWrap === true}
+            onCheckedChange={(checked) => void updateSettings({ diffWordWrap: checked === true })}
+          >
+            {t('auto.components.PullRequestPage.wrapLines', 'Wrap lines')}
+          </DropdownMenuCheckboxItem>
+          <DropdownMenuItem onSelect={onToggleAllCollapsed}>
+            {allSectionsCollapsed
+              ? t('auto.components.PullRequestPage.expandAll', 'Expand all')
+              : t('auto.components.PullRequestPage.collapseAll', 'Collapse all')}
+          </DropdownMenuItem>
+          {/* Why: the menu is portaled outside the page's container query, so it always carries the layout the toolbar hides when narrow. */}
+          <DropdownMenuSeparator />
+          <DropdownMenuRadioGroup
+            value={layout}
+            onValueChange={(value) => onSideBySideChange(value === 'split')}
+          >
+            <DropdownMenuRadioItem value="unified">{unifiedLabel}</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="split">{splitLabel}</DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   )
 }

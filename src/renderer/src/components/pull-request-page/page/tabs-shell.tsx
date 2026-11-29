@@ -48,14 +48,14 @@ export function PullRequestPageTabs({
   loading,
   detailsLoaded,
   details,
-  localState,
-  setLocalState,
   detailsCacheKey,
   pendingViewedPaths,
   invalidateCurrentDetailsCache,
   appendOptimisticComment,
   handlePRFileViewedChange,
-  onReviewRequestsChange
+  onReviewRequestsChange,
+  fixChecksRequested,
+  onFixChecksRequestHandled
 }: {
   tab: ItemDialogTab
   onTabChange: (value: ItemDialogTab) => void
@@ -74,8 +74,6 @@ export function PullRequestPageTabs({
   loading: boolean
   detailsLoaded: boolean
   details: GitHubWorkItemDetails | null
-  localState: GitHubWorkItem['state']
-  setLocalState: (state: GitHubWorkItem['state']) => void
   detailsCacheKey: string | null
   pendingViewedPaths: ReadonlySet<string>
   invalidateCurrentDetailsCache: () => void
@@ -85,6 +83,8 @@ export function PullRequestPageTabs({
     itemKey: { id: string; repoId: string },
     reviewRequests: GitHubAssignableUser[]
   ) => void
+  fixChecksRequested: boolean
+  onFixChecksRequestHandled: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -99,33 +99,32 @@ export function PullRequestPageTabs({
         reviewKey={detailsCacheKey ?? ''}
       />
       {/* Why: the line variant already underlines the active tab via ::after; a second border would box the trigger. */}
-      <TabsList
-        variant="line"
-        className="mx-0 justify-start gap-2 border-b border-border/60 bg-transparent px-6"
-      >
-        <TabsTrigger value="conversation" className="px-3 py-2.5">
-          <MessageSquare className="size-3.5" />
-          {t('auto.components.PullRequestPage.9e8d45700e', 'Conversation')}
-        </TabsTrigger>
-        <TabsTrigger value="checks" className="px-3 py-2.5">
-          <ListChecks className="size-3.5" />
-          {t('auto.components.PullRequestPage.94d95cf1f7', 'Checks')}
-          {checks.length > 0 && (
-            <span className="ml-1 rounded-full bg-muted px-1.5 text-[10px] text-muted-foreground">
-              {checks.length}
-            </span>
-          )}
-        </TabsTrigger>
-        <TabsTrigger value="files" className="px-3 py-2.5">
-          <FileText className="size-3.5" />
-          {t('auto.components.PullRequestPage.4d18310d55', 'Files changed')}
-          {files.length > 0 && (
-            <span className="ml-1 rounded-full bg-muted px-1.5 text-[10px] text-muted-foreground">
-              {files.length}
-            </span>
-          )}
-        </TabsTrigger>
-      </TabsList>
+      <div className="flex h-[38px] shrink-0 items-end border-b border-border/60 px-6">
+        <TabsList variant="line">
+          <TabsTrigger value="conversation">
+            <MessageSquare className="size-3.5" />
+            {t('auto.components.PullRequestPage.9e8d45700e', 'Conversation')}
+          </TabsTrigger>
+          <TabsTrigger value="checks">
+            <ListChecks className="size-3.5" />
+            {t('auto.components.PullRequestPage.94d95cf1f7', 'Checks')}
+            {checks.length > 0 && (
+              <span className="ml-1 rounded-full bg-muted px-1.5 text-2xs text-muted-foreground">
+                {checks.length}
+              </span>
+            )}
+          </TabsTrigger>
+          <TabsTrigger value="files">
+            <FileText className="size-3.5" />
+            {t('auto.components.PullRequestPage.filesTab', 'Files')}
+            {files.length > 0 && (
+              <span className="ml-1 rounded-full bg-muted px-1.5 text-2xs text-muted-foreground">
+                {files.length > 999 ? '999+' : files.length}
+              </span>
+            )}
+          </TabsTrigger>
+        </TabsList>
+      </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
         <TabsContent value="conversation" className="mt-0">
@@ -145,8 +144,6 @@ export function PullRequestPageTabs({
             detailsLoaded={detailsLoaded}
             checks={checks}
             participants={details?.participants ?? []}
-            localState={localState}
-            onStateChange={setLocalState}
             projectOrigin={projectOrigin}
             onMutated={invalidateCurrentDetailsCache}
             onChecksUpdated={(nextChecks) => {
@@ -182,6 +179,8 @@ export function PullRequestPageTabs({
             checks={checks}
             loading={loading || !detailsLoaded}
             variant="page"
+            fixRequested={fixChecksRequested}
+            onFixRequestHandled={onFixChecksRequestHandled}
             onChecksUpdated={(nextChecks) => {
               if (detailsCacheKey) {
                 patchCachedPRChecks(detailsCacheKey, nextChecks)
@@ -195,28 +194,28 @@ export function PullRequestPageTabs({
             <PRFilesLoading />
           ) : filesUnavailable && files.length === 0 ? (
             // Why: fetch failed (rate limit/auth/unresolved remote); offer retry instead of implying the PR is empty.
-            <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
+            <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
               <div className="text-[12px] text-muted-foreground">
                 {t(
                   'auto.components.PullRequestPage.filesUnavailable',
                   "Couldn't load changed files."
                 )}
               </div>
-              <Button variant="outline" size="sm" onClick={invalidateCurrentDetailsCache}>
+              <Button variant="outline" size="toolbar" onClick={invalidateCurrentDetailsCache}>
                 <RefreshCw className="size-3.5" />
                 {t('auto.components.PullRequestPage.filesRetry', 'Retry')}
               </Button>
             </div>
           ) : files.length === 0 && !detailsLoaded ? (
             // Why: no read is running or owed (e.g. no repo route), so nothing confirms the PR changed no files.
-            <div className="px-4 py-10 text-center text-[12px] text-muted-foreground">
+            <div className="px-6 py-10 text-center text-[12px] text-muted-foreground">
               {t(
                 'auto.components.sidebar.worktreeCardPrDisplay.prDetailsUnavailable',
                 'PR details unavailable'
               )}
             </div>
           ) : files.length === 0 ? (
-            <div className="px-4 py-10 text-center text-[12px] text-muted-foreground">
+            <div className="px-6 py-10 text-center text-[12px] text-muted-foreground">
               {t('auto.components.PullRequestPage.6ad2c1ab9c', 'No files changed.')}
             </div>
           ) : (

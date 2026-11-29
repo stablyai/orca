@@ -62,7 +62,7 @@ export function ChecksTabLayouts({
     const countChips = getCheckCountChips(counts, t)
     return (
       <>
-        <div className="flex flex-col gap-3 px-4 py-3">
+        <div className="flex flex-col gap-3 px-6 py-3">
           <div className="flex min-w-0 items-center gap-3">
             {summaryPending ? (
               <SpinnerFrame>

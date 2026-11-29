@@ -3,7 +3,15 @@ import {
   combinedDiffViewportAttributes,
   combinedDiffRowAttributes
 } from '@/components/editor/combined-diff/scroll-viewport/combined-diff-viewport'
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { editor as monacoEditor } from 'monaco-editor'
 import { useTranslate } from '@/i18n/use-translate'
@@ -16,7 +24,6 @@ import { getDiffSectionRowEstimatedHeight } from '@/components/editor/diff/secti
 import type { DiffSection } from '@/components/editor/diff/sections/diff-section-types'
 import { getCombinedDiffBranchEntriesInTreeOrder } from '../../editor/combined-diff/browse-files/combined-diff-file-tree-filter'
 import type { CombinedDiffFileTreeEntry } from '../../editor/combined-diff/resolve-changes/combined-diff-section-identity'
-import { PRViewedCheckbox } from '@/components/github/PRViewedCheckbox'
 import { isPRFileViewed } from '@/components/github/pr-file-content-size'
 import {
   PR_DIFF_OVERSCAN,
@@ -28,6 +35,7 @@ import { githubRepoIdentityKey } from '../../../../../shared/github/repositories
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { prFilesDiffScrollTopCache, prFilesDiffViewStateCache } from '../cache/files-diff-view'
 import { PRFilesDiffToolbar } from './toolbar'
+import { usePRViewedToggleRenderer } from './viewed-toggle'
 import { addPullRequestLineComment } from './line-comment'
 import { usePRFileSectionLoader } from './section-loader'
 import { usePRFilesDiffViewPersistence } from './view-restore'
@@ -126,6 +134,12 @@ export function PRFilesCombinedDiffViewer({
     sectionsRef.current = sections
   })
 
+  // Why: viewed state seeds the fold once per entry set; later toggles fold their own section.
+  const isFileViewedAtLoad = useEffectEvent((path: string): boolean => {
+    const file = fileByPath.get(path)
+    return file ? isPRFileViewed(file) : false
+  })
+
   useEffect(() => {
     // Why: bump generation so stale async diff loads from the previous view can't patch the restored sections.
     generationRef.current += 1
@@ -160,7 +174,7 @@ export function PRFilesCombinedDiffViewer({
         removed: entry.removed,
         originalContent: '',
         modifiedContent: '',
-        collapsed: false,
+        collapsed: isFileViewedAtLoad(entry.path),
         loading: true,
         error: undefined,
         dirty: false,
@@ -286,29 +300,12 @@ export function PRFilesCombinedDiffViewer({
     [headSha, onCommentAdded, prNumber, prRepo, repoId, repoPath, sourceContext]
   )
 
-  const renderViewedCheckbox = useCallback(
-    (section: DiffSection) => {
-      const file = fileByPath.get(section.path)
-      if (!file) {
-        return null
-      }
-      const viewed = isPRFileViewed(file)
-      const pending = pendingViewedPaths.has(file.path)
-      return (
-        <PRViewedCheckbox
-          checked={viewed}
-          pending={pending}
-          filePath={file.path}
-          onToggle={() => {
-            if (!pending) {
-              void onViewedChange(file.path, !viewed)
-            }
-          }}
-        />
-      )
-    },
-    [fileByPath, onViewedChange, pendingViewedPaths]
-  )
+  const renderViewedCheckbox = usePRViewedToggleRenderer({
+    fileByPath,
+    pendingViewedPaths,
+    onViewedChange,
+    toggleSection
+  })
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
@@ -317,22 +314,25 @@ export function PRFilesCombinedDiffViewer({
         fileTreeCollapsed={fileTreeCollapsed}
         allSectionsCollapsed={allSectionsCollapsed}
         sideBySide={sideBySide}
-        onShowFileTree={() => setFileTreeCollapsed(false)}
+        onFileTreeCollapsedChange={setFileTreeCollapsed}
         onToggleAllCollapsed={() => setAllSectionsCollapsed(!allSectionsCollapsed)}
-        onToggleSideBySide={() => setSideBySide((prev) => !prev)}
+        onSideBySideChange={setSideBySide}
       />
       <div className="flex min-h-0 flex-1">
-        <CombinedDiffFileTree
-          mode="commit"
-          worktreePath={repoPath}
-          entries={entries}
-          sectionIndexByKey={sectionIndexByKey}
-          activeSectionKey={visibleActiveTreeSectionKey}
-          viewedSectionKeys={viewedSectionKeys}
-          collapsed={fileTreeCollapsed}
-          onCollapsedChange={setFileTreeCollapsed}
-          onNavigate={handleTreeNavigate}
-        />
+        {/* Why: below ~670px the tree would leave the diff too narrow to read; the toolbar hides its toggle too. */}
+        <div className="contents @max-2xl:hidden">
+          <CombinedDiffFileTree
+            mode="commit"
+            worktreePath={repoPath}
+            entries={entries}
+            sectionIndexByKey={sectionIndexByKey}
+            activeSectionKey={visibleActiveTreeSectionKey}
+            viewedSectionKeys={viewedSectionKeys}
+            collapsed={fileTreeCollapsed}
+            onCollapsedChange={setFileTreeCollapsed}
+            onNavigate={handleTreeNavigate}
+          />
+        </div>
         <div
           {...combinedDiffViewportAttributes}
           ref={scrollContainerRef}
