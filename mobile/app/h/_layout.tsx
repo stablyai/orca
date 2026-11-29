@@ -13,6 +13,7 @@ import {
 } from '../../src/storage/preferences'
 import { HostProtocolGate } from '../../src/components/host-connection/HostProtocolGate'
 import { HostScreen } from '../../src/host-screen/HostScreen'
+import { HostSidebarRail } from '../../src/host-screen/host-sidebar-rail'
 import { HostStack } from '../../src/navigation/host-stack'
 import { HostSidebarRevealContext } from '../../src/layout/host-sidebar-reveal'
 import { HostAreaServingContext } from '../../src/mobile-web-shell/host-gates/host-area-serving'
@@ -86,6 +87,8 @@ export default function HostGroupLayout() {
       : null
   const foldGap = foldSidebarWidth === null || !foldSplit ? 0 : foldSplit.end - foldSplit.start
   const canCollapseSidebar = showSidebar && detailHasContent && foldSidebarWidth === null
+  // The compact rail replaces the sidebar only where no fold divides the canvas.
+  const railVisible = canCollapseSidebar && !sidebarOpen
 
   // Base host detail is a placeholder; hiding its sidebar would leave nothing useful.
   useEffect(() => {
@@ -136,15 +139,14 @@ export default function HostGroupLayout() {
                 <View style={styles.resizeHandle} {...resizer.panHandlers} />
               ) : null}
             </View>
+          ) : railVisible ? (
+            // Collapsed: the compact rail, so the session keeps the canvas.
+            <HostSidebarRail hostId={hostId ?? ''} onExpand={revealSidebar} />
           ) : null}
           {foldGap > 0 ? <View style={{ width: foldGap }} /> : null}
           <View style={styles.detail}>
             <HostAreaServingContext.Provider value={setHostAreaServing}>
-              <HostSidebarRevealContext.Provider
-                value={
-                  showSidebar && !sidebarOpen && foldSidebarWidth === null ? revealSidebar : null
-                }
-              >
+              <HostSidebarRevealContext.Provider value={railVisible ? revealSidebar : null}>
                 <HostStack animation={showSidebar ? 'none' : 'default'} />
               </HostSidebarRevealContext.Provider>
             </HostAreaServingContext.Provider>

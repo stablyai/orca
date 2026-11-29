@@ -1087,6 +1087,10 @@
       "thisServer": "this server",
       "keepReachable": "Keep {{server}} reachable",
       "evenWhenAsleep": "Even when {{desktop}} sleeps"
+    },
+    "workspaceRail": {
+      "noWorkspaces": "No workspaces",
+      "worktree": "worktree"
     }
   },
   "webShell": {
