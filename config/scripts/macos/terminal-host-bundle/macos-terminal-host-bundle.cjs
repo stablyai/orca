@@ -14,9 +14,13 @@ const {
 const { builtinModules } = require('node:module')
 const { basename, dirname, join, relative, resolve, sep } = require('node:path')
 const { pathToFileURL } = require('node:url')
+const {
+  assertMacExecutableUuid,
+  giveMacExecutableUniqueUuid
+} = require('../../desktop-distribution/macos/macos-executable-uuid.cjs')
 
-const MAC_TERMINAL_HOST_NAME = 'Orca Terminal Host'
-const MAC_TERMINAL_HOST_EXECUTABLE = 'orca-terminal-host'
+const MAC_TERMINAL_HOST_NAME = 'Orca Agents'
+const MAC_TERMINAL_HOST_EXECUTABLE = 'Orca Agents'
 const macTerminalHostSignIgnore = [`/Contents/Helpers/${MAC_TERMINAL_HOST_NAME}\\.app(/|$)`]
 const NODE_PTY_FILES = [
   'package.json',
@@ -38,6 +42,20 @@ const LOAD_CALL = /\b(?:require|import)\(/g
 // The whole argument must be one plain string literal; anything else is a computed name.
 const LITERAL_ARGUMENT = /^\s*([`'"])([^`'"$]+)\1\s*\)/
 const LIPO_ARCH_TO_NODE_ARCH = { x86_64: 'x64', arm64: 'arm64' }
+
+// electron-builder names the app bundle and its main executable after productFilename.
+function macAppExecutableName(appPath) {
+  return basename(appPath, '.app')
+}
+
+/** Throws unless the helper executable carries the app's main-executable UUID for every CPU type. */
+function assertMacTerminalHostUuid(appPath, appId) {
+  assertMacExecutableUuid(
+    macTerminalHostPaths(appPath).executable,
+    appId,
+    macAppExecutableName(appPath)
+  )
+}
 
 function macTerminalHostPaths(appPath) {
   const bundle = join(appPath, 'Contents', 'Helpers', `${MAC_TERMINAL_HOST_NAME}.app`)
@@ -74,12 +92,12 @@ function resolveRelativeLoad(fromFile, specifier) {
   throw new Error(`[macos-terminal-host] ${fromFile} loads ${specifier}, which does not exist`)
 }
 
-/** Package specifiers the daemon loads, walking its files from daemon-entry.js. */
-function daemonBareRequires(outMainDir) {
+/** Files and bare package specifiers reachable from daemon-entry.js. */
+function walkDaemonClosure(outMainDir) {
   const builtins = new Set(builtinModules)
   const specifiers = new Set()
   const visited = new Set()
-  const pending = [join(outMainDir, 'daemon-entry.js')]
+  const pending = [resolve(outMainDir, 'daemon-entry.js')]
   while (pending.length > 0) {
     const file = pending.pop()
     if (visited.has(file)) {
@@ -104,7 +122,12 @@ function daemonBareRequires(outMainDir) {
       }
     }
   }
-  return [...specifiers].sort()
+  return { files: [...visited].sort(), specifiers: [...specifiers].sort() }
+}
+
+/** Package specifiers the daemon loads, walking its files from daemon-entry.js. */
+function daemonBareRequires(outMainDir) {
+  return walkDaemonClosure(outMainDir).specifiers
 }
 
 /** Where Node loads package `name` from when required inside `fromDir`, never above `nodeModules`. */
@@ -194,8 +217,8 @@ function buildMacTerminalHostInfo({ appInfo, usageDescriptions, minimumOs }) {
   return {
     ...usageDescriptions,
     CFBundleIdentifier: appInfo.CFBundleIdentifier,
-    CFBundleName: 'Orca',
-    CFBundleDisplayName: 'Orca',
+    CFBundleName: MAC_TERMINAL_HOST_NAME,
+    CFBundleDisplayName: MAC_TERMINAL_HOST_NAME,
     CFBundleExecutable: MAC_TERMINAL_HOST_EXECUTABLE,
     CFBundlePackageType: 'APPL',
     CFBundleInfoDictionaryVersion: '6.0',
@@ -210,6 +233,15 @@ function buildMacTerminalHostInfo({ appInfo, usageDescriptions, minimumOs }) {
 
 function findMacTerminalHostInfoProblems(info, { appId, usageDescriptions, minimumOs }) {
   const problems = []
+  for (const [key, expected] of Object.entries({
+    CFBundleName: MAC_TERMINAL_HOST_NAME,
+    CFBundleDisplayName: MAC_TERMINAL_HOST_NAME,
+    CFBundleExecutable: MAC_TERMINAL_HOST_EXECUTABLE
+  })) {
+    if (info[key] !== expected) {
+      problems.push(`${key} is ${info[key]}, expected ${expected}`)
+    }
+  }
   if (info.CFBundleIdentifier !== appId) {
     problems.push(`CFBundleIdentifier is ${info.CFBundleIdentifier}, expected ${appId}`)
   }
@@ -271,8 +303,24 @@ function assembleMacTerminalHost({ appPath, nodeExecutable, iconPath, info }) {
   mkdirSync(join(paths.bundle, 'Contents', 'MacOS'), { recursive: true })
   cpSync(nodeExecutable, paths.executable)
   chmodSync(paths.executable, 0o755)
+  // Strip local symbols before UUID rewrite/signing; keep global exports for N-API/node-pty.
+  spawnChecked('/usr/bin/strip', ['-x', paths.executable])
+  // Terminals' responsible process is this helper, and stock Node's UUID is shared by every install of that build (#21988).
+  // Local Network caches one UUID per bundle id, so the helper carries the app's: its own would flip that cache.
+  giveMacExecutableUniqueUuid(
+    paths.executable,
+    info.CFBundleIdentifier,
+    macAppExecutableName(appPath)
+  )
   cpSync(iconPath, paths.icon)
-  cpSync(join(daemonOut, 'main'), join(paths.daemon, 'out', 'main'), { recursive: true })
+  const sourceOutMain = resolve(daemonOut, 'main')
+  const targetOutMain = join(paths.daemon, 'out', 'main')
+  // Copy only daemon-entry.js's reachable closure, not unrelated app chunks (pdf.worker, etc.).
+  for (const file of walkDaemonClosure(sourceOutMain).files) {
+    const destination = join(targetOutMain, relative(sourceOutMain, file))
+    mkdirSync(dirname(destination), { recursive: true })
+    cpSync(file, destination)
+  }
   // Pins out/ to CommonJS so a stray parent package.json cannot change the loader.
   cpSync(join(daemonOut, 'package.json'), paths.outPackageJson)
   copyDaemonPackages(
@@ -290,7 +338,8 @@ function assembleMacTerminalHost({ appPath, nodeExecutable, iconPath, info }) {
 
 async function loadNodeRuntimePin() {
   return import(
-    pathToFileURL(resolve(__dirname, '../../../../src/shared/node-runtime-pin.ts')).href
+    pathToFileURL(resolve(__dirname, '../../../../src/shared/node-runtime/node-runtime-pin.ts'))
+      .href
   )
 }
 
@@ -375,6 +424,11 @@ async function verifyMacTerminalHost({ appPath, arch, usageDescriptions, expecte
       minimumOs
     })
   )
+  try {
+    assertMacTerminalHostUuid(appPath, appId)
+  } catch (error) {
+    problems.push(error.message)
+  }
   const minos = parseBuildVersionMinos(
     spawnChecked('/usr/bin/otool', ['-l', paths.executable]).stdout
   )
@@ -415,6 +469,7 @@ async function verifyMacTerminalHost({ appPath, arch, usageDescriptions, expecte
 module.exports = {
   MAC_TERMINAL_HOST_NAME,
   assembleMacTerminalHost,
+  assertMacTerminalHostUuid,
   buildMacTerminalHost,
   buildMacTerminalHostInfo,
   daemonBareRequires,

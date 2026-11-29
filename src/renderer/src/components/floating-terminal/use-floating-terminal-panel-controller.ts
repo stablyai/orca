@@ -1,22 +1,24 @@
+import { useAppStore } from '@/store/index'
+import { isFloatingWorkspaceInSettings } from '../../../../shared/settings/floating-workspace-cohort'
 import { useContextualTour } from '@/components/contextual-tours/use-contextual-tour'
-import { createFloatingTerminalPanelDragActions } from './floating-terminal-panel-drag-actions'
-import type { FloatingTerminalPanelProps } from './floating-terminal-panel-types'
-import { useFloatingTerminalCloseActions } from './use-floating-terminal-close-actions'
-import { useFloatingTerminalCreateActions } from './use-floating-terminal-create-actions'
-import { useFloatingTerminalFocusLifecycle } from './use-floating-terminal-focus-lifecycle'
-import { useFloatingTerminalGlobalShortcutListeners } from './use-floating-terminal-global-shortcut-listeners'
-import { useFloatingTerminalGuestBridge } from './use-floating-terminal-guest-bridge'
-import { useFloatingTerminalInitialFocusEffects } from './use-floating-terminal-initial-focus-effects'
-import { useFloatingTerminalOrchestrationDismissal } from './use-floating-terminal-orchestration-dismissal'
-import { useFloatingTerminalOrchestrationVisibility } from './use-floating-terminal-orchestration-visibility'
-import { useFloatingTerminalPanelFocusReclaim } from './use-floating-terminal-panel-focus-reclaim'
-import { useFloatingTerminalPanelGeometry } from './use-floating-terminal-panel-geometry'
-import { useFloatingWorkspaceChromeModel } from './use-floating-workspace-chrome-model'
-import { useFloatingTerminalPanelLocalState } from './use-floating-terminal-panel-local-state'
-import { useFloatingTerminalPanelMaximize } from './use-floating-terminal-panel-maximize'
-import { useFloatingTerminalPanelShortcuts } from './use-floating-terminal-panel-shortcuts'
-import { useFloatingTerminalPanelStoreState } from './use-floating-terminal-panel-store-state'
-import { useFloatingTerminalShortcutDetails } from './use-floating-terminal-shortcut-details'
+import { createFloatingTerminalPanelDragActions } from './geometry/floating-terminal-panel-drag-actions'
+import type { FloatingTerminalPanelProps } from './state/floating-terminal-panel-types'
+import { useFloatingTerminalCloseActions } from './workspace/use-floating-terminal-close-actions'
+import { useFloatingTerminalCreateActions } from './workspace/use-floating-terminal-create-actions'
+import { useFloatingTerminalFocusLifecycle } from './focus/use-floating-terminal-focus-lifecycle'
+import { useFloatingTerminalGlobalShortcutListeners } from './shortcuts/use-floating-terminal-global-shortcut-listeners'
+import { useFloatingTerminalGuestBridge } from './workspace/use-floating-terminal-guest-bridge'
+import { useFloatingTerminalInitialFocusEffects } from './focus/use-floating-terminal-initial-focus-effects'
+import { useFloatingTerminalOrchestrationDismissal } from './orchestration/use-floating-terminal-orchestration-dismissal'
+import { useFloatingTerminalOrchestrationVisibility } from './orchestration/use-floating-terminal-orchestration-visibility'
+import { useFloatingTerminalPanelFocusReclaim } from './focus/use-floating-terminal-panel-focus-reclaim'
+import { useFloatingTerminalPanelGeometry } from './geometry/use-floating-terminal-panel-geometry'
+import { useFloatingWorkspaceChromeModel } from './workspace/use-floating-workspace-chrome-model'
+import { useFloatingTerminalPanelLocalState } from './state/use-floating-terminal-panel-local-state'
+import { useFloatingTerminalPanelMaximize } from './geometry/use-floating-terminal-panel-maximize'
+import { useFloatingTerminalPanelShortcuts } from './shortcuts/use-floating-terminal-panel-shortcuts'
+import { useFloatingTerminalPanelStoreState } from './state/use-floating-terminal-panel-store-state'
+import { useFloatingTerminalShortcutDetails } from './shortcuts/use-floating-terminal-shortcut-details'
 
 export function useFloatingTerminalPanelController({
   open,
@@ -28,7 +30,9 @@ export function useFloatingTerminalPanelController({
   const localState = useFloatingTerminalPanelLocalState()
   const items = useFloatingWorkspaceChromeModel()
 
-  useContextualTour('floating-workspace', open, 'floating_workspace_visible', {
+  // New profiles never see Floating Workspace in Settings, so an implicit open must not tour it.
+  const tourEligible = useAppStore((state) => isFloatingWorkspaceInSettings(state.settings))
+  useContextualTour('floating-workspace', open && tourEligible, 'floating_workspace_visible', {
     recordFeatureInteraction: tourInteractionSnapshot?.recordFeatureInteractionForTour ?? false,
     featureInteractionPersisted: tourInteractionSnapshot?.persisted,
     wasFeaturePreviouslyInteracted: tourInteractionSnapshot?.wasPreviouslyInteracted

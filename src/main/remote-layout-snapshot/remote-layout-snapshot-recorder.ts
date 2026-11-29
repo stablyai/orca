@@ -3,11 +3,12 @@
 import type {
   RemoteLayoutSnapshot,
   RemoteLayoutSnapshotWorkspace
-} from '../../shared/remote-layout-snapshot'
-import type { RuntimeRpcResponse } from '../../shared/runtime-rpc-envelope'
-import type { RuntimeMobileSessionTabsResult } from '../../shared/runtime-session-contracts'
+} from '../../shared/remote-runtime/session-graph/remote-layout-snapshot'
+import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeMobileSessionTabsResult } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
 export type RemoteLayoutSnapshotStore = {
+  getRemoteLayoutSnapshot?(environmentId: string): RemoteLayoutSnapshot | undefined
   getRemoteLayoutSnapshotWorkspace(
     environmentId: string,
     worktreeId: string
@@ -64,6 +65,24 @@ function structure(workspace: RemoteLayoutSnapshotWorkspace | undefined): string
   ])
 }
 
+function snapshotStructure(snapshot: RemoteLayoutSnapshot | undefined): string {
+  if (!snapshot) {
+    return ''
+  }
+  return JSON.stringify(
+    Object.entries(snapshot.workspaces).map(([worktreeId, workspace]) => [
+      worktreeId,
+      workspace.tabs.map((tab) => tab.id),
+      workspace.tabGroups?.map((group) => [group.id, group.tabOrder]),
+      workspace.tabGroupLayout
+    ])
+  )
+}
+
+function sameJson(a: unknown, b: unknown): boolean {
+  return a !== undefined && b !== undefined && JSON.stringify(a) === JSON.stringify(b)
+}
+
 export function recordRemoteLayoutFrame(
   store: RemoteLayoutSnapshotStore,
   environmentId: string,
@@ -82,16 +101,33 @@ export function recordRemoteLayoutFrame(
     const workspaces = Object.fromEntries(
       frame.snapshots.map((snapshot) => [snapshot.worktree, displayed(snapshot)])
     )
-    store.setRemoteLayoutSnapshot(environmentId, { workspaces }, 'now')
+    const next: RemoteLayoutSnapshot = { workspaces }
+    const previous = store.getRemoteLayoutSnapshot?.(environmentId)
+    if (sameJson(previous, next)) {
+      return
+    }
+    store.setRemoteLayoutSnapshot(
+      environmentId,
+      next,
+      previous !== undefined && snapshotStructure(previous) === snapshotStructure(next)
+        ? 'later'
+        : 'now'
+    )
     return
   }
   const { type: _type, removed, ...result } = frame
   const previous = store.getRemoteLayoutSnapshotWorkspace(environmentId, frame.worktree)
   if (removed) {
+    if (previous === undefined) {
+      return
+    }
     store.setRemoteLayoutSnapshotWorkspace(environmentId, frame.worktree, null, 'now')
     return
   }
   const workspace = displayed(result)
+  if (sameJson(previous, workspace)) {
+    return
+  }
   store.setRemoteLayoutSnapshotWorkspace(
     environmentId,
     frame.worktree,

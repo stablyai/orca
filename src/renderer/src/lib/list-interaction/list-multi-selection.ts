@@ -65,9 +65,12 @@ export function updateSelection(params: {
 export function pruneSelection(
   selectedIds: ReadonlySet<string>,
   anchorId: string | null,
-  visibleIds: readonly string[]
+  visibleIds: readonly string[] | ReadonlySet<string> | ReadonlyMap<string, unknown>
 ): { selectedIds: Set<string>; anchorId: string | null } {
-  const visible = new Set(visibleIds)
+  if (selectedIds.size === 0 && anchorId === null) {
+    return { selectedIds: new Set(), anchorId: null }
+  }
+  const visible = 'has' in visibleIds ? visibleIds : new Set(visibleIds)
   const next = new Set<string>()
   for (const id of selectedIds) {
     if (visible.has(id)) {

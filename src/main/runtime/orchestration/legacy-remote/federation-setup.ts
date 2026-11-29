@@ -3,7 +3,7 @@ import type { OrchestrationDb } from '../db/orchestration-db'
 import {
   applyWaitForSetupOutcome,
   type WorkerSetupReceipt
-} from '../../rpc/methods/orchestration/worker/worker-topology'
+} from '../../rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
 import { isFederationResidualEffect, type FederationEffect } from './federation-effects'
 
 type FederationSetupStageArgs = {
@@ -73,7 +73,8 @@ export function monitorFederatedSetup(
         setupState,
         effects
       })
-      if (!evidence.changed) {
+      // Why: home reads setup_state through worker-show; a relayed success mail only wakes its coordinator.
+      if (!evidence.changed || setupState === 'succeeded') {
         return
       }
       args.db.enqueueFederationRelay({
@@ -82,10 +83,10 @@ export function monitorFederatedSetup(
         kind: 'status',
         payload: JSON.stringify({
           from: `dispatch:${args.dispatchId}`,
-          subject: `Setup ${setupState} for worker ${args.dispatchId}`,
+          subject: `Setup failed for worker ${args.dispatchId}`,
           body: '',
           type: 'status',
-          priority: setupState === 'failed' ? 'high' : 'normal',
+          priority: 'high',
           threadId: null,
           payload: JSON.stringify({
             dispatchId: args.dispatchId,

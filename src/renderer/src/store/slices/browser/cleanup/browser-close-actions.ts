@@ -1,10 +1,12 @@
+import { discardKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
+import { copyBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import type {
   BrowserSlice,
   BrowserSliceGet,
   BrowserSliceSet,
   RemoteBrowserPageHandle
 } from '../browser-slice-contract'
-import type { BrowserWorkspace } from '../../../../../../shared/browser-workspace-types'
+import type { BrowserWorkspace } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { findWorkspace } from '../pages/browser-page-records'
 import { pickNeighbor } from '../../tabs/tab-selection-history'
 import { getRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
@@ -15,8 +17,12 @@ import { releaseDocPreviewGrant } from '@/lib/browser/documents/doc-preview-gran
 import { destroyWorkspaceWebviews } from './browser-webview-cleanup'
 import { omitRecordKeys } from '../../worktrees/teardown/record-key-omission'
 import { landOnEmptiedWorktree } from '../../tabs/tabs-empty-workspace'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/layout-owner-switch'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { forgetDesktopCreatedServerTab } from '@/store/workspace-layout/frames/desktop-created-server-tabs'
+import {
+  forgetBrowserAgentPage,
+  forgetBrowserAgentWorktree
+} from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
 import {
   closeBrowserTabThroughLayoutOwner,
   withDrawnBrowserPages,
@@ -59,6 +65,9 @@ export function createBrowserCloseActions(
           }
 
           const closedPages = s.browserPagesByWorkspace[tabId] ?? []
+          for (const page of closedPages) {
+            discardKagiPrivateInitialNavigation(page.id)
+          }
           const nextBrowserPagesByWorkspace = { ...s.browserPagesByWorkspace }
           delete nextBrowserPagesByWorkspace[tabId]
           const nextBrowserAnnotationsByPageId = { ...s.browserAnnotationsByPageId }
@@ -80,9 +89,10 @@ export function createBrowserCloseActions(
                 const handle = s.remoteBrowserPageHandlesByPageId[page.id]
                 return handle ? [{ worktreeId: page.worktreeId, handle }] : []
               })
-          const nextRemoteBrowserPageHandlesByPageId = {
-            ...s.remoteBrowserPageHandlesByPageId
-          }
+          const nextRemoteBrowserPageHandlesByPageId = copyBrowserPageHandles(
+            s.remoteBrowserPageHandlesByPageId,
+            closedPages.map((page) => page.id)
+          )
           for (const page of closedPages) {
             delete nextRemoteBrowserPageHandlesByPageId[page.id]
           }
@@ -278,9 +288,13 @@ export function createBrowserCloseActions(
       const hadBrowserTabs = workspaces.length > 0
       for (const workspace of workspaces) {
         const browserPagesByWorkspace = get().browserPagesByWorkspace
+        for (const page of browserPagesByWorkspace[workspace.id] ?? []) {
+          forgetBrowserAgentPage(page.id)
+        }
         get().closeBrowserTab(workspace.id, options)
         destroyWorkspaceWebviews(browserPagesByWorkspace, workspace.id)
       }
+      forgetBrowserAgentWorktree(worktreeId)
       set((s) => {
         const removedWorktreeIds = [worktreeId]
         const nextBrowserTabsByWorktree = omitRecordKeys(

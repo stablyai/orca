@@ -1,8 +1,13 @@
+import { ProjectGroupHooksCheck } from '../../../shared/rpc-contract/projects/repo-params'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { type BrowserWindow, ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
-import type { Repo } from '../../../shared/repo-types'
-import type { RepoHostTarget } from '../../../shared/repo-host-identity'
-import type { NestedRepoScanResult, ProjectGroup } from '../../../shared/project-group-types'
+import type { Repo } from '../../../shared/repository/repo-types'
+import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
+import type {
+  NestedRepoScanResult,
+  ProjectGroup
+} from '../../../shared/project/groups/project-group-types'
 import { notifyReposChanged } from './repos-changed-notification'
 import {
   ProjectGroupCancelNestedScanArgs,
@@ -18,11 +23,37 @@ import {
   assertWslMoveProjectWritable,
   assertWslMoveRepoWritable
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
-import { activeNestedRepoScans, runNestedRepoScanForIpc } from './nested-repo-scan-ipc'
-import { visibleProjectGroups } from '../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
+import type { activeNestedRepoScans, runNestedRepoScanForIpc } from './nested-repo-scan-ipc'
+import { runtimeVisibleProjectGroups } from '../../runtime/workspaces/catalog/runtime-visible-catalog'
 
-export function registerProjectGroupHandlers(mainWindow: BrowserWindow, store: Store): void {
-  ipcMain.handle('projectGroups:list', () => visibleProjectGroups(store))
+type NestedRepoScanIpcModule = {
+  activeNestedRepoScans: typeof activeNestedRepoScans
+  runNestedRepoScanForIpc: typeof runNestedRepoScanForIpc
+}
+
+let nestedRepoScanModulePromise: Promise<NestedRepoScanIpcModule> | null = null
+
+function loadNestedRepoScanModule(): Promise<NestedRepoScanIpcModule> {
+  if (!nestedRepoScanModulePromise) {
+    nestedRepoScanModulePromise = import('./nested-repo-scan-ipc')
+  }
+  return nestedRepoScanModulePromise
+}
+
+export function registerProjectGroupHandlers(
+  mainWindow: BrowserWindow,
+  store: Store,
+  runtime: Pick<OrcaRuntimeService, 'checkProjectGroupHooks'>
+): void {
+  ipcMain.handle('projectGroups:checkHooks', (_event, rawArgs: unknown) => {
+    const args = parseProjectGroupIpcArgs(
+      ProjectGroupHooksCheck,
+      rawArgs,
+      'invalid_project_group_hooks_check_args'
+    )
+    return runtime.checkProjectGroupHooks(args.groupId, { background: args.background })
+  })
+  ipcMain.handle('projectGroups:list', () => runtimeVisibleProjectGroups(store))
 
   ipcMain.handle('projectGroups:create', (_event, rawArgs: unknown): ProjectGroup => {
     const args = parseProjectGroupIpcArgs(
@@ -110,21 +141,29 @@ export function registerProjectGroupHandlers(mainWindow: BrowserWindow, store: S
         rawArgs,
         'invalid_project_group_scan_nested_args'
       )
-      return runNestedRepoScanForIpc(event, args)
+      const { runNestedRepoScanForIpc: runScan } = await loadNestedRepoScanModule()
+      return runScan(event, args)
     }
   )
 
-  ipcMain.handle('projectGroups:cancelNestedScan', (_event, rawArgs: unknown): boolean => {
-    const args = parseProjectGroupIpcArgs(
-      ProjectGroupCancelNestedScanArgs,
-      rawArgs,
-      'invalid_project_group_cancel_nested_scan_args'
-    )
-    const controller = activeNestedRepoScans.get(args.scanId)
-    if (!controller) {
-      return false
+  ipcMain.handle(
+    'projectGroups:cancelNestedScan',
+    async (_event, rawArgs: unknown): Promise<boolean> => {
+      const args = parseProjectGroupIpcArgs(
+        ProjectGroupCancelNestedScanArgs,
+        rawArgs,
+        'invalid_project_group_cancel_nested_scan_args'
+      )
+      if (!nestedRepoScanModulePromise) {
+        return false
+      }
+      const { activeNestedRepoScans: activeScans } = await nestedRepoScanModulePromise
+      const controller = activeScans.get(args.scanId)
+      if (!controller) {
+        return false
+      }
+      controller.abort()
+      return true
     }
-    controller.abort()
-    return true
-  })
+  )
 }

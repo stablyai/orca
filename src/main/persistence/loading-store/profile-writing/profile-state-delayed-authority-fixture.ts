@@ -1,3 +1,4 @@
+import type { ProfileStateDomainPatch } from '../../profile-state/documents/profile-state-domain-patches'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,7 +12,8 @@ import type {
   ProfileStateDomainReplacement
 } from './profile-state-authority'
 import { Store } from '../store'
-import { toSshExecutionHostId } from '../../../../shared/execution-host'
+import { toSshExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { profileStateWriterPatching } from '../../profile-state/documents/profile-state-patched-domains'
 
 export function deferred<T>() {
   let resolve!: (value: T) => void
@@ -29,6 +31,7 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
     | { started: ReturnType<typeof deferred<void>>; finish: ReturnType<typeof deferred<void>> }
     | undefined
   readonly captures: ProfileStateDomainReplacement[][] = []
+  readonly patchCaptures: ProfileStateDomainPatch[][] = []
   private failNext = false
   readonly close = vi.fn(async () => {
     this.inner.close()
@@ -58,24 +61,58 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
     const captured = Buffer.from(payload)
     await this.dispatch(() => this.inner.writeSerializedState(captured), true)
   }
-  async writeSerializedDomains(replacements: readonly ProfileStateDomainReplacement[]) {
+  async writeSerializedDomains(
+    replacements: readonly ProfileStateDomainReplacement[],
+    patches?: readonly ProfileStateDomainPatch[]
+  ) {
     const captured = structuredClone(replacements)
+    const capturedPatches = patches && structuredClone(patches)
     this.captures.push([...captured])
-    await this.dispatch(() => this.inner.writeSerializedDomains(captured), true)
+    this.patchCaptures.push([...(capturedPatches ?? [])])
+    await this.dispatch(
+      () =>
+        this.inner.writeSerializedDomains(captured, {
+          patches: capturedPatches,
+          patching: profileStateWriterPatching
+        }),
+      true
+    )
   }
-  async writeCompleteSerializedDomains(replacements: readonly ProfileStateDomainReplacement[]) {
+  async writeCompleteSerializedDomains(
+    replacements: readonly ProfileStateDomainReplacement[],
+    patches?: readonly ProfileStateDomainPatch[]
+  ) {
     const captured = structuredClone(replacements)
+    const capturedPatches = patches && structuredClone(patches)
     this.captures.push([...captured])
-    await this.dispatch(() => this.inner.writeCompleteSerializedDomains(captured), true)
+    this.patchCaptures.push([...(capturedPatches ?? [])])
+    await this.dispatch(
+      () =>
+        this.inner.writeCompleteSerializedDomains(captured, {
+          patches: capturedPatches,
+          patching: profileStateWriterPatching
+        }),
+      true
+    )
   }
   async writeSerializedAutomationRuns(
     replacements: readonly ProfileStateDomainReplacement[],
-    runs: readonly AutomationRun[]
+    runs: readonly AutomationRun[],
+    patches?: readonly ProfileStateDomainPatch[]
   ) {
     const captured = structuredClone(replacements)
     const capturedRuns = structuredClone(runs)
+    const capturedPatches = patches && structuredClone(patches)
+    this.captures.push([...captured])
+    this.patchCaptures.push([...(capturedPatches ?? [])])
+    // As the writer worker runs `write-automation`, committing run deltas and patches atomically.
     await this.dispatch(
-      () => this.inner.writeSerializedAutomationRuns(captured, capturedRuns),
+      () =>
+        this.inner.writeSerializedDomains(captured, {
+          automationRunsAfter: capturedRuns,
+          patches: capturedPatches,
+          patching: profileStateWriterPatching
+        }),
       true
     )
   }

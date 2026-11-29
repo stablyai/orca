@@ -1,5 +1,8 @@
 import type { AppState } from '../../../types'
-import { toSshExecutionHostId, type ExecutionHostId } from '../../../../../../shared/execution-host'
+import {
+  toSshExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import '../../../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import {
   collectRemovedHostTwinState,
@@ -9,7 +12,7 @@ import {
 import { removeWorktreeLayout } from '../../tabs/worktree-layout-lifecycle'
 import { buildActiveSurfacePatch } from '../../tabs/tabs-surface'
 import { collectSurfacePurgeDoomedIds } from './worktree-purge-doomed-ids'
-import { collectPtyIdsForTab } from '../../../terminals/terminal-tab-retirement'
+import { collectPtyIdsForTab } from '../../../terminals/retirement/terminal-tab-retirement'
 import { createWorktreePurgeOmitters } from './worktree-purge-omitters'
 import { omitSleepingAgentSessionsForWorktrees } from './sleeping-agent-session-omission'
 import {
@@ -88,10 +91,8 @@ export function buildHostTwinPurgeState(
   const editorBufferKeepRequest = noticeRemovedUnsavedFiles(s, doomed.removedFileIds)
   const omitters = createWorktreePurgeOmitters(s, new Set(), doomed)
   const tabPrefixedSleeping = {
-    sleepingAgentSessionsByPaneKey: omitters.omitByPaneKeyTabPrefix(
-      s.sleepingAgentSessionsByPaneKey
-    ),
-    agentLaunchConfigByPaneKey: omitters.omitByPaneKeyTabPrefix(s.agentLaunchConfigByPaneKey)
+    sleepingAgentSessionsByPaneKey: omitters.omitByPaneKey(s.sleepingAgentSessionsByPaneKey),
+    agentLaunchConfigByPaneKey: omitters.omitByPaneKey(s.agentLaunchConfigByPaneKey)
   }
   // Why SSH only: a record whose tab is gone names its host just by connection; null is ambiguous.
   const sshRecordPaneKeys = Object.entries(s.sleepingAgentSessionsByPaneKey ?? {}).flatMap(
@@ -132,7 +133,6 @@ export function buildHostTwinPurgeState(
     ...buildWorktreePurgeSurfacePatch(
       s,
       omitters,
-      doomed.doomedTabIds,
       {
         ...tabPrefixedSleeping,
         ...omitSleepingAgentSessionsForWorktrees(tabPrefixedSleeping, new Set(), sshRecordPaneKeys)

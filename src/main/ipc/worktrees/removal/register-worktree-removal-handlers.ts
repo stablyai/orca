@@ -1,10 +1,11 @@
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { getLocalWorktreeCatalogVersion } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { withWorktreeSpan } from '../../../observability/instrumentation'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
-import { parseWorktreeId } from '../../worktree-logic'
+import { parseWorktreeId } from '../paths/worktree-logic'
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { executeWorktreeRemoval } from './execute-worktree-removal'
@@ -20,7 +21,8 @@ import { resolveRepoForExecutionHost } from '../repo-host-ownership'
 import { withNestedPreservedBranches } from '../../../workspaces/removal/nested-worktree-removal-plan'
 import {
   finishAcceptedWorktreeRemoval,
-  waitForPendingWorktreeRemoval
+  waitForPendingWorktreeRemoval,
+  waitForWorktreeRemovalAcceptance
 } from '../../../workspaces/removal/worktree-background-removal'
 import { runSerializedWorktreeRemovalAcceptance } from '../../../workspaces/removal/worktree-removal-acceptance-queue'
 import { assertWslMoveRepoWritable } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
@@ -30,11 +32,15 @@ import {
   runWorkspaceLifecycleCommand,
   workspaceLifecycleKey
 } from '../../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
+import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
 
-export function registerWorktreeRemovalHandlers(context: WorktreeIpcContext): void {
+export function registerWorktreeRemovalHandlers(
+  context: WorktreeIpcContext,
+  ipc: IpcHandleRegistrar = ipcMain
+): void {
   const { store, options, worktreeRemovalsInFlight } = context
 
-  ipcMain.handle('worktrees:previewNestedRemoval', async (_event, args: RemoveWorktreeArgs) => {
+  ipc.handle('worktrees:previewNestedRemoval', async (_event, args: RemoveWorktreeArgs) => {
     const { repoId, worktreePath } = parseWorktreeId(args.worktreeId)
     const repo = resolveRepoForExecutionHost(store, repoId, args.hostId)
     if (!repo) {
@@ -82,18 +88,23 @@ export function registerWorktreeRemovalHandlers(context: WorktreeIpcContext): vo
         areWorktreePathsEqual(item.path, worktreePath)
       )
       const executionArgs = expectedCheckout ? { ...args, expectedCheckout } : args
-      const accept = async (): Promise<RemoveWorktreeResult> =>
+      const accept = async (): Promise<RemoveWorktreeResult> => {
         // Another client may acquire removal while this request waits for acceptance.
-        waitForPendingWorktreeRemoval(args.worktreeId, removalHostId)
-          ? { removing: true }
-          : executeWorktreeRemoval(
-              context,
-              executionArgs,
-              repo,
-              repoId,
-              worktreePath,
-              removalHostId
-            )
+        if (waitForPendingWorktreeRemoval(args.worktreeId, removalHostId)) {
+          await waitForWorktreeRemovalAcceptance(args.worktreeId, removalHostId)
+          return { removing: true }
+        }
+        return executeWorktreeRemoval(
+          context,
+          executionArgs,
+          repo,
+          repoId,
+          worktreePath,
+          removalHostId
+        )
+      }
+      // Read before the purge drops the row; listeners hear `removed` after it.
+      const removedIdentity = worktreeHostIdentity(store, args.worktreeId, removalHostId)
       let accepted: RemoveWorktreeResult
       let result: RemoveWorktreeResult
       try {
@@ -108,7 +119,8 @@ export function registerWorktreeRemovalHandlers(context: WorktreeIpcContext): vo
         options?.onWorktreeLifecycle?.({
           kind: 'removed',
           worktreeId: args.worktreeId,
-          path: worktreePath
+          path: worktreePath,
+          ...removedIdentity
         })
       }
       // Stamp inside the shared promise so coalesced callers receive the same resulting catalog.
@@ -127,7 +139,7 @@ export function registerWorktreeRemovalHandlers(context: WorktreeIpcContext): vo
       }
     }
   }
-  ipcMain.handle('worktrees:remove', (_event, args: RemoveWorktreeArgs) => {
+  ipc.handle('worktrees:remove', (_event, args: RemoveWorktreeArgs) => {
     const repo = resolveRepoForExecutionHost(
       store,
       parseWorktreeId(args.worktreeId).repoId,

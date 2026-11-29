@@ -85,23 +85,9 @@ export class CdpAuxiliaryCommands {
   }
 
   cookieDelete(name: string, domain?: string, url?: string): Promise<BrowserCookieDeleteResult> {
-    return this.host.run(async ({ sender }) => {
-      const params: Record<string, unknown> = { name }
-      if (domain) {
-        params.domain = domain
-      }
-      if (url) {
-        params.url = url
-      }
-      if (!domain && !url) {
-        const { result } = (await sender('Runtime.evaluate', {
-          expression: 'location.href',
-          returnByValue: true
-        })) as { result: { value: string } }
-        params.url = result.value
-      }
-      await sender('Network.deleteCookies', params)
-      return { deleted: true }
+    return this.host.run(async ({ guest, sender }) => {
+      const { deleteCookieByName } = await import('../../cookies/browser-cookie-delete-by-name')
+      return deleteCookieByName(sender, name, { domain, url, pageUrl: guest.getURL() })
     })
   }
 

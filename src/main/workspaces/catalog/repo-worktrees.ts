@@ -1,17 +1,20 @@
 import { preserveFolderUpgradeWorktreePath } from './folder-upgrade-worktree-path'
-import type { Repo } from '../../../shared/repo-types'
+import type { Repo } from '../../../shared/repository/repo-types'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import {
   listWorktreeGraph,
   listWorktrees,
+  listWorktreesSharedStrict,
   listWorktreesSharedStrictAllowingTrueEmpty
 } from '../../git/worktrees/catalog/worktree-scan-cache'
-import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
-import { isFolderRepo } from '../../../shared/repo-kind'
-import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
+import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../shared/execution-host/execution-host'
 import { resolveGitRouteForHost } from '../../providers/execution-host-provider-dispatch'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
-import { WorktreeCatalogUnavailableError } from '../../../shared/worktree/worktree-catalog-availability'
+import { WorktreeCatalogUnavailableError } from '../../../shared/worktree/catalog/worktree-catalog-availability'
 
 type LocalRepoWorktreeListOptions = {
   wslDistro?: string
@@ -116,7 +119,7 @@ export async function listLocalRepoWorktreesStrict(
     return [createFolderWorktree(repo)]
   }
   const worktrees = hasLocalRepoWorktreeListOptions(options)
-    ? await listWorktreesStrict(repo.path, options)
-    : await listWorktreesStrict(repo.path)
+    ? await listWorktreesSharedStrict(repo.path, options)
+    : await listWorktreesSharedStrict(repo.path)
   return preserveFolderUpgradeWorktreePath(repo, worktrees)
 }

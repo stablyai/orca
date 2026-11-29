@@ -1,55 +1,47 @@
+import { holdLaunchReconnectOptOuts } from '../ssh/ssh-host-user-disconnect'
 import { createAiVaultAssociationObserver } from '../ai-vault/ai-vault-projection-dependency'
 import { invalidateAiVaultHostLegCache } from '../ai-vault/ai-vault-host-leg-cache'
-import {
-  registerRuntimeEnvironmentSubscriptionHandlers,
-  type RetainedRemoteRuntimeSubscription,
-  type PendingRuntimeSubscription
-} from './runtime-environment-subscription-handlers'
+import { registerRuntimeEnvironmentSubscriptionHandlers } from './subscriptions/runtime-environment-subscription-handlers'
+import type {
+  RetainedRemoteRuntimeSubscription,
+  PendingRuntimeSubscription
+} from './subscriptions/runtime-environment-subscription-setup'
 import { ipcMain } from 'electron'
-import { getRuntimeEnvironmentRegistryRoot } from './runtime-environment-registry-root'
+import { getRuntimeEnvironmentRegistryRoot } from './catalog/runtime-environment-registry-root'
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import type { Store } from '../../persistence/loading-store/store'
 import { recordRemoteLayoutFrame } from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
 import { recordHostRepoCatalogAnswer } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 import {
-  isRuntimeEnvironmentManuallyDisconnected,
   registerRuntimeEnvironmentConnectivityHandlers,
   registerRuntimeEnvironmentPassiveHandlers
-} from './runtime-environment-connectivity-handlers'
+} from './connectivity/runtime-environment-connectivity-handlers'
+import { isRuntimeEnvironmentManuallyDisconnected } from './connectivity/runtime-environment-manual-disconnect'
 import {
   closeRemoteRuntimeRequestConnection,
   getRuntimeEnvironmentStatusOwner
-} from './runtime-environment-request-connections'
-import { setRefusedPairingHandlers } from './runtime-environment-pairing-refusal-registry'
-import {
-  handleManagedSharedControlRefusal,
-  recoverRefusedManagedPairing
-} from './runtime-environment-managed-pairing-refusal'
+} from './connections/runtime-environment-request-connections'
+import { setRefusedPairingHandlers } from './pairing/runtime-environment-pairing-refusal-registry'
 import { setManagedOrcadPairingRepairedListener } from '../../managed-server/lifecycle/orcad-managed-pairing-repaired-listener'
 import { forgetManagedOrcadAutomaticFailures } from '../../managed-server/lifecycle/orcad-managed-tunnel'
-import { registerRuntimeEnvironmentRecoveryHandler } from './runtime-environment-recovery-handler'
-import { registerRuntimeEnvironmentRepairHandler } from './runtime-environment-repair-handler'
 import {
   advanceRuntimeEnvironmentTransportGeneration,
   onRuntimeEnvironmentTransportGenerationRetired
-} from './runtime-environment-transport-generation'
-import { resetSharedControlSupport } from './runtime-environment-shared-control-support'
+} from './connections/runtime-environment-transport-generation'
+import { resetSharedControlSupport } from './connections/runtime-environment-shared-control-support'
 import { RUNTIME_ENVIRONMENT_HANDLER_CHANNELS } from './runtime-environment-handler-channels'
-import { registerOrcadRuntimeLifecycleHandlers } from './orcad-runtime-lifecycle-handlers'
-import { registerOrcadRuntimeConversionHandlers } from './orcad-runtime-conversion-handlers'
-import { registerOrcadDeltaMoveHandlers } from './orcad-delta-move-handlers'
-import { registerOrcadLeaveBehindHandlers } from './orcad-leave-behind-handlers'
-import { registerOrcadRuntimeMaintenanceHandlers } from './orcad-runtime-maintenance-handlers'
-import { clearPublishedManagedServer } from '../ssh/ssh-renderer-broadcast'
-import { clearManagedServerNotes } from './runtime-environment-managed-tunnel'
-import { reconcileOrphanedRuntimeSessions } from './runtime-environment-session-reconcile'
-import { registerRuntimeSshAccessHandlers } from '../runtime-ssh-access-handlers'
-import { retirePairedRuntimeBrowserClientHostEnvironment } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime'
-import { registerRuntimeEnvironmentBrowserClientHostHandler } from './runtime-environment-browser-client-host-handler'
-import { advanceRuntimeEnvironmentCapabilityIncarnation } from './runtime-environment-capability-evidence'
-import { retireMobileDesktopRelayEnvironment } from './runtime-environment-mobile-relay-hosts'
-import { watchRuntimeEnvironmentPreference } from './runtime-environment-preference'
-import { publishRuntimeEnvironmentCatalogChanged } from './runtime-environment-catalog-broadcast'
+import { registerLazyRuntimeEnvironmentHandlers } from './lazy-runtime-environment-handlers'
+import { reconcileOrphanedRuntimeSessions } from './catalog/runtime-environment-session-reconcile'
+import { readSavedRuntimeEnvironmentIds } from './catalog/runtime-environment-saved-ids'
+import { hasLoadedPairedRuntimeBrowserClientHosts } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
+import {
+  forgetPortForwardsOfRemovedEnvironments,
+  registerRuntimeEnvironmentPortForwardHandlers
+} from './port-forwarding/runtime-environment-port-forward-handlers'
+import { advanceRuntimeEnvironmentCapabilityIncarnation } from './connections/runtime-environment-capability-evidence'
+import { retireMobileDesktopRelayEnvironment } from './mobile-relay/runtime-environment-mobile-relay-hosts'
+import { watchRuntimeEnvironmentPreference } from './catalog/runtime-environment-preference'
+import { publishRuntimeEnvironmentCatalogChanged } from './catalog/runtime-environment-catalog-broadcast'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { resetDesktopBrowserBridgeEnvironment } from '../browser/desktop-browser-bridge-reconcile'
 
@@ -102,7 +94,7 @@ onRuntimeEnvironmentTransportGenerationRetired((environmentId) => {
 })
 
 /** Returns once the environment's client-hosted browser pages have been released. */
-export function invalidateRuntimeEnvironmentTransport(environmentId: string): Promise<void> {
+export async function invalidateRuntimeEnvironmentTransport(environmentId: string): Promise<void> {
   // Same-ID re-pairing must retire every transport authenticated as the former peer.
   advanceRuntimeEnvironmentCapabilityIncarnation(environmentId)
   advanceRuntimeEnvironmentTransportGeneration(environmentId)
@@ -110,7 +102,12 @@ export function invalidateRuntimeEnvironmentTransport(environmentId: string): Pr
   closeSubscriptionsForEnvironment(environmentId)
   retireMobileDesktopRelayEnvironment(environmentId)
   resetDesktopBrowserBridgeEnvironment(environmentId)
-  reactivateRuntimeEnvironmentStatus(environmentId)
+  await reactivateRuntimeEnvironmentStatus(environmentId)
+  if (!hasLoadedPairedRuntimeBrowserClientHosts()) {
+    return
+  }
+  const { retirePairedRuntimeBrowserClientHostEnvironment } =
+    await import('../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime')
   return retirePairedRuntimeBrowserClientHostEnvironment(
     environmentId,
     new Error('Runtime environment transport was invalidated')
@@ -123,31 +120,41 @@ export function invalidateRuntimeEnvironmentTransport(environmentId: string): Pr
 }
 
 /** CLI update/rollback re-pairing needs a new status owner to publish the saved revision to renderers. */
-function reactivateRuntimeEnvironmentStatus(environmentId: string): void {
+async function reactivateRuntimeEnvironmentStatus(environmentId: string): Promise<void> {
   const userDataPath = getUserDataPath()
   if (
     isRuntimeEnvironmentManuallyDisconnected(environmentId) ||
-    !listEnvironments(userDataPath).some(
+    !(await listEnvironments(userDataPath)).some(
       (environment) => environment.id === environmentId && !isGatedOffWslHost(environment)
     )
   ) {
     return
   }
-  getRuntimeEnvironmentStatusOwner(userDataPath, environmentId).activate()
+  ;(await getRuntimeEnvironmentStatusOwner(userDataPath, environmentId)).activate()
+}
+
+/** One registry read proves which servers are gone; their sessions and port forwards go with them. */
+async function retireStateOfRemovedEnvironments(store: Store): Promise<void> {
+  const known = await readSavedRuntimeEnvironmentIds(getUserDataPath())
+  try {
+    reconcileOrphanedRuntimeSessions(store, known)
+  } catch (error) {
+    console.warn('[runtime-environments] orphaned session reconcile failed:', error)
+  }
+  await forgetPortForwardsOfRemovedEnvironments(known)
 }
 
 const pendingSubscriptions = new Map<string, PendingRuntimeSubscription>()
 let stopPreferenceWatch: (() => void) | undefined
 
-export function registerRuntimeEnvironmentHandlers(store: Store): void {
+export async function registerRuntimeEnvironmentHandlers(
+  store: Store,
+  hostInitialization?: Promise<void>
+): Promise<void> {
   stopPreferenceWatch?.()
-  stopPreferenceWatch = watchRuntimeEnvironmentPreference(store, getUserDataPath(), () => {
+  stopPreferenceWatch = watchRuntimeEnvironmentPreference(store, getUserDataPath(), async () => {
     // CLI and recipe removals skip the Settings path; drop their session partitions here too.
-    try {
-      reconcileOrphanedRuntimeSessions(store, getUserDataPath())
-    } catch (error) {
-      console.warn('[runtime-environments] orphaned session reconcile failed:', error)
-    }
+    await retireStateOfRemovedEnvironments(store)
     publishRuntimeEnvironmentCatalogChanged()
   })
   for (const pending of pendingSubscriptions.values()) {
@@ -160,56 +167,34 @@ export function registerRuntimeEnvironmentHandlers(store: Store): void {
     ipcMain.removeHandler(channel)
   }
   ipcMain.removeAllListeners('runtimeEnvironments:subscriptionBinary')
-  reconcileOrphanedRuntimeSessions(store, getUserDataPath())
-
   registerRuntimeEnvironmentConnectivityHandlers({
     store,
     getUserDataPath,
     invalidateTransport: invalidateRuntimeEnvironmentTransport
   })
-  registerRuntimeEnvironmentBrowserClientHostHandler({
-    getUserDataPath,
-    getSettings: () => store.getSettings()
-  })
-  registerRuntimeEnvironmentRecoveryHandler()
-  registerRuntimeEnvironmentRepairHandler({
-    getUserDataPath,
-    invalidateTransport: invalidateRuntimeEnvironmentTransport
-  })
+  registerRuntimeEnvironmentPortForwardHandlers({ getUserDataPath, store })
   registerRuntimeEnvironmentPassiveHandlers(getUserDataPath, (environment, method, response) =>
     recordHostRepoCatalogAnswer(store, environment, method, response)
   )
   setManagedOrcadPairingRepairedListener(invalidateRuntimeEnvironmentTransport)
   setRefusedPairingHandlers({
-    recover: (environmentId) => recoverRefusedManagedPairing(getUserDataPath(), environmentId),
-    sharedControl: (environmentId) =>
-      handleManagedSharedControlRefusal(getUserDataPath(), environmentId),
+    recover: async (environmentId) => {
+      const { recoverRefusedManagedPairing } =
+        await import('./pairing/runtime-environment-managed-pairing-refusal')
+      return await recoverRefusedManagedPairing(getUserDataPath(), environmentId)
+    },
+    sharedControl: async (environmentId) => {
+      const { handleManagedSharedControlRefusal } =
+        await import('./pairing/runtime-environment-managed-pairing-refusal')
+      return await handleManagedSharedControlRefusal(getUserDataPath(), environmentId)
+    },
     connectRequested: (environmentId) =>
       forgetManagedOrcadAutomaticFailures(getUserDataPath(), environmentId)
   })
-  for (const environment of listEnvironments(getUserDataPath())) {
-    if (
-      !isRuntimeEnvironmentManuallyDisconnected(environment.id) &&
-      !isGatedOffWslHost(environment)
-    ) {
-      getRuntimeEnvironmentStatusOwner(getUserDataPath(), environment.id).activate()
-    }
-  }
-  registerRuntimeSshAccessHandlers({
+  registerLazyRuntimeEnvironmentHandlers({
+    store,
     getUserDataPath,
     invalidateTransport: invalidateRuntimeEnvironmentTransport
-  })
-  registerOrcadRuntimeLifecycleHandlers({ getUserDataPath })
-  registerOrcadRuntimeConversionHandlers(getUserDataPath)
-  registerOrcadDeltaMoveHandlers(getUserDataPath)
-  registerOrcadLeaveBehindHandlers()
-  registerOrcadRuntimeMaintenanceHandlers({
-    getUserDataPath,
-    getActiveEnvironmentId: () => store.getSettings().activeRuntimeEnvironmentId,
-    invalidateTransport: invalidateRuntimeEnvironmentTransport,
-    clearHostServerStatus: clearPublishedManagedServer,
-    clearHostServerNotes: clearManagedServerNotes,
-    store
   })
   registerRuntimeEnvironmentSubscriptionHandlers({
     createAssociationObserver: (environmentId, identity) =>
@@ -220,4 +205,20 @@ export function registerRuntimeEnvironmentHandlers(store: Store): void {
     recordLayoutFrame: (environmentId, method, response) =>
       recordRemoteLayoutFrame(store, environmentId, method, response)
   })
+  await hostInitialization
+  await holdLaunchReconnectOptOuts(store.getSshTargets?.() ?? [])
+  await retireStateOfRemovedEnvironments(store)
+  await Promise.all(
+    (await listEnvironments(getUserDataPath())).map(async (environment) => {
+      if (
+        !isRuntimeEnvironmentManuallyDisconnected(environment.id) &&
+        !isGatedOffWslHost(environment)
+      ) {
+        const owner = await getRuntimeEnvironmentStatusOwner(getUserDataPath(), environment.id)
+        if (!isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
+          owner.activate()
+        }
+      }
+    })
+  )
 }

@@ -1,3 +1,6 @@
+import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
+import { inactiveFloatingWorkspaceActionIds } from '../../../../../shared/settings/floating-workspace-cohort'
+import { isPluginCommandInactiveFloatingWorkspaceAlias } from '@/lib/plugins/commands/plugin-command-floating-workspace'
 import { Fragment } from 'react'
 import { isWorkspaceScopedPluginContext } from '../../../../../shared/plugins/contributions/plugin-command-contribution'
 import {
@@ -11,14 +14,13 @@ import {
   PanelBottom,
   PanelRight,
   PenTool,
+  Plug,
   Server,
   SquareTerminal,
   Type
 } from 'lucide-react'
-import type {
-  PluginHostListEntry,
-  PluginMarketplaceHostInstallPreview
-} from '../../../../../preload/api-types'
+import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
+import type { PluginMarketplaceHostInstallPreview } from '../../../../../preload/api/plugins/plugin-host-api'
 import { formatKeybinding } from '../../../../../shared/keybindings/formatting'
 import type { PluginCatalogType } from '../../../../../shared/plugins/catalog/plugin-catalog-release'
 import { translate } from '@/i18n/i18n'
@@ -29,7 +31,7 @@ import { usePluginLanguagePackStore } from '@/store/plugins/localization/plugin-
 import type { ActivePluginCommand } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { usePluginIconThemes } from '@/store/plugins/appearance/plugin-icon-themes'
 import { usePluginSyntaxes } from '@/store/plugins/syntax/plugin-syntax-packs'
-import { ShortcutKeyCombo } from '../../ShortcutKeyCombo'
+import { ShortcutKeyCombo } from '../../ui/ShortcutKeyCombo'
 import { Button } from '../../ui/button'
 import { revealPluginIconTheme } from '../state/plugin-try-action'
 import { DetailRow, DetailSection } from './PluginDetailSections'
@@ -97,6 +99,7 @@ const CONTRIBUTION_ICON: Record<PluginContributionKind, React.ReactNode> = {
   panels: <PanelRight />,
   customEditors: <PenTool />,
   vmRecipes: <Server />,
+  mcpServers: <Plug />,
   newFiles: <FilePlus />,
   statusBarItems: <PanelBottom />
 }
@@ -121,9 +124,21 @@ function CommandRow({
   const t = useTranslate()
   const overrides = useAppStore((state) => state.keybindings)
   const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
+  const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
   const platform = getShortcutPlatform()
   const binding = command.keybindings[0]
-  const shadowed = binding ? shadowedKeybindingTitles(binding.key, platform, overrides) : []
+  const shadowed = binding
+    ? shadowedKeybindingTitles(
+        binding.key,
+        platform,
+        overrides,
+        inactiveFloatingWorkspaceActionIds(floatingWorkspaceShortcutsActive)
+      )
+    : []
+  // An alias of an inactive floating action cannot run, so it offers no Run control.
+  const runnable =
+    command.live !== undefined &&
+    !isPluginCommandInactiveFloatingWorkspaceAlias(command.live, floatingWorkspaceShortcutsActive)
   const unavailableReason = command.live
     ? pluginCommandUnavailableReason(command.live, activeWorktreeId, t)
     : null
@@ -163,10 +178,10 @@ function CommandRow({
         )
       }
       trailing={
-        binding || command.live ? (
+        binding || runnable ? (
           <span className="flex items-center gap-2">
             {binding ? <ShortcutKeyCombo keys={formatKeybinding(binding.key, platform)} /> : null}
-            {command.live ? (
+            {runnable && command.live ? (
               <PluginContributionActionCommand
                 command={command.live}
                 unavailableReason={unavailableReason}
@@ -249,6 +264,7 @@ function useContributionRowActions(
       case 'fonts':
       case 'customEditors':
       case 'vmRecipes':
+      case 'mcpServers':
       case 'statusBarItems':
         // Themes have "Use now" above; fonts are picked in Settings; the rest has nothing to try here.
         return null
@@ -284,7 +300,13 @@ export function PluginAddsSection({
   const source = plugin
     ? installedSource
     : summary
-      ? summaryContributionSource(summary, themePreview)
+      ? {
+          ...summaryContributionSource(summary, themePreview),
+          // The fetched manifest's servers are what install binds, so they show what will run.
+          ...(preview
+            ? { mcpServers: manifestContributionSource(preview.manifest).mcpServers }
+            : {})
+        }
       : preview
         ? manifestContributionSource(preview.manifest)
         : EMPTY_CONTRIBUTION_SOURCE
