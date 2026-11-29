@@ -33,6 +33,7 @@ import type { TerminalAccessoryKey } from '../../key-input/terminal-accessory-ke
 import { resolveMobileTerminalTabSmartKeys } from '../../../session/tabs/mobile-terminal-tab-agent'
 import { MobileSessionSmartKeys } from './MobileSessionSmartKeys'
 import { MobileSessionLatchKeys } from './MobileSessionLatchKeys'
+import { hasStickyModifier } from '../../key-input/terminal-sticky-modifiers'
 import { isAccessibilityClick, useTerminalKeyRowTouch } from './use-terminal-key-row-touch'
 
 type PreparedPress = ReturnType<MobileSessionController['prepareAccessoryPress']>
@@ -42,14 +43,24 @@ const builtIn = (id: string): TerminalAccessoryKey => BUILT_IN.get(id)!
 const LEADING_KEYS = [builtIn('escape'), builtIn('tab')]
 const ARROW_KEYS = ['arrowUp', 'arrowDown', 'arrowLeft', 'arrowRight'].map(builtIn)
 const BACKSPACE_KEY = builtIn('backspace')
+const PHONE_BAR_ARROWS = [builtIn('arrowUp'), builtIn('arrowDown')]
+const ENTER_KEY = builtIn('enter')
 
-// The terminal's key row above the live input: the keys people reach for, then ⋯ for the rest.
+/**
+ * `row`: the scrolling key row above the live input (tablets, the page build), then ⋯ for the rest.
+ * `phoneBar`: the native phone's fixed bar, ↑ ↓ Paste Enter More, each a full-size target.
+ * `sheet`: the scrolling row inside ⋯ on the phone, without its own ⋯.
+ */
+export type TerminalAccessoryKeysVariant = 'row' | 'phoneBar' | 'sheet'
+
 export function MobileSessionAccessoryKeys({
   controller,
+  variant,
   onMoreKeys
 }: {
   controller: MobileSessionController
-  onMoreKeys: () => void
+  variant: TerminalAccessoryKeysVariant
+  onMoreKeys?: () => void
 }) {
   const styles = useThemedStyles(terminalDockStylesSheet)
   const colors = useMobileColors()
@@ -178,8 +189,79 @@ export function MobileSessionAccessoryKeys({
       <Text style={styles.keyText}>{key.label}</Text>
     </Pressable>
   )
+  if (variant === 'phoneBar') {
+    const modifierHeld = hasStickyModifier(dockKeys.modifiers)
+    return (
+      <View
+        ref={keepsKeyboard}
+        style={[styles.keyRow, styles.phoneBar]}
+        {...touch.rowTouchHandlers}
+      >
+        {PHONE_BAR_ARROWS.map((key) => (
+          <Pressable
+            key={key.id}
+            style={({ pressed }) => [...keyStyle({ pressed }), styles.phoneBarKey]}
+            {...builtInPressProps(key)}
+          >
+            <Text style={styles.keyText}>{key.label}</Text>
+          </Pressable>
+        ))}
+        {/* The slot stays with nothing to paste; the clipboard's has-content check dims it, never a read. */}
+        <Pressable
+          style={({ pressed }) => [
+            ...keyStyle({ pressed }),
+            styles.phoneBarKey,
+            !canPaste && styles.disabled
+          ]}
+          disabled={!canSend || !canPaste}
+          onPressIn={() => touch.arm('paste')}
+          onPress={(event) => touch.fire('paste', event, () => void handlePaste())}
+          accessibilityRole="button"
+          accessibilityLabel={t('session.accessoryKeys.pasteFromClipboard', 'Paste from clipboard')}
+          accessibilityState={{ disabled: !canSend || !canPaste }}
+        >
+          <ClipboardPaste size={18} color={colors.textPrimary} strokeWidth={2} />
+        </Pressable>
+        <Pressable
+          style={({ pressed }) => [
+            ...keyStyle({ pressed }),
+            styles.phoneBarKey,
+            styles.phoneBarEnter
+          ]}
+          {...builtInPressProps(ENTER_KEY)}
+        >
+          <Text
+            style={[styles.keyText, styles.phoneBarEnterText]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+          >
+            {ENTER_KEY.label}
+          </Text>
+        </Pressable>
+        {/* A Ctrl or Alt held from the sheet outlines More until the next key uses it. */}
+        <Pressable
+          style={({ pressed }) => [
+            styles.key,
+            styles.phoneBarKey,
+            styles.keyLatch,
+            modifierHeld && styles.keyLatched,
+            pressed && styles.keyPressed
+          ]}
+          onPress={onMoreKeys}
+          accessibilityRole="button"
+          accessibilityLabel={t('session.accessoryKeys.moreKeys', 'More keys and actions')}
+        >
+          <Ellipsis size={18} color={colors.textPrimary} strokeWidth={2.2} />
+        </Pressable>
+      </View>
+    )
+  }
   return (
-    <View ref={keepsKeyboard} style={styles.keyRow} {...touch.rowTouchHandlers}>
+    <View
+      ref={keepsKeyboard}
+      style={[styles.keyRow, variant === 'sheet' && styles.sheetKeyRow]}
+      {...touch.rowTouchHandlers}
+    >
       {/* Why: default tap handling makes the first key tap dismiss the keyboard and get swallowed (#5106). */}
       <ScrollView
         ref={scrollRef}
@@ -230,7 +312,8 @@ export function MobileSessionAccessoryKeys({
           ))}
         </View>
         {builtInKey(BACKSPACE_KEY)}
-        {canPaste && (
+        {/* In the sheet, Paste and the user's own keys are its rows, which close it first. */}
+        {variant === 'row' && canPaste && (
           <Pressable
             style={keyStyle}
             disabled={!canSend}
@@ -246,7 +329,7 @@ export function MobileSessionAccessoryKeys({
             <ClipboardPaste size={15} color={colors.textPrimary} strokeWidth={2} />
           </Pressable>
         )}
-        {customKeys
+        {(variant === 'row' ? customKeys : [])
           .filter((key) => key.visible !== false)
           .map((key) => (
             <Pressable
@@ -277,15 +360,17 @@ export function MobileSessionAccessoryKeys({
           ))}
       </ScrollView>
       {/* Pinned outside the scroll, so the rest of the keys are always one tap away. */}
-      <Pressable
-        style={({ pressed }) => [styles.key, pressed && styles.keyPressed]}
-        hitSlop={TERMINAL_KEY_HIT_SLOP}
-        onPress={onMoreKeys}
-        accessibilityRole="button"
-        accessibilityLabel={t('session.accessoryKeys.moreKeys', 'More keys and actions')}
-      >
-        <Ellipsis size={16} color={colors.textPrimary} strokeWidth={2.2} />
-      </Pressable>
+      {variant === 'row' ? (
+        <Pressable
+          style={({ pressed }) => [styles.key, pressed && styles.keyPressed]}
+          hitSlop={TERMINAL_KEY_HIT_SLOP}
+          onPress={onMoreKeys}
+          accessibilityRole="button"
+          accessibilityLabel={t('session.accessoryKeys.moreKeys', 'More keys and actions')}
+        >
+          <Ellipsis size={16} color={colors.textPrimary} strokeWidth={2.2} />
+        </Pressable>
+      ) : null}
     </View>
   )
 }

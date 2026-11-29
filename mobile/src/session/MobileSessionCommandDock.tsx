@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, type ReactNode } from 'react'
-import { Platform, View, type HostInstance } from 'react-native'
+import { Platform, View, useWindowDimensions, type HostInstance } from 'react-native'
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -26,6 +26,7 @@ import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls
 import { useLiveInputCaptureText } from '../terminal/session/input-controls/live-input-capture'
 import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persisting-taps'
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
+import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
 
 // Native iOS reports the lift as the keyboard starts its 250 ms move; Android and the page (even on an iPhone) report it once it has landed.
 const IOS_KEYBOARD_MOTION_MS = 250
@@ -51,6 +52,11 @@ export function MobileSessionCommandDock({ controller }: { controller: MobileSes
   const dictationCancelRef = useRef<HostInstance>(null)
   // The mic and attach buttons keep the field focused, like the key row: a closing keyboard ends a held mic.
   const keepsKeyboard = useKeyboardPersistingTaps('always')
+  // The native app on a phone gets the fixed bar; the page build and tablets keep the scrolling row.
+  const windowSize = useWindowDimensions()
+  const phoneBar =
+    Platform.OS !== 'web' &&
+    !getResponsiveLayoutMetrics(windowSize.width, windowSize.height).isTabletLayout
   const {
     insets,
     dictationMode,
@@ -74,10 +80,15 @@ export function MobileSessionCommandDock({ controller }: { controller: MobileSes
         controller={controller}
         visible={rail.moreKeysVisible}
         besideRail={rail.keysInRail}
+        phoneBar={phoneBar}
         onClose={rail.closeMoreKeys}
       />
       {rail.keysInRail ? null : (
-        <MobileSessionAccessoryKeys controller={controller} onMoreKeys={rail.openMoreKeys} />
+        <MobileSessionAccessoryKeys
+          controller={controller}
+          variant={phoneBar ? 'phoneBar' : 'row'}
+          onMoreKeys={rail.openMoreKeys}
+        />
       )}
       <View ref={keepsKeyboard} style={dockStyles.inputBar}>
         <MobileTerminalLeadingButton

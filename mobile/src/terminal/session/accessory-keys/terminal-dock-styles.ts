@@ -4,6 +4,8 @@ import { themedStyleSheet } from '../../../theme/themed-styles'
 
 const KEY_HEIGHT = 32
 const KEY_ROW_HEIGHT = 46
+// The native phone's fixed bar: each key's touch box is the key itself, with no hit slop to overlap.
+const PHONE_KEY_SIZE = 48
 const KEY_GAP = spacing.sm
 // One key holds all four arrows, so they fit on screen next to Esc, Tab, Ctrl and Alt.
 const ARROW_SEGMENT_WIDTH = 28
@@ -65,6 +67,29 @@ export const terminalDockStylesSheet = themedStyleSheet((colors) => ({
   keyScroll: {
     flex: 1,
     minWidth: 0
+  },
+  phoneBar: {
+    height: PHONE_KEY_SIZE + spacing.sm
+  },
+  phoneBarKey: {
+    height: PHONE_KEY_SIZE,
+    minWidth: PHONE_KEY_SIZE,
+    flexGrow: 1,
+    flexBasis: 0,
+    paddingHorizontal: spacing.xs
+  },
+  // Enter takes the bar's spare width and the filled primary, so it reads as the submit.
+  phoneBarEnter: {
+    flexGrow: 2,
+    backgroundColor: colors.surfaceBright
+  },
+  phoneBarEnterText: {
+    color: colors.bgBase
+  },
+  // The scrolling row inside ⋯ on the phone sits on the sheet, not the dock.
+  sheetKeyRow: {
+    borderTopWidth: 0,
+    backgroundColor: 'transparent'
   },
   keyScrollContent: {
     alignItems: 'center',
