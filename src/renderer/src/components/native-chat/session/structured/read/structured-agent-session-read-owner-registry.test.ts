@@ -8,6 +8,7 @@ import {
   resetStructuredAgentSessionReadOwnersForTests,
   retireStructuredAgentSessionReadOwner
 } from './structured-agent-session-read-owner-registry'
+import { createReadOwner } from './structured-agent-session-read-owner-create'
 
 const fakeOwner = (): StructuredAgentSessionReadOwner =>
   ({ dispose: () => {} }) as unknown as StructuredAgentSessionReadOwner
@@ -39,6 +40,18 @@ describe('released read owners', () => {
       release(`local:other${index}`)
     }
     expect(isKept('local:held', held)).toBe(true)
+  })
+
+  it('a send on a kept chat keeps its owner until it settles, however many chats are released', () => {
+    const key = 'local:sending'
+    const owner = getOrCreateStructuredReadOwner(key, () => createReadOwner(key, 'sending', null))
+    forgetStructuredReadOwner(key, owner, true)
+    const send = owner.trackSend('send-1')
+    for (let index = 0; index < KEPT_RELEASED_READ_OWNERS * 2; index++) {
+      release(`local:other${index}`)
+    }
+    expect(isKept(key, owner)).toBe(true)
+    send.settle(false)
   })
 
   it('a closed chat and an owner with nothing to show are not kept', () => {
