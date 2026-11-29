@@ -1,6 +1,10 @@
 import type { z } from 'zod'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { listGiteaPullRequestFiles } from '../../../gitea/pull-request-files'
+import {
+  submitGiteaPullRequestReview,
+  updateGiteaPullRequest
+} from '../../../gitea/pull-request-mutations'
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
 import type {
   GiteaAddIssueComment,
@@ -10,7 +14,9 @@ import type {
   GiteaMergePullRequest,
   GiteaPullRequestChecks,
   GiteaPullRequestFileContents,
+  GiteaSubmitPullRequestReview,
   GiteaUpdateIssue,
+  GiteaUpdatePullRequest,
   GiteaWorkItemsList
 } from '../../../../shared/rpc-contract/source-control/gitea-params'
 import {
@@ -119,6 +125,19 @@ export class RuntimeGiteaCommands {
 
   async mergeGiteaRepoPullRequest(params: z.infer<typeof GiteaMergePullRequest>) {
     return mergeGiteaPullRequest(await this.target(params.repo), params.number, params.method)
+  }
+
+  async updateGiteaRepoPullRequest(params: z.infer<typeof GiteaUpdatePullRequest>) {
+    return updateGiteaPullRequest(await this.target(params.repo), params.number, params.updates)
+  }
+
+  async submitGiteaRepoPullRequestReview(params: z.infer<typeof GiteaSubmitPullRequestReview>) {
+    return submitGiteaPullRequestReview(
+      await this.target(params.repo),
+      params.number,
+      params.event,
+      params.body
+    )
   }
 
   async listGiteaRepoPullRequestReviewComments(params: z.infer<typeof GiteaIssueByNumber>) {

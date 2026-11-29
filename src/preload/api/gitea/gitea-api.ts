@@ -14,6 +14,8 @@ import type {
   GiteaPRFileStatus,
   GiteaPRReviewComment,
   GiteaPullRequestDetail,
+  GiteaPullRequestUpdate,
+  GiteaReviewEvent,
   GiteaUser,
   GiteaViewer,
   GiteaWorkItem,
@@ -94,6 +96,21 @@ export type GiteaApi = {
     sourceContext?: TaskSourceContext | null
     number: number
     method?: GiteaMergeMethod
+  }) => Promise<GiteaMutationResult>
+  prUpdate: (args: {
+    repoPath: string
+    repoId?: string | null
+    sourceContext?: TaskSourceContext | null
+    number: number
+    updates: GiteaPullRequestUpdate
+  }) => Promise<GiteaMutationResult>
+  prSubmitReview: (args: {
+    repoPath: string
+    repoId?: string | null
+    sourceContext?: TaskSourceContext | null
+    number: number
+    event: GiteaReviewEvent
+    body?: string
   }) => Promise<GiteaMutationResult>
   prReviewComments: (args: {
     repoPath: string

@@ -120,3 +120,29 @@ function clampLimit(value: number | undefined): number {
 export const GiteaReferenceUrlParams = lazyZodSchema(() =>
   z.object({ url: requiredString('Missing reference URL') })
 )
+
+export const GiteaUpdatePullRequest = lazyZodSchema(() =>
+  GiteaRepoSelector.extend({
+    number: IssueNumber,
+    updates: z.object({
+      title: z
+        .string()
+        .transform((value) => value.trim())
+        .pipe(z.string().min(1, 'Title is required.'))
+        .optional(),
+      body: z.string().optional(),
+      state: z.enum(['open', 'closed']).optional()
+    })
+  })
+)
+
+export const GiteaSubmitPullRequestReview = lazyZodSchema(() =>
+  GiteaRepoSelector.extend({
+    number: IssueNumber,
+    event: z.enum(['APPROVED', 'REQUEST_CHANGES', 'COMMENT']),
+    body: z
+      .string()
+      .optional()
+      .transform((value) => value?.trim() ?? '')
+  })
+)

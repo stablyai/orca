@@ -182,3 +182,11 @@ export type GiteaPRReviewComment = {
   createdAt: string
   user?: GiteaUser
 }
+
+export type GiteaPullRequestUpdate = {
+  title?: string
+  body?: string
+  state?: 'open' | 'closed'
+}
+
+export type GiteaReviewEvent = 'APPROVED' | 'REQUEST_CHANGES' | 'COMMENT'
