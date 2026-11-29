@@ -35,7 +35,8 @@ export function useNewWorkspaceGroupPick(args: {
 }) {
   const t = useMobileTranslation()
   const groups = useHostProjectGroups(args.hosts, args.active)
-  const [pickedKey, setPickedKey] = useState<string | null>(null)
+  const [picked, setPicked] = useState<{ key: string; name: string } | null>(null)
+  const pickedKey = picked?.key ?? null
   const { repos } = args
   // Counted once per listing, not per render: typing in the form re-renders it.
   const { active } = args
@@ -70,8 +71,13 @@ export function useNewWorkspaceGroupPick(args: {
     options,
     selected,
     selectedOptionId: selected ? `group:${selected.key}` : null,
-    pick: (group: HostProjectGroup) => setPickedKey(group.key),
-    clear: () => setPickedKey(null)
+    /** The picked group's name while its computer has dropped out: the form holds it rather than fall back
+     *  to the project picked before, so Create can't land somewhere the user didn't pick. */
+    missingName: picked && !selected ? picked.name : null,
+    /** The Project row's label while a group is picked, listed or not. */
+    pickedName: picked?.name ?? null,
+    pick: (group: HostProjectGroup) => setPicked({ key: group.key, name: group.group.name }),
+    clear: () => setPicked(null)
   }
 }
 

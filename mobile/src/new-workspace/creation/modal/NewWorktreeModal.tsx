@@ -330,11 +330,12 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         interactive={navigation.formSheetInteractive}
         loading={loading}
         hasRepos={repos.length > 0 || groupPick.options.length > 0}
-        loadError={loadError}
+        // A failed project read doesn't hide groups that can still be picked.
+        loadError={groupPick.options.length > 0 ? null : loadError}
         onRetryLoad={retryLoad}
         addFlow={isAddProjectView(navigation.formContentView) ? addProject.flow : null}
         onAddProject={addProject.available ? (way) => addProject.open(way, 'form') : null}
-        project={group ? { label: group.group.name } : selectedProject}
+        project={groupPick.pickedName ? { label: groupPick.pickedName } : selectedProject}
         runTarget={group ? groupRunTarget(group, hostPlatform, hostLabelById) : selectedRunTarget}
         projectBadgeColor={selectedRepo ? getMobileWorkspaceRepoBadgeColor(selectedRepo) : null}
         selectedRepoIsGit={group ? false : selectedRepoIsGit}
@@ -356,7 +357,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         waitForSetup={setupScript.waitForSetup}
         error={error}
         creating={createSubmit.creating || groupCreate.creating}
-        canCreate={group ? !groupCreate.creating : canCreate}
+        canCreate={group ? !groupCreate.creating : canCreate && !groupPick.missingName}
         optionsAvailable={!group}
         onClose={onClose}
         onOpenExternalUrl={openExternalUrl}
