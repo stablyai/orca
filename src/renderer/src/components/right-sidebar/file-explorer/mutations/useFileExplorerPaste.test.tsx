@@ -565,3 +565,119 @@ describe('useFileExplorerPaste undo/redo op', () => {
     expect(runImportMock.mock.calls[1][0].sourcePaths).toEqual(['/os/a.png'])
   })
 })
+
+describe('useFileExplorerPaste stale registration', () => {
+  it('does not register undo when the worktree switched away during the import', async () => {
+    readClipboardContentMock.mockResolvedValue(clipboardSnapshot({ filePaths: ['/os/a.png'] }))
+    let resolveImport: (results: ImportItemResult[]) => void = () => {}
+    runImportMock.mockImplementation(
+      () =>
+        new Promise<ImportItemResult[]>((resolve) => {
+          resolveImport = resolve
+        })
+    )
+    const { result, rerender } = renderHook(
+      ({ worktreeId }: { worktreeId: string }) =>
+        useFileExplorerPaste({
+          worktreeId,
+          worktreePath: '/repo',
+          displayRootPath: '/repo',
+          selectedNode: null,
+          refreshDir: vi.fn(),
+          setSelectedPath: vi.fn(),
+          operationOwner: LOCAL_OPERATION_OWNER
+        }),
+      { initialProps: { worktreeId: 'wt-1' } }
+    )
+
+    let pasteDone = Promise.resolve()
+    act(() => {
+      pasteDone = result.current.pasteInto('/repo')
+    })
+    // Flush the clipboard read so the deferred import is actually pending before the switch.
+    await act(async () => {})
+    rerender({ worktreeId: 'wt-2' })
+    await act(async () => {
+      resolveImport([importedResult('/os/a.png', '/repo/a.png')])
+      await pasteDone
+    })
+
+    expect(commitOpMock).not.toHaveBeenCalled()
+  })
+
+  it('does not register undo when the displayed root switched within the same worktree', async () => {
+    readClipboardContentMock.mockResolvedValue(clipboardSnapshot({ filePaths: ['/os/a.png'] }))
+    let resolveImport: (results: ImportItemResult[]) => void = () => {}
+    runImportMock.mockImplementation(
+      () =>
+        new Promise<ImportItemResult[]>((resolve) => {
+          resolveImport = resolve
+        })
+    )
+    const { result, rerender } = renderHook(
+      ({ displayRootPath }: { displayRootPath: string }) =>
+        useFileExplorerPaste({
+          worktreeId: 'wt-1',
+          worktreePath: '/repo',
+          displayRootPath,
+          selectedNode: null,
+          refreshDir: vi.fn(),
+          setSelectedPath: vi.fn(),
+          operationOwner: LOCAL_OPERATION_OWNER
+        }),
+      { initialProps: { displayRootPath: '/repo' } }
+    )
+
+    let pasteDone = Promise.resolve()
+    act(() => {
+      pasteDone = result.current.pasteInto('/repo')
+    })
+    // Flush the clipboard read so the deferred import is actually pending before the switch.
+    await act(async () => {})
+    rerender({ displayRootPath: '/repo/src' })
+    await act(async () => {
+      resolveImport([importedResult('/os/a.png', '/repo/a.png')])
+      await pasteDone
+    })
+
+    expect(commitOpMock).not.toHaveBeenCalled()
+  })
+
+  it('still registers undo when the shown scope never changed', async () => {
+    readClipboardContentMock.mockResolvedValue(clipboardSnapshot({ filePaths: ['/os/a.png'] }))
+    let resolveImport: (results: ImportItemResult[]) => void = () => {}
+    runImportMock.mockImplementation(
+      () =>
+        new Promise<ImportItemResult[]>((resolve) => {
+          resolveImport = resolve
+        })
+    )
+    const { result, rerender } = renderHook(
+      ({ worktreeId }: { worktreeId: string }) =>
+        useFileExplorerPaste({
+          worktreeId,
+          worktreePath: '/repo',
+          displayRootPath: '/repo',
+          selectedNode: null,
+          refreshDir: vi.fn(),
+          setSelectedPath: vi.fn(),
+          operationOwner: LOCAL_OPERATION_OWNER
+        }),
+      { initialProps: { worktreeId: 'wt-1' } }
+    )
+
+    let pasteDone = Promise.resolve()
+    act(() => {
+      pasteDone = result.current.pasteInto('/repo')
+    })
+    // Flush the clipboard read so the deferred import is actually pending before the re-render.
+    await act(async () => {})
+    rerender({ worktreeId: 'wt-1' })
+    await act(async () => {
+      resolveImport([importedResult('/os/a.png', '/repo/a.png')])
+      await pasteDone
+    })
+
+    expect(commitOpMock).toHaveBeenCalledTimes(1)
+  })
+})
