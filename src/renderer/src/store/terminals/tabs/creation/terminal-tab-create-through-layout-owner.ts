@@ -116,6 +116,11 @@ export function recordCreatedTerminalTabInLayoutOwner(
   const sent = sendLayoutApply(state, workspace, rest, {
     // Main settled who starts it in the same call that wrote the tab.
     apply: () => {},
+    // Main's frame shows the tab: release its holds then, not after main's disk write.
+    framed: {
+      shows: () => layoutFrameTerminalTab(command.workspace, command.tabId) !== undefined,
+      act: () => {}
+    },
     // A paired server may hold it: the pane starts its own terminal, as today.
     asToday: windowStarts,
     // Main refused the tab: it closes, so nobody starts it; its close drops the pane's latch.
