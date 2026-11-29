@@ -13,12 +13,13 @@ import {
   parseWorkspaceKey
 } from '../../../../../shared/workspace/identity/workspace-scope'
 import { notifyBlockedFolderWorkspacePath } from '../paths/folder-workspace-path-status'
-import { folderActivationRouteHostId, isBotHomeOnHost } from './folder-activation-route'
-import { blocksFolderWorkspaceActivation } from '../../../../../shared/folder-workspaces/folder-workspace-path-status'
 import {
-  findFolderWorkspaceOwner,
-  getRuntimeEnvironmentIdForFolderWorkspace
-} from '../ownership/folder-workspace-runtime-owner'
+  folderActivationRouteHostId,
+  folderActivationTransport,
+  isBotHomeOnHost
+} from './folder-activation-route'
+import { blocksFolderWorkspaceActivation } from '../../../../../shared/folder-workspaces/folder-workspace-path-status'
+import { findFolderWorkspaceOwner } from '../ownership/folder-workspace-runtime-owner'
 import '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
 import { ensureFolderWorkspaceInitialTerminal } from '@/lib/workspace/activation/initial-surface/folder-workspace-initial-terminal'
@@ -71,10 +72,15 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   if (!folderWorkspace) {
     return { refused: { reason: 'workspace-missing', failureNotified: false } }
   }
-  const runtimeEnvironmentId =
-    opts && 'runtimeEnvironmentId' in opts
-      ? (opts.runtimeEnvironmentId ?? null)
-      : getRuntimeEnvironmentIdForFolderWorkspace(state, folderWorkspaceId, routeHostId)
+  // The copy picked above, the host it is on, and the runtime it is reached through: its path check,
+  // notice and wake all follow this one copy.
+  const folderHostId = routeHostId ?? getFolderWorkspaceHostId(folderWorkspace, state.projectGroups)
+  const runtimeEnvironmentId = folderActivationTransport(
+    state,
+    folderWorkspaceId,
+    folderHostId,
+    opts
+  )
   const pathStatus = state.getFreshFolderWorkspacePathStatus(
     {
       scope: 'folder-workspace',
@@ -82,8 +88,6 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
     },
     { runtimeEnvironmentId }
   )
-  // The copy picked above, on the host its path was checked for.
-  const folderHostId = routeHostId ?? getFolderWorkspaceHostId(folderWorkspace, state.projectGroups)
   if (blocksFolderWorkspaceActivation(pathStatus)) {
     notifyBlockedFolderWorkspacePath(pathStatus, folderWorkspace, {
       host: folderHostId,

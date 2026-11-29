@@ -63,8 +63,18 @@ export function savedStructuredAgentSessionStatus(
   }
 }
 
+/** What a save keys on: the turn's edge and its prompt with where it came from, so a message
+ *  delivered into the same open turn replaces a kickoff it followed. Streamed replies stay out. */
 function savedTurnEdge(turn: AgentSessionLastTurn | undefined): string | null {
-  return turn ? JSON.stringify([turn.state, turn.outcome, turn.at]) : null
+  return turn
+    ? JSON.stringify([
+        turn.state,
+        turn.outcome,
+        turn.at,
+        turn.prompt ?? '',
+        turn.promptOrigin ?? null
+      ])
+    : null
 }
 
 /** Only turn edges write; streamed prose and synthetic startup rows never reach this observer.

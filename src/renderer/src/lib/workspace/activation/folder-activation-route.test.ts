@@ -8,6 +8,7 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { activateAndRevealFolderWorkspaceWithOutcome } from './worktree-activation'
 import { folderActivationRouteHostId } from './folder-activation-route'
+import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 const bots = vi.hoisted(() => ({ list: [] as unknown[] }))
@@ -52,10 +53,12 @@ function group(id: string, executionHostId: ExecutionHostId): ProjectGroup {
 }
 
 // The same folder id on this computer and on a paired runtime, with the local copy selected and
-// every path check refusing, so each activation stops at the notice.
+// every path check refusing unless a test lets one copy through.
 const pathChecks: (string | null)[] = []
+let openTransports = new Set<string | null>()
 beforeEach(() => {
   pathChecks.length = 0
+  openTransports = new Set()
   useAppStore.setState({
     folderWorkspaces: [folder('local', 'group-local'), folder('runtime:env-a', 'group-runtime')],
     projectGroups: [group('group-local', 'local'), group('group-runtime', 'runtime:env-a')],
@@ -67,8 +70,11 @@ beforeEach(() => {
       _request: unknown,
       { runtimeEnvironmentId }: { runtimeEnvironmentId?: string | null }
     ) => {
-      pathChecks.push(runtimeEnvironmentId ?? null)
-      return { exists: false, reason: 'missing', path: '/srv/example' }
+      const transport = runtimeEnvironmentId ?? null
+      pathChecks.push(transport)
+      return openTransports.has(transport)
+        ? { exists: true, path: '/srv/example' }
+        : { exists: false, reason: 'missing', path: '/srv/example' }
     }
   } as unknown as Partial<AppState>)
 })
@@ -126,5 +132,51 @@ describe('folder activation route', () => {
     }))
     activateAndRevealFolderWorkspaceWithOutcome(FOLDER_ID, { executionHostId: 'local' })
     expect(lastNotice().title).toBe('Folder not found')
+  })
+
+  it("never lets a conflicting host and runtime check the other twin's path", () => {
+    // Only the runtime copy's folder is there; the local copy's is missing.
+    openTransports = new Set(['env-a'])
+    const outcome = activateAndRevealFolderWorkspaceWithOutcome(FOLDER_ID, {
+      executionHostId: 'local',
+      runtimeEnvironmentId: 'env-a'
+    })
+    expect(pathChecks).toEqual([null])
+    expect(outcome).toEqual({ refused: { reason: 'path-blocked', failureNotified: true } })
+    expect(lastNotice().id).toBe(`folder-path-blocked:local:${FOLDER_ID}`)
+  })
+
+  it('opens the twin whose path passed, through its own runtime', () => {
+    openTransports = new Set(['env-a'])
+    const outcome = activateAndRevealFolderWorkspaceWithOutcome(FOLDER_ID, {
+      executionHostId: 'runtime:env-a',
+      runtimeEnvironmentId: null,
+      revealInSidebar: false,
+      providesInitialSurface: true
+    })
+    expect(pathChecks).toEqual(['env-a'])
+    expect('opened' in outcome).toBe(true)
+    const state = useAppStore.getState()
+    expect([state.activeWorktreeId, state.activeWorkspaceExecutionHostId]).toEqual([
+      folderWorkspaceKey(FOLDER_ID),
+      'runtime:env-a'
+    ])
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('keeps a desktop SSH folder on no runtime', () => {
+    useAppStore.setState({
+      folderWorkspaces: [{ ...folder('ssh:box', 'group-ssh'), connectionId: 'box' }],
+      projectGroups: [{ ...group('group-ssh', 'ssh:box'), connectionId: 'box' }],
+      activeWorkspaceExecutionHostId: null
+    } as unknown as Partial<AppState>)
+    const state = useAppStore.getState()
+    expect(getFolderWorkspaceHostId(state.folderWorkspaces![0], state.projectGroups)).toBe(
+      'ssh:box'
+    )
+    activateAndRevealFolderWorkspaceWithOutcome(FOLDER_ID, { runtimeEnvironmentId: null })
+    activateAndRevealFolderWorkspaceWithOutcome(FOLDER_ID, { executionHostId: 'ssh:box' })
+    expect(pathChecks).toEqual([null, null])
+    expect(lastNotice().id).toBe(`folder-path-blocked:ssh:box:${FOLDER_ID}`)
   })
 })
