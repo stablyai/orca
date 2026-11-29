@@ -59,7 +59,11 @@
 }
 
 :root:is([data-theme-background], [data-window-material])
-  :is([data-terminal-chat-pane], [data-structured-agent-session-overlay-tab-id])
+  :is(
+    [data-terminal-chat-pane],
+    [data-structured-agent-session-overlay-tab-id],
+    [data-room-overlay-tab-id]
+  )
   [data-native-chat-root] {
   --chat-pane: transparent;
   /* Text-bearing surfaces keep an opaque base, as in the light scheme. */

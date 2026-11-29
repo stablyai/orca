@@ -5,14 +5,25 @@ let pruneInputsGeneration = 0
 const observedGenerationByRepo = new Map<string, number>()
 const listingFingerprintByRepo = new Map<string, string>()
 
+/** Current monotonic generation of prune inputs; advances on removals/unpins. */
+export function getLocalWorktreeMetadataPruneInputsGeneration(): number {
+  return pruneInputsGeneration
+}
+
 /** Unseen repos are due on their first scan. */
 export function isLocalWorktreeMetadataPruneDue(repoId: string): boolean {
   return observedGenerationByRepo.get(repoId) !== pruneInputsGeneration
 }
 
 /** Claim before pruning so failures do not retry on every poll; new evidence rearms the pass. */
-export function markLocalWorktreeMetadataPruneStarted(repoId: string): void {
-  observedGenerationByRepo.set(repoId, pruneInputsGeneration)
+export function markLocalWorktreeMetadataPruneStarted(
+  repoId: string,
+  capturedGeneration = pruneInputsGeneration
+): void {
+  const existing = observedGenerationByRepo.get(repoId)
+  if (existing === undefined || existing < capturedGeneration) {
+    observedGenerationByRepo.set(repoId, capturedGeneration)
+  }
 }
 
 export function requireLocalWorktreeMetadataPrune(repoId: string): void {

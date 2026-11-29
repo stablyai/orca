@@ -49,6 +49,8 @@ const issuesByUrl = urlIndex<IssueInfo>((url) => url.toLowerCase())
 
 export type WorkerRead = LinkedWorkerState & { pr: BotItemPullRequest | null }
 
+const MAX_STALE_RETRIES = 2
+
 export class BotItemLinkJoin {
   private readonly states: LinkedWorkerStates
 
@@ -64,7 +66,8 @@ export class BotItemLinkJoin {
    *  `pullRequests: false` skips the workspace and PR reads, for a caller that only needs states. */
   async readLinkedWorkers(
     refs: readonly string[],
-    { pullRequests = true }: { pullRequests?: boolean } = {}
+    { pullRequests = true }: { pullRequests?: boolean } = {},
+    attempt = 0
   ): Promise<Map<string, WorkerRead>> {
     const unique = [...new Set(refs)]
     const reads = new Map<string, WorkerRead>()
@@ -105,8 +108,8 @@ export class BotItemLinkJoin {
         reads.set(ref, { ...state, pr: await pr })
       })
     )
-    if (stale()) {
-      return this.readLinkedWorkers(refs, { pullRequests })
+    if (stale() && attempt < MAX_STALE_RETRIES) {
+      return this.readLinkedWorkers(refs, { pullRequests }, attempt + 1)
     }
     setImmediate(keep)
     return reads

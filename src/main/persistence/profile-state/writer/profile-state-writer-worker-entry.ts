@@ -110,7 +110,7 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
       })
       break
     case 'write-automation':
-      // Session domains written whole here must refresh the writer's committed copy too.
+      // Patched domains written whole here must refresh the writer's committed copy too.
       authority.writeSerializedDomains(request.replacements, {
         automationRunsAfter: request.runPayloads.map((payload): unknown => JSON.parse(payload)),
         patching: profileStateWriterPatching

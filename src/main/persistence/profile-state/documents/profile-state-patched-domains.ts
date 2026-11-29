@@ -18,7 +18,7 @@ import {
   type PreparedProfileStateMutation
 } from './profile-state-domain-write-validation'
 import {
-  keepWrittenSessionParts,
+  keepWrittenPatchedParts,
   writePartsPatch,
   type PreparedPartsPatch,
   type ProfileStateDomainPatching
@@ -46,8 +46,14 @@ function takeCommittedTree(
 /** Call after the transaction that wrote these domains committed. */
 export function rememberCommittedPartsTrees(
   db: Database.Database,
-  trees: ReadonlyMap<string, CommittedPartsTree>
+  trees: ReadonlyMap<string, CommittedPartsTree>,
+  rewritten: ReadonlySet<string>
 ): void {
+  for (const domain of rewritten) {
+    if (!trees.has(domain)) {
+      committedTrees.get(db)?.delete(domain)
+    }
+  }
   let domains = committedTrees.get(db)
   if (!domains) {
     domains = new Map()
@@ -101,7 +107,7 @@ export function preparePatchedProfileStateDomain(
 export const profileStateWriterPatching: ProfileStateDomainPatching = {
   prepare: preparePatchedProfileStateDomain,
   writePatch: writePartsPatch,
-  keepWritten: keepWrittenSessionParts,
+  keepWritten: keepWrittenPatchedParts,
   remember: rememberCommittedPartsTrees
 }
 
