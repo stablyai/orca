@@ -1,6 +1,7 @@
 import { getAgentRowPrimaryText } from '../../../src/shared/agent-status/presentation/agent-row-primary-text'
 import { formatAgentToolPreviewLine } from '../../../src/shared/agent-status/presentation/agent-tool-preview'
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
+import { markdownPlainText } from '../../../src/shared/markdown/markdown-plain-line'
 import { withoutNativeChatVisualDirectiveLines } from '../../../src/shared/native-chat/visuals/native-chat-visual-directive'
 import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { HomeAgentEntry } from '../worktree/catalog/home-worktree-info'
@@ -30,7 +31,7 @@ type AgentPreviewSource = Pick<RuntimeWorktreeAgentRow, 'prompt'> & {
 
 function lastMessage(agent: AgentPreviewSource): string {
   const message = agent.lastAssistantMessage
-  return message ? oneLine(withoutNativeChatVisualDirectiveLines(message)) : ''
+  return message ? oneLine(markdownPlainText(withoutNativeChatVisualDirectiveLines(message))) : ''
 }
 
 /**

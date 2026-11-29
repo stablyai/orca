@@ -1,6 +1,7 @@
 // A bot row's second line on the phone: the desktop's pick (`selectBotRowLine`), read from the bot
 // home's agent rows as the phone's list reports them.
 import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import { markdownPlainText } from '../../../src/shared/markdown/markdown-plain-line'
 import {
   botRowLineText,
   botWaitTimeFormat,
@@ -88,7 +89,8 @@ export function mobileBotRowLine(
 
 /** The line's words, as the desktop's row says them. */
 export function mobileBotRowLineText(line: BotRowLine, now: number, t: Translate): string {
-  return botRowLineText(line, t, (by) =>
+  const plain = line.kind === 'activity' ? { ...line, text: markdownPlainText(line.text) } : line
+  return botRowLineText(plain, t, (by) =>
     new Intl.DateTimeFormat(undefined, botWaitTimeFormat(by, now)).format(by)
   )
 }

@@ -21,3 +21,8 @@ export function markdownPlainLine(line: string): string {
     .replace(PLACEHOLDER, (_, index: string) => spans[Number(index)] ?? '')
     .trim()
 }
+
+/** Several lines of Markdown as one line of plain words, for a list row's preview. */
+export function markdownPlainText(text: string): string {
+  return text.split(/\r?\n/).map(markdownPlainLine).filter(Boolean).join(' ')
+}

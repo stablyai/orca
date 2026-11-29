@@ -1,6 +1,7 @@
 import type React from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
+import { markdownPlainText } from '../../../src/shared/markdown/markdown-plain-line'
 import { botGroupRowLine } from '../../../src/shared/bots/bot-sidebar-entries'
 import {
   splitBotSearchText,
@@ -202,7 +203,7 @@ export function MobileBotGroupRow({
       }
       title={item.displayName}
       unread={item.unread}
-      preview={line.text}
+      preview={markdownPlainText(line.text)}
       age={line.at === null ? null : formatTimeAgo(line.at, now, t)}
       active={item.isActive}
       divider={divider}
