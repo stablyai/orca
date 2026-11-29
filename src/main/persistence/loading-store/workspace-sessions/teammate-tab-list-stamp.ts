@@ -1,0 +1,91 @@
+import {
+  TEAMMATE_HOMES_SESSION_PARTITION,
+  type WorkspaceSessionPartitionId
+} from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+
+function tabIdsOf(session: WorkspaceSessionState | undefined, worktreeId: string): string {
+  if (!session) {
+    return ''
+  }
+  return [
+    ...(session.unifiedTabs?.[worktreeId] ?? []).map((tab) => tab.id),
+    ...(session.tabsByWorktree?.[worktreeId] ?? []).map((tab) => tab.id),
+    ...(session.openFilesByWorktree?.[worktreeId] ?? []).map((file) => file.filePath),
+    ...(session.browserTabsByWorktree?.[worktreeId] ?? []).map((tab) => tab.id)
+  ]
+    .sort()
+    .join('\n')
+}
+
+function listedWorkspaces(session: WorkspaceSessionState): Set<string> {
+  return new Set([
+    ...Object.keys(session.unifiedTabs ?? {}),
+    ...Object.keys(session.tabsByWorktree ?? {}),
+    ...Object.keys(session.openFilesByWorktree ?? {}),
+    ...Object.keys(session.browserTabsByWorktree ?? {})
+  ])
+}
+
+/** Stamps when each teammate's tab list last gained or lost a tab, so the owner's People panel can
+ *  show it. Only their partition carries it; a write that leaves a list alone keeps its time. */
+export function withTeammateTabListStamps(
+  prior: WorkspaceSessionState | undefined,
+  next: WorkspaceSessionState,
+  now = Date.now()
+): WorkspaceSessionState {
+  const stamps: Record<string, number> = {
+    ...(next.tabListChangedAtByWorktree ?? prior?.tabListChangedAtByWorktree)
+  }
+  const listed = listedWorkspaces(next)
+  let changed = false
+  for (const worktreeId of new Set([...listed, ...Object.keys(stamps)])) {
+    if (!listed.has(worktreeId)) {
+      delete stamps[worktreeId]
+      changed = true
+    } else if (tabIdsOf(prior, worktreeId) !== tabIdsOf(next, worktreeId)) {
+      stamps[worktreeId] = now
+      changed = true
+    }
+  }
+  return changed || next.tabListChangedAtByWorktree !== prior?.tabListChangedAtByWorktree
+    ? { ...next, tabListChangedAtByWorktree: stamps }
+    : next
+}
+
+/** The one place a non-local partition's session is stored. */
+export function storePartitionSession(
+  state: Pick<PersistedState, 'workspaceSessionsByHostId'>,
+  partition: WorkspaceSessionPartitionId,
+  session: WorkspaceSessionState
+): void {
+  state.workspaceSessionsByHostId = {
+    ...state.workspaceSessionsByHostId,
+    [partition]:
+      partition === TEAMMATE_HOMES_SESSION_PARTITION
+        ? withTeammateTabListStamps(state.workspaceSessionsByHostId?.[partition], session)
+        : session
+  }
+}
+
+/** A teammate's frame carries when their list last changed; a list saved before the stamp existed
+ *  reads its newest tab's open time. Every other frame goes out as it was. */
+export function withTeammateTabListChangedAt<F extends { worktree: string }>(
+  frame: F,
+  saved:
+    | {
+        tabListChangedAtByWorktree?: Readonly<Record<string, number>>
+        unifiedTabs?: Readonly<Record<string, readonly { createdAt: number }[]>>
+      }
+    | undefined
+): F | (F & { tabListChangedAt: number }) {
+  if (!isPersonWorkspaceKey(frame.worktree)) {
+    return frame
+  }
+  const changedAt =
+    saved?.tabListChangedAtByWorktree?.[frame.worktree] ??
+    Math.max(0, ...(saved?.unifiedTabs?.[frame.worktree] ?? []).map((tab) => tab.createdAt))
+  return changedAt > 0 ? { ...frame, tabListChangedAt: changedAt } : frame
+}

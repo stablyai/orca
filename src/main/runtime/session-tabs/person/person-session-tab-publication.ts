@@ -44,6 +44,8 @@ import {
   type SavedTabs
 } from '../chat/structured-conversation-tab-namer'
 import { projectTabsWithBotHomePins } from '../../session-lifecycle/projection/bot-home-pinned-projection'
+import { withTeammateTabListChangedAt } from '../../../persistence/loading-store/workspace-sessions/teammate-tab-list-stamp'
+import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout as Projection } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as Publication } from '../publication/session-tabs-change-publication'
 
@@ -168,10 +170,19 @@ export abstract class OrcaRuntimeWithPersonSessionTabs extends OrcaRuntimeWithRu
         : name
     }
     const titled = titleStructuredConversationTabs(snapshot, named, structuredConversationForked)
-    return projectTabsWithBotHomePins(this.store, titled, this.getMobileSessionProjectionHost(), {
-      home,
-      of
-    })
+    const pinned = projectTabsWithBotHomePins(
+      this.store,
+      titled,
+      this.getMobileSessionProjectionHost(),
+      {
+        home,
+        of
+      }
+    )
+    return withTeammateTabListChangedAt(
+      pinned,
+      this.store?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
+    )
   }
 
   /** A teammate's own list in this workspace, projected for the client's picks when `project`; null

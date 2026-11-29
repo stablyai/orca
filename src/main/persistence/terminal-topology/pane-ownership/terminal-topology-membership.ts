@@ -1,3 +1,4 @@
+import { storePartitionSession } from '../../loading-store/workspace-sessions/teammate-tab-list-stamp'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
@@ -76,6 +77,6 @@ export function assignWorkspaceSessionPartition(
     state.workspaceSession = session
     return 'workspaceSession'
   }
-  state.workspaceSessionsByHostId = { ...state.workspaceSessionsByHostId, [hostId]: session }
+  storePartitionSession(state, hostId, session)
   return 'workspaceSessionsByHostId'
 }

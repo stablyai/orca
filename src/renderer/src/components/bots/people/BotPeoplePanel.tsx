@@ -91,7 +91,7 @@ function BotPeople({ bot }: { bot: Bot }): React.JSX.Element {
   const [sharing, setSharing] = useState(false)
   const [query, setQuery] = useState('')
   const teammates = useTeammates(bot)
-  const fresh = useTeammateTabChanges(useMemo(() => teammates.map(({ key }) => key), [teammates]))
+  const changes = useTeammateTabChanges(useMemo(() => teammates.map(({ key }) => key), [teammates]))
   const viewed = useAppStore((s) => s.teammateViewByHome[folderWorkspaceKey(bot.folderWorkspaceId)])
   const account = useBotHostOrcaAccount(bot.hostId)
   const ownName =
@@ -113,7 +113,12 @@ function BotPeople({ bot }: { bot: Bot }): React.JSX.Element {
   const needle = query.trim().toLowerCase()
   const youLabel = t('bots.chats.filter.you', 'You')
   const matches = (name: string): boolean => !needle || name.toLowerCase().includes(needle)
-  const shown = teammates.filter((person) => matches(person.name))
+  // Their last tab change, as their host stamps it; an older host's lists show their last chat.
+  const changedAt = (person: Teammate): number =>
+    changes.changedAt.get(person.key) ?? person.lastActiveAt
+  const shown = teammates
+    .filter((person) => matches(person.name))
+    .sort((a, b) => changedAt(b) - changedAt(a))
   const youShown = matches(`${youLabel} ${ownName}`)
   return (
     <div className="flex min-h-0 flex-1 flex-col px-2 pt-2">
@@ -165,8 +170,8 @@ function BotPeople({ bot }: { bot: Bot }): React.JSX.Element {
                 name={person.name}
                 avatarName={person.name}
                 selected={viewed === person.key}
-                fresh={fresh.has(person.key)}
-                lastActiveAt={person.lastActiveAt}
+                fresh={changes.fresh.has(person.key)}
+                changedAt={changedAt(person)}
                 actionLabel={t('bots.people.viewTabs', 'View tabs')}
                 onOpen={() => viewTeammateWorkspace(bot, person.accountId, 'people-row')}
               />
@@ -205,7 +210,7 @@ function PersonRow({
   avatarName,
   selected,
   fresh = false,
-  lastActiveAt = 0,
+  changedAt = 0,
   actionLabel,
   onOpen,
   ...trigger
@@ -214,7 +219,7 @@ function PersonRow({
   avatarName: string
   selected: boolean
   fresh?: boolean
-  lastActiveAt?: number
+  changedAt?: number
   actionLabel: string
   onOpen: () => void
 } & React.HTMLAttributes<HTMLDivElement>): React.JSX.Element {
@@ -232,7 +237,7 @@ function PersonRow({
         }
       }}
       className={cn(
-        'group/person relative flex h-8 w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
+        'group/person relative flex h-8 w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-accent',
         selected && 'bg-accent'
       )}
     >
@@ -255,12 +260,12 @@ function PersonRow({
       ) : null}
       {/* The button takes the time's place on hover, flush to the same edge, so nothing moves. */}
       <span className="relative flex h-6 min-w-6 shrink-0 items-center justify-end">
-        {lastActiveAt > 0 ? (
+        {changedAt > 0 ? (
           <span className="text-2xs text-muted-foreground tabular-nums group-hover/person:invisible group-focus-within/person:invisible">
-            {formatShortTimeAgo(lastActiveAt)}
+            {formatShortTimeAgo(changedAt)}
           </span>
         ) : null}
-        <span className="absolute top-1/2 right-[-4px] -translate-y-1/2 opacity-0 group-hover/person:opacity-100 focus-within:opacity-100">
+        <span className="absolute top-1/2 right-[-4px] -translate-y-1/2 opacity-0 group-hover/person:opacity-100 group-focus-within/person:opacity-100">
           <Tooltip>
             <TooltipTrigger asChild>
               <Button

@@ -23,6 +23,7 @@ import {
   resolveHostId,
   setHostWorkspaceSession
 } from './session-host-partitions'
+import { storePartitionSession } from './teammate-tab-list-stamp'
 import { withRequiredWorkspaceSessionMaps } from './workspace-session-required-maps'
 import { dropClosedTerminalTabs } from '../../closed-terminal-tab-write-fence'
 import { keepWslMoveFrozenSessionsForStore } from '../../moving-wsl-projects/terminal-state/wsl-move-session-freeze'
@@ -181,10 +182,7 @@ export class SessionSnapshotOperations {
     if (hostId === LOCAL_EXECUTION_HOST_ID) {
       runtime.state.workspaceSession = session
     } else {
-      runtime.state.workspaceSessionsByHostId = {
-        ...runtime.state.workspaceSessionsByHostId,
-        [hostId]: withRequiredWorkspaceSessionMaps(session)
-      }
+      storePartitionSession(runtime.state, hostId, withRequiredWorkspaceSessionMaps(session))
     }
     scheduleSave(
       scheduling,
