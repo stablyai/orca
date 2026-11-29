@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --port 8787 --ip 127.0.0.1",
+    "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "spike": "tsx spike/run-all.ts",
     "test": "vitest run",
@@ -31,9 +32,5 @@
     "vitest": "^5.0.5",
     "wrangler": "^4.157.0",
     "ws": "^8.22.2"
-  },
-  "allowScripts": {
-    "workerd@1.20261103.1": true,
-    "esbuild@0.28.2": true
   }
 }
