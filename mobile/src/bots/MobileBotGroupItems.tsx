@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { ScrollView, View } from 'react-native'
 import { Inbox, ListFilter } from 'lucide-react-native'
 import { BOT_ITEM_GROUP_IDS, type BotItemGroupId } from '../../../src/shared/bots/bot-item-groups'
@@ -125,6 +125,12 @@ export function MobileBotGroupItems({
     retry
   } = read
   const working = groups.working.length
+  // Only while the drawer shows: a closed one stays mounted under the room.
+  const faces = useMemo(
+    () =>
+      visible ? members.map((bot) => ({ id: bot.id, avatar: mobileBotAvatarSource(bot) })) : [],
+    [visible, members]
+  )
   const needsYouShown = groups.needs_you.length + asks.length
 
   const open = useMobileBotGroupItemOpeners({
@@ -274,12 +280,8 @@ export function MobileBotGroupItems({
       <SheetHeader
         title={group?.name ?? t('bots.groups.group', 'Group')}
         titleLeading={
-          members.length > 0 ? (
-            <MobileBotFaceStack
-              faces={members.map((bot) => ({ id: bot.id, avatar: mobileBotAvatarSource(bot) }))}
-              slot={TITLE_FACES}
-              ringColor={colors.sheetSurface}
-            />
+          faces.length > 0 ? (
+            <MobileBotFaceStack faces={faces} slot={TITLE_FACES} ringColor={colors.sheetSurface} />
           ) : undefined
         }
         {...(summary ? { subtitle: summary } : {})}

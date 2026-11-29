@@ -240,20 +240,22 @@ function openChat(chat: BotChatTreeChat, actions: BotChatTreeActions) {
   }
 }
 
-/** Whether a bot's chats are more than Home alone, so a search has something to find. */
-export function botChatTreeSearchable(chats: readonly BotChatTreeChat[]): boolean {
-  return !botChatListView(botOwnChats(chats), { steps: 0, query: '', search: null }).onlyHome
+/** The bot's own chats, as the tree lists them: a group room session's row stays out, its workers
+ *  under Home Chat, as on the desktop. */
+export function botOwnChats(chats: readonly BotChatTreeChat[]): BotChatTreeChat[] {
+  return botOwnChatTree({ chats: [...chats], workspaceChats: {} }).chats
 }
 
-function botOwnChats(chats: readonly BotChatTreeChat[]): BotChatTreeChat[] {
-  return botOwnChatTree({ chats: [...chats], workspaceChats: {} }).chats
+/** Whether the bot's own chats are more than Home alone, so a search has something to find. */
+export function botChatTreeSearchable(ownChats: readonly BotChatTreeChat[]): boolean {
+  return !botChatListView(ownChats, { steps: 0, query: '', search: null }).onlyHome
 }
 
 /** The bot's chats, Home first, each opening as the desktop's do; the panel's bottom bar searches them. */
 export function MobileBotChatTree({
   bot,
   hostKey,
-  chats: treeChats,
+  chats,
   loadMore,
   search,
   query,
@@ -262,7 +264,7 @@ export function MobileBotChatTree({
   bot: TreeBot
   /** The phone's key for the bot's host; folds are kept under it. */
   hostKey: string
-  /** In tree order. */
+  /** The bot's own chats (`botOwnChats`), in tree order. */
   chats: readonly BotChatTreeChat[]
   loadMore: (chatId: string) => void
   /** Asks the bot's host to search every chat and worker. */
@@ -273,8 +275,6 @@ export function MobileBotChatTree({
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
-  // As on the desktop: a group room session's row stays out, its workers under Home Chat.
-  const chats = useMemo(() => botOwnChats(treeChats), [treeChats])
   const [steps, setSteps] = useState(0)
   const searchState = useBotChatSearch(search, chats, query)
   const view = botChatListView(chats, { steps, query, search: searchState })
