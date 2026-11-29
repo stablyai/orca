@@ -132,7 +132,7 @@ export function NativeChatMediaNotesPanel({
               : status.kind === 'frame-limit'
                 ? t(
                     'components.native-chat.notes.frameLimit',
-                    'Up to 8 video frames per message. Send these notes first, or add this note at a time that already has notes.'
+                    'Up to 8 video frames per message. Close to add these notes first, or add this note at a time that already has notes.'
                   )
                 : status.message}
           </span>
@@ -152,10 +152,16 @@ export function NativeChatMediaNotesPanel({
         <p
           className={cn(
             'shrink-0 border-t border-media-paper-border px-3.5 py-2 text-xs text-media-paper-muted',
-            narrow && 'hidden'
+            narrow && notes.length === 0 && 'hidden'
           )}
         >
-          {t('components.native-chat.notes.hint', 'Click to pin, drag to box')}
+          {narrow ? null : t('components.native-chat.notes.hint', 'Click to pin, drag to box')}
+          {/* Close is where the notes go to the message: said here, where they are. */}
+          {notes.length > 0 ? (
+            <span className="block">
+              {t('components.native-chat.notes.closeAdds', 'Added to your message when you close')}
+            </span>
+          ) : null}
         </p>
       ) : null}
     </section>

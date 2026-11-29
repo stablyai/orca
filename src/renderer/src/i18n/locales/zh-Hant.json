@@ -22939,7 +22939,7 @@
         "emptyBox": "拖曳以框選區域",
         "emptyPin": "點按以標記位置",
         "fit": "符合視窗",
-        "frameLimit": "每則訊息最多包含 8 個影片影格。請先傳送這些備註，或在已有備註的時間點新增此備註。",
+        "frameLimit": "每則訊息最多包含 8 個影片影格。請先關閉以加入這些備註，或在已有備註的時間點新增此備註。",
         "hide": "隱藏備註",
         "hint": "點按新增標記，拖曳框選區域",
         "imageIndex": "{{index}} / {{total}}",
@@ -22972,7 +22972,9 @@
         "closeCommand": "訊息框中有一則指令。",
         "closeFailed": "無法加入標註後的圖片。",
         "closeTooLarge": "圖片太大，無法繪製備註。",
-        "goneNotAdded": "{{name}} 的備註未加入。"
+        "goneNotAdded": "{{name}} 的備註未加入。",
+        "closeAdds": "關閉時會加入你的訊息",
+        "closeAndAdd": "關閉並將備註加入訊息"
       }
     },
     "tab": {

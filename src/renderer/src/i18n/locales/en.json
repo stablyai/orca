@@ -23275,7 +23275,7 @@
         "emptyBox": "Drag to box an area",
         "emptyPin": "Click to pin a spot",
         "fit": "Fit",
-        "frameLimit": "Up to 8 video frames per message. Send these notes first, or add this note at a time that already has notes.",
+        "frameLimit": "Up to 8 video frames per message. Close to add these notes first, or add this note at a time that already has notes.",
         "hide": "Hide notes",
         "hint": "Click to pin, drag to box",
         "imageIndex": "{{index}} / {{total}}",
@@ -23312,7 +23312,9 @@
         "closeCommand": "Message box has a command.",
         "closeFailed": "Couldn’t add the marked image.",
         "closeTooLarge": "Too large to draw notes on.",
-        "goneNotAdded": "Notes on {{name}} weren’t added."
+        "goneNotAdded": "Notes on {{name}} weren’t added.",
+        "closeAdds": "Added to your message when you close",
+        "closeAndAdd": "Close and add notes to message"
       }
     },
     "tab": {

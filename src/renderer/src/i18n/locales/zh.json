@@ -22091,7 +22091,7 @@
         "emptyBox": "拖动以框选区域",
         "emptyPin": "点击以标记位置",
         "fit": "适应窗口",
-        "frameLimit": "每条消息最多包含 8 个视频帧。请先发送这些备注，或在已有备注的时间点添加此备注。",
+        "frameLimit": "每条消息最多包含 8 个视频帧。请先关闭以添加这些备注，或在已有备注的时间点添加此备注。",
         "hide": "隐藏备注",
         "hint": "点击添加标记，拖动框选区域",
         "imageIndex": "{{index}} / {{total}}",
@@ -22124,7 +22124,9 @@
         "closeCommand": "消息框中有一条命令。",
         "closeFailed": "无法添加标注后的图片。",
         "closeTooLarge": "图片太大，无法绘制备注。",
-        "goneNotAdded": "{{name}} 的备注未添加。"
+        "goneNotAdded": "{{name}} 的备注未添加。",
+        "closeAdds": "关闭时会添加到你的消息",
+        "closeAndAdd": "关闭并将备注添加到消息"
       }
     },
     "tab": {

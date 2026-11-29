@@ -22725,7 +22725,7 @@
         "emptyBox": "Arrastra para enmarcar un área",
         "emptyPin": "Haz clic para marcar un punto",
         "fit": "Ajustar",
-        "frameLimit": "Hasta 8 fotogramas de vídeo por mensaje. Envía primero estas notas o añade esta nota en un momento que ya tenga notas.",
+        "frameLimit": "Hasta 8 fotogramas de vídeo por mensaje. Cierra primero para añadir estas notas o añade esta nota en un momento que ya tenga notas.",
         "hide": "Ocultar notas",
         "hint": "Clic para marcar, arrastra para enmarcar",
         "imageIndex": "{{index}} / {{total}}",
@@ -22762,7 +22762,9 @@
         "closeCommand": "El mensaje tiene un comando.",
         "closeFailed": "No se pudo añadir la imagen.",
         "closeTooLarge": "Demasiado grande para notas.",
-        "goneNotAdded": "Las notas sobre {{name}} no se añadieron."
+        "goneNotAdded": "Las notas sobre {{name}} no se añadieron.",
+        "closeAdds": "Se añaden a tu mensaje al cerrar",
+        "closeAndAdd": "Cerrar y añadir las notas al mensaje"
       }
     },
     "tab": {

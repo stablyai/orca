@@ -23252,7 +23252,7 @@
         "emptyBox": "Bir alanı çerçevelemek için sürükleyin",
         "emptyPin": "Bir noktayı işaretlemek için tıklayın",
         "fit": "Sığdır",
-        "frameLimit": "Mesaj başına en fazla 8 video karesi. Önce bu notları gönderin ya da bu notu zaten not bulunan bir ana ekleyin.",
+        "frameLimit": "Mesaj başına en fazla 8 video karesi. Önce kapatarak bu notları ekleyin ya da bu notu zaten not bulunan bir ana ekleyin.",
         "hide": "Notları gizle",
         "hint": "İşaret için tıklayın, çerçeve için sürükleyin",
         "imageIndex": "{{index}} / {{total}}",
@@ -23287,7 +23287,9 @@
         "closeCommand": "Mesaj kutusunda bir komut var.",
         "closeFailed": "İşaretli görsel eklenemedi.",
         "closeTooLarge": "Not çizmek için çok büyük.",
-        "goneNotAdded": "{{name}} için notlar eklenmedi."
+        "goneNotAdded": "{{name}} için notlar eklenmedi.",
+        "closeAdds": "Kapattığınızda mesajınıza eklenir",
+        "closeAndAdd": "Kapat ve notları mesaja ekle"
       }
     },
     "tab": {

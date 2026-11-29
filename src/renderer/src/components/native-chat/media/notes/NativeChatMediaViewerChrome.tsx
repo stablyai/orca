@@ -51,6 +51,11 @@ export function NativeChatMediaViewerChrome({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  // With notes, Close is what puts them in the message: its name says so.
+  const closeLabel =
+    noteCount > 0
+      ? t('components.native-chat.notes.closeAndAdd', 'Close and add notes to message')
+      : t('components.native-chat.notes.close', 'Close')
   const copy = async (): Promise<void> => {
     if (!src) {
       return
@@ -182,8 +187,8 @@ export function NativeChatMediaViewerChrome({
         <Button
           type="button"
           onClick={onClose}
-          aria-label={t('components.native-chat.notes.close', 'Close')}
-          title={t('components.native-chat.notes.close', 'Close')}
+          aria-label={closeLabel}
+          title={closeLabel}
           variant="media-tool"
           size="icon-sm"
         >

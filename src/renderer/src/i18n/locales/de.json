@@ -23252,7 +23252,7 @@
         "emptyBox": "Ziehen, um einen Bereich zu markieren",
         "emptyPin": "Klicken, um eine Stelle zu markieren",
         "fit": "Einpassen",
-        "frameLimit": "Höchstens 8 Videobilder pro Nachricht. Sende diese Notizen zuerst oder füge die Notiz zu einem Zeitpunkt hinzu, der schon Notizen hat.",
+        "frameLimit": "Höchstens 8 Videobilder pro Nachricht. Schließe zuerst, um diese Notizen hinzuzufügen, oder füge die Notiz zu einem Zeitpunkt hinzu, der schon Notizen hat.",
         "hide": "Notizen ausblenden",
         "hint": "Klicken für eine Markierung, ziehen für einen Rahmen",
         "imageIndex": "{{index}} / {{total}}",
@@ -23287,7 +23287,9 @@
         "closeCommand": "Befehl im Nachrichtenfeld.",
         "closeFailed": "Bild nicht hinzugefügt.",
         "closeTooLarge": "Zu groß für Notizen.",
-        "goneNotAdded": "Die Notizen zu {{name}} wurden nicht hinzugefügt."
+        "goneNotAdded": "Die Notizen zu {{name}} wurden nicht hinzugefügt.",
+        "closeAdds": "Wird beim Schließen zu deiner Nachricht hinzugefügt",
+        "closeAndAdd": "Schließen und Notizen zur Nachricht hinzufügen"
       }
     },
     "tab": {
