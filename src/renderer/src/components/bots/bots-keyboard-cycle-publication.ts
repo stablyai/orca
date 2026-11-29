@@ -94,7 +94,14 @@ function findRow(list: HTMLElement, entryKey: string, lineIdentity: string | nul
   return row?.querySelector('[data-worktree-card-surface]') ?? null
 }
 
+// A held key's previous step can still have its reveal frame queued; only the newest step's row may scroll.
+let pendingRevealFrame: number | null = null
+
 function revealRow(list: HTMLElement, entryKey: string, lineIdentity: string | null): void {
+  if (pendingRevealFrame !== null) {
+    cancelAnimationFrame(pendingRevealFrame)
+    pendingRevealFrame = null
+  }
   const row = findRow(list, entryKey, lineIdentity)
   const seek = botSidebarVirtualScrollers.get(list)
   const plan = botRowRevealPlan({ mounted: row !== null, canSeek: seek !== undefined })
@@ -102,7 +109,8 @@ function revealRow(list: HTMLElement, entryKey: string, lineIdentity: string | n
     revealElementInScrollContainer(list, row, 'auto')
   } else if (plan === 'jump-then-reveal' && seek?.(entryKey)) {
     // The jump mounts the entry; its row is revealed on the next frame, once it has laid out.
-    requestAnimationFrame(() => {
+    pendingRevealFrame = requestAnimationFrame(() => {
+      pendingRevealFrame = null
       const mounted = findRow(list, entryKey, lineIdentity)
       if (mounted) {
         revealElementInScrollContainer(list, mounted, 'auto')

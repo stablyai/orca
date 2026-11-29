@@ -11,7 +11,11 @@ import type { PinnedWorktreeDisplayPolicy } from '../../../../../../shared/sideb
 import type { LastActiveCycleWorkspace } from './worktree-keyboard-cycle'
 import { stepSidebarWorkspace, type SidebarStepTarget } from './sidebar-shortcut-step'
 import {
-  selectSidebarCycleOrigin,
+  isSidebarCycleOriginCurrent,
+  type SidebarCycleOrigin
+} from './sidebar-section-keyboard-cycle'
+import {
+  readSidebarCycleOrigin,
   setSidebarKeyboardPreview,
   useSidebarKeyboardPreview
 } from './sidebar-keyboard-cycle-state'
@@ -74,11 +78,9 @@ export function useWorktreeListKeyboardNavigation(args: {
   }, [activeWorktreeId, activeWorkspaceExecutionHostId])
 
   // Held arrows move only the sidebar highlight; the workspace under it switches once the repeat stops.
-  // fromWorktreeId: another input switching workspaces mid-hold invalidates the preview, so it never pulls the user back.
+  // from: another input switching workspaces mid-hold invalidates the preview, so it never pulls the user back.
   // Shared with the Bots section, whose rows a held key previews the same way.
-  const previewRef = useRef<{ target: SidebarStepTarget; fromWorktreeId: string | null } | null>(
-    null
-  )
+  const previewRef = useRef<{ target: SidebarStepTarget; from: SidebarCycleOrigin } | null>(null)
   const keyboardPreview = useSidebarKeyboardPreview()
   const previewCommitTimerRef = useRef<number | null>(null)
   const lastRepeatAtRef = useRef<number | null>(null)
@@ -101,7 +103,10 @@ export function useWorktreeListKeyboardNavigation(args: {
   const commitPreview = useCallback(() => {
     const preview = previewRef.current
     dropPreview()
-    if (preview && preview.fromWorktreeId === selectSidebarCycleOrigin(useAppStore.getState())) {
+    if (
+      preview &&
+      isSidebarCycleOriginCurrent(preview.from, readSidebarCycleOrigin(useAppStore.getState()))
+    ) {
       preview.target.activate()
     }
   }, [dropPreview])
@@ -110,9 +115,10 @@ export function useWorktreeListKeyboardNavigation(args: {
   const navigateWorktree = useCallback(
     (direction: 'up' | 'down', isRepeat: boolean, selectInList = false) => {
       const { worktreeNavHistory, worktreeNavHistoryIndex } = useAppStore.getState()
+      const from = { worktreeId: activeWorktreeId, executionHostId: activeWorkspaceExecutionHostId }
       const previewState = previewRef.current
       const preview =
-        previewState && previewState.fromWorktreeId === activeWorktreeId
+        previewState && isSidebarCycleOriginCurrent(previewState.from, from)
           ? previewState.target
           : null
       const focused = selectInList ? focusedWorktree : null
@@ -140,9 +146,9 @@ export function useWorktreeListKeyboardNavigation(args: {
         onKeyboardSelect?.(next.row.worktree)
       }
       if (isRepeat) {
-        previewRef.current = { target: next, fromWorktreeId: activeWorktreeId }
+        previewRef.current = { target: next, from }
         const { worktreeId, executionHostId } = next
-        setSidebarKeyboardPreview({ worktreeId, executionHostId, fromWorktreeId: activeWorktreeId })
+        setSidebarKeyboardPreview({ worktreeId, executionHostId, from })
         const now = performance.now()
         const repeatIntervalMs =
           lastRepeatAtRef.current === null ? null : now - lastRepeatAtRef.current
@@ -158,11 +164,11 @@ export function useWorktreeListKeyboardNavigation(args: {
                 Math.max(PREVIEW_COMMIT_MIN_MS, repeatIntervalMs * 1.5)
               )
         )
+        next.reveal()
       } else {
         dropPreview()
         next.activate()
       }
-      next.reveal()
     },
     [
       rows,

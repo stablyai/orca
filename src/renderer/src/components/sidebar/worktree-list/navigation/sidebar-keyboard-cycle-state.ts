@@ -6,6 +6,10 @@ import type { AppState } from '@/store/types'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getActiveSidebarWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
+import {
+  isSidebarCycleOriginCurrent,
+  type SidebarCycleOrigin
+} from './sidebar-section-keyboard-cycle'
 
 /** The workspace card shown as selected, and so where a step starts; full-page Tasks/Activity select none. */
 export function selectSidebarCycleOrigin(
@@ -23,11 +27,21 @@ export function selectSidebarBotsShown(
   return (state.sidebarBody ?? 'workspaces') !== 'agents' && selectBotsEnabled(state)
 }
 
+export function readSidebarCycleOrigin(
+  state: Parameters<typeof selectSidebarCycleOrigin>[0] &
+    Pick<AppState, 'activeWorkspaceExecutionHostId'>
+): SidebarCycleOrigin {
+  return {
+    worktreeId: selectSidebarCycleOrigin(state),
+    executionHostId: state.activeWorkspaceExecutionHostId ?? null
+  }
+}
+
 /** A held Previous/Next key's preview: the row it is on, and the workspace the hold started from. */
 export type SidebarKeyboardPreview = {
   worktreeId: string
   executionHostId: ExecutionHostId
-  fromWorktreeId: string | null
+  from: SidebarCycleOrigin
 }
 
 let keyboardPreview: SidebarKeyboardPreview | null = null
@@ -51,6 +65,9 @@ const readPreview = (): SidebarKeyboardPreview | null => keyboardPreview
 /** The held key's preview while it still holds: another input switching workspaces mid-hold voids it. */
 export function useSidebarKeyboardPreview(): SidebarKeyboardPreview | null {
   const preview = useSyncExternalStore(subscribePreview, readPreview, readPreview)
-  const origin = useAppStore(selectSidebarCycleOrigin)
-  return preview?.fromWorktreeId === origin ? preview : null
+  const worktreeId = useAppStore(selectSidebarCycleOrigin)
+  const executionHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
+  return preview && isSidebarCycleOriginCurrent(preview.from, { worktreeId, executionHostId })
+    ? preview
+    : null
 }

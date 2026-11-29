@@ -3,7 +3,11 @@ import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { BotsKeyboardCycleEntry } from './bots-keyboard-cycle-entries'
-import { resolveCycledSidebarStop, type SidebarCycleStop } from './sidebar-section-keyboard-cycle'
+import {
+  isSidebarCycleOriginCurrent,
+  resolveCycledSidebarStop,
+  type SidebarCycleStop
+} from './sidebar-section-keyboard-cycle'
 
 const LOCAL: ExecutionHostId = 'local'
 
@@ -144,10 +148,30 @@ describe('resolveCycledSidebarStop', () => {
     const remote: ExecutionHostId = 'runtime:server-1'
     const twoHosts = {
       bots: [botRow('folder:home'), botRow('folder:home', remote)],
-      projects: [],
+      projects: [projectRow('p1')],
       botsFirst: true
     }
-    const fromRemote = step(twoHosts, { id: 'folder:home', host: remote }, 'up')
-    expect(fromRemote && at(fromRemote)).toEqual({ id: 'folder:home', host: LOCAL })
+    expect(walk(twoHosts, 'folder:home', 'down')).toEqual([
+      'runtime:server-1/folder:home',
+      'local/p1',
+      'local/folder:home'
+    ])
+  })
+})
+
+describe('isSidebarCycleOriginCurrent', () => {
+  it('voids a hold once another input opens the same workspace id on another computer', () => {
+    const from = { worktreeId: 'folder:home', executionHostId: LOCAL }
+    expect(isSidebarCycleOriginCurrent(from, { ...from })).toBe(true)
+    // Its commit must not pull the user back from the newer choice.
+    expect(
+      isSidebarCycleOriginCurrent(from, {
+        worktreeId: 'folder:home',
+        executionHostId: 'runtime:server-1'
+      })
+    ).toBe(false)
+    expect(isSidebarCycleOriginCurrent(from, { worktreeId: 'p1', executionHostId: LOCAL })).toBe(
+      false
+    )
   })
 })

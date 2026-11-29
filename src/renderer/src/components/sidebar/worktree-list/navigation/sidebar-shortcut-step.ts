@@ -1,5 +1,6 @@
 import { useAppStore } from '@/store'
 import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
+import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
@@ -24,8 +25,9 @@ export type SidebarStepTarget = {
   executionHostId: ExecutionHostId
   /** The Projects row, for its highlight and list selection; null for a Bots row. */
   row: RenderedWorkspaceRow | null
-  /** Scrolls the row's section to it. */
+  /** Scrolls the row's section to it, for a held key's preview. */
   reveal: () => void
+  /** Opens the row and brings it into view, as the step a key stops on does. */
   activate: () => void
 }
 
@@ -65,20 +67,23 @@ function toTarget(
   if (stop.section === 'projects') {
     const { row } = stop
     const executionHostId = getWorktreeExecutionHostId(row.worktree, row.repo)
+    const reveal = (): void =>
+      useAppStore.getState().revealWorktreeInSidebar(row.worktree.id, {
+        behavior: 'auto',
+        executionHostId,
+        rowKey: row.rowKey
+      })
     return {
       worktreeId: row.worktree.id,
       executionHostId,
       row,
-      reveal: () =>
-        useAppStore.getState().revealWorktreeInSidebar(row.worktree.id, {
-          behavior: 'auto',
-          executionHostId,
-          rowKey: row.rowKey
-        }),
-      activate: () =>
+      reveal,
+      activate: () => {
         void activateWorktreeFromSidebar(row.worktree.id, executionHostId, {
           revealInSidebar: false
         })
+        reveal()
+      }
     }
   }
   const { entry } = stop
@@ -89,6 +94,9 @@ function toTarget(
     reveal: entry.reveal,
     activate: () => {
       if (entry.open()) {
+        // The Bots section's own reveal of what is in front: unlike a preview's one-frame jump, it
+        // waits for a row the virtual list is still mounting.
+        requestScrollToCurrentWorkspaceReveal({ highlight: false })
         return
       }
       // A row that can't open yet must not swallow the press: the next would land on it again.
@@ -102,9 +110,7 @@ function toTarget(
         failed
       )
       if (next) {
-        const target = toTarget(next, args, failed)
-        target.activate()
-        target.reveal()
+        toTarget(next, args, failed).activate()
       }
     }
   }

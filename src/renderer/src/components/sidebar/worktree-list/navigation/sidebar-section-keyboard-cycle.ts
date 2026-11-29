@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { BotsKeyboardCycleEntry } from './bots-keyboard-cycle-entries'
 import {
@@ -107,4 +108,20 @@ export function getSidebarCycleStopIdentity(stop: SidebarCycleStop): string {
   return stop.section === 'bots'
     ? composeWorktreeHostIdentity(stop.entry.executionHostId, stop.entry.worktreeId)
     : getCyclableRowIdentity(stop.row)
+}
+
+/** Where a step starts, host-qualified: the same id on two computers is two workspaces. */
+export type SidebarCycleOrigin = {
+  worktreeId: string | null
+  executionHostId: ExecutionHostId | null
+}
+
+/** A hold's preview stands only while the workspace it started from is still in front: another
+ *  input opening anything else mid-hold, the same id on another computer included, voids it, so
+ *  the hold's commit can't take that choice back. */
+export function isSidebarCycleOriginCurrent(
+  from: SidebarCycleOrigin,
+  now: SidebarCycleOrigin
+): boolean {
+  return from.worktreeId === now.worktreeId && from.executionHostId === now.executionHostId
 }
