@@ -54,7 +54,7 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
     selection: NativeExecutableSelection | undefined
   ): void => {
     let child: ChildProcessWithoutNullStreams
-    const { withdrawWhenSet: _withdrawFlag, ...processSpec } = spec
+    const { withdrawWhenSet: _withdrawFlag, withdrawUnlessLive: _root, ...processSpec } = spec
     try {
       child = spawnProcess({ ...processSpec, stdio: ['pipe', 'pipe', 'pipe'] }, selection)
     } catch (error) {
@@ -145,6 +145,11 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
     port.postMessage({ type: 'exit', id, code: null, signal })
     port.postMessage({ type: 'close', id, code: null, signal })
   }
+  // Until this thread runs a child's exit, its handle stays open, so Windows cannot reuse its pid.
+  const childStillRunning = (id: number): boolean => {
+    const root = children.get(id)?.child
+    return root !== undefined && root.exitCode === null && root.signalCode === null
+  }
   const launchNext = (): void => {
     let entry = startable.shift()
     while (entry && queued.get(entry.request.id) !== entry) {
@@ -154,9 +159,12 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
       launching = false
       return
     }
-    const withdrawFlag = entry.request.spec.withdrawWhenSet
+    const { withdrawWhenSet: withdrawFlag, withdrawUnlessLive: rootId } = entry.request.spec
     // Read at dispatch: a cancel posted once the flag was set may still be behind this turn.
-    if (withdrawFlag && Atomics.load(withdrawFlag, 0) !== 0) {
+    if (
+      (withdrawFlag && Atomics.load(withdrawFlag, 0) !== 0) ||
+      (rootId !== undefined && !childStillRunning(rootId))
+    ) {
       withdrawQueued(entry, 'SIGTERM')
       setImmediate(launchNext)
       return

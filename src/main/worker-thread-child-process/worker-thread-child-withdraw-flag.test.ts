@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import {
@@ -51,4 +51,38 @@ it('withdraws a queued launch whose flag was set, with no cancel ever sent', asy
   expect(await gatedClosed).toEqual({ spawned: false, code: null })
   expect(gated.pid).toBeUndefined()
   expect(existsSync(marker)).toBe(false)
+}, 30_000)
+
+// The root exits at once; a detached grandchild holding its pipes keeps its close away until the go file exists (or 20 s).
+const EXITS_HOLDING_PIPES = `
+  const { spawn } = require('node:child_process')
+  const hold = "const fs = require('node:fs'); setInterval(() => fs.existsSync(process.argv[1]) && process.exit(0), 20); setTimeout(() => process.exit(0), 20000)"
+  spawn(process.execPath, ['-e', hold, process.argv[1]], { stdio: 'inherit', detached: true }).unref()
+`
+
+// Runs real launches through the worker, and process creation can take seconds on Windows.
+it('withdraws a launch bound to a root that exited on the worker, with no flag set', async () => {
+  const marker = join(entry.directory, 'bound-launched')
+  const go = join(entry.directory, 'bound-go')
+  const root = host.spawn({ program: process.execPath, args: ['-e', EXITS_HOLDING_PIPES, go] })
+  root.stdin.end()
+  const rootClosed = closed(root)
+  try {
+    await new Promise((resolve) => root.once('exit', resolve))
+    // Main has seen this exit too, but sets no flag and sends no cancel: only the worker's own record can stop it.
+    const bound = host.spawn(
+      {
+        program: process.execPath,
+        args: ['-e', `require('node:fs').writeFileSync(${JSON.stringify(marker)}, '')`]
+      },
+      root
+    )
+    bound.stdin.end()
+
+    expect(await closed(bound)).toEqual({ spawned: false, code: null })
+    expect(existsSync(marker)).toBe(false)
+  } finally {
+    writeFileSync(go, '')
+    await rootClosed
+  }
 }, 30_000)

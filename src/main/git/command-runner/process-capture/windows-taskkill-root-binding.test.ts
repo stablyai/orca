@@ -1,12 +1,15 @@
 import { EventEmitter } from 'node:events'
 import type * as ChildProcessModule from 'node:child_process'
+import type * as CodexCommandModule from '../../../codex-cli/command'
 import type * as WorkerThreadChildProcessModule from '../../../worker-thread-child-process/worker-thread-child-process'
 import type { WorkerThreadChildRequest } from '../../../worker-thread-child-process/worker-thread-child-process-protocol'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { tmpdir } from 'node:os'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { workerSpawn, nativeSpawn } = vi.hoisted(() => ({
+const { workerSpawn, nativeSpawn, readViaRpc } = vi.hoisted(() => ({
   workerSpawn: vi.fn(),
-  nativeSpawn: vi.fn()
+  nativeSpawn: vi.fn(),
+  readViaRpc: vi.fn()
 }))
 
 // Every way a taskkill could start is faked, so no test can end a real process tree.
@@ -25,13 +28,24 @@ vi.mock(
 vi.mock('@orca/process-host/windows-system-binary', () => ({
   windowsSystem32Binary: () => 'C:\\Windows\\System32\\taskkill.exe'
 }))
+vi.mock('../../../rate-limits/providers/codex/codex-rpc-rate-limit-probe', () => ({
+  readCodexRateLimitsViaRpc: readViaRpc
+}))
+vi.mock('../../../rate-limits/providers/codex/codex-auth-presence', () => ({
+  probeCodexAuthPresence: async () => 'present'
+}))
+vi.mock('../../../codex-cli/command', async (importOriginal) => ({
+  ...(await importOriginal<typeof CodexCommandModule>()),
+  resolveCodexCommand: () => 'codex'
+}))
 
 import {
   WORKER_CHILD_ABANDONED_CODE,
   WorkerThreadChildProcess
 } from '../../../worker-thread-child-process/worker-thread-child-process'
 import { runWindowsTaskkill } from './spawned-command-tree-kill'
-import { terminateCodexProbeChild } from '../../../codex-cli/codex-probe-termination'
+import { CODEX_PROBE_SHUTDOWN_DRAIN_MS } from '../../../codex-cli/codex-probe-termination'
+import { fetchCodexRateLimits } from '../../../rate-limits/providers/codex/codex-fetcher'
 
 let requests: WorkerThreadChildRequest['type'][]
 let killers: WorkerThreadChildProcess[]
@@ -124,19 +138,48 @@ describe('Windows taskkill on the process worker', () => {
   })
 })
 
-describe('a Codex probe bound to its child', () => {
-  it('starts its tree kill on the worker, not on main', async () => {
-    const child = Object.assign(liveRoot(), { pid: 4242, kill: () => true, stdin: null })
-    const done = terminateCodexProbeChild(child, {
-      platform: 'win32',
-      drainMs: 0,
-      hardKillWaitMs: 0,
-      treeKillRoot: child
+describe('a taskkill bound to a root on the process worker', () => {
+  it('never reruns from main once the worker that owned its root is lost', async () => {
+    const root = new WorkerThreadChildProcess(99, () => true)
+    const verdict = runWindowsTaskkill([4242], 5_000, root)
+
+    expect(workerSpawn).toHaveBeenCalledWith(expect.anything(), root)
+    loseWorker(killers[0])
+
+    await expect(verdict).resolves.toBe(false)
+    expect(nativeSpawn).not.toHaveBeenCalled()
+  })
+})
+
+describe('a Codex rate-limit probe bound to its child', () => {
+  const hostPlatform = process.platform
+  beforeEach(() => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    Object.defineProperty(process, 'platform', { configurable: true, value: hostPlatform })
+  })
+  it('queues the Codex rate-limit probe tree kill on the probe worker', async () => {
+    readViaRpc.mockImplementation(async ({ terminate }: { terminate: () => Promise<void> }) => {
+      void terminate()
+      await vi.advanceTimersByTimeAsync(CODEX_PROBE_SHUTDOWN_DRAIN_MS)
+      return { provider: 'codex', status: 'error' }
+    })
+    workerSpawn.mockImplementationOnce(() => {
+      const probe = new WorkerThreadChildProcess(50, () => true)
+      probe.receive({ type: 'spawn', id: 50, pid: 4242 })
+      return probe
     })
 
-    await vi.waitFor(() => expect(workerSpawn).toHaveBeenCalledOnce())
+    await fetchCodexRateLimits({ codexHomePath: tmpdir() })
+
+    const probe = workerSpawn.mock.results[0].value
+    expect(workerSpawn).toHaveBeenLastCalledWith(
+      expect.objectContaining({ args: ['/pid', '4242', '/t', '/f'] }),
+      probe
+    )
     expect(nativeSpawn).not.toHaveBeenCalled()
-    killers[0].receive({ type: 'close', id: 1, code: 0, signal: null })
-    await done
   })
 })

@@ -58,7 +58,8 @@ export function batchTaskkill(
 }
 
 /** Taskkill for live pid trees outside Git. One bound to its root's handle may queue on the process worker, which withdraws it
- * if the root exits first; a pid-only kill starts inline, since nothing could recheck its pid after a queue wait. */
+ * if the root exits first; a pid-only kill starts inline, since nothing could recheck its pid after a queue wait. A root that
+ * lives on the process worker is checked there as the taskkill is dequeued, and is never killed from main by its pid. */
 export function runWindowsTaskkill(
   pids: number[],
   waitMs: number,
@@ -75,7 +76,9 @@ export function runTaskkill(
   root?: TaskkillRoot
 ): Promise<boolean> {
   return new Promise((resolve) => {
-    if (root && childProcessHasExited(root)) {
+    // Only the worker holding this root's handle can tell its pid still names it.
+    const workerRoot = root instanceof WorkerThreadChildProcess ? root : undefined
+    if ((root && childProcessHasExited(root)) || (workerRoot && !onWorker)) {
       resolve(false)
       return
     }
@@ -87,7 +90,10 @@ export function runTaskkill(
     try {
       if (onWorker) {
         // Process creation blocks its thread on Windows; keep cleanup off main like the Git it ends.
-        killer = spawnProcessOnWorkerThread({ program: taskkill, args, withdrawWhenSet })
+        killer = spawnProcessOnWorkerThread(
+          { program: taskkill, args, withdrawWhenSet },
+          workerRoot
+        )
         killer.stdin.end()
         killer.discardOutput()
       } else {
@@ -134,7 +140,8 @@ export function runTaskkill(
     killer.once('error', (error) => {
       // Only a taskkill the worker never created restarts here; one that ran may have freed the PID for reuse.
       if (onWorker && isAbandonedWorkerChildError(error) && !killer.pid && !settled) {
-        if (root && childProcessHasExited(root)) {
+        // A lost worker took the root's handle with it, so its pid no longer proves the root.
+        if ((root && childProcessHasExited(root)) || workerRoot) {
           finish(false)
           return
         }

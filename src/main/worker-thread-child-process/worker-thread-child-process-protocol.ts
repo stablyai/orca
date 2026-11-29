@@ -7,6 +7,8 @@ export type WorkerThreadChildSpec = {
   terminationBarrier?: true
   /** Over a SharedArrayBuffer: once [0] is set, the launch is withdrawn when dequeued, whatever messages are in flight. */
   withdrawWhenSet?: Int32Array
+  /** A child on this worker: when dequeued, the launch is withdrawn unless that child is still running here, its handle holding its pid. */
+  withdrawUnlessLive?: number
 }
 
 export type WorkerThreadProviderOwnerSpec = {

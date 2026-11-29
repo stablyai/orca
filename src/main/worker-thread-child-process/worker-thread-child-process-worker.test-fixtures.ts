@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { build } from 'esbuild'
-import { WorkerThreadChildProcessHost } from './worker-thread-child-process'
+import {
+  WorkerThreadChildProcessHost,
+  type WorkerThreadChildProcess
+} from './worker-thread-child-process'
 import type {
   WorkerThreadChildRequest,
   WorkerThreadChildSpec
@@ -62,8 +65,8 @@ export function createWorkerThreadChildProcessTestHost(entryPath: string) {
     }
   }
   return {
-    spawn(spec: WorkerThreadChildSpec) {
-      const child = host.spawn(spec)
+    spawn(spec: WorkerThreadChildSpec, root?: WorkerThreadChildProcess) {
+      const child = host.spawn(spec, root)
       let closed = false
       children.push({
         kill: () => {
