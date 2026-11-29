@@ -4,6 +4,7 @@ import {
   ORCHESTRATION_WORKER_STOP_VERDICT_RUNTIME_CAPABILITY
 } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { rendererOrchestrationEnvelope } from '../../../../../../ipc/runtime-environments/connections/runtime-environment-shared-control-envelope'
+import { isRemoteStopProof } from '../../../../../orchestration/federation/remote-owned/remote-owed-actions'
 import {
   createSessionCallerHarness,
   type SessionCallerHarness
@@ -50,18 +51,20 @@ beforeEach(() => {
   cStops({})
 })
 
-/** C: not kept open, can prove a stop and stop helpers, and stops the worker with `extra`. */
-function cStops(extra: Record<string, unknown>): void {
+/** C: not kept open, can prove a stop (and stop helpers unless `capabilities` says not), and stops
+ *  the worker with `extra`. */
+function cStops(
+  extra: Record<string, unknown>,
+  capabilities = [
+    ORCHESTRATION_WORKER_STOP_VERDICT_RUNTIME_CAPABILITY,
+    ORCHESTRATION_WORKER_STOP_HELPERS_RUNTIME_CAPABILITY
+  ]
+): void {
   serverC.mockImplementation((method) =>
     method === 'orchestration.federationShow'
       ? { keptOpen: false }
       : method === 'status.get'
-        ? {
-            capabilities: [
-              ORCHESTRATION_WORKER_STOP_VERDICT_RUNTIME_CAPABILITY,
-              ORCHESTRATION_WORKER_STOP_HELPERS_RUNTIME_CAPABILITY
-            ]
-          }
+        ? { capabilities }
         : {
             state: 'stopped',
             alreadySettled: false,
@@ -138,4 +141,22 @@ it('passes back a helper under that worker whose stop C could not confirm', asyn
       ]
     }
   })
+})
+
+// C runs an Orca too old to stop helpers: the worker's stop still counts, and the receipt says the
+// helpers stay running in its own field, never in the warning a context-only stop also uses.
+it("keeps an older C's helpers-still-running words apart from the stop's proof", async () => {
+  cStops({}, [ORCHESTRATION_WORKER_STOP_VERDICT_RUNTIME_CAPABILITY])
+  const reply = await stopFromPairedDesktop('desktop-stop-3')
+  expect(reply).toMatchObject({
+    result: {
+      state: 'stopped',
+      helperWarning:
+        'C runs an older Orca that leaves helpers this worker started there running; update it to stop them with the worker.'
+    }
+  })
+  expect(reply).not.toHaveProperty('result.warning')
+  expect(reply).not.toHaveProperty('result.helperStopError')
+  const result = reply && typeof reply === 'object' && 'result' in reply ? reply.result : null
+  expect(isRemoteStopProof(result)).toBe(true)
 })

@@ -18,6 +18,7 @@ const WorkerStopReceipt = z.object({
   // The host's own account of a stop it couldn't prove, such as its server not answering.
   next: z.string().nullish(),
   helperStopError: z.string().nullish(),
+  helperWarning: z.string().nullish(),
   // The shared contract: an outcome it doesn't know fails the parse, and so reads as unconfirmed.
   helpers: z.array(HelperStopOutcome).nullish()
 })
@@ -64,17 +65,16 @@ function unconfirmedStop(response: unknown): { reason: string | null; helper: bo
   if (!receipt.success) {
     return { reason: null, helper: false }
   }
-  const { state, lastError, warning, next, helperStopError, helpers } = receipt.data
+  const { state, lastError, warning, next, helperStopError, helperWarning, helpers } = receipt.data
   // A settled worker needs no stop; anything else unproven is said, never assumed.
   if (!['stopped', 'succeeded', 'failed'].includes(state ?? '')) {
     return { reason: lastError || warning || next || null, helper: false }
   }
   const pending = helpers?.filter((entry) => !isHelperStopDone(entry)) ?? []
-  // A settled worker's warning is its host saying helpers stay running (an older Orca there).
-  if (helperStopError || pending.length > 0 || warning) {
+  if (helperStopError || pending.length > 0 || helperWarning) {
     // A helper that says why (unconfirmed) over one that can't yet (still starting).
     const reason = pending.find((entry) => entry.lastError)?.lastError
-    return { reason: helperStopError || reason || warning || null, helper: true }
+    return { reason: helperStopError || reason || helperWarning || null, helper: true }
   }
   return null
 }
