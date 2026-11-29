@@ -1,6 +1,6 @@
 # Kairo Engineering Directives
 
-Kairo is Studio Saelix's independent product built on the MIT-licensed Orca codebase (Copyright (c) 2026 Lovecast Inc.). It retains Orca's interactive development environment and is intended to succeed Bosun as Studio Saelix's autonomous software factory. These directives govern all Kairo development and refine—not replace—the upstream rules in this file. Interactive development exists today; factory capabilities are direction, not shipped functionality. Preserve [`LICENSE`](./LICENSE) and upstream copyright and provenance notices.
+Kairo is Studio Saelix's independent product built on the MIT-licensed Orca codebase (Copyright (c) 2026 Lovecast Inc.). It retains Orca's interactive development environment and is intended to succeed Bosun as Studio Saelix's autonomous software factory. These directives govern all Kairo development and refine, not replace, the upstream rules in this file. Interactive development exists today; factory capabilities are direction, not shipped functionality. Preserve [`LICENSE`](./LICENSE) and upstream copyright and provenance notices.
 
 1. **Reuse before implementation.** Discover existing implementations before introducing functionality; follow [Reuse Before Reimplementing](#reuse-before-reimplementing).
 2. **Extend before rewriting.** Preserve working upstream infrastructure unless a demonstrated reason justifies replacement.
