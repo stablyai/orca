@@ -20,6 +20,12 @@ export function getKnownLocalDaemonPid(): number | null {
   return readKnownLocalDaemonPid()
 }
 
+let readConnectedLocalDaemonPid: () => number | null = () => null
+
+export function setConnectedLocalDaemonPidReader(reader: () => number | null): void {
+  readConnectedLocalDaemonPid = reader
+}
+
 export function resolveAccountedDaemonPid(platform: NodeJS.Platform): number | null {
-  return platform === 'darwin' ? getKnownLocalDaemonPid() : getLocalDaemonPid()
+  return platform === 'darwin' ? readConnectedLocalDaemonPid() : getLocalDaemonPid()
 }

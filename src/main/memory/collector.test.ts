@@ -1,3 +1,4 @@
+import { basename } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ProcessResult, ProcessSpec } from '@orca/process-host/process-spec'
 
@@ -9,7 +10,7 @@ const absentPid = process.pid + 5
 const MB = 1024 ** 2
 const store = { getRepo: () => undefined, getWorktreeMeta: () => undefined }
 let exitListeners = process.listeners('exit')
-let psTimeout: boolean
+let psTimeout: ReturnType<typeof Promise.withResolvers<void>> | undefined
 let ps: string
 let footprints: string
 let helperBadExit: boolean
@@ -39,14 +40,12 @@ vi.mock('@orca/process-host', () => ({
     spec.onChildTerminated?.()
     if (spec.program === 'ps') {
       if (psTimeout) {
-        await new Promise<void>((resolve) => {
-          setTimeout(resolve, 5_000)
-        })
+        await psTimeout.promise
         return { ...result, code: null, signal: 'SIGTERM', timedOut: true }
       }
       return { ...result, stdout: ps }
     }
-    if (spec.program.endsWith('/orca-process-footprint')) {
+    if (basename(spec.program) === 'orca-process-footprint') {
       return { ...result, code: helperBadExit ? 1 : 0, stdout: footprints }
     }
     return { ...result, stdout: 'System-wide memory free percentage: 30%' }
@@ -55,9 +54,9 @@ vi.mock('@orca/process-host', () => ({
 
 beforeEach(() => {
   vi.resetModules()
-  vi.useFakeTimers({ toFake: ['performance', 'Date', 'setTimeout', 'clearTimeout'] })
+  vi.useFakeTimers()
   exitListeners = process.listeners('exit')
-  psTimeout = false
+  psTimeout = undefined
   helperBadExit = false
   ps = `${process.pid} 1 2 900\n${tabPid} ${process.pid} 1 800\n${gpuPid} ${process.pid} 1 700\n`
   footprints = `${process.pid} ${5 * MB}\n${tabPid} ${4 * MB}\n${gpuPid} ${3 * MB}\n`
@@ -75,13 +74,14 @@ afterEach(() => {
 
 it('uses footprint bytes, including a measured daemon, when ps times out', async () => {
   const { collectMemorySnapshot } = await import('./collector')
-  const { setKnownLocalDaemonPidReader } = await import('./local-daemon-pid')
-  setKnownLocalDaemonPidReader(() => daemonPid)
+  const { setConnectedLocalDaemonPidReader } = await import('./local-daemon-pid')
+  setConnectedLocalDaemonPidReader(() => daemonPid)
   footprints += `${daemonPid} ${MB}\n`
-  psTimeout = true
+  psTimeout = Promise.withResolvers<void>()
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   const pending = collectMemorySnapshot(store)
   await vi.advanceTimersByTimeAsync(6_000)
+  psTimeout.resolve()
   const snapshot = await pending
   expect(snapshot.processMemoryMetric).toBe('footprint')
   expect(snapshot.app.memory).toBe(13_631_488)
@@ -90,8 +90,8 @@ it('uses footprint bytes, including a measured daemon, when ps times out', async
 
 it('keeps daemon CPU when its footprint is absent and omits an unmeasured PID', async () => {
   const { collectMemorySnapshot } = await import('./collector')
-  const { setKnownLocalDaemonPidReader } = await import('./local-daemon-pid')
-  setKnownLocalDaemonPidReader(() => daemonPid)
+  const { setConnectedLocalDaemonPidReader } = await import('./local-daemon-pid')
+  setConnectedLocalDaemonPidReader(() => daemonPid)
   ps += `${daemonPid} 1 7 61440\n`
   footprints = `${process.pid} ${5 * MB}\n${gpuPid} ${3 * MB}\n`
   const snapshot = await collectMemorySnapshot(store)
@@ -99,21 +99,35 @@ it('keeps daemon CPU when its footprint is absent and omits an unmeasured PID', 
   expect(snapshot.app.renderer.memory).toBe(0)
   expect(snapshot.app.other).toEqual({ cpu: 7, memory: 3_145_728 })
 
-  setKnownLocalDaemonPidReader(() => absentPid)
+  setConnectedLocalDaemonPidReader(() => absentPid)
   const next = await collectMemorySnapshot(store)
   expect(next.app.other).toEqual({ cpu: 0, memory: 3_145_728 })
 })
 
-it('attributes memory to the authenticated macOS daemon instead of a reused PID file', async () => {
+it('excludes a disconnected daemon from macOS resources while preserving known identity and other platforms', async () => {
   const { collectMemorySnapshot } = await import('./collector')
-  const { setKnownLocalDaemonPidReader, setLocalDaemonPidReader } =
-    await import('./local-daemon-pid')
+  const {
+    getKnownLocalDaemonPid,
+    resolveAccountedDaemonPid,
+    setConnectedLocalDaemonPidReader,
+    setKnownLocalDaemonPidReader,
+    setLocalDaemonPidReader
+  } = await import('./local-daemon-pid')
+  let connectedPid: number | null = daemonPid
+  setConnectedLocalDaemonPidReader(() => connectedPid)
   setKnownLocalDaemonPidReader(() => daemonPid)
   setLocalDaemonPidReader(() => stalePid)
   footprints += `${daemonPid} ${MB}\n${stalePid} ${9 * MB}\n`
   ps += `${daemonPid} 1 3 1024\n${stalePid} 1 5 9216\n`
   const snapshot = await collectMemorySnapshot(store)
   expect(snapshot.app.other).toEqual({ cpu: 3, memory: 4_194_304 })
+
+  connectedPid = null
+  const disconnected = await collectMemorySnapshot(store)
+  expect(disconnected.app.other).toEqual({ cpu: 0, memory: 3_145_728 })
+  expect(getKnownLocalDaemonPid()).toBe(daemonPid)
+  expect(resolveAccountedDaemonPid('linux')).toBe(stalePid)
+  expect(resolveAccountedDaemonPid('win32')).toBe(stalePid)
 })
 
 it('resets history on basis changes and restarts recovery after a missing observation', async () => {

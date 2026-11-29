@@ -70,19 +70,21 @@ function ensureQuitFence(): void {
 }
 
 function waitForChildExit(): Promise<void> {
-  if (!childFence) {
+  const { signal } = controller
+  if (!childFence || signal.aborted) {
     return Promise.resolve()
   }
   return new Promise<void>((resolve) => {
-    const timer = setTimeout(() => {
-      resolveFence = undefined
-      resolve()
-    }, FENCE_WAIT_MS)
-    resolveFence = () => {
+    const finish = (): void => {
       clearTimeout(timer)
+      signal.removeEventListener('abort', finish)
       resolveFence = undefined
       resolve()
     }
+    const timer = setTimeout(finish, FENCE_WAIT_MS)
+    timer.unref()
+    resolveFence = finish
+    signal.addEventListener('abort', finish, { once: true })
   })
 }
 
@@ -116,11 +118,13 @@ function updateHealth(source: FootprintSource, outcome: Outcome, started: number
   if (outcome === 'bad-exit' && ++state.consecutiveBadExits >= 3) {
     outcome = 'fatal'
   }
+  if (outcome !== 'bad-exit') {
+    state.consecutiveBadExits = 0
+  }
   if (outcome === 'timeout' || outcome === 'bad-exit') {
     state.retryAt = completed + Math.min(2_000 * 2 ** state.transientFailures++, 60_000)
   } else {
     state.transientFailures = 0
-    state.consecutiveBadExits = 0
     state.retryAt = 0
     state.cooldownUntil = outcome === 'ok' ? 0 : completed + COOLDOWN_MS
     if (source === 'helper' && outcome !== 'ok') {
