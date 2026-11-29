@@ -1,8 +1,9 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
-import { getSpawnArgsForWindows } from '../../shared/shell/launch/windows-batch-spawn'
-
-const execFileAsync = promisify(execFile)
+import { runProcess } from '@orca/process-host'
+import {
+  resolveCommandOnLocalPath,
+  type ResolveCommandOptions
+} from '../ipc/command-path/command-path-resolver'
+import { lspSpawnEnv } from './lsp-jsonrpc-transport'
 
 export type LanguageServerCommand = {
   command: string
@@ -85,29 +86,43 @@ type CachedDiscovery =
 const discoveryCache = new Map<string, CachedDiscovery>()
 const discoveryInFlight = new Map<string, Promise<LanguageServerDiscoveryResult>>()
 
-function finderCommand(): { command: string; argsFor: (candidate: string) => string[] } {
-  if (process.platform === 'win32') {
-    return { command: 'where', argsFor: (candidate) => [candidate] }
+const WINDOWS_RUNNABLE_EXTENSIONS = new Set(['.com', '.exe', '.bat', '.cmd'])
+const DEFAULT_WINDOWS_PATHEXT = '.COM;.EXE;.BAT;.CMD'
+
+function runnableWindowsEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  let rawPathExt: string | undefined
+  const filtered: NodeJS.ProcessEnv = {}
+  for (const [key, value] of Object.entries(env)) {
+    if (key.toLowerCase() === 'pathext') {
+      rawPathExt = value
+    } else {
+      filtered[key] = value
+    }
   }
-  return { command: 'which', argsFor: (candidate) => [candidate] }
+  const source = rawPathExt?.trim() ? rawPathExt : DEFAULT_WINDOWS_PATHEXT
+  const runnable = source
+    .split(';')
+    .map((entry) => entry.trim())
+    .filter((entry) => WINDOWS_RUNNABLE_EXTENSIONS.has(entry.toLowerCase()))
+  // Only directly spawnable extensions work with spawnProcess (shell: false); e.g. skip .py/.vbs.
+  filtered.PATHEXT = runnable.join(';')
+  return filtered
 }
 
-async function findCommandPath(command: string): Promise<string | null> {
-  const finder = finderCommand()
-  try {
-    const { stdout } = await execFileAsync(finder.command, finder.argsFor(command), {
-      encoding: 'utf-8',
-      timeout: 2_000
-    })
-    return (
-      stdout
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .find(Boolean) ?? null
-    )
-  } catch {
-    return null
+export function findLanguageServerCommandPath(
+  command: string,
+  options: ResolveCommandOptions = {}
+): Promise<string | null> {
+  const platform = options.platform ?? process.platform
+  if (platform !== 'win32') {
+    return resolveCommandOnLocalPath(command, options)
   }
+  const env = runnableWindowsEnv(options.env ?? process.env)
+  if (!env.PATHEXT) {
+    return Promise.resolve(null)
+  }
+  // Empty cwd prevents Windows discovery from executing a same-named shim in an untrusted cwd.
+  return resolveCommandOnLocalPath(command, { ...options, platform, env, cwd: '' })
 }
 
 async function candidatePassesProbe(
@@ -117,16 +132,20 @@ async function candidatePassesProbe(
   if (!candidate.probeArgs) {
     return true
   }
-  const { spawnCmd, spawnArgs } = getSpawnArgsForWindows(commandPath, candidate.probeArgs)
   try {
-    const { stdout, stderr } = await execFileAsync(spawnCmd, spawnArgs, {
-      encoding: 'utf-8',
-      timeout: 3_000
+    const result = await runProcess({
+      program: commandPath,
+      args: candidate.probeArgs,
+      env: lspSpawnEnv(),
+      timeoutMs: 3_000
     })
+    if (result.timedOut || result.code !== 0) {
+      return false
+    }
     if (!candidate.requiredHelpText) {
       return true
     }
-    return `${stdout}\n${stderr}`.includes(candidate.requiredHelpText)
+    return `${result.stdout}\n${result.stderr}`.includes(candidate.requiredHelpText)
   } catch {
     return false
   }
@@ -148,14 +167,14 @@ async function discoverLanguageServerCommand(
   let installedButRejectedReason: string | null = null
   for (const candidate of candidates) {
     const detectCommand = candidate.detectCommand ?? candidate.command
-    const detectedCommandPath = await findCommandPath(detectCommand)
+    const detectedCommandPath = await findLanguageServerCommandPath(detectCommand)
     if (!detectedCommandPath) {
       continue
     }
     const commandPath =
       detectCommand === candidate.command
         ? detectedCommandPath
-        : ((await findCommandPath(candidate.command)) ?? candidate.command)
+        : ((await findLanguageServerCommandPath(candidate.command)) ?? candidate.command)
     if (!(await candidatePassesProbe(candidate, commandPath))) {
       installedButRejectedReason =
         candidate.unavailableReason ??
@@ -190,7 +209,10 @@ export async function resolveLanguageServerCommand(
     return { ok: false, reason: `no built-in LSP server is configured for ${languageId}` }
   }
 
-  const cacheKey = `${process.platform}:${process.env.PATH ?? ''}:${languageId}`
+  const cacheKey =
+    process.platform === 'win32'
+      ? `${process.platform}:${process.env.PATH ?? ''}:${process.env.PATHEXT ?? ''}:${languageId}`
+      : `${process.platform}:${process.env.PATH ?? ''}:${languageId}`
   const cached = discoveryCache.get(cacheKey)
   if (cached && cached.expiresAt > Date.now()) {
     if ('command' in cached) {
