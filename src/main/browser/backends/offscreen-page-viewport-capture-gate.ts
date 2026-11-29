@@ -11,6 +11,7 @@ type Gate = { captures: Set<Promise<unknown>>; viewportChange: Promise<void> | n
 // A page that stopped drawing leaves captures and frames pending; it cannot draw the crashing frame either.
 const CAPTURE_SETTLE_LIMIT_MS = 1_000
 const NEW_SIZE_FRAME_LIMIT_MS = 500
+const FRAME_WAIT_WORLD_NAME = 'orca-viewport-frame-wait'
 // Covers both waits plus a slow viewport reply.
 const VIEWPORT_CHANGE_HOLD_LIMIT_MS = 5_000
 // The second frame starts only after the first, at the new size, was submitted.
@@ -47,6 +48,22 @@ function settleWithin(pending: Promise<unknown>, ms: number): Promise<void> {
   })
 }
 
+// CDP, not executeJavaScript: Electron holds that until the page stops loading. An isolated world,
+// so a page that replaces requestAnimationFrame cannot end the wait before anything is drawn.
+async function waitForTwoFrames(page: WebContents): Promise<void> {
+  const tree = await page.debugger.sendCommand('Page.getFrameTree')
+  const world = await page.debugger.sendCommand('Page.createIsolatedWorld', {
+    frameId: tree.frameTree.frame.id,
+    worldName: FRAME_WAIT_WORLD_NAME
+  })
+  await page.debugger.sendCommand('Runtime.evaluate', {
+    expression: TWO_FRAMES_SCRIPT,
+    contextId: world.executionContextId,
+    awaitPromise: true,
+    returnByValue: true
+  })
+}
+
 /** Runs a viewport change (device metrics, visible size) so no capture overlaps it on an offscreen page. */
 export async function changeOffscreenPageViewport<T>(
   page: WebContents,
@@ -68,15 +85,7 @@ export async function changeOffscreenPageViewport<T>(
     }
     const result = await change()
     if (!page.isDestroyed() && page.debugger.isAttached()) {
-      // CDP, not executeJavaScript: Electron holds that until the page stops loading.
-      await settleWithin(
-        page.debugger.sendCommand('Runtime.evaluate', {
-          expression: TWO_FRAMES_SCRIPT,
-          awaitPromise: true,
-          returnByValue: true
-        }),
-        NEW_SIZE_FRAME_LIMIT_MS
-      )
+      await settleWithin(waitForTwoFrames(page), NEW_SIZE_FRAME_LIMIT_MS)
     }
     return result
   })()
