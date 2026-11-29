@@ -12,6 +12,7 @@ import {
 import { startDeferredSessionReattach } from '../reattach/deferred-session-reattach-connect'
 import { mainStartsPane } from './main-starts-pane'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
+import { settlePaneStartOwner } from '@/store/terminals/tabs/creation/pane-start-owner'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 type MainPaneStartHandlers = {
@@ -83,7 +84,7 @@ export function startPaneThroughMainThenAttach(
         resolve(ptyId)
       },
       today: () => {
-        session.mainPaneStartHandedBack = true
+        settlePaneStartOwner(session.cacheKey, 'window')
         resolve(today())
       },
       refused: settleNull
@@ -115,7 +116,7 @@ export function defersToMainPaneStart(
   const startOnView = (): void => {
     session.mainPaneStartOnReveal = null
     const today = (): void => {
-      session.mainPaneStartHandedBack = true
+      settlePaneStartOwner(session.cacheKey, 'window')
       connect()
     }
     // Why re-armed on a refusal: a failed call is retried by the pane's next view.

@@ -6,10 +6,10 @@ import type { WindowLayoutCommand } from './layout-apply-send'
 
 const HOLD_TIMEOUT_MS = 15_000
 
-/** Commands that change one tab's panes: frames wait to redraw that tab until the answer is in. */
+/** Commands that change one tab's panes: frames wait to redraw that tab until the answer is in.
+ *  Not closePane: the window draws nothing first, so a hold only kept main's frame from removing the pane until its disk write. */
 const PANE_COMMANDS: ReadonlySet<string> = new Set<WindowLayoutCommand['type']>([
   'splitPane',
-  'closePane',
   'renamePane',
   'equalizePanes',
   'movePane',
@@ -36,13 +36,18 @@ export function drawnTabHolds(worktreeId: string, command: WindowLayoutCommand):
     case 'splitGroup':
       return [{ workspace: worktreeId, ids: [command.tabId], groupLayout: true }]
     case 'moveTab':
-    case 'renameTab':
     case 'setTabProps':
     case 'createTerminalTab':
       return [{ workspace: worktreeId, ids: [command.tabId] }]
     case 'setGroupRatios':
       return [{ workspace: worktreeId, ids: [], groupLayout: true }]
+    // The group itself is held: frames keep it as drawn (there, or closed) until the answer.
+    case 'createEmptyGroup':
+    case 'closeEmptyGroup':
+      return [{ workspace: worktreeId, ids: [command.groupId], groupLayout: true }]
     // Pane commands hold their drawn tree; records are not frame-drawn. Editor/browser/chat/simulator opens and page changes send before drawing.
+    // Renames are main-first: the window draws them from main's frame.
+    case 'renameTab':
     case 'openBrowserTab':
     case 'openBrowserPage':
     case 'closeBrowserPage':
@@ -66,6 +71,7 @@ export function drawnTabHolds(worktreeId: string, command: WindowLayoutCommand):
     case 'sleep':
     case 'wake':
     case 'startPane':
+    case 'restartPane':
     case 'setDefaultTabsApplied':
       return []
   }

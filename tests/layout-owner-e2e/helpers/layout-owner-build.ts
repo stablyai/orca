@@ -1,5 +1,6 @@
 import { appendFileSync } from 'node:fs'
 import type { ElectronApplication, Page } from '@stablyai/playwright-test'
+import { installMainStartedPaneSpawnOracle } from './main-started-pane-spawn-oracle'
 
 /** Whether this run starts the app and its servers on the main-owned layout path (the switch-on lane sets both). */
 export const LAYOUT_OWNER_SWITCH_ON = process.env.ORCA_LAYOUT_OWNER === 'main'
@@ -48,6 +49,9 @@ export async function expectAppTookLayoutOwner(
     throw new Error(
       `Layout owner did not take effect: expected ${expected}, main ${String(host)}, renderer ${String(renderer)}`
     )
+  }
+  if (expected === 'main') {
+    await installMainStartedPaneSpawnOracle(app)
   }
 }
 

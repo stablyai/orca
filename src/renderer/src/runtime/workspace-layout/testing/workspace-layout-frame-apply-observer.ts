@@ -4,10 +4,13 @@ import type { AppState } from '@/store/types'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
 import type { HeldDrawnTabs } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { verifyRendererFrameApply } from './renderer-layout-cache-oracle-harness'
 
 export type LayoutFrameApplyObservation = {
   before: AppState
   after: AppState
+  /** Pure flush output before synchronous store subscribers run, when no live title updates ran. */
+  applied?: AppState
   cache: WorkspaceLayoutCache
   changed: readonly string[]
   /** Of those, the ones built in full and the ones built from the store's view. */
@@ -17,6 +20,10 @@ export type LayoutFrameApplyObservation = {
   rowFieldsTaken: ReadonlyMap<string, Partial<TerminalTab>>
   /** The tabs the flush's builds kept as drawn. */
   held: HeldDrawnTabs
+  /** Which client-hosted browser tabs the frame source hides. */
+  hidesHosted: 'desktopOnly' | 'everyHosted'
+  /** Whether the frame source binds terminal rows to live terminals before mount. */
+  bindsRows?: boolean
   /** `state` with the moved tabs selected whose selection the flush wrote with its frame (each
    *  intent is taken once), as the flush selected them. */
   selectTakenMovedTabs: (state: AppState) => AppState
@@ -32,4 +39,11 @@ export function observeLayoutFrameApply(next: LayoutFrameApplyObserver | null): 
 
 export function layoutFrameApplyObserver(): LayoutFrameApplyObserver | null {
   return observer
+}
+
+export function notifyLayoutFrameApplied(observation: LayoutFrameApplyObservation): void {
+  observer?.(observation)
+  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+    verifyRendererFrameApply(observation)
+  }
 }

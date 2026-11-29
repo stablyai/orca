@@ -91,6 +91,13 @@ const COMMANDS: { [T in CommandType]?: { type: T } & Record<string, unknown> } =
     besideGroupId: 'group-missing',
     direction: 'right'
   },
+  createEmptyGroup: {
+    type: 'createEmptyGroup',
+    workspace: WS,
+    groupId: 'group-empty',
+    split: { besideGroupId: 'group-missing', direction: 'right' }
+  },
+  closeEmptyGroup: { type: 'closeEmptyGroup', workspace: WS, groupId: 'group-missing' },
   setGroupRatios: { type: 'setGroupRatios', workspace: WS, ratios: [{ path: '', ratio: 0.5 }] },
   closeTabs: { type: 'closeTabs', workspace: WS, tabIds: [TAB_ID] },
   renameTab: {
@@ -196,6 +203,12 @@ const COMMANDS: { [T in CommandType]?: { type: T } & Record<string, unknown> } =
     recordOnly: true
   },
   startPane: { type: 'startPane', workspace: WS, tabId: TAB_ID, paneKey: `${TAB_ID}:${LEAF_A}` },
+  restartPane: {
+    type: 'restartPane',
+    workspace: WS,
+    tabId: TAB_ID,
+    paneKey: `${TAB_ID}:${LEAF_A}`
+  },
   setDefaultTabsApplied: { type: 'setDefaultTabsApplied', workspace: WS },
   applyDefaultTabs: { type: 'applyDefaultTabs', workspace: WS, tabs: [] }
 }

@@ -13,10 +13,7 @@ import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { expectPaneToMountUnfocused } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { holdTabPaneTree } from '@/runtime/workspace-layout/intents/layout-owner-pane-tree-holds'
-import {
-  clearWindowTabMark,
-  markWindowTabStarting
-} from '@/store/terminals/tabs/creation/window-tab-start-in-main'
+import { clearWindowTabMark, markWindowTabStarting } from './split-pane-start-mark'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import type { TerminalPaneStart } from '@/store/terminals/terminal-state'

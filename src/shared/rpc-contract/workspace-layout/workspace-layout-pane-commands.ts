@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { isTerminalLeafId } from '../../workspace-layout/stable-pane-id'
+import { MAX_CLOSED_PAGE_URL_LENGTH } from '../../workspace-layout/workspace-layout-command-types'
 import { EditorFileRecord, EditorViewRecord } from './workspace-layout-editor-file-params'
 import { NewGroupSplit } from './workspace-layout-terminal-tab-params'
 
@@ -68,12 +69,27 @@ export function buildWorkspaceLayoutPaneCommands() {
     direction: z.enum(['left', 'right', 'up', 'down'])
   })
 
+  /** An empty split group the window drew under its own id; main holds it until its first tab. */
+  const CreateEmptyGroupCommand = z.object({
+    type: z.literal('createEmptyGroup'),
+    workspace,
+    groupId: z.string().min(1),
+    split: NewGroupSplit.unwrap()
+  })
+
+  const CloseEmptyGroupCommand = z.object({
+    type: z.literal('closeEmptyGroup'),
+    workspace,
+    groupId: z.string().min(1)
+  })
+
   /** Record terminal closes with the window’s reason; editor closes leave no terminal record. */
   const CloseTabsCommand = z.object({
     type: z.literal('closeTabs'),
     workspace,
     tabIds: z.tuple([z.string().min(1)]),
-    recordClose: z.enum(['user', 'cleanup']).optional()
+    recordClose: z.enum(['user', 'cleanup']).optional(),
+    closedPageUrl: z.string().max(MAX_CLOSED_PAGE_URL_LENGTH).optional()
   })
 
   /** Use window-proposed editor IDs, rejecting collisions; placement/preview replacement follows window rules. */
@@ -150,6 +166,8 @@ export function buildWorkspaceLayoutPaneCommands() {
     SetChatPaneCommand,
     MoveTabCommand,
     SplitGroupCommand,
+    CreateEmptyGroupCommand,
+    CloseEmptyGroupCommand,
     CloseTabsCommand,
     RenameTabCommand,
     SetTabPropsCommand,

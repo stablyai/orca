@@ -5,13 +5,14 @@ import type { AppState } from '@/store/types'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import {
   LAYOUT_INTENTS_RUNTIME_CAPABILITY,
+  LAYOUT_EMPTY_GROUPS_CAPABILITY,
   LAYOUT_REOPEN_HELD_PANES_CAPABILITY
 } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import {
   isDisconnectedRuntimeHostState,
   runtimeHostConnectionStateForEntry
 } from '../../hosts/connections/runtime-host-connection-state'
-import { createServerHandleWaitTimer } from './server-handle-wait'
+import { followServerHandles } from './server-handle-wait'
 import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
 import { routingInputs, sameValues } from './server-layout-frame-routing-inputs'
 import {
@@ -34,10 +35,7 @@ import {
   isFrameDrawnServerWorkspace,
   setFrameDrawnServerWorkspaces
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
-import {
-  mirroredTerminalHandle,
-  onMirroredTerminalHandlesChanged
-} from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-handle-index'
+import { mirroredTerminalHandle } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-handle-index'
 import { resyncMirroredServerWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspaces'
 
 type FramesStore = {
@@ -53,11 +51,9 @@ type ServerFrames = {
   gated: () => ReadonlySet<string>
 }
 
-/** Workspaces this server's stream draws: ones the window holds that it mirrors from this server. */
+/** Every workspace this window mirrors from this server, visited or not: its frames are the only source of its tabs. */
 function serverDraws(environmentId: string): (state: AppState) => (key: string) => boolean {
-  return (state) => (key) =>
-    (key in state.groupsByWorktree || key in state.unifiedTabsByWorktree) &&
-    mirroredRuntimeEnvironmentIdForWorkspace(state, key) === environmentId
+  return (state) => (key) => mirroredRuntimeEnvironmentIdForWorkspace(state, key) === environmentId
 }
 
 function openServerFrames(
@@ -76,9 +72,11 @@ function openServerFrames(
   let gated = inherited
   /** From the stream's snapshot until it stops: only then do its frames draw. */
   let live = false
-  /** Gates `keys`; a workspace leaving the gate that is still this server's returns to the mirror. */
-  const gate = (keys: ReadonlySet<string>): void => {
-    const returned = [...gated].filter((key) => !keys.has(key) && owns(key))
+  /** Gates `keys`; a workspace leaving the gate that is still this server's returns to the mirror.
+   *  `serverRemoved`: a live stream's frame took unlisted ones away, so they have nothing to return. */
+  const gate = (keys: ReadonlySet<string>, serverRemoved = false): void => {
+    const listed = serverRemoved ? new Set(translator.keys()) : null
+    const returned = [...gated].filter((k) => !keys.has(k) && owns(k) && (!listed || listed.has(k)))
     gated = keys
     setFrameDrawnServerWorkspaces(environmentId, keys)
     for (const key of returned) {
@@ -98,22 +96,23 @@ function openServerFrames(
   /** Per connection: a workspace a refusal kept on the mirror tries again on the next one. */
   let handover = startHandover()
   /** Gates the workspaces the stream holds that are this server's; returns the ones newly gated. */
-  const regate = (): string[] => {
+  const regate = (serverRemoved = false): string[] => {
     const keys = new Set(
       translator.keys().filter((key) => owns(key) && (gated.has(key) || handover.admits(key)))
     )
     const added = [...keys].filter((key) => !gated.has(key))
     if (added.length > 0 || keys.size !== gated.size) {
-      gate(keys)
+      gate(keys, serverRemoved)
     }
     return added
   }
   /** The banner shows the held panes of the workspaces these frames draw, when the server can reopen them. */
-  const showHeld = (): void => {
-    const status = lastVerifiedRuntimeStatus(
+  const serverCapabilities = (): readonly string[] =>
+    lastVerifiedRuntimeStatus(
       runtimeStatusSubscriptionsFor(store).readStatuses().get(environmentId)
-    )
-    const reopens = status?.capabilities?.includes(LAYOUT_REOPEN_HELD_PANES_CAPABILITY) === true
+    )?.capabilities ?? []
+  const showHeld = (): void => {
+    const reopens = serverCapabilities().includes(LAYOUT_REOPEN_HELD_PANES_CAPABILITY)
     showServerLayoutHeldPanes(
       environmentId,
       live && reopens
@@ -121,17 +120,18 @@ function openServerFrames(
         : []
     )
   }
+  // Bound once the sync exists: a stream refused while opening hands back before then.
+  let releaseShown = (): void => {}
   const handBack = (): void => {
     live = false
     handover.close()
     handover = startHandover()
     gate(new Set())
+    releaseShown()
     showHeld()
   }
   const draws = serverDraws(environmentId)
-  const viewReport = createServerViewReport(environmentId, (key, desktopTabId) =>
-    translator.serverTabId(key, desktopTabId)
-  )
+  const viewReport = createServerViewReport(environmentId, translator)
   /** The server may hold none of this window's reports: a new stream or control socket. */
   const reportCurrent = (): void => {
     if (live) {
@@ -159,10 +159,12 @@ function openServerFrames(
     }
   }
 
-  // A pane whose handle wait ran out is redrawn unbound and starts as it did before the wait.
-  const handleWaitTimer = createServerHandleWaitTimer(translator, (frame) => sync.receive(frame))
+  const handleWaitTimer = followServerHandles(environmentId, translator, (frame) =>
+    sync.receive(frame)
+  )
   const sync = openWorkspaceLayoutFrameSync(frameStore, {
     target: { kind: 'environment', environmentId },
+    owns: () => owns,
     // Only gated workspaces: a handed-back one is the mirror's, whatever the frozen frames still hold.
     draws: (state) => {
       const ours = draws(state)
@@ -179,14 +181,16 @@ function openServerFrames(
           (layout?.tabs ?? []).flatMap((tab) => [tab.id, tab.entityId])
         )
       }
+      // Before the frame shows: the mirror must not write a workspace the frames now draw. Read
+      // `live` first: a replacement stream's first snapshot may omit an inherited workspace, which
+      // returns to the mirror.
+      regate(live)
       live ||= frame.type === 'snapshot'
       if (frame.type === 'snapshot') {
         viewReport.reset()
         // Two microtasks outlive queued flush; an unchanged snapshot otherwise never resends the view.
         queueMicrotask(() => queueMicrotask(reportCurrent))
       }
-      // Before the frame shows: the mirror must not write a workspace the frames now draw.
-      regate()
       showHeld()
       handleWaitTimer.schedule()
       return translated
@@ -212,19 +216,16 @@ function openServerFrames(
     if (live) {
       viewReport.update(state, gated, applyingFrames)
     }
-    const next = routingInputs(state, statuses)
+    // A workspace a route-less restored file holds asks again when that file closes or moves.
+    const next = [
+      ...routingInputs(state, statuses),
+      handover.waitsOnFiles() ? state.openFiles : null
+    ]
     if (sameValues(next, routing)) {
       return
     }
     routing = next
     admitNew()
-  })
-  const stopHandles = onMirroredTerminalHandlesChanged((environment, worktreeId) => {
-    const frame = environment === environmentId ? translator.rebind(worktreeId) : null
-    if (frame) {
-      sync.receive(frame)
-    }
-    handleWaitTimer.schedule()
   })
   // Layout intents for a workspace these frames draw go to this server's main (H5c).
   const stopRoutes = provideServerLayoutApplyRoutes(environmentId, (worktreeId) =>
@@ -233,10 +234,12 @@ function openServerFrames(
           environmentId,
           serverTabId: (desktopTabId) => translator.serverTabId(worktreeId, desktopTabId),
           desktopTabId: (serverTabId) => translator.desktopTabId(worktreeId, serverTabId),
-          redraw: () => sync.redraw([worktreeId])
+          redraw: () => sync.redraw([worktreeId]),
+          holdsEmptyGroups: serverCapabilities().includes(LAYOUT_EMPTY_GROUPS_CAPABILITY)
         }
       : null
   )
+  releaseShown = sync.release
   sync.start()
   return {
     gated: () => gated,
@@ -245,7 +248,6 @@ function openServerFrames(
       handover.close()
       stopRoutes()
       stopRouting()
-      stopHandles()
       stopControlWatch()
       sync.close()
       if (returnWorkspaces) {

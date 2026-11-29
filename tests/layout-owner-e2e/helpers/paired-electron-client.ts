@@ -13,6 +13,7 @@ import type { ContextualTourId } from '../../../src/shared/feature-education/con
 import { getE2ECompletedOnboardingProfile } from './e2e-completed-onboarding-profile'
 import { getOrcaElectronLaunchArgs } from './electron-launch-args'
 import { expectAppTookLayoutOwner, expectWebClientTookLayoutOwner } from './layout-owner-build'
+import { runWithOracleCleanCheck, watchPageForLayoutCacheOracle } from './layout-cache-oracle-e2e'
 import { cleanupE2EDaemons, closeElectronAppForE2E } from './electron-process-shutdown'
 import {
   assertElectronResolvedIsolatedHome,
@@ -233,6 +234,7 @@ export async function launchPairedElectronClient(
       homeIsolation
     )
     const page = await app.firstWindow({ timeout: 120_000 })
+    const oracleWatcher = watchPageForLayoutCacheOracle(page)
     await page.waitForLoadState('domcontentloaded')
     await expectAppTookLayoutOwner(app, homeIsolation.env, page)
     await page.waitForFunction(() => Boolean(window.__store), null, { timeout: 30_000 })
@@ -277,15 +279,17 @@ export async function launchPairedElectronClient(
       page,
       environmentId,
       captureDirectSshAttempts,
-      dispose: async () => {
-        await closeElectronAppForE2E(app)
-        await cleanupE2EDaemons(userDataDir)
-        await removeProfile(userDataDir)
-      },
-      quitPreservingProfile: async () => {
-        await closeElectronAppForE2E(app)
-        await cleanupE2EDaemons(userDataDir)
-      },
+      dispose: async () =>
+        runWithOracleCleanCheck(oracleWatcher, async () => {
+          await closeElectronAppForE2E(app)
+          await cleanupE2EDaemons(userDataDir)
+          await removeProfile(userDataDir)
+        }),
+      quitPreservingProfile: async () =>
+        runWithOracleCleanCheck(oracleWatcher, async () => {
+          await closeElectronAppForE2E(app)
+          await cleanupE2EDaemons(userDataDir)
+        }),
       getDirectSshAttemptTargetIds: async () => {
         return readDirectSshAttemptTargetIds(directSshProbePath).filter(
           (targetId) => targetId !== DIRECT_SSH_PROBE_CANARY_TARGET_ID

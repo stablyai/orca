@@ -11,7 +11,8 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { markResumedRecordLive } from './sleep-record-pane-claim'
 import { isWorktreeTerminalsSleepingError } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { mainHoldsSleptPane, workspaceWakePanes } from './slept-workspace-wake'
-import { storedPaneBindingIn } from './stored-pane-binding'
+import { storedPaneBindingIn, storedPaneResumeRecordIn } from './stored-pane-binding'
+import { claimMovedPaneHistorySession } from './moved-pane-history-claim'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
@@ -20,7 +21,7 @@ import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { buildHeadlessMobileSessionTerminalTabs } from '../../terminal/surface/mobile-session-terminal-projection'
 import {
-  RestoredPaneStarter,
+  PaneStarter,
   type RestoredPane,
   type StartedPty,
   type RestoredPaneStartPlan,
@@ -30,10 +31,6 @@ import { isPublishedHeld, reopenHeldPanes } from '../../terminal/recovery/held-p
 import { reopenNewerDaemonTerminals } from '../../../daemon/providers/routing/daemon-newer-protocol-hold'
 import type { NewerDaemonReopenResult } from '../../../../shared/terminal/daemon/newer-daemon-hold'
 import type { WorkspaceLayoutStream } from '../../terminal/surface/workspace-layout-stream'
-import { getDaemonHistoryDir } from '../../../daemon/launch/daemon-launch-paths'
-import { HistoryReader } from '../../../daemon/history/restoration/history-reader'
-import { servesWslMovedPaneHistory } from '../../../orcad/migration/orcad-migration-wsl-destination'
-import { movedPaneHistorySessionId } from '../../../persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 
@@ -53,13 +50,16 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     listener: Parameters<WorkspaceLayoutStream['subscribe']>[0]
   ): ReturnType<WorkspaceLayoutStream['subscribe']>
 
-  private restoredPanes: RestoredPaneStarter | null = null
+  private restoredPanes: PaneStarter | null = null
 
   /** Publishes the pane's start status (layout-owner build): starting, or failed with its reason. */
   protected abstract showRestoredPaneStart(
     paneKey: string,
     start: 'starting' | { failed: unknown }
   ): void
+
+  /** Drops a `starting` status no bind or failure replaced (layout-owner build). */
+  protected abstract endRestoredPaneStarting(paneKey: string): void
 
   /** Whether the pane is held on `boundPtyId` (layout-owner build). */
   protected abstract isRestoredPaneHeld(paneKey: string, boundPtyId: string | undefined): boolean
@@ -69,17 +69,48 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     pane: RestoredPane,
     trigger: RestoredPaneTrigger = {}
   ): Promise<StartedPty | null> {
-    this.restoredPanes ??= new RestoredPaneStarter({
+    return this.paneStarter().ensureStarted(pane, trigger)
+  }
+
+  /** A window tab's first start, under the same per-pane gate as every other start of the pane. */
+  protected startPaneWith<T>(
+    pane: RestoredPane,
+    run: () => Promise<T>,
+    ptyIdOf: (result: T) => string | null | undefined
+  ): Promise<T> | null {
+    return this.paneStarter().startWith(pane, run, ptyIdOf)
+  }
+
+  /** What a view attaching to the pane finds once its in-flight start settled (layout-owner build). */
+  protected async settledPaneStart(
+    pane: RestoredPane
+  ): Promise<{ ptyId: string | null | undefined; consumed: boolean }> {
+    const starter = this.paneStarter()
+    const paneKey = makePaneKey(pane.tabId, pane.leafId)
+    await starter.settled(paneKey)
+    const bound = this.storedPaneBinding(pane)
+    return {
+      ptyId: bound === null ? null : (starter.liveStart(paneKey) ?? bound),
+      consumed: bound !== null && starter.isSpent(pane, bound)
+    }
+  }
+
+  /** Every start of a main-owned pane goes through this one per-pane starter. */
+  protected paneStarter(): PaneStarter {
+    this.restoredPanes ??= new PaneStarter({
       boundPtyId: (target) => this.storedPaneBinding(target),
       isLive: (ptyId) => this.ptysById.get(ptyId)?.connected === true,
+      hasResumeRecord: (target) =>
+        storedPaneResumeRecordIn(this.getWorkspaceSessionForWorktree(target.worktreeId), target),
       isHeld: (target, bound) => this.isRestoredPaneHeld(`${target.tabId}:${target.leafId}`, bound),
       starting: (target) =>
         this.showRestoredPaneStart(`${target.tabId}:${target.leafId}`, 'starting'),
       failed: (target, error) =>
         this.showRestoredPaneStart(`${target.tabId}:${target.leafId}`, { failed: error }),
+      startEnded: (target) => this.endRestoredPaneStarting(`${target.tabId}:${target.leafId}`),
       start: (...args) => this.startRestoredPaneTerminal(...args)
     })
-    return this.restoredPanes.ensureStarted(pane, trigger)
+    return this.restoredPanes
   }
 
   /** Starts a restored pane in place from main's layout, resuming its recorded agent. */
@@ -176,34 +207,6 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     return { started: results.every((result) => result.status === 'fulfilled' && result.value) }
   }
 
-  /**
-   * The session a WSL move installed for this pane (its carried checkpoint, interrupted), so its
-   * first start cold-restores that history once like after an app restart; undefined otherwise.
-   */
-  private async claimMovedPaneHistorySession({
-    worktreeId,
-    tabId,
-    leafId
-  }: RestoredPane): Promise<string | undefined> {
-    // Only a WSL host installs moved panes' history; other hosts skip the scope and meta.json reads.
-    if (!servesWslMovedPaneHistory()) {
-      return undefined
-    }
-    try {
-      const workspace = await this.resolveTerminalWorkspaceLaunchScope(`id:${worktreeId}`)
-      // Why never over SSH: only this host's own daemon holds the installed history.
-      if (workspace.connectionId !== null) {
-        return undefined
-      }
-      const sessionId = movedPaneHistorySessionId(worktreeId, makePaneKey(tabId, leafId))
-      const probe = new HistoryReader(getDaemonHistoryDir()).probeRestorableHistory(sessionId)
-      return probe.status === 'restorable' ? sessionId : undefined
-    } catch {
-      // Why: history is best effort; the pane still starts, only without what it showed before.
-      return undefined
-    }
-  }
-
   /** Starts a pending terminal row in its own pane, resuming the agent the host recorded there. */
   protected async materializePendingMobileSessionTerminal(
     worktreeId: string,
@@ -248,11 +251,10 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     try {
       const startSessionId =
         sessionId ??
-        (await this.claimMovedPaneHistorySession({
-          worktreeId,
-          tabId: tab.parentTabId,
-          leafId: tab.leafId
-        }))
+        (await claimMovedPaneHistorySession(
+          (selector) => this.resolveTerminalWorkspaceLaunchScope(selector),
+          { worktreeId, tabId: tab.parentTabId, leafId: tab.leafId }
+        ))
       const created = await this.createRuntimeOwnedMobileSessionTerminal(
         worktreeId,
         targetsHost,

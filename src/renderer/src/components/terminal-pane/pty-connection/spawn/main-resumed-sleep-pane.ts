@@ -3,7 +3,7 @@
 import { useAppStore } from '@/store/index'
 import { hasWorktreeTeardownStarted } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import { readTerminalSpawnDeferral } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
-import { releaseDeferredCwdFence } from './fresh-spawn-start'
+import { releaseDeferredCwdFence } from './deferred-spawn-release'
 import { findTerminalTabForPane } from '../terminal-tab-id'
 import { isHostMirroredSleepingRecord } from '@/lib/agent-session/resume/host-mirrored-pane-liveness'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'

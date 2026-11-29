@@ -1,6 +1,7 @@
 // Tests check every records frame against a fresh projection and freeze partition reads; development logs structural frame mismatches, while release builds do neither.
 
 import { logLayoutFrameModelErrors } from './workspace-layout-frame-model-check'
+import { captureShownForOracle, verifyLayoutStreamState } from './partition-reload-oracle'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { WorkspaceLayoutRecordsFrame } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
@@ -44,4 +45,34 @@ export function workspaceLayoutPartitionReadObserver():
   | ((loaded: LoadedWorkspaceLayoutRead) => void)
   | null {
   return partitionReadObserver
+}
+
+export function captureObservedShown<T>(shown: ReadonlyMap<string, T>): Map<string, T> | null {
+  if (workspaceLayoutFrameObserver()) {
+    return new Map(shown)
+  }
+  return import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test'
+    ? captureShownForOracle(shown)
+    : null
+}
+
+export function notifyLayoutStreamState(
+  shown: ReadonlyMap<string, { layout: PublishedWorkspaceLayout }>,
+  fresh: () => ReadonlyMap<string, PublishedWorkspaceLayout>,
+  reason: string,
+  frame?: WorkspaceLayoutRecordsFrame,
+  before?: ReadonlyMap<string, { layout: PublishedWorkspaceLayout }> | null,
+  titlesOnly = false
+): void {
+  if (frame) {
+    workspaceLayoutFrameObserver()?.({
+      frame,
+      before: before ? new Map([...before].map(([key, { layout }]) => [key, layout])) : new Map(),
+      fresh,
+      titlesOnly
+    })
+  }
+  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+    verifyLayoutStreamState(shown, fresh, reason, frame, before)
+  }
 }

@@ -15,15 +15,14 @@ import type {
   LayoutApplyReply
 } from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { AppState } from '../../../types'
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-worktree-creation'
 import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/structured-agent-session-launch-status'
 import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
 import { hasRecordIndependentRenderableTab } from '../../../slices/tabs/tabs-reconciliation'
 import {
-  clearWindowTabMark,
-  markWindowTabStarting,
-  startWindowTabInMain,
+  askMainToStartWindowTab,
+  createWindowTabInMain,
+  windowStartsWindowTab,
   windowTabStartsInMain
 } from './window-tab-start-in-main'
 
@@ -92,42 +91,47 @@ export function terminalTabCreateCommand(
 export function recordCreatedTerminalTabInLayoutOwner(
   state: AppState,
   command: CommandOf<'createTerminalTab'> & { tabId: string; leafId: string },
-  start?: { tab: TerminalTab; store: Parameters<typeof startWindowTabInMain>[0] }
+  start?: { tab: TerminalTab; store: Parameters<typeof createWindowTabInMain>[0] }
 ): void {
   // Why: a tab main already holds is its own.
   if (layoutFrameTerminalTab(command.workspace, command.tabId)) {
     return
   }
   const { workspace, ...rest } = command
-  // Main starts the first terminal once it holds the tab; until then the pane waits for it.
+  // Main starts the first terminal once it holds the tab; until it answers the pane waits for it.
   const startsInMain =
     start !== undefined &&
     runtimeEnvironmentIdUnlessTwin(state, workspace) === null &&
     windowTabStartsInMain(state, start.tab)
-  const mark = startsInMain
-    ? markWindowTabStarting(start.store, command.tabId, command.leafId)
-    : null
-  const unmark = (): void => {
-    if (start && mark) {
-      clearWindowTabMark(start.store, makePaneKey(command.tabId, command.leafId), mark)
+  // Before the pane mounts: its connect waits for main's answer, so it never starts this itself.
+  const startup = startsInMain ? state.pendingStartupByTabId[command.tabId] : undefined
+  if (startsInMain) {
+    askMainToStartWindowTab(workspace, command.tabId, command.leafId, startup)
+  }
+  const windowStarts = (): void => {
+    if (start && startsInMain) {
+      windowStartsWindowTab(start.tab, command.leafId, startup)
     }
   }
   const sent = sendLayoutApply(state, workspace, rest, {
-    apply: () => {
-      if (start && mark) {
-        startWindowTabInMain(start.store, start.tab, command.leafId, mark)
-      }
+    // Main settled who starts it in the same call that wrote the tab.
+    apply: () => {},
+    // Main's frame shows the tab: release its holds then, not after main's disk write.
+    framed: {
+      shows: () => layoutFrameTerminalTab(command.workspace, command.tabId) !== undefined,
+      act: () => {}
     },
     // A paired server may hold it: the pane starts its own terminal, as today.
-    asToday: unmark,
-    refused: () => {
-      unmark()
-      state.closeTab(command.tabId, { reason: 'cleanup' })
-    },
-    drawn: true
+    asToday: windowStarts,
+    // Main refused the tab: it closes, so nobody starts it; its close drops the pane's latch.
+    refused: () => state.closeTab(command.tabId, { reason: 'cleanup' }),
+    drawn: true,
+    ...(start && startsInMain
+      ? { call: () => createWindowTabInMain(start.store, start.tab, command, startup) }
+      : {})
   })
   if (!sent) {
-    unmark()
+    windowStarts()
   }
 }
 

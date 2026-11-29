@@ -3,10 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import {
-  leafIdsOf,
-  locatePane
-} from '../../../../shared/workspace-layout/commands/workspace-layout-command-steps'
+import { locatePane } from '../../../../shared/workspace-layout/commands/workspace-layout-command-steps'
 import type {
   CommandOf,
   LayoutApplyOutcome,
@@ -31,13 +28,21 @@ import {
 } from '../pane-moves/pane-remote-session-follow'
 import { pruneClosedTerminalTabTombstones } from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { heldTabAdmission } from './held-tab-pane-admission'
+import { closedIds, heldTabAdmission, takenIds } from './held-tab-pane-admission'
 import { loadPaneChange } from './pane-admission-change'
 import { loadLayoutCommand, slicedRecords, withSliceViews } from './layout-command-slice'
 import {
-  editorViewsOfModel,
-  type PartitionEditorViews
-} from '../../loading-store/workspace-sessions/layout-editor-views'
+  heldLayoutLoadContext,
+  heldLayoutOfModel,
+  type PartitionHeldLayout
+} from '../../loading-store/workspace-sessions/held-layouts'
+import {
+  oracleMintId,
+  oracleMintLeafId,
+  oracleNow,
+  runWithSlicedOracle,
+  shouldStartSlicedOracle
+} from './sliced-command-load-oracle'
 
 export type TerminalPaneAdmission =
   | (CommandOf<'createTerminalTab'> & { tabId: string; leafId: string })
@@ -50,7 +55,7 @@ export type TerminalPaneAdmissionOutcome = 'admitted' | 'exists' | LayoutRefusal
 export type PaneLayoutChange<T> = {
   value: T
   session: WorkspaceSessionState | null
-  views?: PartitionEditorViews
+  views?: PartitionHeldLayout
   /** Run after persistence; never expose effects in replies. */
   effects?: LayoutEffects
   /** The workspaces whose layout the change replaced; absent means any. */
@@ -60,7 +65,7 @@ export type PaneLayoutChange<T> = {
 /** Runtime facts unavailable from stored layout. */
 export type LayoutLiveContext = Pick<
   LayoutContext,
-  'isBindingLive' | 'retiresBinding' | 'visibility'
+  'isBindingLive' | 'retiresBinding' | 'visibility' | 'isStartConsumed'
 >
 
 export function admitPaneToSession(
@@ -68,6 +73,16 @@ export function admitPaneToSession(
   session: WorkspaceSessionState,
   admission: TerminalPaneAdmission
 ): PaneLayoutChange<TerminalPaneAdmissionOutcome> {
+  if (
+    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+    shouldStartSlicedOracle(session)
+  ) {
+    return runWithSlicedOracle(
+      'sliced-pane-admission',
+      `${admission.type}@${admission.workspace}`,
+      () => admitPaneToSession(hostId, session, admission)
+    )
+  }
   const leafId = admission.type === 'createTerminalTab' ? admission.leafId : admission.newLeafId
   const { loaded, write } = loadPaneChange(hostId, session, {
     workspace: admission.workspace,
@@ -95,6 +110,14 @@ export function withdrawPaneFromSession(
   session: WorkspaceSessionState,
   pane: CommandOf<'closePane'>
 ): PaneLayoutChange<LayoutRefusalCode | null> {
+  if (
+    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+    shouldStartSlicedOracle(session)
+  ) {
+    return runWithSlicedOracle('sliced-pane-withdraw', `${pane.type}@${pane.workspace}`, () =>
+      withdrawPaneFromSession(hostId, session, pane)
+    )
+  }
   const { loaded, write } = loadPaneChange(hostId, session, {
     workspace: pane.workspace,
     tabIds: [pane.tabId],
@@ -119,11 +142,19 @@ export function applyCommandToSession(
   session: WorkspaceSessionState,
   command: LayoutCommand,
   /** In-memory views absent from saved sessions. */
-  views?: PartitionEditorViews,
+  views?: PartitionHeldLayout,
   live: LayoutLiveContext = {}
 ): PaneLayoutChange<LayoutApplyOutcome> {
+  if (
+    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+    shouldStartSlicedOracle(session)
+  ) {
+    return runWithSlicedOracle('sliced-command-load', `${command.type}@${command.workspace}`, () =>
+      applyCommandToSession(hostId, session, command, views, live)
+    )
+  }
   const context = views
-    ? { ...nameBasedLoadContext(), editorViewsOf: (key: string) => views[key] }
+    ? { ...nameBasedLoadContext(), ...heldLayoutLoadContext(views) }
     : nameBasedLoadContext()
   const { loaded, sliced } = loadLayoutCommand(hostId, session, command, context)
   const taken = takenIds(loaded.layout, command)
@@ -196,9 +227,13 @@ function applyToSession(
   }
   const applied = applyLayoutCommand(loaded.layout, command, {
     ...live,
-    mintId: randomUUID,
-    mintLeafId: randomUUID,
-    now: Date.now,
+    mintId:
+      import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test' ? oracleMintId : randomUUID,
+    mintLeafId:
+      import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test'
+        ? oracleMintLeafId
+        : randomUUID,
+    now: import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test' ? oracleNow : Date.now,
     droppedLeafReason: 'live-edit'
   })
   // An unchanged model writes, publishes and reloads nothing; its effects (a live start) still run.
@@ -209,7 +244,7 @@ function applyToSession(
         session: changed ? write(saveWorkspaceLayout({ ...loaded, layout: applied.model })) : null,
         effects: applied.effects,
         workspaces: replacedWorkspaces(loaded.layout, applied.model),
-        ...(keepsViews && changed ? { views: editorViewsOfModel(applied.model) } : {})
+        ...(keepsViews && changed ? { views: heldLayoutOfModel(applied.model) } : {})
       }
     : { value: { ok: false, code: applied.code }, session: null }
 }
@@ -239,99 +274,11 @@ function prunedOnRecord(
     return { session, pruned: false }
   }
   const records = session.closedTerminalTabTombstonesByTabId
-  const kept = pruneClosedTerminalTabTombstones(records, Date.now())
+  const now =
+    import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test' ? oracleNow() : Date.now()
+  const kept = pruneClosedTerminalTabTombstones(records, now)
   return {
     session: { ...session, closedTerminalTabTombstonesByTabId: kept },
     pruned: Object.keys(kept).length !== Object.keys(records ?? {}).length
   }
-}
-
-function closedIds(
-  layout: WorkspaceLayoutModel,
-  command: LayoutCommand
-): LayoutApplyOutcome | null {
-  if (command.type === 'createTerminalTab') {
-    return command.tabId ? closedCreate(layout, command.tabId) : null
-  }
-  if (command.type === 'applyDefaultTabs') {
-    for (const tab of command.tabs) {
-      const closed = closedCreate(layout, tab.tabId)
-      if (closed) {
-        return closed
-      }
-    }
-  }
-  return null
-}
-
-/** Runtime creates may target existing client tabs; only client IDs need collision checks. */
-function takenIds(layout: WorkspaceLayoutModel, command: LayoutCommand): LayoutApplyOutcome | null {
-  if (command.type === 'createTerminalTab') {
-    return takenTabId(layout, command)
-  }
-  if (command.type === 'splitPane') {
-    return takenLeafId(layout, command)
-  }
-  return command.type === 'applyDefaultTabs' ? takenDefaultTabId(layout, command) : null
-}
-
-/** Repeated client creates are no-ops on their existing pane; IDs held by another tab refuse. */
-function takenTabId(
-  layout: WorkspaceLayoutModel,
-  command: CommandOf<'createTerminalTab'>
-): LayoutApplyOutcome | null {
-  const { workspace: key, tabId, leafId } = command
-  if (!tabId) {
-    return null
-  }
-  const workspace = layout.workspaces[key]
-  const paneKey = leafId ? paneKeyOf(tabId, leafId) : null
-  if (workspace && paneKey && locatePane(workspace, paneKey)) {
-    return { ok: true, result: { tabId, leafId, paneKey } }
-  }
-  const holds = Object.values(layout.workspaces).some((entry) =>
-    entry.tabs.some((tab) => tab.id === tabId || tab.entityId === tabId)
-  )
-  return holds ? { ok: false, code: 'tab_exists' } : null
-}
-
-/** Closed tab IDs cannot be reused; pane creates may still lift closed-pane fences. */
-function closedCreate(layout: WorkspaceLayoutModel, tabId: string): LayoutApplyOutcome | null {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return null
-  }
-  const closed = Object.values(layout.workspaces).some((entry) => entry.closedTerminalTabs?.[tabId])
-  return closed ? { ok: false, code: 'tab_closed' } : null
-}
-
-/** Refuse all default tabs if any proposed ID is already taken. */
-function takenDefaultTabId(
-  layout: WorkspaceLayoutModel,
-  command: CommandOf<'applyDefaultTabs'>
-): LayoutApplyOutcome | null {
-  const ids = new Set(command.tabs.map((tab) => tab.tabId))
-  const holds = Object.values(layout.workspaces).some((entry) =>
-    entry.tabs.some((tab) => ids.has(tab.id) || ids.has(tab.entityId))
-  )
-  return holds ? { ok: false, code: 'tab_exists' } : null
-}
-
-/** Repeated splits are no-ops on their existing pane; cross-tab leaf IDs refuse. */
-function takenLeafId(
-  layout: WorkspaceLayoutModel,
-  command: CommandOf<'splitPane'>
-): LayoutApplyOutcome | null {
-  const { workspace: key, tabId, newLeafId } = command
-  const workspace = layout.workspaces[key]
-  if (!newLeafId || !workspace) {
-    return null
-  }
-  const paneKey = paneKeyOf(tabId, newLeafId)
-  if (locatePane(workspace, paneKey)) {
-    return { ok: true, result: { leafId: newLeafId, paneKey } }
-  }
-  const held = workspace.tabs.some(
-    (tab) => tab.kind === 'terminal' && leafIdsOf(tab).includes(newLeafId)
-  )
-  return held ? { ok: false, code: 'pane_in_other_tab' } : null
 }

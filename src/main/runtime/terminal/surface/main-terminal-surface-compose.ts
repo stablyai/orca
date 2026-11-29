@@ -7,6 +7,8 @@ import {
   type BoundTerminal,
   type MainTerminalSurfaces
 } from './terminal-surface-index'
+import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
+import { verifyComposedLeafCache } from './terminal-surface-oracle'
 
 type MountedLeaf = NonNullable<RuntimeSyncWindowGraph['mountedLeaves']>[number]
 type ComposedLeaf = RuntimeSyncWindowGraph['leaves'][number]
@@ -67,6 +69,17 @@ export function composeMainTerminalSurfaces(
         // Main's republish sends the same panes and mount facts again: the same composed leaf keeps its identity.
         const kept = composedLeaves.get(bound)
         if (kept && kept.holds === holds && kept.shown === shown) {
+          if (
+            (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+            main.leaves.length <= 256 &&
+            isMainLayoutCacheOracleEnabled()
+          ) {
+            verifyComposedLeafCache(
+              kept.leaf,
+              composedLeaf(bound, holds, shown),
+              `${bound.tabId}::${bound.leafId}`
+            )
+          }
           return kept.leaf
         }
         const leaf = composedLeaf(bound, holds, shown)

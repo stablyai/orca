@@ -212,7 +212,11 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
     return recordCreatedWorktreeLineageState(this.store, worktree, lineageResolution)
   }
 
-  protected pasteStartupDraftWhenReady(handle: string, draft: WorktreeStartupDraftPaste): void {
+  protected pasteStartupDraftWhenReady(
+    handle: string,
+    draft: WorktreeStartupDraftPaste,
+    onNotPasted?: () => void
+  ): void {
     pasteStartupDraftInCustody(
       {
         readiness: this.getWorktreeStartupReadinessHost(),
@@ -222,7 +226,8 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
         isStopRequested: (ptyId) => this.isPtyStopRequested(ptyId)
       },
       handle,
-      draft
+      draft,
+      onNotPasted
     )
   }
 

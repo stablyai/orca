@@ -105,6 +105,8 @@
     "../src/main/persistence/terminal-topology/pane-admission/pane-admission-slice.test-fixture.ts",
     "../src/main/persistence/terminal-topology/pane-admission/pane-admission-slice-load.ts",
     "../src/main/persistence/terminal-topology/pane-admission/pane-admission-slice-records.ts",
+    "../src/main/persistence/terminal-topology/pane-admission/sliced-command-load-oracle.ts",
+    "../src/main/runtime/terminal/surface/layout-cache-oracle-gate.ts",
     "../src/main/persistence/runtime-authored-workspace-session-fields.ts",
     "../src/main/runtime/terminal/recovery/shutdown-reconnect-facts.ts",
     "../src/main/persistence/applying-settings/ui-state-update.ts",

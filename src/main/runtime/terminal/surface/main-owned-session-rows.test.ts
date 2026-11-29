@@ -131,3 +131,62 @@ it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
     expect(after.tabs.map((row) => row.id)).toEqual(before.tabs.map((row) => row.id))
   }
 )
+
+it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
+  'clears held rows of a removed workspace even when another workspace replaces it in the same flush',
+  async () => {
+    const WORKTREE_B = 'repo-1::/workspace-b'
+    const { runtime, store, session } = setupLayoutOwnerRuntime()
+    registerBoundPty(runtime, 'pty-a', WORKTREE_ID, null, {
+      tabId: TAB_A,
+      leafId: '22222222-2222-4222-8222-222222222222'
+    })
+    await runtime.syncWindowGraph(HEADLESS_RUNTIME_WINDOW_ID, { tabs: [], leaves: [] })
+    const before = await runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)
+    expect(before.tabs.map((row) => row.id)).toContain(
+      `${TAB_A}::22222222-2222-4222-8222-222222222222`
+    )
+
+    // Remove WORKTREE_ID and open WORKTREE_B in one session update: owned count stays 1,
+    // so rowsFrom.size (1) is not > surfaces.worktreeIds.size (1).
+    const current = session()
+    const { [WORKTREE_ID]: _removedTabs, ...restTabs } = current.tabsByWorktree
+    const { [TAB_A]: _removedLayout, ...restLayouts } = current.terminalLayoutsByTabId
+    store.setWorkspaceSession({
+      ...current,
+      tabsByWorktree: {
+        ...restTabs,
+        [WORKTREE_B]: [
+          {
+            id: TAB_B,
+            ptyId: 'pty-b',
+            worktreeId: WORKTREE_B,
+            title: 'Terminal',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 2
+          }
+        ]
+      },
+      terminalLayoutsByTabId: {
+        ...restLayouts,
+        [TAB_B]: {
+          activeLeafId: '44444444-4444-4444-8444-444444444444',
+          expandedLeafId: null,
+          root: { type: 'leaf', leafId: '44444444-4444-4444-8444-444444444444' },
+          ptyIdsByLeafId: { '44444444-4444-4444-8444-444444444444': 'pty-b' }
+        }
+      }
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+
+    const afterA = await runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)
+    expect(afterA.tabs).toEqual([])
+    const afterB = await runtime.listMobileSessionTabs(`id:${WORKTREE_B}`)
+    expect(afterB.tabs.map((row) => row.id)).toContain(
+      `${TAB_B}::44444444-4444-4444-8444-444444444444`
+    )
+  }
+)

@@ -100,19 +100,24 @@ export function openEditorTabThroughLayoutOwner(
     ...(open.isPreview ? { preview: true } : {})
   }
   const settle = beginPendingTab(tabId, worktreeId, fileId, { kind: 'open', groupId })
+  const show = (shownId: string): void => {
+    if (!isPendingTab(tabId)) {
+      return
+    }
+    // A throwing selection must not leave the tab pending: its waiters would never run.
+    try {
+      selectDrawnEditorTab(state, worktreeId, shownId, open.selection)
+    } finally {
+      settle(shownId)
+    }
+  }
+  // A tab main already shows under this id is a repeat open: only main's reply names the tab it kept.
+  const frameShowsTab = (): boolean =>
+    layoutFrameWorkspace(worktreeId)?.tabs.some((entry) => entry.id === tabId) === true
+  const repeat = frameShowsTab()
   const sent = sendLayoutApply(state, worktreeId, command, {
-    apply: (result) => {
-      if (!isPendingTab(tabId)) {
-        return
-      }
-      const shownId = result.tabId ?? tabId
-      // A throwing selection must not leave the tab pending: its waiters would never run.
-      try {
-        selectDrawnEditorTab(state, worktreeId, shownId, open.selection)
-      } finally {
-        settle(shownId)
-      }
-    },
+    apply: (result) => show(result.tabId ?? tabId),
+    ...(repeat ? {} : { framed: { shows: frameShowsTab, act: () => show(tabId) } }),
     asToday: () => {
       if (!isPendingTab(tabId)) {
         return

@@ -4,6 +4,7 @@ import {
   runtimeEnvironmentIdUnlessTwin
 } from '@/lib/workspace/ownership/resolve-owner'
 import { callLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-call'
+import { watchLayoutFrames } from '@/runtime/workspace-layout/frames/layout-frame-position'
 import { holdTabPaneTree } from '@/runtime/workspace-layout/intents/layout-owner-pane-tree-holds'
 import { holdDrawnTabs } from '@/runtime/workspace-layout/intents/layout-owner-drawn-tab-holds'
 import {
@@ -62,8 +63,15 @@ export type WindowLayoutCommand =
       isPinned?: boolean
     }
   | { type: 'splitGroup'; tabId: string; besideGroupId: string; direction: GroupSide }
+  | { type: 'createEmptyGroup'; groupId: string; split: NewGroupSplit }
+  | { type: 'closeEmptyGroup'; groupId: string }
   | { type: 'setGroupRatios'; ratios: SplitRatioIntent[] }
-  | { type: 'closeTabs'; tabIds: [string]; recordClose?: 'user' | 'cleanup' }
+  | {
+      type: 'closeTabs'
+      tabIds: [string]
+      recordClose?: 'user' | 'cleanup'
+      closedPageUrl?: string
+    }
   | ({ type: 'renameTab'; tabId: string } & TabTitle)
   | {
       type: 'setTabProps'
@@ -164,6 +172,8 @@ export type WindowLayoutCommand =
     }
   /** Main starts the pane if its terminal is not live; the window then attaches. */
   | { type: 'startPane'; tabId: string; paneKey: string }
+  /** Main stops the pane's terminal and starts it again; the window then attaches. */
+  | { type: 'restartPane'; tabId: string; paneKey: string }
   | { type: 'wake'; tabId: string; paneKeys: [string] }
   /** Drops the panes' resume records without starting them. */
   | { type: 'wake'; tabId: string; paneKeys: string[]; recordOnly: true }
@@ -181,6 +191,11 @@ export type LayoutApplyHandlers = {
   replied?: () => void
   /** The window already drew the change: frames keep its tabs as drawn until the answer is in. */
   drawn?: true
+  /** The local call that applies it, when not `layout.apply` (a new tab main also starts). */
+  call?: () => Promise<LayoutApplyReply>
+  /** Main's frame shows the change: `act` runs then, releasing holds, instead of after main's disk write.
+   *  Only for this window's own main; the reply still arrives after the write and must tolerate `act` having run. */
+  framed?: { shows: () => boolean; act: () => void }
 }
 
 /** Main applies first; apply shows its result after the matching frame. Only possible paired-server ownership permits asToday (#18202); other refusals/thrown calls log and retain main’s drawing because window saves no longer persist changes. Frame-drawn paired workspaces route SERVER_ROUTED_LAYOUT_COMMANDS to their own main; other cases return false for existing caller behavior. */
@@ -207,7 +222,20 @@ export function sendLayoutApply(
   const target: RuntimeClientTarget = server
     ? { kind: 'environment', environmentId: server.route.environmentId }
     : { kind: 'local' }
+  const { framed } = handlers
+  const stopWatching =
+    framed && !server
+      ? watchLayoutFrames(() => {
+          if (!framed.shows()) {
+            return false
+          }
+          release()
+          framed.act()
+          return true
+        })
+      : null
   const answer = (reply: LayoutApplyReply | null): void => {
+    stopWatching?.()
     try {
       if (server) {
         handleServerLayoutReply(server, command.type, reply, handlers)
@@ -226,7 +254,14 @@ export function sendLayoutApply(
         handlers.replied?.()
       }
     : replied
-  callLayoutApply(target, worktreeId, server?.command ?? command, answer, onReplied)
+  callLayoutApply(
+    target,
+    worktreeId,
+    server?.command ?? command,
+    answer,
+    onReplied,
+    server ? undefined : handlers.call
+  )
   return true
 }
 

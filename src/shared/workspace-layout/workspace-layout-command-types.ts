@@ -78,6 +78,9 @@ export type LayoutCommand =
       dirtyTabIds?: string[]
       /** Record closed or missing terminal tabs so a later in-flight start cannot commit after a window close. */
       recordClose?: 'user' | 'cleanup'
+      /** A browser tab's shown page, which only a desktop that runs it knows; main keeps it for reopen.
+       *  At most MAX_CLOSED_PAGE_URL_LENGTH: a longer one is not sent, so the close never fails on it. */
+      closedPageUrl?: string
     })
   | (On & {
       type: 'moveTab'
@@ -90,6 +93,9 @@ export type LayoutCommand =
       isPinned?: boolean
     })
   | (On & { type: 'splitGroup'; tabId: string; besideGroupId: string; direction: GroupSide })
+  /** An empty group beside `split`'s target, held in memory until its first tab; never saved. */
+  | (On & { type: 'createEmptyGroup'; groupId: string; split: NewGroupSplit })
+  | (On & { type: 'closeEmptyGroup'; groupId: string })
   /** `ratios`, or from a window older than them, `groupLayout`: exactly one. */
   | (On & {
       type: 'setGroupRatios'
@@ -368,6 +374,8 @@ export type LayoutContext = {
   isBindingLive?: (paneKey: string, ptyId: string) => boolean
   /** Whether the live bound terminal is an empty shell a hibernated agent left: startPane replaces it. */
   retiresBinding?: (paneKey: string, ptyId: string) => boolean
+  /** The pane's start ran its course on this terminal (it ended on its own): only restartPane or a resume record runs it again. */
+  isStartConsumed?: (paneKey: string, ptyId: string | undefined) => boolean
 }
 
 export type DroppedLeafReason = 'live-edit'
@@ -382,3 +390,5 @@ export type LayoutApplyResult<Model> =
       outcomes?: PaneOutcomeChanges
     }
   | { ok: false; code: LayoutRefusalCode }
+
+export const MAX_CLOSED_PAGE_URL_LENGTH = 8192

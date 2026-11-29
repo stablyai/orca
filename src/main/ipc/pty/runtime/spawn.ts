@@ -38,7 +38,10 @@ export async function spawnPtyFromRuntimeController(
       paneKey: ctx.spawnIdentityPaneKey,
       preAllocatedHandle: args.preAllocatedHandle,
       replacedPaneOwner: ctx.replacedPaneOwner,
-      beforeProviderSpawn: () => markRuntimeSpawnHiddenBeforeSpawn(ctx),
+      beforeProviderSpawn: () => {
+        args.onBeforeProviderSpawn?.()
+        markRuntimeSpawnHiddenBeforeSpawn(ctx)
+      },
       reportPtySpawnCommitted: () => ctx.reportPtySpawnCommitted()
     }),
     commit: () => {

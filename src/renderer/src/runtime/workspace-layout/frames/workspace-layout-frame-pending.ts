@@ -17,6 +17,7 @@ import type {
   PublishedPaneTree,
   WorkspaceLayoutRecordChange
 } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-records'
+import { verifyRendererUnshownTracking } from '../testing/renderer-layout-cache-oracle-harness'
 
 export type PendingWorkspaceChanges = {
   rebuild: boolean
@@ -163,16 +164,16 @@ export function noteWorkspaceLayoutFrame(
         shown.clear()
       }
       syncUnshownKeys(after, shown, unshown)
-      return
+      break
     case 'workspace':
       shown.delete(frame.key)
       unshown.add(frame.key)
-      return
+      break
     case 'removed':
       shown.delete(frame.key)
       unshown.delete(frame.key)
       pending.delete(frame.key)
-      return
+      break
     case 'records':
       notePendingRecordsFrame(pending, shown, before, after, frame)
       for (const change of frame.workspaces) {
@@ -186,5 +187,59 @@ export function noteWorkspaceLayoutFrame(
           pending.delete(change.key)
         }
       }
+  }
+  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+    verifyRendererUnshownTracking(after, shown, unshown, `receive:${frame.type}`)
+  }
+}
+
+export function collectFlushCandidates(
+  cache: WorkspaceLayoutCache,
+  shown: ReadonlySet<string>,
+  unshown: ReadonlySet<string>,
+  pending: ReadonlyMap<string, PendingWorkspaceChanges>
+): Set<string> {
+  const candidates = new Set<string>([...pending.keys(), ...unshown])
+  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+    verifyRendererUnshownTracking(cache, shown, unshown, 'before-flush', pending, candidates)
+  }
+  return candidates
+}
+
+export function markWorkspacesShown(
+  cache: WorkspaceLayoutCache,
+  shown: Set<string>,
+  unshown: Set<string>,
+  paneTreeKeys: Set<string>,
+  builtKeys: readonly string[]
+): void {
+  for (const key of builtKeys) {
+    if (!cache[key]) {
+      continue
+    }
+    shown.add(key)
+    unshown.delete(key)
+    // Against the store, not the frame: a held tab's tree may lag the pane trees drawn since.
+    paneTreeKeys.add(key)
+  }
+  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+    verifyRendererUnshownTracking(cache, shown, unshown, 'after-flush')
+  }
+}
+
+export function markWorkspacesUnshown(
+  cache: WorkspaceLayoutCache,
+  shown: Set<string>,
+  unshown: Set<string>,
+  keys: Iterable<string>
+): void {
+  for (const key of keys) {
+    shown.delete(key)
+    if (key in cache) {
+      unshown.add(key)
+    }
+  }
+  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+    verifyRendererUnshownTracking(cache, shown, unshown, 'redraw')
   }
 }

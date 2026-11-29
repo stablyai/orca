@@ -144,6 +144,14 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
     codexResumeArgvDropped: input.resumeArgvDropped
   })
   if (input.paneBinding) {
+    // A command can exit while its binding saves: its run must already read as this fresh start.
+    // Publication records it again; the same incarnation makes that a no-op.
+    if (result.incarnationId) {
+      runtime?.noteTerminalSpawnCommit?.(
+        { ...result, spawnRequestedAt: state.spawnRequestedAt },
+        input.expectedSourceBinding
+      )
+    }
     await savePtySpawnPaneBinding(state, input.paneBinding, state.args.connectionId)
   }
   const { registration } = input

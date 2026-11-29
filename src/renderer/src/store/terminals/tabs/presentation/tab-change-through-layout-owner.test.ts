@@ -8,11 +8,13 @@ import {
   type TabsDrawnFromMain
 } from '../../../slices/tabs/tabs-drawn-from-main.test-fixture'
 import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
+import { isDrawnTabHeld } from '@/runtime/workspace-layout/intents/layout-owner-drawn-tab-holds'
 import { provideServerLayoutApplyRoutes } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
+import type { LayoutApplyReply } from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
 
 const serverRpc = vi.hoisted(() => {
   const calls: { target: unknown; method: string; params: unknown }[] = []
-  const pending: ((reply: { ok: true; result: Record<string, never> }) => void)[] = []
+  const pending: ((reply: LayoutApplyReply) => void)[] = []
   return { calls, pending, holdNext: false }
 })
 
@@ -26,7 +28,7 @@ vi.mock('../../../../runtime/rpc/calls/runtime-rpc-call', async (importOriginal)
       .mockImplementation(async (target: unknown, method: string, params?: unknown) => {
         serverRpc.calls.push({ target, method, params })
         if (serverRpc.holdNext) {
-          return await new Promise<{ ok: true; result: Record<string, never> }>((resolve) => {
+          return await new Promise<LayoutApplyReply>((resolve) => {
             serverRpc.pending.push(resolve)
           })
         }
@@ -141,21 +143,23 @@ async function localWorkspaceWithTabs() {
 }
 
 it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
-  'rename draws ahead synchronously and rolls back to main on refusal',
+  'rename waits for main’s frame with no hold, draws on ok, and stays unchanged on refusal',
   async () => {
     const { termTabId } = await localWorkspaceWithTabs()
     layoutApplyTestTransport.answerWith('pending')
 
     store.getState().setTabCustomTitle(termTabId, 'Build', { recordInteraction: false })
 
-    // Synchronously visible before main replies (fails without draw-ahead).
+    // Main-first: no local mutation or held-tab lock before main's frame arrives.
     expect(
-      (store.getState().tabsByWorktree[WT] ?? []).find((t) => t.id === termTabId)?.customTitle
-    ).toBe('Build')
+      (store.getState().tabsByWorktree[WT] ?? []).find((t) => t.id === termTabId)?.customTitle ??
+        null
+    ).toBeNull()
     expect(
       (store.getState().unifiedTabsByWorktree[WT] ?? []).find((t) => t.id === termTabId)
-        ?.customLabel
-    ).toBe('Build')
+        ?.customLabel ?? null
+    ).toBeNull()
+    expect(isDrawnTabHeld(WT, termTabId)).toBe(false)
     expect(layoutApplyTestTransport.pendingCount).toBe(1)
     expect(layoutApplyTestTransport.sentOfType('renameTab')).toMatchObject([
       { type: 'renameTab', tabId: termTabId, kind: 'custom', title: 'Build' }
@@ -172,11 +176,25 @@ it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       (store.getState().unifiedTabsByWorktree[WT] ?? []).find((t) => t.id === termTabId)
         ?.customLabel ?? null
     ).toBeNull()
+
+    store.getState().setTabCustomTitle(termTabId, 'Build', { recordInteraction: false })
+    expect(isDrawnTabHeld(WT, termTabId)).toBe(false)
+    layoutApplyTestTransport.answerWith('apply')
+    layoutApplyTestTransport.answerPending()
+    await main!.settle()
+
+    expect(
+      (store.getState().tabsByWorktree[WT] ?? []).find((t) => t.id === termTabId)?.customTitle
+    ).toBe('Build')
+    expect(
+      (store.getState().unifiedTabsByWorktree[WT] ?? []).find((t) => t.id === termTabId)
+        ?.customLabel
+    ).toBe('Build')
   }
 )
 
 it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
-  'pin draws ahead synchronously and rolls back to main on refusal',
+  'pin waits for main’s frame with no hold, draws on ok, and stays unchanged on refusal',
   async () => {
     const { termTabId, editorTabId } = await localWorkspaceWithTabs()
     expect(store.getState().groupsByWorktree[WT]?.[0]?.tabOrder).toEqual([termTabId, editorTabId])
@@ -184,11 +202,12 @@ it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
     layoutApplyTestTransport.answerWith('pending')
     store.getState().pinTab(editorTabId, { recordInteraction: false })
 
-    // Synchronously visible before main replies (fails without draw-ahead).
+    // Main-first: no local pin, reorder, or held-tab lock before main's frame arrives.
     expect(
       (store.getState().unifiedTabsByWorktree[WT] ?? []).find((t) => t.id === editorTabId)?.isPinned
-    ).toBe(true)
-    expect(store.getState().groupsByWorktree[WT]?.[0]?.tabOrder).toEqual([editorTabId, termTabId])
+    ).not.toBe(true)
+    expect(store.getState().groupsByWorktree[WT]?.[0]?.tabOrder).toEqual([termTabId, editorTabId])
+    expect(isDrawnTabHeld(WT, editorTabId)).toBe(false)
     expect(layoutApplyTestTransport.pendingCount).toBe(1)
     expect(layoutApplyTestTransport.sentOfType('setTabProps')).toMatchObject([
       { type: 'setTabProps', tabId: editorTabId, isPinned: true }
@@ -201,11 +220,22 @@ it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       (store.getState().unifiedTabsByWorktree[WT] ?? []).find((t) => t.id === editorTabId)?.isPinned
     ).not.toBe(true)
     expect(store.getState().groupsByWorktree[WT]?.[0]?.tabOrder).toEqual([termTabId, editorTabId])
+
+    store.getState().pinTab(editorTabId, { recordInteraction: false })
+    expect(isDrawnTabHeld(WT, editorTabId)).toBe(false)
+    layoutApplyTestTransport.answerWith('apply')
+    layoutApplyTestTransport.answerPending()
+    await main!.settle()
+
+    expect(
+      (store.getState().unifiedTabsByWorktree[WT] ?? []).find((t) => t.id === editorTabId)?.isPinned
+    ).toBe(true)
+    expect(store.getState().groupsByWorktree[WT]?.[0]?.tabOrder).toEqual([editorTabId, termTabId])
   }
 )
 
 it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
-  'pin draw-ahead on a server-routed preview tab keeps isPreview until the server frame',
+  'server-routed preview pin waits for the server frame without local draw or hold',
   async () => {
     store.setState(store.getInitialState(), true)
     const tabId = 'remote-preview-tab'
@@ -246,6 +276,7 @@ it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       }
     })
 
+    const redraw = vi.fn()
     serverRpc.holdNext = true
     unregisterServerRoute = provideServerLayoutApplyRoutes(ENV_ID, (worktreeId) =>
       worktreeId === REMOTE_WT
@@ -253,7 +284,7 @@ it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
             environmentId: ENV_ID,
             serverTabId: (desktopTabId) => desktopTabId,
             desktopTabId: (serverTabId) => serverTabId,
-            redraw: () => {}
+            redraw
           }
         : null
     )
@@ -263,8 +294,9 @@ it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
     const drawn = (store.getState().unifiedTabsByWorktree[REMOTE_WT] ?? []).find(
       (t) => t.id === tabId
     )
-    expect(drawn?.isPinned).toBe(true)
+    expect(drawn?.isPinned).not.toBe(true)
     expect(drawn?.isPreview).toBe(true)
+    expect(isDrawnTabHeld(REMOTE_WT, tabId)).toBe(false)
     expect(serverRpc.calls).toMatchObject([
       {
         target: { kind: 'environment', environmentId: ENV_ID },
@@ -272,5 +304,18 @@ it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
         params: { command: { type: 'setTabProps', tabId, isPinned: true } }
       }
     ])
+
+    serverRpc.pending.shift()!({ ok: false, code: 'tab_not_found' })
+    await Promise.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    const afterRefusal = (store.getState().unifiedTabsByWorktree[REMOTE_WT] ?? []).find(
+      (t) => t.id === tabId
+    )
+    expect(afterRefusal?.isPinned).not.toBe(true)
+    expect(afterRefusal?.isPreview).toBe(true)
+    expect(redraw).toHaveBeenCalledTimes(1)
   }
 )
