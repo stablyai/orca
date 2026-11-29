@@ -29,6 +29,7 @@ import type {
   AgentLaunchPaneVerdict
 } from '../../shared/agent-launch/contracts/agent-launch-pane-verdict'
 import { registerWorktreeChangeInvalidator } from '../ipc/worktrees/listing/worktree-change-invalidators'
+import { onWorktreeCatalogHeadsPatched } from '../workspaces/catalog/repo-worktree-catalog-owner'
 import type { AgentSessionRecordStore } from './agent-session/records/agent-session-record-store'
 import { peekOpenedAgentSessionRecordStore } from './agent-session/records/agent-session-record-store-slot'
 import { createAgentLaunchRecordWarmupGate } from './construction/agent-launch-record-warmup-gate'
@@ -61,10 +62,8 @@ import {
   startRestoredWorkerMailLazy
 } from './orchestration/restored-worker-mail-startup'
 import type { scrubBotToolSecrets } from './rpc/methods/bots-tools'
-import {
-  PeerMailRelay,
-  type PeerServerAnswerStatus
-} from './orchestration/federation/peer-mail/peer-mail-relay'
+import type { PeerServerAnswerStatus } from './orchestration/federation/peer-mail/peer-mail-relay'
+import { LazyPeerMailRelay } from './orchestration/federation/peer-mail/lazy-peer-mail-relay'
 import { structuredAgentSessionHostTabId } from '../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import { runtimeBotChatTreeIndex } from '../bots/bot-chat-tree-host'
 
@@ -104,7 +103,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
   }
 
   // Lazy: the database can open, and arm relays, while the runtime is still constructing.
-  declare private peerMailRelay: PeerMailRelay | undefined
+  declare private peerMailRelay: LazyPeerMailRelay | undefined
 
   override ensureOrchestrationFederationRelay(runId?: string, opt?: { keepAwake?: boolean }): void {
     super.ensureOrchestrationFederationRelay(runId, opt)
@@ -112,7 +111,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
   }
 
   ensureOrchestrationPeerMailRelay(environmentId?: string): void {
-    this.peerMailRelay ??= new PeerMailRelay(this, () => this.orchestrationEnvironmentTransport)
+    this.peerMailRelay ??= new LazyPeerMailRelay(this, () => this.orchestrationEnvironmentTransport)
     this.peerMailRelay.ensure(environmentId)
   }
 
@@ -199,6 +198,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
     // Headless hosts must register both invalidators themselves; they never load desktop IPC.
     registerDetectedWorktreeScanInvalidation()
     registerWorktreeChangeInvalidator((repoId) => this.invalidateWorktreeCatalog(repoId))
+    onWorktreeCatalogHeadsPatched(() => this.invalidateResolvedWorktreeCache())
     registerWorktreeCatalogRoutes(this.store)
     publishWorkspaceViewChanges(this.store, (event) => this.emitClientEvent(event))
     publishBotSidebarViewChanges(this.store, () => this.notifyBotsChanged({ kinds: ['bot'] }))

@@ -1,16 +1,14 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { BookOpen, CalendarClock, Files, Layers, List, Smartphone } from 'lucide-react'
+import { Blocks, BookOpen, CalendarClock, Files, Layers, List, Smartphone } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { useHelpMenuController } from '@/components/sidebar/chrome/help-menu-controller'
 import { useSetupGuideProgressSnapshot } from '@/components/setup-guide/setup-guide-progress-snapshot'
 import { nextAppRailFocusIndex } from './app-rail-roving-focus'
 import { WORKSPACE_LIST_REGION_ID } from './app-rail-layout'
-import {
-  activateWorkspacesRailItem,
-  isWorkspacesRailItemActive,
-  navigateFromRail
-} from './app-rail-navigation'
+import { activateListRailItem, navigateFromRail } from './app-rail-navigation'
+import { decodeRailListState, selectRailListState } from './app-rail-list-state'
+import { ActivityRailButton } from './ActivityRailButton'
 import {
   APP_RAIL_ICON_SIZE,
   APP_RAIL_ICON_STROKE_WIDTH,
@@ -36,6 +34,7 @@ import {
   type AppRailDestinationId
 } from './app-rail-destinations'
 import { getTitlebarSidebarToggle } from '@/app-shell/chrome/titlebar-sidebar-toggle-ref'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 /** Icon-only app navigation below the left titlebar; one tab stop, arrow keys move within it. */
 export function AppRail({
@@ -46,11 +45,11 @@ export function AppRail({
   style?: React.CSSProperties
 }): React.JSX.Element {
   const t = useTranslate()
-  const workspacesActive = useAppStore(isWorkspacesRailItemActive)
+  const { workspacesActive, activityActive, listShowsWorkspaces, activityInbox } =
+    decodeRailListState(useAppStore(selectRailListState))
   const settingsActive = useAppStore((s) => s.activeView === 'settings')
   const shownDestinationsKey = useAppStore(selectShownRailDestinationsKey)
   const currentDestination = useAppStore(selectCurrentRailDestination)
-  const listShowsWorkspaces = useAppStore((s) => (s.sidebarBody ?? 'workspaces') === 'workspaces')
   const listRegionPresent = useWorkspaceListRegionPresent()
   const setupProgress = useSetupGuideProgressSnapshot()
   // The account menu's Milestones row and ring read the app-wide setup reading; the rail runs no setup checks itself.
@@ -96,13 +95,18 @@ export function AppRail({
   )
   // Hidden destinations are left out before partitioning; hidden is never folded.
   const shownDestinations = shownRailDestinationsFromKey(shownDestinationsKey)
-  const partition = partitionAppRail(shownDestinations.length, capacity)
+  // Activity (when Activity Center is on) is fixed under Workspaces and never folds, so it takes one slot before partitioning.
+  const partition = partitionAppRail(
+    shownDestinations.length,
+    activityInbox ? Math.max(0, capacity - 1) : capacity
+  )
   const railDestinations = shownDestinations.slice(0, partition.shownDestinations)
   const foldedDestinations = shownDestinations.slice(partition.shownDestinations)
   const destinationActive = (id: AppRailDestinationId): boolean => id === currentDestination
 
   const renderedItems: AppRailItemId[] = [
     'workspaces',
+    ...(activityInbox ? (['activity'] as const) : []),
     ...railDestinations,
     partition.more ? 'more' : 'customize',
     'account'
@@ -111,13 +115,15 @@ export function AppRail({
     currentDestination && shownDestinations.includes(currentDestination) ? currentDestination : null
   const activeItem: AppRailItemId | null = workspacesActive
     ? 'workspaces'
-    : shownCurrentDestination
-      ? railDestinations.includes(shownCurrentDestination)
-        ? shownCurrentDestination
-        : 'more'
-      : settingsActive
-        ? 'account'
-        : null
+    : activityActive
+      ? 'activity'
+      : shownCurrentDestination
+        ? railDestinations.includes(shownCurrentDestination)
+          ? shownCurrentDestination
+          : 'more'
+        : settingsActive
+          ? 'account'
+          : null
   const [lastFocusedItem, setLastFocusedItem] = useState<AppRailItemId | null>(null)
   const tabStopItem =
     lastFocusedItem && renderedItems.includes(lastFocusedItem)
@@ -197,6 +203,8 @@ export function AppRail({
         return t('auto.components.sidebar.SidebarNav.artifacts', 'Artifacts')
       case 'skills':
         return t('auto.components.sidebar.SidebarNav.skills', 'Skills')
+      case 'plugins':
+        return t('auto.components.settings.PluginsSettingsSection.title', 'Plugins')
       case 'mobile':
         return t('auto.components.sidebar.SidebarNav.1b5c41caee', 'Orca Mobile')
     }
@@ -217,13 +225,17 @@ export function AppRail({
         return <Files {...props} />
       case 'skills':
         return <BookOpen {...props} />
+      case 'plugins':
+        return <Blocks {...props} />
       case 'mobile':
         return <Smartphone {...props} />
     }
   }
   const shownDestinationSet = new Set<AppRailDestinationId>(shownDestinations)
   // Every page but Workspaces, in rail order, shown or not.
-  const customizeRows: AppRailCustomizeRow[] = APP_RAIL_DESTINATION_IDS.map((id) => ({
+  const customizeRows: AppRailCustomizeRow[] = APP_RAIL_DESTINATION_IDS.filter(
+    (id) => id !== 'plugins' || !isWebClientLocation()
+  ).map((id) => ({
     id,
     label: destinationLabel(id),
     icon: destinationIcon(id, 14, undefined, 'size-3.5'),
@@ -270,6 +282,7 @@ export function AppRail({
   return (
     <nav
       aria-label={navigationLabel}
+      data-app-rail-nav=""
       className="flex min-h-0 w-10 flex-1 shrink-0 flex-col border-r border-worktree-sidebar-border bg-worktree-sidebar"
       style={style}
     >
@@ -302,9 +315,22 @@ export function AppRail({
                 listShowsWorkspaces && listRegionPresent ? WORKSPACE_LIST_REGION_ID : undefined
               }
               tabStop={tabStopItem === 'workspaces'}
-              onClick={() => navigateFromRail(() => activateWorkspacesRailItem(useAppStore))}
+              onClick={() =>
+                navigateFromRail(() => activateListRailItem(useAppStore, 'workspaces'))
+              }
             />
           </RailItem>
+          {activityInbox ? (
+            <ActivityRailButton
+              active={activityActive}
+              expanded={listShowsWorkspaces ? undefined : listVisible}
+              controls={
+                !listShowsWorkspaces && listRegionPresent ? WORKSPACE_LIST_REGION_ID : undefined
+              }
+              tabStop={tabStopItem === 'activity'}
+              onClick={() => navigateFromRail(() => activateListRailItem(useAppStore, 'activity'))}
+            />
+          ) : null}
           {railDestinations.map((id) => (
             <RailItem key={id} tooltip={destinationLabel(id)}>
               <AppRailButton

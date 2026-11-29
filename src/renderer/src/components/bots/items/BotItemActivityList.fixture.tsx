@@ -52,7 +52,7 @@ const events: BotItemEvent[] = [
   }
 ]
 
-// The Activity as it reads on an item: event lines between message cards, one cut at Show more.
+// The Activity as it reads on an item: event lines between message cards, each shown whole.
 function Activity(): React.JSX.Element {
   return (
     <div className="bg-sidebar px-3.5 py-3">
