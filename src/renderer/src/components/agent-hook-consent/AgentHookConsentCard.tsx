@@ -13,6 +13,7 @@ import { cn } from '@/lib/class-names'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import type { AgentHookTarget } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { formatAgentProductName } from '../../../../shared/agent-status/presentation/agent-type-label'
+import { isAgentHookInstallFailure } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { AgentHookConsentSlide, agentHookConsentSlides } from './AgentHookConsentSlides'
 import {
   AgentHookConsentResult,
@@ -162,7 +163,7 @@ function AgentHookConsentOfferCard({
     try {
       const statuses = await window.api.agentHookConsent.decide({ agents, decision: 'granted' })
       notifyAgentHookStatusesChanged()
-      const failed = statuses.find((status) => status.state === 'error')
+      const failed = statuses.find(isAgentHookInstallFailure)
       // Skipped means approved but nothing written yet (CLI not found on this side, e.g. only in WSL).
       const waiting = statuses.some(
         (status) => status.agent === offer.agent && status.state === 'skipped'

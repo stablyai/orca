@@ -31575,7 +31575,8 @@
       "checking": "Checking…",
       "unreadable": "Couldn’t read its settings",
       "retry": "Retry",
-      "approved": "Approved, not added yet"
+      "approved": "Approved, not added yet",
+      "inWsl": "Approved, added inside WSL"
     },
     "declineFailed": "Couldn’t save your choice",
     "removeFailed": "Couldn’t remove hooks for {{agent}}",

@@ -1,4 +1,8 @@
-import { AGENT_HOOK_TARGETS, type AgentHookTarget } from './agent-hook-types'
+import {
+  AGENT_HOOK_TARGETS,
+  type AgentHookInstallStatus,
+  type AgentHookTarget
+} from './agent-hook-types'
 
 export type AgentHookConsentDecision = 'granted' | 'declined'
 
@@ -80,4 +84,9 @@ export function parseAgentHookConsent(value: unknown): AgentHookConsent {
 export function withUnaskedAgentsGranted(current: AgentHookConsent | undefined): AgentHookConsent {
   const unasked = AGENT_HOOK_TARGETS.filter((agent) => current?.[agent] === undefined)
   return withAgentHookConsent(current, unasked, 'granted')
+}
+
+/** An install that wrote nothing: an error, or a refusal (e.g. a file Orca no longer owns). */
+export function isAgentHookInstallFailure(status: AgentHookInstallStatus): boolean {
+  return status.state === 'error' || (status.state === 'partial' && !status.managedHooksPresent)
 }

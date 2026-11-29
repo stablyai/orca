@@ -8,6 +8,7 @@ import {
   readAgentHookConsent,
   withAgentHookConsent,
   withoutAgentHookConsent,
+  isAgentHookInstallFailure,
   type AgentHookConsent,
   type AgentHookConsentDecision
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
@@ -96,7 +97,9 @@ export function createAgentHookConsentService(
     })
     const consent = store.getSettings().agentHookConsent
     const failed = statuses
-      .filter((status) => status.state === 'error' && consent?.[status.agent] === 'granted')
+      .filter(
+        (status) => isAgentHookInstallFailure(status) && consent?.[status.agent] === 'granted'
+      )
       .map((status) => status.agent)
     if (failed.length > 0) {
       writeConsent(withoutAgentHookConsent(consent, failed))

@@ -14,6 +14,7 @@ import type {
   AgentHookTarget
 } from '../../../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
+  isAgentHookInstallFailure,
   isAgentHookTarget,
   readAgentHookConsent
 } from '../../../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
@@ -82,9 +83,10 @@ export function AgentHookConsentRows(): React.JSX.Element | null {
         // Disk is the truth: a failed removal still shows Installed with Remove.
         const present = status?.managedHooksPresent === true
         const approved = !present && readAgentHookConsent(settings, agent) === 'granted'
-        // Codex, and an agent only inside WSL (disk here can't see those hooks), get them on next start.
-        const pending =
-          approved && (agent === 'codex' || (onHost !== null && !onHost.includes(agent)))
+        // Only inside WSL: the relay adds its hooks there, which this computer's files can't show.
+        const inWsl = onHost !== null && !onHost.includes(agent)
+        // Codex writes its hooks on its own next start rather than at Install.
+        const pending = approved && agent === 'codex' && !inWsl
         // Approved counts as on: Remove declines it, which also stops the WSL relay adding hooks there.
         const installed = present || approved
         // An unreadable config is unknown, not absent: offer a re-read instead of Install.
@@ -95,7 +97,7 @@ export function AgentHookConsentRows(): React.JSX.Element | null {
             <span className="w-32 shrink-0 truncate">{formatAgentProductName(agent)}</span>
             <span
               className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
-              title={(unreadable ? status?.detail : status?.configPath) || undefined}
+              title={(unreadable ? status?.detail : inWsl ? '' : status?.configPath) || undefined}
             >
               {!status
                 ? t('agentHookConsent.settings.checking', 'Checking…')
@@ -103,11 +105,13 @@ export function AgentHookConsentRows(): React.JSX.Element | null {
                   ? t('agentHookConsent.settings.unreadable', 'Couldn’t read its settings')
                   : present
                     ? t('agentHookConsent.settings.installed', 'Installed')
-                    : pending
-                      ? t('agentHookConsent.settings.pending', 'Added when it next starts')
-                      : approved
-                        ? t('agentHookConsent.settings.approved', 'Approved, not added yet')
-                        : t('agentHookConsent.settings.notInstalled', 'Not installed')}
+                    : approved && inWsl
+                      ? t('agentHookConsent.settings.inWsl', 'Approved, added inside WSL')
+                      : pending
+                        ? t('agentHookConsent.settings.pending', 'Added when it next starts')
+                        : approved
+                          ? t('agentHookConsent.settings.approved', 'Approved, not added yet')
+                          : t('agentHookConsent.settings.notInstalled', 'Not installed')}
             </span>
             <Button
               type="button"
@@ -143,7 +147,9 @@ async function decideAgentHooks(
 ): Promise<string | null> {
   try {
     const results = await window.api.agentHookConsent.decide({ agents: [agent], decision })
-    const failed = results.find((status) => status.state === 'error')
+    const failed = results.find((status) =>
+      decision === 'granted' ? isAgentHookInstallFailure(status) : status.state === 'error'
+    )
     return failed ? (failed.detail ?? '') : null
   } catch (error) {
     return error instanceof Error ? error.message : String(error)
