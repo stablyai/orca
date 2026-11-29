@@ -4,6 +4,7 @@
 import { cleanup, render } from '@testing-library/react'
 import { createRef } from 'react'
 import { afterEach, expect, it } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import { readNativeChatContextMenuTarget } from '../../pane/actions/native-chat-context-menu-target'
@@ -16,7 +17,8 @@ const message = (id: string): NativeChatMessage => ({
   id,
   role: 'user',
   blocks: [{ type: 'text', text: 'Why that order?' }],
-  timestamp: 1
+  timestamp: 1,
+  source: 'transcript'
 })
 
 function row(id: string, deliveryNotice?: NativeChatDeliveryNotice) {
@@ -49,7 +51,7 @@ function offers(container: HTMLElement) {
 }
 
 it('a pending terminal row offers no Reply anywhere, and both offer it once it settles as delivered', () => {
-  const view = render(row('pending:1', { sending: true }))
+  const view = render(row('pending:1', { sending: true }), { wrapper: TooltipProvider })
   expect(offers(view.container)).toEqual({ hover: false, menu: false })
   // Settled: the transcript's own message, with its own id.
   view.rerender(row('m-1'))
@@ -65,11 +67,13 @@ it('a pending terminal row offers no Reply anywhere, and both offer it once it s
 })
 
 it('a row shown as not sent offers no Reply anywhere', () => {
-  const view = render(row('pending:2', { text: 'Message not sent', onEdit: () => {} }))
+  const view = render(row('pending:2', { text: 'Message not sent', onEdit: () => {} }), {
+    wrapper: TooltipProvider
+  })
   expect(offers(view.container)).toEqual({ hover: false, menu: false })
 })
 
 it('a delivered row offers Reply from both', () => {
-  const view = render(row('m-3'))
+  const view = render(row('m-3'), { wrapper: TooltipProvider })
   expect(offers(view.container)).toEqual({ hover: true, menu: true })
 })

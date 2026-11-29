@@ -5,6 +5,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useReducer, useRef } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { MAX_PROMPT_BYTES } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { dispatchStructuredAgentSessionComposerCommand } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
 import { withNativeChatReplyContext } from '../../composer/reply/native-chat-reply-quote'
@@ -100,7 +101,7 @@ function openEdit(words: string) {
     lease: { end: () => {} }
   } as unknown as NativeChatQueuedEditSession
   const save = vi.fn()
-  render(<EditedCard edit={edit} save={save} />)
+  render(<EditedCard edit={edit} save={save} />, { wrapper: TooltipProvider })
   return { save }
 }
 
