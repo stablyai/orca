@@ -51,7 +51,19 @@ export async function installMainStartedPaneSpawnOracle(app: ElectronApplication
         reply &&
         typeof reply === 'object' &&
         'ok' in reply &&
-        reply.ok === true
+        reply.ok === true &&
+        // A refused create (tab_exists, tab_not_found) started nothing; a reattach joined another's start.
+        !(
+          'result' in reply &&
+          reply.result &&
+          typeof reply.result === 'object' &&
+          ('refused' in reply.result ||
+            ('terminal' in reply.result &&
+              reply.result.terminal &&
+              typeof reply.result.terminal === 'object' &&
+              'isReattach' in reply.result.terminal &&
+              reply.result.terminal.isReattach === true))
+        )
       ) {
         started.add(pane)
       }
