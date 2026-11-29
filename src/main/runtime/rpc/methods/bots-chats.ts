@@ -199,10 +199,11 @@ export async function callerBotChat(
   return live ? { id, sessionId: live.sessionId } : null
 }
 
-/** Whether the named chat is confirmed closed: its own record reads, and the chat its lineage runs
- *  now had its tab closed. Anything less is unknown, never closed: no host or records store yet, a
- *  read that fails, a record flagged unreadable or not loaded, a /clear successor not loaded, or a
- *  chat that takes no mail for another reason (another host, a background run). */
+/** Whether the named chat is confirmed closed: every record of its /clear lineage reads back on its
+ *  own, and the chat it runs now had its tab closed. Anything less is unknown, never closed: no host
+ *  or records store yet, a read that fails, a record not loaded, or one flagged unreadable at the
+ *  root, between or at the tip (its salvaged view proves nothing), a store that can't say which are
+ *  unreadable, or a chat that takes no mail for another reason (another host, a background run). */
 export async function botChatKnownClosedToMail(
   runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost' | 'getOrchestrationDb'>,
   id: string
@@ -210,14 +211,27 @@ export async function botChatKnownClosedToMail(
   await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
   try {
     const store = readAgentSessionRecordStore()
-    const record =
-      store && isOrcaSessionId(id) && store.isSessionUnreadable?.(id) !== true
-        ? store.getRecord(id)
-        : null
-    if (!store || !record) {
+    if (!store || !isOrcaSessionId(id)) {
       return false
     }
-    const reach = structuredSessionMailReach(store, record, runtime.getOrchestrationDb())
+    let root: AgentSessionConversationView | null = null
+    const seen = new Set<string>()
+    for (let hop: string | null = id; hop !== null;) {
+      if (seen.has(hop) || store.isSessionUnreadable?.(hop) !== false) {
+        return false
+      }
+      seen.add(hop)
+      const record = store.getRecord(hop)
+      if (!record) {
+        return false
+      }
+      root ??= record
+      hop = clearedInto(record)
+    }
+    if (!root) {
+      return false
+    }
+    const reach = structuredSessionMailReach(store, root, runtime.getOrchestrationDb())
     return reach.kind === 'ended' && reach.reason === 'closed'
   } catch {
     return false
