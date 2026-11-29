@@ -547,9 +547,9 @@
 4 src/main/hang-watchdog/renderer-hang-records.ts
 4 src/main/hermes/hermes-acp-launch-spec.ts
 4 src/main/hermes/hermes-default-home.ts
-10 src/main/hermes/hermes-home-filesystem.ts
+11 src/main/hermes/hermes-home-filesystem.ts # install-time active-profile lookup (startup/toggle only)
 2 src/main/hermes/hermes-transcript-import.ts
-27 src/main/hermes/hook-service.ts
+28 src/main/hermes/hook-service.ts # install-time active-profile lookup (startup/toggle only)
 2 src/main/host/deferred-secret-protection-report.ts
 1 src/main/host/electron-speech-services.ts
 1 src/main/host/secret-protection-report.ts

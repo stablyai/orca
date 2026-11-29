@@ -784,6 +784,7 @@
     "chat": {
       "permissionsAgentsLink": "Einstellungen → Agenten",
       "permissionsTitle": "Berechtigungen für neue Chats",
+      "permissionsAgentList": "Berechtigungen für neue Chats, nach Agent",
       "permissionsDescription": "Nur für neue Chats. Agentenspezifische Standardwerte befinden sich unter Einstellungen → Agenten.",
       "description": "Aussehen und Verhalten von Chats auswählen.",
       "names": {
@@ -6421,9 +6422,7 @@
                   "sessionsGroupedByWorkspace": "Terminal-Sitzungen sind nach Arbeitsbereich gruppiert.",
                   "noTerminalSessions": "Noch keine Terminal-Sitzungen.",
                   "ariaLabel": "Ressourcenverwaltung, {{sessions}}",
-                  "ariaLabelWithSpaceScan": "Ressourcenverwaltung, {{sessions}}, {{spaceScan}}",
-                  "appMemory": "Arbeitsspeicher der Orca-App: {{memory}}",
-                  "appMemoryAndSessions": "Arbeitsspeicher der Orca-App {{memory}} (Orcas eigene Prozesse, keine Terminals oder Agenten-CLIs), {{sessions}}"
+                  "ariaLabelWithSpaceScan": "Ressourcenverwaltung, {{sessions}}, {{spaceScan}}"
                 }
               }
             }
@@ -11381,7 +11380,7 @@
             "4355f18ac6": "Arbeitsspeicher",
             "9c4d5f0894": "Verwaltung",
             "c690a15849": "Ressource",
-            "81ef5abc2f": "CPU- und Arbeitsspeichernutzung, Terminal-Sitzungen und Speicherplatzbelegung der Arbeitsbereiche in der Statusleiste anzeigen.",
+            "81ef5abc2f": "Öffne die Ressourcenverwaltung über die Statusleiste, um CPU- und Arbeitsspeichernutzung, Terminalsitzungen und die Speicherplatzbelegung der Arbeitsbereiche zu sehen.",
             "fe192b060e": "Host",
             "f4997e0f8a": "Verbindung",
             "a278406ed5": "entfernt",
@@ -11495,11 +11494,7 @@
             "c29089716e": "Kimi-Nutzung",
             "96e32c1118": "MiniMax-Nutzung",
             "e8d2710689": "Muse-Nutzung",
-            "aff6e6afdf": "IDE-Schriftart",
-            "statusBarMemory": {
-              "title": "Arbeitsspeicher in der Statusleiste anzeigen",
-              "description": "Den Arbeitsspeicher der Orca-App neben dem Symbol der Ressourcenverwaltung anzeigen. Wird alle 30 Sekunden aktualisiert, solange das Fenster im Fokus ist."
-            }
+            "aff6e6afdf": "IDE-Schriftart"
           }
         },
         "auto": {
@@ -13940,8 +13935,6 @@
           "rcDescription": "Release-Kandidaten vor der Veröffentlichung einer stabilen Version.",
           "hourlyLabel": "Stündlich",
           "hourlyDescription": "Wird stündlich aus main gebaut.",
-          "dailyLabel": "Täglich",
-          "dailyDescription": "Wird einmal täglich aus main gebaut.",
           "adhocLabel": "Ad hoc",
           "adhocDescription": "Einmalige Versionen aus einem Branch, um Änderungen vor dem Merge auszuprobieren.",
           "devChannelPlatforms": "macOS und Windows",
@@ -29025,7 +29018,9 @@
     "usageLimit": {
       "continuesAt": "Fortsetzung um {{time}}",
       "continuesShort": "Fortsetzung {{time}}",
-      "rowLine": "Nutzungslimit · {{time}}",
+      "reachedTitle": "Nutzungslimit erreicht",
+      "resumesDetail": "Wird fortgesetzt: {{time}}",
+      "resetsDetail": "Wird zurückgesetzt: {{time}}",
       "continuesTip": "Automatische Fortsetzung um {{time}}",
       "hitLimit": "Limit erreicht · Reset {{time}}",
       "hitShort": "Limit erreicht",

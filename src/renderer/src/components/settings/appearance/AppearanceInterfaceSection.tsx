@@ -21,7 +21,7 @@ import {
   getTitlebarEntries,
   getTypographyEntries
 } from './appearance-search'
-import { getZoomEntries } from './appearance-zoom-search'
+import { getSidebarZoomEntries, getUiZoomEntries } from './appearance-zoom-search'
 import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
 import { SHOW_UI_LANGUAGE_SETTING } from '@/i18n/supported-languages'
 import { useTranslate } from '@/i18n/use-translate'
@@ -102,7 +102,8 @@ export function AppearanceInterfaceSection({
   const themeLabel = t('auto.components.settings.AppearancePane.932ff1fbff', 'Theme')
   const titlebarEntry = getTitlebarEntries()[0]
   const typographyEntry = getTypographyEntries()[0]
-  const [zoomEntry, sidebarZoomEntry] = getZoomEntries()
+  const zoomEntry = getUiZoomEntries()[0]
+  const sidebarZoomEntry = getSidebarZoomEntries()[0]
   const reduceVisualEffectsEntry = getReduceVisualEffectsEntries()[0]
   const advancedEntries = [
     ...getTitlebarEntries(),
@@ -248,28 +249,31 @@ export function AppearanceInterfaceSection({
         />
       ) : null}
 
-      <SearchableSetting
-        title={t('auto.components.settings.AppearancePane.173edfb768', 'UI zoom')}
-        description={zoomEntry?.description}
-        keywords={zoomEntry?.keywords ?? ['zoom', 'scale', 'shortcut']}
-        forceVisible={forceVisiblePrimary}
-      >
-        <SettingsRow
-          label={t('auto.components.settings.AppearancePane.173edfb768', 'UI zoom')}
-          // Explain the shortcut and terminal exception; the zoom buttons already explain scaling.
-          description={
-            <>
-              <ShortcutHintList combos={zoomInKeyCombos} /> /{' '}
-              <ShortcutHintList combos={zoomOutKeyCombos} />{' '}
-              {t(
-                'auto.components.settings.AppearancePane.ef89200c1f',
-                'when not in a terminal pane.'
-              )}
-            </>
-          }
-          control={<UIZoomControl />}
-        />
-      </SearchableSetting>
+      {/* getUiZoomEntries is empty in paired browsers, where UI zoom is desktop-only. */}
+      {zoomEntry ? (
+        <SearchableSetting
+          title={t('auto.components.settings.AppearancePane.173edfb768', 'UI zoom')}
+          description={zoomEntry.description}
+          keywords={zoomEntry.keywords}
+          forceVisible={forceVisiblePrimary}
+        >
+          <SettingsRow
+            label={t('auto.components.settings.AppearancePane.173edfb768', 'UI zoom')}
+            // Explain the shortcut and terminal exception; the zoom buttons already explain scaling.
+            description={
+              <>
+                <ShortcutHintList combos={zoomInKeyCombos} /> /{' '}
+                <ShortcutHintList combos={zoomOutKeyCombos} />{' '}
+                {t(
+                  'auto.components.settings.AppearancePane.ef89200c1f',
+                  'when not in a terminal pane.'
+                )}
+              </>
+            }
+            control={<UIZoomControl />}
+          />
+        </SearchableSetting>
+      ) : null}
 
       <SearchableSetting
         title={t('settings.appearance.sidebarZoom.title', 'Sidebar zoom')}
