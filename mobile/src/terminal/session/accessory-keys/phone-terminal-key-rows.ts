@@ -95,37 +95,35 @@ function rowWidth(
   return ids.reduce((sum, id) => sum + widths[id], 0) + gap * Math.max(ids.length - 1, 0)
 }
 
-// The fewest overflowed keys, then a wide Enter, then the widest gap, that fit `room`.
+type RowFit = {
+  row: PhoneTerminalKeyRow
+  overflow: PhoneTerminalKeyId[]
+  enter: number
+  fits: boolean
+}
+
+// The fewest overflowed keys, then a wide Enter, then the widest gap, that fit `room`. Narrower
+// than any phone, the last try (most keys moved, tightest gap) stands and the row runs past its edge.
 function fitRow(
   keys: readonly PhoneTerminalKeyId[],
   overflowOrder: readonly PhoneTerminalKeyId[],
   room: number,
   widths: Record<PhoneTerminalKeyId, number>
-): { row: PhoneTerminalKeyRow; overflow: PhoneTerminalKeyId[]; enter: number; fits: boolean } {
+): RowFit {
+  let last: RowFit | null = null
   for (let dropped = 0; dropped <= overflowOrder.length; dropped++) {
-    const gone = new Set(overflowOrder.slice(0, dropped))
-    const ids = keys.filter((id) => !gone.has(id))
-    for (const enter of ids.includes('enter') ? [Math.max(widths.enter, ENTER_WIDE)] : []) {
+    const overflow = overflowOrder.slice(0, dropped)
+    const ids = keys.filter((id) => !overflow.includes(id))
+    for (const enter of [Math.max(widths.enter, ENTER_WIDE), widths.enter]) {
       for (const gap of GAPS) {
+        last = { row: { ids, gap }, overflow, enter, fits: false }
         if (rowWidth(ids, gap, { ...widths, enter }) <= room) {
-          return { row: { ids, gap }, overflow: [...gone], enter, fits: true }
+          return { ...last, fits: true }
         }
       }
     }
-    for (const gap of GAPS) {
-      if (rowWidth(ids, gap, widths) <= room) {
-        return { row: { ids, gap }, overflow: [...gone], enter: widths.enter, fits: true }
-      }
-    }
   }
-  // Narrower than any phone: keep the always-kept keys at full size and let the row overflow its edge.
-  const gone = new Set(overflowOrder)
-  return {
-    row: { ids: keys.filter((id) => !gone.has(id)), gap: GAPS[GAPS.length - 1] },
-    overflow: [...overflowOrder],
-    enter: widths.enter,
-    fits: false
-  }
+  return last!
 }
 
 export function planPhoneTerminalKeyRows({

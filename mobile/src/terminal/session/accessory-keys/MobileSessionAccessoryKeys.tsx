@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { View, Text, ScrollView, Pressable, type ScrollViewInstance } from 'react-native'
 import { ClipboardPaste, Ellipsis } from 'lucide-react-native'
-import { triggerMediumImpact } from '../../../platform/haptics/haptics'
 import { TERMINAL_ACCESSORY_KEY_DEFINITIONS } from '../../key-input/terminal-key-definitions'
 import {
   TERMINAL_ARROW_HIT_SLOP,
@@ -17,6 +16,7 @@ import type { TerminalAccessoryKey } from '../../key-input/terminal-accessory-ke
 import { resolveMobileTerminalTabSmartKeys } from '../../../session/tabs/mobile-terminal-tab-agent'
 import { MobileSessionSmartKeys } from './MobileSessionSmartKeys'
 import { MobileSessionLatchKeys } from './MobileSessionLatchKeys'
+import { MobileSessionCustomKeys } from './MobileSessionCustomKeys'
 import { useTerminalKeyRowTouch } from './use-terminal-key-row-touch'
 import { useTerminalDockKeyPresses } from './use-terminal-dock-key-presses'
 import { MobileSessionPhoneKeyRows } from './MobileSessionPhoneKeyRows'
@@ -46,11 +46,8 @@ export function MobileSessionAccessoryKeys({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const {
-    customKeys,
-    setDeleteKeyTarget,
     canPaste,
     canSend,
-    handleAccessoryKey,
     cancelAccessoryRepeat,
     handlePaste,
     dockKeys,
@@ -173,35 +170,11 @@ export function MobileSessionAccessoryKeys({
             <ClipboardPaste size={15} color={colors.textPrimary} strokeWidth={2} />
           </Pressable>
         )}
-        {customKeys
-          .filter((key) => key.visible !== false)
-          .map((key) => (
-            <Pressable
-              key={key.id}
-              style={({ pressed }) => [...keyStyle({ pressed }), styles.customKey]}
-              disabled={!canSend}
-              hitSlop={TERMINAL_KEY_HIT_SLOP}
-              onPressIn={() => touch.arm(key.id)}
-              onPress={(event) =>
-                touch.fire(key.id, event, () => void handleAccessoryKey({ bytes: key.bytes }))
-              }
-              onLongPress={() => {
-                triggerMediumImpact()
-                setDeleteKeyTarget(key)
-              }}
-              delayLongPress={400}
-              accessibilityRole="button"
-              accessibilityLabel={sendKeyLabel(key.label)}
-              accessibilityHint={t(
-                'session.terminalMoreKeys.deleteKeyHint',
-                'Long press to delete this key'
-              )}
-            >
-              <Text style={styles.keyText} numberOfLines={1}>
-                {key.label}
-              </Text>
-            </Pressable>
-          ))}
+        <MobileSessionCustomKeys
+          controller={controller}
+          touch={touch}
+          sendKeyLabel={sendKeyLabel}
+        />
       </ScrollView>
       {/* Pinned outside the scroll, so the rest of the keys are always one tap away. */}
       <Pressable

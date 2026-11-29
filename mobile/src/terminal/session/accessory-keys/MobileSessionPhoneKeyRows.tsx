@@ -8,7 +8,6 @@ import {
   type ScrollViewInstance
 } from 'react-native'
 import { ClipboardPaste, Ellipsis } from 'lucide-react-native'
-import { triggerMediumImpact } from '../../../platform/haptics/haptics'
 import { TERMINAL_ACCESSORY_KEY_DEFINITIONS } from '../../key-input/terminal-key-definitions'
 import type { TerminalAccessoryKey } from '../../key-input/terminal-accessory-keys'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
@@ -19,9 +18,10 @@ import type {
   AgentSmartKey,
   AgentSmartKeySet
 } from '../../../../../src/shared/terminal/input/agent-smart-keys'
-import { TERMINAL_KEY_HIT_SLOP, terminalDockStylesSheet } from './terminal-dock-styles'
+import { terminalDockStylesSheet } from './terminal-dock-styles'
 import { MobileSessionSmartKeys } from './MobileSessionSmartKeys'
 import { MobileSessionLatchKeys } from './MobileSessionLatchKeys'
+import { MobileSessionCustomKeys } from './MobileSessionCustomKeys'
 import type { useTerminalKeyRowTouch } from './use-terminal-key-row-touch'
 import type { useTerminalDockKeyPresses } from './use-terminal-dock-key-presses'
 import {
@@ -58,21 +58,11 @@ export function MobileSessionPhoneKeyRows({
   const styles = useThemedStyles(terminalDockStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const {
-    customKeys,
-    setDeleteKeyTarget,
-    canPaste,
-    canSend,
-    handleAccessoryKey,
-    handlePaste,
-    cancelAccessoryRepeat,
-    dockKeys
-  } = controller
+  const { customKeys, canPaste, canSend, handlePaste, cancelAccessoryRepeat, dockKeys } = controller
   // Turning the phone can move a held ⌫ or arrow to another row; an unmounting key never fires onPressOut.
   const layout = plan.rows.map((row) => row.ids.join(' ')).join('|')
   useEffect(() => cancelAccessoryRepeat, [layout, cancelAccessoryRepeat])
   const { sendKeyLabel, sendSmartKey, builtInPressProps } = presses
-  const shownCustomKeys = customKeys.filter((key) => key.visible !== false)
   const sized = (id: PhoneTerminalKeyId) => ({ minWidth: plan.minWidths[id] })
   const keyStyle =
     (id: PhoneTerminalKeyId, off = !canSend) =>
@@ -157,7 +147,7 @@ export function MobileSessionPhoneKeyRows({
   return (
     <View ref={containerRef} style={styles.phoneKeys} {...touch.rowTouchHandlers}>
       {/* Agent keys and the user's own keep their scrolling strip, so the rows below never move. */}
-      {smartKeys || shownCustomKeys.length > 0 ? (
+      {smartKeys || customKeys.some((key) => key.visible !== false) ? (
         <ScrollView
           ref={scrollRef}
           style={styles.phoneKeyStrip}
@@ -179,38 +169,11 @@ export function MobileSessionPhoneKeyRows({
               }
             />
           ) : null}
-          {shownCustomKeys.map((key) => (
-            <Pressable
-              key={key.id}
-              style={({ pressed }) => [
-                styles.key,
-                styles.customKey,
-                pressed && styles.keyPressed,
-                !canSend && styles.disabled
-              ]}
-              disabled={!canSend}
-              hitSlop={TERMINAL_KEY_HIT_SLOP}
-              onPressIn={() => touch.arm(key.id)}
-              onPress={(event) =>
-                touch.fire(key.id, event, () => void handleAccessoryKey({ bytes: key.bytes }))
-              }
-              onLongPress={() => {
-                triggerMediumImpact()
-                setDeleteKeyTarget(key)
-              }}
-              delayLongPress={400}
-              accessibilityRole="button"
-              accessibilityLabel={sendKeyLabel(key.label)}
-              accessibilityHint={t(
-                'session.terminalMoreKeys.deleteKeyHint',
-                'Long press to delete this key'
-              )}
-            >
-              <Text style={styles.keyText} numberOfLines={1}>
-                {key.label}
-              </Text>
-            </Pressable>
-          ))}
+          <MobileSessionCustomKeys
+            controller={controller}
+            touch={touch}
+            sendKeyLabel={sendKeyLabel}
+          />
         </ScrollView>
       ) : null}
       {plan.rows.map((row) => (
