@@ -150,29 +150,33 @@ export function useMobileUpdateLink(): { label: string; url: string } {
 export function ProtocolBlockScreen({ verdict }: Props) {
   const remedy = blockRemedy(verdict)
   return remedy === 'update-desktop' ? (
-    <DesktopUpdateWall />
+    <DesktopUpdateWall reachable={verdict.reason !== 'desktop-too-old'} />
   ) : (
     <PhoneSideWall verdict={verdict} remedy={remedy} />
   )
 }
 
-// The computer is behind: the shared update notice, with Back, since its Edit computer is behind this wall too.
-function DesktopUpdateWall() {
+// The computer is behind: the shared update notice, naming the computer even in a server workspace.
+// `reachable`: only the page's build is behind (Edit computer still opens), so Update shows with Back
+// beside it; a refused connection puts Edit computer behind this wall too, so Back stands in for it.
+function DesktopUpdateWall({ reachable }: { reachable: boolean }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const router = useRouteHandoff()
+  const back = {
+    label: t('components.protocolBlockScreen.backToHosts', 'Back to hosts'),
+    onPress: () => leaveHostRoute(router)
+  }
   return (
     <View style={styles.notice}>
       <HostUpdateNotice
         variant="screen"
+        computer
         feature={t(
           'components.protocolBlockScreen.desktopUpdateFeature',
           'This phone needs a newer Orca there. On the computer, open Orca and check for updates.'
         )}
-        unreachable={{
-          label: t('components.protocolBlockScreen.backToHosts', 'Back to hosts'),
-          onPress: () => leaveHostRoute(router)
-        }}
+        {...(reachable ? { recheck: back } : { unreachable: back })}
       />
     </View>
   )
