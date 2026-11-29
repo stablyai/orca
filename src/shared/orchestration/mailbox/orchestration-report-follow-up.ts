@@ -1,3 +1,5 @@
+import { CLI_COMMAND_NAME } from '../../app-lifecycle/identity/product-identity'
+
 /** What to do with mail `reply` would refuse: a finished worker's report, or a bot's mail sent to someone
  *  else; or, for status a bot got from another, that there is nothing to answer. The runtime decides,
  *  every renderer prints it. */
@@ -12,7 +14,10 @@ export type ReportFollowUpAction =
 
 type FollowUpCommandAction = Exclude<ReportFollowUpAction, { kind: 'information' }>
 
-export function formatReportFollowUpCommand(action: FollowUpCommandAction, cli = 'orca'): string {
+export function formatReportFollowUpCommand(
+  action: FollowUpCommandAction,
+  cli = CLI_COMMAND_NAME
+): string {
   switch (action.kind) {
     case 'send':
       return `${cli} orchestration send --to dispatch:${action.dispatchId} --subject "..." --body "..."`
@@ -34,7 +39,10 @@ function quoteArgument(name: string): string {
 }
 
 /** The action line every view prints under a finished task's report, and the refusal repeats. */
-export function formatReportFollowUpLine(action: ReportFollowUpAction, cli = 'orca'): string {
+export function formatReportFollowUpLine(
+  action: ReportFollowUpAction,
+  cli = CLI_COMMAND_NAME
+): string {
   if (action.kind === 'information') {
     return 'For your information: there is nothing to answer'
   }

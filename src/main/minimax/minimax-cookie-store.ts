@@ -6,8 +6,8 @@ import {
 } from '../credentials/credential-file-io'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { readFile, rm } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { applicationHomePath } from '../../shared/app-lifecycle/identity/application-home'
 import type { SecretAtRestProtection } from '../../shared/secure-storage/secret-at-rest-protection'
 
 const MINIMAX_COOKIE_FILE = 'minimax-session-cookie.enc'
@@ -21,7 +21,7 @@ type MiniMaxCookieEnvelope = {
 }
 
 function getOrcaDir(): string {
-  return join(homedir(), '.orca')
+  return applicationHomePath()
 }
 
 export function getMiniMaxCookiePath(): string {

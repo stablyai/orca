@@ -1,12 +1,12 @@
 # Orca Orchestration
 
-This discovery stub loads the version-matched guide from the Orca executable used for this session.
+This discovery stub loads the version-matched guide from the Kairo executable used for this session.
 
-Never substitute a non-Orca subagent tool when the user asked for Orca orchestration.
+Never substitute a non-Kairo subagent tool when the user asked for Kairo orchestration.
 
 <!-- shared: resolver -->
 
-## Load the version-matched guide before running Orca commands
+## Load the version-matched guide before running Kairo commands
 
 ```text
 ORCA skills get orchestration
@@ -23,7 +23,7 @@ recovery, or expanded DAG work, load only the reference that gate names with
 <!-- shared-omit: no-guessing -->
 
 Use the selected executable's `--help` for commands or flags the guide does not cover. A
-`runtime_unavailable` error is usually transient while Orca is busy or restarting: wait a few
+`runtime_unavailable` error is usually transient while Kairo is busy or restarting: wait a few
 seconds and retry the command. Before retrying a command that changes something, check whether
 it already took effect, and reuse any request ID the error names. `ORCA open` can bring Orca's
 window to the front over the user's work, so never run it to retry a failed command. Run it only
@@ -31,6 +31,6 @@ when the user asks, or when Orca is really not running: `ORCA status --json` rep
 `result.app.running: false` and no `result.app.restarting`, or every command, `ORCA status` included, still cannot connect
 after about 30 seconds of retries. If a command fails with `runtime_access_denied`, your
 sandbox blocked the connection: re-run it with escalated permissions, and do not run
-`ORCA open` or restart Orca. If `skills get` is unknown,
-explain that updating Orca restores the guide; use `--help` for read-only discovery and do not
+`ORCA open` or restart Kairo. If `skills get` is unknown,
+explain that updating Kairo restores the guide; use `--help` for read-only discovery and do not
 guess unsupported commands.

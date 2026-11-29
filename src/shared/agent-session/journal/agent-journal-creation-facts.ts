@@ -10,7 +10,7 @@ export type AgentJournalAgentStartItem = {
   followUp?: { of: string; reopened: boolean }
 }
 
-/** Display-only creation fact for an agent this chat's agent launched on its own (`orca agent launch`),
+/** Display-only creation fact for an agent this chat's agent launched on its own (`kairo agent launch`),
  *  not a supervised worker: `launchId` is the launch operation, `agent` the launched conversation. */
 export type AgentJournalAgentHandoffItem = {
   kind: 'agent-handoff'

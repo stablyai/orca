@@ -29,7 +29,7 @@ describe('Kimi hook install beside an inline hooks array', () => {
     homedirMock.mockReturnValue(home)
     vi.stubEnv('KIMI_CODE_HOME', '')
     // Forward slashes keep Windows temp paths free of TOML escape sequences.
-    command = `sh '${home.replaceAll('\\', '/')}/.orca/agent-hooks/kimi-hook.sh'`
+    command = `sh '${home.replaceAll('\\', '/')}/.kairo/agent-hooks/kairo-kimi-hook.sh'`
     inline = `default_model = "k"\nhooks = [{ event = "Stop", command = "${command}" }]\n`
   })
 
@@ -43,7 +43,7 @@ describe('Kimi hook install beside an inline hooks array', () => {
     expect(kimiHookService.install().state).toBe('error')
     expect((await kimiHookService.installRemote(localDiskSftp(), home)).state).toBe('error')
     expect(readFileSync(configPath, 'utf-8')).toBe(inline)
-    expect(existsSync(join(home, '.orca'))).toBe(false)
+    expect(existsSync(join(home, '.kairo'))).toBe(false)
   })
 
   it('drops the block an older install appended, locally and remotely', async () => {

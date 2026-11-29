@@ -143,7 +143,7 @@ export async function snapshot(path: string): Promise<string> {
 export async function leftoverSiblings(path: string): Promise<string[]> {
   const parent = join(path, '..')
   return (await readdir(parent).catch(() => [])).filter((name) =>
-    /\.orca-(?:stage|old)-/u.test(name)
+    /\.kairo-(?:stage|old)-/u.test(name)
   )
 }
 

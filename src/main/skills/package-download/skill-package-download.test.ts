@@ -63,7 +63,7 @@ describe('downloadSkillPackageGrant', () => {
     const downloadInput = await input()
     const abandoned = join(
       downloadInput.temporaryRoot,
-      '.orca-skill-download-process-2147483647-abandoned'
+      '.kairo-skill-download-process-2147483647-abandoned'
     )
     await mkdir(abandoned)
     await writeFile(join(abandoned, 'package.tar.gz'), 'private bytes')

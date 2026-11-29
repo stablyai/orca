@@ -146,7 +146,7 @@ export const BotSchema = lazyZodSchema(() =>
     name: BotNameSchema,
     /** v1 bots live on this computer; SSH and WSL hosts come later. */
     hostId: z.literal(LOCAL_EXECUTION_HOST_ID),
-    /** The home's name in ~/.orca/bots, reserved at create; never a path, so it cannot point outside. */
+    /** The home's name in ~/.kairo/bots, reserved at create; never a path, so it cannot point outside. */
     folder: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
     /** The bot's home folder workspace, in the hidden Bots project group. */
     folderWorkspaceId: z.string().min(1),

@@ -1,7 +1,7 @@
 import { inCredentialFileOrder, credentialFileExists } from '../credentials/credential-file-io'
 import { mkdir, readFile, unlink } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { applicationHomePath } from '../../shared/app-lifecycle/identity/application-home'
 import {
   CredentialDecryptionError,
   credentialFileHasContent,
@@ -47,7 +47,7 @@ let cachedSecret: BitbucketStoredSecret | null = null
 let credentialError: string | null = null
 
 function getOrcaDir(): string {
-  return join(homedir(), '.orca')
+  return applicationHomePath()
 }
 
 function getMetadataPath(): string {

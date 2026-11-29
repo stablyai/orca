@@ -133,7 +133,7 @@ describe('HermesHookService', () => {
 
       expect(status.state).toBe('partial')
       expect(status.managedHooksPresent).toBe(false)
-      expect(status.detail).toContain('not Orca-managed')
+      expect(status.detail).toContain('not Kairo-managed')
       expect(readFileSync(join(pluginDir, fileName), 'utf-8')).toBe(userContent)
       const sibling = fileName === '__init__.py' ? 'plugin.yaml' : '__init__.py'
       expect(existsSync(join(pluginDir, sibling))).toBe(false)
@@ -157,7 +157,7 @@ describe('HermesHookService', () => {
 
     expect(status.state).toBe('partial')
     expect(status.managedHooksPresent).toBe(false)
-    expect(status.detail).toContain('not Orca-managed')
+    expect(status.detail).toContain('not Kairo-managed')
     expect(files.get(initPath)).toBe(userInit)
     expect(files.get(configPath)).toBe(originalConfig)
   })

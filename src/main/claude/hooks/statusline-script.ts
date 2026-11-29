@@ -35,10 +35,10 @@ export function getManagedStatusLineScript(target: 'local' | 'posix' = 'local'):
       'set "ORCA_STATUSLINE_PANE_ID=%ORCA_PANE_KEY:~-36%"',
       'set "ORCA_STATUSLINE_PANE_ID=%ORCA_STATUSLINE_PANE_ID::=_%"',
       // Buffer before spawning curl; per-pane names avoid same-second %RANDOM% collisions.
-      'set "ORCA_STATUSLINE_PAYLOAD_FILE=%TEMP%\\orca-claude-statusline-%ORCA_STATUSLINE_PANE_ID%.tmp"',
+      'set "ORCA_STATUSLINE_PAYLOAD_FILE=%TEMP%\\kairo-claude-statusline-%ORCA_STATUSLINE_PANE_ID%.tmp"',
       `${WINDOWS_HOOK_STDIN_READER} >"%ORCA_STATUSLINE_PAYLOAD_FILE%" 2>nul`,
       // Builtin throttling avoids findstr and curl spawns on streaming ticks.
-      'set "ORCA_STATUSLINE_STAMP_FILE=%TEMP%\\orca-claude-statusline-last-%ORCA_STATUSLINE_PANE_ID%.tmp"',
+      'set "ORCA_STATUSLINE_STAMP_FILE=%TEMP%\\kairo-claude-statusline-last-%ORCA_STATUSLINE_PANE_ID%.tmp"',
       'set "ORCA_STATUSLINE_NOW="',
       'set "ORCA_STATUSLINE_TIME=%TIME: =0%"',
       'for /f "tokens=1-3 delims=:.," %%a in ("%ORCA_STATUSLINE_TIME%") do set /a "ORCA_STATUSLINE_NOW=(1%%a %% 100)*3600+(1%%b %% 100)*60+(1%%c %% 100)" 2>nul',
@@ -56,6 +56,7 @@ export function getManagedStatusLineScript(target: 'local' | 'posix' = 'local'):
       `if errorlevel 1 goto :${STATUSLINE_CLEANUP_LABEL}`,
       // Refresh stale endpoint coordinates after Orca restarts, falling back to PTY env.
       'if defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%ORCA_AGENT_HOOK_ENDPOINT%" 2>nul',
+      'if not "%KAIRO_AGENT_HOOK%"=="1" exit /b 0',
       `if "%ORCA_AGENT_HOOK_PORT%"=="" goto :${STATUSLINE_CLEANUP_LABEL}`,
       `if "%ORCA_AGENT_HOOK_TOKEN%"=="" goto :${STATUSLINE_CLEANUP_LABEL}`,
       // Stamp only eligible posts so skipped ticks never postpone the next post.
@@ -157,6 +158,7 @@ export function getManagedStatusLineScript(target: 'local' | 'posix' = 'local'):
     'if [ -n "$orca_statusline_now" ]; then',
     '  printf \'%s\' "$orca_statusline_now" >"$orca_statusline_stamp" 2>/dev/null || :',
     'fi',
+    '[ "${KAIRO_AGENT_HOOK:-}" = 1 ] || exit 0',
     `printf '%s' "$payload" | ${posixCurlCommand()} -sS -X POST "http://127.0.0.1:\${ORCA_AGENT_HOOK_PORT}${CLAUDE_STATUSLINE_PATHNAME}" \\`,
     '  --connect-timeout 0.5 --max-time 1.5 \\',
     '  -H "Content-Type: application/x-www-form-urlencoded" \\',

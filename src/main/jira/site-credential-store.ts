@@ -1,7 +1,7 @@
 import { inCredentialFileOrder, credentialFileExists } from '../credentials/credential-file-io'
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { applicationHomePath } from '../../shared/app-lifecycle/identity/application-home'
 import { writeEncryptedCredential } from '../credentials/integration-credential-file'
 import { readCredentialFileProtection } from '../credentials/credential-file-protection'
 import type { SecretAtRestProtection } from '../../shared/secure-storage/secret-at-rest-protection'
@@ -29,7 +29,7 @@ export async function getCredentialError(siteId: string): Promise<string | undef
 }
 
 function getOrcaDir(): string {
-  return join(homedir(), '.orca')
+  return applicationHomePath()
 }
 
 function getSiteFilePath(): string {

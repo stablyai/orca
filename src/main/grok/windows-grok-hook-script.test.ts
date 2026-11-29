@@ -64,6 +64,7 @@ describe.skipIf(process.platform !== 'win32')('buildWindowsGrokHookScript (win32
         const address = server.address()
         const env: NodeJS.ProcessEnv = {
           ...process.env,
+          KAIRO_AGENT_HOOK: '1',
           ORCA_AGENT_HOOK_PORT: String(typeof address === 'object' && address ? address.port : 0),
           ORCA_AGENT_HOOK_TOKEN: 'test-token',
           ORCA_PANE_KEY: PANE_KEY,

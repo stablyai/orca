@@ -1,3 +1,4 @@
+import { kairoAgentHookFileName } from '../../../../shared/app-lifecycle/identity/application-home'
 import { getWindowsNativeHookAgent } from './windows-native-hook-executable'
 import { isOwnedManagedHookCommand, NATIVE_EXE_SUFFIX } from './managed-hook-command-ownership'
 
@@ -11,10 +12,11 @@ const POWERSHELL_EXECUTABLE = /(?:^|\/)(?:powershell(?:\.exe)?|pwsh(?:\.exe)?)$/
 // Match only commands whose ownership by Orca is established, so user-maintained or composite
 // commands that merely reference an Orca hook are never removed.
 export function createManagedCommandMatcher(scriptFileName: string): (command: unknown) => boolean {
-  const scriptStem = scriptFileName.replace(/\.(?:cmd|ps1|sh)$/, '')
+  const managedScriptFileName = kairoAgentHookFileName(scriptFileName)
+  const scriptStem = managedScriptFileName.replace(/\.(?:cmd|ps1|sh)$/, '')
   // Sweep every platform suffix after a platform switch.
   const scriptNames = new Set([
-    scriptFileName,
+    managedScriptFileName,
     `${scriptStem}.cmd`,
     `${scriptStem}.ps1`,
     `${scriptStem}.sh`

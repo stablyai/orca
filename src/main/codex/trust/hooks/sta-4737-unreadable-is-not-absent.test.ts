@@ -218,7 +218,7 @@ describe('STA-4737 promotion must not rebuild a system config it could not read'
 })
 
 it('preserves the original hook trust provenance when its snapshot cannot be read', () => {
-  const provenancePath = join(runtimeHome(), '.orca-hook-trust-provenance.json')
+  const provenancePath = join(runtimeHome(), '.kairo-hook-trust-provenance.json')
   const recorded = JSON.stringify({
     version: 1,
     entries: { 'orca-hooks:stop:0:0': { trustedHash: 'sha256:orca', enabled: true } }

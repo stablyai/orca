@@ -31,7 +31,7 @@ tree on Android, a serve-sim node tree on iOS.
 
 Camera and sensor injection are not wrapped; Android virtual-scene is out of scope. Commands
 drive the SDK and devices on the host that runs the Orca runtime, including a headless
-`orca serve` or SSH host.
+`kairo serve` or SSH host.
 
 ## Prerequisites
 

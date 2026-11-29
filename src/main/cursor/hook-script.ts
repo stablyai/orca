@@ -80,6 +80,7 @@ export function getManagedScript(target: 'local' | 'posix' = 'local'): string {
     '  exit 0',
     'fi',
     // Form encoding handles path-bearing IDs; stdin keeps large payloads off the command line.
+    '[ "${KAIRO_AGENT_HOOK:-}" = 1 ] || exit 0',
     `printf '%s' "$payload" | ${posixCurlCommand()} -sS -X POST "http://127.0.0.1:\${ORCA_AGENT_HOOK_PORT}/hook/cursor" \\`,
     '  --connect-timeout 0.5 --max-time 1.5 \\',
     '  -H "Content-Type: application/x-www-form-urlencoded" \\',

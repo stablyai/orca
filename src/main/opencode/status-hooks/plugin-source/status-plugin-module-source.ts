@@ -36,6 +36,7 @@ export function getOpenCodeFamilyPluginSource(
   }
 ): string {
   return [
+    '// @kairo-managed-opencode-plugin',
     ...getStatusPluginEndpointSource(),
     ...getStatusPluginRuntimeStateSource(),
     ...getStatusPluginMessagePreviewSource(),

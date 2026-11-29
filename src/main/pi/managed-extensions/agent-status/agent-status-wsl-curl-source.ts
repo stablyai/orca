@@ -41,6 +41,7 @@ export function getPiAgentStatusWslCurlSourceLines(): string[] {
     '',
     '// Guest loopback may not reach Windows Orca; retry through host curl.exe.',
     'async function postViaWindowsCurl(body: string, ompRuntime: boolean): Promise<void> {',
+    '  if (!process.env.KAIRO_AGENT_HOOK) return',
     '  const curlPath = resolveWindowsCurlPath()',
     '  const windowsPort = process.env.ORCA_AGENT_HOOK_PORT',
     '  const windowsToken = process.env.ORCA_AGENT_HOOK_TOKEN',

@@ -1,4 +1,4 @@
-// `orca bot connectors`: per service, the tool a bot uses, who it acts as, whether it is signed in on
+// `kairo bot connectors`: per service, the tool a bot uses, who it acts as, whether it is signed in on
 // this computer, and whether Orca Cloud wakes it there; with the workspaces it is in, as refs.
 import { botLinearWorkspaces, botSlackApps, type Bot } from '../bot-types'
 import { CONNECTOR_OFFER_NAMES, type ConnectorOfferSource } from './bot-connector-offer'
@@ -66,7 +66,7 @@ export type LocalSignIns = {
   googleDefault?: GoogleDefaultRead
 }
 
-const OFFER_GOOGLE = '`orca bot connectors --offer google`'
+const OFFER_GOOGLE = '`kairo bot connectors --offer google`'
 const GOOGLE_HOST_GAPS: Record<Exclude<GoogleHostConnect, 'connected'>, string> = {
   'no-app': `Google isn't set up on this computer; ${OFFER_GOOGLE} asks your owner to set it up.`,
   'signed-out': `Nobody is signed in to Google on this computer; ${OFFER_GOOGLE} asks your owner to sign in.`,
@@ -126,7 +126,7 @@ function googleService(
   ].join('; ')
   return {
     source: 'google',
-    tool: 'orca gmail|calendar|contacts',
+    tool: 'kairo gmail|calendar|contacts',
     actsAs: 'owner',
     signedIn: gap === undefined,
     ...(gap ? { gap } : {}),
@@ -135,7 +135,7 @@ function googleService(
   }
 }
 
-const SLACK_NO_APP = 'Run `orca bot connectors --offer slack` to show your owner a Connect card.'
+const SLACK_NO_APP = 'Run `kairo bot connectors --offer slack` to show your owner a Connect card.'
 const SLACK_NOT_INSTALLED =
   "Your Slack app isn't installed. Ask your owner to finish its setup, or remove it, under Slack on your page in Orca."
 
@@ -178,7 +178,7 @@ export function botConnectorServices(
     },
     {
       source: 'linear',
-      tool: 'orca linear',
+      tool: 'kairo linear',
       actsAs: 'owner',
       signedIn: local.linear,
       ...(local.linear ? {} : { gap: LINEAR_NO_KEY }),
@@ -186,7 +186,7 @@ export function botConnectorServices(
     },
     {
       source: 'slack',
-      tool: 'orca slack',
+      tool: 'kairo slack',
       actsAs: 'bot',
       signedIn: slack,
       ...(slack ? {} : { gap: hasApp ? SLACK_NOT_INSTALLED : SLACK_NO_APP }),
@@ -222,7 +222,7 @@ function serviceLines(service: BotConnectorService, botName: string): string[] {
       ? null
       : service.wakes
         ? `  Connected: Orca wakes ${botName} on @mentions and watched events here.`
-        : `  Not connected for wakes: \`orca bot connectors --offer ${service.source}\` to be @mentioned or to watch.`
+        : `  Not connected for wakes: \`kairo bot connectors --offer ${service.source}\` to be @mentioned or to watch.`
   return [
     `${name}: \`${service.tool}\`, ${as}. ${state}`,
     ...(service.detail ? [`  ${service.detail}`] : []),

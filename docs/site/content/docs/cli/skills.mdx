@@ -57,7 +57,7 @@ Orca updates its own skills itself, with no `npx`, Git, Node or network. A copy 
 When this Orca build ships a newer version of a skill you installed, the app:
 
 - Shows an **update available** nudge and badge. Update only touches locations that already hold the skill; it never adds the skill for another agent.
-- Opens **Update skills**, which lists every location and what Update does there: **No change**, **Will update**, **Will link**, or **Left alone** with the reason. A copy left alone has a **Replace** choice (off by default); Replace first moves that copy to `~/.agents/.orca-skill-backups/`, then puts Orca's copy in its place.
+- Opens **Update skills**, which lists every location and what Update does there: **No change**, **Will update**, **Will link**, or **Left alone** with the reason. A copy left alone has a **Replace** choice (off by default); Replace first moves that copy to `~/.agents/.kairo-skill-backups/`, then puts Orca's copy in its place.
 - Runs exactly the plan you reviewed: if a folder changed after you opened the dialog, that skill reports **Changed since you reviewed it** and nothing is written there.
 - Shows the result per skill, for example `Updated · 1 left alone: You've changed this copy`, and a status-bar segment while it runs.
 

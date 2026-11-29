@@ -91,7 +91,7 @@ describe.skipIf(process.platform === 'win32')('withManagedHookInstallLock', () =
 
   it('does not let a late release delete a replacement owner lock', async () => {
     const home = await createTempHome()
-    const lockPath = join(home, '.orca', 'managed-hook-install.lock')
+    const lockPath = join(home, '.kairo', 'managed-hook-install.lock')
     let releaseFirst!: () => void
     let markFirstStarted!: () => void
     const firstStarted = new Promise<void>((resolve) => (markFirstStarted = resolve))

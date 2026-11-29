@@ -3,6 +3,7 @@
 import type { BotItem } from './bot-items'
 import { botItemStatusName } from './bot-item-status-name'
 import { slackThreadRefOfLink } from '../connectors/slack-mirror-state'
+import { CLI_COMMAND_NAME } from '../app-lifecycle/identity/product-identity'
 
 export type BotItemReportFact = Pick<BotItem, 'number' | 'title' | 'status' | 'doneMeans'> & {
   /** The thread, issue or pull request the item's work started in, where its result is owed. */
@@ -26,7 +27,7 @@ function postedIn(place: string, cli: string): string {
     : ''
 }
 
-export function formatBotItemReportHint(item: BotItemReportFact, cli = 'orca'): string {
+export function formatBotItemReportHint(item: BotItemReportFact, cli = CLI_COMMAND_NAME): string {
   const doneMeans = item.doneMeans ? oneLine(item.doneMeans) : ''
   const status = botItemStatusName(item.status, (_key, fallback) => fallback)
   return [

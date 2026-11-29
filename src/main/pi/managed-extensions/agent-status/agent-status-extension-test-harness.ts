@@ -1,6 +1,5 @@
 import { EventEmitter } from 'node:events'
 import { createContext, runInContext } from 'node:vm'
-// TypeScript 7 is a native CLI; transpile tests still need the legacy JavaScript API.
 import ts from 'typescript-api'
 import { vi } from 'vitest'
 
@@ -29,7 +28,6 @@ export type HookContext = {
 type PiEventBus = {
   on: (name: string, listener: (event: unknown) => void) => unknown
 }
-
 export type HookHandler = (event?: unknown, context?: HookContext) => Promise<void> | void
 
 type FakeCurlChild = {
@@ -69,14 +67,14 @@ export type AgentStatusExtensionHarness = {
 }
 
 const BASE_ENV = {
+  KAIRO_AGENT_HOOK: '1',
   ORCA_PANE_KEY: 'pane-1',
   ORCA_AGENT_LAUNCH_TOKEN: 'launch-1',
   ORCA_TAB_ID: 'tab-1',
   ORCA_WORKTREE_ID: 'tree-1',
   ORCA_AGENT_HOOK_PORT: '4321',
   ORCA_AGENT_HOOK_TOKEN: 'token-1',
-  ORCA_AGENT_HOOK_ENV: 'env-1',
-  ORCA_AGENT_HOOK_VERSION: '1.2.3'
+  ORCA_AGENT_HOOK_ENV: 'env-1'
 } satisfies Record<string, string>
 
 // Ownership is PID-based; reload and child tests need distinct stable identities.

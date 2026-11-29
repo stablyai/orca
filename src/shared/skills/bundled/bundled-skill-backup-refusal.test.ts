@@ -22,12 +22,12 @@ describe('bundled skill backup refusal notices', () => {
       'orca',
       op({
         contentApplied: true,
-        backupRefusal: { path: `${SKILLS}/.orca.orca-old-1`, source: 'moved-aside' }
+        backupRefusal: { path: `${SKILLS}/.kairo.kairo-old-1`, source: 'moved-aside' }
       })
     )
     expect(beside).toEqual({
       skill: 'orca',
-      path: `${SKILLS}/.orca.orca-old-1`,
+      path: `${SKILLS}/.kairo.kairo-old-1`,
       source: 'moved-aside',
       contentApplied: true,
       offeredAgain: true
@@ -37,7 +37,7 @@ describe('bundled skill backup refusal notices', () => {
       op({
         contentApplied: true,
         backupRefusal: {
-          path: '/home/u/.gemini/skills/.orca.orca-old-2',
+          path: '/home/u/.gemini/skills/.kairo.kairo-old-2',
           source: 'moved-aside',
           onlyNotice: true
         }

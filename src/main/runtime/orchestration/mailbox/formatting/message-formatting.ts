@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CLI_COMMAND_NAME } from '../../../../../shared/app-lifecycle/identity/product-identity'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { MessageRow } from '../../db/orchestration-records'
 import { readAnswerSenderSnapshot } from '../../../../../shared/agent-session/journal/answer-sender-snapshot'
@@ -179,7 +180,9 @@ export function formatMessageBannerWithContent(
   const payload = msg.payload ? appendField(msg.payload, '[Payload: ', ']') : undefined
 
   if (authority === 'current' && options.followUp) {
-    lines.push(`[${formatReportFollowUpLine(options.followUp, options.cliCommand ?? 'orca')}]`)
+    lines.push(
+      `[${formatReportFollowUpLine(options.followUp, options.cliCommand ?? CLI_COMMAND_NAME)}]`
+    )
   } else if (
     authority === 'current' &&
     msg.from_handle !== BOT_ITEM_MAIL_SENDER &&
@@ -194,7 +197,9 @@ export function formatMessageBannerWithContent(
     )
   }
   if (authority === 'current' && options.reportItem) {
-    lines.push(`[${formatBotItemReportHint(options.reportItem, options.cliCommand ?? 'orca')}]`)
+    lines.push(
+      `[${formatBotItemReportHint(options.reportItem, options.cliCommand ?? CLI_COMMAND_NAME)}]`
+    )
   }
   lines.push(SEPARATOR)
 

@@ -56,6 +56,7 @@ describe.skipIf(process.platform !== 'win32')('Codex hook delivery through Power
         ...Object.fromEntries(
           Object.entries(process.env).filter(([key]) => !key.startsWith('ORCA_'))
         ),
+        KAIRO_AGENT_HOOK: '1',
         ORCA_BACKGROUND_LAUNCH: '1',
         ORCA_AGENT_HOOK_PORT: String(address.port),
         ORCA_AGENT_HOOK_TOKEN: 'unicode-test-token',

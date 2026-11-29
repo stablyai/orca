@@ -46,6 +46,8 @@ export function getStatusPluginEndpointSource(): string[] {
     '}',
     '',
     'function resolveHookCoords() {',
+    '  // A Kairo plugin stays installed where both apps load it; it only posts in a Kairo session.',
+    '  if (!process.env.KAIRO_AGENT_HOOK) return {};',
     '  // Prefer endpoint files: inherited environment coordinates become stale after Orca restarts.',
     '  const fileEnv = readEndpointFile() || {};',
     '  return {',

@@ -10,6 +10,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { homedir } from 'node:os'
+import { applicationAgentHookRemotePath } from '../../shared/app-lifecycle/identity/application-home'
 import { dirname, join, posix as pathPosix } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { SFTPWrapper } from 'ssh2'
@@ -101,6 +102,7 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
     '  exit 0',
     'fi',
     // Form fields preserve arbitrary path text; stdin keeps large payloads off curl's command line for EDR.
+    '[ "${KAIRO_AGENT_HOOK:-}" = 1 ] || exit 0',
     `printf '%s' "$payload" | ${posixCurlCommand()} -sS -X POST "http://127.0.0.1:\${ORCA_AGENT_HOOK_PORT}/hook/kimi" \\`,
     '  --connect-timeout 0.5 --max-time 1.5 \\',
     '  -H "Content-Type: application/x-www-form-urlencoded" \\',
@@ -246,12 +248,7 @@ export class KimiHookService {
   // Remote hooks assume POSIX sh.
   async installRemote(sftp: SFTPWrapper, remoteHome: string): Promise<AgentHookInstallStatus> {
     const remoteConfigPath = pathPosix.join(remoteHome, '.kimi-code', 'config.toml')
-    const remoteScriptPath = pathPosix.join(
-      remoteHome,
-      '.orca',
-      'agent-hooks',
-      POSIX_SCRIPT_FILE_NAME
-    )
+    const remoteScriptPath = applicationAgentHookRemotePath(remoteHome, POSIX_SCRIPT_FILE_NAME)
     try {
       // Kimi creates config lazily; a missing remote file starts empty.
       const text = (await readTextFileRemote(sftp, remoteConfigPath)) ?? ''

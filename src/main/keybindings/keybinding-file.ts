@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { applicationHomePath } from '../../shared/app-lifecycle/identity/application-home'
 import { findKeybindingConflicts, formatKeybindingList } from '../../shared/keybindings/formatting'
 import { getKeybindingPlatform, isKeybindingActionId } from '../../shared/keybindings/definitions'
 import {
@@ -27,7 +28,7 @@ import {
 } from './keybinding-file-parser'
 
 export function getUserKeybindingsPath(homePath: string): string {
-  return join(homePath, '.orca', 'keybindings.json')
+  return join(applicationHomePath(homePath), 'keybindings.json')
 }
 
 export type KeybindingReadOptions = {

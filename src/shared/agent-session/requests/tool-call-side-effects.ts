@@ -1,6 +1,7 @@
 // Whether a tool call may have changed something outside the chat: a write, edit, send, spawn or a
 // shell command not known to only read. Unknown tools and commands count as acting, so a person
 // is told to check rather than left to assume nothing happened.
+import { CLI_COMMAND_NAME } from '../../app-lifecycle/identity/product-identity'
 import { isCommandToolName } from '../../native-chat/tools/native-chat-tool-activity'
 
 /** Tools that only read or look things up, by lowercased name across providers. */
@@ -79,7 +80,8 @@ const READ_PROGRAMS: Record<string, (args: readonly string[]) => boolean> = {
   cd: () => true,
   git: (args) => gitReads(args),
   gh: (args) => ghReads(args),
-  orca: (args) => orcaReads(args)
+  orca: (args) => orcaReads(args),
+  kairo: (args) => orcaReads(args)
 }
 
 const GIT_READS = new Set([
@@ -223,7 +225,7 @@ function unwrapShell(command: string): string {
 /** Whether every command in a shell line only reads. Anything this can't read plainly acts. */
 export function shellCommandOnlyReads(command: string): boolean {
   const line = unwrapShell(command)
-    .replaceAll('"${ORCA_CLI_COMMAND:-orca}"', 'orca')
+    .replaceAll(`"\${ORCA_CLI_COMMAND:-${CLI_COMMAND_NAME}}"`, CLI_COMMAND_NAME)
     .replace(/\s2>&1(?=\s|$)/g, ' ')
     .replace(/\s2?>\s*\/dev\/null(?=\s|$)/g, ' ')
   // Redirection, substitution, background jobs and here-docs can write or run anything.

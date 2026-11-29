@@ -18,7 +18,7 @@ import {
 import { publishBundledWindowsNativeHookExecutable } from '../../agent-hooks/installation/scripts/windows-native-hook-publish'
 import { WINDOWS_CLAUDE_BACKGROUND_JOB_GUARD } from '../../agent-hooks/installation/scripts/claude-background-job-guard'
 
-const PAYLOAD_FILE_NAME = 'claude-hook-impl.cmd'
+const PAYLOAD_FILE_NAME = 'kairo-claude-hook-impl.cmd'
 
 export function getWindowsClaudeHookPayloadPath(entryPath: string): string {
   return join(dirname(entryPath), PAYLOAD_FILE_NAME)

@@ -89,7 +89,7 @@ export type CodexAccountHistoryShareArgs = {
 function isSharedDirectoryName(name: string): boolean {
   return (
     !PRIVATE_DIRECTORIES.has(name) &&
-    !name.startsWith('.orca') &&
+    !name.startsWith('.kairo') &&
     !name.endsWith(MERGE_PENDING_SUFFIX)
   )
 }

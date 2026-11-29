@@ -166,7 +166,7 @@ describe('wrapWindowsHookCommand', () => {
   it.skipIf(process.platform !== 'win32')(
     'executes a script path containing a cmd.exe caret literally',
     () => {
-      const scriptDir = join(tmpDir, 'home with ^ caret', '.orca', 'agent-hooks')
+      const scriptDir = join(tmpDir, 'home with ^ caret', '.kairo', 'agent-hooks')
       mkdirSync(scriptDir, { recursive: true })
       const scriptPath = join(scriptDir, 'codex-hook.cmd')
       writeFileSync(scriptPath, '@echo off\r\nexit /b 7\r\n', 'utf-8')
@@ -194,29 +194,33 @@ describe('wrapRuntimeHomeHookCommand', () => {
   it('executes the destination HOME script for the current runtime', () => {
     const sourceHome = join(tmpDir, 'source profile')
     const destinationHome = join(tmpDir, "destination $HOME ' & profile")
-    const sourceScriptDir = join(sourceHome, '.orca', 'agent-hooks')
-    const destinationScriptDir = join(destinationHome, '.orca', 'agent-hooks')
+    const sourceScriptDir = join(sourceHome, '.kairo', 'agent-hooks')
+    const destinationScriptDir = join(destinationHome, '.kairo', 'agent-hooks')
     mkdirSync(sourceScriptDir, { recursive: true })
     mkdirSync(destinationScriptDir, { recursive: true })
     const windowsExitCode = process.platform === 'win32' ? 7 : 9
     const posixExitCode = process.platform === 'win32' ? 9 : 7
     writeFileSync(
-      join(destinationScriptDir, 'claude-hook.cmd'),
+      join(destinationScriptDir, 'kairo-claude-hook.cmd'),
       `@echo off\r\nexit /b ${windowsExitCode}\r\n`,
       'utf-8'
     )
     writeFileSync(
-      join(destinationScriptDir, 'claude-hook.sh'),
+      join(destinationScriptDir, 'kairo-claude-hook.sh'),
       `#!/bin/sh\nexit ${posixExitCode}\n`,
       'utf-8'
     )
-    writeFileSync(join(sourceScriptDir, 'claude-hook.cmd'), '@echo off\r\nexit /b 9\r\n', 'utf-8')
-    writeFileSync(join(sourceScriptDir, 'claude-hook.sh'), '#!/bin/sh\nexit 9\n', 'utf-8')
-    chmodSync(join(destinationScriptDir, 'claude-hook.sh'), 0o755)
+    writeFileSync(
+      join(sourceScriptDir, 'kairo-claude-hook.cmd'),
+      '@echo off\r\nexit /b 9\r\n',
+      'utf-8'
+    )
+    writeFileSync(join(sourceScriptDir, 'kairo-claude-hook.sh'), '#!/bin/sh\nexit 9\n', 'utf-8')
+    chmodSync(join(destinationScriptDir, 'kairo-claude-hook.sh'), 0o755)
 
     const result = runProcessSync({
       program: shell,
-      args: ['-c', wrapRuntimeHomeHookCommand('claude-hook')],
+      args: ['-c', wrapRuntimeHomeHookCommand('kairo-claude-hook')],
       env: {
         ...paneEnv,
         HOME: destinationHome.replaceAll('\\', '/'),
@@ -234,7 +238,7 @@ describe('wrapRuntimeHomeHookCommand', () => {
       program: shell,
       args: [
         '-c',
-        wrapRuntimeHomeHookCommand('missing-orca-hook', { neutralJsonWhenMissing: true })
+        wrapRuntimeHomeHookCommand('missing-kairo-hook', { neutralJsonWhenMissing: true })
       ],
       env: { ...process.env, HOME: tmpDir.replaceAll('\\', '/') },
       input: 'x'.repeat(1_000_000),

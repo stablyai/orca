@@ -137,7 +137,7 @@ describe('the Google app a sign-in goes through', () => {
   })
 
   it('is this computer’s app when the saved account can’t be read', async () => {
-    const accounts = join(home.dir, '.orca', 'google', 'accounts')
+    const accounts = join(home.dir, '.kairo', 'google', 'accounts')
     mkdirSync(accounts, { recursive: true })
     writeFileSync(join(accounts, `${Buffer.from('me@gmail.com').toString('base64url')}.enc`), 'x')
     const { used } = await signIn('me@gmail.com', 'me@gmail.com')
@@ -296,7 +296,7 @@ describe('a Google sign-in that fails after Google returned', () => {
   it('says the device stopped answering when it went quiet before a save that failed', async () => {
     const file = join(
       home.dir,
-      '.orca',
+      '.kairo',
       'google',
       'accounts',
       `${Buffer.from('me@gmail.com').toString('base64url')}.enc`
@@ -315,7 +315,7 @@ describe('a Google sign-in that fails after Google returned', () => {
     // A folder where the account's file goes: reading it finds nothing, writing it fails.
     const file = join(
       home.dir,
-      '.orca',
+      '.kairo',
       'google',
       'accounts',
       `${Buffer.from('me@gmail.com').toString('base64url')}.enc`

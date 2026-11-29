@@ -71,7 +71,7 @@ describe('Droid managed hooks', () => {
     'adds %s managed hooks to hooks.json only for events it defines',
     async (target) => {
       const staleOrca = {
-        hooks: [{ type: 'command', command: '/old/.orca/agent-hooks/droid-hook.sh' }]
+        hooks: [{ type: 'command', command: '/old/.kairo/agent-hooks/kairo-droid-hook.sh' }]
       }
       const settingsHooks = { Stop: [...USER_STOP, staleOrca], PreToolUse: USER_GUARD }
       writeFileSync(settingsPath, JSON.stringify({ model: 'x', hooks: settingsHooks }))
@@ -226,7 +226,7 @@ describe('Droid managed hooks', () => {
     async (relativeHooksFile) => {
       const targetHooksPath = join(factoryDir, relativeHooksFile)
       mkdirSync(join(factoryDir, 'hooks'), { recursive: true })
-      const scriptPath = join(home, '.orca', 'agent-hooks', 'droid-hook.sh')
+      const scriptPath = join(home, '.kairo', 'agent-hooks', 'kairo-droid-hook.sh')
       const wrappedOrca = wrapPosixHookCommand(scriptPath)
       const compositeHooks = [
         {
@@ -255,29 +255,31 @@ describe('Droid managed hooks', () => {
 
   it('recognizes Orca-owned command forms while rejecting composite user commands', () => {
     const matches = createManagedCommandMatcher('droid-hook.sh')
-    const posix = '/home/u/.orca/agent-hooks/droid-hook.sh'
-    const winCmd = 'C:\\Users\\Zoë & Co\\.orca\\agent-hooks\\droid-hook.cmd'
+    const posix = '/home/u/.kairo/agent-hooks/kairo-droid-hook.sh'
+    const winCmd = 'C:\\Users\\Zoë & Co\\.kairo\\agent-hooks\\kairo-droid-hook.cmd'
 
     expect(matches(posix)).toBe(true)
     expect(matches(`/bin/sh '${posix}'`)).toBe(true)
     expect(matches(wrapPosixHookCommand(posix))).toBe(true)
-    expect(matches(wrapRuntimeHomeHookCommand('droid-hook'))).toBe(true)
+    expect(matches(wrapRuntimeHomeHookCommand('kairo-droid-hook'))).toBe(true)
     expect(matches(wrapWindowsHookCommand(winCmd))).toBe(true)
-    expect(matches('C:/Users/u/.orca/agent-hooks/orca-agent-hook.exe droid')).toBe(true)
+    expect(matches('C:/Users/u/.kairo/agent-hooks/kairo-agent-hook.exe droid')).toBe(true)
 
     expect(matches(`my-hook && ${posix}`)).toBe(false)
     expect(matches(`${wrapPosixHookCommand(posix)}; my-hook`)).toBe(false)
     expect(matches(`tee /tmp/log | /bin/sh '${posix}'`)).toBe(false)
     expect(matches(`${wrapWindowsHookCommand(winCmd)} && my-hook`)).toBe(false)
-    expect(matches('C:/Users/u/.orca/agent-hooks/orca-agent-hook.exe droid && my-hook')).toBe(false)
+    expect(matches('C:/Users/u/.kairo/agent-hooks/kairo-agent-hook.exe droid && my-hook')).toBe(
+      false
+    )
     expect(matches(`${posix}.custom`)).toBe(false)
     // A quoted `]` in the profile path must not hide Orca's own wrapper.
-    expect(matches(wrapPosixHookCommand('/home/Dev [QA]/.orca/agent-hooks/droid-hook.sh'))).toBe(
-      true
-    )
-    expect(matches(wrapPosixHookCommand('/home/Dev && QA/.orca/agent-hooks/droid-hook.sh'))).toBe(
-      true
-    )
+    expect(
+      matches(wrapPosixHookCommand('/home/Dev [QA]/.kairo/agent-hooks/kairo-droid-hook.sh'))
+    ).toBe(true)
+    expect(
+      matches(wrapPosixHookCommand('/home/Dev && QA/.kairo/agent-hooks/kairo-droid-hook.sh'))
+    ).toBe(true)
     expect(matches(`TAG='x\\'; my-hook # ' /bin/sh '${posix}'`)).toBe(false)
     expect(
       matches(

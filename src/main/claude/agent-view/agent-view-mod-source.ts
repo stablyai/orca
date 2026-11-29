@@ -17,7 +17,7 @@ let announcing
 let announceAgain = false
 
   async function post($, action, data = {}, session = identity) {
-    if (!session) return {}
+    if (!session || !(await $.env.get('KAIRO_AGENT_HOOK'))) return {}
     let port = await $.env.get('ORCA_AGENT_HOOK_PORT')
     let token = await $.env.get('ORCA_AGENT_HOOK_TOKEN')
     const endpoint = await $.env.get('ORCA_AGENT_HOOK_ENDPOINT')
@@ -149,7 +149,7 @@ export function register(on) {
     configDir = await $.env.get('CLAUDE_CONFIG_DIR') || await $.env.get('ORCA_CLAUDE_CONFIG_DIR')
     if (!configDir) return result
     endedSessionId = undefined
-    await $.command.register({ name: 'orca-agent-view', description: 'Open the agent selected in Orca', immediate: true })
+    await $.command.register({ name: 'kairo-agent-view', description: 'Open the agent selected in Kairo', immediate: true })
     void announce($)
     return result
   })
@@ -165,7 +165,7 @@ export function register(on) {
     })
   } catch {}
 
-  on('command.run', { command: 'orca-agent-view' }, async ($) => {
+  on('command.run', { command: 'kairo-agent-view' }, async ($) => {
     try {
       const session = identity
       if (!session || session.sessionId !== await $.session.id()) return {}

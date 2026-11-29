@@ -179,7 +179,7 @@ describe('skill install transaction', () => {
     const busyFilesystem = {
       ...nativeSkillInstallFilesystem,
       rename: async (source: string, target: string): Promise<void> => {
-        if (target.includes('.orca-backup-')) {
+        if (target.includes('.kairo-backup-')) {
           throw Object.assign(new Error('locked by scanner'), { code: 'EBUSY' })
         }
         await nativeSkillInstallFilesystem.rename(source, target)
@@ -260,7 +260,7 @@ describe('skill install transaction', () => {
       ...nativeSkillInstallFilesystem,
       rename: async (source: string, target: string): Promise<void> => {
         await nativeSkillInstallFilesystem.rename(source, target)
-        if (target.includes('.orca-backup-')) {
+        if (target.includes('.kairo-backup-')) {
           controller.abort()
         }
       }

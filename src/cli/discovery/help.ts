@@ -47,7 +47,7 @@ function withInvokedCliCommand(text: string): string {
 }
 
 export function formatCommandHelp(spec: CommandSpec): string {
-  const lines = [`orca ${spec.path.join(' ')}`, '', `Usage: ${spec.usage}`, '', spec.summary]
+  const lines = [`kairo ${spec.path.join(' ')}`, '', `Usage: ${spec.usage}`, '', spec.summary]
   const displayedFlags =
     spec.argumentMode === 'passthrough'
       ? []
@@ -81,7 +81,7 @@ export function formatCommandHelp(spec: CommandSpec): string {
 
 export function formatGroupHelp(specs: CommandSpec[], groupPath: string[]): string {
   const group = groupPath.join(' ')
-  const lines = [`orca ${group}`, '', `Usage: orca ${group} <command> [options]`, '', 'Commands:']
+  const lines = [`kairo ${group}`, '', `Usage: orca ${group} <command> [options]`, '', 'Commands:']
   const members = specs.filter(
     (spec) =>
       spec.path.length > groupPath.length &&
@@ -92,7 +92,7 @@ export function formatGroupHelp(specs: CommandSpec[], groupPath: string[]): stri
   for (const spec of visible.length > 0 ? visible : members) {
     lines.push(`  ${spec.path.slice(groupPath.length).join(' ').padEnd(18)} ${spec.summary}`)
   }
-  lines.push('', `Run \`orca ${group} <command> --help\` for command-specific usage.`)
+  lines.push('', `Run \`kairo ${group} <command> --help\` for command-specific usage.`)
   return lines.join('\n')
 }
 
