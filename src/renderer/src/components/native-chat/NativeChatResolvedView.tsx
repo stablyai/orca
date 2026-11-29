@@ -180,7 +180,8 @@ export function NativeChatResolvedView({
     messages: sessionAfterCommandBoundaries.messages,
     transcriptSettled: session.readPhase === 'ready',
     canSend,
-    ...(readTerminalScreen ? { readTerminalScreen } : {})
+    // A hidden pane stops reading its screen; the poll resumes when it is shown.
+    ...(readTerminalScreen && isVisible ? { readTerminalScreen } : {})
   })
   const { card: shownPromptCard, collapsedCard } = promptCardPresentation
   const mountedPromptCard = shownPromptCard ?? collapsedCard
