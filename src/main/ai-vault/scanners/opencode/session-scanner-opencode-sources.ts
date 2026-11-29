@@ -1,4 +1,4 @@
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, extname, join } from 'node:path'
 import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import { resolveOpenCodeStorageDirectory } from '../../../opencode/accounts/opencode-data-directory'
@@ -10,7 +10,12 @@ import { recordSessionScanIssue, scanIssueTextFromError } from '../../parsing/se
 import { discoverOpenCodeSessions } from './sqlite/session-scanner-opencode-sqlite-discovery'
 import { listOpenCode2SqliteSessionsViaWorker } from './reader-transport/session-scanner-opencode-sqlite-worker-spawn'
 import { isOpenCodeV2DatabaseName } from '../../../../shared/agent-session/lifecycle/provider-handles/opencode-database-name'
-import type { AiVaultScanOptions, SessionFileDiscovery } from '../../session-scanner-types'
+import { splitOpenCodeSqliteCandidate } from '../../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import type {
+  AiVaultScanOptions,
+  FileWithMtime,
+  SessionFileDiscovery
+} from '../../session-scanner-types'
 import { scopeWalksAgentFiles } from '../../scope/session-scope-cwd'
 
 type OpenCodeSource = {
@@ -26,25 +31,71 @@ export function opencodeDiscoveries(
 ): Promise<SessionFileDiscovery>[] {
   return opencodeSources(options, wslHomeDirs, issues).flatMap((source) => {
     const { storageDir } = source
-    const paths = source.dbPaths()
-    return [
-      paths.then((dbPaths) =>
-        discoverOpenCodeSessions({
-          storageDir,
-          dbPaths: dbPaths.filter((path) => !isOpenCodeV2DatabaseName(basename(path))),
-          limitPerAgent: limit,
-          issues,
-          scopePaths: options.scopePaths,
-          statCache: options.statCache,
-          signal: options.signal
-        })
-      ),
-      // Current releases share opencode.db with v1; the worker checks for v2 tables.
-      paths.then((dbPaths) =>
-        discoverOpenCode2Sessions(storageDir, dbPaths, limit, issues, options)
+    // One opencode.db#session key can be emitted by both scanners; v2 keeps it (#52576).
+    const discovered = source
+      .dbPaths()
+      .then((dbPaths) =>
+        discoverDistinctOpenCodeSessions(storageDir, dbPaths, limit, issues, options)
       )
-    ]
+    return [discovered.then((found) => found.opencode), discovered.then((found) => found.opencode2)]
   })
+}
+
+export function omitOpenCodeSessionsClaimedByOpenCode2(
+  opencode: SessionFileDiscovery,
+  opencode2: SessionFileDiscovery
+): SessionFileDiscovery {
+  const claimedPaths = new Set<string>()
+  const claimedIds = new Set<string>()
+  for (const file of [...opencode2.files, ...(opencode2.scopeFiles ?? [])]) {
+    claimedPaths.add(file.path)
+    const parsed = splitOpenCodeSqliteCandidate(file.path, 'opencode2')
+    if (parsed) {
+      claimedIds.add(parsed.sessionId)
+    }
+  }
+  if (claimedPaths.size === 0) {
+    return opencode
+  }
+  const keep = (file: FileWithMtime): boolean =>
+    !claimedPaths.has(file.path) && !claimedLegacyJson(file.path, claimedIds)
+  const files = opencode.files.filter(keep)
+  const scopeFiles = opencode.scopeFiles?.filter(keep)
+  const unchanged =
+    files.length === opencode.files.length &&
+    (scopeFiles === undefined || scopeFiles.length === opencode.scopeFiles?.length)
+  if (unchanged) {
+    return opencode
+  }
+  return { ...opencode, files, ...(scopeFiles ? { scopeFiles } : {}) }
+}
+
+function claimedLegacyJson(filePath: string, claimedIds: ReadonlySet<string>): boolean {
+  const extension = extname(filePath)
+  return extension.toLowerCase() === '.json' && claimedIds.has(basename(filePath, extension))
+}
+
+async function discoverDistinctOpenCodeSessions(
+  storageDir: string,
+  dbPaths: readonly string[],
+  limit: number,
+  issues: AiVaultScanIssue[],
+  options: AiVaultScanOptions
+): Promise<{ opencode: SessionFileDiscovery; opencode2: SessionFileDiscovery }> {
+  const [opencode, opencode2] = await Promise.all([
+    discoverOpenCodeSessions({
+      storageDir,
+      dbPaths: dbPaths.filter((path) => !isOpenCodeV2DatabaseName(basename(path))),
+      limitPerAgent: limit,
+      issues,
+      scopePaths: options.scopePaths,
+      statCache: options.statCache,
+      signal: options.signal
+    }),
+    // Current releases share opencode.db with v1; the worker checks for v2 tables.
+    discoverOpenCode2Sessions(storageDir, dbPaths, limit, issues, options)
+  ])
+  return { opencode: omitOpenCodeSessionsClaimedByOpenCode2(opencode, opencode2), opencode2 }
 }
 
 function opencodeSources(
