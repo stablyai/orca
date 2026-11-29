@@ -150,6 +150,8 @@ function readableRoots(roots: Map<string, string>): { root: string; key: string 
   return [...far, ...near]
 }
 
+const STALLED = Symbol('stalled')
+
 /** One root at a time, far roots first; a root past its deadline keeps running alone while the
  *  scan moves on, so every scan ends. */
 async function readFullestDisk(roots: Map<string, string>): Promise<PerfNoticeDisk | null> {
@@ -158,33 +160,55 @@ async function readFullestDisk(roots: Map<string, string>): Promise<PerfNoticeDi
       lateFullDisks.delete(key)
     }
   }
+  let current: {
+    startedAt: number
+    finish: (outcome: PerfNoticeDisk | null | typeof STALLED) => void
+  } | null = null
+  // Why: one timer per scan, not one per root; it frees the scan from a read past its deadline.
+  const watchdog = setInterval(() => {
+    if (current && Date.now() - current.startedAt >= ROOT_READ_DEADLINE_MS) {
+      current.finish(STALLED)
+    }
+  }, 1_000)
+  const visited = new Set<string>()
   let first: PerfNoticeDisk | null = null
-  for (const { root, key } of readableRoots(roots)) {
-    if (stalledRoots.size >= MAX_STALLED_READS) {
-      break
-    }
-    let settled = false
-    const read = statDisk(root).finally(() => {
-      settled = true
-    })
-    const disk = await withDeadline(read, ROOT_READ_DEADLINE_MS)
-    if (!settled) {
-      stalledRoots.set(key, root)
-      void read.then((late) => {
-        stalledRoots.delete(key)
-        if (isDiskAlmostFull(late) && roots.has(key)) {
-          lateFullDisks.set(key, late)
-        } else {
-          lateFullDisks.delete(key)
-        }
+  try {
+    let queue = readableRoots(roots)
+    for (let next = 0; next < queue.length; next++) {
+      const { root, key } = queue[next]
+      if (stalledRoots.size >= MAX_STALLED_READS) {
+        break
+      }
+      visited.add(key)
+      const read = statDisk(root)
+      const outcome = await new Promise<PerfNoticeDisk | null | typeof STALLED>((finish) => {
+        current = { startedAt: Date.now(), finish }
+        void read.then(finish)
       })
-      continue
+      current = null
+      if (outcome === STALLED) {
+        stalledRoots.set(key, root)
+        void read.then((late) => {
+          stalledRoots.delete(key)
+          if (isDiskAlmostFull(late) && roots.has(key)) {
+            lateFullDisks.set(key, late)
+          } else {
+            lateFullDisks.delete(key)
+          }
+        })
+        // Why: what lies inside the stalled root would hang too, and its neighbours go last.
+        queue = readableRoots(roots).filter((entry) => !visited.has(entry.key))
+        next = -1
+        continue
+      }
+      lateFullDisks.delete(key)
+      if (isDiskAlmostFull(outcome)) {
+        return outcome
+      }
+      first ??= outcome
     }
-    lateFullDisks.delete(key)
-    if (isDiskAlmostFull(disk)) {
-      return disk
-    }
-    first ??= disk
+  } finally {
+    clearInterval(watchdog)
   }
   return first
 }
