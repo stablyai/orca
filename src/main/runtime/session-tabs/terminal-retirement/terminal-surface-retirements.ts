@@ -37,10 +37,13 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
     accepted: RetiredTerminalSurface[]
     unpersisted: RetiredTerminalSurface[]
     kept: RetiredTerminalSurface[]
+    /** False when every accepted surface was already gone, so there is nothing to make durable. */
+    wrote: boolean
   } {
     const accepted: RetiredTerminalSurface[] = []
     const unpersisted: RetiredTerminalSurface[] = []
     const kept: RetiredTerminalSurface[] = []
+    let wrote = false
     for (const surface of retiredSurfaces) {
       const hostId =
         this.tryGetWorkspaceSessionHostIdForWorktree(surface.worktreeId) ?? LOCAL_EXECUTION_HOST_ID
@@ -88,6 +91,7 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
           refs: new Set([rowShareRef(surface.parentTabId)])
         })
         accepted.push(surface)
+        wrote = true
         if (exit) {
           fenceExitClosedPane(`${surface.parentTabId}:${surface.leafId}`)
         }
@@ -97,7 +101,7 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
         unpersisted.push(surface)
       }
     }
-    return { accepted, unpersisted, kept }
+    return { accepted, unpersisted, kept, wrote }
   }
 
   // No rollback: failed writes retry retirement later, but the process is already gone.
@@ -211,7 +215,7 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
       }
       this.publishRetiredTerminalSurfaceProofs(worktreeId, retirementProofs)
     }
-    return staged.accepted.length > 0 ? this.persistStagedTerminalSurfaceRetirements() : undefined
+    return staged.wrote ? this.persistStagedTerminalSurfaceRetirements() : undefined
   }
 
   /** Ships durable retirement proofs on their own frame when no surface removal carries them. */
