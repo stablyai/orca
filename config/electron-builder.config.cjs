@@ -539,8 +539,15 @@ module.exports = {
     )
     prunePackagedRuntimeNodeModules(resourcesDir, context.electronPlatformName, context.arch)
     prunePackagedUnusedSharedFiles(resourcesDir)
-    // macOS dock icons are never read on Windows/Linux.
-    if (context.electronPlatformName !== 'darwin') {
+    // Platform-specific app icons: macOS uses -mac variants; Windows/Linux use the standard tile.
+    if (context.electronPlatformName === 'darwin') {
+      rmSync(
+        join(resourcesDir, 'app.asar.unpacked', 'resources', 'app-icons/orca-watercolor.png'),
+        {
+          force: true
+        }
+      )
+    } else {
       for (const macIcon of ['app-icons/orca-watercolor-mac.png', 'icon-dev-mac.png']) {
         rmSync(join(resourcesDir, 'app.asar.unpacked', 'resources', macIcon), { force: true })
       }
