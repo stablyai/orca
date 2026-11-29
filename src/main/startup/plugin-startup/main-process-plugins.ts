@@ -32,6 +32,13 @@ import {
   createPluginAgentStatusForwarder,
   watchPluginWorkspaceContext
 } from '../../plugins/runtime/plugin-runtime-binding'
+import { createPluginGitHostRelay } from '../../plugins/runtime/plugin-git-host-relay'
+import { watchPluginGitChanged } from '../../plugins/runtime/plugin-git-changed-forwarder'
+import { callRuntimeEnvironment } from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
+import { getRuntimeEnvironmentRegistryRoot } from '../../ipc/runtime-environments/catalog/runtime-environment-registry-root'
+import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
+import { pluginGitChangedWorkspaceId } from '../../plugins/events/plugin-git-changed-workspace-id'
+import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { emitPluginWorktreeLifecycle } from '../pty-startup/main-process-pty-startup'
 import { mainProcessState as state } from '../main-process-state'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
@@ -214,7 +221,20 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     }
   })
   // Bound here, not in the IPC handlers: a headless serve never opens a window to register them.
-  const pluginDelegate = bindPluginRuntime(pluginService, runtime, agentHookServer)
+  const pluginDelegate = bindPluginRuntime(
+    pluginService,
+    runtime,
+    agentHookServer,
+    DEFAULT_RPC_DISPATCH_CONFIG,
+    undefined,
+    createPluginGitHostRelay({
+      userDataPath: getRuntimeEnvironmentRegistryRoot(),
+      // Rows the desktop already read: the raw worktree id a paired server knows a row by.
+      resolvePairedWorktreeId: (environmentId, instanceId) =>
+        runtime.pairedWorktreeId(toRuntimeExecutionHostId(environmentId), instanceId),
+      callRuntimeEnvironment
+    })
+  )
   bindPluginRpcServices(store, pluginService, {
     marketplace: core.pluginMarketplaceService,
     installer: core.pluginMarketplaceInstaller
@@ -260,6 +280,13 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     events: pluginService,
     onSessionWritten: (listener) => store.onWorkspaceSessionWritten(listener),
     onStateWritten: (listener) => store.onStateWritten(listener)
+  })
+  // A local watcher's moves and a paired server's own `gitStatusChanged` reach this process the
+  // same way, so one forwarder covers local and remote workspaces (REQ-009).
+  watchPluginGitChanged({
+    runtime,
+    events: pluginService,
+    resolveWorkspaceId: (worktreeId) => pluginGitChangedWorkspaceId(store, worktreeId)
   })
   runtime.onWorktreeLifecycle(emitPluginWorktreeLifecycle)
 }

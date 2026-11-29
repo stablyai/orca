@@ -96,11 +96,22 @@ export const workspaceChangedPayloadSchema = lazyZodSchema(() =>
   })
 )
 
+export const workspaceGitChangedPayloadSchema = lazyZodSchema(() =>
+  z.object({
+    /** The id `workspace.list` gives the workspace whose Git state moved; a listener re-reads
+     *  the `git.*` methods it calls with it. */
+    workspaceId: pluginWorkspaceIdSchema,
+    /** The project (repository) id the change was reported for. */
+    repoId: z.string().min(1).max(2048)
+  })
+)
+
 export const PLUGIN_EVENT_PAYLOAD_SCHEMAS = {
   'workspace.created': workspaceCreatedPayloadSchema,
   'workspace.removed': workspaceRemovedPayloadSchema,
   'agent.status.changed': agentStatusChangedPayloadSchema,
   'workspace.changed': workspaceChangedPayloadSchema,
+  'workspace.gitChanged': workspaceGitChangedPayloadSchema,
   'editor.typography.changed': pluginEditorTypographySchema
 } satisfies Record<PluginEventName, z.ZodType>
 
@@ -114,6 +125,8 @@ export const PLUGIN_EVENT_SUMMARIES: Record<PluginEventName, string> = {
     'An agent in a terminal pane changed status; `workspaceId` is null when Orca cannot tie the pane to a workspace, `workspaceListId` (host API 1.7) is the id `workspace.list` gives that workspace, `terminalId` names its terminal when Orca lists it, and `sessionId` (host API 1.8) is what `agent.resume` takes. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent.',
   'workspace.changed':
     'The focused workspace changed, or its terminals were opened, closed or renamed; `context` is what `workspace.readContext` now answers, its `workspaceId` included. Each new subscriber first gets the current context.',
+  'workspace.gitChanged':
+    "A workspace's Git state moved (a commit, checkout, fetch or index write); `workspaceId` is what `workspace.list` gives it, and a listener re-reads the `git.*` methods it uses. Present since host API 1.11.",
   'editor.typography.changed':
     "What Orca's file editor uses changed (a setting or the editor zoom); the payload is what `editor.readTypography` now answers. Needs no capability."
 }
