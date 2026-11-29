@@ -22,6 +22,7 @@ export function createRuntimeGiteaApi(call: RuntimeGiteaCall): GiteaApi {
     connect: route('connect'),
     disconnect: route('disconnect'),
     status: route('status'),
+    listAccountRepositories: route('listAccountRepositories'),
     testConnection: route('testConnection'),
     listWorkItems: route('listWorkItems'),
     issue: route('issue'),

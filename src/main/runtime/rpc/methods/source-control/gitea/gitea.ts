@@ -6,6 +6,7 @@ import {
   getStatus,
   testConnection
 } from '../../../../../gitea/servers/gitea-server-connection'
+import { listGiteaAccountRepositories } from '../../../../../gitea/servers/gitea-account-repositories'
 import {
   GiteaAddIssueComment,
   GiteaAddPullRequestReviewComment,
@@ -27,6 +28,12 @@ export const GITEA_METHODS = [
     permission: 'workspace',
     params: null,
     handler: async () => getStatus()
+  }),
+  defineMethod({
+    name: 'gitea.listAccountRepositories',
+    permission: 'workspace',
+    params: null,
+    handler: async () => listGiteaAccountRepositories()
   }),
   defineMethod({
     name: 'gitea.connect',

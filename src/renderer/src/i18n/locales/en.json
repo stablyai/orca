@@ -8221,6 +8221,8 @@
           "69f5b5380d": "Cloning...",
           "cloneOnHostDescription": "Enter the Git URL and choose where to clone it on {{value0}}.",
           "cloneParentFolder": "Parent folder",
+          "giteaAccountRepositories": "Gitea repositories",
+          "giteaAccountRepositoryFilter": "Filter repositories",
           "remoteCloneParentPlaceholder": "/home/user/projects",
           "cloneFolderName": "Folder name",
           "cloneFolderTakenByRepo": "\"{{value0}}\" in this folder is already a different repository, so this clone needs its own folder.",

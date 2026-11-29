@@ -6785,6 +6785,8 @@
           "69f5b5380d": "복제 중...",
           "cloneOnHostDescription": "Git URL을 입력하고 {{value0}}에서 복제할 위치를 선택하세요.",
           "cloneParentFolder": "상위 폴더",
+          "giteaAccountRepositories": "Gitea 저장소",
+          "giteaAccountRepositoryFilter": "저장소 필터링",
           "remoteCloneParentPlaceholder": "/home/user/projects",
           "cloneFolderName": "폴더 이름",
           "cloneFolderTakenByRepo": "이 폴더의 \"{{value0}}\"은(는) 이미 다른 저장소이므로 이 복제에는 별도의 폴더가 필요합니다.",

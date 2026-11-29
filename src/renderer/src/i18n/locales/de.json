@@ -7603,6 +7603,8 @@
           "69f5b5380d": "Wird geklont…",
           "cloneOnHostDescription": "Die Git-URL eingeben und einen Speicherort zum Klonen auf {{value0}} auswählen.",
           "cloneParentFolder": "Übergeordneter Ordner",
+          "giteaAccountRepositories": "Gitea-Repositorys",
+          "giteaAccountRepositoryFilter": "Repositorys filtern",
           "remoteCloneParentPlaceholder": "/home/user/projects",
           "cloneFolderName": "Ordnername",
           "cloneFolderTakenByRepo": "„{{value0}}“ in diesem Ordner ist bereits ein anderes Repository, daher braucht dieser Klon einen eigenen Ordner.",

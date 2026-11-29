@@ -7889,6 +7889,8 @@
           "69f5b5380d": "Клонирование…",
           "cloneOnHostDescription": "Введите URL Git и выберите, куда клонировать репозиторий на {{value0}}.",
           "cloneParentFolder": "Родительская папка",
+          "giteaAccountRepositories": "Репозитории Gitea",
+          "giteaAccountRepositoryFilter": "Фильтровать репозитории",
           "remoteCloneParentPlaceholder": "/home/user/projects",
           "cloneFolderName": "Имя папки",
           "cloneFolderTakenByRepo": "«{{value0}}» в этой папке уже является другим репозиторием, поэтому для этого клона нужна отдельная папка.",

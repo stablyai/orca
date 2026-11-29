@@ -13903,6 +13903,8 @@
           "69f5b5380d": "Clonando...",
           "cloneOnHostDescription": "Digite a URL do Git e escolha onde cloná-lo em {{value0}}.",
           "cloneParentFolder": "Pasta pai",
+          "giteaAccountRepositories": "Repositórios do Gitea",
+          "giteaAccountRepositoryFilter": "Filtrar repositórios",
           "remoteCloneParentPlaceholder": "/home/user/projects",
           "cloneFolderName": "Nome da pasta",
           "cloneFolderTakenByRepo": "\"{{value0}}\" nesta pasta já é outro repositório, então este clone precisa da sua própria pasta.",

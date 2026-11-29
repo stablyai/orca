@@ -1,5 +1,6 @@
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
 import type {
+  GiteaAccountRepository,
   GiteaComment,
   GiteaConnectionStatus,
   GiteaCreateIssueResult,
@@ -27,6 +28,7 @@ export type GiteaApi = {
   }) => Promise<{ ok: true; viewer: GiteaViewer } | { ok: false; error: string }>
   disconnect: (args?: { serverId?: string }) => Promise<void>
   status: () => Promise<GiteaConnectionStatus>
+  listAccountRepositories: () => Promise<GiteaAccountRepository[]>
   testConnection: (args?: {
     serverId?: string
   }) => Promise<{ ok: true; viewer: GiteaViewer } | { ok: false; error: string }>

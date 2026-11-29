@@ -6729,6 +6729,8 @@
           "69f5b5380d": "克隆...",
           "cloneOnHostDescription": "输入 Git URL，并选择要在 {{value0}} 上克隆到的位置",
           "cloneParentFolder": "父文件夹",
+          "giteaAccountRepositories": "Gitea 仓库",
+          "giteaAccountRepositoryFilter": "筛选仓库",
           "remoteCloneParentPlaceholder": "/home/user/projects",
           "cloneFolderName": "文件夹名称",
           "cloneFolderTakenByRepo": "此文件夹中的“{{value0}}”已是另一个仓库，因此此克隆需要使用单独的文件夹",
