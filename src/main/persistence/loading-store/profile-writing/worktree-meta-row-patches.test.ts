@@ -11,6 +11,15 @@ import { WorkspaceSessionSaveBaseline } from './workspace-session-save-baseline'
 const LOCAL = 'repo-local::/fixture/local'
 const NOW = 1_700_000_000_000
 
+// JSON.rawJSON (Node 21+) is not in this TypeScript lib yet.
+function rawJson(text: string): unknown {
+  const make: unknown = Reflect.get(JSON, 'rawJSON')
+  if (typeof make !== 'function') {
+    throw new Error('JSON.rawJSON is unavailable')
+  }
+  return make(text)
+}
+
 describe('worktree metadata row patches', () => {
   let appDir = ''
   afterEach(() => {
@@ -71,9 +80,9 @@ describe('worktree metadata row patches', () => {
     acknowledged({ a: { comment: 'a' } })
     expect(patchOf({ a: new Proxy({ comment: 'b' }, {}) })).toBeUndefined()
     acknowledged({ a: { comment: 'a' } })
-    expect(patchOf({ a: { comment: JSON.rawJSON('"b"') } })).toBeUndefined()
+    expect(patchOf({ a: { comment: rawJson('"b"') } })).toBeUndefined()
     // Once such a whole save is acknowledged it leaves no baseline, so the next save is whole too.
-    acknowledged({ a: { comment: JSON.rawJSON('"b"') } })
+    acknowledged({ a: { comment: rawJson('"b"') } })
     expect(patchOf({ a: { comment: 'c' } })).toBeUndefined()
   })
 
