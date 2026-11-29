@@ -5,22 +5,26 @@ import {
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LayoutEditorView } from '../../../../shared/workspace-layout/editor-tabs/layout-editor-view'
-import type { WorkspaceLayoutModel } from '../../../../shared/workspace-layout/workspace-layout-model'
+import type {
+  WorkspaceLayout,
+  WorkspaceLayoutModel
+} from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import {
-  heldEmptyGroupsFit,
   heldEmptyGroupsOf,
-  type HeldEmptyGroups
+  placeHeldEmptyGroups,
+  type HeldEmptyGroup
 } from '../../../../shared/workspace-layout/tab-groups/held-empty-groups'
 import type { WorkspaceLayoutLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 
 /** One workspace's unsaved layout: views by tab id, and its empty groups. */
 export type WorkspaceHeldLayout = {
   readonly views?: Readonly<Record<string, LayoutEditorView>>
-  readonly emptyGroups?: HeldEmptyGroups
+  readonly emptyGroups?: readonly HeldEmptyGroup[]
 }
 
 export type PartitionHeldLayout = Readonly<Record<string, WorkspaceHeldLayout>>
@@ -42,7 +46,8 @@ export function heldLayoutOfModel(model: WorkspaceLayoutModel): PartitionHeldLay
       workspace.editorViews && Object.keys(workspace.editorViews).length > 0
         ? workspace.editorViews
         : undefined
-    const emptyGroups = heldEmptyGroupsOf(workspace)
+    const placed = heldEmptyGroupsOf(workspace)
+    const emptyGroups = placed.length > 0 ? placed : undefined
     if (views || emptyGroups) {
       held[key] = { ...(views ? { views } : {}), ...(emptyGroups ? { emptyGroups } : {}) }
     }
@@ -53,10 +58,38 @@ export function heldLayoutOfModel(model: WorkspaceLayoutModel): PartitionHeldLay
 /** A load context reading the partition's held views and empty groups. */
 export function heldLayoutLoadContext(
   held: PartitionHeldLayout | undefined
-): Pick<WorkspaceLayoutLoadContext, 'editorViewsOf' | 'emptyGroupsOf'> {
+): Pick<WorkspaceLayoutLoadContext, 'editorViewsOf' | 'emptyGroupsOf' | 'emptyGroupKeys'> {
   return {
     editorViewsOf: (key) => held?.[key]?.views,
-    emptyGroupsOf: (key) => held?.[key]?.emptyGroups
+    emptyGroupsOf: (key) => held?.[key]?.emptyGroups,
+    // Only a lone chooser can outlive every saved record of its workspace.
+    emptyGroupKeys: () =>
+      Object.entries(held ?? {}).flatMap(([key, entry]) =>
+        entry.emptyGroups?.[0] && !entry.emptyGroups[0].split ? [key] : []
+      )
+  }
+}
+
+/** A removed workspace's held layout goes with it: a lone chooser has no saved record to notice by. */
+export function forgetHeldLayouts(
+  runtime: ViewsRuntime,
+  hostId: ExecutionHostId,
+  worktreeId?: string
+): void {
+  const partition = runtime.heldLayouts.get(hostId)
+  if (!partition) {
+    return
+  }
+  if (worktreeId === undefined) {
+    runtime.heldLayouts.delete(hostId)
+    return
+  }
+  const keys = new Set<string>([worktreeId, worktreeWorkspaceKey(worktreeId)])
+  if (Object.keys(partition).some((key) => keys.has(key))) {
+    runtime.heldLayouts.set(
+      hostId,
+      Object.fromEntries(Object.entries(partition).filter(([key]) => !keys.has(key)))
+    )
   }
 }
 
@@ -84,7 +117,7 @@ export function refileHeldLayouts(
   }
   type Editable = Record<
     string,
-    { views: Record<string, LayoutEditorView>; emptyGroups?: HeldEmptyGroups }
+    { views: Record<string, LayoutEditorView>; emptyGroups?: readonly HeldEmptyGroup[] }
   >
   const edited = new Map<ExecutionHostId, Editable>()
   const editable = (hostId: ExecutionHostId) => {
@@ -102,16 +135,17 @@ export function refileHeldLayouts(
   for (const [hostId, partition] of runtime.heldLayouts) {
     const session = sessionOf(runtime, hostId)
     for (const [key, held] of Object.entries(partition)) {
-      // Empty groups another write no longer fits (their source closed, an older build's save) go.
-      if (
-        held.emptyGroups &&
-        !heldEmptyGroupsFit(
-          held.emptyGroups,
-          (session?.tabGroups?.[key] ?? []).map((group) => group.id),
-          session?.tabGroupLayouts?.[key]
-        )
-      ) {
-        delete editable(hostId)[key]!.emptyGroups
+      // Empty groups whose anchor another write closed go, each alone.
+      if (held.emptyGroups) {
+        const { kept } = placeHeldEmptyGroups(savedGroupsOf(session, key), held.emptyGroups)
+        if (kept.length !== held.emptyGroups.length) {
+          const entry = editable(hostId)[key]!
+          if (kept.length > 0) {
+            entry.emptyGroups = kept
+          } else {
+            delete entry.emptyGroups
+          }
+        }
       }
       for (const [tabId, view] of Object.entries(held.views ?? {})) {
         if (!holdsEditorTab(session, key, tabId)) {
@@ -155,6 +189,16 @@ function sessionOf(
   return hostId === LOCAL_EXECUTION_HOST_ID
     ? runtime.state.workspaceSession
     : runtime.state.workspaceSessionsByHostId?.[hostId]
+}
+
+function savedGroupsOf(session: WorkspaceSessionState | undefined, key: string): WorkspaceLayout {
+  const groupLayout = session?.tabGroupLayouts?.[key]
+  return {
+    worktreeId: key,
+    tabs: [],
+    groups: (session?.tabGroups?.[key] ?? []).map(({ id, tabOrder }) => ({ id, tabOrder })),
+    ...(groupLayout ? { groupLayout } : {})
+  }
 }
 
 function holdsEditorTab(

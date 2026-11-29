@@ -93,7 +93,8 @@ export type PublishedBrowserTab = Omit<LayoutBrowserTab, 'createdAt'> & { create
 export type PublishedWorkspaceLayout = {
   worktreeId: string
   /** In canonical tab order. */
-  groups: { id: string; tabIds: string[] }[]
+  /** `landingFor` is main's own: client frames drop it (landing-group-layout-projection). */
+  groups: { id: string; tabIds: string[]; landingFor?: string }[]
   groupLayout?: TabGroupLayoutNode
   /** In canonical tab order. */
   tabs: PublishedTab[]
@@ -190,7 +191,11 @@ export function publishWorkspaceLayout(
 ): PublishedWorkspaceLayout {
   return {
     worktreeId: workspace.worktreeId,
-    groups: workspace.groups.map((group) => ({ id: group.id, tabIds: [...group.tabOrder] })),
+    groups: workspace.groups.map((group) => ({
+      id: group.id,
+      tabIds: [...group.tabOrder],
+      ...(group.landingFor && group.tabOrder.length === 0 ? { landingFor: group.landingFor } : {})
+    })),
     ...(workspace.groupLayout ? { groupLayout: workspace.groupLayout } : {}),
     tabs: tabsInOrder(workspace).map((tab) => publishTab(tab, workspace, partition)),
     editorFiles: (workspace.editorFiles ?? []).map(publishEditorFile),

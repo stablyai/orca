@@ -1,71 +1,102 @@
-// Empty split groups live in main's memory only: saves drop them, so a profile never holds one.
+// Empty split groups live in main's memory only: saves drop them, so a profile never holds one. Each is
+// held as where it sits beside saved groups, and placed again on load the way it was first placed.
 
-import { pruneGroupLayout } from '../../workspace-session/workspace-session-terminal-tab-close'
+import { withGroupBeside } from '../commands/workspace-layout-empty-group-commands'
+import { removeGroupLayoutLeaf } from './tab-group-layout-tree'
 import type { TabGroupLayoutNode } from './tab-types'
+import type { NewGroupSplit } from '../workspace-layout-command-types'
 import type { WorkspaceLayout } from '../workspace-layout-model'
 
-/** A workspace's empty groups and the tree that places them, as main last held it. */
-export type HeldEmptyGroups = {
-  groupIds: readonly string[]
-  groupLayout: TabGroupLayoutNode
+/** One empty group and its placement; no `split` only for a workspace's sole group. */
+export type HeldEmptyGroup = {
+  groupId: string
+  split?: NewGroupSplit & { ratio?: number }
+  landingFor?: string
 }
 
-export function heldEmptyGroupsOf(workspace: WorkspaceLayout): HeldEmptyGroups | undefined {
-  const groupIds = workspace.groups
-    .filter((group) => group.tabOrder.length === 0)
-    .map((group) => group.id)
-  const groupLayout = workspace.groupLayout ?? leafOf(workspace.groups[0]?.id)
-  return groupIds.length > 0 && groupLayout ? { groupIds, groupLayout } : undefined
-}
-
-function leafOf(groupId: string | undefined): TabGroupLayoutNode | undefined {
-  return groupId ? { type: 'leaf', groupId } : undefined
-}
-
-function sameTree(
-  left: TabGroupLayoutNode | undefined,
-  right: TabGroupLayoutNode | undefined
-): boolean {
-  if (!left || !right) {
-    return left === right
+/** The workspace's empty groups, in the order that places them again. */
+export function heldEmptyGroupsOf(workspace: WorkspaceLayout): readonly HeldEmptyGroup[] {
+  const empty = workspace.groups.filter((group) => group.tabOrder.length === 0)
+  if (empty.length === 0) {
+    return []
   }
-  if (left.type === 'leaf' || right.type === 'leaf') {
-    return left.type === 'leaf' && right.type === 'leaf' && left.groupId === right.groupId
+  const peeled: HeldEmptyGroup[] = []
+  let tree: TabGroupLayoutNode | null =
+    workspace.groupLayout ?? (workspace.groups[0] ? leaf(workspace.groups[0].id) : null)
+  for (const group of empty.toReversed()) {
+    const landing = group.landingFor ? { landingFor: group.landingFor } : {}
+    const split = tree && splitOf(tree, group.id)
+    if (split) {
+      peeled.push({ groupId: group.id, split, ...landing })
+      tree = removeGroupLayoutLeaf(tree!, group.id)
+    } else if (workspace.groups.length === 1) {
+      peeled.push({ groupId: group.id, ...landing })
+    }
   }
-  return (
-    left.direction === right.direction &&
-    sameTree(left.first, right.first) &&
-    sameTree(left.second, right.second)
-  )
+  return peeled.toReversed()
 }
 
-/** Whether held empty groups still fit the saved groups: none of them was saved, and the held tree
- *  without them is the saved tree. A lone chooser fits a workspace with no saved group. */
-export function heldEmptyGroupsFit(
-  held: HeldEmptyGroups,
-  savedGroupIds: readonly string[],
-  savedTree: TabGroupLayoutNode | undefined
-): boolean {
-  const saved = new Set(savedGroupIds)
-  return (
-    !held.groupIds.some((id) => saved.has(id)) &&
-    sameTree(pruneGroupLayout(held.groupLayout, saved), savedTree ?? leafOf(savedGroupIds[0]))
-  )
-}
-
-/** Puts back the held empty groups while they fit the saved groups; any other write since (a close,
- *  an older build's save) wins and they are dropped. */
-export function withHeldEmptyGroups(
+/** The workspace with each held group placed again; one whose anchor is gone is dropped. */
+export function placeHeldEmptyGroups(
   workspace: WorkspaceLayout,
-  held: HeldEmptyGroups | undefined
-): WorkspaceLayout {
-  const savedIds = workspace.groups.map((group) => group.id)
-  if (!held || !heldEmptyGroupsFit(held, savedIds, workspace.groupLayout)) {
-    return workspace
+  held: readonly HeldEmptyGroup[] | undefined
+): { workspace: WorkspaceLayout; kept: readonly HeldEmptyGroup[] } {
+  let next = workspace
+  const kept: HeldEmptyGroup[] = []
+  for (const entry of held ?? []) {
+    const group = {
+      id: entry.groupId,
+      tabOrder: [],
+      ...(entry.landingFor ? { landingFor: entry.landingFor } : {})
+    }
+    const holds = (id: string) => next.groups.some((existing) => existing.id === id)
+    const anchored =
+      !entry.split ||
+      (holds(entry.split.besideGroupId) &&
+        holds(entry.split.besideLastGroupId ?? entry.split.besideGroupId))
+    const placed =
+      holds(entry.groupId) || !anchored
+        ? null
+        : entry.split
+          ? withGroupBeside(next, group, entry.split, entry.split.ratio)
+          : next.groups.length === 0
+            ? { ...next, groups: [group] }
+            : null
+    if (placed && typeof placed !== 'string') {
+      next = placed
+      kept.push(entry)
+    }
   }
+  return { workspace: next, kept }
+}
+
+function leaf(groupId: string): TabGroupLayoutNode {
+  return { type: 'leaf', groupId }
+}
+
+/** Where a leaf sits: beside its sibling's first and last group, on its side, with the split's ratio. */
+function splitOf(node: TabGroupLayoutNode, groupId: string): HeldEmptyGroup['split'] | null {
+  if (node.type === 'leaf') {
+    return null
+  }
+  const isFirst = node.first.type === 'leaf' && node.first.groupId === groupId
+  const isSecond = node.second.type === 'leaf' && node.second.groupId === groupId
+  if (!isFirst && !isSecond) {
+    return splitOf(node.first, groupId) ?? splitOf(node.second, groupId)
+  }
+  const sibling = isFirst ? node.second : node.first
+  const sides =
+    node.direction === 'horizontal' ? (['left', 'right'] as const) : (['up', 'down'] as const)
+  const besideGroupId = edge(sibling, 'first')
+  const besideLastGroupId = edge(sibling, 'second')
   return {
-    ...workspace,
-    groups: [...workspace.groups, ...held.groupIds.map((id) => ({ id, tabOrder: [] }))],
-    groupLayout: held.groupLayout
+    besideGroupId,
+    ...(besideLastGroupId !== besideGroupId ? { besideLastGroupId } : {}),
+    direction: sides[isFirst ? 0 : 1],
+    ...(node.ratio !== undefined ? { ratio: node.ratio } : {})
   }
+}
+
+function edge(node: TabGroupLayoutNode, side: 'first' | 'second'): string {
+  return node.type === 'leaf' ? node.groupId : edge(node[side], side)
 }

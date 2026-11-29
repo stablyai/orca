@@ -50,6 +50,11 @@ function hasRowWithoutLayout(session: WorkspaceSessionState): boolean {
   )
 }
 
+/** A workspace held only by main's empty groups has no saved record a slice could name. */
+function holdsLoneChooser(context: WorkspaceLayoutLoadContext): boolean {
+  return (context.emptyGroupKeys?.().length ?? 0) > 0
+}
+
 export function loadWholePartition(
   hostId: ExecutionHostId,
   session: WorkspaceSessionState,
@@ -60,7 +65,8 @@ export function loadWholePartition(
   if (
     !ORCA_LAYOUT_OWNER_IS_MAIN ||
     hasEntries(session.terminalSurfaceTombstonesByPaneKey) ||
-    hasRowWithoutLayout(session)
+    hasRowWithoutLayout(session) ||
+    holdsLoneChooser(context)
   ) {
     return { loaded }
   }
@@ -92,7 +98,11 @@ export function reloadWorkspaces(
   context: WorkspaceLayoutLoadContext
 ): { load: PartitionLoad; keys: readonly string[] } | null {
   const { refs } = previous
-  if (!refs || hasEntries(session.terminalSurfaceTombstonesByPaneKey)) {
+  if (
+    !refs ||
+    hasEntries(session.terminalSurfaceTombstonesByPaneKey) ||
+    holdsLoneChooser(context)
+  ) {
     return null
   }
   const tied = tiedWorkspaces(refs, session, written)

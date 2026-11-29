@@ -26,7 +26,7 @@ import type { WorkspaceLoadArgs } from './workspace-layout-load-types'
 import { restoresSavedContentTab } from '../editor-tabs/saved-editor-tab-restore'
 import type { LayoutTab, LayoutTerminalTab, WorkspaceLayout } from '../workspace-layout-model'
 import { pruneGroupLayout } from '../../workspace-session/workspace-session-terminal-tab-close'
-import { withHeldEmptyGroups } from '../tab-groups/held-empty-groups'
+import { placeHeldEmptyGroups } from '../tab-groups/held-empty-groups'
 
 function takeRows({ session, key, terminalHomes }: WorkspaceLoadArgs) {
   const rows: TerminalTab[] = []
@@ -282,7 +282,7 @@ export function loadWorkspace(
     workspace.editorViews = editorViews
   }
   const heldEmpty = ORCA_LAYOUT_OWNER_IS_MAIN ? args.context.emptyGroupsOf?.(key) : undefined
-  return withHeldEmptyGroups(workspace, heldEmpty)
+  return placeHeldEmptyGroups(workspace, heldEmpty).workspace
 }
 
 function loadEditorViews(

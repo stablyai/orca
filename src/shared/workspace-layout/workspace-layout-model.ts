@@ -56,7 +56,12 @@ export type TabContentReplacement = {
   newPageId: string
 }
 
-export type LayoutGroup = { id: string; tabOrder: string[] }
+export type LayoutGroup = {
+  id: string
+  tabOrder: string[]
+  /** The client view an empty group shows to until its first tab; held in memory, never saved. */
+  landingFor?: string
+}
 
 /** An open editor file minus its unsaved draft (the view's) and what its tab and workspace hold. */
 export type LayoutEditorFile = Omit<

@@ -83,7 +83,11 @@ export function loadLayoutCommand(
   command: LayoutCommand,
   context: WorkspaceLayoutLoadContext
 ): { loaded: LoadedWorkspaceLayout; sliced: boolean } {
-  const ids = ORCA_LAYOUT_OWNER_IS_MAIN ? layoutCommandSliceIds(command) : null
+  // A lone chooser's workspace has no saved record for a slice to name.
+  const ids =
+    ORCA_LAYOUT_OWNER_IS_MAIN && !context.emptyGroupKeys?.().length
+      ? layoutCommandSliceIds(command)
+      : null
   const slice = ids ? loadPaneCommandSlice(hostId, session, ids, context) : null
   return slice
     ? { loaded: slice.loaded, sliced: true }

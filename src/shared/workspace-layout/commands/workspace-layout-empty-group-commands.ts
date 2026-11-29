@@ -7,7 +7,7 @@ import {
 } from '../tab-groups/tab-group-layout-tree'
 import { applied, refuse, workspaceOrEmpty, type Applied } from './workspace-layout-command-steps'
 import type { CommandOf, NewGroupSplit } from '../workspace-layout-command-types'
-import type { WorkspaceLayout, WorkspaceLayoutModel } from '../workspace-layout-model'
+import type { LayoutGroup, WorkspaceLayout, WorkspaceLayoutModel } from '../workspace-layout-model'
 import { withWorkspace } from './workspace-layout-removal'
 
 /** The model with an empty `groupId` placed beside the split target, as the first open into it would. */
@@ -21,34 +21,43 @@ export function withNewGroup(
   if (workspaces.some((entry) => entry.groups.some((group) => group.id === groupId))) {
     return refuse('group_exists')
   }
-  const workspace = workspaceOrEmpty(model, key)
+  const placed = withGroupBeside(workspaceOrEmpty(model, key), { id: groupId, tabOrder: [] }, split)
+  return typeof placed === 'string' ? refuse(placed) : applied(withWorkspace(model, key, placed))
+}
+
+/** The workspace with `group` placed beside the split target; `ratio` is the new split's first child's. */
+export function withGroupBeside(
+  workspace: WorkspaceLayout,
+  group: LayoutGroup,
+  split: NewGroupSplit,
+  ratio?: number
+): WorkspaceLayout | 'group_not_found' | 'invalid_params' {
   const lastGroupId = split.besideLastGroupId ?? split.besideGroupId
   const besideHeld = [split.besideGroupId, lastGroupId].every((id) =>
-    workspace.groups.some((group) => group.id === id)
+    workspace.groups.some((entry) => entry.id === id)
   )
   // A missing split target is valid only when the window split off main’s emptied root.
   if (!besideHeld && workspace.groups.length > 0) {
-    return refuse('group_not_found')
+    return 'group_not_found'
   }
   const groupLayout = besideHeld
     ? moveGroupLeafBesideBranch(
         workspace.groupLayout ?? { type: 'leaf', groupId: split.besideGroupId },
-        groupId,
+        group.id,
         split.besideGroupId,
         lastGroupId,
-        split.direction
+        split.direction,
+        ratio
       )
     : undefined
   if (besideHeld && !groupLayout) {
-    return refuse('invalid_params')
+    return 'invalid_params'
   }
-  return applied(
-    withWorkspace(model, key, {
-      ...workspace,
-      groups: [...workspace.groups, { id: groupId, tabOrder: [] }],
-      ...(groupLayout ? { groupLayout } : {})
-    })
-  )
+  return {
+    ...workspace,
+    groups: [...workspace.groups, group],
+    ...(groupLayout ? { groupLayout } : {})
+  }
 }
 
 /** An empty split group (Source Control, a chat split's chooser) before its first tab; never saved. */
@@ -60,8 +69,15 @@ export function createEmptyGroup(
     // An empty workspace's only group is the window's root, which main never needs to hold.
     return refuse('group_not_found')
   }
-  const placed = withNewGroup(model, command.workspace, command.groupId, command.split)
-  return placed.ok ? applied(placed.model, { groupId: command.groupId }) : placed
+  if (Object.values(model.workspaces).some((w) => w.groups.some((g) => g.id === command.groupId))) {
+    return refuse('group_exists')
+  }
+  const landing = command.landingFor ? { landingFor: command.landingFor } : {}
+  const group = { id: command.groupId, tabOrder: [], ...landing }
+  const placed = withGroupBeside(model.workspaces[command.workspace]!, group, command.split)
+  return typeof placed === 'string'
+    ? refuse(placed)
+    : applied(withWorkspace(model, command.workspace, placed), { groupId: command.groupId })
 }
 
 /** Closes a group with no tab; a group that took a tab meanwhile stays. */

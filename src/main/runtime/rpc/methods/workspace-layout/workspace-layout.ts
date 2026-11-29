@@ -1,4 +1,5 @@
-import { withoutGitGraph } from '../../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import { clientLayoutVisibility } from '../../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import { createLandingGroupFrameProjection } from '../../workspace-client-views/landing-group-layout-projection'
 import type { BrowserTabClientHost } from '../../../../../shared/browser/client-hosting/browser-tab-client-host'
 import {
   readsGitGraph,
@@ -32,9 +33,10 @@ export const WORKSPACE_LAYOUT_METHODS = [
     params: LayoutSubscribeParams,
     handler: async (params, { runtime, connectionId, signal, clientCapabilities }, emitFrame) => {
       // Keep emitted frames checked against the client contract.
-      const project = createGitGraphFrameProjection()
+      const graph = readsGitGraph(clientCapabilities) ? null : createGitGraphFrameProjection()
+      const landing = createLandingGroupFrameProjection(connectionId)
       const emit = (frame: WorkspaceLayoutStreamFrame): void =>
-        emitFrame(readsGitGraph(clientCapabilities) ? frame : project(frame))
+        emitFrame(landing(graph ? graph(frame) : frame))
       const keys = params?.workspaces
       const wanted = (key: string) => !Array.isArray(keys) || keys.includes(key)
       await new Promise<void>((resolve) => {
@@ -119,16 +121,29 @@ function withCallerClientHost<T extends { type: string; clientHost?: BrowserTabC
   }
 }
 
+/** An empty group a client makes lands for that client view alone, never one it names. */
+function withCallerLanding<T extends { type: string; landingFor?: string }>(
+  command: T,
+  connectionId: string | undefined
+): T {
+  if (command.type !== 'createEmptyGroup') {
+    return command
+  }
+  const { landingFor: _named, ...rest } = command
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only landingFor changed.
+  return (connectionId ? { ...rest, landingFor: connectionId } : rest) as T
+}
+
 /** Layout-owner builds only: main mints ids except those already drawn by the window (tabs and startup-split panes). */
 export const LAYOUT_APPLY_METHODS = [
   defineLayoutWriteMethod({
     name: 'layout.apply',
     permission: 'workspace',
     params: LayoutApplyParams,
-    handler: async (params, { runtime, clientCapabilities, pairedDeviceId }) => {
+    handler: async (params, { runtime, clientCapabilities, pairedDeviceId, connectionId }) => {
       return runtime.applyLayoutCommand(
-        withCallerClientHost(params.command, pairedDeviceId),
-        readsGitGraph(clientCapabilities) ? undefined : { visibility: withoutGitGraph }
+        withCallerLanding(withCallerClientHost(params.command, pairedDeviceId), connectionId),
+        { visibility: clientLayoutVisibility(readsGitGraph(clientCapabilities), connectionId) }
       )
     }
   }),
