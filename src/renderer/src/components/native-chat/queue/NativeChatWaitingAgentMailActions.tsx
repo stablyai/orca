@@ -3,7 +3,7 @@ import {
   createMembershipStore,
   type MembershipStore
 } from '../../../../../shared/collections/membership-store'
-import { CornerDownRight, Pencil, Send, Trash2 } from 'lucide-react'
+import { CircleStop, CornerDownRight, Pencil, Send, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -16,7 +16,7 @@ import type { StructuredAgentSessionQueuedMessagesController } from './use-struc
 /** Other agents' waiting mail and what a person can do with it before the agent takes it. */
 export type NativeChatWaitingAgentMail = Pick<
   StructuredAgentSessionQueuedMessagesController,
-  'steer' | 'remove' | 'pending' | 'isWorking' | 'edit'
+  'steer' | 'remove' | 'pending' | 'isWorking' | 'steerCancelsTurn' | 'edit'
 > & {
   /** Stopping, or the host can't take a send now: Steer is greyed, as on the queue's cards. */
   steerHeld: boolean
@@ -56,7 +56,12 @@ export function NativeChatWaitingAgentMailActions({
     refocusAfterQueueAction(action, ref.current, actions.focusComposer)
   const pending = actions.pending(queuedMessageId)
   const busy = pending !== null
-  const sendNow = queuedMessageCardSendNow({ hold: 'turn' }, actions.isWorking, t)
+  const sendNow = queuedMessageCardSendNow(
+    { hold: 'turn' },
+    actions.isWorking,
+    t,
+    actions.steerCancelsTurn
+  )
   const editLabel = t('components.native-chat.queuedMessages.editMessage', 'Edit message')
   const deleteLabel = t('components.native-chat.queuedMessages.delete', 'Delete')
   return (
@@ -74,7 +79,9 @@ export function NativeChatWaitingAgentMailActions({
             onClick={() => refocusAfter(actions.steer(queuedMessageId))}
           >
             <NativeChatPendingIcon pending={pending === 'send'} className="size-3">
-              {sendNow.steers ? (
+              {sendNow.interrupts ? (
+                <CircleStop className="size-3" />
+              ) : sendNow.steers ? (
                 <CornerDownRight className="size-3" />
               ) : (
                 <Send className="size-3" />

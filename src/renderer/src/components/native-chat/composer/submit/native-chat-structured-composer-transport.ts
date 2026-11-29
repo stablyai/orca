@@ -50,8 +50,6 @@ export type NativeChatStructuredComposerTransport = {
   commandsChecking?: boolean
   /** False when the agent takes no image input, as its host registered it. */
   acceptsImages?: boolean
-  /** The agent takes a mid-turn message only by cancelling its turn, as its host registered it. */
-  steerCancelsTurn?: boolean
   /** The session's context usage; null until the journal can state it. */
   contextUsage?: StructuredAgentContextUsage | null
   /** The agent's guess at the next prompt, absent while a queued message will be sent next. */

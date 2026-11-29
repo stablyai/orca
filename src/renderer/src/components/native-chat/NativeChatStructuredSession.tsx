@@ -371,7 +371,6 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                   agentName={agentLabel}
                   statedFailures={startFailures}
                   steerHeld={bot.stopControls.stopping || hostHeld}
-                  steerCancelsTurn={transport.steerCancelsTurn}
                   focusComposer={focusComposer}
                   editAttachTo={{ terminalTabId: props.tabId, agent: props.agent, transport }}
                 />

@@ -74,20 +74,13 @@ let rerender: (ui: React.ReactElement) => void = () => {}
 
 function renderQueue(
   queue: StructuredAgentSessionQueuedMessagesController,
-  {
-    questionOpen = false,
-    steerCancelsTurn = false
-  }: { questionOpen?: boolean; steerCancelsTurn?: boolean } = {}
+  { questionOpen = false }: { questionOpen?: boolean } = {}
 ): void {
   rerender = render(
     <TooltipProvider>
       <div data-native-chat-root="true">
         <div data-native-chat-dock="">
-          <NativeChatQueuedMessageList
-            controller={queue}
-            chatWorktreeId={null}
-            steerCancelsTurn={steerCancelsTurn}
-          />
+          <NativeChatQueuedMessageList controller={queue} chatWorktreeId={null} />
           {questionOpen ? <div data-native-chat-question-card="" /> : null}
         </div>
       </div>
@@ -262,8 +255,8 @@ it('gives every queued row its own Steer at rest, with Edit and Delete hidden un
 })
 
 it('names Steer Interrupt & send when the agent takes a mid-turn message only by cancelling its turn', () => {
-  const queue = controller([card(1)], { isWorking: true })
-  renderQueue(queue, { steerCancelsTurn: true })
+  const queue = controller([card(1)], { isWorking: true, steerCancelsTurn: true })
+  renderQueue(queue)
   expect(screen.queryByRole('button', { name: 'Steer' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Interrupt & send' }))
   expect(queue.steer).toHaveBeenCalledWith('m1')
