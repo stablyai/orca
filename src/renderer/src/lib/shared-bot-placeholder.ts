@@ -8,8 +8,12 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/executio
 const HOME_PREFIX = 'accepted-share-'
 
 /** The share's agent under its own id, so the host's row for it takes the same sidebar key. Its host is
- *  stamped where it is listed, as every bot's is. */
-export function sharedBotPlaceholder(view: SharedBotHostView): Bot {
+ *  stamped where it is listed, as every bot's is. Only for an Accept made here: a share accepted before,
+ *  or elsewhere, has no place to hold, so it waits for its host's row as it always did. */
+export function sharedBotPlaceholder(view: SharedBotHostView): Bot | undefined {
+  if (view.placedAt === undefined) {
+    return undefined
+  }
   return {
     id: view.botId,
     name: view.botName,
@@ -25,7 +29,12 @@ export function sharedBotPlaceholder(view: SharedBotHostView): Bot {
     linear: null,
     github: null,
     chatSessionId: null,
-    createdAt: view.placedAt ?? 0,
-    updatedAt: view.placedAt ?? 0
+    createdAt: view.placedAt,
+    updatedAt: view.placedAt
   }
+}
+
+/** Whether `bot` is still its share's own row: its host hasn't listed it yet. */
+export function isSharedBotPlaceholder(bot: Pick<Bot, 'folderWorkspaceId'>): boolean {
+  return bot.folderWorkspaceId.startsWith(HOME_PREFIX)
 }

@@ -262,10 +262,9 @@ export function setBotHostListing(next: BotHostListing): ExecutionHostId[] {
     }
     const entry = previous ?? startingEntry(hostId, state)
     // A shared agent nothing was read or kept for yet shows its share's own row until its host answers.
-    if (placeholder && entry.listed === 'pending' && entry.bots.length === 0) {
-      entry.bots = stamp(hostId, [placeholder])
-      changed = true
-    }
+    const fill = entry.listed === 'pending' && entry.bots.length === 0 ? placeholder : undefined
+    entry.bots = fill ? stamp(hostId, [fill]) : entry.bots
+    changed ||= fill !== undefined
     entry.state = state
     nextHosts.set(hostId, entry)
   }
@@ -292,6 +291,10 @@ export function markBotsListFailed(hostId: ExecutionHostId): void {
     listeners.forEach((listener) => listener())
   }
 }
+
+/** Whether `hostId`'s first bot list read failed this session. */
+export const readBotHostListFailed = (hostId: ExecutionHostId): boolean =>
+  entryOf(hostId)?.listed === 'failed'
 
 /** Whether `hostId` answered its bot list, so a bot missing from it is gone. */
 export function readBotHostListed(hostId: ExecutionHostId): boolean {

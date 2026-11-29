@@ -6,8 +6,11 @@ import type { Bot } from '../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { isSharedBotPlaceholder } from './shared-bot-placeholder'
+import { onWorkspaceActivation } from './workspace/activation/workspace-activation-signal'
 import {
   readBotHostListed,
+  readBotHostListFailed,
   readBotHostState,
   readHostBots,
   subscribeToBotChanges
@@ -41,22 +44,41 @@ function listedBot(open: SharedBotPendingOpen): Bot | null {
   return readHostBots(open.hostId).find((bot) => bot.id === open.botId) ?? null
 }
 
+/** The host settled without listing it: away, or its list read failed. The row says so as it does today. */
+function settledUnlisted(open: SharedBotPendingOpen): boolean {
+  const state = readBotHostState(open.hostId)
+  return (
+    state === null ||
+    state === 'offline' ||
+    (state === 'live' && readBotHostListFailed(open.hostId))
+  )
+}
+
 /**
- * Remembers a click on a shared agent whose host hasn't listed it yet, and opens it with `open` once it
- * has. False for any other bot, which opens as it always did.
+ * Remembers a click on a shared agent still connecting for the first time (its row is its share's own),
+ * and opens it with `open` once its host lists it. False for any other row, which opens as it always did.
  */
 export function rememberSharedBotOpen(bot: Bot, open: (bot: Bot) => Promise<boolean>): boolean {
-  if (!sharedBotHostOf(bot.hostId)) {
+  if (
+    !sharedBotHostOf(bot.hostId) ||
+    readBotHostState(bot.hostId) !== 'connecting' ||
+    !isSharedBotPlaceholder(bot)
+  ) {
     return false
   }
   endSharedBotPendingOpen()
   const target = { hostId: bot.hostId, botId: bot.id }
   set(target)
-  const activeAt = useAppStore.getState().activeWorktreeId
   let handing = false
   const check = (): void => {
-    const listed = handing ? null : listedBot(target)
+    if (handing) {
+      return
+    }
+    const listed = listedBot(target)
     if (!listed) {
+      if (settledUnlisted(target)) {
+        endSharedBotPendingOpen()
+      }
       return
     }
     handing = true
@@ -67,17 +89,16 @@ export function rememberSharedBotOpen(bot: Bot, open: (bot: Bot) => Promise<bool
     })
   }
   const stopBots = subscribeToBotChanges(check)
-  // Another page chosen meanwhile ends the wait; the hand-off's own activation is that page.
+  // Going anywhere ends the wait, a reselect of the page under it included; so does the hand-off.
+  const stopActivation = onWorkspaceActivation(endSharedBotPendingOpen)
   const stopStore = useAppStore.subscribe((state, previous) => {
-    if (
-      !handing &&
-      (state.activeWorktreeId !== activeAt || state.activeView !== previous.activeView)
-    ) {
+    if (state.activeView !== previous.activeView) {
       endSharedBotPendingOpen()
     }
   })
   stop = () => {
     stopBots()
+    stopActivation()
     stopStore()
   }
   check()

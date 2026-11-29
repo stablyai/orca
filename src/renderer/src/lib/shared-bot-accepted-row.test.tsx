@@ -13,7 +13,9 @@ import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-w
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { getHostKeyedBotSidebarEntries } from '@/components/bots/bot-sidebar-entry-keys'
 import { SharedBotPendingPage } from '@/components/bots/SharedBotPendingPage'
+import { activateAndRevealFolderWorkspace } from './workspace/activation/worktree-activation'
 import {
+  markBotsListFailed,
   publishBots,
   readBotHostIds,
   readBots,
@@ -185,6 +187,13 @@ describe('a shared agent right after Accept', () => {
   })
 
   it('keeps no place it was never given: a share accepted before sorts as its bot was made', async () => {
+    // Accepted before, or on another device: no row of its own while it connects, so nothing jumps.
+    await mainPublishes({
+      hosts: [{ ...accepted, placedAt: undefined }],
+      sharing: true,
+      requests: []
+    })
+    expect(rows().map((row) => row.key)).toEqual(['local/mine-b', 'local/mine-a'])
     await mainPublishes({
       hosts: [{ ...accepted, placedAt: undefined, link: 'live', accepting: false }],
       sharing: true,
@@ -205,12 +214,33 @@ describe('a shared agent right after Accept', () => {
   })
 
   it('leaves the owner’s own agents exactly as they were', async () => {
-    const ownRows = rows()
+    // The owner's rows in full (each agent, its home, its place), and their order with no shared host.
+    const entries = (): string =>
+      JSON.stringify(
+        getHostKeyedBotSidebarEntries(
+          readHostBots(LOCAL_EXECUTION_HOST_ID),
+          [],
+          withKeptBotHomes(ownHomes, readBotHostIds(), readBots())
+        )
+      )
+    const ownEntries = entries()
     const ownList = readHostBots(LOCAL_EXECUTION_HOST_ID)
+    expect(rows().map((row) => row.key)).toEqual(['local/mine-b', 'local/mine-a'])
     await mainPublishes({ hosts: [accepted], sharing: true, requests: [] })
+    await mainPublishes({
+      hosts: [{ ...accepted, link: 'live', accepting: false }],
+      sharing: true,
+      requests: []
+    })
+    publishBots([hostIvy], ANSWER, HOST)
     expect(readHostBots(LOCAL_EXECUTION_HOST_ID)).toBe(ownList)
-    expect(rows().filter((row) => row.key.startsWith('local/'))).toEqual(ownRows)
-    expect(JSON.stringify(rows().slice(1))).toBe(JSON.stringify(ownRows))
+    expect(entries()).toBe(ownEntries)
+    expect(JSON.stringify(rows().filter((row) => row.key.startsWith('local/')))).toBe(
+      JSON.stringify([
+        { key: 'local/mine-b', name: 'mine-b', home: 'fw-mine-b' },
+        { key: 'local/mine-a', name: 'mine-a', home: 'fw-mine-a' }
+      ])
+    )
   })
 })
 
@@ -240,5 +270,66 @@ describe('a click on it while it connects', () => {
 
   it('never waits on the owner’s own agents: they open as they always did', () => {
     expect(rememberSharedBotOpen(own[0], vi.fn())).toBe(false)
+  })
+
+  it('ends on any navigation, a reselect of the page under it included', async () => {
+    await mainPublishes({ hosts: [accepted], sharing: true, requests: [] })
+    const { container } = render(<SharedBotPendingPage />)
+    act(() => {
+      expect(rememberSharedBotOpen(readHostBots(HOST)[0], vi.fn())).toBe(true)
+    })
+    expect(container.querySelector('[data-shared-bot-pending-page]')).not.toBeNull()
+    // The same workspace again: nothing in the store changes, but the user went somewhere.
+    act(() => {
+      activateAndRevealFolderWorkspace('fw-mine-a', { executionHostId: LOCAL_EXECUTION_HOST_ID })
+    })
+    expect(container.querySelector('[data-shared-bot-pending-page]')).toBeNull()
+  })
+
+  it('settles when the host can’t be reached, or its list fails: the row says so as today', async () => {
+    const { container } = render(<SharedBotPendingPage />)
+    const page = (): Element | null => container.querySelector('[data-shared-bot-pending-page]')
+    await mainPublishes({ hosts: [accepted], sharing: true, requests: [] })
+    act(() => void rememberSharedBotOpen(readHostBots(HOST)[0], vi.fn()))
+    expect(page()).not.toBeNull()
+    await mainPublishes({
+      hosts: [{ ...accepted, link: 'offline', accepting: false }],
+      sharing: true,
+      requests: []
+    })
+    expect(page()).toBeNull()
+
+    await mainPublishes({ hosts: [accepted], sharing: true, requests: [] })
+    act(() => void rememberSharedBotOpen(readHostBots(HOST)[0], vi.fn()))
+    expect(page()).not.toBeNull()
+    await mainPublishes({
+      hosts: [{ ...accepted, link: 'live', accepting: false }],
+      sharing: true,
+      requests: []
+    })
+    expect(page()).not.toBeNull()
+    act(() => markBotsListFailed(HOST))
+    expect(page()).toBeNull()
+  })
+})
+
+describe('a click on a shared agent that isn’t connecting for the first time', () => {
+  it('does what it does today on an offline row: nothing is remembered', async () => {
+    await mainPublishes({
+      hosts: [{ ...accepted, link: 'offline', accepting: false }],
+      sharing: true,
+      requests: []
+    })
+    expect(rememberSharedBotOpen(readHostBots(HOST)[0], vi.fn())).toBe(false)
+  })
+
+  it('does what it does today on a row kept from an earlier session, even while connecting', async () => {
+    localStorage.setItem(
+      `orca.bots.pairedHostList.v2:${HOST}`,
+      JSON.stringify({ pairing: 'share|share-1', bots: [hostIvy], threadReplies: false })
+    )
+    await mainPublishes({ hosts: [accepted], sharing: true, requests: [] })
+    expect(readHostBots(HOST).map((entry) => entry.folderWorkspaceId)).toEqual(['fw-host-ivy'])
+    expect(rememberSharedBotOpen(readHostBots(HOST)[0], vi.fn())).toBe(false)
   })
 })
