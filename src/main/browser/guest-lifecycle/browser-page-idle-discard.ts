@@ -205,8 +205,14 @@ export function createBrowserPageIdleDiscard(sources: {
       const episode = matches(pageId, guestId, token)
       if (episode) {
         removeRequest(episode)
-        if (episode.urgent) {
-          // A protection that refuses an urgent free may lift; the page keeps its Memory Saver deadline.
+        // A protection that refuses an urgent free may lift, so the page keeps a Memory Saver deadline
+        // still a minute off. Nearer than that, this refusal is that attempt: main and the renderer each
+        // send one, and the second must not match a new request.
+        if (
+          episode.urgent &&
+          episode.hiddenAt !== null &&
+          episode.hiddenAt + policy.idleMs - sources.now() > 60_000
+        ) {
           episode.consumed = false
           episode.urgent = false
           episode.urgentRefused = true
