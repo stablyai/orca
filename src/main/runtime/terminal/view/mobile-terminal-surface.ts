@@ -6,6 +6,7 @@ import { MOBILE_TERMINAL_SURFACE_TIMEOUT_MS } from './terminal-surface-deadlines
 import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { resolveTerminalSessionWorktreeId } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
+import { isHeadlessBuiltPublication } from '../../session-tabs/publication/mobile-session-snapshot-equality'
 import type {
   RuntimePtyTabCloseAuthority,
   RuntimePtyWorktreeRecord
@@ -161,6 +162,14 @@ export abstract class OrcaRuntimeWithWaitForMobileTerminalSurface extends OrcaRu
     if (
       (persistedPtyId && persistedPtyId !== authority.ptyId) ||
       (persistedIncarnationId && persistedIncarnationId !== authority.incarnationId)
+    ) {
+      return null
+    }
+    // A host-built row is projected from saved state, so only the exact saved incarnation proves this PTY owns it.
+    if (
+      session &&
+      isHeadlessBuiltPublication(surface.publicationEpoch) &&
+      persistedIncarnationId !== authority.incarnationId
     ) {
       return null
     }

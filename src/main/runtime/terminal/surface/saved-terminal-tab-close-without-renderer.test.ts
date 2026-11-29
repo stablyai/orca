@@ -190,15 +190,27 @@ describe('closing a saved terminal tab on a host without a renderer tab', () => 
     expect(harness.stopAndWait).toHaveBeenCalledExactlyOnceWith(PTY_ID, expect.anything())
   })
 
-  it.each(['replacement', 'missing'] as const)(
-    'preserves saved membership with a %s incarnation',
-    async (incarnation) => {
+  it.each([
+    ['replacement', 'nothing'],
+    ['missing', 'nothing'],
+    ['replacement', 'another terminal'],
+    ['missing', 'another terminal'],
+    ['replacement', 'listed tabs'],
+    ['missing', 'listed tabs']
+  ] as const)(
+    'preserves saved membership with a %s incarnation after %s published first',
+    async (incarnation, publishedFirst) => {
       const harness = await headlessPtyTab()
       await harness.syncEmptyGraph()
       if (incarnation === 'replacement') {
         harness.replacePersistedIncarnation('replacement-incarnation')
       } else {
         harness.editSession((session) => ({ ...session, terminalPtyIncarnationsByPaneKey: {} }))
+      }
+      if (publishedFirst === 'another terminal') {
+        publishOtherTerminalFirst(harness)
+      } else if (publishedFirst === 'listed tabs') {
+        await harness.runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)
       }
       const before = harness.getSession()
 
