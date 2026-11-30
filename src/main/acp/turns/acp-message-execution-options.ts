@@ -44,7 +44,7 @@ export async function applyAcpMessageOptions(
   /** The agent's own model command when its model option is absent or rejects the value. */
   modelCommand?: (value: string) => Promise<void>
 ): Promise<boolean> {
-  if (!requested) {
+  if (!requested || session.turns?.steerCancel.is('recycling')) {
     return true
   }
   const options = withListedModel(session, requested)
@@ -98,7 +98,7 @@ export async function applyAcpMessageOptions(
     } catch (error) {
       signal?.throwIfAborted()
       if (!isCurrent()) {
-        return false
+        return Boolean(session.turns?.steerCancel.is('recycling')) && session.journalClosed === null
       }
       if (error instanceof AgentSessionOptionRejectedError) {
         throw error
@@ -119,7 +119,7 @@ export async function applyAcpMessageOptions(
       throw new AgentSessionOptionRejectedError(error)
     }
     if (!isCurrent()) {
-      return false
+      return Boolean(session.turns?.steerCancel.is('recycling')) && session.journalClosed === null
     }
   }
   return true
