@@ -53,6 +53,8 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     color: colors.textPrimary
   },
   scroll: {
+    flexShrink: 1,
+    minHeight: 0,
     paddingHorizontal: ASK_CARD_PADDING,
     paddingTop: spacing.xs
   },
@@ -63,6 +65,7 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
   },
   // Off a sheet, a field takes the translucent grey that reads on any surface (composer-input's filledFill).
   other: {
+    marginHorizontal: ASK_CARD_PADDING,
     marginBottom: spacing.xs,
     backgroundColor: colors.translucentFill
   },

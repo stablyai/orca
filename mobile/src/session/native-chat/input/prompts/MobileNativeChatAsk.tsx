@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Keyboard, Pressable, ScrollView, Text, View } from 'react-native'
+import { Keyboard, Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'react-native'
 import { Check } from 'lucide-react-native'
 import {
   nativeChatAnswerOperationEvidence,
@@ -23,6 +23,7 @@ import { triggerSelection } from '../../../../platform/haptics/haptics'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MessageBox } from '../../../../components/composer-input/MessageBox'
+import type { MobileTextInputHandle } from '../../../../platform/text-input/text-input-handle'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { MobileNativeChatCardHeaderAction } from './MobileNativeChatCardHeaderAction'
 import { MobileNativeChatQuestionText } from '../../transcript/message-content/MobileNativeChatQuestionText'
@@ -34,8 +35,9 @@ import {
 import { MobileNativeChatAskOptionRow } from './MobileNativeChatAskOptionRow'
 import { MobileNativeChatOptionPreviewSheet } from '../session-options/MobileNativeChatOptionPreviewSheet'
 import { mobileNativeChatAskStylesSheet as stylesSheet } from './MobileNativeChatAsk.styles'
-import { useMobileNativeChatReplyScroll } from './use-mobile-native-chat-reply-scroll'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+
+const DEFAULT_ANSWER_LINES = { min: 1, max: 4 }
 
 type Props = {
   prompt: AskPrompt
@@ -82,7 +84,8 @@ export function MobileNativeChatAsk({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const { scrollRef, inputRef, revealReply, onViewportLayout } = useMobileNativeChatReplyScroll()
+  const scrollRef = useRef<ScrollViewInstance>(null)
+  const inputRef = useRef<MobileTextInputHandle>(null)
   const [index, setIndex] = useState(0)
   const [viewedOption, setViewedOption] = useState<number | null>(null)
   // Which footer control started the in-flight operation, so its busy state lands there.
@@ -320,8 +323,8 @@ export function MobileNativeChatAsk({
 
       <ScrollView
         ref={scrollRef}
-        onLayout={onViewportLayout}
         style={styles.scroll}
+        persistentScrollbar
         keyboardShouldPersistTaps="always"
       >
         <View style={styles.questionRow}>
@@ -360,24 +363,24 @@ export function MobileNativeChatAsk({
             onPress={() => toggle(index, OTHER, q.multiSelect)}
           />
         ) : null}
-        {otherSelected || typesOnly(index) ? (
-          <MessageBox
-            inputRef={inputRef}
-            onFocus={revealReply}
-            style={styles.other}
-            value={otherText[index] ?? ''}
-            onChangeText={(v) => setOther(index, v)}
-            placeholder={
-              freeTextInput?.placeholder ?? t('chat.ask.answerPlaceholder', 'Type your answer')
-            }
-            // A declared input (Pi's `input`) is one line unless it asks for more, as on desktop.
-            multiline={freeTextInput ? freeTextInput.multiline === true : true}
-            lines={answerLines}
-            onSubmitEditing={confirm}
-            autoFocus
-          />
-        ) : null}
       </ScrollView>
+
+      {otherSelected || typesOnly(index) ? (
+        <MessageBox
+          inputRef={inputRef}
+          style={styles.other}
+          value={otherText[index] ?? ''}
+          onChangeText={(v) => setOther(index, v)}
+          placeholder={
+            freeTextInput?.placeholder ?? t('chat.ask.answerPlaceholder', 'Type your answer')
+          }
+          // A declared input (Pi's `input`) is one line unless it asks for more, as on desktop.
+          multiline={freeTextInput ? freeTextInput.multiline === true : true}
+          lines={answerLines ?? DEFAULT_ANSWER_LINES}
+          onSubmitEditing={confirm}
+          autoFocus
+        />
+      ) : null}
 
       <View style={styles.footer}>
         {onCancel || collapse ? (

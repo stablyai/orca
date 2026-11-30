@@ -61,3 +61,25 @@ export const tinyDock = defineFixture({
   width: 220,
   render: () => <ConstrainedPane width={220} height={200} />
 })
+
+export const longQuestionScrolledToReply = defineFixture({
+  width: 380,
+  render: () => <ConstrainedPane width={380} height={312} />,
+  interact(frame) {
+    const reply = frame.querySelector('textarea')
+    const pane = frame.querySelector('[data-native-chat-root]')
+    if (!reply || !pane) {
+      throw new Error('The question should offer a typed reply.')
+    }
+    reply.scrollIntoView({ block: 'center', behavior: 'instant' })
+    const replyBounds = reply.getBoundingClientRect()
+    const paneBounds = pane.getBoundingClientRect()
+    if (
+      replyBounds.height === 0 ||
+      replyBounds.top < paneBounds.top ||
+      replyBounds.bottom > paneBounds.bottom
+    ) {
+      throw new Error('Scrolling should bring the reply fully into the constrained pane.')
+    }
+  }
+})

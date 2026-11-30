@@ -6,6 +6,7 @@ import { decodeAgentSessionQuestionAnswers } from '../../../../../../src/shared/
 import type { AgentJournalQuestion } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { NATIVE_CHAT_QUESTION_AUTO_ADVANCE_MS } from '../../../../../../src/shared/native-chat/input/questions/native-chat-question-auto-advance'
 import { MobileNativeChatStructuredAsk } from './MobileNativeChatStructuredAsk'
+import { MobileNativeChatAsk } from './MobileNativeChatAsk'
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() }
@@ -79,6 +80,37 @@ async function pick(label: string): Promise<void> {
     await vi.advanceTimersByTimeAsync(NATIVE_CHAT_QUESTION_AUTO_ADVANCE_MS)
   })
 }
+
+it('keeps the typed reply and Send outside the long question scroll area', async () => {
+  vi.useFakeTimers()
+  const onAnswer = vi.fn(async () => true)
+  const longQuestion = 'Which changes should go into the draft? '.repeat(35).trim()
+  act(() => {
+    tree = createWithQueryClient(
+      createElement(MobileNativeChatAsk, {
+        prompt: {
+          questions: [{ question: longQuestion, multiSelect: false, options: [{ label: 'First' }] }]
+        },
+        onAnswer
+      })
+    )
+  })
+
+  await pick('Other…')
+  const scroll = tree.root.find((node) => isHost(node, 'ScrollView'))
+  const reply = tree.root.find((node) => isHost(node, 'MessageBox'))
+  expect(textOf(scroll)).toContain(longQuestion)
+  expect(scroll.findAll((node) => isHost(node, 'MessageBox'))).toHaveLength(0)
+  act(() => reply.props.onChangeText('A custom answer'))
+  expect(reply.props.value).toBe('A custom answer')
+  const send = footer('Send')
+  expect(scroll.findAll((node) => node === send)).toHaveLength(0)
+  await act(async () => send.props.onPress())
+  expect(onAnswer).toHaveBeenCalledWith(
+    [{ indices: [], other: 'A custom answer' }],
+    expect.any(Function)
+  )
+})
 
 it('offers no Skip on a required question and takes Send back to it instead of sending', async () => {
   vi.useFakeTimers()
