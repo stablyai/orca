@@ -1,4 +1,5 @@
 import WebSocket from 'ws'
+import { createEnvProxiedWebSocket } from '../../network/websocket/env-proxy-websocket-agent'
 import { abortSignalReason, throwIfSignalAborted } from '../../concurrency/abort-signal-reason'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
 import type { RuntimeCapability } from '../protocol/protocol-version'
@@ -234,16 +235,15 @@ export async function sendRemoteRuntimeRequestOnSocket<TResult>(
           return
         }
         try {
-          const connectOptions = remoteRuntimeConnectOptions({
-            maxPayload: REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES
-          })
-          ws = new WebSocket(connection.endpoint, connectOptions)
+          ws = createEnvProxiedWebSocket(
+            connection.endpoint,
+            remoteRuntimeConnectOptions({ maxPayload: REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES })
+          )
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error)
-          finishError(
+          return finishError(
             new RemoteRuntimeClientError('invalid_argument', `Invalid remote endpoint: ${message}`)
           )
-          return
         }
         ws!.once('open', onOpen)
         ws!.once('error', onError)

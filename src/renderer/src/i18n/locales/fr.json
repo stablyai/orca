@@ -22405,22 +22405,12 @@
         "statusCanContinueAtAuto": "Vous pourrez poursuivre à {{time}}. Orca reprendra ce chat à {{autoTime}}.",
         "statusCanContinueAtNoAuto": "Vous pourrez poursuivre à {{time}}. Orca ne reprendra pas ce chat automatiquement.",
         "statusCanContinueAt": "Vous pourrez poursuivre à {{time}}.",
-        "resetUnknown": "Heure de réinitialisation inconnue",
-        "continuesAt": "Reprise à {{time}}",
-        "autoContinuesAt": "Reprise automatique à {{time}}",
         "srSummary": "{{sentence}} {{status}}",
         "accountOutOfQuota": "{{account}} n’a plus de quota jusqu’à {{time}}",
         "statusAccountOutOfQuota": "{{account}} n’a plus de quota jusqu’à {{time}}.",
         "unnamedAccountOutOfQuota": "Ce compte n’a plus de quota jusqu’à {{time}}",
         "statusUnnamedAccountOutOfQuota": "Ce compte n’a plus de quota jusqu’à {{time}}.",
-        "canContinueAt": "Reprise possible à {{time}}",
-        "titleWeeklyReached": "Limite hebdomadaire atteinte pour {{agent}}",
-        "titleExtraUsageReached": "Limite d’utilisation supplémentaire atteinte pour {{agent}}",
-        "titleUsageReached": "Limite d’utilisation atteinte pour {{agent}}",
-        "statusHasUsageAuto": "{{agent}} dispose à nouveau de quota. Orca reprendra ce chat à {{time}}.",
         "statusHasUsage": "{{agent}} dispose à nouveau de quota.",
-        "titleHasUsage": "{{agent}} dispose à nouveau de quota",
-        "statusCanContinueNowAuto": "{{agent}} peut reprendre maintenant. Orca reprendra ce chat à {{time}}.",
         "statusCanContinueNow": "{{agent}} peut reprendre maintenant.",
         "titleCanContinueNow": "{{agent}} peut reprendre maintenant",
         "turnOnAutoContinue": "Reprise automatique à la réinitialisation"
@@ -24287,6 +24277,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "Texte en gras en couleurs vives",
         "boldBrightDescription": "Affiche le texte en gras avec la variante vive des huit couleurs ANSI de base. Désactivez pour conserver leurs couleurs normales."
+      },
+      "terminalThemes": {
+        "serverDescription": "Thèmes de terminal utilisés par {{host}} pour les téléphones et terminaux sans interface.",
+        "serverLoadFailed": "Impossible de charger les thèmes de terminal depuis {{host}}.",
+        "retry": "Réessayer"
       }
     },
     "agentChildRow": {
