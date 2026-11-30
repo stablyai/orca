@@ -19,6 +19,7 @@ import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remot
 import { terminalProviderAllowsParking } from '../provider-snapshots/terminal-provider-snapshot-capability'
 import type { TerminalParkingFoundation } from './use-terminal-parking-foundation'
 import { isUnboundRestoredTerminalTab } from './unbound-restored-terminal-tab'
+import { evictHiddenMountedWorkspaces } from './hidden-workspace-mount-eviction'
 
 export function applyTerminalColdActivation(controller: TerminalParkingFoundation) {
   const {
@@ -30,14 +31,19 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
     activeWorktreeDeferralHostId,
     activityTerminalPortals,
     backgroundMountTabIdsByWorktreeRef,
+    effectiveParkedTerminalWorktreeIds,
+    forceParkedTerminalWorktreeIds,
     groupsByWorktree,
     hydrationSucceeded,
     lastActivationWorktreeIdRef,
     layoutByWorktree,
+    measurableBackgroundWorktreeIdsRef,
     mountedWorktreeIdsRef,
     pairedRuntimeParkingEnvironmentIds,
     pendingStartupByTabId,
+    prewarmLeasesRef,
     renderedActiveWorktreeId,
+    shownWorktreeOrderRef,
     startupTerminalTabHoldRef,
     startupWorktreeRefreshCompleted,
     tabsByWorktree,
@@ -208,6 +214,19 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
       activationDeferredMountTabIdsByWorktreeRef.current.delete(id)
     }
   }
+  evictHiddenMountedWorkspaces({
+    mountedWorktreeIds: mountedWorktreeIdsRef.current,
+    shownOrder: shownWorktreeOrderRef.current,
+    renderedActiveWorktreeId,
+    parkedWorktreeIds: effectiveParkedTerminalWorktreeIds,
+    forceParkedWorktreeIds: forceParkedTerminalWorktreeIds,
+    measurableBackgroundWorktreeIds: measurableBackgroundWorktreeIdsRef.current,
+    prewarmLeases: prewarmLeasesRef.current,
+    backgroundMountTabIdsByWorktree: backgroundMountTabIdsByWorktreeRef.current,
+    activationDeferredMountTabIdsByWorktree: activationDeferredMountTabIdsByWorktreeRef.current,
+    startupHeldWorktreeId,
+    activityTerminalPortals
+  })
   const anyMountedWorktreeHasLayout = computeAnyMountedWorktreeHasLayout(
     workspaceSurfaceIds,
     mountedWorktreeIdsRef.current,
