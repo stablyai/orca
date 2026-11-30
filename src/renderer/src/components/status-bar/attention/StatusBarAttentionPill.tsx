@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { AlertCircle, CheckCircle2, Download, Loader2, RotateCcw } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -21,6 +21,7 @@ import {
   type AttentionPopoverActions
 } from './StatusBarAttentionPopover'
 import { useStatusBarAttention, type AttentionHost } from './use-status-bar-attention'
+import type { RestartContinueAdmission } from '../../native-chat-recovery/offers/native-chat-restart-action-turn'
 
 function headlineIcon(headline: AttentionHeadline): React.ReactNode {
   switch (headline.kind) {
@@ -116,7 +117,7 @@ function updatesAria(count: number, attention: number, t: Translate): string {
 
 /** The pill's spoken name. The dot on an agent count means other items wait; on updates it
  *  means some of those updates need the person, which the updates wording already says. */
-export function attentionPillAria(headline: AttentionHeadline, dot: boolean, t: Translate): string {
+function attentionPillAria(headline: AttentionHeadline, dot: boolean, t: Translate): string {
   const label = headlineAria(headline, t)
   return dot && headline.kind !== 'updates'
     ? t('statusBar.attention.ariaWithMore', '{{headline}}, more waiting', {
@@ -132,21 +133,39 @@ export type StatusBarAttentionInput = Readonly<{
   cliFact: AttentionUpdateFact | null
 }>
 
-/** What the pill does when a row is pressed. Resume and Retry say whether the computer took the
- *  action; the pill closes only then, and otherwise marks that computer busy. */
+/** What the pill does when a row is pressed. Resume and Retry report what the computer's
+ *  occurrence did with the action; the pill closes only when it was taken. */
 export type StatusBarAttentionHandlers = Readonly<{
   onOpen: () => void
   onShowHost: (key: string) => void
-  onResumeHost: (key: string) => boolean
-  onRetryHost: (key: string) => boolean
-  /** Returns the computers that refused, so none is skipped silently. */
-  onResumeAll: () => readonly string[]
+  onResumeHost: (key: string) => RestartContinueAdmission
+  onRetryHost: (key: string) => RestartContinueAdmission
+  /** One admission per computer that had agents to resume, so none is skipped silently. */
+  onResumeAll: () => readonly HostAdmission[]
   onOpenUpdate: (id: AttentionUpdateId) => void
   onUpdateCli: AttentionPopoverActions['onUpdateCli']
   onUpdateAllClis: () => void
 }>
 
-const NO_BUSY: ReadonlySet<string> = new Set()
+export type HostAdmission = Readonly<{ key: string; admission: RestartContinueAdmission }>
+
+/** Refused computers, each with the revision it had then; a later publication (the other action
+ *  settling, or the occurrence being replaced) ends its Busy mark. */
+const NO_BUSY: ReadonlyMap<string, string> = new Map()
+
+/** When a row's control goes away under focus (a partial Resume all, a CLI that starts updating),
+ *  focus moves to the first remaining row action, or the popover itself, instead of the page. */
+function keepFocusInside(content: HTMLElement | null, last: HTMLElement | null): void {
+  if (!content || document.activeElement !== document.body) {
+    return
+  }
+  if (last?.isConnected && content.contains(last)) {
+    last.focus()
+    return
+  }
+  const next = content.querySelector<HTMLElement>('[data-attention-row-action]:not(:disabled)')
+  ;(next ?? content).focus()
+}
 
 function OpenablePill({
   input,
@@ -163,10 +182,35 @@ function OpenablePill({
   const [open, setOpen] = useState(false)
   const [tooltipOpen, setTooltipOpen] = useState(false)
   // Computers that refused a Resume or Retry while this popover was open.
-  const [busy, setBusy] = useState<ReadonlySet<string>>(NO_BUSY)
+  const [refused, setRefused] = useState<ReadonlyMap<string, string>>(NO_BUSY)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const busy = new Set(
+    input.hosts.filter((host) => refused.get(host.key) === host.revision).map((host) => host.key)
+  )
+  const lastFocused = useRef<HTMLElement | null>(null)
+  // A CLI failure dialog opened from a row closes back onto that row.
+  const modalOpen = useAppStore((state) => state.activeModal !== 'none')
+  // Runs after rows re-render, which may remove the focused button.
+  useEffect(() => {
+    if (open) {
+      keepFocusInside(contentRef.current, lastFocused.current)
+    }
+  })
+  useEffect(() => {
+    if (!open || modalOpen) {
+      return
+    }
+    // After the dialog's own focus restore, which runs on a timer as it unmounts.
+    const timer = window.setTimeout(() => keepFocusInside(contentRef.current, lastFocused.current))
+    return () => window.clearTimeout(timer)
+  }, [open, modalOpen])
   const setPopoverOpen = (next: boolean): void => {
     setOpen(next)
-    setBusy(NO_BUSY)
+    setRefused(NO_BUSY)
+    if (next) {
+      // The popover owns focus now; an earlier hover or focus must not reopen the tooltip.
+      setTooltipOpen(false)
+    }
   }
   const closing =
     <A extends unknown[]>(run: (...args: A) => void) =>
@@ -174,17 +218,26 @@ function OpenablePill({
       setPopoverOpen(false)
       run(...args)
     }
-  const settle = (refused: readonly string[]): void => {
-    if (refused.length === 0) {
+  // Closes only when every computer took it; a busy one keeps the popover open and says so.
+  const settle = (admissions: readonly HostAdmission[]): void => {
+    const busyKeys = admissions.filter((entry) => entry.admission === 'busy')
+    if (busyKeys.length === 0 && admissions.some((entry) => entry.admission === 'accepted')) {
       setPopoverOpen(false)
-    } else {
-      setBusy(new Set(refused))
+      return
     }
+    const next = new Map(refused)
+    for (const { key } of busyKeys) {
+      const host = input.hosts.find((candidate) => candidate.key === key)
+      if (host) {
+        next.set(key, host.revision)
+      }
+    }
+    setRefused(next)
   }
   const actions: AttentionPopoverActions = {
     onShowHost: closing(handlers.onShowHost),
-    onResumeHost: (key) => settle(handlers.onResumeHost(key) ? [] : [key]),
-    onRetryHost: (key) => settle(handlers.onRetryHost(key) ? [] : [key]),
+    onResumeHost: (key) => settle([{ key, admission: handlers.onResumeHost(key) }]),
+    onRetryHost: (key) => settle([{ key, admission: handlers.onRetryHost(key) }]),
     onResumeAll: () => settle(handlers.onResumeAll()),
     onOpenUpdate: closing(handlers.onOpenUpdate),
     // Updating a CLI keeps the list open, as its own popover did, so progress stays in view.
@@ -214,8 +267,8 @@ function OpenablePill({
               type="button"
               data-status-bar-attention=""
               {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
-              // Why -ml-1: keeps the strip's 12px item gap rather than the bar's 16px.
-              className="-ml-1 inline-flex h-[18px] shrink-0 cursor-pointer items-center gap-1 rounded-full bg-foreground/[0.06] px-1.5 text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring data-[state=open]:bg-foreground/10"
+              // Why -ms-1: keeps the strip's 12px item gap rather than the bar's 16px.
+              className="-ms-1 inline-flex h-[18px] shrink-0 cursor-pointer items-center gap-1 rounded-full bg-foreground/[0.06] px-1.5 text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring data-[state=open]:bg-foreground/10"
               aria-label={aria}
             >
               <span className="relative inline-flex">
@@ -225,7 +278,7 @@ function OpenablePill({
                   <span
                     aria-hidden
                     data-attention-dot=""
-                    className="pointer-events-none absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-status-warning-text ring-1 ring-[var(--bg-titlebar,var(--card))]"
+                    className="pointer-events-none absolute -end-0.5 -top-0.5 size-1.5 rounded-full bg-status-warning-text ring-1 ring-[var(--bg-titlebar,var(--card))]"
                   />
                 ) : null}
               </span>
@@ -240,12 +293,30 @@ function OpenablePill({
         </TooltipContent>
       </Tooltip>
       <PopoverContent
+        ref={contentRef}
+        tabIndex={-1}
+        onFocusCapture={(event) => {
+          if (event.target instanceof HTMLElement) {
+            lastFocused.current = event.target
+          }
+        }}
+        // A CLI's failure dialog opens over the popover; it stays open underneath, so closing the
+        // dialog returns focus to the row that opened it.
+        onInteractOutside={(event) => {
+          if (
+            event.target instanceof Element &&
+            event.target.closest('[role="dialog"], [role="alertdialog"]')
+          ) {
+            event.preventDefault()
+          }
+        }}
         {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
         side="top"
         align="end"
         sideOffset={6}
         aria-label={t('statusBar.attention.popoverLabel', 'Agents and updates')}
-        className="w-80 max-w-[calc(100vw-1rem)]"
+        // Hidden, not closed, under a dialog it opened, so the dialog is never covered.
+        className={`w-80 max-w-[calc(100vw-1rem)] ${modalOpen ? 'invisible' : ''}`}
       >
         {/* Why a wrapper: the popover owns its own styling; the scroll box lives inside it. */}
         <div className="max-h-[min(32rem,var(--radix-popover-content-available-height))] overflow-y-auto scrollbar-sleek">
@@ -295,24 +366,17 @@ function openUpdate(id: AttentionUpdateId): void {
 function startHost(
   host: AttentionHost | undefined,
   pick: (summary: AttentionHost['summary']) => readonly string[]
-): boolean {
-  return host ? host.store.startNativeChatRestartContinue(pick(host.summary)) : false
+): RestartContinueAdmission {
+  return host ? host.store.startNativeChatRestartContinue(pick(host.summary)) : 'gone'
 }
 
-/** Starts every computer's pending resume once; returns those whose occurrence refused. */
-export function resumeAllHosts(hosts: readonly AttentionHost[]): readonly string[] {
-  return hosts
-    .filter((host) => host.summary.pendingIds.length > 0)
-    .filter((host) => !startHost(host, (summary) => summary.pendingIds))
-    .map((host) => host.key)
-}
-
-/** Replaces the resume and update status items; each row runs the action its item had. */
-export function StatusBarAttentionPill(): React.JSX.Element | null {
-  const attention = useStatusBarAttention()
-  const { hosts, cliGroups } = attention
+/** Each row runs the action its old status item had. Also drives the real-occurrence fixture. */
+export function attentionHandlers(
+  hosts: readonly AttentionHost[],
+  cliGroups: readonly AgentCliUpdateGroup[]
+): StatusBarAttentionHandlers {
   const hostByKey = (key: string) => hosts.find((host) => host.key === key)
-  const handlers: StatusBarAttentionHandlers = {
+  return {
     // A CLI the user updated in a terminal clears once its host is asked again.
     onOpen: () => {
       const { checkAgentCliUpdatesOnOpen } = useAppStore.getState()
@@ -324,7 +388,14 @@ export function StatusBarAttentionPill(): React.JSX.Element | null {
     // The occurrence itself says whether it took the action; it never queues or re-sends one.
     onResumeHost: (key) => startHost(hostByKey(key), (summary) => summary.pendingIds),
     onRetryHost: (key) => startHost(hostByKey(key), (summary) => summary.retryIds),
-    onResumeAll: () => resumeAllHosts(hosts),
+    // Every computer with agents to resume gets exactly one attempt.
+    onResumeAll: () =>
+      hosts
+        .filter((host) => host.summary.pendingIds.length > 0)
+        .map((host) => ({
+          key: host.key,
+          admission: startHost(host, (summary) => summary.pendingIds)
+        })),
     onOpenUpdate: openUpdate,
     onUpdateCli: runAgentCliUpdateRow,
     onUpdateAllClis: () => {
@@ -334,5 +405,15 @@ export function StatusBarAttentionPill(): React.JSX.Element | null {
         .forEach(runAgentCliUpdateRow)
     }
   }
-  return <StatusBarAttentionPillPresenter input={attention} handlers={handlers} />
+}
+
+/** Replaces the resume and update status items. */
+export function StatusBarAttentionPill(): React.JSX.Element | null {
+  const attention = useStatusBarAttention()
+  return (
+    <StatusBarAttentionPillPresenter
+      input={attention}
+      handlers={attentionHandlers(attention.hosts, attention.cliGroups)}
+    />
+  )
 }

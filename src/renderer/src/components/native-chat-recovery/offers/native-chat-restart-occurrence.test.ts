@@ -228,7 +228,7 @@ it('reports a Resume refused while a dismissal holds the turn with no running ro
   const store = await occurrence()
   const dismissal = store.dismissNativeChatRestartOffer(['b'])
   expect(store.getNativeChatRestartRun()).toBeNull()
-  expect(startRestartContinue(store, ['a'])).toBe(false)
+  expect(startRestartContinue(store, ['a'])).toBe('busy')
   expect(sent).toEqual([])
   dismissReply()
   await dismissal
@@ -240,10 +240,10 @@ it('reports a Resume refused while a dismissal holds the turn with no running ro
 
 it('accepts an idle Resume exactly once and refuses another while it is in flight', async () => {
   const store = await occurrence()
-  expect(startRestartContinue(store, ['a'])).toBe(true)
+  expect(startRestartContinue(store, ['a'])).toBe('accepted')
   expect(sent).toEqual([['a']])
-  expect(startRestartContinue(store, ['a'])).toBe(false)
-  expect(startRestartContinue(store, ['b'])).toBe(false)
+  expect(startRestartContinue(store, ['a'])).toBe('busy')
+  expect(startRestartContinue(store, ['b'])).toBe('busy')
   expect(sent).toEqual([['a']])
   reply({
     attempted: ['a'],
@@ -251,16 +251,16 @@ it('accepts an idle Resume exactly once and refuses another while it is in fligh
     skipped: new Set()
   })
   await vi.waitFor(() => expect(store.getNativeChatRestartRun()?.inFlight).toBeFalsy())
-  expect(startRestartContinue(store, ['b'])).toBe(true)
+  expect(startRestartContinue(store, ['b'])).toBe('accepted')
   expect(sent).toEqual([['a'], ['b']])
   reply({ attempted: ['b'], continued: [], skipped: new Set() })
   store.dispose()
 })
 
-it('refuses an empty selection and a disposed occurrence', async () => {
+it('has nothing to send for an empty selection and refuses a disposed occurrence', async () => {
   const store = await occurrence()
-  expect(startRestartContinue(store, [])).toBe(false)
+  expect(startRestartContinue(store, [])).toBe('gone')
   store.dispose()
-  expect(startRestartContinue(store, ['a'])).toBe(false)
+  expect(startRestartContinue(store, ['a'])).toBe('busy')
   expect(sent).toEqual([])
 })

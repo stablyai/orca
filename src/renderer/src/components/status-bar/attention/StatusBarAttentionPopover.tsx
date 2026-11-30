@@ -15,6 +15,8 @@ export type AttentionHostRow = Readonly<{
   key: string
   name: string | null
   summary: ResumeHostSummary
+  /** Changes whenever the host publishes an answer or its occurrence is replaced. */
+  revision: string
 }>
 
 export type AttentionPopoverActions = Readonly<{
@@ -169,6 +171,7 @@ function UpdateRow({
           size="xs"
           aria-label={actionFor(open, notice.name, t)}
           aria-describedby={detailId}
+          data-attention-row-action=""
           onClick={onOpen}
         >
           {open}
@@ -254,6 +257,7 @@ export function StatusBarAttentionPopoverBody({
                     variant="outline"
                     size="xs"
                     aria-label={actionFor(resume, name, t)}
+                    data-attention-row-action=""
                     onClick={() => actions.onResumeHost(host.key)}
                   >
                     {resume}
@@ -264,6 +268,7 @@ export function StatusBarAttentionPopoverBody({
                     variant="outline"
                     size="xs"
                     aria-label={actionFor(retry, name, t)}
+                    data-attention-row-action=""
                     onClick={() => actions.onRetryHost(host.key)}
                   >
                     {retry}

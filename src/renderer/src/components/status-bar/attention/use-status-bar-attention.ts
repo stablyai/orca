@@ -15,6 +15,7 @@ import type { ResumeRun } from '../../native-chat-recovery/runs/native-chat-resu
 import { useLatestSkillUpdateRun } from '../../skills/freshness/skill-update-run-store'
 import type { AgentCliUpdateGroup } from '../updates/AgentCliUpdateList'
 import {
+  attentionHostRevision,
   resumeHostHasItems,
   summarizeResumeHost,
   type AttentionUpdateFact,
@@ -38,6 +39,7 @@ export type AttentionHost = Readonly<{
     'startNativeChatRestartContinue' | 'reopenNativeChatRestartOffer'
   >
   summary: ResumeHostSummary
+  revision: string
 }>
 
 export type StatusBarAttention = Readonly<{
@@ -122,21 +124,25 @@ export function useStatusBarAttention(): StatusBarAttention {
   const hosts = useMemo(() => {
     const all: AttentionHost[] = []
     if (localEnabled) {
+      const summary = summarizeResumeHost(localOffer, localRun)
       all.push({
         key: 'local',
         name: null,
         store: localNativeChatRestartStore,
-        summary: summarizeResumeHost(localOffer, localRun)
+        summary,
+        revision: attentionHostRevision(localOffer.listedAt, summary)
       })
     }
     runtimes.forEach((runtime, index) => {
       const snapshot = remote[index]
       if (snapshot) {
+        const summary = summarizeResumeHost(snapshot.offer, snapshot.run)
         all.push({
           key: runtime.environment.id,
           name: runtime.environment.name,
           store: runtime.store,
-          summary: summarizeResumeHost(snapshot.offer, snapshot.run)
+          summary,
+          revision: attentionHostRevision(snapshot.offer.listedAt, summary)
         })
       }
     })

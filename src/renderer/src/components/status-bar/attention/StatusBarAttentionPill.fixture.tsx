@@ -27,13 +27,14 @@ const host = (
 ): AttentionHostRow => ({
   key,
   name,
-  summary: { ...EMPTY_RESUME_HOST, ...summary }
+  summary: { ...EMPTY_RESUME_HOST, ...summary },
+  revision: 'fixture'
 })
 const ids = (prefix: string, count: number) =>
   Array.from({ length: count }, (_, i) => `${prefix}${i}`)
 
-const update = (agent: 'claude' | 'codex', installed: string, latest: string) => ({
-  hostKey: '',
+const update = (agent: 'claude' | 'codex', installed: string, latest: string, hostKey = '') => ({
+  hostKey,
   agent,
   update: {
     agent,
@@ -68,7 +69,8 @@ const FAILED_CLI_GROUPS: AgentCliUpdateGroup[] = [
     rows: [{ ...update('claude', '2.1.250', '2.1.327'), run: FAILED_RUN }]
   }
 ]
-// Two computers: a failed run with verbose output, and a CLI that can only be updated by hand.
+// Two computers: a failed run with verbose output, a CLI that can only be updated by hand, and the
+// same CLI on both.
 const MULTI_HOST_CLI_GROUPS: AgentCliUpdateGroup[] = [
   {
     hostKey: '',
@@ -78,19 +80,17 @@ const MULTI_HOST_CLI_GROUPS: AgentCliUpdateGroup[] = [
   },
   {
     hostKey: 'env-build',
-    label: 'build-box-upstairs-office-render-node-2',
+    label: 'build-box-upstairs-office-render-node-2-with-a-very-long-unbroken-name',
     rows: [
       {
-        ...update('codex', '0.140.0', '0.170.0'),
+        ...update('codex', '0.140.0', '0.170.0', 'env-build'),
         update: {
           ...update('codex', '0.140.0', '0.170.0').update,
           runnable: false
         }
       },
-      {
-        ...update('claude', '2.1.250', '2.1.327'),
-        run: { phase: 'running' as const }
-      }
+      // The same CLI as on this computer, so each Update must name its computer.
+      update('claude', '2.1.250', '2.1.327', 'env-build')
     ]
   }
 ]
@@ -119,20 +119,20 @@ const handlersFor = (hosts: readonly AttentionHostRow[]): StatusBarAttentionHand
   onShowHost: (key) => log(`show ${key}`),
   onResumeHost: (key) => {
     log(`resume ${key}`)
-    return key !== BUSY_KEY
+    return key === BUSY_KEY ? 'busy' : 'accepted'
   },
   onRetryHost: (key) => {
     log(`retry ${key}`)
-    return key !== BUSY_KEY
+    return key === BUSY_KEY ? 'busy' : 'accepted'
   },
   onResumeAll: () => {
     log('resume all')
     return hosts
-      .filter((host) => host.key === BUSY_KEY && host.summary.pendingIds.length > 0)
-      .map((host) => host.key)
+      .filter((host) => host.summary.pendingIds.length > 0)
+      .map((host) => ({ key: host.key, admission: host.key === BUSY_KEY ? 'busy' : 'accepted' }))
   },
   onOpenUpdate: (id) => log(`open ${id}`),
-  onUpdateCli: (row) => log(`update cli ${row.agent}`),
+  onUpdateCli: (row) => log(`update cli ${row.hostKey || 'local'}:${row.agent}`),
   onUpdateAllClis: () => log('update all clis')
 })
 

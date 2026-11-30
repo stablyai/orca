@@ -31513,7 +31513,8 @@
     "toastClose": "Close",
     "queued": "Queued",
     "sectionHeading": "CLIs",
-    "failedStatus": "Failed"
+    "failedStatus": "Failed",
+    "cliOnHost": "{{cli}} on {{host}}"
   },
   "backgroundWorkerPaused": {
     "title": "Some background work paused after crashing repeatedly",

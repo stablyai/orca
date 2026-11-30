@@ -89,6 +89,11 @@ export function summarizeResumeHost(
   }
 }
 
+/** A host's published state, so a Busy mark taken against it ends once anything moves. */
+export function attentionHostRevision(listedAt: number, summary: ResumeHostSummary): string {
+  return `${listedAt}:${JSON.stringify(summary)}`
+}
+
 export type AttentionHeadline =
   | Readonly<{ kind: 'resume'; count: number }>
   | Readonly<{ kind: 'resuming'; done: number; total: number }>

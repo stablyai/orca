@@ -2,7 +2,10 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { remoteRestartRuntimeId } from './native-chat-remote-restart-offer'
 import { createNativeChatRestartOccurrence } from './native-chat-restart-occurrence'
-import { startRestartContinue } from './native-chat-restart-action-turn'
+import {
+  startRestartContinue,
+  type RestartContinueAdmission
+} from './native-chat-restart-action-turn'
 import { EMPTY } from './native-chat-restart-host-offer'
 import {
   resumeRunPendingIds,
@@ -55,8 +58,8 @@ export function createNativeChatRestartStore(target: RuntimeClientTarget) {
       starter?: ResumeRunStarter,
       took?: Parameters<typeof occurrence.continueNativeChatRestartOffer>[2]
     ) => occurrence.continueNativeChatRestartOffer(ids, starter, took),
-    startNativeChatRestartContinue: (ids: readonly string[]) =>
-      !disposed && startRestartContinue(occurrence, ids),
+    startNativeChatRestartContinue: (ids: readonly string[]): RestartContinueAdmission =>
+      disposed ? 'gone' : startRestartContinue(occurrence, ids),
     dismissNativeChatRestartOffer: (ids?: readonly string[]) =>
       occurrence.dismissNativeChatRestartOffer(ids),
     readNativeChatRestartOffer: () => occurrence.readNativeChatRestartOffer(),
