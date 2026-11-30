@@ -16,11 +16,42 @@ export type ExternalLanguageServer = CatalogEntryBase & {
   installShells?: readonly AgentStartupShell[]
   /** Where installCommand writes the program, tried when PATH misses it; `~/` is the home directory. */
   installedProgramPath?: string
+  /** workspaceConfiguration that also skips these project-relative folders when indexing. */
+  withExcludedFolders?: (folders: readonly string[]) => Readonly<Record<string, unknown>>
 }
 
 const PHPACTOR_PHAR_PATH = '~/.local/bin/phpactor'
 // Why: the PHAR needs PHP 8.1+; downloading to a temp file keeps a working binary if an update is cut off.
 const PHPACTOR_PHAR_INSTALL_COMMAND = `mkdir -p ~/.local/bin && curl -fsSL -o ${PHPACTOR_PHAR_PATH}.download https://github.com/phpactor/phpactor/releases/latest/download/phpactor.phar && chmod +x ${PHPACTOR_PHAR_PATH}.download && mv -f ${PHPACTOR_PHAR_PATH}.download ${PHPACTOR_PHAR_PATH}`
+
+function intelephenseConfiguration(extraExcludes: readonly string[]): Record<string, unknown> {
+  return {
+    intelephense: {
+      diagnostics: { enable: false },
+      telemetry: { enabled: false },
+      // Why: replaces the defaults (first ten), so they are repeated; the rest is Symfony and Laravel generated PHP.
+      files: {
+        exclude: [
+          '**/.git/**',
+          '**/.svn/**',
+          '**/.hg/**',
+          '**/CVS/**',
+          '**/.DS_Store/**',
+          '**/node_modules/**',
+          '**/bower_components/**',
+          '**/vendor/**/{Tests,tests}/**',
+          '**/.history/**',
+          '**/vendor/**/vendor/**',
+          '**/var/cache/**',
+          '**/var/log/**',
+          '**/storage/framework/**',
+          '**/bootstrap/cache/**',
+          ...extraExcludes
+        ]
+      }
+    }
+  }
+}
 
 export const LANGUAGE_SERVER_CATALOG: Record<
   LanguageServerId,
@@ -129,31 +160,9 @@ export const LANGUAGE_SERVER_CATALOG: Record<
     // Why: storage and licence stay at Intelephense's per-user defaults; never ship a licence key.
     initializationOptions: {},
     // Why: Intelephense reads its settings from workspace/configuration only, not initializationOptions.
-    workspaceConfiguration: {
-      intelephense: {
-        diagnostics: { enable: false },
-        telemetry: { enabled: false },
-        // Why: replaces the defaults (first ten), so they are repeated; the rest is Symfony and Laravel generated PHP.
-        files: {
-          exclude: [
-            '**/.git/**',
-            '**/.svn/**',
-            '**/.hg/**',
-            '**/CVS/**',
-            '**/.DS_Store/**',
-            '**/node_modules/**',
-            '**/bower_components/**',
-            '**/vendor/**/{Tests,tests}/**',
-            '**/.history/**',
-            '**/vendor/**/vendor/**',
-            '**/var/cache/**',
-            '**/var/log/**',
-            '**/storage/framework/**',
-            '**/bootstrap/cache/**'
-          ]
-        }
-      }
-    }
+    workspaceConfiguration: intelephenseConfiguration([]),
+    withExcludedFolders: (folders) =>
+      intelephenseConfiguration(folders.map((folder) => `**/${folder}/**`))
   }
 }
 
@@ -169,7 +178,16 @@ export function enabledServerForLanguage(
   return null
 }
 
-export function workspaceConfigurationFor(id: LanguageServerId): Readonly<Record<string, unknown>> {
+export function workspaceConfigurationFor(
+  id: LanguageServerId,
+  excludedFolders: readonly string[] = []
+): Readonly<Record<string, unknown>> {
   const entry = LANGUAGE_SERVER_CATALOG[id]
-  return entry.kind === 'external' ? (entry.workspaceConfiguration ?? {}) : {}
+  if (entry.kind !== 'external') {
+    return {}
+  }
+  if (excludedFolders.length > 0 && entry.withExcludedFolders) {
+    return entry.withExcludedFolders(excludedFolders)
+  }
+  return entry.workspaceConfiguration ?? {}
 }

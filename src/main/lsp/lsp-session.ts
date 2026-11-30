@@ -29,6 +29,7 @@ export type LspSessionConfig = {
   rootPath: string
   command: ResolvedLspCommand
   initializationOptions: unknown
+  excludedFolders?: readonly string[]
   idleShutdownMs: number
   onExit: (unexpected: boolean) => void
   spawn?: PipedProcessSpawner
@@ -77,7 +78,7 @@ export class LspSession {
     this.router = new LspMessageRouter(
       (message) => void writer.write(message).catch(() => undefined),
       [{ uri: rootUri, name: basename(config.rootPath) }],
-      workspaceConfigurationFor(config.serverId)
+      workspaceConfigurationFor(config.serverId, config.excludedFolders)
     )
     new StreamMessageReader(this.child.stdout).listen((message) => this.onServerMessage(message))
     this.stderr = new LspStderrTail(this.child.stderr)

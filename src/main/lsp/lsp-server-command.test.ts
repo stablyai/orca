@@ -9,6 +9,7 @@ function deps(overrides: Partial<LspServerCommandDeps> = {}): LspServerCommandDe
     resolveOnPath: vi.fn(async (name: string) => `/shims/${name}`),
     fileExists: async () => false,
     homeDir: () => '/Users/u',
+    findVendorLinks: async () => [],
     bundledTypescriptPaths: () => ({ cliPath: '/b/cli.mjs', tsserverPath: '/b/tsserver.js' }),
     ...overrides
   }
