@@ -8,13 +8,24 @@ const createFromBuffer = vi.hoisted(() =>
 )
 vi.mock('electron', () => ({ nativeImage: { createFromBuffer } }))
 
-function pngHeader(width: number, height: number): Uint8Array {
-  const bytes = new Uint8Array(24)
-  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52])
-  const view = new DataView(bytes.buffer)
-  view.setUint32(16, width)
-  view.setUint32(20, height)
-  return bytes
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+
+function chunk(type: string, data: number[] = []): number[] {
+  const length = data.length
+  const lengthBytes = [length >>> 24, (length >>> 16) & 0xff, (length >>> 8) & 0xff, length & 0xff]
+  return [...lengthBytes, ...Buffer.from(type, 'latin1'), ...data, 0, 0, 0, 0]
+}
+
+function ihdr(width: number, height: number): number[] {
+  const data = new Uint8Array(13)
+  const view = new DataView(data.buffer)
+  view.setUint32(0, width)
+  view.setUint32(4, height)
+  return chunk('IHDR', Array.from(data))
+}
+
+function png(...chunks: number[][]): Uint8Array {
+  return new Uint8Array([...PNG_SIGNATURE, ...chunks.flat()])
 }
 
 describe('capturedClipboardImagePng', () => {
@@ -22,13 +33,19 @@ describe('capturedClipboardImagePng', () => {
     expect(capturedClipboardImagePng(undefined)).toBeNull()
   })
 
-  it('saves a decodable captured PNG byte-for-byte', () => {
-    const png = pngHeader(2, 3)
+  it('saves a decodable captured PNG without its source app metadata', () => {
+    const author = chunk('tEXt', Array.from(Buffer.from('Author')))
+    const xmp = chunk('iTXt', Array.from(Buffer.from('XML:com.adobe.xmp')))
+    const exif = chunk('eXIf', [0x4d, 0x4d])
+    const pixels = chunk('IDAT', [1, 2, 3])
     createFromBuffer.mockReturnValueOnce({
       isEmpty: () => false,
       getSize: () => ({ width: 2, height: 3 })
     })
-    expect(Array.from(capturedClipboardImagePng(png) ?? [])).toEqual(Array.from(png))
+    const saved = capturedClipboardImagePng(
+      png(ihdr(2, 3), author, pixels, xmp, exif, chunk('IEND'))
+    )
+    expect(Array.from(saved ?? [])).toEqual(Array.from(png(ihdr(2, 3), pixels, chunk('IEND'))))
   })
 
   it.each([
@@ -41,10 +58,14 @@ describe('capturedClipboardImagePng', () => {
     ],
     [
       'a truncated PNG header',
-      pngHeader(1, 1).subarray(0, 16),
+      png(ihdr(1, 1), chunk('IEND')).subarray(0, 16),
       'Clipboard image could not be decoded'
     ],
-    ['a PNG over the pixel cap', pngHeader(10_000, 10_000), 'Clipboard image is too large']
+    [
+      'a PNG over the pixel cap',
+      png(ihdr(10_000, 10_000), chunk('IEND')),
+      'Clipboard image is too large'
+    ]
   ])('rejects %s before decoding', (_name, input, message) => {
     expect(() => capturedClipboardImagePng(input)).toThrow(message)
   })

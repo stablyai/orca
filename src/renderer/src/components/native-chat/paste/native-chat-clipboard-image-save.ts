@@ -61,16 +61,17 @@ async function clipboardEventImageArgs(eventImage: Blob | undefined) {
   if (isWebClientLocation()) {
     return { eventImage }
   }
-  // Electron IPC cannot clone a Blob. Chromium hands paste events a PNG, empty when its conversion
-  // failed; anything else re-reads the clipboard, which can still shrink an oversized picture.
-  if (
-    eventImage.type !== 'image/png' ||
-    eventImage.size === 0 ||
-    eventImage.size > CLIPBOARD_IMAGE_MAX_SOURCE_BYTES
-  ) {
+  // Electron IPC cannot clone a Blob. Other types re-read the clipboard, as does a macOS copied
+  // file gone from disk. Its size would be a sync stat, so check the bytes once read.
+  if (eventImage.type !== 'image/png') {
     return {}
   }
-  return { eventImageBytes: new Uint8Array(await eventImage.arrayBuffer()) }
+  const bytes = await eventImage.arrayBuffer().catch(() => null)
+  // Chromium's PNG is empty when its conversion failed; the clipboard read can shrink an oversized one.
+  if (!bytes || bytes.byteLength === 0 || bytes.byteLength > CLIPBOARD_IMAGE_MAX_SOURCE_BYTES) {
+    return {}
+  }
+  return { eventImageBytes: new Uint8Array(bytes) }
 }
 
 /** `serverTooOld`: the chat's paired server keeps no attachments, so it could never take one. */

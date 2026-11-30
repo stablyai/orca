@@ -203,6 +203,33 @@ it('reads the clipboard when the paste event image is empty', async () => {
   expect(saveClipboardImageAsTempFile).toHaveBeenCalledWith({ forNativeChatDraft: true })
 })
 
+it("saves a macOS screenshot tool's copied file, not the clipboard at save time", async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Macintosh')
+  const composer = mountComposer('agent-session:mac-screenshot', { kind: 'local' })
+  const screenshot = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
+  const saveClipboardImageAsTempFile = vi.fn(async () => '/tmp/paste.png')
+  vi.stubGlobal('api', {
+    ui: {
+      saveClipboardImageAsTempFile,
+      readClipboardPasteContent: async () => ({ text: '', filePaths: [], hasImage: true }),
+      readClipboardImageThumbnail: async () => null
+    },
+    fs: { getPathForFile: () => '/tmp/Screenshot.png' }
+  })
+  const clipboardData = new DataTransfer()
+  clipboardData.items.add(new File([screenshot], 'Screenshot.png', { type: 'image/png' }))
+  await act(async () => {
+    composer.result.current.handlePaste(
+      new ClipboardEvent('paste', { clipboardData, cancelable: true })
+    )
+  })
+
+  expect(saveClipboardImageAsTempFile).toHaveBeenCalledWith({
+    forNativeChatDraft: true,
+    eventImageBytes: screenshot
+  })
+})
+
 it('keeps a saved paste through a disabled composer and its first session handoff', async () => {
   const source = 'pending-worktree-creation:paste-test'
   const destination = 'agent-session:paste-test'

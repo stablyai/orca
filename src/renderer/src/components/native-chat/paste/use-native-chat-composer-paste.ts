@@ -94,12 +94,10 @@ export function useNativeChatComposerPaste({
         return
       }
       setNotice(null)
-      const macOwner =
-        copiesFiles && isMacPlatform() && clipboardEventImageFile(event)
-          ? resolveAttachmentOwner()
-          : null
+      const macImage = copiesFiles && isMacPlatform() ? clipboardEventImageFile(event) : null
+      const macOwner = macImage ? resolveAttachmentOwner() : null
       // Finder events may hide file names; reserve chips before native clipboard reads so all outcomes settle the same operations across removals/unmounts.
-      if (macOwner && ownerAcceptsClipboardImage(macOwner)) {
+      if (macImage && macOwner && ownerAcceptsClipboardImage(macOwner)) {
         const chips = startClipboardCandidateChips(macOwner, copiedFilePaths)
         const [primary, ...extras] = chips.reserved
         if (!primary) {
@@ -119,7 +117,7 @@ export function useNativeChatComposerPaste({
               insertTypedText(read.text)
             }
             chips.reveal()
-            void saveClipboardImage(macOwner, primary.chipId, read.text !== '')
+            void saveClipboardImage(macOwner, primary.chipId, read.text !== '', undefined, macImage)
           },
           (error) => {
             chips.reserved.forEach(({ chipId }) => dropImagePaste(chipId))

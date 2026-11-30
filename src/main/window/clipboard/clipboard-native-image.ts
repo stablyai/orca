@@ -6,10 +6,10 @@ import {
   assertClipboardImageDimensionsWithinLimit
 } from '../../../shared/clipboard/clipboard-image'
 import { readRasterImageDimensions } from '../../../shared/file-preview/raster-image-dimensions'
-import { detectImageFileSignature } from '../../../shared/file-content/image-file-signature'
 import { encodeClipboardNativeImagePng } from './clipboard-image-png-encode'
 import { readClipboardImageSource } from './clipboard-image-source'
 import { readWindowsClipboardImageFileAsPng } from './clipboard-windows-image-file'
+import { stripPngMetadata } from '../../bots/sharing/png-metadata-strip'
 
 function decodeClipboardImageBuffer(buffer: Buffer): NativeImage {
   assertClipboardImageByteLengthWithinLimit(buffer.length)
@@ -33,16 +33,13 @@ export function capturedClipboardImagePng(bytes: unknown): Buffer | null {
     throw new Error('Clipboard image must be binary data')
   }
   assertClipboardImageByteLengthWithinLimit(bytes.byteLength)
-  const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  // Drop source apps' text and EXIF chunks as main's re-encode does, without its image-sized pass.
+  const png = stripPngMetadata(bytes)
   // Unreadable dimensions could not be bounded before decoding.
-  const decodable =
-    detectImageFileSignature(buffer)?.mimeType === 'image/png' &&
-    readRasterImageDimensions(buffer) !== null
-  if (!decodable || decodeClipboardImageBuffer(buffer).isEmpty()) {
+  if (!png || !readRasterImageDimensions(png) || decodeClipboardImageBuffer(png).isEmpty()) {
     throw new Error('Clipboard image could not be decoded')
   }
-  // A decoded PNG within both caps is already publishable; re-encoding costs an image-sized pass on main.
-  return buffer
+  return png
 }
 
 export async function readClipboardNativeImage(
