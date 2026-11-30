@@ -185,7 +185,7 @@ mod ffi {
                 if module.is_null() {
                     return None;
                 }
-                let address = GetProcAddress(module, b"NtQueryInformationProcess\0".as_ptr());
+                let address = GetProcAddress(module, c"NtQueryInformationProcess".as_ptr().cast());
                 (!address.is_null()).then(|| {
                     Query(std::mem::transmute::<*mut c_void, NtQueryInformationProcess>(address))
                 })
