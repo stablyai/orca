@@ -31521,7 +31521,10 @@
     "queued": "Queued",
     "sectionHeading": "CLIs",
     "failedStatus": "Failed",
-    "cliOnHost": "{{cli}} on {{host}}"
+    "cliOnHost": "{{cli}} on {{host}}",
+    "unreadAfterUpdate": "Orca could not read the version of {{location}} after the update.",
+    "readsVersion": "Orca reads {{agent}} {{version}} from {{location}}.",
+    "readsBehindLatest": "Orca reads {{agent}} {{version}} from {{location}}; the latest release is {{latest}}."
   },
   "backgroundWorkerPaused": {
     "title": "Some background work paused after crashing repeatedly",

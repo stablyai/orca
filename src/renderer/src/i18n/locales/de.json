@@ -31025,7 +31025,10 @@
     "toastFailedCount_one": "{{count}} Update fehlgeschlagen",
     "toastFailedCount_other": "{{count}} Updates fehlgeschlagen",
     "toastClose": "Schließen",
-    "queued": "In der Warteschlange"
+    "queued": "In der Warteschlange",
+    "unreadAfterUpdate": "Orca konnte nach dem Update die Version von {{location}} nicht lesen.",
+    "readsVersion": "Orca verwendet {{agent}} {{version}} aus {{location}}.",
+    "readsBehindLatest": "Orca verwendet {{agent}} {{version}} aus {{location}}; die neueste Version ist {{latest}}."
   },
   "backgroundWorkerPaused": {
     "title": "Einige Hintergrundarbeiten wurden nach wiederholten Abstürzen pausiert",

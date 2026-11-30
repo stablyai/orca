@@ -32013,7 +32013,10 @@
     "toastFailedCount_many": "Неудачных обновлений: {{count}}",
     "toastFailedCount_other": "Неудачных обновлений: {{count}}",
     "toastClose": "Закрыть",
-    "queued": "В очереди"
+    "queued": "В очереди",
+    "unreadAfterUpdate": "После обновления Orca не удалось прочитать версию из {{location}}.",
+    "readsVersion": "Orca видит {{agent}} {{version}} в {{location}}.",
+    "readsBehindLatest": "Orca видит {{agent}} {{version}} в {{location}}; последняя версия — {{latest}}."
   },
   "backgroundWorkerPaused": {
     "title": "Часть фоновой работы приостановлена после повторяющихся сбоев",
