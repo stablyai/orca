@@ -17,8 +17,10 @@ export type CopiesTally = Record<KeptReason, number> & {
   /** Linked back from the trash because a check after the move failed. */
   restored: number
   deferred: number
-  /** Homes on a network volume, whose remote writers no open check sees: every copy stays. */
+  /** Homes on a network volume, or one that can't be told: every copy stays. */
   stuckNetworkVolume: number
+  /** Homes whose (or whose originals') volume has coarse timestamps (HFS+, FAT): every copy stays. */
+  stuckVolumeType: number
 }
 
 const TALLY_KEYS = [
@@ -27,6 +29,7 @@ const TALLY_KEYS = [
   'restored',
   'deferred',
   'stuckNetworkVolume',
+  'stuckVolumeType',
   'differs',
   'open',
   'linked',
@@ -44,6 +47,7 @@ export function emptyTally(): CopiesTally {
     restored: 0,
     deferred: 0,
     stuckNetworkVolume: 0,
+    stuckVolumeType: 0,
     differs: 0,
     open: 0,
     linked: 0,

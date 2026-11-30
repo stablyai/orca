@@ -50,8 +50,8 @@ function run(
     acl?: (paths: string[]) => Set<string> | null
     /** False: Codex's lock coordination can't be taken. */
     locks?: boolean
-    /** Whether the home is on a local volume (null: can't tell). */
-    local?: boolean | null
+    /** The home's volume verdict (null: can't tell). */
+    volume?: 'ok' | 'network' | 'volume-type' | null
     /** Runs just before the worker gets this request. */
     before?: Partial<Record<CodexAccountCopiesRequest['op'], () => void>>
     /** This worker step never answers, as on a hung mount. */
@@ -70,7 +70,7 @@ function run(
     findOpen: async (paths) =>
       options.open ? options.open(paths, held ? 'lock' : 'delete') : new Set(),
     findAcl: async (paths) => (options.acl ? options.acl([...paths]) : new Set()),
-    isLocal: async () => (options.local === undefined ? true : options.local),
+    volume: async (path) => (path === home && options.volume !== undefined ? options.volume : 'ok'),
     random: () => 0.5,
     holdLocks: async () => {
       if (options.locks === false) {
@@ -302,12 +302,13 @@ describe('cleanUpCodexAccountCopies', () => {
     expect(readFileSync(newer, 'utf8')).toBe(LINE_1 + LINE_2 + LINE_2)
   })
 
-  it('keeps every copy of a home on a network volume, or when that cannot be told', async () => {
+  it('keeps every copy on a network or coarse-timestamp volume, or one that cannot be told', async () => {
     put(storeFile(), LINE_1)
     const copy = put(conflictCopy(), LINE_1)
 
-    expect(await run({ local: false })).toMatchObject({ stuckNetworkVolume: 1, deleted: 0 })
-    expect(await run({ local: null })).toMatchObject({ stuckNetworkVolume: 1, deleted: 0 })
+    expect(await run({ volume: 'network' })).toMatchObject({ stuckNetworkVolume: 1, deleted: 0 })
+    expect(await run({ volume: null })).toMatchObject({ stuckNetworkVolume: 1, deleted: 0 })
+    expect(await run({ volume: 'volume-type' })).toMatchObject({ stuckVolumeType: 1, deleted: 0 })
     expect(existsSync(copy)).toBe(true)
   })
 

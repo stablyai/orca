@@ -1,9 +1,18 @@
+import { realpath } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
 import { windowsPowerShellPath } from '@orca/process-host/windows-system-binary'
 
 const TIMEOUT_MS = 5_000
 // `df -P` columns; the file system name and the mount point may hold spaces.
 const DF_LINE = /^(.*?)\s+\d+\s+\d+\s+\d+\s+\d+%\s+(.+)$/
+// File systems whose timestamps tell apart two writes in one second (FAT is 2 s, HFS+ 1 s).
+const FINE_TIMESTAMPS = new Set(['apfs', 'ntfs', 'refs', 'ext4', 'btrfs', 'xfs'])
+
+/**
+ * `network`: another machine's writers are invisible to any open check here. `volume-type`: its
+ * timestamps are too coarse for a same-size rewrite to change a file's key.
+ */
+export type VolumeVerdict = 'ok' | 'network' | 'volume-type'
 
 async function run(program: string, args: string[]): Promise<string | null> {
   const result = await runProcess({
@@ -17,55 +26,78 @@ async function run(program: string, args: string[]): Promise<string | null> {
     : null
 }
 
-/** From `mount` output: whether `mountPoint` is mounted with MNT_LOCAL (`local`); null if absent. */
-export function parseMountIsLocal(mountOutput: string, mountPoint: string): boolean | null {
+/** From `mount` output: the file system type and MNT_LOCAL (`local`) of `mountPoint`. */
+export function parseMount(
+  mountOutput: string,
+  mountPoint: string
+): { type: string; local: boolean } | null {
+  const marker = ` on ${mountPoint} (`
   for (const line of mountOutput.split('\n')) {
-    const at = line.indexOf(` on ${mountPoint} (`)
+    const at = line.indexOf(marker)
     if (at >= 0 && line.endsWith(')')) {
-      const options = line.slice(at + ` on ${mountPoint} (`.length, -1).split(', ')
-      return options.includes('local')
+      const options = line.slice(at + marker.length, -1).split(', ')
+      return { type: options[0].toLowerCase(), local: options.includes('local') }
     }
   }
   return null
 }
 
-async function localOnMac(path: string): Promise<boolean | null> {
-  const df = await run('/bin/df', ['-P', '--', path])
-  const mountPoint = df?.trim().split('\n').at(-1)?.match(DF_LINE)?.[2]
-  if (!mountPoint) {
+export function verdictFor(volume: { type: string; local: boolean } | null): VolumeVerdict | null {
+  if (!volume) {
     return null
   }
-  const mounts = await run('/sbin/mount', [])
-  return mounts === null ? null : parseMountIsLocal(mounts, mountPoint)
+  if (!volume.local) {
+    return 'network'
+  }
+  return FINE_TIMESTAMPS.has(volume.type) ? 'ok' : 'volume-type'
 }
 
-async function localOnWindows(path: string): Promise<boolean | null> {
+async function volumeOnMac(
+  path: string,
+  shouldStop: () => boolean
+): Promise<{ type: string; local: boolean } | null> {
+  const df = await run('/bin/df', ['-P', '--', path])
+  const mountPoint = df?.trim().split('\n').at(-1)?.match(DF_LINE)?.[2]
+  const mounts = mountPoint && !shouldStop() ? await run('/sbin/mount', []) : null
+  return mountPoint && mounts !== null ? parseMount(mounts, mountPoint) : null
+}
+
+async function volumeOnWindows(path: string): Promise<{ type: string; local: boolean } | null> {
   const drive = /^([A-Za-z]):[\\/]/.exec(path)?.[1]
-  // UNC paths (\\server\share, \\?\UNC\...) and anything without a drive letter are remote or unknown.
+  // UNC paths (\\server\share, \\?\UNC\...) and anything without a drive letter are remote.
   if (!drive) {
-    return false
+    return { type: '', local: false }
   }
   const out = await run(windowsPowerShellPath(), [
     '-NoLogo',
     '-NoProfile',
     '-NonInteractive',
     '-Command',
-    `[System.IO.DriveInfo]::new('${drive}').DriveType`
+    `$d = [System.IO.DriveInfo]::new('${drive}'); "$($d.DriveType)|$($d.DriveFormat)"`
   ])
-  const type = out?.trim()
-  return type ? type === 'Fixed' || type === 'Removable' : null
+  const [kind, format] = out?.trim().split('|') ?? []
+  return kind && format !== undefined
+    ? { type: format.toLowerCase(), local: kind === 'Fixed' || kind === 'Removable' }
+    : null
 }
 
 /**
- * Whether `path` is on a volume of this machine. A network volume's writers on other machines are
- * invisible to any open-file check here. Null when it can't be told.
+ * Where `path` really lives (links and junctions resolved): `ok` only on a volume of this machine
+ * with fine-grained timestamps. Null when it can't be told.
  */
-export async function isOnLocalVolume(path: string): Promise<boolean | null> {
+export async function checkVolume(
+  path: string,
+  shouldStop: () => boolean = () => false
+): Promise<VolumeVerdict | null> {
+  const resolved = await realpath(path).catch(() => null)
+  if (!resolved) {
+    return null
+  }
   if (process.platform === 'darwin') {
-    return localOnMac(path)
+    return verdictFor(await volumeOnMac(resolved, shouldStop))
   }
   if (process.platform === 'win32') {
-    return localOnWindows(path)
+    return verdictFor(await volumeOnWindows(resolved))
   }
   return null
 }

@@ -1,11 +1,18 @@
-import { basename, dirname } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { COMPRESSED_ROLLOUT_SUFFIX } from '../rollouts/codex-rollout-compressed-twin'
-import { findOriginal, walkCopies, type WalkStop } from './codex-account-copy-roots'
+import {
+  copyRootFor,
+  findOriginal,
+  walkCopies,
+  type CopyRoot,
+  type WalkStop
+} from './codex-account-copy-roots'
 import {
   keptKey,
   readKeptCopies,
   writeKeptCopies,
-  type KeptCopies
+  type KeptCopies,
+  type KeptRecord
 } from './codex-account-copies-kept'
 import { emptyTally, type CopiesTally } from './codex-account-copies-tally'
 import { homePath, putBackLeftovers } from './codex-account-copies-trash'
@@ -37,10 +44,86 @@ function assertOwnedHome(args: {
   })
 }
 
+type Examined =
+  | { candidate: CopyCandidate }
+  | { kept: keyof CopiesTally; differsKey?: string }
+  | { skip: true }
+
+/** The cheap checks for one copy, no bytes read: a candidate, or why it stays. */
+function examine(
+  accountHome: string,
+  root: CopyRoot,
+  copy: string,
+  kept: KeptRecord,
+  insideHome: (path: string) => boolean
+): Examined {
+  const stats = lstatOrNull(copy)
+  if (!stats?.isFile()) {
+    return { skip: true }
+  }
+  if (!insideHome(copy)) {
+    return { kept: 'error' }
+  }
+  const original = findOriginal(root, copy)
+  if (original === 'error') {
+    return { kept: 'error' }
+  }
+  if (!original) {
+    return { kept: 'missing_original' }
+  }
+  // Another name for the copy's bytes could be a live writer's.
+  if (stats.nlink > 1n || original.stats.ino === stats.ino) {
+    return { kept: 'linked' }
+  }
+  // Another user could write it, and no open check sees their processes.
+  if (!onlyOwnerWrites(stats)) {
+    return { kept: 'open' }
+  }
+  // One form compressed and the other not: kept. Decoding can't prove a `.zst` complete
+  // (a cut-off frame or checksum still decodes), so content is only compared as stored.
+  const compressed = copy.endsWith(COMPRESSED_ROLLOUT_SUFFIX)
+  if (compressed !== original.path.endsWith(COMPRESSED_ROLLOUT_SUFFIX)) {
+    return { kept: 'compressed' }
+  }
+  const key = keptKey(fileKey(stats), original.path, fileKey(original.stats))
+  if (kept.differs[homePath(accountHome, copy)] === key) {
+    return { kept: 'differs', differsKey: key }
+  }
+  if (compressed ? stats.size !== original.stats.size : stats.size > original.stats.size) {
+    return { kept: 'differs' }
+  }
+  return {
+    candidate: { copy, original: original.path, copyKey: fileKey(stats), size: Number(stats.size) }
+  }
+}
+
+/** An oversized turn: one remembered copy larger than the whole budget, alone, if still one. */
+function oversizedCandidate(
+  args: { accountHome: string; storeHome: string; launchBytes: number },
+  kept: KeptRecord,
+  insideHome: (path: string) => boolean
+): { name: string; candidate: CopyCandidate | null } | null {
+  const name = kept.oversized[Math.floor(Math.random() * kept.oversized.length)]
+  if (name === undefined) {
+    return null
+  }
+  const root = copyRootFor(args.accountHome, args.storeHome, name)
+  const found = root
+    ? examine(args.accountHome, root, join(args.accountHome, ...name.split('/')), kept, insideHome)
+    : null
+  return {
+    name,
+    candidate:
+      found && 'candidate' in found && 2 * found.candidate.size > args.launchBytes
+        ? found.candidate
+        : null
+  }
+}
+
 /**
  * Puts back anything an earlier launch left in the trash, then lists rollout copies whose ~/.codex
  * original is in the same form and at least as long, whole files only, until the pairs fill
- * `maxBytes` (both files counted). Reads no file's bytes.
+ * `maxBytes` (both files counted), within a third of the time left. Reads no file's bytes.
  */
 export function listCodexAccountCopies(args: {
   accountHome: string
@@ -50,115 +133,84 @@ export function listCodexAccountCopies(args: {
   deadline: number
   /** The whole launch's budget: a pair larger than it never fits in a normal turn. */
   launchBytes: number
-  /** This launch spends its budget on one such pair, alone. */
+  /** This launch spends its budget on one such pair, alone, when one is remembered. */
   oversizedTurn: boolean
 }): { candidates: CopyCandidate[]; tally: CopiesTally } {
   assertOwnedHome(args)
   const tally = emptyTally()
   putBackLeftovers(args.accountHome, tally)
-  const candidates: CopyCandidate[] = []
-  let oversized = 0
-  let bigOne: CopyCandidate | null = null
   const kept = readKeptCopies(args.accountHome)
-  const stillKept: KeptCopies = {}
-  const stop: WalkStop = { failed: 0, cut: false }
-  let reserved = 0
   const insideHome = insideHomeCheck(args.accountHome)
-  for (const { root, copy } of walkCopies(args.accountHome, args.storeHome, args.deadline, stop)) {
-    if (Date.now() > args.deadline) {
+  if (args.oversizedTurn) {
+    const big = oversizedCandidate(args, kept, insideHome)
+    if (big?.candidate) {
+      return { candidates: [big.candidate], tally }
+    }
+    // Gone or changed: forgotten, and this launch takes a normal turn instead.
+    if (big) {
+      kept.oversized = kept.oversized.filter((name) => name !== big.name)
+      writeKeptCopies(args.accountHome, kept)
+    }
+  }
+  const candidates: CopyCandidate[] = []
+  const stillKept: KeptCopies = {}
+  const oversized = new Set<string>()
+  const stop: WalkStop = { failed: 0, cut: false }
+  // The rest of the launch's time is for moving, comparing and deleting.
+  const walkBy = Date.now() + Math.max(0, args.deadline - Date.now()) / 3
+  let reserved = 0
+  for (const { root, copy } of walkCopies(args.accountHome, args.storeHome, walkBy, stop)) {
+    if (Date.now() > walkBy) {
       stop.cut = true
       tally.deferred += 1
       break
     }
+    let found: Examined
     try {
-      const stats = lstatOrNull(copy)
-      if (!stats?.isFile()) {
-        continue
-      }
-      if (!insideHome(copy)) {
-        tally.error += 1
-        continue
-      }
-      const original = findOriginal(root, copy)
-      if (original === 'error') {
-        tally.error += 1
-        continue
-      }
-      if (!original) {
-        tally.missing_original += 1
-        continue
-      }
-      // Another name for the copy's bytes could be a live writer's.
-      if (stats.nlink > 1n || original.stats.ino === stats.ino) {
-        tally.linked += 1
-        continue
-      }
-      // Another user could write it, and no open check sees their processes.
-      if (!onlyOwnerWrites(stats)) {
-        tally.open += 1
-        continue
-      }
-      // One form compressed and the other not: kept. Decoding can't prove a `.zst` complete
-      // (a cut-off frame or checksum still decodes), so content is only compared as stored.
-      if (
-        copy.endsWith(COMPRESSED_ROLLOUT_SUFFIX) !==
-        original.path.endsWith(COMPRESSED_ROLLOUT_SUFFIX)
-      ) {
-        tally.compressed += 1
-        continue
-      }
-      const name = homePath(args.accountHome, copy)
-      const key = keptKey(fileKey(stats), original.path, fileKey(original.stats))
-      if (kept[name] === key) {
-        stillKept[name] = key
-        tally.differs += 1
-        continue
-      }
-      if (
-        copy.endsWith(COMPRESSED_ROLLOUT_SUFFIX)
-          ? stats.size !== original.stats.size
-          : stats.size > original.stats.size
-      ) {
-        tally.differs += 1
-        continue
-      }
-      const size = Number(stats.size)
-      const candidate = { copy, original: original.path, copyKey: fileKey(stats), size }
-      if (2 * size > args.launchBytes) {
-        // Larger than the whole budget: one such pair, picked at random, gets its own turn.
-        oversized += 1
-        if (args.oversizedTurn && Math.random() * oversized < 1) {
-          bigOne = candidate
-        }
-        tally.deferred += 1
-        continue
-      }
-      if (args.oversizedTurn) {
-        continue
-      }
-      if (reserved + 2 * size > args.maxBytes) {
-        tally.deferred += 1
-        continue
-      }
-      reserved += 2 * size
-      candidates.push(candidate)
-      // The budget is spent: the rest waits, unvisited, for a later launch.
-      if (reserved >= args.maxBytes - FULL_SLACK_BYTES) {
-        stop.cut = true
-        break
-      }
+      found = examine(args.accountHome, root, copy, kept, insideHome)
     } catch {
-      tally.error += 1
+      found = { kept: 'error' }
     }
-  }
-  if (bigOne) {
-    tally.deferred -= 1
-    candidates.push(bigOne)
+    if ('skip' in found) {
+      continue
+    }
+    if ('kept' in found) {
+      tally[found.kept] += 1
+      if (found.differsKey) {
+        stillKept[homePath(args.accountHome, copy)] = found.differsKey
+      }
+      continue
+    }
+    const { candidate } = found
+    if (2 * candidate.size > args.launchBytes) {
+      // Remembered for an oversized turn, which then needn't walk the home to find it.
+      oversized.add(homePath(args.accountHome, copy))
+      tally.deferred += 1
+      continue
+    }
+    if (reserved + 2 * candidate.size > args.maxBytes) {
+      tally.deferred += 1
+      continue
+    }
+    reserved += 2 * candidate.size
+    candidates.push(candidate)
+    // The budget is spent: the rest waits, unvisited, for a later launch.
+    if (reserved >= args.maxBytes - FULL_SLACK_BYTES) {
+      stop.cut = true
+      break
+    }
   }
   tally.error += stop.failed
   // A walk that didn't reach every copy keeps the notes it didn't look at.
-  const next = stop.cut || stop.failed > 0 ? { ...kept, ...stillKept } : stillKept
-  if (Object.keys(next).length !== Object.keys(kept).length) {
+  const partial = stop.cut || stop.failed > 0
+  const next: KeptRecord = {
+    differs: partial ? { ...kept.differs, ...stillKept } : stillKept,
+    oversized: [...(partial ? new Set([...kept.oversized, ...oversized]) : oversized)].sort()
+  }
+  if (
+    Object.keys(next.differs).length !== Object.keys(kept.differs).length ||
+    next.oversized.join('\n') !== [...kept.oversized].sort().join('\n')
+  ) {
     writeKeptCopies(args.accountHome, next)
   }
   return { candidates, tally }

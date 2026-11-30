@@ -31,8 +31,10 @@ export const codexHistoryCopiesCleanupSchema = lazyZodSchema(() =>
       kept_busy: fileCount,
       // Past this launch's read budget; checked on a later launch.
       deferred: fileCount,
-      // Homes on a network volume: kept whole, since no open check sees a remote writer.
-      stuck_network_volume: z.number().int().nonnegative().max(1000)
+      // Homes on a network volume (or one that can't be told): kept whole.
+      stuck_network_volume: z.number().int().nonnegative().max(1000),
+      // Homes on a volume with coarse timestamps (HFS+, FAT, exFAT): kept whole.
+      stuck_volume_type: z.number().int().nonnegative().max(1000)
     })
     .strict()
 )

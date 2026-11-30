@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { findOpenFiles } from '../../../filesystem/open-file-check'
 import { findFilesWithAcl } from '../../../filesystem/macos-file-acl'
-import { isOnLocalVolume } from '../../../filesystem/local-volume-check'
+import { checkVolume, type VolumeVerdict } from '../../../filesystem/local-volume-check'
 import { distinctFolders } from '../bridges/codex-legacy-session-copy-writer-locks'
 import { holdThreadLockFolders, WRITER_LOCKS } from './codex-thread-writer-locks'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -16,6 +16,8 @@ import type { CodexAccountCopiesResponse } from './codex-account-copies-worker-p
 const MAX_BYTES_PER_LAUNCH = 4 * 1024 ** 3
 const MAX_MS_PER_LAUNCH = 3 * 60_000
 const OVERSIZED_TURN_ODDS = 0.25
+// The slowest disk a compare is given time for (5 MiB/s).
+const SLOW_DISK_BYTES_PER_MS = (5 * 1024 * 1024) / 1000
 const GAP_BETWEEN_HOMES_MS = 1_000
 // Codex retries lock coordination every 50 ms: a pause after each hold lets a waiting one in.
 const GAP_BETWEEN_HOLDS_MS = 100
@@ -41,8 +43,8 @@ export async function cleanUpCodexAccountCopies(args: {
   /** Holds Codex's lock coordination in these folders; null when it can't be taken. */
   holdLocks?: typeof holdThreadLockFolders
   findAcl?: typeof findFilesWithAcl
-  /** Whether a home is on a volume of this machine; null when that can't be told. */
-  isLocal?: typeof isOnLocalVolume
+  /** Where a folder lives: only `ok` (local, fine timestamps) is cleaned; null when unknown. */
+  volume?: typeof checkVolume
   /** The longest Codex's lock coordination is held for one batch, from asking for it on. */
   lockHoldMs?: number
   /** Waits between steps (after each lock hold, and between homes). */
@@ -95,6 +97,15 @@ export async function cleanUpCodexAccountCopies(args: {
     )
     total.error += 1
   }
+  const volume = args.volume ?? checkVolume
+  const storeVolume = volume(args.storeHome, args.shouldStop)
+  // Unknown counts as a network volume: nothing on it is touched.
+  const worst = (verdicts: (VolumeVerdict | null)[]): VolumeVerdict =>
+    verdicts.includes(null) || verdicts.includes('network')
+      ? 'network'
+      : verdicts.includes('volume-type')
+        ? 'volume-type'
+        : 'ok'
   const random = args.random ?? Math.random
   const start = Math.floor(random() * args.homes.length)
   const homes = [...args.homes.slice(start), ...args.homes.slice(0, start)]
@@ -143,6 +154,9 @@ export async function cleanUpCodexAccountCopies(args: {
     }
     let stuck = false
     try {
+      if (args.shouldStop()) {
+        return null
+      }
       if (Date.now() >= releaseBy) {
         total.deferred += batch.length
         return []
@@ -211,10 +225,16 @@ export async function cleanUpCodexAccountCopies(args: {
   }
 
   /** Compares, checks and deletes (or puts back) one batch's trashed copies; false: stop. */
-  const settleBatch = async (accountHome: string, trashed: TrashedCopy[]): Promise<boolean> => {
+  const settleBatch = async (
+    accountHome: string,
+    trashed: TrashedCopy[],
+    bytes: number
+  ): Promise<boolean> => {
+    // Whole files can't stop midway: a slow disk gets the time their bytes need, so a large
+    // compare finishes instead of being cut off and started over next launch.
     const compareAnswer = await settle(
       args.worker.call({ op: 'compare', accountHome, copies: trashed, deadline }),
-      deadline
+      Math.max(deadline, Date.now() + bytes / SLOW_DISK_BYTES_PER_MS)
     )
     if (!compareAnswer || args.shouldStop()) {
       return false
@@ -278,13 +298,18 @@ export async function cleanUpCodexAccountCopies(args: {
       // Later homes wait for a later launch.
       break
     }
-    // A writer on another machine is invisible to lsof and the exclusive open: keep every copy.
-    const local = await settle((args.isLocal ?? isOnLocalVolume)(accountHome))
-    if (!local || args.shouldStop()) {
+    // Both the copies' and the originals' volumes: a remote writer is invisible to the open
+    // checks, and coarse timestamps can hide a same-size rewrite from the keys.
+    const checked = await settle(
+      Promise.all([storeVolume, volume(accountHome, args.shouldStop)]).then((verdicts) =>
+        worst(verdicts)
+      )
+    )
+    if (!checked || args.shouldStop()) {
       return null
     }
-    if (local.value !== true) {
-      total.stuckNetworkVolume += 1
+    if (checked.value !== 'ok') {
+      total[checked.value === 'volume-type' ? 'stuckVolumeType' : 'stuckNetworkVolume'] += 1
       continue
     }
     const listAnswer = await settle(
@@ -337,7 +362,8 @@ export async function cleanUpCodexAccountCopies(args: {
         break
       }
       trashedHere += trashed.length
-      if (trashed.length > 0 && !(await settleBatch(accountHome, trashed))) {
+      const bytes = batch.reduce((sum, copy) => sum + 2 * copy.size, 0)
+      if (trashed.length > 0 && !(await settleBatch(accountHome, trashed, bytes))) {
         return null
       }
     }

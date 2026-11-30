@@ -51,7 +51,8 @@ export function saveKeptCopies(accountHome: string): void {
   const noted = keptThisRun.get(accountHome)
   keptThisRun.delete(accountHome)
   if (noted) {
-    writeKeptCopies(accountHome, { ...readKeptCopies(accountHome), ...noted })
+    const record = readKeptCopies(accountHome)
+    writeKeptCopies(accountHome, { ...record, differs: { ...record.differs, ...noted } })
   }
 }
 

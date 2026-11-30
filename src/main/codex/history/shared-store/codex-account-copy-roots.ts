@@ -49,6 +49,13 @@ export function listCopyRoots(
   return roots
 }
 
+/** The copy root holding a home-relative copy name; null unless it's a merge folder's. */
+export function copyRootFor(accountHome: string, storeHome: string, name: string): CopyRoot | null {
+  const top = name.split('/')[0]
+  const match = MERGE_FOLDER.exec(top)
+  return match ? { root: join(accountHome, top), storeFolder: join(storeHome, match[1]) } : null
+}
+
 export type WalkedCopy = { root: CopyRoot; copy: string }
 /** `failed`: folders that couldn't be listed and were skipped. `cut`: stopped before the end. */
 export type WalkStop = { failed: number; cut: boolean }

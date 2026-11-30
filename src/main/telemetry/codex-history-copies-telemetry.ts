@@ -52,7 +52,8 @@ export async function reportCodexHistoryCopiesCleanup(
     kept_compressed: cap(tally.compressed),
     kept_busy: cap(tally.busy),
     deferred: cap(tally.deferred),
-    stuck_network_volume: cap(tally.stuckNetworkVolume, 1000)
+    stuck_network_volume: cap(tally.stuckNetworkVolume, 1000),
+    stuck_volume_type: cap(tally.stuckVolumeType, 1000)
   })
   if (!sent) {
     return
