@@ -5,12 +5,8 @@ import { JCODE_RUNTIME_DIR_ENV_KEY } from '../../../shared/agent-launch/startup/
 import { SessionNotFoundError } from '../../daemon/protocol/daemon-errors'
 import { prepareMacosTccLoginShell } from '../shell-launch/macos/tcc-login-shell'
 import { finalizeLocalPtySpawnEnvironment } from './local-pty-finalize-environment'
-import { getDefaultCwd, normalizeLocalCallerSessionId } from './local-pty-launch-context'
-import {
-  createLocalPtyLaunchPlan,
-  DeferredLocalPtyLaunchPlan,
-  type LocalPtyLaunchPlan
-} from './local-pty-launch-plan'
+import { normalizeLocalCallerSessionId } from './local-pty-launch-context'
+import { createLocalPtyLaunchPlan, DeferredLocalPtyLaunchPlan } from './local-pty-launch-plan'
 import { holdPassiveRestoreOfStoppedWslDistro } from '../../daemon/providers/wsl/daemon-wsl-passive-restore-hold'
 import type { LocalPtyProviderOptions } from './local-pty-provider-types'
 import {
@@ -28,12 +24,12 @@ import {
   reattachLocalPty,
   reserveLocalPtySpawn
 } from './local-pty-spawn-state'
-import { loadLocalPtyProgramSpawn, loadLocalPtyRuntimeSpawn } from './local-pty-runtime-spawn'
-import { programPtyEnvironment } from '../pty/program-pty-environment'
-import type { PtyProgramLaunch } from '../../../shared/terminal/pty/launch/pty-program-launch'
+import { loadLocalPtyRuntimeSpawn } from './local-pty-runtime-spawn'
 import { destroyPtyProcess } from './local-pty-termination'
 import { updateHistoryEnvForFallback } from '../../pty/history/terminal-history'
 import type { PtySpawnOptions } from '../pty/provider-contract'
+import { programPtyEnvironment } from '../pty/program-pty-environment'
+import { programLocalPtyLaunchPlan } from './local-pty-program-launch-plan'
 import type { PtySpawnResult } from '../pty/spawn-result'
 
 export async function spawnLocalPty(
@@ -64,12 +60,12 @@ export async function spawnLocalPty(
     }
   }
   const id = allocatePtyId(reattachId ?? undefined, args.worktreeId)
-  if (args.program) {
-    return spawnLocalProgramPty(id, args, args.program, getOptions)
-  }
   return runCancelableLocalPtySpawn(id, async (throwIfCanceled, cancellation) => {
     const incarnationId = randomUUID()
-    let plan = createLocalPtyLaunchPlan(args, getOptions)
+    // A program runs as given: no shell plan, host env, history or startup command.
+    let plan = args.program
+      ? programLocalPtyLaunchPlan(args, args.program)
+      : createLocalPtyLaunchPlan(args, getOptions)
     if (plan instanceof DeferredLocalPtyLaunchPlan) {
       const available = await plan.availability
       throwIfCanceled()
@@ -91,21 +87,17 @@ export async function spawnLocalPty(
       }
       throwIfCanceled()
     }
-    const envResult = buildLocalPtySpawnEnvironment({
-      id,
-      spawn: args,
-      getOptions,
-      plan
-    })
+    const envResult = args.program
+      ? programPtyEnvironment(args.env, args.envToDelete)
+      : buildLocalPtySpawnEnvironment({ id, spawn: args, getOptions, plan })
     const finalEnv = envResult instanceof Promise ? await envResult : envResult
     throwIfCanceled()
-    enforceLocalPtySpawnEnvironmentOverrides(args, finalEnv)
-    const historyResult = finalizeLocalPtySpawnEnvironment({
-      spawn: args,
-      getOptions,
-      plan,
-      env: finalEnv
-    })
+    if (!args.program) {
+      enforceLocalPtySpawnEnvironmentOverrides(args, finalEnv)
+    }
+    const historyResult = args.program
+      ? undefined
+      : finalizeLocalPtySpawnEnvironment({ spawn: args, getOptions, plan, env: finalEnv })
 
     const fallbackHistory = historyResult?.historyDir ? historyResult : undefined
     const [spawn] = await Promise.all([loadLocalPtyRuntimeSpawn(), prepareMacosTccLoginShell()])
@@ -137,7 +129,8 @@ export async function spawnLocalPty(
         onBeforeFallbackSpawn: fallbackHistory
           ? (env, fallbackShell) => updateHistoryEnvForFallback(env, fallbackShell, fallbackHistory)
           : undefined,
-        windowsFallbackAttempts: plan.windowsFallbackAttempts
+        windowsFallbackAttempts: plan.windowsFallbackAttempts,
+        ...(args.program ? { program: args.program } : {})
       })
       const spawnResult = pendingSpawn instanceof Promise ? await pendingSpawn : pendingSpawn
       try {
@@ -183,81 +176,6 @@ export async function spawnLocalPty(
         proc,
         reportsChildExitStatus: spawnResult.reportsChildExitStatus !== false,
         spawnedWslDistro
-      })
-    })
-  })
-}
-
-function programLaunchPlan(cwd: string, program: PtyProgramLaunch): LocalPtyLaunchPlan {
-  return {
-    startupAgentRecognition: null,
-    defaultCwd: cwd,
-    cwd,
-    wslInfo: null,
-    worktreeWslContext: undefined,
-    preferredWslContext: undefined,
-    launchWslContext: undefined,
-    shellPath: program.file,
-    shellArgs: typeof program.args === 'string' ? [] : program.args,
-    effectiveCwd: cwd,
-    validationCwd: cwd,
-    startupCommandDeliveredInShellArgs: false,
-    windowsFallbackAttempts: [],
-    shellReadyLaunch: null,
-    getFallbackShellReadyConfig: undefined,
-    primaryPreLaunchEnv: {},
-    isWslShell: false,
-    launchWslDistro: null
-  }
-}
-
-/** The program is the PTY process: no shell, readiness, startup command, history or fallback. */
-function spawnLocalProgramPty(
-  id: string,
-  args: PtySpawnOptions,
-  program: PtyProgramLaunch,
-  getOptions: () => LocalPtyProviderOptions
-): Promise<PtySpawnResult> {
-  return runCancelableLocalPtySpawn(id, async (throwIfCanceled, cancellation) => {
-    const plan = programLaunchPlan(args.cwd ?? getDefaultCwd(), program)
-    if (args.prevalidatedCwd !== plan.validationCwd) {
-      try {
-        await validateWorkingDirectory(plan.validationCwd, cancellation)
-      } catch (error) {
-        if (error instanceof WorkingDirectoryValidationAbortedError) {
-          throwIfCanceled()
-        }
-        throw error
-      }
-    }
-    throwIfCanceled()
-    const env = programPtyEnvironment(args.env, args.envToDelete)
-    const spawn = await loadLocalPtyProgramSpawn()
-    return reserveLocalPtySpawn(id, async () => {
-      throwIfCanceled()
-      if (args.signal?.aborted) {
-        throw new Error('client_disconnected')
-      }
-      const proc = spawn({
-        file: program.file,
-        args: program.args,
-        cols: args.cols,
-        rows: args.rows,
-        cwd: plan.effectiveCwd,
-        env,
-        termName: env.TERM
-      })
-      args.onPtySpawnCommitted?.()
-      return activateLocalPtySession({
-        id,
-        incarnationId: randomUUID(),
-        spawn: args,
-        getOptions,
-        plan,
-        env,
-        proc,
-        reportsChildExitStatus: true,
-        spawnedWslDistro: process.platform === 'win32' ? null : undefined
       })
     })
   })

@@ -25,7 +25,7 @@ export function signInShellBodyLimit(platform: NodeJS.Platform): number {
 
 /** Retains only the framed body; noise before and after it is drained, never kept. */
 export class FramedBody {
-  private carry = Buffer.alloc(0)
+  private carry: Buffer = Buffer.alloc(0)
   private readonly chunks: Buffer[] = []
   private bytes = 0
   state: 'before' | 'body' | 'done' | 'overflow' = 'before'

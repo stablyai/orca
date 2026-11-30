@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
@@ -77,7 +78,7 @@ export async function signInOnChatHost(input: HostSignInInput): Promise<'started
     agent: input.agent,
     ...(input.account ? { account: input.account } : {}),
     remote: target.kind !== 'local',
-    mutationId: crypto.randomUUID(),
+    mutationId: createNonSecureContextUuid(),
     ...(input.groupId ? { targetGroupId: input.groupId } : {})
   }
   try {

@@ -1,7 +1,7 @@
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import type { AgentSessionAccountKind } from '../../../../src/shared/agent-session/failures/agent-session-availability'
-import { agentSignInErrorCopy } from '../../../../src/shared/agent-session/lifecycle/launch/agent-sign-in-contract'
+import { AGENT_SIGN_IN_ERRORS, agentSignInErrorCopy } from '../../../../src/shared/agent-session/lifecycle/launch/agent-sign-in-contract'
 
 export type MobileHostSignIn =
   | { outcome: 'pane'; tabId: string; leafId: string }
@@ -24,7 +24,10 @@ function readReply(value: unknown): MobileHostSignIn {
       return { outcome: 'pane', tabId: value.tabId, leafId: value.leafId }
     }
   }
-  return { outcome: 'failed', message: 'Unexpected sign-in reply' }
+  return {
+    outcome: 'failed',
+    message: agentSignInErrorCopy(AGENT_SIGN_IN_ERRORS.unsupported) ?? AGENT_SIGN_IN_ERRORS.unsupported
+  }
 }
 
 /** Asks the chat's host to sign the agent in as its chat would, in a host-owned pane. A lost

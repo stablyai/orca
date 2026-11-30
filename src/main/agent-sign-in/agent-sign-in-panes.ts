@@ -177,7 +177,7 @@ export class AgentSignInPanes {
       )
       if (sameAccount) {
         this.forget(record)
-        return this.join(sameAccount, caller.focused)
+        return await this.join(sameAccount, caller.focused)
       }
       record.accountIdentity = recipe.accountIdentity
       // The route was chosen before preparation; a different owner now would get another start.
@@ -209,11 +209,7 @@ export class AgentSignInPanes {
           env: recipe.env,
           envToDelete: recipe.envToDelete
         })
-        if (started.ptyId !== record.ptyId) {
-          this.byPtyId.delete(record.ptyId)
-          this.byPtyId.set(started.ptyId, record)
-          record.ptyId = started.ptyId
-        }
+        // The PTY id was minted here, so a create adopting another tab only moves the tab.
         record.tabId = started.tabId
       } catch (error) {
         if (!record.exit) {
