@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { REPEATED_FLAG_SEPARATOR } from '../../cli/arguments/args'
-import { parseAutomationEventTrigger } from '../../cli/automations/automation-event-trigger-spec'
-import { watchPrCreateFlags } from '../../cli/automations/automation-watch-pr'
-import { englishTranslate } from '../i18n/english-translate'
-import { automationWaitLabel } from './automation-wait-label'
+import { REPEATED_FLAG_SEPARATOR } from '../arguments/args'
+import { parseAutomationEventTrigger } from './automation-event-trigger-spec'
+import { watchPrCreateFlags } from './automation-watch-pr'
+import { englishTranslate } from '../../shared/i18n/english-translate'
+import { automationWaitLabel } from '../../shared/automations/automation-wait-label'
 
 /** The name and triggers `automations watch-pr` saves, through the CLI's own flag rewrite and parser. */
 function watchPr(flags: Record<string, string>): {
