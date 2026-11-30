@@ -1,6 +1,6 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { resolveElectronProbeLaunch } from '../../electron-fixtures/electron-probe-display-launch'
@@ -48,7 +48,7 @@ export async function runBrowserRouteEgressElectron(
   }, 30_000)
   try {
     const output = await exit
-    const rawResult = existsSync(resultPath) ? readFileSync(resultPath, 'utf8') : 'no result'
+    const rawResult = await readFile(resultPath, 'utf8').catch(() => 'no result')
     if (timedOut || output.code !== 0 || rawResult === 'no result') {
       throw new Error(`${timedOut ? 'timeout' : output.code}\n${rawResult}\n${output.output}`)
     }

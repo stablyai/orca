@@ -56,7 +56,7 @@ export async function loadBrowserExtensionIntoSession(
     // Why: an unpacked folder whose id changed (e.g. a new manifest key) is a different extension.
     throw new Error('Extension id changed since it was added; remove it and add it again')
   }
-  throwIfBrowserExtensionStorageAwaitingRestart(sess, prepared.extensionId)
+  await throwIfBrowserExtensionStorageAwaitingRestart(sess, prepared.extensionId)
   const reregisters = await refreshWorkerRegistration(sess, profileId, prepared)
   throwIfBrowserExtensionLoadCancelled(load)
   const registered =

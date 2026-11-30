@@ -1,6 +1,7 @@
 // Parcel debounce/teardown lock inversion can silently deadlock delivery across subscriptions.
 // Probe a private directory; independent fs.watch distinguishes a child fault from an OS event stall.
-import { type FSWatcher, mkdtempSync, rmSync, watch, writeFileSync } from 'node:fs'
+import { type FSWatcher, rmSync, watch } from 'node:fs'
+import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type * as ParcelWatcher from '@parcel/watcher'
@@ -64,7 +65,7 @@ export async function startWatcherDeliveryCanary(
   let canaryDir: string
   let lastEventAt = 0
   try {
-    canaryDir = configuredCanaryDir ?? mkdtempSync(join(tmpdir(), 'orca-watcher-canary-'))
+    canaryDir = configuredCanaryDir ?? (await mkdtemp(join(tmpdir(), 'orca-watcher-canary-')))
     const watcher = await loadParcelWatcher()
     // Match the Windows subscriptions so the canary never probes for Watchman.
     const opts: ParcelWatcher.Options = process.platform === 'win32' ? { backend: 'windows' } : {}
@@ -143,7 +144,7 @@ export async function startWatcherDeliveryCanary(
     ) {
       try {
         // Repeated writes: FSEvents can coalesce or delay a single one.
-        writeFileSync(join(canaryDir, 'canary-probe.txt'), String(Date.now()))
+        await writeFile(join(canaryDir, 'canary-probe.txt'), String(Date.now()))
       } catch {
         return 'inconclusive'
       }
@@ -205,7 +206,7 @@ export async function startWatcherDeliveryCanary(
     }
     const probedAt = Date.now()
     try {
-      writeFileSync(join(canaryDir, 'canary.txt'), String(probedAt))
+      await writeFile(join(canaryDir, 'canary.txt'), String(probedAt))
     } catch {
       schedule(nextProbeDelay())
       return

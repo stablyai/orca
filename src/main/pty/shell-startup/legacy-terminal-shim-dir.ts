@@ -1,9 +1,9 @@
-import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { access, chmod, mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
-  readVerifiedShebangInterpreter,
+  readVerifiedShebangInterpreterAsync,
   renderLegacyTerminalPosixTombstone,
-  resolvePosixTombstoneInterpreter
+  resolvePosixTombstoneInterpreterAsync
 } from './legacy-terminal-posix-tombstone'
 import {
   renderLegacyTerminalWindowsCmdTombstone,
@@ -32,23 +32,37 @@ export const LEGACY_TERMINAL_SHIM_REMOTE_ENV_KEYS = [
 ] as const
 
 let neutralized = false
+let neutralizationInFlight: Promise<void> | null = null
 let neutralizationRetryTimer: ReturnType<typeof setTimeout> | null = null
 let neutralizationRetryAttempt = 0
 
 export function neutralizeLegacyTerminalShimDir(userDataPath: string): void {
+  if (neutralized || neutralizationInFlight) {
+    return
+  }
+  neutralizationInFlight = neutralizeLegacyTerminalShimDirAsync(userDataPath).finally(() => {
+    neutralizationInFlight = null
+  })
+}
+
+async function neutralizeLegacyTerminalShimDirAsync(userDataPath: string): Promise<void> {
   if (neutralized) {
     return
   }
   const rootDir = join(userDataPath, LEGACY_SHIM_ROOT_DIR)
   // Only existing installs need tombstones to keep hashed wrapper paths alive.
-  if (!existsSync(rootDir)) {
+  const rootExists = await access(rootDir).then(
+    () => true,
+    () => false
+  )
+  if (!rootExists) {
     neutralized = true
     clearNeutralizationRetry()
     return
   }
   try {
-    writeNeutralWrappers(rootDir)
-    writeFileAtomically(join(rootDir, 'VERSION'), `${LEGACY_SHIM_VERSION}\n`, 0o644)
+    await writeNeutralWrappers(rootDir)
+    await writeFileAtomically(join(rootDir, 'VERSION'), `${LEGACY_SHIM_VERSION}\n`, 0o644)
     neutralized = true
     clearNeutralizationRetry()
   } catch (error) {
@@ -89,27 +103,31 @@ function clearNeutralizationRetry(): void {
   neutralizationRetryAttempt = 0
 }
 
-function writeNeutralWrappers(rootDir: string): void {
+async function writeNeutralWrappers(rootDir: string): Promise<void> {
   const posixDir = join(rootDir, 'posix')
   const win32Dir = join(rootDir, 'win32')
-  mkdirSync(posixDir, { recursive: true })
-  mkdirSync(win32Dir, { recursive: true })
+  await mkdir(posixDir, { recursive: true })
+  await mkdir(win32Dir, { recursive: true })
   // Prefer a verified replacement shebang: deleting a hashed wrapper strands shells at 127; ambient lookup permits cwd hijacking.
-  const interpreter = resolvePosixTombstoneInterpreter()
+  const interpreter = await resolvePosixTombstoneInterpreterAsync()
   for (const command of ['git', 'gh'] as const) {
     const posixPath = join(posixDir, command)
-    const resolved = interpreter ?? readVerifiedShebangInterpreter(posixPath)
+    const resolved = interpreter ?? (await readVerifiedShebangInterpreterAsync(posixPath))
     if (resolved === null) {
-      rmSync(posixPath, { force: true })
+      await rm(posixPath, { force: true })
     } else {
-      writeFileAtomically(posixPath, renderLegacyTerminalPosixTombstone(command, resolved), 0o755)
+      await writeFileAtomically(
+        posixPath,
+        renderLegacyTerminalPosixTombstone(command, resolved),
+        0o755
+      )
     }
-    writeFileAtomically(
+    await writeFileAtomically(
       join(win32Dir, `${command}.cmd`),
       renderLegacyTerminalWindowsCmdTombstone(command),
       0o755
     )
-    writeFileAtomically(
+    await writeFileAtomically(
       join(win32Dir, `${command}-wrapper.ps1`),
       renderLegacyTerminalWindowsPowerShellTombstone(command),
       0o755
@@ -117,16 +135,20 @@ function writeNeutralWrappers(rootDir: string): void {
   }
 }
 
-function writeFileAtomically(filePath: string, contents: string, mode: number): void {
+async function writeFileAtomically(
+  filePath: string,
+  contents: string,
+  mode: number
+): Promise<void> {
   const temporaryPath = `${filePath}.orca-neutralizing-${process.pid}`
   try {
-    rmSync(temporaryPath, { force: true, recursive: true })
-    writeFileSync(temporaryPath, contents, { encoding: 'utf8', flag: 'wx', mode })
-    chmodSync(temporaryPath, mode)
-    renameSync(temporaryPath, filePath)
+    await rm(temporaryPath, { force: true, recursive: true })
+    await writeFile(temporaryPath, contents, { encoding: 'utf8', flag: 'wx', mode })
+    await chmod(temporaryPath, mode)
+    await rename(temporaryPath, filePath)
   } finally {
     try {
-      rmSync(temporaryPath, { force: true, recursive: true })
+      await rm(temporaryPath, { force: true, recursive: true })
     } catch {
       // Cleanup failure must not mask the original write error.
     }

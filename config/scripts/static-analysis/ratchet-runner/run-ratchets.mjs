@@ -18,7 +18,8 @@ const RUN_ELSEWHERE = new Set([
 const MAIN_BLOCKING_RATCHETS = new Set([
   'check-main-blocking-api-ratchet.mjs',
   'check-main-blocking-helper-ratchet.mjs',
-  'check-main-sync-fs-ratchet.mjs'
+  'check-main-sync-fs-ratchet.mjs',
+  'check-main-timer-ipc-sync-fs-ratchet.mjs'
 ])
 
 export function listRatchetScripts(scriptsDir) {

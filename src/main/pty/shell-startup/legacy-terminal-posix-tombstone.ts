@@ -1,4 +1,5 @@
 import { accessSync, constants, readFileSync, statSync } from 'node:fs'
+import { access, readFile, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 
 const SHELL_DOLLAR = '$'
@@ -76,6 +77,66 @@ export function readVerifiedShebangInterpreter(filePath: string): string | null 
     return null
   }
   return isExecutable(interpreter) ? interpreter : null
+}
+
+async function isExecutableAsync(candidate: string): Promise<boolean> {
+  if (/\s/.test(candidate)) {
+    return false
+  }
+  try {
+    if (!(await stat(candidate)).isFile()) {
+      return false
+    }
+    await access(candidate, constants.X_OK)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Async counterpart to resolvePosixTombstoneInterpreter for off-main-thread neutralization. */
+export async function resolvePosixTombstoneInterpreterAsync(
+  pathValue: string | undefined = process.env.PATH,
+  candidates: readonly string[] = POSIX_INTERPRETER_CANDIDATES,
+  platform: NodeJS.Platform = process.platform
+): Promise<string | null> {
+  if (platform === 'win32') {
+    return WINDOWS_POSIX_INTERPRETER
+  }
+  for (const candidate of candidates) {
+    if (await isExecutableAsync(candidate)) {
+      return candidate
+    }
+  }
+  for (const directory of pathValue?.split(':') ?? []) {
+    if (!directory.startsWith('/')) {
+      continue
+    }
+    const candidate = join(directory, 'bash')
+    if (await isExecutableAsync(candidate)) {
+      return candidate
+    }
+  }
+  return null
+}
+
+/** Async counterpart to readVerifiedShebangInterpreter. */
+export async function readVerifiedShebangInterpreterAsync(filePath: string): Promise<string | null> {
+  let firstLine: string
+  try {
+    firstLine = (await readFile(filePath, 'utf8')).split('\n', 1)[0] ?? ''
+  } catch {
+    return null
+  }
+  const match = /^#!\s*(\S+)/.exec(firstLine)
+  const interpreter = match?.[1]
+  if (!interpreter?.startsWith('/')) {
+    return null
+  }
+  if (basename(interpreter) !== 'bash') {
+    return null
+  }
+  return (await isExecutableAsync(interpreter)) ? interpreter : null
 }
 
 const POSIX_TOMBSTONE = String.raw`#!__ORCA_INTERPRETER__

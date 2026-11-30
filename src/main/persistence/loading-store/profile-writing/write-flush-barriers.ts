@@ -68,11 +68,9 @@ export class WriteFlushBarrierOperations {
     } catch (err) {
       console.error('[persistence] Failed to flush state:', err)
     }
-    try {
-      writes.flushActiveViewPreferenceOrThrow()
-    } catch (err) {
+    void runtime.activeViewPreference.flushPendingAsync().catch((err) => {
       console.error('[active-view] Failed to flush preference:', err)
-    }
+    })
     persistGithubCache(runtime, 'routine')
   }
 

@@ -1,12 +1,18 @@
 import { app } from 'electron'
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
+import { readFileSync } from 'node:fs'
+import { mkdir, readFile, rm } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { isChromeExtensionId } from '../../../../shared/browser/extensions/browser-extension-url'
 import type { InstalledBrowserExtension } from '../../../../shared/browser/extensions/browser-extension-types'
+import { CoalescingFileWriter } from '../../../filesystem/coalescing-file-writer'
+import {
+  durableWriteTempPath,
+  removeStaleDurableWriteTempFiles,
+  writeFileDurable
+} from '../../../filesystem/durable-file-write'
 
 const INSTALLED_FILE_NAME = 'installed.json'
 const REMOVALS_FILE_NAME = 'uninstalled.json'
@@ -34,8 +40,53 @@ const installedExtensionSchema = lazyZodSchema(() =>
 export class BrowserExtensionInstallStore {
   private cache: Map<string, InstalledBrowserExtension> | null = null
   private removals: Map<string, number> | null = null
+  private preloading: Promise<void> | null = null
+  private readonly writer = new CoalescingFileWriter<string>((payload) => this.commit(payload))
+  private staleTempsSwept = false
+  private closed = false
 
   constructor(private readonly rootDirectory: string) {}
+
+  /** Preloads installed and uninstalled records asynchronously so later reads stay off disk. */
+  preload(): Promise<void> {
+    if (this.cache && this.removals) {
+      return Promise.resolve()
+    }
+    this.preloading ??= Promise.all([this.loadAsync(), this.loadRemovalsAsync()])
+      .then(() => {})
+      .finally(() => {
+        this.preloading = null
+      })
+    return this.preloading
+  }
+
+  private async loadAsync(): Promise<Map<string, InstalledBrowserExtension>> {
+    if (this.cache) {
+      return this.cache
+    }
+    let text: string | null = null
+    try {
+      text = await readFile(join(this.rootDirectory, INSTALLED_FILE_NAME), 'utf8')
+    } catch {
+      // Missing or unreadable list: start empty.
+    }
+    return this.cache ?? this.hydrateInstalled(text)
+  }
+
+  private async loadRemovalsAsync(): Promise<Map<string, number>> {
+    if (this.removals) {
+      return this.removals
+    }
+    let text: string | null = null
+    try {
+      text = await readFile(join(this.rootDirectory, REMOVALS_FILE_NAME), 'utf8')
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+        throw error
+      }
+    }
+    return this.removals ?? this.hydrateRemovals(text)
+  }
 
   get root(): string {
     return this.rootDirectory
@@ -72,25 +123,32 @@ export class BrowserExtensionInstallStore {
     return this.loadRemovals().get(extensionId) ?? 0
   }
 
+  private hydrateRemovals(text: string | null): Map<string, number> {
+    const entries = new Map<string, number>()
+    if (text !== null) {
+      const raw: unknown = JSON.parse(text)
+      const parsed = z
+        .record(z.string().refine(isChromeExtensionId), z.number().int().positive())
+        .parse(raw)
+      for (const [id, generation] of Object.entries(parsed)) {
+        entries.set(id, generation)
+      }
+    }
+    this.removals = entries
+    return entries
+  }
+
   private loadRemovals(): Map<string, number> {
     if (!this.removals) {
-      const entries = new Map<string, number>()
+      let text: string | null = null
       try {
-        const raw: unknown = JSON.parse(
-          readFileSync(join(this.rootDirectory, REMOVALS_FILE_NAME), 'utf8')
-        )
-        const parsed = z
-          .record(z.string().refine(isChromeExtensionId), z.number().int().positive())
-          .parse(raw)
-        for (const [id, generation] of Object.entries(parsed)) {
-          entries.set(id, generation)
-        }
+        text = readFileSync(join(this.rootDirectory, REMOVALS_FILE_NAME), 'utf8')
       } catch (error) {
         if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
           throw error
         }
       }
-      this.removals = entries
+      return this.hydrateRemovals(text)
     }
     return this.removals
   }
@@ -113,6 +171,7 @@ export class BrowserExtensionInstallStore {
 
   /** Forgets the extension and deletes the folders Orca owns (never the user's unpacked folder). */
   async remove(extensionId: string): Promise<InstalledBrowserExtension | null> {
+    await this.preload()
     const entries = this.load()
     const existing = entries.get(extensionId)
     if (!existing) {
@@ -120,13 +179,17 @@ export class BrowserExtensionInstallStore {
     }
     const removals = new Map(this.removalGenerations())
     removals.set(extensionId, (removals.get(extensionId) ?? 0) + 1)
-    mkdirSync(this.rootDirectory, { recursive: true })
+    await mkdir(this.rootDirectory, { recursive: true })
     const removalTarget = join(this.rootDirectory, REMOVALS_FILE_NAME)
-    writeFileSync(`${removalTarget}.tmp`, JSON.stringify(Object.fromEntries(removals)))
-    renameSync(`${removalTarget}.tmp`, removalTarget)
+    await writeFileDurable(
+      durableWriteTempPath(removalTarget),
+      removalTarget,
+      JSON.stringify(Object.fromEntries(removals))
+    )
     this.removals = removals
     entries.delete(extensionId)
     this.persist(entries)
+    await this.flush()
     const ownedDirectory =
       existing.source === 'webstore'
         ? join(this.rootDirectory, extensionId)
@@ -138,23 +201,31 @@ export class BrowserExtensionInstallStore {
     return existing
   }
 
-  private load(): Map<string, InstalledBrowserExtension> {
-    if (this.cache) {
-      return this.cache
+  async flush(): Promise<void> {
+    if (!(await this.writer.landed())) {
+      throw new Error('Could not save installed browser extensions')
     }
+  }
+
+  close(): Promise<void> {
+    this.closed = true
+    return this.writer.settled()
+  }
+
+  private hydrateInstalled(text: string | null): Map<string, InstalledBrowserExtension> {
     const entries = new Map<string, InstalledBrowserExtension>()
-    try {
-      const raw: unknown = JSON.parse(
-        readFileSync(join(this.rootDirectory, INSTALLED_FILE_NAME), 'utf8')
-      )
-      for (const candidate of Array.isArray(raw) ? raw : []) {
-        const parsed = installedExtensionSchema.safeParse(candidate)
-        if (parsed.success) {
-          entries.set(parsed.data.id, parsed.data)
+    if (text !== null) {
+      try {
+        const raw: unknown = JSON.parse(text)
+        for (const candidate of Array.isArray(raw) ? raw : []) {
+          const parsed = installedExtensionSchema.safeParse(candidate)
+          if (parsed.success) {
+            entries.set(parsed.data.id, parsed.data)
+          }
         }
+      } catch {
+        // Missing or unreadable list: start empty.
       }
-    } catch {
-      // Missing or unreadable list: start empty.
     }
     // Legacy list order was install order; persist it once so all profiles use the same precedence.
     let legacyTime = 0
@@ -173,20 +244,61 @@ export class BrowserExtensionInstallStore {
     return entries
   }
 
-  // Why: write-temp-then-rename so a crash mid-write cannot corrupt the list.
+  private load(): Map<string, InstalledBrowserExtension> {
+    if (this.cache) {
+      return this.cache
+    }
+    let text: string | null = null
+    try {
+      text = readFileSync(join(this.rootDirectory, INSTALLED_FILE_NAME), 'utf8')
+    } catch {
+      // Missing or unreadable list: start empty.
+    }
+    return this.hydrateInstalled(text)
+  }
+
+  // Why: write-temp-then-rename off the main thread so a crash mid-write cannot corrupt the list.
   private persist(entries: Map<string, InstalledBrowserExtension>): void {
-    mkdirSync(this.rootDirectory, { recursive: true })
+    if (this.closed) {
+      return
+    }
+    this.writer.save(JSON.stringify([...entries.values()], null, 2))
+  }
+
+  private async commit(payload: string): Promise<boolean> {
     const target = join(this.rootDirectory, INSTALLED_FILE_NAME)
-    writeFileSync(`${target}.tmp`, JSON.stringify([...entries.values()], null, 2))
-    renameSync(`${target}.tmp`, target)
+    try {
+      await mkdir(this.rootDirectory, { recursive: true })
+      if (!this.staleTempsSwept) {
+        this.staleTempsSwept = true
+        await removeStaleDurableWriteTempFiles(target)
+      }
+      await writeFileDurable(durableWriteTempPath(target), target, payload)
+      return true
+    } catch (error) {
+      console.warn('[browser-extensions] Could not save installed extensions:', error)
+      return false
+    }
   }
 }
 
 let installStore: BrowserExtensionInstallStore | null = null
+let quitClosing = false
 
 export function getBrowserExtensionInstallStore(): BrowserExtensionInstallStore {
-  installStore ??= new BrowserExtensionInstallStore(
-    join(app.getPath('userData'), 'browser-extensions')
-  )
+  if (!installStore) {
+    installStore = new BrowserExtensionInstallStore(
+      join(app.getPath('userData'), 'browser-extensions')
+    )
+    if (quitClosing) {
+      void installStore.close()
+    }
+  }
   return installStore
+}
+
+/** Final save on quit; never rejects. */
+export function closeBrowserExtensionInstallStore(): Promise<void> {
+  quitClosing = true
+  return installStore?.close() ?? Promise.resolve()
 }

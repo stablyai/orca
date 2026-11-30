@@ -159,13 +159,16 @@ function installWillQuitHandler(): void {
           // After the teardown, so they save every write it accepted; each never rejects.
           closeDataStores: async () => {
             const [
+              { closeBrowserExtensionInstallStore },
               { closeBrowserExtensionProfileDocumentStores },
               { closeBrowserExtensionProfileStateStore }
             ] = await Promise.all([
+              import('../../browser/extensions/installation/browser-extension-install-store'),
               import('../../browser/extensions/profile-storage/browser-extension-profile-document-store'),
               import('../../browser/extensions/profile-storage/browser-extension-profile-state-store')
             ])
             await Promise.all([
+              closeBrowserExtensionInstallStore(),
               closeBrowserExtensionProfileDocumentStores(),
               closeBrowserExtensionProfileStateStore()
             ])

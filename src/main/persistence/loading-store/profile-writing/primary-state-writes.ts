@@ -44,13 +44,6 @@ export class PrimaryStateWriteOperations {
     writeToDiskSync(context)
   }
 
-  flushActiveViewPreferenceOrThrow(): void {
-    if (this[primaryStateWriteOperationsContext].runtime.profileMaintenancePending) {
-      throw new Error('Cannot flush active-view persistence during profile maintenance')
-    }
-    this[primaryStateWriteOperationsContext].runtime.activeViewPreference.flushOrThrow()
-  }
-
   /** Use persist:false for expected refusal; thrown mutations freeze saving to protect partial state. */
   runDurableMutation<T>(mutate: () => DurableProfileStateMutation<T>): Promise<T> {
     const { runtime } = this[primaryStateWriteOperationsContext]

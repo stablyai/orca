@@ -1,6 +1,7 @@
 // Only publishers replace canonical entries they prove dead; see AGENTS.md for ownership rules.
 import { randomBytes } from 'node:crypto'
 import { linkSync, lstatSync, renameSync, statSync, unlinkSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { endpointIsProvenDead, type SocketProbeOutcome } from './daemon-endpoint-probe'
 
@@ -222,6 +223,21 @@ export function readDaemonEndpointOwnershipState(
     return isSameInode({ dev: stats.dev, ino: stats.ino }, owned) ? 'owned' : 'lost'
   } catch (error) {
     // Permission errors do not prove ownership loss.
+    return isMissingFileError(error) ? 'lost' : 'indeterminate'
+  }
+}
+
+export async function readDaemonEndpointOwnershipStateAsync(
+  socketPath: string,
+  owned: DaemonSocketIdentity | null
+): Promise<DaemonEndpointOwnershipState> {
+  if (process.platform === 'win32' || !owned) {
+    return 'indeterminate'
+  }
+  try {
+    const stats = await stat(socketPath, { bigint: true })
+    return isSameInode({ dev: stats.dev, ino: stats.ino }, owned) ? 'owned' : 'lost'
+  } catch (error) {
     return isMissingFileError(error) ? 'lost' : 'indeterminate'
   }
 }

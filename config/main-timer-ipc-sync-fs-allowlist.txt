@@ -1,0 +1,4 @@
+# Timer (setTimeout/setInterval) and ipcMain callbacks in src/main that reach a synchronous node:fs call.
+# Only startup-only sites before the first window may stay, each with a trailing "# reason".
+# This allowlist may only shrink toward empty.
+# Prune: pnpm check:main-timer-ipc-sync-fs-ratchet --prune

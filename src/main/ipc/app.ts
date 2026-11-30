@@ -1,7 +1,7 @@
 import { getSystemLanguageDetection } from '../i18n/system-language'
 import { setMainUiLanguage } from '../i18n/main-i18n'
 import { rebuildAppMenu } from '../menu/register-app-menu'
-import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
@@ -93,10 +93,10 @@ async function pickFloatingWorkspaceDirectory(
   return selectedDir
 }
 
-function getFeatureWallAssetBaseUrl(): string {
+async function getFeatureWallAssetBaseUrl(): Promise<string> {
   const assetDir = app.isPackaged
     ? path.join(process.resourcesPath, 'onboarding', 'feature-wall')
-    : resolveDevFeatureWallAssetDir()
+    : await resolveDevFeatureWallAssetDir()
 
   if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
     const vitePath = assetDir.split(path.sep).join('/')
@@ -108,7 +108,7 @@ function getFeatureWallAssetBaseUrl(): string {
   return `${pathToFileURL(assetDir).toString()}/`
 }
 
-function resolveDevFeatureWallAssetDir(): string {
+async function resolveDevFeatureWallAssetDir(): Promise<string> {
   const relativeDir = path.join('resources', 'onboarding', 'feature-wall')
   const candidates = [
     path.join(app.getAppPath(), relativeDir),
@@ -117,7 +117,15 @@ function resolveDevFeatureWallAssetDir(): string {
   ]
 
   // E2E app paths can be out/main while resources remain at the repository root.
-  return candidates.find((candidate) => existsSync(candidate)) ?? candidates[0]
+  for (const candidate of candidates) {
+    try {
+      await access(candidate)
+      return candidate
+    } catch {
+      // Try next candidate.
+    }
+  }
+  return candidates[0]
 }
 
 export function registerAppHandlers(store: Store, options: RegisterAppHandlersOptions): void {
@@ -179,7 +187,9 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
     return getMacosUpgradeSupport(minimumMacosVersion)
   })
 
-  ipcMain.handle('app:getFeatureWallAssetBaseUrl', (): string => getFeatureWallAssetBaseUrl())
+  ipcMain.handle('app:getFeatureWallAssetBaseUrl', (): Promise<string> =>
+    getFeatureWallAssetBaseUrl()
+  )
 
   ipcMain.handle('app:getIdentity', (): AppIdentity => {
     const identity = getDevInstanceIdentity(!app.isPackaged)
@@ -215,8 +225,8 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
     return isPwshAvailableAsync()
   })
   ipcMain.handle('gitBash:isAvailable', async (): Promise<boolean> => {
-    const { isGitBashAvailable } = await import('../pty/shell-startup/git-bash')
-    return isGitBashAvailable()
+    const { isGitBashAvailableAsync } = await import('../pty/shell-startup/git-bash')
+    return isGitBashAvailableAsync()
   })
 
   // The selected IME identity must win over its US-shaped backing keyboard layout.
@@ -279,7 +289,7 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
   ipcMain.handle('app:restartAsAdministrator', async () => {
     const { prepareWindowsAdministratorRestart } =
       await import('../windows/windows-administrator-restart')
-    const relaunchOptions = prepareWindowsAdministratorRestart()
+    const relaunchOptions = await prepareWindowsAdministratorRestart()
     await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
     await announceRuntimeRelaunch()
     setTimeout(() => {

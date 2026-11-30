@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { TopLevelView } from '../../../shared/ui-chrome/ui-chrome-types'
@@ -38,8 +38,6 @@ export class ActiveViewPreference {
   private flushSignals = new Set<AbortSignal>()
   private unabortableFlushConsumers = 0
   private writeGeneration = 0
-  /** Deleting this temp path vetoes an async rename during synchronous flush. */
-  private inFlightTmpFile: string | null = null
   private quitFlushStarted = false
   private quitFlushPromise: Promise<void> | null = null
   private maintenancePaused = false
@@ -112,67 +110,19 @@ export class ActiveViewPreference {
     try {
       await mkdir(dirname(this.file), { recursive: true })
       await writeFile(tmpFile, serializeActiveView(activeView), 'utf-8')
-      // Async writes serialize; sync flush can still veto the rename after this generation check.
       if (generation !== this.writeGeneration) {
         return
       }
-      this.inFlightTmpFile = tmpFile
-      try {
-        await rename(tmpFile, this.file)
-        renamed = true
-        if (generation === this.writeGeneration) {
-          this.persistedActiveView = activeView
-        }
-      } catch (err) {
-        // ENOENT: flushOrThrow removed this temp file because it already wrote a fresher view.
-        if (
-          (err as NodeJS.ErrnoException).code !== 'ENOENT' ||
-          generation === this.writeGeneration
-        ) {
-          throw err
-        }
-      } finally {
-        if (this.inFlightTmpFile === tmpFile) {
-          this.inFlightTmpFile = null
-        }
+      await rename(tmpFile, this.file)
+      renamed = true
+      if (generation === this.writeGeneration) {
+        this.persistedActiveView = activeView
       }
     } finally {
       if (!renamed) {
         await rm(tmpFile).catch(() => {})
       }
     }
-  }
-
-  flushOrThrow(): void {
-    if (this.quitFlushStarted) {
-      throw new Error('Cannot synchronously flush active view after final persistence has started')
-    }
-    if (this.writeTimer) {
-      clearTimeout(this.writeTimer)
-      this.writeTimer = null
-    }
-    const asyncWriteWasInFlight = this.pendingWrite !== null
-    this.writeGeneration += 1
-    if (!asyncWriteWasInFlight && this.activeView === this.persistedActiveView) {
-      return
-    }
-    // Veto a stale rename that already passed its generation check before the sync flush.
-    if (this.inFlightTmpFile) {
-      try {
-        unlinkSync(this.inFlightTmpFile)
-        this.inFlightTmpFile = null
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-          void this.enqueueWrite(this.activeView, this.writeGeneration)
-          throw error
-        }
-      }
-    }
-    mkdirSync(dirname(this.file), { recursive: true })
-    const tmpFile = `${this.file}.${process.pid}.${this.writeGeneration}.tmp`
-    writeFileSync(tmpFile, serializeActiveView(this.activeView), 'utf-8')
-    renameSync(tmpFile, this.file)
-    this.persistedActiveView = this.activeView
   }
 
   /** Quit persistence must settle without rejecting the teardown barrier. */

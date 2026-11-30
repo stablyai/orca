@@ -4,7 +4,7 @@ import {
   DaemonEndpointUnavailableError,
   getDaemonSocketBindPath,
   publishDaemonEndpoint,
-  readDaemonEndpointOwnershipState,
+  readDaemonEndpointOwnershipStateAsync,
   type DaemonEndpointOwnershipState,
   type DaemonSocketIdentity
 } from './daemon-endpoint-ownership'
@@ -133,35 +133,42 @@ export class DaemonEndpointLifecycle {
     this.options.onOwnershipLost()
   }
 
+  private ownershipChecking = false
+
   startOwnershipWatch(): void {
     if (process.platform === 'win32' || !this.ownedSocketIdentity) {
       return
     }
     this.ownershipTimer = setInterval(
-      () => this.checkOwnership(),
+      () => void this.checkOwnership(),
       DaemonEndpointLifecycle.OWNERSHIP_POLL_MS
     )
     this.ownershipTimer.unref()
   }
 
-  private checkOwnership(): void {
-    if (process.platform === 'win32' || !this.ownedSocketIdentity) {
+  private async checkOwnership(): Promise<void> {
+    if (process.platform === 'win32' || !this.ownedSocketIdentity || this.ownershipChecking) {
       return
     }
-    if (this.observeOwnership() !== 'lost') {
-      return
-    }
-    this.ownershipLossStreak++
-    if (this.ownershipLossStreak >= DaemonEndpointLifecycle.LOSS_CONFIRMATIONS) {
-      this.requestRetirementForLoss()
+    this.ownershipChecking = true
+    try {
+      if ((await this.observeOwnership()) !== 'lost') {
+        return
+      }
+      this.ownershipLossStreak++
+      if (this.ownershipLossStreak >= DaemonEndpointLifecycle.LOSS_CONFIRMATIONS) {
+        this.requestRetirementForLoss()
+      }
+    } finally {
+      this.ownershipChecking = false
     }
   }
 
-  private observeOwnership(): DaemonEndpointOwnershipState {
+  private async observeOwnership(): Promise<DaemonEndpointOwnershipState> {
     if (process.platform === 'win32' || !this.ownedSocketIdentity || !this.options.isServing()) {
       return 'indeterminate'
     }
-    const state = readDaemonEndpointOwnershipState(
+    const state = await readDaemonEndpointOwnershipStateAsync(
       this.options.socketPath,
       this.ownedSocketIdentity
     )

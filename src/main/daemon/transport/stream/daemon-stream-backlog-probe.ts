@@ -2,7 +2,17 @@ import type { DaemonClientConnections } from '../../server/daemon-client-connect
 import type { DaemonStreamDataBatcher } from './daemon-stream-data-batcher'
 import type { BackgroundTransientFactRelay } from './daemon-background-transient-facts'
 /** Set ORCA_DAEMON_STREAM_BACKLOG_FILE to append queue and socket diagnostics as JSONL. */
-import { appendFileSync } from 'node:fs'
+import { appendFile } from 'node:fs/promises'
+
+let appendQueue: Promise<void> = Promise.resolve()
+
+function enqueueAppend(filePath: string, line: string): void {
+  appendQueue = appendQueue
+    .then(() => appendFile(filePath, line))
+    .catch(() => {
+      // Diagnostics must never break the daemon.
+    })
+}
 
 export type StreamBacklogClientSample = {
   clientId: string
@@ -26,11 +36,7 @@ export function recordDaemonStreamBacklogEvent(
   if (!filePath) {
     return
   }
-  try {
-    appendFileSync(filePath, `${JSON.stringify({ atMs: Date.now(), event, ...detail })}\n`)
-  } catch {
-    // Diagnostics must never break the daemon.
-  }
+  enqueueAppend(filePath, `${JSON.stringify({ atMs: Date.now(), event, ...detail })}\n`)
 }
 
 export function startDaemonStreamBacklogProbe(sample: () => StreamBacklogSample): () => void {
@@ -40,7 +46,7 @@ export function startDaemonStreamBacklogProbe(sample: () => StreamBacklogSample)
   }
   const timer = setInterval(() => {
     try {
-      appendFileSync(filePath, `${JSON.stringify({ atMs: Date.now(), ...sample() })}\n`)
+      enqueueAppend(filePath, `${JSON.stringify({ atMs: Date.now(), ...sample() })}\n`)
     } catch {
       // Diagnostics must never break the daemon.
     }

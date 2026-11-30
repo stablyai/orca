@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto'
-import { statSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
@@ -210,9 +209,9 @@ export async function refuseOrcaFileCollisions(
   }
 }
 
-function fileIdentity(path: string): string | null {
+async function fileIdentity(path: string): Promise<string | null> {
   try {
-    const stats = statSync(path, { bigint: true })
+    const stats = await stat(path, { bigint: true })
     return `${stats.dev}:${stats.ino}`
   } catch {
     return null
@@ -220,13 +219,48 @@ function fileIdentity(path: string): string | null {
 }
 
 /** True for a resource that is one of Orca's private files on disk, whatever its spelling. */
-function isPrivateFileOnDisk(directory: string): (resource: string) => boolean {
-  const privateIds = new Set(ORCA_PRIVATE_FILES.map((file) => fileIdentity(join(directory, file))))
-  privateIds.delete(null)
-  return (resource) => {
-    const target = resolveInsideExtensionDirectory(directory, resource)
-    return target !== null && privateIds.has(fileIdentity(target))
+async function buildPrivateFileOnDiskLookup(
+  directory: string,
+  manifest: Record<string, unknown>,
+  packageFiles: readonly string[]
+): Promise<(resource: string) => boolean> {
+  const privateIds = new Set(
+    (await Promise.all(ORCA_PRIVATE_FILES.map((file) => fileIdentity(join(directory, file))))).filter(
+      (id): id is string => id !== null
+    )
+  )
+  if (privateIds.size === 0) {
+    return () => false
   }
+  const candidates = new Set<string>(packageFiles)
+  const entries = manifest.web_accessible_resources
+  if (Array.isArray(entries)) {
+    for (const entry of entries) {
+      if (entry && typeof entry === 'object' && !Array.isArray(entry) && 'resources' in entry) {
+        const resources = (entry as { resources?: unknown }).resources
+        if (Array.isArray(resources)) {
+          for (const resource of resources) {
+            if (typeof resource === 'string' && !/[*?]/.test(resource)) {
+              candidates.add(resource)
+            }
+          }
+        }
+      }
+    }
+  }
+  const privateResources = new Set<string>()
+  await Promise.all(
+    [...candidates].map(async (resource) => {
+      const target = resolveInsideExtensionDirectory(directory, resource)
+      if (target !== null) {
+        const id = await fileIdentity(target)
+        if (id !== null && privateIds.has(id)) {
+          privateResources.add(resource)
+        }
+      }
+    })
+  )
+  return (resource) => privateResources.has(resource)
 }
 
 // Why skip Orca's own files: they appear only after the first load, and listing them would change
@@ -267,7 +301,7 @@ async function prepare(
   await writeIfChanged(originalPath, originalText)
   let workerScripts = ''
   if (injection) {
-    const shim = readBrowserExtensionWorkerShim()
+    const shim = await readBrowserExtensionWorkerShim()
     // Why only the classic wrapper: the module import never changes, and the manifest says which.
     workerScripts = `${shim}\n${injection.type === 'classic' ? injection.wrapperSource : ''}`
     await writeIfChanged(join(directory, BROWSER_EXTENSION_WORKER_SHIM_FILE), shim)
@@ -280,16 +314,14 @@ async function prepare(
   if (withContentScript) {
     await writeIfChanged(
       join(directory, BROWSER_EXTENSION_CONTENT_SCRIPT_FILE),
-      readBrowserExtensionContentScript()
+      await readBrowserExtensionContentScript()
     )
   }
   // Why after writing them: privacy is decided by the private files' identity on disk.
+  const targetManifest = withContentScript ?? injection?.manifest ?? staticResources
+  const isPrivate = await buildPrivateFileOnDiskLookup(directory, targetManifest, packageFiles)
   const manifestText = JSON.stringify(
-    withPrivateFilesHiddenFromWebAccessibleResources(
-      withContentScript ?? injection?.manifest ?? staticResources,
-      packageFiles,
-      isPrivateFileOnDisk(directory)
-    ),
+    withPrivateFilesHiddenFromWebAccessibleResources(targetManifest, packageFiles, isPrivate),
     null,
     2
   )

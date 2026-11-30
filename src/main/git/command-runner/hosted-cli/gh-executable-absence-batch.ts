@@ -59,25 +59,27 @@ export class GhExecutableAbsenceBatch {
     if (!scope || !batch.missing.has(scope)) {
       return null
     }
-    if (resolveSelectedLocalCommand('gh', { env, cwd: command.cwd }) !== 'gh') {
-      batch.missing.delete(scope)
-      return null
-    }
-    if (process.platform === 'win32') {
-      // Windows searches each checkout before PATH; a peer may have its own executable.
-      const localEnv = Object.fromEntries(
-        Object.entries(env).filter(([key]) => key.toLowerCase() !== 'path')
-      )
-      return isCommandOnLocalPath('gh', {
-        env: { ...localEnv, PATH: '' },
-        cwd: command.cwd
-      }).then((found) => {
+    return resolveSelectedLocalCommand('gh', { env, cwd: command.cwd }).then(async (resolved) => {
+      if (resolved !== 'gh') {
+        batch.missing.delete(scope)
+        return
+      }
+      if (process.platform === 'win32') {
+        // Windows searches each checkout before PATH; a peer may have its own executable.
+        const localEnv = Object.fromEntries(
+          Object.entries(env).filter(([key]) => key.toLowerCase() !== 'path')
+        )
+        const found = await isCommandOnLocalPath('gh', {
+          env: { ...localEnv, PATH: '' },
+          cwd: command.cwd
+        })
         if (!found) {
           throw batch.missing.get(scope)
         }
-      })
-    }
-    throw batch.missing.get(scope)
+        return
+      }
+      throw batch.missing.get(scope)
+    })
   }
 
   static async recordMissing(
@@ -102,7 +104,7 @@ export class GhExecutableAbsenceBatch {
       if (
         command.cwd &&
         (await stat(command.cwd)).isDirectory() &&
-        resolveSelectedLocalCommand('gh', { env, cwd: command.cwd }) === 'gh' &&
+        (await resolveSelectedLocalCommand('gh', { env, cwd: command.cwd })) === 'gh' &&
         !(await isCommandOnLocalPath('gh', { env, cwd: command.cwd })) &&
         batches.has(batch)
       ) {

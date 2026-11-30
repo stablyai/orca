@@ -3,7 +3,7 @@
  * deleting the folder then fails half-way (EBUSY); it is deleted on the next start instead, before
  * any session loads. The session's data is already cleared through Chromium when it is queued.
  */
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import {
   normalizeRuntimePathForComparison,
@@ -11,6 +11,23 @@ import {
 } from '../../../../shared/file-access/cross-platform-path'
 
 const PENDING_DELETES_FILE_NAME = 'browser-route-partition-pending-deletes.json'
+const writeQueues = new Map<string, Promise<void>>()
+
+function enqueuePendingWrite<T>(filePath: string, task: () => Promise<T>): Promise<T> {
+  const previous = writeQueues.get(filePath) ?? Promise.resolve()
+  const run = previous.catch(() => {}).then(task)
+  const tracked = run.then(
+    () => {},
+    () => {}
+  )
+  writeQueues.set(filePath, tracked)
+  void tracked.finally(() => {
+    if (writeQueues.get(filePath) === tracked) {
+      writeQueues.delete(filePath)
+    }
+  })
+  return run
+}
 
 // Why per profile: Partitions is shared across Orca profiles but bindings are not, so only the
 // profile that queued a folder can tell whether it was bound again.
@@ -35,30 +52,30 @@ function isStrictlyInside(
   return relative !== null && relative !== ''
 }
 
-function readPending(filePath: string): string[] {
-  if (!existsSync(filePath)) {
-    return []
-  }
+async function readPending(filePath: string): Promise<string[]> {
   try {
-    const parsed: unknown = JSON.parse(readFileSync(filePath, 'utf8'))
+    const parsed: unknown = JSON.parse(await readFile(filePath, 'utf8'))
     return Array.isArray(parsed) ? parsed.filter((entry) => typeof entry === 'string') : []
   } catch {
-    // A corrupt list only costs a folder that stays until a later removal queues it again.
+    // Missing or corrupt list only costs a folder that stays until a later removal queues it again.
     return []
   }
 }
 
-function writePending(filePath: string, directories: readonly string[]): void {
-  const temp = `${filePath}.${process.pid}.tmp`
-  writeFileSync(temp, `${JSON.stringify([...new Set(directories)])}\n`)
-  renameSync(temp, filePath)
+async function writePending(filePath: string, directories: readonly string[]): Promise<void> {
+  const temp = `${filePath}.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}.tmp`
+  await writeFile(temp, `${JSON.stringify([...new Set(directories)])}\n`)
+  await rename(temp, filePath)
 }
 
 export function queueBrowserRoutePartitionDirectoryDelete(
   filePath: string,
   directory: string
-): void {
-  writePending(filePath, [...readPending(filePath), directory])
+): Promise<void> {
+  return enqueuePendingWrite(filePath, async () => {
+    const current = await readPending(filePath)
+    await writePending(filePath, [...current, directory])
+  })
 }
 
 /** Startup, before sessions load. A folder bound again since it was queued is kept: it is in use. */
@@ -69,7 +86,7 @@ export async function deletePendingBrowserRoutePartitionDirectories(input: {
   removeDirectory: (directory: string) => Promise<void>
   resolvePath?: (path: string) => string
 }): Promise<unknown[]> {
-  const pending = readPending(input.filePath)
+  const pending = await enqueuePendingWrite(input.filePath, () => readPending(input.filePath))
   if (pending.length === 0) {
     return []
   }
@@ -93,9 +110,12 @@ export async function deletePendingBrowserRoutePartitionDirectories(input: {
   }
   // Keep folders queued while a delete above was awaiting.
   const processed = new Set(pending)
-  writePending(input.filePath, [
-    ...kept,
-    ...readPending(input.filePath).filter((directory) => !processed.has(directory))
-  ])
+  await enqueuePendingWrite(input.filePath, async () => {
+    const latest = await readPending(input.filePath)
+    await writePending(input.filePath, [
+      ...kept,
+      ...latest.filter((directory) => !processed.has(directory))
+    ])
+  })
   return failures
 }

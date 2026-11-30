@@ -1,12 +1,12 @@
-import { writeSync } from 'node:fs'
-
 export const STARTUP_DIAGNOSTICS_ENV = 'ORCA_STARTUP_DIAGNOSTICS'
 
 export type StartupDiagnosticSink = (fd: number, text: string) => unknown
 
+const writeStderr: StartupDiagnosticSink = (_fd, text) => process.stderr.write(text)
+
 export function writeStartupDiagnosticLine(
   message: string,
-  write: StartupDiagnosticSink = writeSync
+  write: StartupDiagnosticSink = writeStderr
 ): void {
   try {
     write(2, message.endsWith('\n') ? message : `${message}\n`)

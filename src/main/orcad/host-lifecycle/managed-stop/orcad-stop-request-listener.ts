@@ -1,5 +1,6 @@
 // Consume slot stop files; retain validated instance-bound requests as evidence until exit is proven.
-import { unlinkSync, watch, type FSWatcher } from 'node:fs'
+import { watch, type FSWatcher } from 'node:fs'
+import { unlink } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import {
   ORCAD_STOP_REQUEST_FILENAME,
@@ -21,19 +22,21 @@ const DEFAULT_POLL_INTERVAL_MS = 1_000
 
 function listenForRequest<T>(
   requestPath: string,
-  consume: (path: string) => T | null,
+  consume: (path: string) => T | null | Promise<T | null>,
   onRequest: (request: T) => void,
   pollIntervalMs: number
 ): OrcadStopRequestListener {
   let closed = false
+  let checking = false
   let lastFailure: string | null = null
-  const check = (): void => {
-    if (closed) {
+  const check = async (): Promise<void> => {
+    if (closed || checking) {
       return
     }
+    checking = true
     let request: T | null
     try {
-      request = consume(requestPath)
+      request = await consume(requestPath)
     } catch (error) {
       if (!hasErrorCode(error, 'ENOENT')) {
         const failure = error instanceof Error ? error.message : String(error)
@@ -43,13 +46,18 @@ function listenForRequest<T>(
         }
       }
       return
+    } finally {
+      checking = false
     }
-    if (request === null) {
+    if (closed || request === null) {
       return
     }
     closed = true
     stop()
     onRequest(request)
+  }
+  const triggerCheck = (): void => {
+    void check()
   }
   const isDirectoryDeleted = watchedDirectoryDeletionCheck(dirname(requestPath))
   let watcher: FSWatcher | null = null
@@ -61,7 +69,7 @@ function listenForRequest<T>(
         return
       }
       if (!changed || basename(String(changed)) === basename(requestPath)) {
-        check()
+        triggerCheck()
       }
     })
     watcher.on('error', (error) => console.error('[orcad] stop-request watcher failed:', error))
@@ -70,13 +78,13 @@ function listenForRequest<T>(
     // Polling still delivers requests when filesystem watching fails.
     console.error('[orcad] stop-request watcher could not start:', error)
   }
-  const poll = setInterval(check, pollIntervalMs)
+  const poll = setInterval(triggerCheck, pollIntervalMs)
   poll.unref()
   const stop = (): void => {
     watcher?.close()
     clearInterval(poll)
   }
-  check()
+  triggerCheck()
   return {
     close: () => {
       closed = true
@@ -106,8 +114,8 @@ export function installOrcadStopRequestListeners(
   listeners.push(
     listenForRequest(
       join(options.installRoot, ORCAD_STOP_REQUEST_FILENAME),
-      (path) => {
-        unlinkSync(path)
+      async (path) => {
+        await unlink(path)
         return true
       },
       () => onRequest(),

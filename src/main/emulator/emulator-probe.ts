@@ -1,10 +1,11 @@
-import { appendFileSync } from 'node:fs'
+import { appendFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 // Opt in because probe data can include typed text and local paths.
 export const EMULATOR_PROBE_LOG = join(tmpdir(), 'orca-android-emu-probe.log')
 const EMULATOR_PROBE_ENABLED = process.env.ORCA_EMULATOR_PROBE === '1'
+let appendQueue: Promise<void> = Promise.resolve()
 
 function errorMessage(error: unknown): string {
   if (error instanceof Error) {
@@ -26,11 +27,11 @@ function format(level: string, event: string, data?: unknown): string {
 }
 
 function append(text: string): void {
-  try {
-    appendFileSync(EMULATOR_PROBE_LOG, `${text}\n`)
-  } catch {
-    // Best-effort: never let logging break the feature.
-  }
+  appendQueue = appendQueue
+    .then(() => appendFile(EMULATOR_PROBE_LOG, `${text}\n`))
+    .catch(() => {
+      // Best-effort: never let logging break the feature.
+    })
 }
 
 export function emulatorProbe(event: string, data?: unknown): void {

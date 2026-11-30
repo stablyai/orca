@@ -2,15 +2,15 @@
 // new ones through the bot owner notice, serves bots.access.list from its last read, and tells windows and phones, through
 // botsChanged, to re-read that. The cloud lists requests per account; each host announces only its own
 // bots', and keeps on disk how far it has announced.
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdir, readFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { accessRequestPerson, botAccessRequestNoticeId } from '../../shared/bots/bot-access-request'
 import { botHasConnector } from '../../shared/bot-types'
 import type { ConnectorAccessRequest } from '../../shared/connector-bot-access-contract'
 import type { BotSlackResult } from '../../shared/connector-bot-slack-contract'
 import { CONNECTOR_SOURCE_NAMES } from '../../shared/connectors/external-conversation-link'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { writeFileAtomically } from '../filesystem/atomic-file-publication'
+import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import type { OwnerNotice } from '../runtime/push/notifications/runtime-mobile-notification-controller'
 import { listHostAccessRequests, type BotAccessHostDeps } from './bot-access-host'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
@@ -35,8 +35,8 @@ export type BotAccessSeen = { through: number; recent: [requestId: string, creat
 
 export type BotAccessSeenStore = {
   /** Null before the first read on this profile, or when the record is unreadable. */
-  read(): BotAccessSeen | null
-  write(seen: BotAccessSeen): void
+  read(): BotAccessSeen | null | Promise<BotAccessSeen | null>
+  write(seen: BotAccessSeen): void | Promise<void>
 }
 
 export type BotAccessWatchDeps = BotAccessHostDeps & {
@@ -144,12 +144,12 @@ export function createBotAccessRequestWatch(deps: BotAccessWatchDeps) {
     }
   }
 
-  const save = (): void => {
+  const save = async (): Promise<void> => {
     if (!seen) {
       return
     }
     try {
-      deps.seen.write(seen)
+      await deps.seen.write(seen)
       unsaved = false
     } catch (error) {
       unsaved = true
@@ -180,14 +180,14 @@ export function createBotAccessRequestWatch(deps: BotAccessWatchDeps) {
     }
     const now = deps.now()
     const firstRead = seen === null
-    const known = seen ?? plausible(deps.seen.read(), now)
+    const known = seen ?? plausible(await deps.seen.read(), now)
     // The first read on a profile, or after an implausible record, only marks what waits: no backlog.
     const announce = known !== null
     const listedOnce = uniqueById(listed.value)
     const fresh = known ? listedOnce.filter((request) => isNew(request, known)) : listedOnce
     seen = advance(known ?? { through: 0, recent: [] }, fresh, now)
     if (fresh.length > 0 || unsaved || firstRead) {
-      save()
+      await save()
     }
     const announced = announce ? fresh : []
     const bots = deps.bots()
@@ -250,12 +250,9 @@ export function createBotAccessRequestWatch(deps: BotAccessWatchDeps) {
 export function botAccessSeenFile(userDataPath: string): BotAccessSeenStore {
   const path = join(userDataPath, SEEN_FILE)
   return {
-    read: () => {
-      if (!existsSync(path)) {
-        return null
-      }
+    read: async () => {
       try {
-        const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'))
+        const parsed: unknown = JSON.parse(await readFile(path, 'utf8'))
         if (typeof parsed !== 'object' || parsed === null || !('through' in parsed)) {
           return null
         }
@@ -275,10 +272,13 @@ export function botAccessSeenFile(userDataPath: string): BotAccessSeenStore {
         // One bad entry means this host didn't write it.
         return entries.length === recent.length ? { through, recent: entries } : null
       } catch {
-        // Unreadable: announce nothing old again; the next read marks what waits.
+        // Missing or unreadable: announce nothing old again; the next read marks what waits.
         return null
       }
     },
-    write: (seen) => writeFileAtomically(path, JSON.stringify(seen), { mode: 0o600 })
+    write: async (seen) => {
+      await mkdir(dirname(path), { recursive: true })
+      await writeFileDurable(durableWriteTempPath(path), path, JSON.stringify(seen), 0o600)
+    }
   }
 }

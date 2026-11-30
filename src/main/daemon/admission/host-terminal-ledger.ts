@@ -1,7 +1,11 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, posix } from 'node:path'
-import { renameFileWithWindowsRetry } from '../../../shared/file-write/windows-retry-file-operations'
+import {
+  renameFileWithWindowsRetry,
+  renameFileWithWindowsRetryAsync
+} from '../../../shared/file-write/windows-retry-file-operations'
 import { isProcessAlive } from '../endpoint/identity/daemon-process-inspection'
 import {
   ensureOwnedPrivateDir,
@@ -124,16 +128,42 @@ export class HostTerminalLedger {
     }
   }
 
+  private refreshInFlight = false
+
   start(): void {
     if (this.refreshTimer || this.options.dir === null) {
       return
     }
     this.refreshTimer = setInterval(() => {
-      if (this.published !== null) {
-        this.write(this.published)
+      if (this.published !== null && !this.refreshInFlight) {
+        this.refreshInFlight = true
+        void this.writeRefreshAsync(this.published).finally(() => {
+          this.refreshInFlight = false
+        })
       }
     }, REFRESH_INTERVAL_MS)
     this.refreshTimer.unref?.()
+  }
+
+  private async writeRefreshAsync(share: HostTerminalShare): Promise<void> {
+    const dir = this.options.dir
+    if (dir === null || this.dirFailed || !this.dirReady) {
+      return
+    }
+    const path = join(dir, `${this.pid}.json`)
+    const entry: HostTerminalLedgerEntry = {
+      schemaVersion: 1,
+      pid: this.pid,
+      updatedAt: this.now(),
+      ...share,
+      automaticAdmits: recentAutomaticAdmits(share.automaticAdmits, this.now())
+    }
+    try {
+      await writeFile(`${path}.tmp`, JSON.stringify(entry), { mode: 0o600 })
+      await renameFileWithWindowsRetryAsync(`${path}.tmp`, path)
+    } catch {
+      // Best-effort heartbeat; tryReserve/publish recreates the directory if needed.
+    }
   }
 
   close(): void {

@@ -1,4 +1,3 @@
-import { statSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 
@@ -17,17 +16,6 @@ function candidateDirectories(): (string | undefined)[] {
   ]
 }
 
-function isExistingDirectory(path: string | undefined | null): path is string {
-  if (!path) {
-    return false
-  }
-  try {
-    return statSync(path).isDirectory()
-  } catch {
-    return false
-  }
-}
-
 async function isExistingDirectoryAsync(path: string | undefined | null): Promise<boolean> {
   if (!path) {
     return false
@@ -44,17 +32,14 @@ export function resetWslInteropSpawnDirectoryCache(): void {
 }
 
 export function resolveWslInteropSpawnCwd(): string | undefined {
-  if (isExistingDirectory(cachedSpawnCwd)) {
+  if (cachedSpawnCwd) {
     return cachedSpawnCwd
   }
-  for (const candidate of candidateDirectories()) {
-    if (isExistingDirectory(candidate)) {
-      cachedSpawnCwd = candidate
-      return candidate
-    }
+  const candidate = candidateDirectories().find((dir): dir is string => Boolean(dir))
+  if (candidate) {
+    cachedSpawnCwd = candidate
+    return candidate
   }
-  cachedSpawnCwd = null
-  // Fall back to inheritance only when no candidate directory exists.
   return undefined
 }
 

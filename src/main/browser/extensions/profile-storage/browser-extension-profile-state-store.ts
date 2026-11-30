@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
@@ -66,6 +66,7 @@ export function emptyBrowserExtensionProfileState(): BrowserExtensionProfileStat
  */
 export class BrowserExtensionProfileStateStore {
   private cache: StateFile | null = null
+  private preloading: Promise<void> | null = null
   private timer: NodeJS.Timeout | null = null
   private readonly writer = new CoalescingFileWriter<string>((payload) => this.commit(payload))
   // Compared with the newest queued payload, not the landed one, so a revert behind a pending
@@ -207,34 +208,65 @@ export class BrowserExtensionProfileStateStore {
     }
   }
 
+  /** Preloads profile state asynchronously so later reads stay off disk. */
+  preload(): Promise<void> {
+    if (this.cache) {
+      return Promise.resolve()
+    }
+    this.preloading ??= (async () => {
+      let text: string | null = null
+      try {
+        text = await readFile(join(this.rootDirectory, STATE_FILE_NAME), 'utf8')
+      } catch {
+        // Missing or unreadable: start empty.
+      }
+      if (!this.cache) {
+        this.hydrate(text)
+      }
+    })().finally(() => {
+      this.preloading = null
+    })
+    return this.preloading
+  }
+
+  private hydrate(text: string | null): StateFile {
+    const file: StateFile = {}
+    if (text !== null) {
+      try {
+        const raw: unknown = JSON.parse(text)
+        if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+          for (const [profileId, byExtension] of Object.entries(raw)) {
+            if (!byExtension || typeof byExtension !== 'object') {
+              continue
+            }
+            file[profileId] = {}
+            for (const [extensionId, state] of Object.entries(byExtension)) {
+              const parsed = extensionStateSchema.safeParse(state)
+              if (parsed.success) {
+                file[profileId][extensionId] = parsed.data
+              }
+            }
+          }
+        }
+      } catch {
+        // Missing or unreadable: start empty.
+      }
+    }
+    this.cache = file
+    return file
+  }
+
   private load(): StateFile {
     if (this.cache) {
       return this.cache
     }
-    const file: StateFile = {}
+    let text: string | null = null
     try {
-      const raw: unknown = JSON.parse(
-        readFileSync(join(this.rootDirectory, STATE_FILE_NAME), 'utf8')
-      )
-      if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-        for (const [profileId, byExtension] of Object.entries(raw)) {
-          if (!byExtension || typeof byExtension !== 'object') {
-            continue
-          }
-          file[profileId] = {}
-          for (const [extensionId, state] of Object.entries(byExtension)) {
-            const parsed = extensionStateSchema.safeParse(state)
-            if (parsed.success) {
-              file[profileId][extensionId] = parsed.data
-            }
-          }
-        }
-      }
+      text = readFileSync(join(this.rootDirectory, STATE_FILE_NAME), 'utf8')
     } catch {
       // Missing or unreadable: start empty.
     }
-    this.cache = file
-    return file
+    return this.hydrate(text)
   }
 }
 

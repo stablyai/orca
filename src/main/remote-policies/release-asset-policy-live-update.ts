@@ -214,7 +214,7 @@ export class ReleaseAssetPolicyLiveUpdater<P extends { revision: number }> {
       this.fetched = null
       return
     }
-    const cached = readCachedReleaseAssetPolicy(
+    const cached = await readCachedReleaseAssetPolicyAsync(
       this.spec,
       this.deps.userDataPath,
       this.deps.appVersion

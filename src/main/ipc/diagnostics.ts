@@ -2,7 +2,7 @@
 
 import { app, dialog, ipcMain, shell } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
-import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { arch as osArch, platform as osPlatform, release as osRelease, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -52,9 +52,9 @@ function prunePendingBundles(now = Date.now()): void {
   }
 }
 
-function rememberBundle(bundle: CollectedBundle): void {
+async function rememberBundle(bundle: CollectedBundle): Promise<void> {
   deletePendingBundle(bundle.bundleSubmissionId)
-  const previewFilePath = writeBundlePreviewFile(bundle)
+  const previewFilePath = await writeBundlePreviewFile(bundle)
   pendingBundles.set(bundle.bundleSubmissionId, {
     bundle,
     createdAtMs: Date.now(),
@@ -150,22 +150,18 @@ function getPreviewDirectory(): string {
   return join(base, 'orca-diagnostic-bundle-previews')
 }
 
-function writeBundlePreviewFile(bundle: CollectedBundle): string {
+async function writeBundlePreviewFile(bundle: CollectedBundle): Promise<string> {
   const previewDirectory = getPreviewDirectory()
-  mkdirSync(previewDirectory, { mode: 0o700, recursive: true })
+  await mkdir(previewDirectory, { mode: 0o700, recursive: true })
   const previewFilePath = join(previewDirectory, `${bundle.bundleSubmissionId}.ndjson`)
-  writeFileSync(previewFilePath, bundle.payload, { encoding: 'utf8', mode: 0o600 })
+  await writeFile(previewFilePath, bundle.payload, { encoding: 'utf8', mode: 0o600 })
   return previewFilePath
 }
 
 function deletePreviewFile(filePath: string): void {
-  try {
-    if (existsSync(filePath)) {
-      unlinkSync(filePath)
-    }
-  } catch {
+  void rm(filePath, { force: true }).catch(() => {
     /* best effort */
-  }
+  })
 }
 
 function isTicketId(value: unknown): value is string {
@@ -228,7 +224,7 @@ export function registerDiagnosticsHandlers(ipc: IpcHandleRegistrar = ipcMain): 
         orcaChannel: resolveDiagnosticOrcaChannel(),
         ...(lookbackMinutes !== undefined ? { lookbackMinutes } : {})
       })
-      rememberBundle(bundle)
+      await rememberBundle(bundle)
       return toBundlePreview(bundle)
     }
   )

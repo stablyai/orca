@@ -1,5 +1,4 @@
-import { existsSync } from 'node:fs'
-import { readdir, rm, writeFile } from 'node:fs/promises'
+import { access, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   getChromeExtensionOrigin,
@@ -35,21 +34,33 @@ function storageFolder(sess: Electron.Session, extensionId: string): string | nu
   return storagePath ? join(storagePath, EXTENSION_SETTINGS_FOLDER, extensionId) : null
 }
 
+async function pathExists(target: string): Promise<boolean> {
+  try {
+    await access(target)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Its old chrome.storage.local is still open and waits for the next launch to delete it. */
-function isStorageAwaitingRestart(sess: Electron.Session, extensionId: string): boolean {
+async function isStorageAwaitingRestart(
+  sess: Electron.Session,
+  extensionId: string
+): Promise<boolean> {
+  if (storageAwaitingRestartBySession.get(sess)?.has(extensionId) === true) {
+    return true
+  }
   const folder = storageFolder(sess, extensionId)
-  return (
-    storageAwaitingRestartBySession.get(sess)?.has(extensionId) === true ||
-    (folder !== null && existsSync(join(folder, UNINSTALLED_MARKER)))
-  )
+  return folder !== null && (await pathExists(join(folder, UNINSTALLED_MARKER)))
 }
 
 /** Why: Chromium would hand a reinstall the old chrome.storage.local it still holds open. */
-export function throwIfBrowserExtensionStorageAwaitingRestart(
+export async function throwIfBrowserExtensionStorageAwaitingRestart(
   sess: Electron.Session,
   extensionId: string
-): void {
-  if (isStorageAwaitingRestart(sess, extensionId)) {
+): Promise<void> {
+  if (await isStorageAwaitingRestart(sess, extensionId)) {
     throw new Error("Restart Orca to finish removing this extension's old data, then try again")
   }
 }
@@ -62,7 +73,7 @@ async function markStorageAwaitingRestart(
   ids.add(extensionId)
   storageAwaitingRestartBySession.set(sess, ids)
   const folder = storageFolder(sess, extensionId)
-  if (folder && existsSync(folder)) {
+  if (folder && (await pathExists(folder))) {
     await writeFile(join(folder, UNINSTALLED_MARKER), '')
   }
 }
@@ -208,15 +219,16 @@ async function removeUninstalledData(
       getBrowserExtensionDnrStore().forgetExtensionsExcept(profileId, retained)
     )
     const entries = folder ? await readdir(folder).catch(() => []) : []
-    for (const id of [
-      ...previousIds.filter((id) => !scope.installedIds.has(id) && !removals.has(id)),
-      ...entries.filter(
-        (id) =>
-          isChromeExtensionId(id) &&
-          (!scope.installedIds.has(id) || isStorageAwaitingRestart(sess, id))
-      )
-    ]) {
+    for (const id of previousIds.filter((id) => !scope.installedIds.has(id) && !removals.has(id))) {
       removed.add(id)
+    }
+    for (const id of entries) {
+      if (
+        isChromeExtensionId(id) &&
+        (!scope.installedIds.has(id) || (await isStorageAwaitingRestart(sess, id)))
+      ) {
+        removed.add(id)
+      }
     }
   }
   const openThisRun = storageOpenedBySession.get(sess)

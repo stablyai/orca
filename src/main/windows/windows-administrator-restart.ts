@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { win32 } from 'node:path'
 import { app } from 'electron'
 import { quoteWindowsArgument } from '@orca/process-host/windows-command-line'
@@ -19,14 +19,21 @@ export function getWindowsAdministratorRelaunchOptions(): Electron.RelaunchOptio
   return { args: process.argv.slice(1).filter((arg) => arg !== RESTART_LOCAL_TERMINALS_ARG) }
 }
 
-export function prepareWindowsAdministratorRestart(): Electron.RelaunchOptions {
+export async function prepareWindowsAdministratorRestart(): Promise<Electron.RelaunchOptions> {
   if (process.platform !== 'win32' || !app.isPackaged) {
     throw new Error('Administrator restart requires the installed Windows app.')
   }
   const cliLauncher = getBundledLauncherPath('win32', process.resourcesPath)
   const launcher =
     cliLauncher && win32.join(win32.dirname(cliLauncher), 'orca-administrator-restart.exe')
-  if (!launcher || !existsSync(launcher)) {
+  const launcherExists =
+    launcher !== null &&
+    launcher !== '' &&
+    (await access(launcher).then(
+      () => true,
+      () => false
+    ))
+  if (!launcher || !launcherExists) {
     throw new Error('The Windows administrator launcher is unavailable.')
   }
   // The user asked for this restart, so the elevated window comes forward even when `orca open` started this one.

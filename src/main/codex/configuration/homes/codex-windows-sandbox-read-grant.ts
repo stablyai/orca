@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import { access, lstat, mkdir, readdir, readFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
@@ -25,9 +25,9 @@ export async function grantCodexSandboxReadOnManagedHome(codexHome: string): Pro
   if (process.platform !== 'win32') {
     return
   }
-  if (!hasSetupMarker(codexHome)) {
+  if (!(await hasSetupMarker(codexHome))) {
     // Codex provisions its sandbox users mid-session, after this launch.
-    if (requestsElevatedSandbox(codexHome)) {
+    if (await requestsElevatedSandbox(codexHome)) {
       pollForSetupMarker(codexHome)
     }
     return
@@ -39,13 +39,18 @@ export async function grantCodexSandboxReadOnManagedHome(codexHome: string): Pro
   ])
 }
 
-function hasSetupMarker(codexHome: string): boolean {
-  return existsSync(join(codexHome, '.sandbox', 'setup_marker.json'))
+async function hasSetupMarker(codexHome: string): Promise<boolean> {
+  try {
+    await access(join(codexHome, '.sandbox', 'setup_marker.json'))
+    return true
+  } catch {
+    return false
+  }
 }
 
-function requestsElevatedSandbox(codexHome: string): boolean {
+async function requestsElevatedSandbox(codexHome: string): Promise<boolean> {
   try {
-    const config = readFileSync(join(codexHome, 'config.toml'), 'utf8')
+    const config = await readFile(join(codexHome, 'config.toml'), 'utf8')
     // `[windows] sandbox = "elevated"` or the legacy `elevated_windows_sandbox` feature flag.
     return /\bsandbox\s*=\s*["']elevated["']|\belevated_windows_sandbox\s*=\s*true\b/.test(config)
   } catch {
@@ -59,14 +64,25 @@ function pollForSetupMarker(codexHome: string): void {
   }
   markerPolls.add(codexHome)
   const startedAt = Date.now()
+  let checking = false
   const timer = setInterval(() => {
-    if (hasSetupMarker(codexHome)) {
-      void grantEntries(codexHome)
-    } else if (Date.now() - startedAt < MARKER_POLL_LIMIT_MS) {
+    if (checking) {
       return
     }
-    clearInterval(timer)
-    markerPolls.delete(codexHome)
+    checking = true
+    void hasSetupMarker(codexHome)
+      .then((present) => {
+        if (present) {
+          void grantEntries(codexHome)
+        } else if (Date.now() - startedAt < MARKER_POLL_LIMIT_MS) {
+          return
+        }
+        clearInterval(timer)
+        markerPolls.delete(codexHome)
+      })
+      .finally(() => {
+        checking = false
+      })
   }, MARKER_POLL_MS)
   timer.unref()
 }
@@ -74,28 +90,28 @@ function pollForSetupMarker(codexHome: string): void {
 async function grantEntries(codexHome: string): Promise<void> {
   try {
     // Created before Codex writes images so they inherit the grant.
-    mkdirSync(join(codexHome, 'generated_images'), { recursive: true })
+    await mkdir(join(codexHome, 'generated_images'), { recursive: true })
   } catch {
     // Codex creates it itself; the grant then applies on the next launch.
   }
   await Promise.all(SANDBOX_READABLE_ENTRIES.map((entry) => grantDir(join(codexHome, entry))))
 }
 
-function grantDir(dir: string): Promise<void> {
+async function grantDir(dir: string): Promise<void> {
   let ino: number
   try {
-    const stat = lstatSync(dir)
+    const stat = await lstat(dir)
     // Links point into the system Codex home, which Codex already opened; icacls would follow them.
     if (!stat.isDirectory()) {
-      return Promise.resolve()
+      return
     }
     ino = stat.ino
   } catch {
-    return Promise.resolve()
+    return
   }
   const key = `${dir}|${ino}`
   if (grantedDirs.has(key)) {
-    return Promise.resolve()
+    return
   }
   let pending = pendingGrants.get(key)
   if (!pending) {
@@ -130,7 +146,7 @@ async function hasCompletedGrant(icacls: string, dir: string): Promise<boolean> 
   if (!(await hasSandboxAce(icacls, dir, '(OI)(CI)(RX)'))) {
     return false
   }
-  const lastEntry = readdirSync(dir).at(-1)
+  const lastEntry = (await readdir(dir)).at(-1)
   return lastEntry === undefined || (await hasSandboxAce(icacls, join(dir, lastEntry), '(I)'))
 }
 

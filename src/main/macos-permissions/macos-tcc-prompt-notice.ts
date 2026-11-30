@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdir } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import type { BrowserWindow } from 'electron'
-import { writeFileAtomically } from '../filesystem/atomic-file-publication'
+import { CoalescingFileWriter } from '../filesystem/coalescing-file-writer'
+import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { MacosTccPromptWatch } from './macos-tcc-prompt-watch'
 import { reclaimOrphanedTccLogStreams } from './macos-tcc-log-stream-orphans'
@@ -86,12 +88,21 @@ function loadTally(): TccPromptTally {
   }
 }
 
-function saveTally(): void {
-  try {
-    writeFileAtomically(tallyPath(), `${JSON.stringify(tally, null, 2)}\n`)
-  } catch {
-    // Failed persistence only delays the notice until another prompt.
+const tallyWriter = new CoalescingFileWriter<{ path: string; payload: string }>(
+  async ({ path, payload }) => {
+    try {
+      await mkdir(dirname(path), { recursive: true })
+      await writeFileDurable(durableWriteTempPath(path), path, payload)
+      return true
+    } catch {
+      // Failed persistence only delays the notice until another prompt.
+      return false
+    }
   }
+)
+
+function saveTally(): void {
+  tallyWriter.save({ path: tallyPath(), payload: `${JSON.stringify(tally, null, 2)}\n` })
 }
 
 function recordPrompt(): TccPromptNoticePayload | null {

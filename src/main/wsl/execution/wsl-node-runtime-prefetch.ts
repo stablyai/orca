@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -40,7 +40,12 @@ async function runPrefetch(options: WslNodeRuntimePrefetchOptions): Promise<void
   // Must match deployOrcad's default runtimeCacheRoot.
   const cacheRoot = join(options.userDataPath, 'orcad-artifacts')
   // Present is enough here: the deploy re-hashes on use, so skip a 55 MB hash on every launch.
-  if (existsSync(nodeRuntimeArchiveCachePath(target, cacheRoot))) {
+  if (
+    await access(nodeRuntimeArchiveCachePath(target, cacheRoot)).then(
+      () => true,
+      () => false
+    )
+  ) {
     return
   }
   try {

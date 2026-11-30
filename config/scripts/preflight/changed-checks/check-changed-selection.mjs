@@ -53,6 +53,7 @@ const RATCHET_INPUTS = {
   // Both build the event-loop import graph, so anything that changes graph edges selects them.
   'check-main-blocking-helper-ratchet.mjs': MAIN_BLOCKING_GRAPH_INPUTS,
   'check-main-sync-fs-ratchet.mjs': MAIN_BLOCKING_GRAPH_INPUTS,
+  'check-main-timer-ipc-sync-fs-ratchet.mjs': MAIN_BLOCKING_GRAPH_INPUTS,
   'check-main-sync-spawn-ratchet.mjs': [
     'src/main/',
     'src/shared/',
@@ -408,16 +409,19 @@ const RATCHET_SHARED_MODULES = {
     'check-main-blocking-helper-ratchet.mjs',
     'check-daemon-blocking-call-ratchet.mjs',
     'check-main-sync-fs-ratchet.mjs',
+    'check-main-timer-ipc-sync-fs-ratchet.mjs',
     'check-main-sync-spawn-ratchet.mjs',
     'check-recurring-timer-ratchet.mjs'
   ],
   'config/scripts/static-analysis/process-boundaries/main-blocking-import-graph.mjs': [
     'check-main-blocking-api-ratchet.mjs',
     'check-main-blocking-helper-ratchet.mjs',
-    'check-main-sync-fs-ratchet.mjs'
+    'check-main-sync-fs-ratchet.mjs',
+    'check-main-timer-ipc-sync-fs-ratchet.mjs'
   ],
   'config/scripts/static-analysis/process-boundaries/main-blocking-helper-propagation.mjs': [
-    'check-main-blocking-helper-ratchet.mjs'
+    'check-main-blocking-helper-ratchet.mjs',
+    'check-main-timer-ipc-sync-fs-ratchet.mjs'
   ],
   'config/scripts/static-analysis/process-boundaries/sqlite-call-use-collector.mjs': [
     'check-main-blocking-api-ratchet.mjs',

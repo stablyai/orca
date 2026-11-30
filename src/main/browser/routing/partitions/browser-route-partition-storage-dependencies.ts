@@ -48,7 +48,7 @@ export function browserRoutePartitionStorageDependencies(
     releaseRetiredPartitions: releaseRetiredRoutePartitions,
     removePartitionDirectory: async (directory) => {
       if (mode === 'live') {
-        queueBrowserRoutePartitionDirectoryDelete(
+        await queueBrowserRoutePartitionDirectoryDelete(
           browserRoutePartitionPendingDeletesPath(currentBrowserRoutePartitionBindingFilePath()),
           directory
         )

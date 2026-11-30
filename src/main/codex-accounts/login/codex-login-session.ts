@@ -10,7 +10,11 @@ import { getSpawnArgsForWindows } from '../../../shared/shell/launch/windows-bat
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { parseCodexLoginAuthUrl } from './codex-login-auth-url'
 import { DEVICE_AUTH_TIMEOUT_MS, parseCodexDeviceAuthPrompt } from './codex-device-auth-prompt'
-import { loginAuthChanged, readLoginAuthSnapshot } from './codex-login-auth-snapshot'
+import {
+  loginAuthChanged,
+  readLoginAuthSnapshot,
+  readLoginAuthSnapshotAsync
+} from './codex-login-auth-snapshot'
 import {
   buildWslCodexAvailabilityScript,
   buildWslCodexLoginArgs,
@@ -230,18 +234,29 @@ async function runCodexLoginProcess(
 
     // After credentials change, stop lingering Windows login processes that hold home files open.
     if (process.platform === 'win32' && !wslInfo) {
+      let pollingAuth = false
       authWatchInterval = setInterval(() => {
-        if (!loginAuthChanged(initialAuthSnapshot, readLoginAuthSnapshot(authJsonPath))) {
+        if (pollingAuth || settled) {
           return
         }
-        if (authWatchInterval) {
-          clearInterval(authWatchInterval)
-          authWatchInterval = null
-        }
-        postAuthExitTimeout = setTimeout(() => {
-          loginTreeKilledAfterAuth = true
-          dependencies.killProcessTree(child, spawnConfig.interactiveLogin)
-        }, WINDOWS_LOGIN_POST_AUTH_EXIT_GRACE_MS)
+        pollingAuth = true
+        void readLoginAuthSnapshotAsync(authJsonPath)
+          .then((snapshot) => {
+            if (settled || !loginAuthChanged(initialAuthSnapshot, snapshot)) {
+              return
+            }
+            if (authWatchInterval) {
+              clearInterval(authWatchInterval)
+              authWatchInterval = null
+            }
+            postAuthExitTimeout = setTimeout(() => {
+              loginTreeKilledAfterAuth = true
+              dependencies.killProcessTree(child, spawnConfig.interactiveLogin)
+            }, WINDOWS_LOGIN_POST_AUTH_EXIT_GRACE_MS)
+          })
+          .finally(() => {
+            pollingAuth = false
+          })
       }, WINDOWS_LOGIN_AUTH_POLL_INTERVAL_MS)
     }
 

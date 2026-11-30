@@ -3,7 +3,6 @@ import { suspendGithubCachePersistence } from '../github-cache/github-cache-pers
 
 export type PrimaryStateWriteOperationsRuntime = Pick<
   StoreRuntimeState,
-  | 'activeViewPreference'
   | 'dataFile'
   | 'dirtyProfileStateDomains'
   | 'durableMutationPhase'
