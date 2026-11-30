@@ -102,6 +102,27 @@ describe('Claude prompt event arriving after its turn', () => {
       expect(late?.mainAgent).toMatchObject({ state: 'done', taskWakeup: true })
     })
 
+    it('keeps the person’s label through two wakeups that both end before their prompt events', () => {
+      personTurnHeldByShell()
+      claude({ hook_event_name: 'Stop', prompt_id: SECOND, background_tasks: [] })
+      claude({ hook_event_name: 'Stop', prompt_id: THIRD, background_tasks: [] })
+      claude({ hook_event_name: 'UserPromptSubmit', prompt_id: SECOND, prompt: done })
+      const late = claude({ hook_event_name: 'UserPromptSubmit', prompt_id: THIRD, prompt: done })
+      expect(late).toMatchObject({ state: 'done', prompt: 'watch' })
+    })
+
+    it('never gives another session’s wakeup the person’s label', () => {
+      personTurnHeldByShell()
+      claude({ hook_event_name: 'Stop', session_id: 'session-b', prompt_id: SECOND })
+      const late = claude({
+        hook_event_name: 'UserPromptSubmit',
+        session_id: 'session-b',
+        prompt_id: SECOND,
+        prompt: done
+      })
+      expect(late?.prompt).toBe('')
+    })
+
     it('makes the wakeup the person’s once they type into it', () => {
       personTurnHeldByShell()
       claude({ hook_event_name: 'UserPromptSubmit', prompt_id: SECOND, prompt: done })

@@ -144,13 +144,18 @@ function orderClaudeTurn(
     // Its prompt event is an older turn's: settle it as late so it never shows the pane working.
     return { eventName: isPrompt ? CLAUDE_LATE_PROMPT_SUBMIT_EVENT : eventName, opensTurn: false }
   }
+  const previousPromptMissing = !turns.promptArrived
   turns.turnIds = [...turns.turnIds, promptId].slice(-TURN_IDS_PER_SESSION)
   turns.promptArrived = isPrompt
   // Spool replay before live events restates recorded turns in order; the pane's first observed event (Orca started
   // mid-turn) cannot tell a new turn from a running one. Neither opens a turn.
   const opensTurn = known !== undefined && !isReplay
+  // Only this session's label, and a run of prompt-less openings keeps the one the first cleared.
   turns.labelBeforeTurn =
-    opensTurn && !isPrompt ? state.lastPromptByPaneKey.get(paneKey) : undefined
+    opensTurn && !isPrompt && turns === known
+      ? (state.lastPromptByPaneKey.get(paneKey) ??
+        (previousPromptMissing ? turns.labelBeforeTurn : undefined))
+      : undefined
   return { eventName, opensTurn, turnKey: promptId }
 }
 
@@ -219,10 +224,18 @@ export function isCurrentClaudeTurn(
   )
 }
 
-/** A task wakeup's late prompt names no person, so the pane keeps the label its turn's opening cleared. */
-export function restoreClaudeLabelBeforeTurn(state: HookListenerState, paneKey: string): void {
-  const label = state.claudePromptTurnsByPaneKey.get(paneKey)?.labelBeforeTurn
-  if (label && !state.lastPromptByPaneKey.has(paneKey)) {
+/** The current turn's prompt arrived: a task wakeup's names no person, so the pane keeps the label its opening cleared. */
+export function settleClaudeLabelBeforeTurn(
+  state: HookListenerState,
+  paneKey: string,
+  fromTask: boolean
+): void {
+  const turns = state.claudePromptTurnsByPaneKey.get(paneKey)
+  const label = turns?.labelBeforeTurn
+  if (turns) {
+    turns.labelBeforeTurn = undefined
+  }
+  if (fromTask && label && !state.lastPromptByPaneKey.has(paneKey)) {
     state.lastPromptByPaneKey.set(paneKey, label)
   }
 }
