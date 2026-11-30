@@ -1,13 +1,20 @@
 /* The chip and its open list are one shape: width and height grow together, then rows rise in. */
 [data-worker-dock-morph] {
   --worker-dock-morph-ms: 280ms;
-  --worker-dock-morph-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Even, not front-loaded: a steep ease-out covers half a 600px widening in two frames, a jump. */
+  --worker-dock-morph-ease: cubic-bezier(0.25, 0.1, 0.25, 1);
   interpolate-size: allow-keywords;
   width: fit-content;
   /* translate: a card dropped over the dock in a very short pane (the card budget) slides back. */
   transition:
     width var(--worker-dock-morph-ms) var(--worker-dock-morph-ease),
-    translate var(--worker-dock-morph-ms) var(--worker-dock-morph-ease);
+    translate var(--worker-dock-morph-ms) var(--worker-dock-morph-ease),
+    box-shadow var(--worker-dock-morph-ms) var(--worker-dock-morph-ease);
+}
+
+/* The open header's divider fades with the shape. */
+[data-worker-dock-header] {
+  transition: border-color var(--worker-dock-morph-ms) var(--worker-dock-morph-ease);
 }
 
 [data-worker-dock-morph='open'] {
@@ -82,7 +89,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   [data-worker-dock-morph],
-  [data-worker-dock-clip] {
+  [data-worker-dock-clip],
+  [data-worker-dock-header] {
     transition: none;
   }
 
