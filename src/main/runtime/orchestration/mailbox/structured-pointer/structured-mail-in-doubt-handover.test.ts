@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   formatOrcaSessionAddress,
   type OrcaSessionId
@@ -32,6 +32,7 @@ import type {
 const SESSION_A = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0a01')
 const SESSION_B = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0a02')
 const SESSION_C = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0a03')
+const FIXED_NOW_MS = 1_700_000_000_000
 
 type RecordedSend = {
   sessionId: string
@@ -58,7 +59,7 @@ function closeDb(db: OrchestrationDb): void {
 }
 
 afterEach(() => {
-  for (const db of [...openDbs]) {
+  for (const db of openDbs) {
     closeDb(db)
   }
   while (tempDirs.length > 0) {
@@ -66,7 +67,7 @@ afterEach(() => {
   }
 })
 
-function openDb(dbPath: string | ':memory:' = ':memory:'): OrchestrationDb {
+function openDb(dbPath: (string & {}) | ':memory:' = ':memory:'): OrchestrationDb {
   const db = new OrchestrationDb(dbPath)
   openDbs.add(db)
   return db
@@ -166,24 +167,28 @@ function createHarness(
     host
   })
 
+  const waitForIdle = async (mailboxHandle: string) => {
+    await vi.waitFor(() => {
+      expect(delivery.handingOver(mailboxHandle)).toBe(false)
+    })
+    // Allow any queued redeliver microtask to start, then wait for it to finish too.
+    await Promise.resolve()
+    await Promise.resolve()
+    await vi.waitFor(() => {
+      expect(delivery.handingOver(mailboxHandle)).toBe(false)
+    })
+  }
+
   const drain = async (mailboxHandle: string) => {
-    for (let i = 0; i < 10; i++) {
-      delivery.deliverForHandle(mailboxHandle)
-      await new Promise((resolve) => setTimeout(resolve, 10))
-      if (!delivery.handingOver(mailboxHandle)) {
-        break
-      }
-    }
+    delivery.deliverForHandle(mailboxHandle)
+    await waitForIdle(mailboxHandle)
   }
 
   const triggerJournal = async (sessionId: string, mailboxHandle: string) => {
-    for (const cb of [...(watchers.get(sessionId) ?? [])]) {
+    for (const cb of watchers.get(sessionId) ?? []) {
       cb()
     }
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    if (delivery.handingOver(mailboxHandle)) {
-      await drain(mailboxHandle)
-    }
+    await waitForIdle(mailboxHandle)
   }
 
   return {
@@ -210,7 +215,7 @@ function createHarness(
 
 function createRunAndMessage(
   db: OrchestrationDb,
-  owner: string,
+  owner: OrcaSessionId,
   body = 'secret-whole-body-payload'
 ) {
   const run = db.createRun({
@@ -249,7 +254,7 @@ async function checkRunAsSession(
   }
   const address = formatOrcaSessionAddress(sessionId)
   const parsed = method.params ? method.params.parse({ terminal: address, run: runId }) : undefined
-  const result = (await method.handler(parsed, {
+  const result: unknown = await method.handler(parsed, {
     runtime,
     orchestrationCaller: {
       address,
@@ -259,14 +264,24 @@ async function checkRunAsSession(
       sessionId,
       workspaceId: 'ws_test'
     }
-  })) as {
-    messages?: Record<string, unknown>[]
-  }
-  const messages = result.messages ?? []
-  for (const entry of messages) {
+  })
+  const rawMessages =
+    typeof result === 'object' &&
+    result !== null &&
+    'messages' in result &&
+    Array.isArray(result.messages)
+      ? result.messages
+      : []
+  const ids: string[] = []
+  for (const entry of rawMessages) {
+    expect(typeof entry).toBe('object')
+    expect(entry).not.toBeNull()
     expect(entry).not.toHaveProperty('whole_offer_operation_id')
+    if (typeof entry === 'object' && entry !== null && 'id' in entry) {
+      ids.push(String(entry.id))
+    }
   }
-  return messages.map((entry) => String(entry.id))
+  return ids
 }
 
 function expectPointerSend(send: RecordedSend, messageId: string, bodySnippet: string) {
@@ -434,18 +449,13 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
 
       expect(h.sends.length).toBeGreaterThanOrEqual(3)
       expectPointerSend(h.sends[1]!, message.id, 'secret-whole-body-payload')
-      const finalSend = h.sends[h.sends.length - 1]!
+      const finalSend = h.sends.at(-1)!
       expect(finalSend.sessionId).toBe(pointerOutcome === 'obsolete' ? SESSION_C : SESSION_B)
       expectPointerSend(finalSend, message.id, 'secret-whole-body-payload')
       expect(readWholeOfferOpId(db, message.id)).toBe(firstOpId)
       expect(db.getMessageById(message.id)!.read).toBe(0)
-      expect(
-        await checkRunAsSession(
-          db,
-          pointerOutcome === 'obsolete' ? SESSION_C : SESSION_B,
-          run.id
-        )
-      ).toEqual([message.id])
+      const ownerAfterPointer = pointerOutcome === 'obsolete' ? SESSION_C : SESSION_B
+      expect(await checkRunAsSession(db, ownerAfterPointer, run.id)).toEqual([message.id])
     }
   )
 
@@ -545,7 +555,7 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
       message_id: message.id,
       session_id: SESSION_A,
       operation_id: inflightOpId,
-      minted_at_ms: Date.now()
+      minted_at_ms: FIXED_NOW_MS
     })
     // Simulate an older DB that does not have whole_offer_operation_id yet.
     const cols = db1.db
@@ -591,7 +601,7 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
           message_id: message.id,
           session_id: SESSION_A,
           operation_id: pointerOp,
-          minted_at_ms: Date.now()
+          minted_at_ms: FIXED_NOW_MS
         },
         undefined,
         false
@@ -636,7 +646,7 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
       message_id: message.id,
       session_id: SESSION_A,
       operation_id: movedOpId,
-      minted_at_ms: Date.now()
+      minted_at_ms: FIXED_NOW_MS
     })
     // Simulate routing moving to_handle while the prior structured_mail_sends row is still present.
     db1.db.prepare('UPDATE messages SET to_handle = ? WHERE id = ?').run(SESSION_B, message.id)

@@ -30,6 +30,7 @@ import { WORKER_DISPATCH_WORKTREE_INDEX_SQL } from './worker-dispatch/worker-cre
 import { UNRELEASED_MINTED_WORKER_TERMINAL_SQL } from './worker-terminal/worker-terminal-release'
 import { installWorkerDockSchema } from './schema/worker-dock-schema'
 import { WorkerDockSourcePresence } from './worker-dock-source-presence'
+import { runLifecycleWriteTransaction } from './lifecycle-write-transaction-runner'
 
 class OrchestrationDbCore {
   readonly crewChanges = new CrewChanges()
@@ -104,28 +105,19 @@ class OrchestrationDbCore {
       )
       for (const column of columns) {
         if (!existing.has(column)) {
-          if (table === 'messages' && column === 'whole_offer_operation_id') {
-            this.db.exec('BEGIN IMMEDIATE')
-            try {
-              this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`)
-              this.db.exec(`
-                UPDATE messages SET whole_offer_operation_id =
-                  (SELECT s.operation_id FROM structured_mail_sends s
-                    WHERE s.message_id = messages.id
-                    ORDER BY (s.mailbox_handle = messages.to_handle) DESC, s.minted_at_ms ASC
-                    LIMIT 1)
-                WHERE id IN (SELECT message_id FROM structured_mail_sends)
-              `)
-              this.db.exec('COMMIT')
-            } catch (error) {
-              if (this.db.isTransaction) {
-                this.db.exec('ROLLBACK')
-              }
-              throw error
-            }
-          } else {
-            this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`)
-          }
+          const addColumnSql =
+            table === 'messages' && column === 'whole_offer_operation_id'
+              ? `ALTER TABLE ${table} ADD COLUMN ${column} TEXT;
+                 UPDATE messages SET whole_offer_operation_id =
+                   (SELECT s.operation_id FROM structured_mail_sends s
+                     WHERE s.message_id = messages.id
+                     ORDER BY (s.mailbox_handle = messages.to_handle) DESC, s.minted_at_ms ASC
+                     LIMIT 1)
+                 WHERE id IN (SELECT message_id FROM structured_mail_sends);`
+              : `ALTER TABLE ${table} ADD COLUMN ${column} TEXT`
+          runLifecycleWriteTransaction(this.db, `add_${table}_${column}`, () => {
+            this.db.exec(addColumnSql)
+          })
         }
       }
     }

@@ -274,15 +274,14 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     if (fence === null) {
       return 'park'
     }
-    const allowWhole =
-      message.whole_offer_operation_id == null ||
-      again?.row.operation_id === message.whole_offer_operation_id
     const { body, whole } = structuredMailMessage({
       db,
       mailboxHandle,
       ...target,
       message,
-      allowWhole,
+      allowWhole:
+        message.whole_offer_operation_id == null ||
+        again?.row.operation_id === message.whole_offer_operation_id,
       cliCommand: this.deps.getCliCommand(),
       senderSnapshot,
       followUp: this.replyFollowUp(db, message, sessionId),
