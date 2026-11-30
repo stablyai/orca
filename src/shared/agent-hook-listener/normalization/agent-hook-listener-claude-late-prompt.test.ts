@@ -468,6 +468,33 @@ describe('Claude prompt event arriving after its turn', () => {
       }
     })
 
+    it('never releases a wakeup’s end set aside by a child’s permission prompt', () => {
+      vi.useFakeTimers()
+      try {
+        startWatching()
+        const ask = { agent_id: 'child-1', tool_name: 'Bash', tool_use_id: 'c1', prompt_id: SECOND }
+        claude({ hook_event_name: 'PermissionRequest', ...ask })
+        claude({
+          hook_event_name: 'UserPromptSubmit',
+          prompt_id: SECOND,
+          prompt: `<task-notification>\n<task-id>${SHELL.id}</task-id>\n<event>tick</event>`
+        })
+        claude({ hook_event_name: 'PostToolUse', ...ask })
+        seedLegacyAgentStatusForTests(state, {
+          paneKey: PANE_KEY,
+          connectionId: null,
+          payload: { state: 'working', prompt: '', agentType: 'claude' }
+        })
+        const published: AgentHookEventPayload[] = []
+        new ClaudeOwedNotificationExpiryTimers(state).arm(PANE_KEY, (row) => published.push(row))
+
+        vi.advanceTimersByTime(10_000)
+        expect(published.map((row) => row.payload.turnCompletedAt).filter(Boolean)).toEqual([])
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
     it('keeps the released end when Claude repeats that Stop', () => {
       vi.useFakeTimers()
       try {

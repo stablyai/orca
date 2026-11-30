@@ -59,6 +59,10 @@ export function settleLateClaudePromptSubmit(
   // A person's turn that Stop already ended earns the completion it held; a wakeup's never does.
   if (fromTask) {
     lead.unclassifiedTurnCompletedAt = undefined
+    // Including the end a child's wait set aside, which the wait's answer would restore.
+    if (own) {
+      own.unclassifiedTurnCompletedAt = undefined
+    }
   } else {
     releaseClaudeUnclassifiedTurnEnd(state, paneKey, lead)
   }
