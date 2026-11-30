@@ -21,6 +21,7 @@ import {
 } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { StructuredMailboxParking } from '../structured-mail/structured-mailbox-parking'
 import { ownerAdjustedOwed, selectOwnedMail } from '../../structured-mail-owner-narrowing'
+import { StructuredMailOverdue } from '../structured-mail/structured-mail-overdue'
 import { StructuredMailSettledState } from '../structured-mail/structured-mail-settled-state'
 import * as mailCustody from '../structured-mail/structured-mail-custody'
 import { settleStructuredMailSends } from '../structured-mail/structured-mail-settlement'
@@ -42,6 +43,10 @@ export class OrchestrationStructuredMailboxPointerDelivery<
 
   private readonly authority: mailCustody.StructuredMailAuthority
   private readonly settledState = new StructuredMailSettledState()
+  private readonly overdue = new StructuredMailOverdue((mailboxHandle) => {
+    this.settledState.invalidate(mailboxHandle)
+    this.deliverForHandle(mailboxHandle)
+  })
   private readonly replyFollowUp: StructuredMailFollowUp
   private readonly admission: StructuredMailCardAdmission<TWaiter>
   private readonly burst = new StructuredMailBurstWait({
@@ -193,6 +198,15 @@ export class OrchestrationStructuredMailboxPointerDelivery<
                 host: this.deps.host,
                 cliCommand: this.deps.getCliCommand(),
                 repoint: (row) => this.authority.repointOnce(row),
+                overdue: {
+                  check: async (row) =>
+                    this.overdue.overdue(
+                      row,
+                      !this.deps.host.mailHeld?.(row.session_id) &&
+                        (await this.deps.host.idle?.(row.session_id).catch(() => false)) === true
+                    ),
+                  waiting: (rows) => this.overdue.keepOnly(mailboxHandle, rows)
+                },
                 owed: (sessionId, messageIds) =>
                   ownerAdjustedOwed(
                     this.authority.owedTo(sessionId, mailboxHandle, messageIds),

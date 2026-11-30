@@ -15,6 +15,7 @@ import type {
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
 import { OrchestrationStructuredMailboxPointerDelivery } from './structured-mailbox-pointer-delivery'
 import { STRUCTURED_MAIL_COALESCE_MS } from '../structured-mail/structured-mail-coalesce'
+import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '../../../../../shared/orchestration/orchestration-timing-budgets'
 import { structuredMailMessage } from '../structured-mail/structured-mail-source'
 import {
   observeStructuredMailAttempt,
@@ -462,6 +463,27 @@ describe('structured mail: one turn per wake', () => {
     for (const text of pointers) {
       expect(text).toMatch(/^You have 2 orchestration messages \(.*\)\. Run/)
     }
+    expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([0, 0])
+  })
+
+  it('a card left waiting for good after a restart, its chat idle, gets one pointer once overdue', async () => {
+    chat.queues = true
+    const ids = [send('a', 'question'), send('b')]
+    lane(db, chat).deliverForHandle(MAILBOX)
+    await drain()
+    expect(chat.handed()).toEqual([ids])
+    // Restart: the chat never hands that card over, though nothing runs; later sends go at once.
+    chat.queues = false
+    lane(db, chat).deliverForHandle(MAILBOX)
+    await drain()
+    expect(chat.handed()).toEqual([ids])
+    await drain(ORCHESTRATION_READINESS_TIMEOUT_MS)
+    expect(chat.handed()).toEqual([ids, ids])
+    const [, pointer] = [...chat.cards.values()]
+    const [block] = pointer!.body.blocks
+    expect(block?.type === 'text' && block.text).toMatch(/^You have 2 orchestration messages /)
+    await drain(3 * ORCHESTRATION_READINESS_TIMEOUT_MS)
+    expect(chat.handed()).toEqual([ids, ids])
     expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([0, 0])
   })
 

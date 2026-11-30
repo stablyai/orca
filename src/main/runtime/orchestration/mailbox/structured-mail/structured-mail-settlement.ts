@@ -21,6 +21,12 @@ export async function settleStructuredMailSends(input: {
   cliCommand: OrchestrationCliCommand
   owed: (sessionId: string, messageIds: readonly string[]) => QueuedMessageOwed
   repoint?: (row: StructuredMailSendRow) => boolean
+  /** Whether a send the chat still holds as waiting is overdue, so in doubt; and, after the settle,
+   *  the sends still waiting. */
+  overdue?: {
+    check: (row: StructuredMailSendRow) => Promise<boolean>
+    waiting: (rows: readonly StructuredMailSendRow[]) => void
+  }
 }): Promise<StructuredMailSettlement> {
   const { db, mailboxHandle, host } = input
   const outstanding = new Set<string>()
@@ -50,6 +56,9 @@ export async function settleStructuredMailSends(input: {
     if (!first || !observation) {
       continue
     }
+    if (observation.state.kind === 'waiting' && (await input.overdue?.check(first))) {
+      observation = { ...observation, state: { kind: 'unknown' } }
+    }
     // A card is owed only whole: one a check took part of goes back, and the rest is sent again.
     if (
       observation.state.kind === 'waiting' &&
@@ -78,6 +87,13 @@ export async function settleStructuredMailSends(input: {
       released ||= decision.released
     }
   }
+  input.overdue?.waiting(
+    [...cards.values()].flatMap((rows) =>
+      observed.get(`${rows[0]?.session_id}\0${rows[0]?.operation_id}`)?.state.kind === 'waiting'
+        ? rows
+        : []
+    )
+  )
   wake.forEach((sessionId) => host.wakeQueue(sessionId))
   return { outstanding, resend, released }
 }
