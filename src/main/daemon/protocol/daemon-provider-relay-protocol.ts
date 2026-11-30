@@ -203,6 +203,8 @@ export type ProviderRelayKeepSpec = {
   answers: string[]
   /** Substrings; the latest agent line containing each is kept. */
   lines: string[]
+  /** How far into a line `lines` are looked for (at most 64 Ki characters, the default). */
+  linesWithin?: number
   /** Client request `method`s still awaiting an answer are listed on attach, and count as work. */
   outstanding: string[]
   /** Client request `method`s whose latest accepted request is kept (its answer says nothing). */

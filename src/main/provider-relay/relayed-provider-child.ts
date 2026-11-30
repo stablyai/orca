@@ -42,6 +42,8 @@ export type RelayedProviderChildOptions = {
   ackFloor?: ProviderRelayAckFloor
   /** Re-keys items a cap-cut replay starts inside, so they never overwrite their saved rows. */
   continuation?: ProviderRelayItemContinuation
+  /** Longer lines reach the reader cut short, as its framer drops them (see the channel's sink). */
+  maxLineChars?: number
 }
 
 /**
@@ -153,6 +155,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     this.output.restartAt((this.attachedFrom = fromSeq))
     this.unbind = this.options.channel.bind(this.relayId, {
       line: (event, seq, line) => this.output.line(event, seq, line),
+      ...(this.options.maxLineChars ? { maxLineChars: this.options.maxLineChars } : {}),
       ackWanted: (seq) => void this.output.settle(true, seq),
       exit: (exit) => this.onExit(exit),
       disconnected: () => void this.reattach()

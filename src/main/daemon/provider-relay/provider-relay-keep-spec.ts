@@ -69,6 +69,9 @@ export function readProviderRelayKeepSpec(value: unknown): ProviderRelayKeepSpec
   const requests = 'requests' in value ? value.requests : []
   const replies = 'replies' in value ? readReplies(value.replies) : undefined
   const dialogs = 'dialogs' in value ? readDialogs(value.dialogs) : undefined
+  const within = 'linesWithin' in value ? value.linesWithin : undefined
+  const linesWithin =
+    typeof within === 'number' && Number.isInteger(within) && within > 0 ? within : undefined
   const note =
     'note' in value && typeof value.note === 'string' && value.note.length <= MAX_KEEP_NAME_CHARS
       ? value.note
@@ -81,6 +84,7 @@ export function readProviderRelayKeepSpec(value: unknown): ProviderRelayKeepSpec
     ? {
         answers,
         lines,
+        ...(linesWithin === undefined ? {} : { linesWithin }),
         outstanding,
         requests,
         ...(replies ? { replies } : {}),

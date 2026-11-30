@@ -52,12 +52,16 @@ export const PI_RELAY_KEPT_STATUS = [
   PI_NATIVE_CHAT_SUBAGENTS_STATUS_KEY
 ].map((key) => `"statusKey":${JSON.stringify(key)}`)
 
+const PI_RELAY_STATUS_WITHIN = 1024
+
 /** Pi keeps its own session state, so a reattach reads it again (`get_state`) and keeps only the
  *  dialogs it still waits on, its extensions' latest status, and the launch's note. */
 export function piRelayKeep(note: string): ProviderRelayKeepSpec {
   return {
     answers: [],
     lines: PI_RELAY_KEPT_STATUS,
+    // Pi's status frame names its key right after its type, id and method.
+    linesWithin: PI_RELAY_STATUS_WITHIN,
     outstanding: [],
     dialogs: {
       request: 'extension_ui_request',

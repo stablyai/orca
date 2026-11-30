@@ -13,4 +13,6 @@ export type ProviderRelayLaunch = {
   only?: 'spawn' | 'reattach'
   /** Session state the daemon keeps for the next attach; only a daemon that can keep it relays. */
   keep?: ProviderRelayKeepSpec
+  /** The agent's reader drops longer lines, so the app never joins one whole. */
+  maxLineChars?: number
 }

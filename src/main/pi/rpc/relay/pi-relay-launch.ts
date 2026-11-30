@@ -13,6 +13,7 @@ import { PI_RELAY_WORK_MARKERS, piRelayKeep } from './pi-relay-markers'
 import type { PiRpcResolvedLaunch } from '../launch/rpc-launch-resolution'
 import { buildPiRpcLaunch } from '../launch/rpc-launch'
 import { piRelayBackgroundWork } from './pi-relay-background-folder'
+import { PI_RPC_PEER_OPTIONS } from '../prompts/rpc-prompt'
 
 /** A Pi agent running under the terminal daemon, as this app reached it. */
 export type PiRelayedRun = {
@@ -77,6 +78,7 @@ async function launchRelayedPi(
     markers: PI_RELAY_WORK_MARKERS,
     keep: piRelayKeep(JSON.stringify(note)),
     passWhileHeld: (line) => holding && isJsonlRpcReplyInScope(idScope, line),
+    maxLineChars: PI_RPC_PEER_OPTIONS.maxLineBytes,
     ...(spawns ? {} : { only: 'reattach' as const })
   }
   const relayed = await launchRelayedProviderProcess(input.launch, relay).catch(

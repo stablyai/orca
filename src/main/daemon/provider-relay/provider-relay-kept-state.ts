@@ -142,7 +142,8 @@ export class ProviderRelayKeptState {
       return
     }
     const { line } = record
-    const head = line.length > MARKER_SCAN_CHARS ? line.slice(0, MARKER_SCAN_CHARS) : line
+    const within = Math.min(this.spec.linesWithin ?? MARKER_SCAN_CHARS, MARKER_SCAN_CHARS)
+    const head = line.length > within ? line.slice(0, within) : line
     const { lines } = this.spec
     const prefix = this.markerPrefix
     if (!prefix) {

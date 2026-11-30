@@ -139,7 +139,8 @@ function relayedChild(
     durable: (force) => durableFor?.(launch.chatKey, force) ?? Promise.resolve(true),
     ackFloor: carried.withFloor(launch.markers.ackFloor?.()),
     ...(launch.markers.continuation ? { continuation: launch.markers.continuation } : {}),
-    ...(passWhileHeld ? { passWhileHeld } : {})
+    ...(passWhileHeld ? { passWhileHeld } : {}),
+    ...(launch.maxLineChars ? { maxLineChars: launch.maxLineChars } : {})
   })
   carriedFor.set(child, carried)
   return child
