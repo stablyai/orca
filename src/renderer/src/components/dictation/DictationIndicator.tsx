@@ -383,7 +383,8 @@ function DictationPill({
           ) : (
             <DictationPillStatus label={status} />
           )}
-          <DictationPillElapsed seconds={seconds} warning={nearCloudLimit} />
+          {/* Recording has stopped, so the countdown takes the frozen timer's room. */}
+          {autoSend ? null : <DictationPillElapsed seconds={seconds} warning={nearCloudLimit} />}
           {finishing ? (
             <span
               aria-hidden
