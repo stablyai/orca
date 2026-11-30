@@ -22,7 +22,7 @@ import { useBotTools, type BotToolsCheck, type BotToolsView } from './bot-tool-c
 import { gitHubCardFace } from './github/bot-github-card-face'
 import { useGoogleHost } from './google/google-connect-client'
 import { linearCardFace } from './linear/bot-linear-card-face'
-import { cliqCardFace } from './cliq/BotCliqCard'
+import { cliqCardFace } from './cliq/bot-cliq-card-face'
 import { slackCardFace } from './slack/bot-slack-card-face'
 import { botConnectorTitleSeparator } from './bot-connector-titles'
 import { translate } from '@/i18n/i18n'
