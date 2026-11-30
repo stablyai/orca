@@ -27,6 +27,17 @@ describe('writeClipboardTextAndVerify', () => {
     await expect(writeClipboardTextAndVerify('new')).resolves.toBeUndefined()
   })
 
+  it('resolves when the clipboard already held the same text', async () => {
+    clipboard.readText.mockResolvedValue('new')
+    await expect(writeClipboardTextAndVerify('new')).resolves.toBeUndefined()
+  })
+
+  it('still writes and resolves when the first read fails', async () => {
+    clipboard.readText.mockRejectedValueOnce(new Error('read failed')).mockResolvedValueOnce('old')
+    await expect(writeClipboardTextAndVerify('new')).resolves.toBeUndefined()
+    expect(clipboard.writeText).toHaveBeenCalledWith('new')
+  })
+
   it('rejects when the clipboard is unchanged after the write', async () => {
     clipboard.readText.mockResolvedValue('old')
     await expect(writeClipboardTextAndVerify('new')).rejects.toThrow(
