@@ -47,6 +47,8 @@ export type CodexHistoryJournalView = {
   unresolvedOrigin: boolean
   /** Subagents whose saved card still reads working, by their parent (null: the chat's agent). */
   workingHelpers?: ReadonlyMap<string, string | null>
+  /** The chat ever ran a subagent (a saved card in any state). */
+  hadHelpers?: boolean
 }
 
 /** `helper`: the view of one helper's thread, from the rows it produced. */
@@ -58,6 +60,7 @@ export async function readCodexHistoryJournalView(
 ): Promise<CodexHistoryJournalView & HistoryCatchUpJournalView> {
   return captureHistoryCatchUpView(journal, async (physicalCursor) => {
     const workingHelpers = new Map<string, string | null>()
+    let hadHelpers = false
     let helperToolRunning = false
     const known = new Set<string>()
     const nativePromptKeys = new Set<string>()
@@ -77,17 +80,20 @@ export async function readCodexHistoryJournalView(
         latestPosition = position
       }
     }
+    // The chat's submissions and origin are its own thread's: a helper's view reads none of them.
     const [hasRows, rawOrigin, inputs] = await Promise.all([
       journal.reads.hasItems(),
-      journal.reads.historyOrigin(),
-      journal.reads.input({
-        kind: 'batch',
-        reads: [
-          { kind: 'accepted-submissions' },
-          { kind: 'unsettled-submissions' },
-          { kind: 'capture-keys', present: [] }
-        ]
-      }),
+      helper ? null : journal.reads.historyOrigin(),
+      helper
+        ? null
+        : journal.reads.input({
+            kind: 'batch',
+            reads: [
+              { kind: 'accepted-submissions' },
+              { kind: 'unsettled-submissions' },
+              { kind: 'capture-keys', present: [] }
+            ]
+          }),
       journal.reads.visitItems(
         {
           kinds: ['message', 'tool-call', 'diff', 'approval', 'question', 'status', 'turn'],
@@ -101,6 +107,7 @@ export async function readCodexHistoryJournalView(
           }
           if (!helper && body.kind === 'message') {
             for (const block of body.blocks) {
+              hadHelpers ||= isSubagentBlock(block)
               if (isSubagentBlock(block) && normalizeSubagentState(block.state) === 'working') {
                 workingHelpers.set(block.id, block.parentId ?? null)
               }
@@ -142,7 +149,19 @@ export async function readCodexHistoryJournalView(
         }
       )
     ])
-    const [accepted, unsettled, captured] = inputs.results
+    if (helper) {
+      return helperView({
+        epoch: physicalCursor.epoch,
+        known,
+        assistants,
+        latest,
+        latestPosition,
+        hasRows,
+        // A running row's turn isn't in its key: every turn is read again until it ends.
+        toolRunning: helperToolRunning
+      })
+    }
+    const [accepted, unsettled, captured] = inputs?.results ?? []
     if (
       accepted?.kind !== 'accepted-submissions' ||
       unsettled?.kind !== 'unsettled-submissions' ||
@@ -151,7 +170,7 @@ export async function readCodexHistoryJournalView(
       throw new Error('invalid-history-inputs')
     }
     // Accepted submissions can identify turns whose rows have not landed yet.
-    for (const submission of helper ? [] : accepted.submissions) {
+    for (const submission of accepted.submissions) {
       const promptKey = agentJournalSubmissionKey(submission.clientMessageId)
       nativePromptKeys.add(promptKey)
       const identity = submission.providerItemId
@@ -179,20 +198,9 @@ export async function readCodexHistoryJournalView(
       origin.providerHandle.threadId === threadId
         ? origin
         : null
-    if (helper) {
-      return helperView({
-        epoch: physicalCursor.epoch,
-        known,
-        assistants,
-        latest,
-        latestPosition,
-        hasRows,
-        // A running row's turn isn't in its key: every turn is read again until it ends.
-        toolRunning: helperToolRunning
-      })
-    }
     return {
       workingHelpers,
+      hadHelpers,
       ...(copy ? { covered: nativeCopyIds(copy) } : {}),
       origin: rawOrigin,
       epoch: physicalCursor.epoch,

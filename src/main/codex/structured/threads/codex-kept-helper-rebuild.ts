@@ -59,6 +59,8 @@ export async function rebuildKeptCodexHelpers(input: {
   followed: readonly KeptCodexSpawn[]
   /** Subagents whose saved card reads working, by saved parent (null: the chat's agent). */
   working: ReadonlyMap<string, string | null>
+  /** The chat ever ran a subagent, so a loaded thread may be one only its metadata names. */
+  hadHelpers?: boolean
   executions?: Pick<CodexSubagentExecutions, 'label' | 'turnOrdinal'>
   catchUp: CodexHelperCatchUp
   onError: (threadId: string, error: unknown) => void
@@ -147,10 +149,16 @@ export async function rebuildKeptCodexHelpers(input: {
         }
       : AGENT_JOURNAL_THREAD_SCOPE
   }
-  /** A guessed helper goes after any guessed parent of its own, so its rows name that parent. */
+  /**
+   * A guessed helper goes after any guessed parent of its own, so its rows name that parent; one
+   * filed under the chat's agent (perhaps only for want of a better guess) goes after the rest, as
+   * their histories may name its real parent first.
+   */
   const nextGuess = (): string | undefined => {
     const pending = new Set(guessed)
-    const at = guessed.findIndex((child) => !pending.has(parentOf.get(child) ?? ''))
+    const ready = (child: string) => !pending.has(parentOf.get(child) ?? '')
+    const nested = guessed.findIndex((child) => ready(child) && parentOf.get(child) !== primary)
+    const at = nested !== -1 ? nested : guessed.findIndex(ready)
     return guessed.splice(Math.max(0, at), 1)[0]
   }
   // Breadth-first: a spawn found in a helper's history queues its child behind its parent.
@@ -173,7 +181,7 @@ export async function rebuildKeptCodexHelpers(input: {
   await drain()
   // Loaded threads nothing named: one whose metadata names a parent in the tree is its helper.
   // Only a chat with helpers has any, and only while the cap leaves room for them.
-  const room = tree.size > 1 && tree.size < MAX_SNAPSHOT_THREADS
+  const room = (tree.size > 1 || input.hadHelpers === true) && tree.size < MAX_SNAPSHOT_THREADS
   const sources = room
     ? await loadedSources(input.connection, tree, input.onError)
     : new Map<string, ChildSource>()

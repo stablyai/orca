@@ -45,9 +45,11 @@ export function budgetItemsByKindPage(
 /** One kind's item headers after an ordinal, in order; `running` keeps only rows still saved as
  *  running, walking the unsettled-row index rather than every row of the kind. `byAgent` keeps
  *  one subagent's rows (bound before the kind), found through the producer index. */
-function itemsByKindHeadersSql(running: boolean, byAgent = false): string {
+export function itemsByKindHeadersSql(running: boolean, byAgent = false): string {
   if (byAgent) {
-    return `SELECT item_id,ordinal FROM journal_items INDEXED BY journal_items_producer_attempt
+    // Seeks journal_items_producer_ordinal where the journal's writer built it (not named: a
+    // read-only open may lack it).
+    return `SELECT item_id,ordinal FROM journal_items
       WHERE session_id=? AND epoch=? AND hidden=0 AND producer_agent_id IS NOT NULL
         AND producer_agent_id=? AND kind=? AND ordinal>?
         ${running ? "AND lifecycle_state='running'" : ''}

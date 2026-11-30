@@ -158,7 +158,8 @@ export function restateKeptCodexBackgroundWork(
       threadId !== tracker.primaryThreadId &&
       !superseded &&
       endedLately(primaryStartedAt, completedAt)
-    if (status === 'inProgress' || endedChild) {
+    // A helper's older run never takes back a card its newer live run already holds.
+    if ((status === 'inProgress' && !superseded) || endedChild) {
       const started = { id: turnId, status: 'inProgress' }
       tracker.observe({ method: 'turn/started', threadId, params: { turn: started } })
     }
