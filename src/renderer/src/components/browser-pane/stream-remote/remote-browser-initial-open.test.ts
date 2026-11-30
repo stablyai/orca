@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { RuntimeMobileSessionBrowserTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: vi.fn(async () => ({ browserPageId: 'host-port-page' }))
@@ -15,6 +16,12 @@ const { noteFramesTakingOverStagedBrowserTabs } =
   await import('@/store/workspace-layout/frames/workspace-layout-frame-browser-handover')
 const { openWorkspacePortInStreamedBrowser } =
   await import('@/lib/workspace-ports/workspace-port-remote-browser-open')
+const { applyWebSessionTabsSnapshot } =
+  await import('@/runtime/web-session-tabs-sync/snapshots/snapshot-api')
+const { makeSnapshot } =
+  await import('@/runtime/web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture')
+const { runRemoteBrowserNavigationCommand } =
+  await import('./remote-browser-page-navigation-command')
 const { createHarness } = await import('./remote-browser-stream-lifecycle-test-harness')
 const initialOpen = await import('./remote-browser-initial-open')
 
@@ -60,6 +67,29 @@ function setPageUrl(pageId: string, url: string): void {
       ])
     )
   }))
+}
+
+function reportHostPage(
+  remotePageId: string,
+  fields: Pick<RuntimeMobileSessionBrowserTab, 'url' | 'title' | 'loading'>,
+  snapshotVersion: number
+): void {
+  const snapshot = makeSnapshot(
+    [
+      {
+        type: 'browser',
+        id: remotePageId,
+        browserWorkspaceId: remotePageId,
+        browserPageId: remotePageId,
+        ...fields,
+        canGoBack: false,
+        canGoForward: false,
+        isActive: true
+      }
+    ],
+    { worktree: WT, activeTabId: remotePageId, activeTabType: 'browser', snapshotVersion }
+  )
+  useAppStore.setState((state) => applyWebSessionTabsSnapshot(state, snapshot, ENV))
 }
 
 /** A row the host already mirrors under its own page id, as a snapshot would add it. */
@@ -215,7 +245,72 @@ describe('remote browser pending initial open', () => {
     expect(shouldShowRemoteBrowserNewTabPage(true, isPending(staged.pageId))).toBe(true)
   })
 
-  it('marks a port opened in a streamed browser and ends it on the host report, not its own write', async () => {
+  it('ends on adoption that changes only the handle, so a later host blank shows the New Tab page', () => {
+    const staged = stage('https://example.com/docs', 'remote-same')!
+    useAppStore.getState().setBrowserPageViewportPreset(staged.pageId, null)
+    const pages = useAppStore.getState().browserPagesByWorkspace
+    expect(useAppStore.getState().remoteBrowserPageHandlesByPageId[staged.pageId]?.staged).toBe(
+      true
+    )
+    expect(isPending(staged.pageId)).toBe(true)
+    reportHostPage(
+      'remote-same',
+      { url: 'https://example.com/docs', title: 'https://example.com/docs', loading: false },
+      1
+    )
+    expect(useAppStore.getState().browserPagesByWorkspace).toBe(pages)
+    expect(useAppStore.getState().remoteBrowserPageHandlesByPageId[staged.pageId]?.staged).toBe(
+      undefined
+    )
+    expect(isPending(staged.pageId)).toBe(false)
+    reportHostPage('remote-same', { url: 'about:blank', title: 'New Tab', loading: false }, 2)
+    expect(useAppStore.getState().browserPagesByWorkspace[staged.workspaceId]?.[0]?.url).toBe(
+      'about:blank'
+    )
+    expect(shouldShowRemoteBrowserNewTabPage(true, isPending(staged.pageId))).toBe(true)
+  })
+
+  it.each([
+    { url: 'https://example.com/other', loadError: null },
+    {
+      url: 'about:blank',
+      loadError: { code: -105, description: 'ERR_NAME_NOT_RESOLVED', validatedUrl: 'about:blank' }
+    }
+  ])('ends at handover when the destination already reported $url', ({ url, loadError }) => {
+    const staged = stage('https://example.com/docs', 'provisional')!
+    staging.rehomeStagedWebRuntimeBrowserTab(staged, {
+      environmentId: ENV,
+      worktreeId: WT,
+      remotePageId: 'host-page'
+    })
+    mirrorRow('host-page', url)
+    useAppStore.getState().updateBrowserPageState('host-page', { loadError })
+    expect(isPending(staged.pageId)).toBe(true)
+    noteFramesTakingOverStagedBrowserTabs(
+      useAppStore.getState(),
+      { browserPagesByWorkspace: { 'frame-tab': [{ id: 'host-page' }] } },
+      [staged.workspaceId],
+      new Set(['frame-tab'])
+    )
+    expect(isPending(staged.pageId)).toBe(false)
+    expect(isPending('host-page')).toBe(false)
+  })
+
+  it('ends when placement restages a server open onto this client', () => {
+    const staged = stage('https://example.com/docs', 'remote-r')!
+    expect(isPending(staged.pageId)).toBe(true)
+    const restaged = staging.restageWebRuntimeBrowserTabHostingIntent(staged, {
+      environmentId: ENV,
+      worktreeId: WT,
+      remotePageId: 'remote-r',
+      clientHosted: true,
+      url: 'https://example.com/docs'
+    })
+    expect(restaged.clientHosted).toBe(true)
+    expect(isPending(staged.pageId)).toBe(false)
+  })
+
+  it('keeps a streamed port open through Reload and the first host blank, then ends on commit', async () => {
     await openWorkspacePortInStreamedBrowser({
       environmentId: ENV,
       worktreeId: WT,
@@ -223,15 +318,49 @@ describe('remote browser pending initial open', () => {
       createBrowserTab: useAppStore.getState().createBrowserTab,
       setRemoteBrowserPageHandle: useAppStore.getState().setRemoteBrowserPageHandle
     })
-    const pageId = Object.keys(useAppStore.getState().remoteBrowserPageHandlesByPageId).find(
-      (id) =>
-        useAppStore.getState().remoteBrowserPageHandlesByPageId[id]?.remotePageId ===
-        'host-port-page'
-    )!
-    touched.add(pageId)
-    expect(isPending(pageId)).toBe(true)
-    useAppStore.getState().updateBrowserPageState(pageId, { loading: true })
-    expect(isPending(pageId)).toBe(false)
+    const state = useAppStore.getState()
+    const workspaceId = state.browserTabsByWorktree[WT]![0].id
+    const page = state.browserPagesByWorkspace[workspaceId]![0]
+    touched.add(page.id)
+    expect(isPending(page.id)).toBe(true)
+
+    const harness = createHarness()
+    harness.identity.tabId = page.id
+    harness.seedStoredHandle({ environmentId: ENV, remotePageId: 'host-port-page' })
+    const { tokens } = harness.lifecycle
+    const reload = runRemoteBrowserNavigationCommand(
+      {
+        browserTab: page,
+        stagedPage: false,
+        lifecycle: harness.lifecycle,
+        runtimeWorktree: WT,
+        runtimeTarget: () => ({ kind: 'environment', environmentId: ENV }),
+        createRemoteOperationToken: () => tokens.createOperationToken(),
+        isCurrentRemoteOperationToken: (token) => tokens.isCurrent(token),
+        onUpdatePageState: state.updateBrowserPageState,
+        closeMissingRemotePage: () => {},
+        setPaneNotice: () => {},
+        setPaneBusy: () => {},
+        navigationSequence: { current: 0 },
+        applyRemoteTabMetadata: () => {}
+      },
+      'browser.reload'
+    )
+    expect(useAppStore.getState().browserPagesByWorkspace[workspaceId]?.[0]?.loading).toBe(true)
+    expect(isPending(page.id)).toBe(true)
+
+    reportHostPage('host-port-page', { url: 'about:blank', title: 'New Tab', loading: true }, 1)
+    expect(useAppStore.getState().browserPagesByWorkspace[workspaceId]?.[0]?.url).toBe(
+      'about:blank'
+    )
+    expect(shouldShowRemoteBrowserNewTabPage(true, isPending(page.id))).toBe(false)
+    reportHostPage(
+      'host-port-page',
+      { url: 'http://localhost:3000/', title: 'Dev server', loading: false },
+      2
+    )
+    expect(isPending(page.id)).toBe(false)
+    await reload
   })
 
   it('does not re-arm from the old address when handle-less navigation creates the page', async () => {

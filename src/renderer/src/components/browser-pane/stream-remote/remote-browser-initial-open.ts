@@ -5,6 +5,7 @@ import { normalizeBrowserNavigationUrl } from '../../../../../shared/browser/nav
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import { findPage } from '@/store/slices/browser/pages/browser-page-records'
 import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 
 // Why 60s: placement, create and the owner-pinned goto each wait up to 15s before the open settles.
 const UNSETTLED_CEILING_MS = 60_000
@@ -14,7 +15,6 @@ const SETTLED_FALLBACK_MS = 20_000
 type PendingOpen = {
   timer: ReturnType<typeof setTimeout>
   deadlineAt: number
-  settled: boolean
   /** The row this client wrote with the requested address; null when every non-staged report is the host's. */
   localRow: BrowserPage | null
 }
@@ -24,6 +24,7 @@ const pendingByPageId = new Map<string, PendingOpen>()
 const movedPageIds = new Map<string, string>()
 const listeners = new Set<() => void>()
 let stopObserving: (() => void) | null = null
+let localLoadingPageId: string | undefined
 
 function notify(): void {
   for (const listener of listeners) {
@@ -56,37 +57,86 @@ export function isRemoteBrowserInitialOpenUrl(rawUrl: string | undefined): boole
   }
 }
 
-/** Ends an open on the host's first commit or failure, or when its page is gone; staged rows and our own requested address do not count. */
-function observeHostReports(): void {
-  const { browserPagesByWorkspace, remoteBrowserPageHandlesByPageId } = useAppStore.getState()
+export function writeRemoteBrowserLocalLoading(pageId: string, write: () => void): void {
+  // Store observers run synchronously inside the optimistic Reload write.
+  const previous = localLoadingPageId
+  localLoadingPageId = pageId
+  try {
+    write()
+  } finally {
+    localLoadingPageId = previous
+  }
+}
+
+/** Ends an open on the host's first commit or failure, or when its page is gone; staged rows and our own writes do not count. */
+function observeHostReports(state: AppState, prev: AppState): void {
+  const pagesChanged = state.browserPagesByWorkspace !== prev.browserPagesByWorkspace
   for (const [pageId, pending] of pendingByPageId) {
-    const page = findPage(browserPagesByWorkspace, pageId)
+    const handle = state.remoteBrowserPageHandlesByPageId[pageId]
+    // Only a mark whose page or handle changed can have been answered.
+    if (!pagesChanged && handle === prev.remoteBrowserPageHandlesByPageId[pageId]) {
+      continue
+    }
+    const page = findPage(state.browserPagesByWorkspace, pageId)
+    if (
+      page &&
+      pageId === localLoadingPageId &&
+      pending.localRow &&
+      page.url === pending.localRow.url &&
+      page.loadError === pending.localRow.loadError &&
+      page.loading !== pending.localRow.loading
+    ) {
+      pending.localRow = page
+    }
     if (
       !page ||
       page.loadError ||
-      (remoteBrowserPageHandlesByPageId[pageId]?.staged !== true &&
-        !isBlankBrowserUrl(page.url) &&
-        page !== pending.localRow)
+      (handle?.staged !== true && !isBlankBrowserUrl(page.url) && page !== pending.localRow)
     ) {
       clearRemoteBrowserPendingInitialOpen(pageId)
     }
   }
 }
 
-function setPending(pageId: string, pending: Omit<PendingOpen, 'timer'>): void {
+function removePending(id: string, replacementId?: string): boolean {
+  const pending = pendingByPageId.get(id)
+  if (!pending) {
+    return false
+  }
+  clearTimeout(pending.timer)
+  pendingByPageId.delete(id)
+  for (const [from, to] of movedPageIds) {
+    if (to !== id) {
+      continue
+    }
+    if (replacementId && from !== replacementId) {
+      movedPageIds.set(from, replacementId)
+    } else {
+      movedPageIds.delete(from)
+    }
+  }
+  if (pendingByPageId.size === 0) {
+    stopObserving?.()
+    stopObserving = null
+  }
+  return true
+}
+
+function setPending(pageId: string, pending: Omit<PendingOpen, 'timer'>): boolean {
   const previous = pendingByPageId.get(pageId)
   if (previous) {
     clearTimeout(previous.timer)
   }
   pendingByPageId.set(pageId, { ...pending, timer: arm(pageId, pending.deadlineAt) })
   stopObserving ??= useAppStore.subscribe((state, prev) => {
-    if (state.browserPagesByWorkspace !== prev.browserPagesByWorkspace) {
-      observeHostReports()
+    if (
+      state.browserPagesByWorkspace !== prev.browserPagesByWorkspace ||
+      state.remoteBrowserPageHandlesByPageId !== prev.remoteBrowserPageHandlesByPageId
+    ) {
+      observeHostReports(state, prev)
     }
   })
-  if (!previous) {
-    notify()
-  }
+  return !previous
 }
 
 /** The page is opening the address it was created with; its blank first reports are not a New Tab. `local` marks a non-staged row this client just wrote with that address. */
@@ -94,12 +144,14 @@ export function markRemoteBrowserPendingInitialOpen(
   pageId: string,
   origin: 'staged' | 'local' = 'staged'
 ): void {
-  setPending(pageId, {
+  const added = setPending(pageId, {
     deadlineAt: Date.now() + UNSETTLED_CEILING_MS,
-    settled: false,
     localRow:
       origin === 'local' ? findPage(useAppStore.getState().browserPagesByWorkspace, pageId) : null
   })
+  if (added) {
+    notify()
+  }
 }
 
 /** Create and its follow-up goto answered; the host now has a bounded window to report the first load. */
@@ -108,7 +160,6 @@ export function settleRemoteBrowserPendingInitialOpen(pageId: string | undefined
   const pending = id ? pendingByPageId.get(id) : undefined
   if (id && pending) {
     clearTimeout(pending.timer)
-    pending.settled = true
     pending.deadlineAt = Date.now() + SETTLED_FALLBACK_MS
     pending.timer = arm(id, pending.deadlineAt)
   }
@@ -122,23 +173,9 @@ export function clearRemoteBrowserPendingInitialOpen(
   if (!pageId) {
     return
   }
-  const id = options.followTransfer === false ? pageId : currentPageId(pageId)
-  const pending = pendingByPageId.get(id)
-  if (!pending) {
-    return
+  if (removePending(options.followTransfer === false ? pageId : currentPageId(pageId))) {
+    notify()
   }
-  clearTimeout(pending.timer)
-  pendingByPageId.delete(id)
-  for (const [from, to] of movedPageIds) {
-    if (to === id) {
-      movedPageIds.delete(from)
-    }
-  }
-  if (pendingByPageId.size === 0) {
-    stopObserving?.()
-    stopObserving = null
-  }
-  notify()
 }
 
 /** A page created directly (not staged) whose host answered tabCreate before its first load commits. */
@@ -195,14 +232,21 @@ export function transferRemoteBrowserPendingInitialOpen(
   if (!pending || fromPageId === toPageId) {
     return
   }
-  clearRemoteBrowserPendingInitialOpen(fromPageId, { followTransfer: false })
   const toPage = findPage(useAppStore.getState().browserPagesByWorkspace, toPageId)
-  // A destination that already shows a committed address has nothing left to open.
-  if (pending.deadlineAt <= Date.now() || (toPage && !isBlankBrowserUrl(toPage.url))) {
+  // A destination that already committed an address or failed has nothing left to open.
+  if (
+    pending.deadlineAt <= Date.now() ||
+    toPage?.loadError ||
+    (toPage && !isBlankBrowserUrl(toPage.url))
+  ) {
+    clearRemoteBrowserPendingInitialOpen(fromPageId, { followTransfer: false })
     return
   }
-  setPending(toPageId, { deadlineAt: pending.deadlineAt, settled: pending.settled, localRow: null })
+  // Set before removing the source so the observer stays subscribed across the move.
+  setPending(toPageId, { deadlineAt: pending.deadlineAt, localRow: null })
+  removePending(fromPageId, toPageId)
   movedPageIds.set(fromPageId, toPageId)
+  notify()
 }
 
 /** The streamed viewport's New Tab gate: a blank page that is still opening its first address shows the stream instead. */

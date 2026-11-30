@@ -8,7 +8,10 @@ import type {
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
 import { deferBrowserPageNavigation } from '../navigate/browser-page-deferred-navigation'
-import { clearRemoteBrowserPendingInitialOpen } from './remote-browser-initial-open'
+import {
+  clearRemoteBrowserPendingInitialOpen,
+  writeRemoteBrowserLocalLoading
+} from './remote-browser-initial-open'
 import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
 
 type RemoteBrowserNavigationCommandOptions = Pick<
@@ -76,6 +79,10 @@ export async function runRemoteBrowserNavigationCommand(
   const ownsAction = (): boolean =>
     sequence === navigationSequence.current &&
     isCurrentRemoteOperationToken({ ...operationToken, remotePageId: pageId })
+  const setLocalLoading = (loading: boolean): void =>
+    writeRemoteBrowserLocalLoading(browserTab.id, () =>
+      lifecycle.session.setPageLoading(operationToken, loading, onUpdatePageState)
+    )
   const reportFailure = (error: unknown): void => {
     if (!ownsAction()) {
       return
@@ -101,7 +108,7 @@ export async function runRemoteBrowserNavigationCommand(
   setPaneBusy(true)
   setPaneNotice(null)
   // A standing failure stays visible until the native outcome is observed.
-  lifecycle.session.setPageLoading(operationToken, true, onUpdatePageState)
+  setLocalLoading(true)
   try {
     pageId = await lifecycle.session.resolveNavigationPage(operationToken)
     if (!pageId || !ownsAction()) {
@@ -167,7 +174,7 @@ export async function runRemoteBrowserNavigationCommand(
     reportFailure(error)
   } finally {
     if (ownsAction()) {
-      lifecycle.session.setPageLoading(operationToken, false, onUpdatePageState)
+      setLocalLoading(false)
       setPaneBusy(false)
     }
   }
