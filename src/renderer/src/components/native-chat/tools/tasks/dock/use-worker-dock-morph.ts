@@ -79,7 +79,9 @@ export function useWorkerDockMorph({
     // its end eased through the rest again. Then its end settles it, within a fixed cap, so a count
     // that keeps changing cannot hold the fold open (the cap also covers a window hidden mid-fold).
     const landed = (event: TransitionEvent) =>
-      event.target === element && event.propertyName === 'width' && settle()
+      phase === 'folding' && event.target === element && event.propertyName === 'width' && settle()
+    // A width transition lasts FOLD_MS from a later start, so it never lands before the check.
+    element?.addEventListener('transitionend', landed)
     // Reduced motion folds and opens at once, so nothing waits on a motion that does not run.
     let timer = setTimeout(
       () => {
@@ -87,7 +89,6 @@ export function useWorkerDockMorph({
           settle()
           return
         }
-        element.addEventListener('transitionend', landed)
         timer = setTimeout(settle, FOLD_MS * 2)
       },
       reduced ? 0 : phase === 'entering' ? ENTER_MS : FOLD_MS
