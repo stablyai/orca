@@ -299,6 +299,7 @@ export function AutomationManager(props: {
     <AutomationCatalogNotes
       connected={catalog.connected}
       error={catalog.error}
+      hostOutdated={catalog.hostOutdated}
       failedLoad={loadFailed}
       onRetry={disabled ? null : () => void catalog.refresh(true)}
     />

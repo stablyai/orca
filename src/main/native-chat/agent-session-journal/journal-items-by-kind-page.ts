@@ -42,6 +42,20 @@ export function budgetItemsByKindPage(
   return { items, nextOrdinal }
 }
 
+/** One kind's item headers after an ordinal, in order; `running` keeps only rows still saved as
+ *  running, walking the unsettled-row index rather than every row of the kind. */
+export function itemsByKindHeadersSql(running: boolean): string {
+  return running
+    ? `SELECT item_id,ordinal FROM journal_items INDEXED BY journal_items_unsettled
+      WHERE session_id=? AND epoch=? AND hidden=0
+        AND (lifecycle_state IN ('running','pending') OR live_work=1)
+        AND lifecycle_state='running' AND kind=? AND ordinal>?
+      ORDER BY ordinal LIMIT ?`
+    : `SELECT item_id,ordinal FROM journal_items INDEXED BY journal_items_kind
+      WHERE session_id=? AND epoch=? AND hidden=0 AND kind=? AND ordinal>?
+      ORDER BY ordinal LIMIT ?`
+}
+
 /** Payload by primary key, so a page cut by the budget looks up no further rows. */
 export const ITEMS_BY_KIND_PAYLOAD_SQL = `SELECT ${boundedStoredJsonSql('payload_json', 'payload_json', { shortenColumn: 'payload_json' })},
   ordinal,output_blob FROM journal_items
