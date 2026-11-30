@@ -33,8 +33,10 @@ export type ChatModelWait = {
   /** The quiet already in mail: nothing to read or write until a change starts another, or the
    *  stall's label becomes known for it. */
   told?: string
-  /** The start turn's read has begun: it runs once. */
-  turnRead?: boolean
+  /** The start turn's read has begun: it runs once, and ending the watch aborts it. */
+  turnRead?: AbortController
+  /** The root tool whose stall went out with its label: never told again in this watch. */
+  toldTool?: string
   /** When a notice for the quiet since `activityAt` began waiting on an item read still out. */
   settle?: { activityAt: number; since: number }
   /** A late timer (the machine slept) gives the provider until then; the quiet keeps its identity. */
@@ -70,6 +72,11 @@ export function readsOut(watch: ChatModelWait): boolean {
 
 /** The quiet's identity: its tool once every read is in, else the quiet's own start. */
 export function quietKey(watch: ChatModelWait): string {
+  // A stall told with its label stays that stall until output or another tool moves past it.
+  const told = labelledTool(watch)
+  if (told && told.row.itemId === watch.toldTool) {
+    return `tool:${told.row.itemId}`
+  }
   const tool = readsOut(watch) ? undefined : labelledTool(watch)
   return tool ? `tool:${tool.row.itemId}` : `${watch.turnKey}:${watch.activityAt}`
 }

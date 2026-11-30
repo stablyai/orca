@@ -12,7 +12,8 @@ export type ChatModelWaitJournal = {
     onItems: (itemIds: readonly string[] | null, cursor?: AgentJournalCursor) => void
   ) => () => void
   item: (sessionId: string, itemId: string) => Promise<AgentJournalRenderItem | null>
-  latestTurn: (sessionId: string) => Promise<AgentSessionLatestTurn | null>
+  /** `signal` aborts when the watch ends, which withdraws a read still waiting for a reader. */
+  latestTurn: (sessionId: string, signal: AbortSignal) => Promise<AgentSessionLatestTurn | null>
 }
 
 export const hostJournal: ChatModelWaitJournal = {
@@ -42,6 +43,6 @@ export const hostJournal: ChatModelWaitJournal = {
   // The host's item read serves any item, not only approvals.
   item: async (sessionId, itemId) =>
     (await getStructuredAgentSessionHost()?.approvalPrompt(sessionId, itemId)) ?? null,
-  latestTurn: async (sessionId) =>
-    (await getStructuredAgentSessionHost()?.reads.latestTurn(sessionId)) ?? null
+  latestTurn: async (sessionId, signal) =>
+    (await getStructuredAgentSessionHost()?.reads.latestTurn(sessionId, signal)) ?? null
 }

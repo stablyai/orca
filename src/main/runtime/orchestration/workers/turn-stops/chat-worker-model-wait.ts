@@ -99,6 +99,7 @@ export class ChatWorkerModelWait {
       this.watches.delete(sessionId)
       watch.cancelTimer()
       watch.unsubscribe()
+      watch.turnRead?.abort()
     }
   }
 
@@ -131,6 +132,10 @@ export class ChatWorkerModelWait {
         }
         continue
       }
+      // A paused row's revision is the tool or prompt moving: activity, whatever its read says.
+      if (watch.paused.has(itemId)) {
+        watch.activityAt = this.now()
+      }
       const reading = watch.reading.get(itemId)
       if (reading) {
         // A tool streaming its output commits often: one read in flight, then one for the latest.
@@ -155,6 +160,10 @@ export class ChatWorkerModelWait {
         }
       })
       .catch((error: unknown) => {
+        // A row unread can't hold the wake: its pause ends, and the quiet is told unlabelled.
+        if (current()) {
+          watch.paused.delete(itemId)
+        }
         console.warn('[orchestration] reading a chat model-wait item failed', sessionId, error)
       })
       .finally(() => {
@@ -302,6 +311,7 @@ export class ChatWorkerModelWait {
     }
     if (this.report(sessionId, notice)) {
       watch.told = tool ? quiet : `${watch.turnKey}:${activityAt}`
+      watch.toldTool = tool?.row.itemId ?? watch.toldTool
     }
     this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
   }
@@ -312,9 +322,9 @@ export class ChatWorkerModelWait {
     if (!watch.tool || watch.blindTurn !== undefined || watch.turnRead) {
       return
     }
-    watch.turnRead = true
+    watch.turnRead = new AbortController()
     void this.journal
-      .latestTurn(sessionId)
+      .latestTurn(sessionId, watch.turnRead.signal)
       .then((turn) => {
         // Its row is written as the turn starts working: one from before this process, or
         // written well before the watch, is a restart's.

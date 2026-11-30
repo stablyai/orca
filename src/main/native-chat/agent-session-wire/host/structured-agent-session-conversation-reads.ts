@@ -16,6 +16,7 @@ import type {
   StructuredAgentSessionHostSession
 } from './structured-agent-session-host-types'
 import { readAgentSessionHistoryFrame } from '../publication/history/agent-session-history-page'
+import { CLIENT_HISTORY_READER } from '../publication/history/agent-session-item-wire-form'
 import {
   readAgentJournalPage,
   type AgentReadJournalPage
@@ -87,14 +88,14 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       (await journalOf(sessionId)).reads.namingPrompt(hostStartedAt),
     approvalPrompt: async (sessionId: string, itemId: string) =>
       (await journalOf(sessionId)).reads.item(itemId),
-    /** Where the journal stands: any write moves it. */
-    /** The session agent's latest turn, which a long turn began before any row on a page. */
-    latestTurn: async (sessionId: string) =>
+    /** The session agent's latest turn, which a long turn began before any row on a page. `signal`
+     *  withdraws a read still waiting for a reader. */
+    latestTurn: async (sessionId: string, signal?: AbortSignal) =>
       (
         await readAgentSessionHistoryFrame(
           await journalOf(sessionId),
           { sessionId, direction: 'tail', limit: 1 },
-          { scope: 'own-agent' }
+          { scope: 'own-agent', reader: { ...CLIENT_HISTORY_READER, signal } }
         )
       ).result.page.latestTurn ?? null,
     automationRun: async (sessionId: string, messageId: string, inputIds: readonly string[]) =>
