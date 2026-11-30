@@ -1,4 +1,4 @@
-// The CLI loads these paths after electron-vite replaces out/main.
+// The CLI loads these paths after electron-vite replaces out/main; the Windows daemon host copies them too.
 export const CLI_MAIN_ENTRY_NAMES = [
   'worker-threads/worker-thread-entry-path',
   'worker-threads/worker-thread-spawn',

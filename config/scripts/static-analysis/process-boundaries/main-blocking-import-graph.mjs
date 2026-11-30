@@ -144,7 +144,7 @@ export function eventLoopEntryFiles(root) {
   )
   const cliSource = ts.createSourceFile(
     'cli-main-entry-names.ts',
-    read('config/build-plugins/cli-main-entry-names.ts'),
+    read('src/shared/build-entries/cli-main-entry-names.ts'),
     ts.ScriptTarget.Latest,
     true
   )

@@ -34,6 +34,9 @@ export function buildInstallFixture(root: string): void {
   mkdirSync(join(mainDir, 'chunks'), { recursive: true })
   writeFileSync(join(mainDir, 'daemon-entry.js'), 'entry')
   writeFileSync(join(mainDir, 'chunks', 'a.js'), 'chunk')
+  // A CLI entry built beside the daemon's, which shared chunks require by relative path.
+  mkdirSync(join(mainDir, 'worker-threads'), { recursive: true })
+  writeFileSync(join(mainDir, 'worker-threads', 'worker-thread-spawn.js'), 'sibling entry')
   writeFileSync(join(root, 'resources', 'app.asar.unpacked', 'out', 'package.json'), '{}')
   const nativeDir = join(root, 'resources', 'node_modules', 'node-pty', 'build', 'Release')
   mkdirSync(nativeDir, { recursive: true })

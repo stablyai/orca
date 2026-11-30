@@ -9,6 +9,7 @@ import {
   type TreeEntry
 } from './daemon-host-tree-walk'
 import { dirname, join, win32 as winPath } from 'node:path'
+import { CLI_MAIN_ENTRY_NAMES } from '../../../../shared/build-entries/cli-main-entry-names'
 
 /** Preserve signed bytes and basename; path-based NSIS sweeps spare the copy, but taskkill /IM can still kill it. */
 export const daemonHostExeName = (execPath: string): string => winPath.basename(execPath)
@@ -56,6 +57,13 @@ export function daemonHostProcessPackageDir(sources: DaemonHostSources): string 
 
 export function daemonHostWindowsRegistryDir(sources: DaemonHostSources): string {
   return join(sources.resourcesPath, 'node_modules', '@orca', 'windows-registry')
+}
+
+/** The CLI's entries, built beside daemon-entry.js outside chunks/: chunks the daemon shares with
+ *  them require them by relative path, so a copy without them fails the first such load. */
+export function daemonHostSiblingEntryPaths(sources: DaemonHostSources): string[] {
+  const mainDir = winPath.dirname(sources.entrySourcePath)
+  return CLI_MAIN_ENTRY_NAMES.map((name) => join(mainDir, ...`${name}.js`.split('/')))
 }
 
 function daemonHostNodePtyDir(sources: DaemonHostSources): string {
@@ -149,6 +157,14 @@ export function buildDaemonHostManifest(sources: DaemonHostSources): CopyOp[] {
     kind: 'dir',
     optional: true
   })
+  for (const sourcePath of daemonHostSiblingEntryPaths(sources)) {
+    ops.push({
+      sourcePath,
+      destRel: toPosixRelative(appDir, sourcePath),
+      kind: 'file',
+      optional: true
+    })
+  }
   const pkgJson = join(resourcesPath, 'app.asar.unpacked', 'out', 'package.json')
   ops.push({
     sourcePath: pkgJson,

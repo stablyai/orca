@@ -4,6 +4,7 @@ import { join, win32 as winPath } from 'node:path'
 import {
   buildDaemonHostManifest,
   daemonHostProcessPackageDir,
+  daemonHostSiblingEntryPaths,
   daemonHostWindowsRegistryDir,
   WINDOWS_REGISTRY_REQUIRED,
   destPath,
@@ -84,10 +85,12 @@ function inventoryPlan(sources: DaemonHostSources): InventoryPlan {
         destRel: `${registryRel}/${relative}`
       }))
     ],
-    optional: [chunksDir, outManifest].map((sourcePath) => ({
-      sourcePath,
-      destRel: toPosixRelative(sources.appDir, sourcePath)
-    }))
+    optional: [chunksDir, outManifest, ...daemonHostSiblingEntryPaths(sources)].map(
+      (sourcePath) => ({
+        sourcePath,
+        destRel: toPosixRelative(sources.appDir, sourcePath)
+      })
+    )
   }
 }
 

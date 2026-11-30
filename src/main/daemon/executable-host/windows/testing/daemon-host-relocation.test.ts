@@ -150,6 +150,19 @@ describe('materializeRelocatedDaemonHost', () => {
     expect(sourceCodeReads).toEqual([])
   })
 
+  // Chat relays load chunks requiring '../worker-threads/worker-thread-spawn.js'; without it every relayed spawn failed.
+  it('copies the entries built beside the daemon entry that its chunks require', async () => {
+    const host = await materializeRelocatedDaemonHost()
+    const mainRel = join('resources', 'app.asar.unpacked', 'out', 'main')
+    const copied = join(
+      dirname(host!.execPath),
+      mainRel,
+      'worker-threads',
+      'worker-thread-spawn.js'
+    )
+    expect(readFileSync(copied, 'utf8')).toBe('sibling entry')
+  })
+
   it('rematerializes a host whose copied addon went missing', async () => {
     await materializeRelocatedDaemonHost()
     const dest = relocatedHostRoot()
