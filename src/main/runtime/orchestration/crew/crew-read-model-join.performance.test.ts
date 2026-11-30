@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { setActiveSink } from '../../../observability/tracer'
+import { OrcaRuntimeService } from '../../orca-runtime'
 import { approvalReportId } from '../workers/approvals/worker-approval-report'
-import { TERMINAL_IDENTITY_CHANGE } from './crew-changes'
+import { CrewRelevance, scopedCrewChange, TERMINAL_IDENTITY_CHANGE } from './crew-changes'
 import { readCrewApprovals } from './crew-query'
 import { crewJoinFixture } from './crew-read-model-join.test-fixture'
+import type { CrewReadDependencies } from './crew-read-dependencies'
+import { CrewReadModel } from './crew-read-model'
+import { readCrewRuntimeInputs } from './crew-runtime-watch'
 import { subscribeWorkerApprovals } from './worker-approval-stream'
 
 // Preserve #45435's host reuse when a second chat opens beside a mounted chat.
@@ -158,4 +163,83 @@ it('caps captures across 50 approvals updates delivered to an unsubscribed crew'
   expect(builds).toBe(1)
   expect(crew.reads() - builds).toBeLessThanOrEqual(1)
   expect(crew.wake).not.toHaveBeenCalled()
+})
+
+it.each([100, 1_000])('copies none of %i hook statuses for clean runtime joins', (size) => {
+  const { db } = crewJoinFixture()
+  let statusReads = 0
+  const statuses: AgentStatusIpcPayload[] = Array.from({ length: size }, (_, index) => ({
+    paneKey: `unrelated:${index}`,
+    state: 'working',
+    prompt: '',
+    connectionId: null,
+    receivedAt: Date.now()
+  }))
+  const runtime = new OrcaRuntimeService(null, undefined, {
+    getAgentStatusSnapshot: () => {
+      statusReads += statuses.length
+      return statuses
+    }
+  })
+  const readers = runtime.getCrewReadModelHost().crewRuntimeReaders()
+  const reads = (previous?: CrewReadDependencies) =>
+    readCrewRuntimeInputs(readers, db, true, runtime.runtimeId, previous)
+  const model = new CrewReadModel(reads, db.crewChanges.subscribeWithIdle)
+  const wake = vi.fn()
+  onTestFinished(model.subscribe(wake, 'term_coord'))
+  model.read('term_coord')
+  statusReads = 0
+  for (let cycle = 0; cycle < 20; cycle++) {
+    const stop = model.subscribe(() => {}, 'term_peer')
+    model.read('term_peer')
+    stop()
+  }
+  expect(statusReads).toBe(0)
+  expect(builds).toBe(1)
+  expect(wake).not.toHaveBeenCalled()
+})
+
+it.each([100, 1_000])('does not traverse skipped party keys across %i unrelated runs', (size) => {
+  const crew = mountCoordinator()
+  const coordinator = 'term_unrelated'
+  const coordinatorPane = 'unrelated:00000000-0000-4000-8000-000000000000'
+  for (let index = 0; index < size; index++) {
+    const run = crew.db.createRun({
+      objective: 'Unrelated work',
+      coordinatorHandle: coordinator,
+      coordinatorPaneKey: coordinatorPane
+    })
+    const task = crew.db.createTask({ runId: run.id, spec: 'Unrelated work' })
+    crew.db.updateTaskStatus(task.id, 'ready')
+    crew.db.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: `term_unrelated_${index}`,
+      assigneePaneKey: `unrelated:00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+      creator: { kind: 'terminal', handle: coordinator, paneKey: coordinatorPane },
+      maxDepth: 10
+    })
+  }
+  expect(crew.wake).not.toHaveBeenCalled()
+  let visits = 0
+  const showsParty = CrewRelevance.prototype.showsParty
+  const spy = vi.spyOn(CrewRelevance.prototype, 'showsParty').mockImplementation(function (
+    this: CrewRelevance,
+    parties
+  ) {
+    function* observed() {
+      for (const party of parties) {
+        visits++
+        yield party
+      }
+    }
+    return showsParty.call(this, observed())
+  })
+  onTestFinished(() => spy.mockRestore())
+  crew.db.crewChanges.notify(
+    scopedCrewChange(['status'], { paneKeys: new Set([crew.handles.get('term_coord')!]) })
+  )
+  crew.model.read('term_coord')
+  expect(crew.wake).toHaveBeenCalledTimes(1)
+  expect(builds).toBe(1)
+  expect(visits).toBe(0)
 })

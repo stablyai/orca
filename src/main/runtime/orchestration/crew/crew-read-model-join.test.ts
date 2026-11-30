@@ -162,3 +162,31 @@ it('refreshes skipped mail when a previously mounted coordinator returns', () =>
   expect(expected).toEqual(['second'])
   expect(latest(crew.model.read('term_peer'))).toEqual(expected)
 })
+
+it('removes a closed question from the coordinator’s first read after returning', () => {
+  let woke = false
+  const crew = startCrew(true, () => {
+    woke = true
+  })
+  const dispatch = crew.seededDispatch!
+  const { question } = crew.db.createQuestion({
+    runId: dispatch.run_id,
+    dispatchId: dispatch.id,
+    askerHandle: 'term_helper',
+    question: 'Which branch should I use?'
+  })
+  const pending = (snapshot: OrchestrationCrewSnapshot) =>
+    [...snapshot.sections.managing, ...snapshot.sections.talkingWith].flatMap((row) =>
+      row.pendingQuestion ? [row.pendingQuestion.preview] : []
+    )
+  const stop = crew.mount()
+  expect(pending(crew.model.read('term_peer'))).toEqual(['Which branch should I use?'])
+  stop()
+  crew.model.read('term_coord')
+  expect(crew.db.closeQuestionsForDispatch(dispatch.id)).toEqual([question.message_id])
+  expect(woke).toBe(false)
+  crew.mount()
+  const expected = pending(crew.fresh())
+  expect(expected).toEqual([])
+  expect(pending(crew.model.read('term_peer'))).toEqual(expected)
+})
