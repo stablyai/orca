@@ -1,8 +1,9 @@
+import { useContext } from 'react'
 import { NativeChatGoalCheckNotice } from './NativeChatGoalCheckNotice'
+import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { BotTidyUpLine } from '@/components/bots/BotTidyUpLine'
 import { nativeChatBotCard } from '../../native-chat-bot-cards'
 import { nativeChatSwitchNoticeText } from './native-chat-switch-notice-text'
-import { NativeChatUsageLimitRow } from '../../usage/NativeChatUsageLimitRow'
 import { agentSessionGoalControlWords } from '../../session/goals/agent-session-goal-control-words'
 import { AlertCircle, AlertTriangle, Info, Notebook } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -74,16 +75,20 @@ export function NativeChatNoticeRow({
   block,
   messageId,
   timestamp = null,
-  agentName
+  agentName,
+  suppressUsageLimitRow = true
 }: {
   block: NativeChatTextBlock
   /** The transcript row's message, so a plan's code blocks keep their wrap past the row's mount. */
   messageId?: string
   timestamp?: number | null
   agentName?: string
+  /** Pure usage-limit rows live in the dock card; mixed-block system notices keep their full text. */
+  suppressUsageLimitRow?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   useTranslation()
+  const inSubagentSheet = useContext(NativeChatInSubagentSheet)
   const orcaStopView = useNativeChatOrcaStopView()
 
   if (block.presentation === NATIVE_CHAT_GOAL_CHECK_SUMMARY) {
@@ -286,19 +291,15 @@ export function NativeChatNoticeRow({
             )
           : (agentSessionRestartNoteText(block.text, t) ?? agentSessionGoalControlWords(block.text))
   const failureDetail = agentSessionFailureDetailText(failure)
-  if (block.orcaStop === undefined && failure?.kind === 'usageLimitReached') {
-    return (
-      <NativeChatUsageLimitRow
-        block={block}
-        failure={failure}
-        agentName={agentName}
-        detail={failureDetail?.trim() ? failureDetail : undefined}
-        active={
-          block.usageLimitTurnItemId !== undefined &&
-          block.usageLimitTurnItemId === orcaStopView.usageLimitTurnItemId
-        }
-      />
-    )
+  // The chat's current stop is the dock's card; a pure past one leaves only Antigravity's sign-in offer.
+  // Mixed-block system messages and subagent sheets (no dock card) keep their full text and details.
+  if (
+    suppressUsageLimitRow &&
+    !inSubagentSheet &&
+    block.orcaStop === undefined &&
+    failure?.kind === 'usageLimitReached'
+  ) {
+    return <NativeChatNoticeAuthRecovery block={block} agentName={agentName} standalone />
   }
   const detail = failureDetail?.trim() !== text.trim() ? failureDetail : undefined
   const tone = named ? 'notice' : look.kind === 'line' ? look.tone : null

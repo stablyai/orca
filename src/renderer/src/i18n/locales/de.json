@@ -23141,22 +23141,12 @@
         "statusCanContinueAtAuto": "Du kannst um {{time}} fortfahren. Orca setzt diesen Chat um {{autoTime}} fort.",
         "statusCanContinueAtNoAuto": "Du kannst um {{time}} fortfahren. Orca setzt diesen Chat nicht automatisch fort.",
         "statusCanContinueAt": "Du kannst um {{time}} fortfahren.",
-        "resetUnknown": "Zeitpunkt des Zurücksetzens unbekannt",
-        "continuesAt": "Weiter um {{time}}",
-        "autoContinuesAt": "Automatisch weiter um {{time}}",
         "srSummary": "{{sentence}} {{status}}",
         "accountOutOfQuota": "{{account}} hat bis {{time}} kein Kontingent",
         "statusAccountOutOfQuota": "{{account}} hat bis {{time}} kein Kontingent.",
         "unnamedAccountOutOfQuota": "Dieses Konto hat bis {{time}} kein Kontingent",
         "statusUnnamedAccountOutOfQuota": "Dieses Konto hat bis {{time}} kein Kontingent.",
-        "canContinueAt": "Weiter möglich um {{time}}",
-        "titleWeeklyReached": "Wöchentliches Limit von {{agent}} erreicht",
-        "titleExtraUsageReached": "Limit für zusätzliche Nutzung von {{agent}} erreicht",
-        "titleUsageReached": "Nutzungslimit von {{agent}} erreicht",
-        "statusHasUsageAuto": "{{agent}} hat wieder Kontingent. Orca setzt diesen Chat um {{time}} fort.",
         "statusHasUsage": "{{agent}} hat wieder Kontingent.",
-        "titleHasUsage": "{{agent}} hat wieder Kontingent",
-        "statusCanContinueNowAuto": "{{agent}} kann jetzt fortfahren. Orca setzt diesen Chat um {{time}} fort.",
         "statusCanContinueNow": "{{agent}} kann jetzt fortfahren.",
         "titleCanContinueNow": "{{agent}} kann jetzt fortfahren",
         "turnOnAutoContinue": "Beim Zurücksetzen automatisch fortsetzen"
@@ -24292,6 +24282,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "Fetter Text in hellen Farben",
         "boldBrightDescription": "Fetten Text in der hellen Variante der acht ANSI-Grundfarben darstellen. Deaktiviere dies, um die normalen Farben beizubehalten."
+      },
+      "terminalThemes": {
+        "serverDescription": "Terminal-Designs, die {{host}} für Smartphones und Headless-Terminals verwendet.",
+        "serverLoadFailed": "Terminal-Designs konnten nicht von {{host}} geladen werden.",
+        "retry": "Erneut versuchen"
       }
     },
     "agentChildRow": {
