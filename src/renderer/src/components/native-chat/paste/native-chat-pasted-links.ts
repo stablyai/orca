@@ -15,10 +15,10 @@ function linkUrl(href: string): URL | null {
 
 function markdownLink(label: string, href: string): string {
   const escapedLabel = label.replace(/[\\[\]]/g, '\\$&')
-  const destination = href.replace(
-    /[\s()]/g,
-    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`
-  )
+  const destination = href
+    .replace(/\s/g, encodeURIComponent)
+    .replaceAll('(', '%28')
+    .replaceAll(')', '%29')
   return `[${escapedLabel}](${destination})`
 }
 
