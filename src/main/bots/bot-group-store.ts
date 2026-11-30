@@ -90,7 +90,7 @@ export class BotGroupStore {
            OR (coalesce(json_extract(latest, '$.sequence'), -1) = json_extract(excluded.latest, '$.sequence')
                AND coalesce(json_extract(latest, '$.tie'), -1) < json_extract(excluded.latest, '$.tie'))`
       )
-      .run(groupId, JSON.stringify({ ...latest, text, sequence, tie }))
+      .run(groupId, JSON.stringify({ ...latest, text, plain: true, sequence, tie }))
     return Number(result.changes) > 0
   }
 

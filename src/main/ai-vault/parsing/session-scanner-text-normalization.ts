@@ -49,10 +49,28 @@ export function normalizePreviewText(value: string, role?: string): string | nul
   )
 }
 
+function startsWithSuppressedContext(value: string): boolean {
+  let index = 0
+  while (index < value.length) {
+    const hiddenEnd = hiddenTextBlockEnd(value, index)
+    if (hiddenEnd !== null) {
+      index = hiddenEnd
+      continue
+    }
+    if (isWhitespaceCode(value.charCodeAt(index))) {
+      index += 1
+      continue
+    }
+    break
+  }
+  return index < value.length && isSuppressedContextPrefix(value.slice(index))
+}
+
 function previewSource(text: string, stripAssistantMarkdown: boolean): string {
-  return stripAssistantMarkdown
-    ? markdownPreviewText(text, { maxLength: SESSION_PREVIEW_TEXT_LIMIT })
-    : text
+  if (!stripAssistantMarkdown || startsWithSuppressedContext(text)) {
+    return text
+  }
+  return markdownPreviewText(text, { maxLength: SESSION_PREVIEW_TEXT_LIMIT })
 }
 
 function normalizeContentText(

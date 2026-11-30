@@ -152,6 +152,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   // Hold assistant text per positive turn clock; derive during render so a discarded render cannot cache a message
   // and the hold is never one commit behind the message it replaces.
   const turn = agent.entry.stateStartedAt
+  const hasExplicitEmptyPreview = agent.entry.lastAssistantMessagePreview === ''
   const currentMessage =
     agent.entry.lastAssistantMessagePreview !== undefined
       ? agent.entry.lastAssistantMessagePreview
@@ -162,11 +163,13 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     if (held?.turn !== turn || held.message !== currentMessage) {
       setHeld({ turn, message: currentMessage })
     }
-  } else if (!turnHoldable && held !== null) {
+  } else if ((!turnHoldable || hasExplicitEmptyPreview) && held !== null) {
     setHeld(null)
   }
   const stableMessage =
-    turnHoldable && !currentMessage && held?.turn === turn ? held.message : undefined
+    turnHoldable && !hasExplicitEmptyPreview && !currentMessage && held?.turn === turn
+      ? held.message
+      : undefined
   const secondary = getCompactAgentSecondary(agent, now, stableMessage, presentation, t)
   const { leadingText, trailingText } = getCompactAgentLineOrder(agent, primary, secondary, t)
   const shownText = (text: string): string =>

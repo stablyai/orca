@@ -8,6 +8,7 @@ import { projectStructuredAgentSessionStatusSummary } from '../agent-session/vie
 describe('markdownPreviewText', () => {
   it('strips bold, italic, code ticks, links, headings, lists and tables while preserving code contents', () => {
     expect(markdownPreviewText('**Ready** to review')).toBe('Ready to review')
+    expect(markdownPreviewText('Ready\u2028to review')).toBe('Ready to review')
     expect(markdownPreviewText('__Ready__ and ***both*** with *italic* and _emphasis_')).toBe(
       'Ready and both with italic and emphasis'
     )

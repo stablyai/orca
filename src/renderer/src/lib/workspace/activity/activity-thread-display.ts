@@ -207,12 +207,16 @@ export function getActivityThreadStatusPreview(
   if (toolPreview) {
     return toolPreview
   }
-  const assistant = usefulAssistantReply(
-    entry.lastAssistantMessagePreview !== undefined
-      ? entry.lastAssistantMessagePreview
-      : (entry.lastAssistantMessage ?? ''),
-    entry
-  )
+  const rawAssistant = entry.lastAssistantMessage?.trim() ?? ''
+  const assistant =
+    rawAssistant && isMislabeledUserPrompt(rawAssistant, entry)
+      ? ''
+      : usefulAssistantReply(
+          entry.lastAssistantMessagePreview !== undefined
+            ? entry.lastAssistantMessagePreview
+            : rawAssistant,
+          entry
+        )
   if (assistant) {
     return assistant
   }

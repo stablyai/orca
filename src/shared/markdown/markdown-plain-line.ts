@@ -12,7 +12,7 @@ const PREVIEW_SCAN_MULTIPLIER = 8
 const PREVIEW_SCAN_OVERHEAD = 64
 
 // Single-line text without Markdown metacharacters or leading list markers skips all regex passes.
-const MARKDOWN_SYNTAX_HINT = /[\r\n*_`[\]#>|~]/
+const MARKDOWN_SYNTAX_HINT = /[\r\n\u2028\u2029*_`[\]#>|~]/
 const LEADING_LIST_MARKER = /^\s*(?:[-+]|\d+[.)])(?:\s|$)/
 const FENCE_OPEN = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/
 const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/
@@ -75,11 +75,11 @@ export function markdownPreviewText(text: string, options?: MarkdownPreviewTextO
     return ''
   }
   if (!MARKDOWN_SYNTAX_HINT.test(visible) && !LEADING_LIST_MARKER.test(visible)) {
-    return visible.replace(/[ \t]+/g, ' ').trim()
+    return visible.replace(/\s+/g, ' ').trim()
   }
   let fence: string | null = null
   const parts: string[] = []
-  for (const rawLine of visible.split(/\r?\n/)) {
+  for (const rawLine of visible.split(/\r?\n|[\u2028\u2029]/)) {
     if (fence) {
       const closer = FENCE_CLOSE.exec(rawLine)?.[1]
       if (closer !== undefined && closer[0] === fence[0] && closer.length >= fence.length) {

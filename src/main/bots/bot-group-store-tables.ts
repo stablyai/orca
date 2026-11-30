@@ -15,9 +15,12 @@ export function parseBotGroupLatest(raw: unknown): BotGroupLatest | undefined {
     return undefined
   }
   const latest = BotGroupLatestSchema.safeParse(JSON.parse(String(raw)))
-  return latest.success
-    ? { ...latest.data, text: botGroupLatestPreviewText(latest.data.text) }
-    : undefined
+  if (!latest.success) {
+    return undefined
+  }
+  return latest.data.plain
+    ? latest.data
+    : { ...latest.data, text: botGroupLatestPreviewText(latest.data.text), plain: true as const }
 }
 
 export function withBotGroupSidebarRow(

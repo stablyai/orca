@@ -9,11 +9,11 @@ const GroupListPayloadSchema = z
   .object({ groups: z.array(BotGroupSchema) })
   .transform(({ groups }) => ({
     groups: groups.map((group) => {
-      if (!group.latest) {
+      if (!group.latest || group.latest.plain) {
         return group
       }
       const text = markdownPreviewText(group.latest.text, { maxLength: 500 })
-      return text === group.latest.text ? group : { ...group, latest: { ...group.latest, text } }
+      return { ...group, latest: { ...group.latest, text, plain: true as const } }
     })
   }))
 
