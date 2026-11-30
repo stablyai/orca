@@ -1,7 +1,7 @@
 import type { JsonlRpcRecord } from '../../jsonl-rpc/peer'
 import type { AgentChildWorkOutcome } from '../../../shared/agent-status/child-work/agent-status-child-work'
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import { normalizeAgentSubagentsField } from '../../../shared/agent-status/contracts/agent-status-subagent-snapshot'
+import { normalizeAuthoritativeAgentSubagents } from '../../../shared/agent-status/contracts/agent-status-subagent-snapshot'
 import { PI_NATIVE_CHAT_SUBAGENTS_STATUS_KEY } from '../managed-extensions/agent-status/agent-status-subagent-roster-source'
 
 const OUTCOMES = new Map<unknown, AgentChildWorkOutcome>([
@@ -27,7 +27,7 @@ export class PiRpcSubagents {
     } catch {
       return true
     }
-    const rows = normalizeAgentSubagentsField(roster?.subagents) ?? []
+    const rows = normalizeAuthoritativeAgentSubagents(roster?.subagents) ?? []
     const ended =
       roster?.ended && typeof roster.ended === 'object'
         ? new Map(Object.entries(roster.ended))

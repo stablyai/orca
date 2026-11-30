@@ -58,23 +58,31 @@ function normalizeSubagentSnapshot(
 }
 
 export function normalizeAgentSubagentsField(value: unknown): AgentSubagentSnapshot[] | undefined {
-  return readAgentSubagents(value, false)
+  return readAgentSubagents(value, false, AGENT_SUBAGENTS_MAX)
+}
+
+/** Authoritative lifecycle ingestion keeps every live child so endings/failures are never lost. */
+export function normalizeAuthoritativeAgentSubagents(
+  value: unknown
+): AgentSubagentSnapshot[] | undefined {
+  return readAgentSubagents(value, false, Number.POSITIVE_INFINITY)
 }
 
 /** Published snapshots tolerate future state words; producer admission remains strict. */
 export function decodeAgentSubagentsField(value: unknown): AgentSubagentSnapshot[] | undefined {
-  return readAgentSubagents(value, true)
+  return readAgentSubagents(value, true, AGENT_SUBAGENTS_MAX)
 }
 
 function readAgentSubagents(
   value: unknown,
-  allowFutureState: boolean
+  allowFutureState: boolean,
+  maxCount: number
 ): AgentSubagentSnapshot[] | undefined {
   if (!Array.isArray(value) || value.length === 0) {
     return undefined
   }
   const normalized: AgentSubagentSnapshot[] = []
-  const limit = Math.min(value.length, AGENT_SUBAGENTS_MAX)
+  const limit = Math.min(value.length, maxCount)
   for (let i = 0; i < limit; i++) {
     const snapshot = normalizeSubagentSnapshot(value[i], allowFutureState)
     if (snapshot) {

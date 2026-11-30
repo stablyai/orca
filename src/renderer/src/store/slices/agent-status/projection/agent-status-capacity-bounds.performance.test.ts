@@ -2,9 +2,11 @@ import { beforeEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
 import {
   decodeAgentSubagentsField,
-  normalizeAgentSubagentsField
+  normalizeAgentSubagentsField,
+  normalizeAuthoritativeAgentSubagents
 } from '../../../../../../shared/agent-status/contracts/agent-status-subagent-snapshot'
 import { projectAgentChildWorkLegacySubagents } from '../../../../../../shared/agent-status/child-work/agent-status-child-work-projection'
+import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 
 const FIXED_TIME = 1_700_000_000_000
 
@@ -81,6 +83,7 @@ it('caps normalized, decoded, and projected legacy subagent arrays across N and 
 
   const normN = normalizeAgentSubagentsField(makeWireSubagents(100))
   const norm10N = normalizeAgentSubagentsField(makeWireSubagents(1_000))
+  const authN = normalizeAuthoritativeAgentSubagents(makeWireSubagents(100))
   const decN = decodeAgentSubagentsField(makeWireSubagents(100))
   const dec10N = decodeAgentSubagentsField(makeWireSubagents(1_000))
   const projN = projectAgentChildWorkLegacySubagents(makeCandidates(100))
@@ -88,8 +91,98 @@ it('caps normalized, decoded, and projected legacy subagent arrays across N and 
 
   expect(normN?.length).toBe(64)
   expect(norm10N?.length).toBe(64)
+  expect(authN?.length).toBe(100)
   expect(decN?.length).toBe(64)
   expect(dec10N?.length).toBe(64)
   expect(projN?.length).toBe(64)
   expect(proj10N?.length).toBe(64)
+})
+
+// Guards #53209 perf-scan: evicting a sleeping orphan during a resumable status update
+// must materialize sleepingAgentSessionsByPaneKey at most once at R and 10R.
+it('materializes sleepingAgentSessionsByPaneKey once per eviction frame across R and 10R', () => {
+  const measureMaterializations = (recoveryCount: number) => {
+    useAppStore.setState(useAppStore.getInitialState(), true)
+    const makeRecovery = (paneKey: string, index: number): SleepingAgentSessionRecord => ({
+      paneKey,
+      worktreeId: `wt-${index}`,
+      agent: 'claude',
+      providerSession: {
+        key: 'session_id',
+        id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`
+      },
+      prompt: 'done',
+      state: 'done',
+      capturedAt: FIXED_TIME + index,
+      updatedAt: FIXED_TIME + index
+    })
+    for (let i = 0; i < 500; i++) {
+      useAppStore
+        .getState()
+        .setAgentStatus(
+          `tab-sleep-${i}:leaf-0`,
+          { state: 'done', prompt: 'done', paneSleep: { ptyId: `pty-sleep-${i}` } },
+          undefined,
+          { updatedAt: FIXED_TIME + i }
+        )
+    }
+    const rawRecovery: Record<string, SleepingAgentSessionRecord> = {}
+    for (let i = 0; i < recoveryCount; i++) {
+      const key = i === 0 ? 'tab-sleep-0:leaf-0' : `tab-extra-${i}:leaf-0`
+      rawRecovery[key] = makeRecovery(key, i)
+    }
+    let enumerations = 0
+    let entryReads = 0
+    const trackedRecovery = new Proxy(rawRecovery, {
+      ownKeys(target) {
+        enumerations += 1
+        return Reflect.ownKeys(target)
+      },
+      get(target, prop, receiver) {
+        entryReads += 1
+        return Reflect.get(target, prop, receiver)
+      }
+    })
+    useAppStore.setState({ sleepingAgentSessionsByPaneKey: trackedRecovery })
+    enumerations = 0
+    entryReads = 0
+
+    const incomingKey = 'tab-incoming:leaf-0'
+    useAppStore.getState().setAgentStatus(
+      incomingKey,
+      {
+        state: 'working',
+        prompt: 'working',
+        agentType: 'claude'
+      },
+      undefined,
+      { updatedAt: FIXED_TIME + 10_000 },
+      { worktreeId: 'wt-incoming' },
+      {
+        providerSession: {
+          key: 'session_id',
+          id: '11111111-1111-4111-8111-111111111111'
+        }
+      }
+    )
+    const after = useAppStore.getState().sleepingAgentSessionsByPaneKey
+    return {
+      enumerations,
+      entryReads,
+      victimRemoved: !('tab-sleep-0:leaf-0' in after),
+      incomingKept: incomingKey in after
+    }
+  }
+
+  const atR = measureMaterializations(750)
+  const at10R = measureMaterializations(7_500)
+
+  expect(atR.enumerations).toBe(1)
+  expect(at10R.enumerations).toBe(1)
+  expect(atR.entryReads).toBeLessThanOrEqual(760)
+  expect(at10R.entryReads).toBeLessThanOrEqual(7_510)
+  expect(atR.victimRemoved).toBe(true)
+  expect(at10R.victimRemoved).toBe(true)
+  expect(atR.incomingKept).toBe(true)
+  expect(at10R.incomingKept).toBe(true)
 })

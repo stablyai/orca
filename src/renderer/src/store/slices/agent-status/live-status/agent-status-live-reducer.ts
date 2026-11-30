@@ -4,7 +4,7 @@ import { projectAgentPaneConversation } from '../conversation/agent-pane-convers
 import type { AppState } from '../../../types'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { MAX_LIVE_AGENT_STATUSES } from './agent-status-capacity-eviction'
-import { removePaneKeys } from '../pane-authority/agent-status-pane-keyed-records'
+import type { AgentLaunchConfigRegistryEntry } from '../contracts/agent-status-contract'
 import type { AgentStatusLiveEntryBuild } from './agent-status-live-entry-contract'
 import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { liveResumeRecordChange } from '../../../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
@@ -35,45 +35,6 @@ export function reduceAgentStatusLiveUpdate(
     sortRelevantChange
   } = build
   const paneKey = entry.paneKey
-  let nextSleepingAgentSessions = state.sleepingAgentSessionsByPaneKey
-  let nextLaunchConfigs = state.agentLaunchConfigByPaneKey
-  if (
-    registryMatched &&
-    registryEntry &&
-    providerSession &&
-    !agentProviderSessionsEqual(
-      entry.agentType,
-      registryEntry.identity.providerSession,
-      providerSession
-    )
-  ) {
-    nextLaunchConfigs = {
-      ...nextLaunchConfigs,
-      [paneKey]: { ...registryEntry, identity: { ...registryEntry.identity, providerSession } }
-    }
-  }
-  // A completed turn, changed provider id or the owner retiring the launch consumes its token.
-  if (
-    (providerSessionChanged ||
-      (entry.state === 'done' && entry.sessionBoundary !== true) ||
-      retiresLaunch(state.agentStatusByPaneKey.get(paneKey), entry)) &&
-    paneKey in state.agentLaunchConfigByPaneKey
-  ) {
-    nextLaunchConfigs = { ...state.agentLaunchConfigByPaneKey }
-    delete nextLaunchConfigs[paneKey]
-  }
-  const recordChange = liveResumeRecordChange(existingSleepingRecord, liveRecoveryRecord)
-  if (recordChange === 'clear') {
-    nextSleepingAgentSessions = replaceRecordEntries<SleepingAgentSessionRecord>(
-      state.sleepingAgentSessionsByPaneKey,
-      [[paneKey, null]]
-    )
-  } else if (recordChange) {
-    nextSleepingAgentSessions = replaceRecordEntries<SleepingAgentSessionRecord>(
-      state.sleepingAgentSessionsByPaneKey,
-      [[paneKey, recordChange.set]]
-    )
-  }
   const previousLive = state.agentStatusByPaneKey
   const nextLive = previousLive.replace([[paneKey, entry]])
   const evictedPaneKeys = nextLive.projection.evictionKeys(
@@ -88,11 +49,68 @@ export function reduceAgentStatusLiveUpdate(
     const row = nextLive.get(key)
     return row ? [row] : []
   })
-  if (evictedOrphans) {
-    const evicted = new Set(evictedPaneKeys)
-    nextSleepingAgentSessions = removePaneKeys(nextSleepingAgentSessions, evicted)
-    nextLaunchConfigs = removePaneKeys(nextLaunchConfigs, evicted)
+  // Combine incoming updates and evicted-key deletions into one record copy per companion map.
+  const launchConfigReplacements: [string, AgentLaunchConfigRegistryEntry | null][] = []
+  let launchConfigIncoming: AgentLaunchConfigRegistryEntry | null | undefined
+  if (
+    registryMatched &&
+    registryEntry &&
+    providerSession &&
+    !agentProviderSessionsEqual(
+      entry.agentType,
+      registryEntry.identity.providerSession,
+      providerSession
+    )
+  ) {
+    launchConfigIncoming = {
+      ...registryEntry,
+      identity: { ...registryEntry.identity, providerSession }
+    }
   }
+  // A completed turn, changed provider id or the owner retiring the launch consumes its token.
+  if (
+    (providerSessionChanged ||
+      (entry.state === 'done' && entry.sessionBoundary !== true) ||
+      retiresLaunch(state.agentStatusByPaneKey.get(paneKey), entry)) &&
+    paneKey in state.agentLaunchConfigByPaneKey
+  ) {
+    launchConfigIncoming = null
+  }
+  if (launchConfigIncoming !== undefined) {
+    launchConfigReplacements.push([paneKey, launchConfigIncoming])
+  }
+  for (const key of evictedPaneKeys) {
+    if (key !== paneKey && key in state.agentLaunchConfigByPaneKey) {
+      launchConfigReplacements.push([key, null])
+    }
+  }
+  const nextLaunchConfigs =
+    launchConfigReplacements.length > 0
+      ? replaceRecordEntries<AgentLaunchConfigRegistryEntry>(
+          state.agentLaunchConfigByPaneKey,
+          launchConfigReplacements
+        )
+      : state.agentLaunchConfigByPaneKey
+
+  const sleepingReplacements: [string, SleepingAgentSessionRecord | null][] = []
+  const recordChange = liveResumeRecordChange(existingSleepingRecord, liveRecoveryRecord)
+  if (recordChange === 'clear') {
+    sleepingReplacements.push([paneKey, null])
+  } else if (recordChange) {
+    sleepingReplacements.push([paneKey, recordChange.set])
+  }
+  for (const key of evictedPaneKeys) {
+    if (key !== paneKey && key in state.sleepingAgentSessionsByPaneKey) {
+      sleepingReplacements.push([key, null])
+    }
+  }
+  const nextSleepingAgentSessions =
+    sleepingReplacements.length > 0
+      ? replaceRecordEntries<SleepingAgentSessionRecord>(
+          state.sleepingAgentSessionsByPaneKey,
+          sleepingReplacements
+        )
+      : state.sleepingAgentSessionsByPaneKey
   nextLive.replace(evictedPaneKeys.map((key) => [key, null] as const))
   const nextConversations = projectConversation(
     state,
