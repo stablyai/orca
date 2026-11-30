@@ -5,6 +5,7 @@ import {
   EMPTY_BOT_LOOK,
   endRun,
   lookHistory,
+  OPEN_FOR_MS,
   resolve,
   STARTED_RECALL_MS,
   SUGGEST_REFUSALS,
@@ -513,5 +514,21 @@ describe('look-around suggestion deduplication', () => {
     expect(lookHistory(state, BASE_TIME + 100).dismissed).toEqual([
       { title: '  CLOSE  stale PR 317 ', link }
     ])
+  })
+})
+
+const state: BotLookState = {
+  ...EMPTY_BOT_LOOK,
+  suggestions: [
+    { id: 's', title: 'T', why: 'w', ask: 'a', createdAt: 0, runSessionId: 'run', status: 'open' }
+  ]
+}
+
+describe('resolve', () => {
+  it('refuses an open suggestion past its age, so no 30-day dismissal is recorded', () => {
+    expect(resolve(state, 's', 'dismissed', OPEN_FOR_MS).outcome.ok).toBe(true)
+    const late = resolve(state, 's', 'dismissed', OPEN_FOR_MS + 1)
+    expect(late.outcome).toEqual({ ok: false, refusal: 'no_longer_listed' })
+    expect(late.state).toBe(state)
   })
 })

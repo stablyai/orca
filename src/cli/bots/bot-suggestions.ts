@@ -1,5 +1,6 @@
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRepeatedStringFlag } from '../arguments/flags'
+import { getPresentStringFlag } from '../arguments/flags'
+import { REPEATED_FLAG_SEPARATOR } from '../arguments/args'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -62,7 +63,11 @@ async function dismissOne(
     if (error instanceof RuntimeClientError && ALREADY_RESOLVED.has(error.message)) {
       return { ...found, outcome: 'already-resolved' }
     }
-    if (error instanceof RuntimeClientError && error.message === 'not_found') {
+    // The suggestion, or its bot, went after the listing.
+    if (
+      error instanceof RuntimeClientError &&
+      (error.message === 'not_found' || error.message === 'bot_not_found')
+    ) {
       return { ...found, outcome: 'not-found' }
     }
     throw error
@@ -100,19 +105,19 @@ function formatDismissed(results: readonly DismissResult[]): string {
 }
 
 async function botScope(context: HandlerContext): Promise<{ botId: string } | { all: true }> {
-  const selector = getOptionalStringFlag(context.flags, 'bot')
+  const selector = getPresentStringFlag(context.flags, 'bot')
   return selector ? { botId: (await findBot(context.client, selector)).id } : { all: true }
 }
 
 export const BOT_SUGGESTIONS_HANDLERS: Record<string, CommandHandler> = {
   'bot suggestions list': async (context) => {
     const { flags, client, json } = context
-    const selector = getOptionalStringFlag(flags, 'bot')
+    const selector = getPresentStringFlag(flags, 'bot')
     const all = flags.get('all') === true
     if (selector && all) {
       throw new RuntimeClientError('invalid_argument', 'Use --bot or --all, not both')
     }
-    const status = getOptionalStringFlag(flags, 'status')
+    const status = getPresentStringFlag(flags, 'status')
     const result = await callBots<ListResult>(client, 'bots.suggestions.list', {
       ...callerChat(),
       ...(selector ? { botId: (await findBot(client, selector)).id } : {}),
@@ -125,7 +130,9 @@ export const BOT_SUGGESTIONS_HANDLERS: Record<string, CommandHandler> = {
   },
   'bot suggestions dismiss': async (context) => {
     const { flags, client, json } = context
-    const ids = getRepeatedStringFlag(flags, 'id')
+    // Empty ids stay, so a blank argument reads as not found rather than vanishing.
+    const raw = flags.get('id')
+    const ids = typeof raw === 'string' ? raw.split(REPEATED_FLAG_SEPARATOR) : []
     if (ids.length === 0) {
       throw new RuntimeClientError('invalid_argument', 'Name at least one suggestion id')
     }
