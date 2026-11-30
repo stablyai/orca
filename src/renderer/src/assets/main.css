@@ -4225,9 +4225,9 @@ html.native-shell .app-layout {
   animation: feature-wall-meta-pulse 1100ms ease-out 1;
 }
 
-/* Let users choose a tab before showing the next agent lesson. */
-body:has([data-contextual-tour-target='tab-create-menu'][data-state='open'])
-  [data-contextual-tour-overlay='workspace-agent-sessions'] {
+/* Let users choose a tab before showing the next agent lesson.
+   Mirrored onto body via data-tab-create-menu-open (never body:has(), which restyles the whole document). */
+body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-sessions'] {
   display: none;
 }
 
