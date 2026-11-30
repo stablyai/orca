@@ -254,12 +254,14 @@ function resumeOwnerships(
     return []
   }
   const owned = listOwnership().filter((ownership) => owners.has(ownership.provider))
-  const fileName = args.filePath.split(/[\\/]/).at(-1) ?? ''
+  const segments = args.filePath.split(/[\\/]/)
+  const fileName = segments.at(-1) ?? ''
+  const parentDir = segments.at(-2)
   return [
-    ...(args.sessionId
-      ? owned.filter((ownership) => ownership.providerSessionId === args.sessionId)
-      : []),
-    ...owned.filter((ownership) => fileName.includes(ownership.providerSessionId))
+    ...(args.sessionId ? owned.filter((o) => o.providerSessionId === args.sessionId) : []),
+    ...owned.filter(
+      (o) => fileName.includes(o.providerSessionId) || parentDir === o.providerSessionId
+    )
   ]
 }
 
