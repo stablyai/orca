@@ -36,11 +36,15 @@ export class StructuredAgentSessionIdleCap {
   async enforce(): Promise<void> {
     // A release that failed stays eligible for the next check but isn't retried in this one.
     const failed = new Set<RunningChild>()
+    // One dispatch read per check, made only once a chat passes the in-memory gates.
+    let owesDispatch: ((sessionId: string) => boolean) | undefined
+    const hasOpenDispatch = (sessionId: string): boolean =>
+      (owesDispatch ??= this.openDispatchReader())(sessionId)
     for (;;) {
       if (this.deps.isDisposed() || this.deps.idleWindow() === null) {
         return
       }
-      const idle = this.idleUnloadedChildren()
+      const idle = this.idleUnloadedChildren(hasOpenDispatch)
       const over = idle
         .filter(({ child }) => !failed.has(child))
         .slice(0, Math.max(0, idle.length - this.max()))
@@ -86,7 +90,9 @@ export class StructuredAgentSessionIdleCap {
   }
 
   /** Idle agents the cap may stop, least recently active first; in-memory checks run before the dispatch read. */
-  private idleUnloadedChildren(): { sessionId: string; child: RunningChild }[] {
+  private idleUnloadedChildren(
+    hasOpenDispatch: (sessionId: string) => boolean
+  ): { sessionId: string; child: RunningChild }[] {
     const ready: [string, RunningChild][] = []
     for (const [sessionId, { child }] of this.deps.sessions) {
       if (
@@ -106,7 +112,6 @@ export class StructuredAgentSessionIdleCap {
       return []
     }
     const idle: { sessionId: string; child: RunningChild; at: number }[] = []
-    const hasOpenDispatch = this.openDispatchReader()
     for (const [sessionId, child] of ready) {
       if (
         !this.deps.deliveryActive(sessionId) &&
