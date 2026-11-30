@@ -7,7 +7,9 @@ import { useEffectiveMacOptionAsAlt } from '@/lib/keyboard-layout/use-effective-
 import { composeActiveTerminalTheme } from '@/components/terminal-pane/appearance/terminal-appearance'
 import {
   resolveAppearanceMinimumContrastRatio,
-  resolveEffectiveTerminalAppearance
+  resolveEffectiveTerminalAppearance,
+  terminalSettingsUnderForcedColors,
+  type EffectiveTerminalAppearance
 } from '@/lib/terminal/appearance/terminal-theme'
 import { useForcedColorsPalette } from '@/hooks/theme/use-forced-colors-palette'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
@@ -66,27 +68,32 @@ export function plainSshOpenFailureText(
   }
 }
 
+type PlainSshThemeColors = {
+  theme: ITheme | null
+  appearance: Pick<EffectiveTerminalAppearance, 'mode' | 'forcedColors'>
+  minimumContrastRatio: number
+}
+
 function resolveThemeColors(
   settings: GlobalSettings | null,
   systemPrefersDark: boolean
-): { theme: ITheme | null; mode: 'dark' | 'light'; minimumContrastRatio: number } {
+): PlainSshThemeColors {
   if (!settings) {
-    const mode = 'dark'
+    const appearance = { mode: 'dark', forcedColors: false } as const
     return {
       theme: null,
-      mode,
-      minimumContrastRatio: resolveAppearanceMinimumContrastRatio(
-        { mode, forcedColors: false },
-        undefined,
-        undefined
-      )
+      appearance,
+      minimumContrastRatio: resolveAppearanceMinimumContrastRatio(appearance, undefined, undefined)
     }
   }
   const appearance = resolveEffectiveTerminalAppearance(settings, systemPrefersDark)
-  const theme = composeActiveTerminalTheme(appearance.theme, settings)
+  const theme = composeActiveTerminalTheme(
+    appearance.theme,
+    terminalSettingsUnderForcedColors(settings, appearance)
+  )
   return {
     theme,
-    mode: appearance.mode,
+    appearance,
     minimumContrastRatio: resolveAppearanceMinimumContrastRatio(
       appearance,
       theme?.background,
@@ -132,7 +139,7 @@ export function PlainSshTerminalView({
       return
     }
     const mountSettings = settingsRef.current
-    const { theme, mode } = resolveThemeColors(mountSettings, systemPrefersDarkRef.current)
+    const { theme, appearance } = resolveThemeColors(mountSettings, systemPrefersDarkRef.current)
     const kittyKeyboardModes = new TerminalKittyKeyboardModeTracker({ kittyKeyboard: true })
     let sessionId: string | null = null
     const standalone = openStandaloneTerminal({
@@ -142,7 +149,7 @@ export function PlainSshTerminalView({
         terminalInput: null,
         macOptionIsMeta: macOptionAsAltRef.current === 'true',
         theme,
-        themeMode: mode,
+        appearance,
         cols: 80,
         rows: 24,
         scrollback: SCROLLBACK_ROWS
@@ -307,9 +314,16 @@ export function PlainSshTerminalView({
     if (!terminal) {
       return
     }
-    const { theme, minimumContrastRatio } = resolveThemeColors(settings, systemPrefersDark)
+    const { theme, appearance, minimumContrastRatio } = resolveThemeColors(
+      settings,
+      systemPrefersDark
+    )
     Object.assign(terminal.options, {
-      ...buildPreviewAppearanceOptions(settings, macOptionAsAlt === 'true'),
+      ...buildPreviewAppearanceOptions(
+        settings,
+        macOptionAsAlt === 'true',
+        appearance.forcedColors
+      ),
       theme: theme ?? undefined,
       minimumContrastRatio
     })
@@ -329,10 +343,16 @@ export function PlainSshTerminalView({
   }, [hidden])
 
   // Why the theme's background: fit leaves a remainder of pixels beside the grid that must not show the card.
-  const themeBackground = resolveThemeColors(settings, systemPrefersDark).theme?.background
+  const { theme: backgroundTheme, appearance: backgroundAppearance } = resolveThemeColors(
+    settings,
+    systemPrefersDark
+  )
+  const themeBackground = backgroundTheme?.background
   // Avoid double-painting xterm transparency; use allowTransparency’s setting test because rgba can still be opaque.
   const translucent =
-    settings?.terminalBackgroundOpacity !== undefined && settings.terminalBackgroundOpacity < 1
+    !backgroundAppearance.forcedColors &&
+    settings?.terminalBackgroundOpacity !== undefined &&
+    settings.terminalBackgroundOpacity < 1
   const background = translucent ? undefined : themeBackground
   return (
     <div

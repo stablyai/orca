@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
   resolveAppearanceMinimumContrastRatio,
-  resolveEffectiveTerminalAppearance
+  resolveEffectiveTerminalAppearance,
+  terminalSettingsUnderForcedColors
 } from './terminal-theme'
 
 const PLUGIN_THEME = 'plugin:acme/neon'
-const settings: Parameters<typeof resolveEffectiveTerminalAppearance>[0] = {
+const settings: Parameters<typeof resolveEffectiveTerminalAppearance>[0] &
+  Pick<GlobalSettings, 'terminalBackgroundOpacity' | 'terminalInactivePaneOpacity'> = {
   theme: 'light',
   terminalThemeDark: PLUGIN_THEME,
   terminalThemeLight: PLUGIN_THEME,
@@ -17,6 +20,8 @@ const settings: Parameters<typeof resolveEffectiveTerminalAppearance>[0] = {
     }
   ],
   terminalCustomThemes: [],
+  terminalBackgroundOpacity: 0.6,
+  terminalInactivePaneOpacity: 0.5,
   terminalDividerColorDark: '',
   terminalDividerColorLight: ''
 }
@@ -44,6 +49,10 @@ describe('terminal appearance under OS forced colors', () => {
       red: '#cc6666'
     })
     expect(resolveAppearanceMinimumContrastRatio(appearance, '#000000', 1)).toBe(7)
+    expect(terminalSettingsUnderForcedColors(settings, appearance)).toMatchObject({
+      terminalBackgroundOpacity: undefined,
+      terminalInactivePaneOpacity: 1
+    })
   })
 
   it('leaves the selected theme alone when forced colors are off', () => {
@@ -52,5 +61,6 @@ describe('terminal appearance under OS forced colors', () => {
     expect(appearance.forcedColors).toBe(false)
     expect(appearance.theme).toMatchObject({ background: '#ff00ff', red: '#123456' })
     expect(resolveAppearanceMinimumContrastRatio(appearance, '#ff00ff', 1)).toBe(1)
+    expect(terminalSettingsUnderForcedColors(settings, appearance)).toBe(settings)
   })
 })

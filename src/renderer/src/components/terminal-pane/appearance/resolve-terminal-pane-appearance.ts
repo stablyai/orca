@@ -23,14 +23,18 @@ export function resolveTerminalPaneAppearance({
     ? resolveEffectiveTerminalAppearance(settings, systemPrefersDark)
     : null
   const terminalBackground = effectiveAppearance?.theme?.background
+  // Why: forced colors paint the terminal opaque, so the title matches the OS canvas.
+  const backgroundOpacity = effectiveAppearance?.forcedColors
+    ? undefined
+    : settings?.terminalBackgroundOpacity
   const titleUsesLightSurface = isTerminalBackgroundLight(terminalBackground, {
     appSurface: effectiveAppearance?.mode,
-    backgroundOpacity: settings?.terminalBackgroundOpacity
+    backgroundOpacity
   })
   const paneTitleBackground =
     resolveOpaqueTerminalBackground(terminalBackground, {
       appSurface: effectiveAppearance?.mode,
-      backgroundOpacity: settings?.terminalBackgroundOpacity
+      backgroundOpacity
     }) ?? (titleUsesLightSurface ? '#ffffff' : '#000000')
   const terminalContentVisible = isVisible || shouldMeasureHiddenStartup
   const hiddenStartupStyle: CSSProperties = shouldMeasureHiddenStartup

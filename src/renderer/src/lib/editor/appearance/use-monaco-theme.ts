@@ -33,7 +33,8 @@ export function useMonacoTheme(isDarkOverride?: boolean): string {
   const [defined, setDefined] = useState(() => definedThemes)
 
   useEffect(() => {
-    if (!pluginTheme || definedThemes.has(pluginTheme.name)) {
+    // Why forced colors: the high-contrast theme wins, so loading Monaco for a plugin theme is waste.
+    if (forcedColors || !pluginTheme || definedThemes.has(pluginTheme.name)) {
       return
     }
     let current = true
@@ -45,7 +46,7 @@ export function useMonacoTheme(isDarkOverride?: boolean): string {
     return () => {
       current = false
     }
-  }, [pluginTheme])
+  }, [forcedColors, pluginTheme])
 
   // Why: OS forced colors win over every theme; Monaco's high-contrast themes follow the OS canvas.
   if (forcedColors) {

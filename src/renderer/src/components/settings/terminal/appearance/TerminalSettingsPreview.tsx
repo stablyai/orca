@@ -14,7 +14,8 @@ import { composeActiveTerminalTheme } from '@/components/terminal-pane/appearanc
 import {
   clampNumber,
   resolveAppearanceMinimumContrastRatio,
-  resolveEffectiveTerminalAppearance
+  resolveEffectiveTerminalAppearance,
+  terminalSettingsUnderForcedColors
 } from '@/lib/terminal/appearance/terminal-theme'
 import { useForcedColorsPalette } from '@/hooks/theme/use-forced-colors-palette'
 import { resolveTerminalFontWeights } from '../../../../../../shared/terminal/appearance/terminal-fonts'
@@ -112,15 +113,20 @@ export function TerminalSettingsPreview({
     ]
   )
 
+  const visualSettings = terminalSettingsUnderForcedColors(settings, appearance)
+  const allowTransparency =
+    visualSettings.terminalBackgroundOpacity !== undefined &&
+    visualSettings.terminalBackgroundOpacity < 1
+
   // List only theme-composition inputs so font/cursor changes cannot rewrite the sample buffer.
   const composedTheme = useMemo(
-    () => composeActiveTerminalTheme(appearance.theme, settings),
+    () => composeActiveTerminalTheme(appearance.theme, visualSettings),
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-    [appearance, settings.terminalBackgroundOpacity, settings.terminalCursorOpacity]
+    [appearance, visualSettings.terminalBackgroundOpacity, visualSettings.terminalCursorOpacity]
   )
 
   const dividerThicknessPx = clampNumber(settings.terminalDividerThicknessPx, 1, 32)
-  const inactivePaneOpacity = clampNumber(settings.terminalInactivePaneOpacity, 0, 1)
+  const inactivePaneOpacity = clampNumber(visualSettings.terminalInactivePaneOpacity, 0, 1)
   const paneBackground = composedTheme?.background ?? '#000'
 
   useEffect(() => {
@@ -148,8 +154,7 @@ export function TerminalSettingsPreview({
       fontWeightBold: weights.fontWeightBold,
       lineHeight: terminalLineHeight,
       theme: composedTheme ?? undefined,
-      allowTransparency:
-        settings.terminalBackgroundOpacity !== undefined && settings.terminalBackgroundOpacity < 1,
+      allowTransparency,
       cols: PREVIEW_COLS,
       rows: PREVIEW_ROWS
     })
@@ -221,8 +226,7 @@ export function TerminalSettingsPreview({
       settings.terminalMinimumContrastRatio
     )
     // xterm needs allowTransparency for alpha backgrounds, matching live panes.
-    terminal.options.allowTransparency =
-      settings.terminalBackgroundOpacity !== undefined && settings.terminalBackgroundOpacity < 1
+    terminal.options.allowTransparency = allowTransparency
     if (skipInitialThemeRewriteRef.current) {
       skipInitialThemeRewriteRef.current = false
       return
@@ -230,12 +234,7 @@ export function TerminalSettingsPreview({
     // Reset the mid-line sample; clear then write would duplicate its trailing fragment.
     terminal.reset()
     terminal.write(PREVIEW_BUFFER)
-  }, [
-    appearance,
-    composedTheme,
-    settings.terminalBackgroundOpacity,
-    settings.terminalMinimumContrastRatio
-  ])
+  }, [allowTransparency, appearance, composedTheme, settings.terminalMinimumContrastRatio])
 
   useEffect(() => {
     const terminal = terminalRef.current
