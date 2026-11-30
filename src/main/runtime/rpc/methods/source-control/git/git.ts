@@ -20,6 +20,7 @@ import {
   GitForkSync,
   GitHistory,
   GitRefs,
+  GitRemotes,
   GitPush,
   GitRebaseFromBase,
   GitRemoteCommitUrl,
@@ -48,21 +49,32 @@ export const GIT_METHODS = [
       runtime.getRuntimeGitRefs(params.worktree, params.query, params.repoPath)
   }),
   defineMethod({
+    name: 'git.remotes',
+    permission: 'workspace',
+    params: GitRemotes,
+    handler: async (params, { runtime }) =>
+      runtime.getRuntimeGitRemotes(params.worktree, params.repoPath)
+  }),
+  defineMethod({
     name: 'git.history',
     permission: 'workspace',
     share: 'not-shared',
     params: GitHistory,
     handler: async (params, { runtime }) =>
-      runtime.getRuntimeGitHistory(params.worktree, {
-        limit: params.limit,
-        baseRef: params.baseRef,
-        branchOnly: params.branchOnly,
-        branchListOnly: params.branchListOnly,
-        includeStatistics: params.includeStatistics,
-        refs: params.refs,
-        historyToken: params.historyToken,
-        skip: params.skip
-      }, params.repoPath)
+      runtime.getRuntimeGitHistory(
+        params.worktree,
+        {
+          limit: params.limit,
+          baseRef: params.baseRef,
+          branchOnly: params.branchOnly,
+          branchListOnly: params.branchListOnly,
+          includeStatistics: params.includeStatistics,
+          refs: params.refs,
+          historyToken: params.historyToken,
+          skip: params.skip
+        },
+        params.repoPath
+      )
   }),
   defineMethod({
     name: 'git.mutationInFlight',

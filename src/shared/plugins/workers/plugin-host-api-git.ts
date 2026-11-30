@@ -103,6 +103,20 @@ const refsResult = lazyZodSchema(() =>
   })
 )
 
+const remotesParams = lazyZodSchema(() => z.strictObject({ workspaceId, repo: repoPath }))
+const remotesResult = lazyZodSchema(() =>
+  z.object({
+    remotes: z.array(
+      z.object({
+        /** The remote's name in `.git/config`, e.g. `origin`. */
+        name: z.string().min(1).max(256),
+        /** Its URL with credentials removed; SSH's required `git@` stays. */
+        url: z.string().min(1).max(4096)
+      })
+    )
+  })
+)
+
 const statusParams = lazyZodSchema(() => z.strictObject({ workspaceId, repo: repoPath }))
 const statusResult = lazyZodSchema(() =>
   z.object({
@@ -203,6 +217,17 @@ export const PLUGIN_GIT_API = {
     surfaces: WORKER_ONLY,
     params: refsParams,
     result: refsResult
+  }),
+  'git.remotes': spec({
+    summary:
+      'Lists the configured remotes of a repository on its owner host, with credentials removed from each URL.',
+    since: 14,
+    scope: 'any-workspace',
+    capability: 'workspace:read',
+    mutation: false,
+    surfaces: WORKER_ONLY,
+    params: remotesParams,
+    result: remotesResult
   }),
   'git.status': spec({
     summary: 'Reads a repository working-tree status on the host that owns the workspace.',

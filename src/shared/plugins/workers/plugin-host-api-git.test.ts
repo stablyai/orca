@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
 import { PLUGIN_GIT_API } from './plugin-host-api-git'
 import { PLUGIN_HOST_API_MINOR } from './plugin-host-api'
+import { PLUGIN_HOST_API_MINOR_SINCE } from './plugin-host-api-releases'
+import { PLUGIN_HOST_API_1_14_SINCE } from './plugin-host-api-1-14'
 
 // Contract round-trips: the host parses every plugin answer through these schemas, so a bound
 // below a value the host really produces turns a working read into a `malformed` failure.
@@ -61,4 +63,37 @@ it('takes the statistics parameter on git.history and advertises it as host API 
       hasMore: false
     }).success
   ).toBe(true)
+})
+
+it('TC-007-1 advertises git.remotes as a worker-only workspace read since host API 14', () => {
+  const spec = PLUGIN_GIT_API['git.remotes']
+
+  expect(spec.since).toBe(14)
+  expect(spec.scope).toBe('any-workspace')
+  expect(spec.capability).toBe('workspace:read')
+  expect(spec.mutation).toBe(false)
+  expect(spec.surfaces).toEqual(['worker'])
+  expect(PLUGIN_HOST_API_MINOR).toBe(14)
+  expect(PLUGIN_HOST_API_MINOR_SINCE[14]).toBe(PLUGIN_HOST_API_1_14_SINCE)
+  expect(PLUGIN_HOST_API_1_14_SINCE).toBe('1.4.285')
+})
+
+it('TC-007-1 takes a workspace and repository and bounds every remote name and URL', () => {
+  const spec = PLUGIN_GIT_API['git.remotes']
+
+  expect(spec.params.safeParse({ workspaceId: 'ws-1', repo: '' }).success).toBe(true)
+  expect(spec.params.safeParse({ workspaceId: 'ws-1', repo: 'pkg/sub' }).success).toBe(true)
+  expect(spec.params.safeParse({ workspaceId: '', repo: '' }).success).toBe(false)
+  expect(spec.params.safeParse({ workspaceId: 'ws-1', repo: 'a'.repeat(4097) }).success).toBe(false)
+
+  expect(
+    spec.result.safeParse({ remotes: [{ name: 'origin', url: 'git@github.com:org/repo.git' }] })
+      .success
+  ).toBe(true)
+  expect(spec.result.safeParse({ remotes: [{ name: 'n'.repeat(257), url: 'u' }] }).success).toBe(
+    false
+  )
+  expect(
+    spec.result.safeParse({ remotes: [{ name: 'origin', url: 'u'.repeat(4097) }] }).success
+  ).toBe(false)
 })

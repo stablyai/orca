@@ -10,7 +10,9 @@ import {
 } from '../refs/resolution/repo-default-base-ref'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { withRepositoryGitCause } from '../repository-git-cause'
+import { listCachedRemoteNames } from './remote-name-listing'
 import { readRemoteUrl } from './remote-url-read-cache'
+import { stripCredentialsFromMessage } from '../../../shared/git/remotes/git-remote-error'
 
 export async function getRemoteUrl(path: string): Promise<string | null> {
   try {
@@ -19,6 +21,28 @@ export async function getRemoteUrl(path: string): Promise<string | null> {
   } catch {
     return null
   }
+}
+
+/**
+ * Lists every configured remote with its URL, as `.git/config` orders them.
+ *
+ * @throws when Git cannot read the remote names, so an unreadable repository is not reported as
+ *   one without remotes.
+ */
+export async function listRemoteUrls(repoPath: string): Promise<{ name: string; url: string }[]> {
+  const names = await listCachedRemoteNames(repoPath)
+  if (names === null) {
+    throw new Error('failed to list git remotes')
+  }
+  const remotes: { name: string; url: string }[] = []
+  for (const name of names) {
+    const url = await readRemoteUrl({ repoPath }, name)
+    if (url === null) {
+      continue
+    }
+    remotes.push({ name, url: stripCredentialsFromMessage(url.trim()) })
+  }
+  return remotes
 }
 
 /** Return the symmetric commit delta, or null when Git cannot prove it. */
