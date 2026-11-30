@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
+import { createHash } from 'node:crypto'
 import type { AgentImageFitRequest } from '../../../agent-images/agent-image-fit-protocol'
-import { writeFile, readFile, stat, utimes } from 'node:fs/promises'
+import { writeFile, readFile, utimes } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { getAgentSessionAttachmentStore } from '../../../agent-session-attachments/agent-session-attachment-store-registry'
 import { sweepAgentSessionAttachments } from '../../../agent-session-attachments/agent-session-attachment-sweep'
@@ -183,7 +184,6 @@ it.each([false, true])(
       const mtime = new Date('2026-01-01T00:00:00Z')
       await writeFile(source, original)
       await utimes(source, mtime, mtime)
-      const originalInfo = await stat(source)
       const store = getAgentSessionAttachmentStore()!
       const callerKey = CALLER.callerKey
       const { uploadId } = await store.startUpload({
@@ -193,9 +193,7 @@ it.each([false, true])(
         byteLength: original.length,
         preparedFor: {
           path: source,
-          size: originalInfo.size,
-          mtime: originalInfo.mtimeMs,
-          ctime: originalInfo.ctimeMs
+          sha256: createHash('sha256').update(original).digest('hex')
         }
       })
       await store.appendChunk({

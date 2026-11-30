@@ -26,9 +26,7 @@ export const AttachmentUploadStartParams = lazyZodSchema(() =>
       preparedFor: z
         .strictObject({
           path: z.string().min(1).max(4096),
-          size: z.number().int().nonnegative(),
-          mtime: z.number(),
-          ctime: z.number().optional()
+          sha256: z.string().regex(/^[a-f0-9]{64}$/)
         })
         .optional(),
       ...attachmentUploadFile()

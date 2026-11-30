@@ -30,6 +30,7 @@ import {
 } from './structured-agent-session-handing-over'
 
 import {
+  agentMessageHasLocalImages,
   fitAgentMessageImages,
   readableAgentImagePath
 } from '../../agent-images/agent-image-fit-client'
@@ -71,23 +72,29 @@ export async function beginSubmissionHandover(
   const turnScope = await readContextStructuredAgentSessionTurnScope(ctx)
   let carried: StoppedHistoryDelivery | null = null
   const rideAlong = structuredAgentSessionRideAlong(ctx, submission, body)
-  const fitted = new Map<string, string>()
-  const claimedImages = new Set<string>()
+  let claimedImages: Set<string> | undefined
   const fitImages = async (body: AgentJournalMessageItem, signal?: AbortSignal) => {
-    const deliveredBody = await fitAgentMessageImages(
-      body,
+    if (!agentMessageHasLocalImages(body)) {
+      return body
+    }
+    const deliveredBody = await fitAgentMessageImages(body, {
       signal,
-      fitted,
-      ctx.record()?.provider,
-      ctx.sessionId
-    )
+      provider: ctx.record()?.provider,
+      sessionId: ctx.sessionId
+    })
     if (deliveredBody === body) {
       return body
     }
+    const claimed = (claimedImages ??= new Set<string>())
     const paths = new Set<string>()
-    for (const [source, path] of fitted) {
-      if (source !== path && !claimedImages.has(path)) {
-        paths.add(path)
+    for (const [index, fitted] of deliveredBody.blocks.entries()) {
+      if (
+        fitted.type === 'image-ref' &&
+        fitted.path &&
+        fitted !== body.blocks[index] &&
+        !claimed.has(fitted.path)
+      ) {
+        paths.add(fitted.path)
       }
     }
     if (paths.size > 0) {
@@ -104,7 +111,7 @@ export async function beginSubmissionHandover(
         signal?.throwIfAborted()
         return body
       }
-      paths.forEach((path) => claimedImages.add(path))
+      paths.forEach((path) => claimed.add(path))
     }
     signal?.throwIfAborted()
     return deliveredBody

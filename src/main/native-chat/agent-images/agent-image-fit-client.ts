@@ -7,6 +7,8 @@ import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-sign
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../../shared/agent-session/agent-session-attachments'
+import { agentImageNeedsFitting } from '../../../shared/clipboard/clipboard-image'
+import { readRasterImageDimensions } from '../../../shared/file-preview/raster-image-dimensions'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { toLinuxPath, toWindowsWslDrivePath } from '../../../shared/file-access/wsl-paths'
 import { detectImageFileSignature } from '../../../shared/file-content/image-file-signature'
@@ -18,13 +20,10 @@ import {
   resolveWorkerThreadEntryPath
 } from '../../worker-threads/worker-thread-entry-path'
 import { getAgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store-registry'
+import type { PreparedImage } from '../agent-session-attachments/agent-session-attachment-store'
 import { parseAgentSessionAttachmentStorePath } from '../agent-session-attachments/agent-session-attachment-references'
 import { publishAgentImage } from './agent-image-publication'
-import {
-  agentImageSourceMatches,
-  agentImageSourceNeedsFitting,
-  readAgentImageSource
-} from './agent-image-source'
+import { agentImageSourceNeedsFitting, readAgentImageSource } from './agent-image-source'
 import type { AgentImageFitRequest, AgentImageFitResponse } from './agent-image-fit-protocol'
 
 class AgentImageFitError extends Error {}
@@ -93,11 +92,15 @@ async function decodeAgentImage(buffer: Buffer, signal?: AbortSignal): Promise<U
   }
 }
 
-export async function fitAgentImagePath(path: string, signal?: AbortSignal): Promise<string> {
+export async function fitAgentImagePath(
+  path: string,
+  signal?: AbortSignal,
+  prepared?: PreparedImage
+): Promise<string> {
   signal?.throwIfAborted()
   try {
     const readablePath = readableAgentImagePath(path)
-    if (!(await agentImageSourceNeedsFitting(readablePath, signal))) {
+    if (!prepared && !(await agentImageSourceNeedsFitting(readablePath, signal))) {
       return path
     }
     const outputDirectory = getAgentSessionAttachmentStore()?.rootDir
@@ -118,6 +121,18 @@ export async function fitAgentImagePath(path: string, signal?: AbortSignal): Pro
         return path
       }
       const digest = await imageDigest(buffer, signal)
+      if (prepared && digest === prepared.sha256) {
+        const file = await lstat(prepared.path).catch(() => null)
+        signal?.throwIfAborted()
+        if (file?.isFile()) {
+          return readablePath !== path && path.startsWith('/mnt/')
+            ? toLinuxPath(prepared.path)
+            : prepared.path
+        }
+      }
+      if (prepared && !agentImageNeedsFitting(buffer.length, readRasterImageDimensions(buffer))) {
+        return path
+      }
       const stored = parseAgentSessionAttachmentStorePath(outputDirectory, readablePath)
       const uploadId =
         stored?.uploadId ??
@@ -159,10 +174,11 @@ export function agentMessageHasLocalImages(body: AgentJournalMessageItem): boole
 
 export async function fitAgentMessageImages(
   body: AgentJournalMessageItem,
-  signal?: AbortSignal,
-  fitted = new Map<string, string>(),
-  provider?: string,
-  sessionId?: string
+  {
+    signal,
+    provider,
+    sessionId
+  }: { signal?: AbortSignal; provider?: string; sessionId?: string } = {}
 ): Promise<AgentJournalMessageItem> {
   if (!agentMessageHasLocalImages(body)) {
     return body
@@ -178,6 +194,7 @@ export async function fitAgentMessageImages(
     return body
   }
   const batch = new AbortController()
+  const fitted = new Map<string, string>()
   const attachmentSignal = signal ? AbortSignal.any([signal, batch.signal]) : batch.signal
   if (sessionId) {
     fittingDrafts.add(sessionId)
@@ -195,16 +212,7 @@ export async function fitAgentMessageImages(
     const prepared = sessionId
       ? getAgentSessionAttachmentStore()?.preparedImage(sessionId, source)
       : undefined
-    const path =
-      prepared &&
-      (await agentImageSourceMatches(
-        readableAgentImagePath(source),
-        prepared.source,
-        attachmentSignal
-      )) &&
-      (await lstat(prepared.path).catch(() => null))?.isFile()
-        ? prepared.path
-        : await fitAgentImagePath(source, attachmentSignal)
+    const path = await fitAgentImagePath(source, attachmentSignal, prepared)
     attachmentSignal.throwIfAborted()
     fitted.set(source, path)
     return path === source ? block : { ...block, path }

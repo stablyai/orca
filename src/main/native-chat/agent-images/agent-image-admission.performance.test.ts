@@ -59,14 +59,12 @@ it.each([100, 1000])('a draft uses one slot while %i other sends can fit', async
     ]
   }
   const controller = new AbortController()
-  const preparing = fitAgentMessageImages(body, controller.signal, undefined, undefined, 'draft-a')
+  const preparing = fitAgentMessageImages(body, { signal: controller.signal, sessionId: 'draft-a' })
   try {
     await stalledRead.promise
     controller.abort()
     await expect(preparing).rejects.toBe(controller.signal.reason)
-    await expect(
-      fitAgentMessageImages(body, undefined, undefined, undefined, 'draft-a')
-    ).resolves.toBe(body)
+    await expect(fitAgentMessageImages(body, { sessionId: 'draft-a' })).resolves.toBe(body)
     for (let index = 0; index < count; index++) {
       await expect(fitAgentImagePath('/healthy.png')).resolves.not.toBe('/healthy.png')
     }

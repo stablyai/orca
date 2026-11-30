@@ -12,9 +12,7 @@ export type AgentSessionAttachmentCall = (
 
 export type AgentSessionPreparedImageSource = {
   path: string
-  size: number
-  mtime: number
-  ctime?: number
+  sha256: string
 }
 
 /** Abort failed transfers so the store frees their slots and part files. */

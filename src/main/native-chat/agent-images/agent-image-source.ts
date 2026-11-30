@@ -1,5 +1,4 @@
 import { stat } from 'node:fs/promises'
-import type { AgentSessionPreparedImageSource } from '../../../shared/agent-session/agent-session-attachment-upload'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../shared/agent-session/agent-session-attachments'
 import {
   AGENT_IMAGE_MAX_BYTES,
@@ -12,30 +11,6 @@ import { readRasterImageDimensions } from '../../../shared/file-preview/raster-i
 const sourceReads = new PrioritySemaphore(4)
 const HEADER_PROBE_BYTES = 64 * 1024
 const MAX_HEADER_BYTES = 1024 * 1024
-
-export async function agentImageSourceMatches(
-  path: string,
-  source: AgentSessionPreparedImageSource,
-  signal?: AbortSignal
-): Promise<boolean> {
-  signal?.throwIfAborted()
-  const release = sourceReads.tryAcquire()
-  if (!release) {
-    return false
-  }
-  try {
-    const info = await stat(path).catch(() => null)
-    signal?.throwIfAborted()
-    return (
-      info?.isFile() === true &&
-      info.size === source.size &&
-      info.mtimeMs === source.mtime &&
-      (source.ctime === undefined || info.ctimeMs === source.ctime)
-    )
-  } finally {
-    release()
-  }
-}
 
 export async function agentImageSourceNeedsFitting(
   path: string,

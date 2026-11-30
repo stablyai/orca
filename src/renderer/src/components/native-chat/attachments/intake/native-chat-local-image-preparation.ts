@@ -46,13 +46,7 @@ export async function prepareNativeChatLocalImage(
     const stat = () => window.api.fs.stat(request)
     const info = file ? undefined : (knownInfo ?? (await stat()))
     const size = file?.size ?? info?.size ?? 0
-    const mtime = file?.lastModified ?? info?.mtime
-    if (
-      size === 0 ||
-      size > AGENT_SESSION_ATTACHMENT_MAX_BYTES ||
-      info?.isDirectory ||
-      mtime === undefined
-    ) {
+    if (size === 0 || size > AGENT_SESSION_ATTACHMENT_MAX_BYTES || info?.isDirectory) {
       return
     }
     const readChunk = (offset: number, length: number) => {
@@ -86,6 +80,10 @@ export async function prepareNativeChatLocalImage(
     if (!copy) {
       return
     }
+    const digest = await crypto.subtle.digest('SHA-256', source.bytes)
+    const sha256 = Array.from(new Uint8Array(digest), (byte) =>
+      byte.toString(16).padStart(2, '0')
+    ).join('')
     const extension = copy.type === 'image/jpeg' ? '.jpg' : '.png'
     const name = basename(path).replace(/\.[^.]+$/, '') + extension
     await uploadBrowserAgentSessionAttachment(
@@ -98,7 +96,7 @@ export async function prepareNativeChatLocalImage(
       sessionId,
       name,
       copy,
-      { path, size, mtime, ...(info?.ctime !== undefined ? { ctime: info.ctime } : {}) }
+      { path, sha256 }
     )
   } catch {
     // An unavailable browser copy leaves the original eligible for host preparation.

@@ -46,7 +46,7 @@ type InFlightUpload = {
   preparedFor?: AgentSessionPreparedImageSource & { sessionId: string }
 }
 
-type PreparedImage = { path: string; source: AgentSessionPreparedImageSource }
+export type PreparedImage = { path: string; sha256: string }
 
 export type AgentSessionAttachmentStoreOptions = {
   hasSession: (sessionId: string) => boolean
@@ -172,7 +172,10 @@ export class AgentSessionAttachmentStore {
       )
       if (upload.preparedFor) {
         const { sessionId, ...source } = upload.preparedFor
-        this.preparedImages.set(`${sessionId}\0${source.path}`, { path: finalPath, source })
+        this.preparedImages.set(`${sessionId}\0${source.path}`, {
+          path: finalPath,
+          sha256: source.sha256
+        })
       }
       return { path: finalPath, name: upload.name, byteLength: upload.receivedLength }
     } catch (error) {
